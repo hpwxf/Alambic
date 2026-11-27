@@ -8,14 +8,16 @@
 //! carries the step's note, quantised to `SCALE` from `ROOT`, moved by
 //! `OCTAVE` and `TRANSPOSE` (which an input moves at one volt per octave);
 //! `CH1` and `CH2` carry a chord stacked in the scale on it
-//! ([`scale::chord`]), `GATE` a gate for `GATE` percent of the clock's
-//! period. Which of the four ports reaches which jack is the routing page's
+//! ([`scale::chord`]), `GATE` a gate for `GATE` percent of the step's
+//! duration. A step lasts a clock period, or its share of a group of
+//! `GROUP` periods when `VARIATION` spreads the durations ([`timing`]). Which of the four ports reaches which jack is the routing page's
 //! (journal/D-046), not a setting of the applet's.
-//! The outputs hold their levels between clocks: one change a step, nothing
+//! The outputs hold their levels between steps: one change a step, nothing
 //! per sample.
 //!
-//! The settings whose input can move them read it at each clock, so a step
-//! plays as it started; the others act at once, a new scale too.
+//! The settings whose input can move them read it as each step starts, so a
+//! step plays as it started (`VARIATION` at the clock that starts a group);
+//! the others act at once, a new scale too.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the whole
@@ -26,6 +28,7 @@
 
 pub mod scale;
 pub mod sequence;
+pub mod timing;
 pub mod window;
 
 use crate::apps::fresh::{self, Blank, Unstarted};
@@ -33,6 +36,7 @@ use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
+use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, Plan, Schedule, Shape};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -144,7 +148,7 @@ pub enum Setting {
     Octave,
     /// Semitones the notes move by before they are quantised.
     Transpose,
-    /// The gate's length, in percent of the clock's period.
+    /// The gate's length, in percent of the step's duration.
     Gate,
     /// How a step is drawn: an even place in the window, one whose note
     /// does not repeat the step before's, or a walk of up to so many degrees
@@ -163,6 +167,12 @@ pub enum Setting {
     /// The chance a step's rhythm is redrawn as the clock reaches it,
     /// apart from its note.
     RhythmChance,
+    /// The contrast of the steps' durations within a group.
+    Variation,
+    /// Steps whose durations sum to as many clock periods.
+    Group,
+    /// The quantum of the durations.
+    Grid,
     /// Draws the whole melody anew.
     Reroll,
     /// Draws the whole rhythm anew.
@@ -171,7 +181,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order of the parameters, the actions last.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 21] = [
         Self::Length,
         Self::Chance,
         Self::Root,
@@ -188,6 +198,9 @@ impl Setting {
         Self::Density,
         Self::Legato,
         Self::RhythmChance,
+        Self::Variation,
+        Self::Group,
+        Self::Grid,
         Self::Reroll,
         Self::RerollRhythm,
     ];
@@ -211,6 +224,7 @@ impl Setting {
             Self::Center => Some(4),
             Self::Bias => Some(5),
             Self::Density => Some(6),
+            Self::Variation => Some(7),
             _ => None,
         }
     }
@@ -228,7 +242,7 @@ impl Setting {
             // One volt an octave of width.
             Self::Spread => Rate::new((0, MAX_SPREAD as i32), 0, (12, 1_000)),
             // 20 % a volt, as `RATCHET`'s `PROB`.
-            Self::Chance | Self::Density => Rate::new((0, 100), 0, (1, 50)),
+            Self::Chance | Self::Density | Self::Variation => Rate::new((0, 100), 0, (1, 50)),
             Self::Center | Self::Bias => {
                 Rate::new((-(MAX_PERCENT as i32), MAX_PERCENT as i32), 0, (1, 50))
             }
@@ -257,13 +271,16 @@ impl Setting {
             Self::Legato => "LEGATO",
             Self::RhythmChance => "R PROB",
             Self::RerollRhythm => "R REROLL",
+            Self::Variation => "VARIATION",
+            Self::Group => "GROUP",
+            Self::Grid => "GRID",
         }
     }
 }
 
 /// The fields in the order the left encoder walks them: [`ROWS`] read
 /// left to right, top to bottom.
-pub const FIELDS: [Setting; 18] = [
+pub const FIELDS: [Setting; 21] = [
     Setting::Length,
     Setting::Chance,
     Setting::Root,
@@ -282,14 +299,17 @@ pub const FIELDS: [Setting; 18] = [
     Setting::Legato,
     Setting::RhythmChance,
     Setting::RerollRhythm,
+    Setting::Variation,
+    Setting::Group,
+    Setting::Grid,
 ];
 
 /// The rows of the screen, four a page: the loop, its key and its chord;
 /// the pitch, the gate and the action; how steps are drawn and the window
-/// they sound in; the rhythm, drawn apart. A row of
+/// they sound in; the rhythm, drawn apart; the steps' durations. A row of
 /// two fields shows both values, the root before the scale, the chord
 /// before its inversion's arrow.
-pub const ROWS: [&[Setting]; 16] = [
+pub const ROWS: [&[Setting]; 19] = [
     &[Setting::Length],
     &[Setting::Chance],
     &[Setting::Root, Setting::Scale],
@@ -306,6 +326,9 @@ pub const ROWS: [&[Setting]; 16] = [
     &[Setting::Legato],
     &[Setting::RhythmChance],
     &[Setting::RerollRhythm],
+    &[Setting::Variation],
+    &[Setting::Group],
+    &[Setting::Grid],
 ];
 
 /// The row `setting` is on.
@@ -336,6 +359,9 @@ pub const MAX_INVERSION: i32 = 1;
 
 /// The most semitones `TRANSPOSE` moves the notes by, either way.
 pub const MAX_TRANSPOSE: i32 = 24;
+
+/// Steps in a group at start: four clock periods, a beat of sixteenths.
+pub const DEFAULT_GROUP: u8 = 4;
 
 /// The most octaves `OCTAVE` moves the whole by, either way.
 pub const MAX_OCTAVE: i32 = 3;
@@ -372,13 +398,17 @@ pub struct Settings {
     pub chord: Chord,
     /// Its inversion, −1 to +1 ([`MAX_INVERSION`]).
     pub inversion: i8,
-    /// The gate's length, in percent of the clock's period.
+    /// The gate's length, in percent of the step's duration.
     pub gate_percent: u8,
     /// Which steps play and which tie ([`Rhythm`]).
     pub rhythm: Rhythm,
     /// The chance a step's rhythm is redrawn as the clock reaches it, in
     /// percent, apart from its note.
     pub rhythm_chance_percent: u8,
+    /// How a group's durations are shaped ([`Shape`]).
+    pub shape: Shape,
+    /// Steps in a group, 1 to [`MAX_GROUP`]; at most the loop's length.
+    pub group: u8,
 }
 
 impl Settings {
@@ -398,6 +428,8 @@ impl Settings {
         gate_percent: 50,
         rhythm: Rhythm::DEFAULT,
         rhythm_chance_percent: 0,
+        shape: Shape::DEFAULT,
+        group: DEFAULT_GROUP,
     };
 
     /// How a new note is drawn with these settings.
@@ -421,6 +453,7 @@ impl Settings {
             Setting::Center => i32::from(self.window.center),
             Setting::Bias => i32::from(self.window.bias),
             Setting::Density => i32::from(self.rhythm.density),
+            Setting::Variation => i32::from(self.shape.variation),
             _ => 0,
         }
     }
@@ -436,6 +469,7 @@ impl Settings {
             Setting::Center => self.window.center = i8::try_from(value).unwrap_or(0),
             Setting::Bias => self.window.bias = i8::try_from(value).unwrap_or(0),
             Setting::Density => self.rhythm.density = byte,
+            Setting::Variation => self.shape.variation = byte,
             _ => {}
         }
     }
@@ -444,7 +478,7 @@ impl Settings {
 /// What `MELODY` is set by (journal/D-043), in the order of the screen.
 // Every bound here is below a hundred; `From` is not `const`.
 #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
-pub const PARAM_SPECS: [ParamSpec; 16] = [
+pub const PARAM_SPECS: [ParamSpec; 19] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::choice("ROOT", &ROOT_NAMES),
@@ -482,6 +516,9 @@ pub const PARAM_SPECS: [ParamSpec; 16] = [
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEGATO", (0, 100), 1, 0, Unit::Percent),
     ParamSpec::number("R PROB", (0, 100), 1, 0, Unit::Percent),
+    ParamSpec::number("VARIATION", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("GROUP", (1, MAX_GROUP as i32), 1, 0, Unit::None),
+    ParamSpec::choice("GRID", &GRID_NAMES),
 ];
 
 /// What `MELODY` can be read for: the step playing (from 1) and the note A
@@ -506,12 +543,12 @@ fn millivolts(pitch: Pitch) -> MilliVolts {
     (product + product.signum() * 6) / 12
 }
 
-/// The gate on `GATE`: open for a time, or held to the next clock for a tie.
+/// The gate on `GATE`: open for a time, or held to the next step for a tie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Gate {
     /// Time left open.
     micros: u32,
-    /// Whether it stays open until the next clock, which ties to the step
+    /// Whether it stays open until the next step, which ties to the step
     /// playing.
     held: bool,
     /// Whether it is kept low on this tick, so that a new gate after a held
@@ -549,6 +586,8 @@ pub struct MelodyApp {
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
     assign_menu: AssignMenu,
+    /// The group under way and which of its steps have started.
+    schedule: Schedule,
     selected: usize,
     /// The step the panel edits, `None` outside the sequence.
     editing: Option<usize>,
@@ -581,6 +620,7 @@ impl MelodyApp {
                 // No input at start, `TRANSPOSE` included: one is given in the
                 // submenu, as to any other setting.
                 assign_menu: AssignMenu::new(),
+                schedule: Schedule::ARMED,
                 selected: 0,
                 editing: None,
                 clock: false,
@@ -661,15 +701,16 @@ impl MelodyApp {
 
         let reset = input.triggers[1];
         if reset && !self.reset {
-            self.sequence.reset();
+            self.arm();
         }
         self.reset = reset;
         let clock = input.triggers[0];
         if clock && !self.clock {
             self.tempo.edge();
-            self.step(assigned);
+            self.edge(assigned);
         }
         self.clock = clock;
+        self.start_due(assigned);
 
         self.outputs = self.levels(assigned);
         self.outputs
@@ -690,21 +731,74 @@ impl MelodyApp {
         settings
     }
 
-    /// Moves to the next step with the settings its inputs give now, and
-    /// opens D's gate.
-    ///
-    /// A silent step leaves the note and the gate as they were, a held gate
-    /// closed; a step that plays takes the note, ties to a held gate or
-    /// opens a new one (a tick low first after a held one), and holds it
-    /// to the next clock when the next step ties to it.
-    fn step(&mut self, assigned: &Assignments<'_>) {
+    /// Arms the sequence: the next clock starts a group on the first step,
+    /// the rest of the group under way abandoned.
+    fn arm(&mut self) {
+        self.sequence.reset();
+        self.schedule.arm();
+    }
+
+    /// Counts a clock edge; one that starts a group skips the steps the last
+    /// one left and plans the new one with the settings its inputs give now.
+    fn edge(&mut self, assigned: &Assignments<'_>) {
         let latched = self.with_inputs(assigned);
         self.sequence.set_length(latched.length);
-        let step = self.sequence.clock(
+        let length = usize::from(self.sequence.length());
+        let Edge::Starts { skipped, first } = self.schedule.edge(length) else {
+            return;
+        };
+        for step in skipped.filter(|&step| step < length) {
+            self.sequence.enter(
+                step,
+                latched.chance_percent,
+                latched.rhythm_chance_percent,
+                latched.draw(),
+            );
+        }
+        let count = usize::from(latched.group.max(1)).min(length - first);
+        let weights: [u8; MAX_STEPS] =
+            core::array::from_fn(|index| self.sequence.beat(first + index).weight);
+        self.schedule
+            .begin(Plan::new(first, &weights[..count], latched.shape));
+    }
+
+    /// Starts every step of the group now due.
+    fn start_due(&mut self, assigned: &Assignments<'_>) {
+        let since = self.tempo.since_micros().unwrap_or(0);
+        let period = self.tempo.period_micros();
+        while let Some(index) = self.schedule.due(since, period) {
+            self.start(index, assigned);
+        }
+    }
+
+    /// Moves to step `index` of the group with the settings its inputs give
+    /// now, and opens D's gate.
+    ///
+    /// An absorbed step (no share of the group) or a silent one leaves the
+    /// note as it was, a silent one closing a held gate; a step that plays
+    /// takes the note, ties to a held gate or opens a new one (a tick low
+    /// first after a held one) for `GATE` percent of its duration, and holds
+    /// it to the next step that plays when that one ties to it.
+    fn start(&mut self, index: usize, assigned: &Assignments<'_>) {
+        let Some(plan) = self.schedule.plan().copied() else {
+            return;
+        };
+        let latched = self.with_inputs(assigned);
+        self.sequence.set_length(latched.length);
+        let step = plan.first() + index;
+        if step >= usize::from(self.sequence.length()) {
+            // The loop shrank under the group: the next edge goes on.
+            return;
+        }
+        self.sequence.enter(
+            step,
             latched.chance_percent,
             latched.rhythm_chance_percent,
             latched.draw(),
         );
+        if plan.length(index) == 0 {
+            return;
+        }
         let rhythm = latched.rhythm;
         let beat = self.sequence.beat(step);
         if !beat.plays(rhythm) {
@@ -717,12 +811,17 @@ impl MelodyApp {
         if !tied && (self.gate.held || self.gate.micros > 0) {
             self.gate.gap = true;
         }
-        self.gate.held = self.sequence.beat(self.sequence.after(step)).ties(rhythm);
+        let next = match plan.next_played(index) {
+            Some(next) => plan.first() + next,
+            None => self.sequence.after(plan.first() + plan.count() - 1),
+        };
+        self.gate.held = self.sequence.beat(next).ties(rhythm);
         let gate = self
             .tempo
             .period_micros()
             .map_or(UNKNOWN_GATE_MICROS, |period| {
-                let part = u64::from(period) * u64::from(self.settings.gate_percent) / 100;
+                let duration = u64::from(plan.duration_micros(index, period));
+                let part = duration * u64::from(self.settings.gate_percent) / 100;
                 u32::try_from(part).unwrap_or(u32::MAX)
             });
         self.gate.micros = gate.max(MIN_GATE_MICROS);
@@ -894,7 +993,8 @@ impl MelodyApp {
                     crate::apps::param::Kind::Choice(names) => names.len(),
                     _ => 1,
                 };
-                let next = if setting == Setting::Jump {
+                // `JUMP` and `GRID`, amounts, stop at their ends.
+                let next = if matches!(setting, Setting::Jump | Setting::Grid) {
                     let last = i32::try_from(count).unwrap_or(1) - 1;
                     let moved = (i32::from(choice) + turns).clamp(0, last);
                     usize::try_from(moved).unwrap_or(0)
@@ -930,6 +1030,9 @@ impl MelodyApp {
             Setting::Density => write!(out, "{}%", settings.rhythm.density),
             Setting::Legato => write!(out, "{}%", settings.rhythm.legato),
             Setting::RhythmChance => write!(out, "{}%", settings.rhythm_chance_percent),
+            Setting::Variation => write!(out, "{}%", settings.shape.variation),
+            Setting::Group => write!(out, "{}", settings.group),
+            Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
             Setting::Jump => write!(out, "{}", JUMP_NAMES[jump_choice(settings)]),
             Setting::Chord => write!(out, "{}", CHORD_NAMES[settings.chord.index()]),
             Setting::Gate => write!(out, "{}%", settings.gate_percent),
@@ -1356,6 +1459,9 @@ impl App for MelodyApp {
             Setting::Density => number(i32::from(settings.rhythm.density)),
             Setting::Legato => number(i32::from(settings.rhythm.legato)),
             Setting::RhythmChance => number(i32::from(settings.rhythm_chance_percent)),
+            Setting::Variation => number(i32::from(settings.shape.variation)),
+            Setting::Group => number(i32::from(settings.group)),
+            Setting::Grid => choice(settings.shape.grid.index()),
             Setting::Jump => choice(jump_choice(settings)),
             Setting::Chord => choice(settings.chord.index()),
             Setting::Invert => number(i32::from(settings.inversion)),
@@ -1396,6 +1502,13 @@ impl App for MelodyApp {
             (Setting::Legato, ParamValue::Number(legato)) => settings.rhythm.legato = byte(legato),
             (Setting::RhythmChance, ParamValue::Number(chance)) => {
                 settings.rhythm_chance_percent = byte(chance);
+            }
+            (Setting::Variation, ParamValue::Number(variation)) => {
+                settings.shape.variation = byte(variation);
+            }
+            (Setting::Group, ParamValue::Number(group)) => settings.group = byte(group),
+            (Setting::Grid, ParamValue::Choice(grid)) => {
+                settings.shape.grid = Grid::from_index(usize::from(grid));
             }
             (Setting::Jump, ParamValue::Choice(choice)) => {
                 // `OFF` and `NO REP` draw over the range; past them, a walk.
@@ -1440,7 +1553,7 @@ impl App for MelodyApp {
     fn act(&mut self, index: usize, assigned: &Assignments<'_>) -> Result<(), Refused> {
         match index {
             0 => self.reroll(assigned),
-            1 => self.sequence.reset(),
+            1 => self.arm(),
             2 => self.reroll_rhythm(),
             _ => return Err(Refused::NoSuch),
         }
@@ -1528,7 +1641,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rows_hold_every_field_once_in_four_pages() {
+    fn the_rows_hold_every_field_once_in_five_pages() {
         let mut walked = ROWS.iter().flat_map(|row| row.iter().copied());
         for field in FIELDS {
             assert_eq!(walked.next(), Some(field), "the rows read in FIELDS' order");
@@ -1537,7 +1650,7 @@ mod tests {
         for setting in Setting::ALL {
             assert!(FIELDS.contains(&setting), "{setting:?}");
         }
-        assert_eq!(PAGES, 4, "the rhythm's page, until the options page");
+        assert_eq!(PAGES, 5, "the rhythm's pages, until the options page");
         assert_eq!(row_label(ROWS[2]), "KEY");
         assert_eq!(row_label(ROWS[3]), "CHORD");
     }

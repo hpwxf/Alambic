@@ -18,7 +18,7 @@ and C a chord built on it in the same scale, D a gate.
 | `NOTE` | A | the step's note, 1 V/octave, C4 at 0 V |
 | `CH1` | B | the chord's lower tone, 1 V/octave |
 | `CH2` | C | the chord's upper tone, 1 V/octave |
-| `GATE` | D | 5 V for `GATE` percent of the clock's period on a step that plays, then 0 V; held to the next clock when that step ties (*Rhythm*) |
+| `GATE` | D | 5 V for `GATE` percent of the step's duration on a step that plays, then 0 V; held to the next step when that one ties (*Rhythm*) |
 
 The jacks are the defaults; the routing page moves each port as for any app
 (README, *Apps and the app menu*). Every port carries a level, so another
@@ -127,6 +127,42 @@ revision of 2026-11-27, continued), and looping with it:
 * `R REROLL`: draws the whole rhythm anew, the melody untouched; `REROLL`
   draws the melody, the rhythm untouched.
 
+## Durations
+
+A step lasts a clock period at start. It can also last its share of a
+*group* of steps, which always takes as many clock periods as it has steps
+(journal/D-047, revision of 2026-11-27, continued 2): the steps move off the
+clock, some longer, some shorter, and the loop falls back on it at every
+group. Each step keeps a duration weight, drawn once with its rhythm (`R
+PROB`, `R REROLL`), as it keeps a place for its note; the settings share
+the group's time by the weights, so the melody stays where it is while the
+rhythm moves.
+
+* `GROUP`, 1 to 32 (4 at start): the steps in a group, from step 1; at most
+  the loop's length, the last group shorter when the loop is not a multiple
+  of it. At 1, every step falls on its clock.
+* `VARIATION`, 0 to 100 % (0 at start): how far the durations part. At 0
+  every step lasts a period, as before; towards 100 % the heavier steps
+  take more of the group, the lighter less.
+* `GRID`: the quantum of the durations, named for a clock of sixteenth
+  notes: `1/8`, `1/8T`, `1/16` (at start), `1/16T`, `1/32`, `1/32T`, or
+  `FREE` (a 48th of a period). A group holds a whole number of them, rounded
+  when the grid does not fit it (`1/8` over three clocks), so its end stays
+  on the clock: `1/8T` over a group of four gives eighth triplets.
+
+The share of each step is rounded so that the group's sum stays exact. A
+step given no share is absorbed: the clock passes it (`PROB` and `R PROB`
+still apply) but it plays nothing, the gate before left as it is; the
+lightest steps go first as `VARIATION` rises. A grid coarser than the clock
+(`1/8` over four sixteenths) always absorbs some.
+
+A group is planned at the clock that starts it, with `VARIATION` (and its
+input), `GROUP`, `GRID` and the weights as they read then, and holds to the
+next group. Between two clocks, a step starts on the clock's period as
+measured; each clock realigns the group, and a step not started when the
+next group's clock comes is passed. Until two clocks give the rate, the
+steps start on the clocks. A reset abandons the group under way.
+
 ## Chords
 
 `CH1` and `CH2` carry two tones stacked on A's note in the scale, so the
@@ -158,8 +194,8 @@ note and the gate, two are left for the chord (journal/D-047, revision of
 
 ## Settings
 
-Four pages of four rows; the scroll bar left of the list shows which page
-is on screen. (The rhythm's page will move to an options page.) Two rows hold two fields each: `KEY`, the root then the scale
+Five pages of four rows at most; the scroll bar left of the list shows
+which page is on screen. (The rhythm's pages will move to an options page.) Two rows hold two fields each: `KEY`, the root then the scale
 (`C MAJOR`), and `CHORD`, the chord then its inversion's arrow. The left
 encoder walks the fields one by one, left to right and row by row; the right
 encoder changes the one picked. A row of one field is highlighted whole when
@@ -175,7 +211,7 @@ picked; in a row of two, only the field picked is boxed.
 | 1 | `CHORD` | `INVERT` | ↓, –, ↑ | – | the inversion (*Chords*) |
 | 2 | `OCTAVE` | | −3 to +3 | 0 | octaves the whole moves by |
 | 2 | `TRANSPOSE` | | −24 to +24 | 0 | semitones added before quantising, so the melody moves within the scale |
-| 2 | `GATE` | | 1–99 % | 50 % | the gate's length, in percent of the clock's period (10 ms until two clocks give the rate) |
+| 2 | `GATE` | | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 2 | `REROLL` | | `PRESS` | — | an action: the right encoder's click draws the whole melody anew, the rhythm untouched; the row reads `DONE` for half a second |
 | 3 | `JUMP` | | `OFF`, `NO REP`, 1–7 | `OFF` | how a step is drawn: an even place, one whose note never repeats the step before's, or a walk of up to so many degrees (*Chance and draws*) |
 | 3 | `SPREAD` | | 0–48 semitones | 24 | the window's width: the loop stretches or narrows at once |
@@ -185,6 +221,9 @@ picked; in a row of two, only the field picked is boxed.
 | 4 | `LEGATO` | | 0–100 % | 0 % | the share of the played steps tied to the one before |
 | 4 | `R PROB` | | 0–100 % | 0 % | the chance a step's rhythm is drawn anew at the clock |
 | 4 | `R REROLL` | | `PRESS` | — | an action: draws the whole rhythm anew; the row reads `DONE` for half a second |
+| 5 | `VARIATION` | | 0–100 % | 0 % | how far the steps' durations part within a group (*Durations*) |
+| 5 | `GROUP` | | 1–32 | 4 | steps whose durations sum to as many clock periods |
+| 5 | `GRID` | | `1/8` to `1/32T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
 
 The probe names each field as its own parameter (`ROOT`, `SCALE`, `CHORD`,
 `INVERT` from −1 to +1, `JUMP` by its names).
@@ -216,11 +255,12 @@ above 0 %, an edited step may be redrawn when the clock reaches it; set
 
 ## CV inputs
 
-Seven settings take an input: `LENGTH`, `PROB`, `TRANSPOSE`, `SPREAD`,
-`CENTER`, `BIAS` and `DENSITY`. A right click on one opens its input submenu, shared
+Eight settings take an input: `LENGTH`, `PROB`, `TRANSPOSE`, `SPREAD`,
+`CENTER`, `BIAS`, `DENSITY` and `VARIATION`. A right click on one opens its input submenu, shared
 with the other apps (README, *Assigning an input*): which `CV`, its scale,
 shift, bounds and effect. `LENGTH`, `PROB` and `TRANSPOSE` read their input
-at each clock, so a step plays as it started; the window's three and
+as each step starts, so a step plays as it started; `VARIATION` at the
+clock that starts a group; the window's three and
 `DENSITY` act at once, so an LFO on `SPREAD` breathes the melody wider and narrower while it
 plays.
 
@@ -231,7 +271,7 @@ plays.
 | `TRANSPOSE` | 12 semitones a volt (1 V/octave) | 0 |
 | `SPREAD` | 12 semitones a volt | 0 |
 | `CENTER`, `BIAS` | 20 % a volt | 0 % |
-| `DENSITY` | 20 % a volt | 0 % |
+| `DENSITY`, `VARIATION` | 20 % a volt | 0 % |
 
 `MUL` multiplies the panel's value by the input over 5 V. No setting has
 an input at start, `TRANSPOSE` included. Give `TRANSPOSE` a `CV` with `ADD`
@@ -273,5 +313,7 @@ cargo probe get melody note
 cargo probe act melody reroll
 ```
 
-The steps' notes and rhythm are not visible to the probe, and are not saved: the
-sequence starts from the same seed at each start.
+The steps' notes and rhythm are not visible to the probe as parameters;
+`cargo probe save` writes them to a patch file (`places`, `plays`, `ties`,
+`weights`) and `cargo probe load` brings them back (journal/D-050). Without
+a patch, the sequence starts from the same seed at each start.

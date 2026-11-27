@@ -974,6 +974,13 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    retriggers on. `R PROB 100%` with `PROB 0%`: the rhythm changes each time
    round under the same melody; `R REROLL` and `REROLL` each draw only their
    own.
+10. Durations: a clock of sixteenths, `GROUP 4`, `GRID 1/32`, `VARIATION`
+    from 0 up to 100 %: the notes move off the clock, some longer, some
+    shorter, but every fourth clock the first step of a group falls on it
+    (a second sequencer on the same clock stays in step). `GRID 1/8`: at
+    most two notes a group, on the eighths; `GRID 1/8T`: triplets. `GROUP 1`:
+    a note a clock whatever `VARIATION`. `GATE 50%` stays half of each
+    note's own length.
 
 ### 9.3j — Internal routing (journal/D-048)
 
