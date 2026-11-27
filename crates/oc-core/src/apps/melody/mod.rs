@@ -601,6 +601,9 @@ pub struct MelodyApp {
     assign_menu: AssignMenu,
     /// The group under way and which of its steps have started.
     schedule: Schedule,
+    /// Whether the draws at the clock are held, the applet frozen: the steps
+    /// stay as they were drawn (journal/D-049, revision of 2026-11-27).
+    holding: bool,
     selected: usize,
     /// The step the panel edits, `None` outside the sequence.
     editing: Option<usize>,
@@ -634,6 +637,7 @@ impl MelodyApp {
                 // submenu, as to any other setting.
                 assign_menu: AssignMenu::new(),
                 schedule: Schedule::ARMED,
+                holding: false,
                 selected: 0,
                 editing: None,
                 clock: false,
@@ -744,6 +748,16 @@ impl MelodyApp {
         settings
     }
 
+    /// The chances a step reached is redrawn with, its note's and its
+    /// rhythm's: none while the draws are held.
+    const fn chances(&self, latched: &Settings) -> (u8, u8) {
+        if self.holding {
+            (0, 0)
+        } else {
+            (latched.chance_percent, latched.rhythm_chance_percent)
+        }
+    }
+
     /// Arms the sequence: the next clock starts a group on the first step,
     /// the rest of the group under way abandoned.
     fn arm(&mut self) {
@@ -760,13 +774,10 @@ impl MelodyApp {
         let Edge::Starts { skipped, first } = self.schedule.edge(length) else {
             return;
         };
+        let (chance, rhythm_chance) = self.chances(&latched);
         for step in skipped.filter(|&step| step < length) {
-            self.sequence.enter(
-                step,
-                latched.chance_percent,
-                latched.rhythm_chance_percent,
-                latched.draw(),
-            );
+            self.sequence
+                .enter(step, chance, rhythm_chance, latched.draw());
         }
         let count = usize::from(latched.group.max(1)).min(length - first);
         let weights: [u8; MAX_STEPS] =
@@ -803,12 +814,9 @@ impl MelodyApp {
             // The loop shrank under the group: the next edge goes on.
             return;
         }
-        self.sequence.enter(
-            step,
-            latched.chance_percent,
-            latched.rhythm_chance_percent,
-            latched.draw(),
-        );
+        let (chance, rhythm_chance) = self.chances(&latched);
+        self.sequence
+            .enter(step, chance, rhythm_chance, latched.draw());
         if plan.length(index) == 0 {
             return;
         }
@@ -1440,6 +1448,11 @@ impl App for MelodyApp {
         let steps: Steps = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
         self.sequence.set_steps(&steps);
         Ok(())
+    }
+
+    /// Frozen, the clock plays the steps as they were drawn.
+    fn hold_draws(&mut self, held: bool) {
+        self.holding = held;
     }
 
     /// The step editor's long press draws a new note (journal/D-047): it is

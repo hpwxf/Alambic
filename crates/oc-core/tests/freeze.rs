@@ -261,3 +261,56 @@ fn a_freeze_with_the_pool_full_loses_no_assignment() {
     assert_eq!(after, before, "every assignment kept");
     assert_eq!(engine.apps().assigns_used(), POOL_ENTRIES);
 }
+
+#[test]
+fn a_frozen_melody_plays_what_it_drew_and_draws_again_once_published() {
+    use oc_core::apps::melody::Setting as MelodySetting;
+    use oc_core::apps::param::ParamValue;
+
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Melody);
+    tick(&mut engine, false);
+    for setting in [MelodySetting::Chance, MelodySetting::RhythmChance] {
+        let index = MelodySetting::ALL.iter().position(|&each| each == setting);
+        let app = engine.apps_mut().at_mut(0).unwrap();
+        app.set(index.unwrap(), ParamValue::Number(100)).unwrap();
+    }
+    let clock = |engine: &mut MockEngine| {
+        for high in (0..50).map(|ms| ms < 5) {
+            tick(engine, high);
+        }
+    };
+    let steps = |engine: &MockEngine| engine.app::<MelodyApp>().sequence().steps();
+    clock(&mut engine);
+    let drawing = steps(&engine);
+    clock(&mut engine);
+    assert_ne!(
+        steps(&engine),
+        drawing,
+        "PROB and R PROB at 100 %: new steps"
+    );
+
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), Some(0));
+    let held = steps(&engine);
+    let position = engine.app::<MelodyApp>().sequence().position();
+    for _ in 0..3 {
+        clock(&mut engine);
+    }
+    assert_ne!(
+        engine.app::<MelodyApp>().sequence().position(),
+        position,
+        "the clock still steps"
+    );
+    assert_eq!(steps(&engine), held, "frozen: nothing drawn");
+
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), None);
+    assert_eq!(
+        steps(&engine),
+        held,
+        "published: the copy's steps, the same"
+    );
+    clock(&mut engine);
+    assert_ne!(steps(&engine), held, "drawing again");
+}
