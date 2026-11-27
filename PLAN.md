@@ -99,6 +99,7 @@ l'écran et éditable pas à pas. Plan : [etape-14-melodie.md](docs/plan/etape-1
 | 14r | révision de D-047 : gamme `FREE`, la hauteur au cent sans tonique (`ROOT` à `--`), accord du majeur, édition et `JUMP` par demi-ton ; note et écart en cents au titre, comme les voix | ✅ |
 | 14s | révision de D-047 : durée des pas redistribuée par groupe (`VARIATION`, `GROUP`, `GRID`, `melody/timing.rs`), poids par pas tiré avec le rythme et sauvé dans le patch (`weights`, fichiers antérieurs au milieu), `GATE` en part de la durée ; cinquième page ; `.text` +2,4 Kio (41,7 Kio d'ITCM libres), pile 4 232 o libres | ✅ |
 | 14t | `SKEW` : courbe sur les poids de durée (`x^(2^(2·s))`, bornes fixes), surtout des notes courtes ou surtout des longues ; dernière ligne de la cinquième page ; `.text` +0,3 Kio (41,4 Kio d'ITCM libres), pile 4 224 o libres | ✅ |
+| 14u | colonnes de la séquence (et de l'éditeur) à la largeur de la durée des pas, tour suivant ; pas absorbé en pixel pointillé ; scénario `melody_durations` ; `.text` +0,4 Kio (41,0 Kio d'ITCM libres), pile inchangée | ✅ |
 
 ## Étape en cours : 15 — routage interne (D-048)
 
