@@ -484,3 +484,112 @@ fn the_editor_toggles_a_gate_and_redraws_a_note_on_a_long_press() {
         "the long press leaves the gate"
     );
 }
+
+/// Sets `setting`, a choice, to `index`.
+fn set_choice(engine: &mut MockEngine, setting: Setting, index: u8) {
+    let position = Setting::ALL
+        .iter()
+        .position(|&each| each == setting)
+        .unwrap();
+    engine
+        .apps_mut()
+        .at_mut(0)
+        .unwrap()
+        .set(position, oc_core::apps::param::ParamValue::Choice(index))
+        .unwrap();
+}
+
+/// `clocks` clocks of 100 ms: when each step started, in ms from the first
+/// clock, and which; and when the gate rose.
+fn starts(engine: &mut MockEngine, clocks: u32) -> (Vec<(u32, usize)>, Vec<u32>) {
+    let mut started = Vec::new();
+    let mut rises = Vec::new();
+    let mut position = app(engine).sequence().position();
+    let mut high = engine.outputs()[3] == GATE_MV;
+    for at in 0..clocks * 100 {
+        tick(engine, at % 100 < 5, false);
+        let now = app(engine).sequence().position();
+        if now != position {
+            started.push((at, now.unwrap()));
+            position = now;
+        }
+        let gate = engine.outputs()[3] == GATE_MV;
+        if gate && !high {
+            rises.push(at);
+        }
+        high = gate;
+    }
+    (started, rises)
+}
+
+#[test]
+fn without_variation_a_group_plays_a_step_a_clock() {
+    let mut engine = melody();
+    starts(&mut engine, 8);
+    let (started, _) = starts(&mut engine, 8);
+    let expected: Vec<_> = (0..8).map(|step| (step * 100, step as usize)).collect();
+    assert_eq!(started, expected);
+}
+
+#[test]
+fn variation_moves_the_steps_inside_a_group_that_ends_on_the_clock() {
+    let mut engine = melody();
+    set_param(&mut engine, Setting::Variation, 100);
+    // Eighths of a group of four clocks: 1/32 for a clock of sixteenths.
+    set_choice(&mut engine, Setting::Grid, 4);
+    starts(&mut engine, 8);
+    let (started, _) = starts(&mut engine, 16);
+    assert!(
+        started.iter().all(|&(at, _)| at % 50 == 0),
+        "on the grid: {started:?}"
+    );
+    assert!(
+        started.iter().any(|&(at, _)| at % 100 != 0),
+        "some step between two clocks: {started:?}"
+    );
+    for group in 0..4 {
+        let from = group * 400;
+        let steps: Vec<_> = started
+            .iter()
+            .filter(|&&(at, _)| (from..from + 400).contains(&at))
+            .collect();
+        let first = (group as usize % 2) * 4;
+        assert_eq!(steps[0].0, from, "the group starts on its clock: {steps:?}");
+        assert!(
+            steps
+                .iter()
+                .all(|&&(_, step)| (first..first + 4).contains(&step))
+        );
+        assert!(
+            steps.windows(2).all(|pair| pair[0].1 < pair[1].1),
+            "{steps:?}"
+        );
+    }
+}
+
+#[test]
+fn a_coarse_grid_absorbs_steps_and_one_group_step_stays_on_the_clock() {
+    let mut engine = melody();
+    set_param(&mut engine, Setting::Variation, 100);
+    // Eighths: two units in a group of four sixteenths.
+    set_choice(&mut engine, Setting::Grid, 0);
+    starts(&mut engine, 8);
+    let (_, rises) = starts(&mut engine, 16);
+    for group in 0..4 {
+        let from = group * 400;
+        let gates = rises
+            .iter()
+            .filter(|&&at| (from..from + 400).contains(&at))
+            .count();
+        assert!((1..=2).contains(&gates), "two notes at most: {rises:?}");
+    }
+    assert!(
+        rises.iter().all(|&at| at % 200 <= 1),
+        "on the eighths: {rises:?}"
+    );
+
+    set_param(&mut engine, Setting::Group, 1);
+    starts(&mut engine, 4);
+    let (_, rises) = starts(&mut engine, 4);
+    assert_eq!(rises.len(), 4, "a group of one: a gate a clock: {rises:?}");
+}

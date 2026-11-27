@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::io::{Read, Write};
 
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
+use oc_core::apps::melody::timing::MIDDLE_WEIGHT;
 use oc_core::modulation::{Assign, AssignLine};
 use oc_protocol::{InputSource, Target};
 use serde::{Deserialize, Serialize};
@@ -92,8 +93,8 @@ pub struct AssignPatch {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum StatePatch {
-    /// `MELODY`'s steps: each one's place in the window, play rank and tie
-    /// rank, as many as its loop can hold.
+    /// `MELODY`'s steps: each one's place in the window, play rank, tie
+    /// rank and duration weight, as many as its loop can hold.
     Steps {
         /// Places, 0 to the window's top.
         places: Vec<u16>,
@@ -101,6 +102,10 @@ pub enum StatePatch {
         plays: Vec<u8>,
         /// Tie ranks, against `LEGATO`.
         ties: Vec<u8>,
+        /// Duration weights, shared by `GROUP` and `VARIATION`; absent from
+        /// a file written before them, every step then in the middle.
+        #[serde(default)]
+        weights: Vec<u8>,
     },
     /// Another applet's state, as the module serialised it.
     Bytes {
@@ -249,6 +254,7 @@ fn state_patch(app: &str, bytes: &[u8]) -> StatePatch {
             places: steps.places.to_vec(),
             plays: steps.plays.to_vec(),
             ties: steps.ties.to_vec(),
+            weights: steps.weights.to_vec(),
         };
     }
     StatePatch::Bytes {
@@ -266,6 +272,7 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
             places,
             plays,
             ties,
+            weights,
         } => {
             let array = |name: &str, len: usize| {
                 if len == MAX_STEPS {
@@ -281,10 +288,15 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
                 places: [0; MAX_STEPS],
                 plays: [0; MAX_STEPS],
                 ties: [0; MAX_STEPS],
+                weights: [MIDDLE_WEIGHT; MAX_STEPS],
             };
             steps.places.copy_from_slice(places);
             steps.plays.copy_from_slice(plays);
             steps.ties.copy_from_slice(ties);
+            if !weights.is_empty() {
+                array("weights", weights.len())?;
+                steps.weights.copy_from_slice(weights);
+            }
             postcard::to_allocvec(&steps).map_err(|error| error.to_string())
         }
         StatePatch::Bytes { hex } => (0..hex.len())

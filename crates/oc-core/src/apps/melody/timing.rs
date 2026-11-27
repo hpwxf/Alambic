@@ -1,0 +1,539 @@
+//! When `MELODY`'s steps start: each step's duration, redistributed over a
+//! group of steps that always takes as many clock periods as it has steps
+//! (journal/D-047, revision of 2026-11-27, continued 2).
+//!
+//! A step keeps a duration *weight*, drawn once with its rhythm, as it keeps
+//! a place for its pitch. At the clock edge that starts a group, a [`Plan`]
+//! shares the group's units of [`Grid`] between its steps in proportion to
+//! their weights, contrasted by `VARIATION`; the largest remainders method
+//! keeps the sum exact, so the group ends on the clock. A step given no unit
+//! is absorbed: reached, never played. The plan then holds until the next
+//! group, and a [`Schedule`] says which of its steps is due as the group's
+//! phase grows, between edges predicted from the clock's period, at each
+//! edge realigned.
+
+use super::sequence::MAX_STEPS;
+
+/// The longest group, in steps: a whole loop.
+// `MAX_STEPS` is 32.
+#[allow(clippy::cast_possible_truncation)]
+pub const MAX_GROUP: u8 = MAX_STEPS as u8;
+
+/// A step's weight halfway between the lightest and the heaviest a draw
+/// gives: what `VARIATION 0%` gives every step.
+pub const MIDDLE_WEIGHT: u8 = 127;
+
+/// The quantum of the durations, named for a clock of sixteenth notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grid {
+    /// Two clock periods.
+    Eighth,
+    /// Two thirds of two periods: three in a group of four.
+    EighthTriplet,
+    /// One period.
+    Sixteenth,
+    /// Two thirds of a period.
+    SixteenthTriplet,
+    /// Half a period.
+    ThirtySecond,
+    /// A third of a period.
+    ThirtySecondTriplet,
+    /// A 48th of a period: nearly free.
+    Free,
+}
+
+/// [`Grid`]'s names, in the order of [`Grid::ALL`].
+pub const GRID_NAMES: [&str; 7] = ["1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "FREE"];
+
+impl Grid {
+    /// Every grid, coarsest first.
+    pub const ALL: [Self; 7] = [
+        Self::Eighth,
+        Self::EighthTriplet,
+        Self::Sixteenth,
+        Self::SixteenthTriplet,
+        Self::ThirtySecond,
+        Self::ThirtySecondTriplet,
+        Self::Free,
+    ];
+
+    /// Its rank in [`Self::ALL`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The grid at `index` in [`Self::ALL`], the last past it.
+    #[must_use]
+    pub const fn from_index(index: usize) -> Self {
+        if index < Self::ALL.len() {
+            Self::ALL[index]
+        } else {
+            Self::Free
+        }
+    }
+
+    /// Units in a clock period, as a fraction.
+    const fn per_period(self) -> (u32, u32) {
+        match self {
+            Self::Eighth => (1, 2),
+            Self::EighthTriplet => (2, 3),
+            Self::Sixteenth => (1, 1),
+            Self::SixteenthTriplet => (3, 2),
+            Self::ThirtySecond => (2, 1),
+            Self::ThirtySecondTriplet => (3, 1),
+            Self::Free => (48, 1),
+        }
+    }
+
+    /// Units in a group of `periods` clock periods, rounded to the nearest,
+    /// at least one: the group ends on the clock whatever the grid.
+    #[must_use]
+    pub fn units(self, periods: u32) -> u32 {
+        let (units, per) = self.per_period();
+        ((periods * units + per / 2) / per).max(1)
+    }
+}
+
+/// How a group's durations are shaped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shape {
+    /// The contrast of the weights, 0 (every step alike) to 100 %.
+    pub variation: u8,
+    /// The quantum of the durations.
+    pub grid: Grid,
+}
+
+impl Shape {
+    /// Every step alike, on the clock.
+    pub const DEFAULT: Self = Self {
+        variation: 0,
+        grid: Grid::Sixteenth,
+    };
+
+    /// `weight` contrasted round the middle by the variation.
+    fn contrasted(self, weight: u8) -> u32 {
+        let middle = i32::from(MIDDLE_WEIGHT);
+        let variation = i32::from(self.variation.min(100));
+        let moved = middle + variation * (i32::from(weight) - middle) / 100;
+        u32::try_from(moved).unwrap_or(0)
+    }
+}
+
+/// A group's durations: its steps, its units and each step's share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Plan {
+    /// The group's first step in the loop.
+    first: u8,
+    /// Steps in the group, at least one.
+    count: u8,
+    /// Units in the group, at least one.
+    units: u16,
+    /// Each step's units, from the first; the sum is `units`.
+    lengths: [u16; MAX_STEPS],
+}
+
+impl Plan {
+    /// The steps from `first`, one per weight, sharing their periods' units
+    /// as `shape` sets them.
+    #[must_use]
+    pub fn new(first: usize, weights: &[u8], shape: Shape) -> Self {
+        let count = weights.len().clamp(1, MAX_STEPS);
+        let periods = u32::try_from(count).unwrap_or(1);
+        let units = shape.grid.units(periods);
+        let mut contrasted = [0_u32; MAX_STEPS];
+        for (each, &weight) in contrasted.iter_mut().zip(weights) {
+            *each = shape.contrasted(weight);
+        }
+        let mut lengths = [0_u16; MAX_STEPS];
+        apportion(&contrasted[..count], units, &mut lengths[..count]);
+        Self {
+            first: u8::try_from(first).unwrap_or(0),
+            count: u8::try_from(count).unwrap_or(1),
+            units: u16::try_from(units).unwrap_or(u16::MAX),
+            lengths,
+        }
+    }
+
+    /// The group's first step in the loop.
+    #[must_use]
+    pub const fn first(&self) -> usize {
+        self.first as usize
+    }
+
+    /// Steps in the group.
+    #[must_use]
+    pub const fn count(&self) -> usize {
+        self.count as usize
+    }
+
+    /// Step `index` of the group's units: 0 for an absorbed step.
+    #[must_use]
+    pub fn length(&self, index: usize) -> u16 {
+        self.lengths.get(index).copied().unwrap_or(0)
+    }
+
+    /// Where step `index` of the group starts, in units from its start.
+    #[must_use]
+    pub fn onset(&self, index: usize) -> u32 {
+        self.lengths[..index.min(self.count())]
+            .iter()
+            .map(|&length| u32::from(length))
+            .sum()
+    }
+
+    /// How long step `index` of the group lasts with a clock of `period`
+    /// microseconds.
+    #[must_use]
+    pub fn duration_micros(&self, index: usize, period: u32) -> u32 {
+        let span = u64::from(self.length(index)) * u64::from(self.count) * u64::from(period);
+        u32::try_from(span / u64::from(self.units.max(1))).unwrap_or(u32::MAX)
+    }
+
+    /// The next step of the group from `index` that plays, absorbed ones
+    /// skipped; `None` past the last.
+    #[must_use]
+    pub fn next_played(&self, index: usize) -> Option<usize> {
+        (index + 1..self.count()).find(|&next| self.length(next) > 0)
+    }
+}
+
+/// Shares `total` units between `weights` in proportion, by the largest
+/// remainders: each takes the whole part of its quota, the units left go to
+/// the largest fractions, the earliest first among equals. Every share is 0
+/// to `total` and their sum is `total`; weights that sum to nothing share
+/// alike.
+fn apportion(weights: &[u32], total: u32, shares: &mut [u16]) {
+    let count = weights.len().min(shares.len());
+    if count == 0 {
+        return;
+    }
+    let sum: u64 = weights[..count]
+        .iter()
+        .map(|&weight| u64::from(weight))
+        .sum();
+    let alike = [1_u32; MAX_STEPS];
+    let (weights, sum) = if sum == 0 {
+        (&alike[..count], u64::try_from(count).unwrap_or(1))
+    } else {
+        (&weights[..count], sum)
+    };
+    let mut remainders = [0_u64; MAX_STEPS];
+    let mut given = 0_u32;
+    for ((share, remainder), &weight) in shares.iter_mut().zip(&mut remainders).zip(weights) {
+        let quota = u64::from(total) * u64::from(weight);
+        let whole = u32::try_from(quota / sum).unwrap_or(total);
+        *share = u16::try_from(whole).unwrap_or(u16::MAX);
+        *remainder = quota % sum;
+        given += whole;
+    }
+    for _ in given..total {
+        let mut best = 0;
+        for index in 1..count {
+            if remainders[index] > remainders[best] {
+                best = index;
+            }
+        }
+        shares[best] = shares[best].saturating_add(1);
+        // Taken: never twice, as fewer units are left than steps.
+        remainders[best] = 0;
+    }
+}
+
+/// What a clock edge does to the group under way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edge {
+    /// It falls within the group.
+    Within,
+    /// It starts a new group on step `first`, the steps `skipped` of the
+    /// last one never started: reached, not played.
+    Starts {
+        /// The loop's steps the clock left behind.
+        skipped: core::ops::Range<usize>,
+        /// The new group's first step.
+        first: usize,
+    },
+}
+
+/// Where the clock is in a group, and which of its steps have started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Schedule {
+    /// The group under way, `None` while armed.
+    plan: Option<Plan>,
+    /// The group's edges past its first, which starts it.
+    edges: u32,
+    /// The group's steps started.
+    started: usize,
+}
+
+impl Schedule {
+    /// Armed: no group under way.
+    pub const ARMED: Self = Self {
+        plan: None,
+        edges: 0,
+        started: 0,
+    };
+
+    /// The group under way.
+    #[must_use]
+    pub const fn plan(&self) -> Option<&Plan> {
+        self.plan.as_ref()
+    }
+
+    /// Abandons the group under way: the next edge starts one.
+    pub const fn arm(&mut self) {
+        self.plan = None;
+    }
+
+    /// Counts a clock edge: whether it falls within the group under way or
+    /// starts the next, which the caller then gives with [`Self::begin`].
+    /// A group ends after its last period, its steps not started by then
+    /// skipped, the next starting after it; or at once when the loop of
+    /// `length` steps has shrunk under its end, the next starting after
+    /// the last step started. Past the loop, or while armed, the next group
+    /// starts on the first step.
+    pub fn edge(&mut self, length: usize) -> Edge {
+        let Some(plan) = &self.plan else {
+            return Edge::Starts {
+                skipped: 0..0,
+                first: 0,
+            };
+        };
+        let wrap = |next: usize| if next < length { next } else { 0 };
+        let (first, count) = (plan.first(), plan.count());
+        if first + count > length {
+            return Edge::Starts {
+                skipped: 0..0,
+                first: wrap(first + self.started),
+            };
+        }
+        let edges = self.edges + 1;
+        if edges >= u32::from(plan.count) {
+            return Edge::Starts {
+                skipped: first + self.started.min(count)..first + count,
+                first: wrap(first + count),
+            };
+        }
+        self.edges = edges;
+        Edge::Within
+    }
+
+    /// Starts `plan`'s group at the edge that counted it.
+    pub const fn begin(&mut self, plan: Plan) {
+        self.plan = Some(plan);
+        self.edges = 0;
+        self.started = 0;
+    }
+
+    /// The group's next step due `since` microseconds after its last edge,
+    /// a clock of `period` microseconds, as its index in the group, now
+    /// counted as started; `None` when none is due. Between edges a step
+    /// starts on the period's prediction; never past the next edge.
+    pub fn due(&mut self, since: u32, period: Option<u32>) -> Option<usize> {
+        let plan = self.plan?;
+        let index = self.started;
+        if index >= plan.count() {
+            return None;
+        }
+        // The step's start and the group's phase in periods times units,
+        // compared in microseconds.
+        let onset = u64::from(plan.onset(index)) * u64::from(plan.count);
+        let units = u64::from(plan.units);
+        let reached = match period.filter(|&period| period > 0) {
+            Some(period) => {
+                let period = u64::from(period);
+                let since = u64::from(since).min(period - 1);
+                onset * period <= units * (u64::from(self.edges) * period + since)
+            }
+            None => onset <= units * u64::from(self.edges),
+        };
+        if !reached {
+            return None;
+        }
+        self.started += 1;
+        Some(index)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, apportion};
+
+    fn lengths<const N: usize>(plan: &Plan) -> [u16; N] {
+        assert_eq!(plan.count(), N);
+        core::array::from_fn(|index| plan.length(index))
+    }
+
+    #[test]
+    fn no_variation_gives_every_step_its_period() {
+        let plan = Plan::new(0, &[200, 3, 90, 254], Shape::DEFAULT);
+        assert_eq!(lengths(&plan), [1, 1, 1, 1]);
+        assert_eq!(plan.onset(2), 2);
+        assert_eq!(plan.duration_micros(1, 125_000), 125_000);
+    }
+
+    #[test]
+    fn the_largest_remainders_keep_the_sum() {
+        let full = |grid| Shape {
+            variation: 100,
+            grid,
+        };
+        let weights = [200, 40, 120, 90];
+        // 8 units: 3.56, 0.71, 2.13, 1.6.
+        let plan = Plan::new(0, &weights, full(Grid::ThirtySecond));
+        assert_eq!(lengths(&plan), [3, 1, 2, 2]);
+        // 4 units: 1.78, 0.36, 1.07, 0.8: the light step absorbed.
+        let plan = Plan::new(0, &weights, full(Grid::Sixteenth));
+        assert_eq!(lengths(&plan), [2, 0, 1, 1]);
+        assert_eq!(plan.next_played(0), Some(2), "past the absorbed step");
+        // Three units over four periods: eighth triplets.
+        let plan = Plan::new(0, &[MIDDLE_WEIGHT; 4], full(Grid::EighthTriplet));
+        assert_eq!(lengths(&plan), [1, 1, 1, 0]);
+        assert_eq!(plan.duration_micros(0, 120_000), 160_000);
+    }
+
+    #[test]
+    fn a_grid_names_its_units_in_a_group() {
+        assert_eq!(Grid::Eighth.units(4), 2);
+        assert_eq!(Grid::Eighth.units(3), 2, "rounded: the group stays whole");
+        assert_eq!(Grid::Eighth.units(1), 1, "at least one");
+        assert_eq!(Grid::EighthTriplet.units(4), 3);
+        assert_eq!(Grid::SixteenthTriplet.units(4), 6);
+        assert_eq!(Grid::ThirtySecondTriplet.units(4), 12);
+        assert_eq!(Grid::Free.units(2), 96);
+        for (index, grid) in Grid::ALL.into_iter().enumerate() {
+            assert_eq!(Grid::from_index(index), grid);
+        }
+    }
+
+    #[test]
+    fn weights_of_nothing_share_alike() {
+        let mut shares = [0; 3];
+        apportion(&[0, 0, 0], 7, &mut shares);
+        assert_eq!(shares, [3, 2, 2]);
+    }
+
+    #[test]
+    fn the_steps_start_on_the_edges_when_alike() {
+        let mut schedule = Schedule::ARMED;
+        assert_eq!(
+            schedule.edge(8),
+            Edge::Starts {
+                skipped: 0..0,
+                first: 0
+            },
+            "armed: a group starts"
+        );
+        schedule.begin(Plan::new(0, &[0; 4], Shape::DEFAULT));
+        assert_eq!(schedule.due(0, None), Some(0));
+        assert_eq!(
+            schedule.due(99_999, Some(100_000)),
+            None,
+            "not before the edge"
+        );
+        assert_eq!(schedule.edge(8), Edge::Within);
+        assert_eq!(schedule.due(0, Some(100_000)), Some(1));
+        assert_eq!(schedule.edge(8), Edge::Within);
+        assert_eq!(schedule.edge(8), Edge::Within);
+        assert_eq!(
+            schedule.due(0, Some(100_000)),
+            Some(2),
+            "a late step at the edge"
+        );
+        assert_eq!(schedule.due(0, Some(100_000)), Some(3));
+        let mut past = schedule;
+        assert_eq!(
+            schedule.edge(8),
+            Edge::Starts {
+                skipped: 4..4,
+                first: 4
+            },
+            "four periods: the next group"
+        );
+        assert_eq!(
+            past.edge(4),
+            Edge::Starts {
+                skipped: 4..4,
+                first: 0
+            },
+            "past the loop: the first"
+        );
+    }
+
+    #[test]
+    fn a_step_between_edges_starts_on_the_prediction() {
+        let shape = Shape {
+            variation: 100,
+            grid: Grid::ThirtySecond,
+        };
+        // [3, 1, 2, 2] in eighths of four periods: starts at 0, 1.5, 2, 3.
+        let mut schedule = Schedule::ARMED;
+        let _ = schedule.edge(8);
+        schedule.begin(Plan::new(0, &[200, 40, 120, 90], shape));
+        assert_eq!(schedule.due(0, Some(100_000)), Some(0));
+        assert_eq!(schedule.edge(8), Edge::Within);
+        assert_eq!(schedule.due(49_000, Some(100_000)), None);
+        assert_eq!(
+            schedule.due(50_000, Some(100_000)),
+            Some(1),
+            "half a period on"
+        );
+        assert_eq!(schedule.due(50_000, Some(100_000)), None);
+        assert_eq!(schedule.edge(8), Edge::Within);
+        assert_eq!(schedule.due(0, Some(100_000)), Some(2));
+    }
+
+    #[test]
+    fn a_shrunk_loop_ends_the_group_at_the_next_edge() {
+        let mut schedule = Schedule::ARMED;
+        let _ = schedule.edge(8);
+        schedule.begin(Plan::new(4, &[0; 4], Shape::DEFAULT));
+        assert_eq!(schedule.due(0, None), Some(0));
+        assert_eq!(schedule.edge(8), Edge::Within);
+        assert_eq!(schedule.due(0, None), Some(1));
+        assert_eq!(
+            schedule.edge(7),
+            Edge::Starts {
+                skipped: 0..0,
+                first: 6
+            },
+            "the loop now ends inside the group: on from the last started"
+        );
+        schedule.arm();
+        assert!(schedule.plan().is_none());
+    }
+
+    proptest! {
+        #[test]
+        fn every_group_ends_on_the_clock(
+            weights in proptest::collection::vec(0_u8..=254, 1..=32),
+            variation in 0_u8..=100,
+            grid in 0..Grid::ALL.len(),
+        ) {
+            let grid = Grid::from_index(grid);
+            let plan = Plan::new(0, &weights, Shape { variation, grid });
+            let periods = u32::try_from(weights.len()).unwrap();
+            let total: u32 = (0..plan.count()).map(|index| u32::from(plan.length(index))).sum();
+            prop_assert_eq!(total, grid.units(periods));
+            prop_assert_eq!(plan.onset(plan.count()), total);
+        }
+
+        #[test]
+        fn a_heavier_step_never_lasts_less(
+            weights in proptest::collection::vec(0_u8..=254, 2..=32),
+            variation in 0_u8..=100,
+            grid in 0..Grid::ALL.len(),
+        ) {
+            let plan = Plan::new(0, &weights, Shape { variation, grid: Grid::from_index(grid) });
+            for a in 0..weights.len() {
+                for b in 0..weights.len() {
+                    if weights[a] > weights[b] {
+                        prop_assert!(plan.length(a) + 1 >= plan.length(b), "{a} {b}");
+                    }
+                }
+            }
+        }
+    }
+}

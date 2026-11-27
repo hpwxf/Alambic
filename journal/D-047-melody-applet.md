@@ -246,3 +246,69 @@ mélodie (manuels relus le 2026-11-27). C'était le premier manque relevé face 
 **Ce qui ferait changer d'avis.** Une liaison qui sonne mal avec des gates courtes (`GATE` bas) : la tenir à la
 longueur de `GATE` au lieu de l'étendre au pas suivant. Un rythme manuel écrasé par `DENSITY 0 %` qui gêne : un
 verrou par pas, hors des seuils.
+
+## Révision du 2026-11-27 (suite 2) : la durée des pas, redistribuée par groupe
+
+**Statut de cette révision** : décidée le 2026-11-27 ; `VARIATION`, `GROUP` et `GRID` implémentés dans le commit de
+cette section (`melody/timing.rs`), `SKEW` dans le commit suivant.
+
+**Contexte.** Le rythme tiré à part (silences, liaisons) laisse un manque face au meloDICER (User Guide V 1.4, relu le
+2026-11-27) : la durée des notes. Le meloDICER a `NOTE VALUE` (une valeur fixe, de 1 à 1/32, triolets compris) et
+`VARIATION` (d'autres valeurs au hasard, plus longues ou plus courtes), sur une grille de temps qui lui est propre
+(horloge à 1, 4 ou 24 PPQN, pattern d'au plus quatre noires) ; le nombre de notes y varie. `MELODY` joue un pas par
+front d'horloge : une durée n'y est qu'un multiple de la période.
+
+**Options.**
+
+* une seconde app à événements de durée variable dans une mesure, comme le meloDICER : le nombre de notes change, une
+  hauteur n'est plus attachée à un pas ; éditeur, écran et `LENGTH` à refaire ;
+* dans `MELODY`, des pas « tenus » (plus longs) et « divisés » (en rafale) choisis par rangs ;
+* **dans `MELODY`, une durée par pas redistribuée sur un groupe de pas** : comme la place pour la hauteur, une valeur
+  brute tirée une fois et projetée par des réglages globaux, la somme d'un groupe de N pas valant N périodes.
+
+**Décidé (proposé par l'utilisateur, détails par l'assistant) : la redistribution par groupe.** Les pas restent des
+pas, chacun garde sa note : le rythme bouge sans déplacer la mélodie, et la boucle retombe juste tous les N pas.
+
+* **Ce qu'un pas garde en plus** : `w`, son poids de durée, un rang de 0 à 254 tiré une fois avec son rythme, comme
+  `play` et `tie` (`R PROB`, `R REROLL`). Il entre dans l'état du patch (D-050) : `melody::Steps` gagne `weights`, que
+  le fichier TOML écrit à côté de `plays` et `ties` ; un fichier qui n'en a pas (antérieur) les prend tous au milieu.
+* **`GROUP`** (1 à 32, 4 par défaut) : la somme des durées d'un groupe de `GROUP` pas vaut exactement `GROUP`
+  périodes. Valeur effective min(`GROUP`, `LENGTH`) ; le réglage garde la sienne quand la boucle raccourcit. Les
+  groupes partent du pas 1 ; si `LENGTH` n'en est pas un multiple, le dernier est plus court (r pas sur r périodes).
+  `GROUP 1` cale chaque pas sur son front.
+* **`VARIATION`** (0 à 100 %, 0 par défaut) : le contraste des poids autour du milieu, `w' = m + v·(w − m)`, `m` =
+  127 ; à 0 tous les pas sont égaux, le comportement d'avant, à 100 % les poids bruts. Assignable à une entrée CV
+  (20 % par volt).
+* **`GRID`**, le quantum des durées, nommé en valeur de note pour une horloge à la double croche : `1/8`, `1/8T`,
+  `1/16` (par défaut), `1/16T`, `1/32`, `1/32T`, `FREE` (1/48 de période). Un groupe compte `U` unités, `GROUP` fois
+  les unités d'une période arrondi au plus proche, au moins une : 2 par période à `1/32`, 2/3 à `1/8T`, d'où 3 unités
+  sur un groupe de 4, un triolet de croches exact. Une valeur qui ne tombe pas juste sur le groupe (`1/8` sur un groupe
+  impair) arrondit le nombre d'unités : la fin du groupe reste juste.
+* **La répartition** : chaque pas reçoit `U·w'/Σw'` unités, arrondies par la méthode des plus forts restes (à égalité,
+  le pas le plus tôt), ce qui garde la somme exacte ; Σw' nul : parts égales. Un pas qui reçoit 0 unité est absorbé :
+  il est atteint (`PROB` et `R PROB` s'y appliquent) mais ne joue pas, ni note ni gate, la gate d'avant restant comme
+  elle est ; les poids les plus faibles disparaissent les premiers quand `VARIATION` monte. Plus de pas que d'unités
+  (`1/8` sur un groupe de 4) en absorbe forcément.
+* **Quand** : le plan d'un groupe se calcule au front qui le commence (`VARIATION` et son entrée lus à ce front,
+  `GROUP`, `GRID`, les poids des pas), puis reste figé jusqu'au groupe suivant ; un nouveau tirage de `R PROB` compte
+  au tour suivant. Latence d'au plus `GROUP` pas, en échange d'un groupe toujours juste.
+* **Le temps** : un pas commence quand la phase du groupe, `k + t/P` (front `k` du groupe, `t` depuis ce front, `P`
+  la période moyenne de `Tempo`), atteint son début, jamais au-delà du front suivant, qui recale : l'erreur reste
+  bornée à une période quand le tempo varie. Période inconnue (avant deux fronts) : les pas partent aux fronts. Un pas
+  pas encore parti quand arrive le front qui commence le groupe suivant est sauté (atteint, pas joué).
+* **`GATE`** : en pourcentage de la durée du pas, et non plus de la période ; la même chose sur des pas égaux.
+  `LENGTH`, `PROB` et `TRANSPOSE` se lisent au début de chaque pas.
+* **Reset** : arme comme avant ; le reste du plan est abandonné et le front suivant commence un groupe au pas 1. Une
+  `LENGTH` raccourcie sous la fin du groupe en cours le termine au front suivant, qui commence un groupe au pas
+  d'après, ou au pas 1 s'il est au-delà.
+* **`SKEW`** (−100 à +100 %, 0 par défaut ; commit suivant) : l'asymétrie des durées, une courbe sur les poids
+  normalisés, `x^(2^(2·s))`, comme `BIAS` sur les places. Vers + les poids se tassent vers le bas : surtout des notes
+  courtes, parfois une longue ; vers − vers le haut : surtout des longues, parfois une rafale. Appliquée avant
+  `VARIATION`, sans effet à `VARIATION 0 %`.
+* **L'écran** reste une colonne par pas ; des colonnes à la largeur de la durée sont laissées pour plus tard.
+* **Pages** : une cinquième page (`VARIATION`, `GROUP`, `GRID`, puis `SKEW`), à reprendre avec la page d'options.
+
+**Ce qui ferait changer d'avis.** Un plan figé trop lent à suivre une CV sur `VARIATION` : redistribuer le reste du
+groupe en cours. Des rafales trop systématiques après une note longue : choisir où va la compensation, ou le modèle à
+nombre de notes variable dans une seconde app. Des noms de `GRID` qui trompent sur une horloge autre que la double
+croche : des divisions de la période (×2, ×3).

@@ -12,12 +12,15 @@
 //! A step also keeps a [`Beat`]: its rank to play and its rank to tie,
 //! drawn apart from its place, with a chance of their own, and compared to
 //! the density and the legato as they read, so those act at once too
-//! (journal/D-047, revision of 2026-11-27, continued).
+//! (journal/D-047, revision of 2026-11-27, continued); and its duration's
+//! weight, which [`super::timing`] shares a group's periods by (continued
+//! 2).
 //!
 //! Every draw comes from one xorshift generator seeded the same at start, so
 //! a run replays exactly, on every backend.
 
 use super::scale::Scale;
+use super::timing::MIDDLE_WEIGHT;
 use super::window::{PLACE_MAX, Window};
 
 /// The most steps a sequence has.
@@ -33,6 +36,8 @@ pub struct Steps {
     pub plays: [u8; MAX_STEPS],
     /// Each step's tie rank, compared with `LEGATO`.
     pub ties: [u8; MAX_STEPS],
+    /// Each step's duration weight, shared by `GROUP` and `VARIATION`.
+    pub weights: [u8; MAX_STEPS],
 }
 
 /// The longest walk from one step to the next, in degrees.
@@ -80,7 +85,8 @@ impl Rhythm {
     };
 }
 
-/// One step's rhythm: its rank to play and its rank to tie, drawn once.
+/// One step's rhythm: its rank to play, its rank to tie and its duration's
+/// weight, drawn once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Beat {
     /// The step plays when this is under the density's threshold.
@@ -88,9 +94,18 @@ pub struct Beat {
     /// A played step ties to the one before when this is under the
     /// legato's threshold.
     pub tie: u8,
+    /// Its share of its group's periods, against the others', 0 to 254.
+    pub weight: u8,
 }
 
 impl Beat {
+    /// A beat that plays, ties never and lasts as long as any.
+    const PLAYING: Self = Self {
+        play: PLAYING,
+        tie: RANK_DRAWN_MAX,
+        weight: MIDDLE_WEIGHT,
+    };
+
     /// Whether the step plays with `rhythm`.
     #[must_use]
     pub fn plays(self, rhythm: Rhythm) -> bool {
@@ -152,10 +167,7 @@ impl Sequence {
     pub fn new(length: u8, draw: Draw) -> Self {
         let mut sequence = Self {
             places: [PLACE_MAX / 2; MAX_STEPS],
-            beats: [Beat {
-                play: PLAYING,
-                tie: RANK_DRAWN_MAX,
-            }; MAX_STEPS],
+            beats: [Beat::PLAYING; MAX_STEPS],
             length: 1,
             position: None,
             seed: SEED,
@@ -174,6 +186,7 @@ impl Sequence {
             places: self.places,
             plays: self.beats.map(|beat| beat.play),
             ties: self.beats.map(|beat| beat.tie),
+            weights: self.beats.map(|beat| beat.weight),
         }
     }
 
@@ -181,8 +194,12 @@ impl Sequence {
     /// the step playing and the draws to come stay.
     pub fn set_steps(&mut self, steps: &Steps) {
         self.places = steps.places;
-        for ((beat, &play), &tie) in self.beats.iter_mut().zip(&steps.plays).zip(&steps.ties) {
-            *beat = Beat { play, tie };
+        for (index, beat) in self.beats.iter_mut().enumerate() {
+            *beat = Beat {
+                play: steps.plays[index],
+                tie: steps.ties[index],
+                weight: steps.weights[index].min(RANK_DRAWN_MAX),
+            };
         }
     }
 
@@ -241,18 +258,31 @@ impl Sequence {
     /// `rhythm_percent`, apart: the step it plays.
     pub fn clock(&mut self, chance_percent: u8, rhythm_percent: u8, draw: Draw) -> usize {
         let next = match self.position {
-            Some(position) if position + 1 < self.length => position + 1,
+            Some(position) if position + 1 < self.length => usize::from(position) + 1,
             _ => 0,
         };
-        self.position = Some(next);
-        let next = usize::from(next);
+        self.enter(next, chance_percent, rhythm_percent, draw);
+        next
+    }
+
+    /// Moves to step `index`, redrawing first its place with
+    /// `chance_percent` and its beat with `rhythm_percent`, apart: what
+    /// [`Self::clock`] does, for a caller that knows the step (the timing
+    /// of a group, [`super::timing`]). Nothing past the last step.
+    pub fn enter(&mut self, index: usize, chance_percent: u8, rhythm_percent: u8, draw: Draw) {
+        let Ok(position) = u8::try_from(index) else {
+            return;
+        };
+        if index >= MAX_STEPS {
+            return;
+        }
+        self.position = Some(position);
         if self.roll(chance_percent) {
-            self.redraw(next, draw);
+            self.redraw(index, draw);
         }
         if self.roll(rhythm_percent) {
-            self.redraw_beat(next);
+            self.redraw_beat(index);
         }
-        next
     }
 
     /// The step after `index` in the loop, the first after the last.
@@ -268,10 +298,7 @@ impl Sequence {
     /// Step `index`'s beat; one that plays past the last.
     #[must_use]
     pub fn beat(&self, index: usize) -> Beat {
-        self.beats.get(index).copied().unwrap_or(Beat {
-            play: PLAYING,
-            tie: RANK_DRAWN_MAX,
-        })
+        self.beats.get(index).copied().unwrap_or(Beat::PLAYING)
     }
 
     /// Makes step `index` play (`true`) or keep silent, whatever the density
@@ -289,14 +316,16 @@ impl Sequence {
         }
     }
 
-    /// Draws step `index`'s beat anew: an even rank to play and to tie.
+    /// Draws step `index`'s beat anew: an even rank to play, to tie and to
+    /// weigh its duration.
     pub fn redraw_beat(&mut self, index: usize) {
         if index >= MAX_STEPS {
             return;
         }
         let play = self.rank();
         let tie = self.rank();
-        self.beats[index] = Beat { play, tie };
+        let weight = self.rank();
+        self.beats[index] = Beat { play, tie, weight };
     }
 
     /// An even rank, 0 to [`RANK_DRAWN_MAX`].
