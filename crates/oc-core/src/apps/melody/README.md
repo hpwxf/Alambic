@@ -98,6 +98,10 @@ How a new step is drawn depends on `JUMP`:
 loop lengthened later also has fresh notes. In the editor, the right click
 redraws one step.
 
+While the app is frozen (README, *Apps and the app menu*; journal/D-049),
+the clock draws nothing: `PROB` and `R PROB` count as 0 %, and the loop
+plays on as it was drawn until the edits are published.
+
 The draws come from one random generator that always starts from the same
 seed: the same patch played the same way replays the same melody on the
 module, the simulator and VCV Rack.

@@ -510,6 +510,12 @@ pub trait App: Any {
         Err(Refused::NoSuch)
     }
 
+    /// Whether the applet holds its random draws this tick: `true` while it
+    /// is frozen, so that it plays on what it drew before rather than
+    /// drawing anew (journal/D-049, revision of 2026-11-27). Called on every
+    /// slot before each [`Self::update`]. Nothing by default.
+    fn hold_draws(&mut self, _held: bool) {}
+
     /// Takes from `edited`, a copy of itself the panel edited during a
     /// freeze, what the parameter model and the assignments do not carry:
     /// the setting picked, an open submenu, `MELODY`'s steps (journal/D-049).
@@ -1188,7 +1194,9 @@ impl AppHost {
             if slot.inputs != InputRoute::IDENTITY {
                 seen = slot.inputs.apply(&seen);
             }
-            let params = slot.instance.app_mut().update(&seen);
+            let app = slot.instance.app_mut();
+            app.hold_draws(frozen);
+            let params = app.update(&seen);
             *levels = published(&params, outputs[index]);
             *part = Routed {
                 params,

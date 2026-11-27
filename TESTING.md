@@ -987,6 +987,10 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    turned and a long right press there draws a note (no publishing); out of
    the editor, the melody plays on unchanged; the next long press publishes
    the steps, the loop going on from where it was.
+5. `MELODY` with `PROB` and `R PROB` at 100 %, the loop new each time
+   round: frozen, the same loop comes round again and again, the window and
+   `TRANSPOSE`'s input still bending it; published, it changes again from
+   the next round.
 
 ### 9.3l — Patch file (journal/D-050)
 

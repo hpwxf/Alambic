@@ -52,9 +52,11 @@ closes it again; a long press of `down` does nothing yet, kept for the app's
 options page to come (journal/D-046, revision of 2026-11-26). A long press
 of the right encoder **freezes** the shown app (journal/D-049): its title
 bar turns to inverse video and it plays on as it was, while the panel goes
-through its settings, CV inputs and, for `MELODY`, its steps, unheard; the
+through its settings, CV inputs and, for `MELODY`, its steps, unheard. The
+frozen app draws nothing at random meanwhile: `MELODY` plays on the steps
+it had drawn, whatever `PROB` and `R PROB` say (revision of 2026-11-27). The
 release of the next long press of the right encoder publishes every change
-at once. Meanwhile `up`, `down`, the menu and the routing page do nothing.
+at once, and the draws resume. Meanwhile `up`, `down`, the menu and the routing page do nothing.
 A short click of the right encoder acts on its release, so that a long one
 never also opens a submenu; in `MELODY`'s step editor the long press still
 draws a new note. On the page, the left encoder
