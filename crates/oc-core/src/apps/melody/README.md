@@ -145,6 +145,11 @@ rhythm moves.
   `FREE` (a 48th of a period). A group holds a whole number of them, rounded
   when the grid does not fit it (`1/8` over three clocks), so its end stays
   on the clock: `1/8T` over a group of four gives eighth triplets.
+* `SKEW`, −100 to +100 % (0 at start): the shape of the durations, a curve
+  over the weights whose ends stay put, as `BIAS` bends the places. A group
+  always takes the same time, so a long note is paid for by short ones:
+  towards + most steps are short and a few long, towards − most are long
+  and a few come in bursts. It acts through `VARIATION`, so not at 0 %.
 
 The share of each step is rounded so that the group's sum stays exact. A
 step given no share is absorbed: the clock passes it (`PROB` and `R PROB`
@@ -153,7 +158,7 @@ lightest steps go first as `VARIATION` rises. A grid coarser than the clock
 (`1/8` over four sixteenths) always absorbs some.
 
 A group is planned at the clock that starts it, with `VARIATION` (and its
-input), `GROUP`, `GRID` and the weights as they read then, and holds to the
+input), `GROUP`, `GRID`, `SKEW` and the weights as they read then, and holds to the
 next group. Between two clocks, a step starts on the clock's period as
 measured; each clock realigns the group, and a step not started when the
 next group's clock comes is passed. Until two clocks give the rate, the
@@ -219,6 +224,7 @@ picked; in a row of two, only the field picked is boxed.
 | 5 | `VARIATION` | | 0–100 % | 0 % | how far the steps' durations part within a group (*Durations*) |
 | 5 | `GROUP` | | 1–32 | 4 | steps whose durations sum to as many clock periods |
 | 5 | `GRID` | | `1/8` to `1/32T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
+| 5 | `SKEW` | | −100 to +100 % | 0 % | towards + mostly short notes and a few long, towards − mostly long and a few bursts |
 
 The probe names each field as its own parameter (`ROOT`, `SCALE`, `CHORD`,
 `INVERT` from −1 to +1, `JUMP` by its names).

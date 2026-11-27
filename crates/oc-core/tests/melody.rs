@@ -593,3 +593,25 @@ fn a_coarse_grid_absorbs_steps_and_one_group_step_stays_on_the_clock() {
     let (_, rises) = starts(&mut engine, 4);
     assert_eq!(rises.len(), 4, "a group of one: a gate a clock: {rises:?}");
 }
+
+#[test]
+fn the_skew_reshapes_the_durations_and_keeps_the_groups_on_the_clock() {
+    let run = |skew| {
+        let mut engine = melody();
+        set_param(&mut engine, Setting::Variation, 100);
+        set_param(&mut engine, Setting::Skew, skew);
+        set_choice(&mut engine, Setting::Grid, 6);
+        starts(&mut engine, 8);
+        starts(&mut engine, 8).0
+    };
+    let (straight, short) = (run(0), run(100));
+    assert_ne!(straight, short, "other durations");
+    for started in [&straight, &short, &run(-100)] {
+        for from in [0, 400] {
+            assert!(
+                started.iter().any(|&(at, _)| at == from),
+                "a group on its clock: {started:?}"
+            );
+        }
+    }
+}

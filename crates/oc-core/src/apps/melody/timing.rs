@@ -7,12 +7,15 @@
 //! shares the group's units of [`Grid`] between its steps in proportion to
 //! their weights, contrasted by `VARIATION`; the largest remainders method
 //! keeps the sum exact, so the group ends on the clock. A step given no unit
-//! is absorbed: reached, never played. The plan then holds until the next
+//! is absorbed: reached, never played. `SKEW` first bends the weights, so
+//! the durations lean short with a few long ones, or long with a few
+//! bursts. The plan then holds until the next
 //! group, and a [`Schedule`] says which of its steps is due as the group's
 //! phase grows, between edges predicted from the clock's period, at each
 //! edge realigned.
 
 use super::sequence::MAX_STEPS;
+use crate::fixed::{ONE, exp2, log2};
 
 /// The longest group, in steps: a whole loop.
 // `MAX_STEPS` is 32.
@@ -22,6 +25,17 @@ pub const MAX_GROUP: u8 = MAX_STEPS as u8;
 /// A step's weight halfway between the lightest and the heaviest a draw
 /// gives: what `VARIATION 0%` gives every step.
 pub const MIDDLE_WEIGHT: u8 = 127;
+
+/// The heaviest weight a draw gives.
+const MAX_WEIGHT: u8 = 254;
+
+/// The bound of `SKEW`, either way, in percent.
+pub const MAX_SKEW: i8 = 100;
+
+/// How far `SKEW` bends the weights at its bounds: an exponent from
+/// `2^-SKEW_OCTAVES` to `2^SKEW_OCTAVES`, from a quarter to four, as
+/// `BIAS` bends the places.
+const SKEW_OCTAVES: i64 = 2;
 
 /// The quantum of the durations, named for a clock of sixteenth notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +116,9 @@ pub struct Shape {
     pub variation: u8,
     /// The quantum of the durations.
     pub grid: Grid,
+    /// The curve over the weights, −100 to +100 %: towards + most steps
+    /// short and a few long, towards − most long and a few short.
+    pub skew: i8,
 }
 
 impl Shape {
@@ -109,14 +126,34 @@ impl Shape {
     pub const DEFAULT: Self = Self {
         variation: 0,
         grid: Grid::Sixteenth,
+        skew: 0,
     };
 
-    /// `weight` contrasted round the middle by the variation.
+    /// `weight` bent by the skew, `x^(2^(2·s))` over the weights' range, its
+    /// ends fixed: the heavier step stays the heavier.
+    fn skewed(self, weight: u8) -> i64 {
+        let one = i64::from(ONE);
+        let top = i64::from(MAX_WEIGHT);
+        let weight = i64::from(weight.min(MAX_WEIGHT));
+        if self.skew == 0 || weight >= top {
+            return weight * one;
+        }
+        let Some(log) = log2(weight * one / top) else {
+            // The lightest weight stays the lightest.
+            return 0;
+        };
+        let skew = i64::from(self.skew.clamp(-MAX_SKEW, MAX_SKEW));
+        let exponent = exp2(SKEW_OCTAVES * skew * one / i64::from(MAX_SKEW));
+        exp2(log * exponent / one).clamp(0, one) * top
+    }
+
+    /// `weight` skewed, then contrasted round the middle by the variation,
+    /// in 16.16.
     fn contrasted(self, weight: u8) -> u32 {
-        let middle = i32::from(MIDDLE_WEIGHT);
-        let variation = i32::from(self.variation.min(100));
-        let moved = middle + variation * (i32::from(weight) - middle) / 100;
-        u32::try_from(moved).unwrap_or(0)
+        let middle = i64::from(MIDDLE_WEIGHT) * i64::from(ONE);
+        let variation = i64::from(self.variation.min(100));
+        let moved = middle + variation * (self.skewed(weight) - middle) / 100;
+        u32::try_from(moved.max(0)).unwrap_or(0)
     }
 }
 
@@ -379,6 +416,7 @@ mod tests {
         let full = |grid| Shape {
             variation: 100,
             grid,
+            skew: 0,
         };
         let weights = [200, 40, 120, 90];
         // 8 units: 3.56, 0.71, 2.13, 1.6.
@@ -406,6 +444,50 @@ mod tests {
         for (index, grid) in Grid::ALL.into_iter().enumerate() {
             assert_eq!(Grid::from_index(index), grid);
         }
+    }
+
+    #[test]
+    fn the_skew_leans_the_durations_short_or_long() {
+        let weights = [20, 60, 100, 140, 180, 220, 240, 254];
+        let shape = |skew| Shape {
+            variation: 100,
+            grid: Grid::Free,
+            skew,
+        };
+        let plan = |skew| Plan::new(0, &weights, shape(skew));
+        let shorter = |plan: &Plan| {
+            let mean = plan.onset(plan.count()) / 8;
+            (0..8)
+                .filter(|&index| u32::from(plan.length(index)) < mean)
+                .count()
+        };
+        let (straight, short, long) = (plan(0), plan(100), plan(-100));
+        assert!(shorter(&short) > shorter(&straight), "+: more short steps");
+        assert!(shorter(&long) < shorter(&straight), "−: fewer short steps");
+        for skewed in [&short, &long] {
+            for index in 1..8 {
+                assert!(
+                    skewed.length(index) >= skewed.length(index - 1),
+                    "the order kept"
+                );
+            }
+        }
+        let still = Shape {
+            variation: 0,
+            ..shape(100)
+        };
+        assert_eq!(
+            Plan::new(0, &weights, still),
+            Plan::new(
+                0,
+                &weights,
+                Shape {
+                    grid: Grid::Free,
+                    ..Shape::DEFAULT
+                }
+            ),
+            "no variation: no skew"
+        );
     }
 
     #[test]
@@ -467,6 +549,7 @@ mod tests {
         let shape = Shape {
             variation: 100,
             grid: Grid::ThirtySecond,
+            skew: 0,
         };
         // [3, 1, 2, 2] in eighths of four periods: starts at 0, 1.5, 2, 3.
         let mut schedule = Schedule::ARMED;
@@ -511,9 +594,10 @@ mod tests {
             weights in proptest::collection::vec(0_u8..=254, 1..=32),
             variation in 0_u8..=100,
             grid in 0..Grid::ALL.len(),
+            skew in -100_i8..=100,
         ) {
             let grid = Grid::from_index(grid);
-            let plan = Plan::new(0, &weights, Shape { variation, grid });
+            let plan = Plan::new(0, &weights, Shape { variation, grid, skew });
             let periods = u32::try_from(weights.len()).unwrap();
             let total: u32 = (0..plan.count()).map(|index| u32::from(plan.length(index))).sum();
             prop_assert_eq!(total, grid.units(periods));
@@ -525,8 +609,9 @@ mod tests {
             weights in proptest::collection::vec(0_u8..=254, 2..=32),
             variation in 0_u8..=100,
             grid in 0..Grid::ALL.len(),
+            skew in -100_i8..=100,
         ) {
-            let plan = Plan::new(0, &weights, Shape { variation, grid: Grid::from_index(grid) });
+            let plan = Plan::new(0, &weights, Shape { variation, grid: Grid::from_index(grid), skew });
             for a in 0..weights.len() {
                 for b in 0..weights.len() {
                     if weights[a] > weights[b] {

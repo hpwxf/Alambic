@@ -937,7 +937,9 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
     (a second sequencer on the same clock stays in step). `GRID 1/8`: at
     most two notes a group, on the eighths; `GRID 1/8T`: triplets. `GROUP 1`:
     a note a clock whatever `VARIATION`. `GATE 50%` stays half of each
-    note's own length.
+    note's own length. `SKEW +100%` with `VARIATION 100%`: mostly short
+    notes and a few long ones; `SKEW -100%`: mostly long ones and a few
+    bursts; the groups still on the clock.
 
 ### 9.3j — Internal routing (journal/D-048)
 
