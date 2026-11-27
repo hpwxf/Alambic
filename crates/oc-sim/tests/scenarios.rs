@@ -306,6 +306,19 @@ fn melody_edits_a_step_on_the_screen() {
 }
 
 #[test]
+fn melody_lays_its_columns_out_by_duration() {
+    use oc_core::apps::melody::Setting;
+    use oc_core::apps::melody::timing::Grid;
+    let mut simulator = replay("melody_durations");
+    let melody = simulator.app::<MelodyApp>();
+    assert_eq!(melody.settings().shape.variation, 100);
+    assert_eq!(melody.settings().shape.grid, Grid::ThirtySecond);
+    assert_eq!(melody.selected(), Setting::Grid);
+    assert_eq!(melody.editing(), Some(3), "the fourth step");
+    assert_screen_matches(&mut simulator, "melody_durations");
+}
+
+#[test]
 fn melody_boxes_one_field_of_a_two_field_row() {
     use oc_core::apps::melody::Setting;
     let mut simulator = replay("melody_chord");
@@ -557,6 +570,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody",
         "melody_edit",
         "melody_chord",
+        "melody_durations",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

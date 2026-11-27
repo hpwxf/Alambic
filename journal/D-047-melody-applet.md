@@ -250,7 +250,8 @@ verrou par pas, hors des seuils.
 ## Révision du 2026-11-27 (suite 2) : la durée des pas, redistribuée par groupe
 
 **Statut de cette révision** : décidée le 2026-11-27 ; `VARIATION`, `GROUP` et `GRID` implémentés dans le commit de
-cette section (`melody/timing.rs`), `SKEW` dans le commit suivant.
+cette section (`melody/timing.rs`), `SKEW` dans le commit suivant, les colonnes à la largeur de la durée dans celui
+d'après.
 
 **Contexte.** Le rythme tiré à part (silences, liaisons) laisse un manque face au meloDICER (User Guide V 1.4, relu le
 2026-11-27) : la durée des notes. Le meloDICER a `NOTE VALUE` (une valeur fixe, de 1 à 1/32, triolets compris) et
@@ -305,7 +306,9 @@ pas, chacun garde sa note : le rythme bouge sans déplacer la mélodie, et la bo
   normalisés, `x^(2^(2·s))`, comme `BIAS` sur les places. Vers + les poids se tassent vers le bas : surtout des notes
   courtes, parfois une longue ; vers − vers le haut : surtout des longues, parfois une rafale. Appliquée avant
   `VARIATION`, sans effet à `VARIATION 0 %`.
-* **L'écran** reste une colonne par pas ; des colonnes à la largeur de la durée sont laissées pour plus tard.
+* **L'écran** : une colonne par pas, aussi large que le pas dure (un pixel chacune, le reste partagé selon la durée),
+  au tour suivant tel que les réglages le donnent maintenant (le groupe en cours garde son plan) ; un pas absorbé y
+  est un pixel en pointillés, que l'éditeur encadre encore ; sur des pas égaux, les colonnes d'avant.
 * **Pages** : une cinquième page (`VARIATION`, `GROUP`, `GRID`, puis `SKEW`), à reprendre avec la page d'options.
 
 **Ce qui ferait changer d'avis.** Un plan figé trop lent à suivre une CV sur `VARIATION` : redistribuer le reste du

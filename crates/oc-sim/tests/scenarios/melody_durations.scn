@@ -1,0 +1,40 @@
+# oc-sim scenario v1
+# MELODY's step durations in the editor (journal/D-047, revision of
+# 2026-11-27, continued 2): launch MELODY, make the loop 16 steps long, turn
+# VARIATION to 100 % and GRID to 1/32, send three clocks, then enter the
+# editor and frame the fourth step. Each column is as wide as its step
+# lasts, every group of four still four clocks wide; absorbed steps a
+# dotted pixel.
+ticks 900
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90  button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+180 button down up
+190 button down down
+200 button down up
+220 button right down
+226 button right up
+250 encoder 2 +8
+260 encoder 1 +18
+270 encoder 2 +100
+280 encoder 1 +2
+290 encoder 2 +2
+300 trigger 1 high
+305 trigger 1 low
+400 trigger 1 high
+405 trigger 1 low
+500 trigger 1 high
+505 trigger 1 low
+600 button left down
+606 button left up
+650 encoder 1 +1

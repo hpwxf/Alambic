@@ -235,6 +235,34 @@ impl Plan {
     }
 }
 
+/// Where each step of a loop of `weights.len()` steps starts, in 16.16
+/// clock periods from the loop's start, every group of `group` steps
+/// planned as `shape` shares it: what the screen lays its columns out by.
+/// The entry past the last step is the loop's end; an absorbed step starts
+/// where the next one does.
+#[must_use]
+pub fn starts(weights: &[u8], group: usize, shape: Shape) -> [u32; MAX_STEPS + 1] {
+    let length = weights.len().min(MAX_STEPS);
+    let one = u64::from(ONE.unsigned_abs());
+    let periods = |steps: usize| u64::try_from(steps).unwrap_or(0) * one;
+    let mut starts = [0_u32; MAX_STEPS + 1];
+    let mut first = 0;
+    while first < length {
+        let count = group.max(1).min(length - first);
+        let plan = Plan::new(first, &weights[first..first + count], shape);
+        let units = u64::from(plan.units.max(1));
+        for index in 0..count {
+            let onset = u64::from(plan.onset(index)) * periods(count) / units;
+            starts[first + index] = u32::try_from(periods(first) + onset).unwrap_or(u32::MAX);
+        }
+        first += count;
+    }
+    for end in &mut starts[length..] {
+        *end = u32::try_from(periods(length)).unwrap_or(u32::MAX);
+    }
+    starts
+}
+
 /// Shares `total` units between `weights` in proportion, by the largest
 /// remainders: each takes the whole part of its quota, the units left go to
 /// the largest fractions, the earliest first among equals. Every share is 0
@@ -396,7 +424,7 @@ impl Schedule {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, apportion};
+    use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, apportion, starts};
 
     fn lengths<const N: usize>(plan: &Plan) -> [u16; N] {
         assert_eq!(plan.count(), N);
@@ -488,6 +516,22 @@ mod tests {
             ),
             "no variation: no skew"
         );
+    }
+
+    #[test]
+    fn the_loop_lays_its_steps_out_group_by_group() {
+        let one = 1 << 16;
+        let alike = starts(&[0; 6], 4, Shape::DEFAULT);
+        assert_eq!(alike[..7], [0, 1, 2, 3, 4, 5, 6].map(|period| period * one));
+        let shape = Shape {
+            variation: 100,
+            grid: Grid::Sixteenth,
+            skew: 0,
+        };
+        let moved = starts(&[200, 40, 120, 90, 10, 250], 4, shape);
+        // [2, 0, 1, 1] then [0, 2] periods.
+        assert_eq!(moved[..7], [0, 2, 2, 3, 4, 4, 6].map(|period| period * one));
+        assert_eq!(moved[32], 6 * one, "past the loop: its end");
     }
 
     #[test]

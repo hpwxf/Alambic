@@ -138,7 +138,8 @@ rhythm moves.
   the loop's length, the last group shorter when the loop is not a multiple
   of it. At 1, every step falls on its clock.
 * `VARIATION`, 0 to 100 % (0 at start): how far the durations part. At 0
-  every step lasts a period, as before; towards 100 % the heavier steps
+  every step lasts a period, as before (as near as the grid allows: `1/8T`
+  gives three notes to four steps); towards 100 % the heavier steps
   take more of the group, the lighter less.
 * `GRID`: the quantum of the durations, named for a clock of sixteenth
   notes: `1/8`, `1/8T`, `1/16` (at start), `1/16T`, `1/32`, `1/32T`, or
@@ -289,7 +290,10 @@ place of the value.
   a row, its input (`+CV1`), or a small ring for a setting that can take one
   and has none.
 * **The sequence**, at the bottom: one column per step of the loop, as wide
-  as the screen allows (4 pixels at 32 steps). Each step's mark sits as high
+  as the step lasts (*Durations*): all alike at `VARIATION 0%`, as wide as
+  the screen allows (4 pixels at 32 steps); otherwise a pixel each, the
+  rest shared by duration, as the settings give the next time round. An
+  absorbed step is a dotted pixel, which the editor still frames. Each step's mark sits as high
   as the note it plays between the window's lowest and highest notes. The
   step playing is filled down to the bottom, a small playhead at the top of
   its column in inverse video (no row is kept for it above the marks); in the

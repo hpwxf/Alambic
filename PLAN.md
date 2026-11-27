@@ -94,6 +94,7 @@ l'écran et éditable pas à pas. Plan : [etape-14-melodie.md](docs/plan/etape-1
 | 14q | page d'options de l'applet, à l'appui long de `down` (l'encodeur droit étant au freeze depuis D-049) : réglages secondaires (le rythme de `MELODY`, ses quatrième et cinquième pages) | ⏳ plus tard |
 | 14r | révision de D-047 : durée des pas redistribuée par groupe (`VARIATION`, `GROUP`, `GRID`, `melody/timing.rs`), poids par pas tiré avec le rythme et sauvé dans le patch (`weights`, fichiers antérieurs au milieu), `GATE` en part de la durée ; cinquième page ; `.text` +2,4 Kio (41,7 Kio d'ITCM libres), pile 4 232 o libres | ✅ |
 | 14s | `SKEW` : courbe sur les poids de durée (`x^(2^(2·s))`, bornes fixes), surtout des notes courtes ou surtout des longues ; dernière ligne de la cinquième page ; `.text` +0,3 Kio (41,4 Kio d'ITCM libres), pile 4 224 o libres | ✅ |
+| 14t | colonnes de la séquence (et de l'éditeur) à la largeur de la durée des pas, tour suivant ; pas absorbé en pixel pointillé ; scénario `melody_durations` ; `.text` +0,4 Kio (41,0 Kio d'ITCM libres), pile inchangée | ✅ |
 
 ## Étape en cours : 15 — routage interne (D-048)
 

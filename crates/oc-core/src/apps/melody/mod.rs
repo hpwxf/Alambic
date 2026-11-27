@@ -35,7 +35,7 @@ use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
-use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape};
+use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, starts};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -1224,9 +1224,26 @@ impl MelodyApp {
         self.assign(setting).is_some_and(Assign::sets)
     }
 
-    /// The steps of the loop at the bottom of the screen, side by side: each
-    /// note's mark as high as its pitch, the step playing filled below its
-    /// mark, the playhead at the top of its column, the step edited framed.
+    /// Where each step of the loop starts, in 16.16 clock periods, as the
+    /// settings and their inputs share the groups now: the next time round,
+    /// the group under way keeping the plan it started with.
+    fn starts(&self) -> [u32; MAX_STEPS + 1] {
+        let latched = self.with_inputs();
+        let length = usize::from(self.sequence.length());
+        let weights: [u8; MAX_STEPS] =
+            core::array::from_fn(|index| self.sequence.beat(index).weight);
+        starts(
+            &weights[..length],
+            usize::from(latched.group),
+            latched.shape,
+        )
+    }
+
+    /// The steps of the loop at the bottom of the screen, side by side, each
+    /// column as wide as the step lasts (a pixel at least, so an absorbed
+    /// step can still be edited): each note's mark as high as its pitch, the
+    /// step playing filled below its mark, the playhead at the top of its
+    /// column, the step edited framed.
     fn render_sequence(&self, frame: &mut FrameBuffer) {
         let length = usize::from(self.sequence.length());
         // Scaled to the window's notes, so a mark sits where its note is in
@@ -1241,20 +1258,30 @@ impl MelodyApp {
         let count = i32::try_from(length).unwrap_or(1);
         let playing = self.sequence.position();
         let rhythm = self.with_inputs().rhythm;
+        let starts = self.starts();
+        // Columns from x = 1, a pixel left of the first and one right of
+        // each for the editor's frame, which so stays on the screen at both
+        // ends; a pixel each, the rest shared by duration. Steps alike fall
+        // where they did, `index * span / count`.
+        let span = WIDTH_I32 - 1;
+        let loop_end = i64::from(starts[length].max(1));
+        let left = |index: usize| {
+            let shared = i64::from(span - count) * i64::from(starts[index]) / loop_end;
+            1 + i32::try_from(index).unwrap_or(0) + i32::try_from(shared).unwrap_or(0)
+        };
         // The mark of the step before, if it plays, for a tie to join.
         let mut before: Option<i32> = None;
         for index in 0..i32::try_from(length).unwrap_or(1) {
             let step = usize::try_from(index).unwrap_or(0);
             let note = self.played_in(window, step, self.transpose);
             let beat = self.sequence.beat(step);
-            // Columns from x = 1, a pixel left of the first and one right of
-            // each for the editor's frame, which so stays on the screen at
-            // both ends.
-            let span = WIDTH_I32 - 1;
-            let x = 1 + index * span / count;
-            let width = (1 + (index + 1) * span / count - x - 1).max(1);
+            let x = left(step);
+            let width = (left(step + 1) - x - 1).max(1);
             let y = bottom - (note - lowest).clamp(0, notes_span) * height / notes_span;
-            let plays = beat.plays(rhythm);
+            // An absorbed step plays nothing: dotted as a silent one, the
+            // step before still the one a tie joins.
+            let absorbed = starts[step + 1] == starts[step];
+            let plays = beat.plays(rhythm) && !absorbed;
             if !plays {
                 // Silent: the mark dotted, its height still shown.
                 gfx::dotted_hline(frame, x, y, width, 2, Ink::Lit);
@@ -1268,7 +1295,9 @@ impl MelodyApp {
                 let (top, low) = (from.min(y), from.max(y));
                 gfx::vline(frame, x - 1, top, low - top + MARK_HEIGHT, Ink::Lit);
             }
-            before = plays.then_some(y);
+            if !absorbed {
+                before = plays.then_some(y);
+            }
             if playing == Some(step) {
                 playhead(frame, x, width);
             }
