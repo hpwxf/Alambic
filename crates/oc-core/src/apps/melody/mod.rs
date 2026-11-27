@@ -36,7 +36,7 @@ use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
-use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, Plan, Schedule, Shape};
+use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -173,6 +173,8 @@ pub enum Setting {
     Group,
     /// The quantum of the durations.
     Grid,
+    /// The curve over the durations' weights: mostly short or mostly long.
+    Skew,
     /// Draws the whole melody anew.
     Reroll,
     /// Draws the whole rhythm anew.
@@ -181,7 +183,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order of the parameters, the actions last.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Length,
         Self::Chance,
         Self::Root,
@@ -201,6 +203,7 @@ impl Setting {
         Self::Variation,
         Self::Group,
         Self::Grid,
+        Self::Skew,
         Self::Reroll,
         Self::RerollRhythm,
     ];
@@ -274,13 +277,14 @@ impl Setting {
             Self::Variation => "VARIATION",
             Self::Group => "GROUP",
             Self::Grid => "GRID",
+            Self::Skew => "SKEW",
         }
     }
 }
 
 /// The fields in the order the left encoder walks them: [`ROWS`] read
 /// left to right, top to bottom.
-pub const FIELDS: [Setting; 21] = [
+pub const FIELDS: [Setting; 22] = [
     Setting::Length,
     Setting::Chance,
     Setting::Root,
@@ -302,6 +306,7 @@ pub const FIELDS: [Setting; 21] = [
     Setting::Variation,
     Setting::Group,
     Setting::Grid,
+    Setting::Skew,
 ];
 
 /// The rows of the screen, four a page: the loop, its key and its chord;
@@ -309,7 +314,7 @@ pub const FIELDS: [Setting; 21] = [
 /// they sound in; the rhythm, drawn apart; the steps' durations. A row of
 /// two fields shows both values, the root before the scale, the chord
 /// before its inversion's arrow.
-pub const ROWS: [&[Setting]; 19] = [
+pub const ROWS: [&[Setting]; 20] = [
     &[Setting::Length],
     &[Setting::Chance],
     &[Setting::Root, Setting::Scale],
@@ -329,6 +334,7 @@ pub const ROWS: [&[Setting]; 19] = [
     &[Setting::Variation],
     &[Setting::Group],
     &[Setting::Grid],
+    &[Setting::Skew],
 ];
 
 /// The row `setting` is on.
@@ -478,7 +484,7 @@ impl Settings {
 /// What `MELODY` is set by (journal/D-043), in the order of the screen.
 // Every bound here is below a hundred; `From` is not `const`.
 #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
-pub const PARAM_SPECS: [ParamSpec; 19] = [
+pub const PARAM_SPECS: [ParamSpec; 20] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::choice("ROOT", &ROOT_NAMES),
@@ -519,6 +525,13 @@ pub const PARAM_SPECS: [ParamSpec; 19] = [
     ParamSpec::number("VARIATION", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("GROUP", (1, MAX_GROUP as i32), 1, 0, Unit::None),
     ParamSpec::choice("GRID", &GRID_NAMES),
+    ParamSpec::number(
+        "SKEW",
+        (-(MAX_SKEW as i32), MAX_SKEW as i32),
+        1,
+        0,
+        Unit::Percent,
+    ),
 ];
 
 /// What `MELODY` can be read for: the step playing (from 1) and the note A
@@ -1033,6 +1046,7 @@ impl MelodyApp {
             Setting::Variation => write!(out, "{}%", settings.shape.variation),
             Setting::Group => write!(out, "{}", settings.group),
             Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
+            Setting::Skew => write_percent(out, i32::from(settings.shape.skew)),
             Setting::Jump => write!(out, "{}", JUMP_NAMES[jump_choice(settings)]),
             Setting::Chord => write!(out, "{}", CHORD_NAMES[settings.chord.index()]),
             Setting::Gate => write!(out, "{}%", settings.gate_percent),
@@ -1462,6 +1476,7 @@ impl App for MelodyApp {
             Setting::Variation => number(i32::from(settings.shape.variation)),
             Setting::Group => number(i32::from(settings.group)),
             Setting::Grid => choice(settings.shape.grid.index()),
+            Setting::Skew => number(i32::from(settings.shape.skew)),
             Setting::Jump => choice(jump_choice(settings)),
             Setting::Chord => choice(settings.chord.index()),
             Setting::Invert => number(i32::from(settings.inversion)),
@@ -1510,6 +1525,7 @@ impl App for MelodyApp {
             (Setting::Grid, ParamValue::Choice(grid)) => {
                 settings.shape.grid = Grid::from_index(usize::from(grid));
             }
+            (Setting::Skew, ParamValue::Number(skew)) => settings.shape.skew = signed(skew),
             (Setting::Jump, ParamValue::Choice(choice)) => {
                 // `OFF` and `NO REP` draw over the range; past them, a walk.
                 settings.repeat = choice != 1;
