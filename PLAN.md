@@ -146,11 +146,11 @@ filtre, VCA, accent (`ACC`, *accent sweep*), slide par `SLIDE` ou legato, tie pa
 | Lot | Contenu | État |
 |---|---|---|
 | 18a | ADR D-051, plan, `PLAN.md` | ✅ |
-| 18b | `oc_dsp::blep` (scie du supersaw mise en commun), `oc_dsp::approx` (`exp2`, `tan`, `tanh`) | ⏳ |
-| 18c | `oc_dsp::acid` : glissé, oscillateur, diode ladder, enveloppes, accent, `DRIVE` | ⏳ |
-| 18d | générateur `Acid`, `apps/sound.rs` | ⏳ |
-| 18e | `AcidApp`, registre, tests d'intégration | ⏳ |
-| 18f | rendu, scénarios, docs, `cargo xtask size`, module | ⏳ |
+| 18b | `oc_dsp::blep` (scie du supersaw mise en commun, échantillons inchangés), `oc_dsp::approx` (`exp2`, `log2`, `tan`, `tanh`, testés contre `std`) | ✅ |
+| 18c | `oc_dsp::acid` : glissé suivi en écart d'octaves (ne cale pas en `f32`), oscillateur, diode ladder (Thomas, `tanh` d'entrée, chante dès `k = 17` au pic), enveloppes, accent, `DRIVE` ; tests | ✅ |
+| 18d | générateur `Acid` (son sur la voie 0, enveloppe sur la 1), `apps/sound.rs` | ✅ |
+| 18e | `AcidApp` (douze réglages, trois pages de quatre, ports `GATE` / `ACC` / `SLIDE`, legato après 2 ms de gate tenue), registre (`AppId` 8), `Rate` déplacé dans `oc_core::modulation` ; tests d'intégration (`MELODY` → `ACID` sans câble) ; scénarios `MELODY` décalés d'une entrée ; bancs `acid_*` (hôte : 62 ns l'échantillon contre 39 pour le supersaw) | ✅ |
+| 18f | scénario `acid` et son écran ; guide `apps/acid/README.md`, `README.md`, `code-map.md`, TESTING 9.3m ; `cargo xtask size` : `.text` +9,9 Kio (34,2 Kio d'ITCM libres), pile 4 664 o libres (`Instance::new` 1 640 o) | ⏳ module : coût (`voice`, cible 2,5 µs), écoute (TESTING 9.3m) |
 
 ## Décisions actées
 

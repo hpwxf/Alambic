@@ -992,6 +992,29 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 3. A setting renamed by hand in the file: `load` says it passed it over and
    loads the rest.
 
+### 9.3m — Acid (journal/D-051)
+
+`ACID` from the app menu (`SOUND`), A into a mixer or headphones amp, B
+into a scope; a gate sequencer on `TR1`, or `MELODY` in the first slot
+playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
+
+1. Cost: `cargo probe stats` just after a restart, `RESO` 90 %, `DRIVE`
+   50 %, notes struck every 125 ms: `voice` with one `ACID`, then with four
+   (four slots, each on its own jack); a slide under way (`SLIDE` high) on
+   top. The target is under 2.5 µs per voice, and the interrupt well under
+   half its 21 µs period with four (journal/D-051). Read `publish` too: a
+   setup per tick while a CV moves a setting.
+2. By ear: no sound without a gate; a struck note decays as `DECAY` says,
+   faster when accented; `ACCENT` 100 % with accents close together: the
+   sweep climbs. `RESO` from 0 to 100 %: the bass thins, the peak sharpens,
+   and at the top the filter sings by itself, never louder than a few volts,
+   never stuck once `RESO` comes down.
+3. Slides: `MELODY` with `LEGATO` 50 %: tied steps glide over `SLIDE`'s time,
+   the others jump; `LEGATO OFF`: none glides. `SLIDE` high on `TR3`: every
+   note glides.
+4. `ENV` on B: up to 4 V at the top of each note, 5 V under a full accent.
+   `WAVE` 100 %, `WIDTH` swept by an LFO on its input: PWM without clicks.
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then
@@ -1114,7 +1137,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
-  9.3k (journal/D-049) have not been run on the module. The other sections have been, on the TLM
+  9.3k (journal/D-049) and 9.3m (journal/D-051) have not been run on the module. The other sections have been, on the TLM
   module; their results are in the progress files of steps 3 to 8 and in
   `PLAN.md` for the step in progress.
 

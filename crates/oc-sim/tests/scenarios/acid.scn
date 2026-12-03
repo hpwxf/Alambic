@@ -1,0 +1,31 @@
+# oc-sim scenario v1
+# The ACID applet (journal/D-051): open the app menu, move the highlight down
+# six times to ACID (the third of SOUND), launch it, pick CUTOFF (four
+# detents, the second page) and raise it by ten steps (50 %, about 1.4 kHz),
+# then strike a note on TR1 with TR2 high: an accented note. The snapshot
+# shows the filter's page, CUTOFF picked, and the lamps of the note held:
+# GATE and ACC filled, and SLIDE too: the gate held for 100 ms with LEGATO ON,
+# the next note would slide to its pitch.
+ticks 400
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90  button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+180 button down up
+190 button down down
+200 button down up
+220 button right down
+226 button right up
+250 encoder 1 +4
+260 encoder 2 +10
+300 trigger 2 high
+300 trigger 1 high
