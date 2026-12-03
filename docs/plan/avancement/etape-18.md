@@ -65,6 +65,6 @@ Firmware `35510e7` (ci-dessus) flashé par `cargo xtask flash --yes`. Mesures pa
   condition de D-051 pour un suréchantillonnage du filtre.
 * Module VCV Rack non recompilé ni écouté avec `ACID`.
 * La pile perd 480 o (4 664 o libres, alerte sous 2 048) : la prochaine applet plus grande que `ACID` la rapproche
-  du seuil.
+  du seuil. Les deux temporaires en cause (`Sound::apply`, `Instance::new` sous `read_target`) sont génériques : issue #38.
 * Pas d'accent venu de `MELODY` (choix de l'utilisateur) : un séquenceur externe ou `TR2` le fournit.
 * PR #39 non fusionnée.
