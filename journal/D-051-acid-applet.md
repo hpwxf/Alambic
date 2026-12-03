@@ -6,7 +6,7 @@
 | **Date** | 2026-12-03 |
 | **Auteur** | Pascal Havé |
 | **Statut** | adoptée |
-| **Commits** | `816f168` (ADR, plan `docs/plan/etape-18-acid.md`) ; DSP `a753c79` ; applet `5b54937` ; docs et scénario : le commit suivant (branche `acid`, sur `master`) |
+| **Commits** | `816f168` (ADR, plan `docs/plan/etape-18-acid.md`) ; DSP `a753c79` ; applet `5b54937` ; docs et scénario `b41a61e` ; mesures sur le module `48bcd94`, `6db6aaa` ; clôture de l'étape : le commit suivant (branche `acid`, sur `master`) |
 | **Relations** | troisième générateur de D-044, composé dans `apps/sound.rs` ; DSP dans `oc-dsp` en `f32` (D-038, D-039), préparé par `Generator::setup` (D-040) ; applet au registre de D-043 ; ports routés par D-046 et D-048 ; entrées CV par `oc_core::modulation` (D-036, D-045) ; `MELODY` (D-047) comme séquenceur interne |
 
 ## 1. Contexte

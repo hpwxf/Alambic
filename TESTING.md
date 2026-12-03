@@ -1137,7 +1137,8 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
-  9.3k (journal/D-049) and 9.3m (journal/D-051) have not been run on the module. The other sections have been, on the TLM
+  9.3k (journal/D-049) have not been run on the module; 9.3m (journal/D-051) has, its
+  cost measured and the voice heard, without a record of each point. The other sections have been, on the TLM
   module; their results are in the progress files of steps 3 to 8 and in
   `PLAN.md` for the step in progress.
 
