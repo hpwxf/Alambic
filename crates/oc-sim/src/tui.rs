@@ -856,10 +856,10 @@ mod tests {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
 
-        // MELODY, six entries down, in DIAGNOSTIC's slot: the inputs panel
+        // MELODY, seven entries down, in DIAGNOSTIC's slot: the inputs panel
         // used to read DIAGNOSTIC's counters and panicked.
         press_and_settle(&mut tui, 'm');
-        for _ in 0..6 {
+        for _ in 0..7 {
             tui.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
             tui.simulator.step_many(u64::from(SETTLE_TICKS));
         }

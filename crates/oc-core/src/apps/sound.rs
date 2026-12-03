@@ -9,9 +9,11 @@
 //! and a [`Setup`](crate::playback::Setup) stays a value of fixed size the audio interrupt copies
 //! (journal/D-040): the largest of the generators' setups, not their sum.
 //!
-//! Written by hand while the list is two long; a macro would write the same
-//! three enums once it grows.
+//! Written by hand while the list is three long; a macro would write the
+//! same three enums once it grows further.
 
+use crate::apps::acid::dsp::{Acid, AcidVoice, Coefficients as AcidSetup};
+use crate::apps::acid::generator::AcidGenerator;
 use crate::apps::supersaw::generator::{
     SupersawGenerator, SupersawParams, SupersawSetup, SupersawState,
 };
@@ -33,6 +35,8 @@ pub enum SoundParams {
     Basic(BasicParams),
     /// `SUPERSAW`'s bank.
     Supersaw(SupersawParams),
+    /// `ACID`'s voice.
+    Acid(Acid),
 }
 
 /// The setup of one kind of sound.
@@ -46,6 +50,8 @@ pub enum SoundSetup {
     Basic(BasicSetup),
     /// See [`SoundParams::Supersaw`].
     Supersaw(SupersawSetup),
+    /// See [`SoundParams::Acid`].
+    Acid(AcidSetup),
 }
 
 /// The running state of one kind of sound.
@@ -59,6 +65,8 @@ pub enum SoundState {
     Basic(BasicState),
     /// See [`SoundParams::Supersaw`].
     Supersaw(SupersawState),
+    /// See [`SoundParams::Acid`].
+    Acid(AcidVoice),
 }
 
 impl Generator for Sound {
@@ -75,6 +83,7 @@ impl Generator for Sound {
             SoundParams::Supersaw(params) => {
                 SoundSetup::Supersaw(SupersawGenerator::setup(params, rate_hz))
             }
+            SoundParams::Acid(params) => SoundSetup::Acid(AcidGenerator::setup(params, rate_hz)),
         }
     }
 
@@ -90,6 +99,9 @@ impl Generator for Sound {
             (SoundState::Supersaw(state), SoundSetup::Supersaw(setup)) => {
                 SupersawGenerator::apply(state, setup);
             }
+            (SoundState::Acid(state), SoundSetup::Acid(setup)) => {
+                AcidGenerator::apply(state, setup);
+            }
             (_, SoundSetup::Basic(setup)) => {
                 let mut fresh = Basic::start();
                 Basic::apply(&mut fresh, setup);
@@ -100,6 +112,11 @@ impl Generator for Sound {
                 SupersawGenerator::apply(&mut fresh, setup);
                 *state = SoundState::Supersaw(fresh);
             }
+            (_, SoundSetup::Acid(setup)) => {
+                let mut fresh = AcidGenerator::start();
+                AcidGenerator::apply(&mut fresh, setup);
+                *state = SoundState::Acid(fresh);
+            }
         }
     }
 
@@ -108,6 +125,7 @@ impl Generator for Sound {
         match state {
             SoundState::Basic(state) => Basic::next(state),
             SoundState::Supersaw(state) => SupersawGenerator::next(state),
+            SoundState::Acid(state) => AcidGenerator::next(state),
         }
     }
 }
@@ -132,12 +150,18 @@ impl Params {
         Self::new(SoundParams::Supersaw(sound))
     }
 
+    /// `ACID`'s voice, as `sound` sets it.
+    #[must_use]
+    pub const fn acid(sound: Acid) -> Self {
+        Self::new(SoundParams::Acid(sound))
+    }
+
     /// The levels and tones it plays, if that is its kind.
     #[must_use]
     pub const fn as_basic(&self) -> Option<&BasicParams> {
         match &self.sound {
             SoundParams::Basic(sound) => Some(sound),
-            SoundParams::Supersaw(_) => None,
+            SoundParams::Supersaw(_) | SoundParams::Acid(_) => None,
         }
     }
 
@@ -146,7 +170,16 @@ impl Params {
     pub const fn as_supersaw(&self) -> Option<&SupersawParams> {
         match &self.sound {
             SoundParams::Supersaw(sound) => Some(sound),
-            SoundParams::Basic(_) => None,
+            SoundParams::Basic(_) | SoundParams::Acid(_) => None,
+        }
+    }
+
+    /// `ACID`'s voice it plays, if that is its kind.
+    #[must_use]
+    pub const fn as_acid(&self) -> Option<&Acid> {
+        match &self.sound {
+            SoundParams::Acid(sound) => Some(sound),
+            SoundParams::Basic(_) | SoundParams::Supersaw(_) => None,
         }
     }
 }
@@ -164,7 +197,7 @@ impl SoundState {
     pub const fn supersaw(&self) -> Option<&SupersawState> {
         match self {
             SoundState::Supersaw(state) => Some(state),
-            SoundState::Basic(_) => None,
+            SoundState::Basic(_) | SoundState::Acid(_) => None,
         }
     }
 }
@@ -191,6 +224,29 @@ mod tests {
         voice.set_params(&Params::supersaw(sound));
         let again: [_; 64] = core::array::from_fn(|_| voice.next_sample());
         assert_eq!(first, again, "the bank starts again from its first phases");
+    }
+
+    #[test]
+    fn acid_plays_its_sound_and_envelope_on_the_first_two_lanes() {
+        use crate::apps::acid::dsp::{Acid, Note};
+        let mut sound = Acid::OFF;
+        sound.frequency = 110_000;
+        sound.cutoff = 800;
+        sound.amplitude = 1_000;
+        sound.note = Note {
+            strike: 1,
+            gate: true,
+            glide: false,
+            accented: false,
+        };
+        let mut voice = Voice::new(47_619);
+        voice.set_params(&Params::acid(sound));
+        let samples: [_; 480] = core::array::from_fn(|_| voice.next_sample());
+        assert!(samples.iter().any(|lanes| lanes[0] != 0), "a sound");
+        assert!(samples.iter().any(|lanes| lanes[1] > 3_000), "an envelope");
+        assert!(samples.iter().all(|lanes| lanes[2] == 0 && lanes[3] == 0));
+        assert!(Params::acid(sound).as_acid().is_some());
+        assert!(Params::acid(sound).as_supersaw().is_none());
     }
 
     #[test]

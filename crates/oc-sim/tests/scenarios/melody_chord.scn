@@ -20,6 +20,8 @@ ticks 400
 180 button down up
 190 button down down
 200 button down up
+204 button down down
+210 button down up
 220 button right down
 226 button right up
 300 encoder 1 +5

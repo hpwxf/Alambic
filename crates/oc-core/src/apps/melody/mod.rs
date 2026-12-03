@@ -43,7 +43,7 @@ use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, s
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::slots::Modulations;
-use crate::modulation::{Assign, Effect, multiplied};
+use crate::modulation::{Assign, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
@@ -319,61 +319,6 @@ pub const MAX_TRANSPOSE: i32 = 24;
 
 /// The most octaves `OCTAVE` moves the whole by, either way.
 pub const MAX_OCTAVE: i32 = 3;
-
-/// How an input moves a setting that takes one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Rate {
-    bounds: (i32, i32),
-    /// Its value at 0 V under `SET`.
-    zero: i32,
-    /// Units per millivolts, as a fraction.
-    ratio: (i32, i32),
-}
-
-impl Rate {
-    const fn new(bounds: (i32, i32), zero: i32, ratio: (i32, i32)) -> Self {
-        Self {
-            bounds,
-            zero,
-            ratio,
-        }
-    }
-
-    /// `millivolts` as units, rounded to the nearest.
-    fn units(self, millivolts: MilliVolts) -> i64 {
-        let (units, per) = (i64::from(self.ratio.0), i64::from(self.ratio.1));
-        let product = i64::from(millivolts) * units;
-        (product + product.signum() * per / 2) / per
-    }
-
-    /// `base` moved by `millivolts` under `effect`, within its bounds.
-    fn apply(self, base: i32, millivolts: MilliVolts, effect: Effect) -> i32 {
-        let moved = match effect {
-            Effect::Set => i64::from(self.zero) + self.units(millivolts),
-            Effect::Add => i64::from(base) + self.units(millivolts),
-            Effect::Mul => multiplied(i64::from(base), millivolts),
-        };
-        let bounded = moved.clamp(i64::from(self.bounds.0), i64::from(self.bounds.1));
-        i32::try_from(bounded).unwrap_or(self.zero)
-    }
-
-    /// The signal that sweeps it from its least to its most under `SET`.
-    const fn sweep(self) -> (MilliVolts, MilliVolts) {
-        let (units, per) = self.ratio;
-        (
-            (self.bounds.0 - self.zero) * per / units,
-            (self.bounds.1 - self.zero) * per / units,
-        )
-    }
-
-    /// Where `value` sits in its bounds, in thousandths.
-    fn permille(self, value: i32) -> i32 {
-        let (low, high) = self.bounds;
-        let span = i64::from((high - low).max(1));
-        let at = (i64::from(value) - i64::from(low)) * 1_000 / span;
-        i32::try_from(at.clamp(0, 1_000)).unwrap_or(0)
-    }
-}
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input (journal/D-035); `None` for a setting that takes no input.
@@ -1184,7 +1129,7 @@ impl MelodyApp {
             now: now.as_str(),
             // `TRANSPOSE` is marked at its middle, the others at their
             // start.
-            zero_permille: rate.permille(rate.zero),
+            zero_permille: rate.permille(rate.zero()),
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };

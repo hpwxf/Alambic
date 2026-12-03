@@ -11,6 +11,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
 use oc_core::apps::AppId;
+use oc_core::apps::acid::dsp::{Acid, Note};
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
@@ -320,6 +321,66 @@ fn voice(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// `ACID`'s voice (journal/D-051), its sample and its setup, as `voice`
+/// times the others.
+fn acid_voice(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("voice");
+    // The oscillator, the envelopes, the
+    // ladder at a cutoff that moves every sample, resonant and driven; then
+    // the same while it slides, its step and its inverse every sample.
+    let mut acid = Acid {
+        frequency: 55_000,
+        wave: FULL / 2,
+        width: SQUARE_WIDTH,
+        cutoff: 400,
+        resonance: 900,
+        env_mod: 600,
+        decay_ms: 2_000,
+        accent: FULL,
+        slide_ms: 200,
+        drive: FULL / 2,
+        amplitude: 1_000,
+        note: Note {
+            strike: 1,
+            gate: true,
+            glide: false,
+            accented: true,
+        },
+    };
+    let mut voice = Voice::new(48_000);
+    voice.set_params(&Params::acid(acid));
+    let output = CvOutputCalibration::FACTORY;
+    group.bench_function("acid_sample_to_codes", |bencher| {
+        bencher.iter(|| {
+            let samples = voice.next_sample();
+            black_box(samples.map(|level| output.to_code(level)))
+        });
+    });
+    acid.note.glide = true;
+    let low = Setup::new(&Params::acid(acid), 48_000);
+    acid.frequency = 880_000;
+    let high = Setup::new(&Params::acid(acid), 48_000);
+    let mut sliding = voice.clone();
+    let mut count = 0u32;
+    group.bench_function("acid_sliding_sample_to_codes", |bencher| {
+        bencher.iter(|| {
+            // Four octaves up or down every 4096 samples: always on the way.
+            count = count.wrapping_add(1);
+            if count.is_multiple_of(4_096) {
+                sliding.apply(if count & 4_096 == 0 { &low } else { &high });
+            }
+            let samples = sliding.next_sample();
+            black_box(samples.map(|level| output.to_code(level)))
+        });
+    });
+    let params = Params::acid(acid);
+    group.bench_function("acid_setup", |bencher| {
+        bencher.iter(|| black_box(Setup::new(black_box(&params), 47_619)));
+    });
+
+    group.finish();
+}
+
 criterion_group!(
     benches,
     engine_tick,
@@ -327,6 +388,7 @@ criterion_group!(
     ratchet,
     menu,
     conversions,
-    voice
+    voice,
+    acid_voice
 );
 criterion_main!(benches);

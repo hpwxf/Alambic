@@ -56,6 +56,76 @@ pub fn multiplied(value: i64, millivolts: MilliVolts) -> i64 {
     (product + product.signum() * unit / 2) / unit
 }
 
+/// How an input moves a setting that takes one, in the setting's own
+/// units: its bounds, its value at 0 V under `SET`, and how many units a
+/// number of millivolts makes. `MELODY` and `ACID` describe their settings
+/// by it (journal/D-047, D-051).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rate {
+    bounds: (i32, i32),
+    /// Its value at 0 V under `SET`.
+    zero: i32,
+    /// Units per millivolts, as a fraction.
+    ratio: (i32, i32),
+}
+
+impl Rate {
+    /// `bounds`, `zero` at 0 V under `SET`, `ratio.0` units every
+    /// `ratio.1` millivolts.
+    #[must_use]
+    pub const fn new(bounds: (i32, i32), zero: i32, ratio: (i32, i32)) -> Self {
+        Self {
+            bounds,
+            zero,
+            ratio,
+        }
+    }
+
+    /// Its value at 0 V under `SET`.
+    #[must_use]
+    pub const fn zero(self) -> i32 {
+        self.zero
+    }
+
+    /// `millivolts` as units, rounded to the nearest.
+    fn units(self, millivolts: MilliVolts) -> i64 {
+        let (units, per) = (i64::from(self.ratio.0), i64::from(self.ratio.1));
+        let product = i64::from(millivolts) * units;
+        (product + product.signum() * per / 2) / per
+    }
+
+    /// `base` moved by `millivolts` under `effect`, within its bounds.
+    #[must_use]
+    pub fn apply(self, base: i32, millivolts: MilliVolts, effect: Effect) -> i32 {
+        let moved = match effect {
+            Effect::Set => i64::from(self.zero) + self.units(millivolts),
+            Effect::Add => i64::from(base) + self.units(millivolts),
+            Effect::Mul => multiplied(i64::from(base), millivolts),
+        };
+        let bounded = moved.clamp(i64::from(self.bounds.0), i64::from(self.bounds.1));
+        i32::try_from(bounded).unwrap_or(self.zero)
+    }
+
+    /// The signal that sweeps it from its least to its most under `SET`.
+    #[must_use]
+    pub const fn sweep(self) -> (MilliVolts, MilliVolts) {
+        let (units, per) = self.ratio;
+        (
+            (self.bounds.0 - self.zero) * per / units,
+            (self.bounds.1 - self.zero) * per / units,
+        )
+    }
+
+    /// Where `value` sits in its bounds, in thousandths.
+    #[must_use]
+    pub fn permille(self, value: i32) -> i32 {
+        let (low, high) = self.bounds;
+        let span = i64::from((high - low).max(1));
+        let at = (i64::from(value) - i64::from(low)) * 1_000 / span;
+        i32::try_from(at.clamp(0, 1_000)).unwrap_or(0)
+    }
+}
+
 /// Bound of `SHIFT`, `MIN` and `MAX` either side of 0 V.
 const ASSIGN_RANGE_MV: MilliVolts = 10_000;
 
