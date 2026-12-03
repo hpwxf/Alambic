@@ -27,7 +27,7 @@
 
 use crate::debounce::Edge;
 use crate::platform::MilliVolts;
-use crate::signal::{DEFAULT_ACTIVITY_THRESHOLD_MV, SignalDetector};
+use crate::signal::{DEFAULT_ACTIVITY_THRESHOLD_MV, DEFAULT_WINDOW, SignalDetector};
 
 /// A level further than this from 0 V counts as evidence on a CV input.
 ///
@@ -127,9 +127,9 @@ pub struct CvPresence {
 impl CvPresence {
     /// A CV input with no evidence yet.
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
-            signal: SignalDetector::default(),
+            signal: SignalDetector::new(DEFAULT_WINDOW),
             held: HeldEvidence::new(Hold::For(CV_HOLD_MICROS)),
         }
     }

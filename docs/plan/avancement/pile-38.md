@@ -40,4 +40,52 @@ le plus profond descend de 10 576 à **10 360 o** (−216 o) seulement, car il p
 
 Des instances neuves en `static` rapporteraient donc au plus 216 o, au prix d'un `MelodyApp::new` entièrement `const`
 (tirage, fenêtre, gamme, accord). Le point chaud commun aux deux chemins est le cadre d'`Instance::new` (1 640 o) :
-c'est lui qu'on attaque ensuite.
+c'est lui qu'on attaque ensuite (§3). Après §3, le chemin le plus profond ne passe plus par la construction d'une
+applet ; des instances neuves en `static` n'ôteraient plus que l'`Option<Instance>` (504 o) du cadre de leurs
+appelants (`send_state`, 1 224 o), hors du chemin le plus profond : non fait.
+
+## 3. `Instance::restart` : l'applet écrite en place
+
+Ce que le lot 14m avait essayé puis écarté (`etape-14.md`), repris et poussé jusqu'aux appelants :
+
+* `Instance::restart(&mut self, id)` range dans `*self`, bras par bras, une constante (`const { App::new() }`) ;
+  `*self = match id { … }` construisait encore l'`Instance` à côté (cadre 504 o), l'affectation par bras non.
+  `MELODY` part de `MelodyApp::BLANK` (réglages par défaut, `Sequence::BLANK`), puis `start` tire la séquence et
+  calcule les sorties par une réemprunt. `DiagnosticApp::new` et `CvPresence::new` deviennent `const`.
+* `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
+  l'instance de l'emplacement (plus d'`Instance` ni de `Slot` temporaires, `Slot::new` retiré) ; `read_target` écrit
+  `Instance::NOTHING` dans `fresh` puis appelle `restart`.
+
+Cadres (prologues lus dans `llvm-objdump`) :
+
+| Cadre | avant | après |
+|---|---|---|
+| `Instance::new` / `restart` | 1 640 o | 328 o (`restart`, le tirage de `MELODY` inliné) |
+| `AppHost::select_at` | 1 624 o | 56 o |
+
+| | après §1 | après §3 | écart |
+|---|---|---|---|
+| pile estimée | 11 464 o, 4 920 o libres | 9 936 o, **6 448 o libres** | −1 528 o |
+| chemin le plus profond depuis `main` | 10 576 o | 9 048 o | −1 528 o |
+| `.text` | 0x27574 | 0x2718c (35,6 Kio d'ITCM libres) | −1 000 o |
+| `.rodata` (OCRAM) | 0xaf20 | 0xb6cc | +1 964 o (les applets de départ) |
+| `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
+
+Le chemin le plus profond passe désormais par la capture d'écran de la sonde, sans construction d'applet :
+
+```
+  952  oc_firmware::__cortex_m_rt_main
+ 2800  oc_firmware::run
+ 3016  <oc_firmware::usb::Usb>::serve
+ 1544  <oc_protocol::server::Server>::send_screen
+  576  <oc_protocol::server::Server>::send
+  ...  sérialisation postcard
+```
+
+## Bilan
+
+Depuis `master` : 4 664 → 6 448 o libres (+1 784 o), interruption 904 → 648 o, `.data` et `.bss` inchangés, `.rodata`
++2 572 o (OCRAM, ≈ 45 Kio utilisés sur 512), `.text` −1 488 o. Échantillons et écrans de référence inchangés
+(`cargo test --all-features`) ; commandes de CI d'`AGENTS.md` passées localement. Non essayé sur le module : la
+sélection d'une applet (`cargo probe select`, menu) et la lecture d'une applet qui ne tourne pas (`cargo probe apps`,
+`save`) sont à vérifier en passant.

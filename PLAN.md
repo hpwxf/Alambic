@@ -33,7 +33,7 @@ ne recharge que ce dont elle a besoin (journal/D-001).
 | `docs/plan/etape-3-plan-a-isr-16khz.md` | plan A de D-023 (ISR 16 666 Hz), proposé par Junie, non adopté ; bandeau des points caducs |
 | `docs/plan/avancement/etape-*.md` | journal d'une étape terminée : fait, mesuré, corrigé |
 | `docs/plan/avancement/nettoyage-audio.md` | hors étape : paramètres de l'audio sans copies (`playback`, DSP du supersaw, révisions par emplacement), pile du démarrage, `realtime/` du firmware ; mesures sur le module |
-| `docs/plan/avancement/pile-38.md` | hors étape : temporaires de construction sur la pile (issue #38), `Sound::apply` en place, `Instance::new` ; mesures |
+| `docs/plan/avancement/pile-38.md` | hors étape : temporaires de construction sur la pile (issue #38), `Sound::apply` et `Instance::restart` en place ; mesures |
 | `docs/plan/avancement/budget-memoire.md` | hors étape : dépasser l'ITCM, partage des bancs repris en main, niveaux d'optimisation mesurés (`s` par défaut, `3` justifié), écran noir en `z` |
 | `docs/plan/avancement/entrees-issue-42.md` | hors étape (issue #42) : triggers avant l'ADC, `TRIG DLY` global en temps, chaîne ADC_ETC sans attente, page des réglages globaux, `-` ; mesures de la chaîne, gel de l'écran après `SAVE` |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan détaillé de l'étape 0 (fondation), rédigé par l'assistant Junie, terminé |

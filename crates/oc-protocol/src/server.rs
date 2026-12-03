@@ -716,10 +716,13 @@ fn read_target<'a>(
         }
         Target::App(app) => {
             let id = app_id(app)?;
-            match apps.position_of(id) {
-                Some(position) => Some((apps.at(position)?, Some(position))),
-                None => Some((fresh.insert(Instance::new(id)).app(), None)),
+            if let Some(position) = apps.position_of(id) {
+                return Some((apps.at(position)?, Some(position)));
             }
+            // Written in place, not built aside and moved in (issue #38).
+            let instance = fresh.insert(Instance::NOTHING);
+            instance.restart(id);
+            Some((instance.app(), None))
         }
     }
 }
