@@ -1,0 +1,112 @@
+# D-051 — Applet Acid : une voix façon TB-303 (oscillateur, diode ladder, enveloppes, accent, slide)
+
+| | |
+|---|---|
+| **Identifiant** | D-051 |
+| **Date** | 2026-12-03 |
+| **Auteur** | Pascal Havé |
+| **Statut** | adoptée |
+| **Commits** | ce commit (ADR, plan `docs/plan/etape-18-acid.md`) ; implémentation : commits suivants de la branche `acid` |
+| **Relations** | troisième générateur de D-044, composé dans `apps/sound.rs` ; DSP dans `oc-dsp` en `f32` (D-038, D-039), préparé par `Generator::setup` (D-040) ; applet au registre de D-043 ; ports routés par D-046 et D-048 ; entrées CV par `oc_core::modulation` (D-036, D-045) ; `MELODY` (D-047) comme séquenceur interne |
+
+## 1. Contexte
+
+L'utilisateur demande (2026-12-03) s'il est possible d'ajouter une « ACID VOICE », avec des caractéristiques qu'on
+lui a suggérées :
+
+* oscillateur scie / carré, éventuellement avec PWM ;
+* enveloppe dédiée au cutoff ;
+* résonance et saturation, si le traitement est réalisable ;
+* accent pilotable par CV ou trigger ;
+* gestion du slide et du tie.
+
+C'est le premier applet qui joue des notes, et non un son tenu : le son dépend de fronts (gate, accent) qui arrivent
+au rythme du contrôle (1 kHz), alors que les enveloppes, le glissé et le filtre évoluent à l'échantillon
+(47 619 Hz). C'est aussi le premier filtre résonant, avec une coupure qui varie à chaque échantillon.
+
+## 2. Options envisagées
+
+* **Filtre** : ladder à transistors à 4 pôles (Moog), TPT, moins cher, 24 dB/oct, résonance grasse ; diode ladder
+  (TB-303), étages couplés qui se chargent l'un l'autre, résonance plus fine et décalée en fréquence, environ deux
+  fois plus cher ; filtre à variables d'état (SVF) à 2 pôles, le moins cher, loin du caractère.
+* **Non-linéarité du filtre** : aucune (linéaire, `DRIVE` en sortie seulement) ; `tanh` à chaque étage (résolution
+  itérative, coûteuse) ; un seul `tanh` sur l'entrée de la boucle, appliqué après une résolution linéaire du retour
+  (« cheap ZDF » de Zavalishin).
+* **Fronts** : la gate en niveau dans les paramètres (`Params`), le générateur détectant ses fronts ; un compteur de
+  notes (`strike`) qui avance à chaque note déclenchée, et que le générateur compare au sien.
+* **Slide** : à la détection d'un changement de note pendant une gate tenue (fragile avec une CV bruitée) ; un RC
+  sur la hauteur, engagé par une entrée `SLIDE` ; le même RC, engagé aussi quand la gate est tenue sans nouveau front
+  (legato, sémantique du TB-303).
+* **Accent** : une entrée trigger lue au front de gate ; une entrée CV continue (quantité d'accent) ; un port
+  d'accent ajouté à `MELODY` (ses quatre ports sont pris : il faudrait plus de voies que de sorties, ou un mode).
+* **Sorties** : le son seul ; le son et l'enveloppe du filtre (rendue à l'échantillon, pour un filtre ou un VCA
+  externe).
+
+## 3. Ce que l'assistant a proposé
+
+Réalisable sans toucher au mécanisme : un générateur de plus (D-044), le DSP dans `oc-dsp` en `f32`, une applet
+`ACID` dans `SOUND`. L'oscillateur est la scie PolyBLEP du supersaw, en fondu vers une pulse de largeur réglable
+(PWM). Le filtre est un diode ladder ZDF, avec un `tanh` sur l'entrée de la boucle et un `DRIVE` en sortie. Une
+enveloppe du filtre est déclenchée à chaque note, avec un accent qui l'amplifie et le circuit d'*accent sweep* du
+303. Les fronts passent par un compteur `strike`. Le slide est un RC sur la hauteur, engagé par `SLIDE` ou par le
+legato ; le tie est une gate tenue sur la même note, qui ne redéclenche rien. Les trois questions de périmètre ont été
+posées à l'utilisateur : accent dans `MELODY`, filtre, sortie d'enveloppe.
+
+## 4. Ce que nous avons décidé, et pourquoi
+
+Réponses de l'utilisateur (2026-12-03) : entrée `ACC` seule (`MELODY` inchangé), diode ladder ZDF, sorties `OUT` et
+`ENV`. Le reste suit la proposition :
+
+* **Générateur** `Acid` (`apps/acid/generator.rs`), troisième variante de `Sound`. Paramètres en entiers (`Eq`,
+  `Hash`) : fréquence (mHz), forme, largeur, coupure, résonance, `ENV MOD`, `DECAY`, accent, temps de glissé,
+  `DRIVE`, niveau ; gate, glissé engagé, accent de la note et compteur `strike`. `setup` calcule tous les
+  coefficients (D-040). `apply` copie, et redéclenche les enveloppes quand `strike` diffère de celui de l'état : une
+  comparaison, aucune division.
+* **DSP** (`oc-dsp::acid`), à l'échantillon, en `f32` :
+  * hauteur en octaves suivie par un RC (coefficient 1 sans glissé), pas de phase par `exp2` ;
+  * scie PolyBLEP, mise en commun avec le supersaw (`oc_dsp::blep`), et passe-haut à 20 Hz contre le continu de la
+    pulse ;
+  * diode ladder linéaire de Zavalishin (quatre étages couplés, le dernier à double gain : auto-oscillation à
+    `k = 17`, pic à `√2·ωc`), intégré par trapèzes (TPT) : système tridiagonal résolu par Thomas, le retour par une
+    division, puis le `tanh` d'entrée ; compensation partielle de la perte de grave due à la résonance ;
+  * enveloppe du filtre (attaque de 3 ms, décroissance exponentielle `DECAY` ; la plus courte sur une note accentuée,
+    comme sur le 303) ; enveloppe du VCA (attaque de 1 ms, relâchement de 8 ms à la chute de la gate) ; *accent
+    sweep* (RC sur l'enveloppe accentuée, plus lent quand la résonance monte) ;
+  * `DRIVE` par `tanh` normalisé, sauté à 0 %.
+  
+  Approximations sans `libm` (`oc_dsp::approx`) : `exp2` (polynôme de degré 5, erreur relative 1e-7), `tan`
+  (Padé [5/4], 8e-6 jusqu'à 0,42·fs), `tanh` rationnel borné (C¹).
+* **Coupure** : `CUTOFF` est la fréquence du pic de résonance, de 50 Hz à 10 kHz. `ENV MOD` l'élève de 0 à
+  5 octaves ; l'accent, jusqu'à 3 octaves de plus. Elle est bornée à 0,42·fs.
+* **Fronts** : le front montant de `GATE` avance `strike` et lit `ACC` (haut, ou capté dans le même tick). La gate
+  basse relâche le VCA ; l'enveloppe du filtre décroît, gate ou non, comme sur le 303.
+* **Slide et tie** : le glissé (RC, `SLIDE` de 10 à 200 ms, 60 ms au départ) est engagé quand l'entrée `SLIDE` est
+  haute, ou quand `LEGATO ON` et la gate est haute sans front à ce tick. Une note liée glisse, une note redéclenchée
+  saute : c'est le 303, et `MELODY` (`LEGATO`) le joue sans câble. Le tie est une gate tenue sur la même note : rien
+  ne redéclenche. Aucun changement de note n'est détecté, donc le bruit de `CV1` ne déclenche rien.
+* **Applet** `ACID`, catégorie `SOUND`, `AppId` 8 (après `MELODY`, index persisté) :
+  * réglages en trois pages de quatre : `NOTE`, `WAVE`, `WIDTH`, `LEVEL` / `CUTOFF`, `RESO`, `ENV MOD`, `DECAY` /
+    `ACCENT`, `SLIDE`, `DRIVE`, `LEGATO` ;
+  * tous assignables sauf `LEGATO` ; `NOTE` prend `CV1` au démarrage, comme `SUPERSAW` ;
+  * ports d'entrée `GATE`, `ACC`, `SLIDE` (`TR1` à `TR3`) ; ports de sortie `OUT` et `ENV` (0 à 5 V), tous deux
+    `Audio` : un port `Cv` doit publier un niveau tenu que le routage interne lit, ce que ni l'un ni l'autre n'est.
+
+Pourquoi : chaque caractéristique demandée est tenue, au plus près du 303 là où le modulaire le permet. Le budget le
+permet :
+
+* période de 21 µs ; `audio` à 6,4 µs avec quatre `SUPERSAW` ;
+* environ 9 divisions par échantillon pour une voix (14 cycles chacune), cible de 2,5 µs par voix, à mesurer ;
+* ITCM : 40,8 Kio libres pour environ 12 Kio estimés.
+
+Le compteur `strike` fait passer un front par des paramètres publiés une fois par tick, sans file d'événements. Le
+glissé engagé par la gate tenue évite toute détection de note.
+
+## 5. Ce qui nous ferait changer d'avis
+
+* `voice` au-delà de 2,5 µs par ACID sur le module, ou `audio` au-delà de la moitié de la période avec quatre
+  instances : coefficients du filtre recalculés tous les N échantillons, ou ladder à transistors.
+* Un repliement audible à forte résonance ou sous `DRIVE` (mesuré comme pour le supersaw, exemple `aliasing`) :
+  suréchantillonnage ×2 du filtre seul.
+* Un séquenceur courant qui sort ses slides sans tenir la gate (le glissé serait alors redéclenché) : l'entrée `SLIDE`
+  supprimerait aussi le redéclenchement.
+* Un besoin d'accents venus de `MELODY` : un mode de ports (`CH2` → `ACC`), en révision de D-047.

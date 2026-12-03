@@ -24,6 +24,7 @@ ne recharge que ce dont elle a besoin (journal/D-001).
 | `docs/plan/etape-13-applets-simultanees.md` | plan de l'étape 13 : plusieurs applets à la fois, ports routés (D-046) |
 | `docs/plan/etape-14-melodie.md` | plan de l'étape 14 : applet `MELODY`, mélodies aléatoires contrôlables (D-047) |
 | `docs/plan/etape-15-routage-interne.md` | plan de l'étape 15 : routage interne, les sorties CV d'une app comme entrée d'assignation (D-048) |
+| `docs/plan/etape-18-acid.md` | plan de l'étape 18 : applet `ACID`, une voix façon TB-303 (D-051) |
 | `docs/hardware.md` | le matériel du module : principes, ce que disent les fiches, ce module et ses mesures ; glossaire |
 | `docs/plan/rapport-etape-7-chemin-audio.md` | rapport détaillé de l'étape 7 : essais, échecs, analyses et correctifs, du DAC à 1 kHz au DAC en DMA |
 | `docs/plan/panique-persistante.md` | préparé, non décidé : garder le message d'une panique à travers un redémarrage (D-018) |
@@ -136,6 +137,21 @@ relâchement du prochain appui long publie tout (réglages, assignations, pas de
 | 17a | ADR D-050 ; `App::save_state` / `load_state`, `melody::Steps` ; protocole 12 (`GetState`, `SetState` par morceaux de 32 octets, `Reply::State`) ; `oc_probe::patch` (TOML par noms), `save` / `load` ; tests `oc-probe/tests/patch.rs` ; `.text` +3,6 Kio (44,1 Kio d'ITCM libres), pile 5 144 o libres | ✅ |
 | 17b | essai sur le module | ⏳ |
 
+## Étape suivante : 18 — applet `ACID` (D-051)
+
+Une voix façon TB-303 : scie PolyBLEP fondue en pulse (PWM), diode ladder ZDF résonant avec `tanh`, enveloppe du
+filtre, VCA, accent (`ACC`, *accent sweep*), slide par `SLIDE` ou legato, tie par la gate tenue, `DRIVE` ; ports
+`OUT` et `ENV`. Branche `acid`, distincte. Plan : [etape-18-acid.md](docs/plan/etape-18-acid.md).
+
+| Lot | Contenu | État |
+|---|---|---|
+| 18a | ADR D-051, plan, `PLAN.md` | ✅ |
+| 18b | `oc_dsp::blep` (scie du supersaw mise en commun), `oc_dsp::approx` (`exp2`, `tan`, `tanh`) | ⏳ |
+| 18c | `oc_dsp::acid` : glissé, oscillateur, diode ladder, enveloppes, accent, `DRIVE` | ⏳ |
+| 18d | générateur `Acid`, `apps/sound.rs` | ⏳ |
+| 18e | `AcidApp`, registre, tests d'intégration | ⏳ |
+| 18f | rendu, scénarios, docs, `cargo xtask size`, module | ⏳ |
+
 ## Décisions actées
 
 Valeurs seules ; le raisonnement est dans `journal/`.
@@ -183,4 +199,5 @@ Valeurs seules ; le raisonnement est dans `journal/`.
 | routage interne | une assignation lit une prise ou un port CV d'une autre instance (`Source::Jack` / `Lane`) ; ports `Cv` / `Audio`, seuls les premiers proposés ; niveau publié (avant calibration, sans la sonde) au tick précédent ; l'app elle-même sautée ; un port assigne strictement (comme `SET`, sans mise en forme, valeur du panneau masquée) `=1:NOTE` à l'écran, `1:NOTE` au sous-menu, à la sonde et dans la page (révision du 2026-11-27) ; ports d'entrée (horloge, CV) branchés aussi sur un port interne, un trigger haut dès 1 V, ou sur `OFF` ; protocole 11 | D-048 |
 | freeze du panneau | appui long de l'encodeur droit : le panneau édite une copie de l'app au focus, qui joue sans changement (titre inversé) ; relâchement du prochain appui long : valeurs (par `set`), assignations et `App::adopt` (sélection, sous-menu, pas de `MELODY`) ; clic droit au relâchement d'un appui court ; focus, menu et routage bloqués ; pas dans l'éditeur de pas | D-049 |
 | patch dans un fichier | TOML par noms (`format = 1`, `[[slot]]` avec `outputs`, `inputs`, `params`, `assigns`, `state`), valeurs écrites comme la sonde ; `cargo probe save` / `load` ; chargement : tout remplacé, sorties coupées puis routées, réglages deux fois, entrées et assignations après, état propre, focus ; jamais la calibration ; état propre d'une app par `postcard` (256 octets au plus), protocole 12 | D-050 |
+| applet Acid | voix façon TB-303, générateur `Acid` (D-044) : scie PolyBLEP en fondu vers la pulse (`WAVE`, `WIDTH`), diode ladder de Zavalishin en TPT (Thomas, `tanh` d'entrée, `k` jusqu'à 17), `CUTOFF` au pic de 50 Hz à 10 kHz, enveloppe du filtre (`ENV MOD`, `DECAY`, la plus courte sous accent), VCA, *accent sweep*, `DRIVE` ; fronts par le compteur `strike` ; glissé RC par `SLIDE` ou gate tenue (`LEGATO`), tie par la gate tenue ; ports d'entrée `GATE`, `ACC`, `SLIDE`, de sortie `OUT`, `ENV` (audio) ; trois pages de quatre ; catégorie `SOUND`, `AppId` 8 | D-051 |
 | budget mémoire | disposition de `teensy4-bsp`, reprise dans le `build.rs` d'`oc-firmware` (sans la feature `rt`) : code en ITCM, bancs 6 / 10 (192 + 320 Kio) ; coût d'une applet par différence de `xtask size`, estimé à chaque `size` par ses symboles (`xtask::applet_size`) ; budgets lus dans l'ELF (`__flexram_config`), alerte sous 16 Kio d'ITCM libres ; profil `release` en `opt-level = "s"` par défaut, `3` pour `oc-dsp` (DSP), `oc-realtime` (interruption, chemin par échantillon) et `oc-vcv-ffi`, le firmware en `s`, justifié dans `Cargo.toml` ; ITCM à court : bancs repartagés, puis code en flash ; tampon de mesure : feature de test, `.uninit` en OCRAM ; arena dans `oc-core` au premier grand usage d'applet ; tampons du DMA en DTCM ; profondeur de la pile estimée par `cargo xtask size`, appels `dyn App` compris (`stack-depth` : `FAIL` au-delà de `.stack`, `warn` sous 2 Kio) ; moteur construit sans applet, démarré une fois dans sa `static` | D-038 |
