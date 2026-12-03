@@ -1,0 +1,196 @@
+//! What `ACID`'s control part must do, tick by tick (journal/D-051).
+
+use super::dsp::{FULL, HIGHEST_CUTOFF_HZ, LOWEST_CUTOFF_HZ, SQUARE_WIDTH};
+use super::{AcidApp, DEFAULT_NOTE, PAGE_ROWS, SETTLE_MICROS, Setting, cutoff_hertz, sweep};
+use crate::apps::param::ParamValue;
+use crate::apps::{App, InputSnapshot, TickContext};
+use crate::framebuffer::FrameBuffer;
+
+/// A tick of a millisecond with the triggers as given: gate, accent, slide.
+fn tick(gate: bool, accent: bool, slide: bool) -> InputSnapshot {
+    InputSnapshot {
+        triggers: [gate, accent, slide, false],
+        elapsed_micros: 1_000,
+        ..InputSnapshot::default()
+    }
+}
+
+fn turn(left: i8, right: i8) -> InputSnapshot {
+    let mut input = InputSnapshot::default();
+    input.controls.encoder_delta = [left, right];
+    input
+}
+
+#[test]
+fn it_starts_on_c2_silent_with_cv1_on_the_note() {
+    let mut app = AcidApp::new();
+    let params = app.update(&InputSnapshot::default());
+    let acid = params.as_acid().copied().unwrap();
+    assert_eq!(app.value(Setting::Note), i32::from(DEFAULT_NOTE));
+    assert_eq!(acid.frequency, 65_406, "C2");
+    assert_eq!(acid.width, SQUARE_WIDTH);
+    assert!(!acid.note.gate && acid.note.strike == 0, "no note struck");
+    assert!(app.legato());
+    let one_volt = InputSnapshot {
+        cv: [1_000, 0, 0, 0],
+        ..InputSnapshot::default()
+    };
+    let acid = app.update(&one_volt).as_acid().copied().unwrap();
+    assert_eq!(
+        acid.frequency,
+        crate::apps::tone::frequency(DEFAULT_NOTE + 12, 0),
+        "one volt, one octave"
+    );
+}
+
+#[test]
+fn a_rising_gate_strikes_and_latches_the_accent() {
+    let mut app = AcidApp::new();
+    app.update(&tick(true, true, false));
+    assert_eq!(app.note().strike, 1);
+    assert!(app.note().gate && app.note().accented);
+    app.update(&tick(true, false, false));
+    assert_eq!(app.note().strike, 1, "a held gate strikes once");
+    assert!(app.note().accented, "the accent stays the note's");
+    app.update(&tick(false, false, false));
+    assert!(!app.note().gate);
+    app.update(&tick(true, false, false));
+    assert_eq!(app.note().strike, 2);
+    assert!(!app.note().accented, "a new note, not accented");
+}
+
+#[test]
+fn an_accent_a_millisecond_late_still_counts() {
+    let mut app = AcidApp::new();
+    app.update(&tick(true, false, false));
+    assert!(!app.note().accented);
+    app.update(&tick(true, true, false));
+    assert!(app.note().accented, "within the settling time");
+    app.update(&tick(false, false, false));
+    app.update(&tick(true, false, false));
+    for _ in 0..(SETTLE_MICROS / 1_000) {
+        app.update(&tick(true, false, false));
+    }
+    app.update(&tick(true, true, false));
+    assert!(!app.note().accented, "too late: the next note's");
+}
+
+#[test]
+fn a_held_gate_slides_with_legato_once_settled() {
+    let mut app = AcidApp::new();
+    app.update(&tick(true, false, false));
+    assert!(!app.note().glide, "a struck note jumps");
+    app.update(&tick(true, false, false));
+    assert!(!app.note().glide, "still settling");
+    app.update(&tick(true, false, false));
+    assert!(app.note().glide, "a tie slides to whatever comes");
+    app.update(&tick(false, false, false));
+    assert!(!app.note().glide);
+    // Without `LEGATO`, a held gate is a tie that does not slide.
+    let legato = Setting::Legato as usize;
+    app.set(legato, ParamValue::Toggle(false)).unwrap();
+    for _ in 0..5 {
+        app.update(&tick(true, false, false));
+    }
+    assert!(!app.note().glide);
+}
+
+#[test]
+fn slide_high_slides_whatever_the_gate() {
+    let mut app = AcidApp::new();
+    let legato = Setting::Legato as usize;
+    app.set(legato, ParamValue::Toggle(false)).unwrap();
+    app.update(&tick(true, false, true));
+    assert!(app.note().glide, "even on a struck note");
+    app.update(&tick(false, false, true));
+    assert!(app.note().glide);
+    app.update(&tick(false, false, false));
+    assert!(!app.note().glide);
+}
+
+#[test]
+fn the_encoders_pick_and_change_and_the_pages_hold_four() {
+    let mut app = AcidApp::new();
+    app.update(&turn(4, 10));
+    assert_eq!(app.selected(), Setting::Cutoff);
+    assert_eq!(app.page(), 1);
+    assert_eq!(app.value(Setting::Cutoff), 500, "a percent a detent");
+    app.update(&turn(0, 100));
+    assert_eq!(app.value(Setting::Cutoff), i32::from(FULL));
+    app.update(&turn(3, 1));
+    assert_eq!(app.selected(), Setting::Decay);
+    assert_eq!(app.value(Setting::Decay), 420, "20 ms a detent");
+    app.update(&turn(4, 1));
+    assert_eq!(app.selected(), Setting::Legato);
+    assert_eq!(app.page(), Setting::ALL.len().div_ceil(PAGE_ROWS) - 1);
+    assert!(!app.legato(), "any detent flips it");
+    app.update(&turn(-20, 0));
+    assert_eq!(app.selected(), Setting::Note);
+}
+
+#[test]
+fn every_setting_but_legato_takes_an_input() {
+    let app = AcidApp::new();
+    let dynamic: &dyn App = &app;
+    for (index, setting) in Setting::ALL.into_iter().enumerate() {
+        let takes = setting != Setting::Legato;
+        assert_eq!(app.assign(setting).is_some(), takes, "{setting:?}");
+        assert_eq!(sweep(setting).is_some(), takes, "{setting:?}");
+        assert_eq!(dynamic.assign(index).is_some(), takes, "{setting:?}");
+    }
+    assert_eq!(app.assigns().len(), Setting::ALL.len() - 1);
+}
+
+#[test]
+fn the_cutoff_follows_its_input_at_a_volt_an_octave() {
+    // 7.64 octaves over the course: 131 thousandths a volt.
+    let (low, high) = sweep(Setting::Cutoff).unwrap();
+    assert_eq!(low, 0);
+    assert!((7_630..=7_640).contains(&high), "{high} mV");
+    assert_eq!(cutoff_hertz(0), u32::from(LOWEST_CUTOFF_HZ));
+    let top = cutoff_hertz(i32::from(FULL));
+    assert!(top.abs_diff(u32::from(HIGHEST_CUTOFF_HZ)) <= 20, "{top} Hz");
+    let octave_up = cutoff_hertz(131);
+    assert!((99..=101).contains(&octave_up), "{octave_up} Hz");
+}
+
+#[test]
+fn the_parameters_reach_the_voice() {
+    let mut app = AcidApp::new();
+    for (setting, value) in [
+        (Setting::Wave, 700),
+        (Setting::Resonance, 900),
+        (Setting::Decay, 1_200),
+        (Setting::Slide, 120),
+        (Setting::Drive, 300),
+        (Setting::Level, 2_000),
+    ] {
+        app.set(setting as usize, ParamValue::Number(value))
+            .unwrap();
+    }
+    let acid = app.params().as_acid().copied().unwrap();
+    assert_eq!(
+        (acid.wave, acid.resonance, acid.decay_ms, acid.slide_ms),
+        (700, 900, 1_200, 120)
+    );
+    assert_eq!((acid.drive, acid.amplitude), (300, 2_000));
+    assert!(
+        app.set(Setting::Decay as usize, ParamValue::Number(100))
+            .is_err()
+    );
+}
+
+#[test]
+fn the_screen_shows_the_lamps_of_the_note() {
+    let mut app = AcidApp::new();
+    let lamps = |app: &AcidApp| {
+        let mut frame = FrameBuffer::new();
+        app.render(&mut frame, &TickContext::default());
+        // The gate's round, right of its label.
+        let x = 4 + crate::text::fonts::FONT_5X8.width_of("GATE") + 4;
+        frame.pixel(x, super::LAMPS_TOP + 3)
+    };
+    assert!(!lamps(&app), "an empty round");
+    app.update(&tick(true, false, false));
+    assert!(lamps(&app), "filled while the gate is high");
+}

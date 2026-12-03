@@ -75,7 +75,7 @@ an assignment, strictly: the setting takes the value the port carries, as
 `SET` reads it, and its own value no longer shows. `SUPERSAW`'s `NOTE`
 assigned `1:NOTE` (slot 1, the port's name; `=1:NOTE` on its screen) plays
 `MELODY`'s pitches themselves, C4 at 0 V. A port that
-carries sound (`SUPERSAW`, `TONE`) and the app's own are not offered; the
+carries sound (`SUPERSAW`, `TONE`, `ACID`) and the app's own are not offered; the
 level read is the one the other app published on the tick before. Apps no longer use `up` and `down`
 themselves. A column of marks left of the title, as wide as a list's scroll
 bar, shows the slots on the app's screen and its routing page: a dot for
@@ -84,7 +84,7 @@ column.
 
 **Holding `up` and `down` together** opens the app menu, in two columns,
 each with its scroll bar: the categories on the left (`TOOLS`: `DIAGNOSTIC`,
-`SCOPE`, `GFX DEMO`; `TRIGGERS`: `RATCHET`; `SOUND`: `TONE`, `SUPERSAW`;
+`SCOPE`, `GFX DEMO`; `TRIGGERS`: `RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACID`;
 `SEQUENCE`: `MELODY`; `SYSTEM`: `NOTHING`, `SETUP`), the apps of the highlighted one on the right.
 The left encoder picks the category, the right one the app in it; `up`/`down`
 step to the previous or next app across the categories. The slots' marks stay left of the title, showing which
@@ -106,6 +106,7 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
 | `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
+| `ACID`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
 | `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle |
 
@@ -161,6 +162,20 @@ over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, each
 setting's input (`+CV1`) and the seven voices: where each sits in pitch and
 how loud.
 
+### `ACID`
+
+One voice in the manner of the TB-303 (journal/D-051). `TR1` gates the
+notes, `TR2` accents them, `TR3` makes them slide; A carries the sound, B
+the filter envelope. A gate held from one note to the next ties them, and
+with `LEGATO ON` the pitch slides to the new note, as the TB-303's does:
+`MELODY`'s `LEGATO` plays slides through it without a cable. Twelve settings
+on three pages: the oscillator (`NOTE`, `WAVE`, `WIDTH`, `LEVEL`), the
+filter (`CUTOFF`, `RESO`, `ENV MOD`, `DECAY`) and the playing (`ACCENT`,
+`SLIDE`, `DRIVE`, `LEGATO`).
+
+How it plays, every setting and its input:
+[`crates/oc-core/src/apps/acid/README.md`](crates/oc-core/src/apps/acid/README.md).
+
 ### `MELODY`
 
 A looping sequence of random but controllable notes, in the spirit of the
@@ -177,7 +192,7 @@ How it plays, every setting and its input:
 
 ### Assigning an input
 
-In `RATCHET`, `SUPERSAW` and `MELODY`, a click on the right encoder opens, over the main
+In `RATCHET`, `SUPERSAW`, `ACID` and `MELODY`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows

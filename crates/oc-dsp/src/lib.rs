@@ -18,6 +18,9 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod acid;
+pub mod approx;
+mod blep;
 pub mod fixed;
 pub mod supersaw;
 

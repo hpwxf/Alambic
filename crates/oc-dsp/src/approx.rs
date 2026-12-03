@@ -1,0 +1,185 @@
+//! The functions a block needs once a sample that `core` lacks without
+//! `std` (journal/D-051): `exp2` for a pitch or a cutoff in octaves, `tan`
+//! for the prewarping of a filter's cutoff, `tanh` for a saturation. Each is
+//! an approximation in `f32` checked against `std` on the host, accurate far
+//! beyond what an output in millivolts can show.
+//!
+//! Comparisons are left to `max` and `min`, which the Cortex-M7 does in one
+//! instruction each without moving the FPU's flags (journal/D-039).
+
+/// The polynomial of degree 5 through the Chebyshev nodes of `2^f` on
+/// `[0, 1)`: within `1.1e-7` of it relatively, about `2e-4` cent.
+const EXP2: [f32; 6] = [
+    0.999_999_9,
+    0.693_154_5,
+    0.240_141_82,
+    0.055_860_337,
+    0.008_949_59,
+    0.001_893_754,
+];
+
+/// `2^x`, `x` held within `-126` and `127`: a normal `f32`. The fraction
+/// is taken from the floor of `x`, not from `x` moved up to a positive
+/// value, so that a small `x` (a coefficient a hair below one) keeps its
+/// precision.
+#[inline]
+#[must_use]
+pub fn exp2(x: f32) -> f32 {
+    // `max` then `min`, not `clamp`: two instructions on the core, and a
+    // NaN comes out held at the bottom rather than propagated.
+    #[allow(clippy::manual_clamp)]
+    let x = x.max(-126.0).min(127.0);
+    #[allow(clippy::cast_possible_truncation)]
+    // Within -126 and 127.
+    let truncated = x as i32;
+    #[allow(clippy::cast_precision_loss)]
+    // Small integers: exact.
+    let whole = if truncated as f32 > x {
+        truncated - 1
+    } else {
+        truncated
+    };
+    #[allow(clippy::cast_precision_loss)]
+    // The same.
+    let fraction = x - whole as f32;
+    let [c0, c1, c2, c3, c4, c5] = EXP2;
+    let mantissa =
+        c0 + fraction * (c1 + fraction * (c2 + fraction * (c3 + fraction * (c4 + fraction * c5))));
+    #[allow(clippy::cast_sign_loss)]
+    // From 1 to 254: the exponent field of `2^whole`, with its bias.
+    let field = (whole + 127) as u32;
+    f32::from_bits(field << 23) * mantissa
+}
+
+/// `log2(x)`, `x` a positive normal `f32` (zero or less gives `-127`): the
+/// exponent from the bits, and the mantissa, brought within a half octave
+/// of one, through the series of `2 atanh(t) / ln 2`, `t = (m - 1) / (m +
+/// 1)`, to its fifth term: within `1e-8` octave. Once per change, where a
+/// pitch is prepared, not per sample.
+#[must_use]
+pub fn log2(x: f32) -> f32 {
+    if x <= 0.0 || x.is_nan() {
+        return -127.0;
+    }
+    let bits = x.to_bits();
+    #[allow(clippy::cast_possible_wrap)]
+    // Eight bits.
+    let mut exponent = ((bits >> 23) & 0xFF) as i32 - 127;
+    let mut mantissa = f32::from_bits((bits & 0x007F_FFFF) | 0x3F80_0000);
+    if mantissa > core::f32::consts::SQRT_2 {
+        mantissa *= 0.5;
+        exponent += 1;
+    }
+    let t = (mantissa - 1.0) / (mantissa + 1.0);
+    let square = t * t;
+    let series =
+        t * (1.0 + square * (1.0 / 3.0 + square * (0.2 + square * (1.0 / 7.0 + square / 9.0))));
+    #[allow(clippy::cast_precision_loss)]
+    // Within a few hundred.
+    let exponent = exponent as f32;
+    exponent + 2.0 * core::f32::consts::LOG2_E * series
+}
+
+/// `tan(x)`, `x` from 0 to about 1.32 (a cutoff of `0.42` times the rate):
+/// Padé's `[5/4]`, within `8e-6` of it relatively there.
+#[inline]
+#[must_use]
+pub fn tan(x: f32) -> f32 {
+    let square = x * x;
+    x * (945.0 - 105.0 * square + square * square)
+        / (945.0 - 420.0 * square + 15.0 * square * square)
+}
+
+/// A soft saturation close to `tanh(x)` (within 0.024): `x (27 + x^2) /
+/// (27 + 9 x^2)`, which reaches one with a flat slope at 3, held at one
+/// beyond. Odd, smooth (its slope continuous) and bounded: what a
+/// saturation needs of it, more than the exact curve.
+#[inline]
+#[must_use]
+pub fn tanh(x: f32) -> f32 {
+    // As in `exp2`.
+    #[allow(clippy::manual_clamp)]
+    let x = x.max(-3.0).min(3.0);
+    let square = x * x;
+    x * (27.0 + square) / (27.0 + 9.0 * square)
+}
+
+#[cfg(test)]
+// Values in `f64`, tried in `f32`.
+#[allow(clippy::cast_possible_truncation)]
+mod tests {
+    extern crate std;
+
+    use super::{exp2, log2, tan, tanh};
+
+    #[test]
+    fn log2_is_within_its_bound_and_undone_by_exp2() {
+        for step in 1..=10_000 {
+            let x = f64::from(step) * 0.731;
+            #[allow(clippy::cast_possible_truncation)]
+            let single = x as f32;
+            let error = (f64::from(log2(single)) - f64::from(single).log2()).abs();
+            assert!(error < 2e-6, "log2 {x}");
+            let back = f64::from(exp2(log2(single)));
+            assert!((back / f64::from(single) - 1.0).abs() < 3e-6);
+        }
+        assert_eq!(log2(1.0), 0.0);
+        assert_eq!(log2(0.25), -2.0);
+        assert_eq!(log2(0.0), -127.0);
+        assert_eq!(log2(-1.0), -127.0);
+    }
+
+    #[test]
+    fn exp2_is_within_its_bound_over_the_pitches() {
+        for step in -4_000..=4_000 {
+            let x = f64::from(step) / 125.0;
+            #[allow(clippy::cast_possible_truncation)]
+            let approximation = f64::from(exp2(x as f32));
+            let exact = 2f64.powf(f64::from(x as f32));
+            let error = (approximation / exact - 1.0).abs();
+            assert!(error < 4e-7, "2^{x}: {approximation} for {exact}");
+        }
+    }
+
+    #[test]
+    fn exp2_is_exact_enough_on_whole_octaves_and_holds_its_ends() {
+        for octave in -20..=31 {
+            let exact = 2f64.powi(octave);
+            #[allow(clippy::cast_precision_loss)]
+            let value = f64::from(exp2(octave as f32));
+            assert!((value / exact - 1.0).abs() < 4e-7, "2^{octave}");
+        }
+        assert!(exp2(-1_000.0) > 0.0 && exp2(-1_000.0) < 1e-37);
+        assert!(exp2(1_000.0).is_finite());
+        assert!(exp2(f32::NAN).is_finite(), "held, not propagated");
+    }
+
+    #[test]
+    fn tan_is_within_its_bound_up_to_the_highest_cutoff() {
+        for step in 0..=1_320 {
+            let x = f64::from(step) / 1_000.0;
+            #[allow(clippy::cast_possible_truncation)]
+            let approximation = f64::from(tan(x as f32));
+            let exact = f64::from(x as f32).tan();
+            if step > 0 {
+                assert!((approximation / exact - 1.0).abs() < 1e-5, "tan {x}");
+            }
+        }
+    }
+
+    #[test]
+    fn tanh_is_close_odd_bounded_and_flat_at_its_ends() {
+        for step in -6_000..=6_000 {
+            let x = f64::from(step) / 1_000.0;
+            #[allow(clippy::cast_possible_truncation)]
+            let value = tanh(x as f32);
+            assert!((f64::from(value) - x.tanh()).abs() < 0.025, "tanh {x}");
+            #[allow(clippy::cast_possible_truncation)]
+            let opposite = tanh(-x as f32);
+            assert_eq!(value, -opposite);
+            assert!(value.abs() <= 1.0 + 1e-6, "bounded: {value}");
+        }
+        assert!(1.0 - tanh(2.99) < 1e-4, "it reaches one flat");
+        assert_eq!(tanh(f32::INFINITY), 1.0);
+    }
+}

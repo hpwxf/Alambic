@@ -153,12 +153,14 @@ fn the_encoders_pick_the_category_then_the_app_in_it() {
     turn(&mut engine, 1, 1);
     assert_eq!(engine.menu_selection(), MenuEntry::App(AppId::Supersaw));
     turn(&mut engine, 1, 1);
+    assert_eq!(engine.menu_selection(), MenuEntry::App(AppId::Acid));
+    turn(&mut engine, 1, 1);
     assert_eq!(
         engine.menu_selection(),
         MenuEntry::App(AppId::Tone),
         "the right encoder stays in SOUND"
     );
-    turn(&mut engine, 1, -1);
+    turn(&mut engine, 1, -2);
     tap(&mut engine, Button::RightEncoder);
     assert_eq!(engine.current_app(), AppId::Supersaw);
 }

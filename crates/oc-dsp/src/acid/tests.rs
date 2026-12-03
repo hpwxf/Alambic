@@ -1,0 +1,223 @@
+//! What `ACID`'s voice must do, sample by sample (journal/D-051).
+
+use super::{
+    Acid, AcidVoice, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FULL, LONGEST_DECAY_MS, Note,
+    SHORTEST_DECAY_MS,
+};
+
+const RATE: u32 = 47_619;
+
+/// A2, a sawtooth, the cutoff half way, some resonance and envelope, at 1 V.
+fn sound() -> Acid {
+    Acid {
+        frequency: 110_000,
+        wave: 0,
+        width: 500,
+        cutoff: 500,
+        resonance: 300,
+        env_mod: 500,
+        decay_ms: 500,
+        accent: 500,
+        slide_ms: 60,
+        drive: 0,
+        amplitude: 1_000,
+        note: Note::default(),
+    }
+}
+
+/// `params` struck once more, the gate as `gate`.
+fn struck(mut params: Acid, gate: bool) -> Acid {
+    params.note.strike = params.note.strike.wrapping_add(1);
+    params.note.gate = gate;
+    params
+}
+
+fn voice_with(params: &Acid) -> AcidVoice {
+    let mut voice = AcidVoice::new();
+    voice.apply(&Coefficients::new(params, RATE));
+    voice
+}
+
+/// The largest output over `samples`.
+fn peak(voice: &mut AcidVoice, samples: usize) -> i32 {
+    (0..samples)
+        .map(|_| voice.next_frame().out.abs())
+        .max()
+        .unwrap_or(0)
+}
+
+/// Samples in `millis` milliseconds.
+fn samples(millis: u32) -> usize {
+    usize::try_from(RATE * millis / 1_000).unwrap_or(0)
+}
+
+#[test]
+fn it_is_silent_until_a_note_is_struck() {
+    let mut voice = voice_with(&sound());
+    assert_eq!(peak(&mut voice, samples(100)), 0);
+    let mut rest = AcidVoice::new();
+    rest.apply(&Coefficients::OFF);
+    assert_eq!(peak(&mut rest, 100), 0);
+}
+
+#[test]
+fn a_struck_note_sounds_and_the_gate_lets_it_fall_silent() {
+    let held = struck(sound(), true);
+    let mut voice = voice_with(&held);
+    let loud = peak(&mut voice, samples(100));
+    assert!(loud > 200, "{loud} mV");
+    let mut released = held;
+    released.note.gate = false;
+    voice.apply(&Coefficients::new(&released, RATE));
+    let _ = peak(&mut voice, samples(30));
+    assert!(
+        peak(&mut voice, samples(20)) <= 1,
+        "silent 30 ms after the gate"
+    );
+}
+
+#[test]
+fn the_same_strike_does_not_start_the_envelope_again() {
+    let held = struck(sound(), true);
+    let mut voice = voice_with(&held);
+    let _ = peak(&mut voice, samples(300));
+    let fallen = voice.filter_envelope();
+    // New settings, the same note: a tie.
+    let mut tied = held;
+    tied.cutoff = 600;
+    voice.apply(&Coefficients::new(&tied, RATE));
+    voice.next_frame();
+    assert!(voice.filter_envelope() < fallen, "it keeps falling");
+    voice.apply(&Coefficients::new(&struck(tied, true), RATE));
+    let _ = peak(&mut voice, samples(4));
+    assert!(voice.filter_envelope() > 0.95, "a new strike");
+}
+
+#[test]
+fn the_filter_envelope_falls_to_a_tenth_in_its_decay() {
+    for decay_ms in [SHORTEST_DECAY_MS, 700, LONGEST_DECAY_MS] {
+        let mut params = struck(sound(), true);
+        params.decay_ms = decay_ms;
+        let mut voice = voice_with(&params);
+        // Three milliseconds of attack, then the fall.
+        let attack = samples(3);
+        let _ = peak(&mut voice, attack + samples(u32::from(decay_ms)));
+        let level = voice.filter_envelope();
+        assert!((0.095..=0.105).contains(&level), "{decay_ms} ms: {level}");
+    }
+}
+
+#[test]
+fn an_accented_note_takes_the_shortest_decay_and_sounds_louder() {
+    let mut params = struck(sound(), true);
+    params.decay_ms = LONGEST_DECAY_MS;
+    let plain = peak(&mut voice_with(&params), samples(200));
+    params.note.accented = true;
+    let mut accented = voice_with(&params);
+    let loud = peak(&mut accented, samples(200));
+    assert!(loud > plain * 5 / 4, "{loud} against {plain}");
+    let level = accented.filter_envelope();
+    assert!(level < 0.11, "the shortest decay: {level}");
+}
+
+#[test]
+fn the_env_output_follows_the_filter_envelope_and_the_accent() {
+    let mut params = struck(sound(), true);
+    let mut voice = voice_with(&params);
+    let highest = (0..samples(10))
+        .map(|_| voice.next_frame().env)
+        .max()
+        .unwrap_or(0);
+    assert_eq!(highest, ENV_PEAK_MV, "at the top of the attack");
+    params.accent = FULL;
+    params.note.accented = true;
+    let mut accented = voice_with(&params);
+    let highest = (0..samples(100))
+        .map(|_| accented.next_frame().env)
+        .max()
+        .unwrap_or(0);
+    assert!(highest > ENV_PEAK_MV && highest <= ENV_PEAK_MV + ENV_ACCENT_MV);
+}
+
+#[test]
+fn a_slide_glides_in_octaves_and_a_jump_does_not() {
+    let low = struck(sound(), true);
+    let mut voice = voice_with(&low);
+    let start = voice.pitch();
+    let mut high = low;
+    high.frequency = 220_000;
+    high.note.glide = true;
+    voice.apply(&Coefficients::new(&high, RATE));
+    let target = Coefficients::new(&high, RATE).target;
+    assert!((target - start - 1.0).abs() < 1e-5, "an octave up");
+    // A time constant is a third of the slide's time: 20 ms.
+    let _ = peak(&mut voice, samples(20));
+    let done = (voice.pitch() - start) / (target - start);
+    assert!((0.60..=0.66).contains(&done), "{done} of the way");
+    let _ = peak(&mut voice, samples(200));
+    assert_eq!(voice.pitch(), target, "taken exactly once close");
+    // Without the slide, at once.
+    let mut back = high;
+    back.frequency = 110_000;
+    back.note.glide = false;
+    voice.apply(&Coefficients::new(&back, RATE));
+    assert_eq!(voice.pitch(), start);
+}
+
+#[test]
+fn a_slide_released_halfway_takes_the_note_at_once() {
+    let low = struck(sound(), true);
+    let mut voice = voice_with(&low);
+    let mut high = low;
+    high.frequency = 440_000;
+    high.note.glide = true;
+    voice.apply(&Coefficients::new(&high, RATE));
+    let _ = peak(&mut voice, samples(10));
+    high.note.glide = false;
+    voice.apply(&Coefficients::new(&high, RATE));
+    assert_eq!(voice.pitch(), Coefficients::new(&high, RATE).target);
+}
+
+#[test]
+fn it_stays_bounded_at_full_resonance_drive_and_accent() {
+    let mut params = struck(sound(), true);
+    params.resonance = FULL;
+    params.drive = FULL;
+    params.accent = FULL;
+    params.env_mod = FULL;
+    params.cutoff = FULL;
+    params.amplitude = 3_000;
+    params.note.accented = true;
+    let mut voice = voice_with(&params);
+    for index in 0..samples(10_000) {
+        if index % samples(125) == 0 {
+            params = struck(params, true);
+            params.frequency = [55_000, 110_000, 880_000, 2_000_000][index % 4];
+            voice.apply(&Coefficients::new(&params, RATE));
+        }
+        let frame = voice.next_frame();
+        assert!(frame.out.abs() <= 3_000 * 2, "{} at {index}", frame.out);
+    }
+}
+
+#[test]
+fn the_drive_squares_the_wave_within_the_level() {
+    let mut params = struck(sound(), true);
+    params.resonance = 0;
+    params.cutoff = FULL;
+    let clean = peak(&mut voice_with(&params), samples(50));
+    params.drive = FULL;
+    let driven = peak(&mut voice_with(&params), samples(50));
+    assert!(
+        driven >= clean && driven <= params.amplitude,
+        "{driven} against {clean}, within the level"
+    );
+}
+
+#[test]
+fn a_first_note_does_not_slide_from_rest() {
+    let mut first = struck(sound(), true);
+    first.note.glide = true;
+    let voice = voice_with(&first);
+    assert_eq!(voice.pitch(), Coefficients::new(&first, RATE).target);
+}
