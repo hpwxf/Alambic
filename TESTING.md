@@ -998,7 +998,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 into a scope; a gate sequencer on `TR1`, or `MELODY` in the first slot
 playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 
-1. Cost: `cargo probe stats` just after a restart, `RESO` 90 %, `DRIVE`
+1. Cost: `scripts/profile-acid.sh` (or `cargo probe stats`) just after a restart, `RESO` 90 %, `DRIVE`
    50 %, notes struck every 125 ms: `voice` with one `ACID`, then with four
    (four slots, each on its own jack); a slide under way (`SLIDE` high) on
    top. The target is under 2.5 µs per voice, and the interrupt well under

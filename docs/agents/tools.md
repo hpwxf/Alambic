@@ -21,6 +21,7 @@ cargo probe app ratchet                       # the applets' model (D-043): also
 cargo probe save live.toml                    # the patch to a TOML file, `load` puts it back (D-050)
 scripts/profile-supersaw.sh 10 label         # SUPERSAW's profile through the probe (CV assigned by it)
 INSTANCES=4 DETUNE_INPUT=cv1 scripts/profile-supersaw.sh 10 label   # four at once, one output each, all on CV1
+INSTANCES=4 scripts/profile-acid.sh 10 label   # ACID's profile, one to four instances (RESO, DRIVE in the environment)
 
 # VCV Rack 2 plugin (needs a downloaded Rack SDK)
 cargo xtask vcv build --rack-dir <path>

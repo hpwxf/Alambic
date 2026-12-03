@@ -150,7 +150,8 @@ filtre, VCA, accent (`ACC`, *accent sweep*), slide par `SLIDE` ou legato, tie pa
 | 18c | `oc_dsp::acid` : glissé suivi en écart d'octaves (ne cale pas en `f32`), oscillateur, diode ladder (Thomas, `tanh` d'entrée, chante dès `k = 17` au pic), enveloppes, accent, `DRIVE` ; tests | ✅ |
 | 18d | générateur `Acid` (son sur la voie 0, enveloppe sur la 1), `apps/sound.rs` | ✅ |
 | 18e | `AcidApp` (douze réglages, trois pages de quatre, ports `GATE` / `ACC` / `SLIDE`, legato après 2 ms de gate tenue), registre (`AppId` 8), `Rate` déplacé dans `oc_core::modulation` ; tests d'intégration (`MELODY` → `ACID` sans câble) ; scénarios `MELODY` décalés d'une entrée ; bancs `acid_*` (hôte : 62 ns l'échantillon contre 39 pour le supersaw) | ✅ |
-| 18f | scénario `acid` et son écran ; guide `apps/acid/README.md`, `README.md`, `code-map.md`, TESTING 9.3m ; `cargo xtask size` : `.text` +9,9 Kio (34,2 Kio d'ITCM libres), pile 4 664 o libres (`Instance::new` 1 640 o) | ⏳ module : coût (`voice`, cible 2,5 µs), écoute (TESTING 9.3m) |
+| 18f | scénario `acid` et son écran ; guide `apps/acid/README.md`, `README.md`, `code-map.md`, TESTING 9.3m ; `cargo xtask size` : `.text` +9,9 Kio (34,2 Kio d'ITCM libres), pile 4 664 o libres (`Instance::new` 1 640 o) | ✅ |
+| 18g | module (`35510e7`, `scripts/profile-acid.sh`, `RESO` 90 %, `DRIVE` 50 %, `WAVE` 50 %, `CV1` sur `NOTE`, sans gate : le chemin entier tourne quand même) : 1 × `ACID` `voice` 1,25 µs (supersaw 1,14 µs, même firmware), `audio` 4,11 µs, `publish` 14,0 µs (supersaw 16,8) ; 4 × `ACID` `voice` 4,40 µs (1,10 par voix), `audio` 6,64 µs moyen, 9,19 µs max, sous la moitié de la période : cible de D-051 tenue. Reste : le glissé en cours (une gate tenue sur `TR1`), l'écoute (TESTING 9.3m) | ⏳ |
 
 ## Décisions actées
 
