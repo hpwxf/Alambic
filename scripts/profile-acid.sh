@@ -6,11 +6,14 @@
 # Usage: scripts/profile-acid.sh [seconds per case] [label]
 #   INSTANCES=4 scripts/profile-acid.sh   # several at once (journal/D-046)
 #   RESO=100 DRIVE=0 scripts/profile-acid.sh
+#   LEGATO=off SLIDE_MS=200 scripts/profile-acid.sh   # a gate on TR1: no slide, or long ones
 #
 # The voice computes its whole path, gate or not: the oscillator, the
 # envelopes and the ladder every sample; DRIVE above 0 adds its tanh, a
 # slide under way (a gate held with LEGATO ON, or TR3 high) its exp2 and
-# its inverse. Patch a clock into TR1 (and TR3 high) to time those too.
+# its inverse. Patch a gate into TR1 to time those too: while it is held,
+# LEGATO ON slides to each pitch CV1's noise gives NOTE; compare with
+# LEGATO=off, the same gate without a slide.
 # With INSTANCES above two, each plays OUT alone, on A, B, C and D in turn;
 # with two, the first takes A and B, the second C and D.
 set -euo pipefail
@@ -47,11 +50,13 @@ for slot in $(seq 1 "$instances"); do
   probe set "@$slot" reso "${RESO:-90}" >/dev/null
   probe set "@$slot" drive "${DRIVE:-50}" >/dev/null
   probe set "@$slot" wave 50 >/dev/null
+  probe set "@$slot" slide "${SLIDE_MS:-60}" >/dev/null
+  probe set "@$slot" legato "${LEGATO:-on}" >/dev/null
 done
 probe focus @1 >/dev/null
 
 # Long enough for what the sets put on the screen to go: a profile taken
 # with it there draws another frame.
 sleep 5
-echo "=== ${label:+$label, }${instances} x ACID, RESO ${RESO:-90} %, DRIVE ${DRIVE:-50} % ($seconds s)"
+echo "=== ${label:+$label, }${instances} x ACID, RESO ${RESO:-90} %, DRIVE ${DRIVE:-50} %, LEGATO ${LEGATO:-on}, SLIDE ${SLIDE_MS:-60} ms ($seconds s)"
 probe stats --fresh "$seconds" | filter
