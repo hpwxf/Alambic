@@ -93,13 +93,11 @@ impl Generator for Basic {
         }
     }
 
-    fn start() -> BasicState {
-        BasicState {
-            channels: BasicParams::REST.channels,
-            steps: [0; CV_CHANNELS],
-            phases: [0; CV_CHANNELS],
-        }
-    }
+    const START: BasicState = BasicState {
+        channels: BasicParams::REST.channels,
+        steps: [0; CV_CHANNELS],
+        phases: [0; CV_CHANNELS],
+    };
 
     fn apply(state: &mut BasicState, setup: &BasicSetup) {
         state.channels = setup.channels;

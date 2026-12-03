@@ -89,12 +89,16 @@ impl Generator for Sound {
         }
     }
 
-    fn start() -> SoundState {
-        SoundState::Basic(Basic::start())
-    }
+    const START: SoundState = SoundState::Basic(Basic::START);
 
     /// Applies `setup`; a setup of another kind than the state starts that
     /// kind afresh (a tone after the supersaw does not resume the bank).
+    ///
+    /// The fresh state is a constant stored straight into `state`, then
+    /// set up through a re-borrow: a `fresh` local per arm would put one
+    /// temporary of every kind on the audio interrupt's stack, side by side
+    /// (issue #38). `if let` rather than a panic for the arm that cannot
+    /// miss: no panic path in the interrupt.
     fn apply(state: &mut SoundState, setup: &SoundSetup) {
         match (&mut *state, setup) {
             (SoundState::Basic(state), SoundSetup::Basic(setup)) => Basic::apply(state, setup),
@@ -105,19 +109,22 @@ impl Generator for Sound {
                 AcidityGenerator::apply(state, setup);
             }
             (_, SoundSetup::Basic(setup)) => {
-                let mut fresh = Basic::start();
-                Basic::apply(&mut fresh, setup);
-                *state = SoundState::Basic(fresh);
+                *state = SoundState::Basic(Basic::START);
+                if let SoundState::Basic(fresh) = state {
+                    Basic::apply(fresh, setup);
+                }
             }
             (_, SoundSetup::Supersaw(setup)) => {
-                let mut fresh = SupersawGenerator::start();
-                SupersawGenerator::apply(&mut fresh, setup);
-                *state = SoundState::Supersaw(fresh);
+                *state = SoundState::Supersaw(SupersawGenerator::START);
+                if let SoundState::Supersaw(fresh) = state {
+                    SupersawGenerator::apply(fresh, setup);
+                }
             }
             (_, SoundSetup::Acidity(setup)) => {
-                let mut fresh = AcidityGenerator::start();
-                AcidityGenerator::apply(&mut fresh, setup);
-                *state = SoundState::Acidity(fresh);
+                *state = SoundState::Acidity(AcidityGenerator::START);
+                if let SoundState::Acidity(fresh) = state {
+                    AcidityGenerator::apply(fresh, setup);
+                }
             }
         }
     }

@@ -75,12 +75,10 @@ impl Generator for SupersawGenerator {
         }
     }
 
-    fn start() -> SupersawState {
-        SupersawState {
-            oscillator: Oscillator::new(),
-            parts: [None; CV_CHANNELS],
-        }
-    }
+    const START: SupersawState = SupersawState {
+        oscillator: Oscillator::new(),
+        parts: [None; CV_CHANNELS],
+    };
 
     fn apply(state: &mut SupersawState, setup: &SupersawSetup) {
         state.oscillator.apply(&setup.coefficients);
