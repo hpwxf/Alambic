@@ -43,7 +43,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::audio::MilliHertz;
 use crate::fixed;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
@@ -287,8 +287,11 @@ const TRACE_LEFT: i32 = 1;
 const TRACE_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
 /// The top-left corner of the face's square, right of the trace's playhead,
-/// from under the settings to the bottom of the screen.
-const FACE_CORNER: Point = Point::new(WIDTH_I32 - 2 * face::RADIUS - 2, 5 * ROW_HEIGHT);
+/// its disc touching the bottom of the screen, a pixel under the settings.
+const FACE_CORNER: Point = Point::new(
+    WIDTH_I32 - 2 * face::RADIUS - 2,
+    HEIGHT_I32 - 2 * face::RADIUS - 1,
+);
 
 /// The sound and its filter envelope, on A and B by default; a route may
 /// turn either off to free the jack (journal/D-046). Both are rendered at
