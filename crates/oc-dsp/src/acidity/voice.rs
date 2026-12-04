@@ -71,7 +71,7 @@ impl AcidityVoice {
         // A strike opens the VCA again, and so does a gate that rises
         // without one: `GATE` and `STRIKE` may come from apart.
         let rising = note.gate && !self.gate;
-        if self.filter.apply(setup) || rising {
+        if self.filter.apply(&setup.envelope, note) || rising {
             self.amp_rising = true;
         }
         self.gate = note.gate;
@@ -135,7 +135,7 @@ impl AcidityVoice {
         let input = c.dc * (blocked + raw - previous);
         self.dc = (raw, input);
 
-        let accented = self.filter.next(c);
+        let accented = self.filter.next(&c.envelope);
         let (filter, sweep) = (self.filter.level(), self.filter.sweep());
         if !c.note.gate {
             self.amp *= c.release;
@@ -162,7 +162,7 @@ impl AcidityVoice {
         }
         Frame {
             out: millivolts(level * c.amplitude),
-            env: self.filter.output(c),
+            env: self.filter.output(&c.envelope),
         }
     }
 }

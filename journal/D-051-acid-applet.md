@@ -196,3 +196,22 @@ La voix change sur deux points :
 À l'écran, les voyants passent en police 4×6 pour faire place à `STRIKE` (`GATE`, `STRIKE`, `ACC`, `SLIDE`), et le
 visage gagne un pixel à droite : il touche le bas et le bord droit de l'écran. Le visage chante tant que `GATE` est
 haut, et ne s'endort donc plus à `OPEN`.
+
+## Révision du 2026-12-05 : l'état d'`ACIDITY` allégé
+
+`cargo xtask size` donne maintenant la taille de l'état de chaque applet : celui d'`ACIDITY` (768 o) était le plus
+gros et fixait la taille d'`Instance`, que `AppHost::select_at` construit sur la pile. La trace y gardait des copies
+entières dont elle n'utilisait qu'une petite part :
+
+* **`EnvelopeCoefficients`** : ce dont l'enveloppe du filtre et l'*accent sweep* dépendent (attaque, deux retombées,
+  balayage, crête, accent ; 24 o) sort de `Coefficients` (104 o), qui le contient. `FilterEnvelope` le prend avec la
+  note, la voix comme l'applet : une seule définition, échantillons identiques. La trace ne garde que lui, préparé par
+  `EnvelopeCoefficients::new`, au lieu de `Coefficients::new`.
+* **La clé** qui dit quand le préparer à nouveau ne garde que la résonance, `DECAY`, `ACCENT` et la note (10 o), au
+  lieu d'un `Acidity` entier (32 o).
+* **Les colonnes** : la hauteur (moins de 16 px) sur quatre bits, deux par octet, et l'accent sur un bit ; 62 o au
+  lieu de 98. Le rendu est identique au pixel près.
+
+L'état passe de 768 à 628 o, `Instance` de 768 à 632 o (`MELODY` suit à 500 o) ; la pile au plus profond de 13 072 à
+12 264 o, `.text` de 0,9 Kio (relevés dans `docs/plan/avancement/etape-18.md`). Le reste de l'état est surtout
+`Modulations<12>` (420 o), commun à toutes les applets.

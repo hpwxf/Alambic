@@ -113,3 +113,20 @@ Mesuré par `cargo xtask size`, contre `master` (`1bcc8b5`, l'écran fusionné) 
 Une première version lisait les ports de l'instance avant de construire son emplacement (`Slot::new`) : une copie de
 plus de l'instance sous `AppHost::select_at`, +992 o de pile (2 536 o libres). Lue une fois l'instance en place, la
 carte ne coûte plus que 216 o. Non essayé sur le module.
+
+## Suite hors étape : l'état d'`ACIDITY` allégé (2026-12-05, révision de D-051)
+
+`cargo xtask size` donne la taille de l'état de chaque applet (DWARF du firmware). Celui d'`ACIDITY`, le plus gros,
+se décomposait en `Modulations<12>` 420 o, `Trace` 260 o (dont `Coefficients` 104, colonnes 98, clé `Acidity` 32),
+valeurs 52 o, reste ≈ 36 o. La trace ne garde plus que `EnvelopeCoefficients`, une clé de quatre champs et des
+colonnes de quatre bits :
+
+| | avant | après |
+|---|---|---|
+| état d'`ACIDITY` | 768 o | 628 o |
+| `Instance` | 768 o | 632 o (`MELODY` : 500 o) |
+| pile au plus profond | 13 072 o (3 312 libres) | 12 264 o (4 120 libres) |
+| `.text` | 0x2906c | 0x28cb0 (−0,9 Kio, 28,8 Kio libres) |
+
+La pile gagne bien plus que les 140 o de l'état : l'applet n'instancie plus `Coefficients::new` en entier. Écran de
+référence inchangé. Non essayé sur le module.
