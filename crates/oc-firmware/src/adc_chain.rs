@@ -61,6 +61,12 @@ const CHECK_MICROS: u32 = 10_000;
 const CHAIN_SEGMENTS: u32 = 4;
 const _: () = assert!(CHAIN_SEGMENTS as usize == CV_CHANNELS);
 
+/// Reads between two readings of the PIT for the codes' age: every access
+/// to the PIT waits on its 1 MHz clock, about 4 us on the module; the
+/// chain's phase slides against the tick, so one in sixteen still sees
+/// every age.
+const AGE_EVERY: u32 = 16;
+
 /// Chains timed at boot; the longest sets the period.
 const MEASURED_CHAINS: u32 = 4;
 
@@ -148,6 +154,8 @@ pub(crate) struct AdcChain {
     period_micros: u32,
     /// Cycle count at the last read that found a chain completed.
     last_done: u32,
+    /// Reads since the PIT was last read for the age.
+    reads: u32,
     /// PIT channel 1's reload value, as set: kept rather than read back,
     /// for every access to the PIT waits on its 1 MHz clock (a few
     /// microseconds each, seen in the `sample` stage).
@@ -214,6 +222,7 @@ impl AdcChain {
             period_micros: 0,
             last_done: DWT::cycle_count(),
             load_counts: 0,
+            reads: 0,
         };
         let mut chain_micros = 0;
         for _ in 0..MEASURED_CHAINS {
@@ -328,12 +337,13 @@ impl AdcChain {
         seen
     }
 
-    /// The four latest codes, `CV1..CV4`, and in [`Mode::Hardware`] how
-    /// old they are, in microseconds; in [`Mode::Software`] a chain is run
-    /// first.
+    /// The four latest codes, `CV1..CV4`, and in [`Mode::Hardware`], on
+    /// one read in [`AGE_EVERY`] or when no chain completed since the last
+    /// read, how old they are, in microseconds; in [`Mode::Software`] a
+    /// chain is run first.
     pub(crate) fn read(&mut self, codes: &mut [u16; CV_CHANNELS]) -> Option<u32> {
         let age = match self.mode {
-            Mode::Hardware => Some(self.age_micros()),
+            Mode::Hardware => self.age_micros(),
             Mode::Software => {
                 if self.run_once().is_none() {
                     self.mode = Mode::Failed;
@@ -350,33 +360,34 @@ impl AdcChain {
 
     /// How old the codes are now: since the start of the last chain that
     /// completed, read on PIT channel 1's counter, which reloads as each
-    /// chain starts. A chain still running leaves the previous one's codes
-    /// a period older. If no chain completed since the last read (one
-    /// should, the period being shorter than a tick), the age is at least
-    /// the time since a read last saw one: a stalled chain shows.
-    fn age_micros(&mut self) -> u32 {
+    /// chain starts; one read in [`AGE_EVERY`]. A chain still running
+    /// leaves the previous one's codes a period older. If no chain
+    /// completed since the last read (one should, the period being shorter
+    /// than a tick), the age is the time since a read last saw one, on
+    /// every read: a stalled chain shows.
+    fn age_micros(&mut self) -> Option<u32> {
         let now = DWT::cycle_count();
-        let done = self.done();
-        if done {
-            self.clear_done();
-            self.last_done = now;
+        if !self.done() {
+            return Some(micros_since(self.last_done));
         }
+        self.clear_done();
+        self.last_done = now;
+        self.reads += 1;
+        if self.reads < AGE_EVERY {
+            return None;
+        }
+        self.reads = 0;
         // LDVAL holds the reload value less one; CVAL counts down from it.
         let counts = self
             .load_counts
             .saturating_sub(1)
             .saturating_sub(self.pit.TIMER[1].CVAL.read());
         let since_start = counts / (PERCLK_FREQUENCY / 1_000_000);
-        let age = if since_start >= self.chain_micros {
+        Some(if since_start >= self.chain_micros {
             since_start
         } else {
             since_start + self.period_micros
-        };
-        if done {
-            age
-        } else {
-            age.max(micros_since(self.last_done))
-        }
+        })
     }
 }
 
