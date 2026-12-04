@@ -16,7 +16,8 @@ jouant derrière, `NOTHING` devenu `-`. D-053, D-054, D-055 ; révisions de D-02
 | `a9472a5` | chaîne PIT → XBAR → ADC_ETC, délai en temps, 0 dans le cœur et 1 ms sur le module, signe à 0 ms |
 | `7808aae` | phase de l'interruption audio réapprise après `SAVE` (écran figé), diagnostic de la chaîne au démarrage |
 | `aeebd16` | `ADC_ETC` sorti de reset avant d'activer son déclencheur |
-| ce commit | formats de réglages 1 et 2 retirés ; cet avancement |
+| `28fb687` | formats de réglages 1 et 2 retirés ; cet avancement |
+| `882d8a8`, `f1234ec`, `710a545` | pas de `TRIG DLY` égal au tick, valeur appliquée affichée ; `adc_age` dans `cargo probe stats` (protocole 13), le PIT lu un tick sur seize |
 
 ## Mesures (module TLM, 2026-12-04)
 
@@ -60,6 +61,11 @@ démarrage).
 
   Un essai de 10 s donnait 19 / 85 et 0 / 84. Les fronts descendants suivent le même chemin que les montants dans la
   boucle (triggers lus, puis CV) ; la scie montant au front descendant, ce sont eux qui font le test.
+
+* **`adc_age` et coût de sa mesure** (`cargo probe stats`, `710a545`, 10 s) : âge des codes lus 287 / 466 / 643 µs
+  (min / moyenne / max, 626 lectures, une sur seize ticks), sous le délai par défaut de 1 ms. Lire le compteur du
+  PIT coûte environ 4 µs par accès (domaine à 1 MHz) : `LDVAL` et `CVAL` à chaque tick portaient `sample` de 1,17 à
+  8,41 µs, `CVAL` seul à 4,96 µs ; un tick sur seize, 1,79 µs en moyenne (8,63 µs au plus, les ticks qui le lisent).
 
 ## Reste
 
