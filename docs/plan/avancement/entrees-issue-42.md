@@ -46,11 +46,24 @@ démarrage).
   calibration du module, inchangée). Le bruit de repos est plus fort qu'aux étapes 3 et 4 (17 à 24 mV) avec les
   deux firmwares : l'environnement du module (alimentation, rack, câbles) a changé, pas la lecture.
 
+* **Appariement front / CV, le test de l'issue** (`28fb687`, patch de l'utilisateur en place). Intellijel Dixie II
+  en LFO (≈ 8,5 Hz) : carrée sur TR1, dent de scie sur CV1. La scie descend d'environ 70 mV par ms et remonte
+  d'environ 7,6 V sur le front *descendant* de la carrée (au même tick 383 fois sur 522, au suivant 139 fois) : une
+  CV qui change avec l'horloge, comme un séquenceur. `cargo probe stream --every 1` sur 60 000 ticks, sans trou ;
+  pour chaque front descendant de TR1, la CV lue au tick où une applet le verrait est-elle d'après le saut ?
+
+  | Délai | Fronts appariés à la CV d'avant le saut |
+  |---|---|
+  | 0 (tick du front) | 125 / 508 (24,6 %) |
+  | 1 ms (défaut du module) | 0 / 508 |
+  | 2 ms | 0 / 508 |
+
+  Un essai de 10 s donnait 19 / 85 et 0 / 84. Les fronts descendants suivent le même chemin que les montants dans la
+  boucle (triggers lus, puis CV) ; la scie montant au front descendant, ce sont eux qui font le test.
+
 ## Reste
 
-* Le test de l'issue au module (points 8 et 9 de 9.3) : `MELODY`, `TRANSPOSE` sur CV1, aucune fausse note à `1.0ms`.
-  Il faut une CV externe qui change avec l'horloge, de la même source ; au moment des mesures, TR1 recevait une
-  horloge externe (≈ 122,8 ms) mais CV1 venait de la sortie A, ce qui ne teste rien (`MELODY` retardée du même
-  délai). À faire par l'utilisateur.
+* L'écoute avec un vrai séquenceur (`MELODY`, `TRANSPOSE` sur CV1) et le point 9 de 9.3 (`TRIG DLY` à 20 ms) :
+  facultatifs, l'appariement étant mesuré ci-dessus.
 * Horloge d'ADC plus rapide (piste 1 de D-023) : à mesurer avant adoption ; elle raccourcirait la chaîne et l'âge des
   codes.

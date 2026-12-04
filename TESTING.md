@@ -696,6 +696,13 @@ in which case run it again:
    the steps over a minute that play the previous step's transposition
    (none expected) at the default `1.0ms`. At `0.0ms` (a warning sign
    beside it in `SETUP`), some steps may take the previous value.
+   Without a sequencer, a VCO in LFO range does it, measured rather than
+   heard: its square on TR1, its sawtooth on CV1, the saw's jump on one of
+   the square's edges; `cargo probe stream --every 1 --count 60000`, then
+   for each such edge of TR1 the CV1 read at that tick (delay 0) and one
+   tick later (1 ms) is before or after the jump. On the module
+   (2026-12-04, Dixie II): 125 of 508 edges met the CV from before at 0,
+   none at 1 ms (`docs/plan/avancement/entrees-issue-42.md`).
 9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DLY` turned to
    `20.0ms`: `MELODY` (point 8's patch) still steps once per clock, each step
    20 ms late (a scope on its `GATE` against `TR1`), at 120 BPM sixteenths
@@ -1168,7 +1175,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   records the alternatives (USB CDC banner, semihosting, or observing SPI
   writes); none is implemented.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
-  points 8 and 9 of 9.3 (issue #42, an external sequencer needed)
+  point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
