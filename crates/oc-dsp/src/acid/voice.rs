@@ -5,7 +5,7 @@
 use super::ladder::Ladder;
 use super::{Coefficients, Frame, MAX_RATIO};
 use crate::approx::{exp2, tan, tanh};
-use crate::blep::{Saw, below, millivolts};
+use crate::blep::{Saw, Step, below, millivolts};
 
 /// How close a slide must come to its pitch, in octaves, before it takes
 /// it exactly: about a tenth of a cent.
@@ -86,7 +86,7 @@ impl AcidVoice {
             setup.decay
         };
         // From rest, a note has nowhere to slide from.
-        if note.glide && self.saw.step != 0 {
+        if note.glide && !self.saw.step().is_zero() {
             // Where the pitch was, against the new target.
             self.offset += self.target - setup.target;
             self.target = setup.target;
@@ -134,7 +134,7 @@ impl AcidVoice {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 // Below half a turn, and saturating.
                 let step = exp2(self.target + self.offset + 32.0) as u32;
-                self.saw.set_step(step);
+                self.saw.set_step(Step::new(step));
             }
         }
         // Borrowed field by field beside the state, not copied whole.

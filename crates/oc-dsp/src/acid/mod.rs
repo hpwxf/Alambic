@@ -27,7 +27,7 @@ mod voice;
 pub use self::voice::AcidVoice;
 
 use crate::approx::{exp2, log2, tanh};
-use crate::blep::{fraction, turns};
+use crate::blep::{Step, fraction, turns};
 use crate::fixed::div_wide;
 use crate::{MilliHertz, MilliVolts, phase_step};
 
@@ -205,8 +205,9 @@ pub struct Coefficients {
     /// The pitch to play, as the octaves of the phase step's fraction of a
     /// turn.
     pub(crate) target: f32,
-    /// Its phase step, exactly, which the voice takes once it gets there.
-    pub(crate) target_step: u32,
+    /// Its prepared phase step, exactly, which the voice takes once it gets
+    /// there.
+    pub(crate) target_step: Step,
     /// What a sample keeps of the way left to the pitch: zero when it
     /// jumps.
     pub(crate) glide: f32,
@@ -262,7 +263,7 @@ impl Coefficients {
     /// Nothing played: what a new voice holds.
     pub const OFF: Self = Self {
         target: REST_PITCH,
-        target_step: 0,
+        target_step: Step::ZERO,
         glide: 0.0,
         shape: 0.0,
         lead: 1 << 31,
@@ -305,6 +306,7 @@ impl Coefficients {
         } else {
             log2(turns(target_step))
         };
+        let target_step = Step::new(target_step);
         let amount = |value: u16| fraction(i64::from(value.min(FULL)), 0) / f32::from(FULL);
         let width = params.width.clamp(NARROWEST_WIDTH, SQUARE_WIDTH);
         // As `SUPERSAW`'s: the width back, its complement on, so the narrow

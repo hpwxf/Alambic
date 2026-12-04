@@ -10,15 +10,52 @@
 
 use crate::{MilliVolts, OUT_MAX_MV, OUT_MIN_MV};
 
+/// A phase step and its reciprocal, prepared once when a pitch changes so
+/// that applying it copies only and divides nothing (journal/D-040).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Step {
+    /// The phase advanced per sample, a turn being `2^32`, below half a turn.
+    step: u32,
+    /// One over the step as a fraction of a turn, zero at rest.
+    inverse: f32,
+}
+
+impl Step {
+    /// At rest.
+    pub(crate) const ZERO: Self = Self {
+        step: 0,
+        inverse: 0.0,
+    };
+
+    /// Prepares `step` (a turn being `2^32`, below half a turn).
+    #[inline]
+    pub(crate) fn new(step: u32) -> Self {
+        Self {
+            step,
+            inverse: if step == 0 { 0.0 } else { 1.0 / turns(step) },
+        }
+    }
+
+    /// The phase step, a turn being `2^32`.
+    #[inline]
+    pub(crate) const fn raw(self) -> u32 {
+        self.step
+    }
+
+    /// Whether the oscillator is at rest.
+    #[inline]
+    pub(crate) const fn is_zero(self) -> bool {
+        self.step == 0
+    }
+}
+
 /// One free-running sawtooth with what its correction needs.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Saw {
     /// Where it is in its turn, a turn being `2^32`.
-    pub(crate) phase: u32,
-    /// The phase advanced per sample, below half a turn.
-    pub(crate) step: u32,
-    /// One over the step as a fraction of a turn, zero at rest.
-    pub(crate) inverse: f32,
+    phase: u32,
+    /// The prepared phase step.
+    step: Step,
 }
 
 impl Saw {
@@ -26,15 +63,27 @@ impl Saw {
     pub(crate) const fn at(phase: u32) -> Self {
         Self {
             phase,
-            step: 0,
-            inverse: 0.0,
+            step: Step::ZERO,
         }
     }
 
-    /// Runs at `step` a sample from the next one on, keeping its phase.
-    pub(crate) fn set_step(&mut self, step: u32) {
+    /// Runs at `step` from the next sample on, keeping its phase: copies
+    /// only, no division.
+    #[inline]
+    pub(crate) const fn set_step(&mut self, step: Step) {
         self.step = step;
-        self.inverse = inverse(step);
+    }
+
+    /// The prepared step it currently advances by.
+    #[inline]
+    pub(crate) const fn step(&self) -> Step {
+        self.step
+    }
+
+    /// Where it is in its turn now, a turn being `2^32`.
+    #[inline]
+    pub(crate) const fn phase(&self) -> u32 {
+        self.phase
     }
 
     /// The band-limited value at the current phase, then advances: a
@@ -43,12 +92,12 @@ impl Saw {
     /// at half a turn.
     #[inline]
     pub(crate) fn next(&mut self, shape: f32, lead: u32) -> f32 {
-        let mut value = polyblep_saw(self.phase, self.step, self.inverse);
+        let mut value = polyblep_saw(self.phase, self.step);
         if below(0.0, shape) {
             let ahead = self.phase.wrapping_add(lead);
-            value -= shape * polyblep_saw(ahead, self.step, self.inverse);
+            value -= shape * polyblep_saw(ahead, self.step);
         }
-        self.phase = self.phase.wrapping_add(self.step);
+        self.phase = self.phase.wrapping_add(self.step.step);
         value
     }
 }
@@ -59,13 +108,13 @@ impl Saw {
 /// integers, and the distance to it is taken there too, exactly, before it
 /// becomes a fraction.
 #[inline]
-pub(crate) fn polyblep_saw(phase: u32, step: u32, inverse: f32) -> f32 {
+fn polyblep_saw(phase: u32, step: Step) -> f32 {
     let naive = 2.0 * turns(phase) - 1.0;
-    let residual = if phase < step {
-        let rest = 1.0 - turns(phase) * inverse;
+    let residual = if phase < step.step {
+        let rest = 1.0 - turns(phase) * step.inverse;
         -rest * rest
-    } else if phase > u32::MAX - step {
-        let rest = 1.0 - turns(phase.wrapping_neg()) * inverse;
+    } else if phase > u32::MAX - step.step {
+        let rest = 1.0 - turns(phase.wrapping_neg()) * step.inverse;
         rest * rest
     } else {
         0.0
@@ -80,12 +129,6 @@ pub(crate) fn polyblep_saw(phase: u32, step: u32, inverse: f32) -> f32 {
 #[inline]
 pub(crate) fn below(low: f32, high: f32) -> bool {
     low.to_bits() < high.to_bits()
-}
-
-/// One over a step (a turn being `2^32`) as a fraction of a turn, zero at
-/// rest.
-pub(crate) fn inverse(step: u32) -> f32 {
-    if step == 0 { 0.0 } else { 1.0 / turns(step) }
 }
 
 /// A phase or a step, a turn being `2^32`, as a fraction of a turn.
@@ -122,7 +165,7 @@ pub(crate) fn millivolts(level: f32) -> MilliVolts {
 
 #[cfg(test)]
 mod tests {
-    use super::{Saw, below, millivolts, polyblep_saw};
+    use super::{Saw, Step, below, millivolts, polyblep_saw};
 
     #[test]
     fn below_orders_non_negative_values_as_the_comparison_does() {
@@ -146,30 +189,35 @@ mod tests {
         }
     }
 
-    /// `1 / step` of a step of `2^24`, a 256th of a turn.
-    const INVERSE: f32 = 256.0;
+    /// A step of `2^24`, a 256th of a turn, and its `1 / step`.
+    const STEP: Step = Step {
+        step: 1 << 24,
+        inverse: 256.0,
+    };
 
     #[test]
     fn the_saw_is_naive_away_from_its_jump() {
-        assert!(polyblep_saw(1 << 31, 1 << 24, INVERSE).abs() < 1e-6);
-        assert!((polyblep_saw(3 << 30, 1 << 24, INVERSE) - 0.5).abs() < 1e-6);
+        assert!(polyblep_saw(1 << 31, STEP).abs() < 1e-6);
+        assert!((polyblep_saw(3 << 30, STEP) - 0.5).abs() < 1e-6);
     }
 
     #[test]
     fn the_saw_is_continuous_across_its_jump() {
-        assert!(polyblep_saw(0, 1 << 24, INVERSE).abs() < 1e-6);
-        assert!(polyblep_saw(u32::MAX, 1 << 24, INVERSE).abs() < 1e-3);
+        assert!(polyblep_saw(0, STEP).abs() < 1e-6);
+        assert!(polyblep_saw(u32::MAX, STEP).abs() < 1e-3);
     }
 
     #[test]
     fn a_new_step_keeps_the_phase() {
         let mut saw = Saw::at(1 << 30);
-        saw.set_step(1 << 24);
-        assert!((saw.inverse - INVERSE).abs() < 1e-3);
+        let step = Step::new(1 << 24);
+        assert!((step.inverse - STEP.inverse).abs() < 1e-3);
+        saw.set_step(step);
         saw.next(0.0, 0);
-        assert_eq!(saw.phase, (1 << 30) + (1 << 24));
-        saw.set_step(0);
-        assert_eq!(saw.inverse, 0.0, "at rest");
+        assert_eq!(saw.phase(), (1 << 30) + (1 << 24));
+        saw.set_step(Step::ZERO);
+        assert!(saw.step().is_zero());
+        assert_eq!(saw.step().inverse, 0.0, "at rest");
     }
 
     #[test]
