@@ -95,3 +95,21 @@ interruption, il chante donc entre les doubles-croches) ; il ne siffle que si la
 1 % depuis moins que `SLIDE` ; les colonnes de la trace d'une note accentuée sont remplies, l'accent se lit d'un coup
 d'œil. `cargo xtask size` : pile 12 792 o (3 592 libres, +96 o), ITCM 29,0 Kio libres. Captures des sept humeurs par
 le simulateur ; à revoir sur le module.
+
+## Suite hors étape : `GATE` et `STRIKE` séparés, `VCA DECAY` (2026-12-04, révisions de D-046 et D-051)
+
+Ports d'entrée déclarant leur source de départ et leur normalisation (`Rest` : bas, haut, ou la source d'un autre
+port) ; `ACIDITY` : `GATE` normalisé haut (`OPEN`), `STRIKE` normalisé sur `GATE` (`=GATE`), `VCA DECAY` de 0,1 à
+3 s ou `HOLD`, la gate qui monte ouvre le VCA ; voyants en 4×6 avec `STRIKE` ; visage d'un pixel à droite.
+
+Mesuré par `cargo xtask size`, contre `master` (`1bcc8b5`, l'écran fusionné) :
+
+| | `master` | cette branche |
+|---|---|---|
+| `.text` | 0x28a64 (29,4 Kio d'ITCM libres) | 0x2906c (27,9 Kio libres), +1,5 Kio |
+| `ACIDITY` (estimation par symbole) | 8,3 Kio | 8,8 Kio |
+| pile au plus profond | 12 856 o (3 528 libres) | 13 072 o (3 312 libres) |
+
+Une première version lisait les ports de l'instance avant de construire son emplacement (`Slot::new`) : une copie de
+plus de l'instance sous `AppHost::select_at`, +992 o de pile (2 536 o libres). Lue une fois l'instance en place, la
+carte ne coûte plus que 216 o. Non essayé sur le module.
