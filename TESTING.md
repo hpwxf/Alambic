@@ -1168,7 +1168,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   records the alternatives (USB CDC banner, semihosting, or observing SPI
   writes); none is implemented.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
-  points 8 and 9 of 9.3, and the noise and sweep of its point 10 (issue #42),
+  points 8 and 9 of 9.3 (issue #42, an external sequencer needed)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
