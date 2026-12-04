@@ -994,12 +994,12 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 
 ### 9.3m — Acid (journal/D-051)
 
-`ACID` from the app menu (`SOUND`), A into a mixer or headphones amp, B
+`ACIDIY` from the app menu (`SOUND`), A into a mixer or headphones amp, B
 into a scope; a gate sequencer on `TR1`, or `MELODY` in the first slot
 playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 
 1. Cost: `scripts/profile-acid.sh` (or `cargo probe stats`) just after a restart, `RESO` 90 %, `DRIVE`
-   50 %, notes struck every 125 ms: `voice` with one `ACID`, then with four
+   50 %, notes struck every 125 ms: `voice` with one `ACIDIY`, then with four
    (four slots, each on its own jack); a slide under way (`SLIDE` high) on
    top. The target is under 2.5 µs per voice, and the interrupt well under
    half its 21 µs period with four (journal/D-051). Read `publish` too: a
@@ -1013,7 +1013,7 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
    the others jump; `LEGATO OFF`: none glides. `SLIDE` high on `TR3`: every
    note glides.
 4. `ENV` on B: up to 4 V at the top of each note, 5 V under a full accent.
-   `WAVE` 100 %, `WIDTH` swept by an LFO on its input: PWM without clicks.
+   `SHAPE` 100 %, `WIDTH` swept by an LFO on its input: PWM without clicks.
 
 ### 9.4 — Calibration
 

@@ -1,4 +1,4 @@
-//! The `ACID` applet in the engine (journal/D-051): its ports, its notes
+//! The `ACIDIY` applet in the engine (journal/D-051): its ports, its notes
 //! struck by `TR1`, and `MELODY` playing it without a cable, its `LEGATO`
 //! sliding as the TB-303's held gate does.
 
@@ -19,20 +19,20 @@ fn tick(engine: &mut MockEngine, gate: bool, accent: bool) {
     engine.tick();
 }
 
-/// What `ACID` publishes now.
+/// What `ACIDIY` publishes now.
 fn acid(engine: &MockEngine) -> Acid {
     *engine
         .patch()
         .parts()
         .iter()
         .find_map(|part| part.params.as_acid())
-        .expect("ACID publishes its voice")
+        .expect("ACIDIY publishes its voice")
 }
 
 #[test]
 fn it_is_a_sound_applet_with_audio_ports_and_three_trigger_inputs() {
     assert_eq!(AppId::Acid.index(), 8, "persisted: never moves");
-    assert_eq!(AppId::Acid.name(), "ACID");
+    assert_eq!(AppId::Acid.name(), "ACIDIY");
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Acid);
     let app = engine.apps().at(0).unwrap();
@@ -78,7 +78,7 @@ fn the_voice_sounds_on_a_and_its_envelope_on_b() {
 }
 
 /// `MELODY` in the first slot, all its steps tied (`LEGATO` 100 %), its
-/// clock on `TR1`; `ACID` in the second, its gate on `MELODY`'s `GATE` and
+/// clock on `TR1`; `ACIDIY` in the second, its gate on `MELODY`'s `GATE` and
 /// its note on `MELODY`'s `NOTE`, its outputs on C and D.
 fn melody_plays_acid() -> MockEngine {
     let mut engine = mock_engine(0);
@@ -93,7 +93,7 @@ fn melody_plays_acid() -> MockEngine {
         .unwrap()
         .set(legato, ParamValue::Number(100))
         .unwrap();
-    // MELODY takes A to D; free C and D for ACID.
+    // MELODY takes A to D; free C and D for ACIDIY.
     engine.apps_mut().set_route(0, 2, None).unwrap();
     engine.apps_mut().set_route(0, 3, None).unwrap();
     assert!(engine.select_app_at(1, AppId::Acid));
@@ -130,7 +130,7 @@ fn melody_strikes_acid_and_its_tied_steps_slide() {
     let note = engine.app::<MelodyApp>().outputs()[0];
     assert_eq!(
         app.frequency(),
-        oc_core::apps::tone::frequency_from(
+        oc_core::apps::common::note::frequency_from(
             u8::try_from(app.value(Setting::Note)).unwrap(),
             note,
             oc_core::modulation::Effect::Set

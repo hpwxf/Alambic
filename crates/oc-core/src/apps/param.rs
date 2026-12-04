@@ -16,7 +16,7 @@ use core::fmt::{self, Write};
 
 use serde::{Deserialize, Serialize};
 
-use crate::apps::tone::note_name;
+use crate::apps::common::note::note_name;
 
 /// What a number counts, for the text a host shows of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -138,6 +138,19 @@ impl ParamSpec {
         Self {
             assignable: true,
             ..self
+        }
+    }
+
+    /// A number `value` turned by `detents` of the panel's right encoder,
+    /// [`Kind::Number`]'s `step` each, held within its range: what every
+    /// applet's encoder does to a number. Any other kind keeps `value`.
+    #[must_use]
+    pub fn turned(&self, value: i32, detents: i32) -> i32 {
+        match self.kind {
+            Kind::Number { min, max, step, .. } => value
+                .saturating_add(detents.saturating_mul(step))
+                .clamp(min, max),
+            _ => value,
         }
     }
 
@@ -304,6 +317,16 @@ mod tests {
 
     const SHAPE: ParamSpec = ParamSpec::number("SHAPE", (-30, 30), 1, 1, Unit::Octaves);
     const MODE: ParamSpec = ParamSpec::choice("MODE", &["FIRST", "SPAN"]);
+
+    #[test]
+    fn a_number_turns_by_its_step_within_its_range() {
+        let level = ParamSpec::number("LEVEL", (0, 3_000), 100, 3, Unit::Volts);
+        assert_eq!(level.turned(1_000, 3), 1_300);
+        assert_eq!(level.turned(1_000, -50), 0);
+        assert_eq!(level.turned(2_950, 1), 3_000);
+        assert_eq!(level.turned(0, i32::MAX), 3_000, "no overflow");
+        assert_eq!(MODE.turned(1, 1), 1, "not a number");
+    }
 
     fn text(spec: &ParamSpec, value: ParamValue) -> TextBuf<24> {
         let mut out = TextBuf::<24>::new();

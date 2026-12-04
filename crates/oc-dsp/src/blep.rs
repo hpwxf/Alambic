@@ -8,7 +8,31 @@
 //! (journal/D-039, F2). The correction multiplies by `1 / dt`, which a
 //! block computes when the step changes, not per sample.
 
+use crate::fixed::div_wide;
 use crate::{MilliVolts, OUT_MAX_MV, OUT_MIN_MV};
+
+/// A whole period, the unit of a pulse's width: thousandths, as the
+/// applets' amounts.
+pub const PERIOD: u16 = 1_000;
+
+/// The width of a square, half the period: the widest pulse.
+pub const SQUARE_WIDTH: u16 = PERIOD / 2;
+
+/// The narrowest pulse, 5 % of the period: narrower, a pulse has so little
+/// power that keeping its loudness would raise the rounding with it. A
+/// width and its complement sound the same, inverted, so half the period is
+/// the other end.
+pub const NARROWEST_WIDTH: u16 = 50;
+
+/// The lead of the second sawtooth [`Saw::next`] takes off for a pulse of
+/// `width` thousandths of the period, a turn being `2^32`: the width back,
+/// its complement on. The same pulse, but its narrow part comes out
+/// upwards, where the outputs have 6 V of room instead of 3 (journal/D-037).
+/// The width is held between [`NARROWEST_WIDTH`] and [`SQUARE_WIDTH`].
+pub(crate) fn pulse_lead(width: u16) -> u32 {
+    let width = width.clamp(NARROWEST_WIDTH, SQUARE_WIDTH);
+    u32::try_from(div_wide(u64::from(PERIOD - width) << 32, u32::from(PERIOD))).unwrap_or(0)
+}
 
 /// A phase step and its reciprocal, prepared once when a pitch changes so
 /// that applying it copies only and divides nothing (journal/D-040).
@@ -165,7 +189,19 @@ pub(crate) fn millivolts(level: f32) -> MilliVolts {
 
 #[cfg(test)]
 mod tests {
-    use super::{Saw, Step, below, millivolts, polyblep_saw};
+    use super::{
+        NARROWEST_WIDTH, SQUARE_WIDTH, Saw, Step, below, millivolts, polyblep_saw, pulse_lead,
+    };
+
+    #[test]
+    fn the_lead_is_the_complement_of_the_width() {
+        assert_eq!(pulse_lead(SQUARE_WIDTH), 1 << 31, "a square: half a turn");
+        // 5 % back is 95 % on.
+        let narrow = u64::from(pulse_lead(NARROWEST_WIDTH));
+        assert_eq!(narrow, (95 << 32) / 100);
+        assert_eq!(pulse_lead(0), pulse_lead(NARROWEST_WIDTH), "held");
+        assert_eq!(pulse_lead(900), pulse_lead(SQUARE_WIDTH), "held");
+    }
 
     #[test]
     fn below_orders_non_negative_values_as_the_comparison_does() {

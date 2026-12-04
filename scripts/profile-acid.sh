@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Profiles ACID on a running module through the probe: one
+# Profiles ACIDIY on a running module through the probe: one
 # `cargo probe stats --fresh`, the loop's and the audio interrupt's main
 # stages kept (docs/agents/firmware.md, "Measuring costs"; journal/D-051).
 #
@@ -37,13 +37,13 @@ filter() {
   '
 }
 
-# One instance left, in slot 1, a fresh ACID (slots count from 1).
+# One instance left, in slot 1, a fresh ACIDIY (slots count from 1).
 for slot in 4 3 2; do probe remove "@$slot" >/dev/null || true; done
 probe focus @1 >/dev/null || true
-probe select acid >/dev/null
+probe select acidiy >/dev/null
 if [ "$instances" -gt 2 ]; then probe route @1 env=off >/dev/null; fi
 for slot in $(seq 2 "$instances"); do
-  probe add acid >/dev/null
+  probe add acidiy >/dev/null
   if [ "$instances" -gt 2 ]; then probe route "@$slot" env=off >/dev/null; fi
 done
 for slot in $(seq 1 "$instances"); do
@@ -58,5 +58,5 @@ probe focus @1 >/dev/null
 # Long enough for what the sets put on the screen to go: a profile taken
 # with it there draws another frame.
 sleep 5
-echo "=== ${label:+$label, }${instances} x ACID, RESO ${RESO:-90} %, DRIVE ${DRIVE:-50} %, LEGATO ${LEGATO:-on}, SLIDE ${SLIDE_MS:-60} ms ($seconds s)"
+echo "=== ${label:+$label, }${instances} x ACIDIY, RESO ${RESO:-90} %, DRIVE ${DRIVE:-50} %, LEGATO ${LEGATO:-on}, SLIDE ${SLIDE_MS:-60} ms ($seconds s)"
 probe stats --fresh "$seconds" | filter

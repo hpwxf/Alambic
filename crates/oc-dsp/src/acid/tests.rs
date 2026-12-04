@@ -1,4 +1,4 @@
-//! What `ACID`'s voice must do, sample by sample (journal/D-051).
+//! What `ACIDIY`'s voice must do, sample by sample (journal/D-051).
 
 use super::{
     Acid, AcidVoice, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FULL, LONGEST_DECAY_MS, Note,
@@ -11,7 +11,7 @@ const RATE: u32 = 47_619;
 fn sound() -> Acid {
     Acid {
         frequency: 110_000,
-        wave: 0,
+        shape: 0,
         width: 500,
         cutoff: 500,
         resonance: 300,

@@ -35,7 +35,7 @@ pub enum SoundParams {
     Basic(BasicParams),
     /// `SUPERSAW`'s bank.
     Supersaw(SupersawParams),
-    /// `ACID`'s voice.
+    /// `ACIDIY`'s voice.
     Acid(Acid),
 }
 
@@ -150,7 +150,7 @@ impl Params {
         Self::new(SoundParams::Supersaw(sound))
     }
 
-    /// `ACID`'s voice, as `sound` sets it.
+    /// `ACIDIY`'s voice, as `sound` sets it.
     #[must_use]
     pub const fn acid(sound: Acid) -> Self {
         Self::new(SoundParams::Acid(sound))
@@ -174,7 +174,7 @@ impl Params {
         }
     }
 
-    /// `ACID`'s voice it plays, if that is its kind.
+    /// `ACIDIY`'s voice it plays, if that is its kind.
     #[must_use]
     pub const fn as_acid(&self) -> Option<&Acid> {
         match &self.sound {

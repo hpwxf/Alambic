@@ -24,6 +24,10 @@ mod blep;
 pub mod fixed;
 pub mod supersaw;
 
+/// The pulse the sawtooth blends into, shared by the supersaw and `ACIDIY`
+/// so that their `SHAPE` and `WIDTH` mean the same.
+pub use blep::{NARROWEST_WIDTH, PERIOD, SQUARE_WIDTH};
+
 /// A level, in millivolts (`oc_core::platform::MilliVolts`).
 pub type MilliVolts = i32;
 

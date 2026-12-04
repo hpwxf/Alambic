@@ -6,7 +6,8 @@
 //! `STEREO ON`; C a sawtooth an octave below; D rests at 0 V. The left
 //! encoder picks a setting, the right one changes it. `SHAPE` blends each
 //! voice from a sawtooth into a pulse, `WIDTH` sets that pulse's width, a
-//! square at 50 % (journal/D-037, revisions of 2026-11-19). The oscillator
+//! square at 50 % (journal/D-037, revisions of 2026-11-19), both as
+//! `ACIDIY`'s ([`crate::apps::common::shape`]). The oscillator
 //! computes in `f32` (journal/D-039). The waveform's settings are on the
 //! first page, `LEVEL` and `STEREO` on the second, a scroll bar left of
 //! them showing which.
@@ -23,24 +24,25 @@ pub mod generator;
 
 use core::fmt::Write as _;
 
-use self::dsp::{
-    FULL, NARROWEST_WIDTH, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains,
-};
+use self::dsp::{FULL, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains};
 use self::generator::SupersawParams;
+use crate::apps::common::amount::{self, write_percent};
+use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
+use crate::apps::common::note::{
+    self, NOTE_SPEC, NOTE_SWEEP, frequency_from, note_name, pitch_permille, write_hertz,
+};
+use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::tone::{self, HIGHEST_NOTE, LOWEST_NOTE, note_name, pitch_permille, write_hertz};
-pub use crate::apps::tone::{SET_NOTE, frequency_from};
 use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::audio::MilliHertz;
-use crate::fmt::{TextBuf, write_volts};
+use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
-use crate::gfx::plots::Area;
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::slots::Modulations;
-use crate::modulation::{Assign, AssignLine, Effect, Source, multiplied};
+use crate::modulation::{Assign, AssignLine, Effect, Rate, Source};
 use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
@@ -51,57 +53,22 @@ pub const DEFAULT_NOTE: u8 = 45;
 /// The detune and the mix at start, half their course.
 pub const DEFAULT_AMOUNT: u16 = FULL / 2;
 
-/// What one detent changes the detune or the mix by: one percent.
-pub const AMOUNT_STEP: u16 = 10;
-
-/// The highest peak level of one sawtooth.
-pub const MAX_LEVEL_MV: MilliVolts = 3_000;
-
 /// The level at start.
 pub const DEFAULT_LEVEL_MV: MilliVolts = 1_000;
 
-/// What one detent changes the level by.
-pub const LEVEL_STEP_MV: MilliVolts = 100;
-
-/// The signal that sweeps the detune, the mix or the level over its whole
-/// course when it follows its input: 0 to 5 V, 20 % per volt.
-const COURSE_MV: MilliVolts = 5_000;
-
 /// What `SUPERSAW` is set by (journal/D-043), in the order of the screen:
 /// one per [`Setting`]. Amounts are in thousandths, read as percent with
-/// one decimal; the level in millivolts, read as volts.
-#[allow(clippy::cast_possible_wrap)]
-// Every bound here is in the thousands at most.
+/// one decimal; the level in millivolts, read as volts. Every setting but
+/// `STEREO` is one of [`crate::apps::common`]'s.
 pub const PARAM_SPECS: [ParamSpec; 7] = [
-    ParamSpec::number(
-        "NOTE",
-        (LOWEST_NOTE as i32, HIGHEST_NOTE as i32),
-        1,
-        0,
-        Unit::Note,
-    )
-    .assignable(),
-    amount_spec("DETUNE"),
-    amount_spec("MIX"),
-    amount_spec("SHAPE"),
-    ParamSpec::number(
-        "WIDTH",
-        (NARROWEST_WIDTH as i32, SQUARE_WIDTH as i32),
-        AMOUNT_STEP as i32,
-        1,
-        Unit::Percent,
-    )
-    .assignable(),
-    ParamSpec::number("LEVEL", (0, MAX_LEVEL_MV), LEVEL_STEP_MV, 3, Unit::Volts).assignable(),
+    NOTE_SPEC,
+    amount::spec("DETUNE"),
+    amount::spec("MIX"),
+    SHAPE_SPEC,
+    WIDTH_SPEC,
+    LEVEL_SPEC,
     ParamSpec::toggle("STEREO"),
 ];
-
-/// An amount from 0 to 100 %, in thousandths, that takes an input.
-#[allow(clippy::cast_possible_wrap)]
-// A thousand at most.
-const fn amount_spec(name: &'static str) -> ParamSpec {
-    ParamSpec::number(name, (0, FULL as i32), AMOUNT_STEP as i32, 1, Unit::Percent).assignable()
-}
 
 /// What `SUPERSAW` plays once its inputs moved its settings: the pitch, and
 /// each setting that takes an input.
@@ -155,15 +122,7 @@ impl Setting {
     /// The label on screen.
     #[must_use]
     pub const fn label(self) -> &'static str {
-        match self {
-            Self::Note => "NOTE",
-            Self::Detune => "DETUNE",
-            Self::Mix => "MIX",
-            Self::Shape => "SHAPE",
-            Self::Width => "WIDTH",
-            Self::Level => "LEVEL",
-            Self::Stereo => "STEREO",
-        }
+        PARAM_SPECS[self as usize].name
     }
 
     /// Where this setting's input is kept, `None` for `STEREO`, which takes
@@ -179,6 +138,18 @@ impl Setting {
             Self::Stereo => None,
         }
     }
+
+    /// How an input moves it, `NOTE` aside (its pitch is
+    /// [`frequency_from`]'s); `None` for `STEREO`.
+    const fn rate(self) -> Option<Rate> {
+        match self {
+            Self::Note | Self::Stereo => None,
+            Self::Detune | Self::Mix => Some(amount::RATE),
+            Self::Shape => Some(SHAPE_RATE),
+            Self::Width => Some(WIDTH_RATE),
+            Self::Level => Some(LEVEL_RATE),
+        }
+    }
 }
 
 /// The range of the signal that sweeps `setting` over all its values when
@@ -187,59 +158,12 @@ impl Setting {
 /// [`crate::modulation::usable_range`] derives from it the ranges of the
 /// other effects.
 #[must_use]
-pub const fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
+pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     match setting {
         // C1 to C8 at one volt per octave, C4 at 0 V.
-        Setting::Note => Some(tone::NOTE_SWEEP),
-        Setting::Detune | Setting::Mix | Setting::Shape | Setting::Width | Setting::Level => {
-            Some((0, COURSE_MV))
-        }
-        Setting::Stereo => None,
+        Setting::Note => Some(NOTE_SWEEP),
+        setting => setting.rate().map(Rate::sweep),
     }
-}
-
-/// The detune or the mix an input makes of `amount`, in thousandths: 20 % per
-/// volt from 0 % at 0 V when it is followed, added, or multiplied.
-#[must_use]
-pub fn amount_from(amount: u16, millivolts: MilliVolts, effect: Effect) -> u16 {
-    let moved = swept(i64::from(amount), i64::from(FULL), millivolts, effect);
-    u16::try_from(moved).unwrap_or(0)
-}
-
-/// The level an input makes of `level`: 0 to 3 V over 0 to 5 V when it is
-/// followed, added at that rate, or multiplied, a VCA under an envelope.
-#[must_use]
-pub fn level_from(level: MilliVolts, millivolts: MilliVolts, effect: Effect) -> MilliVolts {
-    let moved = swept(
-        i64::from(level),
-        i64::from(MAX_LEVEL_MV),
-        millivolts,
-        effect,
-    );
-    MilliVolts::try_from(moved).unwrap_or(0)
-}
-
-/// The pulse width an input makes of `width`, in thousandths of the period:
-/// its course from 5 to 50 % over 0 to 5 V when it is followed, added at
-/// that rate, or multiplied (from the narrowest, 5 V leaving it).
-#[must_use]
-pub fn width_from(width: u16, millivolts: MilliVolts, effect: Effect) -> u16 {
-    let narrowest = i64::from(NARROWEST_WIDTH);
-    let course = i64::from(SQUARE_WIDTH) - narrowest;
-    let moved = swept(i64::from(width) - narrowest, course, millivolts, effect);
-    u16::try_from(moved + narrowest).unwrap_or(SQUARE_WIDTH)
-}
-
-/// `value`, on a course from 0 to `full` that [`COURSE_MV`] sweeps, moved by
-/// `millivolts` under `effect`, within the course.
-fn swept(value: i64, full: i64, millivolts: MilliVolts, effect: Effect) -> i64 {
-    let followed = i64::from(millivolts) * full / i64::from(COURSE_MV);
-    let moved = match effect {
-        Effect::Set => followed,
-        Effect::Add => value + followed,
-        Effect::Mul => multiplied(value, millivolts),
-    };
-    moved.clamp(0, full)
 }
 
 /// What each setting takes at start: `CV1` added to the note, the V/oct an
@@ -265,13 +189,6 @@ const PAGE_ROWS: usize = 5;
 
 /// Pages of settings.
 const PAGES: usize = Setting::ALL.len().div_ceil(PAGE_ROWS);
-
-/// Left column of the waveform beside `SHAPE`, between its label and its
-/// value.
-const SHAPE_ICON_LEFT: i32 = 40;
-
-/// Columns of one period of that waveform: two periods show the jumps.
-const SHAPE_ICON_PERIOD: i32 = 10;
 
 /// Top row of the voice spread drawing, a row below the settings.
 const SPREAD_TOP: i32 = 6 * ROW_HEIGHT;
@@ -350,26 +267,16 @@ impl SupersawApp {
 
     /// Turns `setting` by `detents`.
     fn change(&mut self, setting: Setting, detents: i32) {
-        match setting {
-            Setting::Note => {
-                let note = (i32::from(self.note) + detents)
-                    .clamp(i32::from(LOWEST_NOTE), i32::from(HIGHEST_NOTE));
-                self.note = u8::try_from(note).unwrap_or(DEFAULT_NOTE);
-            }
-            Setting::Detune => self.detune = step_amount(self.detune, detents),
-            Setting::Mix => self.mix = step_amount(self.mix, detents),
-            Setting::Shape => self.shape = step_amount(self.shape, detents),
-            Setting::Width => {
-                let width = i32::from(self.width) + detents * i32::from(AMOUNT_STEP);
-                let width = width.clamp(i32::from(NARROWEST_WIDTH), i32::from(SQUARE_WIDTH));
-                self.width = u16::try_from(width).unwrap_or(SQUARE_WIDTH);
-            }
-            Setting::Level => {
-                self.level = (self.level + detents * LEVEL_STEP_MV).clamp(0, MAX_LEVEL_MV);
+        let index = setting as usize;
+        let turned = match App::get(self, index) {
+            Some(ParamValue::Number(value)) => {
+                ParamValue::Number(PARAM_SPECS[index].turned(value, detents))
             }
             // Any detent flips it.
-            Setting::Stereo => self.stereo = !self.stereo,
-        }
+            Some(ParamValue::Toggle(on)) => ParamValue::Toggle(!on),
+            _ => return,
+        };
+        let _ = App::set(self, index, turned);
     }
 
     /// What the outputs carry.
@@ -473,18 +380,40 @@ impl SupersawApp {
     #[must_use]
     pub fn frequency(&self) -> MilliHertz {
         self.reading(Setting::Note)
-            .map_or(tone::frequency(self.note, 0), |(millivolts, effect)| {
+            .map_or(note::frequency(self.note, 0), |(millivolts, effect)| {
                 frequency_from(self.note, millivolts, effect)
             })
+    }
+
+    /// The panel's value of `setting`, as the parameter model reads it;
+    /// `STEREO` as 0 or 1.
+    fn value(&self, setting: Setting) -> i32 {
+        match App::get(self, setting as usize) {
+            Some(ParamValue::Number(value)) => value,
+            Some(ParamValue::Toggle(on)) => i32::from(on),
+            _ => 0,
+        }
+    }
+
+    /// The panel's value of `setting` moved by its input at its rate, if it
+    /// has one.
+    fn played(&self, setting: Setting) -> i32 {
+        let panel = self.value(setting);
+        match (setting.rate(), self.reading(setting)) {
+            (Some(rate), Some((millivolts, effect))) => rate.apply(panel, millivolts, effect),
+            _ => panel,
+        }
+    }
+
+    /// An amount or a width played, in thousandths.
+    fn played_amount(&self, setting: Setting) -> u16 {
+        u16::try_from(self.played(setting)).unwrap_or(0)
     }
 
     /// The detune played: the panel's and its input.
     #[must_use]
     pub fn played_detune(&self) -> u16 {
-        self.reading(Setting::Detune)
-            .map_or(self.detune, |(millivolts, effect)| {
-                amount_from(self.detune, millivolts, effect)
-            })
+        self.played_amount(Setting::Detune)
     }
 
     /// The pulse width set on the panel, in thousandths of the period.
@@ -496,37 +425,25 @@ impl SupersawApp {
     /// The pulse width played: the panel's and its input.
     #[must_use]
     pub fn played_width(&self) -> u16 {
-        self.reading(Setting::Width)
-            .map_or(self.width, |(millivolts, effect)| {
-                width_from(self.width, millivolts, effect)
-            })
+        self.played_amount(Setting::Width)
     }
 
     /// The shape played: the panel's and its input.
     #[must_use]
     pub fn played_shape(&self) -> u16 {
-        self.reading(Setting::Shape)
-            .map_or(self.shape, |(millivolts, effect)| {
-                amount_from(self.shape, millivolts, effect)
-            })
+        self.played_amount(Setting::Shape)
     }
 
     /// The mix played: the panel's and its input.
     #[must_use]
     pub fn played_mix(&self) -> u16 {
-        self.reading(Setting::Mix)
-            .map_or(self.mix, |(millivolts, effect)| {
-                amount_from(self.mix, millivolts, effect)
-            })
+        self.played_amount(Setting::Mix)
     }
 
     /// The level played: the panel's and its input.
     #[must_use]
     pub fn played_level(&self) -> MilliVolts {
-        self.reading(Setting::Level)
-            .map_or(self.level, |(millivolts, effect)| {
-                level_from(self.level, millivolts, effect)
-            })
+        self.played(Setting::Level)
     }
 
     /// Draws the pitch, the settings and their inputs, the one being
@@ -562,14 +479,14 @@ impl SupersawApp {
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
             if !assign.is_some_and(Assign::sets) {
-                let value = self.value_text(setting);
+                let value = value_text(setting, self.value(setting));
                 text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
             }
             if let Some(slot) = slot {
                 self.inputs.draw_input(frame, slot, last - 1, top, lit);
             }
             if setting == Setting::Shape {
-                self.draw_shape(frame, top);
+                shape::draw(frame, top, self.played_shape(), self.played_width());
             }
             if setting == self.selected() {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
@@ -586,118 +503,29 @@ impl SupersawApp {
     /// (journal/D-036).
     fn render_submenu(&self, frame: &mut FrameBuffer) {
         let setting = self.selected();
-        let mut now = TextBuf::<16>::new();
-        let (panel, played) = match setting {
-            Setting::Note => {
-                now = write_hertz(self.frequency());
-                (
-                    pitch_permille(tone::frequency(self.note, 0)),
-                    pitch_permille(self.frequency()),
-                )
-            }
-            Setting::Detune | Setting::Mix | Setting::Shape => {
-                let (panel, played) = match setting {
-                    Setting::Detune => (self.detune, self.played_detune()),
-                    Setting::Mix => (self.mix, self.played_mix()),
-                    _ => (self.shape, self.played_shape()),
-                };
-                write_percent(&mut now, played);
-                (i32::from(panel), i32::from(played))
-            }
-            Setting::Width => {
-                let played = self.played_width();
-                write_percent(&mut now, played);
-                (width_permille(self.width), width_permille(played))
-            }
-            Setting::Level | Setting::Stereo => {
-                let played = self.played_level();
-                let _ = write_volts(&mut now, played, 1);
-                let _ = write!(now, " V");
-                (
-                    self.level * 1_000 / MAX_LEVEL_MV,
-                    played * 1_000 / MAX_LEVEL_MV,
-                )
-            }
+        let (now, panel, played) = if setting == Setting::Note {
+            (
+                write_hertz(self.frequency()),
+                pitch_permille(note::frequency(self.note, 0)),
+                pitch_permille(self.frequency()),
+            )
+        } else {
+            let played = self.played(setting);
+            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+            (
+                value_text(setting, played),
+                permille(self.value(setting)),
+                permille(played),
+            )
         };
-        // A level is never negative: drop its sign.
-        let mut shown = TextBuf::<16>::new();
-        let _ = write!(shown, "{}", now.as_str().trim_start_matches('+'));
         let param = Param {
             name: setting.label(),
-            now: shown.as_str(),
+            now: now.as_str(),
             zero_permille: 0,
             panel_permille: panel,
             now_permille: played,
         };
         self.inputs.render(frame, &param);
-    }
-
-    /// The value of `setting` on screen, as the panel sets it: what its input
-    /// makes of it shows in the submenu, the header and the voices, as in
-    /// `RATCHET`.
-    fn value_text(&self, setting: Setting) -> TextBuf<16> {
-        let mut line = TextBuf::<16>::new();
-        match setting {
-            Setting::Note => {
-                let _ = write!(line, "{}", note_name(self.note).as_str());
-            }
-            Setting::Detune => write_percent(&mut line, self.detune),
-            Setting::Mix => write_percent(&mut line, self.mix),
-            Setting::Shape => write_percent(&mut line, self.shape),
-            Setting::Width => write_percent(&mut line, self.width),
-            Setting::Level => {
-                let _ = write_volts(&mut line, self.level, 1);
-                let _ = write!(line, " V");
-            }
-            Setting::Stereo => {
-                let _ = write!(line, "{}", if self.stereo { "ON" } else { "OFF" });
-            }
-        }
-        // Only the level has a sign, and a peak is never negative: drop it.
-        let mut shown = TextBuf::<16>::new();
-        let _ = write!(shown, "{}", line.as_str().trim_start_matches('+'));
-        shown
-    }
-
-    /// Two periods of a voice's waveform as played, from the sawtooth to the
-    /// pulse, in the row from `top`, without its correction, as steps. The
-    /// picture is the usual one, `saw(t) - s saw(t + w)`: a rising ramp, and a
-    /// pulse whose narrow part stands up, as the outputs play it at a full
-    /// shape (the bank's `saw(t) - s saw(t - w)`, inverted, journal/D-037).
-    fn draw_shape(&self, frame: &mut FrameBuffer, top: i32) {
-        let shape = i32::from(self.played_shape());
-        let width = i32::from(self.played_width());
-        let full = i32::from(FULL);
-        // A rising ramp at `at` thousandths of its period.
-        let saw = |at: i32| at % full * 2 - full;
-        let samples: [i32; 2 * SHAPE_ICON_PERIOD as usize] = core::array::from_fn(|index| {
-            let column = i32::try_from(index).unwrap_or(0);
-            // Each column at its middle: a pulse of 5 % still lights one.
-            let at = (2 * column + 1) * full / (2 * SHAPE_ICON_PERIOD);
-            saw(at) - shape * saw(at + width) / full
-        });
-        // Scaled on its own extremes, so every shape takes the same rows:
-        // sampled, a ramp stops a step short of its peak, a square does not.
-        let low = samples.iter().copied().min().unwrap_or(-full);
-        let high = samples.iter().copied().max().unwrap_or(full);
-        let area = Area {
-            x: SHAPE_ICON_LEFT,
-            y: top,
-            width: 2 * SHAPE_ICON_PERIOD,
-            height: ROW_HEIGHT - 1,
-            range: (low, high),
-        };
-        // As steps: each column rises or falls from the last value to its
-        // own, so a jump stands upright instead of leaning over two columns.
-        let mut last = samples[0];
-        let points = (area.x..).zip(samples).flat_map(|(x, value)| {
-            let from = core::mem::replace(&mut last, value);
-            [
-                Point::new(x, area.row(from)),
-                Point::new(x, area.row(value)),
-            ]
-        });
-        gfx::polyline(frame, points, Ink::Lit);
     }
 
     /// One bar per voice, at its offset from the fundamental as played, as
@@ -832,35 +660,40 @@ impl Default for SupersawApp {
     }
 }
 
-/// `amount` moved by `detents` steps, within its course.
-fn step_amount(amount: u16, detents: i32) -> u16 {
-    let moved = i32::from(amount) + detents * i32::from(AMOUNT_STEP);
-    u16::try_from(moved.clamp(0, i32::from(FULL))).unwrap_or(0)
-}
-
-/// Where `width` sits on its course from 5 to 50 %, in thousandths.
-fn width_permille(width: u16) -> i32 {
-    let narrowest = i32::from(NARROWEST_WIDTH);
-    (i32::from(width) - narrowest) * 1_000 / (i32::from(SQUARE_WIDTH) - narrowest)
-}
-
-/// An amount in thousandths as a whole percentage, `50%`.
-fn write_percent<const N: usize>(line: &mut TextBuf<N>, amount: u16) {
-    let _ = write!(line, "{}%", (amount + 5) / 10);
+/// `value` of `setting` on screen, as the panel sets it, or as played in the
+/// submenu: what its input makes of it shows in the submenu, the header and
+/// the voices, as in `RATCHET`.
+fn value_text(setting: Setting, value: i32) -> TextBuf<16> {
+    let mut line = TextBuf::<16>::new();
+    match setting {
+        Setting::Note => {
+            let note = u8::try_from(value).unwrap_or(DEFAULT_NOTE);
+            let _ = write!(line, "{}", note_name(note).as_str());
+        }
+        Setting::Detune | Setting::Mix | Setting::Shape | Setting::Width => {
+            write_percent(&mut line, value);
+        }
+        Setting::Level => return level_text(value),
+        Setting::Stereo => {
+            let _ = write!(line, "{}", if value != 0 { "ON" } else { "OFF" });
+        }
+    }
+    line
 }
 
 #[cfg(test)]
 mod tests {
     use super::dsp::{FULL, NARROWEST_WIDTH, Part, SQUARE_WIDTH};
     use super::{
-        AMOUNT_STEP, DEFAULT_AMOUNT, DEFAULT_LEVEL_MV, DEFAULT_NOTE, HIGHEST_NOTE, LOWEST_NOTE,
-        MAX_LEVEL_MV, SET_NOTE, SHAPE_ICON_LEFT, SHAPE_ICON_PERIOD, Setting, SupersawApp,
-        VALUE_RIGHT, amount_from, frequency_from, level_from, pitch_permille, sweep, width_from,
+        DEFAULT_AMOUNT, DEFAULT_LEVEL_MV, DEFAULT_NOTE, Setting, SupersawApp, VALUE_RIGHT, sweep,
     };
-    use crate::apps::TickContext;
-    use crate::apps::{InputSnapshot, tone};
+    use crate::apps::common::amount::STEP as AMOUNT_STEP;
+    use crate::apps::common::level::MAX_LEVEL_MV;
+    use crate::apps::common::shape::{ICON_LEFT, ICON_WIDTH};
+    use crate::apps::{InputSnapshot, TickContext};
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-    use crate::modulation::Effect;
+    use crate::modulation::{Assign, Effect, Source};
+    use crate::platform::CvChannel;
 
     fn turn(left: i8, right: i8) -> InputSnapshot {
         let mut input = InputSnapshot::default();
@@ -930,34 +763,6 @@ mod tests {
     }
 
     #[test]
-    fn the_width_follows_adds_or_multiplies_over_its_course() {
-        assert_eq!(width_from(SQUARE_WIDTH, 0, Effect::Set), NARROWEST_WIDTH);
-        assert_eq!(width_from(SQUARE_WIDTH, 5_000, Effect::Set), SQUARE_WIDTH);
-        assert_eq!(width_from(100, 1_000, Effect::Add), 190, "9 % a volt");
-        assert_eq!(width_from(400, 5_000, Effect::Add), SQUARE_WIDTH);
-        assert_eq!(width_from(SQUARE_WIDTH, 2_500, Effect::Mul), 275);
-        assert_eq!(
-            width_from(SQUARE_WIDTH, -1_000, Effect::Mul),
-            NARROWEST_WIDTH
-        );
-    }
-
-    #[test]
-    fn the_narrowest_pulse_still_shows() {
-        // A pulse of 5 % is half a column of the picture: it lights one.
-        let mut app = SupersawApp::new();
-        app.shape = FULL;
-        app.width = NARROWEST_WIDTH;
-        let mut frame = FrameBuffer::new();
-        app.render(&mut frame, &TickContext::default());
-        let top = 4 * ROW_HEIGHT;
-        let columns = SHAPE_ICON_LEFT..SHAPE_ICON_LEFT + 2 * SHAPE_ICON_PERIOD;
-        // On the top row, only the pulses: one or two columns each.
-        let high = columns.filter(|&x| frame.pixel(x, top)).count();
-        assert!((2..=4).contains(&high), "{high} columns at the top");
-    }
-
-    #[test]
     fn shape_starts_as_a_sawtooth_and_takes_an_input() {
         let mut app = SupersawApp::new();
         assert_eq!(app.params().as_supersaw().unwrap().saw.shape, 0);
@@ -995,41 +800,33 @@ mod tests {
     }
 
     #[test]
-    fn the_amounts_and_the_level_follow_add_or_multiply() {
-        assert_eq!(amount_from(500, 1_000, Effect::Add), 700, "20 % a volt");
-        assert_eq!(amount_from(500, -5_000, Effect::Add), 0);
-        assert_eq!(amount_from(900, 5_000, Effect::Add), FULL);
-        assert_eq!(amount_from(900, 2_500, Effect::Set), 500);
-        assert_eq!(amount_from(400, 2_500, Effect::Mul), 200);
-        assert_eq!(level_from(0, 5_000, Effect::Set), MAX_LEVEL_MV);
-        assert_eq!(level_from(1_000, 2_500, Effect::Mul), 500, "a VCA");
-        assert_eq!(level_from(1_000, -1_000, Effect::Mul), 0);
-        assert_eq!(level_from(1_000, 5_000, Effect::Add), MAX_LEVEL_MV);
-    }
-
-    #[test]
-    fn the_note_adds_sets_from_c4_or_multiplies_the_frequency() {
-        assert_eq!(frequency_from(DEFAULT_NOTE, 1_000, Effect::Add), 220_000);
-        assert_eq!(
-            frequency_from(DEFAULT_NOTE, 0, Effect::Set),
-            tone::frequency(SET_NOTE, 0)
-        );
-        assert_eq!(frequency_from(DEFAULT_NOTE, 5_000, Effect::Mul), 110_000);
-        assert_eq!(frequency_from(DEFAULT_NOTE, 10_000, Effect::Mul), 220_000);
-        assert_eq!(
-            frequency_from(DEFAULT_NOTE, 0, Effect::Mul),
-            tone::FREQUENCY_RANGE.0
-        );
+    fn the_amounts_and_the_level_take_common_rates() {
         assert_eq!(sweep(Setting::Note), Some((-3_000, 4_000)), "C1 to C8");
         assert_eq!(sweep(Setting::Stereo), None);
-    }
-
-    #[test]
-    fn the_pitch_sits_on_its_course_in_octaves() {
-        assert_eq!(pitch_permille(tone::frequency(LOWEST_NOTE, 0)), 0);
-        assert_eq!(pitch_permille(tone::frequency(HIGHEST_NOTE, 0)), 1_000);
-        let middle = pitch_permille(tone::frequency(LOWEST_NOTE + 42, 0));
-        assert!((499..=501).contains(&middle), "{middle}");
+        for setting in [Setting::Detune, Setting::Mix, Setting::Level] {
+            assert_eq!(sweep(setting), Some((0, 5_000)));
+        }
+        // CV2 adds to the mix and multiplies the level, a VCA.
+        let mut app = SupersawApp::new();
+        app.inputs.as_mut_slice()[2] = Assign {
+            input: Some(Source::Jack(CvChannel::Two)),
+            effect: Effect::Add,
+            ..Assign::NONE
+        };
+        app.inputs.as_mut_slice()[3] = Assign {
+            input: Some(Source::Jack(CvChannel::Three)),
+            effect: Effect::Mul,
+            ..Assign::NONE
+        };
+        app.update(&InputSnapshot {
+            cv: [0, 1_000, 2_500, 0],
+            ..InputSnapshot::default()
+        });
+        assert_eq!(app.played_mix(), DEFAULT_AMOUNT + 200, "20 % a volt");
+        assert_eq!(app.played_level(), DEFAULT_LEVEL_MV / 2);
+        assert_eq!(app.level(), DEFAULT_LEVEL_MV);
+        app.update(&InputSnapshot::default());
+        assert!(app.played_level() <= MAX_LEVEL_MV);
     }
 
     /// The screen with `SHAPE` selected at `shape`.
@@ -1047,8 +844,7 @@ mod tests {
         let (saw, square) = (shape_screen(0), shape_screen(FULL));
         let top = 4 * ROW_HEIGHT;
         let icon = |x: i32, y: i32| {
-            (SHAPE_ICON_LEFT..SHAPE_ICON_LEFT + 2 * SHAPE_ICON_PERIOD).contains(&x)
-                && y < top + ROW_HEIGHT - 1
+            (ICON_LEFT..ICON_LEFT + ICON_WIDTH).contains(&x) && y < top + ROW_HEIGHT - 1
         };
         let mut changed = 0;
         for y in top..top + ROW_HEIGHT {
@@ -1062,27 +858,5 @@ mod tests {
             }
         }
         assert!(changed > 0, "the waveform must change with the shape");
-    }
-
-    #[test]
-    fn every_shape_takes_the_same_rows() {
-        let rows = |shape: u16| {
-            let mut app = SupersawApp::new();
-            app.shape = shape;
-            let mut frame = FrameBuffer::new();
-            app.render(&mut frame, &TickContext::default());
-            let top = 4 * ROW_HEIGHT;
-            let lit = |y: i32| {
-                (SHAPE_ICON_LEFT..SHAPE_ICON_LEFT + 2 * SHAPE_ICON_PERIOD)
-                    .any(|x| frame.pixel(x, y))
-            };
-            let used: [bool; 8] =
-                core::array::from_fn(|row| lit(top + i32::try_from(row).unwrap_or(0)));
-            used
-        };
-        let saw = rows(0);
-        for shape in [1, 250, 500, 750, 999, FULL] {
-            assert_eq!(rows(shape), saw, "shape {shape}");
-        }
     }
 }

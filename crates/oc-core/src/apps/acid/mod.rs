@@ -1,6 +1,8 @@
-//! The `ACID` applet (journal/D-051): one voice in the manner of the
+//! The `ACIDIY` applet (journal/D-051): one voice in the manner of the
 //! TB-303, its DSP in [`dsp`], reaching the outputs as a generator
-//! ([`generator`], journal/D-044).
+//! ([`generator`], journal/D-044). Its `SHAPE` and `WIDTH` are
+//! `SUPERSAW`'s, waveform drawn beside `SHAPE` included
+//! ([`crate::apps::common::shape`]).
 //!
 //! `TR1` gates the notes (`GATE`), `TR2` accents them (`ACC`), `TR3` makes
 //! them slide (`SLIDE`); the routing page may plug other triggers or the
@@ -24,18 +26,21 @@ pub mod generator;
 use core::fmt::Write as _;
 
 use self::dsp::{
-    Acid, FULL, HIGHEST_CUTOFF_HZ, LONGEST_DECAY_MS, LONGEST_SLIDE_MS, LOWEST_CUTOFF_HZ,
-    NARROWEST_WIDTH, Note, SHORTEST_DECAY_MS, SHORTEST_SLIDE_MS, SQUARE_WIDTH,
+    Acid, FULL, HIGHEST_CUTOFF_HZ, LONGEST_DECAY_MS, LONGEST_SLIDE_MS, LOWEST_CUTOFF_HZ, Note,
+    SHORTEST_DECAY_MS, SHORTEST_SLIDE_MS, SQUARE_WIDTH,
 };
+use crate::apps::common::amount::{self, write_percent};
+use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, level_text};
+use crate::apps::common::note::{
+    self, NOTE_SPEC, NOTE_SWEEP, frequency_from, note_name, pitch_permille, write_hertz,
+};
+use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::tone::{
-    self, HIGHEST_NOTE, LOWEST_NOTE, frequency_from, note_name, pitch_permille,
-};
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::audio::MilliHertz;
 use crate::fixed;
-use crate::fmt::{TextBuf, write_volts};
+use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
@@ -49,12 +54,6 @@ use crate::text::{self, Alignment, TextStyle};
 /// The note at start, C2: a bass line.
 pub const DEFAULT_NOTE: u8 = 36;
 
-/// The highest peak level of the sawtooth into the filter.
-pub const MAX_LEVEL_MV: MilliVolts = 3_000;
-
-/// What one detent changes an amount by: one percent.
-pub const AMOUNT_STEP: i32 = 10;
-
 /// How long a gate must have been high before `LEGATO` slides: a pitch that
 /// comes a millisecond after its gate (a sequencer's CV settling, a port
 /// read a tick late) is a new note, not a slide.
@@ -66,7 +65,7 @@ pub enum Setting {
     /// The note, C1 to C8.
     Note,
     /// The waveform, from a sawtooth to a pulse.
-    Wave,
+    Shape,
     /// The pulse's width, 5 to 50 % of the period.
     Width,
     /// The peak level of the sawtooth into the filter.
@@ -93,7 +92,7 @@ impl Setting {
     /// Every setting, top to bottom.
     pub const ALL: [Self; 12] = [
         Self::Note,
-        Self::Wave,
+        Self::Shape,
         Self::Width,
         Self::Level,
         Self::Cutoff,
@@ -111,7 +110,7 @@ impl Setting {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Note => "NOTE",
-            Self::Wave => "WAVE",
+            Self::Shape => "SHAPE",
             Self::Width => "WIDTH",
             Self::Level => "LEVEL",
             Self::Cutoff => "CUTOFF",
@@ -142,18 +141,11 @@ impl Setting {
     const fn rate(self) -> Option<Rate> {
         let rate = match self {
             Self::Note | Self::Legato => return None,
-            // 20 % a volt, as `SUPERSAW`'s amounts.
-            Self::Wave | Self::Resonance | Self::EnvMod | Self::Accent | Self::Drive => {
-                Rate::new((0, FULL as i32), 0, (1, 5))
-            }
-            // Its course from 5 to 50 % over 5 V, as `SUPERSAW`'s.
-            Self::Width => Rate::new(
-                (NARROWEST_WIDTH as i32, SQUARE_WIDTH as i32),
-                NARROWEST_WIDTH as i32,
-                (9, 100),
-            ),
-            // 0 to 3 V over 5 V.
-            Self::Level => Rate::new((0, MAX_LEVEL_MV), 0, (3, 5)),
+            // `SUPERSAW`'s.
+            Self::Shape => SHAPE_RATE,
+            Self::Width => WIDTH_RATE,
+            Self::Level => LEVEL_RATE,
+            Self::Resonance | Self::EnvMod | Self::Accent | Self::Drive => amount::RATE,
             // One volt an octave: the course is 7.64 octaves, 131 a volt.
             Self::Cutoff => Rate::new((0, FULL as i32), 0, (131, 1_000)),
             // Its course over 5 V.
@@ -178,46 +170,25 @@ impl Setting {
 pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     match setting {
         // C1 to C8 at one volt per octave, C4 at 0 V.
-        Setting::Note => Some(tone::NOTE_SWEEP),
+        Setting::Note => Some(NOTE_SWEEP),
         setting => setting.rate().map(Rate::sweep),
     }
 }
 
-/// An amount from 0 to 100 %, in thousandths, that takes an input.
-#[allow(clippy::cast_possible_wrap)]
-// A thousand at most.
-const fn amount_spec(name: &'static str) -> ParamSpec {
-    ParamSpec::number(name, (0, FULL as i32), AMOUNT_STEP, 1, Unit::Percent).assignable()
-}
-
-/// What `ACID` is set by (journal/D-043), in the order of the screen: one
+/// What `ACIDIY` is set by (journal/D-043), in the order of the screen: one
 /// per [`Setting`]. Amounts are in thousandths, read as percent with one
 /// decimal; the cutoff too, on its course in octaves; times in
 /// milliseconds; the level in millivolts, read as volts.
 #[allow(clippy::cast_possible_wrap)]
 // Every bound here is in the thousands at most.
 pub const PARAM_SPECS: [ParamSpec; 12] = [
-    ParamSpec::number(
-        "NOTE",
-        (LOWEST_NOTE as i32, HIGHEST_NOTE as i32),
-        1,
-        0,
-        Unit::Note,
-    )
-    .assignable(),
-    amount_spec("WAVE"),
-    ParamSpec::number(
-        "WIDTH",
-        (NARROWEST_WIDTH as i32, SQUARE_WIDTH as i32),
-        AMOUNT_STEP,
-        1,
-        Unit::Percent,
-    )
-    .assignable(),
-    ParamSpec::number("LEVEL", (0, MAX_LEVEL_MV), 100, 3, Unit::Volts).assignable(),
-    amount_spec("CUTOFF"),
-    amount_spec("RESO"),
-    amount_spec("ENV MOD"),
+    NOTE_SPEC,
+    SHAPE_SPEC,
+    WIDTH_SPEC,
+    LEVEL_SPEC,
+    amount::spec("CUTOFF"),
+    amount::spec("RESO"),
+    amount::spec("ENV MOD"),
     ParamSpec::number(
         "DECAY",
         (SHORTEST_DECAY_MS as i32, LONGEST_DECAY_MS as i32),
@@ -226,7 +197,7 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
         Unit::Milliseconds,
     )
     .assignable(),
-    amount_spec("ACCENT"),
+    amount::spec("ACCENT"),
     ParamSpec::number(
         "SLIDE",
         (SHORTEST_SLIDE_MS as i32, LONGEST_SLIDE_MS as i32),
@@ -235,11 +206,11 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
         Unit::Milliseconds,
     )
     .assignable(),
-    amount_spec("DRIVE"),
+    amount::spec("DRIVE"),
     ParamSpec::toggle("LEGATO"),
 ];
 
-/// What `ACID` plays once its inputs moved its settings, and the note under
+/// What `ACIDIY` plays once its inputs moved its settings, and the note under
 /// way.
 pub const OBSERVABLES: [ParamSpec; 5] = [
     ParamSpec::number("FREQ", (0, 20_000_000), 1, 3, Unit::Hertz),
@@ -396,11 +367,7 @@ impl AcidApp {
             self.values[index] = 1 - self.values[index];
             return;
         }
-        if let ParamValue::Number(value) = self.get(index).unwrap_or(ParamValue::Number(0))
-            && let Some((low, high, step)) = number_bounds(index)
-        {
-            self.values[index] = (value + detents * step).clamp(low, high);
-        }
+        self.values[index] = PARAM_SPECS[index].turned(self.values[index], detents);
     }
 
     /// Follows the gate, the accent and the slide: a rising gate strikes a
@@ -429,7 +396,7 @@ impl AcidApp {
         let amount = |setting| u16::try_from(self.played(setting)).unwrap_or(0);
         Params::acid(Acid {
             frequency: self.frequency(),
-            wave: amount(Setting::Wave),
+            shape: amount(Setting::Shape),
             width: amount(Setting::Width),
             cutoff: amount(Setting::Cutoff),
             resonance: amount(Setting::Resonance),
@@ -508,7 +475,7 @@ impl AcidApp {
         Setting::Note
             .input_slot()
             .and_then(|slot| self.inputs.reading(slot))
-            .map_or(tone::frequency(note, 0), |(millivolts, effect)| {
+            .map_or(note::frequency(note, 0), |(millivolts, effect)| {
                 frequency_from(note, millivolts, effect)
             })
     }
@@ -521,8 +488,8 @@ impl AcidApp {
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
-        text::draw(frame, "ACID", Point::new(TITLE_LEFT, 0), lit);
-        let hertz = tone::write_hertz(self.frequency());
+        text::draw(frame, AppId::Acid.name(), Point::new(TITLE_LEFT, 0), lit);
+        let hertz = write_hertz(self.frequency());
         text::draw(frame, hertz.as_str(), Point::new(last, 0), right);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
@@ -548,6 +515,10 @@ impl AcidApp {
             }
             if let Some(slot) = setting.input_slot() {
                 self.inputs.draw_input(frame, slot, last - 1, top, lit);
+            }
+            if setting == Setting::Shape {
+                let played = |setting| u16::try_from(self.played(setting)).unwrap_or(0);
+                shape::draw(frame, top, played(Setting::Shape), played(Setting::Width));
             }
             if setting == self.selected() {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
@@ -588,8 +559,8 @@ impl AcidApp {
         let (now, panel, played) = if setting == Setting::Note {
             let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
             (
-                tone::write_hertz(self.frequency()),
-                pitch_permille(tone::frequency(note, 0)),
+                write_hertz(self.frequency()),
+                pitch_permille(note::frequency(note, 0)),
                 pitch_permille(self.frequency()),
             )
         } else {
@@ -619,14 +590,7 @@ impl AcidApp {
                 let note = note_name(u8::try_from(value).unwrap_or(DEFAULT_NOTE));
                 let _ = write!(line, "{}", note.as_str());
             }
-            Setting::Level => {
-                let _ = write_volts(&mut line, value, 1);
-                let _ = write!(line, " V");
-                // A peak is never negative: drop the sign.
-                let mut shown = TextBuf::<16>::new();
-                let _ = write!(shown, "{}", line.as_str().trim_start_matches('+'));
-                return shown;
-            }
+            Setting::Level => return level_text(value),
             Setting::Cutoff => write_cutoff(&mut line, cutoff_hertz(value)),
             Setting::Decay | Setting::Slide => {
                 let _ = write!(line, "{value} MS");
@@ -634,24 +598,16 @@ impl AcidApp {
             Setting::Legato => {
                 let _ = write!(line, "{}", if self.legato() { "ON" } else { "OFF" });
             }
-            Setting::Wave
+            Setting::Shape
             | Setting::Width
             | Setting::Resonance
             | Setting::EnvMod
             | Setting::Accent
             | Setting::Drive => {
-                let _ = write!(line, "{}%", (value + 5) / 10);
+                write_percent(&mut line, value);
             }
         }
         line
-    }
-}
-
-/// The bounds and the detent of number parameter `index`.
-fn number_bounds(index: usize) -> Option<(i32, i32, i32)> {
-    match PARAM_SPECS.get(index)?.kind {
-        crate::apps::param::Kind::Number { min, max, step, .. } => Some((min, max, step)),
-        _ => None,
     }
 }
 

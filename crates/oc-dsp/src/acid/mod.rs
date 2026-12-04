@@ -1,4 +1,4 @@
-//! `ACID`'s DSP (journal/D-051): one voice in the manner of the TB-303, a
+//! `ACIDIY`'s DSP (journal/D-051): one voice in the manner of the TB-303, a
 //! band-limited sawtooth blended into a pulse, a resonant diode ladder, an
 //! envelope on its cutoff, a VCA, an accent and a slide, rendered by an
 //! [`AcidVoice`] from the [`Coefficients`] its parameters decide.
@@ -17,7 +17,7 @@
 //! moves with the envelope: an `exp2`, a `tan` and five divisions
 //! (`oc_dsp::approx`, the ladder's solution).
 //!
-//! The voice is `ACID`'s (journal/D-044): the applet re-exports it
+//! The voice is `ACIDIY`'s (journal/D-044): the applet re-exports it
 //! (`oc_core::apps::acid::dsp`) and reaches the outputs through its
 //! generator. It lives here to be compiled for speed (journal/D-038).
 
@@ -27,20 +27,16 @@ mod voice;
 pub use self::voice::AcidVoice;
 
 use crate::approx::{exp2, log2, tanh};
-use crate::blep::{Step, fraction, turns};
-use crate::fixed::div_wide;
+use crate::blep::{Step, fraction, pulse_lead, turns};
 use crate::{MilliHertz, MilliVolts, phase_step};
 
-/// The whole course of an amount: [`Acid::wave`], [`Acid::cutoff`],
+/// The whole course of an amount: [`Acid::shape`], [`Acid::cutoff`],
 /// [`Acid::resonance`], [`Acid::env_mod`], [`Acid::accent`],
 /// [`Acid::drive`].
 pub const FULL: u16 = 1_000;
 
-/// [`Acid::width`] of a square, half the period: the widest.
-pub const SQUARE_WIDTH: u16 = FULL / 2;
-
-/// The narrowest [`Acid::width`], 5 % of the period, as `SUPERSAW`'s.
-pub const NARROWEST_WIDTH: u16 = 50;
+/// The bounds of [`Acid::width`], the supersaw's.
+pub use crate::{NARROWEST_WIDTH, SQUARE_WIDTH};
 
 /// The cutoff at the bottom of [`Acid::cutoff`]'s course, the frequency of
 /// the resonant peak, in hertz.
@@ -128,14 +124,14 @@ pub struct Note {
     pub accented: bool,
 }
 
-/// What `ACID` plays, as the applet publishes it.
+/// What `ACIDIY` plays, as the applet publishes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Acid {
     /// The pitch, or the one it slides to.
     pub frequency: MilliHertz,
     /// The waveform, in thousandths: a sawtooth at 0, a pulse of
-    /// [`Self::width`] at [`FULL`], their blend between.
-    pub wave: u16,
+    /// [`Self::width`] at [`FULL`], their blend between, as the supersaw's.
+    pub shape: u16,
     /// The pulse's width, in thousandths of the period, from
     /// [`NARROWEST_WIDTH`] to [`SQUARE_WIDTH`].
     pub width: u16,
@@ -168,7 +164,7 @@ impl Acid {
     /// Nothing played.
     pub const OFF: Self = Self {
         frequency: 0,
-        wave: 0,
+        shape: 0,
         width: SQUARE_WIDTH,
         cutoff: 0,
         resonance: 0,
@@ -308,11 +304,8 @@ impl Coefficients {
         };
         let target_step = Step::new(target_step);
         let amount = |value: u16| fraction(i64::from(value.min(FULL)), 0) / f32::from(FULL);
-        let width = params.width.clamp(NARROWEST_WIDTH, SQUARE_WIDTH);
-        // As `SUPERSAW`'s: the width back, its complement on, so the narrow
-        // part of the pulse stands up, where the outputs have more room.
-        let lead =
-            u32::try_from(div_wide(u64::from(FULL - width) << 32, u32::from(FULL))).unwrap_or(0);
+        // As `SUPERSAW`'s: the narrow part of the pulse stands up.
+        let lead = pulse_lead(params.width);
         let course = log2(f32::from(HIGHEST_CUTOFF_HZ) / f32::from(LOWEST_CUTOFF_HZ));
         let lowest = log2(f32::from(LOWEST_CUTOFF_HZ)) - log2(rate);
         let resonance = amount(params.resonance);
@@ -332,7 +325,7 @@ impl Coefficients {
             } else {
                 0.0
             },
-            shape: amount(params.wave),
+            shape: amount(params.shape),
             lead,
             cutoff: lowest + course * amount(params.cutoff),
             env_octaves: ENV_OCTAVES * amount(params.env_mod),

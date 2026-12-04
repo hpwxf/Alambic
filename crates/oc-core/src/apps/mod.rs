@@ -26,6 +26,7 @@
 
 pub mod acid;
 pub mod bus;
+pub mod common;
 pub mod diagnostic;
 pub mod gfx_demo;
 pub mod melody;
@@ -648,7 +649,7 @@ impl AppId {
             Self::Supersaw => "SUPERSAW",
             Self::Nothing => "NOTHING",
             Self::Melody => "MELODY",
-            Self::Acid => "ACID",
+            Self::Acid => "ACIDIY",
         }
     }
 

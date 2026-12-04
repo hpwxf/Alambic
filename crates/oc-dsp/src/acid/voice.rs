@@ -1,4 +1,4 @@
-//! `ACID`'s voice at the audio rate (journal/D-051): the pitch and its
+//! `ACIDIY`'s voice at the audio rate (journal/D-051): the pitch and its
 //! slide, the oscillator, the envelopes, the accent sweep, the ladder and
 //! the drive, from the [`Coefficients`] it copies.
 

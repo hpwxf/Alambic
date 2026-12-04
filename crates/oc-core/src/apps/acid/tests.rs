@@ -1,4 +1,4 @@
-//! What `ACID`'s control part must do, tick by tick (journal/D-051).
+//! What `ACIDIY`'s control part must do, tick by tick (journal/D-051).
 
 use super::dsp::{FULL, HIGHEST_CUTOFF_HZ, LOWEST_CUTOFF_HZ, SQUARE_WIDTH};
 use super::{AcidApp, DEFAULT_NOTE, PAGE_ROWS, SETTLE_MICROS, Setting, cutoff_hertz, sweep};
@@ -38,7 +38,7 @@ fn it_starts_on_c2_silent_with_cv1_on_the_note() {
     let acid = app.update(&one_volt).as_acid().copied().unwrap();
     assert_eq!(
         acid.frequency,
-        crate::apps::tone::frequency(DEFAULT_NOTE + 12, 0),
+        crate::apps::common::note::frequency(DEFAULT_NOTE + 12, 0),
         "one volt, one octave"
     );
 }
@@ -158,7 +158,7 @@ fn the_cutoff_follows_its_input_at_a_volt_an_octave() {
 fn the_parameters_reach_the_voice() {
     let mut app = AcidApp::new();
     for (setting, value) in [
-        (Setting::Wave, 700),
+        (Setting::Shape, 700),
         (Setting::Resonance, 900),
         (Setting::Decay, 1_200),
         (Setting::Slide, 120),
@@ -170,7 +170,7 @@ fn the_parameters_reach_the_voice() {
     }
     let acid = app.params().as_acid().copied().unwrap();
     assert_eq!(
-        (acid.wave, acid.resonance, acid.decay_ms, acid.slide_ms),
+        (acid.shape, acid.resonance, acid.decay_ms, acid.slide_ms),
         (700, 900, 1_200, 120)
     );
     assert_eq!((acid.drive, acid.amplitude), (300, 2_000));
@@ -193,4 +193,44 @@ fn the_screen_shows_the_lamps_of_the_note() {
     assert!(!lamps(&app), "an empty round");
     app.update(&tick(true, false, false));
     assert!(lamps(&app), "filled while the gate is high");
+}
+
+#[test]
+fn shape_and_width_are_supersaws() {
+    use crate::apps::common::shape::{SHAPE_SPEC, WIDTH_SPEC};
+    let specs = &super::PARAM_SPECS;
+    assert_eq!(Setting::Shape.label(), "SHAPE");
+    assert_eq!(specs[Setting::Shape as usize], SHAPE_SPEC);
+    assert_eq!(specs[Setting::Width as usize], WIDTH_SPEC);
+    let supersaw = &crate::apps::supersaw::PARAM_SPECS;
+    assert!(supersaw.contains(&SHAPE_SPEC) && supersaw.contains(&WIDTH_SPEC));
+}
+
+#[test]
+fn shape_shows_the_waveform_played() {
+    use crate::apps::common::shape::{ICON_LEFT, ICON_WIDTH};
+    use crate::framebuffer::ROW_HEIGHT;
+    let screen = |shape: i32| {
+        let mut app = AcidApp::new();
+        app.set(Setting::Shape as usize, ParamValue::Number(shape))
+            .unwrap();
+        let mut frame = FrameBuffer::new();
+        app.render(&mut frame, &TickContext::default());
+        frame
+    };
+    let (saw, square) = (screen(0), screen(i32::from(FULL)));
+    // `SHAPE` is the second row of the first page.
+    let top = 2 * ROW_HEIGHT;
+    let icon = ICON_LEFT..ICON_LEFT + ICON_WIDTH;
+    let lit = icon
+        .clone()
+        .flat_map(|x| (top..top + ROW_HEIGHT).map(move |y| (x, y)))
+        .filter(|&(x, y)| saw.pixel(x, y))
+        .count();
+    assert!(lit > 0, "a waveform beside SHAPE");
+    let changed = icon
+        .flat_map(|x| (top..top + ROW_HEIGHT).map(move |y| (x, y)))
+        .filter(|&(x, y)| saw.pixel(x, y) != square.pixel(x, y))
+        .count();
+    assert!(changed > 0, "it follows the shape");
 }

@@ -321,7 +321,7 @@ fn voice(criterion: &mut Criterion) {
     group.finish();
 }
 
-/// `ACID`'s voice (journal/D-051), its sample and its setup, as `voice`
+/// `ACIDIY`'s voice (journal/D-051), its sample and its setup, as `voice`
 /// times the others.
 fn acid_voice(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("voice");
@@ -330,7 +330,7 @@ fn acid_voice(criterion: &mut Criterion) {
     // the same while it slides, its step and its inverse every sample.
     let mut acid = Acid {
         frequency: 55_000,
-        wave: FULL / 2,
+        shape: FULL / 2,
         width: SQUARE_WIDTH,
         cutoff: 400,
         resonance: 900,

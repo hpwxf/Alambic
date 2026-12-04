@@ -3,7 +3,8 @@
 //! `SUPERSAW`.
 
 use oc_core::apps::AppId;
-use oc_core::apps::tone::{DEFAULT_AMPLITUDE_MV, REFERENCE_NOTE, Setting, ToneApp};
+use oc_core::apps::common::note::REFERENCE_NOTE;
+use oc_core::apps::tone::{DEFAULT_AMPLITUDE_MV, Setting, ToneApp};
 use oc_core::modulation::{AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel};
 use oc_core::settings::Settings;
@@ -92,7 +93,7 @@ fn the_note_takes_cv1_through_its_submenu() {
     assert_eq!(tone.assign(Setting::Note).effect, Effect::Add);
 
     hold_inputs(&mut engine, [500, 0, 0, 0]);
-    let expected = oc_core::apps::tone::frequency(REFERENCE_NOTE, adc_reading(500));
+    let expected = oc_core::apps::common::note::frequency(REFERENCE_NOTE, adc_reading(500));
     assert_eq!(engine.app::<ToneApp>().frequency(), expected);
 }
 

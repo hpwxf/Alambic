@@ -31,8 +31,14 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// The modules under `oc_core::apps` that are no applet.
-const NOT_APPLETS: [&str; 3] = ["param", "sound", "bus"];
+/// The modules under `oc_core::apps` that are no applet: the app model and
+/// the generators' composition, and `common`, where whatever several applets
+/// share lives, so that a new shared part counts as shared without a line
+/// here.
+const NOT_APPLETS: [&str; 4] = ["param", "sound", "bus", "common"];
+
+/// The applets the app menu names otherwise than their module.
+const MENU_NAMES: [(&str, &str); 1] = [("acid", "ACIDIY")];
 
 /// One function of the image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,11 +204,14 @@ pub fn format_breakdown(breakdown: &Breakdown) -> String {
     };
     for (name, share) in applets {
         // As the app menu names it: `gfx_demo` is `GFX DEMO`.
-        line(
-            &mut out,
-            &name.to_ascii_uppercase().replace('_', " "),
-            share,
-        );
+        let menu = MENU_NAMES
+            .iter()
+            .find(|(module, _)| module == name)
+            .map_or_else(
+                || name.to_ascii_uppercase().replace('_', " "),
+                |(_, menu)| (*menu).to_owned(),
+            );
+        line(&mut out, &menu, share);
     }
     for (name, share) in shared {
         line(&mut out, &format!("({name})"), share);
