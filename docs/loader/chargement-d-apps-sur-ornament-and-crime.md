@@ -8,7 +8,7 @@
 
 Le module dispose actuellement du firmware **Squares-and-Circles** (eh2k), qui organise ses fonctionnalités en quatre instances d'engines chargeables indépendamment (synthé, filtre, séquenceur, effet…), chacune compilée en binaire séparé et chargée dynamiquement par un loader propriétaire.
 
-Test effectué sur le matériel : le moteur M-OSC/Waveforms, formes CSAW et consorts, sonne proprement — aucun tic lié au rafraîchissement de l'écran, alors que le DAC8565 et l'OLED partagent le même bus SPI (mêmes broches 11/13 que celles utilisées par Alambic, cf. `crates/oc-firmware/src/board.rs`). Ce résultat, documenté dans `docs/supersaw/supersaw-sur-ornament-and-crime.md` (§13), écarte l'hypothèse d'un défaut de câblage propre à cet exemplaire : le partage de bus est gérable en logiciel sur le matériel O&C stock.
+Test effectué sur le matériel : le moteur M-OSC/Waveforms, formes CSAW et consorts, sonne proprement — aucun tic lié au rafraîchissement de l'écran, alors que le DAC8565 et l'OLED partagent le même bus SPI (mêmes broches 11/13 que celles utilisées par Alambic, cf. `crates/oc-firmware/src/board.rs`). Ce résultat, documenté dans `docs/audio/synthese-audio-sur-ornament-and-crime.md` (§13), écarte l'hypothèse d'un défaut de câblage propre à cet exemplaire : le partage de bus est gérable en logiciel sur le matériel O&C stock.
 
 Cette observation a amené une question distincte du sujet supersaw : **comment S&C encapsule-t-il chaque engine en binaire indépendant, et cette approche a-t-elle un intérêt pour Alambic ?**
 

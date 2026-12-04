@@ -314,7 +314,7 @@ Un signal numérique est une suite d'**échantillons** pris à la **cadence d'é
 représenter que des fréquences inférieures à **fs / 2** (la limite de Nyquist). Une composante au-dessus se
 **replie** : elle apparaît à une autre fréquence, `|fs − f|` pour une composante entre fs/2 et fs. Une scie ou un
 carré « naïfs » (calculés sans précaution) ont des harmoniques infinies : celles qui dépassent fs/2 se replient
-(`docs/supersaw/`).
+(`docs/audio/`).
 
 Exemple vécu [ce module] : à 1 kHz (avant la cadence audio), une note de 494 Hz et son image repliée à 506 Hz
 battaient à 12 Hz ; au-dessus de 500 Hz, toutes les notes sortaient à ≈ 500 Hz (la voix plafonne le pas sous

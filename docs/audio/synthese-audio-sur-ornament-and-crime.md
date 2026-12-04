@@ -1,4 +1,4 @@
-# Écrire un supersaw sur un Ornament & Crime / Teensy 4.0
+# Synthèse audio sur Ornament & Crime / Teensy 4.0 — l'exemple du supersaw
 
 *Notes de travail — de la faisabilité au diagnostic temps réel*
 
@@ -20,7 +20,7 @@ Sept dents de scie désaccordées, sommées. C'est la signature du Roland JP-800
 - Deux **lois de mixage opposées** : l'amplitude de la scie centrale décroît quand le désaccord augmente, celle des six latérales croît.
 - Un **passe-haut accordé sur la fondamentale** appliqué à la somme. C'est le détail le plus souvent omis, et celui qui empêche le son de devenir boueux.
 
-La rétro-ingénierie publiée par Adam Szabo est la référence pour les coefficients.
+La rétro-ingénierie publiée par [Adam Szabo (2010)](https://www.adamszabo.com/internet/adam_szabo_how_to_emulate_the_super_saw.pdf) est la référence pour les coefficients.
 
 Point de vocabulaire important : le nombre canonique de voix est **7 par note**. Un module annoncé « 28 ondes » comme le Ripsaw fait 7 ondes sur 4 voix polyphoniques indépendantes. L'épaisseur d'une note reste 7. Au-delà de 7 ou 8, le désaccord sature perceptuellement.
 
@@ -40,6 +40,8 @@ for i in 0..N {
     out += gain[i] * (2.0 * phase[i] - 1.0);
 }
 ```
+
+Ici, **`fs`** (noté $f_s$ dans les formules qui suivent) désigne la **fréquence d'échantillonnage** (*sampling frequency*), c'est-à-dire le nombre d'échantillons calculés et envoyés au DAC chaque seconde, en hertz. Sur notre matériel (Ornament & Crime / Teensy 4.0 pilotant le DAC8565), elle est de l'ordre de **48 kHz** — précisément **47 619 Hz** dans le firmware actuel (une mise à jour toutes les 21 µs, soit une fréquence de Nyquist d'environ 23,8 kHz).
 
 Coût : environ 7 × 48 000 × 20 cycles ≈ 7 millions de cycles par seconde sur un cœur qui en fournit 600 millions, soit un peu plus de 1 % de charge. La RAM utilisée est de 7 flottants. Le CPU n'est jamais la contrainte.
 
@@ -87,11 +89,11 @@ Deux notions à ne pas confondre :
 
 ### Le théorème
 
-Établi par Harry Nyquist en 1928, formalisé par Claude Shannon en 1949 :
+Établi par Harry Nyquist en 1928, formalisé par Claude Shannon en 1949 ([théorème d'échantillonnage](https://fr.wikipedia.org/wiki/Th%C3%A9or%C3%A8me_d%27%C3%A9chantillonnage)) :
 
 > Si un signal `x(t)` ne contient aucune composante à une fréquence supérieure ou égale à B, alors il est **entièrement déterminé** par ses échantillons pris à une cadence `fs > 2B`.
 
-La reconstruction est exacte, par interpolation sinc :
+La reconstruction est exacte, par interpolation [sinc](https://fr.wikipedia.org/wiki/Sinus_cardinal) (sinus cardinal) :
 
 $$x(t) = \sum_{k=-\infty}^{\infty} x\!\left(\frac{k}{f_s}\right)\operatorname{sinc}\!\left(f_s t - k\right)$$
 
@@ -173,17 +175,21 @@ Monter la fondamentale de 10 Hz fait descendre l'alias de l'harmonique 24 de 240
 
 ### L'idée
 
-Tout le contenu haute fréquence d'une dent de scie vient d'un seul endroit : la discontinuité au moment où la phase se réinitialise. Le reste est une rampe parfaitement lisse.
+Comme vu à la section 8, une fois la dent de scie naïve échantillonnée à `fs`, les harmoniques au-delà de `fs / 2` sont déjà repliées dans la bande audible : un filtre passe-bas appliqué ensuite ne peut plus les retirer. Pour éviter le repliement, il faut filtrer les hautes fréquences **avant** l'échantillonnage — autrement dit, produire les échantillons d'une dent de scie continue qui aurait *déjà* traversé un filtre passe-bas anti-repliement. L'approche directe consiste à générer le signal à une fréquence beaucoup plus élevée (suréchantillonnage ×4, ×8…), à filtrer tout le flux par un passe-bas numérique, puis à décimer vers `fs` ; c'est coûteux, car on filtre chaque échantillon y compris sur les longues portions lisses.
 
-Un échelon idéal a un spectre infini. Sa version **limitée en bande** — celle qu'un système à `fs` peut représenter — est l'intégrale d'un sinus cardinal : une transition qui ondule légèrement avant et après le saut. Le **BLEP residual** est la différence entre les deux ; il est nul loin de la transition.
+L'astuce de **BLEP** (*Band-Limited Step*) repose sur la linéarité d'un filtre passe-bas : tout le contenu haute fréquence d'une dent de scie vient d'un seul endroit, la discontinuité au moment où la phase se réinitialise. Loin du saut, la rampe est parfaitement lisse et le filtre ne la modifie pratiquement pas.
 
-La méthode consiste donc à générer la rampe naïve, puis à **ajouter ce résidu** autour de chaque discontinuité. Le résultat est mathématiquement équivalent à une dent de scie limitée en bande.
+Un échelon idéal a un spectre infini. Passé dans un filtre passe-bas idéal coupant à `fs / 2`, il devient un échelon **limité en bande** — l'intégrale d'un [sinus cardinal](https://fr.wikipedia.org/wiki/Sinus_cardinal) (`sinc`), une transition qui ondule légèrement avant et après le saut. Le **résidu BLEP** (*BLEP residual*) est la différence entre cet échelon filtré et l'échelon idéal ; il est nul loin de la transition.
 
-Un BLEP exact demande une table de sinc fenêtré sur plusieurs dizaines d'échantillons. **PolyBLEP** approxime ce résidu par un polynôme du second degré sur ±1 échantillon.
+Plutôt que de filtrer tout le signal, on génère donc la rampe naïve directement à `fs`, puis on **ajoute ce résidu localement** autour de chaque discontinuité. On reconstruit ainsi *a priori* les échantillons qu'aurait donnés la dent de scie continue filtrée passe-bas avant échantillonnage.
+
+Un BLEP exact demande une table de `sinc` fenêtré étalée sur plusieurs dizaines d'échantillons (avec mémoire et latence). **PolyBLEP** remplace ce filtre idéal par un filtre passe-bas très simple (un noyau triangulaire de largeur 2 échantillons) : le résidu devient un polynôme du second degré qui ne touche plus que les **deux échantillons** (±1) qui encadrent le saut, sans table ni latence, au prix d'une coupure plus douce près de Nyquist.
 
 ### Le point clé : la discontinuité ne tombe pas sur un échantillon
 
-![La discontinuité tombe entre deux échantillons](04-polyblep-discontinuite.svg)
+![Principe de BLEP / PolyBLEP et application à une discontinuité fractionnaire](04-polyblep-discontinuite.svg)
+
+Dans une dent de scie naïve, le saut tombe toujours sur un échantillon entier, alors que la vraie période `fs / f` n'est presque jamais un entier : d'un cycle à l'autre, la position du front « gigue » entre deux échantillons. C'est l'autre façon — dans le domaine temporel — de voir le même repliement spectral.
 
 C'est `dt`, l'incrément de phase par échantillon (`dt = f / fs`), qui donne la position fractionnaire du saut dans la grille — et donc la correction à appliquer aux deux échantillons qui l'encadrent.
 
@@ -213,18 +219,34 @@ fn saw(phase: f32, dt: f32) -> f32 {
 
 Environ cinq opérations par oscillateur, sans branchement dans le cas courant, sans table, sans mémoire.
 
+### Et pour une onde carrée ou une impulsion ?
+
+La même brique suffit : une onde carrée (ou une impulsion de largeur `w`) s'obtient en **soustrayant deux dents de scie PolyBLEP déphasées** de `w` (`saw(phase, dt) - saw((phase + w) % 1.0, dt)` — avec `w = 0.5` pour un carré). Entre les fronts, les deux rampes ont la même pente et s'annulent, ne laissant que deux paliers constants ; et comme chaque dent de scie passe par son propre `poly_blep`, les deux discontinuités — pourtant placées à des instants distincts du cycle — sont localisées et lissées automatiquement, y compris lorsque la largeur d'impulsion varie (PWM) ou qu'on dose le mélange entre dent de scie et impulsion (`saw(phase, dt) - shape * saw((phase + w) % 1.0, dt)`).
+
 ### Ce que ça vaut
 
 Atténuation des alias de l'ordre de 30 à 40 dB dans la bande audible. Ce n'est pas transparent — dans le haut du clavier, il en reste. Pour un supersaw, où sept voix se masquent mutuellement et où le passe-haut final coupe déjà du contenu, c'est largement suffisant.
 
 ### Les alternatives
 
-| Méthode | Qualité | Coût | Remarque |
-|---|---|---|---|
-| PolyBLEP seul | bonne | ~5 ops/osc | meilleur rapport résultat/coût |
-| Suréchantillonnage ×4 + PolyBLEP | excellente | ~4× CPU | recommandé ici, la marge existe |
-| DPW | correcte | très faible | perd en précision dans le grave |
-| Tables limitées en bande par octave | maximale | coût mémoire | l'approche Braids ; la RAM manque sur T4.0 |
+Sans même augmenter la fréquence d'échantillonnage, il existe plusieurs familles de méthodes pour réduire davantage le repliement, chacune avec son propre compromis entre qualité spectrale, coût CPU, mémoire, latence et souplesse de modulation (PWM, FM, *hard sync*) :
+
+| Méthode | Anti-repliement | Coût CPU | Mémoire | Latence | PWM / FM / Sync | Remarque |
+|---|---|---|---|---|---|---|
+| **PolyBLEP 2 pts** (ci-dessus) | bon (−45 dB sous 10 kHz à 48 kHz) | très faible (~5 ops/osc) | aucune | 0 | très bon | meilleur rapport simplicité/résultat |
+| **PolyBLEP 4 pts** (ordre 3–4) | très bon (+15 à 25 dB en haut) | faible / moyen | aucune | 1–2 éch. | très bon | exige un petit tampon de retard pour corriger ±2 éch. |
+| **BLEP / MinBLEP tabulé** | excellent (−70 à −90 dB) | moyen | quelques ko | 0 (MinBLEP) | excellent | `sinc` fenêtré en table ; MinBLEP à phase minimale supprime la latence |
+| **DPW** (ordre 2–3) | bon à très bon | très faible | aucune | 1–2 éch. | moyen (FM délicate) | dérivation d'une parabole continue ; perd en précision `f32` dans le grave |
+| **Tables multi-bandes** (*mipmap*) | maximal (−90 dB et plus) | très faible | 10–100 ko (Flash) | 0 | PWM oui, sync non | synthèse additive par octave/demi-octave (approche Braids) |
+| **BLIT** | très bon | moyen | faible | 0 | difficile | train d'impulsions limité en bande intégré ; dérive DC, remplacé par BLEP |
+| **Suréchantillonnage ×4 + PolyBLEP** | excellent | ~4× CPU + décimation | faible | quelques éch. | très bon | simple à empiler si la marge CPU existe |
+
+En résumé, pour obtenir mieux que le PolyBLEP à 2 points **à la cadence directe (`1× fs`)** :
+- **PolyBLEP d'ordre supérieur** (4 ou 6 points, [Välimäki, Pekonen & Nam, 2012](https://mac.kaist.ac.kr/pubs/ValimakiPeknenNam-jasa2012.pdf)) étend le polynôme sur ±2 ou ±3 échantillons autour du saut : toujours sans table, mais nécessite un court retard pour corriger les échantillons déjà passés.
+- **BLEP tabulé / MinBLEP** ([Brandt, 2001](http://www.cs.cmu.edu/~eli/L/icmc01/hardsync.html)) précalcule l'intégrale d'un `sinc` fenêtré dans une petite table sur-échantillonnée ; la variante **MinBLEP** (à phase minimale) concentre toute la transition après le saut pour conserver une latence nulle, au prix d'un petit tampon circulaire par voix.
+- **DPW** (*Differentiated Parabolic Waveform*, [Välimäki, 2005](https://ieeexplore.ieee.org/document/1395943) ; [Välimäki & Huovilainen, 2007](https://research.aalto.fi/en/publications/antialiasing-oscillators-in-subtractive-synthesis)) évite toute détection de saut en générant une parabole continue (dont les harmoniques décroissent en 1/n²) puis en la dérivant numériquement ; très économique, mais sensible aux erreurs d'arrondi en `f32` sur les notes graves et aux variations rapides de fréquence.
+- **Tables multi-bandes** (*wavetables* par octave ou demi-octave, [Redmon, 2012](https://www.earlevel.com/main/2012/05/04/a-wavetable-oscillator-part-1), ou [Mutable Instruments](https://github.com/pichenettes/eurorack)) stockent des formes d'onde déjà arrêtées sous Nyquist ; quasi parfaites et peu coûteuses en CPU, mais figées vis-à-vis du *hard sync* ou de la FM audio-rate.
+- **BLIT** (*Band-Limited Impulse Train*, [Stilson & Smith, 1996](https://ccrma.stanford.edu/~stilti/papers/blit.pdf)) intègre directement un train d'impulsions `sinc` périodiques ; méthode historique dont les limites (dérive continue, modulations délicates) ont précisément motivé l'invention de BLEP.
 
 ---
 
@@ -242,12 +264,12 @@ L'auteur de Squares-and-Circles mentionne d'ailleurs une modification optionnell
 
 ## 11. Le point de comparaison : Squares-and-Circles
 
-Le firmware alternatif d'eh2k pour O&C, ciblant le Teensy 4.0, démontre que le portage est faisable. Il propose quatre instances de moteurs configurables simultanément — batteries, oscillateurs, filtres, réverbes Dattorro et Clouds, delays, FM à deux opérateurs, Open303 — avec routage interne d'un moteur vers un autre et sortie mono ou stéréo.
+Le firmware alternatif d'eh2k ([Squares-and-Circles](https://github.com/eh2k/squares-and-circles)) pour O&C, ciblant le Teensy 4.0, démontre que le portage est faisable. Il propose quatre instances de moteurs configurables simultanément — batteries, oscillateurs, filtres, réverbes Dattorro et Clouds, delays, FM à deux opérateurs, Open303 — avec routage interne d'un moteur vers un autre et sortie mono ou stéréo.
 
 Ce qu'on en déduit sur la cadence :
 
-- Le **SPI n'est pas la contrainte** : le DAC8565 accepte jusqu'à 50 MHz d'horloge, une écriture fait 24 bits, soit 96 bits pour les quatre canaux — environ 3 µs à 30 MHz, contre une période de 20,8 µs à 48 kHz.
-- Le **code réutilisé impose sa cadence** : beaucoup de code Mutable Instruments, dont Plaits, qui tourne nativement à 48 kHz.
+- Le **SPI n'est pas la contrainte** : le [DAC8565](https://www.ti.com/lit/gpn/dac8565) accepte jusqu'à 50 MHz d'horloge, une écriture fait 24 bits, soit 96 bits pour les quatre canaux — environ 3 µs à 30 MHz, contre une période de 20,8 µs à 48 kHz.
+- Le **code réutilisé impose sa cadence** : beaucoup de code [Mutable Instruments](https://github.com/pichenettes/eurorack), dont Plaits, qui tourne nativement à 48 kHz.
 - Le **chemin CV est explicitement séparé** : la documentation annonce les paramètres modulés par CV échantillonnés à **2 kHz**, cohérent avec l'ADC interne 12 bits du Teensy.
 - Les **algorithmes disponibles l'exigent** : aucune réverbe ni delay n'a de sens sous 32 kHz.
 
@@ -363,3 +385,27 @@ Test effectué avec le firmware **Squares-and-Circles** installé sur le Teensy 
 | Dérive de l'alias | $\partial(f_s - n f_0)/\partial f_0 = -n$ |
 | Incrément de phase | $dt = f / f_s$ |
 | Reconstruction idéale | $\sum_k x(k/f_s)\operatorname{sinc}(f_s t - k)$ |
+
+---
+
+## Références
+
+### Supersaw
+- Adam Szabo (2010), *How to Emulate the Super Saw* — [PDF](https://www.adamszabo.com/internet/adam_szabo_how_to_emulate_the_super_saw.pdf).
+
+### Échantillonnage et théorie du signal
+- Wikipédia, [Théorème d'échantillonnage](https://fr.wikipedia.org/wiki/Th%C3%A9or%C3%A8me_d%27%C3%A9chantillonnage).
+- Wikipédia, [Sinus cardinal](https://fr.wikipedia.org/wiki/Sinus_cardinal).
+
+### Oscillateurs limités en bande (anti-repliement)
+- Tim Stilson & Julius O. Smith (1996), *Alias-Free Digital Synthesis of Classic Analog Waveforms*, Proc. ICMC 1996 (BLIT) — [PDF (Stanford CCRMA)](https://ccrma.stanford.edu/~stilti/papers/blit.pdf).
+- Eli Brandt (2001), *Hard Sync Without Aliasing*, Proc. ICMC 2001 (MinBLEP) — [page de l'article (CMU)](http://www.cs.cmu.edu/~eli/L/icmc01/hardsync.html).
+- Vesa Välimäki (2005), *Discrete-Time Synthesis of the Sawtooth Waveform with Reduced Aliasing*, IEEE Signal Processing Letters, vol. 12, n° 3, pp. 214–217 (DPW) — [IEEE Xplore](https://ieeexplore.ieee.org/document/1395943).
+- Vesa Välimäki & Antti Huovilainen (2007), *Antialiasing Oscillators in Subtractive Synthesis*, IEEE Signal Processing Magazine, vol. 24, n° 2, pp. 116–125 (synthèse comparative : BLIT, BLEP, DPW, PolyBLEP) — [fiche Aalto](https://research.aalto.fi/en/publications/antialiasing-oscillators-in-subtractive-synthesis).
+- Vesa Välimäki, Jussi Pekonen & Juhan Nam (2012), *Perceptually Informed Synthesis of Bandlimited Classical Waveforms Using Integrated Polynomial Interpolation*, J. Acoust. Soc. Am., vol. 131, n° 1, pp. 974–986 (PolyBLEP 2 points et ordres supérieurs) — [PDF (KAIST)](https://mac.kaist.ac.kr/pubs/ValimakiPeknenNam-jasa2012.pdf).
+- Nigel Redmon (2012), *A Wavetable Oscillator — Part 1*, EarLevel Engineering (tables multi-bandes / *mipmap*) — [article](https://www.earlevel.com/main/2012/05/04/a-wavetable-oscillator-part-1).
+
+### Matériel et firmwares de référence
+- Texas Instruments, *DAC8565 — 16-Bit, Quad-Channel, Ultra-Low Glitch, Voltage-Output DAC* — [page produit](https://www.ti.com/product/DAC8565), [fiche technique (PDF)](https://www.ti.com/lit/gpn/dac8565).
+- eh2k, *Squares-and-Circles* (firmware alternatif pour O&C / Teensy 4.0) — [GitHub](https://github.com/eh2k/squares-and-circles).
+- Émilie Gillet / Mutable Instruments, *eurorack* (Braids, Plaits, etc.) — [GitHub](https://github.com/pichenettes/eurorack).

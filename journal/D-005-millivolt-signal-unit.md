@@ -40,7 +40,7 @@ plage.
 
 ## 5. Ce qui nous ferait changer d'avis
 
-* Un applet audio (le supersaw de `docs/supersaw/`) : un oscillateur à PolyBLEP, un filtre ou un suréchantillonnage
+* Un applet audio (le supersaw de `docs/audio/`) : un oscillateur à PolyBLEP, un filtre ou un suréchantillonnage
   s'écrivent naturellement en `f32` et le M7 les exécute en matériel. Le signal **de contrôle** pourra rester en mV,
   mais il faudra décider où vit la frontière entier / flottant dans `oc-core` au lieu de l'improviser applet par
   applet. Signal : le premier applet qui convertit en `f32` en interne.

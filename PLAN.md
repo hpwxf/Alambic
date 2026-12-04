@@ -35,7 +35,7 @@ ne recharge que ce dont elle a besoin (journal/D-001).
 | `docs/plan/avancement/nettoyage-audio.md` | hors étape : paramètres de l'audio sans copies (`playback`, DSP du supersaw, révisions par emplacement), pile du démarrage, `realtime/` du firmware ; mesures sur le module |
 | `docs/plan/avancement/budget-memoire.md` | hors étape : dépasser l'ITCM, partage des bancs repris en main, niveaux d'optimisation mesurés (`s` par défaut, `3` justifié), écran noir en `z` |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan détaillé de l'étape 0 (fondation), rédigé par l'assistant Junie, terminé |
-| `docs/supersaw/` | étude : supersaw, repliement, PolyBLEP, architecture audio et partage du bus SPI (base de D-023) |
+| `docs/audio/` | étude : synthèse audio (exemple du supersaw), repliement, PolyBLEP, architecture audio et partage du bus SPI (base de D-023) |
 | `AGENTS.md` | règles et pièges du dépôt (anglais), seule source de vérité des agents ; route vers ses annexes |
 | `docs/agents/` | annexes d'`AGENTS.md` (anglais) : `firmware.md` (chaîne croisée, contextes, écran, mesure des coûts), `code-map.md` (crates, où vit quoi), `tools.md` (outils hôte) |
 | `TESTING.md` | protocole de test par niveau, dont le niveau 9 (validation manuelle sur le module) |

@@ -7,11 +7,11 @@
 | **Auteur** | Pascal Havé |
 | **Statut** | adoptée, révisée |
 | **Commits** | ce commit (ADR, plan) ; implémentation dans les lots de l'étape 8 (`docs/plan/etape-8-supersaw.md`) |
-| **Relations** | premier oscillateur sur le chemin audio de D-033 ; étend `oc_core::audio` (D-033, révision du lot 7b) ; ajoute une applet à D-021 ; pas de flottant (D-005) ; sorties par la calibration (D-027) ; étude `docs/supersaw/` § 2–14 ; un banc `f32` s'ajoute à l'essai (D-039) |
+| **Relations** | premier oscillateur sur le chemin audio de D-033 ; étend `oc_core::audio` (D-033, révision du lot 7b) ; ajoute une applet à D-021 ; pas de flottant (D-005) ; sorties par la calibration (D-027) ; étude `docs/audio/` § 2–14 ; un banc `f32` s'ajoute à l'essai (D-039) |
 
 ## 1. Contexte
 
-L'étude `docs/supersaw/` (étape 2) est à l'origine du chemin audio : le rack de l'utilisateur ne produit pas de
+L'étude `docs/audio/` (étape 2) est à l'origine du chemin audio : le rack de l'utilisateur ne produit pas de
 supersaw jouable (sept scies désaccordées autour d'une hauteur commune, à la manière du JP-8000). Le chemin audio est
 là depuis l'étape 7 (D-033) : DAC en DMA à 47 619 Hz, une `Voice` dans l'interruption du DMA, `audio` ≈ 3,4 µs sur
 21 µs dans `TONE`. L'utilisateur demande l'applet (2026-11-18).

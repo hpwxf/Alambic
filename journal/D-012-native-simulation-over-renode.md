@@ -41,7 +41,7 @@ qu'un smoke test de démarrage n'aurait pas vus (mode d'adressage OLED, pull-ups
 * Un défaut de démarrage (FCB, IVT, initialisation d'horloge) qui ne se voit que sur le module et coûte plusieurs
   cycles flash / essai : un smoke test Renode « atteint `main` et écrit sur le SPI » redeviendrait rentable.
 * L'arrivée d'une ISR et d'un DMA (D-023) : le comportement temporel ne se teste ni dans le simulateur ni dans
-  Renode sans modèles fidèles ; la mesure sur le module (GPIO + oscilloscope, `docs/supersaw/` § 13) restera le seul
+  Renode sans modèles fidèles ; la mesure sur le module (GPIO + oscilloscope, `docs/audio/` § 13) restera le seul
   juge.
 
 ## Points ouverts (revue du 2026-11-16)

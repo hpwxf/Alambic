@@ -8,7 +8,7 @@ sessionId: session-260802-160209-15bu
 >
 > À lire avec ces corrections, postérieures au plan :
 >
-> * **OLED sous masque d'IRQ (Key Decision 5) : contredit par l'étude** `docs/supersaw/` § 12–13, qui juge
+> * **OLED sous masque d'IRQ (Key Decision 5) : contredit par l'étude** `docs/audio/` § 12–13, qui juge
 >   inacceptable de manquer ≈ 16 échéances par trame pour tout chemin audio. Voir D-023 § « Points ouverts » : le
 >   découpage de la trame par pages entre deux périodes est la condition pour que A prépare B au lieu de la bloquer.
 > * **Anti-rebond des triggers** (table « Budget chiffré », risque « 180 µs ») : caduc, les triggers n'ont plus de
