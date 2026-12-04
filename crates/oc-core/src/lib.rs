@@ -44,6 +44,7 @@ pub use oc_dsp::fixed;
 pub mod fmt;
 pub mod framebuffer;
 pub mod gfx;
+pub mod global;
 pub mod menu;
 pub mod modulation;
 pub mod platform;

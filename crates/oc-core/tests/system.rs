@@ -3,7 +3,7 @@
 
 use oc_core::apps::AppId;
 use oc_core::apps::diagnostic::DiagnosticApp;
-use oc_core::menu::MenuEntry;
+use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::platform::{Button, CV_CHANNELS, CvChannel};
 use oc_core::settings::{DisplaySettings, Settings};
 use oc_core::splash::DURATION_MICROS;
@@ -52,12 +52,20 @@ fn chord(engine: &mut MockEngine) {
     run_ticks(engine, 10);
 }
 
-/// Opens the settings from the app menu: chord, highlight `SETUP` (the last
-/// entry, one step up from the first), confirm.
+/// Holds `down` long, then lets it go: it opens or closes the global
+/// settings page (journal/D-054).
+fn long_down(engine: &mut MockEngine) {
+    hold(engine, Button::Down, true);
+    run_ticks(engine, usize::try_from(LONG_PRESS_TICKS).unwrap() + 10);
+    hold(engine, Button::Down, false);
+    run_ticks(engine, 10);
+}
+
+/// Opens the settings from the global page: a long `down`, then a click on
+/// `SETUP`, its line.
 fn open_setup(engine: &mut MockEngine) {
-    chord(engine);
-    tap(engine, Button::Up);
-    assert_eq!(engine.menu_selection(), MenuEntry::Setup);
+    long_down(engine);
+    assert!(engine.global_is_open());
     tap(engine, Button::RightEncoder);
     assert!(engine.system_is_open());
 }
@@ -430,4 +438,32 @@ fn the_screen_shows_a_forced_output_as_the_jack_carries_it() {
         free.parts_mut().4.frame_mut().clone(),
         forced.parts_mut().4.frame_mut().clone()
     );
+}
+
+#[test]
+fn a_long_down_opens_and_closes_the_global_page_and_the_menu_has_no_setup() {
+    let mut engine = mock_engine(0);
+    long_down(&mut engine);
+    assert!(engine.global_is_open());
+    long_down(&mut engine);
+    assert!(!engine.global_is_open(), "the same gesture closes it");
+    long_down(&mut engine);
+    chord(&mut engine);
+    assert!(!engine.global_is_open(), "so does the menu chord");
+    assert!(!engine.system_is_open());
+}
+
+#[test]
+fn the_trigger_delay_is_set_in_setup_and_saved_with_it() {
+    let mut engine = mock_engine(0);
+    open_setup(&mut engine);
+    go_to(&mut engine, Line::TriggerDelay);
+    turn(&mut engine, 1, 4);
+    assert_eq!(engine.settings().trigger_delay, 4, "in force while open");
+    go_to(&mut engine, Line::Save);
+    tap(&mut engine, Button::RightEncoder);
+    assert!(!engine.system_is_open());
+    assert!(engine.take_save_request());
+    assert_eq!(engine.settings().trigger_delay, 4);
+    assert_eq!(engine.apps().trigger_delay(), 4, "the applets see it");
 }

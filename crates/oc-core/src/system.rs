@@ -1,6 +1,7 @@
 //! The system settings screen (journal/D-026).
 //!
-//! Reached from the `SETUP` entry of the app menu, or at power-up by holding
+//! Reached from the `SETUP` line of the global settings page (a long press
+//! of `down`, journal/D-054), or at power-up by holding
 //! `up` + `down` (safe mode) through the splash screen; holding the left
 //! encoder switch instead goes straight to the calibration wizard
 //! ([`crate::wizard`]), which the `CALIBRATE` line also opens. It edits a *draft* of the [`Settings`]: the engine runs
@@ -19,7 +20,7 @@
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, row_highlight, scroll_window};
 use crate::gfx::{Ink, Point};
 
-use crate::apps::AppId;
+use crate::apps::{AppId, MAX_TRIGGER_DELAY};
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
@@ -65,6 +66,8 @@ pub enum Line {
     LeftEncoder,
     /// Direction of the right encoder.
     RightEncoder,
+    /// How late every applet sees its trigger inputs (journal/D-053).
+    TriggerDelay,
     /// Opens the calibration wizard (`crate::wizard`).
     Calibrate,
     /// Keep the draft and store it.
@@ -75,13 +78,14 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::StartupApp,
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
         Self::LeftEncoder,
         Self::RightEncoder,
+        Self::TriggerDelay,
         Self::Calibrate,
         Self::Save,
         Self::Exit,
@@ -96,6 +100,7 @@ impl Line {
             Self::Shift => "SHIFT",
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
+            Self::TriggerDelay => "TRIG DLY",
             Self::Calibrate => "CALIBRATE",
             Self::Save => "SAVE",
             Self::Exit => "EXIT",
@@ -107,6 +112,22 @@ impl Line {
         self as usize
     }
 }
+
+/// The apps the module may start in: every one but [`AppId::Nothing`], in
+/// the order of [`AppId::ALL`].
+const STARTABLE: [AppId; AppId::ALL.len() - 1] = {
+    let mut startable = [AppId::Diagnostic; AppId::ALL.len() - 1];
+    let mut index = 0;
+    let mut filled = 0;
+    while index < AppId::ALL.len() {
+        if !matches!(AppId::ALL[index], AppId::Nothing) {
+            startable[filled] = AppId::ALL[index];
+            filled += 1;
+        }
+        index += 1;
+    }
+    startable
+};
 
 /// Every label ends left of the value column, with a blank column at least:
 /// a longer label is a compile error rather than one running into its value.
@@ -247,13 +268,17 @@ impl SystemScreen {
         let line = self.line();
         let draft = &mut self.draft;
         match line {
-            // Every app but `NOTHING`, last: a module starting on an empty
-            // slot alone would look dead (journal/D-046).
+            // Every app but `-`: a module starting on an empty slot alone
+            // would look dead (journal/D-046).
             Line::StartupApp => {
-                let count = i32::try_from(AppId::ALL.len() - 1).unwrap_or(1);
-                let current = i32::try_from(draft.startup_app.index()).unwrap_or(0);
+                let count = i32::try_from(STARTABLE.len()).unwrap_or(1);
+                let current = STARTABLE
+                    .iter()
+                    .position(|&id| id == draft.startup_app)
+                    .and_then(|at| i32::try_from(at).ok())
+                    .unwrap_or(0);
                 let next = usize::try_from((current + detents).rem_euclid(count)).unwrap_or(0);
-                draft.startup_app = AppId::from_index(next).unwrap_or_default();
+                draft.startup_app = STARTABLE[next];
             }
             Line::Contrast => {
                 let step = i32::from(CONTRAST_STEP);
@@ -268,6 +293,11 @@ impl SystemScreen {
             }
             Line::LeftEncoder => draft.encoder_reversed[0] = !draft.encoder_reversed[0],
             Line::RightEncoder => draft.encoder_reversed[1] = !draft.encoder_reversed[1],
+            Line::TriggerDelay => {
+                let next = (i32::from(draft.trigger_delay) + detents)
+                    .clamp(0, i32::from(MAX_TRIGGER_DELAY));
+                draft.trigger_delay = u8::try_from(next).unwrap_or(0);
+            }
             Line::Calibrate | Line::Save | Line::Exit => {}
         }
     }
@@ -285,6 +315,7 @@ impl SystemScreen {
             Line::Shift => write!(out, "{:+}", draft.display.column_shift),
             Line::LeftEncoder => out.write_str(direction(draft.encoder_reversed[0])),
             Line::RightEncoder => out.write_str(direction(draft.encoder_reversed[1])),
+            Line::TriggerDelay => write!(out, "{}ms", draft.trigger_delay),
             Line::Calibrate | Line::Save | Line::Exit => Ok(()),
         };
     }
@@ -442,6 +473,15 @@ mod tests {
         let mut screen = opened_at(Line::RightEncoder);
         screen.update(&ButtonEvents::default(), [0, -1]);
         assert_eq!(screen.draft().encoder_reversed, [false, true]);
+
+        // The trigger delay stops at none and at the longest (journal/D-053).
+        let mut screen = opened_at(Line::TriggerDelay);
+        screen.update(&ButtonEvents::default(), [0, 2]);
+        assert_eq!(screen.draft().trigger_delay, 2);
+        screen.update(&ButtonEvents::default(), [0, -10]);
+        assert_eq!(screen.draft().trigger_delay, 0);
+        screen.update(&ButtonEvents::default(), [0, 100]);
+        assert_eq!(screen.draft().trigger_delay, crate::apps::MAX_TRIGGER_DELAY);
     }
 
     #[test]

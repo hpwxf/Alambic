@@ -175,10 +175,12 @@ fn a_long_up_opens_the_routing_page_where_a_port_goes_off() {
     let long = usize::try_from(LONG_PRESS_TICKS).unwrap() + 10;
     hold(&mut engine, Button::Down, long);
     assert!(
-        !engine.routing_is_open(),
-        "a long down is kept for later (journal/D-046, revision of 2026-11-26)"
+        !engine.routing_is_open() && engine.global_is_open(),
+        "a long down opens the global page (journal/D-054)"
     );
-    assert_eq!(engine.apps().focus(), 0, "nor a move");
+    assert_eq!(engine.apps().focus(), 0, "not a move");
+    hold(&mut engine, Button::Down, long);
+    assert!(!engine.global_is_open(), "and closes it");
     hold(&mut engine, Button::Up, long);
     assert!(engine.routing_is_open());
     // SUB is the third row: two detents of the left encoder, one of the

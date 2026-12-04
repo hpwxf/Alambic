@@ -523,16 +523,16 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    `cargo probe add ratchet` prints `@2 RATCHET` (the first empty slot; slots
    count from 1) and its mark appears left of the title; `cargo probe instances` lists the
    four slots, `@1` with `L/MONO -> A`, `R/MONO -> B`, `SUB -> C`, `@2` with
-   `THRU -> D`, `BURST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `NOTHING`; `cargo probe select scope @4`
+   `THRU -> D`, `BURST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `-`; `cargo probe select scope @4`
    fills the last one, which gets no output (`SUPERSAW` and `RATCHET` hold
    them all);
    `cargo probe route @1 sub=off` frees C, `cargo probe route @2 burst=c`
    takes it, `cargo probe route @2 thru=b` is refused (`Taken`);
    `cargo probe set @2 prob 50` reaches the second app alone; `focus @1`
-   shows `SUPERSAW` again, `remove @2` puts `NOTHING` in its slot and C and
+   shows `SUPERSAW` again, `remove @2` puts `-` in its slot and C and
    D fall to 0 V. On the panel: a short `down` shows the next slot, empty
-   ones too (`NOTHING`'s screen, `EMPTY SLOT`), from the last round to the
-   first, `up` the other way; the menu there lists the apps, `NOTHING` last,
+   ones too (`-`'s screen, `EMPTY SLOT` under no title), from the last round
+   to the first, `up` the other way; the menu there lists `-` first,
    and one picked fills the slot; the marks left of the title, as wide as a
    list's scroll bar, put the one shown across the column, a dot for each
    slot that runs an app. Hold `down` one second: the routing
@@ -695,6 +695,13 @@ in which case run it again:
    the steps over a minute that play the previous step's transposition
    (none expected). With the CV converted before the triggers, about one
    edge in five on CV1 took the previous value.
+9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DLY` turned to
+   `20ms`: `MELODY` (point 8's patch) still steps once per clock, each step
+   20 ms late (a scope on its `GATE` against `TR1`), at 120 BPM sixteenths
+   as well (a delay longer than half the period). `EXIT` puts it back to
+   `0ms`; `SAVE` keeps it across a power cycle. The same clock routed
+   internally (`RATCHET`'s `THRU` into `MELODY`'s `CLOCK`) is late by as
+   much.
 
 A failure in 4 to 6 is a reason to add a short re-trigger hold-off after
 each rising edge (accept the edge at once, ignore further rising edges for
@@ -958,7 +965,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    page): the two show the same notes, step by step, with no lag heard;
    `SUPERSAW`'s own `NOTE` no longer matters.
 3. `MELODY`'s `NOTE` back to `OFF`: `SUPERSAW` still plays the melody.
-4. `MELODY` replaced by `NOTHING`: `SUPERSAW` holds its panel note (the
+4. `MELODY` replaced by `-`: `SUPERSAW` holds its panel note (the
    input reads 0 V: C4), the row `=1:--`.
 5. From the host: `cargo probe assign @2 note input=1:note` sets it and prints
    `1:NOTE`, `scale=0.5` is refused (nothing to shape), `input=2:sub` (its
@@ -969,7 +976,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    routing page: `CLOCK` turned past `TR4` reads `1:THRU`, then `1:BURST`,
    and no further. `CLOCK <- 1:THRU`, a clock on `TR1` only: `MELODY`
    steps on each one; `1:BURST`, it steps on every trigger of the burst.
-   `RATCHET` replaced by `NOTHING`: `MELODY` stops. `RESET` turned all the
+   `RATCHET` replaced by `-`: `MELODY` stops. `RESET` turned all the
    way down reads `OFF`: a trigger on `TR2` no longer resets `MELODY`.
    `cargo probe route @2 clock=1:burst` sets it; `instances` prints
    `CLOCK <- 1:BURST`.
@@ -1067,8 +1074,10 @@ its sleeve, so the sign reads directly.
 
 ### 9.5b — System settings
 
-1. Open the app menu, go to `SETUP`, press the right encoder: the settings
-   screen opens and all four outputs read 0 V.
+1. Hold `down` one second: the global settings page opens (journal/D-054),
+   the app still playing; hold it again, it closes; the app menu no longer
+   lists `SETUP`. Open the page again and click the right encoder on
+   `SETUP`: the settings screen opens and all four outputs read 0 V.
 2. On `CONTRAST`, turn the right encoder: the panel brightens and dims at
    once. On `ROTATE`, one detent turns the whole picture upside down; on
    `SHIFT`, the picture moves sideways one column per detent.
@@ -1083,7 +1092,12 @@ its sleeve, so the sign reads directly.
    open in `SAFE MODE`, upright and with the encoders as wired, and the app
    menu does not open.
 
-5. Sector rotation and power cuts during a save: see 9.5c, which automates
+5. Settings saved by the firmware before the trigger delay (format 1) are
+   still read after the update (journal/D-028, revision of 2026-12-04): the
+   calibration and the encoder directions are kept, `TRIG DLY` reads `0ms`.
+   Check it once, flashing this firmware over a calibrated module.
+
+6. Sector rotation and power cuts during a save: see 9.5c, which automates
    both.
 
 ### 9.5c — Settings flash under stress (test firmware)
@@ -1145,7 +1159,8 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   records the alternatives (USB CDC banner, semihosting, or observing SPI
   writes); none is implemented.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
-  point 8 of 9.3 (issue #42) has not been run on the module;
+  points 8 and 9 of 9.3 (issue #42) and point 5 of 9.5b (journal/D-028)
+  have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
   9.3k (journal/D-049) have not been run on the module; 9.3m (journal/D-051) has, its

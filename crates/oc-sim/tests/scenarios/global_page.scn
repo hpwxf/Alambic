@@ -1,0 +1,6 @@
+# oc-sim scenario v1
+# Hold down for over a second: the global settings page (journal/D-054),
+# SETUP its one line for now, picked; the applet runs on behind it.
+ticks 1200
+20   button down down
+1100 button down up

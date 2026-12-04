@@ -143,7 +143,7 @@ enum Command {
         /// The applet: its name or its index.
         app: String,
     },
-    /// Empties a slot (`NOTHING` in it), freeing its outputs.
+    /// Empties a slot (`-` in it, journal/D-054), freeing its outputs.
     Remove {
         /// The instance: `@1` to `@4`.
         instance: String,

@@ -22,6 +22,7 @@ use crate::calibration::Calibration;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::instance_marks;
 use crate::gfx::{self, Ink};
+use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
 use crate::platform::{
     AnalogIn, AnalogOut, Button, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display,
@@ -91,6 +92,8 @@ enum Screen {
     Menu,
     /// The routing page of the applet with the focus (journal/D-046).
     Routing,
+    /// The global settings page (journal/D-054).
+    Global,
     /// The system settings; the applet is paused and the outputs rest.
     System,
     /// The calibration wizard; the applet is paused and the wizard drives
@@ -115,6 +118,7 @@ pub struct Engine<A, O, D, C, K, S> {
     build_id: &'static str,
     menu: Menu,
     routing: RoutingPage,
+    global: GlobalPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
     /// Raw ADC code of each input on the last tick, for the wizard.
@@ -206,6 +210,7 @@ where
             build_id: "",
             menu: Menu::new(),
             routing: RoutingPage::new(),
+            global: GlobalPage::new(),
             system: SystemScreen::new(),
             wizard: CalibrationWizard::new(),
             raw_codes: [0; CV_CHANNELS],
@@ -290,12 +295,12 @@ where
         if !self.owns_outputs() {
             self.reverse_encoders(&mut snapshot);
         }
-        let panel_was_taken = matches!(self.screen, Screen::Menu | Screen::Routing);
+        let panel_was_taken = self.panel_taken();
         self.route_panel(&snapshot, wired);
         // The click that closed the menu launched the applet, or opened the
         // settings, and the press that closed the routing page was its: it
         // is not also the applet's, nor is its release a tap.
-        if panel_was_taken && !matches!(self.screen, Screen::Menu | Screen::Routing) {
+        if panel_was_taken && !self.panel_taken() {
             snapshot.silence_controls();
             self.buttons.swallow();
         }
@@ -305,9 +310,10 @@ where
         // changes hands, so picking an app cannot also move the applet's own
         // selection behind the menu. The settings screen pauses it and rests
         // the outputs instead: it may drive them itself (calibration).
-        if matches!(self.screen, Screen::Menu | Screen::Routing) {
+        if self.panel_taken() {
             snapshot.silence_controls();
         }
+        self.apps.set_trigger_delay(self.settings.trigger_delay);
         let mark = self.clock.fine_count();
         self.update_params(&snapshot);
         self.record_since(Stage::Update, mark);
@@ -359,7 +365,7 @@ where
         let parts = match self.screen {
             Screen::System => alone(Params::REST),
             Screen::Calibration => alone(Params::levels([self.wizard.output_level(); CV_CHANNELS])),
-            Screen::App | Screen::Menu | Screen::Routing | Screen::Splash => {
+            Screen::App | Screen::Menu | Screen::Routing | Screen::Global | Screen::Splash => {
                 self.apps.update(snapshot)
             }
         };
@@ -551,7 +557,7 @@ where
         let frozen = self.apps.frozen().is_some();
         if snapshot.buttons.menu_chord() && !frozen {
             match self.screen {
-                Screen::Menu | Screen::Routing => self.screen = Screen::App,
+                Screen::Menu | Screen::Routing | Screen::Global => self.screen = Screen::App,
                 Screen::System => {
                     self.settings = *self.system.original();
                     self.screen = Screen::App;
@@ -580,10 +586,6 @@ where
                         self.apps.select(chosen);
                         self.screen = Screen::App;
                     }
-                    Some(MenuOutcome::OpenSetup) => {
-                        self.system.open(self.settings, Line::StartupApp);
-                        self.screen = Screen::System;
-                    }
                     None => {}
                 }
             }
@@ -592,20 +594,35 @@ where
             // A short `up` or `down` moves the focus to the applet left or
             // right, from the last round to the first and back, on the
             // applet's screen as on its routing page; a long `up` opens that
-            // page, and closes it again. A long `down` does nothing: kept for
-            // the applet's options page, to come (journal/D-046, revision
-            // of 2026-11-26).
+            // page, and closes it again (journal/D-046, revision of
+            // 2026-11-26). A long `down` opens the global settings page,
+            // and closes it again (journal/D-054).
             Screen::App if frozen => {}
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.routing.open();
                     self.screen = Screen::Routing;
+                } else if snapshot.buttons.long_pressed(Button::Down) {
+                    self.open_global();
+                }
+            }
+            Screen::Global => {
+                if snapshot.buttons.long_pressed(Button::Down) {
+                    self.screen = Screen::App;
+                } else if let Some(GlobalOutcome::OpenSetup) = self
+                    .global
+                    .update(&snapshot.buttons, snapshot.controls.encoder_delta)
+                {
+                    self.system.open(self.settings, Line::StartupApp);
+                    self.screen = Screen::System;
                 }
             }
             Screen::Routing => {
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.screen = Screen::App;
+                } else if snapshot.buttons.long_pressed(Button::Down) {
+                    self.open_global();
                 } else if self.move_focus(&snapshot.buttons) {
                     self.routing.open();
                 } else {
@@ -650,6 +667,7 @@ where
                 self.routing.render(frame, &self.apps);
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
+            Screen::Global => self.global.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::App | Screen::Splash => {
@@ -663,6 +681,18 @@ where
                 }
             }
         }
+    }
+
+    /// Whether a page of the engine has the panel while the applets play on
+    /// behind it: the menu, the routing page or the global page.
+    const fn panel_taken(&self) -> bool {
+        matches!(self.screen, Screen::Menu | Screen::Routing | Screen::Global)
+    }
+
+    /// Opens the global settings page on its first line.
+    fn open_global(&mut self) {
+        self.global.open();
+        self.screen = Screen::Global;
     }
 
     /// Moves the focus one applet left on a short `up`, one right on a short
@@ -925,6 +955,12 @@ where
     #[must_use]
     pub const fn routing_is_open(&self) -> bool {
         matches!(self.screen, Screen::Routing)
+    }
+
+    /// Whether the global settings page owns the screen (journal/D-054).
+    #[must_use]
+    pub const fn global_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Global)
     }
 
     /// Whether the app menu currently owns the screen.

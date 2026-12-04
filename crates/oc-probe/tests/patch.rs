@@ -157,7 +157,7 @@ fn a_patch_loaded_brings_the_module_back_as_it_was() {
 
     // Everything changed: other applets, MELODY's steps redrawn.
     let tone = app(&mut client, "tone");
-    let nothing = app(&mut client, "nothing");
+    let nothing = app(&mut client, "-");
     client.act(Target::Instance(0), 0).unwrap();
     client.select_app(tone, Some(1)).unwrap();
     client.select_app(nothing, Some(2)).unwrap();

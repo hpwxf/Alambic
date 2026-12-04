@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 
+use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
 use oc_core::modulation::{Assign, AssignLine};
 use oc_protocol::{InputSource, Target};
@@ -159,7 +160,8 @@ pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Pa
         let Some(app) = apps.iter().find(|app| app.index == instance.app) else {
             continue;
         };
-        if app.name == "NOTHING" {
+        // An empty slot, `-`, is written as no slot at all.
+        if app.name == AppId::Nothing.name() {
             continue;
         }
         patch.slots.push(save_slot(client, app, instance, &ports)?);
@@ -314,9 +316,11 @@ pub fn load<T: Read + Write>(
 ) -> crate::client::Result<Vec<String>> {
     let mut skipped = Vec::new();
     let apps = client.apps()?;
-    let nothing = find_app(&apps, "NOTHING").map(|app| app.index).ok_or(
-        crate::client::ProbeError::Unexpected("NOTHING in the app list"),
-    )?;
+    let nothing = find_app(&apps, AppId::Nothing.name())
+        .map(|app| app.index)
+        .ok_or(crate::client::ProbeError::Unexpected(
+            "an empty slot's applet in the app list",
+        ))?;
     // Every slot emptied first, so that the applets below take no output
     // another still holds, then each slot's applet.
     for position in 0..SLOTS {

@@ -34,8 +34,14 @@ use crate::platform::ENCODERS;
 /// A change to [`Settings`] that `postcard` cannot read back (a field added,
 /// removed or reordered) must bump this: settings stored in an older format
 /// are then ignored, and the module falls back to [`Settings::DEFAULT`]
-/// rather than misreading them.
-pub const FORMAT: u8 = 1;
+/// rather than misreading them, unless [`decode`] and
+/// [`SettingsStore::load`] still read the older format: format 1, before
+/// the trigger delay (journal/D-053), is, so that a module keeps its
+/// calibration across the update.
+pub const FORMAT: u8 = 2;
+
+/// The format before the trigger delay, still read.
+const FORMAT_1: u8 = 1;
 
 /// Size of one erasable sector of the settings flash, in bytes: the 4 KiB
 /// sector of the Teensy 4.0's NOR flash.
@@ -86,7 +92,34 @@ pub struct Settings {
     pub display: DisplaySettings,
     /// Whether each encoder's direction is reversed, left then right.
     pub encoder_reversed: [bool; ENCODERS],
+    /// How many ticks late every applet sees its trigger inputs, so that a
+    /// CV latched on a clock has settled (journal/D-053); at most
+    /// [`crate::apps::MAX_TRIGGER_DELAY`].
+    pub trigger_delay: u8,
 }
+
+/// [`Settings`] as format 1 stored them, before the trigger delay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct SettingsV1 {
+    calibration: Calibration,
+    startup_app: AppId,
+    display: DisplaySettings,
+    encoder_reversed: [bool; ENCODERS],
+}
+
+impl From<SettingsV1> for Settings {
+    fn from(old: SettingsV1) -> Self {
+        Self {
+            calibration: old.calibration,
+            startup_app: old.startup_app,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay: 0,
+        }
+    }
+}
+
+impl PostcardValue<'_> for SettingsV1 {}
 
 impl Settings {
     /// A module that has never been set up: factory calibration, diagnostic
@@ -96,6 +129,7 @@ impl Settings {
         startup_app: AppId::Diagnostic,
         display: DisplaySettings::DEFAULT,
         encoder_reversed: [false; ENCODERS],
+        trigger_delay: 0,
     };
 }
 
@@ -118,15 +152,19 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`]; `None` for anything else,
-/// including settings in another format.
+/// Decodes settings written by [`encode`], or by its format 1, with no
+/// trigger delay; `None` for anything else, including settings in another
+/// format.
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
-    if format != FORMAT {
-        return None;
+    match format {
+        FORMAT => postcard::from_bytes(body).ok(),
+        FORMAT_1 => postcard::from_bytes::<SettingsV1>(body)
+            .ok()
+            .map(Settings::from),
+        _ => None,
     }
-    postcard::from_bytes(body).ok()
 }
 
 /// Why the settings could not be loaded or saved.
@@ -206,7 +244,16 @@ impl<F: NorFlash> SettingsStore<F> {
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
         let fetched =
             embassy_futures::block_on(self.map.fetch_item::<Settings>(&mut self.buffer, &FORMAT))?;
-        Ok(fetched)
+        if fetched.is_some() {
+            return Ok(fetched);
+        }
+        // A module updated from format 1 keeps its calibration; the next
+        // save writes the current format beside it.
+        let older = embassy_futures::block_on(
+            self.map
+                .fetch_item::<SettingsV1>(&mut self.buffer, &FORMAT_1),
+        )?;
+        Ok(older.map(Settings::from))
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -240,7 +287,8 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, Settings, SettingsStore, decode, encode,
+        DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_1, LoadOutcome, Settings, SettingsStore,
+        SettingsV1, decode, encode,
     };
     use crate::apps::AppId;
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
@@ -266,6 +314,7 @@ mod tests {
                 column_shift: -2,
             },
             encoder_reversed: [true, false],
+            trigger_delay: crate::apps::MAX_TRIGGER_DELAY,
         }
     }
 
@@ -284,6 +333,46 @@ mod tests {
             let used = encode(&settings, &mut buffer).unwrap();
             assert_eq!(decode(&buffer[..used]), Some(settings));
         }
+    }
+
+    /// `settings` as format 1 encoded them, before the trigger delay.
+    fn format_1(settings: &Settings) -> SettingsV1 {
+        SettingsV1 {
+            calibration: settings.calibration,
+            startup_app: settings.startup_app,
+            display: settings.display,
+            encoder_reversed: settings.encoder_reversed,
+        }
+    }
+
+    #[test]
+    fn format_1_is_read_with_no_trigger_delay() {
+        let mut buffer = [0; ENCODED_MAX];
+        buffer[0] = FORMAT_1;
+        let used = postcard::to_slice(&format_1(&unusual()), &mut buffer[1..])
+            .unwrap()
+            .len();
+        let read = decode(&buffer[..=used]).unwrap();
+        assert_eq!(read.calibration, unusual().calibration, "kept");
+        assert_eq!(read.trigger_delay, 0);
+    }
+
+    #[test]
+    fn a_store_of_format_1_loads_and_then_saves_the_current_format() {
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        embassy_futures::block_on(store.map.store_item(
+            &mut store.buffer,
+            &FORMAT_1,
+            &format_1(&unusual()),
+        ))
+        .unwrap();
+        let loaded = store.load().unwrap().unwrap();
+        assert_eq!(loaded.calibration, unusual().calibration);
+        assert_eq!(loaded.trigger_delay, 0);
+        let mut changed = loaded;
+        changed.trigger_delay = 7;
+        store.save(&changed).unwrap();
+        assert_eq!(store.load().unwrap(), Some(changed), "the current first");
     }
 
     #[test]

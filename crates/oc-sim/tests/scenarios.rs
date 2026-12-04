@@ -512,6 +512,14 @@ fn every_scenario_replays_identically_twice() {
 }
 
 #[test]
+fn a_long_down_opens_the_global_page() {
+    let mut simulator = replay("global_page");
+    assert!(simulator.global_is_open());
+    assert!(!simulator.system_is_open() && !simulator.menu_is_open());
+    assert_screen_matches(&mut simulator, "global_page");
+}
+
+#[test]
 fn the_setup_screen_previews_a_rotation_before_any_save() {
     let mut simulator = replay("setup_menu");
     assert!(!simulator.menu_is_open());
@@ -576,6 +584,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody",
         "melody_edit",
         "melody_chord",
+        "global_page",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

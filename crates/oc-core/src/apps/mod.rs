@@ -209,6 +209,28 @@ impl InputSource {
     }
 }
 
+/// The longest the trigger inputs may be delayed, in ticks: every bit of a
+/// `u32` past the current tick's (journal/D-053).
+pub const MAX_TRIGGER_DELAY: u8 = 31;
+
+/// The levels a trigger lane of an instance had on its last ticks, bit `n`
+/// for `n` ticks ago, which the delayed lane reads from (journal/D-053).
+/// It moves on every tick whatever the delay, so that a delay changed while
+/// playing reads the past at once.
+type TriggerHistory = [u32; TRIGGER_CHANNELS];
+
+/// Pushes this tick's trigger levels of `seen` into `history`, then
+/// replaces each by its level `delay` ticks ago. The level is delayed, not
+/// the edges alone, so that a pulse shorter than a tick, captured
+/// (journal/D-019), comes out as it went in, and a delay longer than the
+/// clock's period keeps every edge.
+fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay: u8) {
+    for (high, past) in seen.triggers.iter_mut().zip(history) {
+        *past = (*past << 1) | u32::from(*high);
+        *high = (*past >> delay.min(MAX_TRIGGER_DELAY)) & 1 != 0;
+    }
+}
+
 /// What each lane of an instance's [`InputSnapshot`] reads: a jack, every
 /// lane its own by default (journal/D-046), or a port of another instance
 /// (journal/D-048).
@@ -594,8 +616,8 @@ pub enum AppId {
     /// (journal/D-037).
     Supersaw,
     /// An empty slot: no port, no setting (journal/D-046, revision of
-    /// 2026-11-25). Last in the menu, which sorts by category, and puts it
-    /// in a slot to empty it.
+    /// 2026-11-25), named `-` (journal/D-054). First in the menu, which
+    /// sorts by category, and puts it in a slot to empty it.
     Nothing,
     /// A looping melody of random but controllable notes on A, a chord of
     /// two tones on B and C, a gate on D (journal/D-047). After [`Self::Nothing`]: an index
@@ -647,7 +669,7 @@ impl AppId {
             Self::Ratchet => "RATCHET",
             Self::Tone => "TONE",
             Self::Supersaw => "SUPERSAW",
-            Self::Nothing => "NOTHING",
+            Self::Nothing => "-",
             Self::Melody => "MELODY",
             Self::Acidity => "ACIDITY",
         }
@@ -661,7 +683,7 @@ impl AppId {
             Self::Ratchet => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity => Category::Sound,
             Self::Melody => Category::Sequence,
-            Self::Nothing => Category::System,
+            Self::Nothing => Category::Empty,
         }
     }
 }
@@ -673,8 +695,10 @@ impl AppId {
 /// says where it goes where it is declared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
-    /// What helps look at the module and its signals: the boot applet, so
-    /// listed first, which keeps the menu's order that of [`AppId::ALL`].
+    /// An empty slot, `-`, alone and first (journal/D-054).
+    Empty,
+    /// What helps look at the module and its signals, the boot applet
+    /// first.
     Tools,
     /// Applets that read and write triggers.
     Triggers,
@@ -682,19 +706,16 @@ pub enum Category {
     Sound,
     /// Applets that play notes in turn on a clock.
     Sequence,
-    /// What is not an applet that makes or reads a signal: an empty slot and
-    /// the system settings.
-    System,
 }
 
 impl Category {
     /// Every category, in the order the menu lists them.
     pub const ALL: [Self; 5] = [
+        Self::Empty,
         Self::Tools,
         Self::Triggers,
         Self::Sound,
         Self::Sequence,
-        Self::System,
     ];
 
     /// Zero-based index of this category.
@@ -711,7 +732,7 @@ impl Category {
             Self::Triggers => "TRIGGERS",
             Self::Sound => "SOUND",
             Self::Sequence => "SEQUENCE",
-            Self::System => "SYSTEM",
+            Self::Empty => "-",
         }
     }
 }
@@ -815,6 +836,7 @@ struct Slot {
     instance: Instance,
     route: Route,
     inputs: InputRoute,
+    history: TriggerHistory,
 }
 
 impl Slot {
@@ -825,6 +847,7 @@ impl Slot {
         instance: Instance::Nothing(NothingApp::new()),
         route: Route::OFF,
         inputs: InputRoute::IDENTITY,
+        history: [0; TRIGGER_CHANNELS],
     };
 
     /// `instance` along `route`, which it is told, every input its own.
@@ -833,6 +856,7 @@ impl Slot {
             instance,
             route,
             inputs: InputRoute::IDENTITY,
+            history: [0; TRIGGER_CHANNELS],
         };
         slot.tell_route();
         slot
@@ -873,6 +897,9 @@ pub struct AppHost {
     /// The level each lane of each slot published on the last tick, for
     /// the others to read (journal/D-048).
     levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
+    /// How many ticks late every instance sees its trigger inputs, whatever
+    /// they read: a global setting (journal/D-053).
+    trigger_delay: u8,
 }
 
 impl AppHost {
@@ -886,6 +913,7 @@ impl AppHost {
         long_right: false,
         apply_on_release: false,
         levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
+        trigger_delay: 0,
     };
 
     /// The diagnostic applet in the first slot, every output its own, the
@@ -895,6 +923,20 @@ impl AppHost {
         let mut host = Self::EMPTY;
         host.select(AppId::Diagnostic);
         host
+    }
+
+    /// How many ticks late every instance sees its trigger inputs.
+    #[must_use]
+    pub const fn trigger_delay(&self) -> u8 {
+        self.trigger_delay
+    }
+
+    /// Delays every instance's trigger inputs by `ticks`, at most
+    /// [`MAX_TRIGGER_DELAY`] (journal/D-053): a jack and a port of another
+    /// instance alike, so that a clock sounds the same whether a cable or
+    /// an internal route brings it.
+    pub fn set_trigger_delay(&mut self, ticks: u8) {
+        self.trigger_delay = ticks.min(MAX_TRIGGER_DELAY);
     }
 
     /// The kind of applet with the focus.
@@ -1182,6 +1224,7 @@ impl AppHost {
         let focused = self.focused_slot();
         let outputs = self.ports();
         let last = self.levels;
+        let delay = self.trigger_delay;
         let mut parts = [Routed::OFF; MAX_INSTANCES];
         let edited = &mut self.edited;
         for (index, ((slot, part), levels)) in self
@@ -1202,6 +1245,7 @@ impl AppHost {
             if slot.inputs != InputRoute::IDENTITY {
                 seen = slot.inputs.apply(&seen);
             }
+            delay_triggers(&mut slot.history, &mut seen, delay);
             let params = slot.instance.app_mut().update(&seen);
             *levels = published(&params, outputs[index]);
             *part = Routed {

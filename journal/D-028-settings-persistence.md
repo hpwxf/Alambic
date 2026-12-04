@@ -135,3 +135,10 @@ une zone sous `0x601F_0000` serait dans l'espace programme.
 
 **Reste à mesurer sur le module** (`TESTING.md` 9.4, 9.5b) : sauvegarde relue après coupure, cent sauvegardes sans
 erreur, coupure juste après `SAVE`.
+
+## Révision du 2026-12-04 : format 2, le format 1 encore lu
+
+`Settings` gagne `trigger_delay` (D-053) : `FORMAT` passe à 2. Ignorer le format 1, comme la règle le prévoyait,
+ferait perdre sa calibration à tout module mis à jour ; le format 1 est donc encore lu (`SettingsV1`), délai à 0,
+par `SettingsStore::load` (clé 2 d'abord, puis clé 1) et par `decode` (le JSON du patch de Rack). Le prochain `SAVE`
+écrit le format 2 à côté.

@@ -106,3 +106,11 @@ applet, parce qu'il pilote les sorties pendant la calibration et ne doit jamais 
 Au lot 4c, faute d'assistant, le geste ouvrait l'écran système sur la ligne `CALIBRATE`. Depuis 4d il ouvre
 directement l'assistant de calibration, comme le `[L] => Calibrate` de Phazerville et comme proposé au § 3 ; la ligne
 `CALIBRATE` de `SETUP` l'ouvre aussi (détails dans D-027).
+
+## Révision du 2026-12-04 : `SETUP` atteint par la page des réglages globaux ; le délai des triggers
+
+`SETUP` n'est plus une entrée du menu des applets : la page des réglages globaux, ouverte par l'appui long de `down`,
+l'ouvre d'un clic droit sur sa ligne (D-054). Le geste de démarrage `up` + `down` (mode secours) est inchangé.
+L'écran gagne une ligne, `TRIG DLY` (0 à 31 ms, D-053), entre `ENC RIGHT` et `CALIBRATE`, dans le brouillon comme
+les autres. `START APP` parcourt désormais toutes les applets sauf `-` : il prenait les index 0 à 7, donc proposait
+l'emplacement vide (index 6) et jamais `ACIDITY` (index 8).

@@ -420,3 +420,9 @@ Puis, à la demande de l'utilisateur, `OFF` passe en tête d'une sortie, avant `
 toujours libre est ainsi le premier, celui vers lequel on tourne pour couper une sortie ; un tour rapide vers le bas
 mène à `OFF`, vers le haut à la dernière prise libre. Scénario `routing` (un cran vers le bas au lieu de deux vers le
 haut, même écran) et test `instances.rs` ajustés.
+
+## Révision du 2026-12-04 : l'appui long de `down` ouvre les réglages globaux
+
+L'appui long de `down`, gardé pour une page d'options de l'applet au focus (usage précisé le 2026-11-27), ouvre et
+ferme la page des réglages globaux, sur l'écran d'une applet comme sur sa page de routage (D-054). La page d'options
+d'une applet trouvera un autre geste.

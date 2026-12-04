@@ -50,6 +50,7 @@ rationale behind each crate is in the journal entry cited.
 | The app menu (`up`+`down`) | `crates/oc-core/src/menu.rs` |
 | Button debouncing and the `up`+`down` chord | `crates/oc-core/src/buttons.rs` |
 | The system settings screen (`SETUP`, boot gestures) | `crates/oc-core/src/system.rs` (routing in `engine.rs`) |
+| The global settings page (a long `down`, journal/D-054) | `crates/oc-core/src/global.rs` |
 | The calibration wizard | `crates/oc-core/src/wizard.rs` |
 | ADC / DAC conversion and calibration | `crates/oc-core/src/calibration.rs` |
 | Input presence derived from the signal | `crates/oc-core/src/presence.rs` |
