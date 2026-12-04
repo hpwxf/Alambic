@@ -148,6 +148,10 @@ pub(crate) struct AdcChain {
     period_micros: u32,
     /// Cycle count at the last read that found a chain completed.
     last_done: u32,
+    /// PIT channel 1's reload value, as set: kept rather than read back,
+    /// for every access to the PIT waits on its 1 MHz clock (a few
+    /// microseconds each, seen in the `sample` stage).
+    load_counts: u32,
 }
 
 impl AdcChain {
@@ -209,6 +213,7 @@ impl AdcChain {
             chain_micros: 0,
             period_micros: 0,
             last_done: DWT::cycle_count(),
+            load_counts: 0,
         };
         let mut chain_micros = 0;
         for _ in 0..MEASURED_CHAINS {
@@ -234,7 +239,9 @@ impl AdcChain {
         ral::modify_reg!(ral::xbara1, xbar, SEL51, SEL103: XBAR_IN_PIT_TRIGGER1);
         ral::modify_reg!(ral::adc_etc, chain.etc, TRIG0_CTRL, TRIG_MODE: 0);
         pit.disable(PIT_CHANNEL);
-        pit.set_load_timer_value(PIT_CHANNEL, period_micros * (PERCLK_FREQUENCY / 1_000_000));
+        let load_counts = period_micros * (PERCLK_FREQUENCY / 1_000_000);
+        chain.load_counts = load_counts;
+        pit.set_load_timer_value(PIT_CHANNEL, load_counts);
         pit.clear_elapsed(PIT_CHANNEL);
         pit.enable(PIT_CHANNEL);
 
@@ -354,8 +361,11 @@ impl AdcChain {
             self.clear_done();
             self.last_done = now;
         }
-        let timer = &self.pit.TIMER[1];
-        let counts = timer.LDVAL.read().saturating_sub(timer.CVAL.read());
+        // LDVAL holds the reload value less one; CVAL counts down from it.
+        let counts = self
+            .load_counts
+            .saturating_sub(1)
+            .saturating_sub(self.pit.TIMER[1].CVAL.read());
         let since_start = counts / (PERCLK_FREQUENCY / 1_000_000);
         let age = if since_start >= self.chain_micros {
             since_start
