@@ -109,7 +109,12 @@ it already, this file only points to it.
   apart from the shared code. What is inlined into shared code (the DSP into
   the audio interrupt, the constructors into `Instance::new`) counts as
   shared; an applet's exact cost is still the difference of two builds, with
-  and without it (journal/D-038).
+  and without it (journal/D-038). Beside it, each applet's **state**: the
+  size of its `…App` type on the target, read from the image's DWARF
+  (`object`, `gimli`: `llvm-tools` dumps none), and the size of `Instance`,
+  as large as the largest state. That size reaches the stack: building an
+  `Instance` under `AppHost::select_at` is the deepest main path, so a state
+  that grows past the others costs its growth there too.
 * The engine times its stages through `Clock::fine_count` (the core's cycle
   counter on the module; the virtual clock's time, read without advancing
   it, elsewhere), so profiling never changes a test or a golden screen

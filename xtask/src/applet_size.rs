@@ -18,6 +18,13 @@
 //! * a generic function counts under the type it is generic over, which may
 //!   be no applet's.
 //!
+//! Beside its code, each applet's **state**: the size of its type as the
+//! target lays it out, read from the image's debug information
+//! ([`TypeSize`]). The engine keeps every applet in one enum, `Instance`, as
+//! large as the largest state; building one (`Instance::new` under
+//! `AppHost::select_at`) puts it on the stack, so that the largest state
+//! drives the deepest stack path too (journal/D-038).
+//!
 //! # `llvm-nm` contract
 //!
 //! ```text
@@ -80,7 +87,7 @@ impl Share {
     }
 }
 
-/// The image's code shared out.
+/// The image's code shared out, and the applets' states.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Breakdown {
     /// Each applet's, by its module's name.
@@ -88,6 +95,52 @@ pub struct Breakdown {
     /// What no applet owns, by the part of the workspace or the world it
     /// comes from.
     pub shared: BTreeMap<&'static str, Share>,
+    /// Each applet's state in bytes, by its module's name: none known
+    /// without debug information.
+    pub states: BTreeMap<String, u64>,
+    /// The size of `Instance`, the enum that holds any applet.
+    pub instance: Option<u64>,
+}
+
+/// One type of the image's debug information: the namespaces and types it
+/// is nested in, outermost first (`["oc_core", "apps", "acidity"]`), its
+/// name and its size in bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeSize {
+    /// The namespaces and types around it.
+    pub path: Vec<String>,
+    /// Its own name.
+    pub name: String,
+    /// Its size, in bytes, on the target.
+    pub size: u64,
+}
+
+/// The applets' states among `types`: in each applet module of
+/// `oc_core::apps`, the type named `…App` (`AcidityApp`), and the size of
+/// `oc_core::apps::Instance`.
+#[must_use]
+pub fn states(types: &[TypeSize]) -> (BTreeMap<String, u64>, Option<u64>) {
+    let mut states = BTreeMap::new();
+    let mut instance = None;
+    for ty in types {
+        match ty.path.as_slice() {
+            [krate, apps] if krate == "oc_core" && apps == "apps" && ty.name == "Instance" => {
+                instance = Some(ty.size);
+            }
+            [krate, apps, module]
+                if krate == "oc_core"
+                    && apps == "apps"
+                    && !NOT_APPLETS.contains(&module.as_str())
+                    && ty.name.ends_with("App")
+                    && ty.name.chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                let size = states.entry(module.clone()).or_insert(0);
+                *size = ty.size.max(*size);
+            }
+            _ => {}
+        }
+    }
+    (states, instance)
 }
 
 impl Breakdown {
@@ -179,25 +232,38 @@ pub fn attribute(symbols: &[Symbol]) -> Breakdown {
 }
 
 /// The breakdown as `cargo xtask size` prints it: the applets, largest
-/// first, then the shared parts, each in bytes, KiB and functions.
+/// first, each with its state, then the shared parts, each in bytes, KiB
+/// and functions, then the size of `Instance`.
 #[must_use]
 pub fn format_breakdown(breakdown: &Breakdown) -> String {
     let mut out = String::from(
         "estimated .text per applet (by symbol; DSP inlined in the audio interrupt and \
-         constructors in Instance::new count as shared):\n",
+         constructors in Instance::new count as shared), and its state (the size of its \
+         type, which Instance, on the stack under AppHost::select_at, is as large as the \
+         largest of):\n",
     );
     let mut applets: Vec<_> = breakdown.applets.iter().collect();
     applets.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then(a.0.cmp(b.0)));
     let mut shared: Vec<_> = breakdown.shared.iter().collect();
     shared.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then(a.0.cmp(b.0)));
-    let line = |out: &mut String, name: &str, share: &Share| {
-        let _ = writeln!(
+    let largest = breakdown.states.values().copied().max();
+    let line = |out: &mut String, name: &str, share: &Share, state: Option<u64>| {
+        let _ = write!(
             out,
             "  {name:<38} {:>7} B  {:>5.1} KiB  {:>4} functions",
             share.bytes,
             kib(share.bytes),
             share.functions
         );
+        if let Some(state) = state {
+            let mark = if Some(state) == largest {
+                "  largest"
+            } else {
+                ""
+            };
+            let _ = write!(out, "   state {state:>5} B{mark}");
+        }
+        out.push('\n');
     };
     for (name, share) in applets {
         // As the app menu names it: `gfx_demo` is `GFX DEMO`.
@@ -205,10 +271,11 @@ pub fn format_breakdown(breakdown: &Breakdown) -> String {
             &mut out,
             &name.to_ascii_uppercase().replace('_', " "),
             share,
+            breakdown.states.get(name).copied(),
         );
     }
     for (name, share) in shared {
-        line(&mut out, &format!("({name})"), share);
+        line(&mut out, &format!("({name})"), share, None);
     }
     let _ = write!(
         out,
@@ -217,6 +284,15 @@ pub fn format_breakdown(breakdown: &Breakdown) -> String {
         breakdown.total(),
         kib(breakdown.total())
     );
+    match breakdown.instance {
+        Some(instance) => {
+            let _ = write!(
+                out,
+                "\n  Instance (any applet, its tag included): {instance} B"
+            );
+        }
+        None => out.push_str("\n  states unknown: the image has no debug information"),
+    }
     out
 }
 
