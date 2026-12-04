@@ -1,0 +1,82 @@
+# D-056 — Les assignations CV dans une réserve commune de l'hôte, hors de l'état des applets
+
+| | |
+|---|---|
+| **Identifiant** | D-056 |
+| **Date** | 2026-12-05 |
+| **Auteur** | Pascal Havé |
+| **Statut** | adoptée |
+| **Commits** | ADR seul : le commit qui l'introduit (branche `assign-pool`) ; implémentation : les commits suivants |
+| **Relations** | révise D-045 (où vit l'état du sous-menu commun et des assignations) et D-036 (le sous-menu d'assignation) ; s'appuie sur D-046 (emplacements d'instances) et D-048 (assignation d'un port d'une autre instance) ; touche D-049 (le gel copie l'applet) ; budget mémoire de D-038 ; protocole de D-043 |
+
+## 1. Contexte
+
+Depuis D-045, chaque applet qui prend des entrées CV garde un `Modulations<N>` : une case par réglage assignable
+(l'`Assign`, 20 o ; la dernière lecture, 4 o ; le nom du port lu, 8 o), plus le sous-menu (36 o). Les cases sont
+réservées que le réglage ait une entrée ou non. `cargo xtask size`, qui donne maintenant la taille de l'état de chaque
+applet (DWARF du firmware), montre que ce tableau domine : 420 o des 628 d'`ACIDITY` (12 réglages assignables), 260
+des 500 de `MELODY`.
+
+Le coût ne reste pas dans l'applet. `Instance`, l'énumération qui tient n'importe quelle applet, est aussi grande que
+la plus grande : quatre emplacements, plus la copie que fait le gel (D-049), et surtout une `Instance` construite sur
+la pile sous `AppHost::select_at`, le chemin le plus profond de la boucle (D-038). Chaque applet à venir avec beaucoup
+de réglages assignables relèverait ce pire cas pour toutes. Or, en jeu, une applet n'a que quelques entrées branchées :
+le module a quatre prises CV, et les ports des autres instances (D-048) ne changent pas l'ordre de grandeur.
+
+## 2. Options envisagées
+
+1. **Le tas** : des assignations allouées à la demande. Le firmware n'a pas d'allocateur (`.heap` réservée mais
+   inutilisée, `MEMORY.md`) ; il faudrait en ajouter un et `alloc` dans `oc-core`, accepter des allocations dans la
+   boucle (le gel copie l'applet) et un échec d'allocation qui panique.
+2. **Des cases partagées dans l'applet** : `Modulations` garde au plus K entrées actives, chacune avec le rang de son
+   réglage. Changement local, mais chaque applet paie encore K entrées, et la limite est par applet.
+3. **Une réserve commune de l'hôte** : `AppHost` garde un tableau fixe d'entrées pour toutes les instances, chaque
+   entrée marquée de son instance et de son réglage ; les applets ne gardent que le sous-menu.
+4. **Compacter `Assign`** (champs `i16`, sans nom de port) : complément possible des autres, sans changer le principe.
+
+## 3. Ce que l'assistant a proposé
+
+L'option 2, la moins coûteuse à faire, avec K = 4 ou 6, en écartant le tas pour un firmware temps réel.
+
+## 4. Ce que nous avons décidé, et pourquoi
+
+**L'option 3**, plus lourde mais la seule qui ne grandisse pas avec le nombre d'applets (choix de l'utilisateur).
+
+* **La réserve** (`oc_core::modulation::pool::AssignPool`) : `POOL_ENTRIES` entrées (24 au départ : quatre instances
+  à quatre entrées, plus de quoi copier une instance pendant le gel). Une entrée tient son propriétaire (l'emplacement
+  de l'instance, ou la copie du gel), le rang du réglage parmi les assignables (D-045), l'`Assign`, la dernière
+  lecture et le nom du port lu. Elle vit dans `AppHost`, dans la donnée statique du moteur (`ENGINE`) : hors de la
+  pile.
+* **Une entrée existe si et seulement si l'assignation diffère de `Assign::NONE`.** Un réglage sans entrée lit
+  `Assign::NONE` ; remettre une assignation à `NONE` libère son entrée.
+* **Réserve pleine : refus.** Au panneau, l'entrée choisie dans le sous-menu n'est pas prise et le sous-menu le dit
+  (`FULL`) ; à la sonde, `Refused::Full`, nouvelle variante (protocole 14).
+* **Ce que voient les applets** : une vue de la réserve bornée à leur instance, en lecture (`Assignments`) pour
+  `render` et `observe`, en écriture (`AssignmentsMut`) pour `update`. Le trait `App` les reçoit en argument ; ses
+  méthodes `assigns` et `assigns_mut` disparaissent, et `assign` / `set_assign` passent à `AppHost`, qui sait où sont
+  les entrées. Une applet déclare ses assignations de départ (`default_assigns`, `NOTE` sur `CV1` pour les sons) au
+  lieu de les passer à son `Modulations`.
+* **Le sous-menu reste à l'applet** (`AssignMenu`, l'ancien `Modulations` sans ses cases) : c'est l'état de son
+  panneau. Il édite une copie de l'assignation et la rend à la réserve, qui peut la refuser.
+* **L'hôte lit les entrées** à chaque tick, instance par instance, sur l'entrée telle que la voit l'instance (sa carte
+  d'entrées, D-046), avant son `update` : ce que faisait `Modulations::read`.
+* **Une instance remplacée ou retirée** libère ses entrées ; la nouvelle reçoit ses assignations de départ.
+* **Le gel** (D-049) : la copie de l'applet ne porte plus d'assignations ; ses entrées sont copiées sous un
+  propriétaire à part au début du gel, rendues à l'instance à la publication, libérées à l'abandon. Si la réserve
+  manque de place pour la copie, ce qui tient est copié et toute nouvelle assignation pendant le gel est refusée.
+* **La sonde, la CLI, la page et les fichiers de patch** gardent leurs messages (`GetAssign`, `SetAssign`, D-050) ;
+  seule la variante `Full` s'ajoute.
+* **Les tests** : `oc_core::testing::Standalone` tient une applet seule avec sa réserve, pour que les tests d'une
+  applet l'appellent comme avant.
+
+Pourquoi : l'état d'une applet ne dépend plus du nombre de ses réglages assignables, `Instance` rétrécit d'autant, et
+la mémoire des assignations se règle à un seul endroit, sur l'usage réel. Le prix est une signature du trait `App`
+plus large et une limite globale, explicite, au nombre d'entrées branchées.
+
+## 5. Ce qui nous ferait changer d'avis
+
+* Des patchs réels qui butent sur la limite : relever `POOL_ENTRIES`, ou compacter `Assign` (option 4).
+* Une applet qui a besoin de ses lectures hors de `update`, `render` et `observe` : lui passer la vue là aussi, plutôt
+  que de lui rendre des cases.
+* Un allocateur adopté pour une autre raison : la réserve pourrait devenir dynamique sans changer l'interface des
+  applets.
