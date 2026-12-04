@@ -512,6 +512,14 @@ fn every_scenario_replays_identically_twice() {
 }
 
 #[test]
+fn a_long_down_opens_the_global_page() {
+    let mut simulator = replay("global_page");
+    assert!(simulator.global_is_open());
+    assert!(!simulator.system_is_open() && !simulator.menu_is_open());
+    assert_screen_matches(&mut simulator, "global_page");
+}
+
+#[test]
 fn the_setup_screen_previews_a_rotation_before_any_save() {
     let mut simulator = replay("setup_menu");
     assert!(!simulator.menu_is_open());
@@ -523,10 +531,12 @@ fn the_setup_screen_previews_a_rotation_before_any_save() {
         simulator.settings().display.rotated,
         "the draft is in force"
     );
-    assert_eq!(
-        simulator.cv_out(),
-        [0; 4],
-        "the applet is paused, outputs at rest"
+    // The applet plays on behind the screen (journal/D-026, revision of
+    // 2026-12-04): the diagnostic sends CV2 to B.
+    let out = simulator.cv_out();
+    assert!(
+        (1_950..2_050).contains(&out[1]),
+        "the applet plays on: {out:?}"
     );
     assert_screen_matches(&mut simulator, "setup_menu");
 }
@@ -576,6 +586,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody",
         "melody_edit",
         "melody_chord",
+        "global_page",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

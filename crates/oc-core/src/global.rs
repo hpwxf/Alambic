@@ -1,0 +1,139 @@
+//! The global settings page (journal/D-054): what belongs to the module, not
+//! to an applet. Opened by a long press of `down`, closed the same way or by
+//! the menu chord, like the routing page by `up`.
+//!
+//! A screen of the engine that owns the display without owning the outputs:
+//! every applet keeps running behind it. The left encoder picks a line,
+//! stopping at the ends; a click of the right encoder on `SETUP` opens the
+//! system settings, which left the app menu for this page. Saving and
+//! loading a patch on the module will come here too.
+
+use crate::buttons::ButtonEvents;
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track};
+use crate::gfx::{Ink, Point};
+use crate::platform::Button;
+use crate::text::fonts::FONT_5X8;
+use crate::text::{self, TextStyle};
+
+/// Title, at the left of the top row.
+const TITLE: &str = "GLOBAL";
+
+/// Where a line's name starts, right of the scroll track.
+const TEXT_INSET: i32 = LIST_LEFT + 2;
+
+/// One line of the page, top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlobalLine {
+    /// Opens the system settings (journal/D-026), the trigger delay among
+    /// them (journal/D-053).
+    Setup,
+}
+
+impl GlobalLine {
+    /// Every line, in screen order.
+    pub const ALL: [Self; 1] = [Self::Setup];
+
+    /// Its name on the page.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Setup => "SETUP",
+        }
+    }
+}
+
+/// What the page asks the engine to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlobalOutcome {
+    /// `SETUP` was clicked: open the system settings.
+    OpenSetup,
+}
+
+/// The global settings page.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GlobalPage {
+    cursor: usize,
+}
+
+impl GlobalPage {
+    /// A page with its first line picked.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { cursor: 0 }
+    }
+
+    /// Opens on the first line.
+    pub const fn open(&mut self) {
+        self.cursor = 0;
+    }
+
+    /// The line picked.
+    #[must_use]
+    pub const fn line(&self) -> GlobalLine {
+        GlobalLine::ALL[self.cursor]
+    }
+
+    /// Feeds one tick of panel input: the left encoder picks a line, the
+    /// right one's click acts on it.
+    pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<GlobalOutcome> {
+        let last = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1) - 1;
+        let cursor = i32::try_from(self.cursor).unwrap_or(0) + i32::from(deltas[0]);
+        self.cursor = usize::try_from(cursor.clamp(0, last)).unwrap_or(0);
+        if !buttons.pressed(Button::RightEncoder) {
+            return None;
+        }
+        match self.line() {
+            GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
+        }
+    }
+
+    /// Draws the title and a line per entry, the one picked in inverse
+    /// video.
+    pub fn render(&self, frame: &mut FrameBuffer) {
+        frame.clear();
+        text::draw(
+            frame,
+            TITLE,
+            Point::new(TITLE_LEFT, 0),
+            TextStyle::lit(&FONT_5X8),
+        );
+        let lines = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1);
+        scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, lines * ROW_HEIGHT);
+        for (row, (index, line)) in (1..).zip(GlobalLine::ALL.into_iter().enumerate()) {
+            let top = row * ROW_HEIGHT;
+            let picked = index == self.cursor;
+            if picked {
+                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
+            }
+            let style = if picked {
+                TextStyle::dark(&FONT_5X8)
+            } else {
+                TextStyle::lit(&FONT_5X8)
+            };
+            text::draw(frame, line.label(), Point::new(TEXT_INSET, top), style);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GlobalLine, GlobalPage};
+    use crate::buttons::ButtonEvents;
+    use crate::framebuffer::FrameBuffer;
+
+    #[test]
+    fn the_left_encoder_stops_at_the_ends() {
+        let mut page = GlobalPage::new();
+        assert_eq!(page.update(&ButtonEvents::default(), [5, 2]), None);
+        assert_eq!(page.line(), GlobalLine::Setup, "the last, no wrapping");
+        page.update(&ButtonEvents::default(), [-5, 0]);
+        assert_eq!(page.line(), GlobalLine::Setup, "the first");
+    }
+
+    #[test]
+    fn the_page_draws() {
+        let mut frame = FrameBuffer::new();
+        GlobalPage::new().render(&mut frame);
+        assert!(frame.lit_pixels() > 0);
+    }
+}

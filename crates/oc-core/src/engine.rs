@@ -22,6 +22,7 @@ use crate::calibration::Calibration;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::instance_marks;
 use crate::gfx::{self, Ink};
+use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
 use crate::platform::{
     AnalogIn, AnalogOut, Button, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display,
@@ -50,6 +51,21 @@ const MAX_REPORTED_DURATION_MICROS: u32 = 1_000_000;
 /// more than about sixty frames per second, so the firmware raises this to
 /// spend its 1 kHz budget on the signal path instead.
 pub const DEFAULT_RENDER_INTERVAL: u32 = 1;
+
+#[cfg(test)]
+mod delay_tests {
+    use super::delay_ticks;
+
+    #[test]
+    fn a_delay_in_time_is_rounded_up_to_whole_ticks() {
+        assert_eq!(delay_ticks(0, 1_000), 0);
+        assert_eq!(delay_ticks(1_000, 1_000), 1);
+        assert_eq!(delay_ticks(1_500, 1_000), 2, "never shorter than asked");
+        assert_eq!(delay_ticks(1_000, 500), 2, "twice as many at 2 kHz");
+        assert_eq!(delay_ticks(31_000, 500), 62);
+        assert_eq!(delay_ticks(u16::MAX, 1), crate::apps::MAX_TRIGGER_DELAY);
+    }
+}
 
 /// Ticks a second on every backend; the rate of a voice played once a tick,
 /// as the simulator's is.
@@ -91,7 +107,10 @@ enum Screen {
     Menu,
     /// The routing page of the applet with the focus (journal/D-046).
     Routing,
-    /// The system settings; the applet is paused and the outputs rest.
+    /// The global settings page (journal/D-054).
+    Global,
+    /// The system settings; the applets play on behind it (journal/D-026,
+    /// revision of 2026-12-04).
     System,
     /// The calibration wizard; the applet is paused and the wizard drives
     /// the outputs.
@@ -115,6 +134,7 @@ pub struct Engine<A, O, D, C, K, S> {
     build_id: &'static str,
     menu: Menu,
     routing: RoutingPage,
+    global: GlobalPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
     /// Raw ADC code of each input on the last tick, for the wizard.
@@ -148,6 +168,23 @@ pub struct Engine<A, O, D, C, K, S> {
     ticks_since_render: u32,
     /// The page of the last drawn frame still to send, on a paged display.
     next_page: Option<usize>,
+    /// How long a tick of the backend lasts, in microseconds.
+    tick_period_micros: u32,
+}
+
+/// How long a tick lasts unless the backend says otherwise: the simulator
+/// and Rack run at 1 kHz, as the firmware does today.
+pub const DEFAULT_TICK_PERIOD_MICROS: u32 = 1_000;
+
+/// `micros` of trigger delay in ticks of `period` microseconds, rounded up
+/// so that the delay is never shorter than asked, and at most
+/// [`crate::apps::MAX_TRIGGER_DELAY`] (journal/D-055).
+#[must_use]
+pub fn delay_ticks(micros: u16, period: u32) -> u8 {
+    let ticks = u32::from(micros).div_ceil(period.max(1));
+    u8::try_from(ticks)
+        .unwrap_or(u8::MAX)
+        .min(crate::apps::MAX_TRIGGER_DELAY)
 }
 
 impl<A, O, D, C, K, S> Engine<A, O, D, C, K, S>
@@ -206,6 +243,7 @@ where
             build_id: "",
             menu: Menu::new(),
             routing: RoutingPage::new(),
+            global: GlobalPage::new(),
             system: SystemScreen::new(),
             wizard: CalibrationWizard::new(),
             raw_codes: [0; CV_CHANNELS],
@@ -226,7 +264,23 @@ where
             render_interval: DEFAULT_RENDER_INTERVAL,
             ticks_since_render: 0,
             next_page: None,
+            tick_period_micros: DEFAULT_TICK_PERIOD_MICROS,
         }
+    }
+
+    /// Tells the engine how long its backend's tick lasts, so that what is
+    /// set as a time (the trigger delay, journal/D-055) is counted in ticks
+    /// of that length: one millisecond unless told otherwise, as the
+    /// simulator and Rack run. Values below one are treated as one.
+    pub const fn set_tick_period_micros(&mut self, micros: u32) {
+        self.tick_period_micros = if micros == 0 { 1 } else { micros };
+        self.system.set_delay_step_micros(self.tick_period_micros);
+    }
+
+    /// The period of a tick the engine counts on, in microseconds.
+    #[must_use]
+    pub const fn tick_period_micros(&self) -> u32 {
+        self.tick_period_micros
     }
 
     /// Redraws the screen once every `ticks` ticks.
@@ -287,15 +341,15 @@ where
         // The settings screen and the wizard read the encoders as wired (see
         // `crate::system`); everything else follows the reversal setting.
         let wired = snapshot.controls.encoder_delta;
-        if !self.owns_outputs() {
+        if !self.reads_wired_encoders() {
             self.reverse_encoders(&mut snapshot);
         }
-        let panel_was_taken = matches!(self.screen, Screen::Menu | Screen::Routing);
+        let panel_was_taken = self.panel_taken();
         self.route_panel(&snapshot, wired);
         // The click that closed the menu launched the applet, or opened the
         // settings, and the press that closed the routing page was its: it
         // is not also the applet's, nor is its release a tap.
-        if panel_was_taken && !matches!(self.screen, Screen::Menu | Screen::Routing) {
+        if panel_was_taken && !self.panel_taken() {
             snapshot.silence_controls();
             self.buttons.swallow();
         }
@@ -303,11 +357,16 @@ where
         // The applet keeps running while the menu is up: time advances, the
         // inputs still reach it and its outputs stay live. Only the panel
         // changes hands, so picking an app cannot also move the applet's own
-        // selection behind the menu. The settings screen pauses it and rests
-        // the outputs instead: it may drive them itself (calibration).
-        if matches!(self.screen, Screen::Menu | Screen::Routing) {
+        // selection behind the menu; the same behind the routing page, the
+        // global page and the settings screen. Only the calibration wizard
+        // pauses it, for it drives the outputs itself.
+        if self.panel_taken() {
             snapshot.silence_controls();
         }
+        self.apps.set_trigger_delay(delay_ticks(
+            self.settings.trigger_delay_micros,
+            self.tick_period_micros,
+        ));
         let mark = self.clock.fine_count();
         self.update_params(&snapshot);
         self.record_since(Stage::Update, mark);
@@ -357,11 +416,16 @@ where
     /// which counts what changed (journal/D-040).
     fn update_params(&mut self, snapshot: &InputSnapshot) {
         let parts = match self.screen {
-            Screen::System => alone(Params::REST),
             Screen::Calibration => alone(Params::levels([self.wizard.output_level(); CV_CHANNELS])),
-            Screen::App | Screen::Menu | Screen::Routing | Screen::Splash => {
-                self.apps.update(snapshot)
-            }
+            // The applets play on behind the settings screen too: none of its
+            // lines touches the outputs (journal/D-026, revision of
+            // 2026-12-04).
+            Screen::App
+            | Screen::Menu
+            | Screen::Routing
+            | Screen::Global
+            | Screen::System
+            | Screen::Splash => self.apps.update(snapshot),
         };
         self.patch.set_parts(&parts);
         // The wizard measures the outputs it drives: a forced level would
@@ -551,7 +615,7 @@ where
         let frozen = self.apps.frozen().is_some();
         if snapshot.buttons.menu_chord() && !frozen {
             match self.screen {
-                Screen::Menu | Screen::Routing => self.screen = Screen::App,
+                Screen::Menu | Screen::Routing | Screen::Global => self.screen = Screen::App,
                 Screen::System => {
                     self.settings = *self.system.original();
                     self.screen = Screen::App;
@@ -580,10 +644,6 @@ where
                         self.apps.select(chosen);
                         self.screen = Screen::App;
                     }
-                    Some(MenuOutcome::OpenSetup) => {
-                        self.system.open(self.settings, Line::StartupApp);
-                        self.screen = Screen::System;
-                    }
                     None => {}
                 }
             }
@@ -592,20 +652,35 @@ where
             // A short `up` or `down` moves the focus to the applet left or
             // right, from the last round to the first and back, on the
             // applet's screen as on its routing page; a long `up` opens that
-            // page, and closes it again. A long `down` does nothing: kept for
-            // the applet's options page, to come (journal/D-046, revision
-            // of 2026-11-26).
+            // page, and closes it again (journal/D-046, revision of
+            // 2026-11-26). A long `down` opens the global settings page,
+            // and closes it again (journal/D-054).
             Screen::App if frozen => {}
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.routing.open();
                     self.screen = Screen::Routing;
+                } else if snapshot.buttons.long_pressed(Button::Down) {
+                    self.open_global();
+                }
+            }
+            Screen::Global => {
+                if snapshot.buttons.long_pressed(Button::Down) {
+                    self.screen = Screen::App;
+                } else if let Some(GlobalOutcome::OpenSetup) = self
+                    .global
+                    .update(&snapshot.buttons, snapshot.controls.encoder_delta)
+                {
+                    self.system.open(self.settings, Line::StartupApp);
+                    self.screen = Screen::System;
                 }
             }
             Screen::Routing => {
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.screen = Screen::App;
+                } else if snapshot.buttons.long_pressed(Button::Down) {
+                    self.open_global();
                 } else if self.move_focus(&snapshot.buttons) {
                     self.routing.open();
                 } else {
@@ -650,6 +725,7 @@ where
                 self.routing.render(frame, &self.apps);
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
+            Screen::Global => self.global.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::App | Screen::Splash => {
@@ -663,6 +739,22 @@ where
                 }
             }
         }
+    }
+
+    /// Whether a page of the engine has the panel while the applets play on
+    /// behind it: the menu, the routing page, the global page or the
+    /// settings screen.
+    const fn panel_taken(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Menu | Screen::Routing | Screen::Global | Screen::System
+        )
+    }
+
+    /// Opens the global settings page on its first line.
+    fn open_global(&mut self) {
+        self.global.open();
+        self.screen = Screen::Global;
     }
 
     /// Moves the focus one applet left on a short `up`, one right on a short
@@ -719,8 +811,10 @@ where
         }
     }
 
-    /// Whether a screen that drives the outputs itself owns the panel.
-    const fn owns_outputs(&self) -> bool {
+    /// Whether the screen in charge reads the encoders as wired, whatever
+    /// their reversal setting: the settings screen and the wizard, which a
+    /// wrong setting must never make unusable (journal/D-026).
+    const fn reads_wired_encoders(&self) -> bool {
         matches!(self.screen, Screen::System | Screen::Calibration)
     }
 
@@ -925,6 +1019,12 @@ where
     #[must_use]
     pub const fn routing_is_open(&self) -> bool {
         matches!(self.screen, Screen::Routing)
+    }
+
+    /// Whether the global settings page owns the screen (journal/D-054).
+    #[must_use]
+    pub const fn global_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Global)
     }
 
     /// Whether the app menu currently owns the screen.

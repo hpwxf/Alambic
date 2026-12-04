@@ -1,5 +1,6 @@
-//! The app picker, opened by holding `up` and `down` together; its last entry,
-//! `SETUP`, opens the system settings screen (journal/D-026).
+//! The app picker, opened by holding `up` and `down` together. Its first
+//! line, `-`, empties the slot; the system settings left it for the global
+//! settings page (journal/D-054).
 //!
 //! Two columns, each with its scroll bar: the categories on the left half of
 //! the screen, the apps of the highlighted one on the right
@@ -55,21 +56,18 @@ const RIGHT_HIGHLIGHT: i32 = COLUMN - LIST_LEFT;
 /// not touch the highlight edge.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
-/// Label of the entry that opens the system settings.
-const SETUP_LABEL: &str = "SETUP";
-
 /// Rows of entries under the title: past that, a list scrolls.
 const VISIBLE: usize = (ROWS - FIRST_ROW) as usize;
 
-/// The entries: every app, then `SETUP`.
-const ENTRIES: usize = AppId::ALL.len() + 1;
+/// The entries: every app.
+const ENTRIES: usize = AppId::ALL.len();
 
 /// How many categories the left column lists.
 const CATEGORIES: usize = Category::ALL.len();
 
 /// The entries in the order of the menu: category after category, each
-/// listing its apps in the order of [`AppId::ALL`], `SETUP` last of
-/// [`Category::System`].
+/// listing its apps in the order of [`AppId::ALL`], `-` first, alone in
+/// [`Category::Empty`].
 const ORDER: [MenuEntry; ENTRIES] = order();
 
 /// Where each category starts in [`ORDER`]; the last element is the end of
@@ -82,25 +80,19 @@ pub enum MenuEntry {
     /// An applet to run in the place of the one with the focus;
     /// [`AppId::Nothing`] empties its slot (journal/D-046).
     App(AppId),
-    /// The system settings screen.
-    Setup,
 }
 
 impl MenuEntry {
-    /// The entry of rank `index` among the apps, then `SETUP`: the order the
-    /// menu sorts by category.
+    /// The entry of rank `index` among the apps: the order the menu sorts
+    /// by category.
     const fn declared(index: usize) -> Self {
-        match AppId::from_index(index) {
-            Some(id) => Self::App(id),
-            None => Self::Setup,
-        }
+        Self::App(AppId::ALL[index])
     }
 
     /// Its label.
     const fn label(self) -> &'static str {
         match self {
             Self::App(id) => id.name(),
-            Self::Setup => SETUP_LABEL,
         }
     }
 
@@ -109,14 +101,13 @@ impl MenuEntry {
     pub const fn category(self) -> Category {
         match self {
             Self::App(id) => id.category(),
-            Self::Setup => Category::System,
         }
     }
 }
 
 /// Builds [`ORDER`]: a stable sort of the declared entries by category.
 const fn order() -> [MenuEntry; ENTRIES] {
-    let mut sorted = [MenuEntry::Setup; ENTRIES];
+    let mut sorted = [MenuEntry::App(AppId::Nothing); ENTRIES];
     let mut filled = 0;
     let mut category = 0;
     while category < CATEGORIES {
@@ -209,8 +200,6 @@ pub enum MenuOutcome {
     /// The highlighted app was confirmed: it takes the place of the one with
     /// the focus.
     Launch(AppId),
-    /// `SETUP` was confirmed: open the system settings.
-    OpenSetup,
 }
 
 /// The app picker.
@@ -312,7 +301,6 @@ impl Menu {
         if buttons.pressed(Button::RightEncoder) {
             return match self.selected() {
                 MenuEntry::App(id) => Some(MenuOutcome::Launch(id)),
-                MenuEntry::Setup => Some(MenuOutcome::OpenSetup),
             };
         }
         None
@@ -337,6 +325,11 @@ impl Menu {
         draw_column(frame, 0, LEFT_HIGHLIGHT, CATEGORIES, category, |index| {
             Category::ALL[index].name()
         });
+        // `-` names itself in the left column: nothing to pick on the right,
+        // where a click empties the slot (journal/D-054).
+        if self.category() == Category::Empty {
+            return;
+        }
         let start = STARTS[category];
         draw_column(
             frame,
@@ -420,12 +413,13 @@ mod tests {
                 .windows(2)
                 .all(|pair| pair[0].category().index() <= pair[1].category().index())
         );
-        assert_eq!(ORDER.last(), Some(&MenuEntry::Setup), "SETUP is last");
+        assert_eq!(ORDER[0], MenuEntry::App(AppId::Nothing), "`-` first");
         assert_eq!(
-            ORDER[0],
+            ORDER[1],
             MenuEntry::App(AppId::Diagnostic),
-            "the boot app first"
+            "the boot app first of the apps"
         );
+        assert_eq!(ORDER.last(), Some(&MenuEntry::App(AppId::Melody)));
     }
 
     #[test]
@@ -435,8 +429,8 @@ mod tests {
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Supersaw));
         assert_eq!(menu.category(), Category::Sound);
         menu.reset();
-        assert_eq!(menu.selected(), MenuEntry::App(AppId::Diagnostic));
-        assert_eq!(menu.category(), Category::Tools);
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing));
+        assert_eq!(menu.category(), Category::Empty);
     }
 
     #[test]
@@ -456,13 +450,13 @@ mod tests {
         let count = i32::try_from(ORDER.len()).unwrap();
 
         menu.move_by(-1);
-        assert_eq!(menu.selected(), MenuEntry::Setup, "SETUP is last");
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Melody), "the last");
         menu.move_by(1);
-        assert_eq!(menu.selected(), MenuEntry::App(AppId::Diagnostic));
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing), "`-` first");
         menu.move_by(count * 3);
         assert_eq!(
             menu.selected(),
-            MenuEntry::App(AppId::Diagnostic),
+            MenuEntry::App(AppId::Nothing),
             "a full turn comes home"
         );
     }
@@ -480,22 +474,16 @@ mod tests {
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Melody));
 
         menu.update(&ButtonEvents::default(), [1, 0]);
-        assert_eq!(menu.category(), Category::System);
-        assert_eq!(
-            menu.selected(),
-            MenuEntry::App(AppId::Nothing),
-            "MELODY's index is past NOTHING's, its place in the menu before"
-        );
-
-        menu.update(&ButtonEvents::default(), [1, 0]);
-        assert_eq!(menu.category(), Category::Tools, "it wraps");
+        assert_eq!(menu.category(), Category::Empty, "it wraps to `-`");
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing));
         menu.update(&ButtonEvents::default(), [-1, 0]);
-        assert_eq!(menu.category(), Category::System, "both ways");
+        assert_eq!(menu.category(), Category::Sequence, "both ways");
     }
 
     #[test]
     fn the_right_encoder_moves_within_the_category_and_wraps_there() {
         let mut menu = Menu::new();
+        menu.open(AppId::Diagnostic);
         menu.update(&ButtonEvents::default(), [0, 1]);
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Scope));
         menu.update(&ButtonEvents::default(), [0, 2]);
@@ -509,15 +497,12 @@ mod tests {
     }
 
     #[test]
-    fn setup_is_in_system_after_nothing() {
+    fn the_empty_category_holds_dash_alone() {
         let mut menu = Menu::new();
-        menu.update(&ButtonEvents::default(), [-1, 1]);
-        assert_eq!(menu.category(), Category::System);
-        assert_eq!(menu.selected(), MenuEntry::Setup);
-        assert_eq!(
-            menu.update(&press(Button::RightEncoder), STILL),
-            Some(MenuOutcome::OpenSetup)
-        );
+        menu.update(&ButtonEvents::default(), [0, 3]);
+        assert_eq!(menu.category(), Category::Empty);
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing), "alone");
+        assert_eq!(AppId::Nothing.name(), "-");
     }
 
     #[test]
@@ -541,6 +526,7 @@ mod tests {
     #[test]
     fn moving_and_confirming_in_the_same_tick_launches_what_is_now_highlighted() {
         let mut menu = Menu::new();
+        menu.open(AppId::Diagnostic);
         let events = press(Button::RightEncoder);
         assert_eq!(
             menu.update(&events, [1, 1]),
@@ -551,9 +537,10 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_the_last_app_before_setup() {
+    fn dash_is_the_first_entry_and_empties_the_slot() {
         let mut menu = Menu::new();
-        menu.move_by(-2);
+        menu.open(AppId::Diagnostic);
+        menu.move_by(-1);
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing));
         assert_eq!(
             menu.update(&press(Button::RightEncoder), STILL),
@@ -565,20 +552,24 @@ mod tests {
     #[test]
     fn each_column_has_its_scroll_bar_and_its_highlight() {
         let mut frame = FrameBuffer::new();
-        Menu::new().render(&mut frame);
+        let mut menu = Menu::new();
+        menu.open(AppId::Diagnostic);
+        menu.render(&mut frame);
         let top = FIRST_ROW * ROW_HEIGHT;
+        // TOOLS is the second category, after `-`; DIAGNOSTIC its first app.
+        let tools = top + ROW_HEIGHT;
 
-        for x in [0, RIGHT_COLUMN] {
-            assert!(frame.pixel(x + 1, top), "a scroll bar at {x}");
-            assert!(!frame.pixel(x + LIST_LEFT - 1, top), "then a gap");
-            assert!(frame.pixel(x + LIST_LEFT, top), "then the highlight");
+        for (x, row) in [(0, tools), (RIGHT_COLUMN, top)] {
+            assert!(frame.pixel(x + 1, row), "a scroll bar at {x}");
+            assert!(!frame.pixel(x + LIST_LEFT - 1, row), "then a gap");
+            assert!(frame.pixel(x + LIST_LEFT, row), "then the highlight");
         }
         assert!(
-            frame.pixel(LIST_LEFT + LEFT_HIGHLIGHT - 1, top),
+            frame.pixel(LIST_LEFT + LEFT_HIGHLIGHT - 1, tools),
             "the category's band runs to the middle"
         );
         assert!(
-            !frame.pixel(COLUMN - 1, top),
+            !frame.pixel(COLUMN - 1, tools),
             "and stops short of the right column's scroll bar"
         );
         assert!(
@@ -590,6 +581,7 @@ mod tests {
     #[test]
     fn the_right_column_lists_the_apps_of_the_highlighted_category() {
         let mut menu = Menu::new();
+        menu.open(AppId::Diagnostic);
         let mut frame = FrameBuffer::new();
         menu.render(&mut frame);
         let row = |index: i32| (FIRST_ROW + index) * ROW_HEIGHT;
@@ -602,10 +594,10 @@ mod tests {
             );
         }
         assert!(!lit(&frame, text_left, WIDTH_I32, row(3)));
-        for index in 0..4 {
+        for index in 0..5 {
             assert!(
                 lit(&frame, LIST_LEFT + 2, COLUMN - 1, row(index)),
-                "four categories"
+                "`-` and four categories"
             );
         }
 
@@ -615,5 +607,11 @@ mod tests {
             !lit(&frame, text_left, WIDTH_I32, row(1)),
             "TRIGGERS lists one app"
         );
+
+        // `-` names itself on the left: the right column stays empty.
+        menu.reset();
+        let mut frame = FrameBuffer::new();
+        menu.render(&mut frame);
+        assert!(!lit(&frame, RIGHT_COLUMN, WIDTH_I32, row(0)));
     }
 }

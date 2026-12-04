@@ -34,8 +34,21 @@ use crate::platform::ENCODERS;
 /// A change to [`Settings`] that `postcard` cannot read back (a field added,
 /// removed or reordered) must bump this: settings stored in an older format
 /// are then ignored, and the module falls back to [`Settings::DEFAULT`]
-/// rather than misreading them.
-pub const FORMAT: u8 = 1;
+/// rather than misreading them. Format 3 keeps the trigger delay in
+/// microseconds (journal/D-055); the older ones are no longer read, the one
+/// module that held them having been saved again (journal/D-028).
+pub const FORMAT: u8 = 3;
+
+/// The longest trigger delay, in microseconds (journal/D-053).
+pub const MAX_TRIGGER_DELAY_MICROS: u16 = 31_000;
+
+/// The trigger delay the firmware starts with on a module never set up:
+/// past the age of a CV conversion there (journal/D-055), so that an edge
+/// is paired with a CV converted after it, through a cable as through a
+/// route; the firmware checks at boot that its conversions are younger.
+/// [`Settings::DEFAULT`] keeps no delay: the simulator and Rack read their
+/// triggers and CVs at the same instant, so none is needed there.
+pub const MODULE_TRIGGER_DELAY_MICROS: u16 = 1_000;
 
 /// Size of one erasable sector of the settings flash, in bytes: the 4 KiB
 /// sector of the Teensy 4.0's NOR flash.
@@ -86,6 +99,11 @@ pub struct Settings {
     pub display: DisplaySettings,
     /// Whether each encoder's direction is reversed, left then right.
     pub encoder_reversed: [bool; ENCODERS],
+    /// How late every applet sees its trigger inputs, in microseconds, so
+    /// that a CV latched on a clock was converted after it and has settled
+    /// (journal/D-053, D-055); at most [`MAX_TRIGGER_DELAY_MICROS`]. A time,
+    /// not ticks, so that it keeps its meaning at any rate of the loop.
+    pub trigger_delay_micros: u16,
 }
 
 impl Settings {
@@ -96,6 +114,7 @@ impl Settings {
         startup_app: AppId::Diagnostic,
         display: DisplaySettings::DEFAULT,
         encoder_reversed: [false; ENCODERS],
+        trigger_delay_micros: 0,
     };
 }
 
@@ -240,7 +259,8 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, Settings, SettingsStore, decode, encode,
+        DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS, Settings,
+        SettingsStore, decode, encode,
     };
     use crate::apps::AppId;
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
@@ -266,6 +286,7 @@ mod tests {
                 column_shift: -2,
             },
             encoder_reversed: [true, false],
+            trigger_delay_micros: MAX_TRIGGER_DELAY_MICROS,
         }
     }
 

@@ -1,6 +1,7 @@
 //! The system settings screen (journal/D-026).
 //!
-//! Reached from the `SETUP` entry of the app menu, or at power-up by holding
+//! Reached from the `SETUP` line of the global settings page (a long press
+//! of `down`, journal/D-054), or at power-up by holding
 //! `up` + `down` (safe mode) through the splash screen; holding the left
 //! encoder switch instead goes straight to the calibration wizard
 //! ([`crate::wizard`]), which the `CALIBRATE` line also opens. It edits a *draft* of the [`Settings`]: the engine runs
@@ -17,14 +18,14 @@
 //! very screen that fixes it unusable.
 
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, row_highlight, scroll_window};
-use crate::gfx::{Ink, Point};
+use crate::gfx::{self, Ink, Point};
 
 use crate::apps::AppId;
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::platform::Button;
-use crate::settings::{DisplaySettings, Settings};
+use crate::settings::{DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 
@@ -65,6 +66,8 @@ pub enum Line {
     LeftEncoder,
     /// Direction of the right encoder.
     RightEncoder,
+    /// How late every applet sees its trigger inputs (journal/D-053).
+    TriggerDelay,
     /// Opens the calibration wizard (`crate::wizard`).
     Calibrate,
     /// Keep the draft and store it.
@@ -75,13 +78,14 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::StartupApp,
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
         Self::LeftEncoder,
         Self::RightEncoder,
+        Self::TriggerDelay,
         Self::Calibrate,
         Self::Save,
         Self::Exit,
@@ -96,6 +100,7 @@ impl Line {
             Self::Shift => "SHIFT",
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
+            Self::TriggerDelay => "TRIG DLY",
             Self::Calibrate => "CALIBRATE",
             Self::Save => "SAVE",
             Self::Exit => "EXIT",
@@ -105,6 +110,39 @@ impl Line {
     /// Position in [`Self::ALL`].
     const fn index(self) -> usize {
         self as usize
+    }
+}
+
+/// The apps the module may start in: every one but [`AppId::Nothing`], in
+/// the order of [`AppId::ALL`].
+const STARTABLE: [AppId; AppId::ALL.len() - 1] = {
+    let mut startable = [AppId::Diagnostic; AppId::ALL.len() - 1];
+    let mut index = 0;
+    let mut filled = 0;
+    while index < AppId::ALL.len() {
+        if !matches!(AppId::ALL[index], AppId::Nothing) {
+            startable[filled] = AppId::ALL[index];
+            filled += 1;
+        }
+        index += 1;
+    }
+    startable
+};
+
+/// Pixels between a value and the warning sign after it.
+const WARNING_GAP: i32 = 3;
+
+/// Draws a warning sign, a triangle seven pixels wide with an exclamation
+/// mark cut out of it, its top left at (`left`, `top`). It inverts what it
+/// covers, so that it reads on a highlighted line too.
+fn warning_sign(frame: &mut FrameBuffer, left: i32, top: i32) {
+    let center = left + 3;
+    for row in 0..7 {
+        let half = row / 2;
+        gfx::hline(frame, center - half, top + row, 2 * half + 1, Ink::Invert);
+    }
+    for row in [2, 3, 5] {
+        gfx::pixel(frame, center, top + row, Ink::Invert);
     }
 }
 
@@ -142,6 +180,10 @@ pub struct SystemScreen {
     draft: Settings,
     cursor: usize,
     safe_mode: bool,
+    /// The trigger delay's step, in microseconds: one tick, what the delay
+    /// is applied in, so that the screen never shows a value that is not
+    /// the one in force (journal/D-055).
+    delay_step_micros: u16,
 }
 
 impl Default for SystemScreen {
@@ -159,7 +201,32 @@ impl SystemScreen {
             draft: Settings::DEFAULT,
             cursor: 0,
             safe_mode: false,
+            delay_step_micros: 1_000,
         }
+    }
+
+    /// Steps the trigger delay by `micros`, the length of a tick, at least
+    /// one microsecond and at most the longest delay.
+    pub const fn set_delay_step_micros(&mut self, micros: u32) {
+        let max = MAX_TRIGGER_DELAY_MICROS as u32;
+        let micros = if micros == 0 {
+            1
+        } else if micros > max {
+            max
+        } else {
+            micros
+        };
+        // Within `u16` by the bound above.
+        #[allow(clippy::cast_possible_truncation)]
+        let step = micros as u16;
+        self.delay_step_micros = step;
+    }
+
+    /// The trigger delay in force for `micros`: rounded up to whole steps,
+    /// as the engine applies it in ticks.
+    const fn applied_delay(&self, micros: u16) -> u16 {
+        let step = self.delay_step_micros;
+        micros.div_ceil(step).saturating_mul(step)
     }
 
     /// Opens on `settings`, the ones in force, with `line` highlighted.
@@ -247,13 +314,17 @@ impl SystemScreen {
         let line = self.line();
         let draft = &mut self.draft;
         match line {
-            // Every app but `NOTHING`, last: a module starting on an empty
-            // slot alone would look dead (journal/D-046).
+            // Every app but `-`: a module starting on an empty slot alone
+            // would look dead (journal/D-046).
             Line::StartupApp => {
-                let count = i32::try_from(AppId::ALL.len() - 1).unwrap_or(1);
-                let current = i32::try_from(draft.startup_app.index()).unwrap_or(0);
+                let count = i32::try_from(STARTABLE.len()).unwrap_or(1);
+                let current = STARTABLE
+                    .iter()
+                    .position(|&id| id == draft.startup_app)
+                    .and_then(|at| i32::try_from(at).ok())
+                    .unwrap_or(0);
                 let next = usize::try_from((current + detents).rem_euclid(count)).unwrap_or(0);
-                draft.startup_app = AppId::from_index(next).unwrap_or_default();
+                draft.startup_app = STARTABLE[next];
             }
             Line::Contrast => {
                 let step = i32::from(CONTRAST_STEP);
@@ -268,6 +339,14 @@ impl SystemScreen {
             }
             Line::LeftEncoder => draft.encoder_reversed[0] = !draft.encoder_reversed[0],
             Line::RightEncoder => draft.encoder_reversed[1] = !draft.encoder_reversed[1],
+            Line::TriggerDelay => {
+                let step = self.delay_step_micros;
+                let longest = MAX_TRIGGER_DELAY_MICROS / step * step;
+                let applied = self.applied_delay(self.draft.trigger_delay_micros);
+                let next =
+                    (i32::from(applied) + detents * i32::from(step)).clamp(0, i32::from(longest));
+                self.draft.trigger_delay_micros = u16::try_from(next).unwrap_or(0);
+            }
             Line::Calibrate | Line::Save | Line::Exit => {}
         }
     }
@@ -285,6 +364,10 @@ impl SystemScreen {
             Line::Shift => write!(out, "{:+}", draft.display.column_shift),
             Line::LeftEncoder => out.write_str(direction(draft.encoder_reversed[0])),
             Line::RightEncoder => out.write_str(direction(draft.encoder_reversed[1])),
+            Line::TriggerDelay => {
+                let micros = self.applied_delay(draft.trigger_delay_micros);
+                write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
+            }
             Line::Calibrate | Line::Save | Line::Exit => Ok(()),
         };
     }
@@ -359,6 +442,12 @@ impl SystemScreen {
             let mut value = TextBuf::<12>::new();
             self.value(line, &mut value);
             text::draw(frame, value.as_str(), Point::new(VALUE_COLUMN, top), style);
+            // No trigger delay: an edge may meet a CV converted before it on
+            // the module (journal/D-055).
+            if line == Line::TriggerDelay && self.draft.trigger_delay_micros == 0 {
+                let left = VALUE_COLUMN + FONT_5X8.width_of(value.as_str()) + WARNING_GAP;
+                warning_sign(frame, left, top);
+            }
         }
     }
 }
@@ -442,6 +531,35 @@ mod tests {
         let mut screen = opened_at(Line::RightEncoder);
         screen.update(&ButtonEvents::default(), [0, -1]);
         assert_eq!(screen.draft().encoder_reversed, [false, true]);
+
+        // The trigger delay moves by a tick, a millisecond unless told,
+        // from none to the longest (journal/D-053, D-055).
+        let mut screen = opened_at(Line::TriggerDelay);
+        screen.update(&ButtonEvents::default(), [0, -100]);
+        assert_eq!(screen.draft().trigger_delay_micros, 0);
+        screen.update(&ButtonEvents::default(), [0, 3]);
+        assert_eq!(screen.draft().trigger_delay_micros, 3_000);
+        screen.update(&ButtonEvents::default(), [0, 100]);
+        assert_eq!(
+            screen.draft().trigger_delay_micros,
+            crate::settings::MAX_TRIGGER_DELAY_MICROS
+        );
+        // At 2 kHz, by half milliseconds.
+        let mut screen = opened_at(Line::TriggerDelay);
+        screen.set_delay_step_micros(500);
+        screen.update(&ButtonEvents::default(), [0, 5]);
+        assert_eq!(screen.draft().trigger_delay_micros, 2_500);
+        let mut value = TextBuf::<12>::new();
+        screen.value(Line::TriggerDelay, &mut value);
+        assert_eq!(value.as_str(), "2.5ms");
+        // Back at 1 kHz, 2.5 ms is applied as 3 ticks: the screen says 3.0ms,
+        // and the next detent starts from there.
+        screen.set_delay_step_micros(1_000);
+        let mut value = TextBuf::<12>::new();
+        screen.value(Line::TriggerDelay, &mut value);
+        assert_eq!(value.as_str(), "3.0ms");
+        screen.update(&ButtonEvents::default(), [0, 1]);
+        assert_eq!(screen.draft().trigger_delay_micros, 4_000);
     }
 
     #[test]
@@ -579,5 +697,37 @@ mod tests {
             screen.render(&mut frame, "");
             assert!(frame.lit_pixels() > 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod warning_tests {
+    use super::{Line, SystemScreen, VALUE_COLUMN};
+    use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+    use crate::settings::Settings;
+
+    /// Whether anything is lit right of the value column on screen row
+    /// `row`, past the room a value takes.
+    fn lit_after_value(frame: &FrameBuffer, row: i32) -> bool {
+        (VALUE_COLUMN + 30..128)
+            .any(|x| (row * ROW_HEIGHT..(row + 1) * ROW_HEIGHT).any(|y| frame.pixel(x, y)))
+    }
+
+    #[test]
+    fn no_trigger_delay_shows_a_warning_sign() {
+        let row = 1 + i32::try_from(Line::TriggerDelay as usize).unwrap();
+        let mut screen = SystemScreen::new();
+        // Opened on the first line, so that the delay's line is not
+        // highlighted and only the sign can light the end of it.
+        screen.open(Settings::DEFAULT, Line::StartupApp);
+        let mut frame = FrameBuffer::new();
+        screen.render(&mut frame, "");
+        assert!(lit_after_value(&frame, row), "0.0ms: the sign");
+        let mut delayed = Settings::DEFAULT;
+        delayed.trigger_delay_micros = 1_000;
+        screen.open(delayed, Line::StartupApp);
+        let mut frame = FrameBuffer::new();
+        screen.render(&mut frame, "");
+        assert!(!lit_after_value(&frame, row), "1.0ms: none");
     }
 }

@@ -34,8 +34,13 @@ pub fn find_app<'a>(apps: &'a [AppEntry], query: &str) -> Option<&'a AppEntry> {
     if let Ok(index) = query.parse::<u8>() {
         return apps.iter().find(|app| app.index == index);
     }
+    // `-`, an empty slot (journal/D-054), has no letter to fold.
+    if let Some(app) = apps.iter().find(|app| app.name == query) {
+        return Some(app);
+    }
     let query = folded(query);
-    apps.iter().find(|app| folded(&app.name) == query)
+    apps.iter()
+        .find(|app| !query.is_empty() && folded(&app.name) == query)
 }
 
 /// The entry `query` names in `list`: its index, its name, or its label

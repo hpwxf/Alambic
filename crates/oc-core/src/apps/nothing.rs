@@ -3,14 +3,13 @@
 //!
 //! The pool always holds [`MAX_INSTANCES`](super::MAX_INSTANCES) applets;
 //! a slot nobody uses holds this one, which the menu replaces like any
-//! other, and which `NOTHING` in the menu puts back. Its screen says what
-//! the slot is and how to fill it.
+//! other, and which `-` in the menu puts back. Its screen has no title
+//! (journal/D-054) and says what the slot is and how to fill it.
 
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::framebuffer::{FrameBuffer, WIDTH_I32};
 use crate::gfx::Point;
-use crate::gfx::controls::TITLE_LEFT;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
 
@@ -50,7 +49,6 @@ impl App for NothingApp {
     fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
         frame.clear();
         let style = TextStyle::lit(&FONT_5X8);
-        text::draw(frame, self.name(), Point::new(TITLE_LEFT, 0), style);
         for (line, top) in HINT.iter().zip((HINT_TOP..).step_by(10)) {
             let left = (WIDTH_I32 - FONT_5X8.width_of(line)) / 2;
             text::draw(frame, line, Point::new(left, top), style);

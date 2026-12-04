@@ -44,12 +44,14 @@ for the hardware.
 
 The module has four slots, each running an app on its own outputs
 (journal/D-046), one of them on the screen and the panel at a time; a slot
-nobody uses runs `NOTHING`, which holds no output and says how to fill it. A
+nobody uses runs `-`, which holds no output and says how to fill it. A
 short press of `up` or `down` moves to the slot on the left or right, empty
 ones too, from the last round to the first, on the routing page too. A
 long press of `up` (one second) opens the shown app's **routing page**, and
-closes it again; a long press of `down` does nothing yet, kept for the app's
-options page to come (journal/D-046, revision of 2026-11-26). A long press
+closes it again; a long press of `down` opens the **global settings** page,
+and closes it again (journal/D-054): for now its one line, `SETUP`, opens the
+system settings with a click of the right encoder, and saving and loading a
+patch on the module will come there; the apps play on behind it. A long press
 of the right encoder **freezes** the shown app (journal/D-049): its title
 bar turns to inverse video and it plays on as it was, while the panel goes
 through its settings, CV inputs and, for `MELODY`, its steps, unheard; the
@@ -83,16 +85,17 @@ each that runs an app, nothing for an empty one, the one shown across the
 column.
 
 **Holding `up` and `down` together** opens the app menu, in two columns,
-each with its scroll bar: the categories on the left (`TOOLS`: `DIAGNOSTIC`,
-`SCOPE`, `GFX DEMO`; `TRIGGERS`: `RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`;
-`SEQUENCE`: `MELODY`; `SYSTEM`: `NOTHING`, `SETUP`), the apps of the highlighted one on the right.
+each with its scroll bar: on the left `-`, first, which empties the slot,
+then the categories (`TOOLS`: `DIAGNOSTIC`, `SCOPE`, `GFX DEMO`; `TRIGGERS`:
+`RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`; `SEQUENCE`: `MELODY`), the
+apps of the highlighted one on the right, nothing for `-`.
 The left encoder picks the category, the right one the app in it; `up`/`down`
 step to the previous or next app across the categories. The slots' marks stay left of the title, showing which
 slot the app picked will take. The right encoder
 press launches the highlighted app in the place of the one shown, which starts
 afresh, and holding both again closes the menu without changing anything.
 An app put in a slot takes the outputs no app uses, in order (`RATCHET`
-beside `SUPERSAW` gets D); `NOTHING`, last of the apps, empties the slot shown
+beside `SUPERSAW` gets D); `-` empties the slot shown
 and frees its outputs, which go to 0 V. The running
 app keeps tracking its inputs and driving its outputs while the menu is up, so
 opening it never interrupts a patch. In the simulator press `m`; in VCV Rack
@@ -210,16 +213,27 @@ has none, so those an input can move stand out at a glance.
 
 ## System settings
 
-The last entry of the app menu, `SETUP`, opens the system settings: the app
-the module starts in, the screen contrast, a 180° rotation for a module
-mounted upside down, a horizontal picture shift, the direction of each
-encoder, and the calibration wizard (`CALIBRATE`, below). `up`/`down` or
+`SETUP`, on the global settings page (a long press of `down`), opens the
+system settings: the app the module starts in, the screen contrast, a 180°
+rotation for a module mounted upside down, a horizontal picture shift, the
+direction of each encoder, the trigger delay, and the calibration wizard
+(`CALIBRATE`, below). `TRIG DLY`, 0 to 31 ms by steps of one tick of the
+loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
+later, a jack and an internal route alike, so that a CV an app latches on a
+clock, sent by the same sequencer, was converted after the clock and has
+settled; everything the apps play is late by as much. On the module it
+starts at 1 ms: the CV inputs are converted continuously, and a reading can
+be a fraction of a millisecond old, which the delay covers. The simulator
+and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
+At `0.0ms` a warning sign follows the value: on the module, an edge may
+then meet the CV from before it. `up`/`down` or
 the left encoder move between lines, the right encoder changes the
 highlighted value, and pressing the right encoder runs `SAVE` or `EXIT`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
 `SETTINGS SAVED`, or `SAVE FAILED!`), `EXIT` or `up` + `down` leaves and puts
-back what was in force. The app is paused and the outputs sit
-at 0 V while the screen is open. The screen always reads the encoders as
+back what was in force. The apps play on behind the screen, so a changed
+`TRIG DLY` is heard at once; `SAVE` may cut the sound for a few
+milliseconds while it writes the flash. The screen always reads the encoders as
 wired, whatever their direction setting.
 
 Two gestures work at power-up, held until the splash screen ends (it recalls

@@ -1,20 +1,17 @@
 # oc-sim scenario v1
-# From the app menu, open SETUP, walk the left encoder down to CALIBRATE and
-# start the wizard; step past "start fresh?" to the low point of output A
-# and turn the right encoder up three detents: every output sits at -3 V and
-# the screen shows the DAC code being trimmed (journal/D-026, D-027).
-ticks 260
-20  button up down
-20  button down down
-40  button up up
-40  button down up
-60  button up down
-66  button up up
-90  button right down
-96  button right up
-120 encoder 1 +6
-140 button right down
-146 button right up
-170 button down down
-176 button down up
-220 encoder 2 +3
+# From the global settings page (a long press of down, journal/D-054), open
+# SETUP, walk the left encoder down to CALIBRATE and start the wizard; step
+# past "start fresh?" to the low point of output A and turn the right
+# encoder up three detents: every output sits at -3 V and the screen shows
+# the DAC code being trimmed (journal/D-026, D-027).
+ticks 1320
+20   button down down
+1100 button down up
+1150 button right down
+1156 button right up
+1180 encoder 1 +7
+1200 button right down
+1206 button right up
+1230 button down down
+1236 button down up
+1280 encoder 2 +3

@@ -47,8 +47,9 @@ pub use oc_core::profile::Profile;
 /// Protocol version, raised on any change to a message's encoding: 11 for
 /// an input that reads a port of another instance and a port that says
 /// whether it carries a level (journal/D-048); 12 for an applet's own
-/// state, read and written for a patch file (journal/D-050).
-pub const VERSION: u16 = 12;
+/// state, read and written for a patch file (journal/D-050); 13 for the age
+/// of the CV conversions in the profile (journal/D-055).
+pub const VERSION: u16 = 13;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;

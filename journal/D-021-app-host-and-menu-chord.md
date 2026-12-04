@@ -108,3 +108,11 @@ entrées de la catégorie surlignée sur la droite.
   `NOTHING` et `SETUP` hors catégorie, en lignes fixes sous les catégories : une colonne droite vide à expliquer.
 * **Ce qui ferait changer d'avis** : une catégorie qui dépasse sept entrées (l'ascenseur suffit, mais l'encodeur
   droit en boucle devient long), ou un clic gauche réclamé par l'usage pour lancer.
+
+## Révision du 2026-12-04 : `-` en tête, `SETUP` hors du menu
+
+`SETUP` quitte le menu pour la page des réglages globaux (appui long de `down`, D-054), et `NOTHING`, renommé `-`, sort
+de `SYSTEM`, qui disparaît : `-` est la première ligne de la colonne de gauche (`Category::Empty`), seul, et la
+colonne de droite reste vide quand elle est choisie ; le clic droit vide l'emplacement. L'option écartée plus haut
+(« une colonne droite vide à expliquer ») est admise pour ce seul cas, choisi par l'utilisateur : `-` se nomme
+lui-même.

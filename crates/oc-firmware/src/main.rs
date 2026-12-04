@@ -50,6 +50,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+mod adc_chain;
 mod boot_led;
 mod clock;
 mod cv_in;
@@ -77,7 +78,7 @@ use bsp::board as bsp_board;
 use oc_core::Engine;
 use oc_core::platform::{CV_CHANNELS, Clock as _, CvChannel};
 use oc_core::profile::Stage;
-use oc_core::settings::{Settings, SettingsStore};
+use oc_core::settings::{LoadOutcome, MODULE_TRIGGER_DELAY_MICROS, Settings, SettingsStore};
 use oc_core::toast::SaveOutcome;
 use oc_drivers::panel::Panel;
 use oc_drivers::shared_bus::SharedBus;
@@ -160,7 +161,7 @@ fn boot() -> Running {
         lpspi4,
         adc1,
         gpt1,
-        pit,
+        mut pit,
         mut dma,
         usb: usb_instances,
         ..
@@ -203,8 +204,41 @@ fn boot() -> Running {
 
     // ---- CV inputs: analog pads, never driven --------------------------------
     let cv_pads = pins.cv.claim(&adc1);
-    let cv_inputs = CvInputs::new(adc1, cv_pads);
-    log::info!("adc ok");
+    let (cv_inputs, chain) = CvInputs::new(adc1, cv_pads, &mut pit);
+    log::info!(
+        "adc chain: {:?}, {} us a chain, every {} us ({} of {} chains seen), \
+         codes at most {} us old",
+        chain.mode,
+        chain.chain_micros,
+        chain.period_micros,
+        chain.chains_seen,
+        chain.chains_expected,
+        chain.max_age_micros()
+    );
+    if let Some(d) = chain.diagnosis {
+        log::warn!(
+            "adc chain: the hardware ran none; PIT ch1 elapsed {}, an XBAR edge runs a chain {}; \
+             XBARA1_SEL51 {:#06x}, ADC_ETC CTRL {:#010x} TRIG0_CTRL {:#010x} \
+             DONE2_ERR {:#010x}, ADC1 CFG {:#010x} HC0 {:#010x}, CCM_CCGR2 {:#010x}",
+            d.pit_elapsed,
+            d.xbar_edge_runs_chain,
+            d.xbar_sel51,
+            d.etc_ctrl,
+            d.etc_trig0_ctrl,
+            d.etc_done2_err,
+            d.adc_cfg,
+            d.adc_hc0,
+            d.ccgr2
+        );
+    }
+    if chain.max_age_micros() > u32::from(MODULE_TRIGGER_DELAY_MICROS) {
+        log::warn!(
+            "adc chain: codes up to {} us old, past the default trigger delay ({} us): \
+             an edge may meet a CV converted before it (journal/D-055)",
+            chain.max_age_micros(),
+            MODULE_TRIGGER_DELAY_MICROS
+        );
+    }
     usb.poll();
     boot_led::signal(&mut gpio2, &mut pins.led_sck, &mut delay, 2);
 
@@ -323,6 +357,7 @@ fn boot() -> Running {
         SystemClock::new(gpt1, &mut cortex.DCB, &mut cortex.DWT),
     );
     engine.set_render_interval(board::RENDER_INTERVAL_TICKS);
+    engine.set_tick_period_micros(board::TICK_PERIOD_MICROS);
     engine
         .profile_mut()
         .set_expected_period_micros(board::TICK_PERIOD_MICROS);
@@ -409,13 +444,24 @@ fn run(running: &mut Running) -> ! {
     let mut longest_poll_micros: u64 = 0;
     loop {
         let mark = engine.clock().fine_count();
-        {
+        let age = {
             let (cv_inputs, _, triggers, panel, _) = engine.parts_mut();
-            cv_inputs.sample();
+            // The triggers first, then the latest conversions, which the
+            // hardware runs on its own (journal/D-055): an edge is paired
+            // with a CV converted after it by the trigger delay, which
+            // exceeds the age of a conversion (issue #42).
             triggers.sample_capturing();
+            let age = cv_inputs.sample();
             panel.sample();
-        }
+            age
+        };
         record_since(engine, Stage::Sample, mark);
+        if let Some(micros) = age {
+            let fine_per_micro = engine.clock().fine_per_micro();
+            engine
+                .profile_mut()
+                .record(Stage::AdcAge, micros.saturating_mul(fine_per_micro));
+        }
         // The interrupt plays the outputs; the engine renders no voice and
         // reports what it played (journal/D-040).
         engine.set_played(realtime::played());
@@ -597,14 +643,27 @@ fn settings_in_static(
             let store = SETTINGS.init_with(|| SettingsStore::new(flash));
             let (settings, outcome) = store.load_or_default();
             log::info!("settings: {outcome:?}");
-            engine.apply_settings(settings);
+            engine.apply_settings(match outcome {
+                LoadOutcome::Loaded => settings,
+                LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),
+            });
             Some(store)
         }
         Err(error) => {
             log::warn!("settings flash unavailable ({error:?}): defaults, nothing saved");
-            engine.apply_settings(Settings::DEFAULT);
+            engine.apply_settings(module_defaults());
             None
         }
+    }
+}
+
+/// The settings of a module never set up: the core's, with the trigger
+/// delay that covers the age of a CV conversion here, which the simulator
+/// and Rack do not have (journal/D-055).
+fn module_defaults() -> Settings {
+    Settings {
+        trigger_delay_micros: MODULE_TRIGGER_DELAY_MICROS,
+        ..Settings::DEFAULT
     }
 }
 

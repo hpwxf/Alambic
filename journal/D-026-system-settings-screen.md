@@ -106,3 +106,27 @@ applet, parce qu'il pilote les sorties pendant la calibration et ne doit jamais 
 Au lot 4c, faute d'assistant, le geste ouvrait l'écran système sur la ligne `CALIBRATE`. Depuis 4d il ouvre
 directement l'assistant de calibration, comme le `[L] => Calibrate` de Phazerville et comme proposé au § 3 ; la ligne
 `CALIBRATE` de `SETUP` l'ouvre aussi (détails dans D-027).
+
+## Révision du 2026-12-04 : `SETUP` atteint par la page des réglages globaux ; le délai des triggers
+
+`SETUP` n'est plus une entrée du menu des applets : la page des réglages globaux, ouverte par l'appui long de `down`,
+l'ouvre d'un clic droit sur sa ligne (D-054). Le geste de démarrage `up` + `down` (mode secours) est inchangé.
+L'écran gagne une ligne, `TRIG DLY` (0 à 31 ms, D-053), entre `ENC RIGHT` et `CALIBRATE`, dans le brouillon comme
+les autres. `START APP` parcourt désormais toutes les applets sauf `-` : il prenait les index 0 à 7, donc proposait
+l'emplacement vide (index 6) et jamais `ACIDITY` (index 8).
+
+## Révision du 2026-12-04 : les applets jouent derrière `SETUP`
+
+**Contexte.** `SETUP` s'ouvre maintenant depuis la page des réglages globaux (D-054), et porte le délai des triggers
+(D-053), qu'il faut régler à l'oreille. L'utilisateur juge que l'écran n'a plus de raison de mettre l'applet en pause
+et les sorties à 0 V.
+
+**Décidé.** Tant que `SETUP` est ouvert, les applets jouent : il prend le panneau comme le menu, la page de routage et
+la page globale, et les applets ne reçoivent pas les gestes qui lui sont destinés. Aucune de ses lignes ne touche aux
+sorties ; le brouillon, appliqué aussitôt, s'entend donc aussi (`TRIG DLY`). Seul l'assistant de calibration garde les
+sorties, qu'il pilote. `SETUP` lit toujours les encodeurs tels que câblés. Au démarrage en mode secours, l'applet de
+démarrage joue derrière l'écran.
+
+**Conséquence admise.** `SAVE` écrit en flash, interruptions masquées : l'effacement d'un secteur, quelques dizaines de
+millisecondes, interrompt le calcul des échantillons, d'où une micro-coupure possible au moment de l'enregistrement,
+que les sorties à 0 V masquaient. L'utilisateur l'accepte (2026-12-04).

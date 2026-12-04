@@ -250,11 +250,38 @@ pub fn played() -> [MilliVolts; CV_CHANNELS] {
 }
 
 /// Restarts the DMA paused by [`Publisher::rest_outputs`], where it stopped
-/// in the ring.
+/// in the ring, then has the interrupt learn the period's phase again.
+///
+/// The restarted DMA may answer a trigger latched while it was off, out of
+/// the period's phase. The interrupt's phase reference only ever moves
+/// earlier ([`super::Timing`]), so one such run would leave it early for
+/// good: every period would then look too far gone for a piece of the
+/// screen, and the screen would freeze while the sound plays on (seen on the
+/// module after `SAVE`). A few periods on, the runs follow the trigger
+/// again, and the reference is learnt anew from them.
 pub fn resume_outputs() {
+    let running = critical_section::with(|cs| {
+        let mut state = STATE.borrow_ref_mut(cs);
+        let Some(state) = state.as_mut() else {
+            return false;
+        };
+        super::irq::resume_dma(&state.audio.dma);
+        true
+    });
+    if !running {
+        return;
+    }
+    // Three periods, or a millisecond if the interrupt does not run.
+    let start = super::periods();
+    let since = DWT::cycle_count();
+    while super::periods().wrapping_sub(start) < 3
+        && DWT::cycle_count().wrapping_sub(since) < super::CYCLES_PER_MICRO * 1_000
+    {
+        cortex_m::asm::nop();
+    }
     critical_section::with(|cs| {
         if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
-            super::irq::resume_dma(&state.audio.dma);
+            state.timing.forget();
         }
     });
 }
