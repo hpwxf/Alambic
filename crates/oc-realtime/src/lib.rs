@@ -426,6 +426,12 @@ impl Timing {
         true
     }
 
+    /// Forgets the phase: the next run sets it again.
+    const fn forget(&mut self) {
+        self.last_entry = None;
+        self.reference = None;
+    }
+
     /// Keeps [`Self::reference`] on the earliest run's phase, carried to the
     /// period of `entry`.
     fn follow(&mut self, entry: u32) {

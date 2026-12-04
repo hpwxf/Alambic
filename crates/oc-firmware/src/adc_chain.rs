@@ -43,6 +43,10 @@ const PIT_CHANNEL: Channel = Channel::Chan1;
 /// XBAR1 input carrying channel 1 of the PIT's trigger.
 const XBAR_IN_PIT_TRIGGER1: u16 = 57;
 
+/// XBAR1 inputs held low and high, for the boot diagnosis.
+const XBAR_IN_LOGIC_LOW: u16 = 0;
+const XBAR_IN_LOGIC_HIGH: u16 = 1;
+
 /// `ADC_HCn[ADCH]` value that hands the control register to `ADC_ETC`.
 const ADCH_FROM_ETC: u32 = 16;
 
@@ -90,6 +94,33 @@ pub(crate) struct ChainReport {
     pub(crate) chains_expected: u32,
     /// How the inputs are read from now on.
     pub(crate) mode: Mode,
+    /// What the boot found in each link, when the hardware ran no chain.
+    pub(crate) diagnosis: Option<Diagnosis>,
+}
+
+/// The state of each link of the chain, read back when the hardware ran
+/// none, for the log: which of the PIT, XBAR1 and `ADC_ETC` is at fault.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Diagnosis {
+    /// Whether PIT channel 1 timed out at least once.
+    pub(crate) pit_elapsed: bool,
+    /// Whether a rising edge made by XBAR1 itself (its input switched from
+    /// low to high) started a chain: if so, the PIT's link is at fault.
+    pub(crate) xbar_edge_runs_chain: bool,
+    /// `XBARA1_SEL51` (output 103 in its high byte).
+    pub(crate) xbar_sel51: u16,
+    /// `ADC_ETC_CTRL`.
+    pub(crate) etc_ctrl: u32,
+    /// `ADC_ETC_TRIG0_CTRL`.
+    pub(crate) etc_trig0_ctrl: u32,
+    /// `ADC_ETC_DONE2_ERR_IRQ`.
+    pub(crate) etc_done2_err: u32,
+    /// `ADC1_CFG`.
+    pub(crate) adc_cfg: u32,
+    /// `ADC1_HC0`.
+    pub(crate) adc_hc0: u32,
+    /// `CCM_CCGR2`.
+    pub(crate) ccgr2: u32,
 }
 
 impl ChainReport {
@@ -169,6 +200,7 @@ impl AdcChain {
                     chains_seen: 0,
                     chains_expected: 0,
                     mode: Mode::Failed,
+                    diagnosis: None,
                 };
                 return (chain, report);
             };
@@ -186,11 +218,32 @@ impl AdcChain {
 
         let chains_seen = chain.count_chains(CHECK_MICROS);
         let chains_expected = CHECK_MICROS / period_micros;
+        let mut diagnosis = None;
         if chains_seen >= chains_expected / 2 && chains_seen > 0 {
             chain.mode = Mode::Hardware;
         } else {
-            // Back to a chain started by software at every read.
+            let pit_elapsed = pit.is_elapsed(PIT_CHANNEL);
             pit.disable(PIT_CHANNEL);
+            // A rising edge made by XBAR1 alone: low, then high.
+            ral::modify_reg!(ral::xbara1, xbar, SEL51, SEL103: XBAR_IN_LOGIC_LOW);
+            chain.clear_done();
+            ral::modify_reg!(ral::xbara1, xbar, SEL51, SEL103: XBAR_IN_LOGIC_HIGH);
+            let start = DWT::cycle_count();
+            while !chain.done() && micros_since(start) < CHAIN_TIMEOUT_MICROS {}
+            let xbar_edge_runs_chain = chain.done();
+            ral::modify_reg!(ral::xbara1, xbar, SEL51, SEL103: XBAR_IN_LOGIC_LOW);
+            diagnosis = Some(Diagnosis {
+                pit_elapsed,
+                xbar_edge_runs_chain,
+                xbar_sel51: ral::read_reg!(ral::xbara1, xbar, SEL51),
+                etc_ctrl: ral::read_reg!(ral::adc_etc, chain.etc, CTRL),
+                etc_trig0_ctrl: ral::read_reg!(ral::adc_etc, chain.etc, TRIG0_CTRL),
+                etc_done2_err: ral::read_reg!(ral::adc_etc, chain.etc, DONE2_ERR_IRQ),
+                adc_cfg: ral::read_reg!(ral::adc, adc, CFG),
+                adc_hc0: ral::read_reg!(ral::adc, adc, HC0),
+                ccgr2: ral::read_reg!(ral::ccm, ccm, CCGR2),
+            });
+            // Back to a chain started by software at every read.
             ral::modify_reg!(ral::adc_etc, chain.etc, TRIG0_CTRL, TRIG_MODE: 1);
         }
         let report = ChainReport {
@@ -199,6 +252,7 @@ impl AdcChain {
             chains_seen,
             chains_expected,
             mode: chain.mode,
+            diagnosis,
         };
         (chain, report)
     }

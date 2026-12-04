@@ -215,6 +215,22 @@ fn boot() -> Running {
         chain.chains_expected,
         chain.max_age_micros()
     );
+    if let Some(d) = chain.diagnosis {
+        log::warn!(
+            "adc chain: the hardware ran none; PIT ch1 elapsed {}, an XBAR edge runs a chain {}; \
+             XBARA1_SEL51 {:#06x}, ADC_ETC CTRL {:#010x} TRIG0_CTRL {:#010x} \
+             DONE2_ERR {:#010x}, ADC1 CFG {:#010x} HC0 {:#010x}, CCM_CCGR2 {:#010x}",
+            d.pit_elapsed,
+            d.xbar_edge_runs_chain,
+            d.xbar_sel51,
+            d.etc_ctrl,
+            d.etc_trig0_ctrl,
+            d.etc_done2_err,
+            d.adc_cfg,
+            d.adc_hc0,
+            d.ccgr2
+        );
+    }
     if chain.max_age_micros() > u32::from(MODULE_TRIGGER_DELAY_MICROS) {
         log::warn!(
             "adc chain: codes up to {} us old, past the default trigger delay ({} us): \
