@@ -175,6 +175,11 @@ impl AdcChain {
         // Out of reset, trigger 0 enabled, a chain of four, back to back,
         // DONE0 at the end of the last segment; started by software until
         // it is timed.
+        // Out of reset first: a write in the same access as the release of
+        // SOFTRST is not taken, and TRIG_ENABLE, which the PIT's trigger
+        // through XBAR needs (a software start does not), stayed clear on
+        // the module.
+        ral::write_reg!(ral::adc_etc, etc, CTRL, TSC_BYPASS: 1);
         ral::write_reg!(ral::adc_etc, etc, CTRL, TSC_BYPASS: 1, TRIG_ENABLE: 1);
         ral::write_reg!(ral::adc_etc, etc, TRIG0_COUNTER, 0);
         ral::write_reg!(ral::adc_etc, etc, TRIG0_CHAIN_1_0,
