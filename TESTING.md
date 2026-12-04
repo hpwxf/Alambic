@@ -1104,12 +1104,7 @@ its sleeve, so the sign reads directly.
    open in `SAFE MODE`, upright and with the encoders as wired, and the app
    menu does not open.
 
-5. Settings saved by the firmware before the trigger delay (format 1), or
-   with it in ticks (format 2), are still read after the update
-   (journal/D-028, revision of 2026-12-04): the calibration and the encoder
-   directions are kept, `TRIG DLY` reads `0.0ms` (format 1) or what was set
-   (format 2). Check it once, flashing this firmware over a calibrated
-   module; a module never set up starts at `1.0ms`.
+5. A module never set up starts with `TRIG DLY` at `1.0ms` (journal/D-055).
 
 6. Sector rotation and power cuts during a save: see 9.5c, which automates
    both.
@@ -1173,7 +1168,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   records the alternatives (USB CDC banner, semihosting, or observing SPI
   writes); none is implemented.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
-  points 8 to 10 of 9.3 (issue #42) and point 5 of 9.5b (journal/D-028)
+  points 8 and 9 of 9.3, and the noise and sweep of its point 10 (issue #42),
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and

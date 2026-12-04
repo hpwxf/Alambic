@@ -148,3 +148,8 @@ par `SettingsStore::load` (clé 2 d'abord, puis clé 1) et par `decode` (le JSON
 Le délai des triggers passe en microsecondes (D-055) : `FORMAT` passe à 3, et les formats 2 (délai en ticks d'une
 milliseconde, converti) et 1 sont encore lus. Un module sans réglage enregistré démarre, sur le firmware seulement,
 avec un délai de 1 ms. Les anciens formats seront retirés une fois le module de l'utilisateur réenregistré.
+
+## Révision du 2026-12-04 (ter) : formats 1 et 2 retirés
+
+Le seul module qui les portait a été réenregistré en format 3 (journal USB : `settings: Loaded` sur `aeebd16`) ;
+seul le format 3 est lu, un réglage plus ancien est ignoré comme la règle le prévoit.

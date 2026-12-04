@@ -123,3 +123,10 @@ valeur (demande de l'utilisateur).
 en ticks à l'arrondi supérieur selon `Engine::set_tick_period_micros` (1 ms par défaut, la période de `oc-board` sur le
 module) ; registre de 64 bits, 63 ticks au plus. Format des réglages 3 ; les formats 2 (délai en ticks d'une
 milliseconde) et 1 sont encore lus, à retirer une fois le module de l'utilisateur réenregistré (seul utilisateur).
+
+**Sur le module (2026-12-04).** Premier essai : la chaîne ne tournait pas en matériel, et la lecture était repassée à
+la chaîne logicielle. Le diagnostic de démarrage a relu `ADC_ETC CTRL` à `TRIG_ENABLE` = 0 : écrit dans le même accès
+que la sortie de `SOFTRST`, il n'était pas pris. Écrits en deux temps, la chaîne tourne (`aeebd16`, mesures dans
+`docs/plan/avancement/entrees-issue-42.md`). Le même essai a révélé le gel de l'écran après un `SAVE` (phase de
+l'interruption audio décalée par la relance du DMA), corrigé dans `oc-realtime`. Les formats de réglages 1 et 2 sont
+retirés.
