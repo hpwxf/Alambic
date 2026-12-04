@@ -139,3 +139,9 @@ chaîne, lu sur le compteur du canal 1 du PIT (qui se recharge à chaque départ
 terminée depuis la lecture précédente, l'âge grandit avec le temps écoulé, ce qui rend visible une chaîne arrêtée.
 ADC_ETC ne compte pas ses chaînes : un nombre de chaînes par seconde demanderait une interruption, que cette décision
 écarte. Protocole 13 (une étape de plus dans le profil).
+
+**Âge compté code par code (2026-12-04).** `ADC_ETC` met à jour chaque résultat à la fin de son propre segment : une
+lecture pendant une chaîne tient déjà les codes des segments terminés. L'âge (`adc_age`, et le « codes at most » du
+journal de démarrage) est celui du plus vieux des quatre codes, compté depuis le début de sa conversion : au plus une
+période plus une conversion (≈ 430 µs sur le module), et non une période plus une chaîne (643 µs) comme d'abord
+compté.

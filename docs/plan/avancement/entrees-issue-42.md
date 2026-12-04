@@ -67,6 +67,12 @@ démarrage).
   PIT coûte environ 4 µs par accès (domaine à 1 MHz) : `LDVAL` et `CVAL` à chaque tick portaient `sample` de 1,17 à
   8,41 µs, `CVAL` seul à 4,96 µs ; un tick sur seize, 1,79 µs en moyenne (8,63 µs au plus, les ticks qui le lisent).
 
+* **`adc_age` code par code** (révision du calcul, même séance) : ADC_ETC met à jour chaque résultat à la fin de son
+  propre segment ; compté depuis le début de la conversion de chaque code, le plus vieux des quatre a 284 / 378 /
+  428 µs (min / moyenne / max), contre 287 / 466 / 643 µs quand la chaîne était comptée comme un bloc. Théorie : au
+  plus une période plus une conversion, 358 + 71 ≈ 430 µs. Avant la chaîne, la lecture bloquante donnait au tick un
+  CV1 de ≈ 288 µs et un CV4 de ≈ 72 µs.
+
 ## Reste
 
 * L'écoute avec un vrai séquenceur (`MELODY`, `TRANSPOSE` sur CV1) et le point 9 de 9.3 (`TRIG DLY` à 20 ms) :

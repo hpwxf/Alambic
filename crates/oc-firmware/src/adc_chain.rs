@@ -130,13 +130,16 @@ pub(crate) struct Diagnosis {
 }
 
 impl ChainReport {
-    /// The oldest a code read by the loop can be, in microseconds: a period
-    /// since the last chain ended, plus the conversion of the first input
-    /// in it. What the trigger delay must exceed for an edge to be paired
-    /// with a CV converted after it (journal/D-055).
+    /// The oldest a code read by the loop can be, in microseconds, counted
+    /// from the start of its own conversion: a period plus one conversion,
+    /// for a code read just before its segment of the running chain ends,
+    /// `ADC_ETC` updating each result at the end of its own segment
+    /// ([`code_age_micros`]). What the trigger delay must exceed for an
+    /// edge to be paired with a CV converted after it (journal/D-055).
     pub(crate) fn max_age_micros(&self) -> u32 {
+        let conversion = self.chain_micros / CHAIN_SEGMENTS;
         match self.mode {
-            Mode::Hardware => self.period_micros + self.chain_micros,
+            Mode::Hardware => self.period_micros + conversion,
             Mode::Software | Mode::Failed => self.chain_micros,
         }
     }
@@ -383,12 +386,36 @@ impl AdcChain {
             .saturating_sub(1)
             .saturating_sub(self.pit.TIMER[1].CVAL.read());
         let since_start = counts / (PERCLK_FREQUENCY / 1_000_000);
-        Some(if since_start >= self.chain_micros {
-            since_start
-        } else {
-            since_start + self.period_micros
-        })
+        Some(oldest_code_micros(
+            since_start,
+            self.chain_micros,
+            self.period_micros,
+        ))
     }
+}
+
+/// How old code `segment` of the chain is, `since_start` microseconds after
+/// the running chain started, counted from the start of its own
+/// conversion: `ADC_ETC` updates each result as its segment ends, so a code
+/// whose segment is done comes from this chain, one still converting from
+/// the previous chain, a period earlier. Segments take `chain` / 4 each.
+fn code_age_micros(segment: u32, since_start: u32, chain: u32, period: u32) -> u32 {
+    let conversion = chain / CHAIN_SEGMENTS;
+    let started = segment * conversion;
+    if since_start >= started + conversion {
+        since_start - started
+    } else {
+        since_start + period - started
+    }
+}
+
+/// The oldest of the four codes, `since_start` microseconds after the
+/// running chain started (see [`code_age_micros`]).
+fn oldest_code_micros(since_start: u32, chain: u32, period: u32) -> u32 {
+    (0..CHAIN_SEGMENTS)
+        .map(|segment| code_age_micros(segment, since_start, chain, period))
+        .max()
+        .unwrap_or(since_start)
 }
 
 /// The 12-bit code in the low half of `word`.

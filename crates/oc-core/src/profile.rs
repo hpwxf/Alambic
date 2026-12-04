@@ -60,10 +60,9 @@ pub enum Stage {
     /// Sending one whole frame to the screen, piece by piece from the audio
     /// interrupt (backend).
     Frame,
-    /// How old the CV conversions are when the loop reads them, from the
-    /// start of the last chain the hardware completed; a stalled chain
-    /// makes it grow (backend, journal/D-055). What the trigger delay must
-    /// exceed.
+    /// How old the oldest of the CV codes is when the loop reads them,
+    /// from the start of its own conversion; a stalled chain makes it grow
+    /// (backend, journal/D-055). What the trigger delay must exceed.
     AdcAge,
 }
 
