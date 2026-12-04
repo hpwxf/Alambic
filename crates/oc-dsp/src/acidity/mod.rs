@@ -21,9 +21,11 @@
 //! (`oc_core::apps::acidity::dsp`) and reaches the outputs through its
 //! generator. It lives here to be compiled for speed (journal/D-038).
 
+mod envelope;
 mod ladder;
 mod voice;
 
+pub use self::envelope::FilterEnvelope;
 pub use self::voice::AcidityVoice;
 
 use crate::approx::{exp2, log2, tanh};

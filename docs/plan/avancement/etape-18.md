@@ -68,3 +68,30 @@ Firmware `35510e7` (ci-dessus) flashé par `cargo xtask flash --yes`. Mesures pa
   du seuil. Les deux temporaires en cause (`Sound::apply`, `Instance::new` sous `read_target`) sont génériques : issue #38.
 * Pas d'accent venu de `MELODY` (choix de l'utilisateur) : un séquenceur externe ou `TR2` le fournit.
 * PR #39 non fusionnée.
+
+## Suite hors étape : l'écran d'`ACIDITY` (2026-12-04, révision de D-051)
+
+Titre sans la fréquence ; sous les réglages, la trace de la sortie `ENV` (l'enveloppe de la voix à 1 kHz,
+`FilterEnvelope`, 98 colonnes de 16 ms), un visage de 23 px et les voyants serrés sur la dernière ligne. Échantillons
+de la voix inchangés (tests de `oc-dsp`). Scénario `acidity.scn` porté à sept doubles-croches.
+
+Mesuré par `cargo xtask size`, contre `master` (`d65ed7d`) :
+
+| | `master` | cette branche |
+|---|---|---|
+| `.text` | 0x27d30 (32,7 Kio d'ITCM libres) | 0x28a64 (29,4 Kio libres), +3,3 Kio |
+| `ACIDITY` (estimation par symbole) | 4,3 Kio | 8,3 Kio |
+| pile au plus profond | 11 888 o (4 496 libres) | 12 856 o (3 528 libres) |
+| `.bss` | 0x6208 | 0x6208 |
+
+La pile perd 968 o, par `Instance::new` sous `AppHost::select_at` : l'état d'`ACIDITY` grandit de sa trace
+(coefficients de l'enveloppe, 98 colonnes). Il reste 3 528 o, au-dessus du seuil d'alerte de 2 048. Non essayé sur le
+module.
+
+Après un essai sur le module (`cargo probe screen`, `LEGATO ON`, doubles-croches) : le visage passait de `Resting` à
+`Sliding` à chaque note, et `Sliding` sur toute note tenue avec `LEGATO ON`, même sans changement de hauteur. Corrigé :
+le visage suit la phrase (`Face` : une humeur plus vive s'affiche aussitôt, une plus calme après 250 ms demandées sans
+interruption, il chante donc entre les doubles-croches) ; il ne siffle que si la hauteur demandée a bougé de plus de
+1 % depuis moins que `SLIDE` ; les colonnes de la trace d'une note accentuée sont remplies, l'accent se lit d'un coup
+d'œil. `cargo xtask size` : pile 12 792 o (3 592 libres, +96 o), ITCM 29,0 Kio libres. Captures des sept humeurs par
+le simulateur ; à revoir sur le module.
