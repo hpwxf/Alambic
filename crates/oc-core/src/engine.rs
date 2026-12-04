@@ -94,7 +94,8 @@ enum Screen {
     Routing,
     /// The global settings page (journal/D-054).
     Global,
-    /// The system settings; the applet is paused and the outputs rest.
+    /// The system settings; the applets play on behind it (journal/D-026,
+    /// revision of 2026-12-04).
     System,
     /// The calibration wizard; the applet is paused and the wizard drives
     /// the outputs.
@@ -292,7 +293,7 @@ where
         // The settings screen and the wizard read the encoders as wired (see
         // `crate::system`); everything else follows the reversal setting.
         let wired = snapshot.controls.encoder_delta;
-        if !self.owns_outputs() {
+        if !self.reads_wired_encoders() {
             self.reverse_encoders(&mut snapshot);
         }
         let panel_was_taken = self.panel_taken();
@@ -308,8 +309,9 @@ where
         // The applet keeps running while the menu is up: time advances, the
         // inputs still reach it and its outputs stay live. Only the panel
         // changes hands, so picking an app cannot also move the applet's own
-        // selection behind the menu. The settings screen pauses it and rests
-        // the outputs instead: it may drive them itself (calibration).
+        // selection behind the menu; the same behind the routing page, the
+        // global page and the settings screen. Only the calibration wizard
+        // pauses it, for it drives the outputs itself.
         if self.panel_taken() {
             snapshot.silence_controls();
         }
@@ -363,11 +365,16 @@ where
     /// which counts what changed (journal/D-040).
     fn update_params(&mut self, snapshot: &InputSnapshot) {
         let parts = match self.screen {
-            Screen::System => alone(Params::REST),
             Screen::Calibration => alone(Params::levels([self.wizard.output_level(); CV_CHANNELS])),
-            Screen::App | Screen::Menu | Screen::Routing | Screen::Global | Screen::Splash => {
-                self.apps.update(snapshot)
-            }
+            // The applets play on behind the settings screen too: none of its
+            // lines touches the outputs (journal/D-026, revision of
+            // 2026-12-04).
+            Screen::App
+            | Screen::Menu
+            | Screen::Routing
+            | Screen::Global
+            | Screen::System
+            | Screen::Splash => self.apps.update(snapshot),
         };
         self.patch.set_parts(&parts);
         // The wizard measures the outputs it drives: a forced level would
@@ -684,9 +691,13 @@ where
     }
 
     /// Whether a page of the engine has the panel while the applets play on
-    /// behind it: the menu, the routing page or the global page.
+    /// behind it: the menu, the routing page, the global page or the
+    /// settings screen.
     const fn panel_taken(&self) -> bool {
-        matches!(self.screen, Screen::Menu | Screen::Routing | Screen::Global)
+        matches!(
+            self.screen,
+            Screen::Menu | Screen::Routing | Screen::Global | Screen::System
+        )
     }
 
     /// Opens the global settings page on its first line.
@@ -749,8 +760,10 @@ where
         }
     }
 
-    /// Whether a screen that drives the outputs itself owns the panel.
-    const fn owns_outputs(&self) -> bool {
+    /// Whether the screen in charge reads the encoders as wired, whatever
+    /// their reversal setting: the settings screen and the wizard, which a
+    /// wrong setting must never make unusable (journal/D-026).
+    const fn reads_wired_encoders(&self) -> bool {
         matches!(self.screen, Screen::System | Screen::Calibration)
     }
 

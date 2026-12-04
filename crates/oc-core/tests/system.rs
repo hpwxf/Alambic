@@ -92,7 +92,7 @@ fn boot_holding(engine: &mut MockEngine, buttons: &[Button]) {
 }
 
 #[test]
-fn setup_rests_the_outputs_and_the_chord_leaves_without_keeping_edits() {
+fn the_applet_plays_behind_setup_and_the_chord_leaves_without_keeping_edits() {
     let mut engine = mock_engine(0);
     {
         let (analog_in, ..) = engine.parts_mut();
@@ -107,7 +107,11 @@ fn setup_rests_the_outputs_and_the_chord_leaves_without_keeping_edits() {
     );
 
     engine.tick();
-    assert_eq!(engine.outputs(), [0; CV_CHANNELS], "the applet is paused");
+    assert_ne!(
+        engine.outputs()[1],
+        0,
+        "the applet plays on: CV2 reaches B (journal/D-026, revision of 2026-12-04)"
+    );
 
     chord(&mut engine);
     assert!(!engine.system_is_open());

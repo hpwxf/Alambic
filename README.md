@@ -225,8 +225,9 @@ the left encoder move between lines, the right encoder changes the
 highlighted value, and pressing the right encoder runs `SAVE` or `EXIT`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
 `SETTINGS SAVED`, or `SAVE FAILED!`), `EXIT` or `up` + `down` leaves and puts
-back what was in force. The app is paused and the outputs sit
-at 0 V while the screen is open. The screen always reads the encoders as
+back what was in force. The apps play on behind the screen, so a changed
+`TRIG DLY` is heard at once; `SAVE` may cut the sound for a few
+milliseconds while it writes the flash. The screen always reads the encoders as
 wired, whatever their direction setting.
 
 Two gestures work at power-up, held until the splash screen ends (it recalls

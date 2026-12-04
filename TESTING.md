@@ -823,8 +823,9 @@ longer touches the bus. `cargo xtask flash`, then:
      taking its share.
 3. The outputs are right: 9.3d step 2 again (`cargo probe sweep`,
    `cargo probe out` with a multimeter).
-4. Settings: `SETUP` → `SAVE` still saves (toast), the outputs drop to 0 V
-   during it and come back.
+4. Settings: `SETUP` → `SAVE` still saves (toast); `TONE` plays on while
+   the screen is open, and the save at most cuts it for a few milliseconds
+   (journal/D-026, revision of 2026-12-04).
 5. `TONE`, by ear then with a tuner on the sine (A): every note from C1 to
    C8 sounds at its own pitch, C5 and above included. Inputs unplugged, the
    sine is clean (no input at start). Give `NOTE` `CV1` (right encoder's
@@ -1077,7 +1078,9 @@ its sleeve, so the sign reads directly.
 1. Hold `down` one second: the global settings page opens (journal/D-054),
    the app still playing; hold it again, it closes; the app menu no longer
    lists `SETUP`. Open the page again and click the right encoder on
-   `SETUP`: the settings screen opens and all four outputs read 0 V.
+   `SETUP`: the settings screen opens and the app keeps playing behind it
+   (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
+   a few milliseconds while it writes the flash, no more.
 2. On `CONTRAST`, turn the right encoder: the panel brightens and dims at
    once. On `ROTATE`, one detent turns the whole picture upside down; on
    `SHIFT`, the picture moves sideways one column per detent.
