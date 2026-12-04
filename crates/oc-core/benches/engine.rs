@@ -11,7 +11,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
 use oc_core::apps::AppId;
-use oc_core::apps::acid::dsp::{Acid, Note};
+use oc_core::apps::acidity::dsp::{Acidity, Note};
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
@@ -321,14 +321,14 @@ fn voice(criterion: &mut Criterion) {
     group.finish();
 }
 
-/// `ACIDIY`'s voice (journal/D-051), its sample and its setup, as `voice`
+/// `ACIDITY`'s voice (journal/D-051), its sample and its setup, as `voice`
 /// times the others.
-fn acid_voice(criterion: &mut Criterion) {
+fn acidity_voice(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("voice");
     // The oscillator, the envelopes, the
     // ladder at a cutoff that moves every sample, resonant and driven; then
     // the same while it slides, its step and its inverse every sample.
-    let mut acid = Acid {
+    let mut acidity = Acidity {
         frequency: 55_000,
         shape: FULL / 2,
         width: SQUARE_WIDTH,
@@ -348,21 +348,21 @@ fn acid_voice(criterion: &mut Criterion) {
         },
     };
     let mut voice = Voice::new(48_000);
-    voice.set_params(&Params::acid(acid));
+    voice.set_params(&Params::acidity(acidity));
     let output = CvOutputCalibration::FACTORY;
-    group.bench_function("acid_sample_to_codes", |bencher| {
+    group.bench_function("acidity_sample_to_codes", |bencher| {
         bencher.iter(|| {
             let samples = voice.next_sample();
             black_box(samples.map(|level| output.to_code(level)))
         });
     });
-    acid.note.glide = true;
-    let low = Setup::new(&Params::acid(acid), 48_000);
-    acid.frequency = 880_000;
-    let high = Setup::new(&Params::acid(acid), 48_000);
+    acidity.note.glide = true;
+    let low = Setup::new(&Params::acidity(acidity), 48_000);
+    acidity.frequency = 880_000;
+    let high = Setup::new(&Params::acidity(acidity), 48_000);
     let mut sliding = voice.clone();
     let mut count = 0u32;
-    group.bench_function("acid_sliding_sample_to_codes", |bencher| {
+    group.bench_function("acidity_sliding_sample_to_codes", |bencher| {
         bencher.iter(|| {
             // Four octaves up or down every 4096 samples: always on the way.
             count = count.wrapping_add(1);
@@ -373,8 +373,8 @@ fn acid_voice(criterion: &mut Criterion) {
             black_box(samples.map(|level| output.to_code(level)))
         });
     });
-    let params = Params::acid(acid);
-    group.bench_function("acid_setup", |bencher| {
+    let params = Params::acidity(acidity);
+    group.bench_function("acidity_setup", |bencher| {
         bencher.iter(|| black_box(Setup::new(black_box(&params), 47_619)));
     });
 
@@ -389,6 +389,6 @@ criterion_group!(
     menu,
     conversions,
     voice,
-    acid_voice
+    acidity_voice
 );
 criterion_main!(benches);

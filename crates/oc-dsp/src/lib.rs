@@ -18,13 +18,13 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-pub mod acid;
+pub mod acidity;
 pub mod approx;
 mod blep;
 pub mod fixed;
 pub mod supersaw;
 
-/// The pulse the sawtooth blends into, shared by the supersaw and `ACIDIY`
+/// The pulse the sawtooth blends into, shared by the supersaw and `ACIDITY`
 /// so that their `SHAPE` and `WIDTH` mean the same.
 pub use blep::{NARROWEST_WIDTH, PERIOD, SQUARE_WIDTH};
 

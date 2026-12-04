@@ -1,4 +1,4 @@
-//! The `ACIDIY` applet (journal/D-051): one voice in the manner of the
+//! The `ACIDITY` applet (journal/D-051): one voice in the manner of the
 //! TB-303, its DSP in [`dsp`], reaching the outputs as a generator
 //! ([`generator`], journal/D-044). Its `SHAPE` and `WIDTH` are
 //! `SUPERSAW`'s, waveform drawn beside `SHAPE` included
@@ -26,7 +26,7 @@ pub mod generator;
 use core::fmt::Write as _;
 
 use self::dsp::{
-    Acid, FULL, HIGHEST_CUTOFF_HZ, LONGEST_DECAY_MS, LONGEST_SLIDE_MS, LOWEST_CUTOFF_HZ, Note,
+    Acidity, FULL, HIGHEST_CUTOFF_HZ, LONGEST_DECAY_MS, LONGEST_SLIDE_MS, LOWEST_CUTOFF_HZ, Note,
     SHORTEST_DECAY_MS, SHORTEST_SLIDE_MS, SQUARE_WIDTH,
 };
 use crate::apps::common::amount::{self, write_percent};
@@ -175,7 +175,7 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     }
 }
 
-/// What `ACIDIY` is set by (journal/D-043), in the order of the screen: one
+/// What `ACIDITY` is set by (journal/D-043), in the order of the screen: one
 /// per [`Setting`]. Amounts are in thousandths, read as percent with one
 /// decimal; the cutoff too, on its course in octaves; times in
 /// milliseconds; the level in millivolts, read as volts.
@@ -210,7 +210,7 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
     ParamSpec::toggle("LEGATO"),
 ];
 
-/// What `ACIDIY` plays once its inputs moved its settings, and the note under
+/// What `ACIDITY` plays once its inputs moved its settings, and the note under
 /// way.
 pub const OBSERVABLES: [ParamSpec; 5] = [
     ParamSpec::number("FREQ", (0, 20_000_000), 1, 3, Unit::Hertz),
@@ -297,7 +297,7 @@ const INPUTS: [InputPort; 3] = [
 
 /// One TB-303 style voice.
 #[derive(Debug, Clone)]
-pub struct AcidApp {
+pub struct AcidityApp {
     selected: usize,
     /// The panel's value of each setting, in [`Setting::ALL`]'s order,
     /// `LEGATO` as 0 or 1.
@@ -310,7 +310,7 @@ pub struct AcidApp {
     held_micros: u32,
 }
 
-impl AcidApp {
+impl AcidityApp {
     /// C2, a sawtooth through a resonant filter; `CV1` on the note, no note
     /// struck.
     #[must_use]
@@ -394,7 +394,7 @@ impl AcidApp {
     #[must_use]
     pub fn params(&self) -> Params {
         let amount = |setting| u16::try_from(self.played(setting)).unwrap_or(0);
-        Params::acid(Acid {
+        Params::acidity(Acidity {
             frequency: self.frequency(),
             shape: amount(Setting::Shape),
             width: amount(Setting::Width),
@@ -488,7 +488,7 @@ impl AcidApp {
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
-        text::draw(frame, AppId::Acid.name(), Point::new(TITLE_LEFT, 0), lit);
+        text::draw(frame, AppId::Acidity.name(), Point::new(TITLE_LEFT, 0), lit);
         let hertz = write_hertz(self.frequency());
         text::draw(frame, hertz.as_str(), Point::new(last, 0), right);
 
@@ -634,7 +634,7 @@ fn write_cutoff<const N: usize>(line: &mut TextBuf<N>, hertz: u32) {
     };
 }
 
-impl App for AcidApp {
+impl App for AcidityApp {
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model. The note under way stays the live one's.
@@ -646,7 +646,7 @@ impl App for AcidApp {
     }
 
     fn id(&self) -> AppId {
-        AppId::Acid
+        AppId::Acidity
     }
 
     fn param_specs(&self) -> &'static [ParamSpec] {
@@ -711,15 +711,15 @@ impl App for AcidApp {
     }
 
     fn update(&mut self, input: &InputSnapshot) -> Params {
-        AcidApp::update(self, input)
+        AcidityApp::update(self, input)
     }
 
     fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        AcidApp::render(self, frame, context);
+        AcidityApp::render(self, frame, context);
     }
 }
 
-impl Default for AcidApp {
+impl Default for AcidityApp {
     fn default() -> Self {
         Self::new()
     }

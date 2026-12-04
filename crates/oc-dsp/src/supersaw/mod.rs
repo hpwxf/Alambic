@@ -47,7 +47,7 @@ pub const CENTRE: usize = 3;
 /// The whole course of [`Supersaw::detune`] and [`Supersaw::mix`].
 pub const FULL: u16 = 1_000;
 
-/// The bounds of [`Supersaw::width`], `ACIDIY`'s too.
+/// The bounds of [`Supersaw::width`], `ACIDITY`'s too.
 pub use crate::{NARROWEST_WIDTH, SQUARE_WIDTH};
 
 /// One in 16.16 fixed point.

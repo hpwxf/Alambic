@@ -5,12 +5,12 @@
 //! added to it.
 //!
 //! * [`note`]: `NOTE`, C1 to C8, its pitch at one volt per octave
-//!   (`TONE`, `SUPERSAW`, `ACIDIY`; note names for `MELODY` too);
-//! * [`level`]: `LEVEL`, a peak of 0 to 3 V (`TONE`, `SUPERSAW`, `ACIDIY`);
+//!   (`TONE`, `SUPERSAW`, `ACIDITY`; note names for `MELODY` too);
+//! * [`level`]: `LEVEL`, a peak of 0 to 3 V (`TONE`, `SUPERSAW`, `ACIDITY`);
 //! * [`amount`]: an amount from 0 to 100 %, 20 % a volt (`SUPERSAW`'s
-//!   `DETUNE` and `MIX`, `ACIDIY`'s filter and accent);
+//!   `DETUNE` and `MIX`, `ACIDITY`'s filter and accent);
 //! * [`shape`]: `SHAPE` and `WIDTH`, a sawtooth blended into a pulse, and
-//!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDIY`).
+//!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDITY`).
 
 pub mod amount;
 pub mod level;

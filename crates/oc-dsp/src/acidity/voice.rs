@@ -1,4 +1,4 @@
-//! `ACIDIY`'s voice at the audio rate (journal/D-051): the pitch and its
+//! `ACIDITY`'s voice at the audio rate (journal/D-051): the pitch and its
 //! slide, the oscillator, the envelopes, the accent sweep, the ladder and
 //! the drive, from the [`Coefficients`] it copies.
 
@@ -14,7 +14,7 @@ const SNAP_OCTAVES: f32 = 1e-4;
 /// One voice: its phase and pitch, its envelopes, its filters, and the
 /// coefficients copied from the last [`Coefficients`].
 #[derive(Debug, Clone)]
-pub struct AcidVoice {
+pub struct AcidityVoice {
     coefficients: Coefficients,
     saw: Saw,
     /// The pitch it plays or slides to, as the octaves of the phase step's
@@ -46,7 +46,7 @@ pub struct AcidVoice {
     strike: u8,
 }
 
-impl AcidVoice {
+impl AcidityVoice {
     /// A silent voice.
     #[must_use]
     pub const fn new() -> Self {
@@ -188,7 +188,7 @@ impl AcidVoice {
     }
 }
 
-impl Default for AcidVoice {
+impl Default for AcidityVoice {
     fn default() -> Self {
         Self::new()
     }

@@ -287,21 +287,21 @@ fn a_frozen_supersaw_plays_on_while_the_panel_edits_a_copy() {
 }
 
 #[test]
-fn acid_strikes_an_accented_note_on_its_filter_page() {
-    use oc_core::apps::acid::{AcidApp, Setting};
-    let mut simulator = replay("acid");
-    assert_eq!(simulator.current_app(), AppId::Acid);
-    let acid = simulator.app::<AcidApp>();
-    assert_eq!(acid.selected(), Setting::Cutoff);
-    assert_eq!(acid.value(Setting::Cutoff), 500);
-    let note = acid.note();
+fn acidity_strikes_an_accented_note_on_its_filter_page() {
+    use oc_core::apps::acidity::{AcidityApp, Setting};
+    let mut simulator = replay("acidity");
+    assert_eq!(simulator.current_app(), AppId::Acidity);
+    let acidity = simulator.app::<AcidityApp>();
+    assert_eq!(acidity.selected(), Setting::Cutoff);
+    assert_eq!(acidity.value(Setting::Cutoff), 500);
+    let note = acidity.note();
     assert!(note.gate && note.accented);
     assert!(
         note.glide,
         "held past 2 ms with LEGATO ON: the next note slides"
     );
     assert_eq!(note.strike, 1);
-    assert_screen_matches(&mut simulator, "acid");
+    assert_screen_matches(&mut simulator, "acidity");
 }
 
 #[test]
@@ -571,7 +571,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "supersaw",
         "supersaw_inputs",
         "supersaw_page2",
-        "acid",
+        "acidity",
         "routing",
         "melody",
         "melody_edit",

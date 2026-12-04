@@ -1,5 +1,5 @@
 //! An amount from 0 to 100 %, kept in thousandths: `SUPERSAW`'s `DETUNE`,
-//! `MIX` and `SHAPE`, `ACIDIY`'s `SHAPE`, `CUTOFF`, `RESO`, `ENV MOD`,
+//! `MIX` and `SHAPE`, `ACIDITY`'s `SHAPE`, `CUTOFF`, `RESO`, `ENV MOD`,
 //! `ACCENT` and `DRIVE`. A detent moves it one percent, an input 20 % a volt,
 //! its whole course over 0 to 5 V.
 

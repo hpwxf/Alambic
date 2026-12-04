@@ -153,7 +153,7 @@ fn the_encoders_pick_the_category_then_the_app_in_it() {
     turn(&mut engine, 1, 1);
     assert_eq!(engine.menu_selection(), MenuEntry::App(AppId::Supersaw));
     turn(&mut engine, 1, 1);
-    assert_eq!(engine.menu_selection(), MenuEntry::App(AppId::Acid));
+    assert_eq!(engine.menu_selection(), MenuEntry::App(AppId::Acidity));
     turn(&mut engine, 1, 1);
     assert_eq!(
         engine.menu_selection(),

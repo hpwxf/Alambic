@@ -1,5 +1,5 @@
 //! `NOTE`, C1 to C8, and its pitch: equal temperament from A4 = 440 Hz, one
-//! volt per octave, in `TONE`, `SUPERSAW` and `ACIDIY`; the notes' names in
+//! volt per octave, in `TONE`, `SUPERSAW` and `ACIDITY`; the notes' names in
 //! `MELODY` and the parameter model too. An input adds to the note at one
 //! volt per octave, sets it from C4 at 0 V, or multiplies its frequency.
 

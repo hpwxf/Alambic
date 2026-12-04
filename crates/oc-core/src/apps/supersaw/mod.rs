@@ -7,7 +7,7 @@
 //! encoder picks a setting, the right one changes it. `SHAPE` blends each
 //! voice from a sawtooth into a pulse, `WIDTH` sets that pulse's width, a
 //! square at 50 % (journal/D-037, revisions of 2026-11-19), both as
-//! `ACIDIY`'s ([`crate::apps::common::shape`]). The oscillator
+//! `ACIDITY`'s ([`crate::apps::common::shape`]). The oscillator
 //! computes in `f32` (journal/D-039). The waveform's settings are on the
 //! first page, `LEVEL` and `STEREO` on the second, a scroll bar left of
 //! them showing which.

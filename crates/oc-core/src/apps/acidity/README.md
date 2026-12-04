@@ -1,4 +1,4 @@
-# `ACIDIY`
+# `ACIDITY`
 
 One voice in the manner of the TB-303 (journal/D-051): a band-limited sawtooth
 blended into a pulse, a resonant diode ladder, an envelope on its cutoff, a
@@ -33,7 +33,7 @@ No gate, no sound: the voice is silent until a note is struck.
 * `SLIDE` high slides whatever the gate, for a sequencer that outputs its
   slides apart.
 
-`MELODY` plays `ACIDIY` without a cable: assign `ACIDIY`'s `NOTE` to `1:NOTE` (the
+`MELODY` plays `ACIDITY` without a cable: assign `ACIDITY`'s `NOTE` to `1:NOTE` (the
 right encoder's click, `INPUT`), and plug its `GATE` into `1:GATE` on the
 routing page; `MELODY`'s `LEGATO` then gives slides.
 

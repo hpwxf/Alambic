@@ -992,14 +992,14 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 3. A setting renamed by hand in the file: `load` says it passed it over and
    loads the rest.
 
-### 9.3m — Acid (journal/D-051)
+### 9.3m — Acidity (journal/D-051)
 
-`ACIDIY` from the app menu (`SOUND`), A into a mixer or headphones amp, B
+`ACIDITY` from the app menu (`SOUND`), A into a mixer or headphones amp, B
 into a scope; a gate sequencer on `TR1`, or `MELODY` in the first slot
 playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 
-1. Cost: `scripts/profile-acid.sh` (or `cargo probe stats`) just after a restart, `RESO` 90 %, `DRIVE`
-   50 %, notes struck every 125 ms: `voice` with one `ACIDIY`, then with four
+1. Cost: `scripts/profile-acidity.sh` (or `cargo probe stats`) just after a restart, `RESO` 90 %, `DRIVE`
+   50 %, notes struck every 125 ms: `voice` with one `ACIDITY`, then with four
    (four slots, each on its own jack); a slide under way (`SLIDE` high) on
    top. The target is under 2.5 µs per voice, and the interrupt well under
    half its 21 µs period with four (journal/D-051). Read `publish` too: a

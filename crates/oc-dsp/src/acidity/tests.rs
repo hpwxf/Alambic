@@ -1,15 +1,15 @@
-//! What `ACIDIY`'s voice must do, sample by sample (journal/D-051).
+//! What `ACIDITY`'s voice must do, sample by sample (journal/D-051).
 
 use super::{
-    Acid, AcidVoice, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FULL, LONGEST_DECAY_MS, Note,
+    Acidity, AcidityVoice, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FULL, LONGEST_DECAY_MS, Note,
     SHORTEST_DECAY_MS,
 };
 
 const RATE: u32 = 47_619;
 
 /// A2, a sawtooth, the cutoff half way, some resonance and envelope, at 1 V.
-fn sound() -> Acid {
-    Acid {
+fn sound() -> Acidity {
+    Acidity {
         frequency: 110_000,
         shape: 0,
         width: 500,
@@ -26,20 +26,20 @@ fn sound() -> Acid {
 }
 
 /// `params` struck once more, the gate as `gate`.
-fn struck(mut params: Acid, gate: bool) -> Acid {
+fn struck(mut params: Acidity, gate: bool) -> Acidity {
     params.note.strike = params.note.strike.wrapping_add(1);
     params.note.gate = gate;
     params
 }
 
-fn voice_with(params: &Acid) -> AcidVoice {
-    let mut voice = AcidVoice::new();
+fn voice_with(params: &Acidity) -> AcidityVoice {
+    let mut voice = AcidityVoice::new();
     voice.apply(&Coefficients::new(params, RATE));
     voice
 }
 
 /// The largest output over `samples`.
-fn peak(voice: &mut AcidVoice, samples: usize) -> i32 {
+fn peak(voice: &mut AcidityVoice, samples: usize) -> i32 {
     (0..samples)
         .map(|_| voice.next_frame().out.abs())
         .max()
@@ -55,7 +55,7 @@ fn samples(millis: u32) -> usize {
 fn it_is_silent_until_a_note_is_struck() {
     let mut voice = voice_with(&sound());
     assert_eq!(peak(&mut voice, samples(100)), 0);
-    let mut rest = AcidVoice::new();
+    let mut rest = AcidityVoice::new();
     rest.apply(&Coefficients::OFF);
     assert_eq!(peak(&mut rest, 100), 0);
 }

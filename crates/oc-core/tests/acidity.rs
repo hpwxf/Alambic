@@ -1,9 +1,9 @@
-//! The `ACIDIY` applet in the engine (journal/D-051): its ports, its notes
+//! The `ACIDITY` applet in the engine (journal/D-051): its ports, its notes
 //! struck by `TR1`, and `MELODY` playing it without a cable, its `LEGATO`
 //! sliding as the TB-303's held gate does.
 
-use oc_core::apps::acid::dsp::Acid;
-use oc_core::apps::acid::{AcidApp, Setting};
+use oc_core::apps::acidity::dsp::Acidity;
+use oc_core::apps::acidity::{AcidityApp, Setting};
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};
 use oc_core::apps::param::ParamValue;
 use oc_core::apps::{AppId, InputSource, PortSignal};
@@ -19,22 +19,22 @@ fn tick(engine: &mut MockEngine, gate: bool, accent: bool) {
     engine.tick();
 }
 
-/// What `ACIDIY` publishes now.
-fn acid(engine: &MockEngine) -> Acid {
+/// What `ACIDITY` publishes now.
+fn acidity(engine: &MockEngine) -> Acidity {
     *engine
         .patch()
         .parts()
         .iter()
-        .find_map(|part| part.params.as_acid())
-        .expect("ACIDIY publishes its voice")
+        .find_map(|part| part.params.as_acidity())
+        .expect("ACIDITY publishes its voice")
 }
 
 #[test]
 fn it_is_a_sound_applet_with_audio_ports_and_three_trigger_inputs() {
-    assert_eq!(AppId::Acid.index(), 8, "persisted: never moves");
-    assert_eq!(AppId::Acid.name(), "ACIDIY");
+    assert_eq!(AppId::Acidity.index(), 8, "persisted: never moves");
+    assert_eq!(AppId::Acidity.name(), "ACIDITY");
     let mut engine = mock_engine(0);
-    engine.select_app(AppId::Acid);
+    engine.select_app(AppId::Acidity);
     let app = engine.apps().at(0).unwrap();
     let ports: Vec<_> = app.output_ports().iter().map(|port| port.name).collect();
     assert_eq!(ports, ["OUT", "ENV"]);
@@ -50,25 +50,25 @@ fn it_is_a_sound_applet_with_audio_ports_and_three_trigger_inputs() {
 #[test]
 fn tr1_strikes_and_tr2_accents_through_the_engine() {
     let mut engine = mock_engine(0);
-    engine.select_app(AppId::Acid);
+    engine.select_app(AppId::Acidity);
     tick(&mut engine, false, false);
-    assert_eq!(acid(&engine).note.strike, 0);
+    assert_eq!(acidity(&engine).note.strike, 0);
     tick(&mut engine, true, true);
-    let note = acid(&engine).note;
+    let note = acidity(&engine).note;
     assert!(note.gate && note.accented && note.strike == 1);
     for _ in 0..10 {
         tick(&mut engine, true, false);
     }
     tick(&mut engine, false, false);
     tick(&mut engine, true, false);
-    let note = acid(&engine).note;
+    let note = acidity(&engine).note;
     assert!(note.gate && !note.accented && note.strike == 2);
 }
 
 #[test]
 fn the_voice_sounds_on_a_and_its_envelope_on_b() {
     let mut engine = mock_engine(0);
-    engine.select_app(AppId::Acid);
+    engine.select_app(AppId::Acidity);
     tick(&mut engine, true, false);
     let mut player = oc_core::playback::Player::new(47_619);
     let samples: Vec<_> = (0..2_000).map(|_| player.play(engine.patch())).collect();
@@ -78,9 +78,9 @@ fn the_voice_sounds_on_a_and_its_envelope_on_b() {
 }
 
 /// `MELODY` in the first slot, all its steps tied (`LEGATO` 100 %), its
-/// clock on `TR1`; `ACIDIY` in the second, its gate on `MELODY`'s `GATE` and
+/// clock on `TR1`; `ACIDITY` in the second, its gate on `MELODY`'s `GATE` and
 /// its note on `MELODY`'s `NOTE`, its outputs on C and D.
-fn melody_plays_acid() -> MockEngine {
+fn melody_plays_acidity() -> MockEngine {
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Melody);
     let legato = MelodySetting::ALL
@@ -93,10 +93,10 @@ fn melody_plays_acid() -> MockEngine {
         .unwrap()
         .set(legato, ParamValue::Number(100))
         .unwrap();
-    // MELODY takes A to D; free C and D for ACIDIY.
+    // MELODY takes A to D; free C and D for ACIDITY.
     engine.apps_mut().set_route(0, 2, None).unwrap();
     engine.apps_mut().set_route(0, 3, None).unwrap();
-    assert!(engine.select_app_at(1, AppId::Acid));
+    assert!(engine.select_app_at(1, AppId::Acidity));
     // GATE is MELODY's fourth port.
     engine
         .apps_mut()
@@ -106,27 +106,27 @@ fn melody_plays_acid() -> MockEngine {
         input: Some(Source::Lane { slot: 0, port: 0 }),
         ..Assign::NONE
     };
-    let acid: &mut dyn oc_core::apps::App = engine.apps_mut().at_mut(1).unwrap();
-    acid.set_assign(Setting::Note as usize, note).unwrap();
+    let acidity: &mut dyn oc_core::apps::App = engine.apps_mut().at_mut(1).unwrap();
+    acidity.set_assign(Setting::Note as usize, note).unwrap();
     tick(&mut engine, false, false);
     engine
 }
 
 #[test]
 fn melody_strikes_acid_and_its_tied_steps_slide() {
-    let mut engine = melody_plays_acid();
+    let mut engine = melody_plays_acidity();
     let mut strikes = Vec::new();
     let mut glided = false;
     for _ in 0..8 {
         for ms in 0..50 {
             tick(&mut engine, ms < 5, false);
-            glided |= acid(&engine).note.glide;
+            glided |= acidity(&engine).note.glide;
         }
-        strikes.push(acid(&engine).note.strike);
+        strikes.push(acidity(&engine).note.strike);
     }
     assert!(strikes[7] >= 1, "MELODY's gate struck notes: {strikes:?}");
     assert!(glided, "a tied step slides to its note");
-    let app = engine.app::<AcidApp>();
+    let app = engine.app::<AcidityApp>();
     let note = engine.app::<MelodyApp>().outputs()[0];
     assert_eq!(
         app.frequency(),

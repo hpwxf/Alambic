@@ -1,4 +1,4 @@
-//! The waveform settings `SUPERSAW` and `ACIDIY` share (journal/D-037,
+//! The waveform settings `SUPERSAW` and `ACIDITY` share (journal/D-037,
 //! D-051): `SHAPE` blends a band-limited sawtooth into a pulse, `WIDTH` sets
 //! that pulse's width, a square at 50 %. Both oscillators blend the same way
 //! (`oc_dsp`'s shared sawtooth), so the two settings are defined once here:

@@ -1,5 +1,5 @@
 //! `LEVEL`, the peak level of a sound, 0 to 3 V around 0 V: the outputs go
-//! down to −3 V. `TONE`'s, `SUPERSAW`'s and `ACIDIY`'s. A detent moves it
+//! down to −3 V. `TONE`'s, `SUPERSAW`'s and `ACIDITY`'s. A detent moves it
 //! 100 mV; an input sweeps it over 0 to 5 V, and `MUL` makes it a VCA under
 //! an envelope.
 

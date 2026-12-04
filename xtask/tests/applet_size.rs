@@ -20,7 +20,7 @@ const NM: &str = "\
 20000000 00000040 d some_static
 00002c30 00000010 t <oc_core::apps::gfx_demo::GfxDemoApp as oc_core::apps::App>::name
 00002c40 00000030 t oc_core::apps::common::shape::draw
-00002c70 00000008 t <oc_core::apps::acid::AcidApp as oc_core::apps::App>::id
+00002c70 00000008 t <oc_core::apps::acidity::AcidityApp as oc_core::apps::App>::id
 ";
 
 #[test]
@@ -78,5 +78,5 @@ fn the_table_lists_the_applets_largest_first() {
     let gfx = text.find("GFX DEMO").unwrap();
     assert!(melody < supersaw && supersaw < gfx, "{text}");
     assert!(text.contains("(firmware, board, drivers)"));
-    assert!(text.contains("  ACIDIY "), "as the menu names it: {text}");
+    assert!(text.contains("  ACIDITY "), "its module's name: {text}");
 }

@@ -1,7 +1,7 @@
-//! `ACIDIY`'s DSP (journal/D-051): one voice in the manner of the TB-303, a
+//! `ACIDITY`'s DSP (journal/D-051): one voice in the manner of the TB-303, a
 //! band-limited sawtooth blended into a pulse, a resonant diode ladder, an
 //! envelope on its cutoff, a VCA, an accent and a slide, rendered by an
-//! [`AcidVoice`] from the [`Coefficients`] its parameters decide.
+//! [`AcidityVoice`] from the [`Coefficients`] its parameters decide.
 //!
 //! The parameters are integers, published once a tick; a note reaches the
 //! voice as a [`Note`], whose `strike` counter moves at every note struck:
@@ -17,45 +17,45 @@
 //! moves with the envelope: an `exp2`, a `tan` and five divisions
 //! (`oc_dsp::approx`, the ladder's solution).
 //!
-//! The voice is `ACIDIY`'s (journal/D-044): the applet re-exports it
-//! (`oc_core::apps::acid::dsp`) and reaches the outputs through its
+//! The voice is `ACIDITY`'s (journal/D-044): the applet re-exports it
+//! (`oc_core::apps::acidity::dsp`) and reaches the outputs through its
 //! generator. It lives here to be compiled for speed (journal/D-038).
 
 mod ladder;
 mod voice;
 
-pub use self::voice::AcidVoice;
+pub use self::voice::AcidityVoice;
 
 use crate::approx::{exp2, log2, tanh};
 use crate::blep::{Step, fraction, pulse_lead, turns};
 use crate::{MilliHertz, MilliVolts, phase_step};
 
-/// The whole course of an amount: [`Acid::shape`], [`Acid::cutoff`],
-/// [`Acid::resonance`], [`Acid::env_mod`], [`Acid::accent`],
-/// [`Acid::drive`].
+/// The whole course of an amount: [`Acidity::shape`], [`Acidity::cutoff`],
+/// [`Acidity::resonance`], [`Acidity::env_mod`], [`Acidity::accent`],
+/// [`Acidity::drive`].
 pub const FULL: u16 = 1_000;
 
-/// The bounds of [`Acid::width`], the supersaw's.
+/// The bounds of [`Acidity::width`], the supersaw's.
 pub use crate::{NARROWEST_WIDTH, SQUARE_WIDTH};
 
-/// The cutoff at the bottom of [`Acid::cutoff`]'s course, the frequency of
+/// The cutoff at the bottom of [`Acidity::cutoff`]'s course, the frequency of
 /// the resonant peak, in hertz.
 pub const LOWEST_CUTOFF_HZ: u16 = 50;
 
 /// The cutoff at its top, in hertz.
 pub const HIGHEST_CUTOFF_HZ: u16 = 10_000;
 
-/// The shortest [`Acid::decay_ms`], which an accented note always takes,
+/// The shortest [`Acidity::decay_ms`], which an accented note always takes,
 /// as on the TB-303.
 pub const SHORTEST_DECAY_MS: u16 = 200;
 
-/// The longest [`Acid::decay_ms`].
+/// The longest [`Acidity::decay_ms`].
 pub const LONGEST_DECAY_MS: u16 = 2_000;
 
-/// The shortest [`Acid::slide_ms`].
+/// The shortest [`Acidity::slide_ms`].
 pub const SHORTEST_SLIDE_MS: u16 = 10;
 
-/// The longest [`Acid::slide_ms`].
+/// The longest [`Acidity::slide_ms`].
 pub const LONGEST_SLIDE_MS: u16 = 200;
 
 /// The highest peak of [`Frame::env`], in millivolts: the filter envelope at
@@ -65,13 +65,13 @@ pub const ENV_PEAK_MV: MilliVolts = 4_000;
 /// What a full accent adds to [`Frame::env`] at the top of its sweep.
 pub const ENV_ACCENT_MV: MilliVolts = 1_000;
 
-/// Octaves the envelope lifts the cutoff by at a full [`Acid::env_mod`].
+/// Octaves the envelope lifts the cutoff by at a full [`Acidity::env_mod`].
 const ENV_OCTAVES: f32 = 5.0;
 
 /// Octaves a full accent lifts the cutoff by at the top of its sweep.
 const ACCENT_OCTAVES: f32 = 3.0;
 
-/// The ladder's feedback at a full [`Acid::resonance`]: just past 17, where
+/// The ladder's feedback at a full [`Acidity::resonance`]: just past 17, where
 /// the diode ladder starts to oscillate by itself (journal/D-051).
 const MAX_FEEDBACK: f32 = 17.5;
 
@@ -98,7 +98,7 @@ const AMP_RELEASE_S: f32 = 0.002;
 /// circuit that smooths the accents, so that close accents climb.
 const SWEEP_S: (f32, f32) = (0.005, 0.095);
 
-/// The drive's gain into the saturation at a full [`Acid::drive`], from one
+/// The drive's gain into the saturation at a full [`Acidity::drive`], from one
 /// at its lowest.
 const MAX_DRIVE: f32 = 8.0;
 
@@ -124,9 +124,9 @@ pub struct Note {
     pub accented: bool,
 }
 
-/// What `ACIDIY` plays, as the applet publishes it.
+/// What `ACIDITY` plays, as the applet publishes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Acid {
+pub struct Acidity {
     /// The pitch, or the one it slides to.
     pub frequency: MilliHertz,
     /// The waveform, in thousandths: a sawtooth at 0, a pulse of
@@ -160,7 +160,7 @@ pub struct Acid {
     pub note: Note,
 }
 
-impl Acid {
+impl Acidity {
     /// Nothing played.
     pub const OFF: Self = Self {
         frequency: 0,
@@ -193,9 +193,9 @@ pub struct Frame {
     pub env: MilliVolts,
 }
 
-/// Everything [`Acid`] decides at a rate, computed once when it changes
+/// Everything [`Acidity`] decides at a rate, computed once when it changes
 /// (journal/D-040): built by [`Coefficients::new`], outside the audio
-/// context; [`AcidVoice::apply`] only copies it, and compares the strike.
+/// context; [`AcidityVoice::apply`] only copies it, and compares the strike.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coefficients {
     /// The pitch to play, as the octaves of the phase step's fraction of a
@@ -292,7 +292,7 @@ impl Coefficients {
 
     /// What `params` decide at `rate_hz` (at least one).
     #[must_use]
-    pub fn new(params: &Acid, rate_hz: u32) -> Self {
+    pub fn new(params: &Acidity, rate_hz: u32) -> Self {
         #[allow(clippy::cast_precision_loss)]
         // A rate in hertz, below `2^24`.
         let rate = rate_hz.max(1) as f32;

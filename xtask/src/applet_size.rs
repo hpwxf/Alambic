@@ -37,9 +37,6 @@ use std::fmt::Write as _;
 /// here.
 const NOT_APPLETS: [&str; 4] = ["param", "sound", "bus", "common"];
 
-/// The applets the app menu names otherwise than their module.
-const MENU_NAMES: [(&str, &str); 1] = [("acid", "ACIDIY")];
-
 /// One function of the image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Symbol {
@@ -204,14 +201,11 @@ pub fn format_breakdown(breakdown: &Breakdown) -> String {
     };
     for (name, share) in applets {
         // As the app menu names it: `gfx_demo` is `GFX DEMO`.
-        let menu = MENU_NAMES
-            .iter()
-            .find(|(module, _)| module == name)
-            .map_or_else(
-                || name.to_ascii_uppercase().replace('_', " "),
-                |(_, menu)| (*menu).to_owned(),
-            );
-        line(&mut out, &menu, share);
+        line(
+            &mut out,
+            &name.to_ascii_uppercase().replace('_', " "),
+            share,
+        );
     }
     for (name, share) in shared {
         line(&mut out, &format!("({name})"), share);

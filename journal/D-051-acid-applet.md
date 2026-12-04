@@ -128,3 +128,15 @@ de `SUPERSAW` s'appelle `SHAPE`, sans le petit dessin de la forme d'onde ; le de
   `ACIDIY` et tout `Rate` (un carré sous 2,5 V donne 25 %), et non plus son écart au plus étroit (27,5 %). Les deux bornes, le plus
   étroit à 0 V et la valeur du panneau à 5 V, sont inchangées.
 
+## Révision du 2026-12-04 (suite) : `ACIDITY`, jusque dans le code
+
+L'utilisateur choisit finalement `ACIDITY`, et de l'assumer jusqu'au bout : le nom affiché (menu, titre, sonde,
+rapport de `cargo xtask size`) et le code le portent. Les modules deviennent `oc_core::apps::acidity` et
+`oc_dsp::acidity`, les types `AcidityApp`, `Acidity` (les paramètres du son), `AcidityVoice`, `AcidityGenerator`,
+`AciditySetup`, `AppId::Acidity` ; les tests, le scénario du simulateur (`acidity.scn`), les bancs et le script de
+profil (`scripts/profile-acidity.sh`, `probe select acidity`) suivent. `AppId` garde son rang (8) : les réglages
+sauvegardés le lisent par rang. Un patch TOML (D-050) qui nomme l'app `ACID` ou `ACIDIY` ne se charge plus.
+L'historique (ce fichier jusqu'ici, `docs/plan/etape-18-acid.md`, `docs/plan/avancement/etape-18.md`, le bilan de
+l'étape 18 dans `PLAN.md`) garde le nom d'alors. Le `MENU_NAMES` de `xtask` ajouté par la révision précédente
+disparaît : le module porte le nom du menu.
+
