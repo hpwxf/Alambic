@@ -130,3 +130,12 @@ que la sortie de `SOFTRST`, il n'était pas pris. Écrits en deux temps, la cha�
 `docs/plan/avancement/entrees-issue-42.md`). Le même essai a révélé le gel de l'écran après un `SAVE` (phase de
 l'interruption audio décalée par la relance du DMA), corrigé dans `oc-realtime`. Les formats de réglages 1 et 2 sont
 retirés.
+
+**Pas du délai et âge des conversions (2026-12-04, demande de l'utilisateur).** `SETUP` règle le délai par pas d'un
+tick (la période donnée au moteur, 1 ms aujourd'hui), et affiche la valeur appliquée, arrondie au tick supérieur :
+un pas de 0,5 ms à 1 kHz affichait une valeur qui n'était pas celle en vigueur, et 0,5 ms ne couvrirait pas l'âge
+des conversions même à 2 kHz. `cargo probe stats` montre `adc_age`, l'âge des codes lus depuis le début de leur
+chaîne, lu sur le compteur du canal 1 du PIT (qui se recharge à chaque départ de chaîne) ; si aucune chaîne ne s'est
+terminée depuis la lecture précédente, l'âge grandit avec le temps écoulé, ce qui rend visible une chaîne arrêtée.
+ADC_ETC ne compte pas ses chaînes : un nombre de chaînes par seconde demanderait une interruption, que cette décision
+écarte. Protocole 13 (une étape de plus dans le profil).

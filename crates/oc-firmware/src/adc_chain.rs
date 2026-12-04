@@ -139,7 +139,15 @@ impl ChainReport {
 /// `ADC_ETC`'s chain over the four CV inputs.
 pub(crate) struct AdcChain {
     etc: ral::adc_etc::ADC_ETC,
+    /// The PIT, only to read channel 1's counter: when the running chain
+    /// started (journal/D-055).
+    pit: ral::pit::PIT,
     mode: Mode,
+    /// The chain's length and period, as measured at boot, in microseconds.
+    chain_micros: u32,
+    period_micros: u32,
+    /// Cycle count at the last read that found a chain completed.
+    last_done: u32,
 }
 
 impl AdcChain {
@@ -153,12 +161,15 @@ impl AdcChain {
         // XBAR1 or ADC_ETC. CCM is shared with the BSP's drivers, which only
         // touch it while they are built, before this; ADC1's driver was
         // used for its set-up and is not used again (`CvInputs` drops it).
-        let (ccm, adc, etc, xbar) = unsafe {
+        // The PIT's block is only read, channel 1's counters, which
+        // oc-realtime (channel 0) never touches.
+        let (ccm, adc, etc, xbar, pit_registers) = unsafe {
             (
                 ral::ccm::CCM::instance(),
                 ral::adc::ADC1::instance(),
                 ral::adc_etc::ADC_ETC::instance(),
                 ral::xbara1::XBARA1::instance(),
+                ral::pit::PIT::instance(),
             )
         };
         // XBAR1's clock; the BSP gates off what it does not hand out.
@@ -193,7 +204,11 @@ impl AdcChain {
 
         let mut chain = Self {
             etc,
+            pit: pit_registers,
             mode: Mode::Software,
+            chain_micros: 0,
+            period_micros: 0,
+            last_done: DWT::cycle_count(),
         };
         let mut chain_micros = 0;
         for _ in 0..MEASURED_CHAINS {
@@ -212,6 +227,8 @@ impl AdcChain {
             chain_micros = chain_micros.max(micros);
         }
         let period_micros = chain_micros + chain_micros / 4 + 1;
+        chain.chain_micros = chain_micros;
+        chain.period_micros = period_micros;
 
         // PIT channel 1 → XBAR1 → ADC_ETC trigger 0.
         ral::modify_reg!(ral::xbara1, xbar, SEL51, SEL103: XBAR_IN_PIT_TRIGGER1);
@@ -304,21 +321,52 @@ impl AdcChain {
         seen
     }
 
-    /// The four latest codes, `CV1..CV4`; in [`Mode::Software`] a chain is
-    /// run first.
-    pub(crate) fn read(&mut self, codes: &mut [u16; CV_CHANNELS]) {
-        match self.mode {
-            Mode::Hardware => {}
+    /// The four latest codes, `CV1..CV4`, and in [`Mode::Hardware`] how
+    /// old they are, in microseconds; in [`Mode::Software`] a chain is run
+    /// first.
+    pub(crate) fn read(&mut self, codes: &mut [u16; CV_CHANNELS]) -> Option<u32> {
+        let age = match self.mode {
+            Mode::Hardware => Some(self.age_micros()),
             Mode::Software => {
                 if self.run_once().is_none() {
                     self.mode = Mode::Failed;
                 }
+                None
             }
-            Mode::Failed => return,
-        }
+            Mode::Failed => return None,
+        };
         let low = ral::read_reg!(ral::adc_etc, self.etc, TRIG0_RESULT_1_0);
         let high = ral::read_reg!(ral::adc_etc, self.etc, TRIG0_RESULT_3_2);
         *codes = [low, low >> 16, high, high >> 16].map(code);
+        age
+    }
+
+    /// How old the codes are now: since the start of the last chain that
+    /// completed, read on PIT channel 1's counter, which reloads as each
+    /// chain starts. A chain still running leaves the previous one's codes
+    /// a period older. If no chain completed since the last read (one
+    /// should, the period being shorter than a tick), the age is at least
+    /// the time since a read last saw one: a stalled chain shows.
+    fn age_micros(&mut self) -> u32 {
+        let now = DWT::cycle_count();
+        let done = self.done();
+        if done {
+            self.clear_done();
+            self.last_done = now;
+        }
+        let timer = &self.pit.TIMER[1];
+        let counts = timer.LDVAL.read().saturating_sub(timer.CVAL.read());
+        let since_start = counts / (PERCLK_FREQUENCY / 1_000_000);
+        let age = if since_start >= self.chain_micros {
+            since_start
+        } else {
+            since_start + self.period_micros
+        };
+        if done {
+            age
+        } else {
+            age.max(micros_since(self.last_done))
+        }
     }
 }
 

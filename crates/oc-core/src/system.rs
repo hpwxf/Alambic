@@ -25,9 +25,7 @@ use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::platform::Button;
-use crate::settings::{
-    DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings, TRIGGER_DELAY_STEP_MICROS,
-};
+use crate::settings::{DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 
@@ -182,6 +180,10 @@ pub struct SystemScreen {
     draft: Settings,
     cursor: usize,
     safe_mode: bool,
+    /// The trigger delay's step, in microseconds: one tick, what the delay
+    /// is applied in, so that the screen never shows a value that is not
+    /// the one in force (journal/D-055).
+    delay_step_micros: u16,
 }
 
 impl Default for SystemScreen {
@@ -199,7 +201,32 @@ impl SystemScreen {
             draft: Settings::DEFAULT,
             cursor: 0,
             safe_mode: false,
+            delay_step_micros: 1_000,
         }
+    }
+
+    /// Steps the trigger delay by `micros`, the length of a tick, at least
+    /// one microsecond and at most the longest delay.
+    pub const fn set_delay_step_micros(&mut self, micros: u32) {
+        let max = MAX_TRIGGER_DELAY_MICROS as u32;
+        let micros = if micros == 0 {
+            1
+        } else if micros > max {
+            max
+        } else {
+            micros
+        };
+        // Within `u16` by the bound above.
+        #[allow(clippy::cast_possible_truncation)]
+        let step = micros as u16;
+        self.delay_step_micros = step;
+    }
+
+    /// The trigger delay in force for `micros`: rounded up to whole steps,
+    /// as the engine applies it in ticks.
+    const fn applied_delay(&self, micros: u16) -> u16 {
+        let step = self.delay_step_micros;
+        micros.div_ceil(step).saturating_mul(step)
     }
 
     /// Opens on `settings`, the ones in force, with `line` highlighted.
@@ -313,10 +340,12 @@ impl SystemScreen {
             Line::LeftEncoder => draft.encoder_reversed[0] = !draft.encoder_reversed[0],
             Line::RightEncoder => draft.encoder_reversed[1] = !draft.encoder_reversed[1],
             Line::TriggerDelay => {
-                let step = i32::from(TRIGGER_DELAY_STEP_MICROS);
-                let next = (i32::from(draft.trigger_delay_micros) + detents * step)
-                    .clamp(0, i32::from(MAX_TRIGGER_DELAY_MICROS));
-                draft.trigger_delay_micros = u16::try_from(next).unwrap_or(0);
+                let step = self.delay_step_micros;
+                let longest = MAX_TRIGGER_DELAY_MICROS / step * step;
+                let applied = self.applied_delay(self.draft.trigger_delay_micros);
+                let next =
+                    (i32::from(applied) + detents * i32::from(step)).clamp(0, i32::from(longest));
+                self.draft.trigger_delay_micros = u16::try_from(next).unwrap_or(0);
             }
             Line::Calibrate | Line::Save | Line::Exit => {}
         }
@@ -336,7 +365,7 @@ impl SystemScreen {
             Line::LeftEncoder => out.write_str(direction(draft.encoder_reversed[0])),
             Line::RightEncoder => out.write_str(direction(draft.encoder_reversed[1])),
             Line::TriggerDelay => {
-                let micros = draft.trigger_delay_micros;
+                let micros = self.applied_delay(draft.trigger_delay_micros);
                 write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
             }
             Line::Calibrate | Line::Save | Line::Exit => Ok(()),
@@ -503,21 +532,34 @@ mod tests {
         screen.update(&ButtonEvents::default(), [0, -1]);
         assert_eq!(screen.draft().encoder_reversed, [false, true]);
 
-        // The trigger delay moves by half a millisecond, from none to the
-        // longest (journal/D-053, D-055).
+        // The trigger delay moves by a tick, a millisecond unless told,
+        // from none to the longest (journal/D-053, D-055).
         let mut screen = opened_at(Line::TriggerDelay);
         screen.update(&ButtonEvents::default(), [0, -100]);
         assert_eq!(screen.draft().trigger_delay_micros, 0);
-        screen.update(&ButtonEvents::default(), [0, 5]);
-        assert_eq!(screen.draft().trigger_delay_micros, 2_500);
-        let mut value = TextBuf::<12>::new();
-        screen.value(Line::TriggerDelay, &mut value);
-        assert_eq!(value.as_str(), "2.5ms");
+        screen.update(&ButtonEvents::default(), [0, 3]);
+        assert_eq!(screen.draft().trigger_delay_micros, 3_000);
         screen.update(&ButtonEvents::default(), [0, 100]);
         assert_eq!(
             screen.draft().trigger_delay_micros,
             crate::settings::MAX_TRIGGER_DELAY_MICROS
         );
+        // At 2 kHz, by half milliseconds.
+        let mut screen = opened_at(Line::TriggerDelay);
+        screen.set_delay_step_micros(500);
+        screen.update(&ButtonEvents::default(), [0, 5]);
+        assert_eq!(screen.draft().trigger_delay_micros, 2_500);
+        let mut value = TextBuf::<12>::new();
+        screen.value(Line::TriggerDelay, &mut value);
+        assert_eq!(value.as_str(), "2.5ms");
+        // Back at 1 kHz, 2.5 ms is applied as 3 ticks: the screen says 3.0ms,
+        // and the next detent starts from there.
+        screen.set_delay_step_micros(1_000);
+        let mut value = TextBuf::<12>::new();
+        screen.value(Line::TriggerDelay, &mut value);
+        assert_eq!(value.as_str(), "3.0ms");
+        screen.update(&ButtonEvents::default(), [0, 1]);
+        assert_eq!(screen.draft().trigger_delay_micros, 4_000);
     }
 
     #[test]

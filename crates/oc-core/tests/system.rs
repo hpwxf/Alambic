@@ -462,18 +462,18 @@ fn the_trigger_delay_is_set_in_setup_and_saved_with_it() {
     let mut engine = mock_engine(0);
     open_setup(&mut engine);
     go_to(&mut engine, Line::TriggerDelay);
-    // From the default, none, four half milliseconds up.
+    // From the default, none, four ticks of 1 ms up.
     turn(&mut engine, 1, 4);
     assert_eq!(
         engine.settings().trigger_delay_micros,
-        2_000,
+        4_000,
         "in force while open"
     );
     go_to(&mut engine, Line::Save);
     tap(&mut engine, Button::RightEncoder);
     assert!(!engine.system_is_open());
     assert!(engine.take_save_request());
-    assert_eq!(engine.settings().trigger_delay_micros, 2_000);
+    assert_eq!(engine.settings().trigger_delay_micros, 4_000);
     engine.tick();
-    assert_eq!(engine.apps().trigger_delay(), 2, "two ticks of 1 ms");
+    assert_eq!(engine.apps().trigger_delay(), 4, "four ticks of 1 ms");
 }

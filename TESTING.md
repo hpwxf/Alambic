@@ -715,7 +715,9 @@ in which case run it again:
     chains seen), codes at most A us old`, with no warning after it;
     `Software` or `Failed` there means PIT, XBAR or ADC_ETC do not run the
     chain. `cargo probe stats`: the `sample` stage falls from about 288 us
-    to a few microseconds. `cargo probe inputs` (noise, inputs unplugged)
+    to a few microseconds, and `adc_age`, the age of the codes read, stays
+    within the boot line's `codes at most` (a chain that stalls makes its
+    maximum grow). `cargo probe inputs` (noise, inputs unplugged)
     and `cargo probe sweep` read as before, and a calibration made before
     still holds (9.2, 9.4).
 

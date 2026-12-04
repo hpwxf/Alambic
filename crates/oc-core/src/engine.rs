@@ -274,6 +274,7 @@ where
     /// simulator and Rack run. Values below one are treated as one.
     pub const fn set_tick_period_micros(&mut self, micros: u32) {
         self.tick_period_micros = if micros == 0 { 1 } else { micros };
+        self.system.set_delay_step_micros(self.tick_period_micros);
     }
 
     /// The period of a tick the engine counts on, in microseconds.

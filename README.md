@@ -217,8 +217,8 @@ has none, so those an input can move stand out at a glance.
 system settings: the app the module starts in, the screen contrast, a 180°
 rotation for a module mounted upside down, a horizontal picture shift, the
 direction of each encoder, the trigger delay, and the calibration wizard
-(`CALIBRATE`, below). `TRIG DLY`, 0 to 31 ms by half milliseconds
-(journal/D-053, D-055), makes every app see its trigger inputs that much
+(`CALIBRATE`, below). `TRIG DLY`, 0 to 31 ms by steps of one tick of the
+loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
 later, a jack and an internal route alike, so that a CV an app latches on a
 clock, sent by the same sequencer, was converted after the clock and has
 settled; everything the apps play is late by as much. On the module it

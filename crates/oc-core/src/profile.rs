@@ -60,11 +60,16 @@ pub enum Stage {
     /// Sending one whole frame to the screen, piece by piece from the audio
     /// interrupt (backend).
     Frame,
+    /// How old the CV conversions are when the loop reads them, from the
+    /// start of the last chain the hardware completed; a stalled chain
+    /// makes it grow (backend, journal/D-055). What the trigger delay must
+    /// exceed.
+    AdcAge,
 }
 
 impl Stage {
     /// Every stage, in report order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Tick,
         Self::Acquire,
         Self::Update,
@@ -80,6 +85,7 @@ impl Stage {
         Self::VoiceParams,
         Self::AudioPeriod,
         Self::Frame,
+        Self::AdcAge,
     ];
 
     /// Number of stages.
@@ -110,6 +116,7 @@ impl Stage {
             Self::VoiceParams => "voice_params",
             Self::AudioPeriod => "audio_period",
             Self::Frame => "frame",
+            Self::AdcAge => "adc_age",
         }
     }
 }

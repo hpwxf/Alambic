@@ -444,17 +444,24 @@ fn run(running: &mut Running) -> ! {
     let mut longest_poll_micros: u64 = 0;
     loop {
         let mark = engine.clock().fine_count();
-        {
+        let age = {
             let (cv_inputs, _, triggers, panel, _) = engine.parts_mut();
             // The triggers first, then the latest conversions, which the
             // hardware runs on its own (journal/D-055): an edge is paired
             // with a CV converted after it by the trigger delay, which
             // exceeds the age of a conversion (issue #42).
             triggers.sample_capturing();
-            cv_inputs.sample();
+            let age = cv_inputs.sample();
             panel.sample();
-        }
+            age
+        };
         record_since(engine, Stage::Sample, mark);
+        if let Some(micros) = age {
+            let fine_per_micro = engine.clock().fine_per_micro();
+            engine
+                .profile_mut()
+                .record(Stage::AdcAge, micros.saturating_mul(fine_per_micro));
+        }
         // The interrupt plays the outputs; the engine renders no voice and
         // reports what it played (journal/D-040).
         engine.set_played(realtime::played());

@@ -39,9 +39,6 @@ use crate::platform::ENCODERS;
 /// module that held them having been saved again (journal/D-028).
 pub const FORMAT: u8 = 3;
 
-/// The step of the trigger delay on the settings screen, in microseconds.
-pub const TRIGGER_DELAY_STEP_MICROS: u16 = 500;
-
 /// The longest trigger delay, in microseconds (journal/D-053).
 pub const MAX_TRIGGER_DELAY_MICROS: u16 = 31_000;
 

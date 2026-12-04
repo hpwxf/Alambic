@@ -36,7 +36,7 @@ impl Row {
 /// The table's sections, each row with a short note: the reader of
 /// `cargo probe stats` should not need the source to know what a row times
 /// or which other row it sits inside.
-const GROUPS: [(&str, &[(Row, &str)]); 4] = [
+const GROUPS: [(&str, &[(Row, &str)]); 5] = [
     (
         "loop, one pass per tick",
         &[
@@ -114,6 +114,13 @@ const GROUPS: [(&str, &[(Row, &str)]); 4] = [
                 "taking new parameters, inside audio",
             ),
         ],
+    ),
+    (
+        "CV inputs, converted by the hardware",
+        &[(
+            Row::Stage(Stage::AdcAge),
+            "age of the codes read, from their chain's start; past TRIG DLY, an edge may meet an older CV",
+        )],
     ),
 ];
 

@@ -53,9 +53,10 @@ impl CvInputs {
     }
 
     /// Takes the four latest conversions, so the tick sees one coherent
-    /// snapshot: register reads, no wait (journal/D-055).
-    pub(crate) fn sample(&mut self) {
-        self.chain.read(&mut self.raw);
+    /// snapshot: register reads, no wait (journal/D-055). How old they
+    /// are, in microseconds, when the hardware converts them.
+    pub(crate) fn sample(&mut self) -> Option<u32> {
+        self.chain.read(&mut self.raw)
     }
 }
 
