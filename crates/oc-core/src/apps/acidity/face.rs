@@ -162,7 +162,7 @@ const EYE_SIDE: Sprite = Sprite {
 };
 const EYE_SQUINT: Sprite = Sprite {
     left: 6,
-    top: 3,
+    top: 4,
     rows: &[b"#..", b"##.", b".##", b"##.", b"#.."],
 };
 
