@@ -2,11 +2,14 @@
 # The ACIDITY applet (journal/D-051): open the app menu, move the highlight down
 # six times to ACIDITY (the third of SOUND), launch it, pick CUTOFF (four
 # detents, the second page) and raise it by ten steps (50 %, about 1.4 kHz),
-# then strike a note on TR1 with TR2 high: an accented note. The snapshot
-# shows the filter's page, CUTOFF picked, and the lamps of the note held:
-# GATE and ACC filled, and SLIDE too: the gate held for 100 ms with LEGATO ON,
-# the next note would slide to its pitch.
-ticks 400
+# then play seven sixteenths at 120 BPM on TR1 (gates of 70 ms), TR2 high on
+# the third, the fourth and the last: the trace of ENV jumps at each note and
+# falls back between them, faster after an accent (the shortest decay). The
+# snapshot shows the filter's page, CUTOFF picked, the trace, the face's wide
+# eyes of an accented note, and the lamps of the note held: GATE and ACC
+# filled, SLIDE empty: the gate held past 2 ms with LEGATO ON would slide to
+# a new pitch, but the pitch has not moved.
+ticks 1100
 20  button up down
 60  button down down
 70  button up up
@@ -27,5 +30,21 @@ ticks 400
 226 button right up
 250 encoder 1 +4
 260 encoder 2 +10
-300 trigger 2 high
 300 trigger 1 high
+370 trigger 1 low
+425 trigger 1 high
+495 trigger 1 low
+550 trigger 2 high
+550 trigger 1 high
+620 trigger 1 low
+620 trigger 2 low
+675 trigger 2 high
+675 trigger 1 high
+745 trigger 1 low
+745 trigger 2 low
+800 trigger 1 high
+870 trigger 1 low
+925 trigger 1 high
+995 trigger 1 low
+1050 trigger 2 high
+1050 trigger 1 high

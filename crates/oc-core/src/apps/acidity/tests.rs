@@ -99,6 +99,33 @@ fn a_held_gate_slides_with_legato_once_settled() {
 }
 
 #[test]
+fn sliding_shows_only_while_a_new_pitch_is_on_its_way() {
+    let mut app = AcidityApp::new();
+    let note = Setting::Note as usize;
+    let play = |app: &mut AcidityApp, ticks: u32| {
+        for _ in 0..ticks {
+            app.update(&tick(true, false, false));
+        }
+    };
+    play(&mut app, 10);
+    assert!(app.note().glide, "LEGATO ON: held past 2 ms");
+    assert!(!app.sliding(), "but nothing to slide to");
+    // A tie to a new pitch slides for `SLIDE`'s 60 ms.
+    app.set(note, ParamValue::Number(i32::from(DEFAULT_NOTE) + 7))
+        .unwrap();
+    play(&mut app, 60);
+    assert!(app.sliding(), "the tick it moved, then 59 ms");
+    play(&mut app, 1);
+    assert!(!app.sliding(), "there");
+    // A note struck at a new pitch jumps, though `LEGATO` soon holds it.
+    app.update(&tick(false, false, false));
+    app.set(note, ParamValue::Number(i32::from(DEFAULT_NOTE)))
+        .unwrap();
+    play(&mut app, 10);
+    assert!(app.note().glide && !app.sliding());
+}
+
+#[test]
 fn slide_high_slides_whatever_the_gate() {
     let mut app = AcidityApp::new();
     let legato = Setting::Legato as usize;
@@ -195,7 +222,7 @@ fn the_screen_shows_the_lamps_of_the_note() {
         let mut frame = FrameBuffer::new();
         app.render(&mut frame, &TickContext::default());
         // The gate's round, right of its label.
-        let x = 4 + crate::text::fonts::FONT_5X8.width_of("GATE") + 4;
+        let x = super::TRACE_LEFT + crate::text::fonts::FONT_5X8.width_of("GATE") + 4;
         frame.pixel(x, super::LAMPS_TOP + 3)
     };
     assert!(!lamps(&app), "an empty round");

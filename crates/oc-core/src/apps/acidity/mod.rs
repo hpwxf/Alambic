@@ -21,7 +21,9 @@
 //! at one volt per octave too, so that a pitch tracks it.
 
 pub mod dsp;
+pub mod face;
 pub mod generator;
+pub mod trace;
 
 use core::fmt::Write as _;
 
@@ -50,6 +52,9 @@ use crate::modulation::{Assign, AssignLine, Rate, Source};
 use crate::platform::{Button, CvChannel, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+
+use self::face::{Face, Mood};
+use self::trace::Trace;
 
 /// The note at start, C2: a bass line.
 pub const DEFAULT_NOTE: u8 = 36;
@@ -267,8 +272,23 @@ const PAGE_ROWS: usize = 4;
 /// Pages of settings.
 const PAGES: usize = Setting::ALL.len().div_ceil(PAGE_ROWS);
 
-/// Top row of the lamps under the settings.
-const LAMPS_TOP: i32 = 6 * ROW_HEIGHT;
+/// Top row of the lamps, the screen's last.
+const LAMPS_TOP: i32 = 7 * ROW_HEIGHT;
+
+/// Pixels between a lamp and the next label.
+const LAMP_GAP: i32 = 4;
+
+/// The smallest change of the pitch asked for that counts as a move, in
+/// thousandths: 1 %, about 17 cents, above the noise of a CV input.
+const PITCH_MOVE_PERMILLE: u32 = 10;
+
+/// Where the trace of the cutoff starts: a pixel under the settings.
+const TRACE_LEFT: i32 = 1;
+const TRACE_TOP: i32 = 5 * ROW_HEIGHT + 1;
+
+/// The top-left corner of the face's square, right of the trace's playhead,
+/// from under the settings to the bottom of the screen.
+const FACE_CORNER: Point = Point::new(WIDTH_I32 - 2 * face::RADIUS - 2, 5 * ROW_HEIGHT);
 
 /// The sound and its filter envelope, on A and B by default; a route may
 /// turn either off to free the jack (journal/D-046). Both are rendered at
@@ -308,6 +328,18 @@ pub struct AcidityApp {
     note: Note,
     /// How long the gate has been high, saturating.
     held_micros: u32,
+    /// How long it has been low, saturating: what puts the face to sleep.
+    idle_micros: u32,
+    /// The pitch asked for since it last moved, for how long, saturating,
+    /// and whether the move was to slide: what lights `SLIDE` and makes the
+    /// face whistle while a slide is under way.
+    pitch: MilliHertz,
+    pitch_held_micros: u32,
+    glided: bool,
+    /// The mood shown, held across the gaps between notes.
+    face: Face,
+    /// The cutoff played, as it moved.
+    trace: Trace,
 }
 
 impl AcidityApp {
@@ -326,6 +358,12 @@ impl AcidityApp {
                 accented: false,
             },
             held_micros: 0,
+            idle_micros: face::SLEEP_MICROS,
+            pitch: 0,
+            pitch_held_micros: 0,
+            glided: false,
+            face: Face::new(),
+            trace: Trace::new(),
         }
     }
 
@@ -334,7 +372,16 @@ impl AcidityApp {
         self.follow_panel(input);
         self.inputs.read(input);
         self.follow_note(input);
-        self.params()
+        let played = self.acidity();
+        self.trace.follow(&played, input.elapsed_micros);
+        self.idle_micros = if self.note.gate {
+            0
+        } else {
+            self.idle_micros.saturating_add(input.elapsed_micros)
+        };
+        self.follow_pitch(played.frequency, input.elapsed_micros);
+        self.face.follow(self.mood(), input.elapsed_micros);
+        Params::acidity(played)
     }
 
     /// The submenu follows the panel while it is open; otherwise the left
@@ -393,8 +440,15 @@ impl AcidityApp {
     /// What the outputs carry.
     #[must_use]
     pub fn params(&self) -> Params {
+        Params::acidity(self.acidity())
+    }
+
+    /// What the voice plays: the settings moved by their inputs, and the
+    /// note under way.
+    #[must_use]
+    pub fn acidity(&self) -> Acidity {
         let amount = |setting| u16::try_from(self.played(setting)).unwrap_or(0);
-        Params::acidity(Acidity {
+        Acidity {
             frequency: self.frequency(),
             shape: amount(Setting::Shape),
             width: amount(Setting::Width),
@@ -407,7 +461,7 @@ impl AcidityApp {
             drive: amount(Setting::Drive),
             amplitude: self.played(Setting::Level),
             note: self.note,
-        })
+        }
     }
 
     /// The setting the right encoder changes.
@@ -480,17 +534,15 @@ impl AcidityApp {
             })
     }
 
-    /// Draws the title, a page of settings and their inputs, and the lamps
-    /// of the note under way; the selected setting's input submenu over
-    /// them while it is open.
-    pub fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
+    /// Draws the title, a page of settings and their inputs, the cutoff
+    /// played as it moved, the face and the lamps of the note under way;
+    /// the selected setting's input submenu over them while it is open.
+    pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, AppId::Acidity.name(), Point::new(TITLE_LEFT, 0), lit);
-        let hertz = write_hertz(self.frequency());
-        text::draw(frame, hertz.as_str(), Point::new(last, 0), right);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         scroll_bar(
@@ -524,22 +576,57 @@ impl AcidityApp {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
             }
         }
+        self.trace.draw(frame, TRACE_LEFT, TRACE_TOP);
+        face::draw(frame, FACE_CORNER, self.face.mood(), context.tick_count);
         self.draw_lamps(frame);
         if self.inputs.is_open() {
             self.render_submenu(frame);
         }
     }
 
+    /// Keeps the pitch asked for, how long it has held and whether it moved
+    /// to slide: a move under [`PITCH_MOVE_PERMILLE`] (the noise of a CV) is
+    /// no move.
+    fn follow_pitch(&mut self, frequency: MilliHertz, elapsed_micros: u32) {
+        let step = self.pitch / 1_000 * PITCH_MOVE_PERMILLE;
+        if frequency.abs_diff(self.pitch) > step {
+            self.pitch = frequency;
+            self.pitch_held_micros = 0;
+            self.glided = self.note.glide;
+        } else {
+            self.pitch_held_micros = self.pitch_held_micros.saturating_add(elapsed_micros);
+        }
+    }
+
+    /// Whether the pitch is on its way to a new one: it moved while the
+    /// note slid, `SLIDE`'s time ago at most, and still slides. Not every
+    /// note held with `LEGATO ON`, nor a note struck at a new pitch, whose
+    /// slide only starts once the gate has settled.
+    #[must_use]
+    pub fn sliding(&self) -> bool {
+        let slide_micros = u32::try_from(self.played(Setting::Slide)).unwrap_or(0) * 1_000;
+        self.glided && self.note.glide && self.pitch_held_micros < slide_micros
+    }
+
+    /// What the note under way asks of the face: it whistles only while a
+    /// slide is under way ([`Self::sliding`]).
+    fn mood(&self) -> Mood {
+        let hard = self.played(Setting::Resonance) >= face::GRIT
+            || self.played(Setting::Drive) >= face::GRIT;
+        Mood::of(self.note, self.sliding(), hard, self.idle_micros)
+    }
+
     /// The gate, the accent and the slide of the note under way, each a
-    /// label and a round filled while it holds.
+    /// label and a round filled while it holds, packed left of the face.
     fn draw_lamps(&self, frame: &mut FrameBuffer) {
         let lit = TextStyle::lit(&FONT_5X8);
         let lamps = [
-            ("GATE", self.note.gate, 4),
-            ("ACC", self.note.accented && self.note.gate, 48),
-            ("SLIDE", self.note.glide, 86),
+            ("GATE", self.note.gate),
+            ("ACC", self.note.accented && self.note.gate),
+            ("SLIDE", self.sliding()),
         ];
-        for (label, on, left) in lamps {
+        let mut left = TRACE_LEFT;
+        for (label, on) in lamps {
             text::draw(frame, label, Point::new(left, LAMPS_TOP), lit);
             let end = left + FONT_5X8.width_of(label);
             let centre = Point::new(end + 4, LAMPS_TOP + 3);
@@ -548,6 +635,7 @@ impl AcidityApp {
             } else {
                 gfx::circle(frame, centre, 2, Ink::Lit);
             }
+            left = centre.x + 2 + LAMP_GAP;
         }
     }
 

@@ -68,8 +68,23 @@ assigned to it tracks the keyboard.
 
 ## Screen
 
-The title shows the pitch played, then come the page of settings, each with
-its input at the right (a round where it takes none yet), the waveform played
-between `SHAPE` and its value (`SUPERSAW`'s picture), and three lamps:
-`GATE`, `ACC` (the note under way is accented), `SLIDE` (a new pitch would
-slide). A lamp is filled while it holds.
+The title, then the page of settings, each with its input at the right (a
+round where it takes none yet), and the waveform played between `SHAPE` and
+its value (`SUPERSAW`'s picture). Under them:
+
+* the **trace** of what `ENV` puts out over the last 1.6 seconds, newest at
+  the dotted playhead: 0 V at the bottom, the envelope's 4 V peak and a full
+  accent's volt above it at the top. Each note jumps up and falls back at
+  `DECAY`'s pace (an accented note at the shortest), and close accents climb
+  with the accent sweep; an accented note's hump is filled. It is drawn
+  whether `ENV` reaches a jack or not;
+* a **face**, dark features on a lit disc, that plays along: mouth open
+  while the gate is high, eyes wide on an accent, glancing aside and
+  whistling while the pitch slides to a new one (not for every
+  note held with `LEGATO ON`), teeth gritted with `RESO` or `DRIVE` at 80 %
+  or more, a blink now and then at rest, asleep after four seconds without a
+  gate. It follows the phrase: a livelier look shows at once, a calmer one
+  after a quarter of a second, so it keeps singing between sixteenths;
+* three **lamps** on the last line: `GATE`, `ACC` (the note under way is
+  accented), `SLIDE` (the pitch is on its way to a new one, as for the face).
+  A lamp is filled while it holds.

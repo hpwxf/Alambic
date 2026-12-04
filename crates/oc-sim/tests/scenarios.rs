@@ -300,7 +300,7 @@ fn acidity_strikes_an_accented_note_on_its_filter_page() {
         note.glide,
         "held past 2 ms with LEGATO ON: the next note slides"
     );
-    assert_eq!(note.strike, 1);
+    assert_eq!(note.strike, 7, "seven sixteenths");
     assert_screen_matches(&mut simulator, "acidity");
 }
 
