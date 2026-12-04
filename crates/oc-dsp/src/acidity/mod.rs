@@ -54,6 +54,17 @@ pub const SHORTEST_DECAY_MS: u16 = 200;
 /// The longest [`Acidity::decay_ms`].
 pub const LONGEST_DECAY_MS: u16 = 2_000;
 
+/// The shortest [`Acidity::vca_decay_ms`].
+pub const SHORTEST_VCA_DECAY_MS: u16 = 100;
+
+/// The longest [`Acidity::vca_decay_ms`] that falls: the TB-303's, fixed
+/// there at about three seconds.
+pub const LONGEST_VCA_DECAY_MS: u16 = 3_000;
+
+/// [`Acidity::vca_decay_ms`] past the longest: the VCA holds while the gate
+/// is high, as the Devil Fish's infinite sustain.
+pub const VCA_HOLD_MS: u16 = 3_100;
+
 /// The shortest [`Acidity::slide_ms`].
 pub const SHORTEST_SLIDE_MS: u16 = 10;
 
@@ -87,9 +98,6 @@ const FILTER_ATTACK_S: f32 = 0.003;
 
 /// The VCA's attack.
 const AMP_ATTACK_S: f32 = 0.001;
-
-/// The time constant of the VCA's slow fall while the gate is held.
-const AMP_HOLD_S: f32 = 2.0;
 
 /// The time constant of the VCA's fall once the gate drops: about 8 ms to
 /// silence.
@@ -148,6 +156,10 @@ pub struct Acidity {
     /// The time the filter envelope takes to fall to a tenth, in
     /// milliseconds, from [`SHORTEST_DECAY_MS`] to [`LONGEST_DECAY_MS`].
     pub decay_ms: u16,
+    /// The time the VCA takes to fall to a tenth while the gate is held, in
+    /// milliseconds, from [`SHORTEST_VCA_DECAY_MS`] to
+    /// [`LONGEST_VCA_DECAY_MS`]; from [`VCA_HOLD_MS`] on, it does not fall.
+    pub vca_decay_ms: u16,
     /// How much an accented note adds, in thousandths: to the cutoff
     /// through the sweep, to the level, to [`Frame::env`].
     pub accent: u16,
@@ -172,6 +184,7 @@ impl Acidity {
         resonance: 0,
         env_mod: 0,
         decay_ms: SHORTEST_DECAY_MS,
+        vca_decay_ms: LONGEST_VCA_DECAY_MS,
         accent: 0,
         slide_ms: SHORTEST_SLIDE_MS,
         drive: 0,
@@ -339,7 +352,17 @@ impl Coefficients {
             decay: keep(decay_s / core::f32::consts::LN_10, rate),
             accent_decay: keep(seconds(SHORTEST_DECAY_MS) / core::f32::consts::LN_10, rate),
             amp_attack: 1.0 / (AMP_ATTACK_S * rate),
-            amp_hold: keep(AMP_HOLD_S, rate),
+            amp_hold: if params.vca_decay_ms >= VCA_HOLD_MS {
+                1.0
+            } else {
+                let vca_decay_s = seconds(
+                    params
+                        .vca_decay_ms
+                        .clamp(SHORTEST_VCA_DECAY_MS, LONGEST_VCA_DECAY_MS),
+                );
+                // A tenth after the decay's time, as the filter's.
+                keep(vca_decay_s / core::f32::consts::LN_10, rate)
+            },
             release: keep(AMP_RELEASE_S, rate),
             sweep: approach(SWEEP_S.0 + SWEEP_S.1 * resonance, rate),
             accent_gain: accent,

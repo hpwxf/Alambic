@@ -10,37 +10,55 @@ VCA, an accent and a slide. It lives in the `SOUND` column of the app menu.
 |---|---|---|
 | `OUT` | A | the sound |
 | `ENV` | B | the filter envelope, 0 to 4 V at its peak, up to 1 V more under a full accent: a filter or a VCA elsewhere can follow it |
-| `GATE` | `TR1` | a rising gate strikes a note; while it stays high the note is held; low, the sound fades out in about 8 ms |
-| `ACC` | `TR2` | high when the gate rises (or within the next 2 ms), the note is accented |
+| `GATE` | `TR1` | while high, the VCA is open and the note held; low, the sound fades out in about 8 ms. At `OFF`, shown `OPEN`, it reads high: the VCA stays open, as an oscillator without one |
+| `STRIKE` | `OFF`, shown `=GATE` | a rising edge strikes a note: the envelopes start again and the accent is read. At `OFF` it follows `GATE`'s source, so that a gate routed elsewhere strikes too; plugged into a jack of its own, it strikes alone |
+| `ACC` | `TR2` | high when the note is struck (or within the next 2 ms), the note is accented |
 | `SLIDE` | `TR3` | while high, the pitch slides to each new note |
 
 Every port can be routed elsewhere on the routing page (a long press of
 `up`): the outputs to another jack or to `OFF`, the inputs to another
 trigger, to another app's port, or to `OFF`.
 
-No gate, no sound: the voice is silent until a note is struck.
+At start, `TR1` both strikes and gates, as on the TB-303: no gate, no sound.
+Two patches go further:
+
+* **A plucked drone**: `GATE` to `OFF` (`OPEN`) and `STRIKE` to `TR1`. The
+  sound never stops; each trigger on `TR1` plucks it through the filter
+  envelope, and `VCA DECAY` at `HOLD` keeps it from fading.
+* **A drone**: `GATE` to `OFF` and nothing on `STRIKE`, `VCA DECAY` at
+  `HOLD`: the oscillator through the filter at its cutoff.
+
+`OFF` is a routing choice: an empty jack still reads low, so pulling the
+cable out of `TR1` closes the VCA (the module cannot tell a cable is
+missing).
 
 ## Notes, ties and slides
 
-* A **rising gate** strikes a note: both envelopes start again from where
-  they are (no click), and the accent is read.
+* A **strike** (a rising `STRIKE`, which is the rising gate at start)
+  starts both envelopes again from where they are (no click), and the
+  accent is read. A gate that rises without a strike opens the VCA on the
+  filter envelope as it is.
+* While the gate is held, the VCA falls to a tenth in `VCA DECAY`, as the
+  TB-303's does in about three seconds; at `HOLD` it does not fall.
 * A gate **held** from one note to the next is a **tie**: nothing starts
   again. The pitch follows `NOTE` as it changes.
 * With `LEGATO ON` (at start), a tie **slides**: once the gate has been high
-  for 2 ms, a new pitch is reached through the slide's glide instead of at
-  once. That is the TB-303's slide, which is a held gate. A pitch that
-  arrives within 2 ms of its gate (a sequencer's CV settling) still jumps.
+  for 2 ms past the strike, a new pitch is reached through the slide's glide
+  instead of at once. That is the TB-303's slide, which is a held gate. A
+  pitch that arrives within 2 ms of its strike (a sequencer's CV settling)
+  still jumps.
 * `SLIDE` high slides whatever the gate, for a sequencer that outputs its
   slides apart.
 
 `MELODY` plays `ACIDITY` without a cable: assign `ACIDITY`'s `NOTE` to `1:NOTE` (the
 right encoder's click, `INPUT`), and plug its `GATE` into `1:GATE` on the
-routing page; `MELODY`'s `LEGATO` then gives slides.
+routing page (`STRIKE`, at `=GATE`, follows); `MELODY`'s `LEGATO` then gives
+slides.
 
 ## Settings
 
 The left encoder picks a setting, the right one changes it; three pages of
-four.
+four, and `VCA DECAY` alone on a fourth.
 
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|
@@ -56,6 +74,7 @@ four.
 | 3 | `SLIDE` | 10–200 ms | 60 ms | the time a slide takes to come within about 5 % of its note |
 | 3 | `DRIVE` | 0–100 % | 0 % | the saturation of the output, its peak kept at `LEVEL` |
 | 3 | `LEGATO` | `ON` / `OFF` | `ON` | whether a held gate slides |
+| 4 | `VCA DECAY` | 0.1–3 s, `HOLD` | 3 s | the time the VCA takes to fall to a tenth while the gate is held, the TB-303's at 3 s; `HOLD` keeps it open, as the Devil Fish's infinite sustain |
 
 The **accent sweep** smooths the accented envelope, more slowly as `RESO`
 rises, as on the TB-303: accents close together climb.
@@ -85,6 +104,7 @@ its value (`SUPERSAW`'s picture). Under them:
   or more, a blink now and then at rest, asleep after four seconds without a
   gate. It follows the phrase: a livelier look shows at once, a calmer one
   after a quarter of a second, so it keeps singing between sixteenths;
-* three **lamps** on the last line: `GATE`, `ACC` (the note under way is
-  accented), `SLIDE` (the pitch is on its way to a new one, as for the face).
-  A lamp is filled while it holds.
+* four **lamps** on the last line, in the small font: `GATE`, `STRIKE`
+  (lit for 50 ms after a strike, so that a short trigger shows), `ACC` (the
+  note under way is accented), `SLIDE` (the pitch is on its way to a new
+  one, as for the face). A lamp is filled while it holds.

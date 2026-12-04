@@ -4,14 +4,17 @@
 //! `SUPERSAW`'s, waveform drawn beside `SHAPE` included
 //! ([`crate::apps::common::shape`]).
 //!
-//! `TR1` gates the notes (`GATE`), `TR2` accents them (`ACC`), `TR3` makes
-//! them slide (`SLIDE`); the routing page may plug other triggers or the
-//! ports of another instance in (journal/D-046, D-048). A rising gate
-//! strikes a note: the envelopes start again, and `ACC` high then (or in
-//! the next millisecond) accents it. A gate held from one note to the next
-//! ties them: no new strike; with `LEGATO ON` the pitch then slides to the
-//! new note, as the TB-303's does, and `SLIDE` high slides it whatever the
-//! gate. A dropped gate lets the VCA fall silent.
+//! `TR1` both strikes the notes (`STRIKE`, its rising edge) and gates them
+//! (`GATE`, its level), `TR2` accents them (`ACC`), `TR3` makes them slide
+//! (`SLIDE`); the routing page may plug other triggers or the ports of
+//! another instance in (journal/D-046, D-048), and turn `GATE` off, which
+//! leaves the VCA open (`OPEN`: it rests high). A strike starts the
+//! envelopes again, and `ACC` high then (or in the next millisecond)
+//! accents it. A gate held from one note to the next with no strike between
+//! ties them; with `LEGATO ON` the pitch slides to a new note once the gate
+//! has been held a little past the strike, as the TB-303's does, and
+//! `SLIDE` high slides it whatever the gate. A dropped gate lets the VCA
+//! fall silent.
 //!
 //! The sound comes out on `OUT` (A by default), the filter envelope, accent
 //! included, on `ENV` (B). The left encoder picks a setting, the right one
@@ -28,8 +31,9 @@ pub mod trace;
 use core::fmt::Write as _;
 
 use self::dsp::{
-    Acidity, FULL, HIGHEST_CUTOFF_HZ, LONGEST_DECAY_MS, LONGEST_SLIDE_MS, LOWEST_CUTOFF_HZ, Note,
-    SHORTEST_DECAY_MS, SHORTEST_SLIDE_MS, SQUARE_WIDTH,
+    Acidity, FULL, HIGHEST_CUTOFF_HZ, LONGEST_DECAY_MS, LONGEST_SLIDE_MS, LONGEST_VCA_DECAY_MS,
+    LOWEST_CUTOFF_HZ, Note, SHORTEST_DECAY_MS, SHORTEST_SLIDE_MS, SHORTEST_VCA_DECAY_MS,
+    SQUARE_WIDTH, VCA_HOLD_MS,
 };
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, level_text};
@@ -39,7 +43,9 @@ use crate::apps::common::note::{
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
+use crate::apps::{
+    App, AppId, InputKind, InputPort, InputSnapshot, InputSource, Port, Rest, TickContext,
+};
 use crate::audio::MilliHertz;
 use crate::fixed;
 use crate::fmt::TextBuf;
@@ -50,7 +56,7 @@ use crate::modulation::editor::Param;
 use crate::modulation::slots::Modulations;
 use crate::modulation::{Assign, AssignLine, Rate, Source};
 use crate::platform::{Button, CvChannel, MilliVolts};
-use crate::text::fonts::FONT_5X8;
+use crate::text::fonts::{FONT_4X6, FONT_5X8};
 use crate::text::{self, Alignment, TextStyle};
 
 use self::face::{Face, Mood};
@@ -91,11 +97,13 @@ pub enum Setting {
     Drive,
     /// Whether a held gate slides to the next note.
     Legato,
+    /// The VCA's fall while the gate is held, or none (`HOLD`).
+    VcaDecay,
 }
 
 impl Setting {
     /// Every setting, top to bottom.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Note,
         Self::Shape,
         Self::Width,
@@ -108,6 +116,7 @@ impl Setting {
         Self::Slide,
         Self::Drive,
         Self::Legato,
+        Self::VcaDecay,
     ];
 
     /// The label on screen.
@@ -126,15 +135,17 @@ impl Setting {
             Self::Slide => "SLIDE",
             Self::Drive => "DRIVE",
             Self::Legato => "LEGATO",
+            Self::VcaDecay => "VCA DECAY",
         }
     }
 
     /// Where this setting's input is kept, its rank among the assignable
-    /// parameters (journal/D-045): every setting before `LEGATO`, which
-    /// takes none.
+    /// parameters (journal/D-045): every setting but `LEGATO`, which takes
+    /// none.
     const fn input_slot(self) -> Option<usize> {
         match self {
             Self::Legato => None,
+            Self::VcaDecay => Some(Self::Legato as usize),
             setting => Some(setting as usize),
         }
     }
@@ -164,6 +175,12 @@ impl Setting {
                 SHORTEST_SLIDE_MS as i32,
                 (19, 500),
             ),
+            // `HOLD` included.
+            Self::VcaDecay => Rate::new(
+                (SHORTEST_VCA_DECAY_MS as i32, VCA_HOLD_MS as i32),
+                SHORTEST_VCA_DECAY_MS as i32,
+                (3, 5),
+            ),
         };
         Some(rate)
     }
@@ -186,7 +203,7 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
 /// milliseconds; the level in millivolts, read as volts.
 #[allow(clippy::cast_possible_wrap)]
 // Every bound here is in the thousands at most.
-pub const PARAM_SPECS: [ParamSpec; 12] = [
+pub const PARAM_SPECS: [ParamSpec; 13] = [
     NOTE_SPEC,
     SHAPE_SPEC,
     WIDTH_SPEC,
@@ -213,6 +230,15 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
     .assignable(),
     amount::spec("DRIVE"),
     ParamSpec::toggle("LEGATO"),
+    // In tenths of a second; its top, `VCA_HOLD_MS`, is `HOLD`.
+    ParamSpec::number(
+        "VCA DECAY",
+        (SHORTEST_VCA_DECAY_MS as i32, VCA_HOLD_MS as i32),
+        100,
+        0,
+        Unit::Milliseconds,
+    )
+    .assignable(),
 ];
 
 /// What `ACIDITY` plays once its inputs moved its settings, and the note under
@@ -228,7 +254,7 @@ pub const OBSERVABLES: [ParamSpec; 5] = [
 /// What each setting takes at start: `CV1` added to the note, the V/oct an
 /// oscillator is patched by; nothing for the others, so that an unplugged
 /// input's noise moves nothing (journal/D-037, revision of 2026-11-18).
-const DEFAULT_ASSIGNS: [Assign; 11] = [
+const DEFAULT_ASSIGNS: [Assign; 12] = [
     Assign {
         input: Some(Source::Jack(CvChannel::One)),
         ..Assign::NONE
@@ -243,12 +269,14 @@ const DEFAULT_ASSIGNS: [Assign; 11] = [
     Assign::NONE,
     Assign::NONE,
     Assign::NONE,
+    Assign::NONE,
 ];
 
 /// The panel's value of each setting at start, `NOTE` to `DRIVE`, then
-/// `LEGATO` as 1: C2, a sawtooth, 1.5 V, a cutoff near 400 Hz, some
-/// resonance and envelope, half an accent, the TB-303's 60 ms slide.
-const DEFAULTS: [i32; 12] = [
+/// `LEGATO` as 1 and `VCA DECAY`: C2, a sawtooth, 1.5 V, a cutoff near
+/// 400 Hz, some resonance and envelope, half an accent, the TB-303's 60 ms
+/// slide and three seconds of VCA.
+const DEFAULTS: [i32; 13] = [
     DEFAULT_NOTE as i32,
     0,
     SQUARE_WIDTH as i32,
@@ -261,6 +289,7 @@ const DEFAULTS: [i32; 12] = [
     60,
     0,
     1,
+    LONGEST_VCA_DECAY_MS as i32,
 ];
 
 /// Right edge of a setting's value, left of the input's name.
@@ -276,7 +305,7 @@ const PAGES: usize = Setting::ALL.len().div_ceil(PAGE_ROWS);
 const LAMPS_TOP: i32 = 7 * ROW_HEIGHT;
 
 /// Pixels between a lamp and the next label.
-const LAMP_GAP: i32 = 4;
+const LAMP_GAP: i32 = 3;
 
 /// The smallest change of the pitch asked for that counts as a move, in
 /// thousandths: 1 %, about 17 cents, above the noise of a CV input.
@@ -287,9 +316,10 @@ const TRACE_LEFT: i32 = 1;
 const TRACE_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
 /// The top-left corner of the face's square, right of the trace's playhead,
-/// its disc touching the bottom of the screen, a pixel under the settings.
+/// its disc touching the bottom and the right of the screen, a pixel under
+/// the settings.
 const FACE_CORNER: Point = Point::new(
-    WIDTH_I32 - 2 * face::RADIUS - 2,
+    WIDTH_I32 - 2 * face::RADIUS - 1,
     HEIGHT_I32 - 2 * face::RADIUS - 1,
 );
 
@@ -299,24 +329,23 @@ const FACE_CORNER: Point = Point::new(
 /// (journal/D-048).
 const PORTS: [Port; 2] = [Port::audio("OUT"), Port::audio("ENV")];
 
-/// `TR1` gates the notes, `TR2` accents them, `TR3` slides them.
-const INPUTS: [InputPort; 3] = [
-    InputPort {
-        name: "GATE",
-        kind: InputKind::Trigger,
-        lane: 0,
-    },
-    InputPort {
-        name: "ACC",
-        kind: InputKind::Trigger,
-        lane: 1,
-    },
-    InputPort {
-        name: "SLIDE",
-        kind: InputKind::Trigger,
-        lane: 2,
-    },
+/// `TR1` gates the notes and strikes them, `TR2` accents them, `TR3`
+/// slides them (revision of 2026-12-04 of journal/D-051). `GATE` rests
+/// high: routed nowhere, the VCA stays open. `STRIKE` is routed nowhere at
+/// first and then follows `GATE`'s source, so that a gate plugged elsewhere
+/// (another instance's) strikes too; plugged in itself, it strikes alone.
+const INPUTS: [InputPort; 4] = [
+    InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
+    InputPort::new("STRIKE", InputKind::Trigger, 3)
+        .reading(InputSource::Off)
+        .resting(Rest::Follows(0)),
+    InputPort::new("ACC", InputKind::Trigger, 1),
+    InputPort::new("SLIDE", InputKind::Trigger, 2),
 ];
+
+/// How long the `STRIKE` lamp stays lit after a strike, so that a trigger
+/// of a millisecond shows.
+const STRIKE_LAMP_MICROS: u32 = 50_000;
 
 /// One TB-303 style voice.
 #[derive(Debug, Clone)]
@@ -324,13 +353,15 @@ pub struct AcidityApp {
     selected: usize,
     /// The panel's value of each setting, in [`Setting::ALL`]'s order,
     /// `LEGATO` as 0 or 1.
-    values: [i32; 12],
+    values: [i32; 13],
     /// The input of each setting that takes one, and the submenu.
-    inputs: Modulations<11>,
+    inputs: Modulations<12>,
     /// The note under way, as the voice takes it.
     note: Note,
-    /// How long the gate has been high, saturating.
-    held_micros: u32,
+    /// Whether `STRIKE` was high on the last tick, and how long since the
+    /// last strike, saturating.
+    striking: bool,
+    since_strike_micros: u32,
     /// How long it has been low, saturating: what puts the face to sleep.
     idle_micros: u32,
     /// The pitch asked for since it last moved, for how long, saturating,
@@ -360,7 +391,8 @@ impl AcidityApp {
                 glide: false,
                 accented: false,
             },
-            held_micros: 0,
+            striking: false,
+            since_strike_micros: u32::MAX,
             idle_micros: face::SLEEP_MICROS,
             pitch: 0,
             pitch_held_micros: 0,
@@ -420,24 +452,28 @@ impl AcidityApp {
         self.values[index] = PARAM_SPECS[index].turned(self.values[index], detents);
     }
 
-    /// Follows the gate, the accent and the slide: a rising gate strikes a
-    /// note, accented if `ACC` is high then or within [`SETTLE_MICROS`]; the
-    /// pitch slides while `SLIDE` is high, or with `LEGATO ON` once the gate
-    /// has been high that long.
+    /// Follows the strike, the gate, the accent and the slide: a rising
+    /// `STRIKE` strikes a note, accented if `ACC` is high then or within
+    /// [`SETTLE_MICROS`]; the pitch slides while `SLIDE` is high, or with
+    /// `LEGATO ON` while the gate is high that long after the strike.
     fn follow_note(&mut self, input: &InputSnapshot) {
-        let [gate, accent, slide, _] = input.triggers;
-        if gate && !self.note.gate {
+        let [gate, accent, slide, strike] = input.triggers;
+        if strike && !self.striking {
             self.note.strike = self.note.strike.wrapping_add(1);
             self.note.accented = accent;
-            self.held_micros = 0;
-        } else if gate {
-            self.held_micros = self.held_micros.saturating_add(input.elapsed_micros);
-            if self.held_micros < SETTLE_MICROS {
+            self.since_strike_micros = 0;
+        } else {
+            self.since_strike_micros = self
+                .since_strike_micros
+                .saturating_add(input.elapsed_micros);
+            if self.since_strike_micros < SETTLE_MICROS {
                 self.note.accented |= accent;
             }
         }
+        self.striking = strike;
         self.note.gate = gate;
-        self.note.glide = slide || (self.legato() && gate && self.held_micros >= SETTLE_MICROS);
+        let settled = self.since_strike_micros >= SETTLE_MICROS;
+        self.note.glide = slide || (self.legato() && gate && settled);
     }
 
     /// What the outputs carry.
@@ -459,6 +495,7 @@ impl AcidityApp {
             resonance: amount(Setting::Resonance),
             env_mod: amount(Setting::EnvMod),
             decay_ms: amount(Setting::Decay),
+            vca_decay_ms: amount(Setting::VcaDecay),
             accent: amount(Setting::Accent),
             slide_ms: amount(Setting::Slide),
             drive: amount(Setting::Drive),
@@ -622,17 +659,19 @@ impl AcidityApp {
     /// The gate, the accent and the slide of the note under way, each a
     /// label and a round filled while it holds, packed left of the face.
     fn draw_lamps(&self, frame: &mut FrameBuffer) {
-        let lit = TextStyle::lit(&FONT_5X8);
+        // The small font: four names and their rounds fit left of the face.
+        let lit = TextStyle::lit(&FONT_4X6);
         let lamps = [
             ("GATE", self.note.gate),
+            ("STRIKE", self.since_strike_micros < STRIKE_LAMP_MICROS),
             ("ACC", self.note.accented && self.note.gate),
             ("SLIDE", self.sliding()),
         ];
         let mut left = TRACE_LEFT;
         for (label, on) in lamps {
-            text::draw(frame, label, Point::new(left, LAMPS_TOP), lit);
-            let end = left + FONT_5X8.width_of(label);
-            let centre = Point::new(end + 4, LAMPS_TOP + 3);
+            text::draw(frame, label, Point::new(left, LAMPS_TOP + 1), lit);
+            let end = left + FONT_4X6.width_of(label);
+            let centre = Point::new(end + 3, LAMPS_TOP + 3);
             if on {
                 gfx::fill_circle(frame, centre, 2, Ink::Lit);
             } else {
@@ -685,6 +724,13 @@ impl AcidityApp {
             Setting::Cutoff => write_cutoff(&mut line, cutoff_hertz(value)),
             Setting::Decay | Setting::Slide => {
                 let _ = write!(line, "{value} MS");
+            }
+            Setting::VcaDecay if value >= i32::from(VCA_HOLD_MS) => {
+                let _ = write!(line, "HOLD");
+            }
+            Setting::VcaDecay => {
+                let tenths = (value + 50) / 100;
+                let _ = write!(line, "{}.{} S", tenths / 10, tenths % 10);
             }
             Setting::Legato => {
                 let _ = write!(line, "{}", if self.legato() { "ON" } else { "OFF" });
