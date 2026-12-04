@@ -2,6 +2,7 @@
 //! slide, the oscillator, the envelopes, the accent sweep, the ladder and
 //! the drive, from the [`Coefficients`] it copies.
 
+use super::envelope::FilterEnvelope;
 use super::ladder::Ladder;
 use super::{Coefficients, Frame, MAX_RATIO};
 use crate::approx::{exp2, tan, tanh};
@@ -30,20 +31,13 @@ pub struct AcidityVoice {
     /// The DC blocker's last input and output.
     dc: (f32, f32),
     ladder: Ladder,
-    /// The filter envelope, zero to one.
-    filter: f32,
-    /// Whether it is still rising.
-    filter_rising: bool,
-    /// What the filter envelope keeps per sample as it falls, for this note.
-    decay: f32,
+    /// The filter envelope and the accent sweep, with the strike last
+    /// started.
+    filter: FilterEnvelope,
     /// The VCA, zero to one.
     amp: f32,
     /// Whether it is still rising.
     amp_rising: bool,
-    /// The accent sweep: the accented envelope, smoothed.
-    sweep: f32,
-    /// The strike last started.
-    strike: u8,
 }
 
 impl AcidityVoice {
@@ -58,13 +52,9 @@ impl AcidityVoice {
             sliding: false,
             dc: (0.0, 0.0),
             ladder: Ladder::NEW,
-            filter: 0.0,
-            filter_rising: false,
-            decay: 0.0,
+            filter: FilterEnvelope::NEW,
             amp: 0.0,
             amp_rising: false,
-            sweep: 0.0,
-            strike: 0,
         }
     }
 
@@ -75,16 +65,9 @@ impl AcidityVoice {
     pub fn apply(&mut self, setup: &Coefficients) {
         self.coefficients = *setup;
         let note = setup.note;
-        if note.strike != self.strike {
-            self.strike = note.strike;
-            self.filter_rising = true;
+        if self.filter.apply(setup) {
             self.amp_rising = true;
         }
-        self.decay = if note.accented {
-            setup.accent_decay
-        } else {
-            setup.decay
-        };
         // From rest, a note has nowhere to slide from.
         if note.glide && !self.saw.step().is_zero() {
             // Where the pitch was, against the new target.
@@ -106,7 +89,7 @@ impl AcidityVoice {
     /// The filter envelope now, zero to one.
     #[must_use]
     pub const fn filter_envelope(&self) -> f32 {
-        self.filter
+        self.filter.level()
     }
 
     /// The VCA now, zero to one.
@@ -145,19 +128,8 @@ impl AcidityVoice {
         let input = c.dc * (blocked + raw - previous);
         self.dc = (raw, input);
 
-        // The filter envelope runs on whatever the gate does, as the
-        // TB-303's.
-        if self.filter_rising {
-            self.filter += c.filter_attack;
-            if !below(self.filter, 1.0) {
-                self.filter = 1.0;
-                self.filter_rising = false;
-            }
-        } else {
-            self.filter *= self.decay;
-        }
-        let accented = if c.note.accented { self.filter } else { 0.0 };
-        self.sweep += (accented - self.sweep) * c.sweep;
+        let accented = self.filter.next(c);
+        let (filter, sweep) = (self.filter.level(), self.filter.sweep());
         if !c.note.gate {
             self.amp *= c.release;
         } else if self.amp_rising {
@@ -172,7 +144,7 @@ impl AcidityVoice {
 
         // The cutoff, in octaves of the rate, then the stages' gain for a
         // peak there: `tan(pi f / fs) / sqrt 2` (the peak sits at `√2 ωc`).
-        let octaves = c.cutoff + c.env_octaves * self.filter + c.accent_octaves * self.sweep;
+        let octaves = c.cutoff + c.env_octaves * filter + c.accent_octaves * sweep;
         let ratio = exp2(octaves).min(MAX_RATIO);
         let g = tan(core::f32::consts::PI * ratio) * core::f32::consts::FRAC_1_SQRT_2;
         let filtered = self.ladder.next(input, g, c.feedback);
@@ -183,7 +155,7 @@ impl AcidityVoice {
         }
         Frame {
             out: millivolts(level * c.amplitude),
-            env: millivolts(c.env_peak * self.filter + c.env_accent * self.sweep),
+            env: self.filter.output(c),
         }
     }
 }

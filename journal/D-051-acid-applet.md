@@ -140,3 +140,32 @@ L'historique (ce fichier jusqu'ici, `docs/plan/etape-18-acid.md`, `docs/plan/ava
 l'étape 18 dans `PLAN.md`) garde le nom d'alors. Le `MENU_NAMES` de `xtask` ajouté par la révision précédente
 disparaît : le module porte le nom du menu.
 
+
+## Révision du 2026-12-04 (écran) : l'enveloppe tracée, un visage, plus de fréquence au titre
+
+L'utilisateur trouve les voyants `GATE`, `ACC`, `SLIDE` utiles mais secs, et la fréquence au titre inutile. Après
+des maquettes au pixel près, il retient : sous les réglages, la trace de l'enveloppe du filtre sur la largeur
+restante, un visage à droite, les voyants serrés à gauche sur la dernière ligne, le titre sans la fréquence.
+Il écarte une frise des notes jouées : c'est au générateur de notes (`MELODY`) de les montrer, pas à la voix.
+
+* **La trace est la sortie `ENV`** (0 à 5 V : 4 V au sommet de l'enveloppe, 1 V de plus sous un accent plein), une
+  colonne toutes les 16 ms, environ 1,6 s à l'écran. Une première version traçait la coupure jouée sur sa course de
+  7,6 octaves : à 14 px de haut, une note à `ENV MOD` 50 % n'y montait que de 2 à 4 px. La sortie `ENV` se lit sans
+  réglage, et c'est ce que porte le jack B quand il est routé.
+* **L'applet fait tourner l'enveloppe de la voix, pas une copie** : `oc_dsp::acidity::FilterEnvelope` (l'enveloppe
+  du filtre et l'*accent sweep*, sa frappe comprise) sort de `AcidityVoice`, qui s'en sert telle quelle (échantillons
+  identiques, tests de `oc-dsp` inchangés) ; l'applet en garde une à 1 kHz, préparée par `Coefficients::new` à ce
+  rythme quand la résonance, `DECAY`, `ACCENT` ou la note changent. Les applets ne voient toujours pas la voix d'un
+  backend (D-044) ; lire `cv_out` aurait rendu la trace muette dès que `ENV` n'est routé nulle part.
+* **Le visage** (23 px, en vidéo inverse comme le smiley jaune : traits sombres sur un disque allumé) répète ce
+  que montrent les voyants, pour le plaisir : bouche ouverte sous la gate, yeux écarquillés sous un accent, regard de
+  côté et sifflement pendant un glissé, dents serrées à `RESO` ou `DRIVE` de 80 % et plus, clignement au repos,
+  endormi après 4 s sans gate. Une humeur plus vive s'affiche aussitôt, une plus calme après 250 ms : il ne tressaute
+  pas entre deux doubles-croches.
+* **Le voyant `SLIDE` et le visage montrent un glissé en cours**, et non `Note::glide` : avec `LEGATO ON` (le
+  réglage de départ), toute gate tenue plus de 2 ms met `glide` à vrai, et le voyant clignotait à chaque note, sans
+  `TR3` ni changement de hauteur. Il s'allume quand la hauteur a bougé (de plus de `PITCH_MOVE_PERMILLE`, pas le
+  bruit d'une CV) pendant que la note glissait, au plus le temps de `SLIDE` ; une note frappée sur une nouvelle
+  hauteur saute, même si `LEGATO` la tient ensuite. La sonde garde `GLIDE`, l'état de la note.
+* **Coût** (relevé dans `docs/plan/avancement/etape-18.md`) : `.text` +3,3 Kio, 968 o de pile en moins (3 528 o
+  libres), l'état d'`ACIDITY` que construit `Instance::new` ayant grandi de la trace.
