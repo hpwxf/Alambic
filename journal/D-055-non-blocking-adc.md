@@ -5,8 +5,8 @@
 | **Identifiant** | D-055 |
 | **Date** | 2026-12-04 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | ADR seul : le commit de cette entrée ; implémentation à venir (issue #42, étape 3) |
+| **Statut** | adoptée, révisée |
+| **Commits** | ADR seul : `e656ff4` ; implémentation et révision du 2026-12-04 : le commit suivant (issue #42, étape 3) |
 | **Relations** | tranche la piste « ADC en attente » de D-023 (pistes au-delà de C+) ; révisera D-053 (délai compté en ticks) et D-028 (format des réglages) ; boucle coopérative de D-008 ; PIT de D-033 ; règle `unsafe` de `AGENTS.md` |
 
 ## 1. Contexte
@@ -97,3 +97,29 @@ son sens si la cadence change. Un front et sa CV vont ensemble par câble comme 
 * Une applet qui a besoin de CV plus fraîches que la chaîne (un suivi de CV à l'échantillon) : une chaîne plus rapide
   ou un anneau par DMA.
 * Un conflit sur le PIT ou sur ADC_ETC avec le chemin audio : un autre déclencheur (GPT, QTimer).
+
+## Révision du 2026-12-04 : à l'implémentation, durée mesurée, repli, défaut par backend
+
+**Durée de la chaîne mesurée au démarrage**, et non calculée : l'horloge asynchrone de l'ADC (ADACK) varie d'une puce à
+l'autre. Quatre chaînes lancées par logiciel sont chronométrées sur le compteur de cycles ; la plus longue, plus un
+quart, donne la période du PIT. L'âge maximal d'un code lu vaut alors une période plus une chaîne ; le journal USB du
+démarrage l'écrit.
+
+**Vérification et repli.** Le démarrage compte les chaînes que le matériel termine en 10 ms. Si le PIT, XBAR ou
+ADC_ETC ne les lancent pas, la lecture repasse à une chaîne lancée par logiciel et attendue à chaque tick (bloquante
+comme avant, mais juste) ; si l'ADC ne finit aucune chaîne, les codes restent à 0. Le journal dit lequel.
+
+**Le canal 1 du PIT** est configuré et lancé avant que le PIT ne soit remis à `oc-realtime`, qui ne touche qu'au canal
+0 : la propriété du PIT ne change pas.
+
+**Défaut du délai par backend** (choix de l'utilisateur, 2026-12-04). Le simulateur et Rack lisent triggers et CV au
+même instant : aucun âge à couvrir. `Settings::DEFAULT` garde donc 0, et les tests comptent toujours les ticks depuis
+le front ; le firmware démarre à `MODULE_TRIGGER_DELAY_MICROS` (1 ms) quand il ne trouve aucun réglage, et avertit
+au démarrage si l'âge maximal mesuré le dépasse. C'est une constante vérifiée, non un calcul : le « défaut calculé »
+du § 4 n'est pas retenu. 0 ms reste réglable partout ; `SETUP` affiche alors un signe d'avertissement à côté de la
+valeur (demande de l'utilisateur).
+
+**Le délai en temps** : microsecondes dans `Settings` (`trigger_delay_micros`), pas de 0,5 ms dans `SETUP`, converti
+en ticks à l'arrondi supérieur selon `Engine::set_tick_period_micros` (1 ms par défaut, la période de `oc-board` sur le
+module) ; registre de 64 bits, 63 ticks au plus. Format des réglages 3 ; les formats 2 (délai en ticks d'une
+milliseconde) et 1 sont encore lus, à retirer une fois le module de l'utilisateur réenregistré (seul utilisateur).

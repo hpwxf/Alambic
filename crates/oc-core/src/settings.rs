@@ -37,11 +37,29 @@ use crate::platform::ENCODERS;
 /// rather than misreading them, unless [`decode`] and
 /// [`SettingsStore::load`] still read the older format: format 1, before
 /// the trigger delay (journal/D-053), is, so that a module keeps its
-/// calibration across the update.
-pub const FORMAT: u8 = 2;
+/// calibration across the update. Format 2 kept the delay in ticks of a
+/// millisecond; format 3 keeps it in microseconds (journal/D-055).
+pub const FORMAT: u8 = 3;
 
 /// The format before the trigger delay, still read.
 const FORMAT_1: u8 = 1;
+
+/// The format with the trigger delay in ticks of a millisecond, still read.
+const FORMAT_2: u8 = 2;
+
+/// The step of the trigger delay on the settings screen, in microseconds.
+pub const TRIGGER_DELAY_STEP_MICROS: u16 = 500;
+
+/// The longest trigger delay, in microseconds (journal/D-053).
+pub const MAX_TRIGGER_DELAY_MICROS: u16 = 31_000;
+
+/// The trigger delay the firmware starts with on a module never set up:
+/// past the age of a CV conversion there (journal/D-055), so that an edge
+/// is paired with a CV converted after it, through a cable as through a
+/// route; the firmware checks at boot that its conversions are younger.
+/// [`Settings::DEFAULT`] keeps no delay: the simulator and Rack read their
+/// triggers and CVs at the same instant, so none is needed there.
+pub const MODULE_TRIGGER_DELAY_MICROS: u16 = 1_000;
 
 /// Size of one erasable sector of the settings flash, in bytes: the 4 KiB
 /// sector of the Teensy 4.0's NOR flash.
@@ -92,11 +110,39 @@ pub struct Settings {
     pub display: DisplaySettings,
     /// Whether each encoder's direction is reversed, left then right.
     pub encoder_reversed: [bool; ENCODERS],
-    /// How many ticks late every applet sees its trigger inputs, so that a
-    /// CV latched on a clock has settled (journal/D-053); at most
-    /// [`crate::apps::MAX_TRIGGER_DELAY`].
-    pub trigger_delay: u8,
+    /// How late every applet sees its trigger inputs, in microseconds, so
+    /// that a CV latched on a clock was converted after it and has settled
+    /// (journal/D-053, D-055); at most [`MAX_TRIGGER_DELAY_MICROS`]. A time,
+    /// not ticks, so that it keeps its meaning at any rate of the loop.
+    pub trigger_delay_micros: u16,
 }
+
+/// [`Settings`] as format 2 stored them, the trigger delay in ticks of a
+/// millisecond.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct SettingsV2 {
+    calibration: Calibration,
+    startup_app: AppId,
+    display: DisplaySettings,
+    encoder_reversed: [bool; ENCODERS],
+    trigger_delay: u8,
+}
+
+impl From<SettingsV2> for Settings {
+    fn from(old: SettingsV2) -> Self {
+        Self {
+            calibration: old.calibration,
+            startup_app: old.startup_app,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay_micros: u16::from(old.trigger_delay)
+                .saturating_mul(1_000)
+                .min(MAX_TRIGGER_DELAY_MICROS),
+        }
+    }
+}
+
+impl PostcardValue<'_> for SettingsV2 {}
 
 /// [`Settings`] as format 1 stored them, before the trigger delay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,7 +160,7 @@ impl From<SettingsV1> for Settings {
             startup_app: old.startup_app,
             display: old.display,
             encoder_reversed: old.encoder_reversed,
-            trigger_delay: 0,
+            trigger_delay_micros: 0,
         }
     }
 }
@@ -129,7 +175,7 @@ impl Settings {
         startup_app: AppId::Diagnostic,
         display: DisplaySettings::DEFAULT,
         encoder_reversed: [false; ENCODERS],
-        trigger_delay: 0,
+        trigger_delay_micros: 0,
     };
 }
 
@@ -152,14 +198,17 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`], or by its format 1, with no
-/// trigger delay; `None` for anything else, including settings in another
-/// format.
+/// Decodes settings written by [`encode`], or by its formats 1 (no
+/// trigger delay) and 2 (the delay in ticks); `None` for anything else,
+/// including settings in another format.
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
     match format {
         FORMAT => postcard::from_bytes(body).ok(),
+        FORMAT_2 => postcard::from_bytes::<SettingsV2>(body)
+            .ok()
+            .map(Settings::from),
         FORMAT_1 => postcard::from_bytes::<SettingsV1>(body)
             .ok()
             .map(Settings::from),
@@ -247,13 +296,20 @@ impl<F: NorFlash> SettingsStore<F> {
         if fetched.is_some() {
             return Ok(fetched);
         }
-        // A module updated from format 1 keeps its calibration; the next
-        // save writes the current format beside it.
-        let older = embassy_futures::block_on(
+        // A module updated from an older format keeps its calibration; the
+        // next save writes the current format beside it.
+        let second = embassy_futures::block_on(
+            self.map
+                .fetch_item::<SettingsV2>(&mut self.buffer, &FORMAT_2),
+        )?;
+        if let Some(second) = second {
+            return Ok(Some(second.into()));
+        }
+        let first = embassy_futures::block_on(
             self.map
                 .fetch_item::<SettingsV1>(&mut self.buffer, &FORMAT_1),
         )?;
-        Ok(older.map(Settings::from))
+        Ok(first.map(Settings::from))
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -287,8 +343,8 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_1, LoadOutcome, Settings, SettingsStore,
-        SettingsV1, decode, encode,
+        DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_1, FORMAT_2, LoadOutcome,
+        MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV1, SettingsV2, decode, encode,
     };
     use crate::apps::AppId;
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
@@ -314,7 +370,7 @@ mod tests {
                 column_shift: -2,
             },
             encoder_reversed: [true, false],
-            trigger_delay: crate::apps::MAX_TRIGGER_DELAY,
+            trigger_delay_micros: MAX_TRIGGER_DELAY_MICROS,
         }
     }
 
@@ -354,7 +410,25 @@ mod tests {
             .len();
         let read = decode(&buffer[..=used]).unwrap();
         assert_eq!(read.calibration, unusual().calibration, "kept");
-        assert_eq!(read.trigger_delay, 0);
+        assert_eq!(read.trigger_delay_micros, 0);
+    }
+
+    #[test]
+    fn format_2_is_read_its_delay_in_microseconds() {
+        let old = SettingsV2 {
+            calibration: unusual().calibration,
+            startup_app: AppId::Melody,
+            display: DisplaySettings::DEFAULT,
+            encoder_reversed: [false, true],
+            trigger_delay: 4,
+        };
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        embassy_futures::block_on(store.map.store_item(&mut store.buffer, &FORMAT_2, &old))
+            .unwrap();
+        let loaded = store.load().unwrap().unwrap();
+        assert_eq!(loaded.trigger_delay_micros, 4_000, "4 ticks of 1 ms");
+        assert_eq!(loaded.calibration, unusual().calibration, "kept");
+        assert_eq!(loaded.encoder_reversed, [false, true]);
     }
 
     #[test]
@@ -368,9 +442,9 @@ mod tests {
         .unwrap();
         let loaded = store.load().unwrap().unwrap();
         assert_eq!(loaded.calibration, unusual().calibration);
-        assert_eq!(loaded.trigger_delay, 0);
+        assert_eq!(loaded.trigger_delay_micros, 0);
         let mut changed = loaded;
-        changed.trigger_delay = 7;
+        changed.trigger_delay_micros = 7_000;
         store.save(&changed).unwrap();
         assert_eq!(store.load().unwrap(), Some(changed), "the current first");
     }

@@ -37,8 +37,10 @@ it already, this file only points to it.
 ## Two contexts (journal/D-008, D-033, D-042)
 
 * **The control context** is a cooperative 1 kHz loop
-  (`crates/oc-firmware/src/main.rs`): each tick samples the inputs (four
-  blocking ADC conversions, the trigger edge latches, the panel), runs
+  (`crates/oc-firmware/src/main.rs`): each tick samples the inputs (the
+  trigger edge latches, then the four latest CV conversions, which PIT
+  channel 1, XBAR1 and `ADC_ETC` run on their own, journal/D-055,
+  `adc_chain.rs`; then the panel), runs
   `Engine::tick`, then publishes `Engine::patch` and the output
   calibration (`realtime::Publisher`), and waits for its deadline (previous
   deadline + 1 ms) while serving USB. The publisher compares

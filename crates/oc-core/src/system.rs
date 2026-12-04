@@ -18,14 +18,16 @@
 //! very screen that fixes it unusable.
 
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, row_highlight, scroll_window};
-use crate::gfx::{Ink, Point};
+use crate::gfx::{self, Ink, Point};
 
-use crate::apps::{AppId, MAX_TRIGGER_DELAY};
+use crate::apps::AppId;
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::platform::Button;
-use crate::settings::{DisplaySettings, Settings};
+use crate::settings::{
+    DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings, TRIGGER_DELAY_STEP_MICROS,
+};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 
@@ -128,6 +130,23 @@ const STARTABLE: [AppId; AppId::ALL.len() - 1] = {
     }
     startable
 };
+
+/// Pixels between a value and the warning sign after it.
+const WARNING_GAP: i32 = 3;
+
+/// Draws a warning sign, a triangle seven pixels wide with an exclamation
+/// mark cut out of it, its top left at (`left`, `top`). It inverts what it
+/// covers, so that it reads on a highlighted line too.
+fn warning_sign(frame: &mut FrameBuffer, left: i32, top: i32) {
+    let center = left + 3;
+    for row in 0..7 {
+        let half = row / 2;
+        gfx::hline(frame, center - half, top + row, 2 * half + 1, Ink::Invert);
+    }
+    for row in [2, 3, 5] {
+        gfx::pixel(frame, center, top + row, Ink::Invert);
+    }
+}
 
 /// Every label ends left of the value column, with a blank column at least:
 /// a longer label is a compile error rather than one running into its value.
@@ -294,9 +313,10 @@ impl SystemScreen {
             Line::LeftEncoder => draft.encoder_reversed[0] = !draft.encoder_reversed[0],
             Line::RightEncoder => draft.encoder_reversed[1] = !draft.encoder_reversed[1],
             Line::TriggerDelay => {
-                let next = (i32::from(draft.trigger_delay) + detents)
-                    .clamp(0, i32::from(MAX_TRIGGER_DELAY));
-                draft.trigger_delay = u8::try_from(next).unwrap_or(0);
+                let step = i32::from(TRIGGER_DELAY_STEP_MICROS);
+                let next = (i32::from(draft.trigger_delay_micros) + detents * step)
+                    .clamp(0, i32::from(MAX_TRIGGER_DELAY_MICROS));
+                draft.trigger_delay_micros = u16::try_from(next).unwrap_or(0);
             }
             Line::Calibrate | Line::Save | Line::Exit => {}
         }
@@ -315,7 +335,10 @@ impl SystemScreen {
             Line::Shift => write!(out, "{:+}", draft.display.column_shift),
             Line::LeftEncoder => out.write_str(direction(draft.encoder_reversed[0])),
             Line::RightEncoder => out.write_str(direction(draft.encoder_reversed[1])),
-            Line::TriggerDelay => write!(out, "{}ms", draft.trigger_delay),
+            Line::TriggerDelay => {
+                let micros = draft.trigger_delay_micros;
+                write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
+            }
             Line::Calibrate | Line::Save | Line::Exit => Ok(()),
         };
     }
@@ -390,6 +413,12 @@ impl SystemScreen {
             let mut value = TextBuf::<12>::new();
             self.value(line, &mut value);
             text::draw(frame, value.as_str(), Point::new(VALUE_COLUMN, top), style);
+            // No trigger delay: an edge may meet a CV converted before it on
+            // the module (journal/D-055).
+            if line == Line::TriggerDelay && self.draft.trigger_delay_micros == 0 {
+                let left = VALUE_COLUMN + FONT_5X8.width_of(value.as_str()) + WARNING_GAP;
+                warning_sign(frame, left, top);
+            }
         }
     }
 }
@@ -474,14 +503,21 @@ mod tests {
         screen.update(&ButtonEvents::default(), [0, -1]);
         assert_eq!(screen.draft().encoder_reversed, [false, true]);
 
-        // The trigger delay stops at none and at the longest (journal/D-053).
+        // The trigger delay moves by half a millisecond, from none to the
+        // longest (journal/D-053, D-055).
         let mut screen = opened_at(Line::TriggerDelay);
-        screen.update(&ButtonEvents::default(), [0, 2]);
-        assert_eq!(screen.draft().trigger_delay, 2);
-        screen.update(&ButtonEvents::default(), [0, -10]);
-        assert_eq!(screen.draft().trigger_delay, 0);
+        screen.update(&ButtonEvents::default(), [0, -100]);
+        assert_eq!(screen.draft().trigger_delay_micros, 0);
+        screen.update(&ButtonEvents::default(), [0, 5]);
+        assert_eq!(screen.draft().trigger_delay_micros, 2_500);
+        let mut value = TextBuf::<12>::new();
+        screen.value(Line::TriggerDelay, &mut value);
+        assert_eq!(value.as_str(), "2.5ms");
         screen.update(&ButtonEvents::default(), [0, 100]);
-        assert_eq!(screen.draft().trigger_delay, crate::apps::MAX_TRIGGER_DELAY);
+        assert_eq!(
+            screen.draft().trigger_delay_micros,
+            crate::settings::MAX_TRIGGER_DELAY_MICROS
+        );
     }
 
     #[test]
@@ -619,5 +655,37 @@ mod tests {
             screen.render(&mut frame, "");
             assert!(frame.lit_pixels() > 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod warning_tests {
+    use super::{Line, SystemScreen, VALUE_COLUMN};
+    use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+    use crate::settings::Settings;
+
+    /// Whether anything is lit right of the value column on screen row
+    /// `row`, past the room a value takes.
+    fn lit_after_value(frame: &FrameBuffer, row: i32) -> bool {
+        (VALUE_COLUMN + 30..128)
+            .any(|x| (row * ROW_HEIGHT..(row + 1) * ROW_HEIGHT).any(|y| frame.pixel(x, y)))
+    }
+
+    #[test]
+    fn no_trigger_delay_shows_a_warning_sign() {
+        let row = 1 + i32::try_from(Line::TriggerDelay as usize).unwrap();
+        let mut screen = SystemScreen::new();
+        // Opened on the first line, so that the delay's line is not
+        // highlighted and only the sign can light the end of it.
+        screen.open(Settings::DEFAULT, Line::StartupApp);
+        let mut frame = FrameBuffer::new();
+        screen.render(&mut frame, "");
+        assert!(lit_after_value(&frame, row), "0.0ms: the sign");
+        let mut delayed = Settings::DEFAULT;
+        delayed.trigger_delay_micros = 1_000;
+        screen.open(delayed, Line::StartupApp);
+        let mut frame = FrameBuffer::new();
+        screen.render(&mut frame, "");
+        assert!(!lit_after_value(&frame, row), "1.0ms: none");
     }
 }

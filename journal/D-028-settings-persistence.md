@@ -142,3 +142,9 @@ erreur, coupure juste après `SAVE`.
 ferait perdre sa calibration à tout module mis à jour ; le format 1 est donc encore lu (`SettingsV1`), délai à 0,
 par `SettingsStore::load` (clé 2 d'abord, puis clé 1) et par `decode` (le JSON du patch de Rack). Le prochain `SAVE`
 écrit le format 2 à côté.
+
+## Révision du 2026-12-04 (bis) : format 3
+
+Le délai des triggers passe en microsecondes (D-055) : `FORMAT` passe à 3, et les formats 2 (délai en ticks d'une
+milliseconde, converti) et 1 sont encore lus. Un module sans réglage enregistré démarre, sur le firmware seulement,
+avec un délai de 1 ms. Les anciens formats seront retirés une fois le module de l'utilisateur réenregistré.

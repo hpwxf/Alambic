@@ -172,11 +172,12 @@ Details per crate: `docs/agents/code-map.md`.
   damage the hardware. `board::split` hands out signal groups whose `claim`
   methods apply direction and pad configuration; a new pin goes in the table
   *and* in a group. Enforced by `xtask/tests/pin_rule.rs` (journal/D-007).
-* **`unsafe` is confined to three modules**, each with a module-level
+* **`unsafe` is confined to four modules**, each with a module-level
   `#![allow(unsafe_code)]` and a `SAFETY:` comment on every block:
-  `oc-firmware`'s `flash_store.rs` (boot ROM flash driver, journal/D-028)
-  and `reboot.rs` (fuse read and hand-over to the bootloader,
-  journal/D-029), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
+  `oc-firmware`'s `flash_store.rs` (boot ROM flash driver, journal/D-028),
+  `reboot.rs` (fuse read and hand-over to the bootloader, journal/D-029)
+  and `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
+  journal/D-055), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
   the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any new `unsafe` goes in a module of its own, the same way.
 * **The firmware drives no UART**: every LPUART on pins 0–23 collides with
   the panel (`crates/oc-firmware/src/main.rs`). Diagnostics use USB CDC (a

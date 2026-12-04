@@ -52,6 +52,21 @@ const MAX_REPORTED_DURATION_MICROS: u32 = 1_000_000;
 /// spend its 1 kHz budget on the signal path instead.
 pub const DEFAULT_RENDER_INTERVAL: u32 = 1;
 
+#[cfg(test)]
+mod delay_tests {
+    use super::delay_ticks;
+
+    #[test]
+    fn a_delay_in_time_is_rounded_up_to_whole_ticks() {
+        assert_eq!(delay_ticks(0, 1_000), 0);
+        assert_eq!(delay_ticks(1_000, 1_000), 1);
+        assert_eq!(delay_ticks(1_500, 1_000), 2, "never shorter than asked");
+        assert_eq!(delay_ticks(1_000, 500), 2, "twice as many at 2 kHz");
+        assert_eq!(delay_ticks(31_000, 500), 62);
+        assert_eq!(delay_ticks(u16::MAX, 1), crate::apps::MAX_TRIGGER_DELAY);
+    }
+}
+
 /// Ticks a second on every backend; the rate of a voice played once a tick,
 /// as the simulator's is.
 pub const TICK_RATE_HZ: u32 = 1_000;
@@ -153,6 +168,23 @@ pub struct Engine<A, O, D, C, K, S> {
     ticks_since_render: u32,
     /// The page of the last drawn frame still to send, on a paged display.
     next_page: Option<usize>,
+    /// How long a tick of the backend lasts, in microseconds.
+    tick_period_micros: u32,
+}
+
+/// How long a tick lasts unless the backend says otherwise: the simulator
+/// and Rack run at 1 kHz, as the firmware does today.
+pub const DEFAULT_TICK_PERIOD_MICROS: u32 = 1_000;
+
+/// `micros` of trigger delay in ticks of `period` microseconds, rounded up
+/// so that the delay is never shorter than asked, and at most
+/// [`crate::apps::MAX_TRIGGER_DELAY`] (journal/D-055).
+#[must_use]
+pub fn delay_ticks(micros: u16, period: u32) -> u8 {
+    let ticks = u32::from(micros).div_ceil(period.max(1));
+    u8::try_from(ticks)
+        .unwrap_or(u8::MAX)
+        .min(crate::apps::MAX_TRIGGER_DELAY)
 }
 
 impl<A, O, D, C, K, S> Engine<A, O, D, C, K, S>
@@ -232,7 +264,22 @@ where
             render_interval: DEFAULT_RENDER_INTERVAL,
             ticks_since_render: 0,
             next_page: None,
+            tick_period_micros: DEFAULT_TICK_PERIOD_MICROS,
         }
+    }
+
+    /// Tells the engine how long its backend's tick lasts, so that what is
+    /// set as a time (the trigger delay, journal/D-055) is counted in ticks
+    /// of that length: one millisecond unless told otherwise, as the
+    /// simulator and Rack run. Values below one are treated as one.
+    pub const fn set_tick_period_micros(&mut self, micros: u32) {
+        self.tick_period_micros = if micros == 0 { 1 } else { micros };
+    }
+
+    /// The period of a tick the engine counts on, in microseconds.
+    #[must_use]
+    pub const fn tick_period_micros(&self) -> u32 {
+        self.tick_period_micros
     }
 
     /// Redraws the screen once every `ticks` ticks.
@@ -315,7 +362,10 @@ where
         if self.panel_taken() {
             snapshot.silence_controls();
         }
-        self.apps.set_trigger_delay(self.settings.trigger_delay);
+        self.apps.set_trigger_delay(delay_ticks(
+            self.settings.trigger_delay_micros,
+            self.tick_period_micros,
+        ));
         let mark = self.clock.fine_count();
         self.update_params(&snapshot);
         self.record_since(Stage::Update, mark);

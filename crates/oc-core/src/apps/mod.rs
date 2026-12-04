@@ -210,14 +210,16 @@ impl InputSource {
 }
 
 /// The longest the trigger inputs may be delayed, in ticks: every bit of a
-/// `u32` past the current tick's (journal/D-053).
-pub const MAX_TRIGGER_DELAY: u8 = 31;
+/// `u64` past the current tick's, so that the longest delay in time
+/// ([`crate::settings::MAX_TRIGGER_DELAY_MICROS`]) still fits at 2 kHz
+/// (journal/D-053, D-055).
+pub const MAX_TRIGGER_DELAY: u8 = 63;
 
 /// The levels a trigger lane of an instance had on its last ticks, bit `n`
 /// for `n` ticks ago, which the delayed lane reads from (journal/D-053).
 /// It moves on every tick whatever the delay, so that a delay changed while
 /// playing reads the past at once.
-type TriggerHistory = [u32; TRIGGER_CHANNELS];
+type TriggerHistory = [u64; TRIGGER_CHANNELS];
 
 /// Pushes this tick's trigger levels of `seen` into `history`, then
 /// replaces each by its level `delay` ticks ago. The level is delayed, not
@@ -226,7 +228,7 @@ type TriggerHistory = [u32; TRIGGER_CHANNELS];
 /// clock's period keeps every edge.
 fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay: u8) {
     for (high, past) in seen.triggers.iter_mut().zip(history) {
-        *past = (*past << 1) | u32::from(*high);
+        *past = (*past << 1) | u64::from(*high);
         *high = (*past >> delay.min(MAX_TRIGGER_DELAY)) & 1 != 0;
     }
 }

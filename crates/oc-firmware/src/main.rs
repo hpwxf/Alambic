@@ -50,6 +50,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+mod adc_chain;
 mod boot_led;
 mod clock;
 mod cv_in;
@@ -77,7 +78,7 @@ use bsp::board as bsp_board;
 use oc_core::Engine;
 use oc_core::platform::{CV_CHANNELS, Clock as _, CvChannel};
 use oc_core::profile::Stage;
-use oc_core::settings::{Settings, SettingsStore};
+use oc_core::settings::{LoadOutcome, MODULE_TRIGGER_DELAY_MICROS, Settings, SettingsStore};
 use oc_core::toast::SaveOutcome;
 use oc_drivers::panel::Panel;
 use oc_drivers::shared_bus::SharedBus;
@@ -160,7 +161,7 @@ fn boot() -> Running {
         lpspi4,
         adc1,
         gpt1,
-        pit,
+        mut pit,
         mut dma,
         usb: usb_instances,
         ..
@@ -203,8 +204,25 @@ fn boot() -> Running {
 
     // ---- CV inputs: analog pads, never driven --------------------------------
     let cv_pads = pins.cv.claim(&adc1);
-    let cv_inputs = CvInputs::new(adc1, cv_pads);
-    log::info!("adc ok");
+    let (cv_inputs, chain) = CvInputs::new(adc1, cv_pads, &mut pit);
+    log::info!(
+        "adc chain: {:?}, {} us a chain, every {} us ({} of {} chains seen), \
+         codes at most {} us old",
+        chain.mode,
+        chain.chain_micros,
+        chain.period_micros,
+        chain.chains_seen,
+        chain.chains_expected,
+        chain.max_age_micros()
+    );
+    if chain.max_age_micros() > u32::from(MODULE_TRIGGER_DELAY_MICROS) {
+        log::warn!(
+            "adc chain: codes up to {} us old, past the default trigger delay ({} us): \
+             an edge may meet a CV converted before it (journal/D-055)",
+            chain.max_age_micros(),
+            MODULE_TRIGGER_DELAY_MICROS
+        );
+    }
     usb.poll();
     boot_led::signal(&mut gpio2, &mut pins.led_sck, &mut delay, 2);
 
@@ -323,6 +341,7 @@ fn boot() -> Running {
         SystemClock::new(gpt1, &mut cortex.DCB, &mut cortex.DWT),
     );
     engine.set_render_interval(board::RENDER_INTERVAL_TICKS);
+    engine.set_tick_period_micros(board::TICK_PERIOD_MICROS);
     engine
         .profile_mut()
         .set_expected_period_micros(board::TICK_PERIOD_MICROS);
@@ -411,11 +430,10 @@ fn run(running: &mut Running) -> ! {
         let mark = engine.clock().fine_count();
         {
             let (cv_inputs, _, triggers, panel, _) = engine.parts_mut();
-            // The triggers first: every edge this tick reports then came
-            // before all four conversions, so an applet that latches a CV on
-            // a clock edge reads the CV sent with that edge, not the one
-            // before it (issue #42). The ADC blocks for about 288 µs, which
-            // also gives the source that long to settle.
+            // The triggers first, then the latest conversions, which the
+            // hardware runs on its own (journal/D-055): an edge is paired
+            // with a CV converted after it by the trigger delay, which
+            // exceeds the age of a conversion (issue #42).
             triggers.sample_capturing();
             cv_inputs.sample();
             panel.sample();
@@ -602,14 +620,27 @@ fn settings_in_static(
             let store = SETTINGS.init_with(|| SettingsStore::new(flash));
             let (settings, outcome) = store.load_or_default();
             log::info!("settings: {outcome:?}");
-            engine.apply_settings(settings);
+            engine.apply_settings(match outcome {
+                LoadOutcome::Loaded => settings,
+                LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),
+            });
             Some(store)
         }
         Err(error) => {
             log::warn!("settings flash unavailable ({error:?}): defaults, nothing saved");
-            engine.apply_settings(Settings::DEFAULT);
+            engine.apply_settings(module_defaults());
             None
         }
+    }
+}
+
+/// The settings of a module never set up: the core's, with the trigger
+/// delay that covers the age of a CV conversion here, which the simulator
+/// and Rack do not have (journal/D-055).
+fn module_defaults() -> Settings {
+    Settings {
+        trigger_delay_micros: MODULE_TRIGGER_DELAY_MICROS,
+        ..Settings::DEFAULT
     }
 }
 

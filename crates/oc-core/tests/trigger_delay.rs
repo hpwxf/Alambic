@@ -26,7 +26,7 @@ fn step(engine: &MockEngine) -> Option<usize> {
 fn delayed(app: AppId, delay: u8) -> MockEngine {
     let mut engine = mock_engine(0);
     engine.apply_settings(Settings {
-        trigger_delay: delay,
+        trigger_delay_micros: u16::from(delay) * 1_000,
         startup_app: app,
         ..Settings::DEFAULT
     });
@@ -57,7 +57,7 @@ fn ticks_to_step(engine: &mut MockEngine) -> usize {
 
 #[test]
 fn an_edge_reaches_the_applet_its_delay_later() {
-    for delay in [0, 1, 2, 7, MAX_TRIGGER_DELAY] {
+    for delay in [0, 1, 2, 7, 31] {
         let mut engine = melody(delay);
         assert_eq!(
             ticks_to_step(&mut engine),

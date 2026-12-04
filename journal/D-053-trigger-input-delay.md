@@ -119,3 +119,10 @@ interne.
 
 **Ce qui ferait changer d'avis.** Le besoin d'un délai différent pour deux sources (une seule lente) : un délai par
 port, en plus du global. Une chaîne d'applets internes à compenser, sans retarder les prises : un réglage de portée.
+
+## Révision du 2026-12-04 : le délai compte en temps
+
+Le délai est gardé en microsecondes (`Settings::trigger_delay_micros`, pas de 0,5 ms) et converti en ticks selon la
+période du tick, pour garder son sens si la cadence de la boucle change ; il sert aussi à apparier un front et une CV
+convertie après lui, les CV étant désormais converties en continu. Défaut : 0 dans le cœur (simulateur, Rack), 1 ms
+sur le module. Le détail : D-055, révision du 2026-12-04.

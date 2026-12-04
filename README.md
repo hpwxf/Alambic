@@ -217,10 +217,16 @@ has none, so those an input can move stand out at a glance.
 system settings: the app the module starts in, the screen contrast, a 180°
 rotation for a module mounted upside down, a horizontal picture shift, the
 direction of each encoder, the trigger delay, and the calibration wizard
-(`CALIBRATE`, below). `TRIG DLY`, 0 to 31 ms (journal/D-053), makes every
-app see its trigger inputs that much later, a jack and an internal route
-alike, so that a CV an app latches on a clock, sent by the same sequencer,
-has settled; everything the apps play is late by as much. `up`/`down` or
+(`CALIBRATE`, below). `TRIG DLY`, 0 to 31 ms by half milliseconds
+(journal/D-053, D-055), makes every app see its trigger inputs that much
+later, a jack and an internal route alike, so that a CV an app latches on a
+clock, sent by the same sequencer, was converted after the clock and has
+settled; everything the apps play is late by as much. On the module it
+starts at 1 ms: the CV inputs are converted continuously, and a reading can
+be a fraction of a millisecond old, which the delay covers. The simulator
+and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
+At `0.0ms` a warning sign follows the value: on the module, an edge may
+then meet the CV from before it. `up`/`down` or
 the left encoder move between lines, the right encoder changes the
 highlighted value, and pressing the right encoder runs `SAVE` or `EXIT`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with

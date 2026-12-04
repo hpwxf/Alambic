@@ -685,23 +685,32 @@ in which case run it again:
    pulse. Before edge capture, 39 % of 0.94 ms pulses were lost that way
    (`docs/plan/etape-3b-sonde.md`). Repeat at the widest setting: no edge
    may be counted twice.
-8. **A CV that comes with its clock** (issue #42). The loop reads the
-   triggers before it converts the CV inputs, so an edge is paired with a
-   conversion taken after it. Put `MELODY` in a slot with its clock on TR1
+8. **A CV that comes with its clock** (issue #42, journal/D-055). The
+   hardware converts the CV inputs continuously; the trigger delay, 1 ms
+   by default on the module, makes an edge meet a conversion taken after
+   it. Put `MELODY` in a slot with its clock on TR1
    and `TRANSPOSE` assigned to CV1 (`SET`), and drive both from one
    external sequencer: a gate on TR1 and, on CV1, a pitch that alternates
    between two values a few semitones apart on every step, changing with
    the gate. Each step must play transposed by the CV sent with it; count
    the steps over a minute that play the previous step's transposition
-   (none expected). With the CV converted before the triggers, about one
-   edge in five on CV1 took the previous value.
+   (none expected) at the default `1.0ms`. At `0.0ms` (a warning sign
+   beside it in `SETUP`), some steps may take the previous value.
 9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DLY` turned to
-   `20ms`: `MELODY` (point 8's patch) still steps once per clock, each step
+   `20.0ms`: `MELODY` (point 8's patch) still steps once per clock, each step
    20 ms late (a scope on its `GATE` against `TR1`), at 120 BPM sixteenths
-   as well (a delay longer than half the period). `EXIT` puts it back to
-   `0ms`; `SAVE` keeps it across a power cycle. The same clock routed
+   as well (a delay longer than half the period). `EXIT` puts back what was
+   in force; `SAVE` keeps it across a power cycle. The same clock routed
    internally (`RATCHET`'s `THRU` into `MELODY`'s `CLOCK`) is late by as
    much.
+10. **The CV inputs converted by the hardware** (journal/D-055). The boot
+    log prints `adc chain: Hardware, N us a chain, every M us (k of n
+    chains seen), codes at most A us old`, with no warning after it;
+    `Software` or `Failed` there means PIT, XBAR or ADC_ETC do not run the
+    chain. `cargo probe stats`: the `sample` stage falls from about 288 us
+    to a few microseconds. `cargo probe inputs` (noise, inputs unplugged)
+    and `cargo probe sweep` read as before, and a calibration made before
+    still holds (9.2, 9.4).
 
 A failure in 4 to 6 is a reason to add a short re-trigger hold-off after
 each rising edge (accept the edge at once, ignore further rising edges for
@@ -1095,10 +1104,12 @@ its sleeve, so the sign reads directly.
    open in `SAFE MODE`, upright and with the encoders as wired, and the app
    menu does not open.
 
-5. Settings saved by the firmware before the trigger delay (format 1) are
-   still read after the update (journal/D-028, revision of 2026-12-04): the
-   calibration and the encoder directions are kept, `TRIG DLY` reads `0ms`.
-   Check it once, flashing this firmware over a calibrated module.
+5. Settings saved by the firmware before the trigger delay (format 1), or
+   with it in ticks (format 2), are still read after the update
+   (journal/D-028, revision of 2026-12-04): the calibration and the encoder
+   directions are kept, `TRIG DLY` reads `0.0ms` (format 1) or what was set
+   (format 2). Check it once, flashing this firmware over a calibrated
+   module; a module never set up starts at `1.0ms`.
 
 6. Sector rotation and power cuts during a save: see 9.5c, which automates
    both.
@@ -1162,7 +1173,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   records the alternatives (USB CDC banner, semihosting, or observing SPI
   writes); none is implemented.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
-  points 8 and 9 of 9.3 (issue #42) and point 5 of 9.5b (journal/D-028)
+  points 8 to 10 of 9.3 (issue #42) and point 5 of 9.5b (journal/D-028)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
