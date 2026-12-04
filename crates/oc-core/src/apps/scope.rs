@@ -165,11 +165,7 @@ impl ScopeApp {
 
 /// `CV1` is what it draws; its routing page may plug another CV in
 /// (journal/D-046).
-const INPUTS: [InputPort; 1] = [InputPort {
-    name: "IN",
-    kind: InputKind::Cv,
-    lane: 0,
-}];
+const INPUTS: [InputPort; 1] = [InputPort::new("IN", InputKind::Cv, 0)];
 
 impl App for ScopeApp {
     fn input_ports(&self) -> &'static [InputPort] {

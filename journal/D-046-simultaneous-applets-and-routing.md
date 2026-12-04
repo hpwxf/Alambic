@@ -426,3 +426,28 @@ haut, même écran) et test `instances.rs` ajustés.
 L'appui long de `down`, gardé pour une page d'options de l'applet au focus (usage précisé le 2026-11-27), ouvre et
 ferme la page des réglages globaux, sur l'écran d'une applet comme sur sa page de routage (D-054). La page d'options
 d'une applet trouvera un autre geste.
+
+## Révision du 2026-12-04 : chaque port déclare sa source de départ et ce qu'il lit à `OFF`
+
+Pour `ACIDITY`, l'utilisateur veut séparer ce qui ouvre le VCA (`GATE`, un niveau) de ce qui frappe une note
+(`STRIKE`, un front), et pouvoir laisser le VCA ouvert sans rien brancher : des prises « normalisées », comme en
+Eurorack, où une prise sans câble reçoit un signal choisi par le module.
+
+* **Source de départ par port.** Jusqu'ici, la carte d'entrées d'une instance partait de l'identité : la voie `n`
+  lit la prise de rang `n`. `InputPort` déclare maintenant sa source de départ (`default`, par défaut la prise de son
+  rang) ; la carte d'une instance neuve est construite d'après ses ports (`InputRoute::for_ports`). Les ports
+  existants gardent la prise de leur rang : leur carte reste l'identité.
+* **Ce qu'un port lit à `OFF` (`Rest`).** `OFF` (D-048) ne veut plus dire « bas » mais « la normalisation du port » :
+  `Low` pour tous les ports existants (un `RESET` à `OFF` ne fait toujours rien), `High` pour une gate qui laisse un
+  VCA ouvert, ou `Follows(n)` : la source de la voie `n`, basse si elle est à `OFF` elle aussi. C'est cette dernière
+  qui rend la séparation sûre : `STRIKE` part sur `OFF` et suit la source de `GATE` ; rerouter `GATE` (vers la gate de
+  `MELODY`, par exemple) emmène la frappe avec lui, sans quoi `STRIKE` resterait sur `TR1` et l'horloge refrapperait
+  les notes liées. Seules les entrées trigger ont une normalisation ; une entrée CV à `OFF` reste à 0 V.
+* **À l'écran.** La page de routage écrit ce que le port lit à `OFF` : `OFF`, `OPEN` (`High`) ou `=GATE` (`Follows`,
+  le nom du port suivi). La sonde, la CLI, la page web et les fichiers de patch gardent `OFF`, la seule valeur qu'ils
+  échangent : le protocole ne change pas, et un patch qui ne nomme pas un port nouveau le laisse à sa source de
+  départ.
+* **Pas de détection de câble.** `OFF` est un choix de routage, pas une prise vide : le module ne sait pas qu'un
+  câble manque, et une prise vide reste lue basse (D-019, D-024).
+* **Pile.** `Slot::new` calcule la carte une fois l'instance en place : lue avant, elle en coûtait une copie de plus
+  sur la pile (+1 Kio sous `AppHost::select_at`, mesuré).

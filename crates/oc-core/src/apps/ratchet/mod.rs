@@ -918,11 +918,7 @@ const PORTS: [Port; 2] = [Port::cv("THRU"), Port::cv("BURST")];
 
 /// `TR1` clocks the bursts; its routing page may plug another trigger in
 /// (journal/D-046).
-const INPUTS: [InputPort; 1] = [InputPort {
-    name: "CLOCK",
-    kind: InputKind::Trigger,
-    lane: 0,
-}];
+const INPUTS: [InputPort; 1] = [InputPort::new("CLOCK", InputKind::Trigger, 0)];
 
 impl App for RatchetApp {
     /// Keeps the setting the panel picked during a freeze and the input

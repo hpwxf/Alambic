@@ -15,7 +15,7 @@
 
 use core::fmt::Write as _;
 
-use crate::apps::{AppHost, InputKind, InputSource, MAX_INSTANCES};
+use crate::apps::{AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, Rest};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
 use crate::gfx::controls::{
@@ -256,9 +256,14 @@ impl RoutingPage {
                     ),
                 ),
                 RouteRow::Input(port) => {
-                    let spec = app.input_ports()[port];
+                    let ports = app.input_ports();
+                    let spec = ports[port];
                     let source = inputs.and_then(|inputs| inputs.source(spec.kind, spec.lane));
-                    (spec.name, "<-", source_text(host, spec.kind, source))
+                    let text = match source {
+                        Some(InputSource::Off) => rest_text(ports, &spec),
+                        source => source_text(host, spec.kind, source),
+                    };
+                    (spec.name, "<-", text)
                 }
             };
             text::draw(frame, name, Point::new(TEXT_INSET, top), style);
@@ -291,6 +296,28 @@ fn input_choices(host: &AppHost, position: usize) -> ([InputSource; MAX_CHOICES]
         }
     }
     (choices, count)
+}
+
+/// What `port`, routed nowhere, shows: what it reads then (revision of
+/// 2026-12-04 of journal/D-046), `OFF` when that is nothing, `OPEN` when it
+/// reads high, `=GATE` when it follows port `GATE`'s source.
+fn rest_text(ports: &[InputPort], port: &InputPort) -> TextBuf<16> {
+    if port.kind == InputKind::Cv {
+        return text_of("OFF");
+    }
+    match port.rest {
+        Rest::Low => text_of("OFF"),
+        Rest::High => text_of("OPEN"),
+        Rest::Follows(lane) => {
+            let mut out = TextBuf::<16>::new();
+            let name = ports
+                .iter()
+                .find(|other| other.kind == InputKind::Trigger && other.lane == usize::from(lane))
+                .map_or("--", |other| other.name);
+            let _ = write!(out, "={name}");
+            out
+        }
+    }
 }
 
 /// What an input of `kind` reading `source` shows: its jack (`TR2`), the
@@ -405,6 +432,22 @@ mod tests {
             Some(CvChannel::Four),
             "back up: the last free jack"
         );
+    }
+
+    #[test]
+    fn an_input_routed_nowhere_says_what_it_reads_then() {
+        use crate::apps::{InputKind, InputPort, InputSource, Rest};
+        let ports = [
+            InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
+            InputPort::new("STRIKE", InputKind::Trigger, 3)
+                .reading(InputSource::Off)
+                .resting(Rest::Follows(0)),
+            InputPort::new("RESET", InputKind::Trigger, 1),
+            InputPort::new("IN", InputKind::Cv, 0).resting(Rest::High),
+        ];
+        for (port, expected) in ports.iter().zip(["OPEN", "=GATE", "OFF", "OFF"]) {
+            assert_eq!(super::rest_text(&ports, port).as_str(), expected);
+        }
     }
 
     #[test]
