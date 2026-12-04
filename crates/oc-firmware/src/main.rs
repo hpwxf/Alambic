@@ -411,8 +411,13 @@ fn run(running: &mut Running) -> ! {
         let mark = engine.clock().fine_count();
         {
             let (cv_inputs, _, triggers, panel, _) = engine.parts_mut();
-            cv_inputs.sample();
+            // The triggers first: every edge this tick reports then came
+            // before all four conversions, so an applet that latches a CV on
+            // a clock edge reads the CV sent with that edge, not the one
+            // before it (issue #42). The ADC blocks for about 288 µs, which
+            // also gives the source that long to settle.
             triggers.sample_capturing();
+            cv_inputs.sample();
             panel.sample();
         }
         record_since(engine, Stage::Sample, mark);

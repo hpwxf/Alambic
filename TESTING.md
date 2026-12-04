@@ -685,6 +685,16 @@ in which case run it again:
    pulse. Before edge capture, 39 % of 0.94 ms pulses were lost that way
    (`docs/plan/etape-3b-sonde.md`). Repeat at the widest setting: no edge
    may be counted twice.
+8. **A CV that comes with its clock** (issue #42). The loop reads the
+   triggers before it converts the CV inputs, so an edge is paired with a
+   conversion taken after it. Put `MELODY` in a slot with its clock on TR1
+   and `TRANSPOSE` assigned to CV1 (`SET`), and drive both from one
+   external sequencer: a gate on TR1 and, on CV1, a pitch that alternates
+   between two values a few semitones apart on every step, changing with
+   the gate. Each step must play transposed by the CV sent with it; count
+   the steps over a minute that play the previous step's transposition
+   (none expected). With the CV converted before the triggers, about one
+   edge in five on CV1 took the previous value.
 
 A failure in 4 to 6 is a reason to add a short re-trigger hold-off after
 each rising edge (accept the edge at once, ignore further rising edges for
@@ -1135,6 +1145,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   records the alternatives (USB CDC banner, semihosting, or observing SPI
   writes); none is implemented.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
+  point 8 of 9.3 (issue #42) has not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
   9.3k (journal/D-049) have not been run on the module; 9.3m (journal/D-051) has, its
