@@ -169,3 +169,49 @@ Il écarte une frise des notes jouées : c'est au générateur de notes (`MELODY
   hauteur saute, même si `LEGATO` la tient ensuite. La sonde garde `GLIDE`, l'état de la note.
 * **Coût** (relevé dans `docs/plan/avancement/etape-18.md`) : `.text` +3,3 Kio, 968 o de pile en moins (3 528 o
   libres), l'état d'`ACIDITY` que construit `Instance::new` ayant grandi de la trace.
+
+## Révision du 2026-12-04 (entrées) : `GATE` et `STRIKE` séparés, `VCA DECAY`
+
+`TR1` tenait deux rôles : son front frappait la note, son niveau ouvrait le VCA. Ils deviennent deux ports d'entrée
+(révision du même jour de D-046) :
+
+* **`GATE`** (le niveau : le VCA, la liaison, le legato), sur `TR1`, normalisé haut : routé sur `OFF` (`OPEN` à
+  l'écran), le VCA reste ouvert, comme un oscillateur sans VCA.
+* **`STRIKE`** (le front : l'enveloppe du filtre repart, le VCA aussi, l'accent est pris), sur `OFF` au départ et
+  normalisé sur la source de `GATE` (`=GATE` à l'écran) : rien ne change pour un patch existant, et une gate routée
+  ailleurs frappe aussi. Routé sur une prise, il frappe seul : avec `GATE` à `OPEN`, chaque front pince un son
+  continu par le filtre ; sans frappe, c'est un bourdon. Le voyant `STRIKE` reste allumé 50 ms après une frappe,
+  pour qu'un trigger d'une milliseconde se voie. L'accent se prend dans les 2 ms qui suivent la frappe, et le legato
+  glisse une fois la gate tenue 2 ms après elle.
+
+La voix change sur deux points :
+
+* **Une gate qui monte ouvre le VCA**, frappe ou non ; seule la frappe le rouvrait.
+* **`VCA DECAY`**, le 13ᵉ réglage, seul sur une 4ᵉ page (ajouté en dernier, pour garder le rang des autres) : le temps
+  que met le VCA, gate tenue, à tomber au dixième, de 0,1 à 3 s, puis `HOLD`, qui le tient. Sur le TB-303, cette
+  retombée est fixe, vers 3 s : une note tenue s'éteint d'elle-même, et une gate forcée haute ne fait pas un bourdon ;
+  le Devil Fish la rend réglable, jusqu'au maintien infini. Départ à 3 s, celui du 303 ; elle remplace une constante de
+  temps fixe de 2 s (le dixième vers 4,6 s). Elle prend une entrée, sa course sur 0 à 5 V, `HOLD` en haut.
+
+À l'écran, les voyants passent en police 4×6 pour faire place à `STRIKE` (`GATE`, `STRIKE`, `ACC`, `SLIDE`), et le
+visage gagne un pixel à droite : il touche le bas et le bord droit de l'écran. Le visage chante tant que `GATE` est
+haut, et ne s'endort donc plus à `OPEN`.
+
+## Révision du 2026-12-05 : l'état d'`ACIDITY` allégé
+
+`cargo xtask size` donne maintenant la taille de l'état de chaque applet : celui d'`ACIDITY` (768 o) était le plus
+gros et fixait la taille d'`Instance`, que `AppHost::select_at` construit sur la pile. La trace y gardait des copies
+entières dont elle n'utilisait qu'une petite part :
+
+* **`EnvelopeCoefficients`** : ce dont l'enveloppe du filtre et l'*accent sweep* dépendent (attaque, deux retombées,
+  balayage, crête, accent ; 24 o) sort de `Coefficients` (104 o), qui le contient. `FilterEnvelope` le prend avec la
+  note, la voix comme l'applet : une seule définition, échantillons identiques. La trace ne garde que lui, préparé par
+  `EnvelopeCoefficients::new`, au lieu de `Coefficients::new`.
+* **La clé** qui dit quand le préparer à nouveau ne garde que la résonance, `DECAY`, `ACCENT` et la note (10 o), au
+  lieu d'un `Acidity` entier (32 o).
+* **Les colonnes** : la hauteur (moins de 16 px) sur quatre bits, deux par octet, et l'accent sur un bit ; 62 o au
+  lieu de 98. Le rendu est identique au pixel près.
+
+L'état passe de 768 à 628 o, `Instance` de 768 à 632 o (`MELODY` suit à 500 o) ; la pile au plus profond de 13 072 à
+12 264 o, `.text` de 0,9 Kio (relevés dans `docs/plan/avancement/etape-18.md`). Le reste de l'état est surtout
+`Modulations<12>` (420 o), commun à toutes les applets.

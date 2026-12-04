@@ -10,7 +10,7 @@
 //! note and an accented one differ by a couple of pixels only in height,
 //! and the accent is what makes an acid line.
 
-use super::dsp::{Acidity, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FilterEnvelope};
+use super::dsp::{Acidity, ENV_ACCENT_MV, ENV_PEAK_MV, EnvelopeCoefficients, FilterEnvelope, Note};
 use crate::framebuffer::FrameBuffer;
 use crate::gfx::{self, Ink, Point};
 use crate::platform::MilliVolts;
@@ -29,23 +29,47 @@ const MAX_STEPS: u32 = 64;
 /// 1.6 s, a dozen sixteenths at 120 BPM.
 const STEPS_PER_COLUMN: u8 = 16;
 
-/// The bit of a column that marks an accented note, above its height.
+/// The bit of the column under way that marks an accented note, above its
+/// height.
 const ACCENTED: u8 = 0x80;
 
-/// Columns kept, one pixel each.
+/// Columns kept, one pixel each: an even count, two to a byte.
 pub const COLUMNS: usize = 98;
 
 /// The trace's height in pixels: 0 V at the bottom, the envelope's peak
 /// with a full accent at the top.
 pub const HEIGHT: i32 = 14;
 
+/// What the envelope depends on among the parameters: its coefficients are
+/// prepared again only when it changes. Kept apart from the whole
+/// [`Acidity`], which is three times its size, in an applet's state that the
+/// engine's largest one sets (journal/D-038).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Key {
+    resonance: u16,
+    decay_ms: u16,
+    accent: u16,
+    note: Note,
+}
+
+impl Key {
+    const OFF: Self = Self::of(&Acidity::OFF);
+
+    const fn of(played: &Acidity) -> Self {
+        Self {
+            resonance: played.resonance,
+            decay_ms: played.decay_ms,
+            accent: played.accent,
+            note: played.note,
+        }
+    }
+}
+
 /// The filter envelope run at the tick rate and the columns it drew.
 #[derive(Debug, Clone)]
 pub struct Trace {
-    /// What the envelope depends on, the rest left at rest: the
-    /// coefficients are prepared again only when it changes.
-    key: Acidity,
-    coefficients: Coefficients,
+    key: Key,
+    coefficients: EnvelopeCoefficients,
     envelope: FilterEnvelope,
     /// Microseconds not yet turned into steps.
     pending_micros: u32,
@@ -53,10 +77,13 @@ pub struct Trace {
     /// [`ACCENTED`] if an accented note sounded in it.
     steps: u8,
     current: u8,
-    /// Each column's height in pixels, with [`ACCENTED`]; `next` is the
-    /// oldest, the one the next column replaces.
-    columns: [u8; COLUMNS],
-    next: usize,
+    /// The index of the oldest column, the one the next replaces.
+    next: u8,
+    /// Each column's height in pixels, below [`HEIGHT`], two to a byte (the
+    /// even column in the low half), and whether an accented note sounded
+    /// in it, a bit each.
+    heights: [u8; COLUMNS / 2],
+    accents: [u8; COLUMNS.div_ceil(8)],
 }
 
 impl Trace {
@@ -64,31 +91,43 @@ impl Trace {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            key: Acidity::OFF,
-            coefficients: Coefficients::OFF,
+            key: Key::OFF,
+            coefficients: EnvelopeCoefficients::OFF,
             envelope: FilterEnvelope::NEW,
             pending_micros: 0,
             steps: 0,
             current: 0,
-            columns: [0; COLUMNS],
             next: 0,
+            heights: [0; COLUMNS / 2],
+            accents: [0; COLUMNS.div_ceil(8)],
         }
+    }
+
+    /// Column `index`: its height, and whether it was accented.
+    fn column(&self, index: usize) -> (u8, bool) {
+        let height = self.heights[index / 2] >> (4 * (index % 2)) & 0x0f;
+        let accented = self.accents[index / 8] & (1 << (index % 8)) != 0;
+        (height, accented)
+    }
+
+    /// Sets column `index` to `height` (below 16) and `accented`.
+    fn set_column(&mut self, index: usize, height: u8, accented: bool) {
+        let shift = 4 * (index % 2);
+        let pair = &mut self.heights[index / 2];
+        *pair = (*pair & !(0x0f << shift)) | ((height & 0x0f) << shift);
+        let bit = 1 << (index % 8);
+        let byte = &mut self.accents[index / 8];
+        *byte = if accented { *byte | bit } else { *byte & !bit };
     }
 
     /// Runs the envelope under `played` for `elapsed_micros`, a step a
     /// millisecond, and keeps a column every [`STEPS_PER_COLUMN`] steps.
     pub fn follow(&mut self, played: &Acidity, elapsed_micros: u32) {
-        let key = Acidity {
-            resonance: played.resonance,
-            decay_ms: played.decay_ms,
-            accent: played.accent,
-            note: played.note,
-            ..Acidity::OFF
-        };
+        let key = Key::of(played);
         if key != self.key {
             self.key = key;
-            self.coefficients = Coefficients::new(&key, RATE_HZ);
-            self.envelope.apply(&self.coefficients);
+            self.coefficients = EnvelopeCoefficients::new(played, RATE_HZ);
+            self.envelope.apply(&self.coefficients, played.note);
         }
         self.pending_micros = self.pending_micros.saturating_add(elapsed_micros);
         let steps = (self.pending_micros / STEP_MICROS).min(MAX_STEPS);
@@ -102,8 +141,10 @@ impl Trace {
             }
             self.steps += 1;
             if self.steps == STEPS_PER_COLUMN {
-                self.columns[self.next] = self.current;
-                self.next = (self.next + 1) % COLUMNS;
+                let next = usize::from(self.next);
+                let current = self.current;
+                self.set_column(next, current & !ACCENTED, current & ACCENTED != 0);
+                self.next = u8::try_from((next + 1) % COLUMNS).unwrap_or(0);
                 self.steps = 0;
                 self.current = 0;
             }
@@ -117,10 +158,10 @@ impl Trace {
         let bottom = top + HEIGHT - 1;
         let mut previous: Option<Point> = None;
         for (x, i) in (left..).zip(0..COLUMNS) {
-            let column = self.columns[(self.next + i) % COLUMNS];
-            let at = Point::new(x, bottom - i32::from(column & !ACCENTED));
+            let (height, accented) = self.column((usize::from(self.next) + i) % COLUMNS);
+            let at = Point::new(x, bottom - i32::from(height));
             gfx::line(frame, previous.unwrap_or(at), at, Ink::Lit);
-            if column & ACCENTED != 0 {
+            if accented {
                 gfx::line(frame, at, Point::new(x, bottom), Ink::Lit);
             }
             previous = Some(at);
@@ -166,7 +207,9 @@ mod tests {
 
     /// The newest column.
     fn newest(trace: &Trace) -> u8 {
-        trace.columns[(trace.next + COLUMNS - 1) % COLUMNS] & !super::ACCENTED
+        trace
+            .column((usize::from(trace.next) + COLUMNS - 1) % COLUMNS)
+            .0
     }
 
     fn column(trace: &mut Trace, played: &Acidity) -> u8 {
@@ -209,10 +252,31 @@ mod tests {
                 &played(1, true, accented),
                 u32::from(STEPS_PER_COLUMN) * 1_000,
             );
-            trace.columns[(trace.next + COLUMNS - 1) % COLUMNS] & super::ACCENTED != 0
+            trace
+                .column((usize::from(trace.next) + COLUMNS - 1) % COLUMNS)
+                .1
         };
         assert!(marked(true));
         assert!(!marked(false));
+    }
+
+    #[test]
+    fn packed_columns_keep_their_neighbours() {
+        let mut trace = Trace::new();
+        for index in 0..COLUMNS {
+            let height = u8::try_from(index % 14).unwrap();
+            trace.set_column(index, height, index % 3 == 0);
+        }
+        trace.set_column(7, 13, true);
+        trace.set_column(7, 2, false);
+        for index in 0..COLUMNS {
+            let expected = if index == 7 {
+                (2, false)
+            } else {
+                (u8::try_from(index % 14).unwrap(), index % 3 == 0)
+            };
+            assert_eq!(trace.column(index), expected, "column {index}");
+        }
     }
 
     #[test]

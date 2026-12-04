@@ -6,10 +6,11 @@ use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
 use crate::framebuffer::FrameBuffer;
 
-/// A tick of a millisecond with the triggers as given: gate, accent, slide.
+/// A tick of a millisecond with the triggers as given: gate, accent, slide,
+/// and `STRIKE` on the gate, as its default route plugs both into `TR1`.
 fn tick(gate: bool, accent: bool, slide: bool) -> InputSnapshot {
     InputSnapshot {
-        triggers: [gate, accent, slide, false],
+        triggers: [gate, accent, slide, gate],
         elapsed_micros: 1_000,
         ..InputSnapshot::default()
     }
@@ -152,8 +153,17 @@ fn the_encoders_pick_and_change_and_the_pages_hold_four() {
     assert_eq!(app.value(Setting::Decay), 420, "20 ms a detent");
     app.update(&turn(4, 1));
     assert_eq!(app.selected(), Setting::Legato);
-    assert_eq!(app.page(), Setting::ALL.len().div_ceil(PAGE_ROWS) - 1);
+    assert_eq!(app.page(), 2);
     assert!(!app.legato(), "any detent flips it");
+    app.update(&turn(1, 1));
+    assert_eq!(app.selected(), Setting::VcaDecay);
+    assert_eq!(app.page(), Setting::ALL.len().div_ceil(PAGE_ROWS) - 1);
+    assert_eq!(
+        app.value(Setting::VcaDecay),
+        3_100,
+        "a tenth a detent, to HOLD"
+    );
+    assert_eq!(app.acidity().vca_decay_ms, super::dsp::VCA_HOLD_MS);
     app.update(&turn(-20, 0));
     assert_eq!(app.selected(), Setting::Note);
 }
@@ -222,7 +232,7 @@ fn the_screen_shows_the_lamps_of_the_note() {
         let mut frame = FrameBuffer::new();
         app.render(&mut frame, &TickContext::default());
         // The gate's round, right of its label.
-        let x = super::TRACE_LEFT + crate::text::fonts::FONT_5X8.width_of("GATE") + 4;
+        let x = super::TRACE_LEFT + crate::text::fonts::FONT_4X6.width_of("GATE") + 3;
         frame.pixel(x, super::LAMPS_TOP + 3)
     };
     assert!(!lamps(&app), "an empty round");

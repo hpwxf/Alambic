@@ -1,7 +1,7 @@
 //! The applets' share of the code over `llvm-nm` text (`xtask::applet_size`),
 //! with no firmware build: synthetic symbol tables in the tool's layout.
 
-use xtask::applet_size::{Share, attribute, format_breakdown, parse_nm};
+use xtask::applet_size::{Share, TypeSize, attribute, format_breakdown, parse_nm, states};
 
 const NM: &str = "\
 00001000 00000400 t <oc_core::apps::melody::MelodyApp as oc_core::apps::App>::render
@@ -79,4 +79,66 @@ fn the_table_lists_the_applets_largest_first() {
     assert!(melody < supersaw && supersaw < gfx, "{text}");
     assert!(text.contains("(firmware, board, drivers)"));
     assert!(text.contains("  ACIDITY "), "its module's name: {text}");
+}
+
+fn ty(path: &[&str], name: &str, size: u64) -> TypeSize {
+    TypeSize {
+        path: path.iter().map(|part| (*part).to_owned()).collect(),
+        name: name.to_owned(),
+        size,
+    }
+}
+
+#[test]
+fn a_state_is_the_app_type_of_an_applet_module() {
+    let types = [
+        ty(&["oc_core", "apps", "acidity"], "AcidityApp", 768),
+        ty(&["oc_core", "apps", "acidity"], "Setting", 1),
+        ty(&["oc_core", "apps", "acidity", "trace"], "Trace", 400),
+        ty(&["oc_core", "apps", "melody"], "MelodyApp", 500),
+        ty(&["oc_core", "apps", "common", "shape"], "ShapeApp", 9),
+        ty(&["oc_core", "apps", "sound"], "SoundApp", 9),
+        ty(&["oc_core", "apps"], "Instance", 772),
+        ty(&["oc_core", "apps", "Instance"], "Acidity", 772),
+        ty(&["oc_core", "modulation"], "AssignApp", 9),
+    ];
+    let (found, instance) = states(&types);
+    let found: Vec<_> = found.into_iter().collect();
+    assert_eq!(
+        found,
+        [("acidity".to_owned(), 768), ("melody".to_owned(), 500)],
+        "applet modules only, their App type only"
+    );
+    assert_eq!(instance, Some(772));
+}
+
+#[test]
+fn the_table_marks_the_largest_state_and_gives_the_enum() {
+    let mut breakdown = attribute(&parse_nm(NM));
+    let (found, instance) = states(&[
+        ty(&["oc_core", "apps", "melody"], "MelodyApp", 500),
+        ty(&["oc_core", "apps", "supersaw"], "SupersawApp", 252),
+        ty(&["oc_core", "apps"], "Instance", 504),
+    ]);
+    breakdown.states = found;
+    breakdown.instance = instance;
+    let text = format_breakdown(&breakdown);
+    let melody = text.lines().find(|line| line.contains("MELODY")).unwrap();
+    assert!(melody.ends_with("state   500 B  largest"), "{melody}");
+    let supersaw = text.lines().find(|line| line.contains("SUPERSAW")).unwrap();
+    assert!(supersaw.ends_with("state   252 B"), "{supersaw}");
+    assert!(
+        text.ends_with("Instance (any applet, its tag included): 504 B"),
+        "{text}"
+    );
+}
+
+#[test]
+fn without_debug_information_the_states_are_unknown() {
+    let text = format_breakdown(&attribute(&parse_nm(NM)));
+    assert!(
+        text.lines().skip(1).all(|line| !line.contains(" state ")),
+        "{text}"
+    );
+    assert!(text.ends_with("states unknown: the image has no debug information"));
 }

@@ -1214,16 +1214,8 @@ const PORTS: [Port; 4] = [
 /// `TR1` clocks the steps, `TR2` arms the first; the routing page may plug
 /// other triggers in (journal/D-046).
 const INPUTS: [InputPort; 2] = [
-    InputPort {
-        name: "CLOCK",
-        kind: InputKind::Trigger,
-        lane: 0,
-    },
-    InputPort {
-        name: "RESET",
-        kind: InputKind::Trigger,
-        lane: 1,
-    },
+    InputPort::new("CLOCK", InputKind::Trigger, 0),
+    InputPort::new("RESET", InputKind::Trigger, 1),
 ];
 
 impl App for MelodyApp {

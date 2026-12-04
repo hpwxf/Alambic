@@ -67,7 +67,10 @@ another app holds; an input the app reads by itself (`RATCHET`'s `CLOCK`,
 share, then the ports of the other apps that carry a level (`1:THRU`,
 journal/D-048), after `OFF`, which reads nothing (a `RESET` the patch does
 not need, leaving every `TR` jack to the others): `MELODY`'s `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of
-`TR1`, one tick late, a trigger input being high from 1 V. The right encoder stops at the ends instead of wrapping round: a
+`TR1`, one tick late, a trigger input being high from 1 V. A trigger input
+may read something else at `OFF`, and the page says what: `OPEN` for one that
+then reads high (`ACIDITY`'s `GATE`, the VCA left open), `=GATE` for one that
+follows another input's source (`ACIDITY`'s `STRIKE`, journal/D-046). The right encoder stops at the ends instead of wrapping round: a
 quick turn down lands on `OFF`, the first place, and one up on the last free
 jack. An app's CV inputs are set in their own submenu: one of the four
 jacks, or past `CV4` an output port of another app that carries a level
@@ -174,11 +177,14 @@ One voice in the manner of the TB-303 (journal/D-051). `TR1` gates the
 notes, `TR2` accents them, `TR3` makes them slide; A carries the sound, B
 the filter envelope. A gate held from one note to the next ties them, and
 with `LEGATO ON` the pitch slides to the new note, as the TB-303's does:
-`MELODY`'s `LEGATO` plays slides through it without a cable. Twelve settings
-on three pages: the oscillator (`NOTE`, `SHAPE`, `WIDTH`, `LEVEL`;
-`SHAPE` and `WIDTH` as `SUPERSAW`'s, the waveform drawn beside `SHAPE`), the
-filter (`CUTOFF`, `RESO`, `ENV MOD`, `DECAY`) and the playing (`ACCENT`,
-`SLIDE`, `DRIVE`, `LEGATO`).
+`MELODY`'s `LEGATO` plays slides through it without a cable. `TR1` both
+strikes the notes (`STRIKE`) and opens the VCA (`GATE`); routed apart, with
+`GATE` at `OFF` (`OPEN`), the VCA stays open and `STRIKE` plucks a drone.
+Thirteen settings on four pages: the oscillator (`NOTE`, `SHAPE`, `WIDTH`,
+`LEVEL`; `SHAPE` and `WIDTH` as `SUPERSAW`'s, the waveform drawn beside
+`SHAPE`), the filter (`CUTOFF`, `RESO`, `ENV MOD`, `DECAY`), the playing
+(`ACCENT`, `SLIDE`, `DRIVE`, `LEGATO`) and the VCA's fall (`VCA DECAY`, up
+to `HOLD`).
 
 How it plays, every setting and its input:
 [`crates/oc-core/src/apps/acidity/README.md`](crates/oc-core/src/apps/acidity/README.md).

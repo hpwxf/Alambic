@@ -69,6 +69,11 @@ sha2 = "0.10"
 # Generates the C header for oc-vcv-ffi from its own build script; only the
 # library API is needed, not cbindgen's own command-line front end.
 cbindgen = { version = "0.29", default-features = false }
+# The size of each applet's state as the target lays it out, read from the
+# firmware's debug information by `cargo xtask size` (`xtask::applet_size`):
+# the toolchain's `llvm-tools` dump no DWARF but its frames.
+object = { version = "0.41", default-features = false, features = ["read", "std"] }
+gimli = { version = "0.34", default-features = false, features = ["read", "std"] }
 
 # Browser tool (oc-web, journal/D-031). Pinned exactly: the `wasm-bindgen`
 # command line `cargo xtask web` runs must be the same version, which it checks

@@ -138,6 +138,59 @@ pub struct InputPort {
     pub kind: InputKind,
     /// The lane it reads: `cv[lane]` or `triggers[lane]`.
     pub lane: usize,
+    /// What it reads in a new instance: the jack of its lane's rank, unless
+    /// it says otherwise (revision of 2026-12-04 of journal/D-046).
+    pub default: InputSource,
+    /// What a trigger port reads when routed to [`InputSource::Off`]: a
+    /// jack's normalling. A CV port at `OFF` reads 0 V whatever this says.
+    pub rest: Rest,
+}
+
+/// What a trigger lane routed to [`InputSource::Off`] reads (revision of
+/// 2026-12-04 of journal/D-046): low, as every port did before; high, a
+/// gate that keeps a VCA open; or the source of another lane, a jack
+/// normalled to another, so that rerouting that one carries this one along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rest {
+    /// Low.
+    Low,
+    /// High.
+    High,
+    /// What trigger lane `n` is routed to; low if that is `OFF` too.
+    Follows(u8),
+}
+
+impl InputPort {
+    /// A port named `name` reading lane `lane` of `kind`, on the jack of
+    /// that rank at first, low when routed nowhere.
+    #[must_use]
+    pub const fn new(name: &'static str, kind: InputKind, lane: usize) -> Self {
+        // A lane is below `CV_CHANNELS`, far below `u8::MAX`.
+        #[allow(clippy::cast_possible_truncation)]
+        let jack = lane as u8;
+        Self {
+            name,
+            kind,
+            lane,
+            default: InputSource::Jack(jack),
+            rest: Rest::Low,
+        }
+    }
+
+    /// The same port reading `source` in a new instance.
+    #[must_use]
+    pub const fn reading(self, source: InputSource) -> Self {
+        Self {
+            default: source,
+            ..self
+        }
+    }
+
+    /// The same port reading `rest` when routed nowhere.
+    #[must_use]
+    pub const fn resting(self, rest: Rest) -> Self {
+        Self { rest, ..self }
+    }
 }
 
 /// The level from which a trigger input that reads a port of another
@@ -194,9 +247,9 @@ impl InputSource {
         }
     }
 
-    /// Whether it is high on `input`: a trigger jack's state, or a port's
-    /// level from [`INTERNAL_TRIGGER_MV`].
-    fn high(self, input: &InputSnapshot) -> bool {
+    /// Whether it is high on `input`: a trigger jack's state, a port's
+    /// level from [`INTERNAL_TRIGGER_MV`], or `rest` for nothing.
+    fn high(self, input: &InputSnapshot, rest: bool) -> bool {
         match self {
             Self::Jack(jack) => input
                 .triggers
@@ -204,7 +257,7 @@ impl InputSource {
                 .copied()
                 .unwrap_or(false),
             Self::Lane { .. } => self.level(input) >= INTERNAL_TRIGGER_MV,
-            Self::Off => false,
+            Self::Off => rest,
         }
     }
 }
@@ -234,12 +287,14 @@ fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay:
 }
 
 /// What each lane of an instance's [`InputSnapshot`] reads: a jack, every
-/// lane its own by default (journal/D-046), or a port of another instance
-/// (journal/D-048).
+/// lane its own unless a port says otherwise (journal/D-046), a port of
+/// another instance (journal/D-048), or nothing; and what each trigger lane
+/// reads then, its port's rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InputRoute {
     cv: [InputSource; CV_CHANNELS],
     triggers: [InputSource; TRIGGER_CHANNELS],
+    rests: [Rest; TRIGGER_CHANNELS],
 }
 
 /// Every lane on the jack of its rank.
@@ -251,11 +306,47 @@ const OWN_JACKS: [InputSource; CV_CHANNELS] = [
 ];
 
 impl InputRoute {
-    /// Every lane reads the jack of its rank.
+    /// Every lane reads the jack of its rank, low when routed nowhere.
     pub const IDENTITY: Self = Self {
         cv: OWN_JACKS,
         triggers: OWN_JACKS,
+        rests: [Rest::Low; TRIGGER_CHANNELS],
     };
+
+    /// The map a new instance with input ports `ports` starts with: each
+    /// port on its default source and with its rest, every other lane on
+    /// the jack of its rank.
+    #[must_use]
+    pub fn for_ports(ports: &[InputPort]) -> Self {
+        let mut route = Self::IDENTITY;
+        for port in ports {
+            route.set(port.kind, port.lane, port.default);
+            if port.kind == InputKind::Trigger
+                && let Some(rest) = route.rests.get_mut(port.lane)
+            {
+                *rest = port.rest;
+            }
+        }
+        route
+    }
+
+    /// What trigger lane `lane` reads when routed nowhere.
+    #[must_use]
+    pub fn rest(&self, lane: usize) -> Rest {
+        self.rests.get(lane).copied().unwrap_or(Rest::Low)
+    }
+
+    /// Whether trigger lane `lane` is high on `input`.
+    fn trigger_high(&self, lane: usize, input: &InputSnapshot) -> bool {
+        let source = self.triggers[lane];
+        match (source, self.rests[lane]) {
+            (InputSource::Off, Rest::Follows(other)) => self
+                .triggers
+                .get(usize::from(other))
+                .is_some_and(|followed| followed.high(input, false)),
+            (source, rest) => source.high(input, rest == Rest::High),
+        }
+    }
 
     /// What lane `lane` of `kind` reads.
     #[must_use]
@@ -306,7 +397,7 @@ impl InputRoute {
     pub fn apply(&self, input: &InputSnapshot) -> InputSnapshot {
         let mut seen = *input;
         seen.cv = self.cv.map(|source| source.level(input));
-        seen.triggers = self.triggers.map(|source| source.high(input));
+        seen.triggers = core::array::from_fn(|lane| self.trigger_high(lane, input));
         seen
     }
 }
@@ -852,7 +943,8 @@ impl Slot {
         history: [0; TRIGGER_CHANNELS],
     };
 
-    /// `instance` along `route`, which it is told, every input its own.
+    /// `instance` along `route`, which it is told, every input on its
+    /// port's default source.
     fn new(instance: Instance, route: Route) -> Self {
         let mut slot = Self {
             instance,
@@ -860,6 +952,9 @@ impl Slot {
             inputs: InputRoute::IDENTITY,
             history: [0; TRIGGER_CHANNELS],
         };
+        // Once the instance is in place: read before, it would be one more
+        // copy of it on the stack (journal/D-038).
+        slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
         slot.tell_route();
         slot
     }
@@ -1372,6 +1467,46 @@ mod tests {
         input.cv[0] = cv1;
         input.cv[1] = cv2;
         input
+    }
+
+    #[test]
+    fn a_port_routed_nowhere_reads_its_rest() {
+        use super::{InputKind, InputPort, InputRoute, InputSource, Rest};
+        let ports = [
+            InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
+            InputPort::new("STRIKE", InputKind::Trigger, 3)
+                .reading(InputSource::Off)
+                .resting(Rest::Follows(0)),
+            InputPort::new("RESET", InputKind::Trigger, 1).reading(InputSource::Off),
+        ];
+        let mut route = InputRoute::for_ports(&ports);
+        let mut input = snapshot(0, 0);
+        input.triggers = [true, true, false, false];
+        let seen = route.apply(&input);
+        assert_eq!(
+            seen.triggers,
+            [true, false, false, true],
+            "GATE on TR1, RESET off and low, STRIKE following GATE's TR1"
+        );
+        // STRIKE follows GATE wherever it goes; GATE at OFF reads high, but
+        // STRIKE follows its source, which is nothing.
+        route.set(InputKind::Trigger, 0, InputSource::Jack(2));
+        assert!(!route.apply(&input).triggers[3]);
+        input.triggers[2] = true;
+        assert!(route.apply(&input).triggers[3]);
+        route.set(InputKind::Trigger, 0, InputSource::Off);
+        let seen = route.apply(&input);
+        assert!(seen.triggers[0] && !seen.triggers[3]);
+    }
+
+    #[test]
+    fn ports_that_say_nothing_keep_the_jack_of_their_rank() {
+        use super::{InputKind, InputPort, InputRoute};
+        let ports = [
+            InputPort::new("CLOCK", InputKind::Trigger, 0),
+            InputPort::new("IN", InputKind::Cv, 0),
+        ];
+        assert_eq!(InputRoute::for_ports(&ports), InputRoute::IDENTITY);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! What `ACIDITY`'s voice must do, sample by sample (journal/D-051).
 
 use super::{
-    Acidity, AcidityVoice, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FULL, LONGEST_DECAY_MS, Note,
-    SHORTEST_DECAY_MS,
+    Acidity, AcidityVoice, Coefficients, ENV_ACCENT_MV, ENV_PEAK_MV, FULL, LONGEST_DECAY_MS,
+    LONGEST_VCA_DECAY_MS, Note, SHORTEST_DECAY_MS, VCA_HOLD_MS,
 };
 
 const RATE: u32 = 47_619;
@@ -17,6 +17,7 @@ fn sound() -> Acidity {
         resonance: 300,
         env_mod: 500,
         decay_ms: 500,
+        vca_decay_ms: LONGEST_VCA_DECAY_MS,
         accent: 500,
         slide_ms: 60,
         drive: 0,
@@ -73,6 +74,40 @@ fn a_struck_note_sounds_and_the_gate_lets_it_fall_silent() {
     assert!(
         peak(&mut voice, samples(20)) <= 1,
         "silent 30 ms after the gate"
+    );
+}
+
+#[test]
+fn the_vca_falls_to_a_tenth_in_its_decay_while_the_gate_is_held() {
+    let mut held = struck(sound(), true);
+    held.vca_decay_ms = 1_000;
+    let mut voice = voice_with(&held);
+    // Past the attack, the VCA at its top.
+    let _ = peak(&mut voice, samples(2));
+    let _ = peak(&mut voice, samples(1_000));
+    let level = voice.amp_envelope();
+    assert!((0.09..=0.11).contains(&level), "{level}");
+}
+
+#[test]
+fn past_the_longest_decay_the_vca_holds() {
+    let mut held = struck(sound(), true);
+    held.vca_decay_ms = VCA_HOLD_MS;
+    let mut voice = voice_with(&held);
+    let _ = peak(&mut voice, samples(5_000));
+    assert!((voice.amp_envelope() - 1.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn a_gate_that_rises_without_a_strike_opens_the_vca() {
+    let mut open = sound();
+    open.note.gate = true;
+    let mut voice = voice_with(&open);
+    let loud = peak(&mut voice, samples(100));
+    assert!(loud > 200, "{loud} mV: a drone without a strike");
+    assert!(
+        voice.filter_envelope() < f32::EPSILON,
+        "the filter not struck"
     );
 }
 

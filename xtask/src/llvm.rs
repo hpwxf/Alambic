@@ -117,7 +117,76 @@ fn applet_breakdown(elf: &Path) -> Result<applet_size::Breakdown> {
         bail!("llvm-nm failed with {}: {}", output.status, stderr.trim());
     }
     let text = String::from_utf8(output.stdout).context("llvm-nm wrote non-UTF-8 output")?;
-    Ok(applet_size::attribute(&applet_size::parse_nm(&text)))
+    let mut breakdown = applet_size::attribute(&applet_size::parse_nm(&text));
+    (breakdown.states, breakdown.instance) = applet_size::states(&type_sizes(elf)?);
+    Ok(breakdown)
+}
+
+/// Every named, sized structure in the debug information of `elf`, with
+/// the namespaces and structures around it: what the applets' states are
+/// read from (`xtask::applet_size::states`). Empty for an image without
+/// debug information.
+fn type_sizes(elf: &Path) -> Result<Vec<applet_size::TypeSize>> {
+    use object::{Object as _, ObjectSection as _};
+
+    let data = std::fs::read(elf).with_context(|| format!("cannot read {}", elf.display()))?;
+    let file = object::File::parse(&*data)
+        .with_context(|| format!("cannot parse {} as an object file", elf.display()))?;
+    let sections = gimli::DwarfSections::load(|id| -> Result<_, object::Error> {
+        Ok(file
+            .section_by_name(id.name())
+            .map(|section| section.uncompressed_data())
+            .transpose()?
+            .unwrap_or_default())
+    })
+    .context("cannot load the image's debug sections")?;
+    let dwarf = sections.borrow(|section| gimli::EndianSlice::new(section, gimli::LittleEndian));
+    collect_types(&dwarf).context("cannot read the image's debug information")
+}
+
+/// The structures of `dwarf` (see [`type_sizes`]).
+fn collect_types(
+    dwarf: &gimli::Dwarf<gimli::EndianSlice<'_, gimli::LittleEndian>>,
+) -> gimli::Result<Vec<applet_size::TypeSize>> {
+    let mut types = Vec::new();
+    let mut units = dwarf.units();
+    while let Some(header) = units.next()? {
+        let unit = dwarf.unit(header)?;
+        // The names of the namespaces and structures the cursor is in, with
+        // their depth.
+        let mut scope: Vec<(isize, String)> = Vec::new();
+        let mut entries = unit.entries();
+        while let Some(entry) = entries.next_dfs()? {
+            let depth = entry.depth();
+            scope.retain(|(outer, _)| *outer < depth);
+            let tag = entry.tag();
+            if tag != gimli::DW_TAG_namespace && tag != gimli::DW_TAG_structure_type {
+                continue;
+            }
+            let Some(name) = entry.attr_value(gimli::DW_AT_name) else {
+                continue;
+            };
+            let name = dwarf
+                .attr_string(&unit, name)?
+                .to_string_lossy()
+                .into_owned();
+            let declared = entry.attr_value(gimli::DW_AT_declaration).is_some();
+            if tag == gimli::DW_TAG_structure_type
+                && !declared
+                && let Some(size) = entry
+                    .attr_value(gimli::DW_AT_byte_size)
+                    .and_then(|value| value.udata_value())
+            {
+                types.push(applet_size::TypeSize {
+                    path: scope.iter().map(|(_, name)| name.clone()).collect(),
+                    name: name.clone(),
+                    size,
+                });
+            }
+            scope.push((depth, name));
+        }
+    }
+    Ok(types)
 }
 
 /// What `llvm-objdump` prints for `elf` with `args`.

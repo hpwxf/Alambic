@@ -25,7 +25,7 @@ mod envelope;
 mod ladder;
 mod voice;
 
-pub use self::envelope::FilterEnvelope;
+pub use self::envelope::{EnvelopeCoefficients, FilterEnvelope};
 pub use self::voice::AcidityVoice;
 
 use crate::approx::{exp2, log2, tanh};
@@ -53,6 +53,17 @@ pub const SHORTEST_DECAY_MS: u16 = 200;
 
 /// The longest [`Acidity::decay_ms`].
 pub const LONGEST_DECAY_MS: u16 = 2_000;
+
+/// The shortest [`Acidity::vca_decay_ms`].
+pub const SHORTEST_VCA_DECAY_MS: u16 = 100;
+
+/// The longest [`Acidity::vca_decay_ms`] that falls: the TB-303's, fixed
+/// there at about three seconds.
+pub const LONGEST_VCA_DECAY_MS: u16 = 3_000;
+
+/// [`Acidity::vca_decay_ms`] past the longest: the VCA holds while the gate
+/// is high, as the Devil Fish's infinite sustain.
+pub const VCA_HOLD_MS: u16 = 3_100;
 
 /// The shortest [`Acidity::slide_ms`].
 pub const SHORTEST_SLIDE_MS: u16 = 10;
@@ -87,9 +98,6 @@ const FILTER_ATTACK_S: f32 = 0.003;
 
 /// The VCA's attack.
 const AMP_ATTACK_S: f32 = 0.001;
-
-/// The time constant of the VCA's slow fall while the gate is held.
-const AMP_HOLD_S: f32 = 2.0;
 
 /// The time constant of the VCA's fall once the gate drops: about 8 ms to
 /// silence.
@@ -148,6 +156,10 @@ pub struct Acidity {
     /// The time the filter envelope takes to fall to a tenth, in
     /// milliseconds, from [`SHORTEST_DECAY_MS`] to [`LONGEST_DECAY_MS`].
     pub decay_ms: u16,
+    /// The time the VCA takes to fall to a tenth while the gate is held, in
+    /// milliseconds, from [`SHORTEST_VCA_DECAY_MS`] to
+    /// [`LONGEST_VCA_DECAY_MS`]; from [`VCA_HOLD_MS`] on, it does not fall.
+    pub vca_decay_ms: u16,
     /// How much an accented note adds, in thousandths: to the cutoff
     /// through the sweep, to the level, to [`Frame::env`].
     pub accent: u16,
@@ -172,6 +184,7 @@ impl Acidity {
         resonance: 0,
         env_mod: 0,
         decay_ms: SHORTEST_DECAY_MS,
+        vca_decay_ms: LONGEST_VCA_DECAY_MS,
         accent: 0,
         slide_ms: SHORTEST_SLIDE_MS,
         drive: 0,
@@ -224,25 +237,16 @@ pub struct Coefficients {
     pub(crate) feedback: f32,
     /// The gain that gives back part of the passband.
     pub(crate) compensation: f32,
-    /// What the filter envelope rises by per sample.
-    pub(crate) filter_attack: f32,
-    /// What it keeps per sample as it falls, for a plain note.
-    pub(crate) decay: f32,
-    /// The same for an accented note: the shortest.
-    pub(crate) accent_decay: f32,
+    /// What the filter envelope and the accent sweep depend on.
+    pub(crate) envelope: EnvelopeCoefficients,
     /// What the VCA rises by per sample.
     pub(crate) amp_attack: f32,
     /// What it keeps per sample while the gate is held.
     pub(crate) amp_hold: f32,
     /// What it keeps per sample once the gate dropped.
     pub(crate) release: f32,
-    /// What a sample takes of the way left to the accented envelope.
-    pub(crate) sweep: f32,
     /// What a full accented envelope adds to the level, as a factor less one.
     pub(crate) accent_gain: f32,
-    /// What the accent sweep adds to [`Frame::env`] at its top, in
-    /// millivolts.
-    pub(crate) env_accent: f32,
     /// The gain into the saturation; zero for none.
     pub(crate) drive: f32,
     /// One over the saturation of a full signal, so that its peak stays.
@@ -251,8 +255,6 @@ pub struct Coefficients {
     pub(crate) dc: f32,
     /// The peak level, in millivolts.
     pub(crate) amplitude: f32,
-    /// [`ENV_PEAK_MV`].
-    pub(crate) env_peak: f32,
     /// The note under way.
     pub(crate) note: Note,
 }
@@ -270,20 +272,15 @@ impl Coefficients {
         accent_octaves: 0.0,
         feedback: 0.0,
         compensation: 1.0,
-        filter_attack: 1.0,
-        decay: 0.0,
-        accent_decay: 0.0,
+        envelope: EnvelopeCoefficients::OFF,
         amp_attack: 1.0,
         amp_hold: 0.0,
         release: 0.0,
-        sweep: 1.0,
         accent_gain: 0.0,
-        env_accent: 0.0,
         drive: 0.0,
         drive_norm: 1.0,
         dc: 1.0,
         amplitude: 0.0,
-        env_peak: 0.0,
         note: Note {
             strike: 0,
             gate: false,
@@ -312,7 +309,6 @@ impl Coefficients {
         let lowest = log2(f32::from(LOWEST_CUTOFF_HZ)) - log2(rate);
         let resonance = amount(params.resonance);
         let feedback = MAX_FEEDBACK * resonance;
-        let decay_s = seconds(params.decay_ms.clamp(SHORTEST_DECAY_MS, LONGEST_DECAY_MS));
         let slide_s = seconds(params.slide_ms.clamp(SHORTEST_SLIDE_MS, LONGEST_SLIDE_MS));
         let accent = amount(params.accent);
         let drive = amount(params.drive);
@@ -334,21 +330,25 @@ impl Coefficients {
             accent_octaves: ACCENT_OCTAVES * accent,
             feedback,
             compensation: 1.0 + COMPENSATION * feedback,
-            filter_attack: 1.0 / (FILTER_ATTACK_S * rate),
-            // A tenth after the decay's time: `ln 10` time constants.
-            decay: keep(decay_s / core::f32::consts::LN_10, rate),
-            accent_decay: keep(seconds(SHORTEST_DECAY_MS) / core::f32::consts::LN_10, rate),
+            envelope: EnvelopeCoefficients::new(params, rate_hz),
             amp_attack: 1.0 / (AMP_ATTACK_S * rate),
-            amp_hold: keep(AMP_HOLD_S, rate),
+            amp_hold: if params.vca_decay_ms >= VCA_HOLD_MS {
+                1.0
+            } else {
+                let vca_decay_s = seconds(
+                    params
+                        .vca_decay_ms
+                        .clamp(SHORTEST_VCA_DECAY_MS, LONGEST_VCA_DECAY_MS),
+                );
+                // A tenth after the decay's time, as the filter's.
+                keep(vca_decay_s / core::f32::consts::LN_10, rate)
+            },
             release: keep(AMP_RELEASE_S, rate),
-            sweep: approach(SWEEP_S.0 + SWEEP_S.1 * resonance, rate),
             accent_gain: accent,
-            env_accent: millivolts_f32(ENV_ACCENT_MV) * accent,
             drive: if params.drive == 0 { 0.0 } else { drive_gain },
             drive_norm: 1.0 / tanh(drive_gain),
             dc: 1.0 / (1.0 + core::f32::consts::TAU * DC_HZ / rate),
             amplitude: millivolts_f32(params.amplitude),
-            env_peak: millivolts_f32(ENV_PEAK_MV),
             note: params.note,
         }
     }

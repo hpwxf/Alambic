@@ -30,7 +30,7 @@ fn acidity(engine: &MockEngine) -> Acidity {
 }
 
 #[test]
-fn it_is_a_sound_applet_with_audio_ports_and_three_trigger_inputs() {
+fn it_is_a_sound_applet_with_audio_ports_and_four_trigger_inputs() {
     assert_eq!(AppId::Acidity.index(), 8, "persisted: never moves");
     assert_eq!(AppId::Acidity.name(), "ACIDITY");
     let mut engine = mock_engine(0);
@@ -44,7 +44,43 @@ fn it_is_a_sound_applet_with_audio_ports_and_three_trigger_inputs() {
             .all(|port| port.signal == PortSignal::Audio)
     );
     let inputs: Vec<_> = app.input_ports().iter().map(|port| port.name).collect();
-    assert_eq!(inputs, ["GATE", "ACC", "SLIDE"]);
+    assert_eq!(inputs, ["GATE", "STRIKE", "ACC", "SLIDE"]);
+}
+
+/// `ACIDITY` alone, its input port `port` routed to `source`.
+fn acidity_with_input(port: usize, source: InputSource) -> MockEngine {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Acidity);
+    engine.apps_mut().set_input(0, port, source).unwrap();
+    engine
+}
+
+#[test]
+fn gate_off_leaves_the_vca_open_and_strikes_nothing() {
+    let mut engine = acidity_with_input(0, InputSource::Off);
+    for _ in 0..5 {
+        tick(&mut engine, false, false);
+        tick(&mut engine, true, false);
+    }
+    let note = acidity(&engine).note;
+    assert!(note.gate, "OPEN: the gate rests high");
+    assert_eq!(note.strike, 0, "STRIKE follows GATE, which reads nothing");
+}
+
+#[test]
+fn a_strike_on_its_own_jack_plucks_an_open_gate() {
+    let mut engine = acidity_with_input(0, InputSource::Off);
+    engine
+        .apps_mut()
+        .set_input(0, 1, InputSource::Jack(0))
+        .unwrap();
+    for _ in 0..3 {
+        tick(&mut engine, true, false);
+        tick(&mut engine, false, false);
+    }
+    let note = acidity(&engine).note;
+    assert!(note.gate);
+    assert_eq!(note.strike, 3, "one strike a rising TR1");
 }
 
 #[test]
@@ -124,7 +160,10 @@ fn melody_strikes_acid_and_its_tied_steps_slide() {
         }
         strikes.push(acidity(&engine).note.strike);
     }
-    assert!(strikes[7] >= 1, "MELODY's gate struck notes: {strikes:?}");
+    assert!(strikes[0] >= 1, "MELODY's gate struck notes: {strikes:?}");
+    // STRIKE follows GATE to MELODY's gate, not TR1's clock: tied steps are
+    // struck once.
+    assert_eq!(strikes[7], strikes[0], "{strikes:?}");
     assert!(glided, "a tied step slides to its note");
     let app = engine.app::<AcidityApp>();
     let note = engine.app::<MelodyApp>().outputs()[0];
