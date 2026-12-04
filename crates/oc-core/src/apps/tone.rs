@@ -13,73 +13,33 @@
 
 use core::fmt::Write as _;
 
+use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
+use crate::apps::common::note::{
+    NOTE_SPEC, NOTE_SWEEP, REFERENCE_NOTE, frequency, frequency_from, note_name, pitch_permille,
+    write_hertz,
+};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::audio::MilliHertz;
 use crate::audio::basic::{BasicParams, Channel, Tone};
 use crate::audio::wave::{ONE, Waveform};
-use crate::fixed;
-use crate::fmt::{TextBuf, write_volts};
+use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::slots::Modulations;
-use crate::modulation::{Assign, AssignLine, Effect, multiplied};
+use crate::modulation::{Assign, AssignLine, Effect};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 
-/// The lowest note, C1, as a MIDI number.
-pub const LOWEST_NOTE: u8 = 24;
-
-/// The highest note, C8.
-pub const HIGHEST_NOTE: u8 = 108;
-
-/// The note at start, A4.
-pub const REFERENCE_NOTE: u8 = 69;
-
-/// The frequency of [`REFERENCE_NOTE`].
-pub const REFERENCE_FREQUENCY: MilliHertz = 440_000;
-
-/// The highest peak level: the outputs go down to −3 V.
-pub const MAX_AMPLITUDE_MV: MilliVolts = 3_000;
-
 /// The peak level at start.
 pub const DEFAULT_AMPLITUDE_MV: MilliVolts = 1_000;
 
-/// What one detent of the right encoder changes the level by.
-pub const AMPLITUDE_STEP_MV: MilliVolts = 100;
-
-/// The pitch range, whatever an input adds: below a hertz is not a tone, and
-/// above 20 kHz not audible.
-pub const FREQUENCY_RANGE: (MilliHertz, MilliHertz) = (1_000, 20_000_000);
-
-/// The note an input that sets the note gives at 0 V, C4: −3 V reach C1 and
-/// +4 V C8.
-pub const SET_NOTE: u8 = 60;
-
-/// The signal that sweeps the note from C1 to C8 when it follows its input,
-/// at one volt per octave, [`SET_NOTE`] at 0 V.
-#[allow(clippy::cast_lossless)]
-// `From` is not `const`.
-pub const NOTE_SWEEP: (MilliVolts, MilliVolts) = (
-    (LOWEST_NOTE as MilliVolts - SET_NOTE as MilliVolts) * 1_000 / 12,
-    (HIGHEST_NOTE as MilliVolts - SET_NOTE as MilliVolts) * 1_000 / 12,
-);
-
-/// The signal that sweeps the level from 0 to 3 V when it follows its
-/// input: 0 to 5 V.
-pub const LEVEL_SWEEP: (MilliVolts, MilliVolts) = (0, 5_000);
-
 /// The waveform of each output, A to D.
 const WAVES: [Waveform; CV_CHANNELS] = Waveform::ALL;
-
-/// Names of the notes of an octave, from C.
-const NOTE_NAMES: [&str; 12] = [
-    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-];
 
 /// Columns of the screen given to each output's waveform.
 const WAVE_COLUMN: i32 = WIDTH_I32 / 4;
@@ -100,32 +60,13 @@ const SETTING_ROWS: i32 = 4;
 
 /// What `TONE` is set by (journal/D-043), one per [`Setting`]: the note and
 /// the peak level, in millivolts, read as volts.
-#[allow(clippy::cast_possible_wrap)]
-// MIDI numbers.
-pub const PARAM_SPECS: [ParamSpec; 2] = [
-    ParamSpec::number(
-        "NOTE",
-        (LOWEST_NOTE as i32, HIGHEST_NOTE as i32),
-        1,
-        0,
-        Unit::Note,
-    )
-    .assignable(),
-    ParamSpec::number(
-        "LEVEL",
-        (0, MAX_AMPLITUDE_MV),
-        AMPLITUDE_STEP_MV,
-        3,
-        Unit::Volts,
-    )
-    .assignable(),
-];
+pub const PARAM_SPECS: [ParamSpec; 2] = [NOTE_SPEC, LEVEL_SPEC];
 
 /// What it plays once its inputs moved its settings: the frequency, in
 /// millihertz, and the level.
 pub const OBSERVABLES: [ParamSpec; 2] = [
     ParamSpec::number("FREQ", (0, 20_000_000), 1, 3, Unit::Hertz),
-    ParamSpec::number("LEVEL NOW", (0, MAX_AMPLITUDE_MV), 1, 3, Unit::Volts),
+    ParamSpec::number("LEVEL NOW", (0, MAX_LEVEL_MV), 1, 3, Unit::Volts),
 ];
 
 /// One setting of the applet, in the order of the screen.
@@ -156,7 +97,7 @@ impl Setting {
     pub const fn sweep(self) -> (MilliVolts, MilliVolts) {
         match self {
             Self::Note => NOTE_SWEEP,
-            Self::Level => LEVEL_SWEEP,
+            Self::Level => LEVEL_RATE.sweep(),
         }
     }
 
@@ -211,14 +152,10 @@ impl ToneApp {
         let turn = i32::from(input.controls.delta(1));
         match self.selected() {
             Setting::Note => {
-                let note = (i32::from(self.note) + turn)
-                    .clamp(i32::from(LOWEST_NOTE), i32::from(HIGHEST_NOTE));
+                let note = NOTE_SPEC.turned(i32::from(self.note), turn);
                 self.note = u8::try_from(note).unwrap_or(REFERENCE_NOTE);
             }
-            Setting::Level => {
-                self.amplitude =
-                    (self.amplitude + turn * AMPLITUDE_STEP_MV).clamp(0, MAX_AMPLITUDE_MV);
-            }
+            Setting::Level => self.amplitude = LEVEL_SPEC.turned(self.amplitude, turn),
         }
     }
 
@@ -288,7 +225,7 @@ impl ToneApp {
     pub fn played_amplitude(&self) -> MilliVolts {
         self.reading(Setting::Level)
             .map_or(self.amplitude, |(millivolts, effect)| {
-                level_from(self.amplitude, millivolts, effect)
+                LEVEL_RATE.apply(self.amplitude, millivolts, effect)
             })
     }
 
@@ -361,8 +298,8 @@ impl ToneApp {
                 let played = self.played_amplitude();
                 (
                     level_text(played),
-                    self.amplitude * 1_000 / MAX_AMPLITUDE_MV,
-                    played * 1_000 / MAX_AMPLITUDE_MV,
+                    LEVEL_RATE.permille(self.amplitude),
+                    LEVEL_RATE.permille(played),
                 )
             }
         };
@@ -495,129 +432,20 @@ fn draw_wave(frame: &mut FrameBuffer, wave: Waveform, left: i32, width: i32) {
     gfx::polyline(frame, (0..width).map(point), Ink::Lit);
 }
 
-/// The frequency of MIDI `note` raised by `cv` at one volt per octave, held
-/// within [`FREQUENCY_RANGE`].
-#[must_use]
-pub fn frequency(note: u8, cv: MilliVolts) -> MilliHertz {
-    let one = i64::from(fixed::ONE);
-    let semitones = i64::from(note) - i64::from(REFERENCE_NOTE);
-    // Octaves above A4, in 16.16; twenty either way is past the range.
-    let octaves = (semitones * one / 12 + i64::from(cv) * one / 1_000).clamp(-20 * one, 20 * one);
-    // The fraction of an octave through the table, the whole octaves as a
-    // shift: a low note keeps every bit of its mantissa.
-    let whole = octaves.div_euclid(one);
-    let scaled = i64::from(REFERENCE_FREQUENCY) * fixed::exp2(octaves.rem_euclid(one));
-    let frequency = if whole >= 0 {
-        (scaled << whole) / one
-    } else {
-        (scaled >> -whole) / one
-    };
-    let (low, high) = FREQUENCY_RANGE;
-    u32::try_from(frequency.clamp(i64::from(low), i64::from(high))).unwrap_or(high)
-}
-
-/// The name of MIDI `note`, such as `A4` or `C#3`.
-#[must_use]
-pub fn note_name(note: u8) -> TextBuf<4> {
-    let mut name = TextBuf::<4>::new();
-    let octave = i32::from(note / 12) - 1;
-    let _ = write!(name, "{}{octave}", NOTE_NAMES[usize::from(note % 12)]);
-    name
-}
-
-/// The pitch an input makes of `note`: added at one volt per octave, set at
-/// one volt per octave from [`SET_NOTE`], or the frequency multiplied (5 V
-/// leaving it, 10 V an octave up).
-#[must_use]
-pub fn frequency_from(note: u8, millivolts: MilliVolts, effect: Effect) -> MilliHertz {
-    match effect {
-        Effect::Add => frequency(note, millivolts),
-        Effect::Set => frequency(SET_NOTE, millivolts),
-        Effect::Mul => {
-            let product = multiplied(i64::from(frequency(note, 0)), millivolts);
-            let (low, high) = FREQUENCY_RANGE;
-            MilliHertz::try_from(product.clamp(i64::from(low), i64::from(high))).unwrap_or(low)
-        }
-    }
-}
-
-/// The peak level an input makes of `level`: 0 to 3 V over
-/// [`LEVEL_SWEEP`] when it is followed, added at that rate, or multiplied,
-/// a VCA under an envelope.
-#[must_use]
-pub fn level_from(level: MilliVolts, millivolts: MilliVolts, effect: Effect) -> MilliVolts {
-    let full = i64::from(MAX_AMPLITUDE_MV);
-    let followed = i64::from(millivolts) * full / i64::from(LEVEL_SWEEP.1);
-    let moved = match effect {
-        Effect::Set => followed,
-        Effect::Add => i64::from(level) + followed,
-        Effect::Mul => multiplied(i64::from(level), millivolts),
-    };
-    MilliVolts::try_from(moved.clamp(0, full)).unwrap_or(0)
-}
-
-/// `110.00 Hz`.
-pub(crate) fn write_hertz(frequency: MilliHertz) -> TextBuf<16> {
-    let mut line = TextBuf::<16>::new();
-    let hertz = frequency.saturating_add(5) / 10;
-    let _ = write!(line, "{}.{:02} Hz", hertz / 100, hertz % 100);
-    line
-}
-
-/// Where `frequency` sits from C1 to C8, in thousandths, an octave a
-/// seventh of the course.
-pub(crate) fn pitch_permille(frequency: MilliHertz) -> i32 {
-    let lowest = i64::from(self::frequency(LOWEST_NOTE, 0));
-    let octaves = fixed::log2(i64::from(frequency) * i64::from(fixed::ONE) / lowest).unwrap_or(0);
-    let span = i64::from(HIGHEST_NOTE - LOWEST_NOTE) / 12;
-    i32::try_from(octaves * 1_000 / (span * i64::from(fixed::ONE))).unwrap_or(0)
-}
-
-/// A peak level as volts with one decimal, `1.5 V`: never negative, so
-/// without a sign.
-fn level_text(level: MilliVolts) -> TextBuf<16> {
-    let mut line = TextBuf::<16>::new();
-    let _ = write_volts(&mut line, level, 1);
-    let _ = write!(line, " V");
-    let mut shown = TextBuf::<16>::new();
-    let _ = write!(shown, "{}", line.as_str().trim_start_matches('+'));
-    shown
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        AMPLITUDE_STEP_MV, DEFAULT_AMPLITUDE_MV, HIGHEST_NOTE, LIST_LEFT, LOWEST_NOTE,
-        MAX_AMPLITUDE_MV, NOTE_SWEEP, SET_NOTE, Setting, ToneApp, frequency, frequency_from,
-        level_from, note_name,
-    };
+    use super::{DEFAULT_AMPLITUDE_MV, LIST_LEFT, Setting, ToneApp};
+    use crate::apps::common::level::{LEVEL_STEP_MV, MAX_LEVEL_MV};
+    use crate::apps::common::note::{HIGHEST_NOTE, LOWEST_NOTE};
     use crate::apps::{InputSnapshot, TickContext};
     use crate::audio::basic::{Channel, Tone};
     use crate::audio::wave::Waveform;
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
-    use crate::modulation::Effect;
 
     fn turn(left: i8, right: i8) -> InputSnapshot {
         let mut input = InputSnapshot::default();
         input.controls.encoder_delta = [left, right];
         input
-    }
-
-    #[test]
-    fn a4_is_440_hz_and_octaves_double() {
-        assert_eq!(frequency(69, 0), 440_000);
-        assert_eq!(frequency(81, 0), 880_000);
-        assert_eq!(frequency(57, 0), 220_000);
-        assert_eq!(frequency(69, 1_000), 880_000, "one volt, one octave");
-        assert_eq!(frequency(69, -2_000), 110_000);
-    }
-
-    #[test]
-    fn notes_are_named_with_their_octave() {
-        assert_eq!(note_name(69).as_str(), "A4");
-        assert_eq!(note_name(LOWEST_NOTE).as_str(), "C1");
-        assert_eq!(note_name(61).as_str(), "C#4");
-        assert_eq!(note_name(HIGHEST_NOTE).as_str(), "C8");
     }
 
     #[test]
@@ -645,13 +473,10 @@ mod tests {
         tone.update(&turn(1, 2));
         assert_eq!(tone.selected(), Setting::Level);
         assert_eq!(tone.note(), 72, "the note stays once LEVEL is picked");
-        assert_eq!(
-            tone.amplitude(),
-            DEFAULT_AMPLITUDE_MV + 2 * AMPLITUDE_STEP_MV
-        );
+        assert_eq!(tone.amplitude(), DEFAULT_AMPLITUDE_MV + 2 * LEVEL_STEP_MV);
         tone.update(&turn(5, 100));
         assert_eq!(tone.selected(), Setting::Level, "no page past LEVEL");
-        assert_eq!(tone.amplitude(), MAX_AMPLITUDE_MV);
+        assert_eq!(tone.amplitude(), MAX_LEVEL_MV);
         tone.update(&turn(0, -100));
         assert_eq!(tone.amplitude(), 0);
         tone.update(&turn(-5, -100));
@@ -675,17 +500,6 @@ mod tests {
         for setting in Setting::ALL {
             assert_eq!(tone.assign(setting).input, None);
         }
-    }
-
-    #[test]
-    fn the_inputs_follow_add_or_multiply() {
-        assert_eq!(frequency_from(69, 1_000, Effect::Add), 880_000);
-        assert_eq!(frequency_from(69, 0, Effect::Set), frequency(SET_NOTE, 0));
-        assert_eq!(frequency_from(69, 10_000, Effect::Mul), 880_000);
-        assert_eq!(NOTE_SWEEP, (-3_000, 4_000), "C1 to C8");
-        assert_eq!(level_from(0, 5_000, Effect::Set), MAX_AMPLITUDE_MV);
-        assert_eq!(level_from(1_000, 1_000, Effect::Add), 1_600);
-        assert_eq!(level_from(1_000, -1_000, Effect::Mul), 0);
     }
 
     #[test]

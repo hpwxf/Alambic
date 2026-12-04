@@ -22,7 +22,7 @@ sa façon, ce qui complique les mots de 24 bits du DAC et la ligne D/C de l'OLED
 **B** — Un `SharedBus` maison : un `RefCell<SpiBus>` emprunté par chaque pilote le temps d'une transaction, CS
 piloté en GPIO par le pilote lui-même.
 
-**C** — Séparer physiquement les bus (I²C pour l'OLED, comme le suggère `docs/supersaw/` § 13 pour l'O.R.N.8) :
+**C** — Séparer physiquement les bus (I²C pour l'OLED, comme le suggère `docs/audio/` § 13 pour l'O.R.N.8) :
 hors de portée sur une carte existante.
 
 ## 3. Ce que l'assistant a proposé
@@ -47,7 +47,7 @@ avant de relâcher son CS.
 * Si l'OLED supporte en pratique plus de 8 MHz, ou si le DAC passait en DMA, la contrainte « le plus lent fixe
   l'horloge » pourrait se relâcher par un changement d'horloge entre transactions.
 
-Note : `docs/supersaw/` § 13 rapporte que le firmware Squares-and-Circles, sur ce même module et avec ce même bus
+Note : `docs/audio/` § 13 rapporte que le firmware Squares-and-Circles, sur ce même module et avec ce même bus
 partagé, produit de l'audio sans tic lié à l'écran. Le partage est donc soluble en logiciel ; la manière n'est pas
 connue (code fermé).
 

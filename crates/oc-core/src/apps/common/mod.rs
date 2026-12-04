@@ -1,0 +1,18 @@
+//! What several applets share, defined once: settings that mean the same in
+//! each (their range, their detent, how an input moves them, how the screen
+//! writes them) and the helpers around them. No applet lives here, so
+//! `cargo xtask size` counts this directory as shared code, whatever is
+//! added to it.
+//!
+//! * [`note`]: `NOTE`, C1 to C8, its pitch at one volt per octave
+//!   (`TONE`, `SUPERSAW`, `ACIDITY`; note names for `MELODY` too);
+//! * [`level`]: `LEVEL`, a peak of 0 to 3 V (`TONE`, `SUPERSAW`, `ACIDITY`);
+//! * [`amount`]: an amount from 0 to 100 %, 20 % a volt (`SUPERSAW`'s
+//!   `DETUNE` and `MIX`, `ACIDITY`'s filter and accent);
+//! * [`shape`]: `SHAPE` and `WIDTH`, a sawtooth blended into a pulse, and
+//!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDITY`).
+
+pub mod amount;
+pub mod level;
+pub mod note;
+pub mod shape;

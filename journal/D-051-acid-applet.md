@@ -5,7 +5,7 @@
 | **Identifiant** | D-051 |
 | **Date** | 2026-12-03 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | `816f168` (ADR, plan `docs/plan/etape-18-acid.md`) ; DSP `a753c79` ; applet `5b54937` ; docs et scénario `b41a61e` ; mesures sur le module `48bcd94`, `6db6aaa` ; clôture de l'étape : le commit suivant (branche `acid`, sur `master`) |
 | **Relations** | troisième générateur de D-044, composé dans `apps/sound.rs` ; DSP dans `oc-dsp` en `f32` (D-038, D-039), préparé par `Generator::setup` (D-040) ; applet au registre de D-043 ; ports routés par D-046 et D-048 ; entrées CV par `oc_core::modulation` (D-036, D-045) ; `MELODY` (D-047) comme séquenceur interne |
 
@@ -110,3 +110,33 @@ glissé engagé par la gate tenue évite toute détection de note.
 * Un séquenceur courant qui sort ses slides sans tenir la gate (le glissé serait alors redéclenché) : l'entrée `SLIDE`
   supprimerait aussi le redéclenchement.
 * Un besoin d'accents venus de `MELODY` : un mode de ports (`CH2` → `ACC`), en révision de D-047.
+
+## Révision du 2026-12-04 : `ACIDIY`, `SHAPE` et `WIDTH` communs avec `SUPERSAW`
+
+L'utilisateur demande de renommer l'applet `ACIDIY` et relève que son réglage de forme s'appelle `WAVE` quand celui
+de `SUPERSAW` s'appelle `SHAPE`, sans le petit dessin de la forme d'onde ; le dessin doit être commun aux deux apps.
+
+* Le nom affiché (menu, titre, sonde) devient `ACIDIY` ; les identifiants du code (`AppId::Acid`, `apps::acid`,
+  `oc_dsp::acid`) ne changent pas.
+* `WAVE` devient `SHAPE` (et `Acid::wave` devient `Acid::shape`) : les deux oscillateurs fondent la même scie de
+  `oc_dsp::blep` vers la même pulse, le réglage est le même.
+* `oc_core::apps::common::shape` (pas une applet, rangé par D-052) tient ce que les deux partagent : `SHAPE_SPEC` et `WIDTH_SPEC`, leurs `Rate`
+  (20 % par volt, toute la course de `WIDTH` sur 0 à 5 V) et le dessin de deux périodes entre le libellé de `SHAPE` et
+  sa valeur, autrefois propre à `SUPERSAW`. Côté DSP, `oc_dsp::blep` tient `SQUARE_WIDTH`, `NARROWEST_WIDTH` et
+  l'avance de la seconde dent de scie (`pulse_lead`), qui étaient copiés dans les deux modules.
+* Seul écart de comportement : `MUL` sur `WIDTH` dans `SUPERSAW` multiplie maintenant la largeur entière, comme
+  `ACIDIY` et tout `Rate` (un carré sous 2,5 V donne 25 %), et non plus son écart au plus étroit (27,5 %). Les deux bornes, le plus
+  étroit à 0 V et la valeur du panneau à 5 V, sont inchangées.
+
+## Révision du 2026-12-04 (suite) : `ACIDITY`, jusque dans le code
+
+L'utilisateur choisit finalement `ACIDITY`, et de l'assumer jusqu'au bout : le nom affiché (menu, titre, sonde,
+rapport de `cargo xtask size`) et le code le portent. Les modules deviennent `oc_core::apps::acidity` et
+`oc_dsp::acidity`, les types `AcidityApp`, `Acidity` (les paramètres du son), `AcidityVoice`, `AcidityGenerator`,
+`AciditySetup`, `AppId::Acidity` ; les tests, le scénario du simulateur (`acidity.scn`), les bancs et le script de
+profil (`scripts/profile-acidity.sh`, `probe select acidity`) suivent. `AppId` garde son rang (8) : les réglages
+sauvegardés le lisent par rang. Un patch TOML (D-050) qui nomme l'app `ACID` ou `ACIDIY` ne se charge plus.
+L'historique (ce fichier jusqu'ici, `docs/plan/etape-18-acid.md`, `docs/plan/avancement/etape-18.md`, le bilan de
+l'étape 18 dans `PLAN.md`) garde le nom d'alors. Le `MENU_NAMES` de `xtask` ajouté par la révision précédente
+disparaît : le module porte le nom du menu.
+

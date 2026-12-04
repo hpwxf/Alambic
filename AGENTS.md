@@ -116,6 +116,11 @@ Details per crate: `docs/agents/code-map.md`.
   via `oc_core::testing::mock_engine`, never duplicated per backend.
 * **`oc-firmware` has no unit tests, on purpose**: add them to `oc-core` or
   `oc-drivers` and wire the firmware to the tested abstraction.
+* **A setting several applets share is defined once**, in
+  `oc_core::apps::common` (`NOTE`, `LEVEL`, amounts, `SHAPE` / `WIDTH`: spec,
+  `Rate`, display, drawing); an applet keeps only its own defaults. Nothing
+  there is an applet, and `cargo xtask size` counts it as shared
+  (journal/D-052).
 * **No backend reports whether a cable is plugged in** (the module cannot
   know). An applet that needs a default for an unused input asks
   `oc_core::presence`, which derives it from the levels; never add a

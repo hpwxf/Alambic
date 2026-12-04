@@ -1,4 +1,4 @@
-# `ACID`
+# `ACIDITY`
 
 One voice in the manner of the TB-303 (journal/D-051): a band-limited sawtooth
 blended into a pulse, a resonant diode ladder, an envelope on its cutoff, a
@@ -33,7 +33,7 @@ No gate, no sound: the voice is silent until a note is struck.
 * `SLIDE` high slides whatever the gate, for a sequencer that outputs its
   slides apart.
 
-`MELODY` plays `ACID` without a cable: assign `ACID`'s `NOTE` to `1:NOTE` (the
+`MELODY` plays `ACIDITY` without a cable: assign `ACIDITY`'s `NOTE` to `1:NOTE` (the
 right encoder's click, `INPUT`), and plug its `GATE` into `1:GATE` on the
 routing page; `MELODY`'s `LEGATO` then gives slides.
 
@@ -45,8 +45,8 @@ four.
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|
 | 1 | `NOTE` | C1–C8 | C2 | the pitch; takes `CV1` at start, added at one volt per octave |
-| 1 | `WAVE` | 0–100 % | 0 % | from the sawtooth to a pulse |
-| 1 | `WIDTH` | 5–50 % | 50 % | the pulse's width at `WAVE` 100 %, a square at 50 % (PWM through its input) |
+| 1 | `SHAPE` | 0–100 % | 0 % | from the sawtooth to a pulse, its waveform drawn beside it, as `SUPERSAW`'s |
+| 1 | `WIDTH` | 5–50 % | 50 % | the pulse's width at `SHAPE` 100 %, a square at 50 % (PWM through its input) |
 | 1 | `LEVEL` | 0–3 V | 1.5 V | the peak level into the filter |
 | 2 | `CUTOFF` | 50 Hz–10 kHz | about 400 Hz | the resonant peak's frequency, evenly in octaves |
 | 2 | `RESO` | 0–100 % | 60 % | the resonance; the filter sings by itself near the top |
@@ -69,6 +69,7 @@ assigned to it tracks the keyboard.
 ## Screen
 
 The title shows the pitch played, then come the page of settings, each with
-its input at the right (a round where it takes none yet), and three lamps:
+its input at the right (a round where it takes none yet), the waveform played
+between `SHAPE` and its value (`SUPERSAW`'s picture), and three lamps:
 `GATE`, `ACC` (the note under way is accented), `SLIDE` (a new pitch would
 slide). A lamp is filled while it holds.

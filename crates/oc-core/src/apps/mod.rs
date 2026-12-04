@@ -24,8 +24,9 @@
 //! its bank, each through the generator of its kind that [`sound`] composes
 //! and a backend renders ([`crate::playback`]) (journal/D-033, D-044).
 
-pub mod acid;
+pub mod acidity;
 pub mod bus;
+pub mod common;
 pub mod diagnostic;
 pub mod gfx_demo;
 pub mod melody;
@@ -41,7 +42,7 @@ use core::any::Any;
 
 use serde::{Deserialize, Serialize};
 
-use crate::apps::acid::AcidApp;
+use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
 use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::gfx_demo::GfxDemoApp;
@@ -603,7 +604,7 @@ pub enum AppId {
     /// A TB-303 style voice: a sawtooth or a pulse through a resonant diode
     /// ladder, an envelope, an accent and a slide, on A, its envelope on B
     /// (journal/D-051).
-    Acid,
+    Acidity,
 }
 
 impl AppId {
@@ -617,7 +618,7 @@ impl AppId {
         Self::Supersaw,
         Self::Nothing,
         Self::Melody,
-        Self::Acid,
+        Self::Acidity,
     ];
 
     /// Zero-based index of this app.
@@ -648,7 +649,7 @@ impl AppId {
             Self::Supersaw => "SUPERSAW",
             Self::Nothing => "NOTHING",
             Self::Melody => "MELODY",
-            Self::Acid => "ACID",
+            Self::Acidity => "ACIDITY",
         }
     }
 
@@ -658,7 +659,7 @@ impl AppId {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet => Category::Triggers,
-            Self::Tone | Self::Supersaw | Self::Acid => Category::Sound,
+            Self::Tone | Self::Supersaw | Self::Acidity => Category::Sound,
             Self::Melody => Category::Sequence,
             Self::Nothing => Category::System,
         }
@@ -738,8 +739,8 @@ pub enum Instance {
     Nothing(NothingApp),
     /// See [`AppId::Melody`].
     Melody(MelodyApp),
-    /// See [`AppId::Acid`].
-    Acid(AcidApp),
+    /// See [`AppId::Acidity`].
+    Acidity(AcidityApp),
 }
 
 impl Instance {
@@ -769,7 +770,7 @@ impl Instance {
             AppId::Supersaw => Self::Supersaw(SupersawApp::new()),
             AppId::Nothing => Self::Nothing(NothingApp::new()),
             AppId::Melody => Self::Melody(MelodyApp::new()),
-            AppId::Acid => Self::Acid(AcidApp::new()),
+            AppId::Acidity => Self::Acidity(AcidityApp::new()),
         }
     }
 
@@ -787,7 +788,7 @@ impl Instance {
             Self::Supersaw(app) => app,
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
-            Self::Acid(app) => app,
+            Self::Acidity(app) => app,
         }
     }
 
@@ -803,7 +804,7 @@ impl Instance {
             Self::Supersaw(app) => app,
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
-            Self::Acid(app) => app,
+            Self::Acidity(app) => app,
         }
     }
 }

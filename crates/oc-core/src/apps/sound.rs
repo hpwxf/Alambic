@@ -12,8 +12,8 @@
 //! Written by hand while the list is three long; a macro would write the
 //! same three enums once it grows further.
 
-use crate::apps::acid::dsp::{Acid, AcidVoice, Coefficients as AcidSetup};
-use crate::apps::acid::generator::AcidGenerator;
+use crate::apps::acidity::dsp::{Acidity, AcidityVoice, Coefficients as AciditySetup};
+use crate::apps::acidity::generator::AcidityGenerator;
 use crate::apps::supersaw::generator::{
     SupersawGenerator, SupersawParams, SupersawSetup, SupersawState,
 };
@@ -35,8 +35,8 @@ pub enum SoundParams {
     Basic(BasicParams),
     /// `SUPERSAW`'s bank.
     Supersaw(SupersawParams),
-    /// `ACID`'s voice.
-    Acid(Acid),
+    /// `ACIDITY`'s voice.
+    Acidity(Acidity),
 }
 
 /// The setup of one kind of sound.
@@ -50,8 +50,8 @@ pub enum SoundSetup {
     Basic(BasicSetup),
     /// See [`SoundParams::Supersaw`].
     Supersaw(SupersawSetup),
-    /// See [`SoundParams::Acid`].
-    Acid(AcidSetup),
+    /// See [`SoundParams::Acidity`].
+    Acidity(AciditySetup),
 }
 
 /// The running state of one kind of sound.
@@ -65,8 +65,8 @@ pub enum SoundState {
     Basic(BasicState),
     /// See [`SoundParams::Supersaw`].
     Supersaw(SupersawState),
-    /// See [`SoundParams::Acid`].
-    Acid(AcidVoice),
+    /// See [`SoundParams::Acidity`].
+    Acidity(AcidityVoice),
 }
 
 impl Generator for Sound {
@@ -83,7 +83,9 @@ impl Generator for Sound {
             SoundParams::Supersaw(params) => {
                 SoundSetup::Supersaw(SupersawGenerator::setup(params, rate_hz))
             }
-            SoundParams::Acid(params) => SoundSetup::Acid(AcidGenerator::setup(params, rate_hz)),
+            SoundParams::Acidity(params) => {
+                SoundSetup::Acidity(AcidityGenerator::setup(params, rate_hz))
+            }
         }
     }
 
@@ -99,8 +101,8 @@ impl Generator for Sound {
             (SoundState::Supersaw(state), SoundSetup::Supersaw(setup)) => {
                 SupersawGenerator::apply(state, setup);
             }
-            (SoundState::Acid(state), SoundSetup::Acid(setup)) => {
-                AcidGenerator::apply(state, setup);
+            (SoundState::Acidity(state), SoundSetup::Acidity(setup)) => {
+                AcidityGenerator::apply(state, setup);
             }
             (_, SoundSetup::Basic(setup)) => {
                 let mut fresh = Basic::start();
@@ -112,10 +114,10 @@ impl Generator for Sound {
                 SupersawGenerator::apply(&mut fresh, setup);
                 *state = SoundState::Supersaw(fresh);
             }
-            (_, SoundSetup::Acid(setup)) => {
-                let mut fresh = AcidGenerator::start();
-                AcidGenerator::apply(&mut fresh, setup);
-                *state = SoundState::Acid(fresh);
+            (_, SoundSetup::Acidity(setup)) => {
+                let mut fresh = AcidityGenerator::start();
+                AcidityGenerator::apply(&mut fresh, setup);
+                *state = SoundState::Acidity(fresh);
             }
         }
     }
@@ -125,7 +127,7 @@ impl Generator for Sound {
         match state {
             SoundState::Basic(state) => Basic::next(state),
             SoundState::Supersaw(state) => SupersawGenerator::next(state),
-            SoundState::Acid(state) => AcidGenerator::next(state),
+            SoundState::Acidity(state) => AcidityGenerator::next(state),
         }
     }
 }
@@ -150,10 +152,10 @@ impl Params {
         Self::new(SoundParams::Supersaw(sound))
     }
 
-    /// `ACID`'s voice, as `sound` sets it.
+    /// `ACIDITY`'s voice, as `sound` sets it.
     #[must_use]
-    pub const fn acid(sound: Acid) -> Self {
-        Self::new(SoundParams::Acid(sound))
+    pub const fn acidity(sound: Acidity) -> Self {
+        Self::new(SoundParams::Acidity(sound))
     }
 
     /// The levels and tones it plays, if that is its kind.
@@ -161,7 +163,7 @@ impl Params {
     pub const fn as_basic(&self) -> Option<&BasicParams> {
         match &self.sound {
             SoundParams::Basic(sound) => Some(sound),
-            SoundParams::Supersaw(_) | SoundParams::Acid(_) => None,
+            SoundParams::Supersaw(_) | SoundParams::Acidity(_) => None,
         }
     }
 
@@ -170,15 +172,15 @@ impl Params {
     pub const fn as_supersaw(&self) -> Option<&SupersawParams> {
         match &self.sound {
             SoundParams::Supersaw(sound) => Some(sound),
-            SoundParams::Basic(_) | SoundParams::Acid(_) => None,
+            SoundParams::Basic(_) | SoundParams::Acidity(_) => None,
         }
     }
 
-    /// `ACID`'s voice it plays, if that is its kind.
+    /// `ACIDITY`'s voice it plays, if that is its kind.
     #[must_use]
-    pub const fn as_acid(&self) -> Option<&Acid> {
+    pub const fn as_acidity(&self) -> Option<&Acidity> {
         match &self.sound {
-            SoundParams::Acid(sound) => Some(sound),
+            SoundParams::Acidity(sound) => Some(sound),
             SoundParams::Basic(_) | SoundParams::Supersaw(_) => None,
         }
     }
@@ -197,7 +199,7 @@ impl SoundState {
     pub const fn supersaw(&self) -> Option<&SupersawState> {
         match self {
             SoundState::Supersaw(state) => Some(state),
-            SoundState::Basic(_) | SoundState::Acid(_) => None,
+            SoundState::Basic(_) | SoundState::Acidity(_) => None,
         }
     }
 }
@@ -227,9 +229,9 @@ mod tests {
     }
 
     #[test]
-    fn acid_plays_its_sound_and_envelope_on_the_first_two_lanes() {
-        use crate::apps::acid::dsp::{Acid, Note};
-        let mut sound = Acid::OFF;
+    fn acidity_plays_its_sound_and_envelope_on_the_first_two_lanes() {
+        use crate::apps::acidity::dsp::{Acidity, Note};
+        let mut sound = Acidity::OFF;
         sound.frequency = 110_000;
         sound.cutoff = 800;
         sound.amplitude = 1_000;
@@ -240,13 +242,13 @@ mod tests {
             accented: false,
         };
         let mut voice = Voice::new(47_619);
-        voice.set_params(&Params::acid(sound));
+        voice.set_params(&Params::acidity(sound));
         let samples: [_; 480] = core::array::from_fn(|_| voice.next_sample());
         assert!(samples.iter().any(|lanes| lanes[0] != 0), "a sound");
         assert!(samples.iter().any(|lanes| lanes[1] > 3_000), "an envelope");
         assert!(samples.iter().all(|lanes| lanes[2] == 0 && lanes[3] == 0));
-        assert!(Params::acid(sound).as_acid().is_some());
-        assert!(Params::acid(sound).as_supersaw().is_none());
+        assert!(Params::acidity(sound).as_acidity().is_some());
+        assert!(Params::acidity(sound).as_supersaw().is_none());
     }
 
     #[test]

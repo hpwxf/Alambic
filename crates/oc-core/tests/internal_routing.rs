@@ -3,9 +3,9 @@
 //! as a CV jack would be, and the ports that are not offered.
 
 use oc_core::apps::AppId;
+use oc_core::apps::common::note::frequency_from;
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};
 use oc_core::apps::supersaw::{Setting, SupersawApp};
-use oc_core::apps::tone::frequency_from;
 use oc_core::modulation::{AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine};

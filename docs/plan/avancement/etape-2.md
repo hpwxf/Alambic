@@ -6,7 +6,7 @@ Reconstruit le 2026-11-16 depuis `git log`.
 
 | Commit | Contenu |
 |---|---|
-| `83be36f`, `c8b3039` | étude `docs/supersaw/` (repliement, PolyBLEP, architecture audio, partage du bus SPI ; essai Squares-and-Circles sur le module) |
+| `83be36f`, `c8b3039` | étude `docs/audio/` (repliement, PolyBLEP, architecture audio, partage du bus SPI ; essai Squares-and-Circles sur le module) |
 | `baf70c7` | écrans de référence du simulateur régénérés |
 | `d97db13` | compteurs d'appuis par bouton, bascule AZERTY / QWERTY, haut + bas = remise à zéro de l'offset |
 | `a839a03` | menu d'applets par accord, `AppHost`, `ButtonReader`, `ScopeApp` (D-021) ; entrée de menu contextuel Rack |
@@ -18,7 +18,7 @@ Reconstruit le 2026-11-16 depuis `git log`.
 ## Mesuré
 
 * Squares-and-Circles sur le Teensy du module : audio sans tic lié à l'écran malgré le bus SPI partagé
-  (`docs/supersaw/` § 13).
+  (`docs/audio/` § 13).
 
 ## Corrigé
 

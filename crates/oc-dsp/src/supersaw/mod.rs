@@ -34,6 +34,7 @@ mod oscillator;
 
 pub use self::oscillator::{Coefficients, Oscillator};
 
+use crate::blep::pulse_lead;
 use crate::fixed::div_wide;
 use crate::{MilliHertz, MilliVolts, phase_step};
 
@@ -46,14 +47,8 @@ pub const CENTRE: usize = 3;
 /// The whole course of [`Supersaw::detune`] and [`Supersaw::mix`].
 pub const FULL: u16 = 1_000;
 
-/// [`Supersaw::width`] of a square, half the period: the widest.
-pub const SQUARE_WIDTH: u16 = FULL / 2;
-
-/// The narrowest [`Supersaw::width`], 5 % of the period: narrower, a pulse
-/// has so little power that keeping its loudness would raise the rounding
-/// with it. A width and its complement sound the same, inverted, so half
-/// the period is the other end.
-pub const NARROWEST_WIDTH: u16 = 50;
+/// The bounds of [`Supersaw::width`], `ACIDITY`'s too.
+pub use crate::{NARROWEST_WIDTH, SQUARE_WIDTH};
 
 /// One in 16.16 fixed point.
 const UNIT: i64 = 1 << 16;
@@ -197,11 +192,8 @@ impl Coefficients {
         );
         // In 1.15, from 0 (a sawtooth) to one (a square).
         let shape = fraction(params.shape) >> 1;
-        // The second sawtooth's lead, a turn being `2^32`: the width back,
-        // its complement on. The same pulse, but its narrow part comes out
-        // upwards, where the outputs have 6 V of room instead of 3.
-        let lead =
-            u32::try_from(div_wide(u64::from(FULL - width) << 32, u32::from(FULL))).unwrap_or(0);
+        // The second sawtooth's lead: its narrow part comes out upwards.
+        let lead = pulse_lead(width);
         let blend = (shape, lead);
         Self::from_prepared(&steps, &gains, normalisers, blend, params.amplitude)
     }

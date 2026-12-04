@@ -1,6 +1,6 @@
 # oc-sim scenario v1
-# The ACID applet (journal/D-051): open the app menu, move the highlight down
-# six times to ACID (the third of SOUND), launch it, pick CUTOFF (four
+# The ACIDITY applet (journal/D-051): open the app menu, move the highlight down
+# six times to ACIDITY (the third of SOUND), launch it, pick CUTOFF (four
 # detents, the second page) and raise it by ten steps (50 %, about 1.4 kHz),
 # then strike a note on TR1 with TR2 high: an accented note. The snapshot
 # shows the filter's page, CUTOFF picked, and the lamps of the note held:

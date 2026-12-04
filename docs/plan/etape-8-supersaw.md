@@ -1,7 +1,7 @@
 # Étape 8 — Premier oscillateur : Supersaw (plan du 2026-11-18)
 
 Décision : [D-037](../../journal/D-037-supersaw-applet.md). Demande de l'utilisateur : l'applet supersaw de l'étude
-`docs/supersaw/`, sur le chemin audio de l'étape 7 (D-033). Choix : A et B stéréo, C sub-octave ; note, désaccord et
+`docs/audio/`, sur le chemin audio de l'étape 7 (D-033). Choix : A et B stéréo, C sub-octave ; note, désaccord et
 mix ; PolyBLEP d'abord, ×4 seulement si le repliement s'entend.
 
 ## Lots

@@ -50,10 +50,10 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
+use oc_core::apps::common::note;
 use oc_core::apps::supersaw::dsp::{
     CENTRE, FULL, NARROWEST_WIDTH, Oscillator, SQUARE_WIDTH, Supersaw, VOICES, voice_gains,
 };
-use oc_core::apps::tone;
 use oc_core::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 
 /// The module's sample rate: PERCLK over 21 (journal/D-033).
@@ -157,7 +157,7 @@ fn main() {
         println!();
         for detune in DETUNES {
             let params = Supersaw {
-                frequency: tone::frequency(note, 0),
+                frequency: note::frequency(note, 0),
                 detune,
                 mix: MIX,
                 shape: shape(),
@@ -168,7 +168,7 @@ fn main() {
             let naive = naive(&params, &steps, &phases);
             let frequencies =
                 steps.map(|step| f64::from(step) * f64::from(RATE_HZ) / 2f64.powi(32));
-            let name = tone::note_name(note);
+            let name = note::note_name(note);
             let hertz = f64::from(params.frequency) / 1_000.0;
             let row = match (
                 measure(&played, &frequencies),
@@ -218,7 +218,7 @@ fn write_pairs(dir: &Path) {
         {
             let gain = f64::from(level) / f64::from(LEVEL_MV);
             let at = |amplitude| Supersaw {
-                frequency: tone::frequency(note, 0),
+                frequency: note::frequency(note, 0),
                 detune: FULL,
                 mix,
                 shape: shape(),
@@ -247,7 +247,7 @@ fn write_pairs(dir: &Path) {
                 .collect();
             let name = format!(
                 "{}-mix{}-{}V",
-                tone::note_name(note).as_str(),
+                note::note_name(note).as_str(),
                 mix / 10,
                 level / 1_000
             );
@@ -283,7 +283,7 @@ fn against_ideal() {
         println!();
         for detune in DETUNES {
             let params = Supersaw {
-                frequency: tone::frequency(note, 0),
+                frequency: note::frequency(note, 0),
                 detune,
                 mix: MIX,
                 shape: shape(),
@@ -300,7 +300,7 @@ fn against_ideal() {
             let db = |ratio: f64| 10.0 * ratio.log10();
             println!(
                 "{:<4} {:>8.1} {:>4} %  {:>6.1} dB {:>6.1} dB",
-                tone::note_name(note).as_str(),
+                note::note_name(note).as_str(),
                 f64::from(params.frequency) / 1_000.0,
                 detune / 10,
                 db(total(&error) / total(&reference)),
@@ -324,7 +324,7 @@ fn clipping() {
             .iter()
             .map(|&mix| {
                 let params = Supersaw {
-                    frequency: tone::frequency(60, 0),
+                    frequency: note::frequency(60, 0),
                     detune: FULL,
                     mix,
                     shape: shape(),
@@ -351,7 +351,7 @@ fn clipping() {
         .iter()
         .map(|&mix| {
             let params = Supersaw {
-                frequency: tone::frequency(60, 0),
+                frequency: note::frequency(60, 0),
                 detune: FULL,
                 mix,
                 shape: shape(),
@@ -396,7 +396,7 @@ fn worst_level() {
             for detune in DETUNES {
                 for mix in CLIP_MIXES {
                     let params = Supersaw {
-                        frequency: tone::frequency(note, 0),
+                        frequency: note::frequency(note, 0),
                         detune,
                         mix,
                         shape,
@@ -421,7 +421,7 @@ fn worst_level() {
             shape / 10,
             width / 10,
             room * f64::from(ROOM_LEVEL_MV) / 1_000.0,
-            tone::note_name(note).as_str(),
+            note::note_name(note).as_str(),
             detune / 10,
             mix / 10
         );

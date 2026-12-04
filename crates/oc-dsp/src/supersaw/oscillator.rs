@@ -17,7 +17,7 @@
 
 use super::{CENTRE, Frame, LEFT, RIGHT, VOICES};
 use crate::MilliVolts;
-use crate::blep::{Saw, fraction, inverse, millivolts, turns};
+use crate::blep::{Saw, Step, fraction, millivolts, turns};
 
 /// A one-pole high-pass, `y = a (y + x - x_prev)`.
 #[derive(Debug, Clone, Copy)]
@@ -45,10 +45,8 @@ impl HighPass {
 /// context; [`Oscillator::apply`] only copies it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coefficients {
-    steps: [u32; VOICES],
-    inverses: [f32; VOICES],
-    sub_step: u32,
-    sub_inverse: f32,
+    steps: [Step; VOICES],
+    sub: Step,
     gains: [f32; VOICES],
     normalisers: (f32, f32),
     coefficient: f32,
@@ -60,10 +58,8 @@ pub struct Coefficients {
 impl Coefficients {
     /// Nothing played: what a new oscillator holds.
     pub const OFF: Self = Self {
-        steps: [0; VOICES],
-        inverses: [0.0; VOICES],
-        sub_step: 0,
-        sub_inverse: 0.0,
+        steps: [Step::ZERO; VOICES],
+        sub: Step::ZERO,
         gains: [0.0; VOICES],
         normalisers: (0.0, 0.0),
         coefficient: 0.0,
@@ -84,10 +80,8 @@ impl Coefficients {
     ) -> Self {
         let base = steps[CENTRE];
         Self {
-            steps: *steps,
-            inverses: steps.map(inverse),
-            sub_step: base / 2,
-            sub_inverse: inverse(base / 2),
+            steps: steps.map(Step::new),
+            sub: Step::new(base / 2),
             gains: gains.map(|gain| fraction(gain, 15)),
             // `2^32 / (root 2^15)`: one over the root is it over `2^17`.
             normalisers: (fraction(normalisers.0, 17), fraction(normalisers.1, 17)),
@@ -149,26 +143,23 @@ impl Oscillator {
     /// to tell a voice's harmonics from what folds back.
     #[must_use]
     pub fn steps(&self) -> [u32; VOICES] {
-        self.saws.map(|saw| saw.step)
+        self.saws.map(|saw| saw.step().raw())
     }
 
     /// Each voice's phase now, a turn being `2^32`: with [`Self::steps`],
     /// what a reference rendering needs to start where the oscillator does.
     #[must_use]
     pub fn phases(&self) -> [u32; VOICES] {
-        self.saws.map(|saw| saw.phase)
+        self.saws.map(|saw| saw.phase())
     }
 
     /// Plays what `setup` prepared from the next sample on, keeping the
     /// phases and the filters' state: copies only, no division.
     pub fn apply(&mut self, setup: &Coefficients) {
-        for ((saw, &step), &inverse) in self.saws.iter_mut().zip(&setup.steps).zip(&setup.inverses)
-        {
-            saw.step = step;
-            saw.inverse = inverse;
+        for (saw, &step) in self.saws.iter_mut().zip(&setup.steps) {
+            saw.set_step(step);
         }
-        self.sub.step = setup.sub_step;
-        self.sub.inverse = setup.sub_inverse;
+        self.sub.set_step(setup.sub);
         self.gains = setup.gains;
         self.normalisers = setup.normalisers;
         self.coefficient = setup.coefficient;

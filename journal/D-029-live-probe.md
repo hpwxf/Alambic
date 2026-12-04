@@ -13,7 +13,7 @@
 
 Le diagnostic hôte du module se limite à un journal texte sur USB CDC (`imxrt-log`, D-011) : des lignes à sens
 unique, une par seconde. Le lot 3b doit mesurer le coût réel d'une trame OLED et la gigue de la boucle (D-023) ;
-le protocole prévu (GPIO + oscilloscope, `docs/supersaw/` § 13) demande deux sondes, des broches libres et une
+le protocole prévu (GPIO + oscilloscope, `docs/audio/` § 13) demande deux sondes, des broches libres et une
 lecture à l'œil.
 
 Demande de l'utilisateur (2026-11-16) : une interface plus élaborée pour capter des informations fines pendant

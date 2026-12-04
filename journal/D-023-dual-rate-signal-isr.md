@@ -6,7 +6,7 @@
 | **Date** | 2026-11-16 (consigne un plan du 2026-08-02 et une étude du 2026-08-23 / 2026-09-03) |
 | **Auteur** | Pascal Havé |
 | **Statut** | adoptée (option C+), révisée |
-| **Commits** | aucun pour l'implémentation ; étude : `83be36f`, `c8b3039` (`docs/supersaw/`) ; plan A : [`docs/plan/etape-3-plan-a-isr-16khz.md`](../docs/plan/etape-3-plan-a-isr-16khz.md) (suivi par git depuis le lot 3a ; auparavant `.junie/plans/isr-16khz-dual-rate.md`, exclu par `.git/info/exclude`) |
+| **Commits** | aucun pour l'implémentation ; étude : `83be36f`, `c8b3039` (`docs/audio/`) ; plan A : [`docs/plan/etape-3-plan-a-isr-16khz.md`](../docs/plan/etape-3-plan-a-isr-16khz.md) (suivi par git depuis le lot 3a ; auparavant `.junie/plans/isr-16khz-dual-rate.md`, exclu par `.git/info/exclude`) |
 
 ## 1. Contexte
 
@@ -16,7 +16,7 @@ deux raisons différentes :
 * le plan `docs/plan/etape-3-plan-a-isr-16khz.md` (assistant Junie, 2026-08-02, longtemps hors git) vise la **cadence de contrôle** du firmware
   de référence : chemin signal en ISR à 16 666 Hz (60 µs : ADC → applet → DAC), UI dans la boucle principale à
   ≈ 1 kHz (panneau, rendu OLED ≈ 50 Hz, USB) ;
-* l'étude `docs/supersaw/supersaw-sur-ornament-and-crime.md` (§ 12–13) vise l'**audio** : sortie à 48 kHz,
+* l'étude `docs/audio/synthese-audio-sur-ornament-and-crime.md` (§ 12–13) vise l'**audio** : sortie à 48 kHz,
   suréchantillonnage interne ×4, DAC en **DMA double tampon**, ISR audio en priorité NVIC maximale, CV décimées
   (÷ 24 → 2 kHz) depuis l'ISR audio, trame OLED découpée.
 
@@ -71,7 +71,7 @@ Rien encore. Reste à trancher, dans cet ordre :
   transaction OLED ne masque le chemin signal plus d'une période ; la trame est poussée **page par page** (≈ 131 µs,
   voire demi-page) entre deux échéances, comme le fait le firmware de référence (« Flush OLED DMA → DAC → start
   OLED DMA » dans son ISR). C'est la seule variante de A qui reste une étape vers B. L'essai Squares-and-Circles
-  (`docs/supersaw/` § 13 : audio sans tic sur le même bus) indique que ce découpage tient sur ce matériel ; la mesure
+  (`docs/audio/` § 13 : audio sans tic sur le même bus) indique que ce découpage tient sur ce matériel ; la mesure
   du lot 3b (coût réel d'une page et d'une trame, GPIO + oscilloscope) doit le confirmer avant l'adoption.
 * Les effets de bord de A sur D-010 (`RefCell` à deux contextes), D-018 (panique en ISR), D-019 (anti-rebond des
   triggers à 60 µs ≈ 180 µs) et D-020 (splash rendu à cadence signal) sont listés dans le plan local ; ils devront
@@ -151,5 +151,5 @@ DAC8565 accepte 50 MHz. Pistes, dans l'ordre où elles se cumulent :
 3. priorité d'interruption de l'audio au plus haut, tampons DMA hors cache (ou maintenance de cache) ;
 4. l'envoi OLED intercalé entre deux écritures du DAC (page, demi-page ou DMA), D-009.
 
-Étude de fond : `docs/supersaw/supersaw-sur-ornament-and-crime.md` § 12–14. Index matériel (non versionné) :
+Étude de fond : `docs/audio/synthese-audio-sur-ornament-and-crime.md` § 12–14. Index matériel (non versionné) :
 `HARDWARE.md`.

@@ -1,11 +1,11 @@
-//! `ACID`'s voice at the audio rate (journal/D-051): the pitch and its
+//! `ACIDITY`'s voice at the audio rate (journal/D-051): the pitch and its
 //! slide, the oscillator, the envelopes, the accent sweep, the ladder and
 //! the drive, from the [`Coefficients`] it copies.
 
 use super::ladder::Ladder;
 use super::{Coefficients, Frame, MAX_RATIO};
 use crate::approx::{exp2, tan, tanh};
-use crate::blep::{Saw, below, millivolts};
+use crate::blep::{Saw, Step, below, millivolts};
 
 /// How close a slide must come to its pitch, in octaves, before it takes
 /// it exactly: about a tenth of a cent.
@@ -14,7 +14,7 @@ const SNAP_OCTAVES: f32 = 1e-4;
 /// One voice: its phase and pitch, its envelopes, its filters, and the
 /// coefficients copied from the last [`Coefficients`].
 #[derive(Debug, Clone)]
-pub struct AcidVoice {
+pub struct AcidityVoice {
     coefficients: Coefficients,
     saw: Saw,
     /// The pitch it plays or slides to, as the octaves of the phase step's
@@ -46,7 +46,7 @@ pub struct AcidVoice {
     strike: u8,
 }
 
-impl AcidVoice {
+impl AcidityVoice {
     /// A silent voice.
     #[must_use]
     pub const fn new() -> Self {
@@ -86,7 +86,7 @@ impl AcidVoice {
             setup.decay
         };
         // From rest, a note has nowhere to slide from.
-        if note.glide && self.saw.step != 0 {
+        if note.glide && !self.saw.step().is_zero() {
             // Where the pitch was, against the new target.
             self.offset += self.target - setup.target;
             self.target = setup.target;
@@ -134,7 +134,7 @@ impl AcidVoice {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 // Below half a turn, and saturating.
                 let step = exp2(self.target + self.offset + 32.0) as u32;
-                self.saw.set_step(step);
+                self.saw.set_step(Step::new(step));
             }
         }
         // Borrowed field by field beside the state, not copied whole.
@@ -188,7 +188,7 @@ impl AcidVoice {
     }
 }
 
-impl Default for AcidVoice {
+impl Default for AcidityVoice {
     fn default() -> Self {
         Self::new()
     }

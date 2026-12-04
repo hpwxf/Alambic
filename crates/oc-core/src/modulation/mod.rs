@@ -58,7 +58,7 @@ pub fn multiplied(value: i64, millivolts: MilliVolts) -> i64 {
 
 /// How an input moves a setting that takes one, in the setting's own
 /// units: its bounds, its value at 0 V under `SET`, and how many units a
-/// number of millivolts makes. `MELODY` and `ACID` describe their settings
+/// number of millivolts makes. `MELODY` and `ACIDITY` describe their settings
 /// by it (journal/D-047, D-051).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rate {
