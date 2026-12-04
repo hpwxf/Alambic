@@ -162,6 +162,9 @@ over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, each
 setting's input (`+CV1`) and the seven voices: where each sits in pitch and
 how loud.
 
+How it plays, every setting and its input:
+[`crates/oc-core/src/apps/supersaw/README.md`](crates/oc-core/src/apps/supersaw/README.md).
+
 ### `ACID`
 
 One voice in the manner of the TB-303 (journal/D-051). `TR1` gates the
