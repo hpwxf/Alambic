@@ -293,6 +293,7 @@ mod tests {
         PITCH_WIDTH, PitchColumns, SET_NOTE, frequency, frequency_from, nearest_note, note_name,
         pitch_permille, pitch_text, text_end, write_pitch,
     };
+    use crate::acceleration::Turn;
     use crate::modulation::Effect;
 
     #[test]
@@ -324,9 +325,15 @@ mod tests {
 
     #[test]
     fn a_detent_is_a_semitone_from_c1_to_c8() {
-        assert_eq!(NOTE_SPEC.turned(60, 3), 63);
-        assert_eq!(NOTE_SPEC.turned(60, -100), i32::from(LOWEST_NOTE));
-        assert_eq!(NOTE_SPEC.turned(60, 100), i32::from(HIGHEST_NOTE));
+        assert_eq!(NOTE_SPEC.turned(60, Turn::fine(3)), 63);
+        assert_eq!(
+            NOTE_SPEC.turned(60, Turn::fine(-100)),
+            i32::from(LOWEST_NOTE)
+        );
+        assert_eq!(
+            NOTE_SPEC.turned(60, Turn::fine(100)),
+            i32::from(HIGHEST_NOTE)
+        );
     }
 
     #[test]

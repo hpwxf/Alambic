@@ -24,6 +24,7 @@ use core::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 
+use crate::acceleration::Turn;
 use crate::apps::param::Refused;
 use crate::apps::{Bus, InputSnapshot, MAX_INSTANCES};
 use crate::fmt::TextBuf;
@@ -141,6 +142,12 @@ const SHIFT_STEP_MV: MilliVolts = 50;
 
 /// `MIN` and `MAX` per detent.
 const BOUND_STEP_MV: MilliVolts = 100;
+
+/// The values from `-range` to `range` by `step`: what a fast turn's steps
+/// scale by (journal/D-059).
+const fn values_within(range: i32, step: i32) -> u32 {
+    (2 * range / step + 1).unsigned_abs()
+}
 
 /// How long a slice of the readings window lasts: the range seen covers the
 /// last one to two of them, so it follows a signal that changes (a new
@@ -558,9 +565,11 @@ impl Assign {
         self.assigns() || (self.input.is_some() && matches!(self.effect, Effect::Set))
     }
 
-    /// Turns `line` by `turns` detents, each value stopping at its ends; the
-    /// input steps through those `bus` offers.
-    fn turn(&mut self, line: AssignLine, turns: i32, bus: &Bus) {
+    /// Turns `line` by `turn`, each value stopping at its ends, the numbers
+    /// accelerated by their number of values (journal/D-059); the input and
+    /// the effect step a name a detent, through those `bus` offers.
+    fn turn(&mut self, line: AssignLine, turn: Turn, bus: &Bus) {
+        let turns = turn.detents();
         match line {
             AssignLine::Input => {
                 let (inputs, count) = inputs(bus);
@@ -569,20 +578,25 @@ impl Assign {
             AssignLine::Effect => self.effect = step_through(&EFFECTS, self.effect, turns),
             AssignLine::Center => {}
             AssignLine::Scale => {
-                self.scale_percent = (self.scale_percent + turns * SCALE_STEP_PERCENT)
+                self.scale_percent = (self.scale_percent
+                    + turn.over(values_within(SCALE_RANGE_PERCENT, SCALE_STEP_PERCENT))
+                        * SCALE_STEP_PERCENT)
                     .clamp(-SCALE_RANGE_PERCENT, SCALE_RANGE_PERCENT);
             }
             AssignLine::Shift => {
-                self.shift_mv = (self.shift_mv + turns * SHIFT_STEP_MV)
+                self.shift_mv = (self.shift_mv
+                    + turn.over(values_within(ASSIGN_RANGE_MV, SHIFT_STEP_MV)) * SHIFT_STEP_MV)
                     .clamp(-ASSIGN_RANGE_MV, ASSIGN_RANGE_MV);
             }
             AssignLine::Min => {
-                self.min_mv =
-                    (self.min_mv + turns * BOUND_STEP_MV).clamp(-ASSIGN_RANGE_MV, self.max_mv);
+                self.min_mv = (self.min_mv
+                    + turn.over(values_within(ASSIGN_RANGE_MV, BOUND_STEP_MV)) * BOUND_STEP_MV)
+                    .clamp(-ASSIGN_RANGE_MV, self.max_mv);
             }
             AssignLine::Max => {
-                self.max_mv =
-                    (self.max_mv + turns * BOUND_STEP_MV).clamp(self.min_mv, ASSIGN_RANGE_MV);
+                self.max_mv = (self.max_mv
+                    + turn.over(values_within(ASSIGN_RANGE_MV, BOUND_STEP_MV)) * BOUND_STEP_MV)
+                    .clamp(self.min_mv, ASSIGN_RANGE_MV);
             }
         }
     }

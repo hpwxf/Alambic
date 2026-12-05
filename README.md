@@ -254,8 +254,13 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 `SETUP`, on the global settings page (a long press of `down`), opens the
 system settings: the app the module starts in, the screen contrast, a 180°
 rotation for a module mounted upside down, a horizontal picture shift, the
-direction of each encoder, the trigger delay, and the calibration wizard
-(`CALIBRATE`, below). `TRIG DLY`, 0 to 31 ms by steps of one tick of the
+direction of each encoder, the right encoder's acceleration, the trigger
+delay, and the calibration wizard (`CALIBRATE`, below). `ENC ACCEL`, `OFF` or 1
+to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
+it turns fast, on numeric settings with at least 32 values only, and more
+the more values they have (`NOTE`, an input's `SHIFT` or bounds): turned
+slower than about 20 detents a second, or the other way, every detent is
+one step again at once. Lists of names always move one name a detent. `TRIG DLY`, 0 to 31 ms by steps of one tick of the
 loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
 later, a jack and an internal route alike, so that a CV an app latches on a
 clock, sent by the same sequencer, was converted after the clock and has
@@ -272,7 +277,8 @@ Changes show at once; `SAVE` keeps and stores them (the screen confirms with
 back what was in force. The apps play on behind the screen, so a changed
 `TRIG DLY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
-wired, whatever their direction setting.
+wired, whatever their direction setting, and without acceleration, so that
+a wrong setting cannot make the very screen that fixes it unusable.
 
 Two gestures work at power-up, held until the splash screen ends (it recalls
 them at the bottom):

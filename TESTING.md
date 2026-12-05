@@ -1134,8 +1134,8 @@ its sleeve, so the sign reads directly.
    (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
    a few milliseconds while it writes the flash, no more.
 2. On `CONTRAST`, turn the right encoder: the panel brightens and dims at
-   once. On `ROTATE`, one detent turns the whole picture upside down; on
-   `SHIFT`, the picture moves sideways one column per detent.
+   once. On `SCR ROTATE`, one detent turns the whole picture upside down; on
+   `SCR SHIFT`, the picture moves sideways one column per detent.
 3. On `ENC LEFT`, reverse the left encoder, choose `EXIT`: nothing is kept.
    Do it again and choose `SAVE`: in the diagnostic applet the left encoder
    now moves the channel selection the other way, the screen shows
@@ -1148,8 +1148,19 @@ its sleeve, so the sign reads directly.
    menu does not open.
 
 5. A module never set up starts with `TRIG DLY` at `1.0ms` (journal/D-055).
+   A module whose settings were saved by a firmware before format 4 keeps
+   them, calibration included, with `ENC ACCEL` at `2` (journal/D-059).
 
-6. Sector rotation and power cuts during a save: see 9.5c, which automates
+6. **Encoder acceleration** (journal/D-059). In `TONE`, `NOTE` (85
+   values): a quick spin of the right encoder crosses the range in a turn
+   or two, a slow turn moves a semitone a detent, and slowing down mid-spin
+   gives single steps at once. `LEVEL` (31 values) and any list of names
+   (`MELODY`'s `SCALE`, an input's `INPUT`) move one value a detent however
+   fast; an input's `SHIFT` accelerates. With
+   `ENC ACCEL` at `OFF`, every detent is one step; at `4`, a spin is faster than
+   at `1`.
+
+7. Sector rotation and power cuts during a save: see 9.5c, which automates
    both.
 
 ### 9.5c — Settings flash under stress (test firmware)

@@ -1,7 +1,7 @@
 # oc-sim scenario v1
 # Hold down for over a second: the global settings page (journal/D-054);
 # confirm SETUP, its line, with the right encoder, move down two lines to
-# ROTATE with the left encoder, and turn the right encoder once: the whole
+# SCR ROTATE with the left encoder, and turn the right encoder once: the whole
 # screen, settings included, is drawn upside down from then on, before any
 # save (journal/D-026). 2 V on CV2 from then on: the diagnostic applet,
 # playing on behind the screen, sends it to B (revision of 2026-12-04).

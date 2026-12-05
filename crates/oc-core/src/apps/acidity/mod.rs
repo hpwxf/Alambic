@@ -36,6 +36,7 @@ use self::dsp::{
     LOWEST_CUTOFF_HZ, Note, SHORTEST_DECAY_MS, SHORTEST_SLIDE_MS, SHORTEST_VCA_DECAY_MS,
     SQUARE_WIDTH, VCA_HOLD_MS,
 };
+use crate::acceleration::Turn;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, level_text};
 use crate::apps::common::note::{
@@ -451,21 +452,21 @@ impl AcidityApp {
         ) {
             self.assign_menu.open(slot);
         }
-        let turn = input.controls.delta(1);
-        if turn != 0 {
-            self.change(self.selected(), i32::from(turn));
+        let turn = input.turn(1);
+        if !turn.is_still() {
+            self.change(self.selected(), turn);
         }
     }
 
-    /// Turns `setting` by `detents`.
-    fn change(&mut self, setting: Setting, detents: i32) {
+    /// Turns `setting` by `turn` (journal/D-059).
+    fn change(&mut self, setting: Setting, turn: Turn) {
         let index = setting as usize;
         if setting == Setting::Legato {
             // Any detent flips it.
             self.values[index] = 1 - self.values[index];
             return;
         }
-        self.values[index] = PARAM_SPECS[index].turned(self.values[index], detents);
+        self.values[index] = PARAM_SPECS[index].turned(self.values[index], turn);
     }
 
     /// Follows the strike, the gate, the accent and the slide: a rising

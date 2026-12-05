@@ -172,7 +172,7 @@ impl ToneApp {
         if input.buttons.tapped(Button::RightEncoder) {
             self.assign_menu.open(self.selected);
         }
-        let turn = i32::from(input.controls.delta(1));
+        let turn = input.turn(1);
         match self.selected() {
             Setting::Note => {
                 let note = NOTE_SPEC.turned(i32::from(self.note), turn);

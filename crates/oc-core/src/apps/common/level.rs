@@ -38,6 +38,7 @@ pub fn level_text(level: MilliVolts) -> TextBuf<16> {
 #[cfg(test)]
 mod tests {
     use super::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
+    use crate::acceleration::Turn;
     use crate::modulation::Effect;
 
     #[test]
@@ -52,9 +53,9 @@ mod tests {
 
     #[test]
     fn a_detent_is_a_tenth_of_a_volt() {
-        assert_eq!(LEVEL_SPEC.turned(1_000, 2), 1_200);
-        assert_eq!(LEVEL_SPEC.turned(1_000, 100), MAX_LEVEL_MV);
-        assert_eq!(LEVEL_SPEC.turned(1_000, -100), 0);
+        assert_eq!(LEVEL_SPEC.turned(1_000, Turn::fine(2)), 1_200);
+        assert_eq!(LEVEL_SPEC.turned(1_000, Turn::fine(100)), MAX_LEVEL_MV);
+        assert_eq!(LEVEL_SPEC.turned(1_000, Turn::fine(-100)), 0);
     }
 
     #[test]

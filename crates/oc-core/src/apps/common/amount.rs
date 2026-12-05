@@ -34,6 +34,7 @@ pub fn write_percent<const N: usize>(line: &mut TextBuf<N>, amount: i32) {
 #[cfg(test)]
 mod tests {
     use super::{FULL, RATE, STEP, spec, write_percent};
+    use crate::acceleration::Turn;
     use crate::fmt::TextBuf;
     use crate::modulation::Effect;
 
@@ -51,8 +52,8 @@ mod tests {
     fn a_detent_is_one_percent_within_the_course() {
         let detune = spec("DETUNE");
         assert!(detune.assignable);
-        assert_eq!(detune.turned(500, 3), 500 + 3 * i32::from(STEP));
-        assert_eq!(detune.turned(990, 5), i32::from(FULL));
+        assert_eq!(detune.turned(500, Turn::fine(3)), 500 + 3 * i32::from(STEP));
+        assert_eq!(detune.turned(990, Turn::fine(5)), i32::from(FULL));
     }
 
     #[test]
