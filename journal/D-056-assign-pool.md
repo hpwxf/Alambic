@@ -43,7 +43,7 @@ L'option 2, la moins coûteuse à faire, avec K = 4 ou 6, en écartant le tas po
 **L'option 3**, plus lourde mais la seule qui ne grandisse pas avec le nombre d'applets (choix de l'utilisateur).
 
 * **La réserve** (`oc_core::modulation::pool::AssignPool`) : `POOL_ENTRIES` entrées (24 au départ : quatre instances
-  à quatre entrées, plus de quoi copier une instance pendant le gel). Une entrée tient son propriétaire (l'emplacement
+  à quatre entrées, plus huit pour les cases qu'un gel change, une entrée de surcouche chacune). Une entrée tient son propriétaire (l'emplacement
   de l'instance, ou la copie du gel), le rang du réglage parmi les assignables (D-045), l'`Assign`, la dernière
   lecture et le nom du port lu. Elle vit dans `AppHost`, dans la donnée statique du moteur (`ENGINE`) : hors de la
   pile.
@@ -66,6 +66,11 @@ L'option 2, la moins coûteuse à faire, avec K = 4 ou 6, en écartant le tas po
   entrée par case changée, retrait compris (`Assign::NONE` y est gardé). La publication applique ces changements
   case par case et libère la surcouche ; l'abandon la libère. Rien ne peut s'y perdre : un changement libère son
   entrée de surcouche avant d'en prendre une. Réserve pleine, un changement pendant le gel est refusé (`FULL`).
+* **Réserve pleine, ce qui reste possible.** Hors gel, une assignation existante se modifie sur place et se retire
+  (son entrée est libérée) : seule une *nouvelle* est refusée. Pendant le gel, **toute** modification d'assignation,
+  même d'un réglage déjà assigné, même un retrait, prend une entrée de surcouche : réserve pleine, aucune assignation
+  n'est modifiable au gel. Il faut sortir du gel, retirer une assignation au panneau ou à la sonde, puis geler de
+  nouveau. C'est ce qui justifie la marge de huit entrées au-dessus des seize d'usage courant.
 * **La sonde, la CLI, la page et les fichiers de patch** gardent leurs messages (`GetAssign`, `SetAssign`, D-050) ;
   seule la variante `Full` s'ajoute.
 * **Les tests** : `oc_core::testing::Standalone` tient une applet seule avec sa réserve, pour que les tests d'une
