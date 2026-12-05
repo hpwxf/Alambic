@@ -1,7 +1,8 @@
-# Pile : temporaires de construction (issue #38) (avancement, 2026-12-03)
+# Pile : temporaires de construction (issue #38) (avancement, 2026-12-05)
 
-Travail hors étape, sur la branche `stack-in-place`. Mesures : `cargo xtask size` (estimation statique, D-038), sur
-`master` (`bcc3135`, ACID compris) puis après chaque changement.
+Travail hors étape, sur la branche `stack-in-place`, posée sur `master` `0985a78` (réserve d'assignations D-056,
+`ACIDITY`). Mesures : `cargo xtask size` (estimation statique, D-038) et prologues lus dans `llvm-objdump`, sur
+`master` puis sur la branche.
 
 ## 1. `Sound::apply` : l'état neuf écrit en place
 
@@ -9,83 +10,83 @@ Travail hors étape, sur la branche `stack-in-place`. Mesures : `cargo xtask siz
 range la constante dans l'état puis l'applique par une réemprunt (`if let`, sans chemin de panique dans
 l'interruption). Plus de `fresh` local par bras, donc plus un état de chaque genre côte à côte dans le cadre.
 
-| | `master` | après | écart |
-|---|---|---|---|
-| pile estimée (`main` + 3 gestionnaires) | 11 720 o, 4 664 o libres | 11 464 o, 4 920 o libres | −256 o |
-| chemin le plus profond depuis `main` | 10 576 o | 10 576 o | 0 |
-| interruption la plus profonde | 904 o | 648 o | −256 o |
-| cadre de `Sound::apply` | 456 o | 200 o | −256 o |
-| `.text` | 0x2775c | 0x27574 | −488 o |
-| `.rodata` (OCRAM) | 0xacc0 | 0xaf20 | +608 o (les états de départ) |
-| `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
+## 2. `read_target` sans construire : non fait
 
-L'interruption repasse sous `master` d'avant ACID (728 o). Échantillons inchangés : tests des voix et des générateurs,
-écrans de référence du simulateur.
-
-## 2. `read_target` sans construire : mesuré, non fait
-
-Essai jetable : `read_target` ne construit plus rien pour une applet qui ne tourne pas (elle répond `None`). Le chemin
-le plus profond descend de 10 576 à **10 360 o** (−216 o) seulement, car il passe alors par la sélection d'applet :
-
-```
-  952  oc_firmware::__cortex_m_rt_main
- 2800  oc_firmware::run
- 2960  <oc_firmware::usb::Usb>::serve
- 1624  <oc_core::apps::AppHost>::select_at
- 1640  <oc_core::apps::Instance>::new
-   80  <oc_core::apps::melody::MelodyApp>::levels
-  144  <oc_core::apps::melody::MelodyApp>::with_inputs
-   56  <oc_core::modulation::Rate>::apply
-```
-
-Des instances neuves en `static` rapporteraient donc au plus 216 o, au prix d'un `MelodyApp::new` entièrement `const`
-(tirage, fenêtre, gamme, accord). Le point chaud commun aux deux chemins est le cadre d'`Instance::new` (1 640 o) :
-c'est lui qu'on attaque ensuite (§3). Après §3, le chemin le plus profond ne passe plus par la construction d'une
-applet ; des instances neuves en `static` n'ôteraient plus que l'`Option<Instance>` (504 o) du cadre de leurs
-appelants (`send_state`, 1 224 o), hors du chemin le plus profond : non fait.
+Proposition de l'issue : une instance neuve par applet en `static`, `read_target` rendant `&'static dyn App`. Elle
+demande un `MelodyApp::new` entièrement `const` (tirage, fenêtre, gamme, accord en style `const` : `while` au lieu de
+`for`, `as` au lieu de `From`, ni fermeture ni `sort_unstable`). Mesurée avant la réserve d'assignations, elle ne
+rapportait que 216 o, le chemin le plus profond passant alors par la sélection d'une applet ; après le §3, elle
+n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors du chemin le plus profond.
 
 ## 3. `Instance::restart` : l'applet écrite en place
 
-Ce que le lot 14m avait essayé puis écarté (`etape-14.md`), repris et poussé jusqu'aux appelants :
-
 * `Instance::restart(&mut self, id)` range dans `*self`, bras par bras, une constante (`const { App::new() }`) ;
-  `*self = match id { … }` construisait encore l'`Instance` à côté (cadre 504 o), l'affectation par bras non.
-  `MELODY` part de `MelodyApp::BLANK` (réglages par défaut, `Sequence::BLANK`), puis `start` tire la séquence et
-  calcule les sorties par une réemprunt. `DiagnosticApp::new` et `CvPresence::new` deviennent `const`.
+  `*self = match id { … }` construit encore l'`Instance` à côté, l'affectation par bras non. `MELODY` part de
+  `MelodyApp::BLANK` (réglages par défaut, `Sequence::BLANK`), puis `start` tire la séquence et calcule les sorties
+  par une réemprunt : son `new` ne peut pas être `const` (§2). `DiagnosticApp::new` et `CvPresence::new` deviennent
+  `const`.
 * `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
-  l'instance de l'emplacement (plus d'`Instance` ni de `Slot` temporaires, `Slot::new` retiré) ; `read_target` écrit
-  `Instance::NOTHING` dans `fresh` puis appelle `restart`.
+  l'instance de l'emplacement et en remet les champs (`history`, entrées par port, route), `Slot::new` retiré ;
+  `read_target` écrit `Instance::NOTHING` dans `fresh` puis appelle `restart`.
 
-Cadres (prologues lus dans `llvm-objdump`) :
+## Mesures
 
-| Cadre | avant | après |
-|---|---|---|
-| `Instance::new` / `restart` | 1 640 o | 328 o (`restart`, le tirage de `MELODY` inliné) |
-| `AppHost::select_at` | 1 624 o | 56 o |
-
-| | après §1 | après §3 | écart |
+| | `master` | branche | écart |
 |---|---|---|---|
-| pile estimée | 11 464 o, 4 920 o libres | 9 936 o, **6 448 o libres** | −1 528 o |
-| chemin le plus profond depuis `main` | 10 576 o | 9 048 o | −1 528 o |
-| `.text` | 0x27574 | 0x2718c (35,6 Kio d'ITCM libres) | −1 000 o |
-| `.rodata` (OCRAM) | 0xaf20 | 0xb6cc | +1 964 o (les applets de départ) |
+| pile estimée (`main` + 3 gestionnaires) | 10 384 o, 6 000 o libres | 10 040 o, **6 344 o libres** | −344 o |
+| chemin le plus profond depuis `main` | 9 232 o (sonde → `read_target` → `Instance::new`) | 9 144 o (sonde → `send_screen`) | −88 o |
+| chemin de la construction (sonde → applet neuve) | 9 232 o | ≈ 8 520 o | ≈ −710 o |
+| interruption la plus profonde | 912 o | 656 o | −256 o |
+| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28f64 (28,2 Kio libres) | −1 164 o |
+| `.rodata` (OCRAM) | 0xb750 | 0xbe98 | +1 864 o (les états de départ) |
 | `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
 
-Le chemin le plus profond passe désormais par la capture d'écran de la sonde, sans construction d'applet :
+Cadres (prologues) :
 
-```
-  952  oc_firmware::__cortex_m_rt_main
- 2800  oc_firmware::run
- 3016  <oc_firmware::usb::Usb>::serve
- 1544  <oc_protocol::server::Server>::send_screen
-  576  <oc_protocol::server::Server>::send
-  ...  sérialisation postcard
-```
+| Cadre | `master` | branche |
+|---|---|---|
+| `Sound::apply` (interruption) | 464 o | 208 o |
+| `Instance::new` / `Instance::restart` | 632 o | 204 o (le tirage de `MELODY` inliné) |
+| `read_target` | 300 o | 20 o |
+| `AppHost::select_at` | 36 o | 104 o |
 
-## Bilan
+La réserve d'assignations (D-056) avait déjà fait la plus grande part : `Instance` de 504 à 280 o, `Instance::new` de
+1 640 à 632 o. Sur la branche, le chemin le plus profond ne construit plus d'applet : il passe par la capture d'écran
+de la sonde (`send_screen`, 1 568 o, son tampon), autre chantier.
 
-Depuis `master` : 4 664 → 6 448 o libres (+1 784 o), interruption 904 → 648 o, `.data` et `.bss` inchangés, `.rodata`
-+2 572 o (OCRAM, ≈ 45 Kio utilisés sur 512), `.text` −1 488 o. Échantillons et écrans de référence inchangés
-(`cargo test --all-features`) ; commandes de CI d'`AGENTS.md` passées localement. Non essayé sur le module : la
-sélection d'une applet (`cargo probe select`, menu) et la lecture d'une applet qui ne tourne pas (`cargo probe apps`,
-`save`) sont à vérifier en passant.
+## Ce que l'avenir en fait
+
+* **`Sound::apply`** : sur `master`, chaque générateur ajouté met son état temporaire dans le cadre de
+  l'interruption (170 à 250 o chacun), qui s'ajoute à toute la pile de la boucle. Sur la branche, le cadre ne grandit
+  plus.
+* **`Instance::new`** : sur `master`, chaque applet ajoutée met son temporaire dans le cadre (LLVM ne superpose pas
+  les bras), moins qu'avant la réserve puisque les états ont rétréci. Sur la branche, le cadre est plat.
+* **`.rodata`** : une constante par applet et par générateur, de la taille de son état, en OCRAM.
+
+## Le prix
+
+* Tout générateur fournit `const START` (déjà le cas de tous) ; toute applet a un `const fn new`, ou, comme `MELODY`,
+  une constante `BLANK` et un `start(&mut self)` appelé par `restart`. C'est une règle de plus pour une applet à
+  initialisation calculée, et un cas particulier dans `restart`.
+* La forme du code (`*self = …` par bras, `if let` après) tient au comportement de LLVM, pas à une garantie du
+  langage : une réécriture d'apparence plus propre ferait revenir les temporaires sans rien casser. `cargo xtask size`
+  ne le verrait que si le chemin redevenait le plus profond ; une borne par cadre (`Sound::apply`,
+  `Instance::restart`) le rendrait visible.
+
+Échantillons et écrans de référence inchangés (`cargo test --all-features`) ; commandes de CI d'`AGENTS.md` passées
+localement.
+
+## Sur le module (2026-12-04, avant le rebase sur `master`)
+
+`8b09683` (même code, sur l'ancienne base `bcc3135`) flashé, par la sonde :
+
+* `cargo probe apps`, `cargo probe app melody` : les applets qui ne tournent pas sont lues ; `MELODY` neuve donne sa
+  note, donc sa séquence tirée et ses sorties calculées.
+* `cargo probe select <app> @4` pour les neuf applets, l'une après l'autre (`select_at` → `restart`, et à chaque
+  changement de genre `Sound::apply` dans l'interruption) : chacune s'installe, le module tourne sans faute.
+* `MELODY` choisie puis sauvée (`cargo probe save`) : `places`, `plays` et `ties` identiques, au pas près, à
+  `MelodyApp::new()` sur l'hôte.
+* `cargo probe stats` avec `SUPERSAW` et `MELODY` : `audio_period` 21,00 µs, `audio` 3,77 µs en moyenne (7,68 au
+  plus), `voice` 0,86 µs.
+
+À refaire sur la version rebasée avant toute fusion.
