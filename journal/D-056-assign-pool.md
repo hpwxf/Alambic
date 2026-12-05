@@ -109,7 +109,9 @@ plus large et une limite globale, explicite, au nombre d'entrées branchées.
   (`SlotIndex`, au plus `MAX_SLOTS` = 16 cases par applet ; `ACIDITY` en a 12), dans le même parcours que la lecture
   des entrées pour `update` : chaque lecture va droit à son entrée. Sur un patch réaliste (quatre applets, 12
   entrées sur 24), la plage parcourue à chaque lecture coûtait 2,95 µs de `update` contre `master`, dont 2 pour
-  `ACIDITY`, qui lit ses entrées une quinzaine de fois par tick ; l'index en reprend 1,1.
+  `ACIDITY`, qui lit ses entrées une quinzaine de fois par tick. L'index, passé par référence (par valeur, chaque
+  lecture recopiait ses 16 octets sur la pile), ramène `update` à 40,99 µs contre 40,0 pour `master` ; `render`
+  garde +2,6 µs à code d'applet identique, effet supposé de la disposition du code.
 * **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
   maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 376 o, le moteur statique de 6 400 à 5 512 o
   malgré la réserve.

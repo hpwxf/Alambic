@@ -287,28 +287,39 @@ Quatre applets (`SUPERSAW`, `ACIDITY`, `MELODY`, `RATCHET`), 12 entrées sur 24 
 `PROB`, plus les `NOTE` sur `CV1` de départ), l'écran d'`ACIDITY`, une horloge sur `TR1`, deux fois 10 s par firmware,
 chacun piloté par sa propre CLI :
 
-| µs, moyenne | `origin/master` (`bd3f4cf`) | réserve triée | triée, vues indexées (retenue) |
-|---|---|---|---|
-| `update` | 40,0 | 42,95 | 41,84 |
-| `render` | 159,8 | 162,6 | 166,3 |
-| `tick` | 59,1 | 62,5 | 61,25 |
-| `audio` / `voice` | 4,22 / 1,84 | 4,22 / 1,84 | 4,21 / 1,84 |
+| µs, moyenne | `origin/master` (`bd3f4cf`) | non triée, vues indexées (`c0c0817`) | réserve triée | triée, vues indexées | triée, index par référence (retenue) |
+|---|---|---|---|---|---|
+| `update` | 40,0 | 41,05 | 42,95 | 41,84 | 40,99 |
+| `render` | 159,8 | 160,6 | 162,6 | 166,3 | 163,2 |
+| `tick` | 59,1 | 60,03 | 62,5 | 61,25 | 60,17 |
+| `audio` / `voice` | 4,22 / 1,84 | 4,21 / 1,84 | 4,22 / 1,84 | 4,21 / 1,84 | 4,22 / 1,84 |
 
 Chaque applet seule, avec ses entrées du patch, son écran affiché, 5 s (`update` / `render`, µs) :
 
-| | `master` | triée | triée, indexée |
-|---|---|---|---|
-| `ACIDITY` | 23,09 / 159,7 | 25,11 / 161,9 | 24,43 / 165,7 |
-| `SUPERSAW` | 18,99 / 124,9 | 19,34 / 127,9 | 19,49 / 131,6 |
-| `MELODY` | 22,75 / 105,9 | 23,04 / 109,4 | 22,95 / 108,5 |
-| `RATCHET` | 15,76 / 94,4 | 15,74 / 96,5 | 15,95 / 95,7 |
-| `TONE` (aucune entrée) | 15,54 / 140,0 | 15,34 / 139,3 | 15,57 / 139,6 |
+| | `master` | non triée, indexée | triée | triée, indexée | index par référence |
+|---|---|---|---|---|---|
+| `ACIDITY` | 23,09 / 159,7 | 23,76 / 160,4 | 25,11 / 161,9 | 24,43 / 165,7 | 23,35 / 163,1 |
+| `SUPERSAW` | 18,99 / 124,9 | 19,48 / 125,7 | 19,34 / 127,9 | 19,49 / 131,6 | 19,36 / 128,3 |
+| `MELODY` | 22,75 / 105,9 | 23,21 / 107,4 | 23,04 / 109,4 | 22,95 / 108,5 | 22,76 / 107,4 |
+| `RATCHET` | 15,76 / 94,4 | 16,26 / 94,8 | 15,74 / 96,5 | 15,95 / 95,7 | 15,96 / 95,3 |
+| `TONE` (aucune entrée) | 15,54 / 140,0 | 16,07 / 139,3 | 15,34 / 139,3 | 15,57 / 139,6 | 15,51 / 139,3 |
 
-`ACIDITY` portait l'essentiel de l'écart de la réserve triée (+2 µs) ; l'index en reprend une partie. Le reste, et
-le rendu plus lent avec l'index alors qu'une lecture y fait le travail de `master`, ne s'expliquent pas par les
-recherches : à lire comme des effets de la génération du code (`oc-core` en `s`), à mesurer plus finement avant d'y
-toucher. Le bruit de la mesure est de l'ordre de 0,3 µs (`TONE`).
+`ACIDITY` portait l'essentiel de l'écart de la réserve triée (+2 µs). Des sections de profil ajoutées le temps de
+la mesure (lecture de la réserve, `update` de chaque instance, reste de l'hôte, vue et `render` de l'applet), sur la
+version triée indexée et sur la non triée indexée, ont montré la lecture de la réserve et l'hôte à égalité, l'écart
+dans le code des applets : `update` d'`ACIDITY` +0,84 µs, `render` de l'applet +5,3 µs. Le code machine l'expliquait :
+`SlotIndex::get` prenait l'index par valeur, et chaque lecture (`Assignments::reading`) recopiait ses 16 octets sur
+la pile et sauvait cinq registres de plus. Passé par référence, la lecture redevient celle de la version non triée,
+instruction pour instruction, et `update` revient au niveau de `master` à 1 µs près.
+
+Reste `render`, +2,6 µs sur `ACIDITY` et `SUPERSAW` contre la version non triée, avec un code des applets identique
+(mêmes tailles, mêmes appels). Ce n'est pas un cache de données : la réserve et le moteur sont en DTCM, sans cache.
+Le code est en ITCM, sans cache non plus, mais les fonctions de formatage qu'appelle le rendu (`core::fmt::write`,
+`TextBuf<16>`, `pad_integral`) y ont changé d'alignement sur 8 octets, le code placé avant elles ayant changé de
+taille : effet de disposition du code, hypothèse non prouvée, qui bougera avec tout changement ailleurs. Le bruit de
+la mesure est de l'ordre de 0,3 µs (`TONE`).
 
 Tailles (`cargo xtask size`), `origin/master` contre la branche : `.text` 167 088 → 167 388 o, `.rodata` +288 o,
 `.data` et `.bss` inchangés ; le code de chaque applet baisse (−372 à −516 o), celui partagé d'`oc-core` monte de
-2 070 o et celui du protocole de 742 o.
+2 070 o et celui du protocole de 742 o. Avec la réserve triée et l'index : `.text` 168 204 o (+1 116 o contre
+`origin/master`), pile au plus profond 10 384 o.

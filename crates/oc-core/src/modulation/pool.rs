@@ -127,7 +127,7 @@ impl SlotIndex {
     }
 
     /// Where `slot`'s entry is in the pool, if it has one.
-    fn get(self, slot: usize) -> Option<usize> {
+    fn get(&self, slot: usize) -> Option<usize> {
         let at = *self.0.get(slot)?;
         (at != Self::NONE).then_some(usize::from(at))
     }
