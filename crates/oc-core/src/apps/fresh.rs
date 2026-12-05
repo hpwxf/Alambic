@@ -100,26 +100,30 @@ impl Drop for UnstartedIn<'_> {
 /// place an applet's constant is written in place, so every one comes out
 /// as an [`UnstartedIn`].
 //
-// Each arm stores the applet's constant straight into `instance`, arm by
-// arm: a `match` assigned whole, or a `const fn` called at run time, is
-// built aside first, and LLVM does not overlap the arms (issue #38).
-// Measurements: docs/plan/avancement/pile-38.md.
+// Each arm stores a constant straight into `instance`, arm by arm: a
+// `match` assigned whole, or a `const fn` called at run time, is built
+// aside first, and LLVM does not overlap the arms (issue #38). The constant
+// is the whole `Instance`, tag included: `Instance::Kind(const { .. })` is
+// assembled on the stack first when the applet sits behind padding (the
+// constant, then the tag, then a copy with the padding), where a
+// whole-enum constant is one copy from `.rodata`. Measurements:
+// docs/plan/avancement/pile-38.md.
 fn write_blank(instance: &mut Instance, id: AppId) -> UnstartedIn<'_> {
     match id {
         AppId::Diagnostic => {
-            *instance = Instance::Diagnostic(const { DiagnosticApp::blank(Blank(())).0 });
+            *instance = const { Instance::Diagnostic(DiagnosticApp::blank(Blank(())).0) };
         }
-        AppId::Scope => *instance = Instance::Scope(const { ScopeApp::blank(Blank(())).0 }),
-        AppId::Gfx => *instance = Instance::Gfx(const { GfxDemoApp::blank(Blank(())).0 }),
-        AppId::Ratchet => *instance = Instance::Ratchet(const { RatchetApp::blank(Blank(())).0 }),
-        AppId::Tone => *instance = Instance::Tone(const { ToneApp::blank(Blank(())).0 }),
+        AppId::Scope => *instance = const { Instance::Scope(ScopeApp::blank(Blank(())).0) },
+        AppId::Gfx => *instance = const { Instance::Gfx(GfxDemoApp::blank(Blank(())).0) },
+        AppId::Ratchet => *instance = const { Instance::Ratchet(RatchetApp::blank(Blank(())).0) },
+        AppId::Tone => *instance = const { Instance::Tone(ToneApp::blank(Blank(())).0) },
         AppId::Supersaw => {
-            *instance = Instance::Supersaw(const { SupersawApp::blank(Blank(())).0 });
+            *instance = const { Instance::Supersaw(SupersawApp::blank(Blank(())).0) };
         }
         AppId::Nothing => *instance = Instance::NOTHING,
-        AppId::Melody => *instance = Instance::Melody(const { MelodyApp::blank(Blank(())).0 }),
+        AppId::Melody => *instance = const { Instance::Melody(MelodyApp::blank(Blank(())).0) },
         AppId::Acidity => {
-            *instance = Instance::Acidity(const { AcidityApp::blank(Blank(())).0 });
+            *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
         }
     }
     UnstartedIn(instance)

@@ -97,8 +97,12 @@ impl Generator for Sound {
     /// The fresh state is a constant stored straight into `state`, then
     /// set up through a re-borrow: a `fresh` local per arm would put one
     /// temporary of every kind on the audio interrupt's stack, side by side
-    /// (issue #38). `if let` rather than a panic for the arm that cannot
-    /// miss: no panic path in the interrupt.
+    /// (issue #38). The constant is the whole `SoundState`, tag included:
+    /// `SoundState::Kind(const { .. })` is assembled on the stack first
+    /// (constant, then tag, then a copy with the padding between them), a
+    /// whole-enum constant is copied straight from `.rodata`. `if let`
+    /// rather than a panic for the arm that cannot miss: no panic path in
+    /// the interrupt.
     fn apply(state: &mut SoundState, setup: &SoundSetup) {
         match (&mut *state, setup) {
             (SoundState::Basic(state), SoundSetup::Basic(setup)) => Basic::apply(state, setup),
@@ -109,19 +113,19 @@ impl Generator for Sound {
                 AcidityGenerator::apply(state, setup);
             }
             (_, SoundSetup::Basic(setup)) => {
-                *state = SoundState::Basic(Basic::START);
+                *state = const { SoundState::Basic(Basic::START) };
                 if let SoundState::Basic(fresh) = state {
                     Basic::apply(fresh, setup);
                 }
             }
             (_, SoundSetup::Supersaw(setup)) => {
-                *state = SoundState::Supersaw(SupersawGenerator::START);
+                *state = const { SoundState::Supersaw(SupersawGenerator::START) };
                 if let SoundState::Supersaw(fresh) = state {
                     SupersawGenerator::apply(fresh, setup);
                 }
             }
             (_, SoundSetup::Acidity(setup)) => {
-                *state = SoundState::Acidity(AcidityGenerator::START);
+                *state = const { SoundState::Acidity(AcidityGenerator::START) };
                 if let SoundState::Acidity(fresh) = state {
                     AcidityGenerator::apply(fresh, setup);
                 }

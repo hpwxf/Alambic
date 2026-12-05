@@ -42,26 +42,40 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
 
 | | `master` | branche | écart |
 |---|---|---|---|
-| pile estimée (`main` + 3 gestionnaires) | 10 384 o, 6 000 o libres | 10 040 o, **6 344 o libres** | −344 o |
+| pile estimée (`main` + 3 gestionnaires) | 10 384 o, 6 000 o libres | 9 864 o, **6 520 o libres** | −520 o |
 | chemin le plus profond depuis `main` | 9 232 o (sonde → `read_target` → `Instance::new`) | 9 144 o (sonde → `send_screen`) | −88 o |
-| chemin de la construction (sonde → applet neuve) | 9 232 o | ≈ 8 520 o | ≈ −710 o |
-| interruption la plus profonde | 912 o | 656 o | −256 o |
-| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28fc0 (28,1 Kio libres) | −1 072 o |
-| `.rodata` (OCRAM) | 0xb750 | 0xbec8 | +1 912 o (les états de départ) |
+| chemin de la construction (sonde → applet neuve) | 9 232 o | ≈ 8 830 o estimés (dont 900 o comptés à l'appel `dyn` de `start`), ≈ 8 000 o réels | −400 à −1 230 o |
+| interruption la plus profonde | 912 o | **480 o** | −432 o |
+| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28ee4 (28,3 Kio libres) | −1 292 o |
+| `.rodata` (OCRAM) | 0xb750 | 0xc300 | +2 992 o (les constantes de départ, chacune un enum entier) |
 | `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
 
 Cadres (prologues) :
 
 | Cadre | `master` | branche |
 |---|---|---|
-| `Sound::apply` (interruption) | 464 o | 208 o |
-| `Instance::new` / `Instance::restart` | 632 o | 188 o, plus 60 o pour `MelodyApp::start` |
+| `Sound::apply` (interruption) | 464 o | 32 o |
+| `Instance::new` / `Instance::restart` | 632 o | 16 o, plus 60 o pour `MelodyApp::start` |
 | `read_target` | 300 o | 20 o |
 | `AppHost::select_at` | 36 o | 104 o |
 
 La réserve d'assignations (D-056) avait déjà fait la plus grande part : `Instance` de 504 à 280 o, `Instance::new` de
 1 640 à 632 o. Sur la branche, le chemin le plus profond ne construit plus d'applet : il passe par la capture d'écran
 de la sonde (`send_screen`, 1 568 o, son tampon), autre chantier.
+
+### En place, vérifié au désassemblage
+
+Une première forme, `*instance = Instance::Ratchet(const { RatchetApp::blank(..).0 })`, n'était pas entièrement en
+place. Pour une variante dont la charge suit l'étiquette après un bourrage, LLVM copie la constante dans la pile,
+écrit l'étiquette, puis recopie bourrage et charge depuis la pile : `Ratchet` dans `restart` (160 o, aligné sur 8 par
+le `u64` de `Running`), `Basic` (80 o) et `Acidity` (172 o) dans `Sound::apply`. Les variantes à niche (`Melody`,
+`SoundState::Supersaw`) et la constante d'enum entière `Instance::NOTHING` passaient en direct. D'où les cadres de
+188 o (`restart`) et 208 o (`apply`), chacun celui d'un seul temporaire.
+
+Écrire la constante de l'**enum entier**, étiquette comprise (`const { Instance::Ratchet(..) }`,
+`const { SoundState::Acidity(..) }`), supprime ces copies : `restart` ne fait plus qu'une copie de 280 o de `.rodata`
+vers l'instance (une table d'adresses de constantes), `apply` une copie de 176 o vers l'état, sans rien réserver sur la
+pile. Prix : chaque constante a la taille de l'enum (`.rodata` +1 088 o), `.text` −220 o.
 
 ## Ce que l'avenir en fait
 
