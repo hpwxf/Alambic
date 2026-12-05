@@ -2,7 +2,7 @@
 //! outputs for the clocks and resets it receives, and what the panel does to
 //! its settings and its steps.
 
-use oc_core::apps::melody::scale::{Chord, Scale, chord};
+use oc_core::apps::melody::scale::{Chord, Pitch, Scale, chord};
 use oc_core::apps::melody::{GATE_MV, MelodyApp, Setting, UNKNOWN_GATE_MICROS};
 use oc_core::apps::{App, AppId};
 use oc_core::modulation::{Assign, Source};
@@ -78,9 +78,25 @@ fn millivolts(semitones: i32) -> MilliVolts {
     (product + product.signum() * 6) / 12
 }
 
-/// What step `step` plays now, in semitones from C4: the root is C.
+/// What step `step` plays now, in semitones from C4: the root is C, and a
+/// quantised scale plays whole semitones.
 fn played(engine: &MockEngine, step: usize) -> i32 {
-    app(engine).played_note(step, &engine.assigned::<MelodyApp>())
+    let pitch = app(engine).played_note(step, &engine.assigned::<MelodyApp>());
+    assert_eq!(pitch.cents % 100, 0, "{pitch:?} quantised");
+    pitch.nearest_semitone()
+}
+
+/// `chord` on a whole semitone, in semitones.
+fn chord_of(scale: Scale, note: i32, kind: Chord) -> [i32; 2] {
+    chord(scale, Pitch::semitones(note), kind, 0).map(Pitch::nearest_semitone)
+}
+
+/// The window's bounds in `scale`, in semitones.
+fn bounds(engine: &MockEngine, scale: Scale) -> (i32, i32) {
+    let (lowest, highest) = app(engine)
+        .window(&engine.assigned::<MelodyApp>())
+        .bounds(scale);
+    (lowest.nearest_semitone(), highest.nearest_semitone())
 }
 
 #[test]
@@ -132,14 +148,14 @@ fn b_and_c_carry_the_chord_stacked_in_the_scale() {
     let mut engine = melody();
     clock(&mut engine, 20);
     let note = played(&engine, 0);
-    let tones = chord(Scale::Major, note, Chord::Triad, 0);
+    let tones = chord_of(Scale::Major, note, Chord::Triad);
     assert_eq!(
         engine.outputs()[1..3],
         tones.map(millivolts),
         "the third and the fifth"
     );
     set(&mut engine, Setting::Chord, 1);
-    let tones = chord(Scale::Major, note, Chord::Seventh, 0);
+    let tones = chord_of(Scale::Major, note, Chord::Seventh);
     assert_eq!(engine.outputs()[1..3], tones.map(millivolts), "at once");
 }
 
@@ -231,9 +247,7 @@ fn the_left_switch_edits_the_steps_on_the_screen() {
     turn(&mut engine, 0, 2);
     assert_eq!(app(&engine).editing(), Some(2), "the left encoder: a step");
     let before = played(&engine, 2);
-    let (_, highest) = app(&engine)
-        .window(&engine.assigned::<MelodyApp>())
-        .bounds(Scale::Major);
+    let (_, highest) = bounds(&engine, Scale::Major);
     turn(&mut engine, 1, 1);
     assert_eq!(
         played(&engine, 2),
@@ -343,6 +357,43 @@ fn a_scale_quantises_without_changing_what_the_steps_hold() {
 }
 
 #[test]
+fn free_plays_the_window_to_the_cent_without_a_root() {
+    let mut engine = melody();
+    let places = *app(&engine).sequence().places();
+    // A root of D, which `FREE` leaves aside but keeps.
+    set(&mut engine, Setting::Root, 2);
+    set(&mut engine, Setting::Scale, -2);
+    assert_eq!(app(&engine).settings().scale, Scale::Free, "the last");
+    let octave = i32::from(app(&engine).settings().octave);
+    let pitches_of = |engine: &MockEngine| {
+        (0..8)
+            .map(|step| app(engine).played_note(step, &engine.assigned::<MelodyApp>()))
+            .collect::<Vec<_>>()
+    };
+    let pitches = pitches_of(&engine);
+    assert!(
+        pitches.iter().any(|pitch| pitch.cents % 100 != 0),
+        "{pitches:?}: between the semitones"
+    );
+    for step in 0..8 {
+        clock(&mut engine, 5);
+        assert_eq!(app(&engine).sequence().position(), Some(step));
+        let pitch = app(&engine).played_note(step, &engine.assigned::<MelodyApp>());
+        // From C, not D: a hundredth of a twelfth of a volt a cent.
+        let product = (pitch.cents + 1_200 * octave) * 10;
+        let expected = (product + product.signum() * 6) / 12;
+        assert_eq!(engine.outputs()[0], expected, "step {step}");
+    }
+    set(&mut engine, Setting::Root, 3);
+    assert_eq!(app(&engine).settings().root, 2, "no root to turn");
+    set(&mut engine, Setting::Scale, 1);
+    assert_eq!(app(&engine).settings().scale, Scale::Chromatic);
+    set(&mut engine, Setting::Scale, 1);
+    assert_eq!(app(&engine).settings().scale, Scale::Major);
+    assert_eq!(*app(&engine).sequence().places(), places, "the steps kept");
+}
+
+#[test]
 fn the_window_bends_the_loop_at_once_and_back() {
     let mut engine = melody();
     clock(&mut engine, 5);
@@ -358,9 +409,7 @@ fn the_window_bends_the_loop_at_once_and_back() {
         12
     );
     let narrow = notes(&engine);
-    let (lowest, highest) = app(&engine)
-        .window(&engine.assigned::<MelodyApp>())
-        .bounds(Scale::Major);
+    let (lowest, highest) = bounds(&engine, Scale::Major);
     assert!(
         (lowest, highest) == (-7, 5),
         "{lowest}..{highest}, quantised"

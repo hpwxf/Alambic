@@ -946,6 +946,11 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    every note at or above the root; `BIAS +100%`, the notes crowd towards
    the top of the window, its lowest and highest notes unchanged; an LFO
    assigned to `SPREAD` breathes the melody while it plays.
+   `SCALE FREE` (after `WHOLE`): `ROOT` reads `--` and does not turn, the
+   notes fall between the semitones, and the tuner agrees with the title's
+   note and cents (within a cent); `JUMP 1` walks by about a semitone, the
+   editor moves a step a semitone a detent. Back to `MAJOR`: the root and
+   the melody of before.
 4. B and C: with `CHORD TRIAD` on C, about +333 and +583 mV above A
    (E, G); the inversion's arrow ↑ raises the lower an octave (G, E above),
    ↓ lowers the upper (G below, E).

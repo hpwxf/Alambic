@@ -65,8 +65,10 @@ What A plays for a step:
 2. plus `TRANSPOSE` (with its CV input, as read at the clock that reached
    the step);
 3. moved to the nearest note of `SCALE` (the lower of two equally near), so
-   a note may fall a semitone outside the window;
-4. placed from `ROOT`, plus `OCTAVE` octaves;
+   a note may fall a semitone outside the window; in `FREE`, no step 3: the
+   place's pitch is kept to the cent instead of being rounded at step 1;
+4. placed from `ROOT` (from C in `FREE`, which has no root), plus `OCTAVE`
+   octaves;
 5. sent at 1 V/octave, C4 at 0 V, rounded to the millivolt (half a
    millivolt at most, about 0.6 cent).
 
@@ -92,7 +94,9 @@ How a new step is drawn depends on `JUMP`:
   `JUMP` degrees of the scale up or down, never none, within the window's
   notes (shorter when the window is narrower, the other way at a bound).
   The step takes the place that gives that note, so if the window is
-  narrowed afterwards, the walk narrows with the rest of the loop.
+  narrowed afterwards, the walk narrows with the rest of the loop. In
+  `FREE`, a degree is a semitone from the nearest note, and `NO REP` and the
+  walk compare nearest notes: two pitches a few cents apart are one note.
 
 `REROLL` draws the whole sequence anew by the same rule, all 32 steps, so a
 loop lengthened later also has fresh notes. In the editor, the right click
@@ -140,7 +144,8 @@ G gives G major (B, D).
 "Third" means two degrees of the scale up, so a pentatonic or whole-tone
 scale gives its own flavour of chord. The chromatic scale has no thirds of
 its own (two semitones up would be a second), so it borrows the major
-scale's intervals from the note.
+scale's intervals from the note; so does `FREE`, each tone keeping the
+note's cents.
 
 The inversion is an arrow beside the chord's name: ↑ raises the lower tone
 an octave, ↓ lowers the upper one, a dash leaves the chord as stacked. In C
@@ -164,8 +169,8 @@ picked; in a row of two, only the field picked is boxed.
 |---|---|---|---|---|---|
 | 1 | `LENGTH` | | 1–32 | 8 | steps in the loop; a shorter loop wraps at once, steps past the end keep their notes |
 | 1 | `PROB` | | 0–100 % | 0 % | the chance a step is redrawn as the clock reaches it |
-| 1 | `KEY` | `ROOT` | C–B | C | the scale's root; wraps round |
-| 1 | `KEY` | `SCALE` | 13 scales | `MAJOR` | `CHROMATIC`, `MAJOR`, `MINOR`, `DORIAN`, `PHRYGIAN`, `LYDIAN`, `MIXOLYD`, `LOCRIAN`, `HARM MIN`, `PENTA MAJ`, `PENTA MIN`, `BLUES`, `WHOLE`; wraps round |
+| 1 | `KEY` | `ROOT` | C–B | C | the scale's root; wraps round; `--` in `FREE`, which has none, and kept for the next scale |
+| 1 | `KEY` | `SCALE` | 14 scales | `MAJOR` | `CHROMATIC`, `MAJOR`, `MINOR`, `DORIAN`, `PHRYGIAN`, `LYDIAN`, `MIXOLYD`, `LOCRIAN`, `HARM MIN`, `PENTA MAJ`, `PENTA MIN`, `BLUES`, `WHOLE`, `FREE` (no quantising: the window's pitch to the cent, no root; its degrees a semitone each); wraps round |
 | 1 | `CHORD` | `CHORD` | 5 chords | `TRIAD` | the chord on `CH1` and `CH2`; wraps round |
 | 1 | `CHORD` | `INVERT` | ↓, –, ↑ | – | the inversion (*Chords*) |
 | 2 | `OCTAVE` | | −3 to +3 | 0 | octaves the whole moves by |
@@ -193,7 +198,8 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
 * The right encoder moves the note it plays to the next or previous note of
   the scale, within the window's notes; the step takes the place in the
   window that gives it, so the edit bends with the window like the rest. In
-  a window of one note (`SPREAD 0`) it does nothing.
+  a window of one note (`SPREAD 0`) it does nothing. In `FREE`, it moves a
+  semitone a detent, the note's cents kept.
 * A short click on the right encoder toggles the step's gate: a silent step
   plays from any `DENSITY` above 0 %, a playing one keeps silent even at
   100 %.
@@ -240,7 +246,8 @@ place of the value.
   the loop's length (`06/16`; `--/16` while armed), and the note A plays (or
   the edited step plays) with the cents off it, as `SUPERSAW` shows its
   pitch: the note over the values' column, the cents over the inputs'.
-  Quantised to the scale, the cents read `+ 0c`.
+  Quantised to the scale, the cents read `+ 0c`; in `FREE`, they show how
+  far between two notes the step plays.
 * **Four rows of settings**, the selected one highlighted; at the right of
   a row, its input (`+CV1`), or a small ring for a setting that can take one
   and has none.

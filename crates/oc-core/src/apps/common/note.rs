@@ -116,23 +116,46 @@ pub fn frequency_from(note: u8, millivolts: MilliVolts, effect: Effect) -> Milli
     }
 }
 
+/// A pitch in cents above MIDI note 0, a hundred a semitone: what a
+/// sequencer that knows its pitch exactly shows without going through
+/// hertz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MidiPitch {
+    /// Cents above MIDI note 0, C-1.
+    pub cents: i32,
+}
+
+impl MidiPitch {
+    /// `frequency`'s pitch, to the cent.
+    #[must_use]
+    pub fn of_frequency(frequency: MilliHertz) -> Self {
+        let one = i64::from(fixed::ONE);
+        // Both logarithms from the millihertz themselves, so that a pitch
+        // near a hertz keeps its precision rather than a ratio truncated to
+        // 16.16.
+        let log2 = |millihertz: MilliHertz| fixed::log2(i64::from(millihertz.max(1)) * one);
+        let octaves = log2(frequency).unwrap_or(0) - log2(REFERENCE_FREQUENCY).unwrap_or(0);
+        let cents = (octaves * 1_200 + one / 2).div_euclid(one) + i64::from(REFERENCE_NOTE) * 100;
+        Self {
+            cents: i32::try_from(cents).unwrap_or(0),
+        }
+    }
+
+    /// The nearest note, as a MIDI number, and how far the pitch lies from
+    /// it in cents, from −50 to +49: halfway between two notes goes to the
+    /// upper.
+    #[must_use]
+    pub const fn nearest(self) -> (i32, i32) {
+        let note = (self.cents + 50).div_euclid(100);
+        (note, self.cents - note * 100)
+    }
+}
+
 /// The note nearest `frequency`, as a MIDI number, and how far the pitch
 /// lies from it in cents, from −50 to +49.
 #[must_use]
 pub fn nearest_note(frequency: MilliHertz) -> (i32, i32) {
-    let one = i64::from(fixed::ONE);
-    // Both logarithms from the millihertz themselves, so that a pitch near a
-    // hertz keeps its precision rather than a ratio truncated to 16.16.
-    let log2 = |millihertz: MilliHertz| fixed::log2(i64::from(millihertz.max(1)) * one);
-    let octaves = log2(frequency).unwrap_or(0) - log2(REFERENCE_FREQUENCY).unwrap_or(0);
-    let cents = (octaves * 1_200 + one / 2).div_euclid(one);
-    let semitones = (cents + 50).div_euclid(100);
-    let off = cents - semitones * 100;
-    let note = i64::from(REFERENCE_NOTE) + semitones;
-    (
-        i32::try_from(note).unwrap_or(0),
-        i32::try_from(off).unwrap_or(0),
-    )
+    MidiPitch::of_frequency(frequency).nearest()
 }
 
 /// The most characters a pitch's note takes: `C#-4` at a hertz, `D#10` at
@@ -158,7 +181,13 @@ pub struct PitchText {
 /// `frequency` as its nearest note and the cents off it.
 #[must_use]
 pub fn pitch_text(frequency: MilliHertz) -> PitchText {
-    let (note, cents) = nearest_note(frequency);
+    midi_pitch_text(MidiPitch::of_frequency(frequency))
+}
+
+/// `pitch` as its nearest note and the cents off it.
+#[must_use]
+pub fn midi_pitch_text(pitch: MidiPitch) -> PitchText {
+    let (note, cents) = pitch.nearest();
     let mut text = PitchText {
         note: TextBuf::new(),
         cents: TextBuf::new(),
@@ -231,8 +260,13 @@ pub const fn text_end(left: i32, line: &str) -> i32 {
 /// the pitch drifts; an applet checks with [`PitchColumns::fit_after`]
 /// that both clear the rest of its title.
 pub fn draw_pitch(frame: &mut FrameBuffer, frequency: MilliHertz, columns: PitchColumns) {
+    draw_midi_pitch(frame, MidiPitch::of_frequency(frequency), columns);
+}
+
+/// Draws `pitch` as [`draw_pitch`] draws a frequency.
+pub fn draw_midi_pitch(frame: &mut FrameBuffer, pitch: MidiPitch, columns: PitchColumns) {
     let style = TextStyle::lit(&FONT_5X8).aligned(Alignment::Right);
-    let pitch = pitch_text(frequency);
+    let pitch = midi_pitch_text(pitch);
     let note = Point::new(columns.note_right, 0);
     text::draw(frame, pitch.note.as_str(), note, style);
     let cents = Point::new(columns.cents_right, 0);

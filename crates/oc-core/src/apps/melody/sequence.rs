@@ -17,7 +17,7 @@
 //! Every draw comes from one xorshift generator seeded the same at start, so
 //! a run replays exactly, on every backend.
 
-use super::scale::Scale;
+use super::scale::{Pitch, Scale};
 use super::window::{PLACE_MAX, Window};
 
 /// The most steps a sequence has.
@@ -129,8 +129,14 @@ impl Draw {
     };
 
     /// The note `place` gives.
-    fn note(self, place: u16) -> i32 {
+    fn note(self, place: u16) -> Pitch {
         self.window.note(self.scale, place)
+    }
+
+    /// The semitone `place` gives, what `NO REP` and a walk compare: in
+    /// `FREE`, two pitches a few cents apart are the same note.
+    fn semitone(self, place: u16) -> i32 {
+        self.note(place).nearest_semitone()
     }
 }
 
@@ -331,7 +337,10 @@ impl Sequence {
         }
         let mut place = self.random_place();
         let mut retries = 0;
-        while !draw.repeat && draw.note(place) == draw.note(previous) && retries < REPEAT_RETRIES {
+        while !draw.repeat
+            && draw.semitone(place) == draw.semitone(previous)
+            && retries < REPEAT_RETRIES
+        {
             place = self.random_place();
             retries += 1;
         }
@@ -346,8 +355,9 @@ impl Sequence {
     fn walked(&mut self, previous: u16, draw: Draw) -> u16 {
         let scale = draw.scale;
         let (lowest, highest) = draw.window.bounds(scale);
-        let (bottom, top) = (scale.degree_of(lowest), scale.degree_of(highest));
-        let here = draw.note(previous);
+        let degree_of = |pitch: Pitch| scale.degree_of(pitch.nearest_semitone());
+        let (bottom, top) = (degree_of(lowest), degree_of(highest));
+        let here = draw.semitone(previous);
         let from = scale.degree_of(here).clamp(bottom, top);
         let by = 1 + self.below(i32::from(draw.jump.min(MAX_JUMP)));
         let sign = if self.random() & 1 == 0 { 1 } else { -1 };
@@ -361,8 +371,9 @@ impl Sequence {
                 if !(bottom..=top).contains(&degree) {
                     continue;
                 }
-                let place = draw.window.place_of(scale, scale.note_of(degree));
-                if draw.note(place) != here {
+                let target = Pitch::semitones(scale.note_of(degree));
+                let place = draw.window.place_of(scale, target);
+                if draw.semitone(place) != here {
                     return place;
                 }
             }
@@ -411,7 +422,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence};
-    use crate::apps::melody::scale::Scale;
+    use crate::apps::melody::scale::{Pitch, Scale};
     use crate::apps::melody::window::{MAX_SPREAD, Window};
 
     fn draws() -> impl Strategy<Value = Draw> {
@@ -505,7 +516,12 @@ mod tests {
             ..Draw::DEFAULT
         };
         let sequence = Sequence::new(8, draw);
-        assert!(sequence.places().iter().all(|&place| draw.note(place) == 0));
+        assert!(
+            sequence
+                .places()
+                .iter()
+                .all(|&place| draw.note(place) == Pitch::semitones(0))
+        );
     }
 
     #[test]
@@ -595,8 +611,16 @@ mod tests {
             let (lowest, highest) = draw.window.bounds(draw.scale);
             for &place in sequence.places() {
                 let note = draw.note(place);
-                prop_assert!(draw.scale.contains(note), "{note} in {:?}", draw.scale);
-                prop_assert!((lowest..=highest).contains(&note), "{note}");
+                prop_assert!(
+                    !draw.scale.quantises() || note.cents % 100 == 0,
+                    "{note:?} off a semitone"
+                );
+                prop_assert!(
+                    draw.scale.contains(note.nearest_semitone()),
+                    "{note:?} in {:?}",
+                    draw.scale
+                );
+                prop_assert!((lowest..=highest).contains(&note), "{note:?}");
             }
         }
 
@@ -609,7 +633,7 @@ mod tests {
             };
             let sequence = Sequence::new(length, draw);
             for pair in sequence.places().windows(2) {
-                prop_assert_ne!(draw.note(pair[0]), draw.note(pair[1]));
+                prop_assert_ne!(draw.semitone(pair[0]), draw.semitone(pair[1]));
             }
         }
     }
