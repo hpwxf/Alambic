@@ -4,6 +4,7 @@
 use oc_core::apps::AppId;
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::global::GlobalLine;
 use oc_core::platform::{Button, CV_CHANNELS, CvChannel};
 use oc_core::settings::{DisplaySettings, Settings};
 use oc_core::splash::DURATION_MICROS;
@@ -66,6 +67,13 @@ fn long_down(engine: &mut MockEngine) {
 fn open_setup(engine: &mut MockEngine) {
     long_down(engine);
     assert!(engine.global_is_open());
+    // `SETUP` is the line under `PATCH SAVE/LOAD` (journal/D-060), which
+    // a reversed left encoder reaches the other way.
+    for detents in [1, -2] {
+        if engine.global_page().line() != GlobalLine::Setup {
+            turn(engine, 0, detents);
+        }
+    }
     tap(engine, Button::RightEncoder);
     assert!(engine.system_is_open());
 }
@@ -123,13 +131,13 @@ fn the_applet_plays_behind_setup_and_the_chord_leaves_without_keeping_edits() {
 fn save_keeps_the_edit_asks_the_backend_to_store_it_and_resumes_the_applet() {
     let mut engine = mock_engine(0);
     open_setup(&mut engine);
-    go_to(&mut engine, Line::StartupApp);
+    go_to(&mut engine, Line::Rotate);
     turn(&mut engine, 1, 1);
     go_to(&mut engine, Line::Save);
     tap(&mut engine, Button::RightEncoder);
 
     assert!(!engine.system_is_open());
-    assert_eq!(engine.settings().startup_app, AppId::Scope);
+    assert!(engine.settings().display.rotated);
     assert!(engine.take_save_request(), "SAVE asks for a store");
     assert!(!engine.take_save_request(), "once");
 }
@@ -173,7 +181,7 @@ fn a_reversed_encoder_turns_the_other_way_outside_the_settings() {
     // The settings screen reads the encoders as wired.
     open_setup(&mut engine);
     turn(&mut engine, 0, 1);
-    assert_eq!(engine.system().line(), Line::Contrast);
+    assert_eq!(engine.system().line(), Line::Rotate);
 }
 
 #[test]
@@ -267,11 +275,9 @@ fn the_chord_abandons_the_wizard() {
 }
 
 #[test]
-fn a_plain_boot_goes_to_the_startup_applet() {
+fn a_plain_boot_goes_to_the_applet_that_runs() {
     let mut engine = mock_engine_at_boot(0);
-    let mut stored = Settings::DEFAULT;
-    stored.startup_app = AppId::Scope;
-    engine.apply_settings(stored);
+    engine.select_app(AppId::Scope);
     boot_holding(&mut engine, &[]);
     assert!(!engine.system_is_open());
     assert_eq!(engine.current_app(), AppId::Scope);
@@ -355,7 +361,7 @@ fn a_complete_wizard_run_with_a_loopback_patch_calibrates_the_inputs() {
 
 #[test]
 fn a_reported_save_shows_a_message_that_goes_away() {
-    use oc_core::toast::{DURATION_MICROS, SaveOutcome};
+    use oc_core::toast::{DURATION_MICROS, Notice, SaveOutcome};
 
     let mut engine = mock_engine(0);
     open_setup(&mut engine);
@@ -365,7 +371,7 @@ fn a_reported_save_shows_a_message_that_goes_away() {
 
     engine.report_save(SaveOutcome::Stored);
     run_ticks(&mut engine, 1);
-    assert_eq!(engine.toast(), Some(SaveOutcome::Stored));
+    assert_eq!(engine.toast(), Some(Notice::Settings(SaveOutcome::Stored)));
     let shown = engine.frame().lit_pixels();
 
     run_ticks(

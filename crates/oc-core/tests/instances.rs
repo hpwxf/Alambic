@@ -226,7 +226,7 @@ fn an_instance_reads_the_trigger_its_map_plugs_in() {
 }
 
 #[test]
-fn an_engine_built_without_apps_runs_the_start_app_its_settings_give() {
+fn an_engine_built_without_apps_starts_as_a_new_one_once_set_up() {
     use oc_core::engine::Engine;
     use oc_core::settings::Settings;
     use oc_core::testing::{
@@ -245,12 +245,7 @@ fn an_engine_built_without_apps_runs_the_start_app_its_settings_give() {
     let mut engine = empty();
     assert_eq!(engine.apps().occupied(), [false; MAX_INSTANCES], "none yet");
     assert_eq!(engine.apps().current(), AppId::Nothing);
-    let mut settings = Settings::DEFAULT;
-    settings.startup_app = AppId::Melody;
-    engine.apply_settings(settings);
-    assert_eq!(engine.apps().current(), AppId::Melody, "START APP");
     // The defaults: what a new engine runs.
-    let mut engine = empty();
     engine.apply_settings(Settings::DEFAULT);
     let fresh = oc_core::testing::bare_mock_engine_at_boot(0);
     assert_eq!(engine.apps().current(), fresh.apps().current());

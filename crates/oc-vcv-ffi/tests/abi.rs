@@ -12,9 +12,10 @@ use oc_core::testing::adc_reading;
 use oc_vcv_ffi::{
     OcEngine, oc_engine_audio, oc_engine_button, oc_engine_buttons, oc_engine_cv_channels,
     oc_engine_cv_out, oc_engine_encoder, oc_engine_encoders, oc_engine_framebuffer,
-    oc_engine_framebuffer_len, oc_engine_free, oc_engine_new, oc_engine_set_cv_in,
-    oc_engine_set_trigger, oc_engine_settings_load, oc_engine_settings_max_len,
-    oc_engine_settings_save, oc_engine_tick, oc_engine_trigger_channels,
+    oc_engine_framebuffer_len, oc_engine_free, oc_engine_new, oc_engine_patches_load,
+    oc_engine_patches_max_len, oc_engine_patches_save, oc_engine_set_cv_in, oc_engine_set_trigger,
+    oc_engine_settings_load, oc_engine_settings_max_len, oc_engine_settings_save, oc_engine_tick,
+    oc_engine_trigger_channels,
 };
 
 /// Ticks `engine` comfortably past the end of the boot splash screen, so a
@@ -216,15 +217,12 @@ fn the_audio_call_keeps_held_levels() {
 /// `TONE` plays at the rate the audio call gives, between two ticks.
 #[test]
 fn the_audio_call_plays_a_tone_between_ticks() {
-    let mut settings = oc_core::settings::Settings::DEFAULT;
-    settings.startup_app = oc_core::apps::AppId::Tone;
-    let mut bytes = vec![0u8; oc_engine_settings_max_len()];
-    let len = oc_core::settings::encode(&settings, &mut bytes).expect("the buffer is long enough");
+    let bank = bank_of(oc_core::apps::AppId::Tone);
 
     let engine = oc_engine_new();
-    // SAFETY: `engine` is live until freed below; `bytes` holds `len` bytes.
+    // SAFETY: `engine` is live until freed below; `bank` is a whole vector.
     unsafe {
-        assert!(oc_engine_settings_load(engine, bytes.as_ptr(), len));
+        assert!(oc_engine_patches_load(engine, bank.as_ptr(), bank.len()));
         skip_boot(engine);
         // A 440 Hz sine at 48 kHz: the first samples rise from zero.
         let samples: Vec<i32> = (0..4)
@@ -238,5 +236,56 @@ fn the_audio_call_plays_a_tone_between_ticks() {
             "{samples:?}"
         );
         oc_engine_free(engine);
+    }
+}
+
+/// The bytes of a bank of patches whose last, in slot 3, runs `app` alone.
+fn bank_of(app: oc_core::apps::AppId) -> Vec<u8> {
+    use oc_core::patch::{PatchName, PatchRequest, PatchSlot, PatchStore, serve};
+    use oc_core::testing::{PatchMemoryFlash, mock_engine};
+
+    let mut engine = mock_engine(0);
+    engine.select_app(app);
+    let mut store = PatchStore::new(PatchMemoryFlash::erased(), Box::default());
+    let slot = PatchSlot::ALL[2];
+    engine.request_patch(PatchRequest::Save(slot, PatchName::default_for(slot)));
+    serve(&mut engine, Some(&mut store));
+    let mut bank = vec![0; oc_engine_patches_max_len()];
+    let len = store.export(&mut bank).unwrap();
+    bank.truncate(len);
+    bank
+}
+
+/// The patches go out with Rack's patch and come back, the last one loaded.
+#[test]
+fn the_patches_round_trip_through_the_document() {
+    let bank = bank_of(oc_core::apps::AppId::Scope);
+    let engine = oc_engine_new();
+    let again = oc_engine_new();
+    // SAFETY: both engines are live until freed below; the buffers are
+    // whole vectors.
+    unsafe {
+        assert!(oc_engine_patches_load(engine, bank.as_ptr(), bank.len()));
+        let mut saved = vec![0; oc_engine_patches_max_len()];
+        let len = oc_engine_patches_save(engine, saved.as_mut_ptr(), saved.len());
+        assert_eq!(&saved[..len], bank.as_slice());
+        assert_eq!(
+            oc_engine_patches_save(engine, saved.as_mut_ptr(), 3),
+            0,
+            "too short"
+        );
+        assert!(!oc_engine_patches_load(
+            again,
+            bank.as_ptr(),
+            bank.len() - 1
+        ));
+        assert!(!oc_engine_patches_load(
+            std::ptr::null_mut(),
+            bank.as_ptr(),
+            bank.len()
+        ));
+        assert!(!oc_engine_patches_load(again, std::ptr::null(), 0));
+        oc_engine_free(engine);
+        oc_engine_free(again);
     }
 }

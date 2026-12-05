@@ -7,15 +7,12 @@ use oc_core::apps::melody::{GATE_MV, MelodyApp, Setting, UNKNOWN_GATE_MICROS};
 use oc_core::apps::{App, AppId};
 use oc_core::modulation::{Assign, Source};
 use oc_core::platform::{Button, CvChannel, MilliVolts, TriggerChannel};
-use oc_core::settings::Settings;
 use oc_core::testing::{MockEngine, mock_engine_at_boot};
 
 /// An engine running Melody, past the splash.
 fn melody() -> MockEngine {
     let mut engine = mock_engine_at_boot(0);
-    let mut settings = Settings::DEFAULT;
-    settings.startup_app = AppId::Melody;
-    engine.apply_settings(settings);
+    engine.select_app(AppId::Melody);
     engine.skip_splash();
     engine
 }

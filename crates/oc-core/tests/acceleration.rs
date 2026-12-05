@@ -12,10 +12,10 @@ use oc_core::testing::{MockEngine, mock_engine};
 fn supersaw(strength: u8) -> MockEngine {
     let mut engine = mock_engine(0);
     engine.apply_settings(Settings {
-        startup_app: AppId::Supersaw,
         encoder_acceleration: strength,
         ..Settings::DEFAULT
     });
+    engine.select_app(AppId::Supersaw);
     for _ in 0..10 {
         engine.clock().advance(1_000);
         engine.tick();

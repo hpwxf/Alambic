@@ -10,7 +10,6 @@ use oc_core::audio::basic::{BasicParams, Channel, Tone};
 use oc_core::audio::wave::{ONE, Waveform, sine};
 use oc_core::platform::CvChannel;
 use oc_core::playback::Voice;
-use oc_core::settings::Settings;
 use oc_core::testing::{MockEngine, mock_engine_at_boot};
 
 #[test]
@@ -69,9 +68,7 @@ fn a_voice_plays_its_frequency_over_a_second() {
 /// An engine running `TONE`, past the splash.
 fn tone() -> MockEngine {
     let mut engine = mock_engine_at_boot(0);
-    let mut settings = Settings::DEFAULT;
-    settings.startup_app = AppId::Tone;
-    engine.apply_settings(settings);
+    engine.select_app(AppId::Tone);
     engine.skip_splash();
     engine
 }
@@ -122,9 +119,7 @@ fn every_cv_applet_publishes_held_levels() {
         AppId::Ratchet,
         AppId::Melody,
     ] {
-        let mut settings = *engine.settings();
-        settings.startup_app = app;
-        engine.apply_settings(settings);
+        engine.select_app(app);
         engine.clock().advance(1_000);
         engine.tick();
         assert_eq!(

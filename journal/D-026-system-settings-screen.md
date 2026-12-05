@@ -130,3 +130,10 @@ démarrage joue derrière l'écran.
 **Conséquence admise.** `SAVE` écrit en flash, interruptions masquées : l'effacement d'un secteur, quelques dizaines de
 millisecondes, interrompt le calcul des échantillons, d'où une micro-coupure possible au moment de l'enregistrement,
 que les sorties à 0 V masquaient. L'utilisateur l'accepte (2026-12-04).
+
+## Révision (2026-12-05) — `START APP` retiré
+
+Le module recharge au démarrage le dernier patch chargé ou sauvé (D-060), ce qui rend l'applet de démarrage sans
+objet : la ligne `START APP` quitte `SETUP` (choix de l'utilisateur) et `startup_app` quitte `Settings` (format 5,
+D-028). Sans patch, le module démarre sur `DIAGNOSTIC`. `SETUP` s'ouvre désormais sur `CONTRAST`, en mode secours
+aussi.

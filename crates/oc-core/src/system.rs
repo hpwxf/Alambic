@@ -21,7 +21,6 @@ use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, row_highlight, scroll_window
 use crate::gfx::{self, Ink, Point};
 
 use crate::acceleration::MAX_ACCELERATION;
-use crate::apps::AppId;
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
@@ -55,8 +54,6 @@ const VISIBLE_LINES: usize = (ROWS - 1) as usize;
 /// One line of the settings screen, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line {
-    /// The applet the module starts in.
-    StartupApp,
     /// Screen contrast.
     Contrast,
     /// Screen turned by 180°.
@@ -82,8 +79,7 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 11] = [
-        Self::StartupApp,
+    pub const ALL: [Self; 10] = [
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
@@ -99,7 +95,6 @@ impl Line {
     /// Label in the left column.
     const fn label(self) -> &'static str {
         match self {
-            Self::StartupApp => "START APP",
             Self::Contrast => "CONTRAST",
             Self::Rotate => "SCR ROTATE",
             Self::Shift => "SCR SHIFT",
@@ -118,22 +113,6 @@ impl Line {
         self as usize
     }
 }
-
-/// The apps the module may start in: every one but [`AppId::Nothing`], in
-/// the order of [`AppId::ALL`].
-const STARTABLE: [AppId; AppId::ALL.len() - 1] = {
-    let mut startable = [AppId::Diagnostic; AppId::ALL.len() - 1];
-    let mut index = 0;
-    let mut filled = 0;
-    while index < AppId::ALL.len() {
-        if !matches!(AppId::ALL[index], AppId::Nothing) {
-            startable[filled] = AppId::ALL[index];
-            filled += 1;
-        }
-        index += 1;
-    }
-    startable
-};
 
 /// Pixels between a value and the warning sign after it.
 const WARNING_GAP: i32 = 3;
@@ -163,23 +142,6 @@ const _: () = {
         assert!(
             TEXT_INSET + chars * FONT_5X8.advance() < VALUE_COLUMN,
             "a setting's label runs into its value"
-        );
-        index += 1;
-    }
-};
-
-/// Every app the module may start in has its name end on screen, right of
-/// the value column: the longest value a line shows.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-// A name is a handful of ASCII characters, so its length fits an `i32`.
-const _: () = {
-    let mut index = 0;
-    while index < STARTABLE.len() {
-        let chars = STARTABLE[index].name().len() as i32;
-        assert!(
-            // The advance counts a blank column after the last character.
-            VALUE_COLUMN + chars * FONT_5X8.advance() - 1 <= WIDTH_I32,
-            "an app's name runs off the screen"
         );
         index += 1;
     }
@@ -265,7 +227,7 @@ impl SystemScreen {
     /// turned, encoders reversed) can be repaired. Nothing is stored unless
     /// the draft is saved; leaving restores `settings` as they were.
     pub const fn open_safe(&mut self, settings: Settings) {
-        self.open(settings, Line::StartupApp);
+        self.open(settings, Line::Contrast);
         self.draft.display = DisplaySettings::DEFAULT;
         self.draft.encoder_reversed = Settings::DEFAULT.encoder_reversed;
         self.draft.encoder_acceleration = Settings::DEFAULT.encoder_acceleration;
@@ -338,18 +300,6 @@ impl SystemScreen {
         let line = self.line();
         let draft = &mut self.draft;
         match line {
-            // Every app but `-`: a module starting on an empty slot alone
-            // would look dead (journal/D-046).
-            Line::StartupApp => {
-                let count = i32::try_from(STARTABLE.len()).unwrap_or(1);
-                let current = STARTABLE
-                    .iter()
-                    .position(|&id| id == draft.startup_app)
-                    .and_then(|at| i32::try_from(at).ok())
-                    .unwrap_or(0);
-                let next = usize::try_from((current + detents).rem_euclid(count)).unwrap_or(0);
-                draft.startup_app = STARTABLE[next];
-            }
             Line::Contrast => {
                 let step = i32::from(CONTRAST_STEP);
                 let next = (i32::from(draft.display.contrast) + detents * step).clamp(0, 255);
@@ -387,7 +337,6 @@ impl SystemScreen {
         let draft = &self.draft;
         let direction = |reversed: bool| if reversed { "REVERSED" } else { "NORMAL" };
         let _ = match line {
-            Line::StartupApp => out.write_str(draft.startup_app.name()),
             Line::Contrast => write!(out, "{}", draft.display.contrast),
             Line::Rotate => out.write_str(if draft.display.rotated { "ON" } else { "OFF" }),
             Line::Shift => write!(out, "{:+}", draft.display.column_shift),
@@ -491,7 +440,6 @@ mod tests {
         BUILD_LABEL_CAPACITY, CONTRAST_STEP, Line, MAX_COLUMN_SHIFT, SystemOutcome, SystemScreen,
         TITLE, VISIBLE_LINES,
     };
-    use crate::apps::AppId;
     use crate::buttons::{ButtonEvents, ButtonReader};
     use crate::fmt::TextBuf;
     use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
@@ -527,23 +475,19 @@ mod tests {
 
     #[test]
     fn up_down_and_the_left_encoder_move_between_lines() {
-        let mut screen = opened_at(Line::StartupApp);
+        let mut screen = opened_at(Line::Contrast);
         screen.update(&press(Button::Down), [0, 0]);
-        assert_eq!(screen.line(), Line::Contrast);
-        screen.update(&ButtonEvents::default(), [2, 0]);
-        assert_eq!(screen.line(), Line::Shift);
-        screen.update(&press(Button::Up), [0, 0]);
         assert_eq!(screen.line(), Line::Rotate);
+        screen.update(&ButtonEvents::default(), [2, 0]);
+        assert_eq!(screen.line(), Line::LeftEncoder);
+        screen.update(&press(Button::Up), [0, 0]);
+        assert_eq!(screen.line(), Line::Shift);
         screen.update(&ButtonEvents::default(), [-3, 0]);
         assert_eq!(screen.line(), Line::Exit, "the list wraps");
     }
 
     #[test]
     fn the_right_encoder_adjusts_the_highlighted_value() {
-        let mut screen = opened_at(Line::StartupApp);
-        screen.update(&ButtonEvents::default(), [0, 1]);
-        assert_eq!(screen.draft().startup_app, AppId::Scope);
-
         let mut screen = opened_at(Line::Contrast);
         screen.update(&ButtonEvents::default(), [0, -1]);
         assert_eq!(
@@ -637,7 +581,7 @@ mod tests {
     #[test]
     fn safe_mode_drafts_default_screen_and_encoders_but_keeps_the_rest() {
         let mut stored = Settings::DEFAULT;
-        stored.startup_app = AppId::Scope;
+        stored.trigger_delay_micros = 3_000;
         stored.display.rotated = true;
         stored.display.contrast = 0x20;
         stored.encoder_reversed = [true, true];
@@ -647,7 +591,7 @@ mod tests {
         assert!(screen.is_safe_mode());
         assert_eq!(screen.draft().display, DisplaySettings::DEFAULT);
         assert_eq!(screen.draft().encoder_reversed, [false, false]);
-        assert_eq!(screen.draft().startup_app, AppId::Scope);
+        assert_eq!(screen.draft().trigger_delay_micros, 3_000);
         assert_eq!(screen.original(), &stored);
     }
 
@@ -665,7 +609,7 @@ mod tests {
             concat!("v", env!("CARGO_PKG_VERSION"), " a1b2c3d-dirty")
         );
 
-        let screen = opened_at(Line::StartupApp);
+        let screen = opened_at(Line::Contrast);
         let (mut without, mut with) = (FrameBuffer::new(), FrameBuffer::new());
         screen.render(&mut without, "");
         screen.render(&mut with, "a1b2c3d");
@@ -703,7 +647,7 @@ mod tests {
         let length = (track.1 - track.0) * i32::try_from(VISIBLE_LINES).unwrap()
             / i32::try_from(Line::ALL.len()).unwrap();
 
-        let top = thumb(Line::StartupApp);
+        let top = thumb(Line::Contrast);
         assert_eq!(
             top,
             (track.0, track.0 + length),

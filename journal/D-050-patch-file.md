@@ -5,7 +5,7 @@
 | **Identifiant** | D-050 |
 | **Date** | 2026-11-27 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | ADR et implémentation : ce commit |
 | **Relations** | lit et écrit par la sonde (D-029) et son modèle d'apps (D-043, D-045, D-046, D-048) ; ajoute à `App` un état propre (les pas de `MELODY`, D-047) ; protocole 12 ; ne touche ni la calibration ni les réglages système (D-027, D-028) ; premier pas vers un patch sauvegardé sur le module (réserve des étapes 6 à 15) |
 
@@ -67,3 +67,10 @@ tout, sauf l'état propre, qui reste l'affaire de l'app et passe par un canal g�
   flash ; ce format TOML resterait l'échange avec l'hôte.
 * Un état propre plus grand que 256 octets (une app à échantillons) : morceaux plus nombreux, ou un tampon plus grand.
 * La page web voulant le même fichier : déplacer la lecture et l'écriture TOML dans un module sans `cli`.
+
+## Révision (2026-12-05) — le patch sauvé sur le module même
+
+La réserve du §5 est levée par D-060 : le module garde huit patchs dans sa flash, en une suite de valeurs `postcard`
+(et non le TOML de ce fichier, qui reste l'échange avec l'hôte). Le contenu est celui-ci, chargé dans le même ordre
+(`AppHost::restore`), et l'état propre passe par les mêmes `App::save_state` / `load_state`. Les deux formats ne se
+convertissent pas l'un en l'autre aujourd'hui ; la sonde pourrait un jour lire et écrire l'enregistrement du module.

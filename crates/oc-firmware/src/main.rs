@@ -76,6 +76,7 @@ use teensy4_panic as _;
 use bsp::board as bsp_board;
 
 use oc_core::Engine;
+use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{CV_CHANNELS, Clock as _, CvChannel};
 use oc_core::profile::Stage;
 use oc_core::settings::{LoadOutcome, MODULE_TRIGGER_DELAY_MICROS, Settings, SettingsStore};
@@ -90,7 +91,7 @@ use static_cell::{ConstStaticCell, StaticCell};
 use crate::clock::SystemClock;
 use crate::cv_in::CvInputs;
 use crate::delay::CycleDelay;
-use crate::flash_store::SettingsFlash;
+use crate::flash_store::{Region, RomFlash};
 use crate::framed_spi::FramedSpi;
 use crate::usb::Usb;
 
@@ -129,7 +130,18 @@ static ENGINE: StaticCell<FirmwareEngine> = StaticCell::new();
 /// the encoding buffer (≈ 1 KiB). In a static for the same reason as
 /// [`ENGINE`]: built in [`boot`], it left four copies in the start-up's
 /// frame.
-static SETTINGS: StaticCell<SettingsStore<SettingsFlash>> = StaticCell::new();
+static SETTINGS: StaticCell<SettingsStore<RomFlash>> = StaticCell::new();
+
+/// The patch store (journal/D-060): its own copy of the driver's
+/// configuration block and the map, in a static for the same reason.
+static PATCHES: StaticCell<FirmwarePatchStore> = StaticCell::new();
+
+/// The patch store's buffers (≈ 7 KiB), a constant laid out in place: built
+/// at run time, they would cross the start-up's frame.
+static PATCH_BUFFERS: ConstStaticCell<PatchBuffers> = ConstStaticCell::new(PatchBuffers::new());
+
+/// The patch store over the module's flash and the static buffers.
+type FirmwarePatchStore = PatchStore<RomFlash, &'static mut PatchBuffers>;
 
 /// How long the boot check of the audio path watches it, in microseconds:
 /// a few thousand periods, short enough not to delay the start-up.
@@ -367,7 +379,11 @@ fn boot() -> Running {
     // Loaded before the first tick, so the splash already uses the stored
     // screen preferences and the outputs the stored calibration. A module
     // whose flash cannot be used still starts, on the defaults.
-    let settings_store = settings_in_static(engine);
+    let (settings_store, patch_flash) = settings_in_static(engine);
+    usb.poll();
+
+    // ---- the last patch loaded or saved, from the flash (journal/D-060) ----
+    let patch_store = patch_flash.map(|flash| patches_in_static(engine, flash));
     usb.poll();
 
     #[cfg(feature = "settings-stress")]
@@ -398,6 +414,7 @@ fn boot() -> Running {
         engine,
         usb,
         settings_store,
+        patch_store,
     }
 }
 
@@ -406,7 +423,9 @@ struct Running {
     engine: &'static mut FirmwareEngine,
     usb: Usb,
     /// `None` when the flash cannot hold the settings.
-    settings_store: Option<&'static mut SettingsStore<SettingsFlash>>,
+    settings_store: Option<&'static mut SettingsStore<RomFlash>>,
+    /// `None` when the flash cannot hold the patches.
+    patch_store: Option<&'static mut FirmwarePatchStore>,
 }
 
 /// Wires the module, then runs the loop: [`boot`] and [`run`] one after
@@ -426,6 +445,7 @@ fn run(running: &mut Running) -> ! {
         engine,
         usb,
         settings_store,
+        patch_store,
     } = running;
     let probe = PROBE.take();
     // The audio path's counts as the loop starts, for the report a few
@@ -484,34 +504,7 @@ fn run(running: &mut Running) -> ! {
         }
         realtime::drain_stats(engine.profile_mut());
         probe.after_tick(&report, engine);
-        if engine.take_save_request() {
-            // Blocks for an erase now and then (tens of milliseconds); only
-            // ever after an explicit SAVE on the settings screen. The boot
-            // ROM masks the audio interrupt meanwhile: the outputs rest
-            // rather than freeze on a sample (journal/D-033).
-            publisher.rest_outputs(&engine.calibration().outputs);
-            let saved = settings_store
-                .as_mut()
-                .map(|store| store.save(engine.settings()));
-            let outcome = match saved {
-                Some(Ok(())) => {
-                    let erases = settings_store
-                        .as_mut()
-                        .map_or(0, |store| store.flash().erase_count());
-                    log::info!("settings saved ({erases} sector erases since power-up)");
-                    SaveOutcome::Stored
-                }
-                Some(Err(error)) => {
-                    log::warn!("settings NOT saved: {error:?}");
-                    SaveOutcome::Failed
-                }
-                None => {
-                    log::warn!("settings NOT saved: no flash store");
-                    SaveOutcome::SessionOnly
-                }
-            };
-            realtime::resume_outputs();
-            engine.report_save(outcome);
+        if serve_flash(engine, &mut publisher, settings_store, patch_store) {
             usb.poll();
         }
         // Keep the CDC pipe alive. Cheap when the host is absent: the backend
@@ -630,6 +623,56 @@ fn engine_in_static(
     })
 }
 
+/// Does what the settings screen and the patch page asked of the flash,
+/// if anything: whether it did. Blocks for an erase now and then (tens of
+/// milliseconds); only ever after an explicit `SAVE` on the settings screen
+/// or a click on the patch page (journal/D-060). The boot ROM masks the
+/// audio interrupt meanwhile: the outputs rest rather than freeze on a
+/// sample (journal/D-033). Not inlined: the loop's frame stays its own.
+#[inline(never)]
+fn serve_flash(
+    engine: &mut FirmwareEngine,
+    publisher: &mut realtime::Publisher,
+    settings_store: &mut Option<&'static mut SettingsStore<RomFlash>>,
+    patch_store: &mut Option<&'static mut FirmwarePatchStore>,
+) -> bool {
+    let save = engine.take_save_request();
+    let patch = engine.patch_requested();
+    if !save && !patch {
+        return false;
+    }
+    publisher.rest_outputs(&engine.calibration().outputs);
+    if save {
+        let saved = settings_store
+            .as_mut()
+            .map(|store| store.save(engine.settings()));
+        let outcome = match saved {
+            Some(Ok(())) => {
+                let erases = settings_store
+                    .as_mut()
+                    .map_or(0, |store| store.flash().erase_count());
+                log::info!("settings saved ({erases} sector erases since power-up)");
+                SaveOutcome::Stored
+            }
+            Some(Err(error)) => {
+                log::warn!("settings NOT saved: {error:?}");
+                SaveOutcome::Failed
+            }
+            None => {
+                log::warn!("settings NOT saved: no flash store");
+                SaveOutcome::SessionOnly
+            }
+        };
+        engine.report_save(outcome);
+    }
+    if patch {
+        let outcome = patch::serve(engine, patch_store.as_deref_mut());
+        log::info!("patch: {outcome:?}");
+    }
+    realtime::resume_outputs();
+    true
+}
+
 /// Opens the settings store in [`SETTINGS`], once, and gives `engine` what
 /// it holds, or the defaults; `None` when the flash cannot be used, the
 /// module starting all the same. Not inlined, like [`engine_in_static`]:
@@ -637,9 +680,13 @@ fn engine_in_static(
 #[inline(never)]
 fn settings_in_static(
     engine: &mut FirmwareEngine,
-) -> Option<&'static mut SettingsStore<SettingsFlash>> {
-    match SettingsFlash::new() {
+) -> (
+    Option<&'static mut SettingsStore<RomFlash>>,
+    Option<RomFlash>,
+) {
+    match RomFlash::new(Region::SETTINGS) {
         Ok(flash) => {
+            let patches = flash.sibling(Region::PATCHES);
             let store = SETTINGS.init_with(|| SettingsStore::new(flash));
             let (settings, outcome) = store.load_or_default();
             log::info!("settings: {outcome:?}");
@@ -647,14 +694,29 @@ fn settings_in_static(
                 LoadOutcome::Loaded => settings,
                 LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),
             });
-            Some(store)
+            (Some(store), Some(patches))
         }
         Err(error) => {
             log::warn!("settings flash unavailable ({error:?}): defaults, nothing saved");
             engine.apply_settings(module_defaults());
-            None
+            (None, None)
         }
     }
+}
+
+/// Opens the patch store in [`PATCHES`], once, lists its patches for the
+/// patch page and loads the last one loaded or saved (journal/D-060). Not
+/// inlined, like [`settings_in_static`].
+#[inline(never)]
+fn patches_in_static(
+    engine: &mut FirmwareEngine,
+    flash: RomFlash,
+) -> &'static mut FirmwarePatchStore {
+    let buffers = PATCH_BUFFERS.take();
+    let store = PATCHES.init_with(|| PatchStore::new(flash, buffers));
+    let started = patch::start(engine, store);
+    log::info!("patch: {started:?}");
+    store
 }
 
 /// The settings of a module never set up: the core's, with the trigger

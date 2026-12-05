@@ -1,0 +1,556 @@
+//! Patches kept on the module (journal/D-060): the patch playing written
+//! down and put back whole, kept in a store over a NOR flash, and the page's
+//! requests served as every backend serves them.
+
+use oc_core::apps::param::{Kind, ParamValue};
+use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
+use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::modulation::{Assign, Effect, Source};
+use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
+use oc_core::patch::{
+    NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    PatchStore, serve, start,
+};
+use oc_core::platform::{Button, CvChannel};
+use oc_core::testing::{MockEngine, PatchMemoryFlash, mock_engine};
+use oc_core::toast::Notice;
+
+/// One tick of a millisecond.
+fn tick(engine: &mut MockEngine) {
+    engine.clock().advance(1_000);
+    engine.tick();
+}
+
+/// Everything a patch keeps of the slot at `position`, to compare.
+#[derive(Debug, PartialEq)]
+struct Kept {
+    app: AppId,
+    route: Option<oc_core::audio::Route>,
+    inputs: Option<oc_core::apps::InputRoute>,
+    params: Vec<Option<ParamValue>>,
+    assigns: Vec<Option<Assign>>,
+    state: Vec<u8>,
+}
+
+fn kept(host: &AppHost, position: usize) -> Kept {
+    let app = host.at(position).unwrap();
+    let count = app.param_specs().len();
+    let mut state = [0; STATE_MAX];
+    let len = app.save_state(&mut state).unwrap_or(0);
+    Kept {
+        app: app.id(),
+        route: host.route_at(position),
+        inputs: host.inputs_at(position),
+        params: (0..count).map(|index| app.get(index)).collect(),
+        assigns: (0..count)
+            .map(|index| host.assign(position, index))
+            .collect(),
+        state: state[..len].to_vec(),
+    }
+}
+
+fn all_kept(host: &AppHost) -> Vec<Kept> {
+    (0..MAX_INSTANCES)
+        .map(|position| kept(host, position))
+        .collect()
+}
+
+/// Sets every setting of the slot at `position` away from its default:
+/// a number to its greatest, a choice to its last, a toggle turned.
+fn move_every_setting(host: &mut AppHost, position: usize) {
+    let app = host.at_mut(position).unwrap();
+    for round in 0..2 {
+        for (index, spec) in app.param_specs().iter().enumerate() {
+            let value = match spec.kind {
+                Kind::Number { min, max, .. } => ParamValue::Number(if round == 0 {
+                    max
+                } else {
+                    i32::midpoint(min, max)
+                }),
+                Kind::Choice(names) => ParamValue::Choice(u8::try_from(names.len() - 1).unwrap()),
+                Kind::Toggle => match app.get(index) {
+                    Some(ParamValue::Toggle(on)) if round == 0 => ParamValue::Toggle(!on),
+                    _ => continue,
+                },
+            };
+            let _ = app.set(index, value);
+        }
+    }
+}
+
+/// A patch that uses every part of one: `RHYTHM` clocking `NOTES` through
+/// an input port, `SUPERSAW` with its `NOTE` assigned to `NOTES`' pitch
+/// and another setting to a shaped jack, `MELODY` with its own steps, every
+/// setting moved, the focus on the third slot.
+fn rich_engine() -> MockEngine {
+    let mut engine = mock_engine(0);
+    for (position, id) in [AppId::Rhythm, AppId::Notes, AppId::Supersaw, AppId::Melody]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(engine.select_app_at(position, id));
+    }
+    let host = engine.apps_mut();
+    for position in 0..MAX_INSTANCES {
+        move_every_setting(host, position);
+    }
+    let notes_ports = host.at(1).unwrap().input_ports();
+    assert!(!notes_ports.is_empty(), "NOTES reads a clock");
+    host.set_input(1, 0, InputSource::lane(0, 0).unwrap())
+        .expect("NOTES clocked by RHYTHM");
+
+    let specs = host.at(2).unwrap().param_specs();
+    let note = specs.iter().position(|spec| spec.name == "NOTE").unwrap();
+    let mut assign = Assign::NONE;
+    assign.input = Source::lane(1, 0);
+    host.set_assign(2, note, assign).unwrap();
+    let other = specs
+        .iter()
+        .enumerate()
+        .rposition(|(index, spec)| spec.assignable && index != note)
+        .unwrap();
+    let shaped = Assign {
+        input: Some(Source::Jack(CvChannel::Three)),
+        effect: Effect::Mul,
+        scale_percent: -50,
+        shift_mv: 1_200,
+        min_mv: -2_000,
+        max_mv: 3_000,
+    };
+    host.set_assign(2, other, shaped).unwrap();
+
+    // Outputs moved off their defaults: the last port of SUPERSAW to
+    // nowhere.
+    let ports = host.at(2).unwrap().output_ports().len();
+    host.set_route(2, ports - 1, None).unwrap();
+    assert!(host.set_focus(2));
+    tick(&mut engine);
+    engine
+}
+
+fn capture(engine: &MockEngine, name: &str) -> Vec<u8> {
+    let mut out = vec![0; RECORD_MAX];
+    let len = engine
+        .apps()
+        .capture(&PatchName::from_text(name), &mut out)
+        .expect("a patch fits its record");
+    out.truncate(len);
+    out
+}
+
+#[test]
+fn a_patch_comes_back_whole_in_a_module_that_played_another() {
+    let engine = rich_engine();
+    let bytes = capture(&engine, "RICH");
+    let before = all_kept(engine.apps());
+
+    let mut other = mock_engine(0);
+    other.select_app(AppId::Ratchet);
+    assert!(
+        other.select_app_at(3, AppId::Melody),
+        "same kind, other state"
+    );
+    let restored = other
+        .restore_patch(&bytes)
+        .expect("a patch of this firmware");
+    assert_eq!(restored.skipped, 0);
+    assert_eq!(all_kept(other.apps()), before);
+    assert_eq!(other.apps().focus(), 2);
+    assert_eq!(
+        oc_core::patch::name_of(&bytes).unwrap().as_str(),
+        "RICH",
+        "the name is the patch's"
+    );
+}
+
+#[test]
+fn every_applet_comes_back_with_every_setting_moved() {
+    for id in AppId::ALL {
+        let mut engine = mock_engine(0);
+        assert!(engine.select_app_at(0, id));
+        move_every_setting(engine.apps_mut(), 0);
+        let bytes = capture(&engine, "ONE");
+        let before = all_kept(engine.apps());
+        let mut other = mock_engine(0);
+        let restored = other.restore_patch(&bytes).unwrap();
+        assert_eq!(restored.skipped, 0, "{id:?}");
+        assert_eq!(all_kept(other.apps()), before, "{id:?}");
+    }
+}
+
+#[test]
+fn no_two_names_of_an_applet_share_a_key() {
+    let mut apps: Vec<NameKey> = AppId::ALL.iter().map(|id| NameKey::of(id.name())).collect();
+    apps.sort_by_key(|key| format!("{key:?}"));
+    apps.dedup();
+    assert_eq!(apps.len(), AppId::ALL.len(), "applets");
+    for id in AppId::ALL {
+        let mut engine = mock_engine(0);
+        engine.select_app_at(0, id);
+        let app = engine.apps().at(0).unwrap();
+        for names in [
+            app.param_specs()
+                .iter()
+                .map(|spec| spec.name)
+                .collect::<Vec<_>>(),
+            app.output_ports().iter().map(|port| port.name).collect(),
+            app.input_ports().iter().map(|port| port.name).collect(),
+        ] {
+            let mut keys: Vec<String> = names
+                .iter()
+                .map(|name| format!("{:?}", NameKey::of(name)))
+                .collect();
+            keys.sort();
+            keys.dedup();
+            assert_eq!(keys.len(), names.len(), "{id:?}: {names:?}");
+        }
+    }
+}
+
+#[test]
+fn the_fullest_patch_fits_its_record() {
+    let mut largest = 0;
+    for id in AppId::ALL {
+        let mut engine = mock_engine(0);
+        for position in 0..MAX_INSTANCES {
+            engine.select_app_at(position, id);
+            move_every_setting(engine.apps_mut(), position);
+        }
+        // Every assignable setting on a shaped jack, as many as the pool
+        // holds.
+        let host = engine.apps_mut();
+        let shaped = Assign {
+            input: Some(Source::Jack(CvChannel::Four)),
+            effect: Effect::Mul,
+            scale_percent: -1_000,
+            shift_mv: -10_000,
+            min_mv: -10_000,
+            max_mv: 10_000,
+        };
+        for position in 0..MAX_INSTANCES {
+            let count = host.at(position).unwrap().param_specs().len();
+            for index in 0..count {
+                let _ = host.set_assign(position, index, shaped);
+            }
+        }
+        let len = capture(&engine, "FULLEST ONE").len();
+        largest = largest.max(len);
+    }
+    // The own states are at most STATE_MAX each beside it.
+    assert!(
+        largest + MAX_INSTANCES * STATE_MAX < RECORD_MAX,
+        "{largest} bytes"
+    );
+}
+
+#[test]
+fn an_unknown_setting_is_passed_over_and_counted() {
+    let engine = rich_engine();
+    let mut bytes = capture(&engine, "OLD");
+    // Rename SUPERSAW's first setting's key in the bytes: a setting this
+    // firmware no longer has.
+    let specs = engine.apps().at(2).unwrap().param_specs();
+    let mut buffer = [0_u8; 8];
+    let key = postcard::to_slice(&NameKey::of(specs[0].name), &mut buffer).unwrap();
+    let at = bytes
+        .windows(key.len())
+        .position(|window| window == &*key)
+        .unwrap();
+    bytes[at] ^= 0x01;
+    let mut other = mock_engine(0);
+    let restored = other.restore_patch(&bytes).unwrap();
+    assert!(restored.skipped >= 1);
+    assert_eq!(
+        other.apps().at(2).unwrap().id(),
+        AppId::Supersaw,
+        "the rest loads"
+    );
+}
+
+#[test]
+fn bytes_that_are_no_patch_change_nothing() {
+    let mut engine = rich_engine();
+    let before = all_kept(engine.apps());
+    let bytes = capture(&engine, "CUT");
+    assert!(engine.restore_patch(&bytes[..bytes.len() - 3]).is_err());
+    let mut other_format = bytes.clone();
+    other_format[0] = 0xEE;
+    assert!(engine.restore_patch(&other_format).is_err());
+    assert_eq!(all_kept(engine.apps()), before);
+}
+
+fn store() -> PatchStore<PatchMemoryFlash, Box<PatchBuffers>> {
+    PatchStore::new(PatchMemoryFlash::erased(), Box::default())
+}
+
+#[test]
+fn a_new_store_is_empty_and_starts_nothing() {
+    let mut store = store();
+    let mut engine = mock_engine(0);
+    assert_eq!(start(&mut engine, &mut store), Started::Fresh);
+    for slot in PatchSlot::ALL {
+        assert_eq!(engine.patch_directory().name(slot), None);
+    }
+    assert_eq!(engine.current_app(), AppId::Diagnostic);
+}
+
+/// Asks the page of `engine` for `request` and serves it from `store`.
+fn ask(
+    engine: &mut MockEngine,
+    store: &mut PatchStore<PatchMemoryFlash, Box<PatchBuffers>>,
+    request: PatchRequest,
+) -> PatchOutcome {
+    engine.request_patch(request);
+    serve(engine, Some(store)).expect("a request was waiting")
+}
+
+#[test]
+fn a_saved_patch_is_loaded_when_the_module_starts_again() {
+    let mut store = store();
+    let mut engine = rich_engine();
+    let before = all_kept(engine.apps());
+    let slot = PatchSlot::ALL[5];
+    let name = PatchName::from_text("LIVE");
+    assert_eq!(
+        ask(&mut engine, &mut store, PatchRequest::Save(slot, name)),
+        PatchOutcome::Saved
+    );
+    assert_eq!(engine.patch_directory().name(slot), Some(name));
+    assert_eq!(engine.toast(), Some(Notice::Patch(PatchOutcome::Saved)));
+
+    // A power cut: a new store over the same bytes, a new engine.
+    let image = *store.flash().as_bytes();
+    let mut store = PatchStore::new(PatchMemoryFlash::from_image(image), Box::default());
+    let mut fresh = mock_engine(0);
+    assert_eq!(
+        start(&mut fresh, &mut store),
+        Started::Loaded(slot, PatchOutcome::Loaded)
+    );
+    assert_eq!(all_kept(fresh.apps()), before);
+    assert_eq!(fresh.patch_directory().name(slot), Some(name));
+}
+
+#[test]
+fn load_delete_and_rename_keep_the_directory_and_the_last_slot() {
+    let mut store = store();
+    let mut engine = rich_engine();
+    let first = PatchSlot::ALL[0];
+    let second = PatchSlot::ALL[1];
+    ask(
+        &mut engine,
+        &mut store,
+        PatchRequest::Save(first, PatchName::default_for(first)),
+    );
+    let rich = all_kept(engine.apps());
+    engine.select_app_at(0, AppId::Tone);
+    ask(
+        &mut engine,
+        &mut store,
+        PatchRequest::Save(second, PatchName::from_text("TONE")),
+    );
+    assert_eq!(store.last().unwrap(), Some(second));
+
+    assert_eq!(
+        ask(&mut engine, &mut store, PatchRequest::Load(first)),
+        PatchOutcome::Loaded
+    );
+    assert_eq!(all_kept(engine.apps()), rich);
+    assert_eq!(store.last().unwrap(), Some(first));
+
+    let renamed = PatchName::from_text("RICH ONE");
+    assert_eq!(
+        ask(
+            &mut engine,
+            &mut store,
+            PatchRequest::Rename(first, renamed)
+        ),
+        PatchOutcome::Renamed
+    );
+    assert_eq!(engine.patch_directory().name(first), Some(renamed));
+    assert_eq!(store.directory().unwrap().name(first), Some(renamed));
+
+    assert_eq!(
+        ask(&mut engine, &mut store, PatchRequest::Delete(first)),
+        PatchOutcome::Deleted
+    );
+    assert_eq!(engine.patch_directory().name(first), None);
+    assert_eq!(store.last().unwrap(), None, "the last slot went with it");
+    assert_eq!(store.load(first).unwrap(), None);
+    assert_eq!(
+        ask(&mut engine, &mut store, PatchRequest::Load(first)),
+        PatchOutcome::Unreadable
+    );
+    assert_eq!(
+        ask(
+            &mut engine,
+            &mut store,
+            PatchRequest::Rename(first, renamed)
+        ),
+        PatchOutcome::Unreadable
+    );
+    assert!(store.load(second).unwrap().is_some(), "the other stays");
+}
+
+#[test]
+fn eight_full_patches_saved_again_and_again_keep_fitting() {
+    let mut store = store();
+    let mut engine = rich_engine();
+    for round in 0..12 {
+        for slot in PatchSlot::ALL {
+            assert_eq!(
+                ask(
+                    &mut engine,
+                    &mut store,
+                    PatchRequest::Save(slot, PatchName::default_for(slot))
+                ),
+                PatchOutcome::Saved,
+                "round {round}, {slot:?}"
+            );
+        }
+    }
+    let directory = store.directory().unwrap();
+    for slot in PatchSlot::ALL {
+        assert_eq!(directory.name(slot), Some(PatchName::default_for(slot)));
+    }
+    assert_eq!(PATCH_SLOTS, 8);
+}
+
+#[test]
+fn without_a_store_every_request_fails() {
+    let mut engine = mock_engine(0);
+    engine.request_patch(PatchRequest::Load(PatchSlot::ALL[0]));
+    assert_eq!(
+        serve::<_, _, _, _, _, _, PatchMemoryFlash, Box<PatchBuffers>>(&mut engine, None),
+        Some(PatchOutcome::Failed)
+    );
+    assert_eq!(
+        serve::<_, _, _, _, _, _, PatchMemoryFlash, Box<PatchBuffers>>(&mut engine, None),
+        None
+    );
+}
+
+/// Holds `button` long enough for a long press, then lets it go.
+fn long_press(engine: &mut MockEngine, button: Button) {
+    engine.parts_mut().3.hold(button, true);
+    for _ in 0..=LONG_PRESS_TICKS {
+        tick(engine);
+    }
+    engine.parts_mut().3.hold(button, false);
+    tick(engine);
+}
+
+/// Turns the left or right encoder by `detents`.
+fn turn(engine: &mut MockEngine, encoder: usize, detents: i8) {
+    engine.parts_mut().3.turn(encoder, detents);
+    tick(engine);
+}
+
+/// Clicks the right encoder.
+fn click(engine: &mut MockEngine) {
+    engine.parts_mut().3.hold(Button::RightEncoder, true);
+    for _ in 0..5 {
+        tick(engine);
+    }
+    engine.parts_mut().3.hold(Button::RightEncoder, false);
+    for _ in 0..5 {
+        tick(engine);
+    }
+}
+
+#[test]
+fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
+    let mut store = store();
+    let mut engine = rich_engine();
+    let rich = all_kept(engine.apps());
+    long_press(&mut engine, Button::Down);
+    assert!(engine.global_is_open());
+    click(&mut engine);
+    assert!(
+        engine.patches_is_open(),
+        "PATCH SAVE/LOAD is the first line"
+    );
+
+    turn(&mut engine, 0, 2);
+    click(&mut engine);
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Saved)
+    );
+    let slot = PatchSlot::ALL[2];
+    assert_eq!(
+        engine.patch_directory().name(slot),
+        Some(PatchName::default_for(slot))
+    );
+    assert!(engine.patches_is_open(), "a save stays on the page");
+
+    engine.select_app_at(0, AppId::Tone);
+    turn(&mut engine, 1, 1);
+    click(&mut engine);
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Loaded)
+    );
+    assert!(!engine.patches_is_open(), "a load goes back to the applet");
+    assert_eq!(all_kept(engine.apps()), rich);
+}
+
+#[test]
+fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
+    let mut engine = mock_engine(0);
+    long_press(&mut engine, Button::Down);
+    click(&mut engine);
+    assert!(engine.patches_is_open());
+    turn(&mut engine, 0, 20);
+    click(&mut engine);
+    assert!(engine.global_is_open());
+    click(&mut engine);
+    assert!(engine.patches_is_open());
+    long_press(&mut engine, Button::Down);
+    assert!(!engine.patches_is_open() && !engine.global_is_open());
+}
+
+#[test]
+fn a_bank_exported_comes_back_in_another_store() {
+    let mut store = store();
+    let mut engine = rich_engine();
+    let rich = all_kept(engine.apps());
+    ask(
+        &mut engine,
+        &mut store,
+        PatchRequest::Save(PatchSlot::ALL[1], PatchName::from_text("B")),
+    );
+    ask(
+        &mut engine,
+        &mut store,
+        PatchRequest::Save(PatchSlot::ALL[6], PatchName::from_text("G")),
+    );
+    let mut bank = vec![0; BANK_MAX];
+    let len = store.export(&mut bank).unwrap();
+    bank.truncate(len);
+
+    let mut other = self::store();
+    assert_eq!(other.import(&bank), Ok(true));
+    let directory = other.directory().unwrap();
+    assert_eq!(
+        directory.name(PatchSlot::ALL[1]),
+        Some(PatchName::from_text("B"))
+    );
+    assert_eq!(
+        directory.name(PatchSlot::ALL[6]),
+        Some(PatchName::from_text("G"))
+    );
+    assert_eq!(directory.name(PatchSlot::ALL[0]), None);
+    let mut fresh = mock_engine(0);
+    assert_eq!(
+        start(&mut fresh, &mut other),
+        Started::Loaded(PatchSlot::ALL[6], PatchOutcome::Loaded)
+    );
+    assert_eq!(all_kept(fresh.apps()), rich);
+
+    assert_eq!(other.import(&bank[..len - 1]), Ok(false), "cut short");
+    assert_eq!(
+        other.directory().unwrap(),
+        oc_core::patch::PatchDirectory::EMPTY
+    );
+    assert_eq!(other.import(&[]), Ok(false));
+}

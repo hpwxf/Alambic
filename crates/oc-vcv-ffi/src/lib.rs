@@ -20,9 +20,9 @@
 //! dereference and carries a `# Safety` comment stating the invariant the
 //! caller (the C++ plugin) must uphold: that a non-null pointer was
 //! previously returned by [`oc_engine_new`] and has not already been passed
-//! to [`oc_engine_free`]. The settings functions also turn a caller-provided
-//! byte buffer into a slice, under the same kind of contract (pointer valid
-//! for the stated length). No other part of this crate uses `unsafe`.
+//! to [`oc_engine_free`]. The settings and patch functions also turn a
+//! caller-provided byte buffer into a slice, under the same kind of contract
+//! (pointer valid for the stated length). No other part of this crate uses `unsafe`.
 //!
 //! Because [`OcEngine`] wraps a [`VirtualClock`], which uses a [`Cell`] for
 //! interior mutability, the compiler cannot prove a `&mut OcEngine` is safe
@@ -40,13 +40,15 @@ use std::ptr;
 
 use oc_core::Engine;
 use oc_core::framebuffer::LEN as FRAMEBUFFER_LEN;
+use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use oc_core::playback::Player;
 use oc_core::settings;
 use oc_core::testing::{
-    MockAnalogIn, MockAnalogOut, MockControls, MockDigitalIn, MockDisplay, VirtualClock,
+    MockAnalogIn, MockAnalogOut, MockControls, MockDigitalIn, MockDisplay, PatchMemoryFlash,
+    VirtualClock,
 };
 
 /// Concrete engine wired for a VCV Rack host: the same deterministic
@@ -83,6 +85,10 @@ pub struct OcEngine {
     /// again only when they change; the engine renders none (journal/D-033,
     /// D-040): [`oc_engine_audio`].
     player: Player,
+    /// The module's patches (journal/D-060), in a flash held in memory and
+    /// kept in Rack's patch: [`oc_engine_patches_save`], boxed for its
+    /// size.
+    patches: Box<PatchStore<PatchMemoryFlash, Box<PatchBuffers>>>,
 }
 
 /// The voice's rate until [`oc_engine_audio`] gives Rack's.
@@ -123,6 +129,7 @@ pub extern "C" fn oc_engine_new() -> *mut OcEngine {
         trigger_levels: [false; TRIGGER_CHANNELS],
         trigger_seen: [false; TRIGGER_CHANNELS],
         player: Player::new(DEFAULT_SAMPLE_RATE_HZ),
+        patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
     });
     built.map_or(ptr::null_mut(), |engine| Box::into_raw(Box::new(engine)))
 }
@@ -336,6 +343,9 @@ pub unsafe extern "C" fn oc_engine_tick(engine: *mut OcEngine, now_micros: u64) 
                 .engine
                 .report_save(oc_core::toast::SaveOutcome::WithDocument);
         }
+        // The patches are kept in memory, and in Rack's patch from there
+        // (`oc_engine_patches_save`).
+        let _ = patch::serve(&mut engine.engine, Some(&mut *engine.patches));
         engine.framebuffer = *engine.engine.frame().as_bytes();
         // The next tick starts from the level as it stands.
         engine.trigger_seen = engine.trigger_levels;
@@ -511,6 +521,83 @@ pub unsafe extern "C" fn oc_engine_settings_load(
         };
         engine.engine.apply_settings(settings);
         true
+    }))
+    .unwrap_or(false)
+}
+
+/// Upper bound, in bytes, on what [`oc_engine_patches_save`] writes: the
+/// buffer size the plugin should allocate.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_engine_patches_max_len() -> usize {
+    patch::store::BANK_MAX
+}
+
+/// Writes the module's patches (journal/D-060) into `buffer`, for the
+/// plugin to keep in Rack's patch (`dataToJson`), and returns the number of
+/// bytes written.
+///
+/// Returns `0` for a null `engine` or `buffer`, or a buffer shorter than
+/// needed; [`oc_engine_patches_max_len`] bytes always suffice.
+///
+/// # Safety
+///
+/// `engine`, if non-null, must point to a live [`OcEngine`]; `buffer`, if
+/// non-null, must be valid for writes of `capacity` bytes.
+#[must_use]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oc_engine_patches_save(
+    engine: *mut OcEngine,
+    buffer: *mut u8,
+    capacity: usize,
+) -> usize {
+    catch_unwind(AssertUnwindSafe(move || {
+        // SAFETY: see the function's own safety contract.
+        let Some(engine) = (unsafe { as_mut(engine) }) else {
+            return 0;
+        };
+        if buffer.is_null() {
+            return 0;
+        }
+        // SAFETY: `buffer` is non-null and, per the contract, valid for
+        // writes of `capacity` bytes for the duration of this call.
+        let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, capacity) };
+        engine.patches.export(buffer).unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+/// Puts back the patches [`oc_engine_patches_save`] wrote (`dataFromJson`),
+/// then loads the one last loaded or saved, as the module does at power-up.
+///
+/// Returns whether the bytes were read; bytes it did not write leave no
+/// patch, and the applets as they were.
+///
+/// # Safety
+///
+/// `engine`, if non-null, must point to a live [`OcEngine`]; `bytes`, if
+/// non-null, must be valid for reads of `len` bytes.
+#[must_use]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn oc_engine_patches_load(
+    engine: *mut OcEngine,
+    bytes: *const u8,
+    len: usize,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(move || {
+        // SAFETY: see the function's own safety contract.
+        let Some(engine) = (unsafe { as_mut(engine) }) else {
+            return false;
+        };
+        if bytes.is_null() {
+            return false;
+        }
+        // SAFETY: `bytes` is non-null and, per the contract, valid for reads
+        // of `len` bytes for the duration of this call.
+        let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
+        let read = engine.patches.import(bytes).unwrap_or(false);
+        let _ = patch::start(&mut engine.engine, &mut engine.patches);
+        read
     }))
     .unwrap_or(false)
 }

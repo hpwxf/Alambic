@@ -206,9 +206,9 @@ Details per crate: `docs/agents/code-map.md`.
   the panel (`crates/oc-firmware/src/main.rs`). Diagnostics use USB CDC (a
   text log port and a binary probe port) and the boot LED (journal/D-011).
 * **The top 64 KiB of the flash (`0x601F_0000`..) is reserved**: the settings
-  in its first four sectors, Teensyduino's EEPROM emulation and restore
-  program above. `xtask::validate` rejects an image that reaches it; never
-  move the settings into the last sector (`MEMORY.md`).
+  in its first four sectors, the module's patches in the eleven after them
+  (journal/D-060), Teensyduino's restore program in the last. `xtask::validate`
+  rejects an image that reaches it; never write the last sector (`MEMORY.md`).
 * **The release profile optimises for size (`opt-level = "s"`) by
   default**; a crate goes to `3` only with its reason written next to it in
   the root `Cargo.toml` (journal/D-038): today `oc-dsp` (the coefficients

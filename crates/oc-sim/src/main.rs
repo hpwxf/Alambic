@@ -29,6 +29,10 @@ enum Command {
         /// flash image, created on first save.
         #[arg(long, value_name = "FILE")]
         settings: Option<PathBuf>,
+        /// Keep the module's patches in this flash image, created on first
+        /// change; the last one loaded or saved is loaded at start.
+        #[arg(long, value_name = "FILE")]
+        patches: Option<PathBuf>,
     },
     /// Replay a scenario without a terminal and print the final state.
     Replay {
@@ -43,12 +47,21 @@ fn main() -> Result<()> {
     let default = Command::Run {
         record: None,
         settings: None,
+        patches: None,
     };
     match cli.command.unwrap_or(default) {
-        Command::Run { record, settings } => {
+        Command::Run {
+            record,
+            settings,
+            patches,
+        } => {
             let mut tui = Tui::new();
             if let Some(path) = settings {
                 tui.keep_settings_in(&path)?;
+            }
+            // After the settings, as the module loads its patch after them.
+            if let Some(path) = patches {
+                tui.keep_patches_in(&path)?;
             }
             if let Some(path) = record {
                 tui.record_to(path);

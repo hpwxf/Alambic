@@ -51,6 +51,8 @@ pub mod gfx;
 pub mod global;
 pub mod menu;
 pub mod modulation;
+pub mod patch;
+pub mod patches;
 pub mod platform;
 pub mod playback;
 pub mod presence;

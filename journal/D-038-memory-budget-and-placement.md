@@ -456,3 +456,21 @@ fonctions dont le nom démanglé est dans `oc_core::apps::<applet>` ou `oc_dsp::
 jamais inlinée garde les méthodes d'une applet à son nom ; ce qui est inliné dans du code partagé (le DSP dans
 l'interruption audio, les constructeurs dans `Instance::new`) compte comme partagé. Une estimation, gratuite à chaque
 `size` ; le coût exact d'une applet reste la différence de deux images, avec et sans elle.
+
+## Révision (2026-12-05) — option B prise : bancs 8 / 8
+
+Les patchs enregistrés sur le module (D-060) ajoutent ≈ 13 Kio de code (le service des requêtes, `AppHost::restore`,
+les désérialiseurs `postcard` des entrées, la page `PATCHES`, la carte `sequential-storage` sur un second type de
+valeur) quand l'ITCM n'en avait plus que 5,4 libres (`.text` 186,7 Kio sur 192, mesuré sur `master` (`0411338`), bancs portés à
+8 / 8 pour la mesure). L'édition de liens échouait (`.text` déborde de 7,9 Kio). Comme prévu au §4, **B d'abord** :
+`FLEXRAM_BANKS` passe à `itcm: 8, dtcm: 8` (256 + 256 Kio), le partage que le §2 citait. La DTCM n'utilise que
+60,5 Kio (pile 16 Kio, `.data` 9 Kio, `.bss` 33 Kio) ; il en reste 195 Kio.
+
+Mesuré après le changement (`cargo xtask size`) : `.text` 199,6 Kio, 56,4 Kio d'ITCM libres ; pile 10 016 o au plus
+profond (5 648 o libres), contre 10 008 avant. Le magasin des patchs a d'abord coûté 5,8 Kio de pile : construit par
+`StaticCell::init_with`, ses tampons (≈ 7 Kio) traversaient le cadre du démarrage ; ils sont désormais une constante
+d'un `ConstStaticCell` (`PatchBuffers`), posée en place, comme la sonde.
+
+Le code de l'interruption audio ne change pas, mais tout ce qui la suit dans l'ITCM glisse : `audio` est à relever sur
+le module (effet de placement, voir la révision sur les niveaux d'optimisation). L'option C reste écartée tant que
+512 Kio de FlexRAM suffisent.

@@ -22,14 +22,14 @@ fn step(engine: &MockEngine) -> Option<usize> {
 }
 
 /// An engine whose trigger inputs are `delay` ticks late, as settings
-/// loaded at power-up make it, starting in `app`.
+/// loaded at power-up make it, running `app`.
 fn delayed(app: AppId, delay: u8) -> MockEngine {
     let mut engine = mock_engine(0);
     engine.apply_settings(Settings {
         trigger_delay_micros: u16::from(delay) * 1_000,
-        startup_app: app,
         ..Settings::DEFAULT
     });
+    engine.select_app(app);
     engine
 }
 

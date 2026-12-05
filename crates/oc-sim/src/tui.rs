@@ -195,6 +195,21 @@ impl Tui {
         Ok(())
     }
 
+    /// Keeps the module's patches in `path` (a flash image) and loads the
+    /// last one; see [`Simulator::attach_patches`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file exists but is not a patch image.
+    pub fn keep_patches_in(&mut self, path: &std::path::Path) -> Result<()> {
+        let started = self
+            .simulator
+            .attach_patches(path)
+            .with_context(|| format!("cannot use {} for patches", path.display()))?;
+        self.status = format!("patches {}: {started:?}", path.display());
+        Ok(())
+    }
+
     /// Records every input and writes the scenario to `path` on exit.
     pub fn record_to(&mut self, path: PathBuf) {
         self.simulator.start_recording();

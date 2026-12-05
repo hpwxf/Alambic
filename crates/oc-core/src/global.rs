@@ -4,9 +4,9 @@
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line,
-//! stopping at the ends; a click of the right encoder on `SETUP` opens the
-//! system settings, which left the app menu for this page. Saving and
-//! loading a patch on the module will come here too.
+//! stopping at the ends; a click of the right encoder on `PATCH SAVE/LOAD`
+//! opens the module's patches (journal/D-060), on `SETUP` the system
+//! settings, which left the app menu for this page.
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
@@ -25,6 +25,8 @@ const TEXT_INSET: i32 = LIST_LEFT + 2;
 /// One line of the page, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalLine {
+    /// Opens the patch page (journal/D-060).
+    Patches,
     /// Opens the system settings (journal/D-026), the trigger delay among
     /// them (journal/D-053).
     Setup,
@@ -32,11 +34,12 @@ pub enum GlobalLine {
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 1] = [Self::Setup];
+    pub const ALL: [Self; 2] = [Self::Patches, Self::Setup];
 
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
+            Self::Patches => "PATCH SAVE/LOAD",
             Self::Setup => "SETUP",
         }
     }
@@ -45,6 +48,8 @@ impl GlobalLine {
 /// What the page asks the engine to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalOutcome {
+    /// `PATCH SAVE/LOAD` was clicked: open the patch page.
+    OpenPatches,
     /// `SETUP` was clicked: open the system settings.
     OpenSetup,
 }
@@ -83,6 +88,7 @@ impl GlobalPage {
             return None;
         }
         match self.line() {
+            GlobalLine::Patches => Some(GlobalOutcome::OpenPatches),
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
         }
     }
@@ -127,7 +133,7 @@ mod tests {
         assert_eq!(page.update(&ButtonEvents::default(), [5, 2]), None);
         assert_eq!(page.line(), GlobalLine::Setup, "the last, no wrapping");
         page.update(&ButtonEvents::default(), [-5, 0]);
-        assert_eq!(page.line(), GlobalLine::Setup, "the first");
+        assert_eq!(page.line(), GlobalLine::Patches, "the first");
     }
 
     #[test]

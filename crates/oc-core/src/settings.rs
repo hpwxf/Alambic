@@ -2,8 +2,9 @@
 //! D-028).
 //!
 //! [`Settings`] gathers everything the system settings screen edits: the
-//! calibration, the applet to start in, the screen and the encoder
-//! directions and acceleration. It is encoded with `postcard` behind a format byte, and kept
+//! calibration, the screen and the encoder directions and acceleration, the
+//! trigger delay. The patch the module starts with is the patch store's
+//! (journal/D-060), not a setting. It is encoded with `postcard` behind a format byte, and kept
 //! in flash by `sequential-storage`'s map over any `embedded-storage`
 //! [`NorFlash`]: wear levelling, CRCs and repair after a power cut mid-write
 //! come from there, not from code of our own.
@@ -36,14 +37,19 @@ use crate::platform::ENCODERS;
 /// removed or reordered) must bump this: settings stored in an older format
 /// are then ignored, and the module falls back to [`Settings::DEFAULT`]
 /// rather than misreading them, unless the previous format is still read and
-/// converted ([`SettingsV3`]), which keeps a module's calibration across the
-/// update. Format 4 adds the encoder acceleration (journal/D-059) and reads
-/// format 3, which keeps the trigger delay in microseconds (journal/D-055);
-/// the older ones are no longer read, the one module that held them having
-/// been saved again (journal/D-028).
-pub const FORMAT: u8 = 4;
+/// converted ([`SettingsV4`], [`SettingsV3`]), which keeps a module's
+/// calibration across the update. Format 5 drops the startup applet, the
+/// last patch taking its place (journal/D-060); it reads format 4, which
+/// added the encoder acceleration (journal/D-059), and format 3, which
+/// keeps the trigger delay in microseconds (journal/D-055); the older ones
+/// are no longer read, the one module that held them having been saved
+/// again (journal/D-028).
+pub const FORMAT: u8 = 5;
 
-/// The previous format, still read ([`SettingsV3`]).
+/// The previous format, still read ([`SettingsV4`]).
+const FORMAT_V4: u8 = 4;
+
+/// The format before it, still read ([`SettingsV3`]).
 const FORMAT_V3: u8 = 3;
 
 /// The acceleration a module starts with until set otherwise
@@ -104,8 +110,6 @@ impl DisplaySettings {
 pub struct Settings {
     /// Calibration of every CV input and output.
     pub calibration: Calibration,
-    /// The applet the module starts in.
-    pub startup_app: AppId,
     /// Screen preferences.
     pub display: DisplaySettings,
     /// Whether each encoder's direction is reversed, left then right.
@@ -121,11 +125,10 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// A module that has never been set up: factory calibration, diagnostic
-    /// applet, upright screen, encoders as wired, accelerated by default.
+    /// A module that has never been set up: factory calibration, upright
+    /// screen, encoders as wired, accelerated by default.
     pub const DEFAULT: Self = Self {
         calibration: Calibration::FACTORY,
-        startup_app: AppId::Diagnostic,
         display: DisplaySettings::DEFAULT,
         encoder_reversed: [false; ENCODERS],
         trigger_delay_micros: 0,
@@ -138,6 +141,33 @@ impl Settings {
         self.encoder_acceleration.min(MAX_ACCELERATION)
     }
 }
+
+/// [`Settings`] as format 4 kept them, with the applet to start in: read so
+/// that an update keeps a module's calibration, then converted without it,
+/// the last patch taking its place (journal/D-060).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct SettingsV4 {
+    calibration: Calibration,
+    startup_app: AppId,
+    display: DisplaySettings,
+    encoder_reversed: [bool; ENCODERS],
+    trigger_delay_micros: u16,
+    encoder_acceleration: u8,
+}
+
+impl From<SettingsV4> for Settings {
+    fn from(old: SettingsV4) -> Self {
+        Self {
+            calibration: old.calibration,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay_micros: old.trigger_delay_micros,
+            encoder_acceleration: old.encoder_acceleration,
+        }
+    }
+}
+
+impl PostcardValue<'_> for SettingsV4 {}
 
 /// [`Settings`] as format 3 kept them, before the encoder acceleration: read
 /// so that an update keeps a module's calibration, then converted with the
@@ -155,7 +185,6 @@ impl From<SettingsV3> for Settings {
     fn from(old: SettingsV3) -> Self {
         Self {
             calibration: old.calibration,
-            startup_app: old.startup_app,
             display: old.display,
             encoder_reversed: old.encoder_reversed,
             trigger_delay_micros: old.trigger_delay_micros,
@@ -185,13 +214,16 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`], in this format or the previous
-/// one; `None` for anything else, including settings in an older format.
+/// Decodes settings written by [`encode`], in this format or the two before;
+/// `None` for anything else, including settings in an older format.
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
     match format {
         FORMAT => postcard::from_bytes(body).ok(),
+        FORMAT_V4 => postcard::from_bytes::<SettingsV4>(body)
+            .ok()
+            .map(Settings::from),
         FORMAT_V3 => postcard::from_bytes::<SettingsV3>(body)
             .ok()
             .map(Settings::from),
@@ -267,7 +299,7 @@ impl<F: NorFlash> SettingsStore<F> {
     }
 
     /// The most recently saved settings, `None` if there are none in the
-    /// current [`FORMAT`] nor the previous one, which is converted.
+    /// current [`FORMAT`] nor the two before, which are converted.
     ///
     /// # Errors
     ///
@@ -279,11 +311,18 @@ impl<F: NorFlash> SettingsStore<F> {
         if fetched.is_some() {
             return Ok(fetched);
         }
-        let old = embassy_futures::block_on(
+        let v4 = embassy_futures::block_on(
+            self.map
+                .fetch_item::<SettingsV4>(&mut self.buffer, &FORMAT_V4),
+        )?;
+        if let Some(old) = v4 {
+            return Ok(Some(old.into()));
+        }
+        let v3 = embassy_futures::block_on(
             self.map
                 .fetch_item::<SettingsV3>(&mut self.buffer, &FORMAT_V3),
         )?;
-        Ok(old.map(Settings::from))
+        Ok(v3.map(Settings::from))
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -317,8 +356,9 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DEFAULT_ACCELERATION, DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_V3, LoadOutcome,
-        MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV3, decode, encode,
+        DEFAULT_ACCELERATION, DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_V3, FORMAT_V4,
+        LoadOutcome, MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV3, SettingsV4,
+        decode, encode,
     };
     use crate::apps::AppId;
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
@@ -337,7 +377,6 @@ mod tests {
                     codes: [u16::MAX; 11],
                 }; 4],
             },
-            startup_app: AppId::Scope,
             display: DisplaySettings {
                 contrast: 0x10,
                 rotated: true,
@@ -349,12 +388,25 @@ mod tests {
         }
     }
 
+    /// [`unusual`] as format 4 kept it, with an applet to start in.
+    fn unusual_v4() -> SettingsV4 {
+        let new = unusual();
+        SettingsV4 {
+            calibration: new.calibration,
+            startup_app: AppId::Scope,
+            display: new.display,
+            encoder_reversed: new.encoder_reversed,
+            trigger_delay_micros: new.trigger_delay_micros,
+            encoder_acceleration: new.encoder_acceleration,
+        }
+    }
+
     /// [`unusual`] as format 3 kept it.
     fn unusual_v3() -> SettingsV3 {
         let new = unusual();
         SettingsV3 {
             calibration: new.calibration,
-            startup_app: new.startup_app,
+            startup_app: AppId::Scope,
             display: new.display,
             encoder_reversed: new.encoder_reversed,
             trigger_delay_micros: new.trigger_delay_micros,
@@ -395,6 +447,25 @@ mod tests {
         assert_eq!(decode(&[]), None);
         assert_eq!(decode(&[FORMAT]), None);
         assert_eq!(decode(&[FORMAT, 0xFF, 0xFF]), None);
+    }
+
+    #[test]
+    fn format_4_is_read_without_its_startup_applet() {
+        let mut buffer = [0; ENCODED_MAX];
+        buffer[0] = FORMAT_V4;
+        let used = postcard::to_slice(&unusual_v4(), &mut buffer[1..])
+            .unwrap()
+            .len();
+        assert_eq!(decode(&buffer[..=used]), Some(unusual()));
+
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        embassy_futures::block_on(store.map.store_item(
+            &mut store.buffer,
+            &FORMAT_V4,
+            &unusual_v4(),
+        ))
+        .unwrap();
+        assert_eq!(store.load(), Ok(Some(unusual())), "the calibration kept");
     }
 
     #[test]

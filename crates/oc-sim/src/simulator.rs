@@ -16,12 +16,17 @@ use oc_core::apps::{App, AppId};
 use oc_core::debounce::DEFAULT_STABLE_SAMPLES;
 use oc_core::engine::TICK_RATE_HZ;
 use oc_core::framebuffer::FrameBuffer;
+use oc_core::patch::store::Started;
+use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use oc_core::playback::Player;
 use oc_core::settings::{LoadOutcome, SettingsStore};
-use oc_core::testing::{BareMockEngine, MEMORY_FLASH_BYTES, MemoryFlash, bare_mock_engine_at_boot};
+use oc_core::testing::{
+    BareMockEngine, MEMORY_FLASH_BYTES, MemoryFlash, PATCH_MEMORY_FLASH_BYTES, PatchMemoryFlash,
+    bare_mock_engine_at_boot,
+};
 use oc_core::toast::SaveOutcome;
 
 use crate::clock::TICK_MICROS;
@@ -61,6 +66,12 @@ pub struct Simulator {
     last_report: Option<TickReport>,
     settings: Option<SettingsFile>,
     settings_note: Option<String>,
+    /// The module's patches (journal/D-060): in memory, so that the patch
+    /// page works in every session and scenario, and mirrored to a file
+    /// once one is attached ([`Self::attach_patches`]).
+    patches: Box<PatchStore<PatchMemoryFlash, Box<PatchBuffers>>>,
+    /// Where the patches are mirrored, if anywhere.
+    patches_path: Option<PathBuf>,
 }
 
 /// The settings flash of a simulated module, mirrored to a file.
@@ -91,7 +102,44 @@ impl Simulator {
             last_report: None,
             settings: None,
             settings_note: None,
+            patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
+            patches_path: None,
         }
+    }
+
+    /// Keeps the module's patches in `path`, a flash image, lists them on
+    /// the patch page and loads the one last loaded or saved, as the module
+    /// does at power-up (journal/D-060).
+    ///
+    /// A missing file is a module with no patch yet; it is created on the
+    /// first change.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file exists but cannot be read, or is not a flash image
+    /// of the expected size.
+    pub fn attach_patches(&mut self, path: &Path) -> io::Result<Started> {
+        let flash = match std::fs::read(path) {
+            Ok(bytes) => {
+                let image: [u8; PATCH_MEMORY_FLASH_BYTES] =
+                    bytes.try_into().map_err(|bytes: Vec<u8>| {
+                        io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!(
+                                "{} is {} bytes, not a {PATCH_MEMORY_FLASH_BYTES}-byte patch image",
+                                path.display(),
+                                bytes.len()
+                            ),
+                        )
+                    })?;
+                PatchMemoryFlash::from_image(image)
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => PatchMemoryFlash::erased(),
+            Err(error) => return Err(error),
+        };
+        *self.patches = PatchStore::new(flash, Box::default());
+        self.patches_path = Some(path.to_path_buf());
+        Ok(patch::start(&mut self.engine, &mut self.patches))
     }
 
     /// Keeps the module's settings in `path`, a flash image, and applies the
@@ -288,6 +336,19 @@ impl Simulator {
         let report = self.engine.tick();
         let levels = self.player.play(self.engine.patch());
         self.engine.write_outputs(&levels);
+        if let Some(outcome) = patch::serve(&mut self.engine, Some(&mut *self.patches)) {
+            let note = match &self.patches_path {
+                None => format!("patch: {outcome:?}, kept for this session (no --patches file)"),
+                Some(path) => match std::fs::write(path, self.patches.flash().as_bytes()) {
+                    Ok(()) => format!("patch: {outcome:?}, {} written", path.display()),
+                    Err(error) => format!(
+                        "patch: {outcome:?}, {} NOT written: {error}",
+                        path.display()
+                    ),
+                },
+            };
+            self.settings_note = Some(note);
+        }
         if self.engine.take_save_request() {
             let saved = self.save_settings();
             let path = self
@@ -450,6 +511,24 @@ impl Simulator {
         self.engine.global_is_open()
     }
 
+    /// Whether the patch page currently owns the screen (journal/D-060).
+    #[must_use]
+    pub const fn patches_is_open(&self) -> bool {
+        self.engine.patches_is_open()
+    }
+
+    /// The patch page's name editor, while a `RENAME` is under way.
+    #[must_use]
+    pub const fn patch_editor(&self) -> Option<&oc_core::patches::NameEditor> {
+        self.engine.patch_page().editor()
+    }
+
+    /// Each slot's patch name, as the patch page lists them.
+    #[must_use]
+    pub const fn patch_directory(&self) -> oc_core::patch::PatchDirectory {
+        self.engine.patch_directory()
+    }
+
     /// Whether the routing page currently owns the screen (journal/D-046).
     #[must_use]
     pub const fn routing_is_open(&self) -> bool {
@@ -561,8 +640,43 @@ mod tests {
     }
 
     #[test]
-    fn settings_saved_to_a_file_come_back_after_a_restart() {
+    fn a_patch_saved_to_a_file_comes_back_after_a_restart() {
         use oc_core::apps::AppId;
+        use oc_core::patch::store::Started;
+        use oc_core::patch::{PatchName, PatchOutcome, PatchRequest, PatchSlot};
+
+        let path = std::env::temp_dir().join(format!(
+            "oc-sim-patches-{}-{:?}.bin",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_file(&path);
+
+        let mut first = Simulator::new();
+        assert_eq!(first.attach_patches(&path).unwrap(), Started::Fresh);
+        first.skip_splash();
+        first.engine.select_app(AppId::Scope);
+        let slot = PatchSlot::ALL[4];
+        first
+            .engine
+            .request_patch(PatchRequest::Save(slot, PatchName::default_for(slot)));
+        first.step();
+        assert!(first.take_settings_note().unwrap().contains("written"));
+
+        let mut second = Simulator::new();
+        assert_eq!(
+            second.attach_patches(&path).unwrap(),
+            Started::Loaded(slot, PatchOutcome::Loaded)
+        );
+        assert_eq!(second.current_app(), AppId::Scope);
+
+        std::fs::write(&path, b"short").unwrap();
+        assert!(Simulator::new().attach_patches(&path).is_err());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn settings_saved_to_a_file_come_back_after_a_restart() {
         use oc_core::settings::{LoadOutcome, Settings};
 
         let path = std::env::temp_dir().join(format!(
@@ -575,13 +689,13 @@ mod tests {
         let mut first = Simulator::new();
         assert_eq!(first.attach_settings(&path).unwrap(), LoadOutcome::Empty);
         let mut settings = Settings::DEFAULT;
-        settings.startup_app = AppId::Scope;
+        settings.display.rotated = true;
         first.engine.apply_settings(settings);
         first.save_settings().unwrap();
 
         let mut second = Simulator::new();
         assert_eq!(second.attach_settings(&path).unwrap(), LoadOutcome::Loaded);
-        assert_eq!(second.current_app(), AppId::Scope);
+        assert!(second.settings().display.rotated);
 
         std::fs::write(&path, b"short").unwrap();
         assert!(Simulator::new().attach_settings(&path).is_err());

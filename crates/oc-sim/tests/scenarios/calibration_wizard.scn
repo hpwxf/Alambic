@@ -1,15 +1,16 @@
 # oc-sim scenario v1
 # From the global settings page (a long press of down, journal/D-054), open
-# SETUP, walk the left encoder down to CALIBRATE and start the wizard; step
+# SETUP, the line under PATCH SAVE/LOAD (journal/D-060), walk the left encoder down to CALIBRATE and start the wizard; step
 # past "start fresh?" to the low point of output A and turn the right
 # encoder up three detents: every output sits at -3 V and the screen shows
 # the DAC code being trimmed (journal/D-026, D-027).
 ticks 1320
 20   button down down
 1100 button down up
+1130 encoder 1 +1
 1150 button right down
 1156 button right up
-1180 encoder 1 +8
+1180 encoder 1 +7
 1200 button right down
 1206 button right up
 1230 button down down

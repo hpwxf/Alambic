@@ -7,15 +7,12 @@ use oc_core::apps::common::note::REFERENCE_NOTE;
 use oc_core::apps::tone::{DEFAULT_AMPLITUDE_MV, Setting, ToneApp};
 use oc_core::modulation::{AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel};
-use oc_core::settings::Settings;
 use oc_core::testing::{MockEngine, adc_reading, mock_engine_at_boot};
 
 /// An engine running `TONE`, past the splash.
 fn tone() -> MockEngine {
     let mut engine = mock_engine_at_boot(0);
-    let mut settings = Settings::DEFAULT;
-    settings.startup_app = AppId::Tone;
-    engine.apply_settings(settings);
+    engine.select_app(AppId::Tone);
     engine.skip_splash();
     engine
 }

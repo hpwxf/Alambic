@@ -26,19 +26,20 @@ rustflags = ["-C", "link-arg=-Tt4link.x"]
 Board-level figures (flash, RAM totals, CPU) match the
 [PJRC Teensy technical specifications](https://www.pjrc.com/teensy/techspecs.html).
 FlexRAM bank split and section placement below come from `build.rs`
-(the defaults of `teensy4-bsp`, kept) and `imxrt-rt`, not from that page alone.
+and `imxrt-rt`, not from that page alone.
 
 FlexRAM on the i.MX RT1062 is 512 KiB of configurable banks. `build.rs` splits
-it as 6 banks ITCM / 10 banks DTCM / 0 banks OCRAM, and uses the dedicated 512 KiB
+it as 8 banks ITCM / 8 banks DTCM / 0 banks OCRAM (the BSP's 6 / 10 until the
+module's patches outgrew it, journal/D-038), and uses the dedicated 512 KiB
 OCRAM for the heap and uninitialised data.
 
 | Section         | Address       | Memory | Size    | Contents                                     |
 |-----------------|---------------|--------|---------|----------------------------------------------|
 | `.boot`         | `0x6000_0000` | FlexSPI flash | 8 KiB   | FCB (`FCFB` magic), IVT, boot data     |
-| `.text`         | `0x0000_0000` | ITCM   | 192 KiB | code, executed at zero wait state            |
+| `.text`         | `0x0000_0000` | ITCM   | 256 KiB | code, executed at zero wait state            |
 | `.stack`        | `0x2000_0000` | DTCM   | 16 KiB  | main stack, **lowest** DTCM addresses        |
 | `.vector_table` | `0x2000_4000` | DTCM   | 1 KiB   | relocated interrupt vector table             |
-| `.data`/`.bss`  | above         | DTCM   | 320 KiB | mutable statics                              |
+| `.data`/`.bss`  | above         | DTCM   | 256 KiB | mutable statics                              |
 | `.rodata`       | `0x2020_0000` | OCRAM  | —       | constants                                    |
 | `.uninit`       | `0x2020_0000` | OCRAM  | —       | uninitialised buffers                        |
 | `.heap`         | `0x2020_0000` | OCRAM  | 16 KiB  | heap (currently unused, no allocator)        |
@@ -51,11 +52,11 @@ image's:
 | Range | Use |
 |---|---|
 | `0x601F_0000`–`0x601F_3FFF` | the module's settings: four 4 KiB sectors in rotation (`board::SETTINGS_FLASH_OFFSET`, `flash_store.rs`, journal/D-028) |
-| `0x601F_4000`–`0x601F_EFFF` | the rest of Teensyduino's EEPROM emulation, unused here |
+| `0x601F_4000`–`0x601F_EFFF` | the module's patches: eleven 4 KiB sectors in rotation, the rest of Teensyduino's EEPROM emulation (`board::PATCH_FLASH_OFFSET`, journal/D-060) |
 | `0x601F_F000`–`0x601F_FFFF` | the Teensy restore program; never written |
 
-The settings are erased and programmed through the boot ROM's `FlexSPI` NOR
-driver, which is safe while the firmware runs because `.text` executes from
+The settings and the patches are erased and programmed through the boot
+ROM's `FlexSPI` NOR driver, which is safe while the firmware runs because `.text` executes from
 ITCM and nothing else reads the flash meanwhile.
 
 Keeping `.text` in ITCM is therefore load-bearing, not only a speed choice.
