@@ -872,7 +872,7 @@ step's end) and `docs/plan/avancement/etape-7.md`.
 4. Inputs unplugged, `DETUNE` at 100 %: the seven bars stay still (an input
    nobody assigned moves nothing). `NOTE`'s `CV1`: a volt raises the pitch
    an octave (the header's note an octave up, its cents unchanged); a tenth
-   of a volt, 120 cents (`A2 +0c` becomes `A#2 +20c`). Assign `CV2` to
+   of a volt, 120 cents (`A2 + 0c` becomes `A#2 +20c`). Assign `CV2` to
    `DETUNE` (right encoder's click, `INPUT` to `CV2`): a volt adds 20 %:
    the line shows the
    panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MUL`: A follows it.

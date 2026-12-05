@@ -165,7 +165,7 @@ below). `NOTE` takes `CV1` at start, added at one volt per octave (`SET` from
 C4 at 0 V, `MUL` on the frequency); the others none. `DETUNE`, `MIX` and
 `SHAPE` move 20 % a volt, `WIDTH` its whole course over 0–5 V, `LEVEL` 0–3 V
 over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
-(`A2`, `+0c`), each
+(`A2`, `+ 0c`), each
 setting's input (`+CV1`) and the seven voices: where each sits in pitch and
 how loud.
 

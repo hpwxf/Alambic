@@ -150,7 +150,9 @@ pub const CENTS_CHARS: usize = 4;
 pub struct PitchText {
     /// The nearest note, `A4` or `C#3`, at most [`NOTE_CHARS`].
     pub note: TextBuf<NOTE_CHARS>,
-    /// The cents off it, `+0c` or `-12c`, at most [`CENTS_CHARS`].
+    /// The cents off it, `+ 0c` or `-12c`, always [`CENTS_CHARS`]: the
+    /// sign first, the figure right-aligned after it, so that neither the
+    /// sign nor the units jump as the pitch drifts across a tens.
     pub cents: TextBuf<CENTS_CHARS>,
 }
 
@@ -163,11 +165,12 @@ pub fn pitch_text(frequency: MilliHertz) -> PitchText {
         cents: TextBuf::new(),
     };
     write_name(&mut text.note, note);
-    let _ = write!(text.cents, "{cents:+}c");
+    let sign = if cents < 0 { '-' } else { '+' };
+    let _ = write!(text.cents, "{sign}{:>2}c", cents.unsigned_abs());
     text
 }
 
-/// A pitch on one line, `A4    +0c` or `C#3  -12c`, for a place with
+/// A pitch on one line, `A4   + 0c` or `C#3  -12c`, for a place with
 /// a single value.
 ///
 /// Always [`PITCH_WIDTH`] characters, the name left in a field as wide as
@@ -289,7 +292,7 @@ mod tests {
 
     #[test]
     fn a_pitch_is_its_nearest_note_and_the_cents_off_it() {
-        assert_eq!(write_pitch(440_000).as_str(), "A4    +0c");
+        assert_eq!(write_pitch(440_000).as_str(), "A4   + 0c");
         assert_eq!(nearest_note(frequency(LOWEST_NOTE, 0)), (24, 0));
         assert_eq!(nearest_note(frequency(HIGHEST_NOTE, 0)), (108, 0));
         assert_eq!(nearest_note(446_000), (69, 23));
@@ -329,14 +332,11 @@ mod tests {
             assert_eq!(line.as_str().as_bytes()[PITCH_WIDTH - 1], b'c');
             let text = pitch_text(pitch);
             assert!(text.note.as_str().len() <= NOTE_CHARS, "{}", line.as_str());
-            assert!(
-                text.cents.as_str().len() <= CENTS_CHARS,
-                "{}",
-                line.as_str()
-            );
+            assert_eq!(text.cents.as_str().len(), CENTS_CHARS, "{}", line.as_str());
+            assert!(matches!(text.cents.as_str().as_bytes()[0], b'+' | b'-'));
             pitch += pitch / 1_000 + 1;
         }
-        assert_eq!(write_pitch(high).as_str(), "D#10  +8c");
+        assert_eq!(write_pitch(high).as_str(), "D#10 + 8c");
         assert_eq!(write_pitch(frequency(69, 42)).as_str(), "A#4  -50c");
     }
 }
