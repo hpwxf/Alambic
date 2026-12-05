@@ -1,0 +1,134 @@
+//! `RHYTHM` clocking `NOTES` through the host (journal/D-058): `TRIG` on
+//! `CLOCK`, `LOOP` on `RESET`, `GATE` on `GATE`, the two updated in the
+//! order of that link (journal/D-048, revision of 2026-12-05).
+
+use oc_core::apps::melody::MelodyApp;
+use oc_core::apps::notes::NotesApp;
+use oc_core::apps::param::ParamValue;
+use oc_core::apps::rhythm::{RhythmApp, Setting};
+use oc_core::apps::{AppId, InputSource};
+use oc_core::platform::TriggerChannel;
+use oc_core::testing::{MockEngine, mock_engine};
+
+/// One millisecond, `TR1` as given.
+fn tick(engine: &mut MockEngine, clock: bool) {
+    engine.parts_mut().2.set(TriggerChannel::One, clock);
+    engine.clock().advance(1_000);
+    engine.tick();
+}
+
+/// `RHYTHM` in slot 0, `NOTES` in slot 1 clocked, reset and gated by it.
+fn pair() -> MockEngine {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Rhythm);
+    assert!(engine.select_app_at(1, AppId::Notes));
+    let apps = engine.apps_mut();
+    for (input, port) in [(0, 0), (1, 3), (2, 1)] {
+        apps.set_input(1, input, InputSource::lane(0, port).unwrap())
+            .unwrap();
+    }
+    engine
+}
+
+/// Sets `RHYTHM`'s `setting` to `value`.
+fn set(engine: &mut MockEngine, setting: Setting, value: ParamValue) {
+    let index = Setting::ALL.iter().position(|&each| each == setting);
+    let app = engine.apps_mut().at_mut(0).unwrap();
+    app.set(index.unwrap(), value).unwrap();
+}
+
+/// What the pair plays on each of `ticks` ticks, a clock of 20 ms (5 ms
+/// high): `NOTES`'s note and gate, and `RHYTHM`'s `TRIG`.
+fn run(engine: &mut MockEngine, ticks: usize) -> Vec<(i32, i32, i32)> {
+    (0..ticks)
+        .map(|ms| {
+            tick(engine, ms % 20 < 5);
+            let notes = engine.app::<NotesApp>().outputs();
+            let rhythm = engine.app::<RhythmApp>().outputs();
+            (notes[0], notes[3], rhythm[0])
+        })
+        .collect()
+}
+
+#[test]
+fn with_default_settings_the_pair_plays_what_melody_plays() {
+    let mut melody = mock_engine(0);
+    melody.select_app(AppId::Melody);
+    let mut engine = pair();
+    for ms in 0..2_000 {
+        let high = ms % 20 < 5;
+        tick(&mut melody, high);
+        tick(&mut engine, high);
+        let [note, _, _, gate] = melody.app::<MelodyApp>().outputs();
+        let notes = engine.app::<NotesApp>().outputs();
+        assert_eq!((notes[0], notes[3]), (note, gate), "at {ms} ms");
+    }
+}
+
+#[test]
+fn the_pitch_changes_on_the_tick_of_the_trigger() {
+    let mut engine = pair();
+    let played = run(&mut engine, 400);
+    let mut changes = 0;
+    for pair in played.windows(2) {
+        let [(before, ..), (after, _, trig)] = [pair[0], pair[1]];
+        if after != before {
+            changes += 1;
+            assert!(trig > 0, "a new note only with a trigger");
+        }
+    }
+    assert!(changes > 5, "the steps move: {changes}");
+}
+
+#[test]
+fn a_rest_sends_a_trigger_without_a_gate() {
+    let mut engine = pair();
+    set(&mut engine, Setting::Density, ParamValue::Number(0));
+    let played = run(&mut engine, 400);
+    assert!(played.iter().any(|&(_, _, trig)| trig > 0));
+    assert!(played.iter().all(|&(_, gate, _)| gate == 0));
+    assert_eq!(
+        engine.app::<NotesApp>().sequence().position(),
+        engine.app::<RhythmApp>().pattern().position(),
+        "NOTES moves on every step, played or not"
+    );
+}
+
+#[test]
+fn a_legato_holds_one_gate_across_two_notes() {
+    let mut engine = pair();
+    set(&mut engine, Setting::Legato, ParamValue::Number(100));
+    let played = run(&mut engine, 800);
+    // Past the first step, the gate never falls: each played step ties.
+    let gates = &played[40..];
+    assert!(gates.iter().all(|&(_, gate, _)| gate > 0));
+    let notes = gates.iter().map(|&(note, ..)| note);
+    assert!(
+        notes.clone().zip(notes.skip(1)).any(|(a, b)| a != b),
+        "notes change under the held gate"
+    );
+}
+
+#[test]
+fn an_absorbed_step_is_realigned_by_loop() {
+    let mut engine = pair();
+    // Eighths on a clock of sixteenths, the weights at full contrast: some
+    // steps get no unit and are absorbed, so NOTES falls behind.
+    set(&mut engine, Setting::Variation, ParamValue::Number(100));
+    set(&mut engine, Setting::Grid, ParamValue::Choice(0));
+    let mut behind = false;
+    let mut realigned = 0;
+    for ms in 0..4_000 {
+        tick(&mut engine, ms % 20 < 5);
+        let rhythm = engine.app::<RhythmApp>();
+        let notes = engine.app::<NotesApp>().sequence().position();
+        if rhythm.outputs()[3] > 0 {
+            assert_eq!(notes, Some(0), "LOOP brings NOTES back to its first step");
+            realigned += 1;
+        } else if notes != rhythm.pattern().position() {
+            behind = true;
+        }
+    }
+    assert!(behind, "some step absorbed");
+    assert!(realigned > 3);
+}

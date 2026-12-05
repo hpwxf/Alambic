@@ -31,6 +31,7 @@ pub mod diagnostic;
 pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
+pub mod notes;
 pub mod nothing;
 pub mod order;
 pub mod param;
@@ -50,6 +51,7 @@ pub use crate::apps::bus::Bus;
 use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::gfx_demo::GfxDemoApp;
 use crate::apps::melody::MelodyApp;
+use crate::apps::notes::NotesApp;
 use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
 use crate::apps::param::{ParamSpec, ParamValue, Refused};
@@ -730,11 +732,14 @@ pub enum AppId {
     /// weight and the loop's start, for `NOTES` or any applet to read
     /// (journal/D-058).
     Rhythm,
+    /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
+    /// tick its note changes (journal/D-058).
+    Notes,
 }
 
 impl AppId {
     /// Every app, in the order the menu lists them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -745,6 +750,7 @@ impl AppId {
         Self::Melody,
         Self::Acidity,
         Self::Rhythm,
+        Self::Notes,
     ];
 
     /// Zero-based index of this app.
@@ -777,6 +783,7 @@ impl AppId {
             Self::Melody => "MELODY",
             Self::Acidity => "ACIDITY",
             Self::Rhythm => "RHYTHM",
+            Self::Notes => "NOTES",
         }
     }
 
@@ -787,7 +794,7 @@ impl AppId {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity => Category::Sound,
-            Self::Melody | Self::Rhythm => Category::Sequence,
+            Self::Melody | Self::Rhythm | Self::Notes => Category::Sequence,
             Self::Nothing => Category::Empty,
         }
     }
@@ -869,6 +876,8 @@ pub enum Instance {
     Acidity(AcidityApp),
     /// See [`AppId::Rhythm`].
     Rhythm(RhythmApp),
+    /// See [`AppId::Notes`].
+    Notes(NotesApp),
 }
 
 impl Instance {
@@ -888,6 +897,7 @@ impl Instance {
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
             Self::Rhythm(app) => app,
+            Self::Notes(app) => app,
         }
     }
 
@@ -905,6 +915,7 @@ impl Instance {
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
             Self::Rhythm(app) => app,
+            Self::Notes(app) => app,
         }
     }
 }

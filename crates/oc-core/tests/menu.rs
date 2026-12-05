@@ -322,7 +322,7 @@ fn the_menu_fills_an_empty_slot_and_empties_one_with_nothing() {
     assert!(!engine.menu_is_open());
     assert_eq!(
         engine.current_app(),
-        AppId::Rhythm,
+        AppId::Notes,
         "the entry above NOTHING, the last, in the second slot"
     );
     assert_eq!(
