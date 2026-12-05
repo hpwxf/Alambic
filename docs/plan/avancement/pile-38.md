@@ -82,17 +82,18 @@ de la sonde (`send_screen`, 1 568 o, son tampon), autre chantier.
 Échantillons et écrans de référence inchangés (`cargo test --all-features`) ; commandes de CI d'`AGENTS.md` passées
 localement.
 
-## Sur le module (2026-12-04, avant le rebase sur `master`)
+## Sur le module (2026-12-05)
 
-`8b09683` (même code, sur l'ancienne base `bcc3135`) flashé, par la sonde :
+`f18a0ac` (rebasé sur `master`, `App::start` compris) flashé, par la sonde :
 
 * `cargo probe apps`, `cargo probe app melody` : les applets qui ne tournent pas sont lues ; `MELODY` neuve donne sa
-  note, donc sa séquence tirée et ses sorties calculées.
-* `cargo probe select <app> @4` pour les neuf applets, l'une après l'autre (`select_at` → `restart`, et à chaque
-  changement de genre `Sound::apply` dans l'interruption) : chacune s'installe, le module tourne sans faute.
+  note (G3), donc sa séquence tirée et ses sorties calculées par `start`.
+* `cargo probe select <app> @4` pour les neuf applets, l'une après l'autre (`select_at` → `restart` → `start`, et à
+  chaque changement de genre `Sound::apply` dans l'interruption) : chacune s'installe, le module tourne sans faute.
 * `MELODY` choisie puis sauvée (`cargo probe save`) : `places`, `plays` et `ties` identiques, au pas près, à
-  `MelodyApp::new()` sur l'hôte.
-* `cargo probe stats` avec `SUPERSAW` et `MELODY` : `audio_period` 21,00 µs, `audio` 3,77 µs en moyenne (7,68 au
-  plus), `voice` 0,86 µs.
+  `Instance::new(AppId::Melody)` sur l'hôte, et à l'essai du 2026-12-04 sur l'ancienne base.
+* `cargo probe stats --fresh 10` avec `SUPERSAW` et `MELODY` : `audio_period` 20,99 µs (18,44 à 23,55), `audio`
+  3,57 µs en moyenne (5,24 au plus), `voice` 0,88 µs, `tick` 43,3 µs en moyenne.
+* Un patch sauvé avant le flash (`MELODY`, `ACIDITY`) rechargé ensuite sans perte.
 
-À refaire sur la version rebasée avant toute fusion.
+Menu du panneau non essayé à la main : il passe par le même `select_at` que la sonde.
