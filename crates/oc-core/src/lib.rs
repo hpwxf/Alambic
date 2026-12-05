@@ -36,6 +36,7 @@
 #![deny(clippy::mem_forget)]
 #![warn(missing_docs)]
 
+pub mod acceleration;
 pub mod apps;
 pub mod audio;
 pub mod buttons;

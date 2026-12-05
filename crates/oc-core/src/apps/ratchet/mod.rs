@@ -41,6 +41,7 @@ use self::burst::{
     Burst, CURVE_TENTHS, Count, MAX_INTERVAL_MICROS, MAX_REPEATS, MAX_SPAN_MICROS,
     MIN_INTERVAL_MICROS, Model, chance_from, count_from, curve_from, follow_time_micros, time_from,
 };
+use crate::acceleration::Turn;
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
@@ -66,6 +67,13 @@ pub const PULSE_MICROS: u32 = 5_000;
 /// Settings shown per page: the burst on the first, the options on the
 /// second.
 const PAGE_ROWS: usize = 4;
+
+/// The values `SHAPE` takes, which scale a fast turn's steps
+/// (journal/D-059).
+const CURVE_VALUES: u32 = 2 * CURVE_TENTHS.unsigned_abs() + 1;
+
+/// The values `PROB` takes, 1 to 100 %.
+const CHANCE_VALUES: u32 = 100;
 
 /// Pages of settings.
 const PAGES: usize = Setting::ALL.len().div_ceil(PAGE_ROWS);
@@ -576,14 +584,17 @@ impl RatchetApp {
         ) {
             self.assign_menu.open(slot);
         }
-        let turns = i32::from(input.controls.delta(1));
-        if turns != 0 {
-            self.change(self.selected(), turns);
+        let turn = input.turn(1);
+        if !turn.is_still() {
+            self.change(self.selected(), turn);
         }
     }
 
-    /// Turns `setting` by `turns` detents.
-    fn change(&mut self, setting: Setting, turns: i32) {
+    /// Turns `setting` by `turn`: `SHAPE` and `PROB`, long ranges, are
+    /// accelerated (journal/D-059); `TIME` already steps by a sixteenth of
+    /// itself, and the rest are short.
+    fn change(&mut self, setting: Setting, turn: Turn) {
+        let turns = turn.detents();
         let burst = &mut self.settings;
         match setting {
             Setting::Count => {
@@ -619,11 +630,11 @@ impl RatchetApp {
                 burst.time_micros = u32::try_from(bounded).unwrap_or(MIN_INTERVAL_MICROS);
             }
             Setting::Shape => {
-                burst.curve_tenths =
-                    (burst.curve_tenths + turns).clamp(-CURVE_TENTHS, CURVE_TENTHS);
+                burst.curve_tenths = (burst.curve_tenths + turn.over(CURVE_VALUES))
+                    .clamp(-CURVE_TENTHS, CURVE_TENTHS);
             }
             Setting::Chance => {
-                let next = i64::from(burst.chance_percent) + i64::from(turns);
+                let next = i64::from(burst.chance_percent) + i64::from(turn.over(CHANCE_VALUES));
                 burst.chance_percent = u32::try_from(next.clamp(1, 100)).unwrap_or(100);
             }
             Setting::Passthru => self.passthru = !self.passthru,

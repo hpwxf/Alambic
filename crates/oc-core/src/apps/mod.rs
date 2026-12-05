@@ -46,6 +46,7 @@ use core::any::Any;
 
 use serde::{Deserialize, Serialize};
 
+use crate::acceleration::{Gain, Turn};
 use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
 use crate::apps::diagnostic::DiagnosticApp;
@@ -432,6 +433,9 @@ pub struct InputSnapshot {
     pub triggers: [bool; TRIGGER_CHANNELS],
     /// Raw encoder and button activity.
     pub controls: ControlEvents,
+    /// The pace each encoder turned at, as the engine measured it: what
+    /// [`Self::turn`] gives with the detents (journal/D-059).
+    pub gains: [Gain; ENCODERS],
     /// Button actions, debounced and arbitrated against the menu chord.
     pub buttons: ButtonEvents,
     /// Microseconds since the previous tick.
@@ -453,7 +457,18 @@ impl InputSnapshot {
             encoder_delta: [0; ENCODERS],
             button_down: [false; BUTTONS],
         };
+        self.gains = [Gain::ONE; ENCODERS];
         self.buttons.silence();
+    }
+
+    /// The detents `encoder` travelled during this tick with the pace they
+    /// were turned at: what sets a value, which [`Turn::over`] scales by its
+    /// number of values (journal/D-059). A line or a name is picked by the
+    /// detents alone.
+    #[must_use]
+    pub fn turn(&self, encoder: usize) -> Turn {
+        let gain = self.gains.get(encoder).copied().unwrap_or(Gain::ONE);
+        Turn::new(i32::from(self.controls.delta(encoder)), gain)
     }
 }
 
@@ -463,6 +478,7 @@ impl Default for InputSnapshot {
             cv: [0; CV_CHANNELS],
             triggers: [false; TRIGGER_CHANNELS],
             controls: ControlEvents::default(),
+            gains: [Gain::ONE; ENCODERS],
             buttons: ButtonEvents::default(),
             elapsed_micros: 0,
             bus: Bus::EMPTY,

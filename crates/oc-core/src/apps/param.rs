@@ -16,6 +16,7 @@ use core::fmt::{self, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::acceleration::Turn;
 use crate::apps::common::note::note_name;
 
 /// What a number counts, for the text a host shows of it.
@@ -141,16 +142,31 @@ impl ParamSpec {
         }
     }
 
-    /// A number `value` turned by `detents` of the panel's right encoder,
-    /// [`Kind::Number`]'s `step` each, held within its range: what every
-    /// applet's encoder does to a number. Any other kind keeps `value`.
+    /// A number `value` turned by `turn` of the panel's right encoder,
+    /// [`Kind::Number`]'s `step` each, accelerated by its number of values
+    /// (journal/D-059) and held within its range: what every applet's
+    /// encoder does to a number. Any other kind keeps `value`.
     #[must_use]
-    pub fn turned(&self, value: i32, detents: i32) -> i32 {
+    pub fn turned(&self, value: i32, turn: Turn) -> i32 {
         match self.kind {
             Kind::Number { min, max, step, .. } => value
-                .saturating_add(detents.saturating_mul(step))
+                .saturating_add(turn.over(self.values()).saturating_mul(step))
                 .clamp(min, max),
             _ => value,
+        }
+    }
+
+    /// How many values it takes: a number's steps from end to end, a
+    /// choice's names, a toggle's two.
+    #[must_use]
+    pub fn values(&self) -> u32 {
+        match self.kind {
+            Kind::Number { min, max, step, .. } => {
+                let span = i64::from(max) - i64::from(min);
+                u32::try_from(span / i64::from(step.max(1)) + 1).unwrap_or(u32::MAX)
+            }
+            Kind::Choice(names) => u32::try_from(names.len()).unwrap_or(u32::MAX),
+            Kind::Toggle => 2,
         }
     }
 
@@ -320,6 +336,7 @@ pub fn write_summary(
 #[cfg(test)]
 mod tests {
     use super::{Kind, ParamSpec, ParamValue, Refused, Unit};
+    use crate::acceleration::{Gain, Turn};
     use crate::fmt::TextBuf;
 
     const SHAPE: ParamSpec = ParamSpec::number("SHAPE", (-30, 30), 1, 1, Unit::Octaves);
@@ -328,11 +345,25 @@ mod tests {
     #[test]
     fn a_number_turns_by_its_step_within_its_range() {
         let level = ParamSpec::number("LEVEL", (0, 3_000), 100, 3, Unit::Volts);
-        assert_eq!(level.turned(1_000, 3), 1_300);
-        assert_eq!(level.turned(1_000, -50), 0);
-        assert_eq!(level.turned(2_950, 1), 3_000);
-        assert_eq!(level.turned(0, i32::MAX), 3_000, "no overflow");
-        assert_eq!(MODE.turned(1, 1), 1, "not a number");
+        assert_eq!(level.turned(1_000, Turn::fine(3)), 1_300);
+        assert_eq!(level.turned(1_000, Turn::fine(-50)), 0);
+        assert_eq!(level.turned(2_950, Turn::fine(1)), 3_000);
+        assert_eq!(level.turned(0, Turn::fine(i32::MAX)), 3_000, "no overflow");
+        assert_eq!(MODE.turned(1, Turn::fine(1)), 1, "not a number");
+    }
+
+    #[test]
+    fn a_fast_turn_accelerates_only_a_long_range() {
+        let fast = Turn::new(1, Gain::new(8));
+        // 31 values: one step per detent whatever the pace.
+        let short = ParamSpec::number("LEVEL", (0, 3_000), 100, 3, Unit::Volts);
+        assert_eq!(short.values(), 31);
+        assert_eq!(short.turned(1_000, fast), 1_100);
+        // 301 values: the gain itself.
+        let long = ParamSpec::number("LEVEL", (0, 3_000), 10, 3, Unit::Volts);
+        assert_eq!(long.values(), 301);
+        assert_eq!(long.turned(1_000, fast), 1_080);
+        assert_eq!(MODE.values(), 2);
     }
 
     fn text(spec: &ParamSpec, value: ParamValue) -> TextBuf<24> {

@@ -27,6 +27,7 @@ use core::fmt::Write as _;
 
 use self::dsp::{FULL, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains};
 use self::generator::SupersawParams;
+use crate::acceleration::Turn;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
 use crate::apps::common::note::{
@@ -280,18 +281,18 @@ impl SupersawApp {
         ) {
             self.assign_menu.open(slot);
         }
-        let turn = input.controls.delta(1);
-        if turn != 0 {
-            self.change(self.selected(), i32::from(turn));
+        let turn = input.turn(1);
+        if !turn.is_still() {
+            self.change(self.selected(), turn);
         }
     }
 
-    /// Turns `setting` by `detents`.
-    fn change(&mut self, setting: Setting, detents: i32) {
+    /// Turns `setting` by `turn` (journal/D-059).
+    fn change(&mut self, setting: Setting, turn: Turn) {
         let index = setting as usize;
         let turned = match App::get(self, index) {
             Some(ParamValue::Number(value)) => {
-                ParamValue::Number(PARAM_SPECS[index].turned(value, detents))
+                ParamValue::Number(PARAM_SPECS[index].turned(value, turn))
             }
             // Any detent flips it.
             Some(ParamValue::Toggle(on)) => ParamValue::Toggle(!on),

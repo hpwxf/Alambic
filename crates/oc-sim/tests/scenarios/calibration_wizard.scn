@@ -9,7 +9,7 @@ ticks 1320
 1100 button down up
 1150 button right down
 1156 button right up
-1180 encoder 1 +7
+1180 encoder 1 +8
 1200 button right down
 1206 button right up
 1230 button down down

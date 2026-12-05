@@ -34,6 +34,7 @@ use core::fmt::Write as _;
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Part, Window};
+use crate::acceleration::Turn;
 use crate::apps::common::marks;
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -886,15 +887,17 @@ impl MelodyApp {
                 }
             }
         }
-        let turns = i32::from(input.controls.delta(1));
-        if turns != 0 {
-            self.change(self.selected(), turns);
+        let turn = input.turn(1);
+        if !turn.is_still() {
+            self.change(self.selected(), turn);
         }
     }
 
-    /// Turns `setting` by `turns` detents, within its bounds; a choice
-    /// wraps round, but `JUMP`, an amount, stops at its ends.
-    fn change(&mut self, setting: Setting, turns: i32) {
+    /// Turns `setting` by `turn`, within its bounds; a choice wraps round,
+    /// but `JUMP`, an amount, stops at its ends. A number is accelerated by
+    /// its number of values (journal/D-059), a choice moves a name a detent.
+    fn change(&mut self, setting: Setting, turn: Turn) {
+        let turns = turn.detents();
         let Some(index) = setting.param() else {
             return;
         };
@@ -924,7 +927,8 @@ impl MelodyApp {
         let crate::apps::param::Kind::Number { min, max, .. } = PARAM_SPECS[index].kind else {
             return;
         };
-        let _ = self.set(index, ParamValue::Number((value + turns).clamp(min, max)));
+        let moved = value.saturating_add(turn.over(PARAM_SPECS[index].values()));
+        let _ = self.set(index, ParamValue::Number(moved.clamp(min, max)));
     }
 
     /// The value of `setting` in `settings`, as the screen shows it.
@@ -1500,6 +1504,7 @@ mod tests {
         FIELDS, MelodyApp, PAGES, PARAM_SPECS, Pitch, ROWS, Setting, Settings, millivolts,
         row_label, sweep,
     };
+    use crate::acceleration::Turn;
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
     use crate::fmt::TextBuf;
@@ -1595,7 +1600,7 @@ mod tests {
         );
         app.set(jump, ParamValue::Choice(0)).unwrap();
         assert_eq!((app.settings.jump, app.settings.repeat), (0, true), "OFF");
-        app.change(Setting::Jump, -3);
+        app.change(Setting::Jump, Turn::fine(-3));
         assert_eq!(app.get(jump), Some(ParamValue::Choice(0)), "stops at OFF");
     }
 

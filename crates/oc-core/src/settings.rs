@@ -3,7 +3,7 @@
 //!
 //! [`Settings`] gathers everything the system settings screen edits: the
 //! calibration, the applet to start in, the screen and the encoder
-//! directions. It is encoded with `postcard` behind a format byte, and kept
+//! directions and acceleration. It is encoded with `postcard` behind a format byte, and kept
 //! in flash by `sequential-storage`'s map over any `embedded-storage`
 //! [`NorFlash`]: wear levelling, CRCs and repair after a power cut mid-write
 //! come from there, not from code of our own.
@@ -25,6 +25,7 @@ use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage, PostcardValue};
 use serde::{Deserialize, Serialize};
 
+use crate::acceleration::MAX_ACCELERATION;
 use crate::apps::AppId;
 use crate::calibration::Calibration;
 use crate::platform::ENCODERS;
@@ -34,10 +35,20 @@ use crate::platform::ENCODERS;
 /// A change to [`Settings`] that `postcard` cannot read back (a field added,
 /// removed or reordered) must bump this: settings stored in an older format
 /// are then ignored, and the module falls back to [`Settings::DEFAULT`]
-/// rather than misreading them. Format 3 keeps the trigger delay in
-/// microseconds (journal/D-055); the older ones are no longer read, the one
-/// module that held them having been saved again (journal/D-028).
-pub const FORMAT: u8 = 3;
+/// rather than misreading them, unless the previous format is still read and
+/// converted ([`SettingsV3`]), which keeps a module's calibration across the
+/// update. Format 4 adds the encoder acceleration (journal/D-059) and reads
+/// format 3, which keeps the trigger delay in microseconds (journal/D-055);
+/// the older ones are no longer read, the one module that held them having
+/// been saved again (journal/D-028).
+pub const FORMAT: u8 = 4;
+
+/// The previous format, still read ([`SettingsV3`]).
+const FORMAT_V3: u8 = 3;
+
+/// The acceleration a module starts with until set otherwise
+/// (journal/D-059): noticeable, short of the strongest.
+pub const DEFAULT_ACCELERATION: u8 = 2;
 
 /// The longest trigger delay, in microseconds (journal/D-053).
 pub const MAX_TRIGGER_DELAY_MICROS: u16 = 31_000;
@@ -104,19 +115,56 @@ pub struct Settings {
     /// (journal/D-053, D-055); at most [`MAX_TRIGGER_DELAY_MICROS`]. A time,
     /// not ticks, so that it keeps its meaning at any rate of the loop.
     pub trigger_delay_micros: u16,
+    /// How much a fast turn of the right encoder enlarges its steps, `0`
+    /// (off) to [`MAX_ACCELERATION`] (journal/D-059).
+    pub encoder_acceleration: u8,
 }
 
 impl Settings {
     /// A module that has never been set up: factory calibration, diagnostic
-    /// applet, upright screen, encoders as wired.
+    /// applet, upright screen, encoders as wired, accelerated by default.
     pub const DEFAULT: Self = Self {
         calibration: Calibration::FACTORY,
         startup_app: AppId::Diagnostic,
         display: DisplaySettings::DEFAULT,
         encoder_reversed: [false; ENCODERS],
         trigger_delay_micros: 0,
+        encoder_acceleration: DEFAULT_ACCELERATION,
     };
+
+    /// The acceleration in force, within its range whatever was stored.
+    #[must_use]
+    pub fn acceleration(&self) -> u8 {
+        self.encoder_acceleration.min(MAX_ACCELERATION)
+    }
 }
+
+/// [`Settings`] as format 3 kept them, before the encoder acceleration: read
+/// so that an update keeps a module's calibration, then converted with the
+/// default acceleration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct SettingsV3 {
+    calibration: Calibration,
+    startup_app: AppId,
+    display: DisplaySettings,
+    encoder_reversed: [bool; ENCODERS],
+    trigger_delay_micros: u16,
+}
+
+impl From<SettingsV3> for Settings {
+    fn from(old: SettingsV3) -> Self {
+        Self {
+            calibration: old.calibration,
+            startup_app: old.startup_app,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay_micros: old.trigger_delay_micros,
+            encoder_acceleration: DEFAULT_ACCELERATION,
+        }
+    }
+}
+
+impl PostcardValue<'_> for SettingsV3 {}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -137,15 +185,18 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`]; `None` for anything else,
-/// including settings in another format.
+/// Decodes settings written by [`encode`], in this format or the previous
+/// one; `None` for anything else, including settings in an older format.
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
-    if format != FORMAT {
-        return None;
+    match format {
+        FORMAT => postcard::from_bytes(body).ok(),
+        FORMAT_V3 => postcard::from_bytes::<SettingsV3>(body)
+            .ok()
+            .map(Settings::from),
+        _ => None,
     }
-    postcard::from_bytes(body).ok()
 }
 
 /// Why the settings could not be loaded or saved.
@@ -216,7 +267,7 @@ impl<F: NorFlash> SettingsStore<F> {
     }
 
     /// The most recently saved settings, `None` if there are none in the
-    /// current [`FORMAT`].
+    /// current [`FORMAT`] nor the previous one, which is converted.
     ///
     /// # Errors
     ///
@@ -225,7 +276,14 @@ impl<F: NorFlash> SettingsStore<F> {
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
         let fetched =
             embassy_futures::block_on(self.map.fetch_item::<Settings>(&mut self.buffer, &FORMAT))?;
-        Ok(fetched)
+        if fetched.is_some() {
+            return Ok(fetched);
+        }
+        let old = embassy_futures::block_on(
+            self.map
+                .fetch_item::<SettingsV3>(&mut self.buffer, &FORMAT_V3),
+        )?;
+        Ok(old.map(Settings::from))
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -259,8 +317,8 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS, Settings,
-        SettingsStore, decode, encode,
+        DEFAULT_ACCELERATION, DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_V3, LoadOutcome,
+        MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV3, decode, encode,
     };
     use crate::apps::AppId;
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
@@ -287,6 +345,27 @@ mod tests {
             },
             encoder_reversed: [true, false],
             trigger_delay_micros: MAX_TRIGGER_DELAY_MICROS,
+            encoder_acceleration: 0,
+        }
+    }
+
+    /// [`unusual`] as format 3 kept it.
+    fn unusual_v3() -> SettingsV3 {
+        let new = unusual();
+        SettingsV3 {
+            calibration: new.calibration,
+            startup_app: new.startup_app,
+            display: new.display,
+            encoder_reversed: new.encoder_reversed,
+            trigger_delay_micros: new.trigger_delay_micros,
+        }
+    }
+
+    /// [`unusual`] read back from format 3: the default acceleration.
+    fn unusual_converted() -> Settings {
+        Settings {
+            encoder_acceleration: DEFAULT_ACCELERATION,
+            ..unusual()
         }
     }
 
@@ -316,6 +395,32 @@ mod tests {
         assert_eq!(decode(&[]), None);
         assert_eq!(decode(&[FORMAT]), None);
         assert_eq!(decode(&[FORMAT, 0xFF, 0xFF]), None);
+    }
+
+    #[test]
+    fn format_3_is_read_with_the_default_acceleration() {
+        let mut buffer = [0; ENCODED_MAX];
+        buffer[0] = FORMAT_V3;
+        let used = postcard::to_slice(&unusual_v3(), &mut buffer[1..])
+            .unwrap()
+            .len();
+        assert_eq!(decode(&buffer[..=used]), Some(unusual_converted()));
+    }
+
+    #[test]
+    fn a_module_saved_in_format_3_keeps_its_calibration() {
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        embassy_futures::block_on(store.map.store_item(
+            &mut store.buffer,
+            &FORMAT_V3,
+            &unusual_v3(),
+        ))
+        .unwrap();
+        assert_eq!(store.load(), Ok(Some(unusual_converted())));
+
+        // Saved again, the current format wins.
+        store.save(&unusual()).unwrap();
+        assert_eq!(store.load(), Ok(Some(unusual())));
     }
 
     #[test]

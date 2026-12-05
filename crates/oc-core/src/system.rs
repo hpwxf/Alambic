@@ -20,6 +20,7 @@
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, row_highlight, scroll_window};
 use crate::gfx::{self, Ink, Point};
 
+use crate::acceleration::MAX_ACCELERATION;
 use crate::apps::AppId;
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
@@ -39,7 +40,7 @@ pub const MAX_COLUMN_SHIFT: i8 = 8;
 const TITLE: &str = "SETUP";
 
 /// Column where values start, so labels and values form two columns.
-const VALUE_COLUMN: i32 = 62;
+const VALUE_COLUMN: i32 = 68;
 
 /// Horizontal padding of a line, so text does not touch the highlight edge.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
@@ -66,6 +67,9 @@ pub enum Line {
     LeftEncoder,
     /// Direction of the right encoder.
     RightEncoder,
+    /// How much a fast turn enlarges the right encoder's steps
+    /// (journal/D-059).
+    Acceleration,
     /// How late every applet sees its trigger inputs (journal/D-053).
     TriggerDelay,
     /// Opens the calibration wizard (`crate::wizard`).
@@ -78,13 +82,14 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::StartupApp,
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
         Self::LeftEncoder,
         Self::RightEncoder,
+        Self::Acceleration,
         Self::TriggerDelay,
         Self::Calibrate,
         Self::Save,
@@ -96,10 +101,11 @@ impl Line {
         match self {
             Self::StartupApp => "START APP",
             Self::Contrast => "CONTRAST",
-            Self::Rotate => "ROTATE",
-            Self::Shift => "SHIFT",
+            Self::Rotate => "SCR ROTATE",
+            Self::Shift => "SCR SHIFT",
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
+            Self::Acceleration => "ENC ACCEL",
             Self::TriggerDelay => "TRIG DLY",
             Self::Calibrate => "CALIBRATE",
             Self::Save => "SAVE",
@@ -157,6 +163,23 @@ const _: () = {
         assert!(
             TEXT_INSET + chars * FONT_5X8.advance() < VALUE_COLUMN,
             "a setting's label runs into its value"
+        );
+        index += 1;
+    }
+};
+
+/// Every app the module may start in has its name end on screen, right of
+/// the value column: the longest value a line shows.
+#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+// A name is a handful of ASCII characters, so its length fits an `i32`.
+const _: () = {
+    let mut index = 0;
+    while index < STARTABLE.len() {
+        let chars = STARTABLE[index].name().len() as i32;
+        assert!(
+            // The advance counts a blank column after the last character.
+            VALUE_COLUMN + chars * FONT_5X8.advance() - 1 <= WIDTH_I32,
+            "an app's name runs off the screen"
         );
         index += 1;
     }
@@ -245,6 +268,7 @@ impl SystemScreen {
         self.open(settings, Line::StartupApp);
         self.draft.display = DisplaySettings::DEFAULT;
         self.draft.encoder_reversed = Settings::DEFAULT.encoder_reversed;
+        self.draft.encoder_acceleration = Settings::DEFAULT.encoder_acceleration;
         self.safe_mode = true;
     }
 
@@ -339,6 +363,11 @@ impl SystemScreen {
             }
             Line::LeftEncoder => draft.encoder_reversed[0] = !draft.encoder_reversed[0],
             Line::RightEncoder => draft.encoder_reversed[1] = !draft.encoder_reversed[1],
+            Line::Acceleration => {
+                let next = (i32::from(draft.acceleration()) + detents)
+                    .clamp(0, i32::from(MAX_ACCELERATION));
+                draft.encoder_acceleration = u8::try_from(next).unwrap_or(0);
+            }
             Line::TriggerDelay => {
                 let step = self.delay_step_micros;
                 let longest = MAX_TRIGGER_DELAY_MICROS / step * step;
@@ -364,6 +393,10 @@ impl SystemScreen {
             Line::Shift => write!(out, "{:+}", draft.display.column_shift),
             Line::LeftEncoder => out.write_str(direction(draft.encoder_reversed[0])),
             Line::RightEncoder => out.write_str(direction(draft.encoder_reversed[1])),
+            Line::Acceleration => match draft.acceleration() {
+                0 => out.write_str("OFF"),
+                strength => write!(out, "{strength}"),
+            },
             Line::TriggerDelay => {
                 let micros = self.applied_delay(draft.trigger_delay_micros);
                 write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
@@ -715,17 +748,18 @@ mod warning_tests {
 
     #[test]
     fn no_trigger_delay_shows_a_warning_sign() {
-        let row = 1 + i32::try_from(Line::TriggerDelay as usize).unwrap();
         let mut screen = SystemScreen::new();
-        // Opened on the first line, so that the delay's line is not
-        // highlighted and only the sign can light the end of it.
-        screen.open(Settings::DEFAULT, Line::StartupApp);
+        // Opened past the delay's line, so that it is on screen but not
+        // highlighted, and only the sign can light the end of it.
+        screen.open(Settings::DEFAULT, Line::Calibrate);
+        let shown = Line::TriggerDelay as usize - screen.first_visible();
+        let row = 1 + i32::try_from(shown).unwrap();
         let mut frame = FrameBuffer::new();
         screen.render(&mut frame, "");
         assert!(lit_after_value(&frame, row), "0.0ms: the sign");
         let mut delayed = Settings::DEFAULT;
         delayed.trigger_delay_micros = 1_000;
-        screen.open(delayed, Line::StartupApp);
+        screen.open(delayed, Line::Calibrate);
         let mut frame = FrameBuffer::new();
         screen.render(&mut frame, "");
         assert!(!lit_after_value(&frame, row), "1.0ms: none");

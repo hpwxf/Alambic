@@ -27,6 +27,7 @@ pub mod sequence;
 use core::fmt::Write as _;
 
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Places, Sequence};
+use crate::acceleration::Turn;
 use crate::apps::common::marks;
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::common::steps::{HIGH_MV, playhead, wrapped, write_percent, write_signed};
@@ -717,15 +718,17 @@ impl NotesApp {
                 }
             }
         }
-        let turns = i32::from(input.controls.delta(1));
-        if turns != 0 {
-            self.change(self.selected(), turns);
+        let turn = input.turn(1);
+        if !turn.is_still() {
+            self.change(self.selected(), turn);
         }
     }
 
-    /// Turns `setting` by `turns` detents, within its bounds; a choice
-    /// wraps round, but `JUMP`, an amount, stops at its ends.
-    fn change(&mut self, setting: Setting, turns: i32) {
+    /// Turns `setting` by `turn`, within its bounds; a choice wraps round,
+    /// but `JUMP`, an amount, stops at its ends. A number is accelerated by
+    /// its number of values (journal/D-059), a choice moves a name a detent.
+    fn change(&mut self, setting: Setting, turn: Turn) {
+        let turns = turn.detents();
         let Some(index) = setting.param() else {
             return;
         };
@@ -735,7 +738,8 @@ impl NotesApp {
         }
         let value = match (self.get(index), PARAM_SPECS[index].kind) {
             (Some(ParamValue::Number(value)), Kind::Number { min, max, .. }) => {
-                ParamValue::Number((value + turns).clamp(min, max))
+                let moved = value.saturating_add(turn.over(PARAM_SPECS[index].values()));
+                ParamValue::Number(moved.clamp(min, max))
             }
             (Some(ParamValue::Choice(choice)), Kind::Choice(names)) => {
                 let next = if setting == Setting::Jump {

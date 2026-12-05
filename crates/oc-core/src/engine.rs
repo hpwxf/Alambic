@@ -13,6 +13,7 @@
 //! ticks after the drawing, and the next frame waits for the last page
 //! (journal/D-023, option C+; `docs/agents/firmware.md`, "The screen").
 
+use crate::acceleration::Pace;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::{App, AppHost, AppId, MAX_INSTANCES};
 use crate::apps::{InputSnapshot, TickContext};
@@ -26,7 +27,7 @@ use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
 use crate::platform::{
     AnalogIn, AnalogOut, Button, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display,
-    MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
+    ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use crate::playback::Patch;
 use crate::profile::{Profile, Stage};
@@ -140,6 +141,8 @@ pub struct Engine<A, O, D, C, K, S> {
     /// Raw ADC code of each input on the last tick, for the wizard.
     raw_codes: [u16; CV_CHANNELS],
     buttons: ButtonReader,
+    /// How fast each encoder turns, for its acceleration (journal/D-059).
+    paces: [Pace; ENCODERS],
     /// The buttons as last seen during the splash screen: what is still held
     /// when it ends picks the boot gesture.
     boot_buttons: ButtonEvents,
@@ -260,6 +263,7 @@ where
             screen: Screen::Splash,
             tick_count: 0,
             previous_micros: None,
+            paces: [Pace::new(); ENCODERS],
             last_duration_micros: 0,
             render_interval: DEFAULT_RENDER_INTERVAL,
             ticks_since_render: 0,
@@ -344,6 +348,7 @@ where
         if !self.reads_wired_encoders() {
             self.reverse_encoders(&mut snapshot);
         }
+        self.measure_pace(&mut snapshot);
         let panel_was_taken = self.panel_taken();
         self.route_panel(&snapshot, wired);
         // The click that closed the menu launched the applet, or opened the
@@ -850,6 +855,22 @@ where
             if reversed {
                 *delta = delta.saturating_neg();
             }
+        }
+    }
+
+    /// The gain each encoder turns at, from its pace and the acceleration
+    /// set (journal/D-059). The settings screen and the wizard read the
+    /// detents as wired and without it.
+    fn measure_pace(&mut self, snapshot: &mut InputSnapshot) {
+        let strength = self.settings.acceleration();
+        let elapsed = snapshot.elapsed_micros;
+        for ((gain, pace), &detents) in snapshot
+            .gains
+            .iter_mut()
+            .zip(&mut self.paces)
+            .zip(&snapshot.controls.encoder_delta)
+        {
+            *gain = pace.update(detents, elapsed, strength);
         }
     }
 

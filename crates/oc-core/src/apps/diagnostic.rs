@@ -34,15 +34,13 @@ use crate::gfx::controls::TITLE_LEFT;
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputSnapshot, TickContext};
-use crate::buttons::ButtonEvents;
 use crate::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 use crate::debounce::{EdgeCounter, TRIGGER_STABLE_SAMPLES};
 use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{
-    BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, MilliVolts, TRIGGER_CHANNELS,
-    TriggerChannel,
+    BUTTONS, Button, CV_CHANNELS, CvChannel, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use crate::presence::{CvPresence, Presence};
 use crate::signal::DEFAULT_ACTIVITY_THRESHOLD_MV;
@@ -180,15 +178,16 @@ impl DiagnosticApp {
             counter.update(raw);
         }
 
-        self.apply_controls(input.controls, &input.buttons);
+        self.apply_controls(input);
         self.advance_ramp(input.elapsed_micros);
         self.outputs = self.compute_outputs(&input.cv);
         self.outputs
     }
 
     /// Applies encoder movement and button presses.
-    fn apply_controls(&mut self, controls: ControlEvents, buttons: &ButtonEvents) {
-        let selection = i32::from(controls.delta(0));
+    fn apply_controls(&mut self, input: &InputSnapshot) {
+        let buttons = &input.buttons;
+        let selection = i32::from(input.controls.delta(0));
         if selection != 0 {
             let channels = i32::try_from(CV_CHANNELS).unwrap_or(1);
             let selected = i32::try_from(self.selected).unwrap_or(0);
@@ -196,10 +195,13 @@ impl DiagnosticApp {
                 .unwrap_or(self.selected);
         }
 
-        let turns = i32::from(controls.delta(1));
-        if turns != 0 {
+        // The offset spans the outputs' range: accelerated (journal/D-059).
+        let turn = input.turn(1);
+        if !turn.is_still() {
+            let values = (CV_OUT_MAX_MV - CV_OUT_MIN_MV) / OFFSET_STEP_MV + 1;
+            let steps = turn.over(values.unsigned_abs());
             self.offset_mv =
-                (self.offset_mv + turns * OFFSET_STEP_MV).clamp(CV_OUT_MIN_MV, CV_OUT_MAX_MV);
+                (self.offset_mv + steps * OFFSET_STEP_MV).clamp(CV_OUT_MIN_MV, CV_OUT_MAX_MV);
         }
 
         for button in Button::ALL {

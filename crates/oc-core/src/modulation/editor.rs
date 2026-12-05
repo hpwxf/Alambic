@@ -143,10 +143,10 @@ impl AssignEditor {
             let line = i32::try_from(self.line).unwrap_or(0) + picks;
             self.line = usize::try_from(line.rem_euclid(len)).unwrap_or(0);
         }
-        let turns = i32::from(input.controls.delta(1));
-        if turns != 0 {
+        let turn = input.turn(1);
+        if !turn.is_still() {
             let before = assign.input;
-            assign.turn(self.line(), turns, &input.bus);
+            assign.turn(self.line(), turn, &input.bus);
             if assign.input != before {
                 self.seen = Window::new();
             }

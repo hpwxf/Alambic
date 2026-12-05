@@ -34,4 +34,4 @@ ticks 500
 370 encoder 1 +1
 380 encoder 2 +50
 390 encoder 1 +1
-400 encoder 2 +60
+440 encoder 2 +60
