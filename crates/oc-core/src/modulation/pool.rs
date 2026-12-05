@@ -85,16 +85,36 @@ impl Entry {
     }
 }
 
-/// Where an owner's entries sit in the pool: its range, from `start` to
-/// `end`, sorted by slot.
-type Range = (usize, usize);
+/// Where an owner's entries sit in the pool, sorted by slot: from `start`
+/// up to, not including, `end`. Not a `core::ops::Range`, which is an
+/// iterator and so not `Copy`, as the views that hold two of these are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Span {
+    start: usize,
+    end: usize,
+}
+
+impl Span {
+    /// No entry.
+    const EMPTY: Self = Self { start: 0, end: 0 };
+
+    /// Whether it holds no entry.
+    const fn is_empty(self) -> bool {
+        self.start >= self.end
+    }
+
+    /// The same span, to index the pool's entries with.
+    const fn indices(self) -> core::ops::Range<usize> {
+        self.start..self.end
+    }
+}
 
 /// The assignments of every instance (see the module).
 ///
 /// The entries in use are the first `len`, sorted by owner then slot, with
-/// no gap: an owner's entries are a range, found by halving, and a slot in
-/// it the same way. Taking or freeing an entry moves those after it, at most
-/// a few hundred bytes, on an edit; reading is the per-tick work.
+/// no gap: an owner's entries are a [`Span`], found by halving, and a slot
+/// in it by a short walk. Taking or freeing an entry moves those after it,
+/// at most a few hundred bytes, on an edit; reading is the per-tick work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssignPool {
     entries: [Entry; POOL_ENTRIES],
@@ -117,11 +137,11 @@ impl AssignPool {
     }
 
     /// Where `owner`'s entries are.
-    fn range(&self, owner: Owner) -> Range {
+    fn span(&self, owner: Owner) -> Span {
         let used = self.used_entries();
         let start = used.partition_point(|entry| entry.owner < owner);
         let end = start + used[start..].partition_point(|entry| entry.owner == owner);
-        (start, end)
+        Span { start, end }
     }
 
     /// Where `owner`'s parameter `slot` has its entry, or where it would go.
@@ -235,13 +255,13 @@ impl AssignPool {
     /// its part, to change: what the host hands an applet's `update` every
     /// tick.
     pub fn read_view(&mut self, owner: Owner, input: &InputSnapshot) -> AssignmentsMut<'_> {
-        let base = self.read_range(owner, input);
+        let base = self.read_span(owner, input);
         AssignmentsMut {
             pool: self,
             owner,
             overlaid: None,
             base,
-            overlay: (0, 0),
+            overlay: Span::EMPTY,
         }
     }
 
@@ -254,27 +274,27 @@ impl AssignPool {
         overlay: Owner,
         input: &InputSnapshot,
     ) -> AssignmentsMut<'_> {
-        let overlay_range = self.read_range(overlay, input);
-        let base_range = self.range(base);
+        let overlay_span = self.read_span(overlay, input);
+        let base_span = self.span(base);
         AssignmentsMut {
             pool: self,
             owner: overlay,
             overlaid: Some(base),
-            base: base_range,
-            overlay: overlay_range,
+            base: base_span,
+            overlay: overlay_span,
         }
     }
 
     /// Reads the input of each of `owner`'s entries off `input` (see
     /// [`Self::read_view`]).
     pub fn read(&mut self, owner: Owner, input: &InputSnapshot) {
-        let _ = self.read_range(owner, input);
+        let _ = self.read_span(owner, input);
     }
 
     /// Reads `owner`'s entries off `input`: where they are.
-    fn read_range(&mut self, owner: Owner, input: &InputSnapshot) -> Range {
-        let (start, end) = self.range(owner);
-        for entry in &mut self.entries[start..end] {
+    fn read_span(&mut self, owner: Owner, input: &InputSnapshot) -> Span {
+        let span = self.span(owner);
+        for entry in &mut self.entries[span.indices()] {
             entry.raw = entry.assign.raw(input).unwrap_or(0);
             entry.port_name = match entry.assign.input {
                 Some(Source::Lane { slot, port }) => input
@@ -284,12 +304,12 @@ impl AssignPool {
                 _ => None,
             };
         }
-        (start, end)
+        span
     }
 
     /// Frees every entry of `owner`.
     pub fn clear(&mut self, owner: Owner) {
-        let (start, end) = self.range(owner);
+        let Span { start, end } = self.span(owner);
         self.entries.copy_within(end..self.len, start);
         let len = self.len - (end - start);
         self.entries[len..self.len].fill(Entry::UNUSED);
@@ -300,12 +320,12 @@ impl AssignPool {
     /// what a freeze publishes. The others of `base` stay as they were. It
     /// always fits: the changes are freed before they are applied.
     pub fn publish(&mut self, overlay: Owner, base: Owner) {
-        let (start, end) = self.range(overlay);
+        let span = self.span(overlay);
         let mut changes = [(0, Assign::NONE); POOL_ENTRIES];
-        for (change, entry) in changes.iter_mut().zip(&self.entries[start..end]) {
+        for (change, entry) in changes.iter_mut().zip(&self.entries[span.indices()]) {
             *change = (usize::from(entry.slot), entry.assign);
         }
-        let count = end - start;
+        let count = span.end - span.start;
         self.clear(overlay);
         for &(slot, assign) in &changes[..count] {
             let _ = self.set(base, slot, assign);
@@ -341,8 +361,8 @@ impl AssignPool {
     pub fn overlay_view(&self, base: Owner, overlay: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
-            base: self.range(base),
-            overlay: self.range(overlay),
+            base: self.span(base),
+            overlay: self.span(overlay),
         }
     }
 
@@ -351,28 +371,28 @@ impl AssignPool {
     pub fn view(&self, owner: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
-            base: self.range(owner),
-            overlay: (0, 0),
+            base: self.span(owner),
+            overlay: Span::EMPTY,
         }
     }
 
     /// `owner`'s part, to change.
     pub fn view_mut(&mut self, owner: Owner) -> AssignmentsMut<'_> {
-        let base = self.range(owner);
+        let base = self.span(owner);
         AssignmentsMut {
             pool: self,
             owner,
             overlaid: None,
             base,
-            overlay: (0, 0),
+            overlay: Span::EMPTY,
         }
     }
 
-    /// The entry of `slot` in `range`, if it has one: a short walk, an
+    /// The entry of `slot` in `span`, if it has one: a short walk, an
     /// instance having a few entries, cheaper than halving them.
-    fn in_range(&self, (start, end): Range, slot: u8) -> Option<&Entry> {
+    fn in_span(&self, span: Span, slot: u8) -> Option<&Entry> {
         self.entries
-            .get(start..end)?
+            .get(span.indices())?
             .iter()
             .find(|entry| entry.slot == slot)
     }
@@ -389,15 +409,15 @@ static EMPTY: AssignPool = AssignPool::new();
 
 /// One instance's part of the pool, to read: what an applet's `render` and
 /// `observe` see. It holds where its entries are, found once, so that each
-/// reading goes straight to its range (measured on the module: walking the
+/// reading goes straight to its span (measured on the module: walking the
 /// pool for each one cost `SUPERSAW` 3 µs of `update` and 9 µs of `render`).
 #[derive(Debug, Clone, Copy)]
 pub struct Assignments<'a> {
     pool: &'a AssignPool,
     /// The instance's entries.
-    base: Range,
+    base: Span,
     /// The changes a freeze makes over them, empty otherwise.
-    overlay: Range,
+    overlay: Span,
 }
 
 impl Assignments<'static> {
@@ -406,8 +426,8 @@ impl Assignments<'static> {
     pub const fn none() -> Self {
         Self {
             pool: &EMPTY,
-            base: (0, 0),
-            overlay: (0, 0),
+            base: Span::EMPTY,
+            overlay: Span::EMPTY,
         }
     }
 }
@@ -417,12 +437,12 @@ impl Assignments<'_> {
     /// a freeze.
     fn entry(&self, slot: usize) -> Option<&Entry> {
         let slot = u8::try_from(slot).ok()?;
-        if self.overlay.0 < self.overlay.1
-            && let Some(entry) = self.pool.in_range(self.overlay, slot)
+        if !self.overlay.is_empty()
+            && let Some(entry) = self.pool.in_span(self.overlay, slot)
         {
             return Some(entry);
         }
-        self.pool.in_range(self.base, slot)
+        self.pool.in_span(self.base, slot)
     }
 
     /// The assignment of parameter `slot`: [`Assign::NONE`] without one.
@@ -485,8 +505,8 @@ pub struct AssignmentsMut<'a> {
     /// The owner `owner`'s entries are changes over, for the copy a freeze
     /// edits.
     overlaid: Option<Owner>,
-    base: Range,
-    overlay: Range,
+    base: Span,
+    overlay: Span,
 }
 
 impl AssignmentsMut<'_> {
@@ -513,7 +533,7 @@ impl AssignmentsMut<'_> {
         self.as_ref().reading(slot)
     }
 
-    /// Gives parameter `slot` the assignment `assign`, and finds its ranges
+    /// Gives parameter `slot` the assignment `assign`, and finds its spans
     /// again: an entry taken or freed moves those after it.
     ///
     /// # Errors
@@ -522,12 +542,12 @@ impl AssignmentsMut<'_> {
     pub fn set(&mut self, slot: usize, assign: Assign) -> Result<(), Full> {
         if let Some(base) = self.overlaid {
             let result = self.pool.set_overlay(self.owner, slot, assign);
-            self.base = self.pool.range(base);
-            self.overlay = self.pool.range(self.owner);
+            self.base = self.pool.span(base);
+            self.overlay = self.pool.span(self.owner);
             result
         } else {
             let result = self.pool.set(self.owner, slot, assign);
-            self.base = self.pool.range(self.owner);
+            self.base = self.pool.span(self.owner);
             result
         }
     }
