@@ -1,5 +1,6 @@
-//! The settings flash: four 4 KiB sectors of the Teensy 4.0's own NOR flash,
-//! erased and programmed through the i.MX RT1062 boot ROM (journal/D-028).
+//! The settings flash, four 4 KiB sectors of the Teensy 4.0's own NOR flash
+//! (journal/D-028), and the patch flash, the eleven after them
+//! (journal/D-060), erased and programmed through the i.MX RT1062 boot ROM.
 //!
 //! No crate drives the `FlexSPI` NOR flash for writing, so this module calls
 //! the ROM's own driver, the route NXP documents (`fsl_romapi`, `MCUXpresso`
@@ -22,7 +23,7 @@
 //!   bytes after a write; `clear_cache` still follows every change.
 //!
 //! Erasing a sector blocks for tens of milliseconds. It only happens on an
-//! explicit save from the settings screen.
+//! explicit save from the settings screen or the patch page.
 
 // The one module of this crate that needs `unsafe`: calls into the boot ROM
 // through function pointers it publishes. Every block states its invariant.
@@ -36,9 +37,9 @@ use embedded_storage_async::nor_flash::{
 };
 use teensy4_fcb::{ConfigurationBlock, SERIAL_NOR_CONFIGURATION_BLOCK};
 
-use oc_core::settings::{FLASH_BYTES, SECTOR_BYTES};
+use oc_core::settings::SECTOR_BYTES;
 
-use crate::board::SETTINGS_FLASH_OFFSET;
+use crate::board::{PATCH_FLASH_OFFSET, SETTINGS_FLASH_OFFSET};
 
 /// Where the boot ROM publishes the pointer to its API tree.
 const ROM_API_TREE: usize = 0x0020_001C;
@@ -87,14 +88,17 @@ const _: () = assert!(
     "the ROM expects a 512-byte flexspi_nor_config_t"
 );
 const _: () = assert!(
-    SECTOR_BYTES as usize == 4_096 && FLASH_BYTES.is_multiple_of(SECTOR_BYTES),
-    "the store's sectors must be the W25Q16JV's 4 KiB sectors"
+    SECTOR_BYTES as usize == 4_096
+        && Region::SETTINGS.len.is_multiple_of(SECTOR_BYTES)
+        && Region::PATCHES.len.is_multiple_of(SECTOR_BYTES)
+        && Region::PATCHES.base.is_multiple_of(SECTOR_BYTES),
+    "the stores' sectors must be the W25Q16JV's 4 KiB sectors"
 );
 
-/// What the settings flash can report.
+/// What the boot flash can report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FlashError {
-    /// The access falls outside the four settings sectors.
+    /// The access falls outside the region's sectors.
     OutOfBounds,
     /// The access is not aligned to the operation's granularity.
     NotAligned,
@@ -114,32 +118,56 @@ impl NorFlashError for FlashError {
     }
 }
 
-/// The four settings sectors, seen as a [`NorFlash`] of
-/// [`FLASH_BYTES`] starting at offset 0.
-pub(crate) struct SettingsFlash {
+/// Sectors of the boot flash a store owns: where they start, how many
+/// bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Region {
+    base: u32,
+    len: u32,
+}
+
+impl Region {
+    /// The settings' sectors (journal/D-028).
+    pub(crate) const SETTINGS: Self = Self {
+        base: SETTINGS_FLASH_OFFSET,
+        len: oc_core::settings::FLASH_BYTES,
+    };
+
+    /// The patches' sectors (journal/D-060).
+    pub(crate) const PATCHES: Self = Self {
+        base: PATCH_FLASH_OFFSET,
+        len: oc_core::patch::store::FLASH_BYTES,
+    };
+}
+
+/// A [`Region`] of the boot flash, seen as a [`NorFlash`] of its length
+/// starting at offset 0.
+pub(crate) struct RomFlash {
     driver: &'static NorDriver,
     config: AlignedConfig,
     page: [u32; PAGE_WORDS],
     erases: u32,
+    region: Region,
 }
 
-impl core::fmt::Debug for SettingsFlash {
+impl core::fmt::Debug for RomFlash {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("SettingsFlash")
+        f.debug_struct("RomFlash")
             .field("rom_driver_version", &self.driver.version)
+            .field("region", &self.region)
             .field("erases", &self.erases)
             .finish_non_exhaustive()
     }
 }
 
-impl SettingsFlash {
+impl RomFlash {
     /// Finds the ROM's NOR driver and initialises it with this image's
-    /// configuration block.
+    /// configuration block, for `region`.
     ///
     /// # Errors
     ///
     /// Fails if the ROM publishes no driver or refuses the configuration.
-    pub(crate) fn new() -> Result<Self, FlashError> {
+    pub(crate) fn new(region: Region) -> Result<Self, FlashError> {
         // SAFETY: `ROM_API_TREE` is the documented, always-mapped ROM location
         // of the API tree pointer on the i.MX RT1062 (`g_bootloaderTree`,
         // `fsl_romapi.c`); reading one aligned word from ROM has no side
@@ -155,6 +183,7 @@ impl SettingsFlash {
             config: AlignedConfig(SERIAL_NOR_CONFIGURATION_BLOCK),
             page: [0; PAGE_WORDS],
             erases: 0,
+            region,
         };
         let init = flash.driver.init;
         // SAFETY: `init` is the ROM driver's own entry point; it gets the
@@ -162,6 +191,19 @@ impl SettingsFlash {
         // borrowed configuration block (see `rom_call`).
         flash.rom_call(|config| unsafe { init(FLEXSPI_INSTANCE, config) })?;
         Ok(flash)
+    }
+
+    /// The same driver, already initialised, for `region`: the ROM is set
+    /// up once, and the configuration block as it left it is the one its
+    /// later calls get.
+    pub(crate) const fn sibling(&self, region: Region) -> Self {
+        Self {
+            driver: self.driver,
+            config: AlignedConfig(self.config.0),
+            page: [0; PAGE_WORDS],
+            erases: 0,
+            region,
+        }
     }
 
     /// Sectors erased since power-up: how often the store reclaimed one.
@@ -192,18 +234,23 @@ impl SettingsFlash {
     }
 
     /// The flash offset of a store address, if `length` bytes from it stay
-    /// inside the settings sectors.
-    fn locate(offset: u32, length: usize) -> Result<u32, FlashError> {
-        let length = u32::try_from(length).map_err(|_| FlashError::OutOfBounds)?;
-        let end = offset.checked_add(length).ok_or(FlashError::OutOfBounds)?;
-        if end > FLASH_BYTES {
+    /// inside the region's sectors.
+    const fn locate(&self, offset: u32, length: usize) -> Result<u32, FlashError> {
+        if length > u32::MAX as usize {
             return Err(FlashError::OutOfBounds);
         }
-        Ok(SETTINGS_FLASH_OFFSET + offset)
+        #[allow(clippy::cast_possible_truncation)] // checked just above
+        let Some(end) = offset.checked_add(length as u32) else {
+            return Err(FlashError::OutOfBounds);
+        };
+        if end > self.region.len {
+            return Err(FlashError::OutOfBounds);
+        }
+        Ok(self.region.base + offset)
     }
 
     fn read_now(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), FlashError> {
-        let mut address = Self::locate(offset, bytes.len())?;
+        let mut address = self.locate(offset, bytes.len())?;
         let read = self.driver.read;
         for chunk in bytes.chunks_mut(PAGE_BYTES) {
             let length = u32::try_from(chunk.len()).map_err(|_| FlashError::OutOfBounds)?;
@@ -211,7 +258,7 @@ impl SettingsFlash {
             // SAFETY: `read` is the ROM driver's entry point; `destination` is
             // the word-aligned page buffer, valid for `PAGE_BYTES` and so for
             // `length` (at most one chunk), and `address..address + length`
-            // lies in the settings sectors (`locate`).
+            // lies in the region's sectors (`locate`).
             self.rom_call(|config| unsafe {
                 read(FLEXSPI_INSTANCE, config, destination, address, length)
             })?;
@@ -231,12 +278,12 @@ impl SettingsFlash {
             return Err(FlashError::NotAligned);
         }
         let length = usize::try_from(to - from).map_err(|_| FlashError::OutOfBounds)?;
-        let start = Self::locate(from, length)?;
+        let start = self.locate(from, length)?;
         let erase = self.driver.erase;
         let mut sector = start;
         while sector < start + (to - from) {
             // SAFETY: `erase` is the ROM driver's entry point; `sector` is a
-            // sector-aligned offset inside the settings sectors (`locate`),
+            // sector-aligned offset inside the region's sectors (`locate`),
             // never the image nor the restore program's sector.
             self.rom_call(|config| unsafe {
                 erase(FLEXSPI_INSTANCE, config, sector, SECTOR_BYTES)
@@ -257,7 +304,7 @@ impl SettingsFlash {
         {
             return Err(FlashError::NotAligned);
         }
-        let address = Self::locate(offset, bytes.len())?;
+        let address = self.locate(offset, bytes.len())?;
         let program = self.driver.program;
         let page_bytes = u32::try_from(PAGE_BYTES).unwrap_or(256);
         let mut written = 0usize;
@@ -274,7 +321,7 @@ impl SettingsFlash {
             }
             let source = self.page.as_ptr();
             // SAFETY: `program` is the ROM driver's entry point; `page_start`
-            // is a page-aligned offset inside the settings sectors (`locate`
+            // is a page-aligned offset inside the region's sectors (`locate`
             // bounded the whole write), and `source` is the word-aligned page
             // buffer of exactly one page, which the ROM only reads.
             self.rom_call(|config| unsafe {
@@ -286,11 +333,11 @@ impl SettingsFlash {
     }
 }
 
-impl ErrorType for SettingsFlash {
+impl ErrorType for RomFlash {
     type Error = FlashError;
 }
 
-impl ReadNorFlash for SettingsFlash {
+impl ReadNorFlash for RomFlash {
     const READ_SIZE: usize = 4;
 
     fn read(
@@ -302,11 +349,11 @@ impl ReadNorFlash for SettingsFlash {
     }
 
     fn capacity(&self) -> usize {
-        FLASH_BYTES as usize
+        self.region.len as usize
     }
 }
 
-impl NorFlash for SettingsFlash {
+impl NorFlash for RomFlash {
     const WRITE_SIZE: usize = 4;
     const ERASE_SIZE: usize = SECTOR_BYTES as usize;
 

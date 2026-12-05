@@ -49,9 +49,10 @@ short press of `up` or `down` moves to the slot on the left or right, empty
 ones too, from the last round to the first, on the routing page too. A
 long press of `up` (one second) opens the shown app's **routing page**, and
 closes it again; a long press of `down` opens the **global settings** page,
-and closes it again (journal/D-054): for now its one line, `SETUP`, opens the
-system settings with a click of the right encoder, and saving and loading a
-patch on the module will come there; the apps play on behind it. A long press
+and closes it again (journal/D-054): `PATCH SAVE/LOAD` opens the module's
+**patches** (below), `PATCH RESET` empties the patch playing, `SETUP` opens
+the system settings and `CALIBRATE` the calibration wizard, each with a
+click of the right encoder; the apps play on behind it. A long press
 of the right encoder **freezes** the shown app (journal/D-049): its title
 bar turns to inverse video and it plays on as it was, while the panel goes
 through its settings, CV inputs and, for `MELODY`, `NOTES` and `RHYTHM`,
@@ -252,10 +253,10 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 ## System settings
 
 `SETUP`, on the global settings page (a long press of `down`), opens the
-system settings: the app the module starts in, the screen contrast, a 180°
-rotation for a module mounted upside down, a horizontal picture shift, the
-direction of each encoder, the right encoder's acceleration, the trigger
-delay, and the calibration wizard (`CALIBRATE`, below). `ENC ACCEL`, `OFF` or 1
+system settings: the screen contrast, a 180° rotation for a module mounted
+upside down, a horizontal picture shift, the direction of each encoder, the
+right encoder's acceleration and the trigger delay. `CALIBRATE`, the line
+under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
 the more values they have (`NOTE`, an input's `SHIFT` or bounds): turned
@@ -288,9 +289,51 @@ them at the bottom):
 | left encoder switch     | the calibration wizard                                        |
 | `up` + `down`           | the settings in **safe mode**: screen and encoders at their defaults until saved, to recover from a setting that made the module hard to use |
 
+### Patches
+
+The module keeps eight patches of its own (journal/D-060): what each slot
+runs, where its outputs go, what its inputs read, every setting, every CV
+assignment and an applet's own state (`MELODY`'s, `NOTES`' and `RHYTHM`'s
+steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
+them: `1 NAME`, or `2 ----` for an empty slot, then `EXIT`. The left encoder
+picks a line; the right encoder picks what to do with it, shown at the right
+of the line, and its click does it:
+
+| Action   | What it does |
+|----------|--------------|
+| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty one, keeping the name on another; over a patch it asks `SURE?` first, and a second click writes |
+| `LOAD`   | puts the slot's patch in the place of the one playing, and goes back to the app |
+| `DEL`    | empties the slot, after `SURE?` |
+| `RENAME` | opens the name editor |
+
+Turning either encoder after a `SURE?` thinks better of it. In the name
+editor the left encoder walks the letters, the place after the last, then
+`RENAME`, `CANCEL` and `DEL`; on a letter the right encoder runs through
+the symbols (`A`–`Z`, `0`–`9`, a few signs) and its click writes the one
+shown and moves on; on an action its click does it, `DEL` taking the last
+letter off. A name is ten characters at most.
+
+`PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
+puts the module back as it starts without a patch: the diagnostic applet in
+the first slot, the others empty. It writes nothing: the stored patches stay,
+and so does the one the module loads at power-up.
+
+At power-up the module loads the patch last loaded or saved; with none, it
+starts on the diagnostic applet. Applets and settings are found again by
+name, so a patch saved before a firmware update loads after it; a setting
+the update removed is passed over, and the message says `IN PART`. The
+calibration and the system settings are never part of a patch. A save or a
+load rests the outputs for a few milliseconds while the flash is written.
+
+The module keeps them in the eleven 4 KiB sectors above its settings
+(`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its
+patch. `cargo probe save` and `load` (below) still exchange a patch with a
+computer, as a TOML file.
+
 ### Calibration wizard
 
-The steps are those of the Phazerville firmware, so they will be familiar.
+`CALIBRATE` on the global settings page opens it, as does holding the left
+encoder switch at power-up. The steps are those of the Phazerville firmware, so they will be familiar.
 `up`/`down` go to the previous/next step, the right encoder adjusts or
 chooses, pressing it toggles coarse steps on a DAC point or captures on an ADC
 step; `up` + `down` abandons the wizard.
@@ -452,16 +495,18 @@ menu*.
 
 ### Settings
 
-The module's settings (calibration, startup applet, screen and encoder
-preferences) can be kept between sessions in a file, a raw image of the
-16 KiB settings flash the module itself uses, managed by the same store:
+The module's settings (calibration, screen and encoder preferences, trigger
+delay) can be kept between sessions in a file, a raw image of the 16 KiB
+settings flash the module itself uses, managed by the same store; its patches
+likewise, in an image of the 44 KiB patch flash:
 
 ```sh
-cargo run -p oc-sim -- run --settings module.bin   # created on first save
+cargo run -p oc-sim -- run --settings module.bin --patches patches.bin   # created on first save
 ```
 
 Without `--settings` the simulator starts from the defaults every time, which
-is what the scenarios rely on. In VCV Rack the settings travel with the patch.
+is what the scenarios rely on; without `--patches` the patch page works for
+the session only. In VCV Rack both travel with Rack's patch.
 
 ### Scenarios
 

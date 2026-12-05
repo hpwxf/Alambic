@@ -1,0 +1,21 @@
+# oc-sim scenario v1
+# The patch page (journal/D-060): save slot 1 as PATCH 1, then turn the right
+# encoder to RENAME and click: the name editor, on its first letter. Turn the
+# right encoder once, P becomes Q, and click to write it; move the left
+# encoder to DEL and click once: the last letter goes. The editor stays open.
+ticks 2800
+20   button down down
+1100 button down up
+1150 button right down
+1156 button right up
+1200 button right down
+1206 button right up
+1260 encoder 2 +3
+1300 button right down
+1306 button right up
+1340 encoder 2 +1
+1360 button right down
+1366 button right up
+1400 encoder 1 +20
+1420 button right down
+1426 button right up

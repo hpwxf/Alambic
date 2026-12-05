@@ -602,6 +602,31 @@ fn a_long_down_opens_the_global_page() {
 }
 
 #[test]
+fn the_patch_page_saves_into_a_slot_and_offers_its_actions() {
+    use oc_core::patch::{PatchName, PatchSlot};
+
+    let mut simulator = replay("patch_page");
+    assert!(simulator.patches_is_open(), "a save stays on the page");
+    let slot = PatchSlot::ALL[1];
+    assert_eq!(
+        simulator.patch_directory().name(slot),
+        Some(PatchName::default_for(slot)),
+        "saved in memory, no file attached"
+    );
+    assert_eq!(simulator.patch_directory().name(PatchSlot::ALL[0]), None);
+    assert_screen_matches(&mut simulator, "patch_page");
+}
+
+#[test]
+fn the_name_editor_writes_a_letter_and_takes_the_last_off() {
+    let mut simulator = replay("patch_rename");
+    assert!(simulator.patches_is_open());
+    let editor = simulator.patch_editor().expect("the name editor is open");
+    assert_eq!(editor.name().as_str(), "QATCH ");
+    assert_screen_matches(&mut simulator, "patch_rename");
+}
+
+#[test]
 fn the_setup_screen_previews_a_rotation_before_any_save() {
     let mut simulator = replay("setup_menu");
     assert!(!simulator.menu_is_open());
@@ -674,6 +699,8 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "rhythm_skew",
         "notes",
         "notes_window",
+        "patch_page",
+        "patch_rename",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

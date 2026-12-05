@@ -18,6 +18,7 @@ use embedded_storage_async::nor_flash::{
 use crate::apps::param::{ParamValue, Refused};
 use crate::apps::sound::Params;
 use crate::apps::{App, InputSnapshot, TickContext};
+use crate::buttons::{ButtonEvents, ButtonReader};
 use crate::calibration::{CvInputCalibration, CvOutputCalibration};
 use crate::engine::{Engine, TICK_RATE_HZ, TickReport};
 use crate::framebuffer::FrameBuffer;
@@ -25,10 +26,36 @@ use crate::modulation::Assign;
 use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
 use crate::platform::{
-    AnalogIn, AnalogOut, CV_CHANNELS, Clock, ControlEvents, Controls, CvChannel, DigitalIn,
-    Display, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
+    AnalogIn, AnalogOut, BUTTONS, Button, CV_CHANNELS, Clock, ControlEvents, Controls, CvChannel,
+    DigitalIn, Display, ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use crate::playback::Player;
+
+/// Button events with `button` firing on this tick, as a page's tests feed
+/// them: pressed and released through a reader, so that a button whose
+/// action fires on release (`up`, `down`) fires too.
+///
+/// # Panics
+///
+/// If the button never fires, which would be a bug in the reader.
+#[must_use]
+pub fn press(button: Button) -> ButtonEvents {
+    let mut reader = ButtonReader::new();
+    let mut controls = ControlEvents {
+        encoder_delta: [0; ENCODERS],
+        button_down: [false; BUTTONS],
+    };
+    for down in [true, false] {
+        controls.button_down[button.index()] = down;
+        for _ in 0..8 {
+            let events = reader.update(&controls);
+            if events.pressed(button) {
+                return events;
+            }
+        }
+    }
+    panic!("{button:?} never fired");
+}
 use crate::settings::{FLASH_BYTES, SECTOR_BYTES};
 
 /// CV inputs backed by a plain array of levels.
@@ -444,7 +471,17 @@ pub fn bare_mock_engine_at_boot(clock_read_cost_micros: u64) -> BareMockEngine {
 /// Size of a [`MemoryFlash`], in bytes: exactly what the settings store uses.
 pub const MEMORY_FLASH_BYTES: usize = FLASH_BYTES as usize;
 
-/// A NOR flash held in memory, sized for the settings store.
+/// Size of a [`PatchMemoryFlash`], in bytes: exactly what the patch store
+/// uses (journal/D-060).
+pub const PATCH_MEMORY_FLASH_BYTES: usize = crate::patch::store::FLASH_BYTES as usize;
+
+/// A NOR flash held in memory for the settings store.
+pub type MemoryFlash = MemoryFlashOf<MEMORY_FLASH_BYTES>;
+
+/// A NOR flash held in memory for the patch store.
+pub type PatchMemoryFlash = MemoryFlashOf<PATCH_MEMORY_FLASH_BYTES>;
+
+/// A NOR flash of `BYTES` bytes held in memory.
 ///
 /// It behaves like the real part where it matters: erasing sets whole
 /// sectors to `0xFF`, and a write can only clear bits, never set them, so a
@@ -452,12 +489,12 @@ pub const MEMORY_FLASH_BYTES: usize = FLASH_BYTES as usize;
 /// simulator mirrors its bytes to a file, and the tests restart a store over
 /// the same bytes to model a power cycle.
 #[derive(Clone)]
-pub struct MemoryFlash {
-    bytes: [u8; MEMORY_FLASH_BYTES],
+pub struct MemoryFlashOf<const BYTES: usize> {
+    bytes: [u8; BYTES],
     erases: u32,
 }
 
-impl core::fmt::Debug for MemoryFlash {
+impl<const BYTES: usize> core::fmt::Debug for MemoryFlashOf<BYTES> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("MemoryFlash")
             .field("erases", &self.erases)
@@ -486,25 +523,25 @@ impl NorFlashError for MemoryFlashError {
     }
 }
 
-impl MemoryFlash {
+impl<const BYTES: usize> MemoryFlashOf<BYTES> {
     /// A blank flash: every byte erased.
     #[must_use]
     pub const fn erased() -> Self {
         Self {
-            bytes: [0xFF; MEMORY_FLASH_BYTES],
+            bytes: [0xFF; BYTES],
             erases: 0,
         }
     }
 
     /// A flash holding a previously captured image.
     #[must_use]
-    pub const fn from_image(bytes: [u8; MEMORY_FLASH_BYTES]) -> Self {
+    pub const fn from_image(bytes: [u8; BYTES]) -> Self {
         Self { bytes, erases: 0 }
     }
 
     /// The flash contents, to save or to restart a store over.
     #[must_use]
-    pub const fn as_bytes(&self) -> &[u8; MEMORY_FLASH_BYTES] {
+    pub const fn as_bytes(&self) -> &[u8; BYTES] {
         &self.bytes
     }
 
@@ -519,25 +556,25 @@ impl MemoryFlash {
         let start = usize::try_from(offset).map_err(|_| MemoryFlashError::OutOfBounds)?;
         let end = start
             .checked_add(length)
-            .filter(|&end| end <= MEMORY_FLASH_BYTES)
+            .filter(|&end| end <= BYTES)
             .ok_or(MemoryFlashError::OutOfBounds)?;
         Ok(start..end)
     }
 }
 
-impl Default for MemoryFlash {
+impl<const BYTES: usize> Default for MemoryFlashOf<BYTES> {
     fn default() -> Self {
         Self::erased()
     }
 }
 
-impl ErrorType for MemoryFlash {
+impl<const BYTES: usize> ErrorType for MemoryFlashOf<BYTES> {
     type Error = MemoryFlashError;
 }
 
 /// The flash operations themselves, synchronous: a [`MemoryFlash`] never has
 /// to wait, so its trait methods return futures that are already complete.
-impl MemoryFlash {
+impl<const BYTES: usize> MemoryFlashOf<BYTES> {
     fn read_now(&self, offset: u32, bytes: &mut [u8]) -> Result<(), MemoryFlashError> {
         let span = Self::span(offset, bytes.len())?;
         bytes.copy_from_slice(&self.bytes[span]);
@@ -575,7 +612,7 @@ impl MemoryFlash {
     }
 }
 
-impl ReadNorFlash for MemoryFlash {
+impl<const BYTES: usize> ReadNorFlash for MemoryFlashOf<BYTES> {
     const READ_SIZE: usize = 1;
 
     fn read(
@@ -587,11 +624,11 @@ impl ReadNorFlash for MemoryFlash {
     }
 
     fn capacity(&self) -> usize {
-        MEMORY_FLASH_BYTES
+        BYTES
     }
 }
 
-impl NorFlash for MemoryFlash {
+impl<const BYTES: usize> NorFlash for MemoryFlashOf<BYTES> {
     const WRITE_SIZE: usize = 4;
     const ERASE_SIZE: usize = SECTOR_BYTES as usize;
 

@@ -1085,6 +1085,33 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing
    (`CHANGE 100%` on it too): the rhythm still changes.
 
+### 9.3o — Patches on the module (journal/D-060)
+
+1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
+   `PATCH RESET`, `SETUP` and `CALIBRATE`, and `SETUP` no longer has a `CALIBRATE` line. Click it: eight lines `1 ----` to `8 ----`, then `EXIT`.
+2. Set a patch by hand (two applets routed into each other, a CV assignment,
+   `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
+   line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
+   USB log reads `patch saved`.
+3. Change everything, then `LOAD` slot 1: back to the applet, the screens,
+   the routing pages and the sound as before, the steps included.
+4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
+   second click writes. `DEL` asks the same way and empties the line.
+5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
+   video; turn the right encoder and click to write letters, `DEL` takes the
+   last one off, `RENAME` stores the name, `CANCEL` leaves it as it was.
+6. Power-cycle: the boot log reads `patch 1 loaded` and
+   the module plays the patch last loaded or saved. With every slot deleted,
+   it starts on the diagnostic applet.
+7. `PATCH RESET` on the global page: `SURE?`, a turn cancels it, a second
+   click leaves `DIAGNOSTIC` alone in the first slot with `PATCH RESET` on
+   screen; the patch page still lists every patch, and a power cycle loads
+   the last one again.
+8. Listen while saving over a full bank (eight patches, many saves): the
+   outputs rest at each save, the audio interrupt resumes after it
+   (`cargo probe stats`: `audio` as before the bank split changed,
+   journal/D-038, revision of 2026-12-05).
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then
@@ -1102,7 +1129,8 @@ its sleeve, so the sign reads directly.
 3. Compare against the values already fed into the module for the inputs
    (9.2, step 5) the same way, at a few known input voltages.
 4. Record the offset and gain error of each channel, then run the wizard
-   (hold the left encoder switch at power-up): each output at −3 V and +5 V,
+   (`CALIBRATE` on the global page, or hold the left encoder switch at
+   power-up): each output at −3 V and +5 V,
    the inputs unplugged for the zero, an output patched into `CV1` for the
    gain. Repeat points 1 to 3: the errors must now be within a few millivolts.
    Never edit `Calibration::FACTORY` for one module: it is the reference
@@ -1148,8 +1176,9 @@ its sleeve, so the sign reads directly.
    menu does not open.
 
 5. A module never set up starts with `TRIG DLY` at `1.0ms` (journal/D-055).
-   A module whose settings were saved by a firmware before format 4 keeps
-   them, calibration included, with `ENC ACCEL` at `2` (journal/D-059).
+   Only settings in format 5 are read (journal/D-028, revision of
+   2026-12-05): a module last saved by an older firmware starts on the
+   defaults, calibration included, until calibrated and saved again.
 
 6. **Encoder acceleration** (journal/D-059). In `TONE`, `NOTE` (85
    values): a quick spin of the right encoder crosses the range in a turn
@@ -1226,7 +1255,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
-  9.3k (journal/D-049) and 9.3n (journal/D-058) have not been run on the module; 9.3m (journal/D-051) has, its
+  9.3k (journal/D-049) and 9.3n (journal/D-058) have not been run on the module; 9.3m (journal/D-051) and 9.3o (journal/D-060) have, the latter without a record of each point; 9.3m's
   cost measured and the voice heard, without a record of each point. The other sections have been, on the TLM
   module; their results are in the progress files of steps 3 to 8 and in
   `PLAN.md` for the step in progress.

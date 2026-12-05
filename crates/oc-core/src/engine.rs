@@ -25,6 +25,8 @@ use crate::gfx::controls::instance_marks;
 use crate::gfx::{self, Ink};
 use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
+use crate::patch::{Malformed, PatchDirectory, PatchOutcome, PatchRequest, Restored};
+use crate::patches::{PatchPage, PatchPageOutcome};
 use crate::platform::{
     AnalogIn, AnalogOut, Button, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display,
     ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
@@ -35,7 +37,7 @@ use crate::routing::RoutingPage;
 use crate::settings::Settings;
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
-use crate::toast::{SaveOutcome, Toast};
+use crate::toast::{Notice, SaveOutcome, Toast};
 use crate::wizard::{CalibrationWizard, WizardOutcome};
 
 /// Upper bound reported for a tick duration, in microseconds.
@@ -110,6 +112,8 @@ enum Screen {
     Routing,
     /// The global settings page (journal/D-054).
     Global,
+    /// The module's patches, from the global page (journal/D-060).
+    Patches,
     /// The system settings; the applets play on behind it (journal/D-026,
     /// revision of 2026-12-04).
     System,
@@ -136,6 +140,7 @@ pub struct Engine<A, O, D, C, K, S> {
     menu: Menu,
     routing: RoutingPage,
     global: GlobalPage,
+    patches: PatchPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
     /// Raw ADC code of each input on the last tick, for the wizard.
@@ -150,6 +155,9 @@ pub struct Engine<A, O, D, C, K, S> {
     applied_contrast: Option<u8>,
     /// Set when the settings screen saved; taken by the backend.
     save_requested: bool,
+    /// What the patch page asked for; taken by the backend
+    /// ([`crate::patch::serve`]).
+    patch_request: Option<PatchRequest>,
     /// The message drawn over the screen, such as a save's outcome.
     toast: Option<Toast>,
     /// Where the time of the ticks went (journal/D-029).
@@ -247,6 +255,7 @@ where
             menu: Menu::new(),
             routing: RoutingPage::new(),
             global: GlobalPage::new(),
+            patches: PatchPage::new(),
             system: SystemScreen::new(),
             wizard: CalibrationWizard::new(),
             raw_codes: [0; CV_CHANNELS],
@@ -254,6 +263,7 @@ where
             boot_buttons: ButtonEvents::default(),
             applied_contrast: None,
             save_requested: false,
+            patch_request: None,
             toast: None,
             profile,
             previous_fine: None,
@@ -429,6 +439,7 @@ where
             | Screen::Menu
             | Screen::Routing
             | Screen::Global
+            | Screen::Patches
             | Screen::System
             | Screen::Splash => self.apps.update(snapshot),
         };
@@ -486,7 +497,7 @@ where
     /// cycle.
     pub fn reset(&mut self) {
         self.apps = AppHost::EMPTY;
-        self.apps.select(self.settings.startup_app);
+        self.apps.select(AppId::Diagnostic);
         self.splash.reset();
         self.menu.reset();
         self.system = SystemScreen::new();
@@ -620,7 +631,9 @@ where
         let frozen = self.apps.frozen().is_some();
         if snapshot.buttons.menu_chord() && !frozen {
             match self.screen {
-                Screen::Menu | Screen::Routing | Screen::Global => self.screen = Screen::App,
+                Screen::Menu | Screen::Routing | Screen::Global | Screen::Patches => {
+                    self.screen = Screen::App;
+                }
                 Screen::System => {
                     self.settings = *self.system.original();
                     self.screen = Screen::App;
@@ -670,17 +683,8 @@ where
                     self.open_global();
                 }
             }
-            Screen::Global => {
-                if snapshot.buttons.long_pressed(Button::Down) {
-                    self.screen = Screen::App;
-                } else if let Some(GlobalOutcome::OpenSetup) = self
-                    .global
-                    .update(&snapshot.buttons, snapshot.controls.encoder_delta)
-                {
-                    self.system.open(self.settings, Line::StartupApp);
-                    self.screen = Screen::System;
-                }
-            }
+            Screen::Global => self.route_global(snapshot),
+            Screen::Patches => self.route_patches(snapshot),
             Screen::Routing => {
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.screen = Screen::App;
@@ -731,6 +735,7 @@ where
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
             Screen::Global => self.global.render(self.display.frame_mut()),
+            Screen::Patches => self.patches.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::App | Screen::Splash => {
@@ -752,8 +757,59 @@ where
     const fn panel_taken(&self) -> bool {
         matches!(
             self.screen,
-            Screen::Menu | Screen::Routing | Screen::Global | Screen::System
+            Screen::Menu | Screen::Routing | Screen::Global | Screen::Patches | Screen::System
         )
+    }
+
+    /// Drives the global settings page: a long `down` closes it, a click
+    /// opens the page of its line (journal/D-054).
+    fn route_global(&mut self, snapshot: &InputSnapshot) {
+        if snapshot.buttons.long_pressed(Button::Down) {
+            self.screen = Screen::App;
+            return;
+        }
+        match self
+            .global
+            .update(&snapshot.buttons, snapshot.controls.encoder_delta)
+        {
+            Some(GlobalOutcome::OpenSetup) => {
+                self.system.open(self.settings, Line::Contrast);
+                self.screen = Screen::System;
+            }
+            // From the settings in force; discarding goes back to them
+            // (journal/D-054, revision of 2026-12-05).
+            Some(GlobalOutcome::OpenCalibration) => {
+                self.wizard.open(self.settings, self.settings);
+                self.screen = Screen::Calibration;
+            }
+            Some(GlobalOutcome::ResetPatch) => {
+                self.apps.reset_patch();
+                self.toast = Some(Toast::new(Notice::Patch(PatchOutcome::Reset)));
+                self.screen = Screen::App;
+            }
+            Some(GlobalOutcome::OpenPatches) => {
+                self.patches.open();
+                self.screen = Screen::Patches;
+            }
+            None => {}
+        }
+    }
+
+    /// Drives the patch page: a long `down` closes it as it does the global
+    /// page it opened from, `EXIT` goes back to that page (journal/D-060).
+    fn route_patches(&mut self, snapshot: &InputSnapshot) {
+        if snapshot.buttons.long_pressed(Button::Down) {
+            self.screen = Screen::App;
+            return;
+        }
+        match self
+            .patches
+            .update(&snapshot.buttons, snapshot.controls.encoder_delta)
+        {
+            Some(PatchPageOutcome::Request(request)) => self.patch_request = Some(request),
+            Some(PatchPageOutcome::Exit) => self.screen = Screen::Global,
+            None => {}
+        }
     }
 
     /// Opens the global settings page on its first line.
@@ -786,14 +842,6 @@ where
             Some(SystemOutcome::Exit(settings)) => {
                 self.settings = settings;
                 self.screen = Screen::App;
-            }
-            Some(SystemOutcome::Calibrate) => {
-                // Calibrating from the settings keeps their edits in the
-                // draft; discarding goes back to what was in force before.
-                self.wizard
-                    .open(*self.system.original(), *self.system.draft());
-                self.settings = *self.wizard.draft();
-                self.screen = Screen::Calibration;
             }
             None => self.settings = *self.system.draft(),
         }
@@ -962,15 +1010,16 @@ where
     }
 
     /// Installs settings loaded at power-up: the calibration takes effect on
-    /// the next tick and the startup applet is selected. Like the
-    /// calibration, they survive [`Self::reset`], which restarts in the
-    /// startup applet.
-    ///
-    /// Screen and encoder preferences are carried but not yet applied
-    /// (step 4, lot 4c).
+    /// the next tick. Like the calibration, they survive [`Self::reset`].
+    /// An engine with no applet yet ([`Self::without_apps`]) starts the
+    /// diagnostic applet, which the last patch may then replace
+    /// ([`crate::patch::start`], journal/D-060); one that runs applets keeps
+    /// them.
     pub fn apply_settings(&mut self, settings: Settings) {
         self.settings = settings;
-        self.apps.select(settings.startup_app);
+        if self.apps.occupied() == [false; crate::apps::MAX_INSTANCES] {
+            self.apps.select(AppId::Diagnostic);
+        }
     }
 
     /// Time since the previous tick, clamped and wrap-safe.
@@ -1060,6 +1109,12 @@ where
         matches!(self.screen, Screen::Routing)
     }
 
+    /// The global settings page, for inspection by tests and host UIs.
+    #[must_use]
+    pub const fn global_page(&self) -> &GlobalPage {
+        &self.global
+    }
+
     /// Whether the global settings page owns the screen (journal/D-054).
     #[must_use]
     pub const fn global_is_open(&self) -> bool {
@@ -1106,16 +1161,81 @@ where
     /// whatever is on screen, for [`crate::toast::DURATION_MICROS`]: the
     /// backend saved, so only it can tell.
     pub const fn report_save(&mut self, outcome: SaveOutcome) {
-        self.toast = Some(Toast::new(outcome));
+        self.toast = Some(Toast::new(Notice::Settings(outcome)));
     }
 
     /// The message currently drawn over the screen, if any.
     #[must_use]
-    pub const fn toast(&self) -> Option<SaveOutcome> {
+    pub const fn toast(&self) -> Option<Notice> {
         match &self.toast {
-            Some(toast) => Some(toast.outcome()),
+            Some(toast) => Some(toast.notice()),
             None => None,
         }
+    }
+
+    /// What the patch page asked for since the last call; the request is
+    /// consumed. The backend owns the store and does it, through
+    /// [`crate::patch::serve`], which reports how it went
+    /// ([`Self::report_patch`]).
+    pub const fn take_patch_request(&mut self) -> Option<PatchRequest> {
+        self.patch_request.take()
+    }
+
+    /// Whether the patch page asked for something not yet taken: a backend
+    /// that must prepare for the flash (rest its outputs) checks first.
+    #[must_use]
+    pub const fn patch_requested(&self) -> bool {
+        self.patch_request.is_some()
+    }
+
+    /// Asks for `request` as the patch page would: for a host's own UI and
+    /// for tests.
+    pub const fn request_patch(&mut self, request: PatchRequest) {
+        self.patch_request = Some(request);
+    }
+
+    /// Shows how a request of the patch page went; a patch loaded from the
+    /// page takes the screen back to the applet with the focus.
+    pub fn report_patch(&mut self, outcome: PatchOutcome) {
+        self.toast = Some(Toast::new(Notice::Patch(outcome)));
+        if outcome.loaded() && self.screen == Screen::Patches {
+            self.screen = Screen::App;
+        }
+    }
+
+    /// Each slot's patch name, as the patch page lists them.
+    #[must_use]
+    pub const fn patch_directory(&self) -> PatchDirectory {
+        self.patches.directory()
+    }
+
+    /// Tells the patch page what the store holds: read when the module
+    /// starts, then after each request.
+    pub fn set_patch_directory(&mut self, directory: PatchDirectory) {
+        self.patches.set_directory(directory);
+    }
+
+    /// Puts the patch in `bytes` in the place of the one playing
+    /// ([`AppHost::restore`]); the screen stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] for bytes that are not a patch this firmware reads;
+    /// nothing has changed then.
+    pub fn restore_patch(&mut self, bytes: &[u8]) -> Result<Restored, Malformed> {
+        self.apps.restore(bytes)
+    }
+
+    /// Whether the patch page owns the screen (journal/D-060).
+    #[must_use]
+    pub const fn patches_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Patches)
+    }
+
+    /// The patch page, for inspection by tests and host UIs.
+    #[must_use]
+    pub const fn patch_page(&self) -> &PatchPage {
+        &self.patches
     }
 
     /// Whether the settings screen asked for the settings to be stored since
@@ -1281,14 +1401,14 @@ mod tests {
     }
 
     #[test]
-    fn applied_settings_drive_the_conversion_and_the_startup_applet() {
+    fn applied_settings_drive_the_conversion_and_keep_the_applets() {
         use crate::apps::AppId;
         use crate::calibration::CvOutputCalibration;
         use crate::settings::Settings;
 
         let mut engine = mock_engine_at_boot(0);
+        engine.select_app(AppId::Scope);
         let mut settings = Settings::DEFAULT;
-        settings.startup_app = AppId::Scope;
         // Every output 1000 codes below the factory table (the top point is
         // already 0).
         let mut shifted = CvOutputCalibration::FACTORY;
@@ -1304,9 +1424,10 @@ mod tests {
         let (_, analog_out, ..) = engine.parts_mut();
         assert_eq!(analog_out.codes, [shifted.to_code(0); CV_CHANNELS]);
 
-        // A reset is a restart of the same module: same settings, same app.
+        // A reset is a restart of the same module: same settings, the
+        // diagnostic applet as a module with no patch starts.
         engine.reset();
-        assert_eq!(engine.current_app(), AppId::Scope);
+        assert_eq!(engine.current_app(), AppId::Diagnostic);
         assert_eq!(engine.settings(), &settings);
     }
 

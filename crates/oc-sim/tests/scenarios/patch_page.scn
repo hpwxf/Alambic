@@ -1,0 +1,16 @@
+# oc-sim scenario v1
+# Hold down for over a second: the global settings page (journal/D-054);
+# confirm PATCH SAVE/LOAD, its first line, with the right encoder: the patch
+# page (journal/D-060). Move down to slot 2 with the left encoder and click
+# the right encoder: SAVE, alone on an empty slot, saves at once as PATCH 2.
+# Once its toast has gone, turn the right encoder once: the slot now offers
+# LOAD.
+ticks 2800
+20   button down down
+1100 button down up
+1150 button right down
+1156 button right up
+1180 encoder 1 +1
+1200 button right down
+1206 button right up
+2760 encoder 2 +1

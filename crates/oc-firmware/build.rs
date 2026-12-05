@@ -2,24 +2,26 @@
 //! splash screen (journal/D-025), and generates the linker script `t4link.x`.
 //!
 //! The runtime used to be configured by `teensy4-bsp`'s `rt` feature, whose
-//! build script fixes the `FlexRAM` bank split. Configuring it here keeps the
-//! same layout but makes the split ours: giving ITCM more banks when code runs
-//! short is a change to `FLEXRAM_BANKS` (journal/D-038, option B), checked by
+//! build script fixes the `FlexRAM` bank split. Configuring it here makes the
+//! split ours: giving ITCM more banks when code runs short is a change to
+//! `FLEXRAM_BANKS` (journal/D-038, option B, taken on 2026-12-05), checked by
 //! `cargo xtask size`, which reads the split back from the image.
 
 use imxrt_rt::{Family, FlexRamBanks, Memory, RuntimeBuilder};
 
 /// Application flash of the Teensy 4.0: 2 MiB less the 64 KiB reserved at the
-/// top (settings, EEPROM emulation, restore program; see `MEMORY.md`).
+/// top (settings, patches, restore program; see `MEMORY.md`).
 const FLASH_SIZE: usize = 1984 * 1024;
 
-/// The 16 banks of 32 KiB: 192 KiB of ITCM for code, 320 KiB of DTCM for the
+/// The 16 banks of 32 KiB, halved since the module's patches outgrew the
+/// BSP's 6 / 10 (journal/D-038, revision of 2026-12-05): 256 KiB of ITCM for
+/// code, 256 KiB of DTCM for the
 /// stack, the vectors, `.data` and `.bss` (the DMA ring among them, which must
 /// stay in DTCM, journal/D-033). The dedicated OCRAM is not part of it.
 const FLEXRAM_BANKS: FlexRamBanks = FlexRamBanks {
     ocram: 0,
-    itcm: 6,
-    dtcm: 10,
+    itcm: 8,
+    dtcm: 8,
 };
 
 fn main() {

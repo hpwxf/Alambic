@@ -53,6 +53,10 @@ rationale behind each crate is in the journal entry cited.
 | Button debouncing and the `up`+`down` chord | `crates/oc-core/src/buttons.rs` |
 | The system settings screen (`SETUP`, boot gestures) | `crates/oc-core/src/system.rs` (routing in `engine.rs`) |
 | The global settings page (a long `down`, journal/D-054) | `crates/oc-core/src/global.rs` |
+| Patches kept on the module (journal/D-060): names, keys by name hash, the stream codec | `crates/oc-core/src/patch/mod.rs` |
+| The patch store over a `NorFlash`, `serve` and `start` for every backend, the bank Rack keeps | `crates/oc-core/src/patch/store.rs` |
+| The patch playing written down and put back (`AppHost::capture` / `restore`) | `crates/oc-core/src/apps/snapshot.rs` |
+| The patch page and its name editor | `crates/oc-core/src/patches.rs` |
 | The calibration wizard | `crates/oc-core/src/wizard.rs` |
 | ADC / DAC conversion and calibration | `crates/oc-core/src/calibration.rs` |
 | Input presence derived from the signal | `crates/oc-core/src/presence.rs` |

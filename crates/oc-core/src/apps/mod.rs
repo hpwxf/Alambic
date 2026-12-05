@@ -38,6 +38,7 @@ pub mod param;
 pub mod ratchet;
 pub mod rhythm;
 pub mod scope;
+mod snapshot;
 pub mod sound;
 pub mod supersaw;
 pub mod tone;

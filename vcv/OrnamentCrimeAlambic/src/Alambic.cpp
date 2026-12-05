@@ -168,13 +168,15 @@ struct Alambic : Module {
         encoderPrimed = false;
     }
 
-    // The module's settings (calibration, preferences) live in the patch:
-    // Rack has no flash, and a patch is what a Rack user expects to carry a
-    // module's state. The bytes are the core's own settings format
-    // (journal/D-028), base64-encoded; the core decides what they mean and
-    // refuses anything it cannot decode, so a damaged or foreign patch just
-    // keeps the defaults. "Initialize" (onReset) keeps them, as a power cycle
-    // keeps the module's.
+    // The module's settings (calibration, preferences) and its patches
+    // (journal/D-060) live in Rack's patch: Rack has no flash, and a patch
+    // is what a Rack user expects to carry a module's state. The bytes are
+    // the core's own formats (journal/D-028), base64-encoded; the core
+    // decides what they mean and refuses anything it cannot decode, so a
+    // damaged or foreign patch just keeps the defaults. Loading the patches
+    // also loads the one last loaded or saved, as the module does at
+    // power-up. "Initialize" (onReset) keeps both, as a power cycle keeps the
+    // module's.
     json_t *dataToJson() override {
         json_t *root = json_object();
         std::vector<uint8_t> bytes(oc_engine_settings_max_len());
@@ -183,16 +185,26 @@ struct Alambic : Module {
             json_object_set_new(root, "settings",
                                 json_string(string::toBase64(bytes.data(), len).c_str()));
         }
+        std::vector<uint8_t> patches(oc_engine_patches_max_len());
+        const size_t patchesLen = oc_engine_patches_save(engine, patches.data(), patches.size());
+        if (patchesLen > 0) {
+            json_object_set_new(root, "patches",
+                                json_string(string::toBase64(patches.data(), patchesLen).c_str()));
+        }
         return root;
     }
 
     void dataFromJson(json_t *root) override {
         json_t *settings = json_object_get(root, "settings");
-        if (!json_is_string(settings)) {
-            return;
+        if (json_is_string(settings)) {
+            const std::vector<uint8_t> bytes = string::fromBase64(json_string_value(settings));
+            static_cast<void>(oc_engine_settings_load(engine, bytes.data(), bytes.size()));
         }
-        const std::vector<uint8_t> bytes = string::fromBase64(json_string_value(settings));
-        static_cast<void>(oc_engine_settings_load(engine, bytes.data(), bytes.size()));
+        json_t *patches = json_object_get(root, "patches");
+        if (json_is_string(patches)) {
+            const std::vector<uint8_t> bytes = string::fromBase64(json_string_value(patches));
+            static_cast<void>(oc_engine_patches_load(engine, bytes.data(), bytes.size()));
+        }
     }
 
     // Converts a knob's movement since the last call into whole detents,

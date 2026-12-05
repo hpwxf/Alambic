@@ -8,15 +8,12 @@ use oc_core::apps::supersaw::dsp::FULL;
 use oc_core::apps::supersaw::{DEFAULT_AMOUNT, DEFAULT_LEVEL_MV, Setting};
 use oc_core::modulation::{AssignLine, Effect};
 use oc_core::platform::{Button, CvChannel};
-use oc_core::settings::Settings;
 use oc_core::testing::{MockEngine, adc_reading, mock_engine_at_boot};
 
 /// An engine running `SUPERSAW`, past the splash.
 fn supersaw() -> MockEngine {
     let mut engine = mock_engine_at_boot(0);
-    let mut settings = Settings::DEFAULT;
-    settings.startup_app = AppId::Supersaw;
-    engine.apply_settings(settings);
+    engine.select_app(AppId::Supersaw);
     engine.skip_splash();
     engine
 }

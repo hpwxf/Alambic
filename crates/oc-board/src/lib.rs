@@ -660,6 +660,16 @@ const _: () = assert!(
     "the settings must sit above the 1984 KiB image budget"
 );
 
+/// Offset in the boot flash of the module's patches (journal/D-060): every
+/// sector of Teensyduino's emulated EEPROM after the settings', up to the
+/// restore program.
+pub const PATCH_FLASH_OFFSET: u32 = SETTINGS_FLASH_OFFSET + oc_core::settings::FLASH_BYTES;
+
+const _: () = assert!(
+    PATCH_FLASH_OFFSET + oc_core::patch::store::FLASH_BYTES <= RESTORE_PROGRAM_OFFSET,
+    "the patches must never reach the restore program's sector"
+);
+
 /// ADC channel of each CV input, in `CV1..CV4` order.
 ///
 /// The firmware never uses these numbers to address the converter: they are

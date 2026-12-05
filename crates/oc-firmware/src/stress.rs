@@ -26,7 +26,7 @@ use oc_core::platform::Display;
 use oc_core::settings::{Settings, SettingsStore};
 use oc_core::text::{self, TextStyle, fonts::FONT_5X8};
 
-use crate::flash_store::SettingsFlash;
+use crate::flash_store::RomFlash;
 
 /// Saves in one run: about twenty times what one 4 KiB sector holds, so the
 /// four sectors are each reclaimed several times. Even, so the last save is
@@ -66,7 +66,7 @@ impl Report {
 /// Runs the stress test on `store`, starting from `original`, the settings
 /// it holds; `poll` keeps the USB log alive.
 pub(crate) fn run(
-    store: &mut SettingsStore<SettingsFlash>,
+    store: &mut SettingsStore<RomFlash>,
     original: Settings,
     display: &mut impl Display,
     poll: &mut impl FnMut(),

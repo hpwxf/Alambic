@@ -7,15 +7,12 @@ use oc_core::apps::ratchet::burst::{Count, Model};
 use oc_core::apps::ratchet::{Setting, TRIGGER_MV, sweep};
 use oc_core::modulation::{AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
-use oc_core::settings::Settings;
 use oc_core::testing::{MockEngine, mock_engine_at_boot};
 
 /// An engine running Ratchet, past the splash.
 fn ratchet() -> MockEngine {
     let mut engine = mock_engine_at_boot(0);
-    let mut settings = Settings::DEFAULT;
-    settings.startup_app = AppId::Ratchet;
-    engine.apply_settings(settings);
+    engine.select_app(AppId::Ratchet);
     engine.skip_splash();
     engine
 }

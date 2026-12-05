@@ -1,11 +1,14 @@
 //! A short message drawn over whatever is on screen, such as the result of
-//! a settings save ("Calibration saved to EEPROM!" in the reference firmware).
+//! a settings save ("Calibration saved to EEPROM!" in the reference firmware)
+//! or of a patch saved or loaded (journal/D-060).
 //!
 //! The backend saves, so only it knows how the save went; it reports the
-//! outcome to the engine ([`crate::Engine::report_save`]), which shows the
-//! matching message for [`DURATION_MICROS`] on top of the screen in use.
+//! outcome to the engine ([`crate::engine::Engine::report_save`],
+//! [`crate::engine::Engine::report_patch`]), which shows the matching
+//! message for [`DURATION_MICROS`] on top of the screen in use.
 
 use crate::gfx::{self, Ink, Point};
+use crate::patch::PatchOutcome;
 
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, WIDTH_I32};
 use crate::text::fonts::FONT_5X8;
@@ -41,27 +44,46 @@ impl SaveOutcome {
     }
 }
 
+/// What a toast says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    /// How a settings save went.
+    Settings(SaveOutcome),
+    /// How a request of the patch page went.
+    Patch(PatchOutcome),
+}
+
+impl Notice {
+    /// The two lines shown.
+    const fn lines(self) -> [&'static str; 2] {
+        match self {
+            Self::Settings(outcome) => outcome.lines(),
+            Self::Patch(outcome) => outcome.lines(),
+        }
+    }
+}
+
 /// A message being shown, and for how much longer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Toast {
-    outcome: SaveOutcome,
+    notice: Notice,
     remaining_micros: u32,
 }
 
 impl Toast {
-    /// A message for `outcome`, at the start of its time on screen.
+    /// A message saying `notice`, at the start of its time on screen.
     #[must_use]
-    pub const fn new(outcome: SaveOutcome) -> Self {
+    pub const fn new(notice: Notice) -> Self {
         Self {
-            outcome,
+            notice,
             remaining_micros: DURATION_MICROS,
         }
     }
 
-    /// The outcome shown.
+    /// What it says.
     #[must_use]
-    pub const fn outcome(&self) -> SaveOutcome {
-        self.outcome
+    pub const fn notice(&self) -> Notice {
+        self.notice
     }
 
     /// Counts `elapsed_micros` down; `false` once the message has expired.
@@ -77,7 +99,7 @@ impl Toast {
         gfx::rect(frame, top_left.x, top_left.y, 96, 28, Ink::Lit);
 
         let centred = TextStyle::lit(&FONT_5X8).aligned(Alignment::Center);
-        for (index, line) in self.outcome.lines().into_iter().enumerate() {
+        for (index, line) in self.notice.lines().into_iter().enumerate() {
             let y = top_left.y + 5 + i32::try_from(index).unwrap_or(0) * 10;
             text::draw(frame, line, Point::new(WIDTH_I32 / 2, y), centred);
         }
@@ -86,12 +108,13 @@ impl Toast {
 
 #[cfg(test)]
 mod tests {
-    use super::{DURATION_MICROS, SaveOutcome, Toast};
+    use super::{DURATION_MICROS, Notice, SaveOutcome, Toast};
     use crate::framebuffer::FrameBuffer;
+    use crate::patch::PatchOutcome;
 
     #[test]
     fn a_toast_expires_after_its_duration() {
-        let mut toast = Toast::new(SaveOutcome::Stored);
+        let mut toast = Toast::new(Notice::Settings(SaveOutcome::Stored));
         assert!(toast.advance(DURATION_MICROS - 1));
         assert!(!toast.advance(1));
     }
@@ -99,10 +122,18 @@ mod tests {
     #[test]
     fn every_outcome_draws_a_box_over_a_lit_screen() {
         for outcome in [
-            SaveOutcome::Stored,
-            SaveOutcome::WithDocument,
-            SaveOutcome::SessionOnly,
-            SaveOutcome::Failed,
+            Notice::Settings(SaveOutcome::Stored),
+            Notice::Settings(SaveOutcome::WithDocument),
+            Notice::Settings(SaveOutcome::SessionOnly),
+            Notice::Settings(SaveOutcome::Failed),
+            Notice::Patch(PatchOutcome::Saved),
+            Notice::Patch(PatchOutcome::Loaded),
+            Notice::Patch(PatchOutcome::Partial),
+            Notice::Patch(PatchOutcome::Deleted),
+            Notice::Patch(PatchOutcome::Renamed),
+            Notice::Patch(PatchOutcome::Reset),
+            Notice::Patch(PatchOutcome::Unreadable),
+            Notice::Patch(PatchOutcome::Failed),
         ] {
             let mut frame = FrameBuffer::new();
             frame.fill();

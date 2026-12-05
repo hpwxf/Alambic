@@ -5,7 +5,7 @@
 | **Identifiant** | D-054 |
 | **Date** | 2026-12-04 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | ADR et implémentation : le commit de cette entrée, branche `trigger-delay` |
 | **Relations** | révise D-046 (appui long de `down`, réservé depuis le 2026-11-26 à une page d'options de l'applet), D-026 (`SETUP` entrée du menu) et D-021 (menu en deux colonnes, catégorie `SYSTEM`) ; le délai global des triggers de D-053 (révision du 2026-12-04) est une ligne de `SETUP` ; le futur enregistrement et chargement du patch sur le module (réserve de D-050) |
 
@@ -67,3 +67,16 @@ la page de routage le rend accessible sans quitter l'applet. `-` dit l'emplaceme
   de la page globale qui ouvre celle de l'applet au focus.
 * Une page globale qui dépasse l'écran (enregistrement, chargement, MIDI) : un défilement comme la page de routage.
 * Des fichiers de patch anciens à recharger tels quels : accepter `NOTHING` comme alias de `-` à la lecture.
+
+## Révision (2026-12-05) — `PATCH SAVE/LOAD` en tête de la page
+
+L'enregistrement et le chargement d'un patch sur le module arrivent (D-060) : la ligne `PATCH SAVE/LOAD` passe en tête
+de la page, `SETUP` dessous ; un clic droit ouvre la page `PATCHES`, dont `EXIT` ramène ici. L'appui long de `down` et
+l'accord du menu ferment la page `PATCHES` comme celle-ci. Deux lignes tiennent sans défilement.
+
+## Révision (2026-12-05, bis) — `CALIBRATE` sur la page
+
+À la demande de l'utilisateur, `CALIBRATE` quitte `SETUP` et devient la troisième ligne de la page, sous `SETUP` : un
+clic droit ouvre l'assistant sur les réglages en vigueur, que l'abandon rétablit et que `SAVE` enregistre, comme depuis
+le geste de démarrage (encodeur gauche tenu). L'assistant n'emporte donc plus un brouillon de `SETUP` non enregistré.
+Trois lignes tiennent sans défilement.
