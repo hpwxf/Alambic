@@ -29,7 +29,8 @@ use self::generator::SupersawParams;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
 use crate::apps::common::note::{
-    self, NOTE_SPEC, NOTE_SWEEP, draw_pitch, frequency_from, note_name, pitch_permille, write_pitch,
+    self, NOTE_SPEC, NOTE_SWEEP, PitchColumns, draw_pitch, frequency_from, note_name,
+    pitch_permille, write_pitch,
 };
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -180,7 +181,14 @@ const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
 /// title's note too, over `NOTE`'s value.
 const VALUE_RIGHT: i32 = 98;
 
-const _: () = assert!(note::pitch_fits(AppId::Supersaw.name(), VALUE_RIGHT));
+/// The title's pitch: the note over `NOTE`'s value, the cents over the
+/// inputs' column.
+const PITCH: PitchColumns = PitchColumns {
+    note_right: VALUE_RIGHT,
+    cents_right: WIDTH_I32 - 2,
+};
+
+const _: () = assert!(PITCH.fit_after(note::text_end(TITLE_LEFT, AppId::Supersaw.name())));
 
 /// Settings shown per page: the waveform's on the first, `LEVEL` and
 /// `STEREO` on the second.
@@ -466,7 +474,7 @@ impl SupersawApp {
             Point::new(TITLE_LEFT, 0),
             lit,
         );
-        draw_pitch(frame, self.frequency(assigned), VALUE_RIGHT);
+        draw_pitch(frame, self.frequency(assigned), PITCH);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         // Left of the settings, under the title.

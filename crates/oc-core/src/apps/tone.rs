@@ -15,8 +15,8 @@ use core::fmt::Write as _;
 
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
 use crate::apps::common::note::{
-    self as note, NOTE_SPEC, NOTE_SWEEP, REFERENCE_NOTE, draw_pitch, frequency, frequency_from,
-    note_name, pitch_permille, write_pitch,
+    self as note, NOTE_SPEC, NOTE_SWEEP, PitchColumns, REFERENCE_NOTE, draw_pitch, frequency,
+    frequency_from, note_name, pitch_permille, write_pitch,
 };
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -54,7 +54,14 @@ const WAVE_HALF: i32 = 6;
 /// `SUPERSAW`; of the title's note too, over `NOTE`'s value.
 const VALUE_RIGHT: i32 = 98;
 
-const _: () = assert!(note::pitch_fits(AppId::Tone.name(), VALUE_RIGHT));
+/// The title's pitch: the note over `NOTE`'s value, the cents over the
+/// inputs' column.
+const PITCH: PitchColumns = PitchColumns {
+    note_right: VALUE_RIGHT,
+    cents_right: WIDTH_I32 - 2,
+};
+
+const _: () = assert!(PITCH.fit_after(note::text_end(TITLE_LEFT, AppId::Tone.name())));
 
 /// Rows under the title the scroll bar's place spans, above the waveforms'
 /// labels.
@@ -248,7 +255,7 @@ impl ToneApp {
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, AppId::Tone.name(), Point::new(TITLE_LEFT, 0), lit);
-        draw_pitch(frame, self.frequency(assigned), VALUE_RIGHT);
+        draw_pitch(frame, self.frequency(assigned), PITCH);
 
         // One page: the scroll bar's place, empty, lines the settings up
         // with those of the applets that scroll.

@@ -33,7 +33,7 @@ use core::fmt::Write as _;
 use self::scale::{CHORD_NAMES, Chord, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
-use crate::apps::common::note::note_name;
+use crate::apps::common::note::{self, PitchColumns, draw_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
@@ -80,6 +80,25 @@ const MARK_HEIGHT: i32 = 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
+
+/// Right edge of the input column, a pixel further in than the other
+/// applets' for the rows' highlight.
+const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+
+/// Left edge of the title's step, `06/16`.
+const STEP_LEFT: i32 = 48;
+
+/// The title's pitch: the note over the values' column, the cents over the
+/// inputs'.
+const PITCH: PitchColumns = PitchColumns {
+    note_right: VALUE_RIGHT,
+    cents_right: INPUT_RIGHT,
+};
+
+// The title, `MELODY` or `EDIT`, ends before the step, and the step leaves
+// the pitch its place.
+const _: () = assert!(note::text_end(TITLE_LEFT, "MELODY") < STEP_LEFT);
+const _: () = assert!(PITCH.fit_after(note::text_end(STEP_LEFT, "00/00")));
 
 /// Steps at start.
 const DEFAULT_LENGTH: u8 = 8;
@@ -929,20 +948,17 @@ impl MelodyApp {
             Some(step) => write!(at, "{:02}/{:02}", step + 1, self.sequence.length()),
             None => write!(at, "--/{:02}", self.sequence.length()),
         };
-        text::draw(frame, at.as_str(), Point::new(48, 0), lit);
+        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
         let midi = match self.editing {
             Some(step) => {
                 ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose, assigned))
             }
             None => self.midi_note(assigned),
         };
-        let name = note_name(u8::try_from(midi.clamp(0, 127)).unwrap_or(0));
-        text::draw(
-            frame,
-            name.as_str(),
-            Point::new(WIDTH_I32 - 1, 0),
-            lit.aligned(Alignment::Right),
-        );
+        // Quantised to the scale, the note is always on a semitone: its
+        // cents read `+ 0c`, as the other voices' do when in tune.
+        let midi = u8::try_from(midi.clamp(0, 127)).unwrap_or(0);
+        draw_pitch(frame, note::frequency(midi, 0), PITCH);
     }
 
     /// A page of settings under the title bar: a row of one field is
@@ -994,7 +1010,7 @@ impl MelodyApp {
                 right -= width + FIELD_GAP;
             }
             if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, WIDTH_I32 - 3, top, style);
+                assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
         }
     }

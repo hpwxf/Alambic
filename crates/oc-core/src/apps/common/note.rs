@@ -9,9 +9,8 @@ use crate::apps::param::{ParamSpec, Unit};
 use crate::audio::MilliHertz;
 use crate::fixed;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+use crate::framebuffer::FrameBuffer;
 use crate::gfx::Point;
-use crate::gfx::controls::TITLE_LEFT;
 use crate::modulation::{Effect, multiplied};
 use crate::platform::MilliVolts;
 use crate::text::fonts::FONT_5X8;
@@ -190,40 +189,54 @@ pub fn write_pitch(frequency: MilliHertz) -> TextBuf<16> {
     line
 }
 
-/// Right edge of the title's cents: that of the inputs' column below, which
-/// the applets draw a pixel in from the screen's edge.
-const CENTS_RIGHT: i32 = WIDTH_I32 - 2;
-
-/// Draws `frequency` at the right of the title row: the note right-aligned
-/// at `note_right`, over `NOTE`'s value in the list below, the cents at
-/// the inputs' right edge. Each has a place as wide as its widest
-/// ([`NOTE_CHARS`], [`CENTS_CHARS`]), so neither moves the other however
-/// the pitch drifts; an applet checks with [`pitch_fits`] that both clear
-/// its title.
-pub fn draw_pitch(frame: &mut FrameBuffer, frequency: MilliHertz, note_right: i32) {
-    let style = TextStyle::lit(&FONT_5X8).aligned(Alignment::Right);
-    let pitch = pitch_text(frequency);
-    text::draw(frame, pitch.note.as_str(), Point::new(note_right, 0), style);
-    text::draw(
-        frame,
-        pitch.cents.as_str(),
-        Point::new(CENTS_RIGHT, 0),
-        style,
-    );
+/// Where the title row's pitch goes: the right edges of its note, over
+/// `NOTE`'s value in the list below, and of its cents, over the inputs'
+/// column. Each applet names its own, its columns being its own.
+#[derive(Debug, Clone, Copy)]
+pub struct PitchColumns {
+    /// Right edge of the note, right-aligned in [`NOTE_CHARS`].
+    pub note_right: i32,
+    /// Right edge of the cents, always [`CENTS_CHARS`].
+    pub cents_right: i32,
 }
 
-/// Whether [`draw_pitch`] at `note_right` leaves a space after `title` and
-/// between the widest note and the widest cents: for a `const` assertion
-/// beside the applet's layout.
+impl PitchColumns {
+    /// Whether the widest note and cents both fit right of `used`, the
+    /// first pixel the rest of the title row leaves free, a space apart
+    /// from it and from each other: for a `const` assertion beside the
+    /// applet's layout.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    // A note and its cents are a handful of characters.
+    pub const fn fit_after(self, used: i32) -> bool {
+        let advance = FONT_5X8.advance();
+        let note_left = self.note_right - NOTE_CHARS as i32 * advance;
+        let cents_left = self.cents_right - CENTS_CHARS as i32 * advance;
+        used + advance <= note_left && self.note_right + advance <= cents_left
+    }
+}
+
+/// The first pixel right of `line` drawn from `left` in the title's font:
+/// where the title row's text ends, for [`PitchColumns::fit_after`].
 #[must_use]
 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-// A title and a pitch are a handful of characters.
-pub const fn pitch_fits(title: &str, note_right: i32) -> bool {
-    let advance = FONT_5X8.advance();
-    let title_end = TITLE_LEFT + title.len() as i32 * advance;
-    let note_left = note_right - NOTE_CHARS as i32 * advance;
-    let cents_left = CENTS_RIGHT - CENTS_CHARS as i32 * advance;
-    title_end + advance <= note_left && note_right + advance <= cents_left
+// A title is a handful of characters.
+pub const fn text_end(left: i32, line: &str) -> i32 {
+    left + line.len() as i32 * FONT_5X8.advance()
+}
+
+/// Draws `frequency` at the right of the title row, in `columns`. The
+/// note and the cents each have a place as wide as their widest
+/// ([`NOTE_CHARS`], [`CENTS_CHARS`]), so neither moves the other however
+/// the pitch drifts; an applet checks with [`PitchColumns::fit_after`]
+/// that both clear the rest of its title.
+pub fn draw_pitch(frame: &mut FrameBuffer, frequency: MilliHertz, columns: PitchColumns) {
+    let style = TextStyle::lit(&FONT_5X8).aligned(Alignment::Right);
+    let pitch = pitch_text(frequency);
+    let note = Point::new(columns.note_right, 0);
+    text::draw(frame, pitch.note.as_str(), note, style);
+    let cents = Point::new(columns.cents_right, 0);
+    text::draw(frame, pitch.cents.as_str(), cents, style);
 }
 
 /// The characters [`write_pitch`] always writes.
@@ -243,8 +256,8 @@ pub fn pitch_permille(frequency: MilliHertz) -> i32 {
 mod tests {
     use super::{
         CENTS_CHARS, FREQUENCY_RANGE, HIGHEST_NOTE, LOWEST_NOTE, NOTE_CHARS, NOTE_SPEC, NOTE_SWEEP,
-        PITCH_WIDTH, SET_NOTE, frequency, frequency_from, nearest_note, note_name, pitch_fits,
-        pitch_permille, pitch_text, write_pitch,
+        PITCH_WIDTH, PitchColumns, SET_NOTE, frequency, frequency_from, nearest_note, note_name,
+        pitch_permille, pitch_text, text_end, write_pitch,
     };
     use crate::modulation::Effect;
 
@@ -310,9 +323,23 @@ mod tests {
 
     #[test]
     fn the_title_must_leave_the_pitch_its_place() {
-        assert!(pitch_fits("SUPERSAW", 98));
-        assert!(!pitch_fits("SUPERSAW", 60), "the note over the title");
-        assert!(!pitch_fits("TONE", 110), "the note over the cents");
+        let columns = PitchColumns {
+            note_right: 98,
+            cents_right: 126,
+        };
+        assert!(columns.fit_after(text_end(4, "SUPERSAW")));
+        assert!(
+            !columns.fit_after(text_end(40, "SUPERSAW")),
+            "the note over the title"
+        );
+        let crowded = PitchColumns {
+            note_right: 110,
+            ..columns
+        };
+        assert!(
+            !crowded.fit_after(text_end(4, "TONE")),
+            "the note over the cents"
+        );
     }
 
     #[test]

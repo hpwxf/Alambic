@@ -237,8 +237,10 @@ place of the value.
 ## The screen
 
 * **Title bar**: `MELODY` (or `EDIT`), the step playing (or edited) out of
-  the loop's length (`06/16`; `--/16` while armed), and the name of the note
-  A plays (or the edited step plays) on the right.
+  the loop's length (`06/16`; `--/16` while armed), and the note A plays (or
+  the edited step plays) with the cents off it, as `SUPERSAW` shows its
+  pitch: the note over the values' column, the cents over the inputs'.
+  Quantised to the scale, the cents read `+ 0c`.
 * **Four rows of settings**, the selected one highlighted; at the right of
   a row, its input (`+CV1`), or a small ring for a setting that can take one
   and has none.

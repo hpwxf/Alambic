@@ -38,7 +38,8 @@ use self::dsp::{
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, level_text};
 use crate::apps::common::note::{
-    self, NOTE_SPEC, NOTE_SWEEP, draw_pitch, frequency_from, note_name, pitch_permille, write_pitch,
+    self, NOTE_SPEC, NOTE_SWEEP, PitchColumns, draw_pitch, frequency_from, note_name,
+    pitch_permille, write_pitch,
 };
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -286,7 +287,14 @@ const DEFAULTS: [i32; 13] = [
 /// title's note too, over `NOTE`'s value.
 const VALUE_RIGHT: i32 = 98;
 
-const _: () = assert!(note::pitch_fits(AppId::Acidity.name(), VALUE_RIGHT));
+/// The title's pitch: the note over `NOTE`'s value, the cents over the
+/// inputs' column.
+const PITCH: PitchColumns = PitchColumns {
+    note_right: VALUE_RIGHT,
+    cents_right: WIDTH_I32 - 2,
+};
+
+const _: () = assert!(PITCH.fit_after(note::text_end(TITLE_LEFT, AppId::Acidity.name())));
 
 /// Settings shown per page: the oscillator's, the filter's, the playing's.
 const PAGE_ROWS: usize = 4;
@@ -584,7 +592,7 @@ impl AcidityApp {
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, AppId::Acidity.name(), Point::new(TITLE_LEFT, 0), lit);
-        draw_pitch(frame, self.frequency(assigned), VALUE_RIGHT);
+        draw_pitch(frame, self.frequency(assigned), PITCH);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         scroll_bar(
