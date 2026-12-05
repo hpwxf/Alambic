@@ -782,6 +782,11 @@ where
                 self.wizard.open(self.settings, self.settings);
                 self.screen = Screen::Calibration;
             }
+            Some(GlobalOutcome::ResetPatch) => {
+                self.apps.reset_patch();
+                self.toast = Some(Toast::new(Notice::Patch(PatchOutcome::Reset)));
+                self.screen = Screen::App;
+            }
             Some(GlobalOutcome::OpenPatches) => {
                 self.patches.open();
                 self.screen = Screen::Patches;

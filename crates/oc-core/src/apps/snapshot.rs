@@ -189,6 +189,22 @@ impl AppHost {
         writer.put_bytes(state.get(..len).ok_or(Overflow)?)
     }
 
+    /// Puts the module back as it starts without a patch: every slot
+    /// empty but the first, which starts the diagnostic applet, the focus
+    /// on it, a freeze dropped (journal/D-060, revision of 2026-12-05). The
+    /// stored patches are not touched.
+    pub fn reset_patch(&mut self) {
+        self.edited = None;
+        self.assigns.clear(Owner::EDITED);
+        self.long_right = false;
+        self.apply_on_release = false;
+        for position in 0..MAX_INSTANCES {
+            self.select_at(position, AppId::Nothing);
+        }
+        self.select_at(0, AppId::Diagnostic);
+        self.focus = 0;
+    }
+
     /// Puts the patch in `bytes` in the place of the one playing, in the
     /// order the probe's file loads (journal/D-050): every applet first,
     /// every output freed and then routed, the settings twice round for

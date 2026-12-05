@@ -1087,8 +1087,8 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 
 ### 9.3o — Patches on the module (journal/D-060)
 
-1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`, `SETUP`
-   and `CALIBRATE`, and `SETUP` no longer has a `CALIBRATE` line. Click it: eight lines `1 ----` to `8 ----`, then `EXIT`.
+1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
+   `PATCH RESET`, `SETUP` and `CALIBRATE`, and `SETUP` no longer has a `CALIBRATE` line. Click it: eight lines `1 ----` to `8 ----`, then `EXIT`.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
@@ -1103,7 +1103,11 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
    it starts on the diagnostic applet.
-7. Listen while saving over a full bank (eight patches, many saves): the
+7. `PATCH RESET` on the global page: `SURE?`, a turn cancels it, a second
+   click leaves `DIAGNOSTIC` alone in the first slot with `PATCH RESET` on
+   screen; the patch page still lists every patch, and a power cycle loads
+   the last one again.
+8. Listen while saving over a full bank (eight patches, many saves): the
    outputs rest at each save, the audio interrupt resumes after it
    (`cargo probe stats`: `audio` as before the bank split changed,
    journal/D-038, revision of 2026-12-05).

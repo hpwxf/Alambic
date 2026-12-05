@@ -271,6 +271,8 @@ pub enum PatchOutcome {
     Deleted,
     /// Renamed.
     Renamed,
+    /// The patch playing emptied, the module as it starts without one.
+    Reset,
     /// Nothing was in the slot, or what was there could not be read.
     Unreadable,
     /// The store refused it, or there is none.
@@ -287,6 +289,7 @@ impl PatchOutcome {
             Self::Partial => ["PATCH LOADED", "IN PART"],
             Self::Deleted => ["PATCH", "DELETED"],
             Self::Renamed => ["PATCH", "RENAMED"],
+            Self::Reset => ["PATCH", "RESET"],
             Self::Unreadable => ["PATCH", "UNREADABLE"],
             Self::Failed => ["PATCH FAILED!", "NOT STORED"],
         }
@@ -301,6 +304,7 @@ impl PatchOutcome {
             Self::Partial => "loaded in part",
             Self::Deleted => "deleted",
             Self::Renamed => "renamed",
+            Self::Reset => "reset",
             Self::Unreadable => "unreadable",
             Self::Failed => "failed",
         }

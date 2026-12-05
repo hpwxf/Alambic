@@ -67,9 +67,9 @@ fn long_down(engine: &mut MockEngine) {
 fn open_setup(engine: &mut MockEngine) {
     long_down(engine);
     assert!(engine.global_is_open());
-    // `SETUP` is the line under `PATCH SAVE/LOAD` (journal/D-060), which
+    // `SETUP` is two lines under `PATCH SAVE/LOAD` (journal/D-060), which
     // a reversed left encoder reaches the other way.
-    for detents in [1, -1] {
+    for detents in [2, -2] {
         if engine.global_page().line() != GlobalLine::Setup {
             turn(engine, 0, detents);
         }

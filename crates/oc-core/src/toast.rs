@@ -131,6 +131,7 @@ mod tests {
             Notice::Patch(PatchOutcome::Partial),
             Notice::Patch(PatchOutcome::Deleted),
             Notice::Patch(PatchOutcome::Renamed),
+            Notice::Patch(PatchOutcome::Reset),
             Notice::Patch(PatchOutcome::Unreadable),
             Notice::Patch(PatchOutcome::Failed),
         ] {

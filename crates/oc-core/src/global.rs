@@ -5,17 +5,18 @@
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line,
 //! stopping at the ends; a click of the right encoder on `PATCH SAVE/LOAD`
-//! opens the module's patches (journal/D-060), on `SETUP` the system
+//! opens the module's patches (journal/D-060), on `PATCH RESET`, clicked
+//! twice, empties them but for the diagnostic applet, on `SETUP` the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05).
 
 use crate::buttons::ButtonEvents;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track};
 use crate::gfx::{Ink, Point};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
-use crate::text::{self, TextStyle};
+use crate::text::{self, Alignment, TextStyle};
 
 /// Title, at the left of the top row.
 const TITLE: &str = "GLOBAL";
@@ -28,6 +29,9 @@ const TEXT_INSET: i32 = LIST_LEFT + 2;
 pub enum GlobalLine {
     /// Opens the patch page (journal/D-060).
     Patches,
+    /// Puts the module back as it starts without a patch, after `SURE?`
+    /// (journal/D-060, revision of 2026-12-05).
+    Reset,
     /// Opens the system settings (journal/D-026), the trigger delay among
     /// them (journal/D-053).
     Setup,
@@ -37,12 +41,13 @@ pub enum GlobalLine {
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 3] = [Self::Patches, Self::Setup, Self::Calibrate];
+    pub const ALL: [Self; 4] = [Self::Patches, Self::Reset, Self::Setup, Self::Calibrate];
 
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
             Self::Patches => "PATCH SAVE/LOAD",
+            Self::Reset => "PATCH RESET",
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
         }
@@ -54,6 +59,9 @@ impl GlobalLine {
 pub enum GlobalOutcome {
     /// `PATCH SAVE/LOAD` was clicked: open the patch page.
     OpenPatches,
+    /// `PATCH RESET` was clicked twice: empty every slot but the first,
+    /// which starts the diagnostic applet.
+    ResetPatch,
     /// `SETUP` was clicked: open the system settings.
     OpenSetup,
     /// `CALIBRATE` was clicked: open the calibration wizard.
@@ -64,18 +72,30 @@ pub enum GlobalOutcome {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GlobalPage {
     cursor: usize,
+    /// Whether `PATCH RESET` waits for its second click.
+    armed: bool,
 }
 
 impl GlobalPage {
     /// A page with its first line picked.
     #[must_use]
     pub const fn new() -> Self {
-        Self { cursor: 0 }
+        Self {
+            cursor: 0,
+            armed: false,
+        }
     }
 
     /// Opens on the first line.
     pub const fn open(&mut self) {
         self.cursor = 0;
+        self.armed = false;
+    }
+
+    /// Whether `PATCH RESET` waits for its second click.
+    #[must_use]
+    pub const fn armed(&self) -> bool {
+        self.armed
     }
 
     /// The line picked.
@@ -85,8 +105,12 @@ impl GlobalPage {
     }
 
     /// Feeds one tick of panel input: the left encoder picks a line, the
-    /// right one's click acts on it.
+    /// right one's click acts on it. `PATCH RESET` asks first, as the patch
+    /// page's `DEL` does: a turn of either encoder thinks better of it.
     pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<GlobalOutcome> {
+        if deltas != [0, 0] {
+            self.armed = false;
+        }
         let last = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1) - 1;
         let cursor = i32::try_from(self.cursor).unwrap_or(0) + i32::from(deltas[0]);
         self.cursor = usize::try_from(cursor.clamp(0, last)).unwrap_or(0);
@@ -95,6 +119,14 @@ impl GlobalPage {
         }
         match self.line() {
             GlobalLine::Patches => Some(GlobalOutcome::OpenPatches),
+            GlobalLine::Reset if !self.armed => {
+                self.armed = true;
+                None
+            }
+            GlobalLine::Reset => {
+                self.armed = false;
+                Some(GlobalOutcome::ResetPatch)
+            }
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
         }
@@ -124,13 +156,21 @@ impl GlobalPage {
                 TextStyle::lit(&FONT_5X8)
             };
             text::draw(frame, line.label(), Point::new(TEXT_INSET, top), style);
+            if picked && self.armed {
+                text::draw(
+                    frame,
+                    "SURE?",
+                    Point::new(WIDTH_I32 - 2, top),
+                    style.aligned(Alignment::Right),
+                );
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{GlobalLine, GlobalPage};
+    use super::{GlobalLine, GlobalOutcome, GlobalPage};
     use crate::buttons::ButtonEvents;
     use crate::framebuffer::FrameBuffer;
 
@@ -141,6 +181,24 @@ mod tests {
         assert_eq!(page.line(), GlobalLine::Calibrate, "the last, no wrapping");
         page.update(&ButtonEvents::default(), [-5, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "the first");
+    }
+
+    #[test]
+    fn patch_reset_asks_first_and_a_turn_thinks_better_of_it() {
+        let click = crate::testing::press(crate::platform::Button::RightEncoder);
+        let mut page = GlobalPage::new();
+        page.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(page.line(), GlobalLine::Reset);
+        assert_eq!(page.update(&click, [0, 0]), None);
+        assert!(page.armed(), "SURE?");
+        page.update(&ButtonEvents::default(), [0, 1]);
+        assert!(!page.armed());
+        assert_eq!(page.update(&click, [0, 0]), None);
+        assert_eq!(page.update(&click, [0, 0]), Some(GlobalOutcome::ResetPatch));
+        let mut frame = FrameBuffer::new();
+        page.update(&click, [0, 0]);
+        page.render(&mut frame);
+        assert!(frame.lit_pixels() > 0);
     }
 
     #[test]

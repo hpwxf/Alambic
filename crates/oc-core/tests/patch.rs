@@ -554,3 +554,30 @@ fn a_bank_exported_comes_back_in_another_store() {
     );
     assert_eq!(other.import(&[]), Ok(false));
 }
+
+#[test]
+fn patch_reset_empties_the_module_but_keeps_the_stored_patches() {
+    let mut store = store();
+    let mut engine = rich_engine();
+    ask(
+        &mut engine,
+        &mut store,
+        PatchRequest::Save(PatchSlot::ALL[0], PatchName::from_text("KEPT")),
+    );
+    long_press(&mut engine, Button::Down);
+    turn(&mut engine, 0, 1);
+    click(&mut engine);
+    assert!(engine.global_is_open(), "SURE? first");
+    assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Notes);
+    click(&mut engine);
+    assert!(!engine.global_is_open(), "back to the applet");
+    assert_eq!(engine.toast(), Some(Notice::Patch(PatchOutcome::Reset)));
+    let fresh = mock_engine(0);
+    assert_eq!(all_kept(engine.apps()), all_kept(fresh.apps()));
+    assert_eq!(engine.apps().focus(), 0);
+    assert_eq!(
+        store.last().unwrap(),
+        Some(PatchSlot::ALL[0]),
+        "the flash untouched"
+    );
+}

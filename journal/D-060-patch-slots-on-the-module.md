@@ -5,7 +5,7 @@
 | **Identifiant** | D-060 |
 | **Date** | 2026-12-05 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | branche `patch-slots` : cette entrée, puis le code |
 | **Relations** | réalise la réserve de D-050 (§5 : le patch sauvé sur le module) ; une ligne de plus sur la page `GLOBAL` (D-054) ; persistance de D-028 (une seconde zone de flash, `Settings` format 5) ; retire `START APP` de `SETUP` (D-026) ; l'état propre des applets de D-050 ; les assignations du pool de D-056 |
 
@@ -86,3 +86,12 @@ démarrage rend au module ce qu'on y a laissé.
   plusieurs ticks.
 * Le besoin d'échanger ces patchs avec l'hôte : la sonde lirait et écrirait ce même enregistrement, que l'outil
   traduirait en TOML.
+
+## Révision (2026-12-05) — `PATCH RESET`
+
+À la demande de l'utilisateur, une ligne `PATCH RESET` sous `PATCH SAVE/LOAD` sur la page `GLOBAL` : `SURE?` au premier
+clic, comme `DEL`, tourner un encodeur annule ; au second, le module revient à son état de démarrage sans patch
+(`AppHost::reset_patch` : chaque emplacement vidé, `DIAGNOSTIC` dans le premier, focus dessus, freeze abandonné), retour
+à l'applet, toast `PATCH RESET`. Rien n'est écrit en flash : les patchs enregistrés et le dernier patch chargé ou sauvé
+restent, et une coupure d'alimentation recharge celui-ci. Choix de l'assistant, à revoir si l'usage demande que le
+reset vaille aussi pour le démarrage (effacer `LAST`).
