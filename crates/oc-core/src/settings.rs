@@ -27,7 +27,6 @@ use sequential_storage::map::{MapConfig, MapStorage, PostcardValue};
 use serde::{Deserialize, Serialize};
 
 use crate::acceleration::MAX_ACCELERATION;
-use crate::apps::AppId;
 use crate::calibration::Calibration;
 use crate::platform::ENCODERS;
 
@@ -37,20 +36,11 @@ use crate::platform::ENCODERS;
 /// removed or reordered) must bump this: settings stored in an older format
 /// are then ignored, and the module falls back to [`Settings::DEFAULT`]
 /// rather than misreading them, unless the previous format is still read and
-/// converted ([`SettingsV4`], [`SettingsV3`]), which keeps a module's
-/// calibration across the update. Format 5 drops the startup applet, the
-/// last patch taking its place (journal/D-060); it reads format 4, which
-/// added the encoder acceleration (journal/D-059), and format 3, which
-/// keeps the trigger delay in microseconds (journal/D-055); the older ones
-/// are no longer read, the one module that held them having been saved
-/// again (journal/D-028).
+/// converted for a while, which keeps a module's calibration across the
+/// update. Format 5 drops the startup applet, the last patch taking its
+/// place (journal/D-060); the older ones are no longer read, the one module
+/// that held them having been saved again (journal/D-028).
 pub const FORMAT: u8 = 5;
-
-/// The previous format, still read ([`SettingsV4`]).
-const FORMAT_V4: u8 = 4;
-
-/// The format before it, still read ([`SettingsV3`]).
-const FORMAT_V3: u8 = 3;
 
 /// The acceleration a module starts with until set otherwise
 /// (journal/D-059): noticeable, short of the strongest.
@@ -142,59 +132,6 @@ impl Settings {
     }
 }
 
-/// [`Settings`] as format 4 kept them, with the applet to start in: read so
-/// that an update keeps a module's calibration, then converted without it,
-/// the last patch taking its place (journal/D-060).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-struct SettingsV4 {
-    calibration: Calibration,
-    startup_app: AppId,
-    display: DisplaySettings,
-    encoder_reversed: [bool; ENCODERS],
-    trigger_delay_micros: u16,
-    encoder_acceleration: u8,
-}
-
-impl From<SettingsV4> for Settings {
-    fn from(old: SettingsV4) -> Self {
-        Self {
-            calibration: old.calibration,
-            display: old.display,
-            encoder_reversed: old.encoder_reversed,
-            trigger_delay_micros: old.trigger_delay_micros,
-            encoder_acceleration: old.encoder_acceleration,
-        }
-    }
-}
-
-impl PostcardValue<'_> for SettingsV4 {}
-
-/// [`Settings`] as format 3 kept them, before the encoder acceleration: read
-/// so that an update keeps a module's calibration, then converted with the
-/// default acceleration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-struct SettingsV3 {
-    calibration: Calibration,
-    startup_app: AppId,
-    display: DisplaySettings,
-    encoder_reversed: [bool; ENCODERS],
-    trigger_delay_micros: u16,
-}
-
-impl From<SettingsV3> for Settings {
-    fn from(old: SettingsV3) -> Self {
-        Self {
-            calibration: old.calibration,
-            display: old.display,
-            encoder_reversed: old.encoder_reversed,
-            trigger_delay_micros: old.trigger_delay_micros,
-            encoder_acceleration: DEFAULT_ACCELERATION,
-        }
-    }
-}
-
-impl PostcardValue<'_> for SettingsV3 {}
-
 impl Default for Settings {
     fn default() -> Self {
         Self::DEFAULT
@@ -214,20 +151,15 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`], in this format or the two before;
-/// `None` for anything else, including settings in an older format.
+/// Decodes settings written by [`encode`]; `None` for anything else,
+/// including settings in an older format.
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
-    match format {
-        FORMAT => postcard::from_bytes(body).ok(),
-        FORMAT_V4 => postcard::from_bytes::<SettingsV4>(body)
-            .ok()
-            .map(Settings::from),
-        FORMAT_V3 => postcard::from_bytes::<SettingsV3>(body)
-            .ok()
-            .map(Settings::from),
-        _ => None,
+    if format == FORMAT {
+        postcard::from_bytes(body).ok()
+    } else {
+        None
     }
 }
 
@@ -299,7 +231,7 @@ impl<F: NorFlash> SettingsStore<F> {
     }
 
     /// The most recently saved settings, `None` if there are none in the
-    /// current [`FORMAT`] nor the two before, which are converted.
+    /// current [`FORMAT`].
     ///
     /// # Errors
     ///
@@ -308,21 +240,7 @@ impl<F: NorFlash> SettingsStore<F> {
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
         let fetched =
             embassy_futures::block_on(self.map.fetch_item::<Settings>(&mut self.buffer, &FORMAT))?;
-        if fetched.is_some() {
-            return Ok(fetched);
-        }
-        let v4 = embassy_futures::block_on(
-            self.map
-                .fetch_item::<SettingsV4>(&mut self.buffer, &FORMAT_V4),
-        )?;
-        if let Some(old) = v4 {
-            return Ok(Some(old.into()));
-        }
-        let v3 = embassy_futures::block_on(
-            self.map
-                .fetch_item::<SettingsV3>(&mut self.buffer, &FORMAT_V3),
-        )?;
-        Ok(v3.map(Settings::from))
+        Ok(fetched)
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -356,11 +274,9 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DEFAULT_ACCELERATION, DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_V3, FORMAT_V4,
-        LoadOutcome, MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV3, SettingsV4,
-        decode, encode,
+        DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS, Settings,
+        SettingsStore, decode, encode,
     };
-    use crate::apps::AppId;
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
     use crate::testing::MemoryFlash;
 
@@ -385,39 +301,6 @@ mod tests {
             encoder_reversed: [true, false],
             trigger_delay_micros: MAX_TRIGGER_DELAY_MICROS,
             encoder_acceleration: 0,
-        }
-    }
-
-    /// [`unusual`] as format 4 kept it, with an applet to start in.
-    fn unusual_v4() -> SettingsV4 {
-        let new = unusual();
-        SettingsV4 {
-            calibration: new.calibration,
-            startup_app: AppId::Scope,
-            display: new.display,
-            encoder_reversed: new.encoder_reversed,
-            trigger_delay_micros: new.trigger_delay_micros,
-            encoder_acceleration: new.encoder_acceleration,
-        }
-    }
-
-    /// [`unusual`] as format 3 kept it.
-    fn unusual_v3() -> SettingsV3 {
-        let new = unusual();
-        SettingsV3 {
-            calibration: new.calibration,
-            startup_app: AppId::Scope,
-            display: new.display,
-            encoder_reversed: new.encoder_reversed,
-            trigger_delay_micros: new.trigger_delay_micros,
-        }
-    }
-
-    /// [`unusual`] read back from format 3: the default acceleration.
-    fn unusual_converted() -> Settings {
-        Settings {
-            encoder_acceleration: DEFAULT_ACCELERATION,
-            ..unusual()
         }
     }
 
@@ -450,48 +333,15 @@ mod tests {
     }
 
     #[test]
-    fn format_4_is_read_without_its_startup_applet() {
-        let mut buffer = [0; ENCODED_MAX];
-        buffer[0] = FORMAT_V4;
-        let used = postcard::to_slice(&unusual_v4(), &mut buffer[1..])
-            .unwrap()
-            .len();
-        assert_eq!(decode(&buffer[..=used]), Some(unusual()));
-
+    fn settings_of_an_older_format_are_ignored() {
         let mut store = SettingsStore::new(MemoryFlash::erased());
         embassy_futures::block_on(store.map.store_item(
             &mut store.buffer,
-            &FORMAT_V4,
-            &unusual_v4(),
+            &(FORMAT - 1),
+            &unusual(),
         ))
         .unwrap();
-        assert_eq!(store.load(), Ok(Some(unusual())), "the calibration kept");
-    }
-
-    #[test]
-    fn format_3_is_read_with_the_default_acceleration() {
-        let mut buffer = [0; ENCODED_MAX];
-        buffer[0] = FORMAT_V3;
-        let used = postcard::to_slice(&unusual_v3(), &mut buffer[1..])
-            .unwrap()
-            .len();
-        assert_eq!(decode(&buffer[..=used]), Some(unusual_converted()));
-    }
-
-    #[test]
-    fn a_module_saved_in_format_3_keeps_its_calibration() {
-        let mut store = SettingsStore::new(MemoryFlash::erased());
-        embassy_futures::block_on(store.map.store_item(
-            &mut store.buffer,
-            &FORMAT_V3,
-            &unusual_v3(),
-        ))
-        .unwrap();
-        assert_eq!(store.load(), Ok(Some(unusual_converted())));
-
-        // Saved again, the current format wins.
-        store.save(&unusual()).unwrap();
-        assert_eq!(store.load(), Ok(Some(unusual())));
+        assert_eq!(store.load(), Ok(None), "the defaults, not a misreading");
     }
 
     #[test]

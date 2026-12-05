@@ -1176,10 +1176,9 @@ its sleeve, so the sign reads directly.
    menu does not open.
 
 5. A module never set up starts with `TRIG DLY` at `1.0ms` (journal/D-055).
-   A module whose settings were saved by a firmware before format 4 keeps
-   them, calibration included, with `ENC ACCEL` at `2` (journal/D-059); one
-   saved in format 4 keeps them too, `START APP` gone from `SETUP`
-   (journal/D-060).
+   Only settings in format 5 are read (journal/D-028, revision of
+   2026-12-05): a module last saved by an older firmware starts on the
+   defaults, calibration included, until calibrated and saved again.
 
 6. **Encoder acceleration** (journal/D-059). In `TONE`, `NOTE` (85
    values): a quick spin of the right encoder crosses the range in a turn

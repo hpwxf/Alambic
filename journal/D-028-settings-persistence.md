@@ -162,3 +162,10 @@ survive à la mise à jour. Les patchs (D-060) prennent les 11 secteurs suivants
 (`0x601F_4000`–`0x601F_EFFF`, `board::PATCH_FLASH_OFFSET`), avec le même pilote ROM, dont `flash_store.rs` fait un
 `RomFlash` par région (`Region::SETTINGS`, `Region::PATCHES`), initialisé une fois. Toute l'EEPROM émulée de
 Teensyduino est désormais à ce firmware ; le secteur du programme de restauration reste intouché.
+
+## Révision du 2026-12-05 (bis) : formats 4 et 3 retirés
+
+À la demande de l'utilisateur, une fois son module réenregistré en format 5 : seul le format 5 est lu (`SettingsV4`,
+`SettingsV3` et leurs conversions retirés de `settings.rs`, de `SettingsStore::load` et de `decode`). Un réglage plus
+ancien est ignoré, comme la règle le prévoit ; un module mis à jour depuis un firmware antérieur démarre sur les valeurs
+par défaut, calibration comprise.
