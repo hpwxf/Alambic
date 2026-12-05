@@ -13,15 +13,15 @@
 //! drawn apart from its place, with a chance of their own, and compared to
 //! the density and the legato as they read, so those act at once too
 //! (journal/D-047, revision of 2026-11-27, continued); and its duration's
-//! weight, which [`super::timing`] shares a group's periods by (continued
+//! weight, which [`crate::apps::rhythm::timing`] shares a group's periods by (continued
 //! 2).
 //!
 //! Every draw comes from one xorshift generator seeded the same at start, so
 //! a run replays exactly, on every backend.
 
 use super::scale::{Pitch, Scale};
-use super::timing::MIDDLE_WEIGHT;
 use super::window::{PLACE_MAX, Window};
+use crate::apps::rhythm::timing::MIDDLE_WEIGHT;
 
 /// The most steps a sequence has.
 pub const MAX_STEPS: usize = 32;
@@ -286,7 +286,7 @@ impl Sequence {
     /// Moves to step `index`, redrawing first its place with
     /// `chance_percent` and its beat with `rhythm_percent`, apart: what
     /// [`Self::clock`] does, for a caller that knows the step (the timing
-    /// of a group, [`super::timing`]). Nothing past the last step.
+    /// of a group, [`crate::apps::rhythm::timing`]). Nothing past the last step.
     pub fn enter(&mut self, index: usize, chance_percent: u8, rhythm_percent: u8, draw: Draw) {
         let Ok(position) = u8::try_from(index) else {
             return;

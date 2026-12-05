@@ -38,11 +38,11 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// The modules under `oc_core::apps` that are no applet: the app model and
-/// the generators' composition, and `common`, where whatever several applets
-/// share lives, so that a new shared part counts as shared without a line
-/// here.
-const NOT_APPLETS: [&str; 4] = ["param", "sound", "bus", "common"];
+/// The modules under `oc_core::apps` that are no applet: the app model, the
+/// generators' composition, the order of the updates, and `common`, where
+/// whatever several applets share lives, so that a new shared part counts as
+/// shared without a line here.
+const NOT_APPLETS: [&str; 5] = ["param", "sound", "bus", "order", "common"];
 
 /// One function of the image.
 #[derive(Debug, Clone, PartialEq, Eq)]

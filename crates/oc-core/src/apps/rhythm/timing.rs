@@ -1,6 +1,7 @@
-//! When `MELODY`'s steps start: each step's duration, redistributed over a
+//! When `RHYTHM`'s steps start: each step's duration, redistributed over a
 //! group of steps that always takes as many clock periods as it has steps
-//! (journal/D-047, revision of 2026-11-27, continued 2).
+//! (journal/D-058; first written for `MELODY`, journal/D-047, revision of
+//! 2026-11-27, continued 2).
 //!
 //! A step keeps a duration *weight*, drawn once with its rhythm, as it keeps
 //! a place for its pitch. At the clock edge that starts a group, a [`Plan`]
@@ -14,7 +15,7 @@
 //! phase grows, between edges predicted from the clock's period, at each
 //! edge realigned.
 
-use super::sequence::MAX_STEPS;
+use super::pattern::MAX_STEPS;
 use crate::fixed::{ONE, exp2, log2};
 
 /// The longest group, in steps: a whole loop.

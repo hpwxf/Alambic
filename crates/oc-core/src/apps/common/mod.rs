@@ -10,9 +10,12 @@
 //! * [`amount`]: an amount from 0 to 100 %, 20 % a volt (`SUPERSAW`'s
 //!   `DETUNE` and `MIX`, `ACIDITY`'s filter and accent);
 //! * [`shape`]: `SHAPE` and `WIDTH`, a sawtooth blended into a pulse, and
-//!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDITY`).
+//!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDITY`);
+//! * [`steps`]: the playhead, a pulse on a port and the screen's signed
+//!   values (`NOTES`, `RHYTHM`).
 
 pub mod amount;
 pub mod level;
 pub mod note;
 pub mod shape;
+pub mod steps;

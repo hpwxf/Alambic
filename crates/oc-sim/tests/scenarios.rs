@@ -332,7 +332,7 @@ fn melody_edits_a_step_on_the_screen() {
 #[test]
 fn melody_lays_its_columns_out_by_duration() {
     use oc_core::apps::melody::Setting;
-    use oc_core::apps::melody::timing::Grid;
+    use oc_core::apps::rhythm::timing::Grid;
     let mut simulator = replay("melody_durations");
     let melody = simulator.app::<MelodyApp>();
     assert_eq!(melody.settings().shape.variation, 100);

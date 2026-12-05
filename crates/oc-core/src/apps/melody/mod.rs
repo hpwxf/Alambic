@@ -10,7 +10,7 @@
 //! `CH1` and `CH2` carry a chord stacked in the scale on it
 //! ([`scale::chord`]), `GATE` a gate for `GATE` percent of the step's
 //! duration. A step lasts a clock period, or its share of a group of
-//! `GROUP` periods when `VARIATION` spreads the durations ([`timing`]). Which of the four ports reaches which jack is the routing page's
+//! `GROUP` periods when `VARIATION` spreads the durations ([`crate::apps::rhythm::timing`]). Which of the four ports reaches which jack is the routing page's
 //! (journal/D-046), not a setting of the applet's.
 //! The outputs hold their levels between steps: one change a step, nothing
 //! per sample.
@@ -28,7 +28,6 @@
 
 pub mod scale;
 pub mod sequence;
-pub mod timing;
 pub mod window;
 
 use crate::apps::fresh::{self, Blank, Unstarted};
@@ -36,10 +35,12 @@ use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
-use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, starts};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
+use crate::apps::rhythm::timing::{
+    Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, starts,
+};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;

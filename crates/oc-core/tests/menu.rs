@@ -322,8 +322,8 @@ fn the_menu_fills_an_empty_slot_and_empties_one_with_nothing() {
     assert!(!engine.menu_is_open());
     assert_eq!(
         engine.current_app(),
-        AppId::Melody,
-        "the entry above NOTHING, in the second slot"
+        AppId::Rhythm,
+        "the entry above NOTHING, the last, in the second slot"
     );
     assert_eq!(
         engine.apps().at(0).map(oc_core::apps::App::id),

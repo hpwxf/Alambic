@@ -1,0 +1,1179 @@
+//! The Rhythm applet (journal/D-058): `MELODY`'s rhythm without its
+//! pitches, a looping pattern of steps that play, rest or tie, each lasting
+//! its share of a group of clock periods.
+//!
+//! Each rising edge on `CLOCK` counts a period; the edge that starts a group
+//! of `GROUP` steps shares its periods between them by their weights,
+//! contrasted by `VARIATION` and bent by `SKEW`, on the quantum `GRID`
+//! ([`timing`]). A step reached sends a pulse on `TRIG`, played or not; one
+//! that plays opens `GATE` for `GATE` percent of its duration, or holds it
+//! into the next when that one ties to it; `ACCENT` carries the step's
+//! weight, `LOOP` a pulse with the first `TRIG` of each pass. A step given no
+//! share of its group, or starting less than [`MIN_SPACING_MICROS`] after
+//! the last pulse, is absorbed: reached, but it sends nothing, so an applet
+//! clocked by `TRIG` does not move on, and `LOOP` realigns it on the next
+//! pass. `RESET` arms the pattern: the next clock starts a group on the
+//! first step.
+//!
+//! `NOTES` clocked by `TRIG`, reset by `LOOP` and gated by `GATE` plays what
+//! `MELODY` plays; any other applet can read the four ports.
+//!
+//! Panel: the left encoder picks a setting, the right one changes it; the
+//! right switch opens the setting's input submenu, or rerolls the pattern on
+//! `REROLL`. The left switch enters the steps at the bottom of the screen:
+//! there the left encoder picks a step, the right one changes its weight, a
+//! click of the right switch makes it play or rest, a long press draws its
+//! beat anew, and the left switch leaves.
+
+pub mod pattern;
+pub mod timing;
+
+use core::fmt::Write as _;
+
+use self::pattern::{MAX_STEPS, Pattern, RANK_DRAWN_MAX, Ranks, Rhythm};
+use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, starts};
+use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
+use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
+use crate::apps::sound::Params;
+use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
+use crate::fmt::TextBuf;
+use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::{self, Ink, Point};
+use crate::modulation::Rate;
+use crate::modulation::editor::Param;
+use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
+use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::tempo::Tempo;
+use crate::text::fonts::FONT_5X8;
+use crate::text::{self, Alignment, TextStyle};
+
+/// A gate's length while the clock's period is unknown.
+pub const UNKNOWN_GATE_MICROS: u32 = 10_000;
+
+/// The shortest gate.
+const MIN_GATE_MICROS: u32 = 1_000;
+
+/// The least time between two pulses on `TRIG`: a pulse ([`Pulse::MICROS`])
+/// and as long again low, so that an input reading the port sees every one
+/// of them (journal/D-058). A step that would start sooner is absorbed.
+pub const MIN_SPACING_MICROS: u32 = 2 * Pulse::MICROS;
+
+/// `ACCENT` at the heaviest weight: 5 V.
+const ACCENT_MAX_MV: MilliVolts = 5_000;
+
+/// Settings shown per page, under the title bar and above the steps.
+const PAGE_ROWS: usize = 4;
+
+/// Pages of settings.
+const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
+
+/// Top of the steps, a row under the last setting.
+const STEPS_TOP: i32 = 5 * ROW_HEIGHT + 1;
+
+/// The lowest bar a step draws, so that the lightest still shows.
+const MIN_BAR: i32 = 2;
+
+/// Right edge of the value column, left of the input column.
+const VALUE_RIGHT: i32 = 98;
+
+/// Right edge of the input column.
+const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+
+/// Left edge of the title's step, `06/16`.
+const STEP_LEFT: i32 = 48;
+
+/// Steps at start: `MELODY`'s.
+const DEFAULT_LENGTH: u8 = 8;
+
+/// Steps in a group at start: four clock periods, a beat of sixteenths.
+pub const DEFAULT_GROUP: u8 = 4;
+
+/// What a detent of the editor changes a step's weight by: a sixteenth of
+/// its course.
+const WEIGHT_DETENT: i32 = 16;
+
+/// How long `REROLL` reads `DONE` after a reroll.
+const REROLLED_MICROS: u32 = 500_000;
+
+/// What the panel sets, one field each, in the order of the parameters and
+/// of the screen: the index of each but `REROLL` is its parameter's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    /// Steps in the loop.
+    Length,
+    /// The chance a step's beat is redrawn as the clock reaches it.
+    Chance,
+    /// The share of the steps that play.
+    Density,
+    /// The share of the played steps that tie to the one before.
+    Legato,
+    /// The gate's length, in percent of the step's duration.
+    Gate,
+    /// The contrast of the steps' durations within a group.
+    Variation,
+    /// Steps whose durations sum to as many clock periods.
+    Group,
+    /// The quantum of the durations.
+    Grid,
+    /// The curve over the durations' weights: mostly short or mostly long.
+    Skew,
+    /// Draws the whole pattern anew.
+    Reroll,
+}
+
+impl Setting {
+    /// Every setting, in the order of the parameters, the action last.
+    pub const ALL: [Self; 10] = [
+        Self::Length,
+        Self::Chance,
+        Self::Density,
+        Self::Legato,
+        Self::Gate,
+        Self::Variation,
+        Self::Group,
+        Self::Grid,
+        Self::Skew,
+        Self::Reroll,
+    ];
+
+    /// Its parameter's index, `None` for `REROLL`, an action.
+    const fn param(self) -> Option<usize> {
+        match self {
+            Self::Reroll => None,
+            other => Some(other as usize),
+        }
+    }
+
+    /// Where this setting's input is kept, `None` for one that takes none:
+    /// its rank among the assignable parameters (journal/D-045).
+    const fn input_slot(self) -> Option<usize> {
+        match self {
+            Self::Length => Some(0),
+            Self::Chance => Some(1),
+            Self::Density => Some(2),
+            Self::Variation => Some(3),
+            _ => None,
+        }
+    }
+
+    /// How an input moves it (journal/D-035).
+    // Every bound here is below a hundred; `From` is not `const`.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    const fn rate(self) -> Option<Rate> {
+        let rate = match self {
+            // Four steps a volt.
+            Self::Length => Rate::new((1, MAX_STEPS as i32), 1, (1, 250)),
+            // 20 % a volt.
+            Self::Chance | Self::Density | Self::Variation => Rate::new((0, 100), 0, (1, 50)),
+            _ => return None,
+        };
+        Some(rate)
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Length => "LENGTH",
+            Self::Chance => "PROB",
+            Self::Density => "DENSITY",
+            Self::Legato => "LEGATO",
+            Self::Gate => "GATE",
+            Self::Variation => "VARIATION",
+            Self::Group => "GROUP",
+            Self::Grid => "GRID",
+            Self::Skew => "SKEW",
+            Self::Reroll => "REROLL",
+        }
+    }
+}
+
+/// The fields in the order the left encoder walks them and the screen lists
+/// them, four a page: the loop and how it plays; the gate and the
+/// durations; their curve and the action.
+pub const FIELDS: [Setting; 10] = Setting::ALL;
+
+/// The signal that sweeps `setting` over all its values when it follows its
+/// input; `None` for a setting that takes no input.
+#[must_use]
+pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
+    setting.rate().map(Rate::sweep)
+}
+
+/// What the panel sets, inputs aside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    /// Steps in the loop.
+    pub length: u8,
+    /// The chance a step's beat is redrawn, in percent.
+    pub chance_percent: u8,
+    /// Which steps play and which tie.
+    pub rhythm: Rhythm,
+    /// The gate's length, in percent of the step's duration.
+    pub gate_percent: u8,
+    /// How a group's durations are shaped.
+    pub shape: Shape,
+    /// Steps in a group, 1 to [`MAX_GROUP`]; at most the loop's length.
+    pub group: u8,
+}
+
+impl Settings {
+    /// The settings at start: `MELODY`'s rhythm at start.
+    pub const DEFAULT: Self = Self {
+        length: DEFAULT_LENGTH,
+        chance_percent: 0,
+        rhythm: Rhythm::DEFAULT,
+        gate_percent: 50,
+        shape: Shape::DEFAULT,
+        group: DEFAULT_GROUP,
+    };
+
+    /// The value of a setting that takes an input, as a number.
+    fn number(&self, setting: Setting) -> i32 {
+        match setting {
+            Setting::Length => i32::from(self.length),
+            Setting::Chance => i32::from(self.chance_percent),
+            Setting::Density => i32::from(self.rhythm.density),
+            Setting::Variation => i32::from(self.shape.variation),
+            _ => 0,
+        }
+    }
+
+    /// Sets a setting that takes an input from a number within its bounds.
+    fn set_number(&mut self, setting: Setting, value: i32) {
+        let byte = u8::try_from(value).unwrap_or(0);
+        match setting {
+            Setting::Length => self.length = byte,
+            Setting::Chance => self.chance_percent = byte,
+            Setting::Density => self.rhythm.density = byte,
+            Setting::Variation => self.shape.variation = byte,
+            _ => {}
+        }
+    }
+}
+
+/// What `RHYTHM` is set by (journal/D-043), in the order of the screen.
+// Every bound here is below a hundred; `From` is not `const`.
+#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
+pub const PARAM_SPECS: [ParamSpec; 9] = [
+    ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
+    ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("LEGATO", (0, 100), 1, 0, Unit::Percent),
+    ParamSpec::number("GATE", (1, 99), 1, 0, Unit::Percent),
+    ParamSpec::number("VARIATION", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("GROUP", (1, MAX_GROUP as i32), 1, 0, Unit::None),
+    ParamSpec::choice("GRID", &GRID_NAMES),
+    ParamSpec::number(
+        "SKEW",
+        (-(MAX_SKEW as i32), MAX_SKEW as i32),
+        1,
+        0,
+        Unit::Percent,
+    ),
+];
+
+/// What `RHYTHM` can be read for: the step reached last, from 1.
+// `MAX_STEPS` is 32; `From` is not `const`.
+#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
+pub const OBSERVABLES: [ParamSpec; 1] = [ParamSpec::number(
+    "STEP",
+    (1, MAX_STEPS as i32),
+    1,
+    0,
+    Unit::None,
+)];
+
+/// What `RHYTHM` can be asked to do: draw the whole pattern anew, as
+/// `REROLL` does; arm it, as `RESET` does.
+pub const ACTIONS: [&str; 2] = ["REROLL", "RESET"];
+
+/// The gate on `GATE`: open for a time, or held to the next step for a tie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Gate {
+    /// Time left open.
+    micros: u32,
+    /// Whether it stays open until the next step, which ties to the step
+    /// playing.
+    held: bool,
+    /// Whether it is kept low on this tick, so that a new gate after a held
+    /// one shows its rising edge.
+    gap: bool,
+}
+
+impl Gate {
+    /// Shut, nothing held.
+    const SHUT: Self = Self {
+        micros: 0,
+        held: false,
+        gap: false,
+    };
+
+    /// Whether it is open now.
+    const fn open(self) -> bool {
+        !self.gap && (self.held || self.micros > 0)
+    }
+}
+
+/// A looping rhythm: a trigger per step, a gate, an accent and the loop's
+/// start.
+#[derive(Debug, Clone)]
+pub struct RhythmApp {
+    settings: Settings,
+    pattern: Pattern,
+    /// The rate of `CLOCK`, which the durations are shares of.
+    tempo: Tempo,
+    /// The submenu of a setting's input; the inputs themselves are the
+    /// host's (journal/D-056).
+    assign_menu: AssignMenu,
+    /// The group under way and which of its steps have started.
+    schedule: Schedule,
+    /// Whether the draws at the clock are held, the applet frozen
+    /// (journal/D-049, revision of 2026-11-27).
+    holding: bool,
+    /// The step `TRIG` pulsed for last, which `ACCENT` carries.
+    triggered: usize,
+    /// `TRIG`'s pulse.
+    trigger: Pulse,
+    /// `LOOP`'s pulse.
+    looped: Pulse,
+    /// Whether the first step was reached since the last pulse on `LOOP`:
+    /// the next `TRIG` pulses `LOOP` too.
+    loop_due: bool,
+    /// Time since the last pulse on `TRIG`, saturated.
+    since_trigger: u32,
+    selected: usize,
+    /// The step the panel edits, `None` outside the steps.
+    editing: Option<usize>,
+    /// `CLOCK` and `RESET` on the last tick, for their rising edges.
+    high: [bool; 2],
+    gate: Gate,
+    /// How long `REROLL` still reads `DONE`.
+    rerolled: u32,
+    outputs: [MilliVolts; CV_CHANNELS],
+}
+
+impl RhythmApp {
+    /// The default settings, a pattern drawn, armed.
+    #[must_use]
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                settings: Settings::DEFAULT,
+                pattern: Pattern::BLANK,
+                tempo: Tempo::new(),
+                assign_menu: AssignMenu::new(),
+                schedule: Schedule::ARMED,
+                holding: false,
+                triggered: 0,
+                trigger: Pulse::LOW,
+                looped: Pulse::LOW,
+                loop_due: true,
+                since_trigger: MIN_SPACING_MICROS,
+                selected: 0,
+                editing: None,
+                high: [false; 2],
+                gate: Gate::SHUT,
+                rerolled: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
+    }
+
+    /// The settings as the panel set them.
+    #[must_use]
+    pub const fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// The steps and where the clock is in them.
+    #[must_use]
+    pub const fn pattern(&self) -> &Pattern {
+        &self.pattern
+    }
+
+    /// The setting the right encoder changes.
+    #[must_use]
+    pub const fn selected(&self) -> Setting {
+        FIELDS[self.selected]
+    }
+
+    /// The page of settings on screen, from 0: the selected setting's.
+    #[must_use]
+    pub const fn page(&self) -> usize {
+        self.selected / PAGE_ROWS
+    }
+
+    /// The step the panel edits, `None` outside the steps.
+    #[must_use]
+    pub const fn editing(&self) -> Option<usize> {
+        self.editing
+    }
+
+    /// Whether the input submenu is open.
+    #[must_use]
+    pub const fn assigning(&self) -> bool {
+        self.assign_menu.is_open()
+    }
+
+    /// The levels of the four ports now: `TRIG`, `GATE`, `ACCENT`, `LOOP`.
+    #[must_use]
+    pub const fn outputs(&self) -> [MilliVolts; CV_CHANNELS] {
+        self.outputs
+    }
+
+    /// Follows the panel, `CLOCK` and `RESET`, sets the outputs.
+    pub fn update(
+        &mut self,
+        input: &InputSnapshot,
+        assigned: &mut AssignmentsMut<'_>,
+    ) -> [MilliVolts; CV_CHANNELS] {
+        self.follow_panel(input, assigned);
+        let assigned = &assigned.as_ref();
+        let elapsed = input.elapsed_micros;
+        self.gate.micros = self.gate.micros.saturating_sub(elapsed);
+        self.gate.gap = false;
+        self.trigger.advance(elapsed);
+        self.looped.advance(elapsed);
+        self.since_trigger = self.since_trigger.saturating_add(elapsed);
+        self.rerolled = self.rerolled.saturating_sub(elapsed);
+        self.assign_menu.read(input, assigned);
+        self.tempo.advance(elapsed);
+
+        let [clock, reset] = [input.triggers[0], input.triggers[1]];
+        if reset && !self.high[1] {
+            self.arm();
+        }
+        if clock && !self.high[0] {
+            self.tempo.edge();
+            self.edge(assigned);
+        }
+        self.high = [clock, reset];
+        self.start_due(assigned);
+
+        self.outputs = self.levels();
+        self.outputs
+    }
+
+    /// The panel's settings, each input applied as it reads now.
+    fn with_inputs(&self, assigned: &Assignments<'_>) -> Settings {
+        let mut settings = self.settings;
+        for setting in Setting::ALL {
+            let (Some(slot), Some(rate)) = (setting.input_slot(), setting.rate()) else {
+                continue;
+            };
+            if let Some((millivolts, effect)) = assigned.reading(slot) {
+                let moved = rate.apply(settings.number(setting), millivolts, effect);
+                settings.set_number(setting, moved);
+            }
+        }
+        settings
+    }
+
+    /// The chance a step reached is redrawn with: none while the draws are
+    /// held.
+    const fn chance(&self, latched: &Settings) -> u8 {
+        if self.holding {
+            0
+        } else {
+            latched.chance_percent
+        }
+    }
+
+    /// Arms the pattern: the next clock starts a group on the first step,
+    /// the rest of the group under way abandoned.
+    fn arm(&mut self) {
+        self.pattern.reset();
+        self.schedule.arm();
+    }
+
+    /// Reaches step `step`, redrawing its beat first with `chance`: the
+    /// first step of the loop makes the next `TRIG` pulse `LOOP` too.
+    fn reach(&mut self, step: usize, chance: u8) {
+        self.pattern.enter(step, chance);
+        if step == 0 {
+            self.loop_due = true;
+        }
+    }
+
+    /// Counts a clock edge; one that starts a group reaches the steps the
+    /// last one left and plans the new one with the settings its inputs
+    /// give now.
+    fn edge(&mut self, assigned: &Assignments<'_>) {
+        let latched = self.with_inputs(assigned);
+        self.pattern.set_length(latched.length);
+        let length = usize::from(self.pattern.length());
+        let Edge::Starts { skipped, first } = self.schedule.edge(length) else {
+            return;
+        };
+        let chance = self.chance(&latched);
+        for step in skipped.filter(|&step| step < length) {
+            self.reach(step, chance);
+        }
+        let count = usize::from(latched.group.max(1)).min(length - first);
+        let weights = self.pattern.weights();
+        self.schedule.begin(Plan::new(
+            first,
+            &weights[first..first + count],
+            latched.shape,
+        ));
+    }
+
+    /// Starts every step of the group now due.
+    fn start_due(&mut self, assigned: &Assignments<'_>) {
+        let since = self.tempo.since_micros().unwrap_or(0);
+        let period = self.tempo.period_micros();
+        while let Some(index) = self.schedule.due(since, period) {
+            self.start(index, assigned);
+        }
+    }
+
+    /// Starts step `index` of the group with the settings its inputs give
+    /// now.
+    ///
+    /// An absorbed step (no share of the group, or too soon after the last
+    /// pulse) sends nothing. Any other pulses `TRIG`; a silent one closes a
+    /// held gate; one that plays ties to a held gate or opens a new one (a
+    /// tick low first after an open one) for `GATE` percent of its duration,
+    /// and holds it to the next step that plays when that one ties to it.
+    fn start(&mut self, index: usize, assigned: &Assignments<'_>) {
+        let Some(plan) = self.schedule.plan().copied() else {
+            return;
+        };
+        let latched = self.with_inputs(assigned);
+        self.pattern.set_length(latched.length);
+        let step = plan.first() + index;
+        if step >= usize::from(self.pattern.length()) {
+            // The loop shrank under the group: the next edge goes on.
+            return;
+        }
+        self.reach(step, self.chance(&latched));
+        if plan.length(index) == 0 || self.since_trigger < MIN_SPACING_MICROS {
+            return;
+        }
+        self.trigger.fire();
+        self.since_trigger = 0;
+        self.triggered = step;
+        if self.loop_due {
+            self.looped.fire();
+            self.loop_due = false;
+        }
+        let rhythm = latched.rhythm;
+        let beat = self.pattern.beat(step);
+        if !beat.plays(rhythm) {
+            self.gate.held = false;
+            return;
+        }
+        let tied = beat.ties(rhythm) && self.gate.held;
+        if !tied && (self.gate.held || self.gate.micros > 0) {
+            self.gate.gap = true;
+        }
+        let next = match plan.next_played(index) {
+            Some(next) => plan.first() + next,
+            None => self.pattern.after(plan.first() + plan.count() - 1),
+        };
+        self.gate.held = self.pattern.beat(next).ties(rhythm);
+        let gate = self
+            .tempo
+            .period_micros()
+            .map_or(UNKNOWN_GATE_MICROS, |period| {
+                let duration = u64::from(plan.duration_micros(index, period));
+                let part = duration * u64::from(latched.gate_percent) / 100;
+                u32::try_from(part).unwrap_or(u32::MAX)
+            });
+        self.gate.micros = gate.max(MIN_GATE_MICROS);
+    }
+
+    /// Draws the whole pattern anew.
+    fn reroll(&mut self) {
+        self.pattern.reroll();
+        self.rerolled = REROLLED_MICROS;
+    }
+
+    /// What the four ports carry: `TRIG`, `GATE`, `ACCENT`, `LOOP`.
+    fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
+        let weight = i32::from(self.pattern.beat(self.triggered).weight);
+        [
+            self.trigger.level(),
+            if self.gate.open() { HIGH_MV } else { 0 },
+            weight * ACCENT_MAX_MV / i32::from(RANK_DRAWN_MAX),
+            self.looped.level(),
+        ]
+    }
+
+    fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
+        if self
+            .assign_menu
+            .follow(input, sweep(self.selected()), assigned)
+        {
+            return;
+        }
+        let assigned = &assigned.as_ref();
+        let length = usize::from(self.pattern.length());
+        if input.buttons.pressed(Button::LeftEncoder) {
+            self.editing = match self.editing {
+                Some(_) => None,
+                None => Some(self.pattern.position().unwrap_or(0).min(length - 1)),
+            };
+        }
+        if let Some(step) = self.editing {
+            let step = wrapped(
+                step.min(length - 1),
+                length,
+                i32::from(input.controls.delta(0)),
+            );
+            self.editing = Some(step);
+            let turns = i32::from(input.controls.delta(1));
+            if turns != 0 {
+                let weight = i32::from(self.pattern.beat(step).weight) + turns * WEIGHT_DETENT;
+                let weight = weight.clamp(0, i32::from(RANK_DRAWN_MAX));
+                self.pattern
+                    .set_weight(step, u8::try_from(weight).unwrap_or(0));
+            }
+            if input.buttons.tapped(Button::RightEncoder) {
+                let plays = self
+                    .pattern
+                    .beat(step)
+                    .plays(self.with_inputs(assigned).rhythm);
+                self.pattern.set_plays(step, !plays);
+            }
+            if input.buttons.long_pressed(Button::RightEncoder) {
+                self.pattern.redraw(step);
+            }
+            return;
+        }
+        let picks = i32::from(input.controls.delta(0));
+        if picks != 0 {
+            self.selected = wrapped(self.selected, FIELDS.len(), picks);
+        }
+        if input.buttons.tapped(Button::RightEncoder) {
+            match self.selected() {
+                Setting::Reroll => self.reroll(),
+                setting => {
+                    if let Some(slot) = setting.input_slot() {
+                        self.assign_menu.open(slot);
+                    }
+                }
+            }
+        }
+        let turns = i32::from(input.controls.delta(1));
+        if turns != 0 {
+            self.change(self.selected(), turns);
+        }
+    }
+
+    /// Turns `setting` by `turns` detents, within its bounds; `GRID`, an
+    /// amount, stops at its ends.
+    fn change(&mut self, setting: Setting, turns: i32) {
+        let Some(index) = setting.param() else {
+            return;
+        };
+        let value = match (self.get(index), PARAM_SPECS[index].kind) {
+            (Some(ParamValue::Number(value)), Kind::Number { min, max, .. }) => {
+                ParamValue::Number((value + turns).clamp(min, max))
+            }
+            (Some(ParamValue::Choice(choice)), Kind::Choice(names)) => {
+                let last = i32::try_from(names.len()).unwrap_or(1) - 1;
+                let moved = (i32::from(choice) + turns).clamp(0, last);
+                ParamValue::Choice(u8::try_from(moved).unwrap_or(0))
+            }
+            _ => return,
+        };
+        let _ = self.set(index, value);
+    }
+
+    /// The value of `setting` in `settings`, as the screen shows it.
+    fn write_value(setting: Setting, settings: &Settings, out: &mut TextBuf<16>) {
+        let _ = match setting {
+            Setting::Length => write!(out, "{}", settings.length),
+            Setting::Chance => write!(out, "{}%", settings.chance_percent),
+            Setting::Density => write!(out, "{}%", settings.rhythm.density),
+            Setting::Legato => write!(out, "{}%", settings.rhythm.legato),
+            Setting::Gate => write!(out, "{}%", settings.gate_percent),
+            Setting::Variation => write!(out, "{}%", settings.shape.variation),
+            Setting::Group => write!(out, "{}", settings.group),
+            Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
+            Setting::Skew => write_percent(out, i32::from(settings.shape.skew)),
+            Setting::Reroll => write!(out, "PRESS"),
+        };
+    }
+
+    /// `setting`'s value as its row shows it: `REROLL` says `DONE` for a
+    /// moment after a reroll.
+    fn value_text(&self, setting: Setting) -> TextBuf<16> {
+        let mut value = TextBuf::<16>::new();
+        if setting == Setting::Reroll && self.rerolled > 0 {
+            let _ = write!(value, "DONE");
+        } else {
+            Self::write_value(setting, &self.settings, &mut value);
+        }
+        value
+    }
+
+    /// Draws the settings, the steps and, open, the input submenu.
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _context: &TickContext,
+        assigned: &Assignments<'_>,
+    ) {
+        frame.clear();
+        self.render_title(frame);
+        self.render_settings(frame, assigned);
+        self.render_steps(frame, assigned);
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned);
+        }
+    }
+
+    /// The title bar: the applet, or `EDIT` in the steps with the step's
+    /// weight at the right; the step reached or edited, of the loop.
+    fn render_title(&self, frame: &mut FrameBuffer) {
+        let lit = TextStyle::lit(&FONT_5X8);
+        let (title, step) = match self.editing {
+            Some(step) => ("EDIT", Some(step)),
+            None => ("RHYTHM", self.pattern.position()),
+        };
+        text::draw(frame, title, Point::new(TITLE_LEFT, 0), lit);
+        let mut at = TextBuf::<8>::new();
+        let _ = match step {
+            Some(step) => write!(at, "{:02}/{:02}", step + 1, self.pattern.length()),
+            None => write!(at, "--/{:02}", self.pattern.length()),
+        };
+        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
+        if let Some(step) = self.editing {
+            let mut weight = TextBuf::<8>::new();
+            let _ = write!(weight, "W{}", self.pattern.beat(step).weight);
+            text::draw(
+                frame,
+                weight.as_str(),
+                Point::new(INPUT_RIGHT, 0),
+                lit.aligned(Alignment::Right),
+            );
+        }
+    }
+
+    /// A page of settings under the title bar, the one picked highlighted.
+    fn render_settings(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+        let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
+        scroll_bar(
+            frame,
+            0,
+            ROW_HEIGHT,
+            SCROLL_WIDTH,
+            rows * ROW_HEIGHT,
+            self.page(),
+            PAGES,
+        );
+        let first = self.page() * PAGE_ROWS;
+        let shown = &FIELDS[first..(first + PAGE_ROWS).min(FIELDS.len())];
+        for (row, &setting) in (1..).zip(shown) {
+            let top = row * ROW_HEIGHT;
+            let picked = self.editing.is_none() && setting == self.selected();
+            if picked {
+                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
+            }
+            let style = if picked {
+                TextStyle::dark(&FONT_5X8)
+            } else {
+                TextStyle::lit(&FONT_5X8)
+            };
+            text::draw(
+                frame,
+                setting.label(),
+                Point::new(LIST_LEFT + 2, top),
+                style,
+            );
+            let slot = setting.input_slot();
+            // A setting that follows its input shows the input alone.
+            let hidden = slot.is_some_and(|slot| assigned.assign(slot).sets());
+            if !hidden {
+                text::draw(
+                    frame,
+                    self.value_text(setting).as_str(),
+                    Point::new(VALUE_RIGHT, top),
+                    style.aligned(Alignment::Right),
+                );
+            }
+            if let Some(slot) = slot {
+                assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
+            }
+        }
+    }
+
+    /// Where each step of the loop starts, in 16.16 clock periods, as the
+    /// settings and their inputs share the groups now.
+    fn starts(&self, assigned: &Assignments<'_>) -> [u32; MAX_STEPS + 1] {
+        let latched = self.with_inputs(assigned);
+        let length = usize::from(self.pattern.length());
+        starts(
+            &self.pattern.weights()[..length],
+            usize::from(latched.group),
+            latched.shape,
+        )
+    }
+
+    /// The steps of the loop at the bottom of the screen, side by side, each
+    /// column as wide as the step lasts (a pixel at least, so an absorbed
+    /// step can still be edited): a bar as high as its weight, filled when
+    /// it plays, its top dotted when it rests or is absorbed, joined to the
+    /// bar before when it ties; the playhead over the step reached, the step
+    /// edited framed.
+    fn render_steps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+        let length = usize::from(self.pattern.length());
+        let count = i32::try_from(length).unwrap_or(1);
+        let rhythm = self.with_inputs(assigned).rhythm;
+        let starts = self.starts(assigned);
+        // Columns from x = 1, a pixel left of the first and one right of
+        // each for the editor's frame; a pixel each, the rest shared by
+        // duration.
+        let span = WIDTH_I32 - 1;
+        let loop_end = i64::from(starts[length].max(1));
+        let left = |index: usize| {
+            let shared = i64::from(span - count) * i64::from(starts[index]) / loop_end;
+            1 + i32::try_from(index).unwrap_or(0) + i32::try_from(shared).unwrap_or(0)
+        };
+        let room = HEIGHT_I32 - STEPS_TOP - MIN_BAR;
+        let reached = self.pattern.position();
+        // The bar before, if it plays, for a tie to join.
+        let mut before: Option<i32> = None;
+        for step in 0..length {
+            let beat = self.pattern.beat(step);
+            let x = left(step);
+            let width = (left(step + 1) - x - 1).max(1);
+            let bar = MIN_BAR + i32::from(beat.weight) * room / i32::from(RANK_DRAWN_MAX);
+            let top = HEIGHT_I32 - bar;
+            let absorbed = starts[step + 1] == starts[step];
+            let plays = beat.plays(rhythm) && !absorbed;
+            if plays {
+                gfx::fill_rect(frame, x, top, width, bar, Ink::Lit);
+            } else {
+                gfx::dotted_hline(frame, x, top, width, 2, Ink::Lit);
+            }
+            if let (true, Some(height)) = (beat.ties(rhythm) && plays, before) {
+                // Tied: the gap before filled to the lower of the two bars.
+                let joined = height.min(bar);
+                gfx::vline(frame, x - 1, HEIGHT_I32 - joined, joined, Ink::Lit);
+            }
+            if !absorbed {
+                before = plays.then_some(bar);
+            }
+            if reached == Some(step) {
+                playhead(frame, STEPS_TOP, x, width);
+            }
+            if self.editing == Some(step) {
+                gfx::rect(
+                    frame,
+                    x - 1,
+                    STEPS_TOP - 1,
+                    width + 2,
+                    HEIGHT_I32 - STEPS_TOP + 1,
+                    Ink::Lit,
+                );
+            }
+        }
+    }
+
+    /// The selected setting's input submenu over the main screen
+    /// (journal/D-036).
+    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+        let setting = self.selected();
+        let Some(rate) = setting.rate() else {
+            return;
+        };
+        let latched = self.with_inputs(assigned);
+        let mut now = TextBuf::<16>::new();
+        Self::write_value(setting, &latched, &mut now);
+        let param = Param {
+            name: setting.label(),
+            now: now.as_str(),
+            zero_permille: rate.permille(rate.zero()),
+            panel_permille: rate.permille(self.settings.number(setting)),
+            now_permille: rate.permille(latched.number(setting)),
+        };
+        self.assign_menu.render(frame, &param, assigned);
+    }
+}
+
+/// A pulse per step, the gate, the step's weight and a pulse per pass, on
+/// the first free jacks (journal/D-046): another applet reads them through
+/// its input ports or its assignments (journal/D-048), so none needs a
+/// jack.
+const PORTS: [Port; 4] = [
+    Port::cv("TRIG"),
+    Port::cv("GATE"),
+    Port::cv("ACCENT"),
+    Port::cv("LOOP"),
+];
+
+/// `TR1` clocks the periods, `TR2` arms the first step.
+const INPUTS: [InputPort; 2] = [
+    InputPort::new("CLOCK", InputKind::Trigger, 0),
+    InputPort::new("RESET", InputKind::Trigger, 1),
+];
+
+impl App for RhythmApp {
+    /// Draws the pattern and sets the outputs.
+    fn start(&mut self, _: &Blank) {
+        self.pattern.draw_all(self.settings.length);
+        self.outputs = self.levels();
+    }
+
+    /// Its steps' ranks, which no parameter holds (journal/D-050).
+    fn save_state(&self, out: &mut [u8]) -> Option<usize> {
+        postcard::to_slice(&self.pattern.ranks(), out)
+            .ok()
+            .map(|used| used.len())
+    }
+
+    /// Takes ranks saved by [`Self::save_state`] back.
+    fn load_state(&mut self, bytes: &[u8]) -> Result<(), Refused> {
+        let ranks: Ranks = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
+        self.pattern.set_ranks(&ranks);
+        Ok(())
+    }
+
+    /// Frozen, the clock plays the beats as they were drawn.
+    fn hold_draws(&mut self, held: bool) {
+        self.holding = held;
+    }
+
+    /// The editor's long press draws a step's beat anew: it is not the
+    /// freeze's (journal/D-049).
+    fn takes_long_right(&self) -> bool {
+        self.editing.is_some()
+    }
+
+    /// Keeps, after a freeze, the beats the panel edited or drew on the
+    /// copy, the setting picked, the editor and the input submenu
+    /// (journal/D-049).
+    fn adopt(&mut self, edited: &dyn core::any::Any) {
+        if let Some(edited) = edited.downcast_ref::<Self>() {
+            self.pattern.adopt_beats(&edited.pattern);
+            self.selected = edited.selected;
+            self.editing = edited.editing;
+            self.assign_menu = edited.assign_menu;
+        }
+    }
+
+    fn id(&self) -> AppId {
+        AppId::Rhythm
+    }
+
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        RhythmApp::update(self, input, assigned).into()
+    }
+
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+        RhythmApp::render(self, frame, context, assigned);
+    }
+
+    fn output_ports(&self) -> &'static [Port] {
+        &PORTS
+    }
+
+    fn input_ports(&self) -> &'static [InputPort] {
+        &INPUTS
+    }
+
+    fn param_specs(&self) -> &'static [ParamSpec] {
+        &PARAM_SPECS
+    }
+
+    fn get(&self, index: usize) -> Option<ParamValue> {
+        let settings = &self.settings;
+        let number = |value: i32| Some(ParamValue::Number(value));
+        match Setting::ALL.get(index)? {
+            Setting::Length => number(i32::from(settings.length)),
+            Setting::Chance => number(i32::from(settings.chance_percent)),
+            Setting::Density => number(i32::from(settings.rhythm.density)),
+            Setting::Legato => number(i32::from(settings.rhythm.legato)),
+            Setting::Gate => number(i32::from(settings.gate_percent)),
+            Setting::Variation => number(i32::from(settings.shape.variation)),
+            Setting::Group => number(i32::from(settings.group)),
+            Setting::Grid => Some(ParamValue::Choice(
+                u8::try_from(settings.shape.grid.index()).unwrap_or(0),
+            )),
+            Setting::Skew => number(i32::from(settings.shape.skew)),
+            Setting::Reroll => None,
+        }
+    }
+
+    fn set(&mut self, index: usize, value: ParamValue) -> Result<ParamValue, Refused> {
+        let spec = PARAM_SPECS.get(index).ok_or(Refused::NoSuch)?;
+        let value = spec.check(value)?;
+        let settings = &mut self.settings;
+        let byte = |value: i32| u8::try_from(value).unwrap_or(0);
+        match (Setting::ALL[index], value) {
+            (Setting::Length, ParamValue::Number(length)) => {
+                settings.length = byte(length);
+                // The loop shortens at once, not at the next clock.
+                self.pattern.set_length(settings.length);
+            }
+            (Setting::Chance, ParamValue::Number(chance)) => settings.chance_percent = byte(chance),
+            (Setting::Density, ParamValue::Number(density)) => {
+                settings.rhythm.density = byte(density);
+            }
+            (Setting::Legato, ParamValue::Number(legato)) => settings.rhythm.legato = byte(legato),
+            (Setting::Gate, ParamValue::Number(gate)) => settings.gate_percent = byte(gate),
+            (Setting::Variation, ParamValue::Number(variation)) => {
+                settings.shape.variation = byte(variation);
+            }
+            (Setting::Group, ParamValue::Number(group)) => settings.group = byte(group),
+            (Setting::Grid, ParamValue::Choice(grid)) => {
+                settings.shape.grid = Grid::from_index(usize::from(grid));
+            }
+            (Setting::Skew, ParamValue::Number(skew)) => {
+                settings.shape.skew = i8::try_from(skew).unwrap_or(0);
+            }
+            _ => {}
+        }
+        self.get(index).ok_or(Refused::NoSuch)
+    }
+
+    fn observables(&self) -> &'static [ParamSpec] {
+        &OBSERVABLES
+    }
+
+    fn observe(&self, index: usize, _assigned: &Assignments<'_>) -> Option<ParamValue> {
+        match index {
+            0 => Some(ParamValue::Number(
+                i32::try_from(self.pattern.position()? + 1).unwrap_or(0),
+            )),
+            _ => None,
+        }
+    }
+
+    fn actions(&self) -> &'static [&'static str] {
+        &ACTIONS
+    }
+
+    fn act(&mut self, index: usize, _assigned: &Assignments<'_>) -> Result<(), Refused> {
+        match index {
+            0 => self.reroll(),
+            1 => self.arm(),
+            _ => return Err(Refused::NoSuch),
+        }
+        Ok(())
+    }
+
+    fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
+        sweep(*Setting::ALL.get(index)?)
+    }
+}
+
+impl Default for RhythmApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FIELDS, PAGES, PARAM_SPECS, RhythmApp, Setting, Settings, sweep};
+    use crate::apps::param::ParamValue;
+    use crate::apps::{App, InputSnapshot};
+    use crate::fmt::TextBuf;
+    use crate::modulation::slots::slot_of;
+    use crate::platform::TRIGGER_CHANNELS;
+    use crate::testing::Standalone;
+
+    #[test]
+    fn every_parameter_is_its_setting() {
+        for (index, spec) in PARAM_SPECS.iter().enumerate() {
+            let setting = Setting::ALL[index];
+            assert_eq!(spec.name, setting.label(), "{index}");
+            assert_eq!(setting.param(), Some(index));
+            assert_eq!(
+                slot_of(&PARAM_SPECS, index),
+                setting.input_slot(),
+                "{index}"
+            );
+            assert_eq!(spec.assignable, sweep(setting).is_some(), "{index}");
+        }
+        assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 1, "one action");
+        assert_eq!(PAGES, 3);
+        assert_eq!(FIELDS.len(), Setting::ALL.len());
+    }
+
+    #[test]
+    fn every_value_fits_its_column() {
+        for setting in Setting::ALL {
+            let mut value = TextBuf::<16>::new();
+            RhythmApp::write_value(setting, &Settings::DEFAULT, &mut value);
+            assert!(value.as_str().len() <= 9, "{setting:?}: {}", value.as_str());
+        }
+    }
+
+    /// A tick of `micros`, `CLOCK` as given.
+    fn tick_of(app: &mut Standalone<RhythmApp>, micros: u32, clock: bool) -> [i32; 4] {
+        let mut triggers = [false; TRIGGER_CHANNELS];
+        triggers[0] = clock;
+        app.update(&InputSnapshot {
+            triggers,
+            elapsed_micros: micros,
+            ..InputSnapshot::default()
+        });
+        app.outputs()
+    }
+
+    /// A tick of 1 ms, `CLOCK` as given.
+    fn tick(app: &mut Standalone<RhythmApp>, clock: bool) -> [i32; 4] {
+        tick_of(app, 1_000, clock)
+    }
+
+    #[test]
+    fn a_step_pulses_trig_for_a_tick_and_loop_on_the_first() {
+        let mut app = Standalone::new(RhythmApp::new());
+        let (mut trigs, mut loops) = ([0; 16], [0; 2]);
+        let (mut trig_count, mut loop_count) = (0, 0);
+        // Sixteen clocks of 10 ms, 2 ms high: eight steps, twice round.
+        for ms in 0..160 {
+            let [trig, _, _, looped] = tick(&mut app, ms % 10 < 2);
+            if trig > 0 {
+                trigs[trig_count] = ms;
+                trig_count += 1;
+            }
+            if looped > 0 {
+                loops[loop_count] = ms;
+                loop_count += 1;
+            }
+        }
+        assert_eq!(trigs, core::array::from_fn(|clock| clock * 10));
+        assert_eq!(loops, [0, 80], "with the first step of each pass");
+    }
+
+    #[test]
+    fn a_rest_pulses_trig_without_a_gate() {
+        let mut app = Standalone::new(RhythmApp::new());
+        app.set(2, ParamValue::Number(0)).unwrap();
+        let mut gate_seen = false;
+        let mut trigs = 0;
+        for ms in 0..80 {
+            let [trig, gate, _, _] = tick(&mut app, ms % 10 < 2);
+            trigs += usize::from(trig > 0);
+            gate_seen |= gate > 0;
+        }
+        assert_eq!(trigs, 8, "every step reached");
+        assert!(!gate_seen, "DENSITY 0 %: no step plays");
+    }
+
+    #[test]
+    fn a_step_too_close_to_the_last_pulse_is_absorbed() {
+        let mut app = Standalone::new(RhythmApp::new());
+        // Ticks of half a millisecond, the clock high and low by turns: an
+        // edge a millisecond, a pulse two ticks long.
+        let mut trigs = 0;
+        for half in 0..16 {
+            let [trig, ..] = tick_of(&mut app, 500, half % 2 == 0);
+            trigs += usize::from(trig > 0);
+        }
+        assert_eq!(trigs, 2 * 4, "one step in two, two ticks each");
+    }
+}

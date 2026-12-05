@@ -35,6 +35,7 @@ pub mod nothing;
 pub mod order;
 pub mod param;
 pub mod ratchet;
+pub mod rhythm;
 pub mod scope;
 pub mod sound;
 pub mod supersaw;
@@ -53,6 +54,7 @@ use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
 use crate::apps::param::{ParamSpec, ParamValue, Refused};
 use crate::apps::ratchet::RatchetApp;
+use crate::apps::rhythm::RhythmApp;
 use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
@@ -724,11 +726,15 @@ pub enum AppId {
     /// ladder, an envelope, an accent and a slide, on A, its envelope on B
     /// (journal/D-051).
     Acidity,
+    /// `MELODY`'s rhythm alone: a trigger per step, a gate, the step's
+    /// weight and the loop's start, for `NOTES` or any applet to read
+    /// (journal/D-058).
+    Rhythm,
 }
 
 impl AppId {
     /// Every app, in the order the menu lists them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -738,6 +744,7 @@ impl AppId {
         Self::Nothing,
         Self::Melody,
         Self::Acidity,
+        Self::Rhythm,
     ];
 
     /// Zero-based index of this app.
@@ -769,6 +776,7 @@ impl AppId {
             Self::Nothing => "-",
             Self::Melody => "MELODY",
             Self::Acidity => "ACIDITY",
+            Self::Rhythm => "RHYTHM",
         }
     }
 
@@ -779,7 +787,7 @@ impl AppId {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity => Category::Sound,
-            Self::Melody => Category::Sequence,
+            Self::Melody | Self::Rhythm => Category::Sequence,
             Self::Nothing => Category::Empty,
         }
     }
@@ -859,6 +867,8 @@ pub enum Instance {
     Melody(MelodyApp),
     /// See [`AppId::Acidity`].
     Acidity(AcidityApp),
+    /// See [`AppId::Rhythm`].
+    Rhythm(RhythmApp),
 }
 
 impl Instance {
@@ -877,6 +887,7 @@ impl Instance {
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
+            Self::Rhythm(app) => app,
         }
     }
 
@@ -893,6 +904,7 @@ impl Instance {
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
+            Self::Rhythm(app) => app,
         }
     }
 }

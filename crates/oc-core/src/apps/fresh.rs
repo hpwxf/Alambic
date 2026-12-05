@@ -25,7 +25,7 @@
 
 use super::{
     AcidityApp, App, AppId, DiagnosticApp, GfxDemoApp, Instance, MelodyApp, NothingApp, RatchetApp,
-    ScopeApp, SupersawApp, ToneApp,
+    RhythmApp, ScopeApp, SupersawApp, ToneApp,
 };
 
 /// The right to make an applet not yet started (`blank`,
@@ -125,6 +125,7 @@ fn write_blank(instance: &mut Instance, id: AppId) -> UnstartedIn<'_> {
         AppId::Acidity => {
             *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
         }
+        AppId::Rhythm => *instance = const { Instance::Rhythm(RhythmApp::blank(Blank(())).0) },
     }
     UnstartedIn(instance)
 }

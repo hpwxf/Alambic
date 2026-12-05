@@ -13,7 +13,7 @@ use std::io::{Read, Write};
 
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
-use oc_core::apps::melody::timing::MIDDLE_WEIGHT;
+use oc_core::apps::rhythm::timing::MIDDLE_WEIGHT;
 use oc_core::modulation::{Assign, AssignLine};
 use oc_protocol::{InputSource, Target};
 use serde::{Deserialize, Serialize};
