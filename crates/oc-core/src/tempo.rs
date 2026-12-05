@@ -57,6 +57,13 @@ impl Tempo {
         self.since_micros = Some(0);
     }
 
+    /// Time since the last edge, `None` before the first or after a long
+    /// silence: how far `RHYTHM` is between two edges (journal/D-058).
+    #[must_use]
+    pub const fn since_micros(&self) -> Option<u32> {
+        self.since_micros
+    }
+
     /// The mean period, `None` before two edges or after a long silence.
     #[must_use]
     pub fn period_micros(&self) -> Option<u32> {

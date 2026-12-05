@@ -54,12 +54,14 @@ system settings with a click of the right encoder, and saving and loading a
 patch on the module will come there; the apps play on behind it. A long press
 of the right encoder **freezes** the shown app (journal/D-049): its title
 bar turns to inverse video and it plays on as it was, while the panel goes
-through its settings, CV inputs and, for `MELODY`, its steps, unheard; the
+through its settings, CV inputs and, for `MELODY`, `NOTES` and `RHYTHM`,
+its steps, unheard; `NOTES` and `RHYTHM` draw nothing at random meanwhile,
+playing on the steps they had drawn. The
 release of the next long press of the right encoder publishes every change
 at once. Meanwhile `up`, `down`, the menu and the routing page do nothing.
 A short click of the right encoder acts on its release, so that a long one
 never also opens a submenu; in `MELODY`'s step editor the long press still
-draws a new note. On the page, the left encoder
+draws a new note, in `RHYTHM`'s a new beat. On the page, the left encoder
 picks a row, the right one turns it. An output (`A`, `B`, `SUB` for
 `SUPERSAW`) steps through `OFF` and the jacks `A` to `D`, skipping those
 another app holds; an input the app reads by itself (`RATCHET`'s `CLOCK`,
@@ -67,7 +69,7 @@ another app holds; an input the app reads by itself (`RATCHET`'s `CLOCK`,
 share, then the ports of the other apps that carry a level (`1:THRU`,
 journal/D-048), after `OFF`, which reads nothing (a `RESET` the patch does
 not need, leaving every `TR` jack to the others): `MELODY`'s `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of
-`TR1`, one tick late, a trigger input being high from 1 V. A trigger input
+`TR1` on the same tick, a trigger input being high from 1 V. A trigger input
 may read something else at `OFF`, and the page says what: `OPEN` for one that
 then reads high (`ACIDITY`'s `GATE`, the VCA left open), `=GATE` for one that
 follows another input's source (`ACIDITY`'s `STRIKE`, journal/D-046). The right encoder stops at the ends instead of wrapping round: a
@@ -81,7 +83,10 @@ an assignment, strictly: the setting takes the value the port carries, as
 assigned `1:NOTE` (slot 1, the port's name; `=1:NOTE` on its screen) plays
 `MELODY`'s pitches themselves, C4 at 0 V. A port that
 carries sound (`SUPERSAW`, `TONE`, `ACIDITY`) and the app's own are not offered; the
-level read is the one the other app published on the tick before. Apps no longer use `up` and `down`
+apps are updated in the order of these links, so the level read is the
+one the other app publishes on the same tick; in a loop of links, one is
+cut and reads the tick before, a CV assignment before a clock or trigger
+input (journal/D-048, revision of 2026-12-05). Apps no longer use `up` and `down`
 themselves. A column of marks left of the title, as wide as a list's scroll
 bar, shows the slots on the app's screen and its routing page: a dot for
 each that runs an app, nothing for an empty one, the one shown across the
@@ -90,7 +95,8 @@ column.
 **Holding `up` and `down` together** opens the app menu, in two columns,
 each with its scroll bar: on the left `-`, first, which empties the slot,
 then the categories (`TOOLS`: `DIAGNOSTIC`, `SCOPE`, `GFX DEMO`; `TRIGGERS`:
-`RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`; `SEQUENCE`: `MELODY`), the
+`RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`; `SEQUENCE`: `MELODY`,
+`RHYTHM`, `NOTES`), the
 apps of the highlighted one on the right, nothing for `-`.
 The left encoder picks the category, the right one the app in it; `up`/`down`
 step to the previous or next app across the categories. The slots' marks stay left of the title, showing which
@@ -114,6 +120,8 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
+| `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
+| `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
 | `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle |
 
 Because holding both buttons is a deliberate gesture, `up` and `down` fire
@@ -195,7 +203,7 @@ How it plays, every setting and its input:
 A looping sequence of random but controllable notes, in the spirit of the
 meloDICER, Mimetic Digitalis and Marbles (journal/D-047). `TR1` clocks it,
 `TR2` arms its first step; each step reached is redrawn with the chance
-`PROB`, from a scale over a range or by a walk from the step before. A
+`CHANGE`, from a scale over a range or by a walk from the step before. A
 carries the note at one volt per octave (C4 at 0 V), B and C a chord stacked
 in the scale, D a gate; the routing page sends each where it should go. The
 bottom of the screen shows the loop with a playhead, and a click on the left
@@ -204,9 +212,26 @@ encoder edits its steps there.
 How it plays, every setting and its input:
 [`crates/oc-core/src/apps/melody/README.md`](crates/oc-core/src/apps/melody/README.md).
 
+### `RHYTHM` and `NOTES`
+
+`MELODY` split in two, kept beside it to compare (journal/D-058). `RHYTHM`
+makes the rhythm: which steps play, rest or tie, and how long each lasts,
+its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
+`SKEW`). It writes `TRIG` (a pulse per step), `GATE`, `ACCENT` (the step's
+weight) and `LOOP` (a pulse per pass). `NOTES` makes the pitches, as
+`MELODY` does, a step per rising edge on its `CLOCK`. On `NOTES`'s routing
+page, `CLOCK <- 1:TRIG`, `RESET <- 1:LOOP` and `GATE <- 1:GATE` (`RHYTHM` in
+slot 1) make the pair play what `MELODY` plays, the pitch and its gate on the
+same tick. Alone, `NOTES` takes a clock on `TR1`, its gate as wide as the
+clock's pulses.
+
+How they play, every setting and its input:
+[`crates/oc-core/src/apps/rhythm/README.md`](crates/oc-core/src/apps/rhythm/README.md),
+[`crates/oc-core/src/apps/notes/README.md`](crates/oc-core/src/apps/notes/README.md).
+
 ### Assigning an input
 
-In `RATCHET`, `SUPERSAW`, `ACIDITY` and `MELODY`, a click on the right encoder opens, over the main
+In `RATCHET`, `SUPERSAW`, `ACIDITY`, `MELODY`, `RHYTHM` and `NOTES`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows

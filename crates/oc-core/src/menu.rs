@@ -419,7 +419,7 @@ mod tests {
             MenuEntry::App(AppId::Diagnostic),
             "the boot app first of the apps"
         );
-        assert_eq!(ORDER.last(), Some(&MenuEntry::App(AppId::Melody)));
+        assert_eq!(ORDER.last(), Some(&MenuEntry::App(AppId::Notes)));
     }
 
     #[test]
@@ -450,7 +450,7 @@ mod tests {
         let count = i32::try_from(ORDER.len()).unwrap();
 
         menu.move_by(-1);
-        assert_eq!(menu.selected(), MenuEntry::App(AppId::Melody), "the last");
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Notes), "the last");
         menu.move_by(1);
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing), "`-` first");
         menu.move_by(count * 3);

@@ -89,10 +89,9 @@ fn supersaw_plays_the_notes_of_melody_through_its_note_input() {
     assert!(heard.len() > 1, "the pitch follows the steps: {heard:?}");
 }
 
-#[test]
-fn a_port_routed_nowhere_still_feeds_an_input_one_tick_late() {
-    let mut engine = melody_and_supersaw();
-    engine.apps_mut().set_route(0, 0, None).unwrap();
+/// Assigns the focused `SUPERSAW`'s `NOTE` to the first port of slot
+/// `slot`, `MELODY`'s.
+fn note_from(engine: &mut MockEngine, slot: usize) {
     let note = engine
         .apps()
         .focused()
@@ -102,35 +101,46 @@ fn a_port_routed_nowhere_still_feeds_an_input_one_tick_late() {
         .unwrap();
     let focus = engine.apps().focus();
     let mut assign = engine.apps().assign(focus, note).unwrap();
-    assign.input = Source::lane(0, 0);
+    assign.input = Source::lane(slot, 0);
     engine.apps_mut().set_assign(focus, note, assign).unwrap();
+}
 
-    // The clock's tick: MELODY publishes a step SUPERSAW reads on the next.
+/// Clocks `MELODY` until a tick moves its note: `SUPERSAW` plays the new
+/// one on that very tick (journal/D-048, revision of 2026-12-05).
+fn assert_heard_in_the_same_tick(engine: &mut MockEngine) {
     for _ in 0..5 {
-        clock(&mut engine);
+        clock(engine);
     }
-    let played = |engine: &MockEngine| {
-        engine
-            .app::<SupersawApp>()
-            .frequency(&engine.assigned::<SupersawApp>())
-    };
     let level = engine.app::<MelodyApp>().outputs()[0];
-    let before = played(&engine);
-    tick(&mut engine, true);
+    tick(engine, true);
     let after = engine.app::<MelodyApp>().outputs()[0];
     assert_ne!(level, after, "a step taken");
-    assert_eq!(
-        played(&engine),
-        before,
-        "the step's tick: last tick's level"
-    );
-    tick(&mut engine, true);
     let supersaw = engine.app::<SupersawApp>();
     assert_eq!(
-        played(&engine),
+        supersaw.frequency(&engine.assigned::<SupersawApp>()),
         frequency_from(supersaw.note(), after, Effect::Set),
-        "one tick later, the step's level, though NOTE reaches no jack"
+        "the step's level on its own tick"
     );
+}
+
+#[test]
+fn a_port_routed_nowhere_still_feeds_an_input_on_the_same_tick() {
+    let mut engine = melody_and_supersaw();
+    engine.apps_mut().set_route(0, 0, None).unwrap();
+    note_from(&mut engine, 0);
+    assert_heard_in_the_same_tick(&mut engine);
+}
+
+#[test]
+fn a_reader_left_of_its_source_hears_it_on_the_same_tick() {
+    // SUPERSAW in slot 0, MELODY in slot 1: the order follows the link,
+    // not the slots.
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Supersaw);
+    assert!(engine.select_app_at(1, AppId::Melody));
+    tick(&mut engine, false);
+    note_from(&mut engine, 1);
+    assert_heard_in_the_same_tick(&mut engine);
 }
 
 #[test]

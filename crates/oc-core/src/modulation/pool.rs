@@ -292,6 +292,18 @@ impl AssignPool {
         }
     }
 
+    /// The slots whose ports `owner`'s assignments read, one per
+    /// assignment that reads a port: what orders the host's updates
+    /// (journal/D-048, revision of 2026-12-05).
+    pub fn slots_read(&self, owner: Owner) -> impl Iterator<Item = usize> + '_ {
+        self.entries[self.span(owner).indices()]
+            .iter()
+            .filter_map(|entry| match entry.assign.input {
+                Some(Source::Lane { slot, .. }) => Some(usize::from(slot)),
+                _ => None,
+            })
+    }
+
     /// [`Self::read_view`] for the copy a freeze edits: `overlay`'s entries
     /// read off `input`, over `base`'s, which the live instance reads
     /// itself (journal/D-049); a change it makes goes to `overlay`.

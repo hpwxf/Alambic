@@ -3,7 +3,7 @@
 //! Marbles.
 //!
 //! Each rising edge on `TR1` (`CLOCK`) moves to the next step, redrawing it
-//! first with the chance `PROB` ([`sequence`]); a rising edge on `TR2`
+//! first with the chance `CHANGE` ([`sequence`]); a rising edge on `TR2`
 //! (`RESET`) arms the sequence, so the next clock plays its first step. A
 //! carries the step's note, quantised to `SCALE` from `ROOT`, moved by
 //! `OCTAVE` and `TRANSPOSE` (which an input moves at one volt per octave);
@@ -33,7 +33,8 @@ use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
-use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
+use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Part, Window};
+use crate::apps::common::marks;
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -81,6 +82,19 @@ const MARK_HEIGHT: i32 = 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
+
+/// The column of the marks of `SPREAD`, `CENTER` and `BIAS`, one above the
+/// other on their page: centred between the longest label, `SPREAD`, and
+/// the widest value, `-100%` (`48 ST` as wide), so that none moves.
+const MARKS_LEFT: i32 = marks::left(LIST_LEFT + 2, "SPREAD", VALUE_RIGHT, "-100%");
+
+const _: () = assert!(marks::fit(
+    MARKS_LEFT,
+    LIST_LEFT + 2,
+    "SPREAD",
+    VALUE_RIGHT,
+    "-100%"
+));
 
 /// Right edge of the input column, a pixel further in than the other
 /// applets' for the rows' highlight.
@@ -227,7 +241,7 @@ impl Setting {
             Self::Transpose => Rate::new((-MAX_TRANSPOSE, MAX_TRANSPOSE), 0, (12, 1_000)),
             // One volt an octave of width.
             Self::Spread => Rate::new((0, MAX_SPREAD as i32), 0, (12, 1_000)),
-            // 20 % a volt, as `RATCHET`'s `PROB`.
+            // 20 % a volt, as `RATCHET`'s `CHANGE`.
             Self::Chance | Self::Density => Rate::new((0, 100), 0, (1, 50)),
             Self::Center | Self::Bias => {
                 Rate::new((-(MAX_PERCENT as i32), MAX_PERCENT as i32), 0, (1, 50))
@@ -240,7 +254,7 @@ impl Setting {
     const fn label(self) -> &'static str {
         match self {
             Self::Length => "LENGTH",
-            Self::Chance => "PROB",
+            Self::Chance => "CHANGE",
             Self::Scale => "SCALE",
             Self::Root => "ROOT",
             Self::Octave => "OCTAVE",
@@ -255,7 +269,7 @@ impl Setting {
             Self::Reroll => "REROLL",
             Self::Density => "DENSITY",
             Self::Legato => "LEGATO",
-            Self::RhythmChance => "R PROB",
+            Self::RhythmChance => "R CHANGE",
             Self::RerollRhythm => "R REROLL",
         }
     }
@@ -446,7 +460,7 @@ impl Settings {
 #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
 pub const PARAM_SPECS: [ParamSpec; 16] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
-    ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::choice("ROOT", &ROOT_NAMES),
     ParamSpec::choice("SCALE", &SCALE_NAMES),
     ParamSpec::choice("CHORD", &CHORD_NAMES),
@@ -481,7 +495,7 @@ pub const PARAM_SPECS: [ParamSpec; 16] = [
     .assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEGATO", (0, 100), 1, 0, Unit::Percent),
-    ParamSpec::number("R PROB", (0, 100), 1, 0, Unit::Percent),
+    ParamSpec::number("R CHANGE", (0, 100), 1, 0, Unit::Percent),
 ];
 
 /// What `MELODY` can be read for: the step playing (from 1) and the note A
@@ -1027,6 +1041,17 @@ impl MelodyApp {
                 let width = self.draw_field(frame, setting, right, top, style, boxed, assigned);
                 right -= width + FIELD_GAP;
             }
+            // The window's settings show what each does alone, the
+            // inputs included (journal/D-058).
+            if let [setting] = fields
+                && let Some(part) = window_part(*setting)
+            {
+                let window = self.window(assigned);
+                marks::draw(frame, MARKS_LEFT, top, window.marks(part), style.color);
+                if part == Part::Center {
+                    marks::reference(frame, MARKS_LEFT, top, marks::MIDDLE, style.color);
+                }
+            }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
@@ -1206,6 +1231,16 @@ fn playhead(frame: &mut FrameBuffer, x: i32, width: i32) {
         let from = (centre - half).max(x);
         let to = (centre + half).min(right);
         gfx::hline(frame, from, NOTES_TOP + row, to - from + 1, Ink::Invert);
+    }
+}
+
+/// The part of the window `setting` sets, if it sets one.
+const fn window_part(setting: Setting) -> Option<Part> {
+    match setting {
+        Setting::Spread => Some(Part::Spread),
+        Setting::Center => Some(Part::Center),
+        Setting::Bias => Some(Part::Bias),
+        _ => None,
     }
 }
 

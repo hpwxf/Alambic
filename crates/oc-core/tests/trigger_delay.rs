@@ -90,7 +90,9 @@ fn a_delay_longer_than_the_period_keeps_every_edge() {
 #[test]
 fn a_port_of_another_instance_is_delayed_too() {
     // RATCHET copies TR1 to THRU 3 ms late; MELODY, in the second slot,
-    // reads THRU 3 ms late too: one tick for the hop, three for each delay.
+    // reads THRU 3 ms late too: three ticks for each delay, none for the
+    // hop, MELODY updated after RATCHET (journal/D-048, revision of
+    // 2026-12-05).
     let mut engine = delayed(AppId::Ratchet, 3);
     assert!(engine.select_app_at(1, AppId::Melody));
     engine
@@ -100,7 +102,7 @@ fn a_port_of_another_instance_is_delayed_too() {
     for _ in 0..40 {
         tick(&mut engine, false);
     }
-    assert_eq!(ticks_to_step(&mut engine), 7);
+    assert_eq!(ticks_to_step(&mut engine), 6);
 }
 
 #[test]

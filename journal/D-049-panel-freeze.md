@@ -5,8 +5,8 @@
 | **Identifiant** | D-049 |
 | **Date** | 2026-11-27 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | ADR et implémentation : ce commit |
+| **Statut** | adoptée, révisée |
+| **Commits** | ADR et implémentation : ce commit ; révisions du 2026-11-27 et du 2026-12-05 : branche `melody-timing` (issue #43) |
 | **Relations** | geste au panneau de l'app au focus (D-046) ; reprend l'appui long de l'encodeur droit, réservé à la page d'options (lot 14q), qui ne s'ouvrira plus que par `down` ; applique par le modèle de paramètres de D-043 et les assignations de D-045 ; l'éditeur de pas de `MELODY` (D-047) garde son appui long |
 
 ## 1. Contexte
@@ -70,3 +70,38 @@ seul `adopt` est propre à chaque app. Une app au focus, une copie : la mémoire
 * Une action attendue immédiate pendant le freeze (une rafale à la main) : la transmettre à l'originale.
 * La pile ou la DTCM (`cargo xtask size`) : la copie construite en place plutôt que clonée sur la pile.
 * Le clic au relâchement ressenti comme lent : un appui long plus court, ou un autre geste pour le freeze.
+
+## Révision du 2026-11-27 : le freeze retient aussi le hasard
+
+**Statut de cette révision** : décidée le 2026-11-27 (demande de l'utilisateur), implémentée dans le commit de cette
+section.
+
+**Contexte.** Pendant un freeze, l'originale joue « comme une app sans focus » : `MELODY` continue de retirer ses pas
+au passage (`PROB`, `R PROB`). On entend donc la séquence changer alors que le geste promet un son figé, et ces
+tirages sont de toute façon perdus au relâchement, `App::adopt` reprenant les pas de la copie.
+
+**Décidé.** Pendant le freeze, l'app figée ne tire plus rien au hasard : elle reste sur ce qu'elle avait tiré.
+
+* **Le mécanisme** : `App::hold_draws(held)`, sans effet par défaut, que `AppHost` appelle à chaque tick sur chaque
+  emplacement avant son `update`, `true` pour l'emplacement figé seulement. Un appel par tick plutôt qu'un état posé
+  au début et levé à la fin : un freeze qui se termine autrement (l'app remplacée) ne laisse rien de retenu.
+* **`MELODY`** : tant que ses tirages sont retenus, `PROB` et `R PROB` comptent pour 0 % ; les pas, leur rythme et
+  leurs poids de durée restent ceux du début du freeze, l'horloge, le reset, la fenêtre et les CV continuent d'agir.
+  Au relâchement, les pas de la copie (les mêmes, plus les éditions) sont publiés, puis les tirages reprennent.
+* **Ce qui reste permis** : les tirages demandés, `REROLL`, `R REROLL` et l'appui long de l'éditeur, faits sur la
+  copie et publiés avec elle ; une action de la sonde sur l'originale, qui est une demande explicite.
+* **Les autres apps** : rien à retenir ; la chance par répétition de `RATCHET` se tire à chaque rafale et ne garde
+  aucun tirage antérieur.
+
+**Ce qui ferait changer d'avis.** Le besoin d'entendre la séquence dériver pendant qu'on prépare un changement : un
+réglage qui choisit, ou le freeze qui retient le seul panneau comme avant.
+
+## Révision du 2026-12-05 : `MELODY` revenue à `master`, les tirages retenus par `NOTES` et `RHYTHM`
+
+**Contexte.** L'issue #43 sépare les hauteurs et le rythme de `MELODY` en deux applets (D-058) ; `MELODY` revient à
+son état de `master` pour la comparaison, sans `hold_draws`.
+
+**Décidé.** Le mécanisme reste (`App::hold_draws`, appelé à chaque tick par `AppHost`) ; `NOTES` (`PROB`) et
+`RHYTHM` (`PROB` de ses rangs) l'implémentent comme `MELODY` le faisait ; `MELODY` figée continue de tirer, comme sur
+`master`. Figer `NOTES` laisse `RHYTHM` tirer : tenir toutes les instances reste à décider à l'usage (D-058, § 5).
+

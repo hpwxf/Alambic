@@ -10,8 +10,10 @@ use oc_core::apps::acidity::AcidityApp;
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::apps::gfx_demo::GfxDemoApp;
 use oc_core::apps::melody::MelodyApp;
+use oc_core::apps::notes::NotesApp;
 use oc_core::apps::nothing::NothingApp;
 use oc_core::apps::ratchet::RatchetApp;
+use oc_core::apps::rhythm::RhythmApp;
 use oc_core::apps::scope::ScopeApp;
 use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::ToneApp;
@@ -30,6 +32,8 @@ fn by_value(id: AppId) -> Instance {
         AppId::Nothing => Instance::Nothing(NothingApp::new()),
         AppId::Melody => Instance::Melody(MelodyApp::new()),
         AppId::Acidity => Instance::Acidity(AcidityApp::new()),
+        AppId::Rhythm => Instance::Rhythm(RhythmApp::new()),
+        AppId::Notes => Instance::Notes(NotesApp::new()),
     }
 }
 

@@ -261,3 +261,65 @@ fn a_freeze_with_the_pool_full_loses_no_assignment() {
     assert_eq!(after, before, "every assignment kept");
     assert_eq!(engine.apps().assigns_used(), POOL_ENTRIES);
 }
+
+#[test]
+fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
+    use oc_core::apps::notes::NotesApp;
+    use oc_core::apps::param::ParamValue;
+    use oc_core::apps::rhythm::RhythmApp;
+
+    /// An applet frozen alone, its CHANGE (parameter 1) at 100 %, and what it
+    /// draws: NOTES's places, RHYTHM's ranks.
+    struct Case {
+        id: AppId,
+        drawn: fn(&MockEngine) -> Vec<u16>,
+    }
+    let cases = [
+        Case {
+            id: AppId::Notes,
+            drawn: |engine| engine.app::<NotesApp>().sequence().places().to_vec(),
+        },
+        Case {
+            id: AppId::Rhythm,
+            drawn: |engine| {
+                let ranks = engine.app::<RhythmApp>().pattern().ranks();
+                let ranks = ranks.plays.iter().chain(&ranks.weights);
+                ranks.map(|&rank| u16::from(rank)).collect()
+            },
+        },
+    ];
+    for Case { id, drawn } in cases {
+        let mut engine = mock_engine(0);
+        engine.select_app(id);
+        tick(&mut engine, false);
+        let app = engine.apps_mut().at_mut(0).unwrap();
+        app.set(1, ParamValue::Number(100)).unwrap();
+        let clock = |engine: &mut MockEngine| {
+            for high in (0..50).map(|ms| ms < 5) {
+                tick(engine, high);
+            }
+        };
+        clock(&mut engine);
+        let drawing = drawn(&engine);
+        clock(&mut engine);
+        assert_ne!(
+            drawn(&engine),
+            drawing,
+            "{id:?}: CHANGE at 100 %, new draws"
+        );
+
+        long_right(&mut engine);
+        assert_eq!(engine.apps().frozen(), Some(0));
+        let held = drawn(&engine);
+        for _ in 0..3 {
+            clock(&mut engine);
+        }
+        assert_eq!(drawn(&engine), held, "{id:?} frozen: nothing drawn");
+
+        long_right(&mut engine);
+        assert_eq!(engine.apps().frozen(), None);
+        assert_eq!(drawn(&engine), held, "{id:?} published: the same");
+        clock(&mut engine);
+        assert_ne!(drawn(&engine), held, "{id:?}: drawing again");
+    }
+}

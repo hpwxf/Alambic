@@ -20,6 +20,7 @@
 //! monotony makes exact ([`Window::place_of`]).
 
 use super::scale::{Pitch, Scale};
+use crate::apps::common::marks;
 use crate::fixed::{ONE, exp2, log2};
 
 /// The highest place: the top of the window.
@@ -34,6 +35,18 @@ pub const MAX_PERCENT: i8 = 100;
 /// How far `BIAS` bends the place at its bounds: an exponent from
 /// `2^-BIAS_OCTAVES` to `2^BIAS_OCTAVES`, from a quarter to four.
 const BIAS_OCTAVES: i64 = 2;
+
+/// One of the window's three settings, as its marks show it alone
+/// ([`Window::marks`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// `SPREAD`, the width.
+    Spread,
+    /// `CENTER`, the place round the root.
+    Center,
+    /// `BIAS`, the curve.
+    Bias,
+}
 
 /// The window the steps' places sound in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +95,24 @@ impl Window {
         // all of it at −100 %.
         let low = -spread * one * (i64::from(MAX_PERCENT) - center) / full;
         low + self.curved(place) * spread
+    }
+
+    /// Where `part` alone puts places drawn evenly, as columns of
+    /// [`marks`] over a scale of [`MAX_SPREAD`] semitones, the root in the
+    /// middle (journal/D-058): `SPREAD` gathered or spread round the root;
+    /// `CENTER` a window half as wide slid round it; `BIAS` crowded high
+    /// (right) or low (left), its exponent the one [`Self::curved`] takes.
+    #[must_use]
+    pub fn marks(self, part: Part) -> [i32; marks::MARKS] {
+        let percent = |value: i8| i32::from(value.clamp(-MAX_PERCENT, MAX_PERCENT));
+        match part {
+            Part::Spread => marks::spread(
+                i32::from(self.spread.min(MAX_SPREAD)) * 1_000 / i32::from(MAX_SPREAD),
+            ),
+            Part::Center => marks::shift(percent(self.center) * 10),
+            #[allow(clippy::cast_possible_truncation)] // `BIAS_OCTAVES` is 2.
+            Part::Bias => marks::crowd(-(BIAS_OCTAVES as i32) * percent(self.bias) * 10),
+        }
     }
 
     /// The pitch of `place`, in semitones from the root, rounded to the
@@ -155,6 +186,29 @@ mod tests {
             center,
             bias,
         }
+    }
+
+    #[test]
+    fn each_part_shows_alone_in_its_marks() {
+        use super::Part;
+        let marks = |spread, center, bias| window(spread, center, bias);
+        assert_eq!(marks(0, 50, 50).marks(Part::Spread), [9; 7], "no width");
+        assert_eq!(
+            marks(48, 0, 0).marks(Part::Spread),
+            [0, 3, 6, 9, 12, 15, 18],
+            "the widest: the whole width"
+        );
+        assert_eq!(
+            marks(12, 100, 0).marks(Part::Center),
+            crate::apps::common::marks::shift(1_000),
+            "+100 %: starting on the root, half as wide"
+        );
+        assert_eq!(marks(12, -100, 0).marks(Part::Center)[6], 9, "ending on it");
+        let crowd = marks(0, 0, 100).marks(Part::Bias);
+        assert!(
+            crowd.iter().sum::<i32>() > 63,
+            "+: crowded to the top {crowd:?}"
+        );
     }
 
     #[test]

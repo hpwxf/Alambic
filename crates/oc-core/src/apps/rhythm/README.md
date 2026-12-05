@@ -1,0 +1,196 @@
+# `RHYTHM` — a random rhythm, its durations shared over the clock
+
+`RHYTHM` is `MELODY`'s rhythm on its own (journal/D-058): a looping pattern
+of steps that play, rest or tie, each lasting its share of a group of clock
+periods. It plays no pitch: it writes triggers, a gate and an accent for
+another app to read, `NOTES` first of all, or for a module downstream. It
+sits in the `SEQUENCE` column of the app menu, after `MELODY`.
+
+## Patching
+
+| Port | Default jack | What it carries |
+|---|---|---|
+| `CLOCK` (input) | `TR1` | each rising edge counts a clock period |
+| `RESET` (input) | `TR2` | a rising edge arms the pattern: the next clock starts a group on step 1 |
+| `TRIG` | first free | a 1 ms pulse on each step reached, played or not; none on an absorbed step (*Durations*) |
+| `GATE` | next free | 5 V for `GATE` percent of the step's duration on a step that plays; held into the next step when it ties; nothing on a rest |
+| `ACCENT` | next free | the weight of the step `TRIG` pulsed for last, 0 to 5 V |
+| `LOOP` | next free | a 1 ms pulse with the first `TRIG` of each pass of the loop |
+
+Every port carries a level, so another app reads it without a cable, routed
+to a jack or not (journal/D-048). With `NOTES`, on `NOTES`'s routing page:
+
+| `NOTES` input | Reads | So that |
+|---|---|---|
+| `CLOCK` | `n:TRIG` | `NOTES` moves on with each step, played or not |
+| `RESET` | `n:LOOP` | both loops start together on every pass |
+| `GATE` | `n:GATE` | `NOTES` plays the gate on the tick its note changes |
+
+where `n` is `RHYTHM`'s slot. With equal `LENGTH`s the pair plays what
+`MELODY` plays; with default settings, exactly. The host updates `RHYTHM`
+before the apps that read it, so they see its ports on the same tick
+(journal/D-048, revision of 2026-12-05).
+
+A pulse lasts 1 ms, and at least a tick of the module's loop, so that an
+input reading it sees it high and then low. Two steps less than 2 ms apart
+cannot both be seen: the second is absorbed, as a step with no share is.
+
+## A step's beat
+
+Each step keeps three ranks, drawn once and looping with it:
+
+* its **play** rank, against `DENSITY`, 0 to 100 % (100 % at start): the
+  share of the steps that play. It acts at once and keeps the same steps:
+  raising it adds steps, lowering it takes some away, always in the same
+  order. A step that does not play still sends `TRIG`; `GATE` stays shut.
+* its **tie** rank, against `LEGATO`, 0 to 100 % (0 at start): the share of
+  the played steps that tie to the step before when it plays too: `GATE`
+  stays high from one to the other, across the trigger. A step after a held
+  gate that does not tie starts its gate a tick low, so an envelope sees
+  the edge.
+* its **weight**, which shares the group's time (*Durations*) and which
+  `ACCENT` carries.
+
+`CHANGE`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
+as the clock reaches it. `REROLL` draws every beat anew. While the app is
+frozen (README; journal/D-049), the clock draws nothing: the pattern plays
+on as it was drawn until the edits are published.
+
+The draws come from one random generator that always starts from the same
+seed: the same patch played the same way replays the same rhythm on the
+module, the simulator and VCV Rack.
+
+## Durations
+
+A step lasts a clock period at start. It can also last its share of a
+*group* of steps, which always takes as many clock periods as it has steps:
+the steps move off the clock, some longer, some shorter, and the pattern
+falls back on it at every group.
+
+* `GROUP`, 1 to 32 (4 at start): the steps in a group, from step 1; at most
+  the loop's length, the last group shorter when the loop is not a multiple
+  of it. At 1, every step falls on its clock.
+* `VARIATION`, 0 to 100 % (0 at start): how far the durations part. At 0
+  every step lasts a period (as near as the grid allows: `1/8T` gives three
+  steps to four clocks); towards 100 % the heavier steps take more of the
+  group, the lighter less. The scale is one of octaves: at 100 % the
+  heaviest step weighs sixteen steps of the middle, the lightest a
+  sixteenth of one, at 50 % four and a quarter. Between its label and its
+  value, seven short bars show where it puts weights drawn evenly, on that scale: all on
+  the middle at 0 %, spread over the width at 100 %; they follow the input
+  too, even when `SET` hides the value. So one heavy step can take
+  nearly all its group: against three steps of the middle, 13 of 16 units
+  at `1/64`.
+* `GRID`: the quantum of the durations, named for a clock of sixteenth
+  notes: `1/8`, `1/8T`, `1/16` (at start), `1/16T`, `1/32`, `1/32T`,
+  `1/64`, `1/64T`, or `FREE` (a 48th of a period). A group holds a whole number of them, rounded
+  when the grid does not fit it, so its end stays on the clock: `1/8T` over
+  a group of four gives eighth triplets.
+* `SKEW`, −100 to +100 % (0 at start): the shape of the durations, a curve
+  over the weights whose ends stay put, `x^k` with `k` from ¼ to 4: concave
+  below 0, much like a logarithm, straight at 0, convex above, much like an
+  exponential. Between its label and its value, seven short bars show where it puts
+  weights drawn evenly: evenly spaced at 0, crowded to the left (short)
+  above, to the right (long) below. A group always takes
+  the same time, so a long step is paid for by short ones: towards + most
+  steps are short and a few long, towards − most are long and a few come in
+  bursts. It acts through `VARIATION`, so not at 0 %.
+
+Each share is rounded so that the group's sum stays exact. A step given no
+share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
+nothing, `GATE` left as it was; the lightest steps go first as `VARIATION`
+rises, and a grid coarser than the clock (`1/8` over four sixteenths)
+always absorbs some. An app clocked by `TRIG` then falls a step behind for
+the rest of the pass, until `LOOP` brings it back.
+
+A group is planned at the clock that starts it, with `VARIATION` (and its
+input), `GROUP`, `GRID`, `SKEW` and the weights as they read then, and
+holds to the next group. Between two clocks, a step starts on the clock's
+period as measured; each clock realigns the group, and a step not started
+when the next group's clock comes is passed. Until two clocks give the
+rate, the steps start on the clocks. A reset abandons the group under way.
+
+## Settings
+
+Three pages of four rows at most; the scroll bar left of the list shows
+which page is on screen. The left encoder picks a row, the right one
+changes it.
+
+| Page | Row | Range | Default | What it does |
+|---|---|---|---|---|
+| 1 | `LENGTH` | 1–32 | 8 | steps in the loop; a shorter loop wraps at once, steps past the end keep their beats |
+| 1 | `CHANGE` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
+| 1 | `DENSITY` | 0–100 % | 100 % | the share of the steps that play, at once |
+| 1 | `LEGATO` | 0–100 % | 0 % | the share of the played steps tied to the one before |
+| 2 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn between its label and its value |
+| 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn between its label and its value |
+| 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
+| 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
+| 3 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
+| 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
+
+## Editing the steps
+
+A click on the **left encoder** enters the steps; `EDIT` replaces `RHYTHM`
+in the title, and the edited step's duration shows at the right, as a note
+value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`; for
+`FREE`, in 1/96, and 1/192 for its finest), after a `~` while it is its
+share by weight.
+
+* The left encoder picks a step, framed on screen, round the loop.
+* The right encoder gives the step a duration of its own, a unit of `GRID` a
+  detent from its share: from one unit (1/64T at the finest grid; in `FREE`,
+  down to a 48th of a period, a 1/192 note) up to its whole group, stopping
+  at both ends. Only the long press gives it back its share by weight. A step with a duration of its own takes
+  it first, whatever `VARIATION`; the steps left share the rest of the
+  group by weight, absorbed when nothing is left; when the durations given
+  overrun the group, they share it in proportion, so the group still ends
+  on the clock. A draw (`CHANGE`, `REROLL`) leaves a duration given.
+* A short click on the right encoder makes the step play or rest: a resting
+  step plays from any `DENSITY` above 0 %, a playing one rests even at
+  100 %.
+* A long press on the right encoder draws the step's beat anew, and gives
+  it back its share by weight.
+* Another left click leaves.
+
+With `CHANGE` above 0 %, an edited step may be redrawn when the clock reaches
+it; set `CHANGE 0%` to keep edits.
+
+## CV inputs
+
+Four settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
+`CHANGE`, `DENSITY` and `VARIATION` (20 % a volt, `SET` 0 % at 0 V). A right
+click on one opens its input submenu, shared with the other apps (README,
+*Assigning an input*). `LENGTH` and `CHANGE` read their input as each step
+starts, `VARIATION` at the clock that starts a group, `DENSITY` at once.
+No setting has an input at start.
+
+## The screen
+
+* **Title bar**: `RHYTHM` (or `EDIT`), the step reached last (or edited) out
+  of the loop's length (`06/16`; `--/16` while armed), and at the right the
+  clock's tempo, as `RATCHET` shows it (`120 BPM`; `--- BPM` until two
+  clocks give it); in the editor, the edited step's weight in its place.
+* **Four rows of settings**, the selected one highlighted; at the right of
+  a row, its input (`+CV1`), or a small ring for a setting that can take one
+  and has none.
+* **The steps**, at the bottom: one column per step of the loop, as wide as
+  the step lasts the next time round, a pixel at least; a bar as high as its
+  weight, filled when it plays, its top dotted when it rests or is absorbed;
+  a tied step's bar joined to the one before; a dotted line in the gap
+  between two groups; a small playhead in inverse video at the top of the
+  step reached last; in the editor, the step edited framed.
+
+## Through the probe
+
+The parameters are those of the table above, by name, but `REROLL`. `STEP`
+(from 1) can be read; `REROLL` and `RESET` are actions.
+
+```sh
+cargo probe app rhythm
+cargo probe set rhythm variation 60
+cargo probe act rhythm reroll
+```
+
+The beats and the durations given are not parameters; `cargo probe save`
+writes them to a patch file as bytes and `cargo probe load` brings them back (journal/D-050).

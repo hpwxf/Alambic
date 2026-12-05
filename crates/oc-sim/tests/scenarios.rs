@@ -330,6 +330,56 @@ fn melody_edits_a_step_on_the_screen() {
 }
 
 #[test]
+fn rhythm_lays_its_steps_out_by_duration() {
+    use oc_core::apps::rhythm::timing::Grid;
+    use oc_core::apps::rhythm::{RhythmApp, Setting};
+    let mut simulator = replay("rhythm_durations");
+    let rhythm = simulator.app::<RhythmApp>();
+    assert_eq!(rhythm.pattern().length(), 16);
+    assert_eq!(rhythm.settings().shape.variation, 100);
+    assert_eq!(rhythm.settings().shape.grid, Grid::ThirtySecond);
+    assert_eq!(rhythm.selected(), Setting::Grid);
+    assert!(rhythm.editing().is_some(), "in the editor");
+    let step = rhythm.editing().unwrap();
+    assert!(
+        rhythm.pattern().fixed()[step].is_some(),
+        "a duration of its own"
+    );
+    assert_screen_matches(&mut simulator, "rhythm_durations");
+}
+
+#[test]
+fn rhythm_draws_its_skew_and_its_groups() {
+    use oc_core::apps::rhythm::{RhythmApp, Setting};
+    let mut simulator = replay("rhythm_skew");
+    let rhythm = simulator.app::<RhythmApp>();
+    assert_eq!(rhythm.settings().shape.skew, 100);
+    assert_eq!(rhythm.selected(), Setting::Skew);
+    assert_eq!(rhythm.page(), 1, "the second page");
+    assert_screen_matches(&mut simulator, "rhythm_skew");
+}
+
+#[test]
+fn notes_marks_its_window_settings() {
+    use oc_core::apps::notes::{NotesApp, Setting};
+    let mut simulator = replay("notes_window");
+    let notes = simulator.app::<NotesApp>();
+    let window = notes.settings().window;
+    assert_eq!((window.spread, window.center, window.bias), (12, 50, 60));
+    assert_eq!(notes.selected(), Setting::Bias);
+    assert_screen_matches(&mut simulator, "notes_window");
+}
+
+#[test]
+fn notes_plays_its_steps_on_a_clock() {
+    use oc_core::apps::notes::NotesApp;
+    let mut simulator = replay("notes");
+    let notes = simulator.app::<NotesApp>();
+    assert_eq!(notes.sequence().position(), Some(2), "the third step");
+    assert_screen_matches(&mut simulator, "notes");
+}
+
+#[test]
 fn melody_boxes_one_field_of_a_two_field_row() {
     use oc_core::apps::melody::Setting;
     let mut simulator = replay("melody_chord");
@@ -620,6 +670,10 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody_chord",
         "melody_free",
         "global_page",
+        "rhythm_durations",
+        "rhythm_skew",
+        "notes",
+        "notes_window",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())
