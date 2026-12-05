@@ -105,16 +105,19 @@ localement.
 
 ## Sur le module (2026-12-05)
 
-`f18a0ac` (rebasé sur `master`, `App::start` compris) flashé, par la sonde :
+`a689a5a` (rebasé sur `master` : jeton, `Unstarted`, garde, constantes d'enum entier) flashé, par la sonde :
 
 * `cargo probe apps`, `cargo probe app melody` : les applets qui ne tournent pas sont lues ; `MELODY` neuve donne sa
   note (G3), donc sa séquence tirée et ses sorties calculées par `start`.
-* `cargo probe select <app> @4` pour les neuf applets, l'une après l'autre (`select_at` → `restart` → `start`, et à
-  chaque changement de genre `Sound::apply` dans l'interruption) : chacune s'installe, le module tourne sans faute.
+* `cargo probe select <app> @4` pour les neuf applets, puis douze changements de suite dans `@3` entre `TONE`,
+  `SUPERSAW`, `ACIDITY` et `RATCHET` (`restart` et, à chaque changement de genre, `Sound::apply` dans
+  l'interruption) : chacune s'installe, le module tourne sans faute.
 * `MELODY` choisie puis sauvée (`cargo probe save`) : `places`, `plays` et `ties` identiques, au pas près, à
-  `Instance::new(AppId::Melody)` sur l'hôte, et à l'essai du 2026-12-04 sur l'ancienne base.
-* `cargo probe stats --fresh 10` avec `SUPERSAW` et `MELODY` : `audio_period` 20,99 µs (18,44 à 23,55), `audio`
-  3,57 µs en moyenne (5,24 au plus), `voice` 0,88 µs, `tick` 43,3 µs en moyenne.
+  l'hôte et aux essais précédents.
+* Sur l'hôte, test jetable : pour les neuf applets, `Instance::new(id)` (sur place) et `XApp::new()` (par valeur,
+  `Unstarted::start`) donnent le même état, y compris écrite par-dessus une `MELODY`.
+* `cargo probe stats --fresh 10` avec `SUPERSAW`, `RATCHET` et `MELODY` : `audio_period` 21,00 µs (18,44 à 23,55),
+  `audio` 3,58 µs en moyenne (5,00 au plus), `voice` 0,89 µs, `tick` 44,6 µs en moyenne.
 * Un patch sauvé avant le flash (`MELODY`, `ACIDITY`) rechargé ensuite sans perte.
 
 Menu du panneau non essayé à la main : il passe par le même `select_at` que la sonde.
