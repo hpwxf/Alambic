@@ -95,3 +95,32 @@ clic, comme `DEL`, tourner un encodeur annule ; au second, le module revient à 
 à l'applet, toast `PATCH RESET`. Rien n'est écrit en flash : les patchs enregistrés et le dernier patch chargé ou sauvé
 restent, et une coupure d'alimentation recharge celui-ci. Choix de l'assistant, à revoir si l'usage demande que le
 reset vaille aussi pour le démarrage (effacer `LAST`).
+
+## Révision (2026-12-05, bis) — comment un patch est retrouvé en flash
+
+Ce que le §4 laissait implicite, relu dans `sequential-storage` 8.0.2 (`map.rs`) :
+
+* **Un journal, sans index ni taille fixe.** Chaque sauvegarde est un élément de taille variable (en-tête avec longueur
+  et CRC, clé d'un octet, octets du patch, arrondis au mot de 4 octets) ajouté à la fin de la page en cours ; rien
+  n'est réécrit en place. Ressauver un emplacement ajoute un élément de même clé, qui rend le précédent périmé ;
+  l'effacer ajoute un élément vide.
+* **Recherche séquentielle, sans cache** (`Cache<Uncached, …>`, comme les réglages). `fetch_item` trouve la page en
+  cours (la seule partiellement remplie), en parcourt les éléments du début à la fin en relisant chacun pour comparer
+  sa clé, garde la dernière occurrence, et remonte aux pages précédentes tant qu'elles sont fermées. Le cache de
+  positions du crate (`KeyPointerCache`) est écarté : quelques centaines d'octets de RAM et un état de plus à garder
+  juste, pour des lectures rares.
+* **La liste des noms est au moteur.** `directory()` fait neuf recherches (les huit emplacements et `LAST`) au
+  démarrage du module, ou quand Rack relit son patch ; ensuite la page `PATCHES` affiche ce que le moteur tient à jour
+  après chaque requête (`set_patch_directory`), sans relire la flash. Une requête ne fait qu'une recherche (`LOAD`,
+  `RENAME`) ou un ajout (`SAVE`, `DEL`).
+* **La migration.** Quand la page en cours se remplit, la plus ancienne est effacée pour être réutilisée, après
+  recopie de ses éléments encore à jour dans la page qui s'ouvre (`migrate_items`, qui refait une recherche par
+  élément). Un `SAVE` peut donc durer une recopie et un effacement de plus qu'une simple écriture ; les sorties restent
+  au repos pendant ce temps (`serve_flash`).
+* **Coût.** Toutes les lectures passent par la fonction `read` de la ROM, par blocs de 256 octets, interruptions
+  masquées le temps de chaque bloc. Un parcours de toute la zone (44 Kio) est estimé à quelques millisecondes ; non
+  mesuré sur le module.
+
+Ce qui ferait changer d'avis : une recherche ou un démarrage perceptiblement lents (à relever par l'horodatage du
+journal USB), ou une interruption audio retardée au-delà de sa marge pendant une lecture ; alors le cache de positions
+du crate, ou un répertoire des noms gardé dans un élément à part.

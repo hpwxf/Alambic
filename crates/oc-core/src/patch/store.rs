@@ -6,10 +6,21 @@
 //! Key `0` to `7` holds a slot's patch as its bytes, which an empty record
 //! marks as deleted (a removal proper needs a flash that takes a second
 //! write over a word, which the module's driver does not promise); key
-//! [`LAST_KEY`] holds the slot last loaded or saved, which the module loads
+//! `0xFF` holds the slot last loaded or saved, which the module loads
 //! when it starts. Every backend provides the flash and calls [`start`]
 //! once and [`serve`] on every pass of its loop: what a request does is
 //! decided here, once.
+//!
+//! The map is a log, not a table: a save appends an item of its own size
+//! (header with length and CRC, key, bytes) to the page in use, and the
+//! newest item of a key is its value. With no cache (`Uncached`), a fetch
+//! walks the items of the page in use, then of the closed pages before it,
+//! reading each whole to compare its key; there is no index. So the slots'
+//! names are read once ([`PatchStore::directory`], nine fetches when the
+//! module starts) and the engine keeps them up to date after each request;
+//! the page never reads the flash to draw itself. When the page in use
+//! fills, the oldest is erased after its live items are copied forward,
+//! which a save may pay for (journal/D-060, revision of 2026-12-05).
 
 use core::ops::{DerefMut, Range};
 
