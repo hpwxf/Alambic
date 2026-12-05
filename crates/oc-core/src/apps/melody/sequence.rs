@@ -153,23 +153,35 @@ pub struct Sequence {
 }
 
 impl Sequence {
+    /// One step in the middle of the window, every beat playing, armed,
+    /// nothing drawn yet: what [`Self::draw_all`] starts from. A constant,
+    /// so that an applet can be written in place before it draws
+    /// (issue #38).
+    pub(crate) const BLANK: Self = Self {
+        places: [PLACE_MAX / 2; MAX_STEPS],
+        beats: [Beat {
+            play: PLAYING,
+            tie: RANK_DRAWN_MAX,
+        }; MAX_STEPS],
+        length: 1,
+        position: None,
+        seed: SEED,
+    };
+
     /// `length` steps (1 to [`MAX_STEPS`]), every one drawn by `draw`, armed.
     #[must_use]
     pub fn new(length: u8, draw: Draw) -> Self {
-        let mut sequence = Self {
-            places: [PLACE_MAX / 2; MAX_STEPS],
-            beats: [Beat {
-                play: PLAYING,
-                tie: RANK_DRAWN_MAX,
-            }; MAX_STEPS],
-            length: 1,
-            position: None,
-            seed: SEED,
-        };
-        sequence.set_length(length);
-        sequence.reroll(draw);
-        sequence.reroll_rhythm();
+        let mut sequence = Self::BLANK;
+        sequence.draw_all(length, draw);
         sequence
+    }
+
+    /// Sets the length, then draws every step and every beat from the
+    /// generator's state: from [`Self::BLANK`], what [`Self::new`] gives.
+    pub(crate) fn draw_all(&mut self, length: u8, draw: Draw) {
+        self.set_length(length);
+        self.reroll(draw);
+        self.reroll_rhythm();
     }
 
     /// The steps, their places and their rhythm, as a patch keeps them

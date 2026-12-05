@@ -65,8 +65,10 @@ pub trait Generator: Copy + PartialEq + Debug {
     /// What `params` decide at `rate_hz` (at least one).
     fn setup(params: &Self::Params, rate_hz: u32) -> Self::Setup;
 
-    /// A fresh state, at rest.
-    fn start() -> Self::State;
+    /// A fresh state, at rest. A constant, not a function, so that a
+    /// change of kind stores it straight into the state it replaces: no
+    /// temporary of each kind on the audio interrupt's stack (issue #38).
+    const START: Self::State;
 
     /// Plays what `setup` prepared from the next sample on, keeping the
     /// phases and the filters: copies only, no division.
@@ -330,7 +332,7 @@ impl<G: Generator> Voice<G> {
     /// rest.
     #[must_use]
     pub fn new(rate_hz: u32) -> Self {
-        let mut state = G::start();
+        let mut state = G::START;
         G::apply(&mut state, &G::REST_SETUP);
         Self {
             rate_hz: rate_hz.max(1),

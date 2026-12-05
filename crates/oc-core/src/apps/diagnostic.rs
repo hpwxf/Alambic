@@ -148,7 +148,7 @@ pub struct DiagnosticApp {
 impl DiagnosticApp {
     /// A freshly started applet: offset mode, channel one selected, 0 V offset.
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             inputs: [CvPresence::new(); CV_CHANNELS],
             triggers: [EdgeCounter::new(TRIGGER_STABLE_SAMPLES); TRIGGER_CHANNELS],

@@ -561,29 +561,42 @@ pub struct MelodyApp {
 }
 
 impl MelodyApp {
+    /// The default settings, nothing drawn yet: what [`Self::start`] turns
+    /// into [`Self::new`]. A constant, so that [`Instance`](super::Instance)
+    /// writes it in place and draws through a reference, rather than
+    /// building the whole applet as a temporary (issue #38).
+    pub(crate) const BLANK: Self = Self {
+        settings: Settings::DEFAULT,
+        sequence: Sequence::BLANK,
+        transpose: 0,
+        playing: 0,
+        tempo: Tempo::new(),
+        // No input at start, `TRANSPOSE` included: one is given in the
+        // submenu, as to any other setting.
+        assign_menu: AssignMenu::new(),
+        selected: 0,
+        editing: None,
+        clock: false,
+        reset: false,
+        gate: Gate::SHUT,
+        rerolled: None,
+        outputs: [0; CV_CHANNELS],
+    };
+
     /// The default settings, a sequence drawn from them, armed.
     #[must_use]
     pub fn new() -> Self {
-        let settings = Settings::DEFAULT;
-        let mut app = Self {
-            settings,
-            sequence: Sequence::new(settings.length, settings.draw()),
-            transpose: 0,
-            playing: 0,
-            tempo: Tempo::new(),
-            // No input at start, `TRANSPOSE` included: one is given in the
-            // submenu, as to any other setting.
-            assign_menu: AssignMenu::new(),
-            selected: 0,
-            editing: None,
-            clock: false,
-            reset: false,
-            gate: Gate::SHUT,
-            rerolled: None,
-            outputs: [0; CV_CHANNELS],
-        };
-        app.outputs = app.levels(&Assignments::none());
+        let mut app = Self::BLANK;
+        app.start();
         app
+    }
+
+    /// Draws the sequence from the settings and sets the outputs: from
+    /// [`Self::BLANK`], what [`Self::new`] gives.
+    pub(crate) fn start(&mut self) {
+        self.sequence
+            .draw_all(self.settings.length, self.settings.draw());
+        self.outputs = self.levels(&Assignments::none());
     }
 
     /// The settings as the panel set them.

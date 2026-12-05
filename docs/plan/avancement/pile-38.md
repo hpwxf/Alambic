@@ -1,0 +1,92 @@
+# Pile : temporaires de construction (issue #38) (avancement, 2026-12-05)
+
+Travail hors étape, sur la branche `stack-in-place`, posée sur `master` `0985a78` (réserve d'assignations D-056,
+`ACIDITY`). Mesures : `cargo xtask size` (estimation statique, D-038) et prologues lus dans `llvm-objdump`, sur
+`master` puis sur la branche.
+
+## 1. `Sound::apply` : l'état neuf écrit en place
+
+`Generator::start()` devient une constante, `Generator::START` ; quand un emplacement change de genre, `Sound::apply`
+range la constante dans l'état puis l'applique par une réemprunt (`if let`, sans chemin de panique dans
+l'interruption). Plus de `fresh` local par bras, donc plus un état de chaque genre côte à côte dans le cadre.
+
+## 2. `read_target` sans construire : non fait
+
+Proposition de l'issue : une instance neuve par applet en `static`, `read_target` rendant `&'static dyn App`. Elle
+demande un `MelodyApp::new` entièrement `const` (tirage, fenêtre, gamme, accord en style `const` : `while` au lieu de
+`for`, `as` au lieu de `From`, ni fermeture ni `sort_unstable`). Mesurée avant la réserve d'assignations, elle ne
+rapportait que 216 o, le chemin le plus profond passant alors par la sélection d'une applet ; après le §3, elle
+n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors du chemin le plus profond.
+
+## 3. `Instance::restart` : l'applet écrite en place
+
+* `Instance::restart(&mut self, id)` range dans `*self`, bras par bras, une constante (`const { App::new() }`) ;
+  `*self = match id { … }` construit encore l'`Instance` à côté, l'affectation par bras non. `MELODY` part de
+  `MelodyApp::BLANK` (réglages par défaut, `Sequence::BLANK`), puis `start` tire la séquence et calcule les sorties
+  par une réemprunt : son `new` ne peut pas être `const` (§2). `DiagnosticApp::new` et `CvPresence::new` deviennent
+  `const`.
+* `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
+  l'instance de l'emplacement et en remet les champs (`history`, entrées par port, route), `Slot::new` retiré ;
+  `read_target` écrit `Instance::NOTHING` dans `fresh` puis appelle `restart`.
+
+## Mesures
+
+| | `master` | branche | écart |
+|---|---|---|---|
+| pile estimée (`main` + 3 gestionnaires) | 10 384 o, 6 000 o libres | 10 040 o, **6 344 o libres** | −344 o |
+| chemin le plus profond depuis `main` | 9 232 o (sonde → `read_target` → `Instance::new`) | 9 144 o (sonde → `send_screen`) | −88 o |
+| chemin de la construction (sonde → applet neuve) | 9 232 o | ≈ 8 520 o | ≈ −710 o |
+| interruption la plus profonde | 912 o | 656 o | −256 o |
+| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28f64 (28,2 Kio libres) | −1 164 o |
+| `.rodata` (OCRAM) | 0xb750 | 0xbe98 | +1 864 o (les états de départ) |
+| `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
+
+Cadres (prologues) :
+
+| Cadre | `master` | branche |
+|---|---|---|
+| `Sound::apply` (interruption) | 464 o | 208 o |
+| `Instance::new` / `Instance::restart` | 632 o | 204 o (le tirage de `MELODY` inliné) |
+| `read_target` | 300 o | 20 o |
+| `AppHost::select_at` | 36 o | 104 o |
+
+La réserve d'assignations (D-056) avait déjà fait la plus grande part : `Instance` de 504 à 280 o, `Instance::new` de
+1 640 à 632 o. Sur la branche, le chemin le plus profond ne construit plus d'applet : il passe par la capture d'écran
+de la sonde (`send_screen`, 1 568 o, son tampon), autre chantier.
+
+## Ce que l'avenir en fait
+
+* **`Sound::apply`** : sur `master`, chaque générateur ajouté met son état temporaire dans le cadre de
+  l'interruption (170 à 250 o chacun), qui s'ajoute à toute la pile de la boucle. Sur la branche, le cadre ne grandit
+  plus.
+* **`Instance::new`** : sur `master`, chaque applet ajoutée met son temporaire dans le cadre (LLVM ne superpose pas
+  les bras), moins qu'avant la réserve puisque les états ont rétréci. Sur la branche, le cadre est plat.
+* **`.rodata`** : une constante par applet et par générateur, de la taille de son état, en OCRAM.
+
+## Le prix
+
+* Tout générateur fournit `const START` (déjà le cas de tous) ; toute applet a un `const fn new`, ou, comme `MELODY`,
+  une constante `BLANK` et un `start(&mut self)` appelé par `restart`. C'est une règle de plus pour une applet à
+  initialisation calculée, et un cas particulier dans `restart`.
+* La forme du code (`*self = …` par bras, `if let` après) tient au comportement de LLVM, pas à une garantie du
+  langage : une réécriture d'apparence plus propre ferait revenir les temporaires sans rien casser. `cargo xtask size`
+  ne le verrait que si le chemin redevenait le plus profond ; une borne par cadre (`Sound::apply`,
+  `Instance::restart`) le rendrait visible.
+
+Échantillons et écrans de référence inchangés (`cargo test --all-features`) ; commandes de CI d'`AGENTS.md` passées
+localement.
+
+## Sur le module (2026-12-04, avant le rebase sur `master`)
+
+`8b09683` (même code, sur l'ancienne base `bcc3135`) flashé, par la sonde :
+
+* `cargo probe apps`, `cargo probe app melody` : les applets qui ne tournent pas sont lues ; `MELODY` neuve donne sa
+  note, donc sa séquence tirée et ses sorties calculées.
+* `cargo probe select <app> @4` pour les neuf applets, l'une après l'autre (`select_at` → `restart`, et à chaque
+  changement de genre `Sound::apply` dans l'interruption) : chacune s'installe, le module tourne sans faute.
+* `MELODY` choisie puis sauvée (`cargo probe save`) : `places`, `plays` et `ties` identiques, au pas près, à
+  `MelodyApp::new()` sur l'hôte.
+* `cargo probe stats` avec `SUPERSAW` et `MELODY` : `audio_period` 21,00 µs, `audio` 3,77 µs en moyenne (7,68 au
+  plus), `voice` 0,86 µs.
+
+À refaire sur la version rebasée avant toute fusion.

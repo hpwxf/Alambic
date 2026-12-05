@@ -13,7 +13,7 @@
 //!
 //! * what is inlined into a shared function counts as shared: the per-sample
 //!   DSP into the audio interrupt, the applets' constructors into
-//!   `Instance::new`;
+//!   `Instance::restart`;
 //! * a shared function inlined into an applet's counts as the applet's;
 //! * a generic function counts under the type it is generic over, which may
 //!   be no applet's.
@@ -238,7 +238,7 @@ pub fn attribute(symbols: &[Symbol]) -> Breakdown {
 pub fn format_breakdown(breakdown: &Breakdown) -> String {
     let mut out = String::from(
         "estimated .text per applet (by symbol; DSP inlined in the audio interrupt and \
-         constructors in Instance::new count as shared), and its state (the size of its \
+         constructors in Instance::restart count as shared), and its state (the size of its \
          type, which Instance, on the stack under AppHost::select_at, is as large as the \
          largest of):\n",
     );
