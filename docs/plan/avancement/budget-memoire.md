@@ -255,22 +255,26 @@ dossier `target/` :
 |---|---|---|
 | `Instance` (la plus grande applet) | 632 o (`ACIDITY`) | 280 o (`MELODY`) |
 | état d'`ACIDITY` / `MELODY` / `SUPERSAW` / `RATCHET` / `TONE` | 628 / 500 / 252 / 288 / 112 o | 248 / 280 / 64 / 160 / 52 o |
-| pile au plus profond | 12 264 o (4 120 libres) | 10 304 o (6 080 libres) |
-| `ENGINE` (statique, en DTCM) | 6 400 o | 5 504 o, réserve comprise |
+| pile au plus profond | 12 264 o (4 120 libres) | 10 376 o (6 008 libres) |
+| `ENGINE` (statique, en DTCM) | 6 400 o | 5 512 o, réserve comprise |
 | `.bss` | 0x6208 | 0x6208 (l'alignement des tampons USB qui suivent absorbe l'écart) |
-| `.text` | 0x28cb0 | 0x28d84 (+212 o) |
+| `.text` | 0x28cb0 | 0x28ddc (+300 o) |
 
-La pile gagne 1 960 o sous `AppHost::select_at`, qui construit une `Instance`.
+La pile gagne 1 888 o sous `AppHost::select_at`, qui construit une `Instance`.
 
 Sur le module (2026-12-05), `SUPERSAW` seul au démarrage, `NOTE` sur `CV1`, une horloge sur `TR1`, `cargo probe stats
 --fresh 10`, `master` (`bd3f4cf`) flashé pour comparer :
 
-| µs, moyenne | `master` | réserve parcourue | vues indexées | lues et indexées en un parcours |
-|---|---|---|---|---|
-| `update` | 18,05 | 21,05 | 19,67 | 18,61 |
-| `render` | 116,3 | 125,2 | 117,3 | 116,9 |
-| `tick` | 35,0 | 38,9 | 36,8 | 35,8 |
-| `audio` | 3,56 | 3,53 | 3,78 | 3,57 |
+| µs, moyenne | `master` | réserve parcourue | vues indexées | indexées, lues en un parcours | triée (retenue) |
+|---|---|---|---|---|---|
+| `update` | 18,05 | 21,05 | 19,67 | 18,61 | 18,47 |
+| `render` | 116,3 | 125,2 | 117,3 | 116,9 | 119,4 |
+| `tick` | 35,0 | 38,9 | 36,8 | 35,81 | 35,85 |
+| `audio` | 3,56 | 3,53 | 3,78 | 3,57 | 3,55 |
+
+La réserve triée (une plage par instance, parcourue à chaque lecture) gagne 0,14 µs sur `update` et en perd 2,5 sur
+`render`, qui ne tourne qu'un tick sur vingt : à l'échelle du tick, les deux se valent. Chercher par dichotomie dans
+la plage plutôt que la parcourir donnait `render` 121,6 µs.
 
 Essayé aussi par la sonde : assignations de départ, `LEVEL` de `SUPERSAW` (le correctif), réserve pleine refusée
 `Full` à la 25ᵉ entrée, entrées libérées avec leur instance, aller-retour `save` / `load`. Restent au panneau : `FULL`

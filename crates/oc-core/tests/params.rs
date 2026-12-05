@@ -320,18 +320,3 @@ fn supersaws_note_takes_cv1_at_start_through_the_model() {
     let assign = supersaw.assign(note).expect("NOTE takes an input");
     assert_eq!(assign.input, Some(Source::Jack(CvChannel::One)));
 }
-
-#[test]
-fn no_applet_has_more_assignable_parameters_than_a_view_indexes() {
-    use oc_core::modulation::pool::MAX_SLOTS;
-    for id in AppId::ALL {
-        let fresh = Instance::new(id);
-        let app = fresh.app();
-        let assignable = app
-            .param_specs()
-            .iter()
-            .filter(|spec| spec.assignable)
-            .count();
-        assert!(assignable <= MAX_SLOTS, "{}: {assignable}", app.name());
-    }
-}

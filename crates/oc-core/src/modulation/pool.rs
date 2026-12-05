@@ -17,35 +17,19 @@ use crate::platform::MilliVolts;
 use crate::text::TextStyle;
 
 /// Entries the pool holds: four instances with four inputs each, and room
-/// to copy one instance's while the panel is frozen (journal/D-049).
+/// for the changes a freeze makes (journal/D-049).
 pub const POOL_ENTRIES: usize = 24;
 
-/// The most assignable parameters an applet may have: the slots a view
-/// indexes (`ACIDITY` has 12). A slot past it takes no entry.
-pub const MAX_SLOTS: usize = 16;
-
-/// A slot of a view's index without an entry.
-const NO_ENTRY: u8 = u8::MAX;
-
-/// Where each slot's entry is in the pool, [`NO_ENTRY`] for none: what a
-/// view builds once, so that each reading is found at once rather than by a
-/// walk through the pool, many times a tick (measured on the module:
-/// `update` +3 µs, `render` +9 µs for `SUPERSAW` with the walk).
-type SlotIndex = [u8; MAX_SLOTS];
-
-/// Whose an entry is: the instance in a slot of the host, or the copy the
-/// panel edits during a freeze.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Whose an entry is: the instance in a slot of the host, or the changes the
+/// panel makes during a freeze. The order of the pool's entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Owner(u8);
 
 impl Owner {
-    /// The copy the panel edits during a freeze (journal/D-049).
+    /// The changes the panel makes during a freeze (journal/D-049).
     // `MAX_INSTANCES` is 4.
     #[allow(clippy::cast_possible_truncation)]
     pub const EDITED: Self = Self(MAX_INSTANCES as u8);
-
-    /// No one's: a free entry.
-    const FREE: Self = Self(u8::MAX);
 
     /// The instance in slot `slot` of the host, `None` past the last.
     #[must_use]
@@ -86,19 +70,35 @@ struct Entry {
 }
 
 impl Entry {
-    const FREE: Self = Self {
-        owner: Owner::FREE,
+    /// What fills the pool past its last entry.
+    const UNUSED: Self = Self {
+        owner: Owner::EDITED,
         slot: 0,
         assign: Assign::NONE,
         raw: 0,
         port_name: None,
     };
+
+    /// Where it sorts: by owner, then by slot.
+    const fn key(&self) -> (Owner, u8) {
+        (self.owner, self.slot)
+    }
 }
 
+/// Where an owner's entries sit in the pool: its range, from `start` to
+/// `end`, sorted by slot.
+type Range = (usize, usize);
+
 /// The assignments of every instance (see the module).
+///
+/// The entries in use are the first `len`, sorted by owner then slot, with
+/// no gap: an owner's entries are a range, found by halving, and a slot in
+/// it the same way. Taking or freeing an entry moves those after it, at most
+/// a few hundred bytes, on an edit; reading is the per-tick work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssignPool {
     entries: [Entry; POOL_ENTRIES],
+    len: usize,
 }
 
 impl AssignPool {
@@ -106,15 +106,35 @@ impl AssignPool {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            entries: [Entry::FREE; POOL_ENTRIES],
+            entries: [Entry::UNUSED; POOL_ENTRIES],
+            len: 0,
         }
+    }
+
+    /// The entries in use.
+    fn used_entries(&self) -> &[Entry] {
+        &self.entries[..self.len]
+    }
+
+    /// Where `owner`'s entries are.
+    fn range(&self, owner: Owner) -> Range {
+        let used = self.used_entries();
+        let start = used.partition_point(|entry| entry.owner < owner);
+        let end = start + used[start..].partition_point(|entry| entry.owner == owner);
+        (start, end)
+    }
+
+    /// Where `owner`'s parameter `slot` has its entry, or where it would go.
+    fn position(&self, owner: Owner, slot: u8) -> Result<usize, usize> {
+        self.used_entries()
+            .binary_search_by_key(&(owner, slot), Entry::key)
     }
 
     /// The entry of `owner`'s parameter `slot`, if it has one.
     fn find(&self, owner: Owner, slot: usize) -> Option<&Entry> {
-        self.entries
-            .iter()
-            .find(|entry| entry.owner == owner && usize::from(entry.slot) == slot)
+        let slot = u8::try_from(slot).ok()?;
+        let at = self.position(owner, slot).ok()?;
+        self.entries.get(at)
     }
 
     /// The assignment of `owner`'s parameter `slot`: [`Assign::NONE`]
@@ -154,17 +174,15 @@ impl AssignPool {
         assign: Assign,
         keep_none: bool,
     ) -> Result<(), Full> {
-        if slot >= MAX_SLOTS {
-            return Err(Full);
-        }
         let slot = u8::try_from(slot).map_err(|_| Full)?;
-        let at = self
-            .entries
-            .iter()
-            .position(|entry| entry.owner == owner && entry.slot == slot);
-        match (at, assign == Assign::NONE && !keep_none) {
-            (Some(at), true) => self.entries[at] = Entry::FREE,
-            (Some(at), false) => {
+        let frees = assign == Assign::NONE && !keep_none;
+        match (self.position(owner, slot), frees) {
+            (Ok(at), true) => {
+                self.entries.copy_within(at + 1..self.len, at);
+                self.len -= 1;
+                self.entries[self.len] = Entry::UNUSED;
+            }
+            (Ok(at), false) => {
                 let entry = &mut self.entries[at];
                 if entry.assign.input != assign.input {
                     entry.raw = 0;
@@ -172,19 +190,19 @@ impl AssignPool {
                 }
                 entry.assign = assign;
             }
-            (None, true) => {}
-            (None, false) => {
-                let free = self
-                    .entries
-                    .iter_mut()
-                    .find(|entry| entry.owner == Owner::FREE)
-                    .ok_or(Full)?;
-                *free = Entry {
+            (Err(_), true) => {}
+            (Err(at), false) => {
+                if self.len == POOL_ENTRIES {
+                    return Err(Full);
+                }
+                self.entries.copy_within(at..self.len, at + 1);
+                self.entries[at] = Entry {
                     owner,
                     slot,
                     assign,
-                    ..Entry::FREE
+                    ..Entry::UNUSED
                 };
+                self.len += 1;
             }
         }
         Ok(())
@@ -214,26 +232,16 @@ impl AssignPool {
 
     /// Reads the input of each of `owner`'s entries off `input`, as the
     /// instance sees it: a jack, or another instance's port on its bus; then
-    /// its part, to change, indexed in the same walk: what the host hands an
-    /// applet's `update` every tick.
+    /// its part, to change: what the host hands an applet's `update` every
+    /// tick.
     pub fn read_view(&mut self, owner: Owner, input: &InputSnapshot) -> AssignmentsMut<'_> {
-        let mut index = [NO_ENTRY; MAX_SLOTS];
-        for (at, entry) in self.entries.iter_mut().enumerate() {
-            if entry.owner != owner {
-                continue;
-            }
-            Self::read_entry(entry, input);
-            if let (Some(place), Ok(at)) =
-                (index.get_mut(usize::from(entry.slot)), u8::try_from(at))
-            {
-                *place = at;
-            }
-        }
+        let base = self.read_range(owner, input);
         AssignmentsMut {
             pool: self,
             owner,
-            base: None,
-            index,
+            overlaid: None,
+            base,
+            overlay: (0, 0),
         }
     }
 
@@ -246,57 +254,58 @@ impl AssignPool {
         overlay: Owner,
         input: &InputSnapshot,
     ) -> AssignmentsMut<'_> {
-        self.read(overlay, input);
-        let index = self.merged_index(base, overlay);
+        let overlay_range = self.read_range(overlay, input);
+        let base_range = self.range(base);
         AssignmentsMut {
             pool: self,
             owner: overlay,
-            base: Some(base),
-            index,
+            overlaid: Some(base),
+            base: base_range,
+            overlay: overlay_range,
         }
     }
 
     /// Reads the input of each of `owner`'s entries off `input` (see
     /// [`Self::read_view`]).
     pub fn read(&mut self, owner: Owner, input: &InputSnapshot) {
-        for entry in self.entries.iter_mut().filter(|entry| entry.owner == owner) {
-            Self::read_entry(entry, input);
-        }
+        let _ = self.read_range(owner, input);
     }
 
-    /// Reads `entry`'s input off `input`.
-    fn read_entry(entry: &mut Entry, input: &InputSnapshot) {
-        entry.raw = entry.assign.raw(input).unwrap_or(0);
-        entry.port_name = match entry.assign.input {
-            Some(Source::Lane { slot, port }) => input
-                .bus
-                .port(usize::from(slot), usize::from(port))
-                .map(|port| port.name),
-            _ => None,
-        };
+    /// Reads `owner`'s entries off `input`: where they are.
+    fn read_range(&mut self, owner: Owner, input: &InputSnapshot) -> Range {
+        let (start, end) = self.range(owner);
+        for entry in &mut self.entries[start..end] {
+            entry.raw = entry.assign.raw(input).unwrap_or(0);
+            entry.port_name = match entry.assign.input {
+                Some(Source::Lane { slot, port }) => input
+                    .bus
+                    .port(usize::from(slot), usize::from(port))
+                    .map(|port| port.name),
+                _ => None,
+            };
+        }
+        (start, end)
     }
 
     /// Frees every entry of `owner`.
     pub fn clear(&mut self, owner: Owner) {
-        for entry in &mut self.entries {
-            if entry.owner == owner {
-                *entry = Entry::FREE;
-            }
-        }
+        let (start, end) = self.range(owner);
+        self.entries.copy_within(end..self.len, start);
+        let len = self.len - (end - start);
+        self.entries[len..self.len].fill(Entry::UNUSED);
+        self.len = len;
     }
 
     /// Applies `overlay`'s changes to `base`, slot by slot, and frees them:
     /// what a freeze publishes. The others of `base` stay as they were. It
-    /// always fits: each change frees its own entry before it takes one.
+    /// always fits: the changes are freed before they are applied.
     pub fn publish(&mut self, overlay: Owner, base: Owner) {
-        let mut changes = [(0, Assign::NONE); MAX_SLOTS];
-        let mut count = 0;
-        for entry in self.entries.iter().filter(|entry| entry.owner == overlay) {
-            if let Some(change) = changes.get_mut(count) {
-                *change = (usize::from(entry.slot), entry.assign);
-                count += 1;
-            }
+        let (start, end) = self.range(overlay);
+        let mut changes = [(0, Assign::NONE); POOL_ENTRIES];
+        for (change, entry) in changes.iter_mut().zip(&self.entries[start..end]) {
+            *change = (usize::from(entry.slot), entry.assign);
         }
+        let count = end - start;
         self.clear(overlay);
         for &(slot, assign) in &changes[..count] {
             let _ = self.set(base, slot, assign);
@@ -322,40 +331,8 @@ impl AssignPool {
 
     /// How many entries are taken.
     #[must_use]
-    pub fn used(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|entry| entry.owner != Owner::FREE)
-            .count()
-    }
-
-    /// Where each of `owner`'s slots has its entry: one walk through the
-    /// pool.
-    fn index(&self, owner: Owner) -> SlotIndex {
-        let mut index = [NO_ENTRY; MAX_SLOTS];
-        for (at, entry) in self.entries.iter().enumerate() {
-            if entry.owner == owner
-                && let (Some(place), Ok(at)) =
-                    (index.get_mut(usize::from(entry.slot)), u8::try_from(at))
-            {
-                *place = at;
-            }
-        }
-        index
-    }
-
-    /// `base`'s entries, with `overlay`'s in place of theirs.
-    fn merged_index(&self, base: Owner, overlay: Owner) -> SlotIndex {
-        let mut index = self.index(base);
-        for (at, entry) in self.entries.iter().enumerate() {
-            if entry.owner == overlay
-                && let (Some(place), Ok(at)) =
-                    (index.get_mut(usize::from(entry.slot)), u8::try_from(at))
-            {
-                *place = at;
-            }
-        }
-        index
+    pub const fn used(&self) -> usize {
+        self.len
     }
 
     /// The copy a freeze edits, to read: `base`'s part with `overlay`'s
@@ -364,7 +341,8 @@ impl AssignPool {
     pub fn overlay_view(&self, base: Owner, overlay: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
-            index: self.merged_index(base, overlay),
+            base: self.range(base),
+            overlay: self.range(overlay),
         }
     }
 
@@ -373,19 +351,30 @@ impl AssignPool {
     pub fn view(&self, owner: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
-            index: self.index(owner),
+            base: self.range(owner),
+            overlay: (0, 0),
         }
     }
 
     /// `owner`'s part, to change.
     pub fn view_mut(&mut self, owner: Owner) -> AssignmentsMut<'_> {
-        let index = self.index(owner);
+        let base = self.range(owner);
         AssignmentsMut {
             pool: self,
             owner,
-            base: None,
-            index,
+            overlaid: None,
+            base,
+            overlay: (0, 0),
         }
+    }
+
+    /// The entry of `slot` in `range`, if it has one: a short walk, an
+    /// instance having a few entries, cheaper than halving them.
+    fn in_range(&self, (start, end): Range, slot: u8) -> Option<&Entry> {
+        self.entries
+            .get(start..end)?
+            .iter()
+            .find(|entry| entry.slot == slot)
     }
 }
 
@@ -399,11 +388,16 @@ impl Default for AssignPool {
 static EMPTY: AssignPool = AssignPool::new();
 
 /// One instance's part of the pool, to read: what an applet's `render` and
-/// `observe` see.
+/// `observe` see. It holds where its entries are, found once, so that each
+/// reading goes straight to its range (measured on the module: walking the
+/// pool for each one cost `SUPERSAW` 3 µs of `update` and 9 µs of `render`).
 #[derive(Debug, Clone, Copy)]
 pub struct Assignments<'a> {
     pool: &'a AssignPool,
-    index: SlotIndex,
+    /// The instance's entries.
+    base: Range,
+    /// The changes a freeze makes over them, empty otherwise.
+    overlay: Range,
 }
 
 impl Assignments<'static> {
@@ -412,16 +406,23 @@ impl Assignments<'static> {
     pub const fn none() -> Self {
         Self {
             pool: &EMPTY,
-            index: [NO_ENTRY; MAX_SLOTS],
+            base: (0, 0),
+            overlay: (0, 0),
         }
     }
 }
 
 impl Assignments<'_> {
-    /// The entry of `slot`, if it has one.
+    /// The entry of `slot`, if it has one: a change over it first, during
+    /// a freeze.
     fn entry(&self, slot: usize) -> Option<&Entry> {
-        let at = *self.index.get(slot)?;
-        self.pool.entries.get(usize::from(at))
+        let slot = u8::try_from(slot).ok()?;
+        if self.overlay.0 < self.overlay.1
+            && let Some(entry) = self.pool.in_range(self.overlay, slot)
+        {
+            return Some(entry);
+        }
+        self.pool.in_range(self.base, slot)
     }
 
     /// The assignment of parameter `slot`: [`Assign::NONE`] without one.
@@ -461,10 +462,12 @@ impl Assignments<'_> {
         top: i32,
         style: TextStyle,
     ) {
+        // One look for both: a row is drawn on every frame.
+        let entry = self.entry(slot);
         super::draw_input(
             frame,
-            &self.assign(slot),
-            self.port_name(slot),
+            &entry.map_or(Assign::NONE, |entry| entry.assign),
+            entry.and_then(|entry| entry.port_name),
             right,
             top,
             style,
@@ -481,8 +484,9 @@ pub struct AssignmentsMut<'a> {
     owner: Owner,
     /// The owner `owner`'s entries are changes over, for the copy a freeze
     /// edits.
-    base: Option<Owner>,
-    index: SlotIndex,
+    overlaid: Option<Owner>,
+    base: Range,
+    overlay: Range,
 }
 
 impl AssignmentsMut<'_> {
@@ -491,7 +495,8 @@ impl AssignmentsMut<'_> {
     pub const fn as_ref(&self) -> Assignments<'_> {
         Assignments {
             pool: self.pool,
-            index: self.index,
+            base: self.base,
+            overlay: self.overlay,
         }
     }
 
@@ -508,20 +513,21 @@ impl AssignmentsMut<'_> {
         self.as_ref().reading(slot)
     }
 
-    /// Gives parameter `slot` the assignment `assign`, and finds its entry
-    /// again: taken, moved or freed.
+    /// Gives parameter `slot` the assignment `assign`, and finds its ranges
+    /// again: an entry taken or freed moves those after it.
     ///
     /// # Errors
     ///
     /// [`Full`] for a new entry the pool has no room for.
     pub fn set(&mut self, slot: usize, assign: Assign) -> Result<(), Full> {
-        if let Some(base) = self.base {
+        if let Some(base) = self.overlaid {
             let result = self.pool.set_overlay(self.owner, slot, assign);
-            self.index = self.pool.merged_index(base, self.owner);
+            self.base = self.pool.range(base);
+            self.overlay = self.pool.range(self.owner);
             result
         } else {
             let result = self.pool.set(self.owner, slot, assign);
-            self.index = self.pool.index(self.owner);
+            self.base = self.pool.range(self.owner);
             result
         }
     }
@@ -796,11 +802,37 @@ mod tests {
         view.set(3, Assign::NONE).unwrap();
         assert_eq!(view.assign(3), Assign::NONE, "freed");
         assert_eq!(view.as_ref().assign(5), on(CvChannel::Three));
-        assert_eq!(
-            pool.set(owner(0), super::MAX_SLOTS, on(CvChannel::One)),
-            Err(Full),
-            "past the slots a view indexes"
-        );
+    }
+
+    #[test]
+    fn the_entries_stay_sorted_and_packed_through_takes_and_frees() {
+        let mut pool = AssignPool::new();
+        let channels = [CvChannel::One, CvChannel::Two, CvChannel::Three];
+        // A fixed walk that takes, changes and frees, owners and slots mixed.
+        let mut seed = 7_u32;
+        for _ in 0..400 {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let who = owner((seed >> 8) as usize % 4);
+            let slot = (seed >> 12) as usize % 9;
+            let assign = if (seed >> 20).is_multiple_of(3) {
+                Assign::NONE
+            } else {
+                on(channels[(seed >> 16) as usize % 3])
+            };
+            let _ = pool.set(who, slot, assign);
+            let used = pool.used_entries();
+            assert!(
+                used.windows(2).all(|pair| pair[0].key() < pair[1].key()),
+                "sorted, no slot twice"
+            );
+            for index in 0..4 {
+                let view = pool.view(owner(index));
+                for slot in 0..9 {
+                    assert_eq!(view.assign(slot), pool.get(owner(index), slot));
+                }
+            }
+        }
+        assert!(pool.used() <= POOL_ENTRIES);
     }
 
     #[test]

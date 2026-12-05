@@ -101,13 +101,17 @@ plus large et une limite globale, explicite, au nombre d'entrées branchées.
   parmi les assignables depuis que `SHAPE` et `WIDTH` ont été déplacés (D-052) : la sonde assignant `LEVEL` modulait
   `WIDTH`. Les cases suivent maintenant `slot_of`, et un test le vérifie pour `SUPERSAW` et `ACIDITY` (`RATCHET` et
   `MELODY` le respectaient).
-* **Une vue indexe ses cases** : chercher chaque lecture en parcourant la réserve coûtait, mesuré sur le module
-  avec `SUPERSAW` seul, `update` 18,05 → 21,05 µs et `render` 116,3 → 125,2 µs. Une vue construit donc, en un seul
-  parcours, l'index de ses cases (`MAX_SLOTS` = 16 octets, l'applet la plus riche en a 12), et l'hôte lit les entrées
-  dans ce même parcours (`read_view`) : `update` 18,61 µs, `render` 116,9 µs, à 0,6 µs de `master`.
+* **Une réserve triée** : chercher chaque lecture en parcourant la réserve coûtait, mesuré sur le module avec
+  `SUPERSAW` seul, `update` 18,05 → 21,05 µs et `render` 116,3 → 125,2 µs. Un premier remède faisait construire à
+  chaque vue un index de ses cases (16 octets, au plus 16 cases par applet) : `update` 18,61 µs, `render` 116,9 µs.
+  Il est remplacé, à la demande de l'utilisateur, par une réserve **triée par propriétaire puis par case, sans
+  trou** : une vue garde la plage de son instance (et celle de la surcouche du gel), trouvée par dichotomie, et une
+  lecture parcourt les quelques entrées de cette plage. Prendre ou libérer une entrée décale celles qui suivent, ce
+  qui n'arrive qu'à une édition. Plus de limite de cases par applet ; `update` 18,47 µs, `render` 119,4 µs, `tick`
+  35,85 µs, au niveau de l'index (35,81 µs), le rendu ne tournant qu'un tick sur vingt.
 * **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
-  maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 304 o, le moteur statique de 6 400 à 5 504 o
-  malgré la réserve, `.text` +212 o.
+  maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 376 o, le moteur statique de 6 400 à 5 512 o
+  malgré la réserve, `.text` +300 o.
 * **Le gel copiait d'abord les entrées** de l'instance, et la publication les remplaçait par celles de la copie :
   la réserve pleine, la copie était partielle ou vide, et un gel suivi de sa publication effaçait des assignations
   (relevé par l'utilisateur au panneau). Il passe à la surcouche décrite plus haut ; un test reproduit le cas.
