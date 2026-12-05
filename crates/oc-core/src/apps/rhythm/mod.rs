@@ -1215,15 +1215,10 @@ fn variation_marks(variation: u8) -> [i32; marks::MARKS] {
 
 /// Where `SKEW` puts weights drawn evenly, the lightest at the left: evenly
 /// spaced at 0, crowded to the left above (mostly short steps), to the
-/// right below (mostly long), as the curve `x^k` bends them.
+/// right below (mostly long), by the exponent `2^(2·s)` the weights take.
 fn skew_marks(skew: i8) -> [i32; marks::MARKS] {
-    let heaviest = i32::from(RANK_DRAWN_MAX);
-    let last = i32::try_from(marks::MARKS).unwrap_or(1) - 1;
-    core::array::from_fn(|mark| {
-        let weight = i32::try_from(mark).unwrap_or(0) * heaviest / last;
-        let bent = i32::from(timing::skew_curve(skew, u8::try_from(weight).unwrap_or(0)));
-        (bent * (marks::WIDTH - 1) + heaviest / 2) / heaviest
-    })
+    let skew = i32::from(skew.clamp(-MAX_SKEW, MAX_SKEW));
+    marks::crowd(2 * skew * 1_000 / i32::from(MAX_SKEW))
 }
 
 impl Default for RhythmApp {

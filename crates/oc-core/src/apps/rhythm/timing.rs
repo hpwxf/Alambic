@@ -230,18 +230,6 @@ impl Shape {
     }
 }
 
-/// `weight` bent by `skew` alone, 0 to the heaviest drawn, as `SKEW`
-/// bends the weights before `VARIATION`: what the screen draws beside it.
-#[must_use]
-pub fn skew_curve(skew: i8, weight: u8) -> u8 {
-    let shape = Shape {
-        skew,
-        ..Shape::DEFAULT
-    };
-    let bent = shape.skewed(weight) / i64::from(ONE);
-    u8::try_from(bent.clamp(0, i64::from(MAX_WEIGHT))).unwrap_or(MAX_WEIGHT)
-}
-
 /// A group's durations: its steps, its units and each step's share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Plan {

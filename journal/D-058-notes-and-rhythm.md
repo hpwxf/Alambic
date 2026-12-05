@@ -187,3 +187,8 @@ pixel au-dessus et au-dessous) ; `BIAS` tassé à droite (aigu) ou à gauche (gr
 centrée entre le libellé le plus long (`VARIATION`, `SPREAD`) et la valeur la plus large (`-100%`) : les barres sont
 l'une au-dessus de l'autre. Pour `MELODY`, un dessin de plus, sans effet sur ce qu'elle joue.
 
+Sur la question de l'utilisateur, les positions passent elles aussi par trois primitives partagées de `marks` :
+`spread` (resserré ou étalé autour du milieu : `SPREAD`, `VARIATION`), `shift` (une demi-fenêtre glissée autour du
+repère : `CENTER`), `crowd` (tassé par `x^(2^o)` vers un bord : `SKEW` avec `o = 2·s`, `BIAS` avec `o = −2·b`).
+`Window::marks` et `RHYTHM` ne font plus que convertir leur réglage en l'argument de l'une d'elles.
+
