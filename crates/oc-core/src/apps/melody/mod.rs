@@ -527,7 +527,7 @@ pub struct MelodyApp {
     tempo: Tempo,
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
-    menu: AssignMenu,
+    assign_menu: AssignMenu,
     selected: usize,
     /// The step the panel edits, `None` outside the sequence.
     editing: Option<usize>,
@@ -553,7 +553,7 @@ impl MelodyApp {
             tempo: Tempo::new(),
             // No input at start, `TRANSPOSE` included: one is given in the
             // submenu, as to any other setting.
-            menu: AssignMenu::new(),
+            assign_menu: AssignMenu::new(),
             selected: 0,
             editing: None,
             clock: false,
@@ -599,7 +599,7 @@ impl MelodyApp {
     /// Whether the input submenu is open.
     #[must_use]
     pub const fn assigning(&self) -> bool {
-        self.menu.is_open()
+        self.assign_menu.is_open()
     }
 
     /// The input `setting` takes, `None` for one that takes none.
@@ -629,7 +629,7 @@ impl MelodyApp {
             let left = micros.saturating_sub(elapsed);
             (left > 0).then_some((setting, left))
         });
-        self.menu.read(input, assigned);
+        self.assign_menu.read(input, assigned);
         self.tempo.advance(elapsed);
 
         let reset = input.triggers[1];
@@ -772,7 +772,10 @@ impl MelodyApp {
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self.menu.follow(input, sweep(self.selected()), assigned) {
+        if self
+            .assign_menu
+            .follow(input, sweep(self.selected()), assigned)
+        {
             return;
         }
         let assigned = &assigned.as_ref();
@@ -828,7 +831,7 @@ impl MelodyApp {
                 Setting::RerollRhythm => self.reroll_rhythm(),
                 setting => {
                     if let Some(slot) = setting.input_slot() {
-                        self.menu.open(slot);
+                        self.assign_menu.open(slot);
                     }
                 }
             }
@@ -907,7 +910,7 @@ impl MelodyApp {
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_sequence(frame, assigned);
-        if self.menu.is_open() {
+        if self.assign_menu.is_open() {
             self.render_submenu(frame, assigned);
         }
     }
@@ -1152,7 +1155,7 @@ impl MelodyApp {
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };
-        self.menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned);
     }
 }
 
@@ -1267,7 +1270,7 @@ impl App for MelodyApp {
             self.sequence.adopt_steps(&edited.sequence);
             self.selected = edited.selected;
             self.editing = edited.editing;
-            self.menu = edited.menu;
+            self.assign_menu = edited.assign_menu;
         }
     }
 

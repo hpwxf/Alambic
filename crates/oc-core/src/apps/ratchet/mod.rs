@@ -319,7 +319,7 @@ pub struct RatchetApp {
     seed: u32,
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
-    menu: AssignMenu,
+    assign_menu: AssignMenu,
     selected: usize,
     gate: bool,
     running: Option<Running>,
@@ -338,7 +338,7 @@ impl RatchetApp {
             first_unit: FirstUnit::Millis,
             division: DEFAULT_DIVISION,
             tempo: Tempo::new(),
-            menu: AssignMenu::new(),
+            assign_menu: AssignMenu::new(),
             seed: 0x2545_F491,
             selected: 0,
             gate: false,
@@ -399,7 +399,7 @@ impl RatchetApp {
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.menu.line()
+        self.assign_menu.line()
     }
 
     /// The lowest and highest reading of the submenu's input lately (see
@@ -407,7 +407,7 @@ impl RatchetApp {
     /// first.
     #[must_use]
     pub fn observed(&self) -> Option<(MilliVolts, MilliVolts)> {
-        self.menu.seen()
+        self.assign_menu.seen()
     }
 
     /// Repeats sent by the burst under way, `None` when none runs.
@@ -428,7 +428,7 @@ impl RatchetApp {
         self.pulse_a_micros = self.pulse_a_micros.saturating_sub(elapsed);
         self.pulse_b_micros = self.pulse_b_micros.saturating_sub(elapsed);
         let assigned = assigned.as_ref();
-        self.menu.read(input, &assigned);
+        self.assign_menu.read(input, &assigned);
 
         let gate = input.triggers[0];
         let rising = gate && !self.gate;
@@ -551,7 +551,7 @@ impl RatchetApp {
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
         if self
-            .menu
+            .assign_menu
             .follow(input, sweep(self.selected(), self.settings.model), assigned)
         {
             return;
@@ -564,7 +564,7 @@ impl RatchetApp {
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),
         ) {
-            self.menu.open(slot);
+            self.assign_menu.open(slot);
         }
         let turns = i32::from(input.controls.delta(1));
         if turns != 0 {
@@ -668,7 +668,7 @@ impl RatchetApp {
     ) {
         frame.clear();
         self.render_main(frame, assigned);
-        if self.menu.is_open() {
+        if self.assign_menu.is_open() {
             self.render_submenu(frame, assigned);
         }
     }
@@ -777,7 +777,7 @@ impl RatchetApp {
             panel_permille: position(setting, &self.synced()),
             now_permille: position(setting, &latched),
         };
-        self.menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// The value of `setting` in `settings`, as the screen shows it; the
@@ -935,7 +935,7 @@ impl App for RatchetApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.menu = edited.menu;
+            self.assign_menu = edited.assign_menu;
         }
     }
 

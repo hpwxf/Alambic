@@ -211,7 +211,7 @@ pub struct SupersawApp {
     routed: [bool; 3],
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
-    menu: AssignMenu,
+    assign_menu: AssignMenu,
 }
 
 impl SupersawApp {
@@ -228,7 +228,7 @@ impl SupersawApp {
             level: DEFAULT_LEVEL_MV,
             stereo: false,
             routed: [true; 3],
-            menu: AssignMenu::new(),
+            assign_menu: AssignMenu::new(),
         }
     }
 
@@ -236,7 +236,7 @@ impl SupersawApp {
     pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
-        self.menu.read(input, assigned);
+        self.assign_menu.read(input, assigned);
         self.params(assigned)
     }
 
@@ -244,7 +244,10 @@ impl SupersawApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self.menu.follow(input, sweep(self.selected()), assigned) {
+        if self
+            .assign_menu
+            .follow(input, sweep(self.selected()), assigned)
+        {
             return;
         }
         let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
@@ -254,7 +257,7 @@ impl SupersawApp {
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),
         ) {
-            self.menu.open(slot);
+            self.assign_menu.open(slot);
         }
         let turn = input.controls.delta(1);
         if turn != 0 {
@@ -362,7 +365,7 @@ impl SupersawApp {
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.menu.line()
+        self.assign_menu.line()
     }
 
     /// The shaped signal of `setting`'s input and its effect, `None` without
@@ -498,7 +501,7 @@ impl SupersawApp {
             }
         }
         self.draw_spread(frame, assigned);
-        if self.menu.is_open() {
+        if self.assign_menu.is_open() {
             self.render_submenu(frame, assigned);
         }
     }
@@ -530,7 +533,7 @@ impl SupersawApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// One bar per voice, at its offset from the fundamental as played, as
@@ -569,7 +572,7 @@ impl App for SupersawApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.menu = edited.menu;
+            self.assign_menu = edited.assign_menu;
         }
     }
 

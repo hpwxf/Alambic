@@ -346,7 +346,7 @@ pub struct AcidityApp {
     values: [i32; 13],
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
-    menu: AssignMenu,
+    assign_menu: AssignMenu,
     /// The note under way, as the voice takes it.
     note: Note,
     /// Whether `STRIKE` was high on the last tick, and how long since the
@@ -375,7 +375,7 @@ impl AcidityApp {
         Self {
             selected: 0,
             values: DEFAULTS,
-            menu: AssignMenu::new(),
+            assign_menu: AssignMenu::new(),
             note: Note {
                 strike: 0,
                 gate: false,
@@ -397,7 +397,7 @@ impl AcidityApp {
     pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
-        self.menu.read(input, assigned);
+        self.assign_menu.read(input, assigned);
         self.follow_note(input);
         let played = self.acidity(assigned);
         self.trace.follow(&played, input.elapsed_micros);
@@ -415,7 +415,10 @@ impl AcidityApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self.menu.follow(input, sweep(self.selected()), assigned) {
+        if self
+            .assign_menu
+            .follow(input, sweep(self.selected()), assigned)
+        {
             return;
         }
         let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
@@ -425,7 +428,7 @@ impl AcidityApp {
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),
         ) {
-            self.menu.open(slot);
+            self.assign_menu.open(slot);
         }
         let turn = input.controls.delta(1);
         if turn != 0 {
@@ -536,7 +539,7 @@ impl AcidityApp {
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.menu.line()
+        self.assign_menu.line()
     }
 
     /// The panel's value of `setting` moved by its input, if it has one.
@@ -617,7 +620,7 @@ impl AcidityApp {
         self.trace.draw(frame, TRACE_LEFT, TRACE_TOP);
         face::draw(frame, FACE_CORNER, self.face.mood(), context.tick_count);
         self.draw_lamps(frame, assigned);
-        if self.menu.is_open() {
+        if self.assign_menu.is_open() {
             self.render_submenu(frame, assigned);
         }
     }
@@ -708,7 +711,7 @@ impl AcidityApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// `value` of `setting` as the screen shows it.
@@ -777,7 +780,7 @@ impl App for AcidityApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.menu = edited.menu;
+            self.assign_menu = edited.assign_menu;
         }
     }
 

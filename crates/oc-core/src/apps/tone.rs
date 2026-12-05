@@ -114,7 +114,7 @@ pub struct ToneApp {
     amplitude: MilliVolts,
     /// The submenu of a setting's input; the inputs themselves, by the
     /// setting's index in [`Setting::ALL`], are the host's (journal/D-056).
-    menu: AssignMenu,
+    assign_menu: AssignMenu,
 }
 
 impl ToneApp {
@@ -125,7 +125,7 @@ impl ToneApp {
             selected: 0,
             note: REFERENCE_NOTE,
             amplitude: DEFAULT_AMPLITUDE_MV,
-            menu: AssignMenu::new(),
+            assign_menu: AssignMenu::new(),
         }
     }
 
@@ -133,7 +133,7 @@ impl ToneApp {
     /// inputs as `assigned` holds them.
     pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
         self.follow_panel(input, assigned);
-        self.menu.read(input, &assigned.as_ref());
+        self.assign_menu.read(input, &assigned.as_ref());
         self.params(&assigned.as_ref())
     }
 
@@ -142,7 +142,7 @@ impl ToneApp {
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
         if self
-            .menu
+            .assign_menu
             .follow(input, Some(self.selected().sweep()), assigned)
         {
             return;
@@ -151,7 +151,7 @@ impl ToneApp {
         let last = i32::try_from(Setting::ALL.len() - 1).unwrap_or(0);
         self.selected = usize::try_from(pick.clamp(0, last)).unwrap_or(0);
         if input.buttons.tapped(Button::RightEncoder) {
-            self.menu.open(self.selected);
+            self.assign_menu.open(self.selected);
         }
         let turn = i32::from(input.controls.delta(1));
         match self.selected() {
@@ -206,7 +206,7 @@ impl ToneApp {
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.menu.line()
+        self.assign_menu.line()
     }
 
     /// The shaped signal of `setting`'s input and its effect, `None` without
@@ -286,7 +286,7 @@ impl ToneApp {
             );
             draw_wave(frame, wave, left + 2, WAVE_COLUMN - 5);
         }
-        if self.menu.is_open() {
+        if self.assign_menu.is_open() {
             self.render_submenu(frame, assigned);
         }
     }
@@ -318,7 +318,7 @@ impl ToneApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// The value of `setting` on screen, as the panel sets it: what its input
@@ -352,7 +352,7 @@ impl App for ToneApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.menu = edited.menu;
+            self.assign_menu = edited.assign_menu;
         }
     }
 
