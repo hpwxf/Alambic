@@ -146,8 +146,9 @@ d'abord, les autres pas se partageant le reste par poids.
   place et des pas sans durée propre, ceux-ci se partagent le reste par poids, absorbés s'il ne reste rien ; sinon les
   durées propres se partagent tout le groupe en proportion, qui finit toujours sur l'horloge.
 * L'éditeur : l'encodeur droit part de la durée du pas (sa part, s'il n'en a pas de propre) et avance d'une unité de
-  `GRID` par cran (deux 48es en `FREE`), d'une unité au groupe entier ; sous une unité, le pas revient à sa part par
-  poids. Le titre écrit la durée en valeur de note (`12/64`, `~` devant une part par poids). L'appui long tire un
+  `GRID` par cran (deux 48es en `FREE`), d'une unité au groupe entier, et s'arrête aux deux bouts ; en `FREE`, il
+  descend jusqu'à un 48e. D'abord, sous une unité, le pas revenait à sa part par poids, souvent plus longue :
+  l'utilisateur a demandé (2026-12-05) un arrêt sans cycle ; seul l'appui long rend la part. Le titre écrit la durée en valeur de note (`12/64`, `~` devant une part par poids). L'appui long tire un
   nouveau rythme et rend la part par poids. Un tirage (`PROB`, `REROLL`) laisse la durée propre. Le poids ne s'édite
   plus ; il reste tiré, et `ACCENT` le porte.
 * L'état du patch gagne `durations` (0 : part par poids).

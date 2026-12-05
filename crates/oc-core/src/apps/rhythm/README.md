@@ -129,13 +129,14 @@ changes it.
 A click on the **left encoder** enters the steps; `EDIT` replaces `RHYTHM`
 in the title, and the edited step's duration shows at the right, as a note
 value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`; for
-`FREE`, in 1/96), after a `~` while it is its share by weight.
+`FREE`, in 1/96, and 1/192 for its finest), after a `~` while it is its
+share by weight.
 
 * The left encoder picks a step, framed on screen, round the loop.
 * The right encoder gives the step a duration of its own, a unit of `GRID` a
-  detent from its share: from one unit (1/64T at the finest grid, a 48th of
-  a period stored) up to its whole group. Turned below a unit, the step
-  goes back to its share by weight. A step with a duration of its own takes
+  detent from its share: from one unit (1/64T at the finest grid; in `FREE`,
+  down to a 48th of a period, a 1/192 note) up to its whole group, stopping
+  at both ends. Only the long press gives it back its share by weight. A step with a duration of its own takes
   it first, whatever `VARIATION`; the steps left share the rest of the
   group by weight, absorbed when nothing is left; when the durations given
   overrun the group, they share it in proportion, so the group still ends

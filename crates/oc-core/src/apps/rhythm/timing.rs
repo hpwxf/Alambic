@@ -148,6 +148,16 @@ impl Grid {
         }
     }
 
+    /// The shortest duration the editor gives a step: a unit of the grid,
+    /// or for `FREE` a single 48th of a period, below its detent.
+    #[must_use]
+    pub const fn shortest(self) -> u16 {
+        match self {
+            Self::Free => 1,
+            other => other.ticks(),
+        }
+    }
+
     /// The note its detent makes on a clock of sixteenths, as the editor
     /// writes a duration (`3x1/64`).
     #[must_use]

@@ -779,12 +779,18 @@ impl RhythmApp {
                     Some(fixed) => (fixed, false),
                     None => (self.planned(step, assigned), true),
                 };
-                let detent = grid.detent();
-                let count = (ticks + detent / 2) / detent;
-                // The note value's denominator: `1/64T` less its `1`.
-                let denominator = grid.detent_name().get(1..).unwrap_or("");
                 let mark = if shared { "~" } else { "" };
-                write!(right, "{mark}{count}{denominator}")
+                if grid == Grid::Free && ticks % 2 == 1 && !shared {
+                    // Below `FREE`'s detent: in its own 48ths, a 1/192
+                    // note on a clock of sixteenths.
+                    write!(right, "{ticks}/192")
+                } else {
+                    let detent = grid.detent();
+                    let count = (ticks + detent / 2) / detent;
+                    // The note value's denominator: `1/64T` less its `1`.
+                    let denominator = grid.detent_name().get(1..).unwrap_or("");
+                    write!(right, "{mark}{count}{denominator}")
+                }
             }
             (None, Some(bpm)) => write!(right, "{bpm:>3} BPM"),
             (None, None) => write!(right, "--- BPM"),
@@ -893,19 +899,26 @@ impl RhythmApp {
     }
 
     /// Turns step `step`'s duration by `turns` detents of the grid, from
-    /// the duration it has now: below a detent, it goes back to its share
-    /// by weight; at most its whole group.
+    /// the duration it has now, between the grid's shortest and the whole
+    /// group, stopping at both: never round to its share again, which only
+    /// the long press gives back.
     fn turn_duration(&mut self, step: usize, turns: i32, assigned: &Assignments<'_>) {
-        let detent = i32::from(self.settings.shape.grid.detent());
+        let grid = self.settings.shape.grid;
+        let detent = i32::from(grid.detent());
         let Ticks(now) = self.pattern.fixed()[step].unwrap_or(self.planned(step, assigned));
-        // From a whole number of detents, the nearest.
-        let now = (i32::from(now) + detent / 2) / detent * detent;
-        let moved = now + turns * detent;
-        let fixed = (moved >= detent).then(|| {
-            let longest = i32::from(self.longest(step, assigned));
-            Ticks(u16::try_from(moved.min(longest)).unwrap_or(0))
-        });
-        self.pattern.set_fixed(step, fixed);
+        let now = i32::from(now);
+        // From a whole number of detents, the nearest; under a detent (a
+        // single 48th in `FREE`), from nothing, so one up gives a detent.
+        let now = if now < detent {
+            0
+        } else {
+            (now + detent / 2) / detent * detent
+        };
+        let shortest = i32::from(grid.shortest());
+        let longest = i32::from(self.longest(step, assigned));
+        let moved = (now + turns * detent).clamp(shortest, longest.max(shortest));
+        self.pattern
+            .set_fixed(step, Some(Ticks(u16::try_from(moved).unwrap_or(1))));
     }
 
     /// The steps of the loop at the bottom of the screen, side by side, each
@@ -1323,11 +1336,11 @@ mod tests {
         // From its share, a period, one unit down.
         app.turn_duration(1, -1, &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(40)));
-        // Down to a unit, then below it: back to its share.
+        // Down to a unit, where it stops.
         app.turn_duration(1, -4, &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "1/64T");
-        app.turn_duration(1, -1, &assigned);
-        assert_eq!(app.pattern.fixed()[1], None, "shared by weight again");
+        app.turn_duration(1, -3, &assigned);
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "no further down");
         // Up to the whole group of four periods, and no further.
         app.turn_duration(1, 100, &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(192)));
@@ -1337,6 +1350,19 @@ mod tests {
             [0, 0, 4 << 16, 4 << 16, 4 << 16],
             "the step takes the group, the others absorbed"
         );
+    }
+
+    #[test]
+    fn in_free_a_step_goes_down_to_a_48th_of_a_period() {
+        use super::timing::Ticks;
+        let mut app = Standalone::new(RhythmApp::new());
+        app.set(7, ParamValue::Choice(8)).unwrap();
+        let (app, assigned) = app.parts_mut();
+        let assigned = assigned.as_ref();
+        app.turn_duration(0, -100, &assigned);
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(1)), "FREE's finest");
+        app.turn_duration(0, 1, &assigned);
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "then a detent");
     }
 
     #[test]
