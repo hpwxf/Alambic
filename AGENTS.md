@@ -232,6 +232,13 @@ Details per crate: `docs/agents/code-map.md`.
   (see the history of `validate_image` in `crates/oc-image/src/validate.rs`).
 * Doc comments explain **why**, not what; British-leaning English, full
   sentences, no emoji. Every `pub` / `pub(crate)` item needs one.
+* **Prefer real types to aliases of primitives**: a value with a meaning
+  of its own (a span, an index, a unit) gets a named struct or a newtype
+  with named fields and the few methods it needs, not `type X = (usize,
+  usize)` or `type X = [u8; N]` (`oc_core::modulation::pool`'s `Span`).
+  Aliases stay for generic instantiations (`playback::Patch`) and trait
+  associated types; the older `MilliVolts`, `MilliHertz` and
+  `TriggerHistory` aliases stay as they are.
 * let-else and inline format arguments (`format!("{x}")`) are the norm.
 * `cargo fmt --all -- --check` must pass; `rustfmt.toml` only pins the
   edition.
