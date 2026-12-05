@@ -106,8 +106,12 @@ const PLAYHEAD_ROWS: i32 = 3;
 /// `SKEW`'s curve: a square of seven pixels, left of its value.
 const CURVE_SIZE: i32 = 7;
 
-/// Pixels between `SKEW`'s curve and its value.
+/// Pixels between `SKEW`'s curve and its widest value.
 const CURVE_GAP: i32 = 3;
+
+/// `SKEW`'s widest value, whose left edge places the curve whatever the
+/// value shown.
+const WIDEST_SKEW: &str = "-100%";
 
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
@@ -822,7 +826,8 @@ impl RhythmApp {
                     style.aligned(Alignment::Right),
                 );
                 if setting == Setting::Skew {
-                    let right = VALUE_RIGHT - FONT_5X8.width_of(value.as_str()) - CURVE_GAP;
+                    // Left of the widest value, so it never moves.
+                    let right = VALUE_RIGHT - FONT_5X8.width_of(WIDEST_SKEW) - CURVE_GAP;
                     skew_curve(
                         frame,
                         right - CURVE_SIZE,
