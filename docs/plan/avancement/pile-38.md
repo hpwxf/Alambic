@@ -21,10 +21,13 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
 ## 3. `Instance::restart` : l'applet écrite en place
 
 * `Instance::restart(&mut self, id)` range dans `*self`, bras par bras, une constante (`const { App::new() }`) ;
-  `*self = match id { … }` construit encore l'`Instance` à côté, l'affectation par bras non. `MELODY` part de
-  `MelodyApp::BLANK` (réglages par défaut, `Sequence::BLANK`), puis `start` tire la séquence et calcule les sorties
-  par une réemprunt : son `new` ne peut pas être `const` (§2). `DiagnosticApp::new` et `CvPresence::new` deviennent
-  `const`.
+  `*self = match id { … }` construit encore l'`Instance` à côté, l'affectation par bras non. Puis `restart` appelle
+  `App::start` sur l'applet en place (méthode du trait, vide par défaut) : ce qu'une applet calcule au départ se
+  calcule là, sans cas particulier. Toutes les applets ont un `const fn new` ; celui de `MELODY` donne les réglages par
+  défaut et `Sequence::BLANK`, et son `start` tire la séquence et calcule les sorties (un tirage ne peut pas être
+  `const`, §2). `DiagnosticApp::new` et `CvPresence::new` deviennent `const`.
+* Une applet neuve est donc partout `new()` puis `start()` : `Instance::new` et `restart` pour l'hôte et la sonde,
+  `testing::Standalone::new` pour les tests d'une applet.
 * `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
   l'instance de l'emplacement et en remet les champs (`history`, entrées par port, route), `Slot::new` retiré ;
   `read_target` écrit `Instance::NOTHING` dans `fresh` puis appelle `restart`.
@@ -37,8 +40,8 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
 | chemin le plus profond depuis `main` | 9 232 o (sonde → `read_target` → `Instance::new`) | 9 144 o (sonde → `send_screen`) | −88 o |
 | chemin de la construction (sonde → applet neuve) | 9 232 o | ≈ 8 520 o | ≈ −710 o |
 | interruption la plus profonde | 912 o | 656 o | −256 o |
-| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28f64 (28,2 Kio libres) | −1 164 o |
-| `.rodata` (OCRAM) | 0xb750 | 0xbe98 | +1 864 o (les états de départ) |
+| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28fb8 (28,1 Kio libres) | −1 080 o |
+| `.rodata` (OCRAM) | 0xb750 | 0xbec8 | +1 912 o (les états de départ) |
 | `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
 
 Cadres (prologues) :
@@ -46,7 +49,7 @@ Cadres (prologues) :
 | Cadre | `master` | branche |
 |---|---|---|
 | `Sound::apply` (interruption) | 464 o | 208 o |
-| `Instance::new` / `Instance::restart` | 632 o | 204 o (le tirage de `MELODY` inliné) |
+| `Instance::new` / `Instance::restart` | 632 o | 188 o, plus 60 o pour `MelodyApp::start` |
 | `read_target` | 300 o | 20 o |
 | `AppHost::select_at` | 36 o | 104 o |
 
@@ -65,10 +68,13 @@ de la sonde (`send_screen`, 1 568 o, son tampon), autre chantier.
 
 ## Le prix
 
-* Tout générateur fournit `const START` (déjà le cas de tous) ; toute applet a un `const fn new`, ou, comme `MELODY`,
-  une constante `BLANK` et un `start(&mut self)` appelé par `restart`. C'est une règle de plus pour une applet à
-  initialisation calculée, et un cas particulier dans `restart`.
-* La forme du code (`*self = …` par bras, `if let` après) tient au comportement de LLVM, pas à une garantie du
+* Tout générateur fournit `const START` (déjà le cas de tous) ; toute applet a un `const fn new`, et ce qui ne peut
+  pas être `const` va dans `App::start`. C'est une règle pour toute applet (`AGENTS.md`), et `MelodyApp::new` (comme
+  son `Default`) ne donne plus une applet prête : elle ne l'est qu'une fois démarrée.
+* `start` est appelé par `dyn App` : l'estimation de `cargo xtask size` compte à cet appel la méthode d'applet la plus
+  profonde (900 o), soit ≈ 9 000 o pour le chemin de la construction, encore sous `send_screen` ; en réalité
+  `MelodyApp::start` prend 60 o et ce qu'il appelle.
+* La forme du code (`*self = …` par bras, `if let` dans `Sound::apply`) tient au comportement de LLVM, pas à une garantie du
   langage : une réécriture d'apparence plus propre ferait revenir les temporaires sans rien casser. `cargo xtask size`
   ne le verrait que si le chemin redevenait le plus profond ; une borne par cadre (`Sound::apply`,
   `Instance::restart`) le rendrait visible.

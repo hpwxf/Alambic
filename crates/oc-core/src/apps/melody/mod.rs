@@ -561,42 +561,27 @@ pub struct MelodyApp {
 }
 
 impl MelodyApp {
-    /// The default settings, nothing drawn yet: what [`Self::start`] turns
-    /// into [`Self::new`]. A constant, so that [`Instance`](super::Instance)
-    /// writes it in place and draws through a reference, rather than
-    /// building the whole applet as a temporary (issue #38).
-    pub(crate) const BLANK: Self = Self {
-        settings: Settings::DEFAULT,
-        sequence: Sequence::BLANK,
-        transpose: 0,
-        playing: 0,
-        tempo: Tempo::new(),
-        // No input at start, `TRANSPOSE` included: one is given in the
-        // submenu, as to any other setting.
-        assign_menu: AssignMenu::new(),
-        selected: 0,
-        editing: None,
-        clock: false,
-        reset: false,
-        gate: Gate::SHUT,
-        rerolled: None,
-        outputs: [0; CV_CHANNELS],
-    };
-
-    /// The default settings, a sequence drawn from them, armed.
+    /// The default settings, armed, nothing drawn yet: [`App::start`]
+    /// draws the sequence once the applet is in place (issue #38).
     #[must_use]
-    pub fn new() -> Self {
-        let mut app = Self::BLANK;
-        app.start();
-        app
-    }
-
-    /// Draws the sequence from the settings and sets the outputs: from
-    /// [`Self::BLANK`], what [`Self::new`] gives.
-    pub(crate) fn start(&mut self) {
-        self.sequence
-            .draw_all(self.settings.length, self.settings.draw());
-        self.outputs = self.levels(&Assignments::none());
+    pub const fn new() -> Self {
+        Self {
+            settings: Settings::DEFAULT,
+            sequence: Sequence::BLANK,
+            transpose: 0,
+            playing: 0,
+            tempo: Tempo::new(),
+            // No input at start, `TRANSPOSE` included: one is given in the
+            // submenu, as to any other setting.
+            assign_menu: AssignMenu::new(),
+            selected: 0,
+            editing: None,
+            clock: false,
+            reset: false,
+            gate: Gate::SHUT,
+            rerolled: None,
+            outputs: [0; CV_CHANNELS],
+        }
     }
 
     /// The settings as the panel set them.
@@ -1281,6 +1266,13 @@ const INPUTS: [InputPort; 2] = [
 ];
 
 impl App for MelodyApp {
+    /// Draws the sequence from the settings and sets the outputs.
+    fn start(&mut self) {
+        self.sequence
+            .draw_all(self.settings.length, self.settings.draw());
+        self.outputs = self.levels(&Assignments::none());
+    }
+
     /// Its steps, which no parameter holds (journal/D-050).
     fn save_state(&self, out: &mut [u8]) -> Option<usize> {
         postcard::to_slice(&self.sequence.steps(), out)

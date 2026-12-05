@@ -595,6 +595,14 @@ pub trait App: Any {
         &[]
     }
 
+    /// What a fresh applet computes once in place, from the constant its
+    /// `const fn new` gives (`MELODY` draws its sequence): every applet is
+    /// built as that constant, written straight where it lives, then
+    /// started, so that none is built as a temporary on the stack and moved
+    /// (issue #38). Called once, by [`Instance::new`] and
+    /// [`Instance::restart`]. Nothing by default.
+    fn start(&mut self) {}
+
     /// The signal that sweeps parameter `index` end to end when it follows
     /// its input (journal/D-036), from which a host fits an input to it as
     /// `CENTER` does; `None` for one that takes no input.
@@ -853,8 +861,8 @@ impl Instance {
     // in the frame, on the firmware's deepest path (an applet chosen or
     // read by the probe, from the loop). Each arm stores a constant straight
     // into `self`, arm by arm (a `match` assigned whole is built aside
-    // first); what is drawn at start (`MELODY`'s sequence) is drawn
-    // afterwards, through a re-borrow. Measurements:
+    // first); what an applet computes at start ([`App::start`]: `MELODY`'s
+    // sequence) is computed afterwards, in place. Measurements:
     // docs/plan/avancement/pile-38.md.
     #[inline(never)]
     pub fn restart(&mut self, id: AppId) {
@@ -866,12 +874,10 @@ impl Instance {
             AppId::Tone => *self = Self::Tone(const { ToneApp::new() }),
             AppId::Supersaw => *self = Self::Supersaw(const { SupersawApp::new() }),
             AppId::Nothing => *self = Self::Nothing(const { NothingApp::new() }),
-            AppId::Melody => *self = Self::Melody(MelodyApp::BLANK),
+            AppId::Melody => *self = Self::Melody(const { MelodyApp::new() }),
             AppId::Acidity => *self = Self::Acidity(const { AcidityApp::new() }),
         }
-        if let Self::Melody(app) = self {
-            app.start();
-        }
+        self.app_mut().start();
     }
 
     /// The applet, through the trait the engine runs it by.

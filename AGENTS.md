@@ -121,6 +121,11 @@ Details per crate: `docs/agents/code-map.md`.
   `Rate`, display, drawing); an applet keeps only its own defaults. Nothing
   there is an applet, and `cargo xtask size` counts it as shared
   (journal/D-052).
+* **An applet is a constant, then started**: its `new` is a `const fn`,
+  and what cannot be `const` (`MELODY`'s draw) goes in `App::start`, which
+  `Instance::restart` calls once the constant is written in place (and
+  `testing::Standalone::new` in tests). Building an applet at run time and
+  moving it puts a temporary of every applet on the stack (issue #38).
 * **An applet keeps no CV assignment**: the host keeps them all in one
   pool (`oc_core::modulation::pool`, an entry per assignment other than
   `Assign::NONE`, refused with `Refused::Full` when the pool is full) and
