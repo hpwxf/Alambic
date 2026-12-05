@@ -1087,8 +1087,8 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 
 ### 9.3o — Patches on the module (journal/D-060)
 
-1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD` above
-   `SETUP`. Click it: eight lines `1 ----` to `8 ----`, then `EXIT`.
+1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`, `SETUP`
+   and `CALIBRATE`, and `SETUP` no longer has a `CALIBRATE` line. Click it: eight lines `1 ----` to `8 ----`, then `EXIT`.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
@@ -1125,7 +1125,8 @@ its sleeve, so the sign reads directly.
 3. Compare against the values already fed into the module for the inputs
    (9.2, step 5) the same way, at a few known input voltages.
 4. Record the offset and gain error of each channel, then run the wizard
-   (hold the left encoder switch at power-up): each output at −3 V and +5 V,
+   (`CALIBRATE` on the global page, or hold the left encoder switch at
+   power-up): each output at −3 V and +5 V,
    the inputs unplugged for the zero, an output patched into `CV1` for the
    gain. Repeat points 1 to 3: the errors must now be within a few millivolts.
    Never edit `Calibration::FACTORY` for one module: it is the reference

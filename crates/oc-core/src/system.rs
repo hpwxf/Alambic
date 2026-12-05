@@ -4,7 +4,9 @@
 //! of `down`, journal/D-054), or at power-up by holding
 //! `up` + `down` (safe mode) through the splash screen; holding the left
 //! encoder switch instead goes straight to the calibration wizard
-//! ([`crate::wizard`]), which the `CALIBRATE` line also opens. It edits a *draft* of the [`Settings`]: the engine runs
+//! ([`crate::wizard`]), which the global page's `CALIBRATE` line also opens
+//! (journal/D-054, revision of 2026-12-05). It edits a *draft* of the
+//! [`Settings`]: the engine runs
 //! with the draft while the screen is open, so a contrast, rotation or shift
 //! change shows at once, and either keeps it (`SAVE`, which also asks the
 //! backend to store it) or goes back to what was in force on entry (`EXIT`,
@@ -69,8 +71,6 @@ pub enum Line {
     Acceleration,
     /// How late every applet sees its trigger inputs (journal/D-053).
     TriggerDelay,
-    /// Opens the calibration wizard (`crate::wizard`).
-    Calibrate,
     /// Keep the draft and store it.
     Save,
     /// Leave without keeping the draft.
@@ -79,7 +79,7 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 9] = [
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
@@ -87,7 +87,6 @@ impl Line {
         Self::RightEncoder,
         Self::Acceleration,
         Self::TriggerDelay,
-        Self::Calibrate,
         Self::Save,
         Self::Exit,
     ];
@@ -102,7 +101,6 @@ impl Line {
             Self::RightEncoder => "ENC RIGHT",
             Self::Acceleration => "ENC ACCEL",
             Self::TriggerDelay => "TRIG DLY",
-            Self::Calibrate => "CALIBRATE",
             Self::Save => "SAVE",
             Self::Exit => "EXIT",
         }
@@ -154,8 +152,6 @@ pub enum SystemOutcome {
     Save(Settings),
     /// Leave, going back to these settings (those in force on entry).
     Exit(Settings),
-    /// Start the calibration wizard.
-    Calibrate,
 }
 
 /// The system settings screen.
@@ -277,7 +273,6 @@ impl SystemScreen {
         match self.line() {
             Line::Save => Some(SystemOutcome::Save(self.draft)),
             Line::Exit => Some(SystemOutcome::Exit(self.original)),
-            Line::Calibrate => Some(SystemOutcome::Calibrate),
             _ => None,
         }
     }
@@ -326,7 +321,7 @@ impl SystemScreen {
                     (i32::from(applied) + detents * i32::from(step)).clamp(0, i32::from(longest));
                 self.draft.trigger_delay_micros = u16::try_from(next).unwrap_or(0);
             }
-            Line::Calibrate | Line::Save | Line::Exit => {}
+            Line::Save | Line::Exit => {}
         }
     }
 
@@ -350,7 +345,7 @@ impl SystemScreen {
                 let micros = self.applied_delay(draft.trigger_delay_micros);
                 write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
             }
-            Line::Calibrate | Line::Save | Line::Exit => Ok(()),
+            Line::Save | Line::Exit => Ok(()),
         };
     }
 
@@ -568,14 +563,9 @@ mod tests {
     }
 
     #[test]
-    fn pressing_on_a_value_line_does_nothing_and_calibrate_asks_for_the_wizard() {
+    fn pressing_on_a_value_line_does_nothing() {
         let mut screen = opened_at(Line::Contrast);
         assert_eq!(screen.update(&press(Button::RightEncoder), [0, 0]), None);
-        let mut screen = opened_at(Line::Calibrate);
-        assert_eq!(
-            screen.update(&press(Button::RightEncoder), [0, 0]),
-            Some(SystemOutcome::Calibrate)
-        );
     }
 
     #[test]
@@ -695,7 +685,7 @@ mod warning_tests {
         let mut screen = SystemScreen::new();
         // Opened past the delay's line, so that it is on screen but not
         // highlighted, and only the sign can light the end of it.
-        screen.open(Settings::DEFAULT, Line::Calibrate);
+        screen.open(Settings::DEFAULT, Line::Save);
         let shown = Line::TriggerDelay as usize - screen.first_visible();
         let row = 1 + i32::try_from(shown).unwrap();
         let mut frame = FrameBuffer::new();
@@ -703,7 +693,7 @@ mod warning_tests {
         assert!(lit_after_value(&frame, row), "0.0ms: the sign");
         let mut delayed = Settings::DEFAULT;
         delayed.trigger_delay_micros = 1_000;
-        screen.open(delayed, Line::Calibrate);
+        screen.open(delayed, Line::Save);
         let mut frame = FrameBuffer::new();
         screen.render(&mut frame, "");
         assert!(!lit_after_value(&frame, row), "1.0ms: none");

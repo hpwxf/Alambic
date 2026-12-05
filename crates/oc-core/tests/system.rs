@@ -69,13 +69,23 @@ fn open_setup(engine: &mut MockEngine) {
     assert!(engine.global_is_open());
     // `SETUP` is the line under `PATCH SAVE/LOAD` (journal/D-060), which
     // a reversed left encoder reaches the other way.
-    for detents in [1, -2] {
+    for detents in [1, -1] {
         if engine.global_page().line() != GlobalLine::Setup {
             turn(engine, 0, detents);
         }
     }
     tap(engine, Button::RightEncoder);
     assert!(engine.system_is_open());
+}
+
+/// Opens the calibration wizard from the global page, its last line
+/// (journal/D-054, revision of 2026-12-05).
+fn open_calibration(engine: &mut MockEngine) {
+    long_down(engine);
+    turn(engine, 0, 5);
+    assert_eq!(engine.global_page().line(), GlobalLine::Calibrate);
+    tap(engine, Button::RightEncoder);
+    assert!(engine.calibration_is_open());
 }
 
 /// Moves the highlight to `line` with the left encoder.
@@ -217,9 +227,7 @@ fn holding_the_left_encoder_through_the_splash_opens_the_wizard() {
 #[test]
 fn the_wizard_drives_the_outputs_and_a_saved_dac_point_reaches_the_jack() {
     let mut engine = mock_engine(0);
-    open_setup(&mut engine);
-    go_to(&mut engine, Line::Calibrate);
-    tap(&mut engine, Button::RightEncoder);
+    open_calibration(&mut engine);
     assert!(engine.calibration_is_open());
 
     tap(&mut engine, Button::Down);
@@ -263,9 +271,7 @@ fn the_wizard_drives_the_outputs_and_a_saved_dac_point_reaches_the_jack() {
 #[test]
 fn the_chord_abandons_the_wizard() {
     let mut engine = mock_engine(0);
-    open_setup(&mut engine);
-    go_to(&mut engine, Line::Calibrate);
-    tap(&mut engine, Button::RightEncoder);
+    open_calibration(&mut engine);
     tap(&mut engine, Button::Down);
     turn(&mut engine, 1, 10);
     chord(&mut engine);
@@ -311,9 +317,7 @@ fn a_complete_wizard_run_with_a_loopback_patch_calibrates_the_inputs() {
     use oc_core::calibration::CvInputCalibration;
 
     let mut engine = mock_engine(0);
-    open_setup(&mut engine);
-    go_to(&mut engine, Line::Calibrate);
-    tap(&mut engine, Button::RightEncoder);
+    open_calibration(&mut engine);
     while engine.wizard().step() != Step::AdcZero {
         tap(&mut engine, Button::Down);
     }

@@ -6,7 +6,8 @@
 //! every applet keeps running behind it. The left encoder picks a line,
 //! stopping at the ends; a click of the right encoder on `PATCH SAVE/LOAD`
 //! opens the module's patches (journal/D-060), on `SETUP` the system
-//! settings, which left the app menu for this page.
+//! settings, which left the app menu for this page, on `CALIBRATE` the
+//! calibration wizard, which left `SETUP` for it (revision of 2026-12-05).
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
@@ -30,17 +31,20 @@ pub enum GlobalLine {
     /// Opens the system settings (journal/D-026), the trigger delay among
     /// them (journal/D-053).
     Setup,
+    /// Opens the calibration wizard (journal/D-027).
+    Calibrate,
 }
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 2] = [Self::Patches, Self::Setup];
+    pub const ALL: [Self; 3] = [Self::Patches, Self::Setup, Self::Calibrate];
 
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Setup => "SETUP",
+            Self::Calibrate => "CALIBRATE",
         }
     }
 }
@@ -52,6 +56,8 @@ pub enum GlobalOutcome {
     OpenPatches,
     /// `SETUP` was clicked: open the system settings.
     OpenSetup,
+    /// `CALIBRATE` was clicked: open the calibration wizard.
+    OpenCalibration,
 }
 
 /// The global settings page.
@@ -90,6 +96,7 @@ impl GlobalPage {
         match self.line() {
             GlobalLine::Patches => Some(GlobalOutcome::OpenPatches),
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
+            GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
         }
     }
 
@@ -131,7 +138,7 @@ mod tests {
     fn the_left_encoder_stops_at_the_ends() {
         let mut page = GlobalPage::new();
         assert_eq!(page.update(&ButtonEvents::default(), [5, 2]), None);
-        assert_eq!(page.line(), GlobalLine::Setup, "the last, no wrapping");
+        assert_eq!(page.line(), GlobalLine::Calibrate, "the last, no wrapping");
         page.update(&ButtonEvents::default(), [-5, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "the first");
     }

@@ -683,45 +683,8 @@ where
                     self.open_global();
                 }
             }
-            Screen::Global => {
-                if snapshot.buttons.long_pressed(Button::Down) {
-                    self.screen = Screen::App;
-                } else {
-                    match self
-                        .global
-                        .update(&snapshot.buttons, snapshot.controls.encoder_delta)
-                    {
-                        Some(GlobalOutcome::OpenSetup) => {
-                            self.system.open(self.settings, Line::Contrast);
-                            self.screen = Screen::System;
-                        }
-                        Some(GlobalOutcome::OpenPatches) => {
-                            self.patches.open();
-                            self.screen = Screen::Patches;
-                        }
-                        None => {}
-                    }
-                }
-            }
-            // A long `down` closes the patch page as it does the global
-            // page it opened from; `EXIT` goes back to that page
-            // (journal/D-060).
-            Screen::Patches => {
-                if snapshot.buttons.long_pressed(Button::Down) {
-                    self.screen = Screen::App;
-                } else {
-                    match self
-                        .patches
-                        .update(&snapshot.buttons, snapshot.controls.encoder_delta)
-                    {
-                        Some(PatchPageOutcome::Request(request)) => {
-                            self.patch_request = Some(request);
-                        }
-                        Some(PatchPageOutcome::Exit) => self.screen = Screen::Global,
-                        None => {}
-                    }
-                }
-            }
+            Screen::Global => self.route_global(snapshot),
+            Screen::Patches => self.route_patches(snapshot),
             Screen::Routing => {
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.screen = Screen::App;
@@ -798,6 +761,52 @@ where
         )
     }
 
+    /// Drives the global settings page: a long `down` closes it, a click
+    /// opens the page of its line (journal/D-054).
+    fn route_global(&mut self, snapshot: &InputSnapshot) {
+        if snapshot.buttons.long_pressed(Button::Down) {
+            self.screen = Screen::App;
+            return;
+        }
+        match self
+            .global
+            .update(&snapshot.buttons, snapshot.controls.encoder_delta)
+        {
+            Some(GlobalOutcome::OpenSetup) => {
+                self.system.open(self.settings, Line::Contrast);
+                self.screen = Screen::System;
+            }
+            // From the settings in force; discarding goes back to them
+            // (journal/D-054, revision of 2026-12-05).
+            Some(GlobalOutcome::OpenCalibration) => {
+                self.wizard.open(self.settings, self.settings);
+                self.screen = Screen::Calibration;
+            }
+            Some(GlobalOutcome::OpenPatches) => {
+                self.patches.open();
+                self.screen = Screen::Patches;
+            }
+            None => {}
+        }
+    }
+
+    /// Drives the patch page: a long `down` closes it as it does the global
+    /// page it opened from, `EXIT` goes back to that page (journal/D-060).
+    fn route_patches(&mut self, snapshot: &InputSnapshot) {
+        if snapshot.buttons.long_pressed(Button::Down) {
+            self.screen = Screen::App;
+            return;
+        }
+        match self
+            .patches
+            .update(&snapshot.buttons, snapshot.controls.encoder_delta)
+        {
+            Some(PatchPageOutcome::Request(request)) => self.patch_request = Some(request),
+            Some(PatchPageOutcome::Exit) => self.screen = Screen::Global,
+            None => {}
+        }
+    }
+
     /// Opens the global settings page on its first line.
     fn open_global(&mut self) {
         self.global.open();
@@ -828,14 +837,6 @@ where
             Some(SystemOutcome::Exit(settings)) => {
                 self.settings = settings;
                 self.screen = Screen::App;
-            }
-            Some(SystemOutcome::Calibrate) => {
-                // Calibrating from the settings keeps their edits in the
-                // draft; discarding goes back to what was in force before.
-                self.wizard
-                    .open(*self.system.original(), *self.system.draft());
-                self.settings = *self.wizard.draft();
-                self.screen = Screen::Calibration;
             }
             None => self.settings = *self.system.draft(),
         }

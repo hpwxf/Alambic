@@ -50,8 +50,8 @@ ones too, from the last round to the first, on the routing page too. A
 long press of `up` (one second) opens the shown app's **routing page**, and
 closes it again; a long press of `down` opens the **global settings** page,
 and closes it again (journal/D-054): `PATCH SAVE/LOAD` opens the module's
-**patches** (below) and `SETUP` the system settings, each with a click of
-the right encoder; the apps play on behind it. A long press
+**patches** (below), `SETUP` the system settings and `CALIBRATE` the
+calibration wizard, each with a click of the right encoder; the apps play on behind it. A long press
 of the right encoder **freezes** the shown app (journal/D-049): its title
 bar turns to inverse video and it plays on as it was, while the panel goes
 through its settings, CV inputs and, for `MELODY`, `NOTES` and `RHYTHM`,
@@ -252,10 +252,10 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 ## System settings
 
 `SETUP`, on the global settings page (a long press of `down`), opens the
-system settings: the app the module starts in, the screen contrast, a 180°
-rotation for a module mounted upside down, a horizontal picture shift, the
-direction of each encoder, the right encoder's acceleration, the trigger
-delay, and the calibration wizard (`CALIBRATE`, below). `ENC ACCEL`, `OFF` or 1
+system settings: the screen contrast, a 180° rotation for a module mounted
+upside down, a horizontal picture shift, the direction of each encoder, the
+right encoder's acceleration and the trigger delay. `CALIBRATE`, the line
+under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
 the more values they have (`NOTE`, an input's `SHIFT` or bounds): turned
@@ -326,7 +326,8 @@ computer, as a TOML file.
 
 ### Calibration wizard
 
-The steps are those of the Phazerville firmware, so they will be familiar.
+`CALIBRATE` on the global settings page opens it, as does holding the left
+encoder switch at power-up. The steps are those of the Phazerville firmware, so they will be familiar.
 `up`/`down` go to the previous/next step, the right encoder adjusts or
 chooses, pressing it toggles coarse steps on a DAC point or captures on an ADC
 step; `up` + `down` abandons the wizard.

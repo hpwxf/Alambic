@@ -73,3 +73,10 @@ la page de routage le rend accessible sans quitter l'applet. `-` dit l'emplaceme
 L'enregistrement et le chargement d'un patch sur le module arrivent (D-060) : la ligne `PATCH SAVE/LOAD` passe en tête
 de la page, `SETUP` dessous ; un clic droit ouvre la page `PATCHES`, dont `EXIT` ramène ici. L'appui long de `down` et
 l'accord du menu ferment la page `PATCHES` comme celle-ci. Deux lignes tiennent sans défilement.
+
+## Révision (2026-12-05, bis) — `CALIBRATE` sur la page
+
+À la demande de l'utilisateur, `CALIBRATE` quitte `SETUP` et devient la troisième ligne de la page, sous `SETUP` : un
+clic droit ouvre l'assistant sur les réglages en vigueur, que l'abandon rétablit et que `SAVE` enregistre, comme depuis
+le geste de démarrage (encodeur gauche tenu). L'assistant n'emporte donc plus un brouillon de `SETUP` non enregistré.
+Trois lignes tiennent sans défilement.

@@ -137,3 +137,9 @@ Le module recharge au démarrage le dernier patch chargé ou sauvé (D-060), ce 
 objet : la ligne `START APP` quitte `SETUP` (choix de l'utilisateur) et `startup_app` quitte `Settings` (format 5,
 D-028). Sans patch, le module démarre sur `DIAGNOSTIC`. `SETUP` s'ouvre désormais sur `CONTRAST`, en mode secours
 aussi.
+
+## Révision (2026-12-05, bis) — `CALIBRATE` hors de `SETUP`
+
+La ligne `CALIBRATE` quitte `SETUP` pour la page des réglages globaux (D-054, révision du même jour) ; le geste de
+démarrage qui ouvre l'assistant reste. `SETUP` garde neuf lignes : contraste, rotation, décalage, sens des deux
+encodeurs, accélération, délai des triggers, `SAVE`, `EXIT`.
