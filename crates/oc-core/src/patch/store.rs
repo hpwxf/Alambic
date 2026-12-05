@@ -355,21 +355,13 @@ where
                 Err(_) => PatchOutcome::Failed,
             }
         }
-        PatchRequest::Load(slot) => match store.load(slot) {
-            Ok(Some(bytes)) => match engine.restore_patch(bytes) {
-                Ok(restored) => {
-                    let _ = store.set_last(Some(slot));
-                    if restored.skipped == 0 {
-                        PatchOutcome::Loaded
-                    } else {
-                        PatchOutcome::Partial
-                    }
-                }
-                Err(_) => PatchOutcome::Unreadable,
-            },
-            Ok(None) => PatchOutcome::Unreadable,
-            Err(_) => PatchOutcome::Failed,
-        },
+        PatchRequest::Load(slot) => {
+            let outcome = load(engine, store, slot);
+            if outcome.loaded() {
+                let _ = store.set_last(Some(slot));
+            }
+            outcome
+        }
         PatchRequest::Delete(slot) => match store.delete(slot) {
             Ok(()) => {
                 directory.set(slot, None);
@@ -429,14 +421,34 @@ where
         Ok(None) => return Started::Fresh,
         Err(error) => return Started::Failed(error),
     };
-    let outcome = match store.load(slot) {
+    Started::Loaded(slot, load(engine, store, slot))
+}
+
+/// Puts the patch in `slot` in the place of the one playing: what the page's
+/// `LOAD` and the start-up share. Not inlined: one copy for both.
+#[inline(never)]
+fn load<A, O, D, C, K, S, F, B>(
+    engine: &mut Engine<A, O, D, C, K, S>,
+    store: &mut PatchStore<F, B>,
+    slot: PatchSlot,
+) -> PatchOutcome
+where
+    A: AnalogIn,
+    O: AnalogOut,
+    D: DigitalIn,
+    C: Controls,
+    K: Clock,
+    S: Display,
+    F: NorFlash,
+    B: DerefMut<Target = PatchBuffers>,
+{
+    match store.load(slot) {
         Ok(Some(bytes)) => match engine.restore_patch(bytes) {
             Ok(restored) if restored.skipped == 0 => PatchOutcome::Loaded,
             Ok(_) => PatchOutcome::Partial,
             Err(_) => PatchOutcome::Unreadable,
         },
         Ok(None) => PatchOutcome::Unreadable,
-        Err(error) => return Started::Failed(error),
-    };
-    Started::Loaded(slot, outcome)
+        Err(_) => PatchOutcome::Failed,
+    }
 }

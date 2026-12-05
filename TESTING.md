@@ -1092,7 +1092,7 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
-   USB log reads `patch: Some(Saved)`.
+   USB log reads `patch saved`.
 3. Change everything, then `LOAD` slot 1: back to the applet, the screens,
    the routing pages and the sound as before, the steps included.
 4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
@@ -1100,7 +1100,7 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
    video; turn the right encoder and click to write letters, `DEL` takes the
    last one off, `RENAME` stores the name, `CANCEL` leaves it as it was.
-6. Power-cycle: the boot log reads `patch: Loaded(PatchSlot(..), Loaded)` and
+6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
    it starts on the diagnostic applet.
 7. Listen while saving over a full bank (eight patches, many saves): the

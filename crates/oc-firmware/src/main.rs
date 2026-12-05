@@ -76,6 +76,7 @@ use teensy4_panic as _;
 use bsp::board as bsp_board;
 
 use oc_core::Engine;
+use oc_core::patch::store::Started;
 use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{CV_CHANNELS, Clock as _, CvChannel};
 use oc_core::profile::Stage;
@@ -665,9 +666,8 @@ fn serve_flash(
         };
         engine.report_save(outcome);
     }
-    if patch {
-        let outcome = patch::serve(engine, patch_store.as_deref_mut());
-        log::info!("patch: {outcome:?}");
+    if patch && let Some(outcome) = patch::serve(engine, patch_store.as_deref_mut()) {
+        log::info!("patch {}", outcome.word());
     }
     realtime::resume_outputs();
     true
@@ -714,8 +714,13 @@ fn patches_in_static(
 ) -> &'static mut FirmwarePatchStore {
     let buffers = PATCH_BUFFERS.take();
     let store = PATCHES.init_with(|| PatchStore::new(flash, buffers));
-    let started = patch::start(engine, store);
-    log::info!("patch: {started:?}");
+    match patch::start(engine, store) {
+        Started::Fresh => log::info!("patch: none to load"),
+        Started::Loaded(slot, outcome) => {
+            log::info!("patch {} {}", slot.number(), outcome.word());
+        }
+        Started::Failed(error) => log::warn!("patch store unreadable: {error:?}"),
+    }
     store
 }
 

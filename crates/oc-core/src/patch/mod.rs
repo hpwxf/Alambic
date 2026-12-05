@@ -292,6 +292,20 @@ impl PatchOutcome {
         }
     }
 
+    /// One word for a log, without the formatting machinery of `Debug`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Saved => "saved",
+            Self::Loaded => "loaded",
+            Self::Partial => "loaded in part",
+            Self::Deleted => "deleted",
+            Self::Renamed => "renamed",
+            Self::Unreadable => "unreadable",
+            Self::Failed => "failed",
+        }
+    }
+
     /// Whether the patch playing was replaced.
     #[must_use]
     pub const fn loaded(self) -> bool {
