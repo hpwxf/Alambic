@@ -114,8 +114,10 @@ localement.
   l'interruption) : chacune s'installe, le module tourne sans faute.
 * `MELODY` choisie puis sauvée (`cargo probe save`) : `places`, `plays` et `ties` identiques, au pas près, à
   l'hôte et aux essais précédents.
-* Sur l'hôte, test jetable : pour les neuf applets, `Instance::new(id)` (sur place) et `XApp::new()` (par valeur,
-  `Unstarted::start`) donnent le même état, y compris écrite par-dessus une `MELODY`.
+* Sur l'hôte, `crates/oc-core/tests/fresh.rs` : pour les neuf applets, `Instance::new(id)` (sur place) et
+  `XApp::new()` (par valeur, `Unstarted::start`) donnent le même état, y compris écrite par-dessus chacune des neuf ;
+  `Instance::NOTHING` est un `NOTHING` démarré. Le `match` sur `AppId` est exhaustif : une nouvelle applet doit y être
+  ajoutée. Le test casse si le garde ne démarre plus l'applet (essayé).
 * `cargo probe stats --fresh 10` avec `SUPERSAW`, `RATCHET` et `MELODY` : `audio_period` 21,00 µs (18,44 à 23,55),
   `audio` 3,58 µs en moyenne (5,00 au plus), `voice` 0,89 µs, `tick` 44,6 µs en moyenne.
 * Un patch sauvé avant le flash (`MELODY`, `ACIDITY`) rechargé ensuite sans perte.
