@@ -34,6 +34,7 @@
 
 pub mod burst;
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::burst::{
@@ -331,22 +332,31 @@ pub struct RatchetApp {
 impl RatchetApp {
     /// The default settings, nothing running.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            settings: DEFAULT_BURST,
-            passthru: true,
-            first_unit: FirstUnit::Millis,
-            division: DEFAULT_DIVISION,
-            tempo: Tempo::new(),
-            assign_menu: AssignMenu::new(),
-            seed: 0x2545_F491,
-            selected: 0,
-            gate: false,
-            running: None,
-            pulse_a_micros: 0,
-            pulse_b_micros: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                settings: DEFAULT_BURST,
+                passthru: true,
+                first_unit: FirstUnit::Millis,
+                division: DEFAULT_DIVISION,
+                tempo: Tempo::new(),
+                assign_menu: AssignMenu::new(),
+                seed: 0x2545_F491,
+                selected: 0,
+                gate: false,
+                running: None,
+                pulse_a_micros: 0,
+                pulse_b_micros: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// The burst settings as the panel sets them.
@@ -929,6 +939,9 @@ const PORTS: [Port; 2] = [Port::cv("THRU"), Port::cv("BURST")];
 const INPUTS: [InputPort; 1] = [InputPort::new("CLOCK", InputKind::Trigger, 0)];
 
 impl App for RatchetApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model.

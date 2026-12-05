@@ -25,6 +25,7 @@
 //! absent, [`crate::presence`]), whether it is moving (`~`), the trigger gate
 //! and its edge count.
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -149,16 +150,25 @@ impl DiagnosticApp {
     /// A freshly started applet: offset mode, channel one selected, 0 V offset.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            inputs: [CvPresence::new(); CV_CHANNELS],
-            triggers: [EdgeCounter::new(TRIGGER_STABLE_SAMPLES); TRIGGER_CHANNELS],
-            press_counts: [0; BUTTONS],
-            selected: 0,
-            offset_mv: 0,
-            mode: OutputMode::Offset,
-            ramp_phase_micros: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                inputs: [CvPresence::new(); CV_CHANNELS],
+                triggers: [EdgeCounter::new(TRIGGER_STABLE_SAMPLES); TRIGGER_CHANNELS],
+                press_counts: [0; BUTTONS],
+                selected: 0,
+                offset_mv: 0,
+                mode: OutputMode::Offset,
+                ramp_phase_micros: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns the levels the outputs should take.
@@ -382,6 +392,9 @@ impl DiagnosticApp {
 }
 
 impl App for DiagnosticApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     fn id(&self) -> AppId {
         AppId::Diagnostic
     }

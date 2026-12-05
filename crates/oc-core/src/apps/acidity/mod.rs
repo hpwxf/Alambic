@@ -28,6 +28,7 @@ pub mod face;
 pub mod generator;
 pub mod trace;
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::dsp::{
@@ -382,26 +383,35 @@ impl AcidityApp {
     /// C2, a sawtooth through a resonant filter; `CV1` on the note, no note
     /// struck.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            selected: 0,
-            values: DEFAULTS,
-            assign_menu: AssignMenu::new(),
-            note: Note {
-                strike: 0,
-                gate: false,
-                glide: false,
-                accented: false,
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                selected: 0,
+                values: DEFAULTS,
+                assign_menu: AssignMenu::new(),
+                note: Note {
+                    strike: 0,
+                    gate: false,
+                    glide: false,
+                    accented: false,
+                },
+                striking: false,
+                since_strike_micros: u32::MAX,
+                idle_micros: face::SLEEP_MICROS,
+                pitch: 0,
+                pitch_held_micros: 0,
+                glided: false,
+                face: Face::new(),
+                trace: Trace::new(),
             },
-            striking: false,
-            since_strike_micros: u32::MAX,
-            idle_micros: face::SLEEP_MICROS,
-            pitch: 0,
-            pitch_held_micros: 0,
-            glided: false,
-            face: Face::new(),
-            trace: Trace::new(),
-        }
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns what the outputs carry.
@@ -786,6 +796,9 @@ fn write_cutoff<const N: usize>(line: &mut TextBuf<N>, hertz: u32) {
 }
 
 impl App for AcidityApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model. The note under way stays the live one's.

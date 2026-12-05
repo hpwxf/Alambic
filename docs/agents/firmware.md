@@ -107,7 +107,7 @@ it already, this file only points to it.
   from the image's symbols (`xtask::applet_size`): the functions named in
   `oc_core::apps::<applet>` or `oc_dsp::<applet>`, which `dyn App` keeps
   apart from the shared code. What is inlined into shared code (the DSP into
-  the audio interrupt, the constructors into `Instance::new`) counts as
+  the audio interrupt, the constructors into `Instance::restart`) counts as
   shared; an applet's exact cost is still the difference of two builds, with
   and without it (journal/D-038). Beside it, each applet's **state**: the
   size of its `…App` type on the target, read from the image's DWARF

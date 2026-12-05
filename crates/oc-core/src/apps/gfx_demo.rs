@@ -11,6 +11,7 @@
 //! The outputs carry the simulated signals, so a scope can follow them: A the
 //! LFO, B the Euclidean gate, C the first knob, D the tuner's needle.
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -182,16 +183,25 @@ pub struct GfxDemoApp {
 impl GfxDemoApp {
     /// The fonts page, knobs at their starting values.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            page: 0,
-            focus: 0,
-            knobs: KNOB_START,
-            shape: 0,
-            hits: 5,
-            clock_micros: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                page: 0,
+                focus: 0,
+                knobs: KNOB_START,
+                shape: 0,
+                hits: 5,
+                clock_micros: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// The page on screen.
@@ -519,6 +529,9 @@ impl GfxDemoApp {
 }
 
 impl App for GfxDemoApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     fn id(&self) -> AppId {
         AppId::Gfx
     }

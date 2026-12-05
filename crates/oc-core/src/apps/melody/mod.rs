@@ -28,6 +28,7 @@ pub mod scale;
 pub mod sequence;
 pub mod window;
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
@@ -564,26 +565,32 @@ impl MelodyApp {
     /// The default settings, a sequence drawn from them, armed.
     #[must_use]
     pub fn new() -> Self {
-        let settings = Settings::DEFAULT;
-        let mut app = Self {
-            settings,
-            sequence: Sequence::new(settings.length, settings.draw()),
-            transpose: 0,
-            playing: 0,
-            tempo: Tempo::new(),
-            // No input at start, `TRANSPOSE` included: one is given in the
-            // submenu, as to any other setting.
-            assign_menu: AssignMenu::new(),
-            selected: 0,
-            editing: None,
-            clock: false,
-            reset: false,
-            gate: Gate::SHUT,
-            rerolled: None,
-            outputs: [0; CV_CHANNELS],
-        };
-        app.outputs = app.levels(&Assignments::none());
-        app
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                settings: Settings::DEFAULT,
+                sequence: Sequence::BLANK,
+                transpose: 0,
+                playing: 0,
+                tempo: Tempo::new(),
+                // No input at start, `TRANSPOSE` included: one is given in the
+                // submenu, as to any other setting.
+                assign_menu: AssignMenu::new(),
+                selected: 0,
+                editing: None,
+                clock: false,
+                reset: false,
+                gate: Gate::SHUT,
+                rerolled: None,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// The settings as the panel set them.
@@ -1268,6 +1275,13 @@ const INPUTS: [InputPort; 2] = [
 ];
 
 impl App for MelodyApp {
+    /// Draws the sequence from the settings and sets the outputs.
+    fn start(&mut self, _: &Blank) {
+        self.sequence
+            .draw_all(self.settings.length, self.settings.draw());
+        self.outputs = self.levels(&Assignments::none());
+    }
+
     /// Its steps, which no parameter holds (journal/D-050).
     fn save_state(&self, out: &mut [u8]) -> Option<usize> {
         postcard::to_slice(&self.sequence.steps(), out)

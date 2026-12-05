@@ -12,6 +12,7 @@
 //! It reads no control at all, which is the point: an applet owes the engine
 //! `update` and `render`, and nothing else.
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -70,15 +71,24 @@ pub struct ScopeApp {
 impl ScopeApp {
     /// A scope with an empty trace, sitting at 0 V.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            trace: [0; TRACE_LEN],
-            write: 0,
-            filled: 0,
-            accumulator_micros: 0,
-            level: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                trace: [0; TRACE_LEN],
+                write: 0,
+                filled: 0,
+                accumulator_micros: 0,
+                level: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns the levels the outputs should take.
@@ -169,6 +179,9 @@ impl ScopeApp {
 const INPUTS: [InputPort; 1] = [InputPort::new("IN", InputKind::Cv, 0)];
 
 impl App for ScopeApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     fn input_ports(&self) -> &'static [InputPort] {
         &INPUTS
     }

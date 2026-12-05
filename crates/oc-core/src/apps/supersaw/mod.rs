@@ -22,6 +22,7 @@
 pub mod dsp;
 pub mod generator;
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::dsp::{FULL, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains};
@@ -228,19 +229,28 @@ pub struct SupersawApp {
 impl SupersawApp {
     /// A2, half detuned, half mixed, 1 V, mono; `CV1` on the note.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            selected: 0,
-            note: DEFAULT_NOTE,
-            detune: DEFAULT_AMOUNT,
-            mix: DEFAULT_AMOUNT,
-            shape: 0,
-            width: SQUARE_WIDTH,
-            level: DEFAULT_LEVEL_MV,
-            stereo: false,
-            routed: [true; 3],
-            assign_menu: AssignMenu::new(),
-        }
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                selected: 0,
+                note: DEFAULT_NOTE,
+                detune: DEFAULT_AMOUNT,
+                mix: DEFAULT_AMOUNT,
+                shape: 0,
+                width: SQUARE_WIDTH,
+                level: DEFAULT_LEVEL_MV,
+                stereo: false,
+                routed: [true; 3],
+                assign_menu: AssignMenu::new(),
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns what the outputs carry.
@@ -581,6 +591,9 @@ const PORTS: [Port; 3] = [
 ];
 
 impl App for SupersawApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model.

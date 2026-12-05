@@ -28,6 +28,7 @@ pub mod acidity;
 pub mod bus;
 pub mod common;
 pub mod diagnostic;
+pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
 pub mod nothing;
@@ -595,6 +596,13 @@ pub trait App: Any {
         &[]
     }
 
+    /// What a fresh applet computes once in place, from the constant its
+    /// `blank` gives (`MELODY` draws its sequence): an empty body for an
+    /// applet with nothing to compute, but every applet writes one. Only
+    /// [`fresh`] holds the token it takes, and starts every applet it makes,
+    /// so that none runs unstarted (journal/D-057).
+    fn start(&mut self, token: &fresh::Blank);
+
     /// The signal that sweeps parameter `index` end to end when it follows
     /// its input (journal/D-036), from which a host fits an input to it as
     /// `CENTER` does; `None` for one that takes no input.
@@ -832,36 +840,6 @@ pub enum Instance {
 }
 
 impl Instance {
-    /// A fresh applet of kind `id`, as it starts.
-    // One copy for every caller: inlined, each would build all six applets.
-    //
-    // Each arm builds its applet as a temporary, then moves it into the
-    // instance, and the instance into the caller's: a `const fn` called here
-    // is an ordinary call, which Rust does not promise to build in place.
-    // Those copies take stack, on the firmware's deepest path (an applet
-    // chosen by the probe, from the loop): 1,240 bytes in this frame, about
-    // the temporaries of every applet side by side, `MELODY`'s 432 the
-    // largest. That is below the critical level (`cargo xtask size`, about
-    // 6 KiB of the 16 KiB stack left); should it not be, a
-    // `const { .. }` arm, or a constant then drawn through a reference for
-    // what runs at start, took 600 bytes off when tried
-    // (docs/plan/avancement/etape-14.md, journal/D-038).
-    #[inline(never)]
-    #[must_use]
-    pub fn new(id: AppId) -> Self {
-        match id {
-            AppId::Diagnostic => Self::Diagnostic(DiagnosticApp::new()),
-            AppId::Scope => Self::Scope(ScopeApp::new()),
-            AppId::Gfx => Self::Gfx(GfxDemoApp::new()),
-            AppId::Ratchet => Self::Ratchet(RatchetApp::new()),
-            AppId::Tone => Self::Tone(ToneApp::new()),
-            AppId::Supersaw => Self::Supersaw(SupersawApp::new()),
-            AppId::Nothing => Self::Nothing(NothingApp::new()),
-            AppId::Melody => Self::Melody(MelodyApp::new()),
-            AppId::Acidity => Self::Acidity(AcidityApp::new()),
-        }
-    }
-
     /// The applet, through the trait the engine runs it by.
     // One copy: inlined in a loop over the slots, the six arms repeat.
     #[inline(never)]
@@ -911,27 +889,11 @@ impl Slot {
     /// of them is laid out in place rather than built a slot at a time on
     /// the stack (journal/D-038).
     const EMPTY: Self = Self {
-        instance: Instance::Nothing(NothingApp::new()),
+        instance: Instance::NOTHING,
         route: Route::OFF,
         inputs: InputRoute::IDENTITY,
         history: [0; TRIGGER_CHANNELS],
     };
-
-    /// `instance` along `route`, which it is told, every input on its
-    /// port's default source.
-    fn new(instance: Instance, route: Route) -> Self {
-        let mut slot = Self {
-            instance,
-            route,
-            inputs: InputRoute::IDENTITY,
-            history: [0; TRIGGER_CHANNELS],
-        };
-        // Once the instance is in place: read before, it would be one more
-        // copy of it on the stack (journal/D-038).
-        slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
-        slot.tell_route();
-        slot
-    }
 
     /// Tells the applet which of its ports its route sends somewhere.
     fn tell_route(&mut self) {
@@ -1170,10 +1132,20 @@ impl AppHost {
             self.edited = None;
             self.assigns.clear(Owner::EDITED);
         }
-        self.slots[position].route = Route::OFF;
-        let instance = Instance::new(id);
-        let route = self.free_route(instance.app().output_ports().len());
-        self.slots[position] = Slot::new(instance, route);
+        // Written into the slot rather than built beside it and moved in:
+        // an instance and a slot as temporaries cost this frame as much
+        // again (issue #38). Going nowhere first, the slot's outputs are
+        // free for its new ports.
+        let slot = &mut self.slots[position];
+        slot.route = Route::OFF;
+        slot.history = [0; TRIGGER_CHANNELS];
+        slot.instance.restart(id);
+        slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
+        let ports = slot.instance.app().output_ports().len();
+        let route = self.free_route(ports);
+        let slot = &mut self.slots[position];
+        slot.route = route;
+        slot.tell_route();
         self.levels[position] = [0; CV_CHANNELS];
         // The old instance's assignments go with it; what does not fit of
         // the new one's is left without (journal/D-056).

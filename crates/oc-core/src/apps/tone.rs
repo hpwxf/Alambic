@@ -11,6 +11,7 @@
 //! tone must stay clean until one is chosen. The sawtooth and the square are
 //! not band-limited and alias: that is expected of a test tone.
 
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
@@ -129,13 +130,22 @@ pub struct ToneApp {
 impl ToneApp {
     /// A4 at 1 V peak, no input.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            selected: 0,
-            note: REFERENCE_NOTE,
-            amplitude: DEFAULT_AMPLITUDE_MV,
-            assign_menu: AssignMenu::new(),
-        }
+    pub fn new() -> Self {
+        fresh::blank(Self::blank).start()
+    }
+
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                selected: 0,
+                note: REFERENCE_NOTE,
+                amplitude: DEFAULT_AMPLITUDE_MV,
+                assign_menu: AssignMenu::new(),
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns what the outputs carry, its
@@ -354,6 +364,9 @@ const PORTS: [Port; CV_CHANNELS] = [
 ];
 
 impl App for ToneApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model.

@@ -23,9 +23,7 @@ impl Generator for AcidityGenerator {
         Coefficients::new(params, rate_hz)
     }
 
-    fn start() -> AcidityVoice {
-        AcidityVoice::new()
-    }
+    const START: AcidityVoice = AcidityVoice::new();
 
     fn apply(state: &mut AcidityVoice, setup: &Coefficients) {
         state.apply(setup);
