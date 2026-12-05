@@ -1,0 +1,357 @@
+//! What each program plays before its filter (journal/D-061), one sample
+//! at a time, in `-1..=1`.
+//!
+//! The pink noise is Voss-McCartney's: random rows, each renewed half as
+//! often as the one before, summed with a white sample, which gives three
+//! decibels less per octave over as many octaves as rows; brown integrates
+//! white with a leak (six less per octave); blue and violet are the
+//! differences of pink and of white (three and six more per octave). Their
+//! slopes hold whatever the rate, relative to it.
+
+use super::{HALF_TURN, LaneCoefficients, OSCILLATORS, Program};
+use crate::approx::sine;
+
+/// Rows of the pink noise: its slope holds over as many octaves below the
+/// rate, down to about 12 Hz at 48 kHz.
+const PINK_ROWS: usize = 12;
+
+/// What the pink rows' sum, plus a white sample, is multiplied by to stay
+/// mostly within full scale: their standard deviation is about `sqrt(13 /
+/// 3)` of a full-scale row, a third of it after this, and a row is
+/// `2^15` at full scale.
+const PINK_SCALE: f32 = 1.0 / (6.0 * 32_768.0);
+
+/// A sixth: the six oscillators of `CLUSTER` and `SAWS` alike.
+const SIXTH: f32 = 1.0 / 6.0;
+
+/// One over `2^31`: a word read as a signed fraction of full scale.
+const WORD: f32 = 1.0 / 2_147_483_648.0;
+
+/// One lane's running state: its phases, its random state and what its
+/// program holds from one sample to the next.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Source {
+    random: u32,
+    phases: [u32; OSCILLATORS],
+    /// The level held or ringing (`S&H`, `DUST`, `BROWN`).
+    level: f32,
+    /// The level a smoothed sample and hold heads to.
+    target: f32,
+    /// How far a walk has wandered from its frequency, as a ratio.
+    walk: f32,
+    register: u16,
+    /// Counts the samples; its trailing zeros pick the pink row to renew.
+    counter: u16,
+    /// The pink noise's rows and their running sum.
+    rows: [i16; PINK_ROWS],
+    row_sum: i32,
+    /// The sample the blue and violet noises differentiate against.
+    previous: f32,
+}
+
+impl Source {
+    /// A lane at rest, its random state started from `seed` (zero is taken
+    /// as one: xorshift never leaves zero).
+    #[must_use]
+    pub const fn new(seed: u32) -> Self {
+        Self {
+            random: if seed == 0 { 1 } else { seed },
+            phases: [0; OSCILLATORS],
+            level: 0.0,
+            target: 0.0,
+            walk: 0.0,
+            register: 1,
+            rows: [0; PINK_ROWS],
+            row_sum: 0,
+            counter: 0,
+            previous: 0.0,
+        }
+    }
+
+    /// Takes new coefficients, keeping the phases, the random state and what
+    /// the program holds: only a shift register longer than its new length
+    /// is cut to it.
+    pub fn apply(&mut self, coefficients: &LaneCoefficients) {
+        if coefficients.program == Program::Lfsr {
+            self.register &= coefficients.mask;
+            if self.register == 0 {
+                self.register = 1;
+            }
+        }
+    }
+
+    /// The phase of the first oscillator: what a test checks a change of
+    /// coefficients keeps.
+    #[must_use]
+    pub const fn phase(&self) -> u32 {
+        self.phases[0]
+    }
+
+    /// One sample of the program, in `-1..=1`.
+    #[inline]
+    pub fn next(&mut self, c: &LaneCoefficients) -> f32 {
+        match c.program {
+            Program::Cluster
+            | Program::Saws
+            | Program::Primes
+            | Program::Ring
+            | Program::CrossMod
+            | Program::Fm => self.oscillators(c),
+            Program::SampleHold | Program::Walk | Program::Lfsr | Program::Dust | Program::Grit => {
+                self.chance(c)
+            }
+            Program::White | Program::Pink | Program::Brown | Program::Blue | Program::Violet => {
+                self.colour(c)
+            }
+        }
+    }
+
+    /// One sample of a program of oscillators: `CLUSTER`, `SAWS`,
+    /// `PRIMES`, `RING`, `XMOD`, `FM`.
+    #[inline]
+    fn oscillators(&mut self, c: &LaneCoefficients) -> f32 {
+        match c.program {
+            Program::Saws => {
+                let phases = self.advance_all(c);
+                let mut sum = 0.0;
+                for phase in phases {
+                    sum += saw(phase);
+                }
+                sum * SIXTH
+            }
+            Program::Ring => {
+                let phases = self.advance_all(c);
+                square(phases[0] ^ phases[1])
+            }
+            Program::CrossMod => {
+                let [first, second] = [self.phases[0], self.phases[1]];
+                // Each pushed by the other's half of the turn.
+                self.phases[0] = first.wrapping_add(c.steps[half(second)]);
+                self.phases[1] = second.wrapping_add(c.steps[2 + half(first)]);
+                square(!(first ^ second))
+            }
+            Program::Fm => {
+                let phases = self.advance_all(c);
+                // The offset in turns, through `2^30` so that nearly two
+                // turns either way fit an `i32`; a phase wraps by design.
+                #[allow(clippy::cast_possible_truncation)]
+                let offset = (c.amount * sine(phases[1]) * 1_073_741_824.0) as i32;
+                #[allow(clippy::cast_sign_loss)]
+                let offset = (offset as u32) << 2;
+                sine(phases[0].wrapping_add(offset))
+            }
+            Program::Primes => {
+                let phases = self.advance_all(c);
+                // The first at full weight, each next faded in by its share
+                // of the shape: `min(max(6 shape - i, 0), 1)`.
+                let mut sum = square(phases[0]);
+                let mut rank = 0.0;
+                for &phase in &phases[1..] {
+                    rank += 1.0;
+                    #[allow(clippy::manual_clamp)]
+                    // Two instructions, no flags moved (journal/D-039).
+                    let weight = (c.amount - rank).max(0.0).min(1.0);
+                    sum += square(phase) * weight;
+                }
+                sum * c.gain
+            }
+            // `CLUSTER`: six squares alike.
+            _ => {
+                let phases = self.advance_all(c);
+                let mut sum = 0.0;
+                for phase in phases {
+                    sum += square(phase);
+                }
+                sum * SIXTH
+            }
+        }
+    }
+
+    /// One sample of a program that draws at random or counts: `S&H`,
+    /// `WALK`, `LFSR`, `DUST`, `GRIT`.
+    #[inline]
+    fn chance(&mut self, c: &LaneCoefficients) -> f32 {
+        match c.program {
+            Program::SampleHold => {
+                if self.advance_first(c.steps[0]) {
+                    self.target = self.white();
+                }
+                self.level += (self.target - self.level) * c.amount;
+                self.level
+            }
+            Program::Walk => {
+                #[allow(clippy::cast_precision_loss)]
+                // A step needs 24 bits, not 32.
+                let step = c.steps[0] as f32 * (1.0 + self.walk);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                // At least a quarter of the step, below a turn, saturating.
+                let step = step as u32;
+                let before = self.phases[0];
+                if self.advance_first(step.min(HALF_TURN - 1)) {
+                    // A quarter of the spread at most each period.
+                    let stride = self.white() * c.amount * 0.5;
+                    #[allow(clippy::manual_clamp)]
+                    // Two instructions, no flags moved (journal/D-039).
+                    let walk = (self.walk + stride).max(-c.amount).min(c.amount);
+                    self.walk = walk;
+                }
+                square(before)
+            }
+            Program::Lfsr => {
+                if self.advance_first(c.steps[0]) {
+                    let out = self.register & 1;
+                    self.register >>= 1;
+                    self.register ^= c.taps & out.wrapping_neg();
+                }
+                bit_level(u32::from(self.register & 1))
+            }
+            Program::Dust => {
+                if self.next_random() < c.steps[0] {
+                    self.level = self.white();
+                } else {
+                    self.level *= c.amount;
+                }
+                self.level
+            }
+            // `GRIT`.
+            _ => {
+                if self.next_random() < c.steps[0] {
+                    self.white()
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+
+    /// One sample of a coloured noise.
+    #[inline]
+    fn colour(&mut self, c: &LaneCoefficients) -> f32 {
+        match c.program {
+            Program::Pink => self.pink(),
+            Program::Brown => {
+                let white = self.white();
+                // Held at full scale, as the pink.
+                #[allow(clippy::manual_clamp)]
+                let level = (self.level * c.amount + white * c.gain).max(-1.0).min(1.0);
+                self.level = level;
+                level
+            }
+            Program::Blue => {
+                let pink = self.pink();
+                let blue = (pink - self.previous) * 2.0;
+                self.previous = pink;
+                // As the pink.
+                #[allow(clippy::manual_clamp)]
+                let blue = blue.max(-1.0).min(1.0);
+                blue
+            }
+            Program::Violet => {
+                let white = self.white();
+                let violet = (white - self.previous) * 0.5;
+                self.previous = white;
+                violet
+            }
+            // `WHITE`.
+            _ => self.white(),
+        }
+    }
+
+    /// The next pink sample: one row renewed, the rows summed with a white
+    /// sample.
+    fn pink(&mut self) -> f32 {
+        self.counter = self.counter.wrapping_add(1);
+        let row = self.counter.trailing_zeros() as usize;
+        let fresh = self.white_row();
+        if let Some(slot) = self.rows.get_mut(row) {
+            self.row_sum += i32::from(fresh) - i32::from(*slot);
+            *slot = fresh;
+        }
+        let white = self.white_row();
+        #[allow(clippy::cast_precision_loss)]
+        // Thirteen rows of sixteen bits: within 2^20.
+        let sum = (self.row_sum + i32::from(white)) as f32;
+        // `max` then `min`: two instructions, no flags moved
+        // (journal/D-039); rare peaks only.
+        #[allow(clippy::manual_clamp)]
+        let pink = (sum * PINK_SCALE).max(-1.0).min(1.0);
+        pink
+    }
+
+    /// The phases before advancing them all by their steps.
+    #[inline]
+    fn advance_all(&mut self, c: &LaneCoefficients) -> [u32; OSCILLATORS] {
+        let phases = self.phases;
+        for (phase, step) in self.phases.iter_mut().zip(c.steps) {
+            *phase = phase.wrapping_add(step);
+        }
+        phases
+    }
+
+    /// Advances the first phase by `step`; whether it completed a period.
+    #[inline]
+    fn advance_first(&mut self, step: u32) -> bool {
+        let (phase, wrapped) = self.phases[0].overflowing_add(step);
+        self.phases[0] = phase;
+        wrapped
+    }
+
+    /// The next random word: xorshift32, never zero.
+    #[inline]
+    fn next_random(&mut self) -> u32 {
+        let mut x = self.random;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.random = x;
+        x
+    }
+
+    /// A random level in `-1..1`.
+    #[inline]
+    fn white(&mut self) -> f32 {
+        #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
+        // Read as a signed fraction of full scale.
+        let level = self.next_random() as i32 as f32;
+        level * WORD
+    }
+
+    /// A random level in `-2^15..2^15`, for the pink rows.
+    #[inline]
+    fn white_row(&mut self) -> i16 {
+        #[allow(clippy::cast_possible_truncation)]
+        // Its top sixteen bits, read as a signed level.
+        let level = (self.next_random() >> 16) as u16;
+        level.cast_signed()
+    }
+}
+
+/// A square, up for the first half of the turn: the sign bit of one is the
+/// phase's top bit, set by integers alone.
+#[inline]
+fn square(phase: u32) -> f32 {
+    f32::from_bits(1.0f32.to_bits() | (phase & HALF_TURN))
+}
+
+/// A sawtooth from 0 rising to full scale at half a turn, jumping to
+/// minus full scale, rising again to 0.
+#[inline]
+fn saw(phase: u32) -> f32 {
+    #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
+    // Read as a signed fraction of the turn.
+    let level = phase as i32 as f32;
+    level * WORD
+}
+
+/// The half of the turn `phase` is in: 0 for the first, where a square is
+/// high, 1 for the second.
+#[inline]
+fn half(phase: u32) -> usize {
+    (phase >> 31) as usize
+}
+
+/// Full scale for a set bit, minus full scale for a clear one.
+#[inline]
+fn bit_level(bit: u32) -> f32 {
+    square((bit ^ 1) << 31)
+}

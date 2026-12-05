@@ -1,6 +1,7 @@
 //! The functions a block needs once a sample that `core` lacks without
 //! `std` (journal/D-051): `exp2` for a pitch or a cutoff in octaves, `tan`
-//! for the prewarping of a filter's cutoff, `tanh` for a saturation. Each is
+//! for the prewarping of a filter's cutoff, `tanh` for a saturation, `sine`
+//! of a phase for `ENTROPIC`'s modulations (journal/D-061). Each is
 //! an approximation in `f32` checked against `std` on the host, accurate far
 //! beyond what an output in millivolts can show.
 //!
@@ -80,11 +81,17 @@ pub fn log2(x: f32) -> f32 {
     exponent + 2.0 * core::f32::consts::LOG2_E * series
 }
 
-/// `tan(x)`, `x` from 0 to about 1.32 (a cutoff of `0.42` times the rate):
-/// Padé's `[5/4]`, within `8e-6` of it relatively there.
+/// The highest cutoff a filter prewarped by [`tan`] may take, as a fraction
+/// of the rate: below where the approximation grows apart from `tan`, above
+/// anything audible at 47.6 kHz.
+pub const MAX_CUTOFF_RATIO: f32 = 0.42;
+
+/// `tan(x)`, `x` from 0 to about 1.32 (a cutoff of [`MAX_CUTOFF_RATIO`]
+/// times the rate): Padé's `[5/4]`, within `8e-6` of it relatively there.
+/// `const`, so that a fixed bank of filters is a table of the image.
 #[inline]
 #[must_use]
-pub fn tan(x: f32) -> f32 {
+pub const fn tan(x: f32) -> f32 {
     let square = x * x;
     x * (945.0 - 105.0 * square + square * square)
         / (945.0 - 420.0 * square + 15.0 * square * square)
@@ -104,13 +111,62 @@ pub fn tanh(x: f32) -> f32 {
     x * (27.0 + square) / (27.0 + 9.0 * square)
 }
 
+/// The terms of `sin(pi x / 2)` on `[-1, 1]`, its Taylor series to the
+/// seventh power: within `1.6e-4` of it at the ends, closer inside.
+const SINE: [f32; 4] = [
+    core::f32::consts::FRAC_PI_2,
+    -0.645_964_1,
+    0.079_692_63,
+    -0.004_681_754,
+];
+
+/// `sin(2 pi t)`, `t` the fraction of a turn `phase` stands for (a turn
+/// being `2^32`), within `1.6e-4`. The phase is folded onto the quarter turn
+/// either side of zero in integers, the polynomial does the rest: no
+/// floating-point comparison (journal/D-039).
+#[inline]
+#[must_use]
+pub fn sine(phase: u32) -> f32 {
+    const QUARTER: i32 = 1 << 30;
+    #[allow(clippy::cast_possible_wrap)]
+    // Read as a signed fraction of a turn: `-1/2` to `1/2`.
+    let signed = phase as i32;
+    // `sin(1/2 - t) = sin(t)`, and `sin(-1/2 - t)` too: past a quarter turn
+    // either way, its mirror, which `i32::MIN - t` is once it wraps.
+    let folded = if signed.unsigned_abs() > QUARTER.unsigned_abs() {
+        i32::MIN.wrapping_sub(signed)
+    } else {
+        signed
+    };
+    #[allow(clippy::cast_precision_loss)]
+    // A quarter turn is one: 24 bits of it are plenty.
+    let x = folded as f32 / 1_073_741_824.0;
+    let square = x * x;
+    let [c1, c3, c5, c7] = SINE;
+    x * (c1 + square * (c3 + square * (c5 + square * c7)))
+}
+
 #[cfg(test)]
 // Values in `f64`, tried in `f32`.
 #[allow(clippy::cast_possible_truncation)]
 mod tests {
     extern crate std;
 
-    use super::{exp2, log2, tan, tanh};
+    use super::{exp2, log2, sine, tan, tanh};
+
+    #[test]
+    fn sine_is_within_its_bound_round_the_turn() {
+        for step in 0..=4_096u32 {
+            let phase = step.wrapping_mul(1 << 20).wrapping_add(step * 977);
+            let turns = f64::from(phase) / 4_294_967_296.0;
+            let exact = (turns * core::f64::consts::TAU).sin();
+            let error = (f64::from(sine(phase)) - exact).abs();
+            assert!(error < 2e-4, "sin of {turns} turn: {}", sine(phase));
+        }
+        assert_eq!(sine(0), 0.0);
+        assert!((sine(1 << 30) - 1.0).abs() < 2e-4);
+        assert!((sine(3 << 30) + 1.0).abs() < 2e-4);
+    }
 
     #[test]
     fn log2_is_within_its_bound_and_undone_by_exp2() {

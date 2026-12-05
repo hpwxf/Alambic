@@ -1,7 +1,7 @@
 //! `LEVEL`, the peak level of a sound, 0 to 3 V around 0 V: the outputs go
-//! down to −3 V. `TONE`'s, `SUPERSAW`'s and `ACIDITY`'s. A detent moves it
-//! 100 mV; an input sweeps it over 0 to 5 V, and `MUL` makes it a VCA under
-//! an envelope.
+//! down to −3 V. `TONE`'s, `SUPERSAW`'s, `ACIDITY`'s and `ENTROPIC`'s. A
+//! detent moves it 100 mV; an input sweeps it over 0 to 5 V, and `MUL` makes
+//! it a VCA under an envelope.
 
 use core::fmt::Write as _;
 

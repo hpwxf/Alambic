@@ -25,6 +25,7 @@ ne recharge que ce dont elle a besoin (journal/D-001).
 | `docs/plan/etape-14-melodie.md` | plan de l'étape 14 : applet `MELODY`, mélodies aléatoires contrôlables (D-047) |
 | `docs/plan/etape-15-routage-interne.md` | plan de l'étape 15 : routage interne, les sorties CV d'une app comme entrée d'assignation (D-048) |
 | `docs/plan/etape-18-acid.md` | plan de l'étape 18 : applet `ACID`, une voix façon TB-303 (D-051) |
+| `docs/plan/etape-20-entropic.md` | plan de l'étape 20 : applet `ENTROPIC`, bruits filtrés à la Noise Plethora (D-061) |
 | `docs/hardware.md` | le matériel du module : principes, ce que disent les fiches, ce module et ses mesures ; glossaire |
 | `docs/plan/rapport-etape-7-chemin-audio.md` | rapport détaillé de l'étape 7 : essais, échecs, analyses et correctifs, du DAC à 1 kHz au DAC en DMA |
 | `docs/plan/panique-persistante.md` | préparé, non décidé : garder le message d'une panique à travers un redémarrage (D-018) |
@@ -182,6 +183,22 @@ chargé ou sauvé rechargé au démarrage, `START APP` retiré de `SETUP`. Branc
 | 19h | `PATCH RESET` sur la page `GLOBAL` (sous `PATCH SAVE/LOAD`, `SURE?`) : `DIAGNOSTIC` seul, rien d'écrit en flash ; partage du chargement (`start` / `LOAD`), journal sans `Debug` (`.text` −576 o) ; révision de D-060 | ⏳ module |
 | 19i | formats 4 et 3 des réglages retirés (`SettingsV4`, `SettingsV3`), le module ayant été réenregistré en format 5 ; révision de D-028 | ✅ |
 
+## Étape en cours : 20 — applet `ENTROPIC` (D-061)
+
+Bruits « à la » Befaco Noise Plethora : deux générateurs de dix programmes, un grit et un bruit coloré, chacun par son
+filtre, sur quatre ports ; sous les réglages, le spectre et l'histogramme de la voie de la page. Première version du
+2026-11-18 (branche `entropic-wip`, chemin audio de D-033, jamais fusionnée) reprise sur `master` le 2026-12-06.
+Branche `entropic`. Plan : [etape-20-entropic.md](docs/plan/etape-20-entropic.md).
+
+| Lot | Contenu | État |
+|---|---|---|
+| 20a | ADR D-061 (le brouillon D-036 renuméroté, son numéro ayant été pris), plan, `PLAN.md` | ✅ |
+| 20b | `oc_dsp::approx` (`sine`, `tan` en `const`, `MAX_CUTOFF_RATIO`) ; `oc_dsp::entropic` : seize programmes en `f32` aux phases entières, filtre TPT par voie, voix, analyse (vingt bandes d'une demi-octave, histogramme) ; tests | ✅ |
+| 20c | générateur `Sound::Entropic` ; `EntropicApp` (`AppId` 11, `SOUND`) : dix-huit réglages en six pages, ports `NOISE1`, `NOISE2`, `GRIT`, `COLOR`, CV1–CV4 par défaut sur coupures et fréquences des deux générateurs ; illustration ; tests | ✅ |
+| 20d | scénarios `entropic`, `entropic_colors` ; dix scénarios décalés d'une ligne de menu (écrans inchangés) ; bancs `voice/entropic_*` (hôte : 58 ns par échantillon, `Setup` 214 ns, `update` 1,7 µs) | ✅ |
+| 20e | docs ; `cargo xtask size` : `.text` +10,1 Kio estimés (42,3 Kio d'ITCM libres), état 620 o (le plus gros, `Instance` 624 o), pile 4 192 o libres après compactage des coefficients | ✅ |
+| 20f | essai sur le module (TESTING 9.3p) : `voice`, `audio` à une et quatre instances, `update`, écoute | ⏳ module |
+
 ## Décisions actées
 
 Valeurs seules ; le raisonnement est dans `journal/`.
@@ -238,4 +255,5 @@ Valeurs seules ; le raisonnement est dans `journal/`.
 | applet neuve | sa constante (`blank`) écrite en place puis démarrée (`App::start`, obligatoire) par `apps::fresh` seul, qui tient le jeton `Blank` ; une constante n'en sort que comme `Unstarted` (par valeur) ou sous un garde `UnstartedIn` qui la démarre à sa destruction (sur place), `mem::forget` interdit ; `new()` rend une applet prête ; `Generator::START` constant | D-057 |
 | accélération des encodeurs | mesurée dans le cœur (`acceleration::Pace`, intervalle entre crans lissé sur deux) : gain 1 au-delà de 50 ms par cran, au premier cran depuis le repos ou à rebours, sinon `1 + force × (50 ms − t) / t` ; appliquée par l'applet aux seuls nombres (`Turn::over`, plafond `valeurs / 16`), jamais aux listes de noms ; encodeur droit seulement, `SETUP` sans gain ; `ENC ACCEL` `OFF` / 1–4, 2 par défaut ; `Settings` format 4, puis 5 seul (D-060) | D-059 |
 | patchs sur le module | huit emplacements dans les 11 secteurs au-dessus des réglages (`0x601F_4000`), carte `sequential-storage` ; applets, réglages et ports repérés par le FNV-1a de leur nom ; flux de valeurs `postcard`, jamais une structure entière sur la pile ; page `PATCHES` (`SAVE`, `LOAD`, `DEL`, `RENAME`, `SURE?` avant d'écraser ou d'effacer), éditeur de nom de dix symboles ; le dernier chargé ou sauvé rechargé au démarrage, `START APP` retiré (`Settings` format 5) ; fichier (sim), banque dans le JSON (Rack) | D-060 |
+| applet `ENTROPIC` | générateur `Entropic` (D-044), DSP `oc_dsp::entropic` en `f32` aux phases entières : `NOISE1`, `NOISE2` (dix programmes, fréquence 10 Hz–10 kHz, forme), `GRIT` (densité), `COLOR` (blanc, rose, brun, bleu, violet) ; filtre TPT par voie (LP / BP / HP, 20 Hz–20 kHz, Q jusqu'à 25, LP / HP compensés à mi-chemin), `COLOR` sans filtre ; voie non routée non calculée ; dix-huit réglages en six pages, nombres assignables (1 V/oct), CV1–CV4 par défaut ; illustration : copie de la voie de la page à 48 kHz, 32 échantillons par tick, spectre en vingt bandes et histogramme ; catégorie `SOUND`, `AppId` 11 | D-061 |
 | `NOTES` et `RHYTHM` | les hauteurs de `MELODY` (`NOTES`, ports `NOTE`, `CH1`, `CH2`, `GATE` en écho de l'entrée `GATE`, qui suit `CLOCK` à `OFF`) et son rythme redistribué par groupe (`RHYTHM`, ports `TRIG`, `GATE`, `ACCENT`, `LOOP` ; impulsions de 1 ms, pas à moins de 2 ms absorbés) séparés et liés par le routage interne ; `MELODY` gardée telle que sur `master` pour comparer ; catégorie `SEQUENCE`, `AppId` 9 et 10 | D-058 |

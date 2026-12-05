@@ -116,9 +116,10 @@ const MAX_DRIVE: f32 = 8.0;
 /// carries at 0 Hz does not reach the filter, and no note thumps.
 const DC_HZ: f32 = 20.0;
 
-/// The highest cutoff as a fraction of the rate: below where `tan` grows
-/// out of its approximation, above anything audible at 47.6 kHz.
-pub(crate) const MAX_RATIO: f32 = 0.42;
+/// The highest cutoff as a fraction of the rate: [`approx::tan`]'s.
+///
+/// [`approx::tan`]: crate::approx::tan
+pub(crate) const MAX_RATIO: f32 = crate::approx::MAX_CUTOFF_RATIO;
 
 /// What starts and shapes a note, as the applet decides it once a tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

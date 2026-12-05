@@ -21,6 +21,7 @@
 pub mod acidity;
 pub mod approx;
 mod blep;
+pub mod entropic;
 pub mod fixed;
 pub mod supersaw;
 

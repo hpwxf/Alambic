@@ -6,9 +6,11 @@
 //!
 //! * [`note`]: `NOTE`, C1 to C8, its pitch at one volt per octave
 //!   (`TONE`, `SUPERSAW`, `ACIDITY`; note names for `MELODY` too);
-//! * [`level`]: `LEVEL`, a peak of 0 to 3 V (`TONE`, `SUPERSAW`, `ACIDITY`);
+//! * [`level`]: `LEVEL`, a peak of 0 to 3 V (`TONE`, `SUPERSAW`, `ACIDITY`,
+//!   `ENTROPIC`);
 //! * [`amount`]: an amount from 0 to 100 %, 20 % a volt (`SUPERSAW`'s
-//!   `DETUNE` and `MIX`, `ACIDITY`'s filter and accent);
+//!   `DETUNE` and `MIX`, `ACIDITY`'s filter and accent, `ENTROPIC`'s shapes
+//!   and resonances);
 //! * [`shape`]: `SHAPE` and `WIDTH`, a sawtooth blended into a pulse, and
 //!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDITY`);
 //! * [`marks`]: seven bars beside a value, where the setting puts values

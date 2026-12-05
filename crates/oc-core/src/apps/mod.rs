@@ -28,6 +28,7 @@ pub mod acidity;
 pub mod bus;
 pub mod common;
 pub mod diagnostic;
+pub mod entropic;
 pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
@@ -51,6 +52,7 @@ use crate::acceleration::{Gain, Turn};
 use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
 use crate::apps::diagnostic::DiagnosticApp;
+use crate::apps::entropic::EntropicApp;
 use crate::apps::gfx_demo::GfxDemoApp;
 use crate::apps::melody::MelodyApp;
 use crate::apps::notes::NotesApp;
@@ -752,11 +754,15 @@ pub enum AppId {
     /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
     /// tick its note changes (journal/D-058).
     Notes,
+    /// Noises in the manner of a noise plethora: two generators of ten
+    /// programs, a grit and a coloured noise, each through its filter
+    /// (journal/D-061).
+    Entropic,
 }
 
 impl AppId {
     /// Every app, in the order the menu lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -768,6 +774,7 @@ impl AppId {
         Self::Acidity,
         Self::Rhythm,
         Self::Notes,
+        Self::Entropic,
     ];
 
     /// Zero-based index of this app.
@@ -801,6 +808,7 @@ impl AppId {
             Self::Acidity => "ACIDITY",
             Self::Rhythm => "RHYTHM",
             Self::Notes => "NOTES",
+            Self::Entropic => "ENTROPIC",
         }
     }
 
@@ -810,7 +818,7 @@ impl AppId {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet => Category::Triggers,
-            Self::Tone | Self::Supersaw | Self::Acidity => Category::Sound,
+            Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
             Self::Melody | Self::Rhythm | Self::Notes => Category::Sequence,
             Self::Nothing => Category::Empty,
         }
@@ -895,6 +903,8 @@ pub enum Instance {
     Rhythm(RhythmApp),
     /// See [`AppId::Notes`].
     Notes(NotesApp),
+    /// See [`AppId::Entropic`].
+    Entropic(EntropicApp),
 }
 
 impl Instance {
@@ -915,6 +925,7 @@ impl Instance {
             Self::Acidity(app) => app,
             Self::Rhythm(app) => app,
             Self::Notes(app) => app,
+            Self::Entropic(app) => app,
         }
     }
 
@@ -933,6 +944,7 @@ impl Instance {
             Self::Acidity(app) => app,
             Self::Rhythm(app) => app,
             Self::Notes(app) => app,
+            Self::Entropic(app) => app,
         }
     }
 }

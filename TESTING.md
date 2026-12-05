@@ -1112,6 +1112,33 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    (`cargo probe stats`: `audio` as before the bank split changed,
    journal/D-038, revision of 2026-12-05).
 
+### 9.3p — Entropic (journal/D-061)
+
+`ENTROPIC` from the app menu (`SOUND`), A to D into a mixer or headphones
+amp, one at a time, and a scope.
+
+1. Cost: `cargo probe stats` just after a restart, the default patch (four
+   lanes, three filtered), then a CV moving on `CV2`: `voice` with one
+   `ENTROPIC`, then with four (four slots, each on its own jack); `publish`
+   under the moving CV (a setup per tick); `update` (the picture's own lane
+   and its analysis, about 32 samples a tick). Target: `voice` under 2 µs
+   per instance, the interrupt well under half its 21 µs period with four.
+   A lane routed to `OFF` must lower `voice`.
+2. By ear, each program on `NOISE1`, `SHAPE` swept from 0 to 100 %:
+   `CLUSTER` and `SAWS` from a tone to a beating cloud, `PRIMES` thickening,
+   `RING` and `XMOD` metallic, `FM` brightening, `S&H` from steps to glides,
+   `WALK` wandering wider, `LFSR` from a buzz to a hiss, `DUST` from clicks
+   to pings. No click when a setting moves.
+3. Filters: `LP`, `BP`, `HP` swept by `CV1` (at one volt per octave), `RESO`
+   from 0 to 100 %: the peak sharpens to a whistle, never blows up, never
+   sticks once `RESO` comes down; the level of a noise stays about even.
+4. `COLOR`: white, pink, brown, blue, violet, at similar loudness, darkest
+   to brightest as expected.
+5. The picture: on `COLOR`'s page, pink lies flat and white rises to the
+   right; on `NOISE1`'s filter page a band-pass stands as a hill that moves
+   with `CV1`; a `CLUSTER` in unison shows two bars at the ends of the
+   histogram, the grit one in the middle.
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then

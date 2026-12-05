@@ -311,6 +311,41 @@ fn acidity_strikes_an_accented_note_on_its_filter_page() {
 }
 
 #[test]
+fn entropic_draws_a_resonant_cluster() {
+    use oc_core::apps::entropic::dsp::Mode;
+    use oc_core::apps::entropic::{EntropicApp, Setting};
+    let mut simulator = replay("entropic");
+    assert_eq!(simulator.current_app(), AppId::Entropic);
+    let entropic = simulator.app::<EntropicApp>();
+    assert_eq!(entropic.selected(), Setting::Resonance1);
+    assert_eq!(entropic.page(), 1, "NOISE1's filter");
+    assert_eq!(entropic.value(Setting::Filter1), 1, "band-pass");
+    assert_eq!(Mode::FILTERS[1], Mode::BandPass);
+    assert_eq!(entropic.value(Setting::Cutoff1), 700);
+    assert_eq!(entropic.value(Setting::Resonance1), 600);
+    assert_screen_matches(&mut simulator, "entropic");
+}
+
+#[test]
+fn entropic_draws_a_flat_pink_noise() {
+    use oc_core::apps::entropic::dsp::Program;
+    use oc_core::apps::entropic::{EntropicApp, Setting};
+    let mut simulator = replay("entropic_colors");
+    assert_eq!(simulator.current_app(), AppId::Entropic);
+    let entropic = simulator.app::<EntropicApp>();
+    assert_eq!(entropic.selected(), Setting::Color);
+    assert_eq!(Program::COLORS[1], Program::Pink);
+    assert_eq!(entropic.value(Setting::Color), 1);
+    let heights = entropic.view().heights();
+    let (low, high) = (heights.iter().min(), heights.iter().max());
+    assert!(
+        high.zip(low).is_some_and(|(high, low)| high - low <= 6),
+        "flat within a few pixels: {heights:?}"
+    );
+    assert_screen_matches(&mut simulator, "entropic_colors");
+}
+
+#[test]
 fn melody_plays_its_sixth_step_of_sixteen() {
     let mut simulator = replay("melody");
     assert_eq!(simulator.current_app(), AppId::Melody);
@@ -689,6 +724,8 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "supersaw_inputs",
         "supersaw_page2",
         "acidity",
+        "entropic",
+        "entropic_colors",
         "routing",
         "melody",
         "melody_edit",

@@ -1,0 +1,312 @@
+// Measurements in `f64`, signals in `f32`.
+#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+
+extern crate std;
+
+use std::vec::Vec;
+
+use super::analysis::{Analysis, BANDS, PREVIEW_RATE_HZ, band_hz};
+use super::{
+    COURSE, Coefficients, Entropic, EntropicVoice, FULL, LANES, LFSR_MIN_BITS, LFSR_TAPS, Lane,
+    LaneCoefficients, LaneVoice, Mode, Program, SvfCoefficients,
+};
+
+const RATE: u32 = 48_000;
+
+/// A lane of `program` at `frequency` (hundredths of an octave above 10 Hz)
+/// and `shape`, unfiltered.
+const fn lane(program: Program, frequency: u16, shape: u16) -> Lane {
+    Lane {
+        program,
+        frequency,
+        shape,
+        mode: Mode::Off,
+        cutoff: COURSE,
+        resonance: 0,
+    }
+}
+
+/// `count` samples of `lane` at [`RATE`].
+fn samples(lane: &Lane, count: usize) -> Vec<f32> {
+    let coefficients = lane.coefficients(RATE);
+    let mut voice = LaneVoice::new(0x1234_5678);
+    voice.apply(&coefficients);
+    (0..count).map(|_| voice.next(&coefficients)).collect()
+}
+
+fn every_program() -> impl Iterator<Item = Program> {
+    Program::BANK
+        .into_iter()
+        .chain([Program::Grit])
+        .chain(Program::COLORS)
+}
+
+#[test]
+fn every_program_stays_within_full_scale_and_moves() {
+    for program in every_program() {
+        for shape in [0, 500, FULL] {
+            // 1.28 kHz.
+            let played = samples(&lane(program, 700, shape), 4_800);
+            assert!(
+                played.iter().all(|value| (-1.0..=1.0).contains(value)),
+                "{program:?} {shape}"
+            );
+            let low = played.iter().copied().fold(f32::MAX, f32::min);
+            let high = played.iter().copied().fold(f32::MIN, f32::max);
+            assert!(high > low + 0.1, "{program:?} {shape}: silent");
+        }
+    }
+}
+
+#[test]
+fn a_lane_depends_on_its_parameters_only() {
+    let setting = lane(Program::Dust, 800, 300);
+    assert_eq!(samples(&setting, 2_000), samples(&setting, 2_000));
+}
+
+#[test]
+fn a_cluster_in_unison_is_one_square() {
+    // 10 Hz · 2^(log2(100)) = 1 kHz: 24 samples up, 24 down at 48 kHz.
+    let frequency = 664;
+    let played = samples(&lane(Program::Cluster, frequency, 0), 96);
+    assert!(
+        played[1..23].iter().all(|&value| value > 0.99),
+        "{played:?}"
+    );
+    assert!(
+        played[26..46].iter().all(|&value| value < -0.99),
+        "{played:?}"
+    );
+}
+
+#[test]
+fn every_shift_register_has_its_full_length() {
+    for (extra, taps) in (0..).zip(LFSR_TAPS) {
+        let bits = LFSR_MIN_BITS + extra;
+        let mut register = 1u16;
+        let mut period = 0u32;
+        loop {
+            let out = register & 1;
+            register >>= 1;
+            register ^= taps & out.wrapping_neg();
+            period += 1;
+            if register == 1 || period > 1u32 << bits {
+                break;
+            }
+        }
+        assert_eq!(period, (1 << bits) - 1, "{bits} bits");
+    }
+}
+
+#[test]
+fn the_grit_fires_at_its_density_on_average() {
+    // 10 Hz · 2^(log2(100)): a thousand a second.
+    let frequency = 664;
+    let played = samples(&lane(Program::Grit, frequency, 0), RATE as usize);
+    let impulses = played.iter().filter(|value| value.to_bits() != 0).count();
+    assert!(impulses.abs_diff(1_000) < 150, "{impulses}");
+}
+
+#[test]
+fn new_coefficients_keep_the_phase_and_the_filter() {
+    let mut voice = EntropicVoice::new();
+    let mut sound = Entropic {
+        lanes: [Some(lane(Program::Cluster, 600, 0)); LANES],
+        amplitude: 1_000,
+    };
+    voice.apply(&Coefficients::new(&sound, RATE));
+    for _ in 0..10 {
+        voice.next_frame();
+    }
+    let phase = voice.lane(0).map(|lane| lane.source().phase());
+    sound.lanes[0] = Some(lane(Program::Cluster, 900, 400));
+    voice.apply(&Coefficients::new(&sound, RATE));
+    assert_eq!(voice.lane(0).map(|lane| lane.source().phase()), phase);
+}
+
+#[test]
+fn a_lane_routed_nowhere_rests_at_zero() {
+    let mut voice = EntropicVoice::new();
+    let sound = Entropic {
+        lanes: [Some(lane(Program::White, 0, 0)), None, None, None],
+        amplitude: 2_000,
+    };
+    voice.apply(&Coefficients::new(&sound, RATE));
+    let frames: Vec<_> = (0..256).map(|_| voice.next_frame()).collect();
+    assert!(frames.iter().any(|frame| frame[0] != 0));
+    assert!(frames.iter().all(|frame| frame[1..] == [0; 3]));
+    assert!(frames.iter().all(|frame| frame[0].abs() <= 2_000));
+}
+
+/// The share of a noise's power in its sample-to-sample changes (two for
+/// white, less for darker colours, more for brighter ones), and its mean
+/// square against full scale.
+fn brightness(program: Program) -> (f64, f64) {
+    let played = samples(&lane(program, 0, 0), RATE as usize);
+    let (mut power, mut change, mut previous) = (0.0, 0.0, 0.0);
+    for &value in &played {
+        let value = f64::from(value);
+        power += value * value;
+        change += (value - previous) * (value - previous);
+        previous = value;
+    }
+    (change / power, power / f64::from(RATE))
+}
+
+#[test]
+fn the_colours_are_ordered_from_dark_to_bright_at_similar_levels() {
+    let order = [
+        Program::Brown,
+        Program::Pink,
+        Program::White,
+        Program::Blue,
+        Program::Violet,
+    ];
+    let measured = order.map(brightness);
+    for pair in measured.windows(2) {
+        assert!(pair[0].0 < pair[1].0, "{order:?}: {measured:?}");
+    }
+    // Root mean squares between 0.15 and 0.65 of full scale.
+    for (program, (_, mean_square)) in order.into_iter().zip(measured) {
+        assert!(
+            (0.0225..0.4225).contains(&mean_square),
+            "{program:?}: {measured:?}"
+        );
+    }
+}
+
+#[test]
+fn the_filter_passes_and_stops_where_its_mode_says() {
+    // A cutoff of 20 Hz · 2^6.64 ≈ 2 kHz.
+    let cutoff = 664;
+    let low = SvfCoefficients::new(Mode::LowPass, cutoff, 0, RATE);
+    let band = SvfCoefficients::new(Mode::BandPass, cutoff, 0, RATE);
+    let high = SvfCoefficients::new(Mode::HighPass, cutoff, 0, RATE);
+    let off = SvfCoefficients::new(Mode::Off, cutoff, FULL, RATE);
+    assert!(low.gain_at(200.0, RATE) > 0.98);
+    assert!(low.gain_at(16_000.0, RATE) < 0.03, "12 dB an octave");
+    assert!(high.gain_at(200.0, RATE) < 0.02);
+    assert!(high.gain_at(16_000.0, RATE) > 0.97);
+    assert!((band.gain_at(1_995.0, RATE) - 1.0).abs() < 0.02, "its peak");
+    assert!(band.gain_at(200.0, RATE) < 0.2);
+    assert!((off.gain_at(5_000.0, RATE) - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn the_resonance_sharpens_the_band_and_raises_the_low_pass_peak() {
+    let cutoff = 664;
+    let wide = SvfCoefficients::new(Mode::BandPass, cutoff, 0, RATE);
+    let narrow = SvfCoefficients::new(Mode::BandPass, cutoff, FULL, RATE);
+    assert!(narrow.gain_at(1_000.0, RATE) < wide.gain_at(1_000.0, RATE) / 5.0);
+    let flat = SvfCoefficients::new(Mode::LowPass, cutoff, 0, RATE);
+    let peaked = SvfCoefficients::new(Mode::LowPass, cutoff, FULL, RATE);
+    assert!(peaked.gain_at(1_995.0, RATE) > 2.0 * flat.gain_at(1_995.0, RATE));
+}
+
+#[test]
+fn the_filter_is_stable_at_every_cutoff_and_resonance() {
+    for cutoff in [0, 250, 500, 750, COURSE] {
+        for resonance in [0, 500, FULL] {
+            for mode in Mode::FILTERS {
+                let mut filtered = lane(Program::White, 0, 0);
+                filtered.mode = mode;
+                filtered.cutoff = cutoff;
+                filtered.resonance = resonance;
+                let played = samples(&filtered, 24_000);
+                let tail = &played[12_000..];
+                assert!(
+                    tail.iter()
+                        .all(|value| value.is_finite() && value.abs() < 8.0),
+                    "{mode:?} {cutoff} {resonance}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cutoff_above_its_ceiling_is_held_there() {
+    // 20.48 kHz at 8 kHz: held at 0.42 of the rate, stable.
+    let held = SvfCoefficients::new(Mode::LowPass, COURSE, FULL, 8_000);
+    assert!(held.gain_at(100.0, 8_000).is_finite());
+}
+
+/// What the analysis finds in a second of `lane` at its rate.
+fn analysed(lane: &Lane) -> Analysis<16> {
+    let coefficients: LaneCoefficients = lane.coefficients(PREVIEW_RATE_HZ);
+    let mut voice = LaneVoice::new(7);
+    let mut analysis = Analysis::<16>::NEW;
+    for _ in 0..PREVIEW_RATE_HZ {
+        analysis.feed(voice.next(&coefficients));
+    }
+    analysis
+}
+
+/// The slope of a spectrum from the band at 100 Hz to the one at 6.4 kHz,
+/// in decibels per octave.
+fn slope(analysis: &Analysis<16>) -> f32 {
+    // Bands 4 and 16: six octaves apart.
+    (analysis.level_db(16) - analysis.level_db(4)) / 6.0
+}
+
+#[test]
+fn the_spectrum_shows_each_colour_s_slope() {
+    let white = slope(&analysed(&lane(Program::White, 0, 0)));
+    let pink = slope(&analysed(&lane(Program::Pink, 0, 0)));
+    let brown = slope(&analysed(&lane(Program::Brown, 0, 0)));
+    let violet = slope(&analysed(&lane(Program::Violet, 0, 0)));
+    // Constant-Q bands: white rises 3 dB an octave, pink lies flat.
+    assert!((white - 3.0).abs() < 1.0, "white {white}");
+    assert!(pink.abs() < 1.0, "pink {pink}");
+    assert!((brown + 3.0).abs() < 1.0, "brown {brown}");
+    // Steeper than the skirts of a band of two poles: the low bands catch
+    // what lies above them, and the slope reads short of its 9 dB.
+    assert!(violet > white + 2.5, "violet {violet}");
+}
+
+#[test]
+fn the_spectrum_shows_a_filter_s_band() {
+    let mut band = lane(Program::White, 0, 0);
+    band.mode = Mode::BandPass;
+    // 20 Hz · 2^5.32 ≈ 800 Hz: band 10.
+    band.cutoff = 532;
+    band.resonance = 700;
+    let analysis = analysed(&band);
+    let loudest = (0..BANDS)
+        .max_by(|&a, &b| analysis.level_db(a).total_cmp(&analysis.level_db(b)))
+        .unwrap_or(0);
+    assert_eq!(loudest, 10, "{} Hz", band_hz(loudest));
+    assert!(analysis.level_db(10) > analysis.level_db(4) + 20.0);
+    assert!(analysis.level_db(10) > analysis.level_db(16) + 20.0);
+}
+
+#[test]
+fn the_histogram_shows_each_distribution() {
+    // A square sits at its two ends.
+    let square = analysed(&lane(Program::Cluster, 500, 0));
+    let bins = square.bins();
+    let ends = bins[0] + bins[15];
+    let middle: f32 = bins[1..15].iter().sum();
+    assert!(ends > 100.0 * middle.max(1e-3), "{bins:?}");
+    // White noise everywhere alike.
+    let white = analysed(&lane(Program::White, 0, 0));
+    let (low, high) = white
+        .bins()
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(low, high), &count| {
+            (low.min(count), high.max(count))
+        });
+    assert!(high < 1.3 * low, "{:?}", white.bins());
+    // The grit mostly at zero.
+    let grit = analysed(&lane(Program::Grit, 500, 0));
+    let centre = grit.bins()[7] + grit.bins()[8];
+    let total: f32 = grit.bins().iter().sum();
+    assert!(centre > 0.9 * total, "{:?}", grit.bins());
+}
+
+#[test]
+fn the_bank_s_bands_are_half_an_octave_apart() {
+    assert!((band_hz(0) - 25.0).abs() < 0.01);
+    assert!((band_hz(2) - 50.0).abs() < 0.01);
+    assert!((band_hz(BANDS - 1) / PREVIEW_RATE_HZ as f32 - 0.377).abs() < 0.01);
+}
