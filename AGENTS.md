@@ -123,13 +123,16 @@ Details per crate: `docs/agents/code-map.md`.
   (journal/D-052).
 * **An applet is a constant, then started, only through
   `oc_core::apps::fresh`**: each applet has `const fn blank(_: Blank)` (its
-  defaults, nothing computed), `new()` (`fresh::started(Self::blank)`, a
-  ready applet), and its own `App::start(&mut self, _: &Blank)`, empty if
+  defaults, nothing computed), `new()` (`fresh::blank(Self::blank).start()`,
+  a ready applet), and its own `App::start(&mut self, _: &Blank)`, empty if
   nothing is computed (`MELODY` draws its sequence there). Only `fresh` can
-  make a `Blank`, so only it holds an unstarted applet: `Instance::restart`
-  writes the constant in place, then starts it, because an applet built at
-  run time and moved puts a temporary of every applet on the stack. Never
-  make `Blank` `Clone`, `Copy` or `Default`, nor return one (journal/D-057).
+  make a `Blank`, so only it holds an unstarted applet, and a constant
+  leaves it only as `Unstarted` (by value, reached through `start`) or
+  under an `UnstartedIn` guard whose `drop` starts it (in place,
+  `Instance::restart`): an applet built at run time and moved puts a
+  temporary of every applet on the stack. Never make `Blank` `Clone`,
+  `Copy` or `Default`, nor return one; `mem::forget` is denied in `oc-core`
+  (journal/D-057).
 * **An applet keeps no CV assignment**: the host keeps them all in one
   pool (`oc_core::modulation::pool`, an entry per assignment other than
   `Assign::NONE`, refused with `Refused::Full` when the pool is full) and

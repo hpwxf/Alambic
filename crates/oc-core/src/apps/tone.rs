@@ -131,7 +131,7 @@ impl ToneApp {
     /// A4 at 1 V peak, no input.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only

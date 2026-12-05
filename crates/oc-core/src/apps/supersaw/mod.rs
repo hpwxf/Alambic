@@ -230,7 +230,7 @@ impl SupersawApp {
     /// A2, half detuned, half mixed, 1 V, mono; `CV1` on the note.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only

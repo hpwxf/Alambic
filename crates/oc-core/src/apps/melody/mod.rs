@@ -565,7 +565,7 @@ impl MelodyApp {
     /// The default settings, a sequence drawn from them, armed.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only

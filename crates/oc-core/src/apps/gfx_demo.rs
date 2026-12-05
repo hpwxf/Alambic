@@ -184,7 +184,7 @@ impl GfxDemoApp {
     /// The fonts page, knobs at their starting values.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only

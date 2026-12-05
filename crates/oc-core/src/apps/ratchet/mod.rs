@@ -333,7 +333,7 @@ impl RatchetApp {
     /// The default settings, nothing running.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only

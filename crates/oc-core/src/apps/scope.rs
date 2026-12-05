@@ -72,7 +72,7 @@ impl ScopeApp {
     /// A scope with an empty trace, sitting at 0 V.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only

@@ -27,9 +27,10 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
   les autres ont un `start` vide. `DiagnosticApp` et `CvPresence` deviennent constants.
 * **Le chemin est sûr par construction (D-057)** : `blank` et `start` prennent un jeton, `fresh::Blank`, que seul le
   module `apps::fresh` peut fabriquer (champ privé). Hors de ce module, impossible d'obtenir une applet non démarrée
-  ou d'en démarrer une ; dans ce module, les deux seuls chemins (`Instance::restart`, sur place ; `fresh::started`,
-  par valeur, pour `new()`) démarrent toujours. `start` n'a pas d'implémentation par défaut. `new()` garde son sens,
-  une applet prête (`MELODY` avec sa séquence). Deux doctests `compile_fail` le vérifient. Ni `unsafe` ni
+  ou d'en démarrer une. Dans ce module, une constante ne sort que comme `Unstarted` (par valeur, pour `new()` :
+  l'applet ne s'obtient que par `start`) ou sous le garde `UnstartedIn` (sur place, `Instance::restart` : son `drop`
+  démarre l'applet) ; `mem::forget` est interdit dans `oc-core`. L'oubli de `start` ne compile donc pas. `start` n'a pas d'implémentation par défaut. `new()` garde son sens,
+  une applet prête (`MELODY` avec sa séquence). Trois doctests `compile_fail` le vérifient. Ni `unsafe` ni
   `MaybeUninit` : une union étiquetée écrite à la main aurait donné la même garantie au prix d'`unsafe` dans
   `oc-core`, contraire à D-002.
 * `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur

@@ -5,7 +5,7 @@
 | **Identifiant** | D-057 |
 | **Date** | 2026-12-05 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée (2026-12-05 : `Unstarted`, voir en fin) |
 | **Commits** | branche `stack-in-place` (PR #50, issue #38) : cette entrée avec le code qu'elle décrit |
 | **Relations** | précise le trait `App` de D-043 ; budget de pile de D-038 ; s'appuie sur D-056 (états d'applet réduits) ; `oc-core` sans `unsafe` (D-002) |
 
@@ -76,3 +76,32 @@ n'empêche ; c'est le corps de son `blank`, et nulle part ailleurs.
   le jeton et le démarrage en deux temps deviendraient inutiles.
 * Un jeton qui fuit : une fonction qui en rendrait un hors de `fresh` annulerait la garantie ; `Blank` ne doit jamais
   devenir `Clone`, `Copy` ou `Default`.
+
+## Révision du 2026-12-05 : l'oubli de `start` rendu impossible (`Unstarted`)
+
+**Ce qui manquait.** Le jeton dit *qui* peut fabriquer et démarrer une applet, pas *que* `start` soit appelé : dans
+`apps::fresh`, un nouveau chemin qui écrit une constante et oublie `start` compilait. Seule la relecture le voyait
+(relevé par l'utilisateur).
+
+**Ce qui change.** Une constante d'applet ne sort plus de `fresh` que sous une forme qui oblige à la démarrer :
+
+* **par valeur** : `fresh::blank(make) -> Unstarted<A>`, dont le champ est privé ; l'applet ne s'obtient que par
+  `Unstarted::start(self) -> A`. Un vrai typestate : oublier `start`, c'est ne pas avoir d'applet, ce que le
+  compilateur refuse dès qu'on veut s'en servir. Chaque applet : `new()` = `fresh::blank(Self::blank).start()`.
+  Déplacement par valeur, hors du chemin du firmware. `fresh::started` disparaît.
+* **sur place** : `write_blank(instance, id) -> UnstartedIn<'_>`, seule fonction qui écrit une constante dans une
+  `Instance` ; le garde ne tient qu'un pointeur, et son `Drop` démarre l'applet. `Instance::restart` se réduit à
+  `drop(write_blank(self, id))`. Le typestate par valeur ne s'applique pas ici (la constante est déjà dans
+  l'`Instance`), d'où le garde.
+* **`clippy::mem_forget` interdit dans `oc-core`** : oublier le garde par `mem::forget` ne compile plus.
+
+**Ce qui reste possible**, chaque fois explicite : `ManuallyDrop::new(garde)` (aucun lint ne l'interdit) ; écrire
+`Self { .. }` dans le module d'une applet (le corps de son `blank`) ; `Instance::NOTHING`, la seule constante écrite
+hors d'un garde, `NOTHING` n'ayant ni état ni démarrage. Le jeton n'est fabriqué que par `blank`,
+`Unstarted::start`, le `drop` d'`UnstartedIn`, les bras de `write_blank` et `Instance::NOTHING`, aucun ne le rendant
+ni ne le gardant.
+
+**Coût** : une quarantaine de lignes dans `fresh.rs` ; pile, cadres et tailles inchangés (le garde est inliné dans
+`restart`, `.rodata` +8 o). Un troisième doctest `compile_fail` vérifie qu'on ne prend pas l'applet d'un `Unstarted`
+sans la démarrer.
+

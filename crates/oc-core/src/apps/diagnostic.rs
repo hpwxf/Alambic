@@ -150,7 +150,7 @@ impl DiagnosticApp {
     /// A freshly started applet: offset mode, channel one selected, 0 V offset.
     #[must_use]
     pub fn new() -> Self {
-        fresh::started(Self::blank)
+        fresh::blank(Self::blank).start()
     }
 
     /// What [`Self::new`] starts from, not yet started: only
