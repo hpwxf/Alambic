@@ -101,17 +101,18 @@ plus large et une limite globale, explicite, au nombre d'entrées branchées.
   parmi les assignables depuis que `SHAPE` et `WIDTH` ont été déplacés (D-052) : la sonde assignant `LEVEL` modulait
   `WIDTH`. Les cases suivent maintenant `slot_of`, et un test le vérifie pour `SUPERSAW` et `ACIDITY` (`RATCHET` et
   `MELODY` le respectaient).
-* **Une réserve triée** : chercher chaque lecture en parcourant la réserve coûtait, mesuré sur le module avec
-  `SUPERSAW` seul, `update` 18,05 → 21,05 µs et `render` 116,3 → 125,2 µs. Un premier remède faisait construire à
-  chaque vue un index de ses cases (16 octets, au plus 16 cases par applet) : `update` 18,61 µs, `render` 116,9 µs.
-  Il est remplacé, à la demande de l'utilisateur, par une réserve **triée par propriétaire puis par case, sans
-  trou** : une vue garde la plage de son instance (et celle de la surcouche du gel), trouvée par dichotomie, et une
-  lecture parcourt les quelques entrées de cette plage. Prendre ou libérer une entrée décale celles qui suivent, ce
-  qui n'arrive qu'à une édition. Plus de limite de cases par applet ; `update` 18,47 µs, `render` 119,4 µs, `tick`
-  35,85 µs, au niveau de l'index (35,81 µs), le rendu ne tournant qu'un tick sur vingt.
+* **Une réserve triée, des vues indexées** : chercher chaque lecture en parcourant la réserve coûtait, mesuré sur
+  le module avec `SUPERSAW` seul, `update` 18,05 → 21,05 µs et `render` 116,3 → 125,2 µs. La réserve est **triée par
+  propriétaire puis par case, sans trou** (à la demande de l'utilisateur) : les entrées d'une instance forment une
+  plage, trouvée par dichotomie ; prendre ou libérer une entrée décale celles qui suivent, ce qui n'arrive qu'à une
+  édition. Une vue construit, en parcourant cette plage (et celle de la surcouche du gel), un index case → entrée
+  (`SlotIndex`, au plus `MAX_SLOTS` = 16 cases par applet ; `ACIDITY` en a 12), dans le même parcours que la lecture
+  des entrées pour `update` : chaque lecture va droit à son entrée. Sur un patch réaliste (quatre applets, 12
+  entrées sur 24), la plage parcourue à chaque lecture coûtait 2,95 µs de `update` contre `master`, dont 2 pour
+  `ACIDITY`, qui lit ses entrées une quinzaine de fois par tick ; l'index en reprend 1,1.
 * **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
   maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 376 o, le moteur statique de 6 400 à 5 512 o
-  malgré la réserve, `.text` +300 o.
+  malgré la réserve.
 * **Le gel copiait d'abord les entrées** de l'instance, et la publication les remplaçait par celles de la copie :
   la réserve pleine, la copie était partielle ou vide, et un gel suivi de sa publication effaçait des assignations
   (relevé par l'utilisateur au panneau). Il passe à la surcouche décrite plus haut ; un test reproduit le cas.

@@ -95,17 +95,41 @@ struct Span {
 }
 
 impl Span {
-    /// No entry.
-    const EMPTY: Self = Self { start: 0, end: 0 };
-
-    /// Whether it holds no entry.
-    const fn is_empty(self) -> bool {
-        self.start >= self.end
-    }
-
     /// The same span, to index the pool's entries with.
     const fn indices(self) -> core::ops::Range<usize> {
         self.start..self.end
+    }
+}
+
+/// The most assignable parameters an applet may have: the slots a view
+/// indexes (`ACIDITY` has 12). A slot past it takes no entry.
+pub const MAX_SLOTS: usize = 16;
+
+/// Where each slot of one instance has its entry in the pool, built while
+/// its span is walked, so that each reading goes straight to its entry:
+/// walking the span for each one cost `ACIDITY`, which reads its inputs
+/// some fifteen times a tick, 2 µs of `update` on the module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SlotIndex([u8; MAX_SLOTS]);
+
+impl SlotIndex {
+    /// A slot without an entry.
+    const NONE: u8 = u8::MAX;
+
+    /// No slot has an entry.
+    const EMPTY: Self = Self([Self::NONE; MAX_SLOTS]);
+
+    /// Notes that `slot`'s entry is at `at` in the pool.
+    fn set(&mut self, slot: u8, at: usize) {
+        if let (Some(place), Ok(at)) = (self.0.get_mut(usize::from(slot)), u8::try_from(at)) {
+            *place = at;
+        }
+    }
+
+    /// Where `slot`'s entry is in the pool, if it has one.
+    fn get(self, slot: usize) -> Option<usize> {
+        let at = *self.0.get(slot)?;
+        (at != Self::NONE).then_some(usize::from(at))
     }
 }
 
@@ -194,6 +218,9 @@ impl AssignPool {
         assign: Assign,
         keep_none: bool,
     ) -> Result<(), Full> {
+        if slot >= MAX_SLOTS {
+            return Err(Full);
+        }
         let slot = u8::try_from(slot).map_err(|_| Full)?;
         let frees = assign == Assign::NONE && !keep_none;
         match (self.position(owner, slot), frees) {
@@ -255,13 +282,13 @@ impl AssignPool {
     /// its part, to change: what the host hands an applet's `update` every
     /// tick.
     pub fn read_view(&mut self, owner: Owner, input: &InputSnapshot) -> AssignmentsMut<'_> {
-        let base = self.read_span(owner, input);
+        let mut index = SlotIndex::EMPTY;
+        self.read_span(owner, input, &mut index);
         AssignmentsMut {
             pool: self,
             owner,
             overlaid: None,
-            base,
-            overlay: Span::EMPTY,
+            index,
         }
     }
 
@@ -274,27 +301,29 @@ impl AssignPool {
         overlay: Owner,
         input: &InputSnapshot,
     ) -> AssignmentsMut<'_> {
-        let overlay_span = self.read_span(overlay, input);
-        let base_span = self.span(base);
+        let mut index = self.index(&[self.span(base)]);
+        self.read_span(overlay, input, &mut index);
         AssignmentsMut {
             pool: self,
             owner: overlay,
             overlaid: Some(base),
-            base: base_span,
-            overlay: overlay_span,
+            index,
         }
     }
 
     /// Reads the input of each of `owner`'s entries off `input` (see
     /// [`Self::read_view`]).
     pub fn read(&mut self, owner: Owner, input: &InputSnapshot) {
-        let _ = self.read_span(owner, input);
+        let mut unused = SlotIndex::EMPTY;
+        self.read_span(owner, input, &mut unused);
     }
 
-    /// Reads `owner`'s entries off `input`: where they are.
-    fn read_span(&mut self, owner: Owner, input: &InputSnapshot) -> Span {
+    /// Reads `owner`'s entries off `input`, and notes in `index` where
+    /// each is: one walk for both.
+    fn read_span(&mut self, owner: Owner, input: &InputSnapshot, index: &mut SlotIndex) {
         let span = self.span(owner);
-        for entry in &mut self.entries[span.indices()] {
+        for (at, entry) in span.indices().zip(&mut self.entries[span.indices()]) {
+            index.set(entry.slot, at);
             entry.raw = entry.assign.raw(input).unwrap_or(0);
             entry.port_name = match entry.assign.input {
                 Some(Source::Lane { slot, port }) => input
@@ -304,7 +333,6 @@ impl AssignPool {
                 _ => None,
             };
         }
-        span
     }
 
     /// Frees every entry of `owner`.
@@ -361,8 +389,7 @@ impl AssignPool {
     pub fn overlay_view(&self, base: Owner, overlay: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
-            base: self.span(base),
-            overlay: self.span(overlay),
+            index: self.index(&[self.span(base), self.span(overlay)]),
         }
     }
 
@@ -371,30 +398,31 @@ impl AssignPool {
     pub fn view(&self, owner: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
-            base: self.span(owner),
-            overlay: Span::EMPTY,
+            index: self.index(&[self.span(owner)]),
         }
     }
 
     /// `owner`'s part, to change.
     pub fn view_mut(&mut self, owner: Owner) -> AssignmentsMut<'_> {
-        let base = self.span(owner);
+        let index = self.index(&[self.span(owner)]);
         AssignmentsMut {
             pool: self,
             owner,
             overlaid: None,
-            base,
-            overlay: Span::EMPTY,
+            index,
         }
     }
 
-    /// The entry of `slot` in `span`, if it has one: a short walk, an
-    /// instance having a few entries, cheaper than halving them.
-    fn in_span(&self, span: Span, slot: u8) -> Option<&Entry> {
-        self.entries
-            .get(span.indices())?
-            .iter()
-            .find(|entry| entry.slot == slot)
+    /// Where the entries of `spans` are, by slot, a later span's over an
+    /// earlier one's: an instance's, then the changes a freeze makes.
+    fn index(&self, spans: &[Span]) -> SlotIndex {
+        let mut index = SlotIndex::EMPTY;
+        for span in spans {
+            for (at, entry) in span.indices().zip(&self.entries[span.indices()]) {
+                index.set(entry.slot, at);
+            }
+        }
+        index
     }
 }
 
@@ -409,15 +437,12 @@ static EMPTY: AssignPool = AssignPool::new();
 
 /// One instance's part of the pool, to read: what an applet's `render` and
 /// `observe` see. It holds where its entries are, found once, so that each
-/// reading goes straight to its span (measured on the module: walking the
-/// pool for each one cost `SUPERSAW` 3 µs of `update` and 9 µs of `render`).
+/// reading goes straight to its entry ([`SlotIndex`]).
 #[derive(Debug, Clone, Copy)]
 pub struct Assignments<'a> {
     pool: &'a AssignPool,
-    /// The instance's entries.
-    base: Span,
-    /// The changes a freeze makes over them, empty otherwise.
-    overlay: Span,
+    /// Its entries by slot, a freeze's changes over them.
+    index: SlotIndex,
 }
 
 impl Assignments<'static> {
@@ -426,23 +451,15 @@ impl Assignments<'static> {
     pub const fn none() -> Self {
         Self {
             pool: &EMPTY,
-            base: Span::EMPTY,
-            overlay: Span::EMPTY,
+            index: SlotIndex::EMPTY,
         }
     }
 }
 
 impl Assignments<'_> {
-    /// The entry of `slot`, if it has one: a change over it first, during
-    /// a freeze.
+    /// The entry of `slot`, if it has one.
     fn entry(&self, slot: usize) -> Option<&Entry> {
-        let slot = u8::try_from(slot).ok()?;
-        if !self.overlay.is_empty()
-            && let Some(entry) = self.pool.in_span(self.overlay, slot)
-        {
-            return Some(entry);
-        }
-        self.pool.in_span(self.base, slot)
+        self.pool.entries.get(self.index.get(slot)?)
     }
 
     /// The assignment of parameter `slot`: [`Assign::NONE`] without one.
@@ -505,8 +522,7 @@ pub struct AssignmentsMut<'a> {
     /// The owner `owner`'s entries are changes over, for the copy a freeze
     /// edits.
     overlaid: Option<Owner>,
-    base: Span,
-    overlay: Span,
+    index: SlotIndex,
 }
 
 impl AssignmentsMut<'_> {
@@ -515,8 +531,7 @@ impl AssignmentsMut<'_> {
     pub const fn as_ref(&self) -> Assignments<'_> {
         Assignments {
             pool: self.pool,
-            base: self.base,
-            overlay: self.overlay,
+            index: self.index,
         }
     }
 
@@ -533,8 +548,8 @@ impl AssignmentsMut<'_> {
         self.as_ref().reading(slot)
     }
 
-    /// Gives parameter `slot` the assignment `assign`, and finds its spans
-    /// again: an entry taken or freed moves those after it.
+    /// Gives parameter `slot` the assignment `assign`, and indexes its
+    /// entries again: an entry taken or freed moves those after it.
     ///
     /// # Errors
     ///
@@ -542,12 +557,13 @@ impl AssignmentsMut<'_> {
     pub fn set(&mut self, slot: usize, assign: Assign) -> Result<(), Full> {
         if let Some(base) = self.overlaid {
             let result = self.pool.set_overlay(self.owner, slot, assign);
-            self.base = self.pool.span(base);
-            self.overlay = self.pool.span(self.owner);
+            self.index = self
+                .pool
+                .index(&[self.pool.span(base), self.pool.span(self.owner)]);
             result
         } else {
             let result = self.pool.set(self.owner, slot, assign);
-            self.base = self.pool.span(self.owner);
+            self.index = self.pool.index(&[self.pool.span(self.owner)]);
             result
         }
     }
@@ -822,6 +838,11 @@ mod tests {
         view.set(3, Assign::NONE).unwrap();
         assert_eq!(view.assign(3), Assign::NONE, "freed");
         assert_eq!(view.as_ref().assign(5), on(CvChannel::Three));
+        assert_eq!(
+            pool.set(owner(0), super::MAX_SLOTS, on(CvChannel::One)),
+            Err(Full),
+            "past the slots a view indexes"
+        );
     }
 
     #[test]

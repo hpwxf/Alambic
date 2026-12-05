@@ -279,3 +279,36 @@ la plage plutôt que la parcourir donnait `render` 121,6 µs.
 Essayé aussi par la sonde : assignations de départ, `LEVEL` de `SUPERSAW` (le correctif), réserve pleine refusée
 `Full` à la 25ᵉ entrée, entrées libérées avec leur instance, aller-retour `save` / `load`. Restent au panneau : `FULL`
 dans le sous-menu, une assignation éditée pendant un gel.
+
+### Patch réaliste (2026-12-05, suite)
+
+Quatre applets (`SUPERSAW`, `ACIDITY`, `MELODY`, `RATCHET`), 12 entrées sur 24 réparties entre elles (`SUPERSAW`
+`DETUNE` / `MIX`, `ACIDITY` `CUTOFF` / `RESO` / `DECAY`, `MELODY` `TRANSPOSE` / `DENSITY`, `RATCHET` `COUNT` / `FIRST` /
+`PROB`, plus les `NOTE` sur `CV1` de départ), l'écran d'`ACIDITY`, une horloge sur `TR1`, deux fois 10 s par firmware,
+chacun piloté par sa propre CLI :
+
+| µs, moyenne | `origin/master` (`bd3f4cf`) | réserve triée | triée, vues indexées (retenue) |
+|---|---|---|---|
+| `update` | 40,0 | 42,95 | 41,84 |
+| `render` | 159,8 | 162,6 | 166,3 |
+| `tick` | 59,1 | 62,5 | 61,25 |
+| `audio` / `voice` | 4,22 / 1,84 | 4,22 / 1,84 | 4,21 / 1,84 |
+
+Chaque applet seule, avec ses entrées du patch, son écran affiché, 5 s (`update` / `render`, µs) :
+
+| | `master` | triée | triée, indexée |
+|---|---|---|---|
+| `ACIDITY` | 23,09 / 159,7 | 25,11 / 161,9 | 24,43 / 165,7 |
+| `SUPERSAW` | 18,99 / 124,9 | 19,34 / 127,9 | 19,49 / 131,6 |
+| `MELODY` | 22,75 / 105,9 | 23,04 / 109,4 | 22,95 / 108,5 |
+| `RATCHET` | 15,76 / 94,4 | 15,74 / 96,5 | 15,95 / 95,7 |
+| `TONE` (aucune entrée) | 15,54 / 140,0 | 15,34 / 139,3 | 15,57 / 139,6 |
+
+`ACIDITY` portait l'essentiel de l'écart de la réserve triée (+2 µs) ; l'index en reprend une partie. Le reste, et
+le rendu plus lent avec l'index alors qu'une lecture y fait le travail de `master`, ne s'expliquent pas par les
+recherches : à lire comme des effets de la génération du code (`oc-core` en `s`), à mesurer plus finement avant d'y
+toucher. Le bruit de la mesure est de l'ordre de 0,3 µs (`TONE`).
+
+Tailles (`cargo xtask size`), `origin/master` contre la branche : `.text` 167 088 → 167 388 o, `.rodata` +288 o,
+`.data` et `.bss` inchangés ; le code de chaque applet baisse (−372 à −516 o), celui partagé d'`oc-core` monte de
+2 070 o et celui du protocole de 742 o.
