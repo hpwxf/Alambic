@@ -94,6 +94,10 @@ plus large et une limite globale, explicite, au nombre d'entrées branchées.
   parmi les assignables depuis que `SHAPE` et `WIDTH` ont été déplacés (D-052) : la sonde assignant `LEVEL` modulait
   `WIDTH`. Les cases suivent maintenant `slot_of`, et un test le vérifie pour `SUPERSAW` et `ACIDITY` (`RATCHET` et
   `MELODY` le respectaient).
+* **Une vue indexe ses cases** : chercher chaque lecture en parcourant la réserve coûtait, mesuré sur le module
+  avec `SUPERSAW` seul, `update` 18,05 → 21,05 µs et `render` 116,3 → 125,2 µs. Une vue construit donc, en un seul
+  parcours, l'index de ses cases (`MAX_SLOTS` = 16 octets, l'applet la plus riche en a 12), et l'hôte lit les entrées
+  dans ce même parcours (`read_view`) : `update` 18,61 µs, `render` 116,9 µs, à 0,6 µs de `master`.
 * **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
-  maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 296 o, le moteur statique de 6 400 à 5 504 o
-  malgré la réserve, `.text` +76 o.
+  maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 304 o, le moteur statique de 6 400 à 5 504 o
+  malgré la réserve, `.text` +212 o.

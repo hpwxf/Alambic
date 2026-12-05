@@ -628,8 +628,8 @@ impl<A: App> Standalone<A> {
 
     /// Runs one tick, its inputs read off `input` first, as the host does.
     pub fn update(&mut self, input: &InputSnapshot) -> Params {
-        self.pool.read(STANDALONE, input);
-        self.app.update(input, &mut self.pool.view_mut(STANDALONE))
+        self.app
+            .update(input, &mut self.pool.read_view(STANDALONE, input))
     }
 
     /// Draws its screen.
@@ -654,7 +654,7 @@ impl<A: App> Standalone<A> {
 
     /// Its assignments.
     #[must_use]
-    pub const fn assigned(&self) -> Assignments<'_> {
+    pub fn assigned(&self) -> Assignments<'_> {
         self.pool.view(STANDALONE)
     }
 

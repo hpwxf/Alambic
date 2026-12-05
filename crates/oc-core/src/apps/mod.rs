@@ -1395,12 +1395,10 @@ impl AppHost {
                 seen = slot.inputs.apply(&seen);
             }
             delay_triggers(&mut slot.history, &mut seen, delay);
-            let owner = owner_at(index);
-            pool.read(owner, &seen);
             let params = slot
                 .instance
                 .app_mut()
-                .update(&seen, &mut pool.view_mut(owner));
+                .update(&seen, &mut pool.read_view(owner_at(index), &seen));
             *levels = published(&params, outputs[index]);
             *part = Routed {
                 params,
@@ -1408,9 +1406,10 @@ impl AppHost {
             };
             if frozen && let Some((_, copy)) = edited.as_mut() {
                 let edited_seen = edited_input(&input, &seen, index == focused);
-                pool.read(Owner::EDITED, &edited_seen);
-                copy.app_mut()
-                    .update(&edited_seen, &mut pool.view_mut(Owner::EDITED));
+                copy.app_mut().update(
+                    &edited_seen,
+                    &mut pool.read_view(Owner::EDITED, &edited_seen),
+                );
             }
         }
         // The copy is taken once the applet has had this tick's panel: what

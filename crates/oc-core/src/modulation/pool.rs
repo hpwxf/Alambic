@@ -20,6 +20,19 @@ use crate::text::TextStyle;
 /// to copy one instance's while the panel is frozen (journal/D-049).
 pub const POOL_ENTRIES: usize = 24;
 
+/// The most assignable parameters an applet may have: the slots a view
+/// indexes (`ACIDITY` has 12). A slot past it takes no entry.
+pub const MAX_SLOTS: usize = 16;
+
+/// A slot of a view's index without an entry.
+const NO_ENTRY: u8 = u8::MAX;
+
+/// Where each slot's entry is in the pool, [`NO_ENTRY`] for none: what a
+/// view builds once, so that each reading is found at once rather than by a
+/// walk through the pool, many times a tick (measured on the module:
+/// `update` +3 µs, `render` +9 µs for `SUPERSAW` with the walk).
+type SlotIndex = [u8; MAX_SLOTS];
+
 /// Whose an entry is: the instance in a slot of the host, or the copy the
 /// panel edits during a freeze.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +132,9 @@ impl AssignPool {
     ///
     /// [`Full`] for a new entry the pool has no room for; nothing changes.
     pub fn set(&mut self, owner: Owner, slot: usize, assign: Assign) -> Result<(), Full> {
+        if slot >= MAX_SLOTS {
+            return Err(Full);
+        }
         let slot = u8::try_from(slot).map_err(|_| Full)?;
         let at = self
             .entries
@@ -175,18 +191,47 @@ impl AssignPool {
     }
 
     /// Reads the input of each of `owner`'s entries off `input`, as the
-    /// instance sees it: a jack, or another instance's port on its bus.
+    /// instance sees it: a jack, or another instance's port on its bus; then
+    /// its part, to change, indexed in the same walk: what the host hands an
+    /// applet's `update` every tick.
+    pub fn read_view(&mut self, owner: Owner, input: &InputSnapshot) -> AssignmentsMut<'_> {
+        let mut index = [NO_ENTRY; MAX_SLOTS];
+        for (at, entry) in self.entries.iter_mut().enumerate() {
+            if entry.owner != owner {
+                continue;
+            }
+            Self::read_entry(entry, input);
+            if let (Some(place), Ok(at)) =
+                (index.get_mut(usize::from(entry.slot)), u8::try_from(at))
+            {
+                *place = at;
+            }
+        }
+        AssignmentsMut {
+            pool: self,
+            owner,
+            index,
+        }
+    }
+
+    /// Reads the input of each of `owner`'s entries off `input` (see
+    /// [`Self::read_view`]).
     pub fn read(&mut self, owner: Owner, input: &InputSnapshot) {
         for entry in self.entries.iter_mut().filter(|entry| entry.owner == owner) {
-            entry.raw = entry.assign.raw(input).unwrap_or(0);
-            entry.port_name = match entry.assign.input {
-                Some(Source::Lane { slot, port }) => input
-                    .bus
-                    .port(usize::from(slot), usize::from(port))
-                    .map(|port| port.name),
-                _ => None,
-            };
+            Self::read_entry(entry, input);
         }
+    }
+
+    /// Reads `entry`'s input off `input`.
+    fn read_entry(entry: &mut Entry, input: &InputSnapshot) {
+        entry.raw = entry.assign.raw(input).unwrap_or(0);
+        entry.port_name = match entry.assign.input {
+            Some(Source::Lane { slot, port }) => input
+                .bus
+                .port(usize::from(slot), usize::from(port))
+                .map(|port| port.name),
+            _ => None,
+        };
     }
 
     /// Frees every entry of `owner`.
@@ -251,15 +296,38 @@ impl AssignPool {
             .count()
     }
 
+    /// Where each of `owner`'s slots has its entry: one walk through the
+    /// pool.
+    fn index(&self, owner: Owner) -> SlotIndex {
+        let mut index = [NO_ENTRY; MAX_SLOTS];
+        for (at, entry) in self.entries.iter().enumerate() {
+            if entry.owner == owner
+                && let (Some(place), Ok(at)) =
+                    (index.get_mut(usize::from(entry.slot)), u8::try_from(at))
+            {
+                *place = at;
+            }
+        }
+        index
+    }
+
     /// `owner`'s part, to read.
     #[must_use]
-    pub const fn view(&self, owner: Owner) -> Assignments<'_> {
-        Assignments { pool: self, owner }
+    pub fn view(&self, owner: Owner) -> Assignments<'_> {
+        Assignments {
+            pool: self,
+            index: self.index(owner),
+        }
     }
 
     /// `owner`'s part, to change.
-    pub const fn view_mut(&mut self, owner: Owner) -> AssignmentsMut<'_> {
-        AssignmentsMut { pool: self, owner }
+    pub fn view_mut(&mut self, owner: Owner) -> AssignmentsMut<'_> {
+        let index = self.index(owner);
+        AssignmentsMut {
+            pool: self,
+            owner,
+            index,
+        }
     }
 }
 
@@ -277,7 +345,7 @@ static EMPTY: AssignPool = AssignPool::new();
 #[derive(Debug, Clone, Copy)]
 pub struct Assignments<'a> {
     pool: &'a AssignPool,
-    owner: Owner,
+    index: SlotIndex,
 }
 
 impl Assignments<'static> {
@@ -286,36 +354,43 @@ impl Assignments<'static> {
     pub const fn none() -> Self {
         Self {
             pool: &EMPTY,
-            owner: Owner::EDITED,
+            index: [NO_ENTRY; MAX_SLOTS],
         }
     }
 }
 
 impl Assignments<'_> {
+    /// The entry of `slot`, if it has one.
+    fn entry(&self, slot: usize) -> Option<&Entry> {
+        let at = *self.index.get(slot)?;
+        self.pool.entries.get(usize::from(at))
+    }
+
     /// The assignment of parameter `slot`: [`Assign::NONE`] without one.
     #[must_use]
     pub fn assign(&self, slot: usize) -> Assign {
-        self.pool.get(self.owner, slot)
+        self.entry(slot).map_or(Assign::NONE, |entry| entry.assign)
     }
 
     /// The shaped signal of `slot`'s input and its effect, `None` without
     /// an input.
     #[must_use]
     pub fn reading(&self, slot: usize) -> Option<(MilliVolts, Effect)> {
-        self.pool.reading(self.owner, slot)
+        self.entry(slot)
+            .and_then(|entry| entry.assign.reading(entry.raw))
     }
 
     /// What `slot`'s input read last, unshaped.
     #[must_use]
     pub fn raw(&self, slot: usize) -> MilliVolts {
-        self.pool.raw(self.owner, slot)
+        self.entry(slot).map_or(0, |entry| entry.raw)
     }
 
     /// The name of the port `slot`'s input reads, if it reads one that is
     /// there.
     #[must_use]
     pub fn port_name(&self, slot: usize) -> Option<&'static str> {
-        self.pool.port_name(self.owner, slot)
+        self.entry(slot).and_then(|entry| entry.port_name)
     }
 
     /// Draws at the right of a setting's row, from `top` up to `right`,
@@ -345,6 +420,7 @@ impl Assignments<'_> {
 pub struct AssignmentsMut<'a> {
     pool: &'a mut AssignPool,
     owner: Owner,
+    index: SlotIndex,
 }
 
 impl AssignmentsMut<'_> {
@@ -353,30 +429,33 @@ impl AssignmentsMut<'_> {
     pub const fn as_ref(&self) -> Assignments<'_> {
         Assignments {
             pool: self.pool,
-            owner: self.owner,
+            index: self.index,
         }
     }
 
     /// The assignment of parameter `slot`: [`Assign::NONE`] without one.
     #[must_use]
     pub fn assign(&self, slot: usize) -> Assign {
-        self.pool.get(self.owner, slot)
+        self.as_ref().assign(slot)
     }
 
     /// The shaped signal of `slot`'s input and its effect, `None` without
     /// an input.
     #[must_use]
     pub fn reading(&self, slot: usize) -> Option<(MilliVolts, Effect)> {
-        self.pool.reading(self.owner, slot)
+        self.as_ref().reading(slot)
     }
 
-    /// Gives parameter `slot` the assignment `assign`.
+    /// Gives parameter `slot` the assignment `assign`, and finds its entry
+    /// again: taken, moved or freed.
     ///
     /// # Errors
     ///
     /// [`Full`] for a new entry the pool has no room for.
     pub fn set(&mut self, slot: usize, assign: Assign) -> Result<(), Full> {
-        self.pool.set(self.owner, slot, assign)
+        let result = self.pool.set(self.owner, slot, assign);
+        self.index = self.pool.index(self.owner);
+        result
     }
 }
 
@@ -533,14 +612,15 @@ mod tests {
     #[test]
     fn a_full_pool_refuses_a_new_entry_but_changes_and_frees_the_others() {
         let mut pool = AssignPool::new();
-        for slot in 0..POOL_ENTRIES {
-            pool.set(owner(0), slot, on(CvChannel::One)).unwrap();
+        // Six slots of each of four owners: the pool full.
+        for at in 0..POOL_ENTRIES {
+            pool.set(owner(at % 4), at / 4, on(CvChannel::One)).unwrap();
         }
-        assert_eq!(pool.set(owner(1), 0, on(CvChannel::One)), Err(Full));
-        assert_eq!(pool.get(owner(1), 0), Assign::NONE, "nothing changed");
+        assert_eq!(pool.set(owner(1), 7, on(CvChannel::One)), Err(Full));
+        assert_eq!(pool.get(owner(1), 7), Assign::NONE, "nothing changed");
         assert_eq!(pool.set(owner(0), 0, on(CvChannel::Two)), Ok(()));
         pool.set(owner(0), 0, Assign::NONE).unwrap();
-        assert_eq!(pool.set(owner(1), 0, on(CvChannel::One)), Ok(()));
+        assert_eq!(pool.set(owner(1), 7, on(CvChannel::One)), Ok(()));
     }
 
     #[test]
@@ -585,8 +665,11 @@ mod tests {
         use super::AssignMenu;
         use crate::apps::InputSnapshot;
         let mut pool = AssignPool::new();
-        for slot in 0..POOL_ENTRIES {
-            pool.set(owner(1), slot, on(CvChannel::One)).unwrap();
+        // Six slots of each of the others: the pool full.
+        let others = [owner(1), owner(2), owner(3), Owner::EDITED];
+        for at in 0..POOL_ENTRIES {
+            pool.set(others[at % 4], at / 4, on(CvChannel::One))
+                .unwrap();
         }
         let mut menu = AssignMenu::new();
         menu.open(0);
@@ -601,6 +684,25 @@ mod tests {
         assert!(menu.follow(&turn, sweep, &mut pool.view_mut(owner(0))));
         assert!(!menu.full);
         assert!(pool.get(owner(0), 0).input.is_some());
+    }
+
+    #[test]
+    fn a_view_finds_what_it_takes_frees_and_what_was_there() {
+        let mut pool = AssignPool::new();
+        pool.set(owner(0), 3, on(CvChannel::Two)).unwrap();
+        pool.set(owner(1), 3, on(CvChannel::Four)).unwrap();
+        let mut view = pool.view_mut(owner(0));
+        assert_eq!(view.assign(3), on(CvChannel::Two), "its own, not another's");
+        view.set(5, on(CvChannel::Three)).unwrap();
+        assert_eq!(view.assign(5), on(CvChannel::Three), "taken");
+        view.set(3, Assign::NONE).unwrap();
+        assert_eq!(view.assign(3), Assign::NONE, "freed");
+        assert_eq!(view.as_ref().assign(5), on(CvChannel::Three));
+        assert_eq!(
+            pool.set(owner(0), super::MAX_SLOTS, on(CvChannel::One)),
+            Err(Full),
+            "past the slots a view indexes"
+        );
     }
 
     #[test]
