@@ -268,7 +268,7 @@ fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
     use oc_core::apps::param::ParamValue;
     use oc_core::apps::rhythm::RhythmApp;
 
-    /// An applet frozen alone, its PROB (parameter 1) at 100 %, and what it
+    /// An applet frozen alone, its CHANGE (parameter 1) at 100 %, and what it
     /// draws: NOTES's places, RHYTHM's ranks.
     struct Case {
         id: AppId,
@@ -302,7 +302,11 @@ fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
         clock(&mut engine);
         let drawing = drawn(&engine);
         clock(&mut engine);
-        assert_ne!(drawn(&engine), drawing, "{id:?}: PROB at 100 %, new draws");
+        assert_ne!(
+            drawn(&engine),
+            drawing,
+            "{id:?}: CHANGE at 100 %, new draws"
+        );
 
         long_right(&mut engine);
         assert_eq!(engine.apps().frozen(), Some(0));

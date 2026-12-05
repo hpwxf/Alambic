@@ -109,25 +109,35 @@ const MARKS: i32 = 7;
 /// between two at `SKEW 0%`.
 const MARKS_WIDTH: i32 = 3 * (MARKS - 1) + 1;
 
-/// A mark's height, within the row.
-const MARK_ROWS: i32 = 5;
+/// A mark's height: the row's text, its top pixel row left free as the
+/// glyphs leave it, down to their baseline.
+const MARK_ROWS: i32 = 6;
 
-/// Pixels between the marks and `SKEW`'s widest value, besides the
-/// spacing after a glyph that `text_end` counts.
-const CURVE_GAP: i32 = 1;
+/// The left edge of the marks beside `label`, centred between where the
+/// label ends and where `widest`, the setting's widest value, begins: fixed
+/// whatever the value shown.
+const fn marks_left(label: &str, widest: &str) -> i32 {
+    use crate::apps::common::note::text_end;
+    let label_end = text_end(LIST_LEFT + 2, label);
+    // `text_end` counts the spacing after the last glyph, a pixel more
+    // than the value's width: the value begins a pixel further right.
+    let value_left = VALUE_RIGHT - text_end(0, widest) + 1;
+    (label_end + value_left - MARKS_WIDTH) / 2
+}
 
-/// `SKEW`'s widest value, whose left edge places the marks of `SKEW` and
-/// `VARIATION`, one above the other, whatever the values shown.
-const WIDEST_SKEW: &str = "-100%";
+/// `SKEW`'s marks, between its label and `-100%`.
+const SKEW_MARKS: i32 = marks_left("SKEW", "-100%");
 
-/// The marks' left edge: the same for both rows, so they never move.
-const MARKS_LEFT: i32 =
-    VALUE_RIGHT - crate::apps::common::note::text_end(0, WIDEST_SKEW) - CURVE_GAP - MARKS_WIDTH;
+/// `VARIATION`'s marks, between its label and `100%`.
+const VARIATION_MARKS: i32 = marks_left("VARIATION", "100%");
 
-// The longest label beside marks, `VARIATION`, ends two pixels short of
-// them at least.
-const _: () =
-    assert!(crate::apps::common::note::text_end(LIST_LEFT + 2, "VARIATION") + 2 <= MARKS_LEFT);
+// Each row's marks clear its label and its widest value by a pixel at least.
+const _: () = {
+    use crate::apps::common::note::text_end;
+    assert!(text_end(LIST_LEFT + 2, "VARIATION") < VARIATION_MARKS);
+    assert!(VARIATION_MARKS + MARKS_WIDTH < VALUE_RIGHT - text_end(0, "100%"));
+    assert!(SKEW_MARKS + MARKS_WIDTH < VALUE_RIGHT - text_end(0, "-100%"));
+};
 
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
@@ -210,7 +220,7 @@ impl Setting {
     const fn label(self) -> &'static str {
         match self {
             Self::Length => "LENGTH",
-            Self::Chance => "PROB",
+            Self::Chance => "CHANGE",
             Self::Density => "DENSITY",
             Self::Legato => "LEGATO",
             Self::Gate => "GATE",
@@ -224,9 +234,21 @@ impl Setting {
 }
 
 /// The fields in the order the left encoder walks them and the screen lists
-/// them, four a page: the loop and how it plays; the gate and the
-/// durations; their curve and the action.
-pub const FIELDS: [Setting; 10] = Setting::ALL;
+/// them, four a page: the loop and how its steps play; the durations, their
+/// shape over their spread, the group and the grid; the gate and the
+/// action.
+pub const FIELDS: [Setting; 10] = [
+    Setting::Length,
+    Setting::Chance,
+    Setting::Density,
+    Setting::Legato,
+    Setting::Skew,
+    Setting::Variation,
+    Setting::Group,
+    Setting::Grid,
+    Setting::Gate,
+    Setting::Reroll,
+];
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input; `None` for a setting that takes no input.
@@ -292,7 +314,7 @@ impl Settings {
 #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
 pub const PARAM_SPECS: [ParamSpec; 9] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
-    ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEGATO", (0, 100), 1, 0, Unit::Percent),
     ParamSpec::number("GATE", (1, 99), 1, 0, Unit::Percent),
@@ -866,12 +888,11 @@ impl RhythmApp {
             // Left of the widest value, so they never move, and as the
             // durations are shaped now, the input included: the marks show
             // even when `SET` hides the value.
-            let marks = MARKS_LEFT;
             let shape = self.with_inputs(assigned).shape;
             match setting {
-                Setting::Skew => skew_marks(frame, marks, top, shape.skew, style.color),
+                Setting::Skew => skew_marks(frame, SKEW_MARKS, top, shape.skew, style.color),
                 Setting::Variation => {
-                    variation_marks(frame, marks, top, shape.variation, style.color);
+                    variation_marks(frame, VARIATION_MARKS, top, shape.variation, style.color);
                 }
                 _ => {}
             }
@@ -1261,6 +1282,9 @@ mod tests {
         assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 1, "one action");
         assert_eq!(PAGES, 3);
         assert_eq!(FIELDS.len(), Setting::ALL.len());
+        for setting in Setting::ALL {
+            assert!(FIELDS.contains(&setting), "{setting:?}");
+        }
     }
 
     #[test]

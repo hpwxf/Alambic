@@ -51,7 +51,7 @@ Each step keeps three ranks, drawn once and looping with it:
 * its **weight**, which shares the group's time (*Durations*) and which
   `ACCENT` carries.
 
-`PROB`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
+`CHANGE`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
 as the clock reaches it. `REROLL` draws every beat anew. While the app is
 frozen (README; journal/D-049), the clock draws nothing: the pattern plays
 on as it was drawn until the edits are published.
@@ -75,8 +75,8 @@ falls back on it at every group.
   steps to four clocks); towards 100 % the heavier steps take more of the
   group, the lighter less. The scale is one of octaves: at 100 % the
   heaviest step weighs sixteen steps of the middle, the lightest a
-  sixteenth of one, at 50 % four and a quarter. Left of the value, seven
-  short bars show where it puts weights drawn evenly, on that scale: all on
+  sixteenth of one, at 50 % four and a quarter. Between its label and its
+  value, seven short bars show where it puts weights drawn evenly, on that scale: all on
   the middle at 0 %, spread over the width at 100 %; they follow the input
   too, even when `SET` hides the value. So one heavy step can take
   nearly all its group: against three steps of the middle, 13 of 16 units
@@ -89,7 +89,7 @@ falls back on it at every group.
 * `SKEW`, −100 to +100 % (0 at start): the shape of the durations, a curve
   over the weights whose ends stay put, `x^k` with `k` from ¼ to 4: concave
   below 0, much like a logarithm, straight at 0, convex above, much like an
-  exponential. Left of the value, seven short bars show where it puts
+  exponential. Between its label and its value, seven short bars show where it puts
   weights drawn evenly: evenly spaced at 0, crowded to the left (short)
   above, to the right (long) below. A group always takes
   the same time, so a long step is paid for by short ones: towards + most
@@ -97,7 +97,7 @@ falls back on it at every group.
   bursts. It acts through `VARIATION`, so not at 0 %.
 
 Each share is rounded so that the group's sum stays exact. A step given no
-share is absorbed: the clock passes it (`PROB` still applies) but it sends
+share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
 nothing, `GATE` left as it was; the lightest steps go first as `VARIATION`
 rises, and a grid coarser than the clock (`1/8` over four sixteenths)
 always absorbs some. An app clocked by `TRIG` then falls a step behind for
@@ -119,14 +119,14 @@ changes it.
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|
 | 1 | `LENGTH` | 1–32 | 8 | steps in the loop; a shorter loop wraps at once, steps past the end keep their beats |
-| 1 | `PROB` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
+| 1 | `CHANGE` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
 | 1 | `DENSITY` | 0–100 % | 100 % | the share of the steps that play, at once |
 | 1 | `LEGATO` | 0–100 % | 0 % | the share of the played steps tied to the one before |
-| 2 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
-| 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn left of the value |
+| 2 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn between its label and its value |
+| 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn between its label and its value |
 | 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
 | 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
-| 3 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn left of the value |
+| 3 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
 
 ## Editing the steps
@@ -145,7 +145,7 @@ share by weight.
   it first, whatever `VARIATION`; the steps left share the rest of the
   group by weight, absorbed when nothing is left; when the durations given
   overrun the group, they share it in proportion, so the group still ends
-  on the clock. A draw (`PROB`, `REROLL`) leaves a duration given.
+  on the clock. A draw (`CHANGE`, `REROLL`) leaves a duration given.
 * A short click on the right encoder makes the step play or rest: a resting
   step plays from any `DENSITY` above 0 %, a playing one rests even at
   100 %.
@@ -153,15 +153,15 @@ share by weight.
   it back its share by weight.
 * Another left click leaves.
 
-With `PROB` above 0 %, an edited step may be redrawn when the clock reaches
-it; set `PROB 0%` to keep edits.
+With `CHANGE` above 0 %, an edited step may be redrawn when the clock reaches
+it; set `CHANGE 0%` to keep edits.
 
 ## CV inputs
 
 Four settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
-`PROB`, `DENSITY` and `VARIATION` (20 % a volt, `SET` 0 % at 0 V). A right
+`CHANGE`, `DENSITY` and `VARIATION` (20 % a volt, `SET` 0 % at 0 V). A right
 click on one opens its input submenu, shared with the other apps (README,
-*Assigning an input*). `LENGTH` and `PROB` read their input as each step
+*Assigning an input*). `LENGTH` and `CHANGE` read their input as each step
 starts, `VARIATION` at the clock that starts a group, `DENSITY` at once.
 No setting has an input at start.
 

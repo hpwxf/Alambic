@@ -77,10 +77,10 @@ The outputs reach from −3 V to +6 V; a note past either end stays at it.
 ## Chance and draws
 
 Each time the clock reaches a step, the step is redrawn first with the
-chance `PROB`:
+chance `CHANGE`:
 
-* `PROB 0%`: the loop repeats as it is (the default);
-* `PROB 100%`: every step is new each time round;
+* `CHANGE 0%`: the loop repeats as it is (the default);
+* `CHANGE 100%`: every step is new each time round;
 * in between: the melody changes a little each time round, like a Turing
   Machine.
 
@@ -121,8 +121,8 @@ revision of 2026-11-27, continued), and looping with it:
   the gate held from one to the other across the clock. A step after a held
   gate that does not tie starts its gate a tick low, so that an envelope sees
   the edge.
-* `R PROB`, 0 to 100 % (0 at start): the chance a step's rhythm is drawn anew
-  as the clock reaches it, apart from `PROB`, which draws its note: a rhythm
+* `R CHANGE`, 0 to 100 % (0 at start): the chance a step's rhythm is drawn anew
+  as the clock reaches it, apart from `CHANGE`, which draws its note: a rhythm
   frozen under a changing melody, or the other way round.
 * `R REROLL`: draws the whole rhythm anew, the melody untouched; `REROLL`
   draws the melody, the rhythm untouched.
@@ -168,7 +168,7 @@ picked; in a row of two, only the field picked is boxed.
 | Page | Row | Field | Range | Default | What it does |
 |---|---|---|---|---|---|
 | 1 | `LENGTH` | | 1–32 | 8 | steps in the loop; a shorter loop wraps at once, steps past the end keep their notes |
-| 1 | `PROB` | | 0–100 % | 0 % | the chance a step is redrawn as the clock reaches it |
+| 1 | `CHANGE` | | 0–100 % | 0 % | the chance a step is redrawn as the clock reaches it |
 | 1 | `KEY` | `ROOT` | C–B | C | the scale's root; wraps round; `--` in `FREE`, which has none, and kept for the next scale |
 | 1 | `KEY` | `SCALE` | 14 scales | `MAJOR` | `CHROMATIC`, `MAJOR`, `MINOR`, `DORIAN`, `PHRYGIAN`, `LYDIAN`, `MIXOLYD`, `LOCRIAN`, `HARM MIN`, `PENTA MAJ`, `PENTA MIN`, `BLUES`, `WHOLE`, `FREE` (no quantising: the window's pitch to the cent, no root; its degrees a semitone each); wraps round |
 | 1 | `CHORD` | `CHORD` | 5 chords | `TRIAD` | the chord on `CH1` and `CH2`; wraps round |
@@ -183,7 +183,7 @@ picked; in a row of two, only the field picked is boxed.
 | 3 | `BIAS` | | −100 to +100 % | 0 % | the curve over the places: towards + the notes crowd high, towards − low; the ends stay |
 | 4 | `DENSITY` | | 0–100 % | 100 % | the share of the steps that play, at once (*Rhythm*) |
 | 4 | `LEGATO` | | 0–100 % | 0 % | the share of the played steps tied to the one before |
-| 4 | `R PROB` | | 0–100 % | 0 % | the chance a step's rhythm is drawn anew at the clock |
+| 4 | `R CHANGE` | | 0–100 % | 0 % | the chance a step's rhythm is drawn anew at the clock |
 | 4 | `R REROLL` | | `PRESS` | — | an action: draws the whole rhythm anew; the row reads `DONE` for half a second |
 
 The probe names each field as its own parameter (`ROOT`, `SCALE`, `CHORD`,
@@ -210,16 +210,16 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
 * Another left click leaves.
 
 The clock keeps running while you edit: the edited step plays its new note
-the next time it comes round, or at once if it is playing. With `PROB`
+the next time it comes round, or at once if it is playing. With `CHANGE`
 above 0 %, an edited step may be redrawn when the clock reaches it; set
-`PROB 0%` to keep edits.
+`CHANGE 0%` to keep edits.
 
 ## CV inputs
 
-Seven settings take an input: `LENGTH`, `PROB`, `TRANSPOSE`, `SPREAD`,
+Seven settings take an input: `LENGTH`, `CHANGE`, `TRANSPOSE`, `SPREAD`,
 `CENTER`, `BIAS` and `DENSITY`. A right click on one opens its input submenu, shared
 with the other apps (README, *Assigning an input*): which `CV`, its scale,
-shift, bounds and effect. `LENGTH`, `PROB` and `TRANSPOSE` read their input
+shift, bounds and effect. `LENGTH`, `CHANGE` and `TRANSPOSE` read their input
 at each clock, so a step plays as it started; the window's three and
 `DENSITY` act at once, so an LFO on `SPREAD` breathes the melody wider and narrower while it
 plays.
@@ -227,7 +227,7 @@ plays.
 | Setting | With `ADD` | `SET` at 0 V |
 |---|---|---|
 | `LENGTH` | 4 steps a volt | 1 step |
-| `PROB` | 20 % a volt | 0 % |
+| `CHANGE` | 20 % a volt | 0 % |
 | `TRANSPOSE` | 12 semitones a volt (1 V/octave) | 0 |
 | `SPREAD` | 12 semitones a volt | 0 |
 | `CENTER`, `BIAS` | 20 % a volt | 0 % |
@@ -268,7 +268,7 @@ rerolls. `STEP` (from 1) and `NOTE` (the MIDI note A plays) can be read;
 
 ```sh
 cargo probe app melody            # its parameters, values, what it plays
-cargo probe set melody prob 25
+cargo probe set melody change 25
 cargo probe get melody note
 cargo probe act melody reroll
 ```

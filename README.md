@@ -203,7 +203,7 @@ How it plays, every setting and its input:
 A looping sequence of random but controllable notes, in the spirit of the
 meloDICER, Mimetic Digitalis and Marbles (journal/D-047). `TR1` clocks it,
 `TR2` arms its first step; each step reached is redrawn with the chance
-`PROB`, from a scale over a range or by a walk from the step before. A
+`CHANGE`, from a scale over a range or by a walk from the step before. A
 carries the note at one volt per octave (C4 at 0 V), B and C a chord stacked
 in the scale, D a gate; the routing page sends each where it should go. The
 bottom of the screen shows the loop with a playhead, and a click on the left

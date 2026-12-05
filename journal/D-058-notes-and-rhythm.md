@@ -162,3 +162,16 @@ d'abord, les autres pas se partageant le reste par poids.
 **Ce qui ferait changer d'avis.** Le besoin d'éditer l'accent : le poids sur un second geste. Des durées propres
 qu'un changement de `GROUP` rend absurdes : les remettre à zéro quand le groupe change.
 
+## Révision du 2026-12-05 (suite 2) : `CHANGE`, l'ordre des pages de `RHYTHM`
+
+**Demandes de l'utilisateur, appliquées telles quelles.**
+
+* `PROB` ne disait pas qu'il s'agit de la probabilité qu'un pas **change** : il devient `CHANGE` dans `NOTES` et
+  `RHYTHM`, et dans `MELODY` (`CHANGE`, `R CHANGE`), seul écart de `MELODY` à `master`, un nom, sans effet sur son
+  comportement ; la sonde le nomme ainsi (`cargo probe set notes change 25`). `RATCHET` garde `PROB`, la chance
+  qu'une répétition parte, qui ne change rien.
+* Pages de `RHYTHM` : `LENGTH`, `CHANGE`, `DENSITY`, `LEGATO` ; puis `SKEW` au-dessus de `VARIATION`, `GROUP`, `GRID` ;
+  enfin `GATE` et `REROLL`. L'ordre des paramètres (sonde, patch) ne change pas.
+* Les barres de `SKEW` et de `VARIATION` descendent d'un pixel, à la hauteur du texte, et se centrent entre la fin du
+  libellé et le début de la valeur la plus large (`-100%`, `100%`) : une place fixe par ligne.
+

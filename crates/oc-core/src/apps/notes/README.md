@@ -39,7 +39,7 @@ Everything about the pitches is `MELODY`'s (its guide,
 [`../melody/README.md`](../melody/README.md)): a step holds a place in a
 window of pitches (`SPREAD`, `CENTER`, `BIAS`), moved by `TRANSPOSE`,
 quantised to `SCALE` from `ROOT` (`FREE` to the cent), placed by `OCTAVE`;
-`PROB` redraws a step as the clock reaches it, by `JUMP`'s rule; `CH1` and
+`CHANGE` redraws a step as the clock reaches it, by `JUMP`'s rule; `CH1` and
 `CH2` carry `CHORD`, inverted by `INVERT`. At start `NOTES` draws the same
 eight notes as `MELODY`. While the app is frozen (README; journal/D-049),
 the clock draws nothing until the edits are published.
@@ -54,7 +54,7 @@ encoder changes the one picked.
 | Page | Row | Field | Range | Default | What it does |
 |---|---|---|---|---|---|
 | 1 | `LENGTH` | | 1–32 | 8 | steps in the loop |
-| 1 | `PROB` | | 0–100 % | 0 % | the chance a step is redrawn as the clock reaches it |
+| 1 | `CHANGE` | | 0–100 % | 0 % | the chance a step is redrawn as the clock reaches it |
 | 1 | `KEY` | `ROOT`, `SCALE` | C–B; 14 scales | C `MAJOR` | the scale and its root (`--` in `FREE`) |
 | 1 | `CHORD` | `CHORD`, `INVERT` | 5 chords; ↓, –, ↑ | `TRIAD` – | the chord on `CH1` and `CH2` and its inversion |
 | 2 | `OCTAVE` | | −3 to +3 | 0 | octaves the whole moves by |
@@ -75,8 +75,8 @@ left click leaves.
 
 ## CV inputs
 
-Six settings take an input, at `MELODY`'s rates: `LENGTH`, `PROB`,
-`TRANSPOSE` (1 V/octave), `SPREAD`, `CENTER`, `BIAS`. `LENGTH`, `PROB` and
+Six settings take an input, at `MELODY`'s rates: `LENGTH`, `CHANGE`,
+`TRANSPOSE` (1 V/octave), `SPREAD`, `CENTER`, `BIAS`. `LENGTH`, `CHANGE` and
 `TRANSPOSE` read their input at each clock, the window's three at once. No
 setting has an input at start.
 
@@ -96,6 +96,6 @@ file as bytes (journal/D-050).
 
 ```sh
 cargo probe app notes
-cargo probe set notes prob 25
+cargo probe set notes change 25
 cargo probe get notes note
 ```

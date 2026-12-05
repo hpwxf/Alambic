@@ -933,14 +933,14 @@ external clock), output A into a tuner or an oscillator's V/oct, B and C
 into two more oscillators or a multimeter, D into an envelope's gate. What
 each setting does: `crates/oc-core/src/apps/melody/README.md`.
 
-1. With `SCALE CHROMATIC` and `PROB 0%`, `LENGTH 4`: the same four notes
+1. With `SCALE CHROMATIC` and `CHANGE 0%`, `LENGTH 4`: the same four notes
    loop; on a tuner each is in tune with the note the title shows (within a
    cent: the output rounds to the millivolt, journal/D-041).
 2. `SCALE MAJOR`, `ROOT C`: every note A plays is a white key; `ROOT D`: the
    same melody moved into D major. Back to `CHROMATIC`: the first melody.
-3. `PROB 100%`: every step changes as the clock reaches it; `JUMP NO REP`:
+3. `CHANGE 100%`: every step changes as the clock reaches it; `JUMP NO REP`:
    no step repeats the one before; `JUMP 2`: steps never repeat and move by
-   one or two degrees. Back to `PROB 0%` and `JUMP OFF`, then the window,
+   one or two degrees. Back to `CHANGE 0%` and `JUMP OFF`, then the window,
    each heard at once without a clock: `SPREAD` down to 0, the loop narrows
    onto the root, and back up to 24, the same melody again; `CENTER +100%`,
    every note at or above the root; `BIAS +100%`, the notes crowd towards
@@ -971,7 +971,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    last note through the others; down to 20 %, the steps still playing are
    among those that played at 50 %. `LEGATO 100%`: D stays high across the clocks, A still moving;
    back to 0 %, the next gate starts after a 1 ms drop an envelope
-   retriggers on. `R PROB 100%` with `PROB 0%`: the rhythm changes each time
+   retriggers on. `R CHANGE 100%` with `CHANGE 0%`: the rhythm changes each time
    round under the same melody; `R REROLL` and `REROLL` each draw only their
    own.
 
@@ -1082,8 +1082,8 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    `RHYTHM`'s screen; the editor's right encoder moves it.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
-7. Freeze `NOTES` with `PROB 100%`: the loop repeats; `RHYTHM` keeps drawing
-   (`PROB 100%` on it too): the rhythm still changes.
+7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing
+   (`CHANGE 100%` on it too): the rhythm still changes.
 
 ### 9.4 — Calibration
 

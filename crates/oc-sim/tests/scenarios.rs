@@ -355,7 +355,7 @@ fn rhythm_draws_its_skew_and_its_groups() {
     let rhythm = simulator.app::<RhythmApp>();
     assert_eq!(rhythm.settings().shape.skew, 100);
     assert_eq!(rhythm.selected(), Setting::Skew);
-    assert_eq!(rhythm.page(), 2, "the third page");
+    assert_eq!(rhythm.page(), 1, "the second page");
     assert_screen_matches(&mut simulator, "rhythm_skew");
 }
 

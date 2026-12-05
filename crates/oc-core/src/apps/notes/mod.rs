@@ -3,7 +3,7 @@
 //! outside.
 //!
 //! Each rising edge on `CLOCK` moves to the next step, redrawing it first
-//! with the chance `PROB` ([`sequence`]); a rising edge on `RESET` arms the
+//! with the chance `CHANGE` ([`sequence`]); a rising edge on `RESET` arms the
 //! sequence, so the next clock plays its first step, and is read before the
 //! clock of the same tick. `NOTE` carries the step's note, quantised to
 //! `SCALE` from `ROOT`, moved by `OCTAVE` and `TRANSPOSE`; `CH1` and `CH2`
@@ -211,7 +211,7 @@ impl Setting {
     const fn label(self) -> &'static str {
         match self {
             Self::Length => "LENGTH",
-            Self::Chance => "PROB",
+            Self::Chance => "CHANGE",
             Self::Root => "ROOT",
             Self::Scale => "SCALE",
             Self::Chord => "CHORD",
@@ -374,7 +374,7 @@ impl Settings {
 #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
 pub const PARAM_SPECS: [ParamSpec; 12] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
-    ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::choice("ROOT", &ROOT_NAMES),
     ParamSpec::choice("SCALE", &SCALE_NAMES),
     ParamSpec::choice("CHORD", &CHORD_NAMES),

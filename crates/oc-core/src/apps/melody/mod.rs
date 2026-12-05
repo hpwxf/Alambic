@@ -3,7 +3,7 @@
 //! Marbles.
 //!
 //! Each rising edge on `TR1` (`CLOCK`) moves to the next step, redrawing it
-//! first with the chance `PROB` ([`sequence`]); a rising edge on `TR2`
+//! first with the chance `CHANGE` ([`sequence`]); a rising edge on `TR2`
 //! (`RESET`) arms the sequence, so the next clock plays its first step. A
 //! carries the step's note, quantised to `SCALE` from `ROOT`, moved by
 //! `OCTAVE` and `TRANSPOSE` (which an input moves at one volt per octave);
@@ -227,7 +227,7 @@ impl Setting {
             Self::Transpose => Rate::new((-MAX_TRANSPOSE, MAX_TRANSPOSE), 0, (12, 1_000)),
             // One volt an octave of width.
             Self::Spread => Rate::new((0, MAX_SPREAD as i32), 0, (12, 1_000)),
-            // 20 % a volt, as `RATCHET`'s `PROB`.
+            // 20 % a volt, as `RATCHET`'s `CHANGE`.
             Self::Chance | Self::Density => Rate::new((0, 100), 0, (1, 50)),
             Self::Center | Self::Bias => {
                 Rate::new((-(MAX_PERCENT as i32), MAX_PERCENT as i32), 0, (1, 50))
@@ -240,7 +240,7 @@ impl Setting {
     const fn label(self) -> &'static str {
         match self {
             Self::Length => "LENGTH",
-            Self::Chance => "PROB",
+            Self::Chance => "CHANGE",
             Self::Scale => "SCALE",
             Self::Root => "ROOT",
             Self::Octave => "OCTAVE",
@@ -255,7 +255,7 @@ impl Setting {
             Self::Reroll => "REROLL",
             Self::Density => "DENSITY",
             Self::Legato => "LEGATO",
-            Self::RhythmChance => "R PROB",
+            Self::RhythmChance => "R CHANGE",
             Self::RerollRhythm => "R REROLL",
         }
     }
@@ -446,7 +446,7 @@ impl Settings {
 #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
 pub const PARAM_SPECS: [ParamSpec; 16] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
-    ParamSpec::number("PROB", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::choice("ROOT", &ROOT_NAMES),
     ParamSpec::choice("SCALE", &SCALE_NAMES),
     ParamSpec::choice("CHORD", &CHORD_NAMES),
@@ -481,7 +481,7 @@ pub const PARAM_SPECS: [ParamSpec; 16] = [
     .assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEGATO", (0, 100), 1, 0, Unit::Percent),
-    ParamSpec::number("R PROB", (0, 100), 1, 0, Unit::Percent),
+    ParamSpec::number("R CHANGE", (0, 100), 1, 0, Unit::Percent),
 ];
 
 /// What `MELODY` can be read for: the step playing (from 1) and the note A
