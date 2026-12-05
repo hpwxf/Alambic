@@ -848,7 +848,7 @@ longer touches the bus. `cargo xtask flash`, then:
    C8 sounds at its own pitch, C5 and above included. Inputs unplugged, the
    sine is clean (no input at start). Give `NOTE` `CV1` (right encoder's
    click, `INPUT` to `CV1`): a volt raises the pitch an octave, the title
-   row's hertz double.
+   row's note an octave up, its cents unchanged.
 
 Record the values; with `oled-spi-8mhz`, repeat 1 and 2 (`frame` longer).
 
@@ -871,8 +871,10 @@ step's end) and `docs/plan/avancement/etape-7.md`.
    `LEVEL` is on the second page.
 4. Inputs unplugged, `DETUNE` at 100 %: the seven bars stay still (an input
    nobody assigned moves nothing). `NOTE`'s `CV1`: a volt raises the pitch
-   an octave (the header's hertz double). Assign `CV2` to `DETUNE` (right
-   encoder's click, `INPUT` to `CV2`): a volt adds 20 %: the line shows the
+   an octave (the header's note an octave up, its cents unchanged); a tenth
+   of a volt, 120 cents (`A2 + 0c` becomes `A#2 +20c`). Assign `CV2` to
+   `DETUNE` (right encoder's click, `INPUT` to `CV2`): a volt adds 20 %:
+   the line shows the
    panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MUL`: A follows it.
 
 Before the module, `cargo run -p oc-core --example aliasing --release -- <dir>`
@@ -944,6 +946,11 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    every note at or above the root; `BIAS +100%`, the notes crowd towards
    the top of the window, its lowest and highest notes unchanged; an LFO
    assigned to `SPREAD` breathes the melody while it plays.
+   `SCALE FREE` (after `WHOLE`): `ROOT` reads `--` and does not turn, the
+   notes fall between the semitones, and the tuner agrees with the title's
+   note and cents (within a cent); `JUMP 1` walks by about a semitone, the
+   editor moves a step a semitone a detent. Back to `MAJOR`: the root and
+   the melody of before.
 4. B and C: with `CHORD TRIAD` on C, about +333 and +583 mV above A
    (E, G); the inversion's arrow ↑ raises the lower an octave (G, E above),
    ↓ lowers the upper (G below, E).

@@ -110,7 +110,7 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `DIAGNOSTIC` | the I/O diagnostic screen the module boots into          |
 | `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs  |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
-| `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate |
+| `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row, as its nearest note and the cents off it, as in `SUPERSAW`. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
@@ -164,7 +164,8 @@ Every setting but `STEREO` takes an input (*Assigning an input*,
 below). `NOTE` takes `CV1` at start, added at one volt per octave (`SET` from
 C4 at 0 V, `MUL` on the frequency); the others none. `DETUNE`, `MIX` and
 `SHAPE` move 20 % a volt, `WIDTH` its whole course over 0–5 V, `LEVEL` 0–3 V
-over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, each
+over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
+(`A2`, `+ 0c`), each
 setting's input (`+CV1`) and the seven voices: where each sits in pitch and
 how loud.
 

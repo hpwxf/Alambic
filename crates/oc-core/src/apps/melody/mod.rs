@@ -30,10 +30,10 @@ pub mod window;
 
 use core::fmt::Write as _;
 
-use self::scale::{CHORD_NAMES, Chord, ROOT_NAMES, SCALE_NAMES, Scale, chord};
+use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
 use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
-use crate::apps::common::note::note_name;
+use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
@@ -80,6 +80,25 @@ const MARK_HEIGHT: i32 = 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
+
+/// Right edge of the input column, a pixel further in than the other
+/// applets' for the rows' highlight.
+const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+
+/// Left edge of the title's step, `06/16`.
+const STEP_LEFT: i32 = 48;
+
+/// The title's pitch: the note over the values' column, the cents over the
+/// inputs'.
+const PITCH: PitchColumns = PitchColumns {
+    note_right: VALUE_RIGHT,
+    cents_right: INPUT_RIGHT,
+};
+
+// The title, `MELODY` or `EDIT`, ends before the step, and the step leaves
+// the pitch its place.
+const _: () = assert!(note::text_end(TITLE_LEFT, "MELODY") < STEP_LEFT);
+const _: () = assert!(PITCH.fit_after(note::text_end(STEP_LEFT, "00/00")));
 
 /// Steps at start.
 const DEFAULT_LENGTH: u8 = 8;
@@ -478,10 +497,11 @@ pub const OBSERVABLES: [ParamSpec; 2] = [
 /// `R REROLL` does.
 pub const ACTIONS: [&str; 3] = ["REROLL", "RESET", "R REROLL"];
 
-/// Semitones from C4 as millivolts at one volt per octave, rounded to the
-/// nearest (journal/D-041 leaves the half millivolt).
-fn millivolts(semitones: i32) -> MilliVolts {
-    let product = semitones * 1_000;
+/// A pitch from C4 as millivolts at one volt per octave, rounded to the
+/// nearest (journal/D-041 leaves the half millivolt): a semitone a twelfth
+/// of a volt, a cent a hundredth of that.
+fn millivolts(pitch: Pitch) -> MilliVolts {
+    let product = pitch.cents * 10;
     (product + product.signum() * 6) / 12
 }
 
@@ -727,34 +747,43 @@ impl MelodyApp {
         self.with_inputs(assigned).window
     }
 
-    /// The note step `index` plays, in semitones above the root: its place
-    /// in the window, moved by the transposition, quantised to the scale.
-    fn played(&self, index: usize, transpose: i32, assigned: &Assignments<'_>) -> i32 {
+    /// The pitch step `index` plays, above the root: its place in the
+    /// window, moved by the transposition, quantised to the scale (in
+    /// `FREE`, to the cent).
+    fn played(&self, index: usize, transpose: i32, assigned: &Assignments<'_>) -> Pitch {
         self.played_in(self.window(assigned), index, transpose)
     }
 
     /// The same in `window`, read once by a caller that plays several steps.
-    fn played_in(&self, window: Window, index: usize, transpose: i32) -> i32 {
-        let pitch = window.pitch(self.sequence.place(index));
-        self.settings.scale.quantize(pitch + transpose)
+    fn played_in(&self, window: Window, index: usize, transpose: i32) -> Pitch {
+        let place = self.sequence.place(index);
+        window.played(self.settings.scale, place, transpose)
     }
 
-    /// The note step `index` plays now, in semitones above the root, the
-    /// transposition the step started with included.
+    /// The pitch step `index` plays now, above the root, the transposition
+    /// the step started with included.
     #[must_use]
-    pub fn played_note(&self, index: usize, assigned: &Assignments<'_>) -> i32 {
+    pub fn played_note(&self, index: usize, assigned: &Assignments<'_>) -> Pitch {
         self.played(index, self.transpose, assigned)
     }
 
-    /// Semitones above the root as semitones from C4.
-    fn above_c4(&self, note: i32) -> i32 {
-        i32::from(self.settings.root) + 12 * i32::from(self.settings.octave) + note
+    /// A pitch above the root as one from C4; `FREE` has no root, its
+    /// pitches reckoned from C.
+    fn above_c4(&self, pitch: Pitch) -> Pitch {
+        let settings = &self.settings;
+        let root = if settings.scale.quantises() {
+            i32::from(settings.root)
+        } else {
+            0
+        };
+        pitch.raised(Pitch::semitones(root + 12 * i32::from(settings.octave)).cents)
     }
 
-    /// The MIDI note A carries.
-    fn midi_note(&self, assigned: &Assignments<'_>) -> i32 {
-        let step = self.playing;
-        ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose, assigned))
+    /// A pitch above the root as the title shows it.
+    fn midi(&self, pitch: Pitch) -> MidiPitch {
+        MidiPitch {
+            cents: Pitch::semitones(ZERO_VOLT_NOTE).cents + self.above_c4(pitch).cents,
+        }
     }
 
     /// What the four ports carry: the step playing, its chord, the gate.
@@ -801,7 +830,7 @@ impl MelodyApp {
                 let (lowest, highest) = window.bounds(scale);
                 if lowest < highest {
                     let note = window.note(scale, self.sequence.place(step));
-                    let moved = scale.step(note, turns).clamp(lowest, highest);
+                    let moved = scale.step_pitch(note, turns).clamp(lowest, highest);
                     self.sequence.set_place(step, window.place_of(scale, moved));
                 }
             }
@@ -848,6 +877,10 @@ impl MelodyApp {
         let Some(index) = setting.param() else {
             return;
         };
+        if setting == Setting::Root && !self.settings.scale.quantises() {
+            // `FREE` has no root to turn.
+            return;
+        }
         let Some(ParamValue::Number(value)) = self.get(index) else {
             if let Some(ParamValue::Choice(choice)) = self.get(index) {
                 let count = match PARAM_SPECS[index].kind {
@@ -879,6 +912,8 @@ impl MelodyApp {
             Setting::Length => write!(out, "{}", settings.length),
             Setting::Chance => write!(out, "{}%", settings.chance_percent),
             Setting::Scale => write!(out, "{}", SCALE_NAMES[settings.scale.index()]),
+            // `FREE` has no root: the panel's is kept for the next scale.
+            Setting::Root if !settings.scale.quantises() => write!(out, "--"),
             Setting::Root => write!(out, "{}", ROOT_NAMES[usize::from(settings.root % 12)]),
             Setting::Octave => write_signed(out, i32::from(settings.octave)),
             Setting::Transpose => write_signed(out, i32::from(settings.transpose)),
@@ -929,20 +964,12 @@ impl MelodyApp {
             Some(step) => write!(at, "{:02}/{:02}", step + 1, self.sequence.length()),
             None => write!(at, "--/{:02}", self.sequence.length()),
         };
-        text::draw(frame, at.as_str(), Point::new(48, 0), lit);
-        let midi = match self.editing {
-            Some(step) => {
-                ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose, assigned))
-            }
-            None => self.midi_note(assigned),
-        };
-        let name = note_name(u8::try_from(midi.clamp(0, 127)).unwrap_or(0));
-        text::draw(
-            frame,
-            name.as_str(),
-            Point::new(WIDTH_I32 - 1, 0),
-            lit.aligned(Alignment::Right),
-        );
+        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
+        let step = self.editing.unwrap_or(self.playing);
+        // Quantised to the scale, the note is always on a semitone, its
+        // cents `+ 0c`; in `FREE`, they show how far off it the step is.
+        let pitch = self.midi(self.played(step, self.transpose, assigned));
+        draw_midi_pitch(frame, pitch, PITCH);
     }
 
     /// A page of settings under the title bar: a row of one field is
@@ -994,7 +1021,7 @@ impl MelodyApp {
                 right -= width + FIELD_GAP;
             }
             if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, WIDTH_I32 - 3, top, style);
+                assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
         }
     }
@@ -1083,8 +1110,8 @@ impl MelodyApp {
         // the window: the window's width shows as the marks' spread.
         let window = self.window(assigned);
         let scale = self.settings.scale;
-        let lowest = scale.quantize(window.pitch(0) + self.transpose);
-        let highest = scale.quantize(window.pitch(PLACE_MAX) + self.transpose);
+        let lowest = window.played(scale, 0, self.transpose).cents;
+        let highest = window.played(scale, PLACE_MAX, self.transpose).cents;
         let notes_span = (highest - lowest).max(1);
         let bottom = HEIGHT_I32 - MARK_HEIGHT;
         let height = bottom - NOTES_TOP;
@@ -1095,7 +1122,7 @@ impl MelodyApp {
         let mut before: Option<i32> = None;
         for index in 0..i32::try_from(length).unwrap_or(1) {
             let step = usize::try_from(index).unwrap_or(0);
-            let note = self.played_in(window, step, self.transpose);
+            let note = self.played_in(window, step, self.transpose).cents;
             let beat = self.sequence.beat(step);
             // Columns from x = 1, a pixel left of the first and one right of
             // each for the editor's frame, which so stays on the screen at
@@ -1382,7 +1409,11 @@ impl App for MelodyApp {
     fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let number = match index {
             0 => i32::try_from(self.sequence.position()? + 1).unwrap_or(0),
-            1 => self.midi_note(assigned).clamp(0, 127),
+            // The nearest note: `FREE`'s cents are the screen's.
+            1 => {
+                let played = self.played(self.playing, self.transpose, assigned);
+                self.midi(played).nearest().0.clamp(0, 127)
+            }
             _ => return None,
         };
         Some(ParamValue::Number(number))
@@ -1417,8 +1448,8 @@ impl Default for MelodyApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        FIELDS, MelodyApp, PAGES, PARAM_SPECS, ROWS, Setting, Settings, millivolts, row_label,
-        sweep,
+        FIELDS, MelodyApp, PAGES, PARAM_SPECS, Pitch, ROWS, Setting, Settings, millivolts,
+        row_label, sweep,
     };
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
@@ -1428,12 +1459,16 @@ mod tests {
 
     #[test]
     fn a_semitone_is_a_twelfth_of_a_volt_rounded() {
-        assert_eq!(millivolts(0), 0);
-        assert_eq!(millivolts(12), 1_000);
-        assert_eq!(millivolts(1), 83);
-        assert_eq!(millivolts(2), 167);
-        assert_eq!(millivolts(-1), -83);
-        assert_eq!(millivolts(-36), -3_000);
+        let semitones = |semitones| millivolts(Pitch::semitones(semitones));
+        assert_eq!(semitones(0), 0);
+        assert_eq!(semitones(12), 1_000);
+        assert_eq!(semitones(1), 83);
+        assert_eq!(semitones(2), 167);
+        assert_eq!(semitones(-1), -83);
+        assert_eq!(semitones(-36), -3_000);
+        assert_eq!(millivolts(Pitch { cents: 1 }), 1, "a cent rounds up");
+        assert_eq!(millivolts(Pitch { cents: 150 }), 125);
+        assert_eq!(millivolts(Pitch { cents: -150 }), -125);
     }
 
     #[test]

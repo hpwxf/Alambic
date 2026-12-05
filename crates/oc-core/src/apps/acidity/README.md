@@ -87,7 +87,9 @@ assigned to it tracks the keyboard.
 
 ## Screen
 
-The title, then the page of settings, each with its input at the right (a
+The title and the pitch played, as its nearest note over `NOTE`'s value and
+the cents off it over the inputs' column (`SUPERSAW`'s), then the page of
+settings, each with its input at the right (a
 round where it takes none yet), and the waveform played between `SHAPE` and
 its value (`SUPERSAW`'s picture). Under them:
 

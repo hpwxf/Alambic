@@ -340,6 +340,16 @@ fn melody_boxes_one_field_of_a_two_field_row() {
 }
 
 #[test]
+fn melody_free_shows_no_root_and_the_cents() {
+    use oc_core::apps::melody::scale::Scale;
+    let mut simulator = replay("melody_free");
+    let melody = simulator.app::<MelodyApp>();
+    assert_eq!(melody.settings().scale, Scale::Free);
+    assert_eq!(melody.sequence().position(), Some(2), "the third step");
+    assert_screen_matches(&mut simulator, "melody_free");
+}
+
+#[test]
 fn ratchet_bursts_a_trigger_onto_b() {
     let mut simulator = replay("ratchet");
     assert_eq!(simulator.current_app(), AppId::Ratchet);
@@ -608,6 +618,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody",
         "melody_edit",
         "melody_chord",
+        "melody_free",
         "global_page",
     ];
 

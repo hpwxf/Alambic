@@ -75,7 +75,12 @@ pitches directly.
 
 ## Screen
 
-The title bar shows `SUPERSAW` and the pitch played in hertz. Below it sit the
+The title bar shows `SUPERSAW` and the pitch played as its nearest note and
+the cents it lies off it (`A2` and `+ 0c`, the sign always in the same column), what a player tunes by: the note
+over `NOTE`'s value, the cents over the inputs' column, each right-aligned
+in a place wide enough for the widest (`C#-4`, `-50c`), so neither moves
+the other however the pitch drifts. The `NOTE` submenu shows both on one
+line of a fixed width (`A2   + 0c`). Below it sit the
 page's settings with a scroll bar on the left, each showing its input at the
 right (`+CV1`, `=1:NOTE`, or a small ring when it takes one and has none yet);
 the `SHAPE` row also draws two periods of the played waveform between its

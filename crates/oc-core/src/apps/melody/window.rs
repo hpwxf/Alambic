@@ -13,11 +13,13 @@
 //!   crowd towards the bottom) to +100 % (towards the top), 0 straight.
 //!
 //! Quantising to the scale comes after, so steps close in place may share a
-//! note while the window is narrow, and part again when it widens. The
+//! note while the window is narrow, and part again when it widens; `FREE`
+//! keeps the pitch to the cent instead (journal/D-047, revision of
+//! 2026-12-05). The
 //! place a note comes from is found back by bisection, which the
 //! monotony makes exact ([`Window::place_of`]).
 
-use super::scale::Scale;
+use super::scale::{Pitch, Scale};
 use crate::fixed::{ONE, exp2, log2};
 
 /// The highest place: the top of the window.
@@ -69,10 +71,9 @@ impl Window {
         exp2(log * exponent / one).clamp(0, one)
     }
 
-    /// The pitch of `place`, in semitones from the root, rounded to the
-    /// nearest: before the transposition and the scale.
-    #[must_use]
-    pub fn pitch(self, place: u16) -> i32 {
+    /// The pitch of `place`, in semitones from the root in 16.16: before
+    /// the transposition and the scale.
+    fn exact(self, place: u16) -> i64 {
         let one = i64::from(ONE);
         let spread = i64::from(self.spread.min(MAX_SPREAD));
         let center = i64::from(self.center.clamp(-MAX_PERCENT, MAX_PERCENT));
@@ -80,19 +81,32 @@ impl Window {
         // The bottom: half the width below the root at 0, none at +100 %,
         // all of it at −100 %.
         let low = -spread * one * (i64::from(MAX_PERCENT) - center) / full;
-        let pitch = low + self.curved(place) * spread;
-        i32::try_from((pitch + one / 2).div_euclid(one)).unwrap_or(0)
+        low + self.curved(place) * spread
     }
 
-    /// The note of `place` in `scale`, in semitones from the root.
+    /// The pitch of `place`, in semitones from the root, rounded to the
+    /// nearest: before the transposition and the scale.
     #[must_use]
-    pub fn note(self, scale: Scale, place: u16) -> i32 {
-        scale.quantize(self.pitch(place))
+    pub fn pitch(self, place: u16) -> i32 {
+        let one = i64::from(ONE);
+        i32::try_from((self.exact(place) + one / 2).div_euclid(one)).unwrap_or(0)
+    }
+
+    /// What `place` plays in `scale`, `transpose` semitones up first.
+    #[must_use]
+    pub fn played(self, scale: Scale, place: u16, transpose: i32) -> Pitch {
+        scale.pitch_of(self.exact(place) + i64::from(transpose) * i64::from(ONE))
+    }
+
+    /// The note of `place` in `scale`.
+    #[must_use]
+    pub fn note(self, scale: Scale, place: u16) -> Pitch {
+        self.played(scale, place, 0)
     }
 
     /// The lowest and the highest note the window gives in `scale`.
     #[must_use]
-    pub fn bounds(self, scale: Scale) -> (i32, i32) {
+    pub fn bounds(self, scale: Scale) -> (Pitch, Pitch) {
         (self.note(scale, 0), self.note(scale, PLACE_MAX))
     }
 
@@ -100,7 +114,7 @@ impl Window {
     /// do; past the window's notes, the nearest it gives. A note the window
     /// skips (the bias steep near an end) gives the next one up.
     #[must_use]
-    pub fn place_of(self, scale: Scale, note: i32) -> u16 {
+    pub fn place_of(self, scale: Scale, note: Pitch) -> u16 {
         let (lowest, highest) = self.bounds(scale);
         let target = note.clamp(lowest, highest);
         // The first place at or above the target, then the last one with
@@ -133,7 +147,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{MAX_SPREAD, PLACE_MAX, Window};
-    use crate::apps::melody::scale::Scale;
+    use crate::apps::melody::scale::{Pitch, Scale};
 
     fn window(spread: u8, center: i8, bias: i8) -> Window {
         Window {
@@ -181,15 +195,42 @@ mod tests {
         let window = window(24, 0, 30);
         for note in -12..=12 {
             if Scale::Major.contains(note) {
+                let note = Pitch::semitones(note);
                 let place = window.place_of(Scale::Major, note);
-                assert_eq!(window.note(Scale::Major, place), note, "{note}");
+                assert_eq!(window.note(Scale::Major, place), note, "{note:?}");
             }
         }
         assert_eq!(
-            window.note(Scale::Major, window.place_of(Scale::Major, 40)),
-            12,
+            window.note(
+                Scale::Major,
+                window.place_of(Scale::Major, Pitch::semitones(40))
+            ),
+            Pitch::semitones(12),
             "past the top: the top"
         );
+    }
+
+    #[test]
+    fn free_plays_the_window_to_the_cent() {
+        let window = window(24, 100, 0);
+        // A quarter of the way up two octaves: six semitones exactly.
+        assert_eq!(
+            window.note(Scale::Free, PLACE_MAX / 4),
+            Pitch { cents: 600 }
+        );
+        // Between two semitones, the cents a quantised scale drops.
+        let place = PLACE_MAX / 4 + PLACE_MAX / 96;
+        let free = window.note(Scale::Free, place);
+        assert!((620..=630).contains(&free.cents), "{free:?}");
+        assert_eq!(window.note(Scale::Chromatic, place), Pitch::semitones(6));
+        assert_eq!(
+            window.played(Scale::Free, place, 2),
+            free.raised(200),
+            "transposed by whole semitones"
+        );
+        let target = Pitch { cents: 1_234 };
+        let found = window.note(Scale::Free, window.place_of(Scale::Free, target));
+        assert!((1_234..=1_236).contains(&found.cents), "{found:?}");
     }
 
     proptest! {

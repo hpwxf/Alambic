@@ -5,6 +5,46 @@
 //! set of pitch classes it keeps, twelve bits from the root. Quantising
 //! keeps a step's note as stored, so changing the scale changes what it
 //! plays, never what it holds: back to the first scale, the same melody.
+//!
+//! What a step plays is a [`Pitch`], in cents: a quantised scale gives
+//! whole semitones, `FREE` the window's pitch to the cent, with no root
+//! (journal/D-047, revision of 2026-12-05).
+
+/// A pitch in cents above the root, a hundred a semitone, any sign: what a
+/// step plays, whole semitones in a quantised scale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pitch {
+    /// Cents above the root.
+    pub cents: i32,
+}
+
+impl Pitch {
+    /// Cents a semitone.
+    pub const SEMITONE: i32 = 100;
+
+    /// `semitones` above the root.
+    #[must_use]
+    pub const fn semitones(semitones: i32) -> Self {
+        Self {
+            cents: semitones * Self::SEMITONE,
+        }
+    }
+
+    /// The nearest semitone, the upper of two as near: the note a scale's
+    /// degrees reckon from.
+    #[must_use]
+    pub const fn nearest_semitone(self) -> i32 {
+        (self.cents + Self::SEMITONE / 2).div_euclid(Self::SEMITONE)
+    }
+
+    /// The pitch `cents` higher.
+    #[must_use]
+    pub const fn raised(self, cents: i32) -> Self {
+        Self {
+            cents: self.cents + cents,
+        }
+    }
+}
 
 /// The scales, in the order `SCALE` turns through them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,11 +75,14 @@ pub enum Scale {
     Blues,
     /// Six whole tones.
     Whole,
+    /// No scale: the window's pitch to the cent, and no root. Its degrees
+    /// are the chromatic scale's, a semitone each.
+    Free,
 }
 
 impl Scale {
     /// Every scale, in the order `SCALE` turns through them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Chromatic,
         Self::Major,
         Self::Minor,
@@ -53,6 +96,8 @@ impl Scale {
         Self::PentaMinor,
         Self::Blues,
         Self::Whole,
+        // Last, so that the scales saved before it keep their index.
+        Self::Free,
     ];
 
     /// Zero-based index of this scale in [`Self::ALL`].
@@ -76,7 +121,7 @@ impl Scale {
     #[must_use]
     pub const fn mask(self) -> u16 {
         match self {
-            Self::Chromatic => 0b1111_1111_1111,
+            Self::Chromatic | Self::Free => 0b1111_1111_1111,
             Self::Major => 0b1010_1011_0101,
             Self::Minor => 0b0101_1010_1101,
             Self::Dorian => 0b0110_1010_1101,
@@ -159,6 +204,43 @@ impl Scale {
         octave * 12 + class
     }
 
+    /// Whether the scale quantises: every scale but `FREE`, which has no
+    /// root either.
+    #[must_use]
+    pub const fn quantises(self) -> bool {
+        !matches!(self, Self::Free)
+    }
+
+    /// The pitch `pitch` (semitones above the root, in 16.16) plays: its
+    /// nearest semitone quantised, or, in `FREE`, its nearest cent.
+    #[must_use]
+    pub const fn pitch_of(self, pitch: i64) -> Pitch {
+        let one = 1_i64 << 16;
+        if self.quantises() {
+            let semitones = (pitch + one / 2).div_euclid(one);
+            // A window is a few octaves wide.
+            #[allow(clippy::cast_possible_truncation)]
+            let semitones = semitones as i32;
+            Pitch::semitones(self.quantize(semitones))
+        } else {
+            let cents = (pitch * Pitch::SEMITONE as i64 + one / 2).div_euclid(one);
+            #[allow(clippy::cast_possible_truncation)]
+            let cents = cents as i32;
+            Pitch { cents }
+        }
+    }
+
+    /// The pitch `by` degrees from `pitch`: from its nearest note in the
+    /// scale, or, in `FREE`, `by` semitones, its cents kept.
+    #[must_use]
+    pub const fn step_pitch(self, pitch: Pitch, by: i32) -> Pitch {
+        if self.quantises() {
+            Pitch::semitones(self.step(pitch.nearest_semitone(), by))
+        } else {
+            pitch.raised(by * Pitch::SEMITONE)
+        }
+    }
+
     /// The note `by` degrees from `note` in the scale, `note` taken to its
     /// nearest first.
     #[must_use]
@@ -182,6 +264,7 @@ pub const SCALE_NAMES: [&str; Scale::ALL.len()] = [
     "PENTA MIN",
     "BLUES",
     "WHOLE",
+    "FREE",
 ];
 
 /// The roots, as the screen writes them.
@@ -259,28 +342,28 @@ pub const CHORD_NAMES: [&str; Chord::ALL.len()] = ["TRIAD", "7TH", "SUS2", "SUS4
 /// The tones of a chord beside its note.
 pub const CHORD_TONES: usize = 2;
 
-/// The tones of `chord` on `note` (semitones above the root, in `scale`),
-/// lowest first, once inverted: `inversion` above 0 raises the lower tone an
-/// octave, below 0 lowers the upper one, 0 leaves them as stacked.
+/// The tones of `chord` on `note` (in `scale`), lowest first, once
+/// inverted: `inversion` above 0 raises the lower tone an octave, below 0
+/// lowers the upper one, 0 leaves them as stacked.
 ///
 /// The thirds are stacked in the scale, so the chord is the scale's own; the
 /// chromatic scale, whose thirds would be seconds, borrows the major scale's
-/// from the note.
+/// from the note, and so does `FREE`, the note's cents carried to its tones.
 #[must_use]
-pub fn chord(scale: Scale, note: i32, chord: Chord, inversion: i8) -> [i32; CHORD_TONES] {
-    let (harmony, base) = match scale {
-        Scale::Chromatic => (Scale::Major, 0),
-        _ => (scale, note),
+pub fn chord(scale: Scale, note: Pitch, chord: Chord, inversion: i8) -> [Pitch; CHORD_TONES] {
+    let octave = 12 * Pitch::SEMITONE;
+    let (harmony, base, offset) = match scale {
+        Scale::Chromatic | Scale::Free => (Scale::Major, 0, note.cents),
+        _ => (scale, note.nearest_semitone(), 0),
     };
-    let offset = note - base;
     let mut tones = chord.tones().map(|tone| match tone {
-        Tone::Degrees(degrees) => harmony.step(base, degrees) + offset,
-        Tone::Octaves(octaves) => note + 12 * octaves,
+        Tone::Degrees(degrees) => Pitch::semitones(harmony.step(base, degrees)).raised(offset),
+        Tone::Octaves(octaves) => note.raised(octave * octaves),
     });
     tones.sort_unstable();
     match inversion.signum() {
-        1 => tones[0] += 12,
-        -1 => tones[CHORD_TONES - 1] -= 12,
+        1 => tones[0] = tones[0].raised(octave),
+        -1 => tones[CHORD_TONES - 1] = tones[CHORD_TONES - 1].raised(-octave),
         _ => {}
     }
     tones.sort_unstable();
@@ -289,11 +372,16 @@ pub fn chord(scale: Scale, note: i32, chord: Chord, inversion: i8) -> [i32; CHOR
 
 #[cfg(test)]
 mod tests {
-    use super::{CHORD_NAMES, Chord, SCALE_NAMES, Scale, chord};
+    use super::{CHORD_NAMES, Chord, Pitch, SCALE_NAMES, Scale, chord};
+
+    /// `chord` on whole semitones, in semitones.
+    fn semis(scale: Scale, note: i32, kind: Chord, inversion: i8) -> [i32; 2] {
+        chord(scale, Pitch::semitones(note), kind, inversion).map(|tone| tone.cents / 100)
+    }
 
     #[test]
     fn every_scale_holds_its_root_and_its_count() {
-        let counts = [12, 7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 6, 6];
+        let counts = [12, 7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 6, 6, 12];
         for (scale, count) in Scale::ALL.into_iter().zip(counts) {
             assert!(scale.contains(0), "{scale:?}");
             assert_eq!(scale.notes_per_octave(), count, "{scale:?}");
@@ -338,28 +426,58 @@ mod tests {
 
     #[test]
     fn chords_stack_thirds_in_the_scale() {
-        assert_eq!(chord(Scale::Major, 0, Chord::Triad, 0), [4, 7], "C: E G");
-        assert_eq!(chord(Scale::Major, 2, Chord::Triad, 0), [5, 9], "D minor");
-        assert_eq!(chord(Scale::Major, 0, Chord::Seventh, 0), [4, 11]);
-        assert_eq!(chord(Scale::Major, 0, Chord::Sus2, 0), [2, 7]);
-        assert_eq!(chord(Scale::Major, 0, Chord::Sus4, 0), [5, 7]);
-        assert_eq!(chord(Scale::Minor, 0, Chord::Triad, 0), [3, 7]);
-        assert_eq!(chord(Scale::Major, 0, Chord::Octaves, 0), [-12, 12]);
+        assert_eq!(semis(Scale::Major, 0, Chord::Triad, 0), [4, 7], "C: E G");
+        assert_eq!(semis(Scale::Major, 2, Chord::Triad, 0), [5, 9], "D minor");
+        assert_eq!(semis(Scale::Major, 0, Chord::Seventh, 0), [4, 11]);
+        assert_eq!(semis(Scale::Major, 0, Chord::Sus2, 0), [2, 7]);
+        assert_eq!(semis(Scale::Major, 0, Chord::Sus4, 0), [5, 7]);
+        assert_eq!(semis(Scale::Minor, 0, Chord::Triad, 0), [3, 7]);
+        assert_eq!(semis(Scale::Major, 0, Chord::Octaves, 0), [-12, 12]);
     }
 
     #[test]
     fn the_chromatic_scale_borrows_major_thirds() {
-        assert_eq!(chord(Scale::Chromatic, 1, Chord::Triad, 0), [5, 8]);
+        assert_eq!(semis(Scale::Chromatic, 1, Chord::Triad, 0), [5, 8]);
     }
 
     #[test]
     fn an_inversion_raises_the_lower_tone_or_lowers_the_upper() {
-        assert_eq!(chord(Scale::Major, 0, Chord::Triad, 1), [7, 16], "E up");
-        assert_eq!(chord(Scale::Major, 0, Chord::Triad, -1), [-5, 4], "G down");
+        assert_eq!(semis(Scale::Major, 0, Chord::Triad, 1), [7, 16], "E up");
+        assert_eq!(semis(Scale::Major, 0, Chord::Triad, -1), [-5, 4], "G down");
         assert_eq!(
-            chord(Scale::Major, 0, Chord::Triad, 9),
+            semis(Scale::Major, 0, Chord::Triad, 9),
             [7, 16],
             "one tone at most"
         );
+    }
+
+    #[test]
+    fn free_plays_the_cent_and_steps_by_semitones() {
+        let one = 1_i64 << 16;
+        // 2.3 semitones: D in C major, 230 cents in `FREE`.
+        let pitch = 2 * one + 3 * one / 10;
+        assert_eq!(Scale::Major.pitch_of(pitch), Pitch::semitones(2));
+        assert_eq!(Scale::Free.pitch_of(pitch), Pitch { cents: 230 });
+        assert_eq!(Scale::Free.pitch_of(-pitch), Pitch { cents: -230 });
+        assert!(!Scale::Free.quantises());
+        let free = Pitch { cents: 230 };
+        assert_eq!(Scale::Free.step_pitch(free, 2), Pitch { cents: 430 });
+        assert_eq!(
+            Scale::Major.step_pitch(free, 1),
+            Pitch::semitones(4),
+            "D to E"
+        );
+        assert_eq!(Pitch { cents: 249 }.nearest_semitone(), 2);
+        assert_eq!(Pitch { cents: 250 }.nearest_semitone(), 3);
+        assert_eq!(Pitch { cents: -250 }.nearest_semitone(), -2);
+    }
+
+    #[test]
+    fn free_borrows_major_thirds_and_keeps_its_cents() {
+        let note = Pitch { cents: 130 };
+        let tones = chord(Scale::Free, note, Chord::Triad, 0);
+        assert_eq!(tones, [Pitch { cents: 530 }, Pitch { cents: 830 }]);
+        let up = chord(Scale::Free, note, Chord::Octaves, 0);
+        assert_eq!(up, [Pitch { cents: -1_070 }, Pitch { cents: 1_330 }]);
     }
 }
