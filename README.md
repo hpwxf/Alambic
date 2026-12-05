@@ -217,6 +217,12 @@ encoder's click closes it. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 
+The module keeps the inputs of every app in one pool of 24 (journal/D-056):
+a setting takes a place only while it has an input. When all 24 are in use,
+the submenu does not take a new input and says `FULL` at its bottom edge;
+free one elsewhere first. `cargo probe assign` is refused the same way
+(`Full`).
+
 ## System settings
 
 `SETUP`, on the global settings page (a long press of `down`), opens the

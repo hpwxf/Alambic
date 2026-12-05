@@ -241,3 +241,23 @@ Le chemin temps réel dans sa crate (`oc-realtime`, `3`), la carte dans la sienn
 * `boot` revient à 3 016 o de cadre et le code de démarrage à son niveau `s` ; la pile du démarrage redescend.
 * Le chemin par échantillon perd ≈ 12 % à quatre instances : la crate racine en `s` règle les passes de LTO pour tout
   le programme (probable, non vérifié).
+
+## Les assignations CV dans une réserve de l'hôte (2026-12-05, D-056)
+
+`cargo xtask size` donne la taille de l'état de chaque applet : celui d'`ACIDITY` était dominé par son
+`Modulations<12>` (420 o des 628), une case par réglage assignable, branché ou non. Les assignations passent dans une
+réserve de 24 entrées de l'hôte (`AssignPool`), l'applet ne gardant que son sous-menu (`AssignMenu`, 36 o).
+
+Mesuré par `cargo xtask size` et `llvm-nm`, contre `5088d76` (état d'`ACIDITY` allégé), chaque build dans son propre
+dossier `target/` :
+
+| | avant | après |
+|---|---|---|
+| `Instance` (la plus grande applet) | 632 o (`ACIDITY`) | 280 o (`MELODY`) |
+| état d'`ACIDITY` / `MELODY` / `SUPERSAW` / `RATCHET` / `TONE` | 628 / 500 / 252 / 288 / 112 o | 248 / 280 / 64 / 160 / 52 o |
+| pile au plus profond | 12 264 o (4 120 libres) | 10 296 o (6 088 libres) |
+| `ENGINE` (statique, en DTCM) | 6 400 o | 5 504 o, réserve comprise |
+| `.bss` | 0x6208 | 0x6208 (l'alignement des tampons USB qui suivent absorbe l'écart) |
+| `.text` | 0x28cb0 | 0x28cfc (+76 o) |
+
+La pile gagne 1 968 o sous `AppHost::select_at`, qui construit une `Instance`. Non essayé sur le module.
