@@ -84,6 +84,12 @@ const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 48;
 
+// The title's step ends before the tempo, `999 BPM` at the right.
+const _: () = assert!(
+    crate::apps::common::note::text_end(STEP_LEFT, "00/00")
+        < crate::apps::common::note::text_end(INPUT_RIGHT, "") - 7 * FONT_5X8.advance()
+);
+
 /// Steps at start: `MELODY`'s.
 const DEFAULT_LENGTH: u8 = 8;
 
@@ -732,8 +738,9 @@ impl RhythmApp {
         }
     }
 
-    /// The title bar: the applet, or `EDIT` in the steps with the step's
-    /// weight at the right; the step reached or edited, of the loop.
+    /// The title bar: the applet and the clock's tempo at the right, or
+    /// `EDIT` in the steps with the step's weight there; the step reached or
+    /// edited, of the loop.
     fn render_title(&self, frame: &mut FrameBuffer) {
         let lit = TextStyle::lit(&FONT_5X8);
         let (title, step) = match self.editing {
@@ -747,16 +754,20 @@ impl RhythmApp {
             None => write!(at, "--/{:02}", self.pattern.length()),
         };
         text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
-        if let Some(step) = self.editing {
-            let mut weight = TextBuf::<8>::new();
-            let _ = write!(weight, "W{}", self.pattern.beat(step).weight);
-            text::draw(
-                frame,
-                weight.as_str(),
-                Point::new(INPUT_RIGHT, 0),
-                lit.aligned(Alignment::Right),
-            );
-        }
+        // At the right, the clock's tempo, as `RATCHET` writes it; in the
+        // editor, the edited step's weight in its place.
+        let mut right = TextBuf::<8>::new();
+        let _ = match (self.editing, self.tempo.bpm()) {
+            (Some(step), _) => write!(right, "W{}", self.pattern.beat(step).weight),
+            (None, Some(bpm)) => write!(right, "{bpm:>3} BPM"),
+            (None, None) => write!(right, "--- BPM"),
+        };
+        text::draw(
+            frame,
+            right.as_str(),
+            Point::new(INPUT_RIGHT, 0),
+            lit.aligned(Alignment::Right),
+        );
     }
 
     /// A page of settings under the title bar, the one picked highlighted.
@@ -1147,6 +1158,22 @@ mod tests {
         }
         assert_eq!(trigs, core::array::from_fn(|clock| clock * 10));
         assert_eq!(loops, [0, 80], "with the first step of each pass");
+    }
+
+    #[test]
+    fn the_title_shows_the_clocks_tempo() {
+        use crate::framebuffer::FrameBuffer;
+        let mut app = Standalone::new(RhythmApp::new());
+        assert_eq!(app.tempo.bpm(), None, "unknown before two clocks");
+        // A clock every 125 ms: 480 BPM, sixteenths at 120.
+        for ms in 0..500 {
+            let _ = tick(&mut app, ms % 125 < 5);
+        }
+        assert_eq!(app.tempo.bpm(), Some(480));
+        let mut frame = FrameBuffer::new();
+        app.render_title(&mut frame);
+        let lit = (80..128).any(|x| (0..8).any(|y| frame.pixel(x, y)));
+        assert!(lit, "the tempo at the right of the title");
     }
 
     #[test]
