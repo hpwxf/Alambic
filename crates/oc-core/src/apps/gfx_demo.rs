@@ -11,7 +11,7 @@
 //! The outputs carry the simulated signals, so a scope can follow them: A the
 //! LFO, B the Euclidean gate, C the first knob, D the tuner's needle.
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -187,19 +187,21 @@ impl GfxDemoApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            page: 0,
-            focus: 0,
-            knobs: KNOB_START,
-            shape: 0,
-            hits: 5,
-            clock_micros: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                page: 0,
+                focus: 0,
+                knobs: KNOB_START,
+                shape: 0,
+                hits: 5,
+                clock_micros: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// The page on screen.

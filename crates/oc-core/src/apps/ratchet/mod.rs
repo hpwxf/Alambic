@@ -34,7 +34,7 @@
 
 pub mod burst;
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::burst::{
@@ -336,25 +336,27 @@ impl RatchetApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            settings: DEFAULT_BURST,
-            passthru: true,
-            first_unit: FirstUnit::Millis,
-            division: DEFAULT_DIVISION,
-            tempo: Tempo::new(),
-            assign_menu: AssignMenu::new(),
-            seed: 0x2545_F491,
-            selected: 0,
-            gate: false,
-            running: None,
-            pulse_a_micros: 0,
-            pulse_b_micros: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                settings: DEFAULT_BURST,
+                passthru: true,
+                first_unit: FirstUnit::Millis,
+                division: DEFAULT_DIVISION,
+                tempo: Tempo::new(),
+                assign_menu: AssignMenu::new(),
+                seed: 0x2545_F491,
+                selected: 0,
+                gate: false,
+                running: None,
+                pulse_a_micros: 0,
+                pulse_b_micros: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// The burst settings as the panel sets them.

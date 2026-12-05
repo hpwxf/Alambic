@@ -25,7 +25,8 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
   non. Puis `restart` appelle `App::start` sur l'applet en place : ce qu'une applet calcule au départ se calcule là,
   sans cas particulier. `MELODY` y tire sa séquence et calcule ses sorties (un tirage ne peut pas être `const`, §2) ;
   les autres ont un `start` vide. `DiagnosticApp` et `CvPresence` deviennent constants.
-* **Le chemin est sûr par construction (D-057)** : `blank` et `start` prennent un jeton, `fresh::Blank`, que seul le
+* **Le chemin est sûr par construction (D-057)** : `blank` rend un `Unstarted<Self>`, jamais l'applet nue ; `blank`
+  et `start` prennent un jeton, `fresh::Blank`, que seul le
   module `apps::fresh` peut fabriquer (champ privé). Hors de ce module, impossible d'obtenir une applet non démarrée
   ou d'en démarrer une. Dans ce module, une constante ne sort que comme `Unstarted` (par valeur, pour `new()` :
   l'applet ne s'obtient que par `start`) ou sous le garde `UnstartedIn` (sur place, `Instance::restart` : son `drop`

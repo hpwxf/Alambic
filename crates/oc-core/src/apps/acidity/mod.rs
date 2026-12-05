@@ -28,7 +28,7 @@ pub mod face;
 pub mod generator;
 pub mod trace;
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::dsp::{
@@ -387,29 +387,31 @@ impl AcidityApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            selected: 0,
-            values: DEFAULTS,
-            assign_menu: AssignMenu::new(),
-            note: Note {
-                strike: 0,
-                gate: false,
-                glide: false,
-                accented: false,
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                selected: 0,
+                values: DEFAULTS,
+                assign_menu: AssignMenu::new(),
+                note: Note {
+                    strike: 0,
+                    gate: false,
+                    glide: false,
+                    accented: false,
+                },
+                striking: false,
+                since_strike_micros: u32::MAX,
+                idle_micros: face::SLEEP_MICROS,
+                pitch: 0,
+                pitch_held_micros: 0,
+                glided: false,
+                face: Face::new(),
+                trace: Trace::new(),
             },
-            striking: false,
-            since_strike_micros: u32::MAX,
-            idle_micros: face::SLEEP_MICROS,
-            pitch: 0,
-            pitch_held_micros: 0,
-            glided: false,
-            face: Face::new(),
-            trace: Trace::new(),
-        }
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns what the outputs carry.

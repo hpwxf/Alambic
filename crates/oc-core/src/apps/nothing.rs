@@ -6,7 +6,7 @@
 //! other, and which `-` in the menu puts back. Its screen has no title
 //! (journal/D-054) and says what the slot is and how to fill it.
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::framebuffer::{FrameBuffer, WIDTH_I32};
@@ -32,11 +32,10 @@ impl NothingApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(Self, token)
     }
 }
 

@@ -122,8 +122,10 @@ Details per crate: `docs/agents/code-map.md`.
   there is an applet, and `cargo xtask size` counts it as shared
   (journal/D-052).
 * **An applet is a constant, then started, only through
-  `oc_core::apps::fresh`**: each applet has `const fn blank(_: Blank)` (its
-  defaults, nothing computed), `new()` (`fresh::blank(Self::blank).start()`,
+  `oc_core::apps::fresh`**: each applet has
+  `const fn blank(token: Blank) -> Unstarted<Self>` (its defaults, nothing
+  computed, wrapped by `Unstarted::new(Self { .. }, token)`), `new()`
+  (`fresh::blank(Self::blank).start()`,
   a ready applet), and its own `App::start(&mut self, _: &Blank)`, empty if
   nothing is computed (`MELODY` draws its sequence there). Only `fresh` can
   make a `Blank`, so only it holds an unstarted applet, and a constant

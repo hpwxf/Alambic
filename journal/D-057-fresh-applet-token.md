@@ -5,7 +5,7 @@
 | **Identifiant** | D-057 |
 | **Date** | 2026-12-05 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée (2026-12-05 : `Unstarted`, voir en fin) |
+| **Statut** | adoptée, révisée deux fois (2026-12-05 : `Unstarted`, puis `blank` rend un `Unstarted` ; voir en fin) |
 | **Commits** | branche `stack-in-place` (PR #50, issue #38) : cette entrée avec le code qu'elle décrit |
 | **Relations** | précise le trait `App` de D-043 ; budget de pile de D-038 ; s'appuie sur D-056 (états d'applet réduits) ; `oc-core` sans `unsafe` (D-002) |
 
@@ -104,4 +104,17 @@ ni ne le gardant.
 **Coût** : une quarantaine de lignes dans `fresh.rs` ; pile, cadres et tailles inchangés (le garde est inliné dans
 `restart`, `.rodata` +8 o). Un troisième doctest `compile_fail` vérifie qu'on ne prend pas l'applet d'un `Unstarted`
 sans la démarrer.
+
+## Révision du 2026-12-05, suite : `blank` ne rend plus une applet nue
+
+**Ce qui restait.** `blank(_: Blank) -> Self` rendait une applet nue, non démarrée : là où il y a un jeton (dans
+`fresh`), on pouvait encore la prendre et s'en servir sans la démarrer (relevé par l'utilisateur).
+
+**Ce qui change.** `blank(token: Blank) -> Unstarted<Self>` : l'applet sort de sa constante déjà enfermée, par
+`Unstarted::new(app, token)` (une `const fn`, qui prend elle aussi le jeton). `fresh::blank(make)` ne fait plus que
+fournir le jeton. Une applet non démarrée n'existe plus nue qu'à trois endroits, tous dans `fresh.rs` et visibles à la
+relecture : le corps d'`Unstarted::start`, les bras de `write_blank` (`const { App::blank(Blank(())).0 }`, la
+constante passée aussitôt au garde) et `Instance::NOTHING` ; plus le littéral `Self { .. }` dans le corps du `blank`
+de chaque applet, que Rust ne permet pas d'interdire au module qui définit le type. Pile, cadres et tailles
+inchangés : la projection `.0` se fait dans le bloc `const`, la constante reste écrite en place.
 

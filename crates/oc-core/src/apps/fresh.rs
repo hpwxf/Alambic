@@ -8,14 +8,18 @@
 //! it once the applet is in place. Between the two, the applet must not run,
 //! and the start must not be forgotten.
 //!
-//! [`Blank`] keeps the first: both `blank` and [`App::start`] take one, and
-//! only this module can make one. The second is kept by what a constant
-//! comes out as: [`Unstarted`] by value, whose applet is out of reach until
-//! [`Unstarted::start`]; [`UnstartedIn`] in place, which starts the applet
-//! when it is dropped. No path writes an applet's constant without one of
-//! them (revision of 2026-12-05).
+//! [`Blank`] keeps the first: an applet's `blank`, [`Unstarted::new`] and
+//! [`App::start`] take one, and only this module can make one. The second
+//! is kept by what a constant comes out as: an applet's `blank` gives an
+//! [`Unstarted`], whose applet is out of reach but through
+//! [`Unstarted::start`]; written in place, it comes out under an
+//! [`UnstartedIn`], which starts the applet when it is dropped (revisions of
+//! 2026-12-05).
 //!
-//! A token is made only by [`blank`], [`Unstarted::start`],
+//! An applet not started exists bare in two places only, both here: inside
+//! [`Unstarted::start`], and in the arms of `write_blank`, which hand it
+//! straight to the guard; and in [`Instance::NOTHING`], which has nothing to
+//! start. A token is made only by [`blank`], [`Unstarted::start`],
 //! [`UnstartedIn`]'s `drop`, the arms of `write_blank` and
 //! [`Instance::NOTHING`]: none returns or stores one.
 
@@ -24,8 +28,8 @@ use super::{
     ScopeApp, SupersawApp, ToneApp,
 };
 
-/// The right to hold an applet not yet started: to make one (`blank`) or
-/// to start one ([`App::start`]). Its field is private, so only this module
+/// The right to make an applet not yet started (`blank`,
+/// [`Unstarted::new`]) or to start one ([`App::start`]). Its field is private, so only this module
 /// makes one; it must never become `Clone`, `Copy` or `Default`, or it would
 /// leak (journal/D-057).
 ///
@@ -56,6 +60,14 @@ pub struct Blank(());
 #[must_use = "an applet that is not started cannot be used: call `start`"]
 pub struct Unstarted<A>(A);
 
+impl<A> Unstarted<A> {
+    /// `app`, the constant an applet's `blank` writes, kept from use until
+    /// started.
+    pub const fn new(app: A, _: Blank) -> Self {
+        Self(app)
+    }
+}
+
 impl<A: App> Unstarted<A> {
     /// The applet, started: the only way to it.
     pub fn start(mut self) -> A {
@@ -64,11 +76,12 @@ impl<A: App> Unstarted<A> {
     }
 }
 
-/// The constant `make` gives, by value, not yet started: what an applet's
-/// `new` starts, for the tests, the benches and `Default`. The firmware's
-/// applets are made in place by [`Instance::restart`] instead.
-pub fn blank<A: App>(make: impl FnOnce(Blank) -> A) -> Unstarted<A> {
-    Unstarted(make(Blank(())))
+/// What `make` (an applet's `blank`) gives, given the token it takes: what
+/// an applet's `new` starts, by value, for the tests, the benches and
+/// `Default`. The firmware's applets are made in place by
+/// [`Instance::restart`] instead.
+pub fn blank<A: App>(make: impl FnOnce(Blank) -> Unstarted<A>) -> Unstarted<A> {
+    make(Blank(()))
 }
 
 /// An instance whose applet is written from its constant but not started:
@@ -94,19 +107,19 @@ impl Drop for UnstartedIn<'_> {
 fn write_blank(instance: &mut Instance, id: AppId) -> UnstartedIn<'_> {
     match id {
         AppId::Diagnostic => {
-            *instance = Instance::Diagnostic(const { DiagnosticApp::blank(Blank(())) });
+            *instance = Instance::Diagnostic(const { DiagnosticApp::blank(Blank(())).0 });
         }
-        AppId::Scope => *instance = Instance::Scope(const { ScopeApp::blank(Blank(())) }),
-        AppId::Gfx => *instance = Instance::Gfx(const { GfxDemoApp::blank(Blank(())) }),
-        AppId::Ratchet => *instance = Instance::Ratchet(const { RatchetApp::blank(Blank(())) }),
-        AppId::Tone => *instance = Instance::Tone(const { ToneApp::blank(Blank(())) }),
+        AppId::Scope => *instance = Instance::Scope(const { ScopeApp::blank(Blank(())).0 }),
+        AppId::Gfx => *instance = Instance::Gfx(const { GfxDemoApp::blank(Blank(())).0 }),
+        AppId::Ratchet => *instance = Instance::Ratchet(const { RatchetApp::blank(Blank(())).0 }),
+        AppId::Tone => *instance = Instance::Tone(const { ToneApp::blank(Blank(())).0 }),
         AppId::Supersaw => {
-            *instance = Instance::Supersaw(const { SupersawApp::blank(Blank(())) });
+            *instance = Instance::Supersaw(const { SupersawApp::blank(Blank(())).0 });
         }
         AppId::Nothing => *instance = Instance::NOTHING,
-        AppId::Melody => *instance = Instance::Melody(const { MelodyApp::blank(Blank(())) }),
+        AppId::Melody => *instance = Instance::Melody(const { MelodyApp::blank(Blank(())).0 }),
         AppId::Acidity => {
-            *instance = Instance::Acidity(const { AcidityApp::blank(Blank(())) });
+            *instance = Instance::Acidity(const { AcidityApp::blank(Blank(())).0 });
         }
     }
     UnstartedIn(instance)
@@ -117,7 +130,7 @@ impl Instance {
     /// written over in place ([`Self::restart`]). The one constant applet
     /// not written through [`UnstartedIn`]: `NOTHING` has no state and its
     /// `start` does nothing, so this is what starting it would leave.
-    pub const NOTHING: Self = Self::Nothing(NothingApp::blank(Blank(())));
+    pub const NOTHING: Self = Self::Nothing(NothingApp::blank(Blank(())).0);
 
     /// A fresh applet of kind `id`, as it starts.
     #[must_use]

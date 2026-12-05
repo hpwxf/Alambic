@@ -28,7 +28,7 @@ pub mod scale;
 pub mod sequence;
 pub mod window;
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
@@ -568,27 +568,29 @@ impl MelodyApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            settings: Settings::DEFAULT,
-            sequence: Sequence::BLANK,
-            transpose: 0,
-            playing: 0,
-            tempo: Tempo::new(),
-            // No input at start, `TRANSPOSE` included: one is given in the
-            // submenu, as to any other setting.
-            assign_menu: AssignMenu::new(),
-            selected: 0,
-            editing: None,
-            clock: false,
-            reset: false,
-            gate: Gate::SHUT,
-            rerolled: None,
-            outputs: [0; CV_CHANNELS],
-        }
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                settings: Settings::DEFAULT,
+                sequence: Sequence::BLANK,
+                transpose: 0,
+                playing: 0,
+                tempo: Tempo::new(),
+                // No input at start, `TRANSPOSE` included: one is given in the
+                // submenu, as to any other setting.
+                assign_menu: AssignMenu::new(),
+                selected: 0,
+                editing: None,
+                clock: false,
+                reset: false,
+                gate: Gate::SHUT,
+                rerolled: None,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// The settings as the panel set them.

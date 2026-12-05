@@ -22,7 +22,7 @@
 pub mod dsp;
 pub mod generator;
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use self::dsp::{FULL, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains};
@@ -233,22 +233,24 @@ impl SupersawApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            selected: 0,
-            note: DEFAULT_NOTE,
-            detune: DEFAULT_AMOUNT,
-            mix: DEFAULT_AMOUNT,
-            shape: 0,
-            width: SQUARE_WIDTH,
-            level: DEFAULT_LEVEL_MV,
-            stereo: false,
-            routed: [true; 3],
-            assign_menu: AssignMenu::new(),
-        }
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                selected: 0,
+                note: DEFAULT_NOTE,
+                detune: DEFAULT_AMOUNT,
+                mix: DEFAULT_AMOUNT,
+                shape: 0,
+                width: SQUARE_WIDTH,
+                level: DEFAULT_LEVEL_MV,
+                stereo: false,
+                routed: [true; 3],
+                assign_menu: AssignMenu::new(),
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns what the outputs carry.

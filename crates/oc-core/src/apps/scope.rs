@@ -12,7 +12,7 @@
 //! It reads no control at all, which is the point: an applet owes the engine
 //! `update` and `render`, and nothing else.
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -75,18 +75,20 @@ impl ScopeApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            trace: [0; TRACE_LEN],
-            write: 0,
-            filled: 0,
-            accumulator_micros: 0,
-            level: 0,
-            outputs: [0; CV_CHANNELS],
-        }
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                trace: [0; TRACE_LEN],
+                write: 0,
+                filled: 0,
+                accumulator_micros: 0,
+                level: 0,
+                outputs: [0; CV_CHANNELS],
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns the levels the outputs should take.

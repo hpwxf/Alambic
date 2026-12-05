@@ -11,7 +11,7 @@
 //! tone must stay clean until one is chosen. The sawtooth and the square are
 //! not band-limited and alias: that is expected of a test tone.
 
-use crate::apps::fresh::{self, Blank};
+use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
 
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
@@ -134,16 +134,18 @@ impl ToneApp {
         fresh::blank(Self::blank).start()
     }
 
-    /// What [`Self::new`] starts from, not yet started: only
-    /// [`fresh`] holds the token it takes (journal/D-057).
-    #[must_use]
-    pub const fn blank(_: Blank) -> Self {
-        Self {
-            selected: 0,
-            note: REFERENCE_NOTE,
-            amplitude: DEFAULT_AMPLITUDE_MV,
-            assign_menu: AssignMenu::new(),
-        }
+    /// What [`Self::new`] starts from, not yet started, so only to be
+    /// started: only [`fresh`] holds the token it takes (journal/D-057).
+    pub const fn blank(token: Blank) -> Unstarted<Self> {
+        Unstarted::new(
+            Self {
+                selected: 0,
+                note: REFERENCE_NOTE,
+                amplitude: DEFAULT_AMPLITUDE_MV,
+                assign_menu: AssignMenu::new(),
+            },
+            token,
+        )
     }
 
     /// Consumes one snapshot and returns what the outputs carry, its
