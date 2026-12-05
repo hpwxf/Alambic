@@ -6,7 +6,7 @@
 | **Date** | 2026-11-26 |
 | **Auteur** | Pascal Havé |
 | **Statut** | adoptée, révisée |
-| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`) ; implémentation `ee8914c` ; révision du 2026-11-26 : ce commit |
+| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`) ; implémentation `ee8914c` ; révision du 2026-11-26 : ce commit ; révision du 2026-12-05 (gamme `FREE`) : le commit qui l'ajoute |
 | **Relations** | ajoute une applet au registre de D-043 et une catégorie au menu de D-021 ; entrées et sorties routées par D-046 ; entrées CV par `oc_core::modulation` (D-036, D-045) ; sorties en millivolts tenus (D-005, D-033) ; arrondi au millivolt de la CV de hauteur laissé à D-041 ; tempo de l'horloge repris de Ratchet (D-032) |
 
 ## 1. Contexte
@@ -246,3 +246,44 @@ mélodie (manuels relus le 2026-11-27). C'était le premier manque relevé face 
 **Ce qui ferait changer d'avis.** Une liaison qui sonne mal avec des gates courtes (`GATE` bas) : la tenir à la
 longueur de `GATE` au lieu de l'étendre au pas suivant. Un rythme manuel écrasé par `DENSITY 0 %` qui gêne : un
 verrou par pas, hors des seuils.
+
+## Révision du 2026-12-05 : une gamme `FREE`, au cent et sans tonique
+
+**Contexte.** `MELODY` ne joue que des demi-tons : la fenêtre arrondit la place au demi-ton, puis la gamme
+quantifie. Les voix (`SUPERSAW`, `TONE`, `ACIDITY`) et `MELODY` affichent désormais leur hauteur en note la plus
+proche et écart en cents ; l'utilisateur a demandé une gamme non quantifiée, où la mélodie tombe entre les notes et
+où cet écart prend un sens.
+
+**Options envisagées.**
+
+* **Une gamme `FREE` au cent** : la fenêtre donne la hauteur de la place au cent près, sans quantification ; ce qui
+  joue un pas devient une hauteur en cents (`scale::Pitch`), des demi-tons entiers dans les autres gammes, dont le
+  calcul ne change pas.
+* **Au millivolt** : la hauteur directement en millivolts (1 V/octave), au plus près de la sortie mais à 1,2 cent
+  le pas, peu lisible à l'écran.
+* **Un réglage de quantification à part** (marche / arrêt) : garderait la gamme choisie pour l'accord et la marche,
+  mais deux réglages pour une seule idée, et une tonique qui n'aurait plus de sens.
+
+**Ce que l'assistant a proposé.** La gamme `FREE` au cent ; la tonique affichée `--` et ignorée, la fenêtre placée
+autour de C ; l'accord pris sur les intervalles du majeur, comme `CHROMATIC`, la note gardant ses cents ; l'édition
+d'un pas et la marche `JUMP` par demi-ton.
+
+**Décidé (réponses de l'utilisateur).** Tout ce que l'assistant a proposé :
+
+* **`FREE`** est la dernière gamme de `SCALE`, après `WHOLE`, pour que l'index des gammes déjà sauvegardées ne bouge
+  pas. Ses degrés sont ceux de la gamme chromatique.
+* **La hauteur** d'un pas est celle de la fenêtre arrondie au cent, `TRANSPOSE` ajouté en demi-tons ; A la sort au
+  millivolt près (un cent vaut 0,83 mV), comme les autres gammes.
+* **La tonique** n'a plus de sens : `ROOT` s'affiche `--` et l'encodeur ne la change pas ; la fenêtre se place autour
+  de C, à l'octave `OCTAVE`. Revenir à une autre gamme retrouve la tonique d'avant.
+* **L'accord** sur `CH1` et `CH2` emprunte les intervalles du majeur à la note, comme `CHROMATIC`, chaque ton
+  gardant les cents de la note.
+* **L'éditeur des pas** déplace la note d'un demi-ton par cran, ses cents gardés ; la marche `JUMP` va de demi-ton
+  en demi-ton à partir de la note la plus proche, et `NO REP` compare les notes les plus proches : deux hauteurs à
+  quelques cents l'une de l'autre sont la même note.
+* **L'écran** montre la note la plus proche et l'écart en cents, comme les voix ; les marques de la séquence se
+  placent au cent.
+
+**Ce qui ferait changer d'avis.** Une mélodie `FREE` qui sonne seulement faux plutôt que libre : la quantifier à une
+grille plus fine (le quart de ton) au lieu du cent. Une tonique qui manque pour placer la fenêtre : la garder comme
+centre, sans quantifier.
