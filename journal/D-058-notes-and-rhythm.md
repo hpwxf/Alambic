@@ -1,0 +1,101 @@
+# D-058 — Les hauteurs d'un côté, le rythme de l'autre : `NOTES` et `RHYTHM`, à côté de `MELODY`
+
+| | |
+|---|---|
+| **Identifiant** | D-058 |
+| **Date** | 2026-12-05 |
+| **Auteur** | Pascal Havé |
+| **Statut** | adoptée |
+| **Commits** | branche `melody-timing` (issue #43) : cette entrée, puis la mise à jour dans l'ordre du routage (révision de D-048), `RHYTHM`, `NOTES`, `MELODY` remise comme sur `master` |
+| **Relations** | issue #43 ; reprend le rythme de la branche `melody-timing` (révisions de D-047 du 2026-11-27, suites 1 et 2) ; s'appuie sur le routage interne de D-048 et sa révision du 2026-12-05 (ordre de mise à jour) ; ports de D-046 ; freeze de D-049 ; état propre d'une app de D-050 ; réglages communs de D-052 ; applet neuve de D-057 |
+
+## 1. Contexte
+
+`MELODY` (D-047) fait deux choses dans une applet : des hauteurs (une place par pas dans une fenêtre, quantifiée sur
+une gamme) et un rythme (quels pas jouent, lesquels se lient, et depuis la branche `melody-timing` combien de temps
+chacun dure, redistribué sur un groupe de périodes). Dans le code, les deux moitiés sont déjà indépendantes : les
+hauteurs ne dépendent que du pas atteint, le rythme que des `Beat`.
+
+L'utilisateur demande (2026-12-05) de séparer les rôles : la séquence mélodique d'un côté, la génération de rythme de
+l'autre, éventuellement plusieurs générateurs selon le style (meloDICER, Gamut Repetitor, Multi Repetitor). Pour
+comparer, `MELODY` reste telle qu'elle est sur `master` ; les nouvelles apps s'ajoutent à côté, et l'utilisateur
+arbitrera à l'usage.
+
+## 2. Options envisagées
+
+* **Où vit le rythme de la branche** : dans `MELODY` (le travail de la branche tel quel) ; dans une applet de rythme
+  seule, `MELODY` revenant à `master`.
+* **Combien d'applets de rythme** : une seule, qui grandira par styles ; une par style, au même contrat de ports, que
+  `NOTES` suit sans savoir laquelle l'horloge.
+* **Le code commun** : les hauteurs de `NOTES` prises dans `MELODY` (`scale`, `window`, et le tirage des places de
+  `sequence`) ; un module partagé où `MELODY` puiserait aussi ; une copie des tirages, `MELODY` restant intouchée.
+* **Le lien entre les deux** : un port interne lu au tick précédent (D-048 tel quel), la hauteur arrivant alors 1 ms
+  après la gate ; ou les emplacements mis à jour dans l'ordre du routage (révision de D-048 du 2026-12-05).
+* **Ce que `NOTES` donne pour gate** : rien (la gate de `RHYTHM` routée directement) ; une gate à elle, avec un tempo ;
+  l'écho d'une entrée `GATE` dans le même tick que la hauteur.
+
+## 3. Ce que l'assistant a proposé
+
+La proposition de l'issue #43, adaptée à la demande :
+
+* deux applets neuves, `RHYTHM` et `NOTES`, catégorie `SEQUENCE`, `AppId` 9 et 10 (après `ACIDITY`) ; `MELODY`
+  remise comme sur `master`, code, tests, écrans et guide ;
+* **`RHYTHM`** : le rythme de la branche (`DENSITY`, `LEGATO`, `PROB` du rythme, `REROLL`, `VARIATION`, `GROUP`,
+  `GRID`, `SKEW`, `GATE`, `LENGTH`), `timing.rs` déplacé dans `apps/rhythm/` ; entrées `CLOCK`, `RESET` ; ports
+  `TRIG` (une impulsion par pas atteint, joué ou non), `GATE` (un silence : un trigger sans gate ; une liaison : une
+  gate tenue sur deux triggers), `ACCENT` (le poids de durée du pas, de 0 à 5 V), `LOOP` (une impulsion avec le premier
+  trigger de chaque tour) ;
+* **`NOTES`** : les hauteurs de `MELODY` sans le rythme (`LENGTH`, `PROB`, `KEY`, `CHORD`, `OCTAVE`, `TRANSPOSE`,
+  `JUMP`, `SPREAD`, `CENTER`, `BIAS`, `REROLL`) ; entrées `CLOCK`, `RESET`, `GATE` ; ports `NOTE`, `CH1`, `CH2`,
+  `GATE` ; ni tempo ni plan ;
+* `RHYTHM` → `NOTES` lié par la page de routage (`CLOCK <- n:TRIG`, `RESET <- n:LOOP`, `GATE <- n:GATE`) ; avec des
+  `LENGTH` égales, la paire joue ce que joue `MELODY` ; d'autres générateurs de rythme pourront venir au même contrat
+  de ports ;
+* les hauteurs de `NOTES` réutilisent `melody::scale` et `melody::window`, inchangés ; le tirage des places est
+  recopié de `melody::sequence` dans `notes::sequence`, pour que `MELODY` ne bouge pas pendant la comparaison.
+
+## 4. Ce que nous avons décidé, et pourquoi
+
+La proposition, l'utilisateur ayant tranché les points ouverts de l'issue par sa demande : `MELODY` gardée telle quelle
+à côté, les noms `NOTES` et `RHYTHM` de l'issue, l'arbitrage à l'usage.
+
+* **Le rythme quitte `MELODY`.** Les révisions de D-047 faites sur la branche (rythme redistribué par groupe, `SKEW`,
+  colonnes à la largeur des pas) décrivent maintenant `RHYTHM` ; D-047 le dit dans une révision datée. Comparer
+  `MELODY` de `master` et la paire n'a de sens que si `MELODY` ne bouge pas.
+* **Une applet de rythme pour commencer**, au contrat de ports `TRIG`, `GATE`, `ACCENT`, `LOOP` : tout générateur qui
+  le tient peut horloger `NOTES`. Le style Multi Repetitor (plusieurs voies de triggers, accents, motif euclidien) est un
+  lot suivant, une applet de plus ou des modes de `RHYTHM`, à décider à l'usage. Le style Gamut Repetitor est du côté
+  des hauteurs : une instance de `NOTES` par voie.
+* **Le temps d'un trigger interne.** Une impulsion de `TRIG` ou `LOOP` dure 1 ms (`TRIGGER_MICROS`) et au moins un tick,
+  pour qu'une entrée qui la lit la voie haute un tick puis basse le suivant. Deux pas à moins de 2 ms l'un de l'autre :
+  le second est absorbé, comme un pas sans unité ; il n'envoie rien, `NOTES` ne bouge pas, et `LOOP` → `RESET` réaligne
+  les deux boucles à chaque tour.
+* **`LOOP` part avec le premier trigger du tour**, pas avec le pas 1 : un pas 1 absorbé déplacerait sinon l'alignement
+  de tout le tour. `NOTES` arme sur `RESET` avant de lire `CLOCK` dans le même tick, donc ce premier trigger joue son
+  premier pas.
+* **La gate de `NOTES` est l'écho de son entrée `GATE`**, dans le tick où la hauteur change : un module en aval qui
+  échantillonne la hauteur sur le front de la gate (S&H, quantificateur, voix numérique) lit la bonne note. Routée à
+  `OFF`, l'entrée suit `CLOCK` (`Rest::Follows`, D-046) : seule, `NOTES` donne une gate de la largeur de l'horloge,
+  sans tempo. Le délai des triggers (D-053) porte sur les deux entrées à la fois : hauteur et gate restent ensemble.
+* **L'éditeur de `NOTES`** : l'encodeur droit déplace la note d'un degré, le clic droit tire une nouvelle note pour le pas ; pas de
+  gate à basculer. **L'éditeur de `RHYTHM`** : colonnes à la largeur de la durée, barre à la hauteur du poids ;
+  l'encodeur droit change le poids, le clic bascule le pas joué / muet, l'appui long tire à nouveau son rythme.
+* **Le code.** `RHYTHM` a son `timing.rs` et son `pattern.rs` (rangs de jeu, de liaison, de poids) ; `NOTES` a son
+  `sequence.rs` (les places), copie assumée de celui de `MELODY` sur `master` : si l'une des deux voies est abandonnée,
+  rien n'est à démêler. `NOTES` puise `scale` et `window` dans `melody` ; ils iront dans un module commun si `MELODY`
+  part.
+* **Freeze (D-049).** Chaque applet figée tient ses propres tirages (`App::hold_draws`) ; figer `NOTES` laisse
+  `RHYTHM` tirer. Tenir toutes les instances, proposé par l'issue, reste à décider à l'usage. `MELODY`, revenue à
+  `master`, ne tient pas ses tirages.
+* **Patch (D-050).** L'état propre de chaque applet (places de `NOTES`, rangs de `RHYTHM`) passe par
+  `save_state` / `load_state` ; le fichier l'écrit en octets, comme pour toute app autre que `MELODY`. Une forme
+  lisible viendra si l'usage la demande.
+
+## 5. Ce qui nous ferait changer d'avis
+
+* La paire qui ne remplace pas `MELODY` à l'usage (une hauteur et sa durée qu'on veut voir ensemble, deux
+  emplacements de trop) : garder `MELODY` et retirer la paire, ou l'inverse si la paire convainc.
+* Des pas absorbés trop fréquents sur une horloge rapide : un trigger plus court sur les ports internes, au tick près.
+* Un deuxième générateur de rythme qui ne tient pas le contrat `TRIG` / `GATE` / `ACCENT` / `LOOP` : le revoir avant
+  d'en ajouter un troisième.
+* Un freeze de `NOTES` qui surprend parce que `RHYTHM` continue de tirer : tenir toutes les instances.

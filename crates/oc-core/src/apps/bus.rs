@@ -1,11 +1,12 @@
 //! What the instances publish to one another (journal/D-048): the level each
-//! output port carried on the last tick, whether or not its route sends it
+//! output port carries, whether or not its route sends it
 //! to a jack, for an assignment of another instance to read as it would a
 //! CV input, without the converters.
 //!
-//! The last tick's, for every slot alike: a reader sees the same thing
-//! whatever its place left or right of the port it reads, one tick (1 ms)
-//! late, and no loop can arise. Only a port that carries a level
+//! The host updates the slots in the order of their links, so a reader sees
+//! the level a slot already updated publishes on this tick, and the last
+//! tick's of the others: a cycle is cut there (journal/D-048, revision of
+//! 2026-12-05, [`super::order`]). Only a port that carries a level
 //! ([`PortSignal::Cv`]) is offered; an audio port, a port past the last, or
 //! the reader's own reads 0 V.
 
@@ -16,7 +17,8 @@ use crate::platform::{CV_CHANNELS, MilliVolts};
 /// The levels and the ports of every slot, as one instance sees them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bus {
-    /// The level each lane of each slot published on the last tick.
+    /// The level each lane of each slot published: on this tick for a
+    /// slot already updated, on the last for the others.
     levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
     /// The output ports of each slot's instance.
     ports: [&'static [Port]; MAX_INSTANCES],
@@ -53,8 +55,8 @@ impl Bus {
                 .is_some_and(|port| port.signal == PortSignal::Cv)
     }
 
-    /// The level port `port` of slot `slot` published on the last tick, 0 V
-    /// for one it does not offer.
+    /// The level port `port` of slot `slot` published, 0 V for one it does
+    /// not offer.
     #[must_use]
     pub fn level(&self, slot: usize, port: usize) -> MilliVolts {
         if self.offers(slot, port) {

@@ -32,6 +32,7 @@ pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
 pub mod nothing;
+pub mod order;
 pub mod param;
 pub mod ratchet;
 pub mod scope;
@@ -49,6 +50,7 @@ use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::gfx_demo::GfxDemoApp;
 use crate::apps::melody::MelodyApp;
 use crate::apps::nothing::NothingApp;
+use crate::apps::order::{Link, Links};
 use crate::apps::param::{ParamSpec, ParamValue, Refused};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::scope::ScopeApp;
@@ -240,7 +242,7 @@ impl InputSource {
     }
 
     /// The level it carries on `input`: a CV jack's, or what the port
-    /// published on the last tick, 0 V for one not offered.
+    /// published on its bus, 0 V for one not offered.
     fn level(self, input: &InputSnapshot) -> MilliVolts {
         match self {
             Self::Jack(jack) => input.cv.get(usize::from(jack)).copied().unwrap_or(0),
@@ -393,6 +395,19 @@ impl InputRoute {
         }
     }
 
+    /// The slots whose ports its lanes read, one per lane that reads one:
+    /// what orders the host's updates (journal/D-048, revision of
+    /// 2026-12-05).
+    pub fn slots_read(&self) -> impl Iterator<Item = usize> + '_ {
+        self.cv
+            .iter()
+            .chain(&self.triggers)
+            .filter_map(|source| match source {
+                InputSource::Lane { slot, .. } => Some(usize::from(*slot)),
+                InputSource::Jack(_) | InputSource::Off => None,
+            })
+    }
+
     /// `input` as an instance with this map sees it, its bus already the
     /// instance's.
     #[must_use]
@@ -417,8 +432,9 @@ pub struct InputSnapshot {
     pub buttons: ButtonEvents,
     /// Microseconds since the previous tick.
     pub elapsed_micros: u32,
-    /// What the other instances published on the last tick, for an
-    /// assignment that reads one of their ports (journal/D-048).
+    /// What the other instances published, on this tick for those already
+    /// updated, for an input that reads one of their ports (journal/D-048,
+    /// revision of 2026-12-05).
     pub bus: Bus,
 }
 
@@ -933,8 +949,9 @@ pub struct AppHost {
     long_right: bool,
     /// Whether the edits are published once that long press is released.
     apply_on_release: bool,
-    /// The level each lane of each slot published on the last tick, for
-    /// the others to read (journal/D-048).
+    /// The level each lane of each slot published, for the others to read
+    /// (journal/D-048): on the last tick between ticks, and during one, on
+    /// this tick for the slots already updated.
     levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
     /// How many ticks late every instance sees its trigger inputs, whatever
     /// they read: a global setting (journal/D-053).
@@ -1085,7 +1102,7 @@ impl AppHost {
 
     /// What the instance at `reader` (`None`: no instance) reads of the
     /// others' ports: the levels they published on the last tick
-    /// (journal/D-048).
+    /// (journal/D-048), what a reader outside the tick sees.
     #[must_use]
     pub fn bus(&self, reader: Option<usize>) -> Bus {
         Bus::new(self.levels, self.ports(), reader)
@@ -1339,9 +1356,26 @@ impl AppHost {
         route
     }
 
+    /// How each slot reads the others' ports, through its input ports or
+    /// its assignments.
+    fn links(&self) -> Links {
+        let mut links = Links::NONE;
+        for (reader, slot) in self.slots.iter().enumerate() {
+            for source in slot.inputs.slots_read() {
+                links.add(reader, source, Link::Input);
+            }
+            for source in self.assigns.slots_read(owner_at(reader)) {
+                links.add(reader, source, Link::Assign);
+            }
+        }
+        links
+    }
+
     /// Runs one tick of every instance: what each slot's lanes carry and
-    /// where they go. Only the one with the focus sees the panel. Each sees
-    /// the levels every slot published on the last tick (journal/D-048).
+    /// where they go. Only the one with the focus sees the panel. The slots
+    /// go in the order of their links, each reading the levels of a slot
+    /// already updated as they are on this tick, the others' as on the last
+    /// (journal/D-048, revision of 2026-12-05).
     pub fn update(&mut self, input: &InputSnapshot) -> [Routed<Sound>; MAX_INSTANCES] {
         let mut input = *input;
         let freezing = self.follow_freeze(&mut input);
@@ -1349,18 +1383,14 @@ impl AppHost {
         quiet.silence_controls();
         let focused = self.focused_slot();
         let outputs = self.ports();
-        let last = self.levels;
+        let order = self.links().order();
         let delay = self.trigger_delay;
         let mut parts = [Routed::OFF; MAX_INSTANCES];
         let edited = &mut self.edited;
         let pool = &mut self.assigns;
-        for (index, ((slot, part), levels)) in self
-            .slots
-            .iter_mut()
-            .zip(&mut parts)
-            .zip(&mut self.levels)
-            .enumerate()
-        {
+        let levels = &mut self.levels;
+        for index in order {
+            let slot = &mut self.slots[index];
             let frozen = edited.as_ref().is_some_and(|(at, _)| *at == index);
             // A frozen applet plays on without the panel; its copy takes it.
             let mut seen = if index == focused && !frozen {
@@ -1368,7 +1398,7 @@ impl AppHost {
             } else {
                 quiet
             };
-            seen.bus = Bus::new(last, outputs, Some(index));
+            seen.bus = Bus::new(*levels, outputs, Some(index));
             if slot.inputs != InputRoute::IDENTITY {
                 seen = slot.inputs.apply(&seen);
             }
@@ -1376,8 +1406,8 @@ impl AppHost {
             let app = slot.instance.app_mut();
             app.hold_draws(frozen);
             let params = app.update(&seen, &mut pool.read_view(owner_at(index), &seen));
-            *levels = published(&params, outputs[index]);
-            *part = Routed {
+            levels[index] = published(&params, outputs[index]);
+            parts[index] = Routed {
                 params,
                 route: slot.route,
             };

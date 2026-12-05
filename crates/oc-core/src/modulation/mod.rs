@@ -293,7 +293,7 @@ impl Source {
     }
 
     /// What it reads now, before any shaping: the jack's level in `cv`, or
-    /// the level the port published on the last tick on `bus`.
+    /// the level the port published on `bus`.
     #[must_use]
     pub fn read(self, cv: &[MilliVolts; CV_CHANNELS], bus: &Bus) -> MilliVolts {
         match self {

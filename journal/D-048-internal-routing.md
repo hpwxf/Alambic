@@ -6,7 +6,7 @@
 | **Date** | 2026-11-27 |
 | **Auteur** | Pascal Havé |
 | **Statut** | adoptée, révisée |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`) ; implémentation `1d868b9` ; révision du 2026-11-27 (assignation stricte, noms) : `0d40cb2` ; ports d'entrée internes : `c439365` ; `OFF`, marque d'horloge de `RATCHET`, emplacements de 1 à 4 : `e029434`, `a37eab3` |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`) ; implémentation `1d868b9` ; révision du 2026-11-27 (assignation stricte, noms) : `0d40cb2` ; ports d'entrée internes : `c439365` ; `OFF`, marque d'horloge de `RATCHET`, emplacements de 1 à 4 : `e029434`, `a37eab3` ; mise à jour dans l'ordre du routage (révision du 2026-12-05) : branche `melody-timing`, issue #43 |
 | **Relations** | étend l'`Assign` de D-035 / D-036 et son assignation par le trait (D-045) ; lit les ports des instances de D-046 ; les ports d'entrée de la carte d'entrées de D-046 lisent aussi un port interne (révision du 2026-11-27, ports d'entrée) ; millivolts de D-005 ; premier pas du « routage futur » annoncé par D-043 |
 
 ## 1. Contexte
@@ -133,3 +133,34 @@ seuil réglable par port, ou le front montant du niveau seul.
 **Ce qui ferait changer d'avis.** Une source dont le niveau bas reste au-dessus de 1 V (une hauteur prise pour
 horloge) : un seuil par port. Une horloge rapide mal servie par le tick de retard : la valeur du tick en cours pour les
 emplacements de gauche, comme au § 5.
+
+## Révision du 2026-12-05 : les emplacements mis à jour dans l'ordre du routage
+
+**Contexte.** Le signal annoncé au § 5 arrive avec l'issue #43 (D-058) : `RHYTHM` horloge `NOTES` par un port
+interne. Au tick précédent, la hauteur de `NOTES` change un tick après le trigger, et un module en aval qui
+échantillonne la hauteur sur le front de la gate (S&H, quantificateur, voix numérique) joue la note d'avant pendant
+tout un pas.
+
+**Options.** La valeur du tick en cours pour les seuls emplacements de gauche (§ 5) : simple, mais le sens du lien
+dépend des places, que l'utilisateur ne choisit pas pour cela. Les emplacements mis à jour dans l'ordre des liens
+(tri topologique), une source déjà mise à jour lue à sa valeur du tick : le lien marche quelles que soient les
+places, au prix d'une règle pour couper un cycle.
+
+**Proposé et décidé** (proposition de l'issue #43, reprise par l'assistant) :
+
+* `AppHost::update` met à jour les quatre emplacements dans l'ordre des liens : un emplacement dont un port d'entrée
+  (`InputRoute`) ou une assignation (la réserve, D-056) lit un port d'un autre passe après lui. L'ordre se recalcule à
+  chaque tick : avec quatre nœuds, c'est moins cher que de le tenir à jour à chaque changement de route, et il suit un
+  changement sans rien oublier ;
+* une source déjà mise à jour dans ce tick se lit à sa valeur du tick ; une autre, à celle du tick précédent ;
+* un cycle reste possible ; il est coupé où l'ordre le casse, par une règle fixe : passe d'abord, parmi les
+  emplacements restants, celui dont les liens en attente ne sont que des assignations, sinon le plus bas ; ses liens
+  entrants encore en attente lisent le tick précédent. Une assignation se coupe ainsi avant une entrée d'horloge ou
+  de trigger, sinon le lien vers l'emplacement le plus bas ;
+* une app qui lit ses propres sorties reste interdite ; le graphe se fait par emplacement, pas par port, puisqu'un
+  `update` calcule tous les ports d'une app ;
+* sans lien, l'ordre est celui des emplacements, comme avant : rien ne change pour un patch sans routage interne.
+
+**Ce qui ferait changer d'avis.** Un cycle voulu dont la coupure surprend à l'usage : une coupure choisie par
+l'utilisateur dans la page de routage. Un coût mesurable du tri à chaque tick (`cargo probe stats`) : le tenir à jour
+aux seuls changements de route et d'assignation.
