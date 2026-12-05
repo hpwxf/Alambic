@@ -29,7 +29,7 @@ use self::generator::SupersawParams;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
 use crate::apps::common::note::{
-    self, NOTE_SPEC, NOTE_SWEEP, frequency_from, note_name, pitch_permille, write_hertz,
+    self, NOTE_SPEC, NOTE_SWEEP, frequency_from, note_name, pitch_permille, pitch_text, write_pitch,
 };
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -176,8 +176,21 @@ const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
     },
 )];
 
-/// Right edge of a setting's value, left of the input's name.
+/// Right edge of a setting's value, left of the input's name; of the
+/// title's note too, over `NOTE`'s value.
 const VALUE_RIGHT: i32 = 98;
+
+// The title's widest note fits between `SUPERSAW` and `VALUE_RIGHT`, and
+// its widest cents between there and the right edge, a space apart each.
+#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+// A handful of characters.
+const _: () = {
+    let advance = FONT_5X8.advance();
+    let title_end = TITLE_LEFT + "SUPERSAW".len() as i32 * advance;
+    assert!(title_end + advance <= VALUE_RIGHT - note::NOTE_CHARS as i32 * advance);
+    let cents_left = WIDTH_I32 - 2 - note::CENTS_CHARS as i32 * advance;
+    assert!(VALUE_RIGHT + advance <= cents_left);
+};
 
 /// Settings shown per page: the waveform's on the first, `LEVEL` and
 /// `STEREO` on the second.
@@ -458,8 +471,15 @@ impl SupersawApp {
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, "SUPERSAW", Point::new(TITLE_LEFT, 0), lit);
-        let hertz = write_hertz(self.frequency(assigned));
-        text::draw(frame, hertz.as_str(), Point::new(last, 0), right);
+        // The note over `NOTE`'s value, the cents over the inputs' column.
+        let pitch = pitch_text(self.frequency(assigned));
+        text::draw(
+            frame,
+            pitch.note.as_str(),
+            Point::new(VALUE_RIGHT, 0),
+            right,
+        );
+        text::draw(frame, pitch.cents.as_str(), Point::new(last - 1, 0), right);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         // Left of the settings, under the title.
@@ -513,7 +533,7 @@ impl SupersawApp {
         let setting = self.selected();
         let (now, panel, played) = if setting == Setting::Note {
             (
-                write_hertz(self.frequency(assigned)),
+                write_pitch(self.frequency(assigned)),
                 pitch_permille(note::frequency(self.note, 0)),
                 pitch_permille(self.frequency(assigned)),
             )

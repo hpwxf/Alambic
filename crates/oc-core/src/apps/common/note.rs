@@ -84,9 +84,16 @@ pub fn frequency(note: u8, cv: MilliVolts) -> MilliHertz {
 #[must_use]
 pub fn note_name(note: u8) -> TextBuf<4> {
     let mut name = TextBuf::<4>::new();
-    let octave = i32::from(note / 12) - 1;
-    let _ = write!(name, "{}{octave}", NOTE_NAMES[usize::from(note % 12)]);
+    write_name(&mut name, i32::from(note));
     name
+}
+
+/// Writes the name of MIDI `note`, which may lie below C-1 when a pitch
+/// reaches down to a hertz.
+fn write_name<const N: usize>(line: &mut TextBuf<N>, note: i32) {
+    let octave = note.div_euclid(12) - 1;
+    let index = usize::try_from(note.rem_euclid(12)).unwrap_or(0);
+    let _ = write!(line, "{}{octave}", NOTE_NAMES[index]);
 }
 
 /// The pitch an input makes of `note`: added at one volt per octave, set at
@@ -114,6 +121,79 @@ pub fn write_hertz(frequency: MilliHertz) -> TextBuf<16> {
     line
 }
 
+/// The note nearest `frequency`, as a MIDI number, and how far the pitch
+/// lies from it in cents, from −50 to +49.
+#[must_use]
+pub fn nearest_note(frequency: MilliHertz) -> (i32, i32) {
+    let one = i64::from(fixed::ONE);
+    // Both logarithms from the millihertz themselves, so that a pitch near a
+    // hertz keeps its precision rather than a ratio truncated to 16.16.
+    let log2 = |millihertz: MilliHertz| fixed::log2(i64::from(millihertz.max(1)) * one);
+    let octaves = log2(frequency).unwrap_or(0) - log2(REFERENCE_FREQUENCY).unwrap_or(0);
+    let cents = (octaves * 1_200 + one / 2).div_euclid(one);
+    let semitones = (cents + 50).div_euclid(100);
+    let off = cents - semitones * 100;
+    let note = i64::from(REFERENCE_NOTE) + semitones;
+    (
+        i32::try_from(note).unwrap_or(0),
+        i32::try_from(off).unwrap_or(0),
+    )
+}
+
+/// The most characters a pitch's note takes: `C#-4` at a hertz, `D#10` at
+/// 20 kHz.
+pub const NOTE_CHARS: usize = 4;
+
+/// The most characters a pitch's cents take: `+49c` and `-50c`.
+pub const CENTS_CHARS: usize = 4;
+
+/// A pitch as its nearest note and the cents it lies off it, apart, so that
+/// a screen can set each in a column of its own: what a player tunes by,
+/// where hertz must be worked out.
+#[derive(Debug, Clone, Copy)]
+pub struct PitchText {
+    /// The nearest note, `A4` or `C#3`, at most [`NOTE_CHARS`].
+    pub note: TextBuf<NOTE_CHARS>,
+    /// The cents off it, `+0c` or `-12c`, at most [`CENTS_CHARS`].
+    pub cents: TextBuf<CENTS_CHARS>,
+}
+
+/// `frequency` as its nearest note and the cents off it.
+#[must_use]
+pub fn pitch_text(frequency: MilliHertz) -> PitchText {
+    let (note, cents) = nearest_note(frequency);
+    let mut text = PitchText {
+        note: TextBuf::new(),
+        cents: TextBuf::new(),
+    };
+    write_name(&mut text.note, note);
+    let _ = write!(text.cents, "{cents:+}c");
+    text
+}
+
+/// A pitch on one line, `A4    +0c` or `C#3  -12c`, for a place with
+/// a single value.
+///
+/// Always [`PITCH_WIDTH`] characters, the name left in a field as wide as
+/// the widest and the cents right in one as wide as `-50c`: in a monospace
+/// font neither the name nor the figure moves when the pitch drifts by a
+/// cent or crosses into the next note.
+#[must_use]
+pub fn write_pitch(frequency: MilliHertz) -> TextBuf<16> {
+    let text = pitch_text(frequency);
+    let mut line = TextBuf::<16>::new();
+    let _ = write!(
+        line,
+        "{:<NOTE_CHARS$} {:>CENTS_CHARS$}",
+        text.note.as_str(),
+        text.cents.as_str()
+    );
+    line
+}
+
+/// The characters [`write_pitch`] always writes.
+pub const PITCH_WIDTH: usize = NOTE_CHARS + 1 + CENTS_CHARS;
+
 /// Where `frequency` sits from C1 to C8, in thousandths, an octave a
 /// seventh of the course: the submenu's gauge of a pitch.
 #[must_use]
@@ -127,8 +207,9 @@ pub fn pitch_permille(frequency: MilliHertz) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        FREQUENCY_RANGE, HIGHEST_NOTE, LOWEST_NOTE, NOTE_SPEC, NOTE_SWEEP, SET_NOTE, frequency,
-        frequency_from, note_name, pitch_permille, write_hertz,
+        CENTS_CHARS, FREQUENCY_RANGE, HIGHEST_NOTE, LOWEST_NOTE, NOTE_CHARS, NOTE_SPEC, NOTE_SWEEP,
+        PITCH_WIDTH, SET_NOTE, frequency, frequency_from, nearest_note, note_name, pitch_permille,
+        pitch_text, write_hertz, write_pitch,
     };
     use crate::modulation::Effect;
 
@@ -173,5 +254,51 @@ mod tests {
         let middle = pitch_permille(frequency(LOWEST_NOTE + 42, 0));
         assert!((499..=501).contains(&middle), "{middle}");
         assert_eq!(write_hertz(110_000).as_str(), "110.00 Hz");
+    }
+
+    #[test]
+    fn a_pitch_is_its_nearest_note_and_the_cents_off_it() {
+        assert_eq!(write_pitch(440_000).as_str(), "A4    +0c");
+        assert_eq!(nearest_note(frequency(LOWEST_NOTE, 0)), (24, 0));
+        assert_eq!(nearest_note(frequency(HIGHEST_NOTE, 0)), (108, 0));
+        assert_eq!(nearest_note(446_000), (69, 23));
+        assert_eq!(nearest_note(430_000), (69, -40));
+        // Ten millivolts are twelve cents, a volt being twelve hundred.
+        assert_eq!(write_pitch(frequency(61, 10)).as_str(), "C#4  +12c");
+        // Sixty cents above A4 are nearer A#4.
+        assert_eq!(nearest_note(frequency(69, 50)), (70, -40));
+        assert_eq!(write_pitch(frequency(45, -20)).as_str(), "A2   -24c");
+        // A hertz is far below C-1, and 20 kHz above C8.
+        assert_eq!(nearest_note(FREQUENCY_RANGE.0), (-36, -38));
+        assert_eq!(nearest_note(FREQUENCY_RANGE.1).0, 135);
+        assert_eq!(write_pitch(FREQUENCY_RANGE.0).as_str(), "C-4  -38c");
+    }
+
+    #[test]
+    fn a_pitch_takes_the_same_width_over_the_whole_range() {
+        let (low, high) = FREQUENCY_RANGE;
+        // Every few cents from a hertz to 20 kHz, the widest names and
+        // the extreme cents included.
+        let mut pitch = low;
+        while pitch <= high {
+            let line = write_pitch(pitch);
+            assert_eq!(
+                line.as_str().chars().count(),
+                PITCH_WIDTH,
+                "{}",
+                line.as_str()
+            );
+            assert_eq!(line.as_str().as_bytes()[PITCH_WIDTH - 1], b'c');
+            let text = pitch_text(pitch);
+            assert!(text.note.as_str().len() <= NOTE_CHARS, "{}", line.as_str());
+            assert!(
+                text.cents.as_str().len() <= CENTS_CHARS,
+                "{}",
+                line.as_str()
+            );
+            pitch += pitch / 1_000 + 1;
+        }
+        assert_eq!(write_pitch(high).as_str(), "D#10  +8c");
+        assert_eq!(write_pitch(frequency(69, 42)).as_str(), "A#4  -50c");
     }
 }
