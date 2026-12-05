@@ -383,8 +383,8 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
         Reply::Assign { assign, .. } if assign == wanted
     ));
     assert_eq!(
-        engine.app::<RatchetApp>().assign(Setting::Count),
-        Some(&wanted)
+        RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()),
+        Some(wanted)
     );
 
     let gate = 1;

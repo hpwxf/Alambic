@@ -80,3 +80,20 @@ plus large et une limite globale, explicite, au nombre d'entrées branchées.
   que de lui rendre des cases.
 * Un allocateur adopté pour une autre raison : la réserve pourrait devenir dynamique sans changer l'interface des
   applets.
+
+## Mise en œuvre (2026-12-05)
+
+* **La vue va aussi à `act`** : l'action `BURST` de `RATCHET` lance une rafale, qui lit ses entrées. `AppHost::act`
+  la passe, comme `AppHost::observe` ; la sonde passe par eux.
+* **`Assignments::none()`** : une vue vide, pour une applet construite hors d'un hôte (`MELODY` calcule ses sorties
+  dès sa construction) et pour la sonde qui décrit une applet qui ne tourne pas (ses assignations de départ, lues dans
+  `default_assigns`, sans réserve temporaire sur la pile du chemin de `DescribeApp`).
+* **`MELODY`** ne recalcule plus ses sorties quand un paramètre est réglé hors d'un tick : sans ses entrées, elles
+  seraient fausses ; le tick suivant les recalcule, comme il le faisait déjà à chaque tick.
+* **Un écart corrigé au passage** : dans `SUPERSAW`, la case d'un réglage (`input_slot`) ne suivait plus son rang
+  parmi les assignables depuis que `SHAPE` et `WIDTH` ont été déplacés (D-052) : la sonde assignant `LEVEL` modulait
+  `WIDTH`. Les cases suivent maintenant `slot_of`, et un test le vérifie pour `SUPERSAW` et `ACIDITY` (`RATCHET` et
+  `MELODY` le respectaient).
+* **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
+  maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 296 o, le moteur statique de 6 400 à 5 504 o
+  malgré la réserve, `.text` +76 o.

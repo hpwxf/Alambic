@@ -15,6 +15,8 @@ use oc_core::apps::{
     App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, PortSignal, STATE_MAX,
 };
 use oc_core::modulation::Source;
+use oc_core::modulation::pool::Assignments;
+use oc_core::modulation::slots::slot_of;
 use oc_core::platform::{
     AnalogIn, AnalogOut, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display, MilliVolts,
     TriggerChannel,
@@ -270,14 +272,14 @@ impl Server {
             }
             Request::DescribeApp { app } => {
                 let mut fresh = None;
-                if let Some(app) = read_target(engine.apps(), app, &mut fresh) {
-                    self.describe(app);
+                if let Some((app, position)) = read_target(engine.apps(), app, &mut fresh) {
+                    self.describe(engine.apps(), app, position);
                     return None;
                 }
                 Reply::Error(Error::NoSuchApp)
             }
             Request::GetParam { app, param } => match read_target(engine.apps(), app, &mut None) {
-                Some(app) => app
+                Some((app, _)) => app
                     .get(usize::from(param))
                     .map_or(Reply::Error(Error::Refused(Refused::NoSuch)), Reply::Value),
                 None => Reply::Error(Error::NoSuchApp),
@@ -290,14 +292,15 @@ impl Server {
                 None => Reply::Error(Error::NoSuchApp),
             },
             Request::Observe { app, index } => match read_target(engine.apps(), app, &mut None) {
-                Some(app) if usize::from(index) < app.observables().len() => {
-                    Reply::Observed(app.observe(usize::from(index)))
+                Some((app, position)) if usize::from(index) < app.observables().len() => {
+                    let assigned = assignments(engine.apps(), position);
+                    Reply::Observed(app.observe(usize::from(index), &assigned))
                 }
                 Some(_) => Reply::Error(Error::Refused(Refused::NoSuch)),
                 None => Reply::Error(Error::NoSuchApp),
             },
-            Request::Act { app, action } => match write_target(engine.apps_mut(), app) {
-                Some(app) => match app.act(usize::from(action)) {
+            Request::Act { app, action } => match write_position(engine.apps(), app) {
+                Some(position) => match engine.apps_mut().act(position, usize::from(action)) {
                     Ok(()) => Reply::Done,
                     Err(refused) => Reply::Error(Error::Refused(refused)),
                 },
@@ -330,7 +333,7 @@ impl Server {
                 last,
             ),
             Request::GetAssign { app, param } => match read_target(engine.apps(), app, &mut None) {
-                Some(app) => input_reply(app, param),
+                Some((app, position)) => input_reply(engine.apps(), app, position, param),
                 None => Reply::Error(Error::NoSuchApp),
             },
             Request::SetAssign { app, assign, .. }
@@ -339,13 +342,7 @@ impl Server {
                 Reply::Error(Error::Refused(Refused::NoSuch))
             }
             Request::SetAssign { app, param, assign } => {
-                match write_target(engine.apps_mut(), app) {
-                    Some(app) => match app.set_assign(usize::from(param), assign) {
-                        Ok(_) => input_reply(app, param),
-                        Err(refused) => Reply::Error(Error::Refused(refused)),
-                    },
-                    None => Reply::Error(Error::NoSuchApp),
-                }
+                set_assign(engine.apps_mut(), app, param, assign)
             }
             Request::ListInstances
             | Request::Focus { .. }
@@ -425,7 +422,8 @@ impl Server {
             // An empty slot runs NOTHING: not an applet that runs.
             let running = id != AppId::Nothing && engine.apps().get(id).is_some();
             let mut fresh = None;
-            let Some(app) = read_target(engine.apps(), Target::App(count(id.index())), &mut fresh)
+            let Some((app, _)) =
+                read_target(engine.apps(), Target::App(count(id.index())), &mut fresh)
             else {
                 continue;
             };
@@ -442,8 +440,9 @@ impl Server {
     }
 
     /// Everything `app` declares, with the values it holds now, then
-    /// [`Reply::Done`].
-    fn describe(&mut self, app: &dyn App) {
+    /// [`Reply::Done`]; `position`, where it runs, finds its assignments in
+    /// `apps` (journal/D-056), `None` for a fresh one.
+    fn describe(&mut self, apps: &AppHost, app: &dyn App, position: Option<usize>) {
         for (index, spec) in app.param_specs().iter().enumerate() {
             let shown = Shown {
                 label: app.param_label(index),
@@ -451,13 +450,13 @@ impl Server {
                 value: app.get(index),
             };
             self.send_spec(Group::Param, index, spec, shown);
-            self.send_input(app, count(index));
+            self.send_input(apps, app, position, count(index));
         }
         for (index, spec) in app.observables().iter().enumerate() {
             let shown = Shown {
                 label: spec.name,
                 active: true,
-                value: app.observe(index),
+                value: app.observe(index, &assignments(apps, position)),
             };
             self.send_spec(Group::Observable, index, spec, shown);
         }
@@ -518,8 +517,8 @@ impl Server {
     /// sit on its frame under every reply the description sends, on the
     /// deepest path of the main stack.
     #[inline(never)]
-    fn send_input(&mut self, app: &dyn App, param: u8) {
-        if let Some((assign, sweep)) = input_of(app, param) {
+    fn send_input(&mut self, apps: &AppHost, app: &dyn App, position: Option<usize>, param: u8) {
+        if let Some((assign, sweep)) = input_of(apps, app, position, param) {
             self.send(&Reply::Assign {
                 index: param,
                 assign,
@@ -568,7 +567,7 @@ impl Server {
         offset: u16,
     ) -> Option<Reply<'static>> {
         let mut fresh = None;
-        let Some(app) = read_target(apps, target, &mut fresh) else {
+        let Some((app, _)) = read_target(apps, target, &mut fresh) else {
             return Some(Reply::Error(Error::NoSuchApp));
         };
         let mut buffer = [0; STATE_MAX];
@@ -638,17 +637,36 @@ struct Shown<'a> {
     value: Option<oc_core::apps::param::ParamValue>,
 }
 
-/// The applet at index `app` in the module's list.
 /// The input parameter `param` of `app` takes and the signal that sweeps
-/// it, `None` for one that takes none.
-fn input_of(app: &dyn App, param: u8) -> Option<(Assign, Option<(MilliVolts, MilliVolts)>)> {
+/// it, `None` for one that takes none: the host's assignment where it runs
+/// at `position`, its default for a fresh one (journal/D-056).
+fn input_of(
+    apps: &AppHost,
+    app: &dyn App,
+    position: Option<usize>,
+    param: u8,
+) -> Option<(Assign, Option<(MilliVolts, MilliVolts)>)> {
     let index = usize::from(param);
-    Some((app.assign(index)?, app.assign_sweep(index)))
+    let slot = slot_of(app.param_specs(), index)?;
+    let assign = match position.and_then(|position| apps.assignments(position)) {
+        Some(assigned) => assigned.assign(slot),
+        None => app
+            .default_assigns()
+            .iter()
+            .find(|(default, _)| *default == slot)
+            .map_or(Assign::NONE, |(_, assign)| *assign),
+    };
+    Some((assign, app.assign_sweep(index)))
 }
 
 /// The answer to a request about parameter `param`'s input.
-fn input_reply(app: &dyn App, param: u8) -> Reply<'static> {
-    match input_of(app, param) {
+fn input_reply(
+    apps: &AppHost,
+    app: &dyn App,
+    position: Option<usize>,
+    param: u8,
+) -> Reply<'static> {
+    match input_of(apps, app, position, param) {
         Some((assign, sweep)) => Reply::Assign {
             index: param,
             assign,
@@ -656,6 +674,30 @@ fn input_reply(app: &dyn App, param: u8) -> Reply<'static> {
         },
         None => Reply::Error(Error::Refused(Refused::NoSuch)),
     }
+}
+
+/// Gives parameter `param` of the running applet `target` names the input
+/// `assign`, through the host that keeps it (journal/D-056): the input it
+/// now has, or why not.
+fn set_assign(apps: &mut AppHost, target: Target, param: u8, assign: Assign) -> Reply<'static> {
+    let Some(position) = write_position(apps, target) else {
+        return Reply::Error(Error::NoSuchApp);
+    };
+    if let Err(refused) = apps.set_assign(position, usize::from(param), assign) {
+        return Reply::Error(Error::Refused(refused));
+    }
+    match apps.at(position) {
+        Some(app) => input_reply(apps, app, Some(position), param),
+        None => Reply::Error(Error::NoSuchApp),
+    }
+}
+
+/// The assignments of the instance at `position` in `apps`, none for a
+/// fresh one.
+fn assignments(apps: &AppHost, position: Option<usize>) -> Assignments<'_> {
+    position
+        .and_then(|position| apps.assignments(position))
+        .unwrap_or(Assignments::none())
 }
 
 /// The applet `target` names: the instance at a position, or the first
@@ -666,14 +708,17 @@ fn read_target<'a>(
     apps: &'a AppHost,
     target: Target,
     fresh: &'a mut Option<Instance>,
-) -> Option<&'a dyn App> {
+) -> Option<(&'a dyn App, Option<usize>)> {
     match target {
-        Target::Instance(position) => apps.at(usize::from(position)),
+        Target::Instance(position) => {
+            let position = usize::from(position);
+            Some((apps.at(position)?, Some(position)))
+        }
         Target::App(app) => {
             let id = app_id(app)?;
-            match apps.get(id) {
-                Some(app) => Some(app),
-                None => Some(fresh.insert(Instance::new(id)).app()),
+            match apps.position_of(id) {
+                Some(position) => Some((apps.at(position)?, Some(position))),
+                None => Some((fresh.insert(Instance::new(id)).app(), None)),
             }
         }
     }
@@ -682,9 +727,18 @@ fn read_target<'a>(
 /// The running applet `target` names, to change it: a write never reaches
 /// a fresh one.
 fn write_target(apps: &mut AppHost, target: Target) -> Option<&mut dyn App> {
+    let position = write_position(apps, target)?;
+    apps.at_mut(position)
+}
+
+/// Where the running applet `target` names runs.
+fn write_position(apps: &AppHost, target: Target) -> Option<usize> {
     match target {
-        Target::Instance(position) => apps.at_mut(usize::from(position)),
-        Target::App(app) => apps.get_mut(app_id(app)?),
+        Target::Instance(position) => {
+            let position = usize::from(position);
+            apps.at(position).map(|_| position)
+        }
+        Target::App(app) => apps.position_of(app_id(app)?),
     }
 }
 

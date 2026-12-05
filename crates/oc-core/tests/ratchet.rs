@@ -185,12 +185,12 @@ fn an_input_adds_to_a_setting_or_sets_it() {
     // COUNT takes CV1 added, FIRST follows CV2.
     assign(&mut engine, Setting::Count, 1, Effect::Add);
     assign(&mut engine, Setting::Time, 2, Effect::Set);
-    let count = *engine.app::<RatchetApp>().assign(Setting::Count).unwrap();
+    let count = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()).unwrap();
     assert_eq!(
         (count.input, count.effect),
         (Some(Source::Jack(CvChannel::One)), Effect::Add)
     );
-    let time = *engine.app::<RatchetApp>().assign(Setting::Time).unwrap();
+    let time = RatchetApp::assign(Setting::Time, &engine.assigned::<RatchetApp>()).unwrap();
     assert_eq!(
         (time.input, time.effect),
         (Some(Source::Jack(CvChannel::Two)), Effect::Set)
@@ -222,7 +222,10 @@ fn an_input_only_counts_once_chosen_and_b_init_takes_none() {
     set(&mut engine, Setting::Passthru, 0);
     click(&mut engine);
     assert_eq!(engine.app::<RatchetApp>().assigning(), None);
-    assert_eq!(engine.app::<RatchetApp>().assign(Setting::Passthru), None);
+    assert_eq!(
+        RatchetApp::assign(Setting::Passthru, &engine.assigned::<RatchetApp>()),
+        None
+    );
 }
 
 #[test]
@@ -246,16 +249,14 @@ fn the_signal_is_scaled_shifted_and_bounded_before_its_effect() {
     // SCALE 50 %, SHIFT +0.50 V: 1 V reads 1.0 V, four repeats added.
     turn_line(&mut engine, AssignLine::Scale, -10);
     turn_line(&mut engine, AssignLine::Shift, 10);
-    let shaped = *engine.app::<RatchetApp>().assign(Setting::Count).unwrap();
+    let shaped = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()).unwrap();
     assert_eq!((shaped.scale_percent, shaped.shift_mv), (50, 500));
     assert_eq!(shaped.shape(1_000), 1_000);
     assert_eq!(shaped.shape(-1_000), 0, "the gain inverts nothing");
     // MAX +0.5 V: four repeats plus two at most.
     turn_line(&mut engine, AssignLine::Max, -95);
     assert_eq!(
-        engine
-            .app::<RatchetApp>()
-            .assign(Setting::Count)
+        RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
             .unwrap()
             .max_mv,
         500
@@ -263,9 +264,7 @@ fn the_signal_is_scaled_shifted_and_bounded_before_its_effect() {
     // MIN never passes MAX.
     turn_line(&mut engine, AssignLine::Min, 127);
     assert_eq!(
-        engine
-            .app::<RatchetApp>()
-            .assign(Setting::Count)
+        RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
             .unwrap()
             .min_mv,
         500
@@ -600,7 +599,7 @@ fn center_is_a_click_in_the_submenu() {
     assert_eq!(ratchet.assigning(), Some(AssignLine::Center), "still open");
     // The readings seen, once shaped, sit centred on 0 V and span about the
     // usable +-3.875 V, to the steps' rounding.
-    let assign = ratchet.assign(Setting::Count).unwrap();
+    let assign = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()).unwrap();
     let (low, high) = ratchet.observed().unwrap();
     let (low, high) = (assign.shape(low), assign.shape(high));
     assert!((low + high).abs() <= 100, "{low} {high}");
@@ -634,18 +633,14 @@ fn center_follows_a_signal_that_changes_on_the_same_input() {
     };
     swing(&mut engine, 3_000, 1_000);
     click(&mut engine);
-    let wide = engine
-        .app::<RatchetApp>()
-        .assign(Setting::Count)
+    let wide = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
         .unwrap()
         .scale_percent;
     swing(&mut engine, 1_000, 4_100);
     let (low, high) = engine.app::<RatchetApp>().observed().unwrap();
     assert!(low > -1_100 && high < 1_100, "{low} {high}");
     click(&mut engine);
-    let narrow = engine
-        .app::<RatchetApp>()
-        .assign(Setting::Count)
+    let narrow = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
         .unwrap()
         .scale_percent;
     // 6 V, then 2 V, onto 7.75 V: x1.30, then x2.00 (the most).

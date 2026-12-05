@@ -5,6 +5,7 @@ use super::{AcidityApp, DEFAULT_NOTE, PAGE_ROWS, SETTLE_MICROS, Setting, cutoff_
 use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
 use crate::framebuffer::FrameBuffer;
+use crate::testing::Standalone;
 
 /// A tick of a millisecond with the triggers as given: gate, accent, slide,
 /// and `STRIKE` on the gate, as its default route plugs both into `TR1`.
@@ -24,7 +25,7 @@ fn turn(left: i8, right: i8) -> InputSnapshot {
 
 #[test]
 fn it_starts_on_c2_silent_with_cv1_on_the_note() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     let params = app.update(&InputSnapshot::default());
     let acidity = params.as_acidity().copied().unwrap();
     assert_eq!(app.value(Setting::Note), i32::from(DEFAULT_NOTE));
@@ -49,7 +50,7 @@ fn it_starts_on_c2_silent_with_cv1_on_the_note() {
 
 #[test]
 fn a_rising_gate_strikes_and_latches_the_accent() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     app.update(&tick(true, true, false));
     assert_eq!(app.note().strike, 1);
     assert!(app.note().gate && app.note().accented);
@@ -65,7 +66,7 @@ fn a_rising_gate_strikes_and_latches_the_accent() {
 
 #[test]
 fn an_accent_a_millisecond_late_still_counts() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     app.update(&tick(true, false, false));
     assert!(!app.note().accented);
     app.update(&tick(true, true, false));
@@ -81,7 +82,7 @@ fn an_accent_a_millisecond_late_still_counts() {
 
 #[test]
 fn a_held_gate_slides_with_legato_once_settled() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     app.update(&tick(true, false, false));
     assert!(!app.note().glide, "a struck note jumps");
     app.update(&tick(true, false, false));
@@ -101,34 +102,37 @@ fn a_held_gate_slides_with_legato_once_settled() {
 
 #[test]
 fn sliding_shows_only_while_a_new_pitch_is_on_its_way() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     let note = Setting::Note as usize;
-    let play = |app: &mut AcidityApp, ticks: u32| {
+    let play = |app: &mut Standalone<AcidityApp>, ticks: u32| {
         for _ in 0..ticks {
             app.update(&tick(true, false, false));
         }
     };
     play(&mut app, 10);
     assert!(app.note().glide, "LEGATO ON: held past 2 ms");
-    assert!(!app.sliding(), "but nothing to slide to");
+    assert!(!app.sliding(&app.assigned()), "but nothing to slide to");
     // A tie to a new pitch slides for `SLIDE`'s 60 ms.
     app.set(note, ParamValue::Number(i32::from(DEFAULT_NOTE) + 7))
         .unwrap();
     play(&mut app, 60);
-    assert!(app.sliding(), "the tick it moved, then 59 ms");
+    assert!(
+        app.sliding(&app.assigned()),
+        "the tick it moved, then 59 ms"
+    );
     play(&mut app, 1);
-    assert!(!app.sliding(), "there");
+    assert!(!app.sliding(&app.assigned()), "there");
     // A note struck at a new pitch jumps, though `LEGATO` soon holds it.
     app.update(&tick(false, false, false));
     app.set(note, ParamValue::Number(i32::from(DEFAULT_NOTE)))
         .unwrap();
     play(&mut app, 10);
-    assert!(app.note().glide && !app.sliding());
+    assert!(app.note().glide && !app.sliding(&app.assigned()));
 }
 
 #[test]
 fn slide_high_slides_whatever_the_gate() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     let legato = Setting::Legato as usize;
     app.set(legato, ParamValue::Toggle(false)).unwrap();
     app.update(&tick(true, false, true));
@@ -141,7 +145,7 @@ fn slide_high_slides_whatever_the_gate() {
 
 #[test]
 fn the_encoders_pick_and_change_and_the_pages_hold_four() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     app.update(&turn(4, 10));
     assert_eq!(app.selected(), Setting::Cutoff);
     assert_eq!(app.page(), 1);
@@ -163,22 +167,27 @@ fn the_encoders_pick_and_change_and_the_pages_hold_four() {
         3_100,
         "a tenth a detent, to HOLD"
     );
-    assert_eq!(app.acidity().vca_decay_ms, super::dsp::VCA_HOLD_MS);
+    assert_eq!(
+        app.acidity(&app.assigned()).vca_decay_ms,
+        super::dsp::VCA_HOLD_MS
+    );
     app.update(&turn(-20, 0));
     assert_eq!(app.selected(), Setting::Note);
 }
 
 #[test]
 fn every_setting_but_legato_takes_an_input() {
-    let app = AcidityApp::new();
-    let dynamic: &dyn App = &app;
+    let app = Standalone::new(AcidityApp::new());
     for (index, setting) in Setting::ALL.into_iter().enumerate() {
         let takes = setting != Setting::Legato;
-        assert_eq!(app.assign(setting).is_some(), takes, "{setting:?}");
+        assert_eq!(app.assign(index).is_some(), takes, "{setting:?}");
         assert_eq!(sweep(setting).is_some(), takes, "{setting:?}");
-        assert_eq!(dynamic.assign(index).is_some(), takes, "{setting:?}");
     }
-    assert_eq!(app.assigns().len(), Setting::ALL.len() - 1);
+    let assignable = super::PARAM_SPECS
+        .iter()
+        .filter(|spec| spec.assignable)
+        .count();
+    assert_eq!(assignable, Setting::ALL.len() - 1);
 }
 
 #[test]
@@ -196,7 +205,7 @@ fn the_cutoff_follows_its_input_at_a_volt_an_octave() {
 
 #[test]
 fn the_parameters_reach_the_voice() {
-    let mut app = AcidityApp::new();
+    let mut app = Standalone::new(AcidityApp::new());
     for (setting, value) in [
         (Setting::Shape, 700),
         (Setting::Resonance, 900),
@@ -208,7 +217,7 @@ fn the_parameters_reach_the_voice() {
         app.set(setting as usize, ParamValue::Number(value))
             .unwrap();
     }
-    let acidity = app.params().as_acidity().copied().unwrap();
+    let acidity = app.params(&app.assigned()).as_acidity().copied().unwrap();
     assert_eq!(
         (
             acidity.shape,
@@ -227,8 +236,8 @@ fn the_parameters_reach_the_voice() {
 
 #[test]
 fn the_screen_shows_the_lamps_of_the_note() {
-    let mut app = AcidityApp::new();
-    let lamps = |app: &AcidityApp| {
+    let mut app = Standalone::new(AcidityApp::new());
+    let lamps = |app: &Standalone<AcidityApp>| {
         let mut frame = FrameBuffer::new();
         app.render(&mut frame, &TickContext::default());
         // The gate's round, right of its label.
@@ -256,7 +265,7 @@ fn shape_shows_the_waveform_played() {
     use crate::apps::common::shape::{ICON_LEFT, ICON_WIDTH};
     use crate::framebuffer::ROW_HEIGHT;
     let screen = |shape: i32| {
-        let mut app = AcidityApp::new();
+        let mut app = Standalone::new(AcidityApp::new());
         app.set(Setting::Shape as usize, ParamValue::Number(shape))
             .unwrap();
         let mut frame = FrameBuffer::new();
@@ -278,4 +287,16 @@ fn shape_shows_the_waveform_played() {
         .filter(|&(x, y)| saw.pixel(x, y) != square.pixel(x, y))
         .count();
     assert!(changed > 0, "it follows the shape");
+}
+
+#[test]
+fn a_settings_slot_is_its_rank_among_the_assignable_parameters() {
+    use crate::modulation::slots::slot_of;
+    for setting in Setting::ALL {
+        assert_eq!(
+            setting.input_slot(),
+            slot_of(&super::PARAM_SPECS, setting as usize),
+            "{setting:?}"
+        );
+    }
 }

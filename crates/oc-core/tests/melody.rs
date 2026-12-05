@@ -80,7 +80,7 @@ fn millivolts(semitones: i32) -> MilliVolts {
 
 /// What step `step` plays now, in semitones from C4: the root is C.
 fn played(engine: &MockEngine, step: usize) -> i32 {
-    app(engine).played_note(step)
+    app(engine).played_note(step, &engine.assigned::<MelodyApp>())
 }
 
 #[test]
@@ -231,7 +231,9 @@ fn the_left_switch_edits_the_steps_on_the_screen() {
     turn(&mut engine, 0, 2);
     assert_eq!(app(&engine).editing(), Some(2), "the left encoder: a step");
     let before = played(&engine, 2);
-    let (_, highest) = app(&engine).window().bounds(Scale::Major);
+    let (_, highest) = app(&engine)
+        .window(&engine.assigned::<MelodyApp>())
+        .bounds(Scale::Major);
     turn(&mut engine, 1, 1);
     assert_eq!(
         played(&engine, 2),
@@ -295,7 +297,7 @@ fn an_input_given_to_transpose_moves_it_a_volt_an_octave() {
     );
     assert!(
         app(&engine)
-            .assign(Setting::Transpose)
+            .assign(Setting::Transpose, &engine.assigned::<MelodyApp>())
             .unwrap()
             .input
             .is_none()
@@ -306,9 +308,8 @@ fn an_input_given_to_transpose_moves_it_a_volt_an_octave() {
         .unwrap();
     engine
         .apps_mut()
-        .at_mut(0)
-        .unwrap()
         .set_assign(
+            0,
             transpose,
             Assign {
                 input: Some(Source::Jack(CvChannel::One)),
@@ -352,9 +353,14 @@ fn the_window_bends_the_loop_at_once_and_back() {
     let output = engine.outputs()[0];
     // Twelve semitones narrower, without a clock.
     set(&mut engine, Setting::Spread, -12);
-    assert_eq!(app(&engine).window().spread, 12);
+    assert_eq!(
+        app(&engine).window(&engine.assigned::<MelodyApp>()).spread,
+        12
+    );
     let narrow = notes(&engine);
-    let (lowest, highest) = app(&engine).window().bounds(Scale::Major);
+    let (lowest, highest) = app(&engine)
+        .window(&engine.assigned::<MelodyApp>())
+        .bounds(Scale::Major);
     assert!(
         (lowest, highest) == (-7, 5),
         "{lowest}..{highest}, quantised"
@@ -386,7 +392,10 @@ fn the_center_moves_the_window_round_the_root() {
     let above = |engine: &MockEngine| (0..8).all(|step| played(engine, step) >= 0);
     assert!(!above(&engine), "centred on the root at start: some below");
     set(&mut engine, Setting::Center, 100);
-    assert_eq!(app(&engine).window().center, 100);
+    assert_eq!(
+        app(&engine).window(&engine.assigned::<MelodyApp>()).center,
+        100
+    );
     assert!(above(&engine), "starting on the root: none below");
     let below = (0..8).all(|step| played(&engine, step) <= 24);
     assert!(below, "two octaves at most above");

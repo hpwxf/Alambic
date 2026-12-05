@@ -10,6 +10,7 @@ use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::framebuffer::{FrameBuffer, WIDTH_I32};
 use crate::gfx::Point;
+use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
 
@@ -37,7 +38,7 @@ impl App for NothingApp {
     }
 
     /// Every output at rest; its route reaches none anyway.
-    fn update(&mut self, _input: &InputSnapshot) -> Params {
+    fn update(&mut self, _input: &InputSnapshot, _assigned: &mut AssignmentsMut<'_>) -> Params {
         Params::REST
     }
 
@@ -46,7 +47,7 @@ impl App for NothingApp {
         &[]
     }
 
-    fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
+    fn render(&self, frame: &mut FrameBuffer, _context: &TickContext, _assigned: &Assignments<'_>) {
         frame.clear();
         let style = TextStyle::lit(&FONT_5X8);
         for (line, top) in HINT.iter().zip((HINT_TOP..).step_by(10)) {
@@ -61,10 +62,11 @@ mod tests {
     use super::NothingApp;
     use crate::apps::{App, AppId, InputSnapshot, TickContext};
     use crate::framebuffer::FrameBuffer;
+    use crate::testing::Standalone;
 
     #[test]
     fn nothing_holds_no_output_and_says_so() {
-        let mut app = NothingApp::new();
+        let mut app = Standalone::new(NothingApp::new());
         assert_eq!(app.id(), AppId::Nothing);
         assert_eq!(
             (

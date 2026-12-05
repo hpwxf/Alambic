@@ -42,7 +42,7 @@ use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
-use crate::modulation::slots::Modulations;
+use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
@@ -525,8 +525,9 @@ pub struct MelodyApp {
     playing: usize,
     /// The rate of `CLOCK`, which the gate is a fraction of.
     tempo: Tempo,
-    /// The input of each setting that takes one, and the submenu.
-    inputs: Modulations<7>,
+    /// The submenu of a setting's input; the inputs themselves are the
+    /// host's (journal/D-056).
+    menu: AssignMenu,
     selected: usize,
     /// The step the panel edits, `None` outside the sequence.
     editing: Option<usize>,
@@ -552,7 +553,7 @@ impl MelodyApp {
             tempo: Tempo::new(),
             // No input at start, `TRANSPOSE` included: one is given in the
             // submenu, as to any other setting.
-            inputs: Modulations::new([Assign::NONE; 7]),
+            menu: AssignMenu::new(),
             selected: 0,
             editing: None,
             clock: false,
@@ -561,7 +562,7 @@ impl MelodyApp {
             rerolled: None,
             outputs: [0; CV_CHANNELS],
         };
-        app.outputs = app.levels();
+        app.outputs = app.levels(&Assignments::none());
         app
     }
 
@@ -598,13 +599,13 @@ impl MelodyApp {
     /// Whether the input submenu is open.
     #[must_use]
     pub const fn assigning(&self) -> bool {
-        self.inputs.is_open()
+        self.menu.is_open()
     }
 
     /// The input `setting` takes, `None` for one that takes none.
     #[must_use]
-    pub fn assign(&self, setting: Setting) -> Option<&Assign> {
-        setting.input_slot().map(|slot| self.inputs.assign(slot))
+    pub fn assign(&self, setting: Setting, assigned: &Assignments<'_>) -> Option<Assign> {
+        setting.input_slot().map(|slot| assigned.assign(slot))
     }
 
     /// The levels of A to D now.
@@ -614,8 +615,13 @@ impl MelodyApp {
     }
 
     /// Follows the panel, `CLOCK` and `RESET`, sets the outputs.
-    pub fn update(&mut self, input: &InputSnapshot) -> [MilliVolts; CV_CHANNELS] {
-        self.follow_panel(input);
+    pub fn update(
+        &mut self,
+        input: &InputSnapshot,
+        assigned: &mut AssignmentsMut<'_>,
+    ) -> [MilliVolts; CV_CHANNELS] {
+        self.follow_panel(input, assigned);
+        let assigned = &assigned.as_ref();
         let elapsed = input.elapsed_micros;
         self.gate.micros = self.gate.micros.saturating_sub(elapsed);
         self.gate.gap = false;
@@ -623,7 +629,7 @@ impl MelodyApp {
             let left = micros.saturating_sub(elapsed);
             (left > 0).then_some((setting, left))
         });
-        self.inputs.read(input);
+        self.menu.read(input, assigned);
         self.tempo.advance(elapsed);
 
         let reset = input.triggers[1];
@@ -634,22 +640,22 @@ impl MelodyApp {
         let clock = input.triggers[0];
         if clock && !self.clock {
             self.tempo.edge();
-            self.step();
+            self.step(assigned);
         }
         self.clock = clock;
 
-        self.outputs = self.levels();
+        self.outputs = self.levels(assigned);
         self.outputs
     }
 
     /// The panel's settings, each input applied as it reads now.
-    fn with_inputs(&self) -> Settings {
+    fn with_inputs(&self, assigned: &Assignments<'_>) -> Settings {
         let mut settings = self.settings;
         for setting in Setting::ALL {
             let (Some(slot), Some(rate)) = (setting.input_slot(), setting.rate()) else {
                 continue;
             };
-            if let Some((millivolts, effect)) = self.inputs.reading(slot) {
+            if let Some((millivolts, effect)) = assigned.reading(slot) {
                 let moved = rate.apply(settings.number(setting), millivolts, effect);
                 settings.set_number(setting, moved);
             }
@@ -664,8 +670,8 @@ impl MelodyApp {
     /// closed; a step that plays takes the note, ties to a held gate or
     /// opens a new one (a tick low first after a held one), and holds it
     /// to the next clock when the next step ties to it.
-    fn step(&mut self) {
-        let latched = self.with_inputs();
+    fn step(&mut self, assigned: &Assignments<'_>) {
+        let latched = self.with_inputs(assigned);
         self.sequence.set_length(latched.length);
         let step = self.sequence.clock(
             latched.chance_percent,
@@ -701,8 +707,8 @@ impl MelodyApp {
     }
 
     /// Draws the whole sequence anew, with the inputs as they read now.
-    fn reroll(&mut self) {
-        let draw = self.with_inputs().draw();
+    fn reroll(&mut self, assigned: &Assignments<'_>) {
+        let draw = self.with_inputs(assigned).draw();
         self.sequence.reroll(draw);
         self.rerolled = Some((Setting::Reroll, REROLLED_MICROS));
     }
@@ -717,14 +723,14 @@ impl MelodyApp {
     /// at once, not at the next clock (journal/D-047, revision of
     /// 2026-11-27).
     #[must_use]
-    pub fn window(&self) -> Window {
-        self.with_inputs().window
+    pub fn window(&self, assigned: &Assignments<'_>) -> Window {
+        self.with_inputs(assigned).window
     }
 
     /// The note step `index` plays, in semitones above the root: its place
     /// in the window, moved by the transposition, quantised to the scale.
-    fn played(&self, index: usize, transpose: i32) -> i32 {
-        self.played_in(self.window(), index, transpose)
+    fn played(&self, index: usize, transpose: i32, assigned: &Assignments<'_>) -> i32 {
+        self.played_in(self.window(assigned), index, transpose)
     }
 
     /// The same in `window`, read once by a caller that plays several steps.
@@ -736,8 +742,8 @@ impl MelodyApp {
     /// The note step `index` plays now, in semitones above the root, the
     /// transposition the step started with included.
     #[must_use]
-    pub fn played_note(&self, index: usize) -> i32 {
-        self.played(index, self.transpose)
+    pub fn played_note(&self, index: usize, assigned: &Assignments<'_>) -> i32 {
+        self.played(index, self.transpose, assigned)
     }
 
     /// Semitones above the root as semitones from C4.
@@ -746,16 +752,16 @@ impl MelodyApp {
     }
 
     /// The MIDI note A carries.
-    fn midi_note(&self) -> i32 {
+    fn midi_note(&self, assigned: &Assignments<'_>) -> i32 {
         let step = self.playing;
-        ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose))
+        ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose, assigned))
     }
 
     /// What the four ports carry: the step playing, its chord, the gate.
-    fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
+    fn levels(&self, assigned: &Assignments<'_>) -> [MilliVolts; CV_CHANNELS] {
         let settings = &self.settings;
         let step = self.playing;
-        let note = self.played(step, self.transpose);
+        let note = self.played(step, self.transpose, assigned);
         let [low, high] = chord(settings.scale, note, settings.chord, settings.inversion);
         [
             millivolts(self.above_c4(note)),
@@ -765,10 +771,11 @@ impl MelodyApp {
         ]
     }
 
-    fn follow_panel(&mut self, input: &InputSnapshot) {
-        if self.inputs.follow(input, sweep(self.selected())) {
+    fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
+        if self.menu.follow(input, sweep(self.selected()), assigned) {
             return;
         }
+        let assigned = &assigned.as_ref();
         if input.buttons.pressed(Button::LeftEncoder) {
             self.editing = match self.editing {
                 Some(_) => None,
@@ -786,7 +793,7 @@ impl MelodyApp {
                 // The note shown moves a degree a detent, and the step takes
                 // the place that gives it; a window of one note has nothing
                 // to move to.
-                let window = self.window();
+                let window = self.window(assigned);
                 let scale = self.settings.scale;
                 let (lowest, highest) = window.bounds(scale);
                 if lowest < highest {
@@ -799,11 +806,14 @@ impl MelodyApp {
             // a new note, the long press out of the editor being kept for
             // the app's options (journal/D-047, revision of 2026-11-27).
             if input.buttons.tapped(Button::RightEncoder) {
-                let plays = self.sequence.beat(step).plays(self.with_inputs().rhythm);
+                let plays = self
+                    .sequence
+                    .beat(step)
+                    .plays(self.with_inputs(assigned).rhythm);
                 self.sequence.set_plays(step, !plays);
             }
             if input.buttons.long_pressed(Button::RightEncoder) {
-                let draw = self.with_inputs().draw();
+                let draw = self.with_inputs(assigned).draw();
                 self.sequence.redraw(step, draw);
             }
             return;
@@ -814,11 +824,11 @@ impl MelodyApp {
         }
         if input.buttons.tapped(Button::RightEncoder) {
             match self.selected() {
-                Setting::Reroll => self.reroll(),
+                Setting::Reroll => self.reroll(assigned),
                 Setting::RerollRhythm => self.reroll_rhythm(),
                 setting => {
                     if let Some(slot) = setting.input_slot() {
-                        self.inputs.open(slot);
+                        self.menu.open(slot);
                     }
                 }
             }
@@ -887,19 +897,24 @@ impl MelodyApp {
     }
 
     /// Draws the settings, the sequence and, open, the input submenu.
-    pub fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _context: &TickContext,
+        assigned: &Assignments<'_>,
+    ) {
         frame.clear();
-        self.render_title(frame);
-        self.render_settings(frame);
-        self.render_sequence(frame);
-        if self.inputs.is_open() {
-            self.render_submenu(frame);
+        self.render_title(frame, assigned);
+        self.render_settings(frame, assigned);
+        self.render_sequence(frame, assigned);
+        if self.menu.is_open() {
+            self.render_submenu(frame, assigned);
         }
     }
 
     /// The title bar: the applet, or `EDIT` in the sequence; the step
     /// playing or edited, of the loop; the note it plays.
-    fn render_title(&self, frame: &mut FrameBuffer) {
+    fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         let (title, step) = match self.editing {
             Some(step) => ("EDIT", Some(step)),
@@ -913,8 +928,10 @@ impl MelodyApp {
         };
         text::draw(frame, at.as_str(), Point::new(48, 0), lit);
         let midi = match self.editing {
-            Some(step) => ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose)),
-            None => self.midi_note(),
+            Some(step) => {
+                ZERO_VOLT_NOTE + self.above_c4(self.played(step, self.transpose, assigned))
+            }
+            None => self.midi_note(assigned),
         };
         let name = note_name(u8::try_from(midi.clamp(0, 127)).unwrap_or(0));
         text::draw(
@@ -927,7 +944,7 @@ impl MelodyApp {
 
     /// A page of settings under the title bar: a row of one field is
     /// highlighted whole when picked; in a row of two, only the field picked.
-    fn render_settings(&self, frame: &mut FrameBuffer) {
+    fn render_settings(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         scroll_bar(
@@ -970,18 +987,18 @@ impl MelodyApp {
             let mut right = VALUE_RIGHT;
             for &setting in fields.iter().rev() {
                 let boxed = fields.len() > 1 && picked == Some(setting);
-                let width = self.draw_field(frame, setting, right, top, style, boxed);
+                let width = self.draw_field(frame, setting, right, top, style, boxed, assigned);
                 right -= width + FIELD_GAP;
             }
             if let Some(slot) = slot {
-                self.inputs
-                    .draw_input(frame, slot, WIDTH_I32 - 3, top, style);
+                assigned.draw_input(frame, slot, WIDTH_I32 - 3, top, style);
             }
         }
     }
 
     /// Draws `setting`'s value ending at `right` on the row from `top`, in a
     /// lit box when `boxed`: its width, for the field left of it.
+    #[allow(clippy::too_many_arguments)] // A field's place, look and the inputs it shows.
     fn draw_field(
         &self,
         frame: &mut FrameBuffer,
@@ -990,6 +1007,7 @@ impl MelodyApp {
         top: i32,
         style: TextStyle,
         boxed: bool,
+        assigned: &Assignments<'_>,
     ) -> i32 {
         let style = if boxed {
             TextStyle::dark(&FONT_5X8)
@@ -998,7 +1016,7 @@ impl MelodyApp {
         };
         let width = if setting == Setting::Invert {
             ARROW_WIDTH
-        } else if self.hidden(setting) {
+        } else if self.hidden(setting, assigned) {
             0
         } else {
             FONT_5X8.width_of(self.value_text(setting).as_str())
@@ -1021,7 +1039,7 @@ impl MelodyApp {
                 self.settings.inversion,
                 style.color,
             );
-        } else if !self.hidden(setting) {
+        } else if !self.hidden(setting, assigned) {
             let value = self.value_text(setting);
             text::draw(
                 frame,
@@ -1048,18 +1066,19 @@ impl MelodyApp {
     /// Whether the screen leaves `setting`'s value out: one that follows its
     /// input, which stands in its place. The window's settings act during a
     /// walk too, which moves in it.
-    fn hidden(&self, setting: Setting) -> bool {
-        self.assign(setting).is_some_and(Assign::sets)
+    fn hidden(&self, setting: Setting, assigned: &Assignments<'_>) -> bool {
+        self.assign(setting, assigned)
+            .is_some_and(|assign| assign.sets())
     }
 
     /// The steps of the loop at the bottom of the screen, side by side: each
     /// note's mark as high as its pitch, the step playing filled below its
     /// mark, the playhead at the top of its column, the step edited framed.
-    fn render_sequence(&self, frame: &mut FrameBuffer) {
+    fn render_sequence(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let length = usize::from(self.sequence.length());
         // Scaled to the window's notes, so a mark sits where its note is in
         // the window: the window's width shows as the marks' spread.
-        let window = self.window();
+        let window = self.window(assigned);
         let scale = self.settings.scale;
         let lowest = scale.quantize(window.pitch(0) + self.transpose);
         let highest = scale.quantize(window.pitch(PLACE_MAX) + self.transpose);
@@ -1068,7 +1087,7 @@ impl MelodyApp {
         let height = bottom - NOTES_TOP;
         let count = i32::try_from(length).unwrap_or(1);
         let playing = self.sequence.position();
-        let rhythm = self.with_inputs().rhythm;
+        let rhythm = self.with_inputs(assigned).rhythm;
         // The mark of the step before, if it plays, for a tie to join.
         let mut before: Option<i32> = None;
         for index in 0..i32::try_from(length).unwrap_or(1) {
@@ -1116,12 +1135,12 @@ impl MelodyApp {
     /// The selected setting's input submenu over the main screen: the
     /// setting, the value a step would take now and where both sit in its
     /// range (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer) {
+    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let setting = self.selected();
         let Some(rate) = setting.rate() else {
             return;
         };
-        let latched = self.with_inputs();
+        let latched = self.with_inputs(assigned);
         let mut now = TextBuf::<16>::new();
         Self::write_value(setting, &latched, &mut now);
         let param = Param {
@@ -1133,7 +1152,7 @@ impl MelodyApp {
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };
-        self.inputs.render(frame, &param);
+        self.menu.render(frame, &param, assigned);
     }
 }
 
@@ -1248,7 +1267,7 @@ impl App for MelodyApp {
             self.sequence.adopt_steps(&edited.sequence);
             self.selected = edited.selected;
             self.editing = edited.editing;
-            self.inputs = edited.inputs;
+            self.menu = edited.menu;
         }
     }
 
@@ -1256,12 +1275,12 @@ impl App for MelodyApp {
         AppId::Melody
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
-        MelodyApp::update(self, input).into()
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        MelodyApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        MelodyApp::render(self, frame, context);
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+        MelodyApp::render(self, frame, context, assigned);
     }
 
     fn output_ports(&self) -> &'static [Port] {
@@ -1348,8 +1367,8 @@ impl App for MelodyApp {
             (Setting::Gate, ParamValue::Number(gate)) => settings.gate_percent = byte(gate),
             _ => {}
         }
-        // A change without a clock still shows at the outputs.
-        self.outputs = self.levels();
+        // A change without a clock shows at the outputs on the next tick,
+        // which recomputes them with the inputs (journal/D-056).
         self.get(index).ok_or(Refused::NoSuch)
     }
 
@@ -1357,10 +1376,10 @@ impl App for MelodyApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let number = match index {
             0 => i32::try_from(self.sequence.position()? + 1).unwrap_or(0),
-            1 => self.midi_note().clamp(0, 127),
+            1 => self.midi_note(assigned).clamp(0, 127),
             _ => return None,
         };
         Some(ParamValue::Number(number))
@@ -1370,23 +1389,15 @@ impl App for MelodyApp {
         &ACTIONS
     }
 
-    fn act(&mut self, index: usize) -> Result<(), Refused> {
+    fn act(&mut self, index: usize, assigned: &Assignments<'_>) -> Result<(), Refused> {
         match index {
-            0 => self.reroll(),
+            0 => self.reroll(assigned),
             1 => self.sequence.reset(),
             2 => self.reroll_rhythm(),
             _ => return Err(Refused::NoSuch),
         }
-        self.outputs = self.levels();
+        self.outputs = self.levels(assigned);
         Ok(())
-    }
-
-    fn assigns(&self) -> &[Assign] {
-        self.inputs.as_slice()
-    }
-
-    fn assigns_mut(&mut self) -> &mut [Assign] {
-        self.inputs.as_mut_slice()
     }
 
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
@@ -1410,6 +1421,7 @@ mod tests {
     use crate::apps::{App, InputSnapshot};
     use crate::fmt::TextBuf;
     use crate::modulation::slots::slot_of;
+    use crate::testing::Standalone;
 
     #[test]
     fn a_semitone_is_a_twelfth_of_a_volt_rounded() {
@@ -1441,7 +1453,7 @@ mod tests {
 
     #[test]
     fn reroll_says_to_press_and_that_it_acted() {
-        let mut app = MelodyApp::new();
+        let mut app = Standalone::new(MelodyApp::new());
         assert_eq!(app.value_text(Setting::Reroll).as_str(), "PRESS");
         app.act(0).unwrap();
         assert_eq!(
@@ -1454,7 +1466,7 @@ mod tests {
             ..InputSnapshot::default()
         };
         for _ in 0..500 {
-            MelodyApp::update(&mut app, &tick);
+            app.update(&tick);
         }
         assert_eq!(
             app.value_text(Setting::Reroll).as_str(),
@@ -1480,7 +1492,7 @@ mod tests {
 
     #[test]
     fn jump_holds_the_free_draw_no_repeat_and_the_walk() {
-        let mut app = MelodyApp::new();
+        let mut app = Standalone::new(MelodyApp::new());
         let jump = Setting::Jump.param().unwrap();
         app.set(jump, ParamValue::Choice(1)).unwrap();
         assert_eq!(
@@ -1491,7 +1503,7 @@ mod tests {
         app.set(jump, ParamValue::Choice(4)).unwrap();
         assert_eq!(app.settings.jump, 3, "a walk of three");
         assert!(
-            !app.hidden(Setting::Spread),
+            !app.hidden(Setting::Spread, &app.assigned()),
             "the window acts on a walk too"
         );
         app.set(jump, ParamValue::Choice(0)).unwrap();

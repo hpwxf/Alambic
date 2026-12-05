@@ -59,6 +59,7 @@ use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
 use crate::modulation::Assign;
+use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
 use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
@@ -484,11 +485,14 @@ pub trait App: Any {
         self.id().name()
     }
 
-    /// Runs one tick: what the outputs carry.
-    fn update(&mut self, input: &InputSnapshot) -> Params;
+    /// Runs one tick: what the outputs carry. `assigned` is the instance's
+    /// part of the host's pool of CV assignments, its inputs already read
+    /// for this tick (journal/D-056).
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params;
 
-    /// Draws the applet's screen.
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext);
+    /// Draws the applet's screen, its CV assignments as `assigned` holds
+    /// them.
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>);
 
     /// The outputs it writes, in the order of the lanes of the sound it
     /// publishes: port `i` is lane `i`, and a lane past the last port is
@@ -563,9 +567,10 @@ pub trait App: Any {
         &[]
     }
 
-    /// Observable `index` now; `None` past the last, or while unknown (a
-    /// tempo before its second edge).
-    fn observe(&self, _index: usize) -> Option<ParamValue> {
+    /// Observable `index` now, its CV assignments as `assigned` holds them;
+    /// `None` past the last, or while unknown (a tempo before its second
+    /// edge).
+    fn observe(&self, _index: usize, _assigned: &Assignments<'_>) -> Option<ParamValue> {
         None
     }
 
@@ -574,25 +579,20 @@ pub trait App: Any {
         &[]
     }
 
-    /// Does action `index`.
+    /// Does action `index`, its CV assignments as `assigned` holds them.
     ///
     /// # Errors
     ///
     /// [`Refused::NoSuch`] past the last action.
-    fn act(&mut self, _index: usize) -> Result<(), Refused> {
+    fn act(&mut self, _index: usize, _assigned: &Assignments<'_>) -> Result<(), Refused> {
         Err(Refused::NoSuch)
     }
 
-    /// The input of each assignable parameter, in their order
-    /// ([`slot_of`]): what `assign` and `set_assign` on `dyn App` reach
-    /// (journal/D-045).
-    fn assigns(&self) -> &[Assign] {
+    /// The CV assignments a new instance starts with, by slot ([`slot_of`]):
+    /// `NOTE` on `CV1` for a sound. The host keeps them in its pool, with
+    /// every later one (journal/D-056).
+    fn default_assigns(&self) -> &'static [(usize, Assign)] {
         &[]
-    }
-
-    /// The same inputs, to change.
-    fn assigns_mut(&mut self) -> &mut [Assign] {
-        &mut []
     }
 
     /// The signal that sweeps parameter `index` end to end when it follows
@@ -629,7 +629,8 @@ pub trait App: Any {
     }
 
     /// Takes from `edited`, a copy of itself the panel edited during a
-    /// freeze, what the parameter model and the assignments do not carry:
+    /// freeze, what the parameter model and the host's assignments do not
+    /// carry:
     /// the setting picked, an open submenu, `MELODY`'s steps (journal/D-049).
     /// Its own running state (a step playing, a burst under way) stays.
     /// Nothing by default.
@@ -638,8 +639,9 @@ pub trait App: Any {
 
 /// What a freeze leaves unpublished, then publishes on the live applet
 /// (journal/D-049): each parameter that differs, set as the probe would,
-/// twice round for the bounds one setting moves for another, the
-/// assignments, and what the applet itself carries over ([`App::adopt`]).
+/// twice round for the bounds one setting moves for another, and what the
+/// applet itself carries over ([`App::adopt`]). The host publishes the
+/// assignments, which it keeps (journal/D-056).
 fn adopt_edits(live: &mut dyn App, edited: &dyn App) {
     for _ in 0..2 {
         for index in 0..edited.param_specs().len() {
@@ -650,36 +652,8 @@ fn adopt_edits(live: &mut dyn App, edited: &dyn App) {
             }
         }
     }
-    let count = live.assigns().len().min(edited.assigns().len());
-    live.assigns_mut()[..count].copy_from_slice(&edited.assigns()[..count]);
     let edited: &dyn Any = edited;
     live.adopt(edited);
-}
-
-// Once for every applet rather than in each one's table: what an applet
-// gives of its inputs is the slice and the specs, the rest is common.
-impl dyn App {
-    /// The input parameter `index` takes, `None` for one that takes none.
-    #[must_use]
-    pub fn assign(&self, index: usize) -> Option<Assign> {
-        let slot = slot_of(self.param_specs(), index)?;
-        self.assigns().get(slot).copied()
-    }
-
-    /// Gives parameter `index` the input `assign`, as the submenu could
-    /// have: what it applied.
-    ///
-    /// # Errors
-    ///
-    /// [`Refused::NoSuch`] for a parameter that takes no input,
-    /// [`Refused::OutOfRange`] for a value the submenu stops short of
-    /// ([`Assign::check`]).
-    pub fn set_assign(&mut self, index: usize, assign: Assign) -> Result<Assign, Refused> {
-        let slot = slot_of(self.param_specs(), index).ok_or(Refused::NoSuch)?;
-        let assign = assign.check()?;
-        *self.assigns_mut().get_mut(slot).ok_or(Refused::NoSuch)? = assign;
-        Ok(assign)
-    }
 }
 
 /// One of the applets the module can run.
@@ -997,6 +971,9 @@ pub struct AppHost {
     /// How many ticks late every instance sees its trigger inputs, whatever
     /// they read: a global setting (journal/D-053).
     trigger_delay: u8,
+    /// The CV assignments of every instance, and of the copy a freeze
+    /// edits (journal/D-056).
+    assigns: AssignPool,
 }
 
 impl AppHost {
@@ -1011,6 +988,7 @@ impl AppHost {
         apply_on_release: false,
         levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
         trigger_delay: 0,
+        assigns: AssignPool::new(),
     };
 
     /// The diagnostic applet in the first slot, every output its own, the
@@ -1190,12 +1168,17 @@ impl AppHost {
         }
         if self.frozen() == Some(position) {
             self.edited = None;
+            self.assigns.clear(Owner::EDITED);
         }
         self.slots[position].route = Route::OFF;
         let instance = Instance::new(id);
         let route = self.free_route(instance.app().output_ports().len());
         self.slots[position] = Slot::new(instance, route);
         self.levels[position] = [0; CV_CHANNELS];
+        // The old instance's assignments go with it; what does not fit of
+        // the new one's is left without (journal/D-056).
+        let defaults = self.slots[position].instance.app().default_assigns();
+        let _ = self.assigns.seed(owner_at(position), defaults);
         true
     }
 
@@ -1239,6 +1222,74 @@ impl AppHost {
     #[must_use]
     pub fn inputs_at(&self, position: usize) -> Option<InputRoute> {
         self.slots.get(position).map(|slot| slot.inputs)
+    }
+
+    /// The CV assignments of the instance at `position` (journal/D-056),
+    /// if there is such a slot.
+    #[must_use]
+    pub fn assignments(&self, position: usize) -> Option<Assignments<'_>> {
+        Owner::instance(position).map(|owner| self.assigns.view(owner))
+    }
+
+    /// How many entries of the pool of assignments are taken, of
+    /// [`POOL_ENTRIES`](crate::modulation::pool::POOL_ENTRIES).
+    #[must_use]
+    pub fn assigns_used(&self) -> usize {
+        self.assigns.used()
+    }
+
+    /// The input parameter `index` of the instance at `position` takes,
+    /// `None` for no such instance or a parameter that takes none.
+    #[must_use]
+    pub fn assign(&self, position: usize, index: usize) -> Option<Assign> {
+        let app = self.at(position)?;
+        let slot = slot_of(app.param_specs(), index)?;
+        Some(self.assignments(position)?.assign(slot))
+    }
+
+    /// Gives parameter `index` of the instance at `position` the input
+    /// `assign`, as the submenu could have: what it applied.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSuch`] for no such instance or a parameter that takes no
+    /// input, [`Refused::OutOfRange`] for a value the submenu stops short of
+    /// ([`Assign::check`]), [`Refused::Full`] for an assignment the pool has
+    /// no room for.
+    pub fn set_assign(
+        &mut self,
+        position: usize,
+        index: usize,
+        assign: Assign,
+    ) -> Result<Assign, Refused> {
+        let app = self.at(position).ok_or(Refused::NoSuch)?;
+        let slot = slot_of(app.param_specs(), index).ok_or(Refused::NoSuch)?;
+        let owner = Owner::instance(position).ok_or(Refused::NoSuch)?;
+        let assign = assign.check()?;
+        self.assigns
+            .set(owner, slot, assign)
+            .map_err(|_| Refused::Full)?;
+        Ok(assign)
+    }
+
+    /// Does action `index` of the instance at `position`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSuch`] for no such instance or action.
+    pub fn act(&mut self, position: usize, index: usize) -> Result<(), Refused> {
+        let owner = Owner::instance(position).ok_or(Refused::NoSuch)?;
+        let slot = self.slots.get_mut(position).ok_or(Refused::NoSuch)?;
+        slot.instance
+            .app_mut()
+            .act(index, &self.assigns.view(owner))
+    }
+
+    /// Observable `index` of the instance at `position` now.
+    #[must_use]
+    pub fn observe(&self, position: usize, index: usize) -> Option<ParamValue> {
+        self.at(position)?
+            .observe(index, &self.assignments(position)?)
     }
 
     /// Plugs input port `port` of the instance at `position` into `source`,
@@ -1324,6 +1375,7 @@ impl AppHost {
         let delay = self.trigger_delay;
         let mut parts = [Routed::OFF; MAX_INSTANCES];
         let edited = &mut self.edited;
+        let pool = &mut self.assigns;
         for (index, ((slot, part), levels)) in self
             .slots
             .iter_mut()
@@ -1343,21 +1395,31 @@ impl AppHost {
                 seen = slot.inputs.apply(&seen);
             }
             delay_triggers(&mut slot.history, &mut seen, delay);
-            let params = slot.instance.app_mut().update(&seen);
+            let owner = owner_at(index);
+            pool.read(owner, &seen);
+            let params = slot
+                .instance
+                .app_mut()
+                .update(&seen, &mut pool.view_mut(owner));
             *levels = published(&params, outputs[index]);
             *part = Routed {
                 params,
                 route: slot.route,
             };
             if frozen && let Some((_, copy)) = edited.as_mut() {
+                let edited_seen = edited_input(&input, &seen, index == focused);
+                pool.read(Owner::EDITED, &edited_seen);
                 copy.app_mut()
-                    .update(&edited_input(&input, &seen, index == focused));
+                    .update(&edited_seen, &mut pool.view_mut(Owner::EDITED));
             }
         }
         // The copy is taken once the applet has had this tick's panel: what
         // the press that freezes came with still reaches it.
         if freezing {
             self.edited = Some((focused, self.slots[focused].instance.clone()));
+            // What does not fit stays the live one's; a new assignment is
+            // then refused until the freeze ends (journal/D-056).
+            let _ = self.assigns.copy(owner_at(focused), Owner::EDITED);
         }
         parts
     }
@@ -1402,6 +1464,9 @@ impl AppHost {
     pub fn apply_freeze(&mut self) {
         if let Some((at, copy)) = self.edited.take() {
             adopt_edits(self.slots[at].instance.app_mut(), copy.app());
+            // The live entries are freed first: the copy's always fit.
+            let _ = self.assigns.copy(Owner::EDITED, owner_at(at));
+            self.assigns.clear(Owner::EDITED);
         }
         self.apply_on_release = false;
     }
@@ -1410,10 +1475,21 @@ impl AppHost {
     /// edits while it is frozen.
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
         match &self.edited {
-            Some((at, copy)) if *at == self.focus => copy.app().render(frame, context),
-            _ => self.focused().render(frame, context),
+            Some((at, copy)) if *at == self.focus => {
+                copy.app()
+                    .render(frame, context, &self.assigns.view(Owner::EDITED));
+            }
+            _ => self
+                .focused()
+                .render(frame, context, &self.assigns.view(owner_at(self.focus))),
         }
     }
+}
+
+/// The owner of the pool's entries for the instance at `index`, below
+/// [`MAX_INSTANCES`].
+fn owner_at(index: usize) -> Owner {
+    Owner::instance(index).unwrap_or(Owner::EDITED)
 }
 
 /// What the copy of a frozen applet sees: the panel, when it has the focus,
@@ -1497,6 +1573,56 @@ mod tests {
         route.set(InputKind::Trigger, 0, InputSource::Off);
         let seen = route.apply(&input);
         assert!(seen.triggers[0] && !seen.triggers[3]);
+    }
+
+    #[test]
+    fn a_new_instance_takes_its_default_assignments_and_frees_the_olds() {
+        use crate::modulation::{Assign, Source};
+        let mut host = AppHost::new();
+        assert!(host.select_at(1, AppId::Supersaw));
+        assert_eq!(host.assigns_used(), 1, "NOTE on CV1");
+        let cv2 = Assign {
+            input: Some(Source::Jack(CvChannel::Two)),
+            ..Assign::NONE
+        };
+        host.set_assign(1, 1, cv2).unwrap();
+        assert_eq!(host.assigns_used(), 2);
+        assert!(host.select_at(1, AppId::Ratchet));
+        assert_eq!(host.assigns_used(), 0, "SUPERSAW's went with it");
+        assert_eq!(host.assign(1, 0), Some(Assign::NONE));
+        assert_eq!(
+            host.set_assign(1, 1, cv2),
+            Err(Refused::NoSuch),
+            "RATCHET's GATE takes no input"
+        );
+    }
+
+    #[test]
+    fn an_assignment_the_pool_has_no_room_for_is_refused() {
+        use crate::modulation::pool::POOL_ENTRIES;
+        use crate::modulation::{Assign, Source};
+        let mut host = AppHost::new();
+        for position in 0..MAX_INSTANCES {
+            assert!(host.select_at(position, AppId::Acidity));
+        }
+        let cv3 = Assign {
+            input: Some(Source::Jack(CvChannel::Three)),
+            ..Assign::NONE
+        };
+        let mut refused = None;
+        'fill: for position in 0..MAX_INSTANCES {
+            for index in 0..super::acidity::PARAM_SPECS.len() {
+                match host.set_assign(position, index, cv3) {
+                    Ok(_) | Err(Refused::NoSuch) => {}
+                    Err(other) => {
+                        refused = Some(other);
+                        break 'fill;
+                    }
+                }
+            }
+        }
+        assert_eq!(refused, Some(Refused::Full));
+        assert_eq!(host.assigns_used(), POOL_ENTRIES);
     }
 
     #[test]

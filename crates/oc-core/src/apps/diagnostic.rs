@@ -38,6 +38,7 @@ use crate::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 use crate::debounce::{EdgeCounter, TRIGGER_STABLE_SAMPLES};
 use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, MilliVolts, TRIGGER_CHANNELS,
     TriggerChannel,
@@ -422,7 +423,7 @@ impl App for DiagnosticApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, _assigned: &Assignments<'_>) -> Option<ParamValue> {
         let channel = TriggerChannel::from_index(index)?;
         let count = self.trigger_count(channel);
         Some(ParamValue::Number(i32::try_from(count).unwrap_or(i32::MAX)))
@@ -432,7 +433,7 @@ impl App for DiagnosticApp {
         &ACTIONS
     }
 
-    fn act(&mut self, index: usize) -> Result<(), Refused> {
+    fn act(&mut self, index: usize, _assigned: &Assignments<'_>) -> Result<(), Refused> {
         if index == 0 {
             self.reset_counts();
             Ok(())
@@ -441,11 +442,11 @@ impl App for DiagnosticApp {
         }
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
+    fn update(&mut self, input: &InputSnapshot, _assigned: &mut AssignmentsMut<'_>) -> Params {
         DiagnosticApp::update(self, input).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, _assigned: &Assignments<'_>) {
         DiagnosticApp::render(self, frame, context);
     }
 }

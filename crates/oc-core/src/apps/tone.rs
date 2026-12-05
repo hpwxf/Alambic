@@ -29,7 +29,7 @@ use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
-use crate::modulation::slots::Modulations;
+use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Effect};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
@@ -112,9 +112,9 @@ pub struct ToneApp {
     selected: usize,
     note: u8,
     amplitude: MilliVolts,
-    /// The input of each setting, by its index in [`Setting::ALL`], and the
-    /// submenu.
-    inputs: Modulations<2>,
+    /// The submenu of a setting's input; the inputs themselves, by the
+    /// setting's index in [`Setting::ALL`], are the host's (journal/D-056).
+    menu: AssignMenu,
 }
 
 impl ToneApp {
@@ -125,29 +125,33 @@ impl ToneApp {
             selected: 0,
             note: REFERENCE_NOTE,
             amplitude: DEFAULT_AMPLITUDE_MV,
-            inputs: Modulations::new([Assign::NONE; 2]),
+            menu: AssignMenu::new(),
         }
     }
 
-    /// Consumes one snapshot and returns what the outputs carry.
-    pub fn update(&mut self, input: &InputSnapshot) -> Params {
-        self.follow_panel(input);
-        self.inputs.read(input);
-        self.params()
+    /// Consumes one snapshot and returns what the outputs carry, its
+    /// inputs as `assigned` holds them.
+    pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        self.follow_panel(input, assigned);
+        self.menu.read(input, &assigned.as_ref());
+        self.params(&assigned.as_ref())
     }
 
     /// The submenu follows the panel while it is open; otherwise the left
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
-    fn follow_panel(&mut self, input: &InputSnapshot) {
-        if self.inputs.follow(input, Some(self.selected().sweep())) {
+    fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
+        if self
+            .menu
+            .follow(input, Some(self.selected().sweep()), assigned)
+        {
             return;
         }
         let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
         let last = i32::try_from(Setting::ALL.len() - 1).unwrap_or(0);
         self.selected = usize::try_from(pick.clamp(0, last)).unwrap_or(0);
         if input.buttons.tapped(Button::RightEncoder) {
-            self.inputs.open(self.selected);
+            self.menu.open(self.selected);
         }
         let turn = i32::from(input.controls.delta(1));
         match self.selected() {
@@ -161,8 +165,8 @@ impl ToneApp {
 
     /// What the outputs carry: the tone in each waveform.
     #[must_use]
-    pub fn params(&self) -> Params {
-        let (frequency, amplitude) = (self.frequency(), self.played_amplitude());
+    pub fn params(&self, assigned: &Assignments<'_>) -> Params {
+        let (frequency, amplitude) = (self.frequency(assigned), self.played_amplitude(assigned));
         let mut sound = BasicParams::REST;
         for (channel, wave) in sound.channels.iter_mut().zip(WAVES) {
             *channel = Channel::Tone(Tone {
@@ -192,29 +196,29 @@ impl ToneApp {
         self.amplitude
     }
 
-    /// The input `setting` takes.
+    /// The input `setting` takes, of `assigned`.
     #[must_use]
-    pub const fn assign(&self, setting: Setting) -> &Assign {
-        self.inputs.assign(setting.index())
+    pub fn assign(setting: Setting, assigned: &Assignments<'_>) -> Assign {
+        assigned.assign(setting.index())
     }
 
     /// The field picked in the selected setting's input submenu, `None`
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.inputs.line()
+        self.menu.line()
     }
 
     /// The shaped signal of `setting`'s input and its effect, `None` without
     /// an input.
-    fn reading(&self, setting: Setting) -> Option<(MilliVolts, Effect)> {
-        self.inputs.reading(setting.index())
+    fn reading(setting: Setting, assigned: &Assignments<'_>) -> Option<(MilliVolts, Effect)> {
+        assigned.reading(setting.index())
     }
 
     /// The pitch played: the note and its input.
     #[must_use]
-    pub fn frequency(&self) -> MilliHertz {
-        self.reading(Setting::Note)
+    pub fn frequency(&self, assigned: &Assignments<'_>) -> MilliHertz {
+        Self::reading(Setting::Note, assigned)
             .map_or(frequency(self.note, 0), |(millivolts, effect)| {
                 frequency_from(self.note, millivolts, effect)
             })
@@ -222,23 +226,27 @@ impl ToneApp {
 
     /// The peak level played: the panel's and its input.
     #[must_use]
-    pub fn played_amplitude(&self) -> MilliVolts {
-        self.reading(Setting::Level)
-            .map_or(self.amplitude, |(millivolts, effect)| {
-                LEVEL_RATE.apply(self.amplitude, millivolts, effect)
-            })
+    pub fn played_amplitude(&self, assigned: &Assignments<'_>) -> MilliVolts {
+        Self::reading(Setting::Level, assigned).map_or(self.amplitude, |(millivolts, effect)| {
+            LEVEL_RATE.apply(self.amplitude, millivolts, effect)
+        })
     }
 
     /// Draws the pitch played in the title row, the settings and their
     /// inputs, the one being changed, and each output's waveform; the
     /// selected setting's input submenu over them while it is open.
-    pub fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _context: &TickContext,
+        assigned: &Assignments<'_>,
+    ) {
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, "TONE", Point::new(TITLE_LEFT, 0), lit);
-        let hertz = write_hertz(self.frequency());
+        let hertz = write_hertz(self.frequency(assigned));
         text::draw(frame, hertz.as_str(), Point::new(last, 0), right);
 
         // One page: the scroll bar's place, empty, lines the settings up
@@ -256,11 +264,11 @@ impl ToneApp {
             let slot = setting.index();
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            if !self.assign(setting).sets() {
+            if !Self::assign(setting, assigned).sets() {
                 let value = self.value_text(setting);
                 text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
             }
-            self.inputs.draw_input(frame, slot, last - 1, top, lit);
+            assigned.draw_input(frame, slot, last - 1, top, lit);
             if setting == self.selected() {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
             }
@@ -278,24 +286,24 @@ impl ToneApp {
             );
             draw_wave(frame, wave, left + 2, WAVE_COLUMN - 5);
         }
-        if self.inputs.is_open() {
-            self.render_submenu(frame);
+        if self.menu.is_open() {
+            self.render_submenu(frame, assigned);
         }
     }
 
     /// The selected setting's input submenu over the main screen: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer) {
+    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let setting = self.selected();
         let (now, panel, played) = match setting {
             Setting::Note => (
-                write_hertz(self.frequency()),
+                write_hertz(self.frequency(assigned)),
                 pitch_permille(frequency(self.note, 0)),
-                pitch_permille(self.frequency()),
+                pitch_permille(self.frequency(assigned)),
             ),
             Setting::Level => {
-                let played = self.played_amplitude();
+                let played = self.played_amplitude(assigned);
                 (
                     level_text(played),
                     LEVEL_RATE.permille(self.amplitude),
@@ -310,7 +318,7 @@ impl ToneApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.inputs.render(frame, &param);
+        self.menu.render(frame, &param, assigned);
     }
 
     /// The value of `setting` on screen, as the panel sets it: what its input
@@ -344,7 +352,7 @@ impl App for ToneApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.inputs = edited.inputs;
+            self.menu = edited.menu;
         }
     }
 
@@ -383,33 +391,25 @@ impl App for ToneApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let number = match index {
-            0 => i32::try_from(self.frequency()).unwrap_or(i32::MAX),
-            1 => self.played_amplitude(),
+            0 => i32::try_from(self.frequency(assigned)).unwrap_or(i32::MAX),
+            1 => self.played_amplitude(assigned),
             _ => return None,
         };
         Some(ParamValue::Number(number))
-    }
-
-    fn assigns(&self) -> &[Assign] {
-        self.inputs.as_slice()
-    }
-
-    fn assigns_mut(&mut self) -> &mut [Assign] {
-        self.inputs.as_mut_slice()
     }
 
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         Setting::ALL.get(index).map(|setting| setting.sweep())
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
-        ToneApp::update(self, input)
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        ToneApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        ToneApp::render(self, frame, context);
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+        ToneApp::render(self, frame, context, assigned);
     }
 }
 
@@ -441,6 +441,7 @@ mod tests {
     use crate::audio::basic::{Channel, Tone};
     use crate::audio::wave::Waveform;
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+    use crate::testing::Standalone;
 
     fn turn(left: i8, right: i8) -> InputSnapshot {
         let mut input = InputSnapshot::default();
@@ -450,7 +451,7 @@ mod tests {
 
     #[test]
     fn each_output_carries_its_waveform_at_the_same_pitch() {
-        let mut tone = ToneApp::new();
+        let mut tone = Standalone::new(ToneApp::new());
         let params = tone.update(&InputSnapshot::default());
         let channels = params.as_basic().unwrap().channels;
         for (channel, wave) in channels.into_iter().zip(Waveform::ALL) {
@@ -467,7 +468,7 @@ mod tests {
 
     #[test]
     fn the_left_encoder_picks_and_the_right_one_changes_within_bounds() {
-        let mut tone = ToneApp::new();
+        let mut tone = Standalone::new(ToneApp::new());
         tone.update(&turn(0, 3));
         assert_eq!((tone.selected(), tone.note()), (Setting::Note, 72));
         tone.update(&turn(1, 2));
@@ -489,29 +490,32 @@ mod tests {
     fn no_input_moves_the_tone_at_start() {
         // An unplugged input reads a few millivolts of noise on the module:
         // a test tone must not wobble with it.
-        let mut tone = ToneApp::new();
+        let mut tone = Standalone::new(ToneApp::new());
         let input = InputSnapshot {
             cv: [7, -12, 500, 2_000],
             ..InputSnapshot::default()
         };
         tone.update(&input);
-        assert_eq!(tone.frequency(), 440_000);
-        assert_eq!(tone.played_amplitude(), DEFAULT_AMPLITUDE_MV);
+        assert_eq!(tone.frequency(&tone.assigned()), 440_000);
+        assert_eq!(
+            tone.played_amplitude(&tone.assigned()),
+            DEFAULT_AMPLITUDE_MV
+        );
         for setting in Setting::ALL {
-            assert_eq!(tone.assign(setting).input, None);
+            assert_eq!(tone.assign(setting as usize).unwrap().input, None);
         }
     }
 
     #[test]
     fn the_selected_row_is_highlighted() {
-        let lit_in_row = |tone: &ToneApp, row: i32| {
+        let lit_in_row = |tone: &Standalone<ToneApp>, row: i32| {
             let mut frame = FrameBuffer::new();
             tone.render(&mut frame, &TickContext::default());
             (LIST_LEFT..LIST_LEFT + 4)
                 .filter(|&x| frame.pixel(x, row * ROW_HEIGHT))
                 .count()
         };
-        let mut tone = ToneApp::new();
+        let mut tone = Standalone::new(ToneApp::new());
         assert_eq!(lit_in_row(&tone, 1), 4, "NOTE in inverse video");
         assert_eq!(lit_in_row(&tone, 2), 0);
         tone.update(&turn(1, 0));

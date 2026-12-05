@@ -22,7 +22,9 @@ use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::ToneApp;
 use oc_core::apps::{App, InputSnapshot};
 use oc_core::audio::Route;
+use oc_core::modulation::pool::{AssignPool, Owner};
 use oc_core::playback::{Patch, Player};
+use oc_core::testing::Standalone;
 
 /// The module's audio rate.
 const RATE_HZ: u32 = 47_619;
@@ -59,10 +61,19 @@ fn checksum(scenes: &[Params], route: Route, samples: usize) -> u64 {
 /// What `app` publishes after each of `changes`, a parameter set then a
 /// tick each.
 fn scenes(app: &mut dyn App, changes: &[(usize, ParamValue)]) -> Vec<Params> {
-    let mut out = vec![app.update(&tick())];
+    // Its assignments as a host's first slot would hold them (journal/D-056).
+    let owner = Owner::instance(0).unwrap();
+    let mut pool = AssignPool::new();
+    pool.seed(owner, app.default_assigns()).unwrap();
+    let mut update = |app: &mut dyn App| {
+        let input = tick();
+        pool.read(owner, &input);
+        app.update(&input, &mut pool.view_mut(owner))
+    };
+    let mut out = vec![update(app)];
     for &(index, value) in changes {
         app.set(index, value).unwrap();
-        out.push(app.update(&tick()));
+        out.push(update(app));
     }
     out
 }
@@ -111,20 +122,16 @@ fn supersaw_plays_the_same_samples() {
 #[test]
 fn a_cv_applet_plays_the_same_levels() {
     // The diagnostic applet's ramp: a new level every tick.
-    let mut diagnostic = DiagnosticApp::new();
+    let mut diagnostic = Standalone::new(DiagnosticApp::new());
     diagnostic.set(0, ParamValue::Choice(1)).unwrap();
-    let scenes: Vec<_> = (0..64)
-        .map(|_| App::update(&mut diagnostic, &tick()))
-        .collect();
+    let scenes: Vec<_> = (0..64).map(|_| diagnostic.update(&tick())).collect();
     let sum = checksum(&scenes, Route::first(diagnostic.output_ports().len()), 48);
     assert_eq!(sum, 0x4ac1_c6f7_3da4_2325, "DIAGNOSTIC RAMP: {sum:#018x}");
 
     // RATCHET's triggers: a burst by hand, tick by tick.
-    let mut ratchet = RatchetApp::new();
+    let mut ratchet = Standalone::new(RatchetApp::new());
     ratchet.act(0).unwrap();
-    let scenes: Vec<_> = (0..600)
-        .map(|_| App::update(&mut ratchet, &tick()))
-        .collect();
+    let scenes: Vec<_> = (0..600).map(|_| ratchet.update(&tick())).collect();
     let sum = checksum(&scenes, Route::first(ratchet.output_ports().len()), 48);
     assert_eq!(sum, 0x88d4_4f77_cee2_7f25, "RATCHET: {sum:#018x}");
 }

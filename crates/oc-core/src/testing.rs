@@ -15,9 +15,15 @@ use embedded_storage_async::nor_flash::{
     ErrorType, NorFlash, NorFlashError, NorFlashErrorKind, ReadNorFlash,
 };
 
+use crate::apps::param::{ParamValue, Refused};
+use crate::apps::sound::Params;
+use crate::apps::{App, InputSnapshot, TickContext};
 use crate::calibration::{CvInputCalibration, CvOutputCalibration};
 use crate::engine::{Engine, TICK_RATE_HZ, TickReport};
 use crate::framebuffer::FrameBuffer;
+use crate::modulation::Assign;
+use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
+use crate::modulation::slots::slot_of;
 use crate::platform::{
     AnalogIn, AnalogOut, CV_CHANNELS, Clock, ControlEvents, Controls, CvChannel, DigitalIn,
     Display, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
@@ -601,3 +607,100 @@ impl NorFlash for MemoryFlash {
         core::future::ready(self.write_now(offset, bytes))
     }
 }
+
+/// An applet alone, with the part of a pool of CV assignments the host
+/// would give it as its first instance (journal/D-056): what an applet's own
+/// tests drive it through, as the host would, without an engine. It derefs
+/// to the applet, so that its own methods stay at hand.
+#[derive(Debug, Clone)]
+pub struct Standalone<A> {
+    app: A,
+    pool: AssignPool,
+}
+
+impl<A: App> Standalone<A> {
+    /// `app`, its default assignments taken.
+    pub fn new(app: A) -> Self {
+        let mut pool = AssignPool::new();
+        let _ = pool.seed(STANDALONE, app.default_assigns());
+        Self { app, pool }
+    }
+
+    /// Runs one tick, its inputs read off `input` first, as the host does.
+    pub fn update(&mut self, input: &InputSnapshot) -> Params {
+        self.pool.read(STANDALONE, input);
+        self.app.update(input, &mut self.pool.view_mut(STANDALONE))
+    }
+
+    /// Draws its screen.
+    pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
+        self.app.render(frame, context, &self.assigned());
+    }
+
+    /// Observable `index` now.
+    #[must_use]
+    pub fn observe(&self, index: usize) -> Option<ParamValue> {
+        self.app.observe(index, &self.assigned())
+    }
+
+    /// Does action `index`.
+    ///
+    /// # Errors
+    ///
+    /// As [`App::act`].
+    pub fn act(&mut self, index: usize) -> Result<(), Refused> {
+        self.app.act(index, &self.pool.view(STANDALONE))
+    }
+
+    /// Its assignments.
+    #[must_use]
+    pub const fn assigned(&self) -> Assignments<'_> {
+        self.pool.view(STANDALONE)
+    }
+
+    /// The input parameter `index` takes, `None` for one that takes none.
+    #[must_use]
+    pub fn assign(&self, index: usize) -> Option<Assign> {
+        slot_of(self.app.param_specs(), index).map(|slot| self.assigned().assign(slot))
+    }
+
+    /// Gives parameter `index` the input `assign`, as
+    /// [`AppHost::set_assign`](crate::apps::AppHost::set_assign) would.
+    ///
+    /// # Errors
+    ///
+    /// As [`AppHost::set_assign`](crate::apps::AppHost::set_assign).
+    pub fn set_assign(&mut self, index: usize, assign: Assign) -> Result<Assign, Refused> {
+        let slot = slot_of(self.app.param_specs(), index).ok_or(Refused::NoSuch)?;
+        let assign = assign.check()?;
+        self.pool
+            .set(STANDALONE, slot, assign)
+            .map_err(|_| Refused::Full)?;
+        Ok(assign)
+    }
+
+    /// The applet and its assignments, apart, for a helper that takes both.
+    pub fn parts_mut(&mut self) -> (&mut A, AssignmentsMut<'_>) {
+        (&mut self.app, self.pool.view_mut(STANDALONE))
+    }
+}
+
+impl<A> Deref for Standalone<A> {
+    type Target = A;
+
+    fn deref(&self) -> &A {
+        &self.app
+    }
+}
+
+impl<A> DerefMut for Standalone<A> {
+    fn deref_mut(&mut self) -> &mut A {
+        &mut self.app
+    }
+}
+
+/// The owner a [`Standalone`] applet's assignments have: the first slot.
+const STANDALONE: Owner = match Owner::instance_const(0) {
+    Some(owner) => owner,
+    None => Owner::EDITED,
+};

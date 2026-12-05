@@ -23,6 +23,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, TickContext};
 use crate::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, WIDTH};
+use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
@@ -180,15 +181,15 @@ impl App for ScopeApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, _assigned: &Assignments<'_>) -> Option<ParamValue> {
         (index == 0).then_some(ParamValue::Number(self.level))
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
+    fn update(&mut self, input: &InputSnapshot, _assigned: &mut AssignmentsMut<'_>) -> Params {
         ScopeApp::update(self, input).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, _assigned: &Assignments<'_>) {
         ScopeApp::render(self, frame, context);
     }
 }

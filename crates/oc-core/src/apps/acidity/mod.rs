@@ -53,7 +53,7 @@ use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
-use crate::modulation::slots::Modulations;
+use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate, Source};
 use crate::platform::{Button, CvChannel, MilliVolts};
 use crate::text::fonts::{FONT_4X6, FONT_5X8};
@@ -254,23 +254,13 @@ pub const OBSERVABLES: [ParamSpec; 5] = [
 /// What each setting takes at start: `CV1` added to the note, the V/oct an
 /// oscillator is patched by; nothing for the others, so that an unplugged
 /// input's noise moves nothing (journal/D-037, revision of 2026-11-18).
-const DEFAULT_ASSIGNS: [Assign; 12] = [
+const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
+    0,
     Assign {
         input: Some(Source::Jack(CvChannel::One)),
         ..Assign::NONE
     },
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-];
+)];
 
 /// The panel's value of each setting at start, `NOTE` to `DRIVE`, then
 /// `LEGATO` as 1 and `VCA DECAY`: C2, a sawtooth, 1.5 V, a cutoff near
@@ -354,8 +344,9 @@ pub struct AcidityApp {
     /// The panel's value of each setting, in [`Setting::ALL`]'s order,
     /// `LEGATO` as 0 or 1.
     values: [i32; 13],
-    /// The input of each setting that takes one, and the submenu.
-    inputs: Modulations<12>,
+    /// The submenu of a setting's input; the inputs themselves are the
+    /// host's (journal/D-056).
+    menu: AssignMenu,
     /// The note under way, as the voice takes it.
     note: Note,
     /// Whether `STRIKE` was high on the last tick, and how long since the
@@ -384,7 +375,7 @@ impl AcidityApp {
         Self {
             selected: 0,
             values: DEFAULTS,
-            inputs: Modulations::new(DEFAULT_ASSIGNS),
+            menu: AssignMenu::new(),
             note: Note {
                 strike: 0,
                 gate: false,
@@ -403,11 +394,12 @@ impl AcidityApp {
     }
 
     /// Consumes one snapshot and returns what the outputs carry.
-    pub fn update(&mut self, input: &InputSnapshot) -> Params {
-        self.follow_panel(input);
-        self.inputs.read(input);
+    pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        self.follow_panel(input, assigned);
+        let assigned = &assigned.as_ref();
+        self.menu.read(input, assigned);
         self.follow_note(input);
-        let played = self.acidity();
+        let played = self.acidity(assigned);
         self.trace.follow(&played, input.elapsed_micros);
         self.idle_micros = if self.note.gate {
             0
@@ -415,15 +407,15 @@ impl AcidityApp {
             self.idle_micros.saturating_add(input.elapsed_micros)
         };
         self.follow_pitch(played.frequency, input.elapsed_micros);
-        self.face.follow(self.mood(), input.elapsed_micros);
+        self.face.follow(self.mood(assigned), input.elapsed_micros);
         Params::acidity(played)
     }
 
     /// The submenu follows the panel while it is open; otherwise the left
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
-    fn follow_panel(&mut self, input: &InputSnapshot) {
-        if self.inputs.follow(input, sweep(self.selected())) {
+    fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
+        if self.menu.follow(input, sweep(self.selected()), assigned) {
             return;
         }
         let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
@@ -433,7 +425,7 @@ impl AcidityApp {
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),
         ) {
-            self.inputs.open(slot);
+            self.menu.open(slot);
         }
         let turn = input.controls.delta(1);
         if turn != 0 {
@@ -478,17 +470,17 @@ impl AcidityApp {
 
     /// What the outputs carry.
     #[must_use]
-    pub fn params(&self) -> Params {
-        Params::acidity(self.acidity())
+    pub fn params(&self, assigned: &Assignments<'_>) -> Params {
+        Params::acidity(self.acidity(assigned))
     }
 
     /// What the voice plays: the settings moved by their inputs, and the
     /// note under way.
     #[must_use]
-    pub fn acidity(&self) -> Acidity {
-        let amount = |setting| u16::try_from(self.played(setting)).unwrap_or(0);
+    pub fn acidity(&self, assigned: &Assignments<'_>) -> Acidity {
+        let amount = |setting| u16::try_from(self.played(setting, assigned)).unwrap_or(0);
         Acidity {
-            frequency: self.frequency(),
+            frequency: self.frequency(assigned),
             shape: amount(Setting::Shape),
             width: amount(Setting::Width),
             cutoff: amount(Setting::Cutoff),
@@ -499,7 +491,7 @@ impl AcidityApp {
             accent: amount(Setting::Accent),
             slide_ms: amount(Setting::Slide),
             drive: amount(Setting::Drive),
-            amplitude: self.played(Setting::Level),
+            amplitude: self.played(Setting::Level, assigned),
             note: self.note,
         }
     }
@@ -536,26 +528,24 @@ impl AcidityApp {
 
     /// The input `setting` takes, `None` for `LEGATO`.
     #[must_use]
-    pub fn assign(&self, setting: Setting) -> Option<&Assign> {
-        setting.input_slot().map(|slot| self.inputs.assign(slot))
+    pub fn assign(&self, setting: Setting, assigned: &Assignments<'_>) -> Option<Assign> {
+        setting.input_slot().map(|slot| assigned.assign(slot))
     }
 
     /// The field picked in the selected setting's input submenu, `None`
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.inputs.line()
+        self.menu.line()
     }
 
     /// The panel's value of `setting` moved by its input, if it has one.
     #[must_use]
-    pub fn played(&self, setting: Setting) -> i32 {
+    pub fn played(&self, setting: Setting, assigned: &Assignments<'_>) -> i32 {
         let panel = self.value(setting);
         match (
             setting.rate(),
-            setting
-                .input_slot()
-                .and_then(|slot| self.inputs.reading(slot)),
+            setting.input_slot().and_then(|slot| assigned.reading(slot)),
         ) {
             (Some(rate), Some((millivolts, effect))) => rate.apply(panel, millivolts, effect),
             _ => panel,
@@ -564,11 +554,11 @@ impl AcidityApp {
 
     /// The pitch played: the note and its input.
     #[must_use]
-    pub fn frequency(&self) -> MilliHertz {
+    pub fn frequency(&self, assigned: &Assignments<'_>) -> MilliHertz {
         let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
         Setting::Note
             .input_slot()
-            .and_then(|slot| self.inputs.reading(slot))
+            .and_then(|slot| assigned.reading(slot))
             .map_or(note::frequency(note, 0), |(millivolts, effect)| {
                 frequency_from(note, millivolts, effect)
             })
@@ -577,7 +567,12 @@ impl AcidityApp {
     /// Draws the title, a page of settings and their inputs, the cutoff
     /// played as it moved, the face and the lamps of the note under way;
     /// the selected setting's input submenu over them while it is open.
-    pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+    ) {
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
@@ -601,15 +596,18 @@ impl AcidityApp {
             text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            if !self.assign(setting).is_some_and(Assign::sets) {
+            if !self
+                .assign(setting, assigned)
+                .is_some_and(|assign| assign.sets())
+            {
                 let value = self.value_text(setting, self.value(setting));
                 text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
             }
             if let Some(slot) = setting.input_slot() {
-                self.inputs.draw_input(frame, slot, last - 1, top, lit);
+                assigned.draw_input(frame, slot, last - 1, top, lit);
             }
             if setting == Setting::Shape {
-                let played = |setting| u16::try_from(self.played(setting)).unwrap_or(0);
+                let played = |setting| u16::try_from(self.played(setting, assigned)).unwrap_or(0);
                 shape::draw(frame, top, played(Setting::Shape), played(Setting::Width));
             }
             if setting == self.selected() {
@@ -618,9 +616,9 @@ impl AcidityApp {
         }
         self.trace.draw(frame, TRACE_LEFT, TRACE_TOP);
         face::draw(frame, FACE_CORNER, self.face.mood(), context.tick_count);
-        self.draw_lamps(frame);
-        if self.inputs.is_open() {
-            self.render_submenu(frame);
+        self.draw_lamps(frame, assigned);
+        if self.menu.is_open() {
+            self.render_submenu(frame, assigned);
         }
     }
 
@@ -643,29 +641,30 @@ impl AcidityApp {
     /// note held with `LEGATO ON`, nor a note struck at a new pitch, whose
     /// slide only starts once the gate has settled.
     #[must_use]
-    pub fn sliding(&self) -> bool {
-        let slide_micros = u32::try_from(self.played(Setting::Slide)).unwrap_or(0) * 1_000;
+    pub fn sliding(&self, assigned: &Assignments<'_>) -> bool {
+        let slide_micros =
+            u32::try_from(self.played(Setting::Slide, assigned)).unwrap_or(0) * 1_000;
         self.glided && self.note.glide && self.pitch_held_micros < slide_micros
     }
 
     /// What the note under way asks of the face: it whistles only while a
     /// slide is under way ([`Self::sliding`]).
-    fn mood(&self) -> Mood {
-        let hard = self.played(Setting::Resonance) >= face::GRIT
-            || self.played(Setting::Drive) >= face::GRIT;
-        Mood::of(self.note, self.sliding(), hard, self.idle_micros)
+    fn mood(&self, assigned: &Assignments<'_>) -> Mood {
+        let hard = self.played(Setting::Resonance, assigned) >= face::GRIT
+            || self.played(Setting::Drive, assigned) >= face::GRIT;
+        Mood::of(self.note, self.sliding(assigned), hard, self.idle_micros)
     }
 
     /// The gate, the accent and the slide of the note under way, each a
     /// label and a round filled while it holds, packed left of the face.
-    fn draw_lamps(&self, frame: &mut FrameBuffer) {
+    fn draw_lamps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         // The small font: four names and their rounds fit left of the face.
         let lit = TextStyle::lit(&FONT_4X6);
         let lamps = [
             ("GATE", self.note.gate),
             ("STRIKE", self.since_strike_micros < STRIKE_LAMP_MICROS),
             ("ACC", self.note.accented && self.note.gate),
-            ("SLIDE", self.sliding()),
+            ("SLIDE", self.sliding(assigned)),
         ];
         let mut left = TRACE_LEFT;
         for (label, on) in lamps {
@@ -684,17 +683,17 @@ impl AcidityApp {
     /// The selected setting's input submenu over the main screen: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer) {
+    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let setting = self.selected();
         let (now, panel, played) = if setting == Setting::Note {
             let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
             (
-                write_hertz(self.frequency()),
+                write_hertz(self.frequency(assigned)),
                 pitch_permille(note::frequency(note, 0)),
-                pitch_permille(self.frequency()),
+                pitch_permille(self.frequency(assigned)),
             )
         } else {
-            let played = self.played(setting);
+            let played = self.played(setting, assigned);
             let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
             (
                 self.value_text(setting, played),
@@ -709,7 +708,7 @@ impl AcidityApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.inputs.render(frame, &param);
+        self.menu.render(frame, &param, assigned);
     }
 
     /// `value` of `setting` as the screen shows it.
@@ -778,7 +777,7 @@ impl App for AcidityApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.inputs = edited.inputs;
+            self.menu = edited.menu;
         }
     }
 
@@ -813,11 +812,11 @@ impl App for AcidityApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let value = match index {
-            0 => ParamValue::Number(i32::try_from(self.frequency()).unwrap_or(i32::MAX)),
+            0 => ParamValue::Number(i32::try_from(self.frequency(assigned)).unwrap_or(i32::MAX)),
             1 => ParamValue::Number(
-                i32::try_from(cutoff_hertz(self.played(Setting::Cutoff))).unwrap_or(0),
+                i32::try_from(cutoff_hertz(self.played(Setting::Cutoff, assigned))).unwrap_or(0),
             ),
             2 => ParamValue::Toggle(self.note.gate),
             3 => ParamValue::Toggle(self.note.accented),
@@ -827,16 +826,12 @@ impl App for AcidityApp {
         Some(value)
     }
 
-    fn assigns(&self) -> &[Assign] {
-        self.inputs.as_slice()
-    }
-
-    fn assigns_mut(&mut self) -> &mut [Assign] {
-        self.inputs.as_mut_slice()
-    }
-
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         sweep(*Setting::ALL.get(index)?)
+    }
+
+    fn default_assigns(&self) -> &'static [(usize, Assign)] {
+        &DEFAULT_ASSIGNS
     }
 
     fn output_ports(&self) -> &'static [Port] {
@@ -847,12 +842,12 @@ impl App for AcidityApp {
         &INPUTS
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
-        AcidityApp::update(self, input)
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        AcidityApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        AcidityApp::render(self, frame, context);
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+        AcidityApp::render(self, frame, context, assigned);
     }
 }
 

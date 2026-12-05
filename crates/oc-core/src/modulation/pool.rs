@@ -37,9 +37,19 @@ impl Owner {
     /// The instance in slot `slot` of the host, `None` past the last.
     #[must_use]
     pub fn instance(slot: usize) -> Option<Self> {
-        (slot < MAX_INSTANCES)
-            .then(|| u8::try_from(slot).ok().map(Self))
-            .flatten()
+        Self::instance_const(slot)
+    }
+
+    /// [`Self::instance`], for a constant.
+    #[must_use]
+    pub const fn instance_const(slot: usize) -> Option<Self> {
+        if slot < MAX_INSTANCES {
+            // Below `MAX_INSTANCES`, 4.
+            #[allow(clippy::cast_possible_truncation)]
+            Some(Self(slot as u8))
+        } else {
+            None
+        }
     }
 }
 
@@ -259,12 +269,26 @@ impl Default for AssignPool {
     }
 }
 
+/// A pool with nothing in it, for [`Assignments::none`].
+static EMPTY: AssignPool = AssignPool::new();
+
 /// One instance's part of the pool, to read: what an applet's `render` and
 /// `observe` see.
 #[derive(Debug, Clone, Copy)]
 pub struct Assignments<'a> {
     pool: &'a AssignPool,
     owner: Owner,
+}
+
+impl Assignments<'static> {
+    /// No assignment at all: what an applet built before any host sees.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            pool: &EMPTY,
+            owner: Owner::EDITED,
+        }
+    }
 }
 
 impl Assignments<'_> {
@@ -554,6 +578,29 @@ mod tests {
         pool.seed(owner(2), &[(0, on(CvChannel::One))]).unwrap();
         assert_eq!(pool.get(owner(2), 7), Assign::NONE);
         assert_eq!(pool.get(owner(2), 0), on(CvChannel::One));
+    }
+
+    #[test]
+    fn the_submenu_takes_no_input_the_pool_has_no_room_for_and_says_so() {
+        use super::AssignMenu;
+        use crate::apps::InputSnapshot;
+        let mut pool = AssignPool::new();
+        for slot in 0..POOL_ENTRIES {
+            pool.set(owner(1), slot, on(CvChannel::One)).unwrap();
+        }
+        let mut menu = AssignMenu::new();
+        menu.open(0);
+        let mut turn = InputSnapshot::default();
+        turn.controls.encoder_delta = [0, 1];
+        let sweep = Some((0, 5_000));
+        assert!(menu.follow(&turn, sweep, &mut pool.view_mut(owner(0))));
+        assert!(menu.full, "the input it turned to was refused");
+        assert_eq!(pool.get(owner(0), 0), Assign::NONE);
+        // Room again: the same turn is taken.
+        pool.set(owner(1), 0, Assign::NONE).unwrap();
+        assert!(menu.follow(&turn, sweep, &mut pool.view_mut(owner(0))));
+        assert!(!menu.full);
+        assert!(pool.get(owner(0), 0).input.is_some());
     }
 
     #[test]

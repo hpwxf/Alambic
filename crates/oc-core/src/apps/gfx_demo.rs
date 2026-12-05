@@ -27,6 +27,7 @@ use crate::gfx::patterns::{dots, euclid_ring, keyboard, steps};
 use crate::gfx::plots::{Area, histogram, min_max, needle_scale};
 use crate::gfx::trig::{ONE, TURN, sin};
 use crate::gfx::{Ink, Ratio, polyline};
+use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::{FONT_4X6, FONT_5X8, FONT_6X10, FONT_7X13, FONT_9X15, FONT_10X20};
 use crate::text::{self, Alignment, TextStyle};
@@ -543,11 +544,11 @@ impl App for GfxDemoApp {
         self.get(index).ok_or(Refused::NoSuch)
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
+    fn update(&mut self, input: &InputSnapshot, _assigned: &mut AssignmentsMut<'_>) -> Params {
         GfxDemoApp::update(self, input).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, _assigned: &Assignments<'_>) {
         GfxDemoApp::render(self, frame, context);
     }
 }

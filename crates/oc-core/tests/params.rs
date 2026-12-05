@@ -6,9 +6,11 @@ use oc_core::apps::param::{Kind, ParamValue, Refused, write_summary};
 use oc_core::apps::ratchet::{RatchetApp, Setting};
 use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::{Setting as ToneSetting, ToneApp};
-use oc_core::apps::{App, AppId, InputSnapshot, Instance};
+use oc_core::apps::{App, AppHost, AppId, InputSnapshot, Instance};
+use oc_core::modulation::pool::Assignments;
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::platform::CvChannel;
+use oc_core::testing::Standalone;
 
 /// One tick's snapshot turning the left encoder by `left` and the right one
 /// by `right` detents.
@@ -55,8 +57,9 @@ fn every_parameter_reads_a_value_of_its_kind_and_takes_it_back() {
             "{}",
             app.name()
         );
-        assert_eq!(app.observe(app.observables().len()), None);
-        assert_eq!(app.act(app.actions().len()), Err(Refused::NoSuch));
+        let none = Assignments::none();
+        assert_eq!(app.observe(app.observables().len(), &none), None);
+        assert_eq!(app.act(app.actions().len(), &none), Err(Refused::NoSuch));
     }
 }
 
@@ -83,8 +86,8 @@ fn names_are_unique_within_an_applet() {
 
 #[test]
 fn a_value_outside_its_range_or_of_another_kind_is_refused() {
-    let mut ratchet = RatchetApp::new();
-    let prob = index_of(&ratchet, "PROB");
+    let mut ratchet = Standalone::new(RatchetApp::new());
+    let prob = index_of(&*ratchet, "PROB");
     assert_eq!(
         ratchet.set(prob, ParamValue::Number(0)),
         Err(Refused::OutOfRange)
@@ -102,16 +105,16 @@ fn a_value_outside_its_range_or_of_another_kind_is_refused() {
 
 #[test]
 fn a_value_set_through_the_model_is_the_one_the_panel_reads() {
-    let mut ratchet = RatchetApp::new();
-    let prob = index_of(&ratchet, "PROB");
+    let mut ratchet = Standalone::new(RatchetApp::new());
+    let prob = index_of(&*ratchet, "PROB");
     ratchet.set(prob, ParamValue::Number(60)).unwrap();
     assert_eq!(ratchet.settings().chance_percent, 60);
 
     // Three detents down from there, on the panel.
     while ratchet.selected() != Setting::Chance {
-        RatchetApp::update(&mut ratchet, &turning(1, 0));
+        ratchet.update(&turning(1, 0));
     }
-    RatchetApp::update(&mut ratchet, &turning(0, -3));
+    ratchet.update(&turning(0, -3));
     assert_eq!(ratchet.get(prob), Some(ParamValue::Number(57)));
 }
 
@@ -158,7 +161,7 @@ fn ratchets_gate_is_the_count_past_the_last() {
 
 #[test]
 fn ratchets_burst_action_starts_a_burst_as_up_does() {
-    let mut ratchet = RatchetApp::new();
+    let mut ratchet = Standalone::new(RatchetApp::new());
     let sent = ratchet
         .observables()
         .iter()
@@ -173,8 +176,8 @@ fn ratchets_burst_action_starts_a_burst_as_up_does() {
 
 #[test]
 fn supersaws_note_moves_the_pitch_it_plays() {
-    let mut saw = SupersawApp::new();
-    let note = index_of(&saw, "NOTE");
+    let mut saw = Standalone::new(SupersawApp::new());
+    let note = index_of(&*saw, "NOTE");
     let freq = saw
         .observables()
         .iter()
@@ -187,7 +190,7 @@ fn supersaws_note_moves_the_pitch_it_plays() {
 
 #[test]
 fn tones_note_is_heard_at_once() {
-    let mut tone = ToneApp::new();
+    let mut tone = Standalone::new(ToneApp::new());
     tone.set(0, ParamValue::Number(81)).unwrap();
     assert_eq!(tone.observe(0), Some(ParamValue::Number(880_000)));
 }
@@ -195,7 +198,7 @@ fn tones_note_is_heard_at_once() {
 #[test]
 fn the_summary_names_every_parameter_and_what_is_known() {
     let mut line = String::new();
-    write_summary(&RatchetApp::new(), &mut line).unwrap();
+    write_summary(&RatchetApp::new(), &Assignments::none(), &mut line).unwrap();
     assert_eq!(
         line,
         "COUNT 4   GATE OFF   FIRST 100 MS   SHAPE 0.0   PROB 100%   PASSTHRU ON   SYNC OFF   \
@@ -225,40 +228,38 @@ fn ratchets_inactive_faces_follow_sync_and_gate() {
 #[test]
 fn every_assignable_parameter_and_only_those_has_an_input_and_a_sweep() {
     for id in AppId::ALL {
-        let fresh = Instance::new(id);
-        let app = fresh.app();
+        let mut host = AppHost::new();
+        host.select_at(0, id);
+        let app = host.at(0).unwrap();
         let specs = app.param_specs();
-        let assignable = specs.iter().filter(|spec| spec.assignable).count();
-        assert_eq!(app.assigns().len(), assignable, "{}", app.name());
         for (index, spec) in specs.iter().enumerate() {
             let label = format!("{} {}", app.name(), spec.name);
-            assert_eq!(app.assign(index).is_some(), spec.assignable, "{label}");
+            assert_eq!(host.assign(0, index).is_some(), spec.assignable, "{label}");
             assert_eq!(
                 app.assign_sweep(index).is_some(),
                 spec.assignable,
                 "{label}"
             );
-            if let Some(assign) = app.assign(index) {
+            if let Some(assign) = host.assign(0, index) {
                 assert_eq!(assign.check(), Ok(assign), "{label}: as the panel left it");
             }
         }
-        assert_eq!(app.assign(specs.len()), None, "{}", app.name());
+        assert_eq!(host.assign(0, specs.len()), None, "{}", app.name());
     }
 }
 
 #[test]
 fn an_input_set_through_the_model_is_the_one_the_panel_shows_and_plays() {
-    let mut tone = ToneApp::new();
-    let note = index_of(&tone, "NOTE");
+    let mut tone = Standalone::new(ToneApp::new());
+    let note = index_of(&*tone, "NOTE");
     let assign = Assign {
         input: Some(Source::Jack(CvChannel::Two)),
         effect: Effect::Add,
         ..Assign::NONE
     };
-    let app: &mut dyn App = &mut tone;
-    assert_eq!(app.set_assign(note, assign), Ok(assign));
-    assert_eq!(app.assign(note), Some(assign));
-    assert_eq!(*tone.assign(ToneSetting::Note), assign);
+    assert_eq!(tone.set_assign(note, assign), Ok(assign));
+    assert_eq!(tone.assign(note), Some(assign));
+    assert_eq!(ToneApp::assign(ToneSetting::Note, &tone.assigned()), assign);
 
     let mut input = turning(0, 0);
     tone.update(&input);
@@ -279,9 +280,8 @@ fn an_input_set_through_the_model_is_the_one_the_panel_shows_and_plays() {
 
 #[test]
 fn an_input_the_submenu_could_not_set_is_refused_and_leaves_the_last() {
-    let mut ratchet = RatchetApp::new();
-    let ratchet: &mut dyn App = &mut ratchet;
-    let count = index_of(ratchet, "COUNT");
+    let mut ratchet = Standalone::new(RatchetApp::new());
+    let count = index_of(&*ratchet, "COUNT");
     let before = ratchet.assign(count);
     for refused in [
         Assign {
@@ -305,7 +305,7 @@ fn an_input_the_submenu_could_not_set_is_refused_and_leaves_the_last() {
         );
     }
     assert_eq!(ratchet.assign(count), before);
-    let gate = index_of(ratchet, "GATE");
+    let gate = index_of(&*ratchet, "GATE");
     assert_eq!(
         ratchet.set_assign(gate, Assign::NONE),
         Err(Refused::NoSuch),
@@ -315,9 +315,8 @@ fn an_input_the_submenu_could_not_set_is_refused_and_leaves_the_last() {
 
 #[test]
 fn supersaws_note_takes_cv1_at_start_through_the_model() {
-    let supersaw = SupersawApp::new();
-    let supersaw: &dyn App = &supersaw;
-    let note = index_of(supersaw, "NOTE");
+    let supersaw = Standalone::new(SupersawApp::new());
+    let note = index_of(&*supersaw, "NOTE");
     let assign = supersaw.assign(note).expect("NOTE takes an input");
     assert_eq!(assign.input, Some(Source::Jack(CvChannel::One)));
 }

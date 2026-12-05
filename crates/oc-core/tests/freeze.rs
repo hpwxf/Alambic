@@ -188,3 +188,42 @@ fn melody_keeps_stepping_while_its_steps_are_edited_then_takes_them() {
     let after: Vec<u16> = (0..8).map(|step| place(&engine, step)).collect();
     assert_ne!(after, before, "the edited steps, published");
 }
+
+#[test]
+fn an_assignment_edited_during_a_freeze_reaches_the_applet_once_published() {
+    let mut engine = supersaw();
+    let detune = Setting::Detune as usize;
+    let used = engine.apps().assigns_used();
+    long_right(&mut engine);
+    // DETUNE's submenu, its input one detent on: CV1.
+    turn(&mut engine, 0, 1);
+    click(&mut engine, Button::RightEncoder);
+    assert_eq!(
+        engine.app::<SupersawApp>().assigning(),
+        None,
+        "the live applet's submenu stays shut"
+    );
+    turn(&mut engine, 1, 1);
+    click(&mut engine, Button::RightEncoder);
+    assert!(
+        engine.apps().assign(0, detune).unwrap().input.is_none(),
+        "unpublished: the live applet's input is untouched"
+    );
+    assert_eq!(
+        engine.apps().assigns_used(),
+        2 * used + 1,
+        "the copy's assignments are its own, the new one with them"
+    );
+
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), None);
+    assert!(
+        engine.apps().assign(0, detune).unwrap().input.is_some(),
+        "published"
+    );
+    assert_eq!(
+        engine.apps().assigns_used(),
+        used + 1,
+        "the copy's entries freed"
+    );
+}

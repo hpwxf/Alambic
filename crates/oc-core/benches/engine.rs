@@ -24,9 +24,10 @@ use oc_core::buttons::ButtonReader;
 use oc_core::calibration::{CvInputCalibration, CvOutputCalibration};
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::menu::Menu;
+use oc_core::modulation::pool::Assignments;
 use oc_core::platform::{Button, ControlEvents, CvChannel, TriggerChannel};
 use oc_core::playback::{Follower, Patch, Setup, Voice, Voices};
-use oc_core::testing::mock_engine;
+use oc_core::testing::{Standalone, mock_engine};
 
 /// A snapshot with all four inputs and all four triggers busy.
 fn busy_snapshot() -> InputSnapshot {
@@ -109,7 +110,7 @@ fn applet(criterion: &mut Criterion) {
 
 /// The panel driving a Ratchet tick by tick, its buttons debounced.
 struct RatchetPanel {
-    app: RatchetApp,
+    app: Standalone<RatchetApp>,
     reader: ButtonReader,
 }
 
@@ -141,9 +142,9 @@ impl RatchetPanel {
 
 /// A Ratchet with `CV1` on `COUNT`, its input submenu open when `submenu`,
 /// `CV1` swinging so that both bars have a range to draw.
-fn ratchet_app(submenu: bool) -> RatchetApp {
+fn ratchet_app(submenu: bool) -> Standalone<RatchetApp> {
     let mut panel = RatchetPanel {
-        app: RatchetApp::new(),
+        app: Standalone::new(RatchetApp::new()),
         reader: ButtonReader::new(),
     };
     panel.click();
@@ -234,7 +235,7 @@ fn conversions(criterion: &mut Criterion) {
 fn voice(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("voice");
     let mut voice = Voice::new(48_000);
-    voice.set_params(&ToneApp::new().params());
+    voice.set_params(&ToneApp::new().params(&Assignments::none()));
     let output = CvOutputCalibration::FACTORY;
 
     group.bench_function("tone_sample_to_codes", |bencher| {
