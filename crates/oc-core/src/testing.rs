@@ -619,10 +619,8 @@ pub struct Standalone<A> {
 }
 
 impl<A: App> Standalone<A> {
-    /// `app`, started as the host starts a fresh one ([`App::start`]), its
-    /// default assignments taken.
-    pub fn new(mut app: A) -> Self {
-        app.start();
+    /// `app`, its default assignments taken.
+    pub fn new(app: A) -> Self {
         let mut pool = AssignPool::new();
         let _ = pool.seed(STANDALONE, app.default_assigns());
         Self { app, pool }

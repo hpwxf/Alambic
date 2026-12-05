@@ -28,6 +28,7 @@ pub mod face;
 pub mod generator;
 pub mod trace;
 
+use crate::apps::fresh::{self, Blank};
 use core::fmt::Write as _;
 
 use self::dsp::{
@@ -382,7 +383,14 @@ impl AcidityApp {
     /// C2, a sawtooth through a resonant filter; `CV1` on the note, no note
     /// struck.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        fresh::started(Self::blank)
+    }
+
+    /// What [`Self::new`] starts from, not yet started: only
+    /// [`fresh`] holds the token it takes (journal/D-057).
+    #[must_use]
+    pub const fn blank(_: Blank) -> Self {
         Self {
             selected: 0,
             values: DEFAULTS,
@@ -786,6 +794,9 @@ fn write_cutoff<const N: usize>(line: &mut TextBuf<N>, hertz: u32) {
 }
 
 impl App for AcidityApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model. The note under way stays the live one's.

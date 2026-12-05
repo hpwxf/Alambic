@@ -28,6 +28,7 @@ pub mod scale;
 pub mod sequence;
 pub mod window;
 
+use crate::apps::fresh::{self, Blank};
 use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
@@ -561,10 +562,16 @@ pub struct MelodyApp {
 }
 
 impl MelodyApp {
-    /// The default settings, armed, nothing drawn yet: [`App::start`]
-    /// draws the sequence once the applet is in place (issue #38).
+    /// The default settings, a sequence drawn from them, armed.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        fresh::started(Self::blank)
+    }
+
+    /// What [`Self::new`] starts from, not yet started: only
+    /// [`fresh`] holds the token it takes (journal/D-057).
+    #[must_use]
+    pub const fn blank(_: Blank) -> Self {
         Self {
             settings: Settings::DEFAULT,
             sequence: Sequence::BLANK,
@@ -1267,7 +1274,7 @@ const INPUTS: [InputPort; 2] = [
 
 impl App for MelodyApp {
     /// Draws the sequence from the settings and sets the outputs.
-    fn start(&mut self) {
+    fn start(&mut self, _: &Blank) {
         self.sequence
             .draw_all(self.settings.length, self.settings.draw());
         self.outputs = self.levels(&Assignments::none());

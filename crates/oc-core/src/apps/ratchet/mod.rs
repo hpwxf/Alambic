@@ -34,6 +34,7 @@
 
 pub mod burst;
 
+use crate::apps::fresh::{self, Blank};
 use core::fmt::Write as _;
 
 use self::burst::{
@@ -331,7 +332,14 @@ pub struct RatchetApp {
 impl RatchetApp {
     /// The default settings, nothing running.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        fresh::started(Self::blank)
+    }
+
+    /// What [`Self::new`] starts from, not yet started: only
+    /// [`fresh`] holds the token it takes (journal/D-057).
+    #[must_use]
+    pub const fn blank(_: Blank) -> Self {
         Self {
             settings: DEFAULT_BURST,
             passthru: true,
@@ -929,6 +937,9 @@ const PORTS: [Port; 2] = [Port::cv("THRU"), Port::cv("BURST")];
 const INPUTS: [InputPort; 1] = [InputPort::new("CLOCK", InputKind::Trigger, 0)];
 
 impl App for RatchetApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model.

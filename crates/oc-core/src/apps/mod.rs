@@ -28,6 +28,7 @@ pub mod acidity;
 pub mod bus;
 pub mod common;
 pub mod diagnostic;
+pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
 pub mod nothing;
@@ -596,12 +597,11 @@ pub trait App: Any {
     }
 
     /// What a fresh applet computes once in place, from the constant its
-    /// `const fn new` gives (`MELODY` draws its sequence): every applet is
-    /// built as that constant, written straight where it lives, then
-    /// started, so that none is built as a temporary on the stack and moved
-    /// (issue #38). Called once, by [`Instance::new`] and
-    /// [`Instance::restart`]. Nothing by default.
-    fn start(&mut self) {}
+    /// `blank` gives (`MELODY` draws its sequence): an empty body for an
+    /// applet with nothing to compute, but every applet writes one. Only
+    /// [`fresh`] holds the token it takes, and starts every applet it makes,
+    /// so that none runs unstarted (journal/D-057).
+    fn start(&mut self, token: &fresh::Blank);
 
     /// The signal that sweeps parameter `index` end to end when it follows
     /// its input (journal/D-036), from which a host fits an input to it as
@@ -840,46 +840,6 @@ pub enum Instance {
 }
 
 impl Instance {
-    /// `NOTHING`: what an unused slot holds, and what a fresh instance is
-    /// written over in place ([`Self::restart`]).
-    pub const NOTHING: Self = Self::Nothing(NothingApp::new());
-
-    /// A fresh applet of kind `id`, as it starts.
-    #[must_use]
-    pub fn new(id: AppId) -> Self {
-        let mut instance = Self::NOTHING;
-        instance.restart(id);
-        instance
-    }
-
-    /// Replaces the applet with a fresh one of kind `id`, as it starts.
-    // One copy for every caller: inlined, each would build all the applets.
-    //
-    // Built in place (issue #38): a `const fn` called at run time is an
-    // ordinary call, which Rust does not promise to build in place, so
-    // `Self::App(App::new())` put a temporary of every applet side by side
-    // in the frame, on the firmware's deepest path (an applet chosen or
-    // read by the probe, from the loop). Each arm stores a constant straight
-    // into `self`, arm by arm (a `match` assigned whole is built aside
-    // first); what an applet computes at start ([`App::start`]: `MELODY`'s
-    // sequence) is computed afterwards, in place. Measurements:
-    // docs/plan/avancement/pile-38.md.
-    #[inline(never)]
-    pub fn restart(&mut self, id: AppId) {
-        match id {
-            AppId::Diagnostic => *self = Self::Diagnostic(const { DiagnosticApp::new() }),
-            AppId::Scope => *self = Self::Scope(const { ScopeApp::new() }),
-            AppId::Gfx => *self = Self::Gfx(const { GfxDemoApp::new() }),
-            AppId::Ratchet => *self = Self::Ratchet(const { RatchetApp::new() }),
-            AppId::Tone => *self = Self::Tone(const { ToneApp::new() }),
-            AppId::Supersaw => *self = Self::Supersaw(const { SupersawApp::new() }),
-            AppId::Nothing => *self = Self::Nothing(const { NothingApp::new() }),
-            AppId::Melody => *self = Self::Melody(const { MelodyApp::new() }),
-            AppId::Acidity => *self = Self::Acidity(const { AcidityApp::new() }),
-        }
-        self.app_mut().start();
-    }
-
     /// The applet, through the trait the engine runs it by.
     // One copy: inlined in a loop over the slots, the six arms repeat.
     #[inline(never)]

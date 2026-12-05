@@ -6,6 +6,7 @@
 //! other, and which `-` in the menu puts back. Its screen has no title
 //! (journal/D-054) and says what the slot is and how to fill it.
 
+use crate::apps::fresh::{self, Blank};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::framebuffer::{FrameBuffer, WIDTH_I32};
@@ -27,12 +28,22 @@ pub struct NothingApp;
 impl NothingApp {
     /// An empty slot.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        fresh::started(Self::blank)
+    }
+
+    /// What [`Self::new`] starts from, not yet started: only
+    /// [`fresh`] holds the token it takes (journal/D-057).
+    #[must_use]
+    pub const fn blank(_: Blank) -> Self {
         Self
     }
 }
 
 impl App for NothingApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     fn id(&self) -> AppId {
         AppId::Nothing
     }

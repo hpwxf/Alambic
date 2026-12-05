@@ -22,6 +22,7 @@
 pub mod dsp;
 pub mod generator;
 
+use crate::apps::fresh::{self, Blank};
 use core::fmt::Write as _;
 
 use self::dsp::{FULL, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains};
@@ -228,7 +229,14 @@ pub struct SupersawApp {
 impl SupersawApp {
     /// A2, half detuned, half mixed, 1 V, mono; `CV1` on the note.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        fresh::started(Self::blank)
+    }
+
+    /// What [`Self::new`] starts from, not yet started: only
+    /// [`fresh`] holds the token it takes (journal/D-057).
+    #[must_use]
+    pub const fn blank(_: Blank) -> Self {
         Self {
             selected: 0,
             note: DEFAULT_NOTE,
@@ -581,6 +589,9 @@ const PORTS: [Port; 3] = [
 ];
 
 impl App for SupersawApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
     /// parameter model.

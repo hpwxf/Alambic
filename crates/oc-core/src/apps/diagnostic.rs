@@ -25,6 +25,7 @@
 //! absent, [`crate::presence`]), whether it is moving (`~`), the trigger gate
 //! and its edge count.
 
+use crate::apps::fresh::{self, Blank};
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -148,7 +149,14 @@ pub struct DiagnosticApp {
 impl DiagnosticApp {
     /// A freshly started applet: offset mode, channel one selected, 0 V offset.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        fresh::started(Self::blank)
+    }
+
+    /// What [`Self::new`] starts from, not yet started: only
+    /// [`fresh`] holds the token it takes (journal/D-057).
+    #[must_use]
+    pub const fn blank(_: Blank) -> Self {
         Self {
             inputs: [CvPresence::new(); CV_CHANNELS],
             triggers: [EdgeCounter::new(TRIGGER_STABLE_SAMPLES); TRIGGER_CHANNELS],
@@ -382,6 +390,9 @@ impl DiagnosticApp {
 }
 
 impl App for DiagnosticApp {
+    /// Nothing computed at start: the constant is the applet.
+    fn start(&mut self, _: &Blank) {}
+
     fn id(&self) -> AppId {
         AppId::Diagnostic
     }

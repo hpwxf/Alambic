@@ -20,14 +20,18 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
 
 ## 3. `Instance::restart` : l'applet écrite en place
 
-* `Instance::restart(&mut self, id)` range dans `*self`, bras par bras, une constante (`const { App::new() }`) ;
-  `*self = match id { … }` construit encore l'`Instance` à côté, l'affectation par bras non. Puis `restart` appelle
-  `App::start` sur l'applet en place (méthode du trait, vide par défaut) : ce qu'une applet calcule au départ se
-  calcule là, sans cas particulier. Toutes les applets ont un `const fn new` ; celui de `MELODY` donne les réglages par
-  défaut et `Sequence::BLANK`, et son `start` tire la séquence et calcule les sorties (un tirage ne peut pas être
-  `const`, §2). `DiagnosticApp::new` et `CvPresence::new` deviennent `const`.
-* Une applet neuve est donc partout `new()` puis `start()` : `Instance::new` et `restart` pour l'hôte et la sonde,
-  `testing::Standalone::new` pour les tests d'une applet.
+* `Instance::restart(&mut self, id)` range dans `*self`, bras par bras, la constante de l'applet
+  (`const { App::blank(..) }`) ; `*self = match id { … }` construit encore l'`Instance` à côté, l'affectation par bras
+  non. Puis `restart` appelle `App::start` sur l'applet en place : ce qu'une applet calcule au départ se calcule là,
+  sans cas particulier. `MELODY` y tire sa séquence et calcule ses sorties (un tirage ne peut pas être `const`, §2) ;
+  les autres ont un `start` vide. `DiagnosticApp` et `CvPresence` deviennent constants.
+* **Le chemin est sûr par construction (D-057)** : `blank` et `start` prennent un jeton, `fresh::Blank`, que seul le
+  module `apps::fresh` peut fabriquer (champ privé). Hors de ce module, impossible d'obtenir une applet non démarrée
+  ou d'en démarrer une ; dans ce module, les deux seuls chemins (`Instance::restart`, sur place ; `fresh::started`,
+  par valeur, pour `new()`) démarrent toujours. `start` n'a pas d'implémentation par défaut. `new()` garde son sens,
+  une applet prête (`MELODY` avec sa séquence). Deux doctests `compile_fail` le vérifient. Ni `unsafe` ni
+  `MaybeUninit` : une union étiquetée écrite à la main aurait donné la même garantie au prix d'`unsafe` dans
+  `oc-core`, contraire à D-002.
 * `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
   l'instance de l'emplacement et en remet les champs (`history`, entrées par port, route), `Slot::new` retiré ;
   `read_target` écrit `Instance::NOTHING` dans `fresh` puis appelle `restart`.
@@ -40,7 +44,7 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
 | chemin le plus profond depuis `main` | 9 232 o (sonde → `read_target` → `Instance::new`) | 9 144 o (sonde → `send_screen`) | −88 o |
 | chemin de la construction (sonde → applet neuve) | 9 232 o | ≈ 8 520 o | ≈ −710 o |
 | interruption la plus profonde | 912 o | 656 o | −256 o |
-| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28fb8 (28,1 Kio libres) | −1 080 o |
+| `.text` (ITCM) | 0x293f0 (27,0 Kio libres) | 0x28fc0 (28,1 Kio libres) | −1 072 o |
 | `.rodata` (OCRAM) | 0xb750 | 0xbec8 | +1 912 o (les états de départ) |
 | `.data`, `.bss` (DTCM) | 0x23c4, 0x6208 | 0x23c4, 0x6208 | inchangés |
 
@@ -68,9 +72,10 @@ de la sonde (`send_screen`, 1 568 o, son tampon), autre chantier.
 
 ## Le prix
 
-* Tout générateur fournit `const START` (déjà le cas de tous) ; toute applet a un `const fn new`, et ce qui ne peut
-  pas être `const` va dans `App::start`. C'est une règle pour toute applet (`AGENTS.md`), et `MelodyApp::new` (comme
-  son `Default`) ne donne plus une applet prête : elle ne l'est qu'une fois démarrée.
+* Tout générateur fournit `const START` (déjà le cas de tous) ; toute applet fournit `const fn blank(_: Blank)`,
+  `new()` et son `start` : une règle pour toute applet (`AGENTS.md`, D-057), quelques lignes chacune.
+* Limite de la garantie : le module d'une applet peut toujours écrire `Self { .. }` lui-même ; c'est le corps de son
+  `blank`, et nulle part ailleurs.
 * `start` est appelé par `dyn App` : l'estimation de `cargo xtask size` compte à cet appel la méthode d'applet la plus
   profonde (900 o), soit ≈ 9 000 o pour le chemin de la construction, encore sous `send_screen` ; en réalité
   `MelodyApp::start` prend 60 o et ce qu'il appelle.
