@@ -360,6 +360,17 @@ fn rhythm_draws_its_skew_and_its_groups() {
 }
 
 #[test]
+fn notes_marks_its_window_settings() {
+    use oc_core::apps::notes::{NotesApp, Setting};
+    let mut simulator = replay("notes_window");
+    let notes = simulator.app::<NotesApp>();
+    let window = notes.settings().window;
+    assert_eq!((window.spread, window.center, window.bias), (12, 50, 60));
+    assert_eq!(notes.selected(), Setting::Bias);
+    assert_screen_matches(&mut simulator, "notes_window");
+}
+
+#[test]
 fn notes_plays_its_steps_on_a_clock() {
     use oc_core::apps::notes::NotesApp;
     let mut simulator = replay("notes");
@@ -662,6 +673,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "rhythm_durations",
         "rhythm_skew",
         "notes",
+        "notes_window",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

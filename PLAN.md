@@ -162,6 +162,7 @@ sur `master` pour comparer ; l'utilisateur arbitre à l'usage. Branche `melody-t
 | 18h | révision de D-058 : contraste des durées en octaves (`K = 4` : un pas lourd prend presque tout son groupe), grilles `1/64` et `1/64T`, séparateurs de groupes, répartitions de `SKEW` et de `VARIATION` en barres à gauche de leur valeur, BPM au titre ; scénario `rhythm_skew` | ✅ |
 | 18i | révision de D-058 : durée propre d'un pas à l'éditeur (`Ticks`, 48es de période, `u16`), d'une unité de `GRID` (un 48e en `FREE`) au groupe entier, arrêt aux deux bouts, prise avant les parts par poids (`Plan::with_fixed`) ; durée au titre de l'éditeur (`12/64`, `~` pour une part) ; `durations` dans l'état du patch ; le poids ne s'édite plus | ✅ |
 | 18j | `PROB` devient `CHANGE` (`NOTES`, `RHYTHM`, et `MELODY` avec `R CHANGE`, nom seul) ; pages de `RHYTHM` : `SKEW` au-dessus de `VARIATION`, `GATE` avec `REROLL` ; barres des répartitions à la hauteur du texte, centrées entre libellé et valeur | ✅ |
+| 18k | barres de `SPREAD`, `CENTER` (repère de la tonique), `BIAS` dans `NOTES` et `MELODY` (`Window::marks`, `apps/common/marks.rs`) ; une colonne de barres par page, `SKEW` et `VARIATION` alignés ; scénario `notes_window` | ✅ |
 
 ## Décisions actées
 

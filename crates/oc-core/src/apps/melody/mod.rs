@@ -33,7 +33,8 @@ use core::fmt::Write as _;
 
 use self::scale::{CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord};
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Rhythm, Sequence, Steps};
-use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
+use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Part, Window};
+use crate::apps::common::marks;
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -81,6 +82,19 @@ const MARK_HEIGHT: i32 = 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
+
+/// The column of the marks of `SPREAD`, `CENTER` and `BIAS`, one above the
+/// other on their page: centred between the longest label, `SPREAD`, and
+/// the widest value, `-100%` (`48 ST` as wide), so that none moves.
+const MARKS_LEFT: i32 = marks::left(LIST_LEFT + 2, "SPREAD", VALUE_RIGHT, "-100%");
+
+const _: () = assert!(marks::fit(
+    MARKS_LEFT,
+    LIST_LEFT + 2,
+    "SPREAD",
+    VALUE_RIGHT,
+    "-100%"
+));
 
 /// Right edge of the input column, a pixel further in than the other
 /// applets' for the rows' highlight.
@@ -1027,6 +1041,17 @@ impl MelodyApp {
                 let width = self.draw_field(frame, setting, right, top, style, boxed, assigned);
                 right -= width + FIELD_GAP;
             }
+            // The window's settings show what each does alone, the
+            // inputs included (journal/D-058).
+            if let [setting] = fields
+                && let Some(part) = window_part(*setting)
+            {
+                let window = self.window(assigned);
+                marks::draw(frame, MARKS_LEFT, top, window.marks(part), style.color);
+                if part == Part::Center {
+                    marks::reference(frame, MARKS_LEFT, top, marks::MIDDLE, style.color);
+                }
+            }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
@@ -1206,6 +1231,16 @@ fn playhead(frame: &mut FrameBuffer, x: i32, width: i32) {
         let from = (centre - half).max(x);
         let to = (centre + half).min(right);
         gfx::hline(frame, from, NOTES_TOP + row, to - from + 1, Ink::Invert);
+    }
+}
+
+/// The part of the window `setting` sets, if it sets one.
+const fn window_part(setting: Setting) -> Option<Part> {
+    match setting {
+        Setting::Spread => Some(Part::Spread),
+        Setting::Center => Some(Part::Center),
+        Setting::Bias => Some(Part::Bias),
+        _ => None,
     }
 }
 

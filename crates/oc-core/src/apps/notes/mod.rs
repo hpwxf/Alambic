@@ -27,13 +27,14 @@ pub mod sequence;
 use core::fmt::Write as _;
 
 use self::sequence::{Draw, MAX_JUMP, MAX_STEPS, Places, Sequence};
+use crate::apps::common::marks;
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
 use crate::apps::common::steps::{HIGH_MV, playhead, wrapped, write_percent, write_signed};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::melody::scale::{
     CHORD_NAMES, Chord, Pitch, ROOT_NAMES, SCALE_NAMES, Scale, chord,
 };
-use crate::apps::melody::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Window};
+use crate::apps::melody::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Part, Window};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{
@@ -67,6 +68,19 @@ const MARK_HEIGHT: i32 = 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
+
+/// The column of the marks of `SPREAD`, `CENTER` and `BIAS`, one above the
+/// other on their page: centred between the longest label, `SPREAD`, and
+/// the widest value, `-100%` (`48 ST` as wide), so that none moves.
+const MARKS_LEFT: i32 = marks::left(LIST_LEFT + 2, "SPREAD", VALUE_RIGHT, "-100%");
+
+const _: () = assert!(marks::fit(
+    MARKS_LEFT,
+    LIST_LEFT + 2,
+    "SPREAD",
+    VALUE_RIGHT,
+    "-100%"
+));
 
 /// Right edge of the input column.
 const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
@@ -841,6 +855,17 @@ impl NotesApp {
                 let width = self.draw_field(frame, setting, right, top, style, boxed, assigned);
                 right -= width + FIELD_GAP;
             }
+            // The window's settings show what each does alone, the
+            // inputs included (journal/D-058).
+            if let [setting] = fields
+                && let Some(part) = window_part(*setting)
+            {
+                let window = self.window(assigned);
+                marks::draw(frame, MARKS_LEFT, top, window.marks(part), style.color);
+                if part == Part::Center {
+                    marks::reference(frame, MARKS_LEFT, top, marks::MIDDLE, style.color);
+                }
+            }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
@@ -978,6 +1003,16 @@ impl NotesApp {
             now_permille: rate.permille(latched.number(setting)),
         };
         self.assign_menu.render(frame, &param, assigned);
+    }
+}
+
+/// The part of the window `setting` sets, if it sets one.
+const fn window_part(setting: Setting) -> Option<Part> {
+    match setting {
+        Setting::Spread => Some(Part::Spread),
+        Setting::Center => Some(Part::Center),
+        Setting::Bias => Some(Part::Bias),
+        _ => None,
     }
 }
 

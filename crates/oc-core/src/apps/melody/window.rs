@@ -20,6 +20,7 @@
 //! monotony makes exact ([`Window::place_of`]).
 
 use super::scale::{Pitch, Scale};
+use crate::apps::common::marks;
 use crate::fixed::{ONE, exp2, log2};
 
 /// The highest place: the top of the window.
@@ -35,6 +36,18 @@ pub const MAX_PERCENT: i8 = 100;
 /// `2^-BIAS_OCTAVES` to `2^BIAS_OCTAVES`, from a quarter to four.
 const BIAS_OCTAVES: i64 = 2;
 
+/// One of the window's three settings, as its marks show it alone
+/// ([`Window::marks`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// `SPREAD`, the width.
+    Spread,
+    /// `CENTER`, the place round the root.
+    Center,
+    /// `BIAS`, the curve.
+    Bias,
+}
+
 /// The window the steps' places sound in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {
@@ -47,6 +60,14 @@ pub struct Window {
 }
 
 impl Window {
+    /// No width, centred on the root, straight: what one setting's marks
+    /// start from.
+    const STRAIGHT: Self = Self {
+        spread: 0,
+        center: 0,
+        bias: 0,
+    };
+
     /// Two octaves centred on the root, straight.
     pub const DEFAULT: Self = Self {
         spread: 24,
@@ -82,6 +103,40 @@ impl Window {
         // all of it at −100 %.
         let low = -spread * one * (i64::from(MAX_PERCENT) - center) / full;
         low + self.curved(place) * spread
+    }
+
+    /// Where `part` alone puts places drawn evenly, as columns of
+    /// [`marks`] over a scale of [`MAX_SPREAD`] semitones, the root in the
+    /// middle (journal/D-058): `SPREAD` alone, centred and straight;
+    /// `CENTER` alone, on a window half as wide, which the root's mark
+    /// shows it round; `BIAS` alone, on the widest window, straight.
+    #[must_use]
+    pub fn marks(self, part: Part) -> [i32; marks::MARKS] {
+        let shown = match part {
+            Part::Spread => Self {
+                spread: self.spread,
+                ..Self::STRAIGHT
+            },
+            Part::Center => Self {
+                spread: MAX_SPREAD / 2,
+                center: self.center,
+                ..Self::STRAIGHT
+            },
+            Part::Bias => Self {
+                spread: MAX_SPREAD,
+                bias: self.bias,
+                ..Self::STRAIGHT
+            },
+        };
+        let half = i64::from(marks::MIDDLE);
+        let semitones = i64::from(MAX_SPREAD / 2) * i64::from(ONE);
+        let last = u32::try_from(marks::MARKS).unwrap_or(1) - 1;
+        core::array::from_fn(|mark| {
+            let place = u32::try_from(mark).unwrap_or(0) * u32::from(PLACE_MAX) / last;
+            let pitch = shown.exact(u16::try_from(place).unwrap_or(PLACE_MAX));
+            let offset = (pitch * half * 2 + semitones).div_euclid(2 * semitones);
+            i32::try_from(half + offset).unwrap_or(0)
+        })
     }
 
     /// The pitch of `place`, in semitones from the root, rounded to the
@@ -155,6 +210,29 @@ mod tests {
             center,
             bias,
         }
+    }
+
+    #[test]
+    fn each_part_shows_alone_in_its_marks() {
+        use super::Part;
+        let marks = |spread, center, bias| window(spread, center, bias);
+        assert_eq!(marks(0, 50, 50).marks(Part::Spread), [9; 7], "no width");
+        assert_eq!(
+            marks(48, 0, 0).marks(Part::Spread),
+            [0, 3, 6, 9, 12, 15, 18],
+            "the widest: the whole width"
+        );
+        assert_eq!(
+            marks(12, 100, 0).marks(Part::Center),
+            [9, 10, 12, 13, 15, 16, 18],
+            "+100 %: starting on the root, half as wide"
+        );
+        assert_eq!(marks(12, -100, 0).marks(Part::Center)[6], 9, "ending on it");
+        let crowd = marks(0, 0, 100).marks(Part::Bias);
+        assert!(
+            crowd.iter().sum::<i32>() > 63,
+            "+: crowded to the top {crowd:?}"
+        );
     }
 
     #[test]

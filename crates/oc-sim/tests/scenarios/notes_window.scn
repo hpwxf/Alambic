@@ -1,0 +1,37 @@
+# oc-sim scenario v1
+# NOTES's window (journal/D-058): launch NOTES, then on its third page turn
+# SPREAD down to 12 semitones, CENTER to +50 % and BIAS to +60 %. Each row
+# shows its marks in one column between the labels and the values: SPREAD's
+# gathered towards the middle, CENTER's to the right of the root's mark,
+# BIAS's crowded to the right, the highlighted one dark.
+ticks 500
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90 button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+180 button down up
+190 button down down
+200 button down up
+210 button down down
+220 button down up
+230 button down down
+240 button down up
+250 button down down
+260 button down up
+280 button right down
+286 button right up
+350 encoder 1 +10
+360 encoder 2 -12
+370 encoder 1 +1
+380 encoder 2 +50
+390 encoder 1 +1
+400 encoder 2 +60

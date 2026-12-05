@@ -52,6 +52,13 @@ loop, without a clock and without redrawing anything:
   0 straight; towards + the notes crowd towards the top of the window, the
   melody spends more time high; towards − towards the bottom.
 
+Between each label and its value, seven short bars show what the setting
+does alone, its input included, on a scale of four octaves with the root in
+the middle: `SPREAD`'s gather on the middle or spread over the width;
+`CENTER`'s, a window half as wide, slide round the root's mark (a pixel
+above and below); `BIAS`'s crowd to the right (high) or the left (low). The
+three columns of bars stand one above the other.
+
 Each of them keeps the order of the steps: a step higher than another stays
 higher, so the melody's contour survives whatever is turned, and turning a
 setting back gives the same melody again. While the window is narrow, steps

@@ -175,3 +175,15 @@ qu'un changement de `GROUP` rend absurdes : les remettre à zéro quand le group
 * Les barres de `SKEW` et de `VARIATION` descendent d'un pixel, à la hauteur du texte, et se centrent entre la fin du
   libellé et le début de la valeur la plus large (`-100%`, `100%`) : une place fixe par ligne.
 
+## Révision du 2026-12-05 (suite 3) : des barres pour la fenêtre, une colonne par page
+
+**Demandes de l'utilisateur.** Les mêmes barres pour `SPREAD`, `CENTER` et `BIAS` de `NOTES` et `MELODY` ; les barres
+d'une page alignées verticalement.
+
+**Décidé.** Le dessin passe dans `apps::common::marks` (position fixe, barres, repère). `Window::marks` donne ce que
+chaque réglage fait seul, entrée comprise, sur une échelle de quatre octaves la tonique au milieu : `SPREAD` resserré
+ou étalé autour du milieu ; `CENTER` une fenêtre de moitié moins large décalée autour du repère de la tonique (un
+pixel au-dessus et au-dessous) ; `BIAS` tassé à droite (aigu) ou à gauche (grave). Une seule colonne par page,
+centrée entre le libellé le plus long (`VARIATION`, `SPREAD`) et la valeur la plus large (`-100%`) : les barres sont
+l'une au-dessus de l'autre. Pour `MELODY`, un dessin de plus, sans effet sur ce qu'elle joue.
+

@@ -37,7 +37,8 @@ outputs carry step 1. Settings that change the pitch (`ROOT`, `SCALE`,
 
 Everything about the pitches is `MELODY`'s (its guide,
 [`../melody/README.md`](../melody/README.md)): a step holds a place in a
-window of pitches (`SPREAD`, `CENTER`, `BIAS`), moved by `TRANSPOSE`,
+window of pitches (`SPREAD`, `CENTER`, `BIAS`, each with its bars between
+label and value), moved by `TRANSPOSE`,
 quantised to `SCALE` from `ROOT` (`FREE` to the cent), placed by `OCTAVE`;
 `CHANGE` redraws a step as the clock reaches it, by `JUMP`'s rule; `CH1` and
 `CH2` carry `CHORD`, inverted by `INVERT`. At start `NOTES` draws the same
