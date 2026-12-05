@@ -356,3 +356,16 @@ pas, chacun garde sa note : le rythme bouge sans déplacer la mélodie, et la bo
 groupe en cours. Des rafales trop systématiques après une note longue : choisir où va la compensation, ou le modèle à
 nombre de notes variable dans une seconde app. Des noms de `GRID` qui trompent sur une horloge autre que la double
 croche : des divisions de la période (×2, ×3).
+
+## Révision du 2026-12-05 : la durée des pas quitte `MELODY` pour `RHYTHM`
+
+**Contexte.** La révision précédente (suite 2) et ses suites (`SKEW`, colonnes à la largeur des pas, tirages retenus
+au freeze) n'ont vécu que sur la branche `melody-timing`. L'issue #43 sépare les hauteurs et le rythme en deux
+applets ; l'utilisateur demande (2026-12-05) de garder `MELODY` telle qu'elle est sur `master` pour comparer, et
+d'arbitrer à l'usage.
+
+**Décidé.** `MELODY` reste celle de `master` : un pas par front d'horloge, la gate en part de la période, quatre pages,
+l'état de patch sans `weights`. La redistribution par groupe (`VARIATION`, `GROUP`, `GRID`, `SKEW`, `timing.rs`) et
+les colonnes à la largeur des durées vivent dans `RHYTHM`, les hauteurs dans `NOTES` (D-058). La section « suite 2 »
+ci-dessus reste pour son raisonnement, qui vaut pour `RHYTHM` ; elle ne décrit plus `MELODY`.
+

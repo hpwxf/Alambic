@@ -58,7 +58,7 @@ impl Tempo {
     }
 
     /// Time since the last edge, `None` before the first or after a long
-    /// silence: how far `MELODY` is between two edges (journal/D-047).
+    /// silence: how far `RHYTHM` is between two edges (journal/D-058).
     #[must_use]
     pub const fn since_micros(&self) -> Option<u32> {
         self.since_micros

@@ -170,26 +170,6 @@ fn a_patch_loaded_brings_the_module_back_as_it_was() {
 }
 
 #[test]
-fn steps_saved_before_their_weights_load_in_the_middle() {
-    let mut client = patched();
-    let mut saved = patch::save(&mut client).unwrap();
-    let Some(StatePatch::Steps { weights, .. }) = &mut saved.slots[0].state else {
-        panic!("MELODY's steps");
-    };
-    assert_eq!(weights.len(), 32, "written with the steps");
-    weights.clear();
-    let text = saved.to_toml().unwrap();
-    let old = Patch::from_toml(&text.replace("weights = []\n", "")).unwrap();
-    let skipped = patch::load(&mut client, &old).unwrap();
-    assert!(skipped.is_empty(), "{skipped:?}");
-    let Some(StatePatch::Steps { weights, .. }) = &patch::save(&mut client).unwrap().slots[0].state
-    else {
-        panic!("MELODY's steps");
-    };
-    assert!(weights.iter().all(|&weight| weight == 127), "{weights:?}");
-}
-
-#[test]
 fn what_the_module_does_not_know_is_passed_over() {
     let mut client = patched();
     let mut saved = patch::save(&mut client).unwrap();

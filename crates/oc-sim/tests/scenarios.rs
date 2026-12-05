@@ -330,16 +330,26 @@ fn melody_edits_a_step_on_the_screen() {
 }
 
 #[test]
-fn melody_lays_its_columns_out_by_duration() {
-    use oc_core::apps::melody::Setting;
+fn rhythm_lays_its_steps_out_by_duration() {
     use oc_core::apps::rhythm::timing::Grid;
-    let mut simulator = replay("melody_durations");
-    let melody = simulator.app::<MelodyApp>();
-    assert_eq!(melody.settings().shape.variation, 100);
-    assert_eq!(melody.settings().shape.grid, Grid::ThirtySecond);
-    assert_eq!(melody.selected(), Setting::Grid);
-    assert_eq!(melody.editing(), Some(3), "the fourth step");
-    assert_screen_matches(&mut simulator, "melody_durations");
+    use oc_core::apps::rhythm::{RhythmApp, Setting};
+    let mut simulator = replay("rhythm_durations");
+    let rhythm = simulator.app::<RhythmApp>();
+    assert_eq!(rhythm.pattern().length(), 16);
+    assert_eq!(rhythm.settings().shape.variation, 100);
+    assert_eq!(rhythm.settings().shape.grid, Grid::ThirtySecond);
+    assert_eq!(rhythm.selected(), Setting::Grid);
+    assert!(rhythm.editing().is_some(), "in the editor");
+    assert_screen_matches(&mut simulator, "rhythm_durations");
+}
+
+#[test]
+fn notes_plays_its_steps_on_a_clock() {
+    use oc_core::apps::notes::NotesApp;
+    let mut simulator = replay("notes");
+    let notes = simulator.app::<NotesApp>();
+    assert_eq!(notes.sequence().position(), Some(2), "the third step");
+    assert_screen_matches(&mut simulator, "notes");
 }
 
 #[test]
@@ -633,7 +643,8 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody_chord",
         "melody_free",
         "global_page",
-        "melody_durations",
+        "rhythm_durations",
+        "notes",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

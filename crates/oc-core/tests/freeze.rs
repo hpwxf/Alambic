@@ -263,54 +263,59 @@ fn a_freeze_with_the_pool_full_loses_no_assignment() {
 }
 
 #[test]
-fn a_frozen_melody_plays_what_it_drew_and_draws_again_once_published() {
-    use oc_core::apps::melody::Setting as MelodySetting;
+fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
+    use oc_core::apps::notes::NotesApp;
     use oc_core::apps::param::ParamValue;
+    use oc_core::apps::rhythm::RhythmApp;
 
-    let mut engine = mock_engine(0);
-    engine.select_app(AppId::Melody);
-    tick(&mut engine, false);
-    for setting in [MelodySetting::Chance, MelodySetting::RhythmChance] {
-        let index = MelodySetting::ALL.iter().position(|&each| each == setting);
+    /// An applet frozen alone, its PROB (parameter 1) at 100 %, and what it
+    /// draws: NOTES's places, RHYTHM's ranks.
+    struct Case {
+        id: AppId,
+        drawn: fn(&MockEngine) -> Vec<u16>,
+    }
+    let cases = [
+        Case {
+            id: AppId::Notes,
+            drawn: |engine| engine.app::<NotesApp>().sequence().places().to_vec(),
+        },
+        Case {
+            id: AppId::Rhythm,
+            drawn: |engine| {
+                let ranks = engine.app::<RhythmApp>().pattern().ranks();
+                let ranks = ranks.plays.iter().chain(&ranks.weights);
+                ranks.map(|&rank| u16::from(rank)).collect()
+            },
+        },
+    ];
+    for Case { id, drawn } in cases {
+        let mut engine = mock_engine(0);
+        engine.select_app(id);
+        tick(&mut engine, false);
         let app = engine.apps_mut().at_mut(0).unwrap();
-        app.set(index.unwrap(), ParamValue::Number(100)).unwrap();
-    }
-    let clock = |engine: &mut MockEngine| {
-        for high in (0..50).map(|ms| ms < 5) {
-            tick(engine, high);
-        }
-    };
-    let steps = |engine: &MockEngine| engine.app::<MelodyApp>().sequence().steps();
-    clock(&mut engine);
-    let drawing = steps(&engine);
-    clock(&mut engine);
-    assert_ne!(
-        steps(&engine),
-        drawing,
-        "PROB and R PROB at 100 %: new steps"
-    );
-
-    long_right(&mut engine);
-    assert_eq!(engine.apps().frozen(), Some(0));
-    let held = steps(&engine);
-    let position = engine.app::<MelodyApp>().sequence().position();
-    for _ in 0..3 {
+        app.set(1, ParamValue::Number(100)).unwrap();
+        let clock = |engine: &mut MockEngine| {
+            for high in (0..50).map(|ms| ms < 5) {
+                tick(engine, high);
+            }
+        };
         clock(&mut engine);
-    }
-    assert_ne!(
-        engine.app::<MelodyApp>().sequence().position(),
-        position,
-        "the clock still steps"
-    );
-    assert_eq!(steps(&engine), held, "frozen: nothing drawn");
+        let drawing = drawn(&engine);
+        clock(&mut engine);
+        assert_ne!(drawn(&engine), drawing, "{id:?}: PROB at 100 %, new draws");
 
-    long_right(&mut engine);
-    assert_eq!(engine.apps().frozen(), None);
-    assert_eq!(
-        steps(&engine),
-        held,
-        "published: the copy's steps, the same"
-    );
-    clock(&mut engine);
-    assert_ne!(steps(&engine), held, "drawing again");
+        long_right(&mut engine);
+        assert_eq!(engine.apps().frozen(), Some(0));
+        let held = drawn(&engine);
+        for _ in 0..3 {
+            clock(&mut engine);
+        }
+        assert_eq!(drawn(&engine), held, "{id:?} frozen: nothing drawn");
+
+        long_right(&mut engine);
+        assert_eq!(engine.apps().frozen(), None);
+        assert_eq!(drawn(&engine), held, "{id:?} published: the same");
+        clock(&mut engine);
+        assert_ne!(drawn(&engine), held, "{id:?}: drawing again");
+    }
 }
