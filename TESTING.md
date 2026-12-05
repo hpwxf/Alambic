@@ -974,15 +974,6 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    retriggers on. `R PROB 100%` with `PROB 0%`: the rhythm changes each time
    round under the same melody; `R REROLL` and `REROLL` each draw only their
    own.
-10. Durations: a clock of sixteenths, `GROUP 4`, `GRID 1/32`, `VARIATION`
-    from 0 up to 100 %: the notes move off the clock, some longer, some
-    shorter, but every fourth clock the first step of a group falls on it
-    (a second sequencer on the same clock stays in step). `GRID 1/8`: at
-    most two notes a group, on the eighths; `GRID 1/8T`: triplets. `GROUP 1`:
-    a note a clock whatever `VARIATION`. `GATE 50%` stays half of each
-    note's own length. `SKEW +100%` with `VARIATION 100%`: mostly short
-    notes and a few long ones; `SKEW -100%`: mostly long ones and a few
-    bursts; the groups still on the clock.
 
 ### 9.3j — Internal routing (journal/D-048)
 
@@ -1030,10 +1021,6 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    turned and a long right press there draws a note (no publishing); out of
    the editor, the melody plays on unchanged; the next long press publishes
    the steps, the loop going on from where it was.
-5. `MELODY` with `PROB` and `R PROB` at 100 %, the loop new each time
-   round: frozen, the same loop comes round again and again, the window and
-   `TRANSPOSE`'s input still bending it; published, it changes again from
-   the next round.
 
 ### 9.3l — Patch file (journal/D-050)
 
@@ -1070,6 +1057,33 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
    note glides.
 4. `ENV` on B: up to 4 V at the top of each note, 5 V under a full accent.
    `SHAPE` 100 %, `WIDTH` swept by an LFO on its input: PWM without clicks.
+
+### 9.3n — Rhythm and Notes (journal/D-058)
+
+Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
+`crates/oc-core/src/apps/notes/README.md`.
+
+1. `RHYTHM` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
+   its routing page: `CLOCK <- 1:TRIG`, `RESET <- 1:LOOP`, `GATE <- 1:GATE`.
+   `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
+   `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
+   note for note (`MELODY` beside it, on the same clock, to compare).
+2. `NOTES`'s `NOTE` into an external sample and hold clocked by `NOTES`'s
+   `GATE`: no wrong note at the attack, at any tempo up to a clock of
+   200 Hz. Same with a quantiser or a digital voice that samples on the
+   gate.
+3. `RHYTHM`'s `DENSITY 40%`: rests, the note held, no attack; `LEGATO
+   100%`: one long gate, the notes gliding under it on a voice that slides
+   on a held gate (`ACIDITY`).
+4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
+   within the pass and comes back to step 1 with `LOOP` at each pass (its
+   title's step reads `01` with `RHYTHM`'s first played step).
+5. `ACCENT` on a scope: a level per step, as high as the step's bar on
+   `RHYTHM`'s screen; the editor's right encoder moves it.
+6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
+   as the clock's pulses on its `GATE` port.
+7. Freeze `NOTES` with `PROB 100%`: the loop repeats; `RHYTHM` keeps drawing
+   (`PROB 100%` on it too): the rhythm still changes.
 
 ### 9.4 — Calibration
 
@@ -1201,7 +1215,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
-  9.3k (journal/D-049) have not been run on the module; 9.3m (journal/D-051) has, its
+  9.3k (journal/D-049) and 9.3n (journal/D-058) have not been run on the module; 9.3m (journal/D-051) has, its
   cost measured and the voice heard, without a record of each point. The other sections have been, on the TLM
   module; their results are in the progress files of steps 3 to 8 and in
   `PLAN.md` for the step in progress.
