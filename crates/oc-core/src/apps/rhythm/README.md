@@ -127,17 +127,24 @@ changes it.
 ## Editing the steps
 
 A click on the **left encoder** enters the steps; `EDIT` replaces `RHYTHM`
-in the title, and the edited step's weight shows at the right (`W127`).
+in the title, and the edited step's duration shows at the right, as a note
+value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`; for
+`FREE`, in 1/96), after a `~` while it is its share by weight.
 
 * The left encoder picks a step, framed on screen, round the loop.
-* The right encoder changes its weight, a sixteenth of the range a detent:
-  its share of its group, and `ACCENT`. The share moves only with
-  `VARIATION` above 0 %; at 100 %, a step turned to the top takes nearly all
-  its group.
+* The right encoder gives the step a duration of its own, a unit of `GRID` a
+  detent from its share: from one unit (1/64T at the finest grid, a 48th of
+  a period stored) up to its whole group. Turned below a unit, the step
+  goes back to its share by weight. A step with a duration of its own takes
+  it first, whatever `VARIATION`; the steps left share the rest of the
+  group by weight, absorbed when nothing is left; when the durations given
+  overrun the group, they share it in proportion, so the group still ends
+  on the clock. A draw (`PROB`, `REROLL`) leaves a duration given.
 * A short click on the right encoder makes the step play or rest: a resting
   step plays from any `DENSITY` above 0 %, a playing one rests even at
   100 %.
-* A long press on the right encoder draws the step's beat anew.
+* A long press on the right encoder draws the step's beat anew, and gives
+  it back its share by weight.
 * Another left click leaves.
 
 With `PROB` above 0 %, an edited step may be redrawn when the clock reaches
@@ -179,5 +186,5 @@ cargo probe set rhythm variation 60
 cargo probe act rhythm reroll
 ```
 
-The beats are not parameters; `cargo probe save` writes them to a patch file
-as bytes and `cargo probe load` brings them back (journal/D-050).
+The beats and the durations given are not parameters; `cargo probe save`
+writes them to a patch file as bytes and `cargo probe load` brings them back (journal/D-050).

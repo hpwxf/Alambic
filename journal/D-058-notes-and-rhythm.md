@@ -128,3 +128,30 @@ pour les tirages et l'édition.
 la portée du contraste. Un pas qu'on veut voir prendre tout son groupe sans toucher `VARIATION` : un poids d'édition à
 part.
 
+## Révision du 2026-12-05 (suite) : une durée propre par pas, à l'éditeur
+
+**Contexte.** L'utilisateur demande quelle plage l'éditeur donne à un pas : elle devrait aller de la plus petite unité
+(`1/64T`, moins encore en `FREE`) au groupe entier, et le `u8` lui semble limiter. L'éditeur réglait un poids (0 à 254,
+par seize crans) : une part relative, qui dépend des autres pas et de `VARIATION`, sans effet à 0 %.
+
+**Options.** Garder le poids, plus fin et plus large (`u16`) : toujours relatif. **Une durée absolue par pas**, prise
+d'abord, les autres pas se partageant le reste par poids.
+
+**Proposé et décidé.**
+
+* Chaque pas peut avoir une durée propre (`Beat::fixed`, `Ticks`), en 48es de période (`TICKS_PER_PERIOD`, l'unité de
+  `FREE`, dont chaque unité de grille est un multiple entier : 8 pour `1/64T`, 96 pour `1/8`) : un `u16`, un groupe de
+  32 périodes en comptant 1 536.
+* Le plan (`Plan::with_fixed`) arrondit chaque durée propre aux unités du groupe, une au moins ; s'il reste de la
+  place et des pas sans durée propre, ceux-ci se partagent le reste par poids, absorbés s'il ne reste rien ; sinon les
+  durées propres se partagent tout le groupe en proportion, qui finit toujours sur l'horloge.
+* L'éditeur : l'encodeur droit part de la durée du pas (sa part, s'il n'en a pas de propre) et avance d'une unité de
+  `GRID` par cran (deux 48es en `FREE`), d'une unité au groupe entier ; sous une unité, le pas revient à sa part par
+  poids. Le titre écrit la durée en valeur de note (`12/64`, `~` devant une part par poids). L'appui long tire un
+  nouveau rythme et rend la part par poids. Un tirage (`PROB`, `REROLL`) laisse la durée propre. Le poids ne s'édite
+  plus ; il reste tiré, et `ACCENT` le porte.
+* L'état du patch gagne `durations` (0 : part par poids).
+
+**Ce qui ferait changer d'avis.** Le besoin d'éditer l'accent : le poids sur un second geste. Des durées propres
+qu'un changement de `GROUP` rend absurdes : les remettre à zéro quand le groupe change.
+

@@ -31,7 +31,10 @@ pub mod timing;
 use core::fmt::Write as _;
 
 use self::pattern::{MAX_STEPS, Pattern, RANK_DRAWN_MAX, Ranks, Rhythm};
-use self::timing::{Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, starts};
+use self::timing::{
+    Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
+    starts_with_fixed,
+};
 use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
@@ -95,10 +98,6 @@ const DEFAULT_LENGTH: u8 = 8;
 
 /// Steps in a group at start: four clock periods, a beat of sixteenths.
 pub const DEFAULT_GROUP: u8 = 4;
-
-/// What a detent of the editor changes a step's weight by: a sixteenth of
-/// its course.
-const WEIGHT_DETENT: i32 = 16;
 
 /// The playhead's rows, which a group's separator leaves free.
 const PLAYHEAD_ROWS: i32 = 3;
@@ -537,9 +536,11 @@ impl RhythmApp {
         }
         let count = usize::from(latched.group.max(1)).min(length - first);
         let weights = self.pattern.weights();
-        self.schedule.begin(Plan::new(
+        let fixed = self.pattern.fixed();
+        self.schedule.begin(Plan::with_fixed(
             first,
             &weights[first..first + count],
+            &fixed[first..first + count],
             latched.shape,
         ));
     }
@@ -650,10 +651,7 @@ impl RhythmApp {
             self.editing = Some(step);
             let turns = i32::from(input.controls.delta(1));
             if turns != 0 {
-                let weight = i32::from(self.pattern.beat(step).weight) + turns * WEIGHT_DETENT;
-                let weight = weight.clamp(0, i32::from(RANK_DRAWN_MAX));
-                self.pattern
-                    .set_weight(step, u8::try_from(weight).unwrap_or(0));
+                self.turn_duration(step, turns, assigned);
             }
             if input.buttons.tapped(Button::RightEncoder) {
                 let plays = self
@@ -663,7 +661,9 @@ impl RhythmApp {
                 self.pattern.set_plays(step, !plays);
             }
             if input.buttons.long_pressed(Button::RightEncoder) {
+                // A new beat, shared by weight again.
                 self.pattern.redraw(step);
+                self.pattern.set_fixed(step, None);
             }
             return;
         }
@@ -743,7 +743,7 @@ impl RhythmApp {
         assigned: &Assignments<'_>,
     ) {
         frame.clear();
-        self.render_title(frame);
+        self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_steps(frame, assigned);
         if self.assign_menu.is_open() {
@@ -754,7 +754,7 @@ impl RhythmApp {
     /// The title bar: the applet and the clock's tempo at the right, or
     /// `EDIT` in the steps with the step's weight there; the step reached or
     /// edited, of the loop.
-    fn render_title(&self, frame: &mut FrameBuffer) {
+    fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         let (title, step) = match self.editing {
             Some(step) => ("EDIT", Some(step)),
@@ -768,10 +768,24 @@ impl RhythmApp {
         };
         text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
         // At the right, the clock's tempo, as `RATCHET` writes it; in the
-        // editor, the edited step's weight in its place.
+        // editor, the edited step's duration in its place, in detents of
+        // the grid as a note value (`12/64`), after `~` while it is its
+        // share by weight.
         let mut right = TextBuf::<8>::new();
         let _ = match (self.editing, self.tempo.bpm()) {
-            (Some(step), _) => write!(right, "W{}", self.pattern.beat(step).weight),
+            (Some(step), _) => {
+                let grid = self.settings.shape.grid;
+                let (Ticks(ticks), shared) = match self.pattern.fixed()[step] {
+                    Some(fixed) => (fixed, false),
+                    None => (self.planned(step, assigned), true),
+                };
+                let detent = grid.detent();
+                let count = (ticks + detent / 2) / detent;
+                // The note value's denominator: `1/64T` less its `1`.
+                let denominator = grid.detent_name().get(1..).unwrap_or("");
+                let mark = if shared { "~" } else { "" };
+                write!(right, "{mark}{count}{denominator}")
+            }
             (None, Some(bpm)) => write!(right, "{bpm:>3} BPM"),
             (None, None) => write!(right, "--- BPM"),
         };
@@ -848,11 +862,50 @@ impl RhythmApp {
     fn starts(&self, assigned: &Assignments<'_>) -> [u32; MAX_STEPS + 1] {
         let latched = self.with_inputs(assigned);
         let length = usize::from(self.pattern.length());
-        starts(
+        starts_with_fixed(
             &self.pattern.weights()[..length],
+            &self.pattern.fixed()[..length],
             usize::from(latched.group),
             latched.shape,
         )
+    }
+
+    /// How long step `step` lasts the next time round, in [`Ticks`], as
+    /// the settings share its group now.
+    fn planned(&self, step: usize, assigned: &Assignments<'_>) -> Ticks {
+        let starts = self.starts(assigned);
+        let (from, to) = (
+            starts[step.min(MAX_STEPS)],
+            starts[(step + 1).min(MAX_STEPS)],
+        );
+        let span = u64::from(to.saturating_sub(from)) * u64::from(TICKS_PER_PERIOD);
+        Ticks(u16::try_from((span + (1 << 15)) >> 16).unwrap_or(u16::MAX))
+    }
+
+    /// The longest step `step` may be given: its whole group, as many
+    /// periods as the group has steps.
+    fn longest(&self, step: usize, assigned: &Assignments<'_>) -> u16 {
+        let length = usize::from(self.pattern.length());
+        let group = usize::from(self.with_inputs(assigned).group.max(1));
+        let first = step / group * group;
+        let count = group.min(length.saturating_sub(first)).max(1);
+        u16::try_from(count).unwrap_or(1) * TICKS_PER_PERIOD
+    }
+
+    /// Turns step `step`'s duration by `turns` detents of the grid, from
+    /// the duration it has now: below a detent, it goes back to its share
+    /// by weight; at most its whole group.
+    fn turn_duration(&mut self, step: usize, turns: i32, assigned: &Assignments<'_>) {
+        let detent = i32::from(self.settings.shape.grid.detent());
+        let Ticks(now) = self.pattern.fixed()[step].unwrap_or(self.planned(step, assigned));
+        // From a whole number of detents, the nearest.
+        let now = (i32::from(now) + detent / 2) / detent * detent;
+        let moved = now + turns * detent;
+        let fixed = (moved >= detent).then(|| {
+            let longest = i32::from(self.longest(step, assigned));
+            Ticks(u16::try_from(moved.min(longest)).unwrap_or(0))
+        });
+        self.pattern.set_fixed(step, fixed);
     }
 
     /// The steps of the loop at the bottom of the screen, side by side, each
@@ -1234,7 +1287,7 @@ mod tests {
         }
         assert_eq!(app.tempo.bpm(), Some(480));
         let mut frame = FrameBuffer::new();
-        app.render_title(&mut frame);
+        app.render_title(&mut frame, &app.assigned());
         let lit = (80..128).any(|x| (0..8).any(|y| frame.pixel(x, y)));
         assert!(lit, "the tempo at the right of the title");
     }
@@ -1257,6 +1310,33 @@ mod tests {
         assert_eq!(straight, Some(3), "the diagonal");
         assert!(concave > straight, "{concave:?}");
         assert!(convex < straight, "{convex:?}");
+    }
+
+    #[test]
+    fn the_editor_gives_a_step_from_a_grid_unit_to_its_whole_group() {
+        use super::timing::Ticks;
+        let mut app = Standalone::new(RhythmApp::new());
+        // GRID 1/64T: a unit of 8 ticks.
+        app.set(7, ParamValue::Choice(7)).unwrap();
+        let (app, assigned) = app.parts_mut();
+        let assigned = assigned.as_ref();
+        // From its share, a period, one unit down.
+        app.turn_duration(1, -1, &assigned);
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(40)));
+        // Down to a unit, then below it: back to its share.
+        app.turn_duration(1, -4, &assigned);
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "1/64T");
+        app.turn_duration(1, -1, &assigned);
+        assert_eq!(app.pattern.fixed()[1], None, "shared by weight again");
+        // Up to the whole group of four periods, and no further.
+        app.turn_duration(1, 100, &assigned);
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(192)));
+        let lengths: [u32; 5] = core::array::from_fn(|step| app.starts(&assigned)[step]);
+        assert_eq!(
+            lengths,
+            [0, 0, 4 << 16, 4 << 16, 4 << 16],
+            "the step takes the group, the others absorbed"
+        );
     }
 
     #[test]

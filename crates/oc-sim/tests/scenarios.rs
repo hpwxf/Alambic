@@ -340,6 +340,11 @@ fn rhythm_lays_its_steps_out_by_duration() {
     assert_eq!(rhythm.settings().shape.grid, Grid::ThirtySecond);
     assert_eq!(rhythm.selected(), Setting::Grid);
     assert!(rhythm.editing().is_some(), "in the editor");
+    let step = rhythm.editing().unwrap();
+    assert!(
+        rhythm.pattern().fixed()[step].is_some(),
+        "a duration of its own"
+    );
     assert_screen_matches(&mut simulator, "rhythm_durations");
 }
 

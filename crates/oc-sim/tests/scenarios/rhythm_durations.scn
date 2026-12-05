@@ -1,9 +1,10 @@
 # oc-sim scenario v1
 # RHYTHM's step durations in its editor (journal/D-058): launch RHYTHM, eighth
 # down the menu from DIAGNOSTIC, make the loop 16 steps long, turn VARIATION
-# to 100 % and GRID to 1/32, send three clocks, then enter the editor and
-# move one step on. Each column is as wide as its step lasts, every group of
-# four still four clocks wide, each bar as high as its weight; absorbed
+# to 100 % and GRID to 1/32, send three clocks, then enter the editor, move
+# one step on and give it six 1/32 more than its share: a duration of its
+# own, in the title. Each column is as wide as its step lasts, every group
+# of four still four clocks wide, each bar as high as its weight; absorbed
 # steps a dotted pixel.
 ticks 900
 20  button up down
@@ -42,3 +43,4 @@ ticks 900
 700 button left down
 706 button left up
 750 encoder 1 +1
+800 encoder 2 +6

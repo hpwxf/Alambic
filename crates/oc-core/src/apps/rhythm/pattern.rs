@@ -11,7 +11,7 @@
 //! Every draw comes from one xorshift generator seeded the same at start, so
 //! a run replays exactly, on every backend.
 
-use super::timing::MIDDLE_WEIGHT;
+use super::timing::{MIDDLE_WEIGHT, Ticks};
 
 /// The most steps a pattern has.
 pub const MAX_STEPS: usize = 32;
@@ -26,6 +26,9 @@ pub struct Ranks {
     pub ties: [u8; MAX_STEPS],
     /// Each step's duration weight, shared by `GROUP` and `VARIATION`.
     pub weights: [u8; MAX_STEPS],
+    /// Each step's duration of its own, in 48ths of a clock period, 0 for
+    /// one shared by weight.
+    pub durations: [u16; MAX_STEPS],
 }
 
 /// The generator's state at start: `MELODY`'s, a fixed odd number.
@@ -76,6 +79,9 @@ pub struct Beat {
     pub tie: u8,
     /// Its share of its group's periods, against the others', 0 to 254.
     pub weight: u8,
+    /// Its duration of its own, given in the editor, which a draw leaves:
+    /// `None` for a share by weight.
+    pub fixed: Option<Ticks>,
 }
 
 impl Beat {
@@ -84,6 +90,7 @@ impl Beat {
         play: PLAYING,
         tie: RANK_DRAWN_MAX,
         weight: MIDDLE_WEIGHT,
+        fixed: None,
     };
 
     /// Whether the step plays with `rhythm`.
@@ -143,6 +150,9 @@ impl Pattern {
             plays: self.beats.map(|beat| beat.play),
             ties: self.beats.map(|beat| beat.tie),
             weights: self.beats.map(|beat| beat.weight),
+            durations: self
+                .beats
+                .map(|beat| beat.fixed.map_or(0, |Ticks(ticks)| ticks)),
         }
     }
 
@@ -154,6 +164,7 @@ impl Pattern {
                 play: ranks.plays[index],
                 tie: ranks.ties[index],
                 weight: ranks.weights[index].min(RANK_DRAWN_MAX),
+                fixed: (ranks.durations[index] > 0).then_some(Ticks(ranks.durations[index])),
             };
         }
     }
@@ -232,6 +243,20 @@ impl Pattern {
         }
     }
 
+    /// Every step's duration of its own, those past the loop too.
+    #[must_use]
+    pub fn fixed(&self) -> [Option<Ticks>; MAX_STEPS] {
+        self.beats.map(|beat| beat.fixed)
+    }
+
+    /// Gives step `index` a duration of its own, or `None` to share by
+    /// weight; nothing past the last step.
+    pub fn set_fixed(&mut self, index: usize, fixed: Option<Ticks>) {
+        if let Some(beat) = self.beats.get_mut(index) {
+            beat.fixed = fixed.filter(|&Ticks(ticks)| ticks > 0);
+        }
+    }
+
     /// Sets step `index`'s weight, at most the heaviest drawn; nothing past
     /// the last step.
     pub fn set_weight(&mut self, index: usize, weight: u8) {
@@ -248,7 +273,7 @@ impl Pattern {
     }
 
     /// Draws step `index`'s beat anew: an even rank to play, to tie and to
-    /// weigh its duration.
+    /// weigh its duration; a duration given in the editor stays.
     pub fn redraw(&mut self, index: usize) {
         if index >= MAX_STEPS {
             return;
@@ -256,7 +281,13 @@ impl Pattern {
         let play = self.rank();
         let tie = self.rank();
         let weight = self.rank();
-        self.beats[index] = Beat { play, tie, weight };
+        let fixed = self.beats[index].fixed;
+        self.beats[index] = Beat {
+            play,
+            tie,
+            weight,
+            fixed,
+        };
     }
 
     /// An even rank, 0 to [`RANK_DRAWN_MAX`].
@@ -341,10 +372,18 @@ mod tests {
         let mut pattern = Pattern::new(8);
         let mut ranks = pattern.ranks();
         ranks.weights[3] = u8::MAX;
+        ranks.durations[5] = 36;
         pattern.reroll();
         pattern.set_ranks(&ranks);
         assert_eq!(pattern.beat(3).weight, u8::MAX - 1, "the heaviest drawn");
+        assert_eq!(pattern.fixed()[5], Some(super::Ticks(36)));
         assert_eq!(pattern.ranks().plays, ranks.plays);
         assert_eq!(pattern.weights().len(), MAX_STEPS);
+        pattern.reroll();
+        assert_eq!(
+            pattern.fixed()[5],
+            Some(super::Ticks(36)),
+            "a draw leaves it"
+        );
     }
 }
