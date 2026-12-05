@@ -188,3 +188,76 @@ fn melody_keeps_stepping_while_its_steps_are_edited_then_takes_them() {
     let after: Vec<u16> = (0..8).map(|step| place(&engine, step)).collect();
     assert_ne!(after, before, "the edited steps, published");
 }
+
+#[test]
+fn an_assignment_edited_during_a_freeze_reaches_the_applet_once_published() {
+    let mut engine = supersaw();
+    let detune = Setting::Detune as usize;
+    let used = engine.apps().assigns_used();
+    long_right(&mut engine);
+    // DETUNE's submenu, its input one detent on: CV1.
+    turn(&mut engine, 0, 1);
+    click(&mut engine, Button::RightEncoder);
+    assert_eq!(
+        engine.app::<SupersawApp>().assigning(),
+        None,
+        "the live applet's submenu stays shut"
+    );
+    turn(&mut engine, 1, 1);
+    click(&mut engine, Button::RightEncoder);
+    assert!(
+        engine.apps().assign(0, detune).unwrap().input.is_none(),
+        "unpublished: the live applet's input is untouched"
+    );
+    assert_eq!(
+        engine.apps().assigns_used(),
+        used + 1,
+        "only the change takes an entry: the copy reads the live ones"
+    );
+
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), None);
+    assert!(
+        engine.apps().assign(0, detune).unwrap().input.is_some(),
+        "published"
+    );
+    assert_eq!(
+        engine.apps().assigns_used(),
+        used + 1,
+        "the change's entry freed"
+    );
+}
+
+#[test]
+fn a_freeze_with_the_pool_full_loses_no_assignment() {
+    use oc_core::modulation::pool::POOL_ENTRIES;
+    use oc_core::modulation::{Assign, Source};
+    use oc_core::platform::CvChannel;
+    let mut engine = supersaw();
+    for position in 1..4 {
+        assert!(engine.select_app_at(position, AppId::Acidity));
+    }
+    let cv3 = Assign {
+        input: Some(Source::Jack(CvChannel::Three)),
+        ..Assign::NONE
+    };
+    'fill: for position in 0..4 {
+        for index in 0..13 {
+            let _ = engine.apps_mut().set_assign(position, index, cv3);
+            if engine.apps().assigns_used() == POOL_ENTRIES {
+                break 'fill;
+            }
+        }
+    }
+    assert_eq!(engine.apps().assigns_used(), POOL_ENTRIES);
+    let before: Vec<_> = (0..7).map(|index| engine.apps().assign(0, index)).collect();
+
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), Some(0));
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), None, "published");
+
+    let after: Vec<_> = (0..7).map(|index| engine.apps().assign(0, index)).collect();
+    assert_eq!(after, before, "every assignment kept");
+    assert_eq!(engine.apps().assigns_used(), POOL_ENTRIES);
+}

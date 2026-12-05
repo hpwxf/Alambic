@@ -116,7 +116,7 @@ fn the_note_takes_cv1_at_one_volt_per_octave_until_it_is_removed() {
     assert!(
         engine
             .app::<SupersawApp>()
-            .assign(Setting::Note)
+            .assign(Setting::Note, &engine.assigned::<SupersawApp>())
             .unwrap()
             .input
             .is_none()
@@ -176,7 +176,7 @@ fn stereo_takes_no_input() {
     assert!(
         engine
             .app::<SupersawApp>()
-            .assign(Setting::Stereo)
+            .assign(Setting::Stereo, &engine.assigned::<SupersawApp>())
             .is_none()
     );
 }

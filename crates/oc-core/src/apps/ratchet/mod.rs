@@ -49,7 +49,7 @@ use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
-use crate::modulation::slots::Modulations;
+use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
@@ -317,9 +317,9 @@ pub struct RatchetApp {
     tempo: Tempo,
     /// The state of the generator that rolls each repeat's chance.
     seed: u32,
-    /// The input of each setting that takes one (see `Setting::input_slot`),
-    /// and the submenu.
-    inputs: Modulations<4>,
+    /// The submenu of a setting's input; the inputs themselves are the
+    /// host's (journal/D-056).
+    assign_menu: AssignMenu,
     selected: usize,
     gate: bool,
     running: Option<Running>,
@@ -338,7 +338,7 @@ impl RatchetApp {
             first_unit: FirstUnit::Millis,
             division: DEFAULT_DIVISION,
             tempo: Tempo::new(),
-            inputs: Modulations::new([Assign::NONE; 4]),
+            assign_menu: AssignMenu::new(),
             seed: 0x2545_F491,
             selected: 0,
             gate: false,
@@ -382,10 +382,11 @@ impl RatchetApp {
         }
     }
 
-    /// The input `setting` takes, `None` for one that takes none.
+    /// The input `setting` takes in `assigned`, `None` for one that takes
+    /// none.
     #[must_use]
-    pub fn assign(&self, setting: Setting) -> Option<&Assign> {
-        setting.input_slot().map(|slot| self.inputs.assign(slot))
+    pub fn assign(setting: Setting, assigned: &Assignments<'_>) -> Option<Assign> {
+        setting.input_slot().map(|slot| assigned.assign(slot))
     }
 
     /// The page of settings on screen, from 0: the selected setting's.
@@ -398,15 +399,15 @@ impl RatchetApp {
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.inputs.line()
+        self.assign_menu.line()
     }
 
     /// The lowest and highest reading of the submenu's input lately (see
-    /// [`Modulations::seen`]), `None` while it is closed or before the
+    /// [`AssignMenu::seen`]), `None` while it is closed or before the
     /// first.
     #[must_use]
     pub fn observed(&self) -> Option<(MilliVolts, MilliVolts)> {
-        self.inputs.seen()
+        self.assign_menu.seen()
     }
 
     /// Repeats sent by the burst under way, `None` when none runs.
@@ -415,13 +416,19 @@ impl RatchetApp {
         self.running.map(|running| running.sent)
     }
 
-    /// Follows the panel and `TR1`, runs the burst, sets the outputs.
-    pub fn update(&mut self, input: &InputSnapshot) -> [MilliVolts; CV_CHANNELS] {
-        self.follow_panel(input);
+    /// Follows the panel and `TR1`, runs the burst, sets the outputs, its
+    /// inputs as `assigned` holds them.
+    pub fn update(
+        &mut self,
+        input: &InputSnapshot,
+        assigned: &mut AssignmentsMut<'_>,
+    ) -> [MilliVolts; CV_CHANNELS] {
+        self.follow_panel(input, assigned);
         let elapsed = input.elapsed_micros;
         self.pulse_a_micros = self.pulse_a_micros.saturating_sub(elapsed);
         self.pulse_b_micros = self.pulse_b_micros.saturating_sub(elapsed);
-        self.inputs.read(input);
+        let assigned = assigned.as_ref();
+        self.assign_menu.read(input, &assigned);
 
         let gate = input.triggers[0];
         let rising = gate && !self.gate;
@@ -434,7 +441,7 @@ impl RatchetApp {
         // By hand: the left switch, `up` and `down` being the panel's
         // (journal/D-046).
         if rising || input.buttons.pressed(Button::LeftEncoder) {
-            self.start();
+            self.start(&assigned);
         }
 
         self.outputs = [
@@ -456,8 +463,8 @@ impl RatchetApp {
 
     /// The settings of a burst started now: the panel's, with each setting's
     /// input applied as it reads.
-    fn latched(&self) -> Burst {
-        self.with_inputs(self.synced())
+    fn latched(&self, assigned: &Assignments<'_>) -> Burst {
+        Self::with_inputs(self.synced(), assigned)
     }
 
     /// The panel's settings, the time a fraction of `TR1`'s period with
@@ -478,12 +485,9 @@ impl RatchetApp {
     }
 
     /// `burst` with each setting's input applied as it reads.
-    fn with_inputs(&self, mut burst: Burst) -> Burst {
-        let reading = |setting: Setting| {
-            setting
-                .input_slot()
-                .and_then(|slot| self.inputs.reading(slot))
-        };
+    fn with_inputs(mut burst: Burst, assigned: &Assignments<'_>) -> Burst {
+        let reading =
+            |setting: Setting| setting.input_slot().and_then(|slot| assigned.reading(slot));
         if let Some((millivolts, effect)) = reading(Setting::Count) {
             burst.count = count_from(burst.count, millivolts, effect);
         }
@@ -501,8 +505,8 @@ impl RatchetApp {
 
     /// Starts a burst: the trigger on A, on B too if set, the first repeat
     /// one interval later.
-    fn start(&mut self) {
-        let burst = self.latched();
+    fn start(&mut self, assigned: &Assignments<'_>) {
+        let burst = self.latched(assigned);
         self.pulse_a_micros = PULSE_MICROS;
         if self.passthru {
             self.pulse_b_micros = pulse_for(burst.interval_micros(1));
@@ -545,10 +549,10 @@ impl RatchetApp {
         self.running = Some(running);
     }
 
-    fn follow_panel(&mut self, input: &InputSnapshot) {
+    fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
         if self
-            .inputs
-            .follow(input, sweep(self.selected(), self.settings.model))
+            .assign_menu
+            .follow(input, sweep(self.selected(), self.settings.model), assigned)
         {
             return;
         }
@@ -560,7 +564,7 @@ impl RatchetApp {
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),
         ) {
-            self.inputs.open(slot);
+            self.assign_menu.open(slot);
         }
         let turns = i32::from(input.controls.delta(1));
         if turns != 0 {
@@ -656,16 +660,21 @@ impl RatchetApp {
 
     /// Draws the settings, a timeline of the burst they make now, and the
     /// tempo of the clock with its state.
-    pub fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _context: &TickContext,
+        assigned: &Assignments<'_>,
+    ) {
         frame.clear();
-        self.render_main(frame);
-        if self.inputs.is_open() {
-            self.render_submenu(frame);
+        self.render_main(frame, assigned);
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned);
         }
     }
 
     /// The main screen: the title bar, the page of settings, the timeline.
-    fn render_main(&self, frame: &mut FrameBuffer) {
+    fn render_main(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         text::draw(frame, "RATCHET", Point::new(TITLE_LEFT, 0), lit);
         let mut rate = TextBuf::<12>::new();
@@ -712,7 +721,7 @@ impl RatchetApp {
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
             let slot = setting.input_slot();
-            if !self.assign(setting).is_some_and(Assign::sets) {
+            if !Self::assign(setting, assigned).is_some_and(|assign| assign.sets()) {
                 let mut value = TextBuf::<16>::new();
                 self.write_value(setting, &self.settings, self.sync(), &mut value);
                 text::draw(
@@ -723,12 +732,11 @@ impl RatchetApp {
                 );
             }
             if let Some(slot) = slot {
-                self.inputs
-                    .draw_input(frame, slot, WIDTH_I32 - 3, top, style);
+                assigned.draw_input(frame, slot, WIDTH_I32 - 3, top, style);
             }
         }
 
-        self.render_timeline(frame, TIMELINE_TOP);
+        self.render_timeline(frame, TIMELINE_TOP, assigned);
     }
 
     /// How the screen names `setting`: the time is a span in `MODE SPAN`.
@@ -755,9 +763,9 @@ impl RatchetApp {
     /// The selected setting's input submenu over the main screen: the
     /// setting, the value a burst would take now and where both sit in its
     /// range (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer) {
+    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let setting = self.selected();
-        let latched = self.latched();
+        let latched = self.latched(assigned);
         let mut now = TextBuf::<16>::new();
         self.write_value(setting, &latched, None, &mut now);
         let param = Param {
@@ -769,7 +777,7 @@ impl RatchetApp {
             panel_permille: position(setting, &self.synced()),
             now_permille: position(setting, &latched),
         };
-        self.inputs.render(frame, &param);
+        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// The value of `setting` in `settings`, as the screen shows it; the
@@ -835,10 +843,10 @@ impl RatchetApp {
     /// due, one period after the start: the repeats past it would be cut by
     /// the restart, and are drawn short. The line is scaled to the longer of
     /// the burst and the period, so the mark stays on screen.
-    fn render_timeline(&self, frame: &mut FrameBuffer, top: i32) {
+    fn render_timeline(&self, frame: &mut FrameBuffer, top: i32, assigned: &Assignments<'_>) {
         let burst = self
             .running
-            .map_or_else(|| self.latched(), |running| running.burst);
+            .map_or_else(|| self.latched(assigned), |running| running.burst);
         let repeats = burst.max_repeats().min(if burst.count == Count::Gate {
             8
         } else {
@@ -927,7 +935,7 @@ impl App for RatchetApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.inputs = edited.inputs;
+            self.assign_menu = edited.assign_menu;
         }
     }
 
@@ -943,12 +951,12 @@ impl App for RatchetApp {
         &PORTS
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
-        RatchetApp::update(self, input).into()
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        RatchetApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        RatchetApp::render(self, frame, context);
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+        RatchetApp::render(self, frame, context, assigned);
     }
 
     fn param_specs(&self) -> &'static [ParamSpec] {
@@ -1044,7 +1052,7 @@ impl App for RatchetApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, _assigned: &Assignments<'_>) -> Option<ParamValue> {
         let number = match index {
             0 => self.tempo.bpm()?,
             1 => self.repeats_sent()?,
@@ -1053,14 +1061,6 @@ impl App for RatchetApp {
         Some(ParamValue::Number(
             i32::try_from(number).unwrap_or(i32::MAX),
         ))
-    }
-
-    fn assigns(&self) -> &[Assign] {
-        self.inputs.as_slice()
-    }
-
-    fn assigns_mut(&mut self) -> &mut [Assign] {
-        self.inputs.as_mut_slice()
     }
 
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
@@ -1078,9 +1078,9 @@ impl App for RatchetApp {
         &ACTIONS
     }
 
-    fn act(&mut self, index: usize) -> Result<(), Refused> {
+    fn act(&mut self, index: usize, assigned: &Assignments<'_>) -> Result<(), Refused> {
         if index == 0 {
-            self.start();
+            self.start(assigned);
             Ok(())
         } else {
             Err(Refused::NoSuch)

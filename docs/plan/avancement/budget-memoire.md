@@ -241,3 +241,85 @@ Le chemin temps réel dans sa crate (`oc-realtime`, `3`), la carte dans la sienn
 * `boot` revient à 3 016 o de cadre et le code de démarrage à son niveau `s` ; la pile du démarrage redescend.
 * Le chemin par échantillon perd ≈ 12 % à quatre instances : la crate racine en `s` règle les passes de LTO pour tout
   le programme (probable, non vérifié).
+
+## Les assignations CV dans une réserve de l'hôte (2026-12-05, D-056)
+
+`cargo xtask size` donne la taille de l'état de chaque applet : celui d'`ACIDITY` était dominé par son
+`Modulations<12>` (420 o des 628), une case par réglage assignable, branché ou non. Les assignations passent dans une
+réserve de 24 entrées de l'hôte (`AssignPool`), l'applet ne gardant que son sous-menu (`AssignMenu`, 36 o).
+
+Mesuré par `cargo xtask size` et `llvm-nm`, contre `5088d76` (état d'`ACIDITY` allégé), chaque build dans son propre
+dossier `target/` :
+
+| | avant | après |
+|---|---|---|
+| `Instance` (la plus grande applet) | 632 o (`ACIDITY`) | 280 o (`MELODY`) |
+| état d'`ACIDITY` / `MELODY` / `SUPERSAW` / `RATCHET` / `TONE` | 628 / 500 / 252 / 288 / 112 o | 248 / 280 / 64 / 160 / 52 o |
+| pile au plus profond | 12 264 o (4 120 libres) | 10 376 o (6 008 libres) |
+| `ENGINE` (statique, en DTCM) | 6 400 o | 5 512 o, réserve comprise |
+| `.bss` | 0x6208 | 0x6208 (l'alignement des tampons USB qui suivent absorbe l'écart) |
+| `.text` | 0x28cb0 | 0x28ddc (+300 o) |
+
+La pile gagne 1 888 o sous `AppHost::select_at`, qui construit une `Instance`.
+
+Sur le module (2026-12-05), `SUPERSAW` seul au démarrage, `NOTE` sur `CV1`, une horloge sur `TR1`, `cargo probe stats
+--fresh 10`, `master` (`bd3f4cf`) flashé pour comparer :
+
+| µs, moyenne | `master` | réserve parcourue | vues indexées | indexées, lues en un parcours | triée (retenue) |
+|---|---|---|---|---|---|
+| `update` | 18,05 | 21,05 | 19,67 | 18,61 | 18,47 |
+| `render` | 116,3 | 125,2 | 117,3 | 116,9 | 119,4 |
+| `tick` | 35,0 | 38,9 | 36,8 | 35,81 | 35,85 |
+| `audio` | 3,56 | 3,53 | 3,78 | 3,57 | 3,55 |
+
+La réserve triée (une plage par instance, parcourue à chaque lecture) gagne 0,14 µs sur `update` et en perd 2,5 sur
+`render`, qui ne tourne qu'un tick sur vingt : à l'échelle du tick, les deux se valent. Chercher par dichotomie dans
+la plage plutôt que la parcourir donnait `render` 121,6 µs.
+
+Essayé aussi par la sonde : assignations de départ, `LEVEL` de `SUPERSAW` (le correctif), réserve pleine refusée
+`Full` à la 25ᵉ entrée, entrées libérées avec leur instance, aller-retour `save` / `load`. Restent au panneau : `FULL`
+dans le sous-menu, une assignation éditée pendant un gel.
+
+### Patch réaliste (2026-12-05, suite)
+
+Quatre applets (`SUPERSAW`, `ACIDITY`, `MELODY`, `RATCHET`), 12 entrées sur 24 réparties entre elles (`SUPERSAW`
+`DETUNE` / `MIX`, `ACIDITY` `CUTOFF` / `RESO` / `DECAY`, `MELODY` `TRANSPOSE` / `DENSITY`, `RATCHET` `COUNT` / `FIRST` /
+`PROB`, plus les `NOTE` sur `CV1` de départ), l'écran d'`ACIDITY`, une horloge sur `TR1`, deux fois 10 s par firmware,
+chacun piloté par sa propre CLI :
+
+| µs, moyenne | `origin/master` (`bd3f4cf`) | non triée, vues indexées (`c0c0817`) | réserve triée | triée, vues indexées | triée, index par référence (retenue) |
+|---|---|---|---|---|---|
+| `update` | 40,0 | 41,05 | 42,95 | 41,84 | 40,99 |
+| `render` | 159,8 | 160,6 | 162,6 | 166,3 | 163,2 |
+| `tick` | 59,1 | 60,03 | 62,5 | 61,25 | 60,17 |
+| `audio` / `voice` | 4,22 / 1,84 | 4,21 / 1,84 | 4,22 / 1,84 | 4,21 / 1,84 | 4,22 / 1,84 |
+
+Chaque applet seule, avec ses entrées du patch, son écran affiché, 5 s (`update` / `render`, µs) :
+
+| | `master` | non triée, indexée | triée | triée, indexée | index par référence |
+|---|---|---|---|---|---|
+| `ACIDITY` | 23,09 / 159,7 | 23,76 / 160,4 | 25,11 / 161,9 | 24,43 / 165,7 | 23,35 / 163,1 |
+| `SUPERSAW` | 18,99 / 124,9 | 19,48 / 125,7 | 19,34 / 127,9 | 19,49 / 131,6 | 19,36 / 128,3 |
+| `MELODY` | 22,75 / 105,9 | 23,21 / 107,4 | 23,04 / 109,4 | 22,95 / 108,5 | 22,76 / 107,4 |
+| `RATCHET` | 15,76 / 94,4 | 16,26 / 94,8 | 15,74 / 96,5 | 15,95 / 95,7 | 15,96 / 95,3 |
+| `TONE` (aucune entrée) | 15,54 / 140,0 | 16,07 / 139,3 | 15,34 / 139,3 | 15,57 / 139,6 | 15,51 / 139,3 |
+
+`ACIDITY` portait l'essentiel de l'écart de la réserve triée (+2 µs). Des sections de profil ajoutées le temps de
+la mesure (lecture de la réserve, `update` de chaque instance, reste de l'hôte, vue et `render` de l'applet), sur la
+version triée indexée et sur la non triée indexée, ont montré la lecture de la réserve et l'hôte à égalité, l'écart
+dans le code des applets : `update` d'`ACIDITY` +0,84 µs, `render` de l'applet +5,3 µs. Le code machine l'expliquait :
+`SlotIndex::get` prenait l'index par valeur, et chaque lecture (`Assignments::reading`) recopiait ses 16 octets sur
+la pile et sauvait cinq registres de plus. Passé par référence, la lecture redevient celle de la version non triée,
+instruction pour instruction, et `update` revient au niveau de `master` à 1 µs près.
+
+Reste `render`, +2,6 µs sur `ACIDITY` et `SUPERSAW` contre la version non triée, avec un code des applets identique
+(mêmes tailles, mêmes appels). Ce n'est pas un cache de données : la réserve et le moteur sont en DTCM, sans cache.
+Le code est en ITCM, sans cache non plus, mais les fonctions de formatage qu'appelle le rendu (`core::fmt::write`,
+`TextBuf<16>`, `pad_integral`) y ont changé d'alignement sur 8 octets, le code placé avant elles ayant changé de
+taille : effet de disposition du code, hypothèse non prouvée, qui bougera avec tout changement ailleurs. Le bruit de
+la mesure est de l'ordre de 0,3 µs (`TONE`).
+
+Tailles (`cargo xtask size`), `origin/master` contre la branche : `.text` 167 088 → 167 388 o, `.rodata` +288 o,
+`.data` et `.bss` inchangés ; le code de chaque applet baisse (−372 à −516 o), celui partagé d'`oc-core` monte de
+2 070 o et celui du protocole de 742 o. Avec la réserve triée et l'index : `.text` 168 204 o (+1 116 o contre
+`origin/master`), pile au plus profond 10 384 o.

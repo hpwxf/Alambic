@@ -41,7 +41,7 @@ use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
-use crate::modulation::slots::Modulations;
+use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Effect, Rate, Source};
 use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
 use crate::text::fonts::FONT_5X8;
@@ -132,9 +132,9 @@ impl Setting {
             Self::Note => Some(0),
             Self::Detune => Some(1),
             Self::Mix => Some(2),
-            Self::Level => Some(3),
-            Self::Shape => Some(4),
-            Self::Width => Some(5),
+            Self::Shape => Some(3),
+            Self::Width => Some(4),
+            Self::Level => Some(5),
             Self::Stereo => None,
         }
     }
@@ -166,19 +166,15 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     }
 }
 
-/// What each setting takes at start: `CV1` added to the note, the V/oct an
-/// oscillator is patched by; nothing for the others.
-const DEFAULT_ASSIGNS: [Assign; 6] = [
+/// What the settings take at start, by slot: `CV1` added to the note, the
+/// V/oct an oscillator is patched by; nothing for the others.
+const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
+    0,
     Assign {
         input: Some(Source::Jack(CvChannel::One)),
         ..Assign::NONE
     },
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-    Assign::NONE,
-];
+)];
 
 /// Right edge of a setting's value, left of the input's name.
 const VALUE_RIGHT: i32 = 98;
@@ -213,9 +209,9 @@ pub struct SupersawApp {
     /// Whether each of A, B and `SUB` reaches a jack: a part nobody hears
     /// is not prepared (journal/D-046).
     routed: [bool; 3],
-    /// The input of each setting that takes one (see `Setting::input_slot`),
-    /// and the submenu.
-    inputs: Modulations<6>,
+    /// The submenu of a setting's input; the inputs themselves are the
+    /// host's (journal/D-056).
+    assign_menu: AssignMenu,
 }
 
 impl SupersawApp {
@@ -232,22 +228,26 @@ impl SupersawApp {
             level: DEFAULT_LEVEL_MV,
             stereo: false,
             routed: [true; 3],
-            inputs: Modulations::new(DEFAULT_ASSIGNS),
+            assign_menu: AssignMenu::new(),
         }
     }
 
     /// Consumes one snapshot and returns what the outputs carry.
-    pub fn update(&mut self, input: &InputSnapshot) -> Params {
-        self.follow_panel(input);
-        self.inputs.read(input);
-        self.params()
+    pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        self.follow_panel(input, assigned);
+        let assigned = &assigned.as_ref();
+        self.assign_menu.read(input, assigned);
+        self.params(assigned)
     }
 
     /// The submenu follows the panel while it is open; otherwise the left
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
-    fn follow_panel(&mut self, input: &InputSnapshot) {
-        if self.inputs.follow(input, sweep(self.selected())) {
+    fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
+        if self
+            .assign_menu
+            .follow(input, sweep(self.selected()), assigned)
+        {
             return;
         }
         let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
@@ -257,7 +257,7 @@ impl SupersawApp {
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),
         ) {
-            self.inputs.open(slot);
+            self.assign_menu.open(slot);
         }
         let turn = input.controls.delta(1);
         if turn != 0 {
@@ -281,7 +281,7 @@ impl SupersawApp {
 
     /// What the outputs carry.
     #[must_use]
-    pub fn params(&self) -> Params {
+    pub fn params(&self, assigned: &Assignments<'_>) -> Params {
         let (a, b) = if self.stereo {
             (Part::Left, Part::Right)
         } else {
@@ -289,12 +289,12 @@ impl SupersawApp {
         };
         Params::supersaw(SupersawParams {
             saw: Supersaw {
-                frequency: self.frequency(),
-                detune: self.played_detune(),
-                mix: self.played_mix(),
-                shape: self.played_shape(),
-                width: self.played_width(),
-                amplitude: self.played_level(),
+                frequency: self.frequency(assigned),
+                detune: self.played_detune(assigned),
+                mix: self.played_mix(assigned),
+                shape: self.played_shape(assigned),
+                width: self.played_width(assigned),
+                amplitude: self.played_level(assigned),
             },
             // D rests at 0 V; a part routed nowhere is not prepared.
             parts: [
@@ -357,29 +357,27 @@ impl SupersawApp {
 
     /// The input `setting` takes, `None` for `STEREO`.
     #[must_use]
-    pub fn assign(&self, setting: Setting) -> Option<&Assign> {
-        setting.input_slot().map(|slot| self.inputs.assign(slot))
+    pub fn assign(&self, setting: Setting, assigned: &Assignments<'_>) -> Option<Assign> {
+        setting.input_slot().map(|slot| assigned.assign(slot))
     }
 
     /// The field picked in the selected setting's input submenu, `None`
     /// while it is closed.
     #[must_use]
     pub const fn assigning(&self) -> Option<AssignLine> {
-        self.inputs.line()
+        self.assign_menu.line()
     }
 
     /// The shaped signal of `setting`'s input and its effect, `None` without
     /// an input.
-    fn reading(&self, setting: Setting) -> Option<(MilliVolts, Effect)> {
-        setting
-            .input_slot()
-            .and_then(|slot| self.inputs.reading(slot))
+    fn reading(setting: Setting, assigned: &Assignments<'_>) -> Option<(MilliVolts, Effect)> {
+        setting.input_slot().and_then(|slot| assigned.reading(slot))
     }
 
     /// The pitch played: the note and its input.
     #[must_use]
-    pub fn frequency(&self) -> MilliHertz {
-        self.reading(Setting::Note)
+    pub fn frequency(&self, assigned: &Assignments<'_>) -> MilliHertz {
+        Self::reading(Setting::Note, assigned)
             .map_or(note::frequency(self.note, 0), |(millivolts, effect)| {
                 frequency_from(self.note, millivolts, effect)
             })
@@ -397,23 +395,23 @@ impl SupersawApp {
 
     /// The panel's value of `setting` moved by its input at its rate, if it
     /// has one.
-    fn played(&self, setting: Setting) -> i32 {
+    fn played(&self, setting: Setting, assigned: &Assignments<'_>) -> i32 {
         let panel = self.value(setting);
-        match (setting.rate(), self.reading(setting)) {
+        match (setting.rate(), Self::reading(setting, assigned)) {
             (Some(rate), Some((millivolts, effect))) => rate.apply(panel, millivolts, effect),
             _ => panel,
         }
     }
 
     /// An amount or a width played, in thousandths.
-    fn played_amount(&self, setting: Setting) -> u16 {
-        u16::try_from(self.played(setting)).unwrap_or(0)
+    fn played_amount(&self, setting: Setting, assigned: &Assignments<'_>) -> u16 {
+        u16::try_from(self.played(setting, assigned)).unwrap_or(0)
     }
 
     /// The detune played: the panel's and its input.
     #[must_use]
-    pub fn played_detune(&self) -> u16 {
-        self.played_amount(Setting::Detune)
+    pub fn played_detune(&self, assigned: &Assignments<'_>) -> u16 {
+        self.played_amount(Setting::Detune, assigned)
     }
 
     /// The pulse width set on the panel, in thousandths of the period.
@@ -424,38 +422,43 @@ impl SupersawApp {
 
     /// The pulse width played: the panel's and its input.
     #[must_use]
-    pub fn played_width(&self) -> u16 {
-        self.played_amount(Setting::Width)
+    pub fn played_width(&self, assigned: &Assignments<'_>) -> u16 {
+        self.played_amount(Setting::Width, assigned)
     }
 
     /// The shape played: the panel's and its input.
     #[must_use]
-    pub fn played_shape(&self) -> u16 {
-        self.played_amount(Setting::Shape)
+    pub fn played_shape(&self, assigned: &Assignments<'_>) -> u16 {
+        self.played_amount(Setting::Shape, assigned)
     }
 
     /// The mix played: the panel's and its input.
     #[must_use]
-    pub fn played_mix(&self) -> u16 {
-        self.played_amount(Setting::Mix)
+    pub fn played_mix(&self, assigned: &Assignments<'_>) -> u16 {
+        self.played_amount(Setting::Mix, assigned)
     }
 
     /// The level played: the panel's and its input.
     #[must_use]
-    pub fn played_level(&self) -> MilliVolts {
-        self.played(Setting::Level)
+    pub fn played_level(&self, assigned: &Assignments<'_>) -> MilliVolts {
+        self.played(Setting::Level, assigned)
     }
 
     /// Draws the pitch, the settings and their inputs, the one being
     /// changed, and the seven voices: where each sits in pitch and how loud;
     /// the selected setting's input submenu over them while it is open.
-    pub fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _context: &TickContext,
+        assigned: &Assignments<'_>,
+    ) {
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, "SUPERSAW", Point::new(TITLE_LEFT, 0), lit);
-        let hertz = write_hertz(self.frequency());
+        let hertz = write_hertz(self.frequency(assigned));
         text::draw(frame, hertz.as_str(), Point::new(last, 0), right);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
@@ -474,43 +477,48 @@ impl SupersawApp {
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
             text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
-            let assign = self.assign(setting);
+            let assign = self.assign(setting, assigned);
             let slot = setting.input_slot();
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            if !assign.is_some_and(Assign::sets) {
+            if !assign.is_some_and(|assign| assign.sets()) {
                 let value = value_text(setting, self.value(setting));
                 text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
             }
             if let Some(slot) = slot {
-                self.inputs.draw_input(frame, slot, last - 1, top, lit);
+                assigned.draw_input(frame, slot, last - 1, top, lit);
             }
             if setting == Setting::Shape {
-                shape::draw(frame, top, self.played_shape(), self.played_width());
+                shape::draw(
+                    frame,
+                    top,
+                    self.played_shape(assigned),
+                    self.played_width(assigned),
+                );
             }
             if setting == self.selected() {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
             }
         }
-        self.draw_spread(frame);
-        if self.inputs.is_open() {
-            self.render_submenu(frame);
+        self.draw_spread(frame, assigned);
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned);
         }
     }
 
     /// The selected setting's input submenu over the main screen: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer) {
+    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let setting = self.selected();
         let (now, panel, played) = if setting == Setting::Note {
             (
-                write_hertz(self.frequency()),
+                write_hertz(self.frequency(assigned)),
                 pitch_permille(note::frequency(self.note, 0)),
-                pitch_permille(self.frequency()),
+                pitch_permille(self.frequency(assigned)),
             )
         } else {
-            let played = self.played(setting);
+            let played = self.played(setting, assigned);
             let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
             (
                 value_text(setting, played),
@@ -525,14 +533,14 @@ impl SupersawApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.inputs.render(frame, &param);
+        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// One bar per voice, at its offset from the fundamental as played, as
     /// tall as its gain.
-    fn draw_spread(&self, frame: &mut FrameBuffer) {
-        let spread = detune_curve(self.played_detune());
-        let gains = voice_gains(self.played_mix());
+    fn draw_spread(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+        let spread = detune_curve(self.played_detune(assigned));
+        let gains = voice_gains(self.played_mix(assigned));
         let middle = WIDTH_I32 / 2;
         let base = SPREAD_TOP + SPREAD_HEIGHT;
         gfx::dotted_hline(frame, 0, base, WIDTH_I32, 2, Ink::Lit);
@@ -564,7 +572,7 @@ impl App for SupersawApp {
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {
             self.selected = edited.selected;
-            self.inputs = edited.inputs;
+            self.assign_menu = edited.assign_menu;
         }
     }
 
@@ -612,29 +620,25 @@ impl App for SupersawApp {
         &OBSERVABLES
     }
 
-    fn observe(&self, index: usize) -> Option<ParamValue> {
+    fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let number = match index {
-            0 => i32::try_from(self.frequency()).unwrap_or(i32::MAX),
-            1 => i32::from(self.played_detune()),
-            2 => i32::from(self.played_mix()),
-            3 => i32::from(self.played_shape()),
-            4 => i32::from(self.played_width()),
-            5 => self.played_level(),
+            0 => i32::try_from(self.frequency(assigned)).unwrap_or(i32::MAX),
+            1 => i32::from(self.played_detune(assigned)),
+            2 => i32::from(self.played_mix(assigned)),
+            3 => i32::from(self.played_shape(assigned)),
+            4 => i32::from(self.played_width(assigned)),
+            5 => self.played_level(assigned),
             _ => return None,
         };
         Some(ParamValue::Number(number))
     }
 
-    fn assigns(&self) -> &[Assign] {
-        self.inputs.as_slice()
-    }
-
-    fn assigns_mut(&mut self) -> &mut [Assign] {
-        self.inputs.as_mut_slice()
-    }
-
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         sweep(*Setting::ALL.get(index)?)
+    }
+
+    fn default_assigns(&self) -> &'static [(usize, Assign)] {
+        &DEFAULT_ASSIGNS
     }
 
     fn output_ports(&self) -> &'static [Port] {
@@ -645,12 +649,12 @@ impl App for SupersawApp {
         self.routed = [routed[0], routed[1], routed[2]];
     }
 
-    fn update(&mut self, input: &InputSnapshot) -> Params {
-        SupersawApp::update(self, input)
+    fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
+        SupersawApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        SupersawApp::render(self, frame, context);
+    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+        SupersawApp::render(self, frame, context, assigned);
     }
 }
 
@@ -694,6 +698,7 @@ mod tests {
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
     use crate::modulation::{Assign, Effect, Source};
     use crate::platform::CvChannel;
+    use crate::testing::Standalone;
 
     fn turn(left: i8, right: i8) -> InputSnapshot {
         let mut input = InputSnapshot::default();
@@ -702,8 +707,19 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_slot_is_its_rank_among_the_assignable_parameters() {
+        use crate::modulation::slots::slot_of;
+        for setting in Setting::ALL {
+            assert_eq!(
+                setting.input_slot(),
+                slot_of(&super::PARAM_SPECS, setting as usize),
+                "{setting:?}: the host and the probe name it by that rank"
+            );
+        }
+    }
+    #[test]
     fn it_starts_mono_on_a2() {
-        let mut app = SupersawApp::new();
+        let mut app = Standalone::new(SupersawApp::new());
         let params = app.update(&InputSnapshot::default());
         assert_eq!(app.note(), DEFAULT_NOTE);
         assert_eq!(params.as_supersaw().unwrap().saw.frequency, 110_000);
@@ -715,7 +731,7 @@ mod tests {
 
     #[test]
     fn the_left_encoder_picks_and_the_right_one_changes() {
-        let mut app = SupersawApp::new();
+        let mut app = Standalone::new(SupersawApp::new());
         app.update(&turn(1, 3));
         assert_eq!(app.selected(), Setting::Detune);
         assert_eq!(app.detune(), DEFAULT_AMOUNT + 3 * AMOUNT_STEP);
@@ -731,7 +747,7 @@ mod tests {
 
     #[test]
     fn the_waveform_is_on_the_first_page_level_and_stereo_on_the_second() {
-        let mut app = SupersawApp::new();
+        let mut app = Standalone::new(SupersawApp::new());
         assert_eq!(app.page(), 0);
         let expected = [
             (Setting::Detune, 0),
@@ -749,8 +765,11 @@ mod tests {
 
     #[test]
     fn width_starts_square_and_stays_within_its_course() {
-        let mut app = SupersawApp::new();
-        assert_eq!(app.params().as_supersaw().unwrap().saw.width, SQUARE_WIDTH);
+        let mut app = Standalone::new(SupersawApp::new());
+        assert_eq!(
+            app.params(&app.assigned()).as_supersaw().unwrap().saw.width,
+            SQUARE_WIDTH
+        );
         app.update(&turn(4, -20));
         assert_eq!(app.selected(), Setting::Width);
         assert_eq!(app.width(), 300, "a percent a detent");
@@ -758,20 +777,26 @@ mod tests {
         assert_eq!(app.width(), NARROWEST_WIDTH);
         app.update(&turn(0, 100));
         assert_eq!(app.width(), SQUARE_WIDTH);
-        assert!(app.assign(Setting::Width).is_some());
+        assert!(app.assign(Setting::Width as usize).is_some());
         assert_eq!(sweep(Setting::Width), Some((0, 5_000)));
     }
 
     #[test]
     fn shape_starts_as_a_sawtooth_and_takes_an_input() {
-        let mut app = SupersawApp::new();
-        assert_eq!(app.params().as_supersaw().unwrap().saw.shape, 0);
+        let mut app = Standalone::new(SupersawApp::new());
+        assert_eq!(
+            app.params(&app.assigned()).as_supersaw().unwrap().saw.shape,
+            0
+        );
         app.update(&turn(3, 25));
         assert_eq!(app.selected(), Setting::Shape);
         assert_eq!(app.shape(), 25 * AMOUNT_STEP);
-        assert_eq!(app.params().as_supersaw().unwrap().saw.shape, 250);
+        assert_eq!(
+            app.params(&app.assigned()).as_supersaw().unwrap().saw.shape,
+            250
+        );
         assert_eq!(sweep(Setting::Shape), Some((0, 5_000)));
-        assert!(app.assign(Setting::Shape).is_some());
+        assert!(app.assign(Setting::Shape as usize).is_some());
         // Beyond the square, it stays a square.
         app.update(&turn(0, 100));
         assert_eq!(app.shape(), FULL);
@@ -779,7 +804,7 @@ mod tests {
 
     #[test]
     fn only_the_note_takes_an_input_at_start() {
-        let mut app = SupersawApp::new();
+        let mut app = Standalone::new(SupersawApp::new());
         let input = InputSnapshot {
             cv: [1_000, 500, -500, 2_000],
             ..InputSnapshot::default()
@@ -796,7 +821,7 @@ mod tests {
             params.as_supersaw().unwrap().saw.amplitude,
             DEFAULT_LEVEL_MV
         );
-        assert!(app.assign(Setting::Stereo).is_none());
+        assert!(app.assign(Setting::Stereo as usize).is_none());
     }
 
     #[test]
@@ -807,31 +832,43 @@ mod tests {
             assert_eq!(sweep(setting), Some((0, 5_000)));
         }
         // CV2 adds to the mix and multiplies the level, a VCA.
-        let mut app = SupersawApp::new();
-        app.inputs.as_mut_slice()[2] = Assign {
-            input: Some(Source::Jack(CvChannel::Two)),
-            effect: Effect::Add,
-            ..Assign::NONE
-        };
-        app.inputs.as_mut_slice()[3] = Assign {
-            input: Some(Source::Jack(CvChannel::Three)),
-            effect: Effect::Mul,
-            ..Assign::NONE
-        };
+        let mut app = Standalone::new(SupersawApp::new());
+        app.set_assign(
+            Setting::Mix as usize,
+            Assign {
+                input: Some(Source::Jack(CvChannel::Two)),
+                effect: Effect::Add,
+                ..Assign::NONE
+            },
+        )
+        .unwrap();
+        app.set_assign(
+            Setting::Level as usize,
+            Assign {
+                input: Some(Source::Jack(CvChannel::Three)),
+                effect: Effect::Mul,
+                ..Assign::NONE
+            },
+        )
+        .unwrap();
         app.update(&InputSnapshot {
             cv: [0, 1_000, 2_500, 0],
             ..InputSnapshot::default()
         });
-        assert_eq!(app.played_mix(), DEFAULT_AMOUNT + 200, "20 % a volt");
-        assert_eq!(app.played_level(), DEFAULT_LEVEL_MV / 2);
+        assert_eq!(
+            app.played_mix(&app.assigned()),
+            DEFAULT_AMOUNT + 200,
+            "20 % a volt"
+        );
+        assert_eq!(app.played_level(&app.assigned()), DEFAULT_LEVEL_MV / 2);
         assert_eq!(app.level(), DEFAULT_LEVEL_MV);
         app.update(&InputSnapshot::default());
-        assert!(app.played_level() <= MAX_LEVEL_MV);
+        assert!(app.played_level(&app.assigned()) <= MAX_LEVEL_MV);
     }
 
     /// The screen with `SHAPE` selected at `shape`.
     fn shape_screen(shape: u16) -> FrameBuffer {
-        let mut app = SupersawApp::new();
+        let mut app = Standalone::new(SupersawApp::new());
         app.update(&turn(3, 0));
         app.shape = shape;
         let mut frame = FrameBuffer::new();

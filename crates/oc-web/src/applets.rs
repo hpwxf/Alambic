@@ -1170,10 +1170,10 @@ mod tests {
         }
         assert_eq!(view.input_mark(1), "*CV3");
         assert_eq!(view.input_text(1), "CV3 x1.00 +0.25V -10.0..+10.0 MUL");
-        let detune = *module
+        let detune = module
             .engine
             .app::<SupersawApp>()
-            .assign(Setting::Detune)
+            .assign(Setting::Detune, &module.engine.assigned::<SupersawApp>())
             .unwrap();
         assert_eq!(
             (detune.input, detune.effect, detune.shift_mv),
@@ -1230,8 +1230,11 @@ mod tests {
         let request = view.center_request(detune, &readings).unwrap();
         let [message] = module.send(&request).try_into().unwrap();
         view.absorb_input(detune, &message);
-        let applied = module.engine.app::<SupersawApp>().assign(Setting::Detune);
-        assert_eq!(applied, Some(&fitted));
+        let applied = module
+            .engine
+            .app::<SupersawApp>()
+            .assign(Setting::Detune, &module.engine.assigned::<SupersawApp>());
+        assert_eq!(applied, Some(fitted));
 
         // A still input is refused, as on the module.
         let still = listen(&mut module, |_| 2_000);

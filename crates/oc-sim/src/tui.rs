@@ -570,7 +570,11 @@ impl Tui {
         // meaningful once the app menu has handed the panel to another one:
         // its parameters and what it plays, from its own model.
         let mut detail = String::new();
-        let _ = write_summary(self.simulator.current(), &mut detail);
+        let _ = write_summary(
+            self.simulator.current(),
+            &self.simulator.current_assigned(),
+            &mut detail,
+        );
         let menu = if self.simulator.menu_is_open() {
             "   [MENU]"
         } else {

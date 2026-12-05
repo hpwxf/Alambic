@@ -17,6 +17,7 @@
 //! shows.
 
 pub mod editor;
+pub mod pool;
 pub mod slots;
 
 use core::fmt::Write as _;

@@ -263,13 +263,13 @@ fn an_input_is_described_and_set_by_its_fields() {
             oc_protocol::Refused::OutOfRange
         )))
     ));
+    let module = client.into_inner();
     assert_eq!(
-        client
-            .into_inner()
+        module
             .engine
             .app::<SupersawApp>()
-            .assign(Setting::Detune),
-        Some(&assign)
+            .assign(Setting::Detune, &module.engine.assigned::<SupersawApp>()),
+        Some(assign)
     );
 }
 

@@ -390,6 +390,17 @@ impl Simulator {
         self.engine.app::<T>()
     }
 
+    /// The CV assignments of the first running applet of type `T`
+    /// (journal/D-056).
+    ///
+    /// # Panics
+    ///
+    /// When none runs.
+    #[must_use]
+    pub fn assigned<T: App>(&self) -> oc_core::modulation::pool::Assignments<'_> {
+        self.engine.assigned::<T>()
+    }
+
     /// The first running applet of type `T`, `None` when none runs: what
     /// the TUI shows of an applet the panel may have replaced
     /// (journal/D-046).
@@ -416,6 +427,14 @@ impl Simulator {
     #[must_use]
     pub fn current(&self) -> &dyn App {
         self.engine.apps().focused()
+    }
+
+    /// The CV assignments of the applet with the focus (journal/D-056).
+    #[must_use]
+    pub fn current_assigned(&self) -> oc_core::modulation::pool::Assignments<'_> {
+        let apps = self.engine.apps();
+        apps.assignments(apps.focus())
+            .unwrap_or(oc_core::modulation::pool::Assignments::none())
     }
 
     /// Whether the app menu currently owns the screen.

@@ -33,10 +33,10 @@ fn two_applets_play_on_the_jacks_their_routes_give_them() {
     let level = adc_reading(1_500);
     assert_eq!(engine.outputs(), [0, 0, level, level], "SCOPE on C and D");
 
+    let ratchet = engine.apps().position_of(AppId::Ratchet).unwrap();
     engine
-        .app_mut(AppId::Ratchet)
-        .unwrap()
-        .act(0)
+        .apps_mut()
+        .act(ratchet, 0)
         .expect("RATCHET bursts by hand");
     let mut burst = false;
     for _ in 0..3 {

@@ -66,7 +66,10 @@ fn supersaw_plays_the_notes_of_melody_through_its_note_input() {
     click(&mut engine);
     turn_input(&mut engine, 4);
     click(&mut engine);
-    let assign = *engine.app::<SupersawApp>().assign(Setting::Note).unwrap();
+    let assign = engine
+        .app::<SupersawApp>()
+        .assign(Setting::Note, &engine.assigned::<SupersawApp>())
+        .unwrap();
     assert_eq!(assign.input, Some(Source::Lane { slot: 0, port: 0 }));
 
     let mut heard = Vec::new();
@@ -74,12 +77,13 @@ fn supersaw_plays_the_notes_of_melody_through_its_note_input() {
         clock(&mut engine);
         let note = engine.app::<MelodyApp>().outputs()[0];
         let supersaw = engine.app::<SupersawApp>();
+        let frequency = supersaw.frequency(&engine.assigned::<SupersawApp>());
         assert_eq!(
-            supersaw.frequency(),
+            frequency,
             frequency_from(supersaw.note(), note, Effect::Set),
             "MELODY's pitch itself: assigned, C4 at 0 V, to the millivolt"
         );
-        heard.push(supersaw.frequency());
+        heard.push(frequency);
     }
     heard.dedup();
     assert!(heard.len() > 1, "the pitch follows the steps: {heard:?}");
@@ -96,19 +100,20 @@ fn a_port_routed_nowhere_still_feeds_an_input_one_tick_late() {
         .iter()
         .position(|spec| spec.name == "NOTE")
         .unwrap();
-    let mut assign = engine.apps().focused().assign(note).unwrap();
+    let focus = engine.apps().focus();
+    let mut assign = engine.apps().assign(focus, note).unwrap();
     assign.input = Source::lane(0, 0);
-    engine
-        .apps_mut()
-        .focused_mut()
-        .set_assign(note, assign)
-        .unwrap();
+    engine.apps_mut().set_assign(focus, note, assign).unwrap();
 
     // The clock's tick: MELODY publishes a step SUPERSAW reads on the next.
     for _ in 0..5 {
         clock(&mut engine);
     }
-    let played = |engine: &MockEngine| engine.app::<SupersawApp>().frequency();
+    let played = |engine: &MockEngine| {
+        engine
+            .app::<SupersawApp>()
+            .frequency(&engine.assigned::<SupersawApp>())
+    };
     let level = engine.app::<MelodyApp>().outputs()[0];
     let before = played(&engine);
     tick(&mut engine, true);
@@ -142,7 +147,7 @@ fn an_applet_is_never_offered_its_own_ports_nor_an_audio_one() {
     assert_eq!(
         engine
             .app::<MelodyApp>()
-            .assign(MelodySetting::Transpose)
+            .assign(MelodySetting::Transpose, &engine.assigned::<MelodyApp>())
             .unwrap()
             .input,
         Some(Source::Jack(CvChannel::Four)),

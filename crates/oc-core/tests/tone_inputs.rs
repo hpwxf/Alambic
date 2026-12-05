@@ -66,10 +66,14 @@ fn hold_inputs(engine: &mut MockEngine, millivolts: [i32; 4]) {
 fn no_input_moves_the_tone_at_start() {
     let mut engine = tone();
     hold_inputs(&mut engine, [8, -12, 500, 2_000]);
-    let tone = engine.app::<ToneApp>();
+    let (tone, assigned) = (engine.app::<ToneApp>(), engine.assigned::<ToneApp>());
     assert_eq!(tone.note(), REFERENCE_NOTE);
-    assert_eq!(tone.frequency(), 440_000, "CV1's noise moves nothing");
-    assert_eq!(tone.played_amplitude(), DEFAULT_AMPLITUDE_MV);
+    assert_eq!(
+        tone.frequency(&assigned),
+        440_000,
+        "CV1's noise moves nothing"
+    );
+    assert_eq!(tone.played_amplitude(&assigned), DEFAULT_AMPLITUDE_MV);
 }
 
 #[test]
@@ -85,16 +89,18 @@ fn the_note_takes_cv1_through_its_submenu() {
     );
     click(&mut engine);
     assert_eq!(engine.app::<ToneApp>().assigning(), None);
-    let tone = engine.app::<ToneApp>();
-    assert_eq!(
-        tone.assign(Setting::Note).input,
-        Some(Source::Jack(CvChannel::One))
-    );
-    assert_eq!(tone.assign(Setting::Note).effect, Effect::Add);
+    let note = ToneApp::assign(Setting::Note, &engine.assigned::<ToneApp>());
+    assert_eq!(note.input, Some(Source::Jack(CvChannel::One)));
+    assert_eq!(note.effect, Effect::Add);
 
     hold_inputs(&mut engine, [500, 0, 0, 0]);
     let expected = oc_core::apps::common::note::frequency(REFERENCE_NOTE, adc_reading(500));
-    assert_eq!(engine.app::<ToneApp>().frequency(), expected);
+    assert_eq!(
+        engine
+            .app::<ToneApp>()
+            .frequency(&engine.assigned::<ToneApp>()),
+        expected
+    );
 }
 
 #[test]
@@ -107,18 +113,23 @@ fn the_level_takes_an_input_as_a_vca() {
     // From ADD, the default, MUL one detent up.
     turn_line(&mut engine, AssignLine::Effect, 1);
     click(&mut engine);
-    let assign = *engine.app::<ToneApp>().assign(Setting::Level);
+    let assign = ToneApp::assign(Setting::Level, &engine.assigned::<ToneApp>());
     assert_eq!(
         (assign.input, assign.effect),
         (Some(Source::Jack(CvChannel::Two)), Effect::Mul)
     );
 
     hold_inputs(&mut engine, [0, 2_500, 0, 0]);
-    let tone = engine.app::<ToneApp>();
-    let played = tone.played_amplitude();
+    let played = engine
+        .app::<ToneApp>()
+        .played_amplitude(&engine.assigned::<ToneApp>());
     assert!(
         played.abs_diff(DEFAULT_AMPLITUDE_MV / 2) <= 5,
         "half the level at 2.5 V: {played}"
     );
-    assert_eq!(tone.amplitude(), DEFAULT_AMPLITUDE_MV, "the panel's stays");
+    assert_eq!(
+        engine.app::<ToneApp>().amplitude(),
+        DEFAULT_AMPLITUDE_MV,
+        "the panel's stays"
+    );
 }

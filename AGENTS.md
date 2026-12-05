@@ -121,6 +121,15 @@ Details per crate: `docs/agents/code-map.md`.
   `Rate`, display, drawing); an applet keeps only its own defaults. Nothing
   there is an applet, and `cargo xtask size` counts it as shared
   (journal/D-052).
+* **An applet keeps no CV assignment**: the host keeps them all in one
+  pool (`oc_core::modulation::pool`, an entry per assignment other than
+  `Assign::NONE`, refused with `Refused::Full` when the pool is full) and
+  passes the instance's part to `update`, `render`, `observe` and `act`; the
+  applet keeps only its submenu (`AssignMenu`) and declares its defaults
+  (`App::default_assigns`). A setting's slot (`input_slot`) must be its rank
+  among the assignable parameters (`slot_of`), which the host and the probe
+  name it by. An applet's own tests drive it through
+  `oc_core::testing::Standalone` (journal/D-056).
 * **No backend reports whether a cable is plugged in** (the module cannot
   know). An applet that needs a default for an unused input asks
   `oc_core::presence`, which derives it from the levels; never add a
@@ -223,6 +232,13 @@ Details per crate: `docs/agents/code-map.md`.
   (see the history of `validate_image` in `crates/oc-image/src/validate.rs`).
 * Doc comments explain **why**, not what; British-leaning English, full
   sentences, no emoji. Every `pub` / `pub(crate)` item needs one.
+* **Prefer real types to aliases of primitives**: a value with a meaning
+  of its own (a span, an index, a unit) gets a named struct or a newtype
+  with named fields and the few methods it needs, not `type X = (usize,
+  usize)` or `type X = [u8; N]` (`oc_core::modulation::pool`'s `Span`).
+  Aliases stay for generic instantiations (`playback::Patch`) and trait
+  associated types; the older `MilliVolts`, `MilliHertz` and
+  `TriggerHistory` aliases stay as they are.
 * let-else and inline format arguments (`format!("{x}")`) are the norm.
 * `cargo fmt --all -- --check` must pass; `rustfmt.toml` only pins the
   edition.

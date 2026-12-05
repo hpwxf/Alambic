@@ -979,6 +979,24 @@ where
         self.apps.find::<T>().expect("an applet of that type runs")
     }
 
+    /// The CV assignments of the first running applet of type `T`, for its
+    /// helpers that read its inputs (journal/D-056).
+    ///
+    /// # Panics
+    ///
+    /// When no applet of that type runs: a test that asks for one expects it.
+    #[must_use]
+    pub fn assigned<T: App>(&self) -> crate::modulation::pool::Assignments<'_> {
+        let position = (0..crate::apps::MAX_INSTANCES)
+            .find(|&position| {
+                self.apps
+                    .at(position)
+                    .is_some_and(|app| (app as &dyn core::any::Any).is::<T>())
+            })
+            .expect("an applet of that type runs");
+        self.apps.assignments(position).expect("a slot of the host")
+    }
+
     /// The kind of applet with the focus.
     #[must_use]
     pub fn current_app(&self) -> AppId {

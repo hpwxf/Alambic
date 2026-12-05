@@ -142,8 +142,10 @@ fn melody_plays_acidity() -> MockEngine {
         input: Some(Source::Lane { slot: 0, port: 0 }),
         ..Assign::NONE
     };
-    let acidity: &mut dyn oc_core::apps::App = engine.apps_mut().at_mut(1).unwrap();
-    acidity.set_assign(Setting::Note as usize, note).unwrap();
+    engine
+        .apps_mut()
+        .set_assign(1, Setting::Note as usize, note)
+        .unwrap();
     tick(&mut engine, false, false);
     engine
 }
@@ -168,7 +170,7 @@ fn melody_strikes_acid_and_its_tied_steps_slide() {
     let app = engine.app::<AcidityApp>();
     let note = engine.app::<MelodyApp>().outputs()[0];
     assert_eq!(
-        app.frequency(),
+        app.frequency(&engine.assigned::<AcidityApp>()),
         oc_core::apps::common::note::frequency_from(
             u8::try_from(app.value(Setting::Note)).unwrap(),
             note,

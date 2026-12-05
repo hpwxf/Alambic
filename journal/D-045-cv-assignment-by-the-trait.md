@@ -5,7 +5,7 @@
 | **Identifiant** | D-045 |
 | **Date** | 2026-11-22 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | `cab6b5d` (ADR et plan) ; `fc4c04c` (cœur, 12b), `06c97b8` (protocole 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (page web, 12e), `e25b47d` (pile, 12f) ; adoptée en `1a6d35b` ; `CENTER` de la page à la clôture de l'étape (12g) |
 | **Relations** | prolonge D-035 (le sous-menu d'assignation) et D-036 (sa mécanique dans `oc_core::modulation`) ; étend le modèle de D-043 (trait `App`, protocole de la sonde) ; prépare la persistance des assignations (réserve de l'étape 8, D-028) |
 
@@ -84,3 +84,11 @@ ajuste l'entrée par `oc_probe::apps::centered`, donc par le même `Assign::cent
   redeviendrait d'actualité, l'`Assign` gagnant une source plus générale.
 * `CENTER` côté hôte trop imprécis (la sonde échantillonne `Stream` moins souvent que le module ne lit ses CV) :
   une action `Center` sur le module, avec une fenêtre gardée par emplacement.
+
+## Révision du 2026-12-05 : les assignations quittent l'applet (D-056)
+
+Les assignations et leurs lectures ne sont plus gardées par chaque applet dans un `Modulations<N>`, une case par
+réglage assignable, mais par l'hôte, dans une réserve commune où une entrée n'existe que pour une assignation
+différente de `Assign::NONE` (D-056). L'emplacement d'une entrée reste le rang du réglage parmi les `assignable` ; la
+sonde garde `GetAssign` / `SetAssign`, qui passent par `AppHost` au lieu de `dyn App::assign` / `set_assign`, et
+gagne le refus `Full`. L'applet ne garde que l'état de son sous-menu (`AssignMenu`).

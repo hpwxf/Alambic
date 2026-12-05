@@ -347,6 +347,30 @@ const fn overlay_row(row: i32) -> i32 {
     OVERLAY_LINES_TOP + row * ROW_HEIGHT
 }
 
+/// Writes `FULL` in reverse in a gap of the submenu's bottom edge, at the
+/// right: the change just asked for found no room in the pool of
+/// assignments (journal/D-056).
+pub(crate) fn render_full(frame: &mut FrameBuffer) {
+    let label = "FULL";
+    let width = FONT_5X8.width_of(label);
+    let right = WIDTH_I32 - 6;
+    let top = OVERLAY_TOP + OVERLAY_HEIGHT - ROW_HEIGHT / 2;
+    gfx::fill_rect(
+        frame,
+        right - width - 2,
+        top,
+        width + 4,
+        ROW_HEIGHT,
+        Ink::Lit,
+    );
+    text::draw(
+        frame,
+        label,
+        Point::new(right, top),
+        TextStyle::dark(&FONT_5X8).aligned(Alignment::Right),
+    );
+}
+
 /// Clears the submenu's place and draws its frame, `label` and `now` each in
 /// a gap of its top edge, a pixel clear either side.
 fn render_overlay_frame(frame: &mut FrameBuffer, label: &str, now: &str) {

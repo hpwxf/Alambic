@@ -229,7 +229,10 @@ fn supersaw_reads_melodys_note_through_its_input() {
     let supersaw = simulator.app::<SupersawApp>();
     assert_eq!(supersaw.assigning(), Some(AssignLine::Input));
     assert_eq!(
-        supersaw.assign(Setting::Note).unwrap().input,
+        supersaw
+            .assign(Setting::Note, &simulator.assigned::<SupersawApp>())
+            .unwrap()
+            .input,
         Some(Source::Lane { slot: 0, port: 0 }),
         "MELODY's NOTE"
     );
@@ -249,7 +252,10 @@ fn supersaw_names_melodys_note_on_its_screen() {
     let supersaw = simulator.app::<SupersawApp>();
     assert_eq!(supersaw.assigning(), None, "the submenu closed");
     assert_eq!(
-        supersaw.assign(Setting::Note).unwrap().input,
+        supersaw
+            .assign(Setting::Note, &simulator.assigned::<SupersawApp>())
+            .unwrap()
+            .input,
         Some(Source::Lane { slot: 0, port: 0 })
     );
     assert_screen_matches(&mut simulator, "internal_routing_closed");
@@ -358,7 +364,7 @@ fn ratchet_shows_the_input_submenu() {
     let mut simulator = replay("ratchet_inputs");
     let ratchet = simulator.app::<RatchetApp>();
     assert_eq!(ratchet.assigning(), Some(AssignLine::Scale));
-    let assign = ratchet.assign(Setting::Count).unwrap();
+    let assign = RatchetApp::assign(Setting::Count, &simulator.assigned::<RatchetApp>()).unwrap();
     assert_eq!(
         (assign.input, assign.scale_percent),
         (Some(CvChannel::Two.into()), 50)
@@ -374,7 +380,7 @@ fn a_long_up_opens_the_routing_page_where_sub_goes_off() {
     assert!(
         simulator
             .app::<SupersawApp>()
-            .params()
+            .params(&simulator.assigned::<SupersawApp>())
             .as_supersaw()
             .unwrap()
             .parts[2]
@@ -390,9 +396,16 @@ fn supersaw_plays_its_settings_and_cv2_once_assigned() {
     assert_eq!(simulator.current_app(), AppId::Supersaw);
     let supersaw = simulator.app::<SupersawApp>();
     assert_eq!(supersaw.note(), 57, "A3");
-    assert_eq!(supersaw.frequency(), 220_000);
+    assert_eq!(
+        supersaw.frequency(&simulator.assigned::<SupersawApp>()),
+        220_000
+    );
     assert_eq!(supersaw.detune(), 600);
-    assert_eq!(supersaw.played_detune(), 800, "CV2 adds 20 % a volt");
+    assert_eq!(
+        supersaw.played_detune(&simulator.assigned::<SupersawApp>()),
+        800,
+        "CV2 adds 20 % a volt"
+    );
     assert_screen_matches(&mut simulator, "supersaw");
 }
 
@@ -404,9 +417,14 @@ fn supersaw_shows_the_input_submenu() {
     let mut simulator = replay("supersaw_inputs");
     let supersaw = simulator.app::<SupersawApp>();
     assert_eq!(supersaw.assigning(), Some(AssignLine::Input));
-    let assign = supersaw.assign(Setting::Detune).unwrap();
+    let assign = supersaw
+        .assign(Setting::Detune, &simulator.assigned::<SupersawApp>())
+        .unwrap();
     assert_eq!(assign.input, Some(CvChannel::Two.into()));
-    assert_eq!(supersaw.played_detune(), 800);
+    assert_eq!(
+        supersaw.played_detune(&simulator.assigned::<SupersawApp>()),
+        800
+    );
     assert_screen_matches(&mut simulator, "supersaw_inputs");
 }
 
@@ -432,15 +450,17 @@ fn tone_plays_its_note_raised_by_the_cv1_it_was_given() {
     assert_eq!(tone.selected(), Setting::Note);
     assert_eq!(tone.assigning(), None);
     assert_eq!(
-        tone.assign(Setting::Note).input,
+        ToneApp::assign(Setting::Note, &simulator.assigned::<ToneApp>()).input,
         Some(CvChannel::One.into())
     );
     // Half an octave above C5 (523.25 Hz): 739.99 Hz, CV1 as the module's
     // converter reads 500 mV.
     assert!(
-        tone.frequency().abs_diff(739_989) < 1_000,
+        tone.frequency(&simulator.assigned::<ToneApp>())
+            .abs_diff(739_989)
+            < 1_000,
         "{}",
-        tone.frequency()
+        tone.frequency(&simulator.assigned::<ToneApp>())
     );
     let mut simulator = simulator;
     assert_screen_matches(&mut simulator, "tone");
@@ -456,13 +476,15 @@ fn tone_shows_the_input_submenu_of_its_level() {
     assert_eq!(tone.selected(), Setting::Level);
     assert_eq!(tone.assigning(), Some(AssignLine::Input));
     assert_eq!(
-        tone.assign(Setting::Level).input,
+        ToneApp::assign(Setting::Level, &simulator.assigned::<ToneApp>()).input,
         Some(CvChannel::Two.into())
     );
     assert!(
-        tone.played_amplitude().abs_diff(1_600) <= 5,
+        tone.played_amplitude(&simulator.assigned::<ToneApp>())
+            .abs_diff(1_600)
+            <= 5,
         "{}",
-        tone.played_amplitude()
+        tone.played_amplitude(&simulator.assigned::<ToneApp>())
     );
     assert_screen_matches(&mut simulator, "tone_inputs");
 }

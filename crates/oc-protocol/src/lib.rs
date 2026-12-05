@@ -48,8 +48,10 @@ pub use oc_core::profile::Profile;
 /// an input that reads a port of another instance and a port that says
 /// whether it carries a level (journal/D-048); 12 for an applet's own
 /// state, read and written for a patch file (journal/D-050); 13 for the age
-/// of the CV conversions in the profile (journal/D-055).
-pub const VERSION: u16 = 13;
+/// of the CV conversions in the profile (journal/D-055); 14 for
+/// [`Refused::Full`], an assignment the host's pool has no room for
+/// (journal/D-056).
+pub const VERSION: u16 = 14;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -187,7 +189,8 @@ pub enum Request {
     },
     /// Gives parameter `param` of applet `app` the CV input `assign`, within
     /// the bounds the submenu stops at: [`Reply::Assign`] with what it
-    /// applied.
+    /// applied, or [`Refused::Full`] when the host's pool of assignments has
+    /// no room for a new one (journal/D-056).
     SetAssign {
         /// The applet.
         app: Target,

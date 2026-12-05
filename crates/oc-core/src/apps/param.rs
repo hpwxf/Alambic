@@ -276,16 +276,23 @@ pub enum Refused {
     /// An output another port already reaches: outputs are never shared
     /// (journal/D-046).
     Taken,
+    /// A CV assignment the host's pool has no room left for
+    /// (journal/D-056).
+    Full,
 }
 
 /// Writes every active parameter of `app` under its label now, then every
 /// observable it knows, as `LABEL value` separated by three spaces: one line that says what the
-/// applet is doing, whichever it is.
+/// applet is doing, whichever it is, its CV assignments as `assigned` holds them.
 ///
 /// # Errors
 ///
 /// If `out` refuses the text.
-pub fn write_summary(app: &dyn super::App, out: &mut impl Write) -> fmt::Result {
+pub fn write_summary(
+    app: &dyn super::App,
+    assigned: &crate::modulation::pool::Assignments<'_>,
+    out: &mut impl Write,
+) -> fmt::Result {
     let mut first = true;
     let mut entry = |label: &str, spec: &ParamSpec, value: Option<ParamValue>| -> fmt::Result {
         let Some(value) = value else {
@@ -305,7 +312,7 @@ pub fn write_summary(app: &dyn super::App, out: &mut impl Write) -> fmt::Result 
         }
     }
     for (index, spec) in app.observables().iter().enumerate() {
-        entry(spec.name, spec, app.observe(index))?;
+        entry(spec.name, spec, app.observe(index, assigned))?;
     }
     Ok(())
 }
