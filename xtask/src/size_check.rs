@@ -346,18 +346,26 @@ pub fn check_layout(sections: &[Section], flexram: &FlexRamSplit) -> LayoutRepor
 }
 
 /// Renders the selective footprint table (runtime sections only).
+///
+/// The size is printed in hexadecimal, to compare with addresses and
+/// alignments, and in decimal bytes, to compare with budgets and with the
+/// sizes measured elsewhere.
 #[must_use]
 pub fn format_section_table(sections: &[Section]) -> String {
     let mut lines = Vec::with_capacity(DISPLAY_SECTIONS.len() + 2);
-    lines.push(format!("{:<18} {:>10} {:>12}", "section", "size", "addr"));
+    lines.push(format!(
+        "{:<18} {:>10} {:>10} {:>12}",
+        "section", "size", "dec", "addr"
+    ));
 
     let by_name = index_sections(sections);
     for name in DISPLAY_SECTIONS {
         if let Some(section) = by_name.get(name) {
             lines.push(format!(
-                "{:<18} {:>10} {:>12}",
+                "{:<18} {:>10} {:>10} {:>12}",
                 section.name,
                 format_hex(section.size),
+                section.size,
                 format_hex(section.addr)
             ));
         }
@@ -1288,6 +1296,17 @@ section size addr
         assert!(table.contains(".stack"));
         assert!(!table.contains(".debug_info"));
         assert!(!table.contains("Total"));
+    }
+
+    #[test]
+    fn selective_table_prints_sizes_in_decimal_too() {
+        let sections = parse_sysv(REALISTIC_SYSV_HEX).unwrap();
+        let table = format_section_table(&sections);
+        let header = table.lines().next().unwrap();
+        assert!(header.contains("dec"), "{header}");
+        let boot = table.lines().find(|l| l.starts_with(".boot")).unwrap();
+        let fields: Vec<&str> = boot.split_whitespace().collect();
+        assert_eq!(fields, [".boot", "0x2000", "8192", "0x60000000"]);
     }
 
     #[test]
