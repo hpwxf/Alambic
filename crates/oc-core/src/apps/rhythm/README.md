@@ -73,17 +73,23 @@ falls back on it at every group.
 * `VARIATION`, 0 to 100 % (0 at start): how far the durations part. At 0
   every step lasts a period (as near as the grid allows: `1/8T` gives three
   steps to four clocks); towards 100 % the heavier steps take more of the
-  group, the lighter less.
+  group, the lighter less. The scale is one of octaves: at 100 % the
+  heaviest step weighs sixteen steps of the middle, the lightest a
+  sixteenth of one, at 50 % four and a quarter. So one heavy step can take
+  nearly all its group: against three steps of the middle, 13 of 16 units
+  at `1/64`.
 * `GRID`: the quantum of the durations, named for a clock of sixteenth
-  notes: `1/8`, `1/8T`, `1/16` (at start), `1/16T`, `1/32`, `1/32T`, or
-  `FREE` (a 48th of a period). A group holds a whole number of them, rounded
+  notes: `1/8`, `1/8T`, `1/16` (at start), `1/16T`, `1/32`, `1/32T`,
+  `1/64`, `1/64T`, or `FREE` (a 48th of a period). A group holds a whole number of them, rounded
   when the grid does not fit it, so its end stays on the clock: `1/8T` over
   a group of four gives eighth triplets.
 * `SKEW`, −100 to +100 % (0 at start): the shape of the durations, a curve
-  over the weights whose ends stay put. A group always takes the same time,
-  so a long step is paid for by short ones: towards + most steps are short
-  and a few long, towards − most are long and a few come in bursts. It acts
-  through `VARIATION`, so not at 0 %.
+  over the weights whose ends stay put, `x^k` with `k` from ¼ to 4: concave
+  below 0, much like a logarithm, straight at 0, convex above, much like an
+  exponential. The screen draws it left of the value. A group always takes
+  the same time, so a long step is paid for by short ones: towards + most
+  steps are short and a few long, towards − most are long and a few come in
+  bursts. It acts through `VARIATION`, so not at 0 %.
 
 Each share is rounded so that the group's sum stays exact. A step given no
 share is absorbed: the clock passes it (`PROB` still applies) but it sends
@@ -114,8 +120,8 @@ changes it.
 | 2 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group |
 | 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
-| 2 | `GRID` | `1/8` to `1/32T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
-| 3 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts |
+| 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
+| 3 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its curve drawn left of the value |
 | 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
 
 ## Editing the steps
@@ -125,7 +131,9 @@ in the title, and the edited step's weight shows at the right (`W127`).
 
 * The left encoder picks a step, framed on screen, round the loop.
 * The right encoder changes its weight, a sixteenth of the range a detent:
-  its share of its group, and `ACCENT`.
+  its share of its group, and `ACCENT`. The share moves only with
+  `VARIATION` above 0 %; at 100 %, a step turned to the top takes nearly all
+  its group.
 * A short click on the right encoder makes the step play or rest: a resting
   step plays from any `DENSITY` above 0 %, a playing one rests even at
   100 %.
@@ -156,9 +164,9 @@ No setting has an input at start.
 * **The steps**, at the bottom: one column per step of the loop, as wide as
   the step lasts the next time round, a pixel at least; a bar as high as its
   weight, filled when it plays, its top dotted when it rests or is absorbed;
-  a tied step's bar joined to the one before; a small playhead in inverse
-  video at the top of the step reached last; in the editor, the step edited
-  framed.
+  a tied step's bar joined to the one before; a dotted line in the gap
+  between two groups; a small playhead in inverse video at the top of the
+  step reached last; in the editor, the step edited framed.
 
 ## Through the probe
 

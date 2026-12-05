@@ -5,7 +5,7 @@
 | **Identifiant** | D-058 |
 | **Date** | 2026-12-05 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | branche `melody-timing` (issue #43) : cette entrée, puis la mise à jour dans l'ordre du routage (révision de D-048), `RHYTHM`, `NOTES`, `MELODY` remise comme sur `master` |
 | **Relations** | issue #43 ; reprend le rythme de la branche `melody-timing` (révisions de D-047 du 2026-11-27, suites 1 et 2) ; s'appuie sur le routage interne de D-048 et sa révision du 2026-12-05 (ordre de mise à jour) ; ports de D-046 ; freeze de D-049 ; état propre d'une app de D-050 ; réglages communs de D-052 ; applet neuve de D-057 |
 
@@ -99,3 +99,32 @@ La proposition, l'utilisateur ayant tranché les points ouverts de l'issue par s
 * Un deuxième générateur de rythme qui ne tient pas le contrat `TRIG` / `GATE` / `ACCENT` / `LOOP` : le revoir avant
   d'en ajouter un troisième.
 * Un freeze de `NOTES` qui surprend parce que `RHYTHM` continue de tirer : tenir toutes les instances.
+
+## Révision du 2026-12-05 : un contraste en octaves, `1/64`, les groupes à l'écran
+
+**Contexte.** À l'essai dans le simulateur, l'utilisateur regrette qu'un pas édité ne puisse pas prendre plus de
+place : avec le contraste linéaire (`w' = m + v·(w − m)`), le pas le plus lourd ne pèse que le double d'un pas du
+milieu, soit 40 % d'un groupe de quatre ; il voudrait qu'à la limite un pas prenne presque tout son groupe. Il demande
+aussi une grille plus fine, `1/64` et `1/64T`, le séparateur des groupes dessiné, et un pictogramme de `SKEW`, qu'il
+décrit comme allant « du log à l'exp en passant par le linéaire ».
+
+**Options.** Un poids d'édition au-delà des rangs tirés (le hasard inchangé, mais deux échelles) ; baisser les
+autres pas du groupe quand on en monte un (intrusif) ; **un contraste en octaves**, `w' = 2^(K·v·(w − m)/m)`, le même
+pour les tirages et l'édition.
+
+**Proposé et décidé.**
+
+* **Contraste en octaves**, `K = 4` (`CONTRAST_OCTAVES`) : à `VARIATION 100 %`, le pas le plus lourd pèse seize pas
+  du milieu, le plus léger un seizième ; à 50 %, quatre et un quart. Un pas lourd contre trois pas du milieu prend
+  13 unités sur 16 à `1/64` ; sa part tend vers le groupe entier quand les autres s'allègent. À 0 %, tous les pas
+  restent égaux. Les tirages au hasard en deviennent plus contrastés à 100 % ; `VARIATION` les modère.
+* **`1/64`** (quatre unités par période d'une horloge à la double croche) et **`1/64T`** (six), avant `FREE` ;
+  l'index des grilles, pas encore publié, change.
+* **`SKEW`** reste une puissance, `x^k`, `k` de ¼ à 4 : concave sous 0 (l'allure d'un logarithme), droite à 0,
+  convexe au-dessus (l'allure d'une exponentielle) ; un carré de sept pixels la dessine à gauche de la valeur.
+* **Les groupes** : une ligne pointillée dans l'espace entre deux colonnes, sous les rangs du pointeur.
+
+**Ce qui ferait changer d'avis.** Des tirages trop extrêmes à `VARIATION 100 %` : un `K` plus petit, ou un réglage de
+la portée du contraste. Un pas qu'on veut voir prendre tout son groupe sans toucher `VARIATION` : un poids d'édition à
+part.
+

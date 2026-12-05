@@ -1,0 +1,43 @@
+# oc-sim scenario v1
+# RHYTHM's SKEW and its groups (journal/D-058, revision of 2026-12-05):
+# launch RHYTHM, turn VARIATION to 100 % and SKEW to +100 %, then send five
+# clocks. The third page shows SKEW with its curve, convex, left of its
+# value; the steps below, a dotted line between the two groups of four, the
+# tempo at the right of the title.
+ticks 900
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90 button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+180 button down up
+190 button down down
+200 button down up
+210 button down down
+220 button down up
+230 button down down
+240 button down up
+260 button right down
+266 button right up
+310 encoder 1 +5
+320 encoder 2 +100
+330 encoder 1 +3
+340 encoder 2 +100
+400 trigger 1 high
+405 trigger 1 low
+500 trigger 1 high
+505 trigger 1 low
+600 trigger 1 high
+605 trigger 1 low
+700 trigger 1 high
+705 trigger 1 low
+800 trigger 1 high
+805 trigger 1 low

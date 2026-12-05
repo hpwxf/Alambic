@@ -100,6 +100,15 @@ pub const DEFAULT_GROUP: u8 = 4;
 /// its course.
 const WEIGHT_DETENT: i32 = 16;
 
+/// The playhead's rows, which a group's separator leaves free.
+const PLAYHEAD_ROWS: i32 = 3;
+
+/// `SKEW`'s curve: a square of seven pixels, left of its value.
+const CURVE_SIZE: i32 = 7;
+
+/// Pixels between `SKEW`'s curve and its value.
+const CURVE_GAP: i32 = 3;
+
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
 
@@ -805,12 +814,23 @@ impl RhythmApp {
             // A setting that follows its input shows the input alone.
             let hidden = slot.is_some_and(|slot| assigned.assign(slot).sets());
             if !hidden {
+                let value = self.value_text(setting);
                 text::draw(
                     frame,
-                    self.value_text(setting).as_str(),
+                    value.as_str(),
                     Point::new(VALUE_RIGHT, top),
                     style.aligned(Alignment::Right),
                 );
+                if setting == Setting::Skew {
+                    let right = VALUE_RIGHT - FONT_5X8.width_of(value.as_str()) - CURVE_GAP;
+                    skew_curve(
+                        frame,
+                        right - CURVE_SIZE,
+                        top,
+                        self.settings.shape.skew,
+                        style.color,
+                    );
+                }
             }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
@@ -839,7 +859,8 @@ impl RhythmApp {
     fn render_steps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let length = usize::from(self.pattern.length());
         let count = i32::try_from(length).unwrap_or(1);
-        let rhythm = self.with_inputs(assigned).rhythm;
+        let latched = self.with_inputs(assigned);
+        let rhythm = latched.rhythm;
         let starts = self.starts(assigned);
         // Columns from x = 1, a pixel left of the first and one right of
         // each for the editor's frame; a pixel each, the rest shared by
@@ -852,6 +873,19 @@ impl RhythmApp {
         };
         let room = HEIGHT_I32 - STEPS_TOP - MIN_BAR;
         let reached = self.pattern.position();
+        // Between two groups, a dotted line down the gap, under the
+        // playhead's rows.
+        let group = usize::from(latched.group.max(1));
+        for first in (group..length).step_by(group) {
+            gfx::dotted_vline(
+                frame,
+                left(first) - 1,
+                STEPS_TOP + PLAYHEAD_ROWS,
+                HEIGHT_I32 - STEPS_TOP - PLAYHEAD_ROWS,
+                2,
+                Ink::Lit,
+            );
+        }
         // The bar before, if it plays, for a tie to join.
         let mut before: Option<i32> = None;
         for step in 0..length {
@@ -1079,6 +1113,30 @@ impl App for RhythmApp {
     }
 }
 
+/// `SKEW`'s curve in the square of [`CURVE_SIZE`] from `x` on the row from
+/// `top`, as it bends the weights, the lightest at the left and bottom:
+/// concave below 0, the steps mostly long; straight at 0; convex above,
+/// mostly short. Each column joined to the next, so the curve stays one
+/// line where it is steep.
+fn skew_curve(frame: &mut FrameBuffer, x: i32, top: i32, skew: i8, ink: Ink) {
+    let last = CURVE_SIZE - 1;
+    let bottom = top + last;
+    let height = |column: i32| {
+        let weight = column * i32::from(RANK_DRAWN_MAX) / last;
+        let bent = i32::from(timing::skew_curve(skew, u8::try_from(weight).unwrap_or(0)));
+        (bent * last + i32::from(RANK_DRAWN_MAX) / 2) / i32::from(RANK_DRAWN_MAX)
+    };
+    let mut before = height(0);
+    for column in 0..CURVE_SIZE {
+        let here = height(column);
+        let (low, high) = (before.min(here), before.max(here));
+        // From the column before's height, so a steep rise is drawn whole.
+        let from = if column == 0 { here } else { low };
+        gfx::vline(frame, x + column, bottom - high, high - from + 1, ink);
+        before = here;
+    }
+}
+
 impl Default for RhythmApp {
     fn default() -> Self {
         Self::new()
@@ -1174,6 +1232,26 @@ mod tests {
         app.render_title(&mut frame);
         let lit = (80..128).any(|x| (0..8).any(|y| frame.pixel(x, y)));
         assert!(lit, "the tempo at the right of the title");
+    }
+
+    #[test]
+    fn the_skew_curve_bends_from_concave_to_convex() {
+        use super::{CURVE_SIZE, skew_curve};
+        use crate::framebuffer::FrameBuffer;
+        use crate::gfx::Ink;
+        // The middle column's highest lit pixel, from the bottom: high on a
+        // concave curve, low on a convex one.
+        let middle = |skew| {
+            let mut frame = FrameBuffer::new();
+            skew_curve(&mut frame, 0, 0, skew, Ink::Lit);
+            (0..CURVE_SIZE)
+                .find(|&row| frame.pixel(3, row))
+                .map(|row| CURVE_SIZE - 1 - row)
+        };
+        let (concave, straight, convex) = (middle(-100), middle(0), middle(100));
+        assert_eq!(straight, Some(3), "the diagonal");
+        assert!(concave > straight, "{concave:?}");
+        assert!(convex < straight, "{convex:?}");
     }
 
     #[test]

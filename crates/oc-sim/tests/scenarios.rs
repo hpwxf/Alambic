@@ -344,6 +344,17 @@ fn rhythm_lays_its_steps_out_by_duration() {
 }
 
 #[test]
+fn rhythm_draws_its_skew_and_its_groups() {
+    use oc_core::apps::rhythm::{RhythmApp, Setting};
+    let mut simulator = replay("rhythm_skew");
+    let rhythm = simulator.app::<RhythmApp>();
+    assert_eq!(rhythm.settings().shape.skew, 100);
+    assert_eq!(rhythm.selected(), Setting::Skew);
+    assert_eq!(rhythm.page(), 2, "the third page");
+    assert_screen_matches(&mut simulator, "rhythm_skew");
+}
+
+#[test]
 fn notes_plays_its_steps_on_a_clock() {
     use oc_core::apps::notes::NotesApp;
     let mut simulator = replay("notes");
@@ -644,6 +655,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody_free",
         "global_page",
         "rhythm_durations",
+        "rhythm_skew",
         "notes",
     ];
 

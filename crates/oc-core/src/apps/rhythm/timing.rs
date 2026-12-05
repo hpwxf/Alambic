@@ -38,6 +38,11 @@ pub const MAX_SKEW: i8 = 100;
 /// `BIAS` bends the places.
 const SKEW_OCTAVES: i64 = 2;
 
+/// How far `VARIATION` parts the weights at 100 %, in octaves either way
+/// of the middle: the heaviest step weighs sixteen middle ones, the
+/// lightest a sixteenth of one.
+const CONTRAST_OCTAVES: i64 = 4;
+
 /// The quantum of the durations, named for a clock of sixteenth notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grid {
@@ -53,22 +58,30 @@ pub enum Grid {
     ThirtySecond,
     /// A third of a period.
     ThirtySecondTriplet,
+    /// A quarter of a period.
+    SixtyFourth,
+    /// A sixth of a period.
+    SixtyFourthTriplet,
     /// A 48th of a period: nearly free.
     Free,
 }
 
 /// [`Grid`]'s names, in the order of [`Grid::ALL`].
-pub const GRID_NAMES: [&str; 7] = ["1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "FREE"];
+pub const GRID_NAMES: [&str; 9] = [
+    "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "1/64T", "FREE",
+];
 
 impl Grid {
     /// Every grid, coarsest first.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Eighth,
         Self::EighthTriplet,
         Self::Sixteenth,
         Self::SixteenthTriplet,
         Self::ThirtySecond,
         Self::ThirtySecondTriplet,
+        Self::SixtyFourth,
+        Self::SixtyFourthTriplet,
         Self::Free,
     ];
 
@@ -97,6 +110,8 @@ impl Grid {
             Self::SixteenthTriplet => (3, 2),
             Self::ThirtySecond => (2, 1),
             Self::ThirtySecondTriplet => (3, 1),
+            Self::SixtyFourth => (4, 1),
+            Self::SixtyFourthTriplet => (6, 1),
             Self::Free => (48, 1),
         }
     }
@@ -148,14 +163,31 @@ impl Shape {
         exp2(log * exponent / one).clamp(0, one) * top
     }
 
-    /// `weight` skewed, then contrasted round the middle by the variation,
-    /// in 16.16.
+    /// `weight` skewed, then contrasted round the middle by the variation
+    /// on a scale of octaves, in 16.16: the middle weighs one, the heaviest
+    /// `2^CONTRAST_OCTAVES` at full variation, the lightest as much less.
+    /// Exponential, so that one heavy step can take nearly all its group
+    /// against steps of the middle, its share tending to the whole as its
+    /// weight grows (journal/D-058, revision of 2026-12-05).
     fn contrasted(self, weight: u8) -> u32 {
         let middle = i64::from(MIDDLE_WEIGHT) * i64::from(ONE);
         let variation = i64::from(self.variation.min(100));
-        let moved = middle + variation * (self.skewed(weight) - middle) / 100;
-        u32::try_from(moved.max(0)).unwrap_or(0)
+        let offset = self.skewed(weight) - middle;
+        let octaves = CONTRAST_OCTAVES * variation * offset / (100 * i64::from(MIDDLE_WEIGHT));
+        u32::try_from(exp2(octaves).max(0)).unwrap_or(u32::MAX)
     }
+}
+
+/// `weight` bent by `skew` alone, 0 to the heaviest drawn, as `SKEW`
+/// bends the weights before `VARIATION`: what the screen draws beside it.
+#[must_use]
+pub fn skew_curve(skew: i8, weight: u8) -> u8 {
+    let shape = Shape {
+        skew,
+        ..Shape::DEFAULT
+    };
+    let bent = shape.skewed(weight) / i64::from(ONE);
+    u8::try_from(bent.clamp(0, i64::from(MAX_WEIGHT))).unwrap_or(MAX_WEIGHT)
 }
 
 /// A group's durations: its steps, its units and each step's share.
@@ -448,17 +480,42 @@ mod tests {
             skew: 0,
         };
         let weights = [200, 40, 120, 90];
-        // 8 units: 3.56, 0.71, 2.13, 1.6.
+        // Weighing 4.92, 0.15, 0.86 and 0.45 middle steps, on 8 units:
+        // 6.18, 0.19, 1.08, 0.56.
         let plan = Plan::new(0, &weights, full(Grid::ThirtySecond));
-        assert_eq!(lengths(&plan), [3, 1, 2, 2]);
-        // 4 units: 1.78, 0.36, 1.07, 0.8: the light step absorbed.
+        assert_eq!(lengths(&plan), [6, 0, 1, 1]);
+        // 4 units: 3.09, 0.09, 0.54, 0.28: two light steps absorbed.
         let plan = Plan::new(0, &weights, full(Grid::Sixteenth));
-        assert_eq!(lengths(&plan), [2, 0, 1, 1]);
+        assert_eq!(lengths(&plan), [3, 0, 1, 0]);
         assert_eq!(plan.next_played(0), Some(2), "past the absorbed step");
         // Three units over four periods: eighth triplets.
         let plan = Plan::new(0, &[MIDDLE_WEIGHT; 4], full(Grid::EighthTriplet));
         assert_eq!(lengths(&plan), [1, 1, 1, 0]);
         assert_eq!(plan.duration_micros(0, 120_000), 160_000);
+    }
+
+    #[test]
+    fn one_heavy_step_takes_nearly_its_whole_group() {
+        let shape = Shape {
+            variation: 100,
+            grid: Grid::SixtyFourth,
+            skew: 0,
+        };
+        // Sixteen units: the heaviest step against three of the middle
+        // weighs sixteen to three.
+        let plan = Plan::new(
+            0,
+            &[254, MIDDLE_WEIGHT, MIDDLE_WEIGHT, MIDDLE_WEIGHT],
+            shape,
+        );
+        assert_eq!(lengths(&plan), [13, 1, 1, 1]);
+        let half = Shape {
+            variation: 50,
+            ..shape
+        };
+        let plan = Plan::new(0, &[254, MIDDLE_WEIGHT, MIDDLE_WEIGHT, MIDDLE_WEIGHT], half);
+        // Two octaves: four to three, 9.14 and 2.29 units.
+        assert_eq!(lengths(&plan), [9, 3, 2, 2], "two octaves: four to three");
     }
 
     #[test]
@@ -469,6 +526,8 @@ mod tests {
         assert_eq!(Grid::EighthTriplet.units(4), 3);
         assert_eq!(Grid::SixteenthTriplet.units(4), 6);
         assert_eq!(Grid::ThirtySecondTriplet.units(4), 12);
+        assert_eq!(Grid::SixtyFourth.units(4), 16);
+        assert_eq!(Grid::SixtyFourthTriplet.units(4), 24);
         assert_eq!(Grid::Free.units(2), 96);
         for (index, grid) in Grid::ALL.into_iter().enumerate() {
             assert_eq!(Grid::from_index(index), grid);
@@ -530,8 +589,8 @@ mod tests {
             skew: 0,
         };
         let moved = starts(&[200, 40, 120, 90, 10, 250], 4, shape);
-        // [2, 0, 1, 1] then [0, 2] periods.
-        assert_eq!(moved[..7], [0, 2, 2, 3, 4, 4, 6].map(|period| period * one));
+        // [3, 0, 1, 0] then [0, 2] periods.
+        assert_eq!(moved[..7], [0, 3, 3, 4, 4, 4, 6].map(|period| period * one));
         assert_eq!(moved[32], 6 * one, "past the loop: its end");
     }
 
@@ -596,10 +655,11 @@ mod tests {
             grid: Grid::ThirtySecond,
             skew: 0,
         };
-        // [3, 1, 2, 2] in eighths of four periods: starts at 0, 1.5, 2, 3.
+        // Weighing 1.5, 0.5, 1 and 1 middle steps: [3, 1, 2, 2] in eighths
+        // of four periods, starts at 0, 1.5, 2, 3.
         let mut schedule = Schedule::ARMED;
         let _ = schedule.edge(8);
-        schedule.begin(Plan::new(0, &[200, 40, 120, 90], shape));
+        schedule.begin(Plan::new(0, &[146, 95, 127, 127], shape));
         assert_eq!(schedule.due(0, Some(100_000)), Some(0));
         assert_eq!(schedule.edge(8), Edge::Within);
         assert_eq!(schedule.due(49_000, Some(100_000)), None);
