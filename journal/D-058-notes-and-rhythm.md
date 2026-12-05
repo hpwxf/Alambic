@@ -121,7 +121,11 @@ pour les tirages et l'édition.
 * **`1/64`** (quatre unités par période d'une horloge à la double croche) et **`1/64T`** (six), avant `FREE` ;
   l'index des grilles, pas encore publié, change.
 * **`SKEW`** reste une puissance, `x^k`, `k` de ¼ à 4 : concave sous 0 (l'allure d'un logarithme), droite à 0,
-  convexe au-dessus (l'allure d'une exponentielle) ; un carré de sept pixels la dessine à gauche de la valeur.
+  convexe au-dessus (l'allure d'une exponentielle) ; un carré de sept pixels la dessine à gauche de la
+  valeur ; remplacée le même jour, à la demande de l'utilisateur, par la répartition qu'elle donne : sept barres
+  aux places de poids tirés régulièrement, également espacées à 0, tassées à gauche (pas courts) au-dessus, à
+  droite (pas longs) au-dessous. L'utilisateur l'imaginait plus centrée ou plus élargie ; c'est `VARIATION` qui
+  resserre ou étale autour du milieu, `SKEW` pousse vers un bout.
 * **Les groupes** : une ligne pointillée dans l'espace entre deux colonnes, sous les rangs du pointeur.
 
 **Ce qui ferait changer d'avis.** Des tirages trop extrêmes à `VARIATION 100 %` : un `K` plus petit, ou un réglage de

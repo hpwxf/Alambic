@@ -86,7 +86,9 @@ falls back on it at every group.
 * `SKEW`, −100 to +100 % (0 at start): the shape of the durations, a curve
   over the weights whose ends stay put, `x^k` with `k` from ¼ to 4: concave
   below 0, much like a logarithm, straight at 0, convex above, much like an
-  exponential. The screen draws it left of the value. A group always takes
+  exponential. Left of the value, seven short bars show where it puts
+  weights drawn evenly: evenly spaced at 0, crowded to the left (short)
+  above, to the right (long) below. A group always takes
   the same time, so a long step is paid for by short ones: towards + most
   steps are short and a few long, towards − most are long and a few come in
   bursts. It acts through `VARIATION`, so not at 0 %.
@@ -121,7 +123,7 @@ changes it.
 | 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group |
 | 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
 | 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
-| 3 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its curve drawn left of the value |
+| 3 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn left of the value |
 | 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
 
 ## Editing the steps

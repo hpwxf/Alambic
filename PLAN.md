@@ -159,7 +159,7 @@ sur `master` pour comparer ; l'utilisateur arbitre à l'usage. Branche `melody-t
 | 18e | docs : guides `rhythm/README.md`, `notes/README.md`, `README.md`, `TESTING.md` (9.3n), `code-map.md` ; `cargo xtask size` : `.text` +18,4 Kio sur `master` (9,9 Kio d'ITCM libres, sous l'avertissement de 16 Kio), pile 6 416 o libres (+104 o), `Instance` 280 → 328 o (`RHYTHM`) | ✅ |
 | 18f | essai sur le module (TESTING 9.3n) ; arbitrage : garder `MELODY`, la paire, ou les deux | ⏳ |
 | 18g | à décider à l'usage : freeze de toutes les instances ; forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; d'autres générateurs de rythme (style Multi Repetitor : plusieurs voies, motif euclidien) ; ITCM (bancs FlexRAM, D-038) | ⏳ |
-| 18h | révision de D-058 : contraste des durées en octaves (`K = 4` : un pas lourd prend presque tout son groupe), grilles `1/64` et `1/64T`, séparateurs de groupes, courbe de `SKEW` à gauche de sa valeur, BPM au titre ; scénario `rhythm_skew` | ✅ |
+| 18h | révision de D-058 : contraste des durées en octaves (`K = 4` : un pas lourd prend presque tout son groupe), grilles `1/64` et `1/64T`, séparateurs de groupes, répartition de `SKEW` en barres à gauche de sa valeur, BPM au titre ; scénario `rhythm_skew` | ✅ |
 | 18i | révision de D-058 : durée propre d'un pas à l'éditeur (`Ticks`, 48es de période, `u16`), d'une unité de `GRID` (un 48e en `FREE`) au groupe entier, arrêt aux deux bouts, prise avant les parts par poids (`Plan::with_fixed`) ; durée au titre de l'éditeur (`12/64`, `~` pour une part) ; `durations` dans l'état du patch ; le poids ne s'édite plus | ✅ |
 
 ## Décisions actées

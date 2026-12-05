@@ -102,11 +102,18 @@ pub const DEFAULT_GROUP: u8 = 4;
 /// The playhead's rows, which a group's separator leaves free.
 const PLAYHEAD_ROWS: i32 = 3;
 
-/// `SKEW`'s curve: a square of seven pixels, left of its value.
-const CURVE_SIZE: i32 = 7;
+/// `SKEW`'s marks: so many evenly drawn weights, each a short bar.
+const MARKS: i32 = 7;
 
-/// Pixels between `SKEW`'s curve and its widest value.
-const CURVE_GAP: i32 = 3;
+/// The width the marks spread over, left of `SKEW`'s value: three pixels
+/// between two at `SKEW 0%`.
+const MARKS_WIDTH: i32 = 3 * (MARKS - 1) + 1;
+
+/// A mark's height, within the row.
+const MARK_ROWS: i32 = 5;
+
+/// Pixels between `SKEW`'s marks and its widest value.
+const CURVE_GAP: i32 = 4;
 
 /// `SKEW`'s widest value, whose left edge places the curve whatever the
 /// value shown.
@@ -848,9 +855,9 @@ impl RhythmApp {
                 if setting == Setting::Skew {
                     // Left of the widest value, so it never moves.
                     let right = VALUE_RIGHT - FONT_5X8.width_of(WIDEST_SKEW) - CURVE_GAP;
-                    skew_curve(
+                    skew_marks(
                         frame,
-                        right - CURVE_SIZE,
+                        right - MARKS_WIDTH,
                         top,
                         self.settings.shape.skew,
                         style.color,
@@ -1184,27 +1191,17 @@ impl App for RhythmApp {
     }
 }
 
-/// `SKEW`'s curve in the square of [`CURVE_SIZE`] from `x` on the row from
-/// `top`, as it bends the weights, the lightest at the left and bottom:
-/// concave below 0, the steps mostly long; straight at 0; convex above,
-/// mostly short. Each column joined to the next, so the curve stays one
-/// line where it is steep.
-fn skew_curve(frame: &mut FrameBuffer, x: i32, top: i32, skew: i8, ink: Ink) {
-    let last = CURVE_SIZE - 1;
-    let bottom = top + last;
-    let height = |column: i32| {
-        let weight = column * i32::from(RANK_DRAWN_MAX) / last;
+/// Where `SKEW` puts weights drawn evenly, as short bars over
+/// [`MARKS_WIDTH`] from `x` on the row from `top`, the lightest at the
+/// left: evenly spaced at 0, crowded to the left above (mostly short
+/// steps), to the right below (mostly long), as the curve `x^k` bends them.
+fn skew_marks(frame: &mut FrameBuffer, x: i32, top: i32, skew: i8, ink: Ink) {
+    let heaviest = i32::from(RANK_DRAWN_MAX);
+    for mark in 0..MARKS {
+        let weight = mark * heaviest / (MARKS - 1);
         let bent = i32::from(timing::skew_curve(skew, u8::try_from(weight).unwrap_or(0)));
-        (bent * last + i32::from(RANK_DRAWN_MAX) / 2) / i32::from(RANK_DRAWN_MAX)
-    };
-    let mut before = height(0);
-    for column in 0..CURVE_SIZE {
-        let here = height(column);
-        let (low, high) = (before.min(here), before.max(here));
-        // From the column before's height, so a steep rise is drawn whole.
-        let from = if column == 0 { here } else { low };
-        gfx::vline(frame, x + column, bottom - high, high - from + 1, ink);
-        before = here;
+        let column = (bent * (MARKS_WIDTH - 1) + heaviest / 2) / heaviest;
+        gfx::vline(frame, x + column, top + 1, MARK_ROWS, ink);
     }
 }
 
@@ -1306,23 +1303,29 @@ mod tests {
     }
 
     #[test]
-    fn the_skew_curve_bends_from_concave_to_convex() {
-        use super::{CURVE_SIZE, skew_curve};
+    fn the_skew_marks_spread_evenly_or_crowd_to_one_side() {
+        use super::{MARKS_WIDTH, skew_marks};
         use crate::framebuffer::FrameBuffer;
         use crate::gfx::Ink;
-        // The middle column's highest lit pixel, from the bottom: high on a
-        // concave curve, low on a convex one.
-        let middle = |skew| {
+        // The lit columns of the marks, and their mean.
+        let marks = |skew| {
             let mut frame = FrameBuffer::new();
-            skew_curve(&mut frame, 0, 0, skew, Ink::Lit);
-            (0..CURVE_SIZE)
-                .find(|&row| frame.pixel(3, row))
-                .map(|row| CURVE_SIZE - 1 - row)
+            skew_marks(&mut frame, 0, 0, skew, Ink::Lit);
+            let lit: [bool; MARKS_WIDTH as usize] =
+                core::array::from_fn(|x| frame.pixel(i32::try_from(x).unwrap(), 3));
+            let columns = lit.iter().filter(|&&on| on).count();
+            let sum: usize = (0..lit.len()).filter(|&x| lit[x]).sum();
+            (lit, sum * 10 / columns)
         };
-        let (concave, straight, convex) = (middle(-100), middle(0), middle(100));
-        assert_eq!(straight, Some(3), "the diagonal");
-        assert!(concave > straight, "{concave:?}");
-        assert!(convex < straight, "{convex:?}");
+        let (even, middle) = marks(0);
+        assert_eq!(
+            even,
+            core::array::from_fn(|x| x % 3 == 0),
+            "every third column"
+        );
+        assert_eq!(middle, 90, "centred");
+        assert!(marks(100).1 < middle, "+: crowded to the left, short");
+        assert!(marks(-100).1 > middle, "−: crowded to the right, long");
     }
 
     #[test]
