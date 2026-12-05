@@ -125,7 +125,9 @@ pour les tirages et l'édition.
   valeur ; remplacée le même jour, à la demande de l'utilisateur, par la répartition qu'elle donne : sept barres
   aux places de poids tirés régulièrement, également espacées à 0, tassées à gauche (pas courts) au-dessus, à
   droite (pas longs) au-dessous. L'utilisateur l'imaginait plus centrée ou plus élargie ; c'est `VARIATION` qui
-  resserre ou étale autour du milieu, `SKEW` pousse vers un bout.
+  resserre ou étale autour du milieu, `SKEW` pousse vers un bout. Sur sa demande, `VARIATION` a aussi ses sept
+  barres, à la même colonne que celles de `SKEW` : sur l'échelle des octaves, toutes au milieu à 0 %, étalées sur la
+  largeur à 100 % ; elles suivent l'entrée CV, même quand `SET` masque la valeur.
 * **Les groupes** : une ligne pointillée dans l'espace entre deux colonnes, sous les rangs du pointeur.
 
 **Ce qui ferait changer d'avis.** Des tirages trop extrêmes à `VARIATION 100 %` : un `K` plus petit, ou un réglage de

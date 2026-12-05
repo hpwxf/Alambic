@@ -75,7 +75,10 @@ falls back on it at every group.
   steps to four clocks); towards 100 % the heavier steps take more of the
   group, the lighter less. The scale is one of octaves: at 100 % the
   heaviest step weighs sixteen steps of the middle, the lightest a
-  sixteenth of one, at 50 % four and a quarter. So one heavy step can take
+  sixteenth of one, at 50 % four and a quarter. Left of the value, seven
+  short bars show where it puts weights drawn evenly, on that scale: all on
+  the middle at 0 %, spread over the width at 100 %; they follow the input
+  too, even when `SET` hides the value. So one heavy step can take
   nearly all its group: against three steps of the middle, 13 of 16 units
   at `1/64`.
 * `GRID`: the quantum of the durations, named for a clock of sixteenth
@@ -120,7 +123,7 @@ changes it.
 | 1 | `DENSITY` | 0–100 % | 100 % | the share of the steps that play, at once |
 | 1 | `LEGATO` | 0–100 % | 0 % | the share of the played steps tied to the one before |
 | 2 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
-| 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group |
+| 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn left of the value |
 | 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
 | 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
 | 3 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn left of the value |

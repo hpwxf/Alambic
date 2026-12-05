@@ -112,12 +112,22 @@ const MARKS_WIDTH: i32 = 3 * (MARKS - 1) + 1;
 /// A mark's height, within the row.
 const MARK_ROWS: i32 = 5;
 
-/// Pixels between `SKEW`'s marks and its widest value.
-const CURVE_GAP: i32 = 4;
+/// Pixels between the marks and `SKEW`'s widest value, besides the
+/// spacing after a glyph that `text_end` counts.
+const CURVE_GAP: i32 = 1;
 
-/// `SKEW`'s widest value, whose left edge places the curve whatever the
-/// value shown.
+/// `SKEW`'s widest value, whose left edge places the marks of `SKEW` and
+/// `VARIATION`, one above the other, whatever the values shown.
 const WIDEST_SKEW: &str = "-100%";
+
+/// The marks' left edge: the same for both rows, so they never move.
+const MARKS_LEFT: i32 =
+    VALUE_RIGHT - crate::apps::common::note::text_end(0, WIDEST_SKEW) - CURVE_GAP - MARKS_WIDTH;
+
+// The longest label beside marks, `VARIATION`, ends two pixels short of
+// them at least.
+const _: () =
+    assert!(crate::apps::common::note::text_end(LIST_LEFT + 2, "VARIATION") + 2 <= MARKS_LEFT);
 
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
@@ -852,17 +862,18 @@ impl RhythmApp {
                     Point::new(VALUE_RIGHT, top),
                     style.aligned(Alignment::Right),
                 );
-                if setting == Setting::Skew {
-                    // Left of the widest value, so it never moves.
-                    let right = VALUE_RIGHT - FONT_5X8.width_of(WIDEST_SKEW) - CURVE_GAP;
-                    skew_marks(
-                        frame,
-                        right - MARKS_WIDTH,
-                        top,
-                        self.settings.shape.skew,
-                        style.color,
-                    );
+            }
+            // Left of the widest value, so they never move, and as the
+            // durations are shaped now, the input included: the marks show
+            // even when `SET` hides the value.
+            let marks = MARKS_LEFT;
+            let shape = self.with_inputs(assigned).shape;
+            match setting {
+                Setting::Skew => skew_marks(frame, marks, top, shape.skew, style.color),
+                Setting::Variation => {
+                    variation_marks(frame, marks, top, shape.variation, style.color);
                 }
+                _ => {}
             }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
@@ -1191,6 +1202,19 @@ impl App for RhythmApp {
     }
 }
 
+/// Where `VARIATION` puts weights drawn evenly, as [`skew_marks`] does
+/// for `SKEW`, on a scale of octaves (the contrast is one): all on the
+/// middle at 0 %, spread over the whole width at 100 %, the lightest at the
+/// left.
+fn variation_marks(frame: &mut FrameBuffer, x: i32, top: i32, variation: u8, ink: Ink) {
+    let middle = (MARKS_WIDTH - 1) / 2;
+    let variation = i32::from(variation.min(100));
+    for mark in 0..MARKS {
+        let offset = (2 * mark - (MARKS - 1)) * middle * variation / ((MARKS - 1) * 100);
+        gfx::vline(frame, x + middle + offset, top + 1, MARK_ROWS, ink);
+    }
+}
+
 /// Where `SKEW` puts weights drawn evenly, as short bars over
 /// [`MARKS_WIDTH`] from `x` on the row from `top`, the lightest at the
 /// left: evenly spaced at 0, crowded to the left above (mostly short
@@ -1326,6 +1350,32 @@ mod tests {
         assert_eq!(middle, 90, "centred");
         assert!(marks(100).1 < middle, "+: crowded to the left, short");
         assert!(marks(-100).1 > middle, "−: crowded to the right, long");
+    }
+
+    #[test]
+    fn the_variation_marks_gather_on_the_middle_or_spread() {
+        use super::{MARKS_WIDTH, variation_marks};
+        use crate::framebuffer::FrameBuffer;
+        use crate::gfx::Ink;
+        let lit = |variation| {
+            let mut frame = FrameBuffer::new();
+            variation_marks(&mut frame, 0, 0, variation, Ink::Lit);
+            core::array::from_fn::<bool, { MARKS_WIDTH as usize }, _>(|x| {
+                frame.pixel(i32::try_from(x).unwrap(), 3)
+            })
+        };
+        assert_eq!(
+            lit(0),
+            core::array::from_fn(|x| x == 9),
+            "all on the middle"
+        );
+        assert_eq!(
+            lit(100),
+            core::array::from_fn(|x| x % 3 == 0),
+            "every third column"
+        );
+        let half = lit(50);
+        assert!(!half[0] && half[9], "halfway: nearer the middle");
     }
 
     #[test]
