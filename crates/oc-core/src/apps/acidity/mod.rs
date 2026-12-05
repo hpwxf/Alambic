@@ -38,7 +38,7 @@ use self::dsp::{
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, level_text};
 use crate::apps::common::note::{
-    self, NOTE_SPEC, NOTE_SWEEP, frequency_from, note_name, pitch_permille, write_hertz,
+    self, NOTE_SPEC, NOTE_SWEEP, draw_pitch, frequency_from, note_name, pitch_permille, write_pitch,
 };
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -282,8 +282,11 @@ const DEFAULTS: [i32; 13] = [
     LONGEST_VCA_DECAY_MS as i32,
 ];
 
-/// Right edge of a setting's value, left of the input's name.
+/// Right edge of a setting's value, left of the input's name; of the
+/// title's note too, over `NOTE`'s value.
 const VALUE_RIGHT: i32 = 98;
+
+const _: () = assert!(note::pitch_fits(AppId::Acidity.name(), VALUE_RIGHT));
 
 /// Settings shown per page: the oscillator's, the filter's, the playing's.
 const PAGE_ROWS: usize = 4;
@@ -581,6 +584,7 @@ impl AcidityApp {
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
         text::draw(frame, AppId::Acidity.name(), Point::new(TITLE_LEFT, 0), lit);
+        draw_pitch(frame, self.frequency(assigned), VALUE_RIGHT);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         scroll_bar(
@@ -691,7 +695,7 @@ impl AcidityApp {
         let (now, panel, played) = if setting == Setting::Note {
             let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
             (
-                write_hertz(self.frequency(assigned)),
+                write_pitch(self.frequency(assigned)),
                 pitch_permille(note::frequency(note, 0)),
                 pitch_permille(self.frequency(assigned)),
             )

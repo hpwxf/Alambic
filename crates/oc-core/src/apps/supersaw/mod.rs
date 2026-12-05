@@ -29,7 +29,7 @@ use self::generator::SupersawParams;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
 use crate::apps::common::note::{
-    self, NOTE_SPEC, NOTE_SWEEP, frequency_from, note_name, pitch_permille, pitch_text, write_pitch,
+    self, NOTE_SPEC, NOTE_SWEEP, draw_pitch, frequency_from, note_name, pitch_permille, write_pitch,
 };
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
@@ -180,17 +180,7 @@ const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
 /// title's note too, over `NOTE`'s value.
 const VALUE_RIGHT: i32 = 98;
 
-// The title's widest note fits between `SUPERSAW` and `VALUE_RIGHT`, and
-// its widest cents between there and the right edge, a space apart each.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-// A handful of characters.
-const _: () = {
-    let advance = FONT_5X8.advance();
-    let title_end = TITLE_LEFT + "SUPERSAW".len() as i32 * advance;
-    assert!(title_end + advance <= VALUE_RIGHT - note::NOTE_CHARS as i32 * advance);
-    let cents_left = WIDTH_I32 - 2 - note::CENTS_CHARS as i32 * advance;
-    assert!(VALUE_RIGHT + advance <= cents_left);
-};
+const _: () = assert!(note::pitch_fits(AppId::Supersaw.name(), VALUE_RIGHT));
 
 /// Settings shown per page: the waveform's on the first, `LEVEL` and
 /// `STEREO` on the second.
@@ -470,16 +460,13 @@ impl SupersawApp {
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
-        text::draw(frame, "SUPERSAW", Point::new(TITLE_LEFT, 0), lit);
-        // The note over `NOTE`'s value, the cents over the inputs' column.
-        let pitch = pitch_text(self.frequency(assigned));
         text::draw(
             frame,
-            pitch.note.as_str(),
-            Point::new(VALUE_RIGHT, 0),
-            right,
+            AppId::Supersaw.name(),
+            Point::new(TITLE_LEFT, 0),
+            lit,
         );
-        text::draw(frame, pitch.cents.as_str(), Point::new(last - 1, 0), right);
+        draw_pitch(frame, self.frequency(assigned), VALUE_RIGHT);
 
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         // Left of the settings, under the title.

@@ -848,7 +848,7 @@ longer touches the bus. `cargo xtask flash`, then:
    C8 sounds at its own pitch, C5 and above included. Inputs unplugged, the
    sine is clean (no input at start). Give `NOTE` `CV1` (right encoder's
    click, `INPUT` to `CV1`): a volt raises the pitch an octave, the title
-   row's hertz double.
+   row's note an octave up, its cents unchanged.
 
 Record the values; with `oled-spi-8mhz`, repeat 1 and 2 (`frame` longer).
 

@@ -9,8 +9,13 @@ use crate::apps::param::{ParamSpec, Unit};
 use crate::audio::MilliHertz;
 use crate::fixed;
 use crate::fmt::TextBuf;
+use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+use crate::gfx::Point;
+use crate::gfx::controls::TITLE_LEFT;
 use crate::modulation::{Effect, multiplied};
 use crate::platform::MilliVolts;
+use crate::text::fonts::FONT_5X8;
+use crate::text::{self, Alignment, TextStyle};
 
 /// The lowest note, C1, as a MIDI number.
 pub const LOWEST_NOTE: u8 = 24;
@@ -112,15 +117,6 @@ pub fn frequency_from(note: u8, millivolts: MilliVolts, effect: Effect) -> Milli
     }
 }
 
-/// A pitch as the title row shows it, `110.00 Hz`.
-#[must_use]
-pub fn write_hertz(frequency: MilliHertz) -> TextBuf<16> {
-    let mut line = TextBuf::<16>::new();
-    let hertz = frequency.saturating_add(5) / 10;
-    let _ = write!(line, "{}.{:02} Hz", hertz / 100, hertz % 100);
-    line
-}
-
 /// The note nearest `frequency`, as a MIDI number, and how far the pitch
 /// lies from it in cents, from −50 to +49.
 #[must_use]
@@ -191,6 +187,42 @@ pub fn write_pitch(frequency: MilliHertz) -> TextBuf<16> {
     line
 }
 
+/// Right edge of the title's cents: that of the inputs' column below, which
+/// the applets draw a pixel in from the screen's edge.
+const CENTS_RIGHT: i32 = WIDTH_I32 - 2;
+
+/// Draws `frequency` at the right of the title row: the note right-aligned
+/// at `note_right`, over `NOTE`'s value in the list below, the cents at
+/// the inputs' right edge. Each has a place as wide as its widest
+/// ([`NOTE_CHARS`], [`CENTS_CHARS`]), so neither moves the other however
+/// the pitch drifts; an applet checks with [`pitch_fits`] that both clear
+/// its title.
+pub fn draw_pitch(frame: &mut FrameBuffer, frequency: MilliHertz, note_right: i32) {
+    let style = TextStyle::lit(&FONT_5X8).aligned(Alignment::Right);
+    let pitch = pitch_text(frequency);
+    text::draw(frame, pitch.note.as_str(), Point::new(note_right, 0), style);
+    text::draw(
+        frame,
+        pitch.cents.as_str(),
+        Point::new(CENTS_RIGHT, 0),
+        style,
+    );
+}
+
+/// Whether [`draw_pitch`] at `note_right` leaves a space after `title` and
+/// between the widest note and the widest cents: for a `const` assertion
+/// beside the applet's layout.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+// A title and a pitch are a handful of characters.
+pub const fn pitch_fits(title: &str, note_right: i32) -> bool {
+    let advance = FONT_5X8.advance();
+    let title_end = TITLE_LEFT + title.len() as i32 * advance;
+    let note_left = note_right - NOTE_CHARS as i32 * advance;
+    let cents_left = CENTS_RIGHT - CENTS_CHARS as i32 * advance;
+    title_end + advance <= note_left && note_right + advance <= cents_left
+}
+
 /// The characters [`write_pitch`] always writes.
 pub const PITCH_WIDTH: usize = NOTE_CHARS + 1 + CENTS_CHARS;
 
@@ -208,8 +240,8 @@ pub fn pitch_permille(frequency: MilliHertz) -> i32 {
 mod tests {
     use super::{
         CENTS_CHARS, FREQUENCY_RANGE, HIGHEST_NOTE, LOWEST_NOTE, NOTE_CHARS, NOTE_SPEC, NOTE_SWEEP,
-        PITCH_WIDTH, SET_NOTE, frequency, frequency_from, nearest_note, note_name, pitch_permille,
-        pitch_text, write_hertz, write_pitch,
+        PITCH_WIDTH, SET_NOTE, frequency, frequency_from, nearest_note, note_name, pitch_fits,
+        pitch_permille, pitch_text, write_pitch,
     };
     use crate::modulation::Effect;
 
@@ -253,7 +285,6 @@ mod tests {
         assert_eq!(pitch_permille(frequency(HIGHEST_NOTE, 0)), 1_000);
         let middle = pitch_permille(frequency(LOWEST_NOTE + 42, 0));
         assert!((499..=501).contains(&middle), "{middle}");
-        assert_eq!(write_hertz(110_000).as_str(), "110.00 Hz");
     }
 
     #[test]
@@ -272,6 +303,13 @@ mod tests {
         assert_eq!(nearest_note(FREQUENCY_RANGE.0), (-36, -38));
         assert_eq!(nearest_note(FREQUENCY_RANGE.1).0, 135);
         assert_eq!(write_pitch(FREQUENCY_RANGE.0).as_str(), "C-4  -38c");
+    }
+
+    #[test]
+    fn the_title_must_leave_the_pitch_its_place() {
+        assert!(pitch_fits("SUPERSAW", 98));
+        assert!(!pitch_fits("SUPERSAW", 60), "the note over the title");
+        assert!(!pitch_fits("TONE", 110), "the note over the cents");
     }
 
     #[test]
