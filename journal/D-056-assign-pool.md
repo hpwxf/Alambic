@@ -61,9 +61,11 @@ L'option 2, la moins coûteuse à faire, avec K = 4 ou 6, en écartant le tas po
 * **L'hôte lit les entrées** à chaque tick, instance par instance, sur l'entrée telle que la voit l'instance (sa carte
   d'entrées, D-046), avant son `update` : ce que faisait `Modulations::read`.
 * **Une instance remplacée ou retirée** libère ses entrées ; la nouvelle reçoit ses assignations de départ.
-* **Le gel** (D-049) : la copie de l'applet ne porte plus d'assignations ; ses entrées sont copiées sous un
-  propriétaire à part au début du gel, rendues à l'instance à la publication, libérées à l'abandon. Si la réserve
-  manque de place pour la copie, ce qui tient est copié et toute nouvelle assignation pendant le gel est refusée.
+* **Le gel** (D-049) : la copie de l'applet ne porte plus d'assignations, et ses entrées ne sont pas copiées. Elle
+  lit celles de l'instance, et ce que le panneau y change va dans une surcouche, sous un propriétaire à part : une
+  entrée par case changée, retrait compris (`Assign::NONE` y est gardé). La publication applique ces changements
+  case par case et libère la surcouche ; l'abandon la libère. Rien ne peut s'y perdre : un changement libère son
+  entrée de surcouche avant d'en prendre une. Réserve pleine, un changement pendant le gel est refusé (`FULL`).
 * **La sonde, la CLI, la page et les fichiers de patch** gardent leurs messages (`GetAssign`, `SetAssign`, D-050) ;
   seule la variante `Full` s'ajoute.
 * **Les tests** : `oc_core::testing::Standalone` tient une applet seule avec sa réserve, pour que les tests d'une
@@ -101,3 +103,6 @@ plus large et une limite globale, explicite, au nombre d'entrées branchées.
 * **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
   maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 304 o, le moteur statique de 6 400 à 5 504 o
   malgré la réserve, `.text` +212 o.
+* **Le gel copiait d'abord les entrées** de l'instance, et la publication les remplaçait par celles de la copie :
+  la réserve pleine, la copie était partielle ou vide, et un gel suivi de sa publication effaçait des assignations
+  (relevé par l'utilisateur au panneau). Il passe à la surcouche décrite plus haut ; un test reproduit le cas.

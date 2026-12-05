@@ -1408,17 +1408,17 @@ impl AppHost {
                 let edited_seen = edited_input(&input, &seen, index == focused);
                 copy.app_mut().update(
                     &edited_seen,
-                    &mut pool.read_view(Owner::EDITED, &edited_seen),
+                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &edited_seen),
                 );
             }
         }
         // The copy is taken once the applet has had this tick's panel: what
         // the press that freezes came with still reaches it.
         if freezing {
+            // Its assignments are not copied: the copy sees the live
+            // one's, and what the panel changes goes over them
+            // (journal/D-056).
             self.edited = Some((focused, self.slots[focused].instance.clone()));
-            // What does not fit stays the live one's; a new assignment is
-            // then refused until the freeze ends (journal/D-056).
-            let _ = self.assigns.copy(owner_at(focused), Owner::EDITED);
         }
         parts
     }
@@ -1463,9 +1463,7 @@ impl AppHost {
     pub fn apply_freeze(&mut self) {
         if let Some((at, copy)) = self.edited.take() {
             adopt_edits(self.slots[at].instance.app_mut(), copy.app());
-            // The live entries are freed first: the copy's always fit.
-            let _ = self.assigns.copy(Owner::EDITED, owner_at(at));
-            self.assigns.clear(Owner::EDITED);
+            self.assigns.publish(Owner::EDITED, owner_at(at));
         }
         self.apply_on_release = false;
     }
@@ -1475,8 +1473,11 @@ impl AppHost {
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
         match &self.edited {
             Some((at, copy)) if *at == self.focus => {
-                copy.app()
-                    .render(frame, context, &self.assigns.view(Owner::EDITED));
+                copy.app().render(
+                    frame,
+                    context,
+                    &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
+                );
             }
             _ => self
                 .focused()

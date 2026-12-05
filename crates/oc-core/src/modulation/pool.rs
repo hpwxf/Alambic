@@ -132,6 +132,28 @@ impl AssignPool {
     ///
     /// [`Full`] for a new entry the pool has no room for; nothing changes.
     pub fn set(&mut self, owner: Owner, slot: usize, assign: Assign) -> Result<(), Full> {
+        self.set_entry(owner, slot, assign, false)
+    }
+
+    /// Gives `overlay`'s parameter `slot` the assignment `assign` as a
+    /// change over another owner's, [`Assign::NONE`] included: the entry
+    /// says what the slot becomes once published ([`Self::publish`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Full`] for a new entry the pool has no room for; nothing changes.
+    pub fn set_overlay(&mut self, overlay: Owner, slot: usize, assign: Assign) -> Result<(), Full> {
+        self.set_entry(overlay, slot, assign, true)
+    }
+
+    /// [`Self::set`], or [`Self::set_overlay`] when `keep_none`.
+    fn set_entry(
+        &mut self,
+        owner: Owner,
+        slot: usize,
+        assign: Assign,
+        keep_none: bool,
+    ) -> Result<(), Full> {
         if slot >= MAX_SLOTS {
             return Err(Full);
         }
@@ -140,7 +162,7 @@ impl AssignPool {
             .entries
             .iter()
             .position(|entry| entry.owner == owner && entry.slot == slot);
-        match (at, assign == Assign::NONE) {
+        match (at, assign == Assign::NONE && !keep_none) {
             (Some(at), true) => self.entries[at] = Entry::FREE,
             (Some(at), false) => {
                 let entry = &mut self.entries[at];
@@ -210,6 +232,26 @@ impl AssignPool {
         AssignmentsMut {
             pool: self,
             owner,
+            base: None,
+            index,
+        }
+    }
+
+    /// [`Self::read_view`] for the copy a freeze edits: `overlay`'s entries
+    /// read off `input`, over `base`'s, which the live instance reads
+    /// itself (journal/D-049); a change it makes goes to `overlay`.
+    pub fn read_overlay_view(
+        &mut self,
+        base: Owner,
+        overlay: Owner,
+        input: &InputSnapshot,
+    ) -> AssignmentsMut<'_> {
+        self.read(overlay, input);
+        let index = self.merged_index(base, overlay);
+        AssignmentsMut {
+            pool: self,
+            owner: overlay,
+            base: Some(base),
             index,
         }
     }
@@ -243,31 +285,22 @@ impl AssignPool {
         }
     }
 
-    /// Gives `to` the entries of `from`, in place of its own.
-    ///
-    /// # Errors
-    ///
-    /// [`Full`] when not all of them fit; those that do are copied.
-    pub fn copy(&mut self, from: Owner, to: Owner) -> Result<(), Full> {
-        if from == to {
-            return Ok(());
-        }
-        self.clear(to);
-        let mut result = Ok(());
-        for index in 0..POOL_ENTRIES {
-            let entry = self.entries[index];
-            if entry.owner == from {
-                match self
-                    .entries
-                    .iter_mut()
-                    .find(|free| free.owner == Owner::FREE)
-                {
-                    Some(free) => *free = Entry { owner: to, ..entry },
-                    None => result = Err(Full),
-                }
+    /// Applies `overlay`'s changes to `base`, slot by slot, and frees them:
+    /// what a freeze publishes. The others of `base` stay as they were. It
+    /// always fits: each change frees its own entry before it takes one.
+    pub fn publish(&mut self, overlay: Owner, base: Owner) {
+        let mut changes = [(0, Assign::NONE); MAX_SLOTS];
+        let mut count = 0;
+        for entry in self.entries.iter().filter(|entry| entry.owner == overlay) {
+            if let Some(change) = changes.get_mut(count) {
+                *change = (usize::from(entry.slot), entry.assign);
+                count += 1;
             }
         }
-        result
+        self.clear(overlay);
+        for &(slot, assign) in &changes[..count] {
+            let _ = self.set(base, slot, assign);
+        }
     }
 
     /// Gives `owner`, whose entries are cleared, the assignments `defaults`
@@ -311,6 +344,30 @@ impl AssignPool {
         index
     }
 
+    /// `base`'s entries, with `overlay`'s in place of theirs.
+    fn merged_index(&self, base: Owner, overlay: Owner) -> SlotIndex {
+        let mut index = self.index(base);
+        for (at, entry) in self.entries.iter().enumerate() {
+            if entry.owner == overlay
+                && let (Some(place), Ok(at)) =
+                    (index.get_mut(usize::from(entry.slot)), u8::try_from(at))
+            {
+                *place = at;
+            }
+        }
+        index
+    }
+
+    /// The copy a freeze edits, to read: `base`'s part with `overlay`'s
+    /// changes over it.
+    #[must_use]
+    pub fn overlay_view(&self, base: Owner, overlay: Owner) -> Assignments<'_> {
+        Assignments {
+            pool: self,
+            index: self.merged_index(base, overlay),
+        }
+    }
+
     /// `owner`'s part, to read.
     #[must_use]
     pub fn view(&self, owner: Owner) -> Assignments<'_> {
@@ -326,6 +383,7 @@ impl AssignPool {
         AssignmentsMut {
             pool: self,
             owner,
+            base: None,
             index,
         }
     }
@@ -419,7 +477,11 @@ impl Assignments<'_> {
 #[derive(Debug)]
 pub struct AssignmentsMut<'a> {
     pool: &'a mut AssignPool,
+    /// Whose entries a change goes to.
     owner: Owner,
+    /// The owner `owner`'s entries are changes over, for the copy a freeze
+    /// edits.
+    base: Option<Owner>,
     index: SlotIndex,
 }
 
@@ -453,9 +515,15 @@ impl AssignmentsMut<'_> {
     ///
     /// [`Full`] for a new entry the pool has no room for.
     pub fn set(&mut self, slot: usize, assign: Assign) -> Result<(), Full> {
-        let result = self.pool.set(self.owner, slot, assign);
-        self.index = self.pool.index(self.owner);
-        result
+        if let Some(base) = self.base {
+            let result = self.pool.set_overlay(self.owner, slot, assign);
+            self.index = self.pool.merged_index(base, self.owner);
+            result
+        } else {
+            let result = self.pool.set(self.owner, slot, assign);
+            self.index = self.pool.index(self.owner);
+            result
+        }
     }
 }
 
@@ -637,18 +705,48 @@ mod tests {
     }
 
     #[test]
-    fn copy_replaces_the_target_and_clear_frees_an_owner() {
+    fn an_overlay_reads_over_its_base_and_publishes_only_its_changes() {
         let mut pool = AssignPool::new();
         pool.set(owner(0), 0, on(CvChannel::One)).unwrap();
         pool.set(owner(0), 4, on(CvChannel::Four)).unwrap();
-        pool.set(Owner::EDITED, 9, on(CvChannel::Two)).unwrap();
-        pool.copy(owner(0), Owner::EDITED).unwrap();
-        assert_eq!(pool.get(Owner::EDITED, 9), Assign::NONE, "replaced");
-        assert_eq!(pool.get(Owner::EDITED, 4), on(CvChannel::Four));
-        assert_eq!(pool.used(), 4);
+        pool.set_overlay(Owner::EDITED, 4, Assign::NONE).unwrap();
+        pool.set_overlay(Owner::EDITED, 5, on(CvChannel::Two))
+            .unwrap();
+        let view = pool.overlay_view(owner(0), Owner::EDITED);
+        assert_eq!(view.assign(0), on(CvChannel::One), "the base's");
+        assert_eq!(view.assign(4), Assign::NONE, "removed over it");
+        assert_eq!(view.assign(5), on(CvChannel::Two), "added over it");
+        assert_eq!(pool.get(owner(0), 4), on(CvChannel::Four), "unpublished");
+        pool.publish(Owner::EDITED, owner(0));
+        assert_eq!(pool.get(owner(0), 0), on(CvChannel::One));
+        assert_eq!(pool.get(owner(0), 4), Assign::NONE);
+        assert_eq!(pool.get(owner(0), 5), on(CvChannel::Two));
+        assert_eq!(pool.used(), 2, "the overlay freed");
         pool.clear(owner(0));
-        assert_eq!(pool.used(), 2);
-        assert_eq!(pool.get(Owner::EDITED, 0), on(CvChannel::One));
+        assert_eq!(pool.used(), 0);
+    }
+
+    #[test]
+    fn a_full_pool_loses_nothing_through_a_freeze() {
+        let mut pool = AssignPool::new();
+        for at in 0..POOL_ENTRIES {
+            pool.set(owner(at % 4), at / 4, on(CvChannel::One)).unwrap();
+        }
+        let before: [Assign; 6] = core::array::from_fn(|slot| pool.get(owner(0), slot));
+        let mut view = pool.read_overlay_view(
+            owner(0),
+            Owner::EDITED,
+            &crate::apps::InputSnapshot::default(),
+        );
+        assert_eq!(view.assign(2), on(CvChannel::One), "the copy sees them all");
+        assert_eq!(
+            view.set(2, on(CvChannel::Two)),
+            Err(Full),
+            "no room for a change"
+        );
+        pool.publish(Owner::EDITED, owner(0));
+        let after: [Assign; 6] = core::array::from_fn(|slot| pool.get(owner(0), slot));
+        assert_eq!(after, before);
     }
 
     #[test]
