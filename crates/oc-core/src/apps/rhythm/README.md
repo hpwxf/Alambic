@@ -170,7 +170,7 @@ No setting has an input at start.
 * **Title bar**: `RHYTHM` (or `EDIT`), the step reached last (or edited) out
   of the loop's length (`06/16`; `--/16` while armed), and at the right the
   clock's tempo, as `RATCHET` shows it (`120 BPM`; `--- BPM` until two
-  clocks give it); in the editor, the edited step's weight in its place.
+  clocks give it); in the editor, the edited step's duration in its place.
 * **Four rows of settings**, the selected one highlighted; at the right of
   a row, its input (`+CV1`), or a small ring for a setting that can take one
   and has none.

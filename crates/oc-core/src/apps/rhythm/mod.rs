@@ -21,9 +21,10 @@
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the pattern on
 //! `REROLL`. The left switch enters the steps at the bottom of the screen:
-//! there the left encoder picks a step, the right one changes its weight, a
-//! click of the right switch makes it play or rest, a long press draws its
-//! beat anew, and the left switch leaves.
+//! there the left encoder picks a step, the right one gives it a duration of
+//! its own, a click of the right switch makes it play or rest, a long press
+//! draws its beat anew and gives it back its share, and the left switch
+//! leaves.
 
 pub mod pattern;
 pub mod timing;
@@ -772,7 +773,7 @@ impl RhythmApp {
     }
 
     /// The title bar: the applet and the clock's tempo at the right, or
-    /// `EDIT` in the steps with the step's weight there; the step reached or
+    /// `EDIT` in the steps with the step's duration there; the step reached or
     /// edited, of the loop.
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);

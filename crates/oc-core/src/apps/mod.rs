@@ -509,8 +509,8 @@ pub struct TickContext {
 
 /// What every applet is to the engine (journal/D-043).
 ///
-/// The engine runs one applet at a time and reaches it only through this
-/// trait, so a new applet changes [`AppHost`] and [`AppId`], the list of what
+/// The engine runs up to [`MAX_INSTANCES`] applets side by side
+/// (journal/D-046) and reaches each only through this trait, so a new applet changes [`AppHost`] and [`AppId`], the list of what
 /// this image composes, and nothing else in the core. The screen is the
 /// applet's own: on 128 x 64 pixels each one lays itself out by hand.
 ///
@@ -518,8 +518,8 @@ pub struct TickContext {
 /// concrete applet behind a `&dyn App` ([`AppHost::find`]); the engine itself
 /// never does.
 pub trait App: Any {
-    /// The applet's place in the image's list, which is also its persisted
-    /// key: [`AppId`]'s index never changes for a given applet.
+    /// The applet's place in the image's list. Nothing persists it: a
+    /// patch finds its applets by the hash of their names (journal/D-060).
     fn id(&self) -> AppId;
 
     /// Name shown in the app menu.
@@ -745,10 +745,12 @@ fn adopt_edits(live: &mut dyn App, edited: &dyn App) {
 
 /// One of the applets the module can run.
 ///
-/// The list of what this image composes, in the order the menu lists them.
-/// The index of each variant is its persisted key (the startup applet is
-/// saved by it, journal/D-028), so a new applet always comes last and none
-/// is ever reordered.
+/// The list of what this image composes, in the order the menu lists them
+/// within each category. The index of each variant numbers it for the
+/// probe, which reads the list from the module (journal/D-050); nothing
+/// persists it: a patch finds its applets by the hash of their names, and
+/// the settings keep no startup applet since their format 5
+/// (journal/D-060).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
 )]
@@ -761,8 +763,6 @@ pub enum AppId {
     /// The graphics primitives on show (journal/D-030).
     Gfx,
     /// Rising edges on `TR1` copied to A and burst onto B (journal/D-032).
-    /// Each new applet comes last, so a startup applet saved before it
-    /// existed still reads back.
     Ratchet,
     /// A test tone in four waveforms on A to D (journal/D-033).
     Tone,
@@ -774,8 +774,7 @@ pub enum AppId {
     /// sorts by category, and puts it in a slot to empty it.
     Nothing,
     /// A looping melody of random but controllable notes on A, a chord of
-    /// two tones on B and C, a gate on D (journal/D-047). After [`Self::Nothing`]: an index
-    /// once persisted never changes.
+    /// two tones on B and C, a gate on D (journal/D-047).
     Melody,
     /// A TB-303 style voice: a sawtooth or a pulse through a resonant diode
     /// ladder, an envelope, an accent and a slide, on A, its envelope on B
@@ -791,7 +790,7 @@ pub enum AppId {
     /// A noise in the manner of a noise plethora: one of sixteen algorithms
     /// through a resonant filter (journal/D-061).
     Entropic,
-    /// Up to four CVs or gates recorded into the arena and played back,
+    /// Up to two CVs or gates recorded into the arena and played back,
     /// free or on a clock (journal/D-062).
     Recorder,
 }

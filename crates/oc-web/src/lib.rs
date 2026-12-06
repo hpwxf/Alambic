@@ -10,7 +10,7 @@
 //!   into [`Message`]s, the `request_*` functions encode what to send
 //!   (`oc-protocol`, rendered with `oc-probe`'s own text);
 //! * the flash: [`Firmware`] runs the pre-flash gate of `cargo xtask flash`
-//!   on an ELF and cuts the image into `HalfKay` reports (`oc-image`,
+//!   on an ELF, or checks an Intel HEX file's records and boot header, and cuts the image into `HalfKay` reports (`oc-image`,
 //!   `oc-halfkay`).
 //!
 //! Nothing here touches a `JsValue`, so the host tests link it as an
