@@ -1,217 +1,303 @@
-# D-051 — Applet Acid : une voix façon TB-303 (oscillateur, diode ladder, enveloppes, accent, slide)
+# D-051 — Applet `ACIDITY`: a TB-303 style voice (oscillator, diode ladder, envelopes, accent, slide)
 
 | | |
 |---|---|
-| **Identifiant** | D-051 |
-| **Date** | 2026-12-03 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | `816f168` (ADR, plan `docs/plan/etape-18-acid.md`) ; DSP `a753c79` ; applet `5b54937` ; docs et scénario `b41a61e` ; mesures sur le module `48bcd94`, `6db6aaa` ; clôture de l'étape : le commit suivant (branche `acid`, sur `master`) |
-| **Relations** | troisième générateur de D-044, composé dans `apps/sound.rs` ; DSP dans `oc-dsp` en `f32` (D-038, D-039), préparé par `Generator::setup` (D-040) ; applet au registre de D-043 ; ports routés par D-046 et D-048 ; entrées CV par `oc_core::modulation` (D-036, D-045) ; `MELODY` (D-047) comme séquenceur interne |
+| **Identifier** | D-051 |
+| **Date** | 2026-12-06 (last revision, [R6](#r6)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)) |
+| **Relations** | the third generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet of D-043; ports routed by D-046 and D-048 (`GATE` and `STRIKE`: D-046, revision of 2026-12-04); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); `SHAPE` and `WIDTH` shared in `apps::common` (D-052); `MELODY` (D-047) and `RHYTHM` (D-058) as internal sequencers |
 
-## 1. Contexte
+## 1. Context
 
-L'utilisateur demande (2026-12-03) s'il est possible d'ajouter une « ACID VOICE », avec des caractéristiques qu'on
-lui a suggérées :
+On 2026-12-03 an "ACID VOICE" was asked for, with these features:
 
-* oscillateur scie / carré, éventuellement avec PWM ;
-* enveloppe dédiée au cutoff ;
-* résonance et saturation, si le traitement est réalisable ;
-* accent pilotable par CV ou trigger ;
-* gestion du slide et du tie.
+* a sawtooth or square oscillator, with PWM if possible;
+* an envelope dedicated to the cutoff;
+* resonance and saturation, if the processing allows;
+* an accent driven by a CV or a trigger;
+* slide and tie.
 
-C'est le premier applet qui joue des notes, et non un son tenu : le son dépend de fronts (gate, accent) qui arrivent
-au rythme du contrôle (1 kHz), alors que les enveloppes, le glissé et le filtre évoluent à l'échantillon
-(47 619 Hz). C'est aussi le premier filtre résonant, avec une coupure qui varie à chaque échantillon.
+It is the first applet that plays notes rather than a held sound. The sound depends on edges (gate, accent) that
+arrive at the control rate (1 kHz), while the envelopes, the glide and the filter move per sample (47 619 Hz). It is
+also the first resonant filter, with a cutoff that changes on every sample.
 
-## 2. Options envisagées
+Needs that appeared since:
 
-* **Filtre** : ladder à transistors à 4 pôles (Moog), TPT, moins cher, 24 dB/oct, résonance grasse ; diode ladder
-  (TB-303), étages couplés qui se chargent l'un l'autre, résonance plus fine et décalée en fréquence, environ deux
-  fois plus cher ; filtre à variables d'état (SVF) à 2 pôles, le moins cher, loin du caractère.
-* **Non-linéarité du filtre** : aucune (linéaire, `DRIVE` en sortie seulement) ; `tanh` à chaque étage (résolution
-  itérative, coûteuse) ; un seul `tanh` sur l'entrée de la boucle, appliqué après une résolution linéaire du retour
-  (« cheap ZDF » de Zavalishin).
-* **Fronts** : la gate en niveau dans les paramètres (`Params`), le générateur détectant ses fronts ; un compteur de
-  notes (`strike`) qui avance à chaque note déclenchée, et que le générateur compare au sien.
-* **Slide** : à la détection d'un changement de note pendant une gate tenue (fragile avec une CV bruitée) ; un RC
-  sur la hauteur, engagé par une entrée `SLIDE` ; le même RC, engagé aussi quand la gate est tenue sans nouveau front
-  (legato, sémantique du TB-303).
-* **Accent** : une entrée trigger lue au front de gate ; une entrée CV continue (quantité d'accent) ; un port
-  d'accent ajouté à `MELODY` (ses quatre ports sont pris : il faudrait plus de voies que de sorties, ou un mode).
-* **Sorties** : le son seul ; le son et l'enveloppe du filtre (rendue à l'échantillon, pour un filtre ou un VCA
-  externe).
+* a name and a waveform setting shared with `SUPERSAW` ([R1](#r1), [R2](#r2));
+* a screen that shows the voice playing rather than its frequency ([R3](#r3));
+* `TR1` held two roles, the strike and the gate, which a drone or a plucked sound needs apart ([R4](#r4));
+* the applet's state was the largest, and set the size of every `Instance` built on the stack ([R5](#r5)).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-Réalisable sans toucher au mécanisme : un générateur de plus (D-044), le DSP dans `oc-dsp` en `f32`, une applet
-`ACID` dans `SOUND`. L'oscillateur est la scie PolyBLEP du supersaw, en fondu vers une pulse de largeur réglable
-(PWM). Le filtre est un diode ladder ZDF, avec un `tanh` sur l'entrée de la boucle et un `DRIVE` en sortie. Une
-enveloppe du filtre est déclenchée à chaque note, avec un accent qui l'amplifie et le circuit d'*accent sweep* du
-303. Les fronts passent par un compteur `strike`. Le slide est un RC sur la hauteur, engagé par `SLIDE` ou par le
-legato ; le tie est une gate tenue sur la même note, qui ne redéclenche rien. Les trois questions de périmètre ont été
-posées à l'utilisateur : accent dans `MELODY`, filtre, sortie d'enveloppe.
+**Filter:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* a 4-pole transistor ladder (Moog), TPT: cheaper, 24 dB/oct, a fat resonance;
+* **a diode ladder (TB-303)**: coupled stages that load each other, a thinner resonance shifted in frequency, about
+  twice the cost;
+* a 2-pole state-variable filter: the cheapest, far from the character.
 
-Réponses de l'utilisateur (2026-12-03) : entrée `ACC` seule (`MELODY` inchangé), diode ladder ZDF, sorties `OUT` et
-`ENV`. Le reste suit la proposition :
+**Non-linearity of the filter:**
 
-* **Générateur** `Acid` (`apps/acid/generator.rs`), troisième variante de `Sound`. Paramètres en entiers (`Eq`,
-  `Hash`) : fréquence (mHz), forme, largeur, coupure, résonance, `ENV MOD`, `DECAY`, accent, temps de glissé,
-  `DRIVE`, niveau ; gate, glissé engagé, accent de la note et compteur `strike`. `setup` calcule tous les
-  coefficients (D-040). `apply` copie, et redéclenche les enveloppes quand `strike` diffère de celui de l'état : une
-  comparaison, aucune division.
-* **DSP** (`oc-dsp::acid`), à l'échantillon, en `f32` :
-  * hauteur en octaves suivie par un RC (coefficient 1 sans glissé), pas de phase par `exp2` ;
-  * scie PolyBLEP, mise en commun avec le supersaw (`oc_dsp::blep`), et passe-haut à 20 Hz contre le continu de la
-    pulse ;
-  * diode ladder linéaire de Zavalishin (quatre étages couplés, le dernier à double gain : auto-oscillation à
-    `k = 17`, pic à `√2·ωc`), intégré par trapèzes (TPT) : système tridiagonal résolu par Thomas, le retour par une
-    division, puis le `tanh` d'entrée ; compensation partielle de la perte de grave due à la résonance ;
-  * enveloppe du filtre (attaque de 3 ms, décroissance exponentielle `DECAY` ; la plus courte sur une note accentuée,
-    comme sur le 303) ; enveloppe du VCA (attaque de 1 ms, relâchement de 8 ms à la chute de la gate) ; *accent
-    sweep* (RC sur l'enveloppe accentuée, plus lent quand la résonance monte) ;
-  * `DRIVE` par `tanh` normalisé, sauté à 0 %.
-  
-  Approximations sans `libm` (`oc_dsp::approx`) : `exp2` (polynôme de degré 5, erreur relative 1e-7), `tan`
-  (Padé [5/4], 8e-6 jusqu'à 0,42·fs), `tanh` rationnel borné (C¹).
-* **Coupure** : `CUTOFF` est la fréquence du pic de résonance, de 50 Hz à 10 kHz. `ENV MOD` l'élève de 0 à
-  5 octaves ; l'accent, jusqu'à 3 octaves de plus. Elle est bornée à 0,42·fs.
-* **Fronts** : le front montant de `GATE` avance `strike` et lit `ACC` (haut, ou capté dans le même tick). La gate
-  basse relâche le VCA ; l'enveloppe du filtre décroît, gate ou non, comme sur le 303.
-* **Slide et tie** : le glissé (RC, `SLIDE` de 10 à 200 ms, 60 ms au départ) est engagé quand l'entrée `SLIDE` est
-  haute, ou quand `LEGATO ON` et la gate est haute sans front à ce tick. Une note liée glisse, une note redéclenchée
-  saute : c'est le 303, et `MELODY` (`LEGATO`) le joue sans câble. Le tie est une gate tenue sur la même note : rien
-  ne redéclenche. Aucun changement de note n'est détecté, donc le bruit de `CV1` ne déclenche rien.
-* **Applet** `ACID`, catégorie `SOUND`, `AppId` 8 (après `MELODY`, index persisté) :
-  * réglages en trois pages de quatre : `NOTE`, `WAVE`, `WIDTH`, `LEVEL` / `CUTOFF`, `RESO`, `ENV MOD`, `DECAY` /
-    `ACCENT`, `SLIDE`, `DRIVE`, `LEGATO` ;
-  * tous assignables sauf `LEGATO` ; `NOTE` prend `CV1` au démarrage, comme `SUPERSAW` ;
-  * ports d'entrée `GATE`, `ACC`, `SLIDE` (`TR1` à `TR3`) ; ports de sortie `OUT` et `ENV` (0 à 5 V), tous deux
-    `Audio` : un port `Cv` doit publier un niveau tenu que le routage interne lit, ce que ni l'un ni l'autre n'est.
+* none (linear, `DRIVE` at the output only);
+* `tanh` in every stage, solved iteratively;
+* **a single `tanh` on the loop's input**, applied after a linear solution of the feedback (Zavalishin's "cheap
+  ZDF").
 
-Pourquoi : chaque caractéristique demandée est tenue, au plus près du 303 là où le modulaire le permet. Le budget le
-permet :
+**Edges:**
 
-* période de 21 µs ; `audio` à 6,4 µs avec quatre `SUPERSAW` ;
-* environ 9 divisions par échantillon pour une voix (14 cycles chacune), cible de 2,5 µs par voix, à mesurer ;
-* ITCM : 40,8 Kio libres pour environ 12 Kio estimés.
+* the gate as a level in the parameters, the generator detecting its edges;
+* **a note counter (`strike`)** that moves at every note struck, which the generator compares with its own.
 
-Le compteur `strike` fait passer un front par des paramètres publiés une fois par tick, sans file d'événements. Le
-glissé engagé par la gate tenue évite toute détection de note.
+**Slide:**
 
-## 5. Ce qui nous ferait changer d'avis
+* on a change of note detected while the gate is held;
+* an RC on the pitch, engaged by a `SLIDE` input;
+* **the same RC, engaged also while the gate is held without a new edge** (legato, the TB-303's meaning).
 
-* `voice` au-delà de 2,5 µs par ACID sur le module, ou `audio` au-delà de la moitié de la période avec quatre
-  instances : coefficients du filtre recalculés tous les N échantillons, ou ladder à transistors.
-* Un repliement audible à forte résonance ou sous `DRIVE` (mesuré comme pour le supersaw, exemple `aliasing`) :
-  suréchantillonnage ×2 du filtre seul.
-* Un séquenceur courant qui sort ses slides sans tenir la gate (le glissé serait alors redéclenché) : l'entrée `SLIDE`
-  supprimerait aussi le redéclenchement.
-* Un besoin d'accents venus de `MELODY` : un mode de ports (`CH2` → `ACC`), en révision de D-047.
+**Accent:**
 
-## Révision du 2026-12-04 : `ACIDIY`, `SHAPE` et `WIDTH` communs avec `SUPERSAW`
+* **a trigger input read at the strike**;
+* a continuous CV input (an amount of accent);
+* an accent port added to `MELODY`.
 
-L'utilisateur demande de renommer l'applet `ACIDIY` et relève que son réglage de forme s'appelle `WAVE` quand celui
-de `SUPERSAW` s'appelle `SHAPE`, sans le petit dessin de la forme d'onde ; le dessin doit être commun aux deux apps.
+**Outputs:**
 
-* Le nom affiché (menu, titre, sonde) devient `ACIDIY` ; les identifiants du code (`AppId::Acid`, `apps::acid`,
-  `oc_dsp::acid`) ne changent pas.
-* `WAVE` devient `SHAPE` (et `Acid::wave` devient `Acid::shape`) : les deux oscillateurs fondent la même scie de
-  `oc_dsp::blep` vers la même pulse, le réglage est le même.
-* `oc_core::apps::common::shape` (pas une applet, rangé par D-052) tient ce que les deux partagent : `SHAPE_SPEC` et `WIDTH_SPEC`, leurs `Rate`
-  (20 % par volt, toute la course de `WIDTH` sur 0 à 5 V) et le dessin de deux périodes entre le libellé de `SHAPE` et
-  sa valeur, autrefois propre à `SUPERSAW`. Côté DSP, `oc_dsp::blep` tient `SQUARE_WIDTH`, `NARROWEST_WIDTH` et
-  l'avance de la seconde dent de scie (`pulse_lead`), qui étaient copiés dans les deux modules.
-* Seul écart de comportement : `MUL` sur `WIDTH` dans `SUPERSAW` multiplie maintenant la largeur entière, comme
-  `ACIDIY` et tout `Rate` (un carré sous 2,5 V donne 25 %), et non plus son écart au plus étroit (27,5 %). Les deux bornes, le plus
-  étroit à 0 V et la valeur du panneau à 5 V, sont inchangées.
+* the sound alone;
+* **the sound and the filter envelope**, rendered per sample, for an external filter or VCA.
 
-## Révision du 2026-12-04 (suite) : `ACIDITY`, jusque dans le code
+**Name** ([R1](#r1), [R2](#r2)):
 
-L'utilisateur choisit finalement `ACIDITY`, et de l'assumer jusqu'au bout : le nom affiché (menu, titre, sonde,
-rapport de `cargo xtask size`) et le code le portent. Les modules deviennent `oc_core::apps::acidity` et
-`oc_dsp::acidity`, les types `AcidityApp`, `Acidity` (les paramètres du son), `AcidityVoice`, `AcidityGenerator`,
-`AciditySetup`, `AppId::Acidity` ; les tests, le scénario du simulateur (`acidity.scn`), les bancs et le script de
-profil (`scripts/profile-acidity.sh`, `probe select acidity`) suivent. `AppId` garde son rang (8) : les réglages
-sauvegardés le lisent par rang. Un patch TOML (D-050) qui nomme l'app `ACID` ou `ACIDIY` ne se charge plus.
-L'historique (ce fichier jusqu'ici, `docs/plan/etape-18-acid.md`, `docs/plan/avancement/etape-18.md`, le bilan de
-l'étape 18 dans `PLAN.md`) garde le nom d'alors. Le `MENU_NAMES` de `xtask` ajouté par la révision précédente
-disparaît : le module porte le nom du menu.
+* `ACID`;
+* `ACIDIY` on screen, the code keeping `acid`;
+* **`ACIDITY`, on screen and in the code**.
 
+**Waveform setting** ([R1](#r1)): its own `WAVE`; **`SUPERSAW`'s `SHAPE` and `WIDTH`**, picture included.
 
-## Révision du 2026-12-04 (écran) : l'enveloppe tracée, un visage, plus de fréquence au titre
+**Under the settings** ([R3](#r3)):
 
-L'utilisateur trouve les voyants `GATE`, `ACC`, `SLIDE` utiles mais secs, et la fréquence au titre inutile. Après
-des maquettes au pixel près, il retient : sous les réglages, la trace de l'enveloppe du filtre sur la largeur
-restante, un visage à droite, les voyants serrés à gauche sur la dernière ligne, le titre sans la fréquence.
-Il écarte une frise des notes jouées : c'est au générateur de notes (`MELODY`) de les montrer, pas à la voix.
+* lamps only, and the frequency in the title;
+* a frieze of the notes played;
+* **a trace of the envelope, a face, the lamps on the last line**.
 
-* **La trace est la sortie `ENV`** (0 à 5 V : 4 V au sommet de l'enveloppe, 1 V de plus sous un accent plein), une
-  colonne toutes les 16 ms, environ 1,6 s à l'écran. Une première version traçait la coupure jouée sur sa course de
-  7,6 octaves : à 14 px de haut, une note à `ENV MOD` 50 % n'y montait que de 2 à 4 px. La sortie `ENV` se lit sans
-  réglage, et c'est ce que porte le jack B quand il est routé.
-* **L'applet fait tourner l'enveloppe de la voix, pas une copie** : `oc_dsp::acidity::FilterEnvelope` (l'enveloppe
-  du filtre et l'*accent sweep*, sa frappe comprise) sort de `AcidityVoice`, qui s'en sert telle quelle (échantillons
-  identiques, tests de `oc-dsp` inchangés) ; l'applet en garde une à 1 kHz, préparée par `Coefficients::new` à ce
-  rythme quand la résonance, `DECAY`, `ACCENT` ou la note changent. Les applets ne voient toujours pas la voix d'un
-  backend (D-044) ; lire `cv_out` aurait rendu la trace muette dès que `ENV` n'est routé nulle part.
-* **Le visage** (23 px, en vidéo inverse comme le smiley jaune : traits sombres sur un disque allumé) répète ce
-  que montrent les voyants, pour le plaisir : bouche ouverte sous la gate, yeux écarquillés sous un accent, regard de
-  côté et sifflement pendant un glissé, dents serrées à `RESO` ou `DRIVE` de 80 % et plus, clignement au repos,
-  endormi après 4 s sans gate. Une humeur plus vive s'affiche aussitôt, une plus calme après 250 ms : il ne tressaute
-  pas entre deux doubles-croches.
-* **Le voyant `SLIDE` et le visage montrent un glissé en cours**, et non `Note::glide` : avec `LEGATO ON` (le
-  réglage de départ), toute gate tenue plus de 2 ms met `glide` à vrai, et le voyant clignotait à chaque note, sans
-  `TR3` ni changement de hauteur. Il s'allume quand la hauteur a bougé (de plus de `PITCH_MOVE_PERMILLE`, pas le
-  bruit d'une CV) pendant que la note glissait, au plus le temps de `SLIDE` ; une note frappée sur une nouvelle
-  hauteur saute, même si `LEGATO` la tient ensuite. La sonde garde `GLIDE`, l'état de la note.
-* **Coût** (relevé dans `docs/plan/avancement/etape-18.md`) : `.text` +3,3 Kio, 968 o de pile en moins (3 528 o
-  libres), l'état d'`ACIDITY` que construit `Instance::new` ayant grandi de la trace.
+**What the trace shows** ([R3](#r3)): the cutoff played, over its 7.6 octaves; **the `ENV` output**.
 
-## Révision du 2026-12-04 (entrées) : `GATE` et `STRIKE` séparés, `VCA DECAY`
+**Where the trace's envelope comes from** ([R3](#r3)):
 
-`TR1` tenait deux rôles : son front frappait la note, son niveau ouvrait le VCA. Ils deviennent deux ports d'entrée
-(révision du même jour de D-046) :
+* a copy of the voice's envelope in the applet;
+* the level the backend put on the jack (`cv_out`);
+* **the voice's own envelope (`FilterEnvelope`), run by the applet at 1 kHz**.
 
-* **`GATE`** (le niveau : le VCA, la liaison, le legato), sur `TR1`, normalisé haut : routé sur `OFF` (`OPEN` à
-  l'écran), le VCA reste ouvert, comme un oscillateur sans VCA.
-* **`STRIKE`** (le front : l'enveloppe du filtre repart, le VCA aussi, l'accent est pris), sur `OFF` au départ et
-  normalisé sur la source de `GATE` (`=GATE` à l'écran) : rien ne change pour un patch existant, et une gate routée
-  ailleurs frappe aussi. Routé sur une prise, il frappe seul : avec `GATE` à `OPEN`, chaque front pince un son
-  continu par le filtre ; sans frappe, c'est un bourdon. Le voyant `STRIKE` reste allumé 50 ms après une frappe,
-  pour qu'un trigger d'une milliseconde se voie. L'accent se prend dans les 2 ms qui suivent la frappe, et le legato
-  glisse une fois la gate tenue 2 ms après elle.
+**What the `SLIDE` lamp shows** ([R3](#r3)): the note's `glide` flag; **a slide under way**.
 
-La voix change sur deux points :
+**Strike and gate** ([R4](#r4)): `TR1`'s edge and level on one port; **two ports, `GATE` and `STRIKE`**.
 
-* **Une gate qui monte ouvre le VCA**, frappe ou non ; seule la frappe le rouvrait.
-* **`VCA DECAY`**, le 13ᵉ réglage, seul sur une 4ᵉ page (ajouté en dernier, pour garder le rang des autres) : le temps
-  que met le VCA, gate tenue, à tomber au dixième, de 0,1 à 3 s, puis `HOLD`, qui le tient. Sur le TB-303, cette
-  retombée est fixe, vers 3 s : une note tenue s'éteint d'elle-même, et une gate forcée haute ne fait pas un bourdon ;
-  le Devil Fish la rend réglable, jusqu'au maintien infini. Départ à 3 s, celui du 303 ; elle remplace une constante de
-  temps fixe de 2 s (le dixième vers 4,6 s). Elle prend une entrée, sa course sur 0 à 5 V, `HOLD` en haut.
+**The VCA while the gate is held** ([R4](#r4)): a fixed fall (a 2 s time constant); **`VCA DECAY`, with `HOLD`**.
 
-À l'écran, les voyants passent en police 4×6 pour faire place à `STRIKE` (`GATE`, `STRIKE`, `ACC`, `SLIDE`), et le
-visage gagne un pixel à droite : il touche le bas et le bord droit de l'écran. Le visage chante tant que `GATE` est
-haut, et ne s'endort donc plus à `OPEN`.
+**What the trace keeps** ([R5](#r5)): the whole `Coefficients` and `Acidity`; **only what the envelope depends on**.
 
-## Révision du 2026-12-05 : l'état d'`ACIDITY` allégé
+## 3. Decision
 
-`cargo xtask size` donne maintenant la taille de l'état de chaque applet : celui d'`ACIDITY` (768 o) était le plus
-gros et fixait la taille d'`Instance`, que `AppHost::select_at` construit sur la pile. La trace y gardait des copies
-entières dont elle n'utilisait qu'une petite part :
+**Generator.** `Acidity` (`oc_dsp::acidity`, prepared through `apps/acidity/generator.rs`) is a variant of
+`SoundParams`. Its parameters are integers (`Eq`, `Hash`): frequency (mHz), shape, width, cutoff, resonance,
+`ENV MOD`, `DECAY`, `VCA DECAY`, accent, slide time, `DRIVE`, level, and the note (`Note`: gate, glide, accented,
+`strike`). `Coefficients::new` computes every coefficient (D-040). `AcidityVoice::apply` copies them, and starts the
+envelopes again when `strike` differs from its own: one comparison, no division.
 
-* **`EnvelopeCoefficients`** : ce dont l'enveloppe du filtre et l'*accent sweep* dépendent (attaque, deux retombées,
-  balayage, crête, accent ; 24 o) sort de `Coefficients` (104 o), qui le contient. `FilterEnvelope` le prend avec la
-  note, la voix comme l'applet : une seule définition, échantillons identiques. La trace ne garde que lui, préparé par
-  `EnvelopeCoefficients::new`, au lieu de `Coefficients::new`.
-* **La clé** qui dit quand le préparer à nouveau ne garde que la résonance, `DECAY`, `ACCENT` et la note (10 o), au
-  lieu d'un `Acidity` entier (32 o).
-* **Les colonnes** : la hauteur (moins de 16 px) sur quatre bits, deux par octet, et l'accent sur un bit ; 62 o au
-  lieu de 98. Le rendu est identique au pixel près.
+**DSP** (`oc_dsp::acidity`), per sample, in `f32`:
 
-L'état passe de 768 à 628 o, `Instance` de 768 à 632 o (`MELODY` suit à 500 o) ; la pile au plus profond de 13 072 à
-12 264 o, `.text` de 0,9 Kio (relevés dans `docs/plan/avancement/etape-18.md`). Le reste de l'état est surtout
-`Modulations<12>` (420 o), commun à toutes les applets.
+* the pitch, in octaves, follows an RC (coefficient 1 without glide), its phase step by `exp2`;
+* `SUPERSAW`'s PolyBLEP sawtooth (`oc_dsp::blep`), blended into a pulse, then a 20 Hz high-pass against the pulse's
+  DC;
+* Zavalishin's linear diode ladder: four coupled stages, the last at double gain (self-oscillation at `k = 17`, peak
+  at `√2·ωc`), integrated by TPT; the tridiagonal system solved by Thomas's algorithm, the feedback by one division,
+  then the `tanh` at the input; part of the bass lost to the resonance given back;
+* the filter envelope (3 ms attack, exponential fall over `DECAY`, the shortest on an accented note) and the accent
+  sweep (an RC on the accented envelope, slower as the resonance rises), together `FilterEnvelope`;
+* the VCA envelope: 1 ms attack, a fall over `VCA DECAY` while the gate is held ([R4](#r4)), an 8 ms release when it
+  drops;
+* `DRIVE` by a normalised `tanh`, skipped at 0 %;
+* no `libm`: `oc_dsp::approx` gives `exp2` (degree-5 polynomial, relative error 1e-7), `tan` (Padé [5/4], 8e-6 up to
+  0.42·fs) and a bounded rational `tanh` (C¹).
+
+**Cutoff.** `CUTOFF` is the frequency of the resonant peak, 50 Hz to 10 kHz. `ENV MOD` lifts it by up to five
+octaves, the accent by up to three more. It is bounded at 0.42·fs.
+
+**Strike, gate, accent** ([R4](#r4)):
+
+* `GATE` is a level: the VCA, the tie, the legato. It rests high: routed nowhere (`OPEN`), the VCA stays open.
+* `STRIKE` is an edge: both envelopes start again and the accent is read. It reads nothing at first and follows
+  `GATE`'s source (`=GATE`), so a gate routed elsewhere strikes too; routed to a jack of its own, it strikes alone.
+* A rising gate opens the VCA, strike or not.
+* `ACC` high at the strike, or within the next 2 ms, accents the note.
+* The filter envelope falls whether the gate is high or not, as on the TB-303.
+
+**Slide and tie.** The glide (an RC, `SLIDE` from 10 to 200 ms) is engaged while `SLIDE` is high, or with
+`LEGATO ON` once the gate has been high 2 ms past the strike. A tied note slides, a struck note jumps. A tie is a gate
+held on the same note: nothing starts again. No change of note is detected.
+
+**Applet** `ACIDITY` ([R2](#r2)), category `SOUND`, `AppId::Acidity` at index 8:
+
+* thirteen settings on four pages, `VCA DECAY` alone on the fourth, last so the others keep their rank
+  ([R4](#r4)); every one takes an input but `LEGATO`, and `NOTE` takes `CV1` at start, as `SUPERSAW`'s does;
+* `SHAPE` and `WIDTH` are `SUPERSAW`'s, from `oc_core::apps::common::shape`: spec, `Rate`, and the waveform drawn
+  beside `SHAPE` ([R1](#r1));
+* input ports `GATE` (`TR1`), `STRIKE` (off, following `GATE`), `ACC` (`TR2`), `SLIDE` (`TR3`);
+* output ports `OUT` and `ENV` (0 to 5 V), both `Audio`.
+
+**Screen** ([R3](#r3)):
+
+* the title without the frequency;
+* under the settings, a trace of what `ENV` puts out over about 1.6 s, drawn from the voice's own `FilterEnvelope`
+  run by the applet at 1 kHz;
+* a face that repeats what the lamps show;
+* four lamps on the last line, `GATE`, `STRIKE`, `ACC`, `SLIDE`; `SLIDE` and the face show a slide under way, a
+  pitch that moved while the note glided, not the note's `glide` flag.
+
+**State** ([R5](#r5)): `EnvelopeCoefficients` (what the envelope and the sweep depend on) is part of `Coefficients`.
+The voice and the trace take it alike; the trace keeps only it, the key it is prepared again on, and packed columns.
+
+The settings, their ranges, the screen and the probe's names are in the guide,
+[`crates/oc-core/src/apps/acidity/README.md`](../crates/oc-core/src/apps/acidity/README.md).
+
+## 4. Why
+
+* **The diode ladder rather than the transistor ladder or the SVF.** Each requested feature is kept, as close to the
+  TB-303 as a modular allows. The SVF is far from the character. The budget allows the diode ladder: a 21 µs period,
+  `audio` at 6.4 µs with four `SUPERSAW`, about nine divisions per sample for one voice, 40.8 KiB of ITCM free for
+  about 12 KiB estimated.
+* **One `tanh` on the loop's input rather than one per stage.** A `tanh` per stage needs an iterative solution, which
+  costs.
+* **A `strike` counter rather than a gate level.** An edge travels through parameters published once a tick, without
+  a queue of events; two notes struck on successive ticks with the same settings still differ.
+* **A slide engaged by the held gate rather than by a detected change of note.** Detection is fragile with a noisy
+  CV; with none, the noise on `CV1` triggers nothing. The held gate is the TB-303's slide, which `MELODY`'s `LEGATO`
+  plays without a cable.
+* **An `ACC` input rather than an accent port on `MELODY`.** `MELODY`'s four ports are taken: it would need more lanes
+  than outputs, or a mode.
+* **`OUT` and `ENV` both `Audio` rather than `Cv`.** A `Cv` port must publish a held level that the internal routing
+  reads, and neither is one.
+* **`ACIDITY` in the code too rather than on screen only** ([R2](#r2)). The module then carries the menu's name, and
+  `xtask`'s table of menu names goes.
+* **`SHAPE` rather than `WAVE`** ([R1](#r1)). Both oscillators blend the same sawtooth into the same pulse: the
+  setting is the same, so are its name, its picture and its `Rate`.
+* **The `ENV` output traced rather than the cutoff** ([R3](#r3)). On 14 pixels, a note at `ENV MOD` 50 % rose 2 to 4
+  pixels over the cutoff's 7.6 octaves. `ENV` reads without a setting, and is what jack B carries when routed.
+* **The voice's own envelope rather than a copy or `cv_out`** ([R3](#r3)). One definition gives identical samples.
+  Applets never see a backend's voice (D-044), and `cv_out` would leave the trace blank whenever `ENV` goes nowhere.
+* **No frieze of notes** ([R3](#r3)). Showing the notes is the note generator's job (`MELODY`), not the voice's.
+* **A slide under way rather than `glide`** ([R3](#r3)). With `LEGATO ON`, every gate held 2 ms sets `glide`, and the
+  lamp blinked on every note, without `TR3` nor a change of pitch.
+* **`GATE` and `STRIKE` apart rather than one port** ([R4](#r4)). Apart, a strike plucks a sound held open, and an
+  open gate without strikes is a drone. `STRIKE` follows `GATE`'s source by default, so nothing changes for an
+  existing patch.
+* **`VCA DECAY` rather than a fixed fall** ([R4](#r4)). On the TB-303 the fall is fixed, about 3 s: a held note dies
+  away, and a gate forced high is no drone. The Devil Fish makes it adjustable, up to an infinite sustain (`HOLD`).
+  Its start value is the TB-303's.
+* **Only the envelope's coefficients in the trace rather than full copies** ([R5](#r5)). `ACIDITY`'s state (768 B)
+  was the largest and set the size of `Instance`, which `AppHost::select_at` builds on the stack.
+
+## 5. What would change our mind
+
+* `voice` above 2.5 µs per `ACIDITY` on the module, or `audio` above half the period with four instances: recompute
+  the filter's coefficients every N samples, or a transistor ladder.
+* Audible aliasing at high resonance or under `DRIVE` (measured as for `SUPERSAW`, example `aliasing`): oversample the
+  filter alone by two.
+* A common sequencer that outputs its slides without holding the gate, so that the glide is struck again: `SLIDE`
+  would also suppress the strike.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-03: initial decision
+
+* A third generator (D-044), its DSP in `oc-dsp` in `f32`, an applet `ACID` in `SOUND` at `AppId` index 8.
+* PolyBLEP sawtooth blended into a pulse; a ZDF diode ladder with one `tanh` at its input and a `DRIVE` at the
+  output; a filter envelope with an accent and the TB-303's accent sweep; edges through a `strike` counter; a slide
+  by RC, engaged by `SLIDE` or the legato.
+* Three questions of scope settled at review: an `ACC` input only (`MELODY` unchanged), the diode ladder, outputs
+  `OUT` and `ENV`.
+* Twelve settings on three pages, the waveform setting named `WAVE`; input ports `GATE`, `ACC`, `SLIDE` on `TR1` to
+  `TR3`, `TR1`'s edge striking and its level gating; the VCA's fall while the gate is held a fixed 2 s time constant.
+* A signal recorded then: a need for accents from `MELODY` would call for a mode of its ports (`CH2` → `ACC`), as a
+  revision of D-047. Made obsolete by [R6](#r6).
+
+<a id="r1"></a>
+
+### R1 — 2026-12-04: `ACIDIY`, `SHAPE` and `WIDTH` shared with `SUPERSAW`
+
+* The name shown (menu, title, probe) becomes `ACIDIY`; the code keeps `acid`.
+* `WAVE` becomes `SHAPE`, with `SUPERSAW`'s picture between its label and its value.
+* `oc_core::apps::common::shape` (not an applet, D-052) holds what both share: `SHAPE_SPEC`, `WIDTH_SPEC`, their
+  `Rate` (20 % a volt; `WIDTH`'s whole course over 0 to 5 V) and the picture. `oc_dsp::blep` holds `SQUARE_WIDTH`,
+  `NARROWEST_WIDTH` and the pulse's lead, until then copied in both DSP modules.
+* One change of behaviour: `MUL` on `SUPERSAW`'s `WIDTH` now scales the whole width, as every `Rate` does, rather than
+  its distance from the narrowest. Both ends (the narrowest at 0 V, the panel's value at 5 V) are unchanged.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-04 (continued): `ACIDITY`, down to the code
+
+* The name becomes `ACIDITY` on screen, in the probe, in `cargo xtask size`'s report and in the code:
+  `oc_core::apps::acidity`, `oc_dsp::acidity`, `AcidityApp`, `Acidity`, `AcidityVoice`, `AcidityGenerator`,
+  `AppId::Acidity`; tests, the simulator's scenario (`acidity.scn`), benches and `scripts/profile-acidity.sh` follow.
+* `AppId` keeps its index 8, which the saved settings then read the startup applet by. A patch file (D-050) that names
+  the app `ACID` or `ACIDIY` no longer loads it.
+* The `MENU_NAMES` table that [R1](#r1) added to `xtask` goes: the module carries the menu's name.
+* The history (this entry until then, `docs/plan/etape-18-acid.md`, `docs/plan/avancement/etape-18.md`) keeps the name
+  of its time.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-04 (screen): the envelope traced, a face, no frequency in the title
+
+* After pixel mock-ups: under the settings, the trace of the filter envelope, a face at the right, the lamps on the
+  last line, the title without the frequency. A frieze of the notes played is rejected.
+* The trace is the `ENV` output (0 to 4 V at the envelope's peak, 1 V more under a full accent), a column every
+  16 ms. A first version traced the cutoff played, which barely moved on 14 pixels.
+* `FilterEnvelope` (the filter envelope and the accent sweep) leaves `AcidityVoice`, which uses it unchanged
+  (identical samples); the applet runs one at 1 kHz, prepared again when the resonance, `DECAY`, `ACCENT` or the note
+  change.
+* The face (23 px, dark features on a lit disc) plays along; a livelier mood shows at once, a calmer one after
+  250 ms.
+* The `SLIDE` lamp and the face show a slide under way rather than `glide`, which blinked on every note with
+  `LEGATO ON`. The probe keeps `GLIDE`, the note's state.
+* Cost (`docs/plan/avancement/etape-18.md`): `.text` +3.3 KiB, 968 B of stack less to spare.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-04 (inputs): `GATE` and `STRIKE` apart, `VCA DECAY`
+
+* `TR1`'s two roles become two input ports (D-046, revision of the same day): `GATE`, the level, normalised high;
+  `STRIKE`, the edge, off at first and following `GATE`'s source. The `STRIKE` lamp stays lit 50 ms after a strike.
+* A rising gate opens the VCA, strike or not; only a strike did before.
+* `VCA DECAY`, the thirteenth setting, alone on a fourth page: 0.1 to 3 s to a tenth, then `HOLD`. It replaces the
+  fixed 2 s time constant. It takes an input, its course over 0 to 5 V, `HOLD` at the top.
+* The lamps move to the 4×6 font to make room for `STRIKE`; the face sings while `GATE` is high, so it no longer
+  sleeps at `OPEN`.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-05: `ACIDITY`'s state slimmed
+
+* `cargo xtask size` now gives each applet's state size; `ACIDITY`'s, 768 B, set the size of `Instance`.
+* `EnvelopeCoefficients` (24 B) leaves `Coefficients` (104 B), which contains it; `FilterEnvelope` takes it, in the
+  voice as in the applet. The trace keeps only it, prepared by `EnvelopeCoefficients::new`.
+* The key it is prepared again on keeps the resonance, `DECAY`, `ACCENT` and the note (10 B) rather than a whole
+  `Acidity` (32 B).
+* The trace's columns pack the height on four bits and the accent on one: 62 B rather than 98. The rendering is
+  identical to the pixel.
+* The state goes from 768 to 628 B, `Instance` from 768 to 632 B; measurements in
+  `docs/plan/avancement/etape-18.md`.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-06: accents from `RHYTHM` (recorded on consolidation)
+
+* Since D-058, `RHYTHM` publishes an `ACCENT` port (the weight of its step, 0 to 5 V). `ACC` reads another instance's
+  port through the internal routing (D-048), as a trigger crossing 1 V.
+* The signal of [R0](#r0), a mode of `MELODY`'s ports for accents, is therefore obsolete; `MELODY` stays as it was
+  (D-058).
