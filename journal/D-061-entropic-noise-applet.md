@@ -241,4 +241,8 @@ L'analyse de l'illustration (336 octets) reste dans chaque instance. La partager
 l'instance au focus) allégerait `Instance` d'environ 500 octets, mais l'image repartirait de zéro à chaque changement
 de focus : l'utilisateur l'écarte, l'image d'une instance doit être là quand on y revient. Chaque instance continue
 donc d'analyser sa voie hors écran.
+* **Histogramme en `u16`** (demande de l'utilisateur, même nuit) : les comptes en seizièmes, une perte de 5/256 par
+  tick arrondie au-dessus (0,980 gardé, comme les 0,98 en `f32`) ; 48 octets de moins par instance, image au pixel
+  près en bout de barre. Le spectre garde ses vingt bandes : sa finesse compte. État de l'applet 608 octets, pile
+  5 112 octets libres.
 

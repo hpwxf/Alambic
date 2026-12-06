@@ -301,24 +301,22 @@ fn the_spectrum_shows_a_filter_s_band() {
 fn the_histogram_shows_each_distribution() {
     // A square sits at its two ends.
     let square = analysed(&lane(Program::Cluster, 500, 0));
-    let bins = square.bins();
+    let bins = square.bins().map(u32::from);
     let ends = bins[0] + bins[15];
-    let middle: f32 = bins[1..15].iter().sum();
-    assert!(ends > 100.0 * middle.max(1e-3), "{bins:?}");
+    let middle: u32 = bins[1..15].iter().sum();
+    assert!(ends > 100 * middle.max(1), "{bins:?}");
     // White noise everywhere alike.
     let white = analysed(&colour(WHITE));
-    let (low, high) = white
-        .bins()
-        .iter()
-        .fold((f32::MAX, f32::MIN), |(low, high), &count| {
-            (low.min(count), high.max(count))
-        });
-    assert!(high < 1.3 * low, "{:?}", white.bins());
+    let bins = white.bins().map(u32::from);
+    let (low, high) = (bins.iter().min(), bins.iter().max());
+    let (low, high) = (low.copied().unwrap_or(0), high.copied().unwrap_or(0));
+    assert!(high * 10 < low * 13, "{bins:?}");
     // The grit mostly at zero.
     let grit = analysed(&lane(Program::Grit, 500, 0));
-    let centre = grit.bins()[7] + grit.bins()[8];
-    let total: f32 = grit.bins().iter().sum();
-    assert!(centre > 0.9 * total, "{:?}", grit.bins());
+    let bins = grit.bins().map(u32::from);
+    let centre = bins[7] + bins[8];
+    let total: u32 = bins.iter().sum();
+    assert!(centre * 10 > total * 9, "{bins:?}");
 }
 
 #[test]

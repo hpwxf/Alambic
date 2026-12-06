@@ -83,20 +83,15 @@ impl<'a> View<'a> {
     #[must_use]
     pub fn lengths(&self) -> [i32; BINS] {
         let bins = self.analysis.bins();
-        let most = bins.iter().copied().fold(0.0, f32::max);
+        let most = i32::from(bins.iter().copied().max().unwrap_or(0));
         core::array::from_fn(|bin| {
-            let share = if most > 0.0 { bins[bin] / most } else { 0.0 };
-            #[allow(clippy::cast_precision_loss)]
-            // Some forty pixels.
-            let length = share * BIN_LENGTH as f32 + 0.5;
-            #[allow(clippy::cast_possible_truncation)]
-            // From zero to the longest.
-            let length = length as i32;
-            if bins[bin] > most / 1_000.0 && most > 0.0 {
-                length.max(1)
-            } else {
-                0
+            let count = i32::from(bins[bin]);
+            if count == 0 || most == 0 {
+                return 0;
             }
+            // Rounded to the nearest pixel, a bin that came at all at least
+            // one.
+            ((count * BIN_LENGTH + most / 2) / most).max(1)
         })
     }
 

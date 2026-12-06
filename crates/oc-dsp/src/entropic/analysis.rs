@@ -36,9 +36,16 @@ const SHORTEST_SMOOTHING: f32 = 512.0;
 /// Periods of its centre a band's power is smoothed over, at least.
 const SMOOTHING_PERIODS: f32 = 8.0;
 
-/// What a histogram keeps of its counts at each [`Analysis::settle`]: once
-/// a tick, about a tenth of a second of memory.
-const HISTOGRAM_KEEP: f32 = 0.98;
+/// What a histogram loses of its counts at each [`Analysis::settle`], in
+/// 256ths, rounded up so that a small count still dies out: once a tick,
+/// 2 % (0.980 kept), about a tenth of a second of memory.
+const HISTOGRAM_LOSS: u32 = 5;
+
+/// What a sample adds to its bin: counts in sixteenths, so that the
+/// rounding up of the loss weighs only on a bin of fewer than about three
+/// samples. A bin fed every sample of a 32-sample tick settles near
+/// 26 000, below `u16::MAX`.
+const HISTOGRAM_UNIT: u16 = 16;
 
 /// Decibels per octave of power: `10 log10(2)`.
 const DB_PER_OCTAVE: f32 = 3.010_3;
@@ -101,8 +108,9 @@ pub struct Analysis<const BINS: usize> {
     states: [[f32; 2]; BANDS],
     /// Each band's power, smoothed.
     power: [f32; BANDS],
-    /// How often each level came, decaying.
-    bins: [f32; BINS],
+    /// How often each level came, in sixteenths, decaying: integers, half
+    /// the room of `f32` counts.
+    bins: [u16; BINS],
 }
 
 impl<const BINS: usize> Analysis<BINS> {
@@ -110,7 +118,7 @@ impl<const BINS: usize> Analysis<BINS> {
     pub const NEW: Self = Self {
         states: [[0.0; 2]; BANDS],
         power: [0.0; BANDS],
-        bins: [0.0; BINS],
+        bins: [0; BINS],
     };
 
     /// Feeds one sample, about `-1..=1`.
@@ -132,14 +140,15 @@ impl<const BINS: usize> Analysis<BINS> {
         // Saturating: below the bottom is the first bin.
         let bin = ((sample * 0.5 + 0.5) * bins) as usize;
         if let Some(count) = self.bins.get_mut(bin.min(BINS.saturating_sub(1))) {
-            *count += 1.0;
+            *count = count.saturating_add(HISTOGRAM_UNIT);
         }
     }
 
     /// Lets the histogram forget a little: once a tick.
     pub fn settle(&mut self) {
         for count in &mut self.bins {
-            *count *= HISTOGRAM_KEEP;
+            let loss = (u32::from(*count) * HISTOGRAM_LOSS).div_ceil(256);
+            *count = count.saturating_sub(u16::try_from(loss).unwrap_or(u16::MAX));
         }
     }
 
@@ -159,7 +168,7 @@ impl<const BINS: usize> Analysis<BINS> {
 
     /// How often each level came, from minus full scale up.
     #[must_use]
-    pub const fn bins(&self) -> &[f32; BINS] {
+    pub const fn bins(&self) -> &[u16; BINS] {
         &self.bins
     }
 }
