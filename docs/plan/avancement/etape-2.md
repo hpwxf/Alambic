@@ -2,6 +2,10 @@
 
 Reconstruit le 2026-11-16 depuis `git log`.
 
+## Bilan
+
+**2** — plusieurs applets (2026-08-19 → 09-05) : ✅ menu par accord haut + bas, applets résidents, `ScopeApp`, haut / bas au relâchement (D-021) ; module Rack renommé `Alambic` (D-015) ; étude supersaw (base de D-023). Réserve : CI rouge avec `--all-features` depuis l'ajout de la feature `octant` (D-013)
+
 ## Fait
 
 | Commit | Contenu |

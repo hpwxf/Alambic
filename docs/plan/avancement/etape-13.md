@@ -2,8 +2,12 @@
 
 Décision : D-046, proposée le 2026-11-24, adoptée le 2026-11-25 ; révise D-021 (instances, `up` / `down` au
 panneau), D-043 (`AppHost`, ce que nomme la sonde) et D-044 (un `Params` par instance). Étape 3 de la trajectoire
-de D-043. Plan : [etape-13-applets-simultanees.md](../etape-13-applets-simultanees.md). Branche
+de D-043. Plan : `etape-13-applets-simultanees.md`, retiré (`git show c0fdc86:docs/plan/etape-13-applets-simultanees.md`). Branche
 `simultaneous-applets` (PR #22).
+
+## Bilan
+
+**13** — plusieurs applets à la fois, ports routés (2026-11-24 → 11-25) : ✅ pool de `MAX_INSTANCES` = 4 instances (deux fois la même app possible), focus au panneau (`up` / `down` court, en boucle), page de routage (appui long, 1 s) : sorties vers `A`–`D` / `OFF` sans recouvrement, entrées propres à l'app ; `Patch`, `Route`, `Voices`, un `Setup` par emplacement changé ; menu `ADD APP` / `REMOVE APP`, indicateur ; protocole 9 par instance (CLI `@N`, page) ; sur le module, quatre `SUPERSAW` : `audio` 6,4 µs au plus ; `.text` ≈ +14 Kio (21,7 Kio d'ITCM libres), pile 12,7 Kio (D-046). page essayée dans Chrome. Réserves : écoute et gestes finaux sans relevé détaillé, ergonomie de la page, copies de `Params` redondantes, patch non sauvegardé. Version **0.7.0** (plugin Rack 2.7.0, avec les étapes 9 à 12 et les suites hors étape : emplacements fixes, `s` par défaut, `oc-dsp` / `oc-realtime` / `oc-board`)
 
 ## Fait
 

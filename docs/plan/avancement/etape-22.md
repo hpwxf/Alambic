@@ -2,6 +2,10 @@
 
 Étape close le 2026-12-06. Documentation seule : ni code ni mesure de firmware.
 
+## Bilan
+
+**22** — journal en anglais, guides des applets (2026-12-06) : ✅ format du journal (texte en vigueur d'abord, révisions datées, index des décisions en vigueur), glossaire `docs/GLOSSARY.md` ; un répertoire et un guide par applet, test de présence sans exception (D-063) ; D-002 à D-062 migrées et vérifiées contre le code, les dérives consignées en révisions datées ; D-001 R4 ; commentaires de code devenus faux corrigés, définition du « fini » d'`AGENTS.md` alignée sur la CI (D-017 R5)
+
 ## Ce qui est fait
 
 * **Format du journal** (22a) : `journal/README.md` en anglais, texte en vigueur d'abord, révisions datées à la suite
@@ -15,7 +19,7 @@
 
 ## Méthode de 22e
 
-Plan et méthode : [etape-22-journal.md](../etape-22-journal.md). 22e1 à 22e3 (D-026, D-027, D-033, D-038, D-046,
+Plan et méthode : `etape-22-journal.md`, retiré (`git show dc069e5:docs/plan/etape-22-journal.md`). 22e1 à 22e3 (D-026, D-027, D-033, D-038, D-046,
 D-047, D-049, D-050, D-058, D-061) à la main ; 22e4 à 22e6 par neuf sous-agents en parallèle, chacun dans un
 worktree, ne touchant que ses fichiers d'entrée ; les lignes d'index de `journal/README.md` et la table « Décisions
 actées » de `PLAN.md` appliquées ensuite, au moment d'intégrer chaque commit.
@@ -53,3 +57,12 @@ Les plus notables :
 * D-026 : `TRIG DLY` est gardé en µs mais toujours affiché et réglé en ms ; la formulation qui laissait croire
   le contraire est corrigée.
 * CI locale avec ces trois commandes : tout passe.
+
+## Repéré, hors de l'étape
+
+Repris du plan de l'étape, retiré.
+
+* `SCOPE` affiche `CV1` dans son titre, et sa sonde nomme son observable `CV1`, quelle que soit la source que la page
+  de routage donne à `IN` (`apps/scope/mod.rs`) ; le guide le dit tel quel. À corriger dans le code si l'on veut le
+  nom de la source réelle.
+* Le guide d'`ENTROPIC` décrit l'écran au pixel près et les formules DSP ; la relecture de 22d ne les a pas vérifiés.

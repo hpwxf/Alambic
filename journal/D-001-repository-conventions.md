@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3) |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): with the plan it slims |
 
 ## 1. Context
 
@@ -30,6 +30,9 @@ Two needs appeared later:
 * `AGENTS.md` grew to 446 lines, loaded in every agent session ([R2](#r2)).
 * The journal's entries became long to read, for a person and for a model's context, because each revision was
   appended to a text that it contradicted ([R3](#r3)).
+* `PLAN.md` grew back to 51 KB, read first in every session: two fifths a table of the decisions taken that copied
+  the journal's index, a quarter step summaries that copied the progress files, and the tables of steps in progress
+  kept every lot done ([R5](#r5)).
 
 ## 2. Options considered
 
@@ -49,6 +52,12 @@ Two needs appeared later:
 * `AGENTS.md` reduced to what every task needs, the detail per domain in appendices it routes ([R2](#r2));
 * the architecture moved to `docs/plan/architecture.md`, `AGENTS.md` reduced to the pitfalls.
 
+**What `PLAN.md` carries** ([R5](#r5)):
+
+* map, summaries, current steps whole, and a table of the decisions taken, kept in sync with the journal's index;
+* map, one short line per step, and only the lots still pending; the decisions listed by the journal's index alone,
+  the done lots and the long summaries in the progress files.
+
 **How an entry carries its revisions:**
 
 * dated sections appended after the initial text, which stays as written;
@@ -65,11 +74,14 @@ Two needs appeared later:
 
 **Documents:**
 
-* `PLAN.md` is the entry point that `AGENTS.md` imposes: map, one-line summary per step, current step, decisions
-  taken.
-* `docs/plan/roadmap.md` holds the steps and open questions.
-* `docs/plan/avancement/etape-N.md` records what was done, measured and corrected, for each finished step.
-* A file `docs/plan/etape-N-*.md` opens each step.
+* `PLAN.md` is the entry point that `AGENTS.md` imposes ([R5](#r5)): the map, one short line per step, and for each
+  step in progress its pending lots only. It lists no decision: the index of `journal/README.md` is the one list of
+  the decisions in force.
+* `docs/plan/roadmap.md` holds the steps to come and the open questions ([R5](#r5)).
+* `docs/plan/avancement/etape-N.md` records what was done, measured and corrected, for each step: its summary, and
+  each lot once done, moved there from `PLAN.md` while the step is still in progress ([R5](#r5)).
+* A file `docs/plan/etape-N-*.md` opens each step and lives only while it is open: at its close, what still holds
+  goes to the ADR, the applet's guide or the progress file, and the plan is removed; git keeps it ([R5](#r5)).
 * `docs/hardware.md` is the hardware guide ([R1](#r1)). It separates the principle, the specification (data
   sheets, reference manual), this module (assembly and measurements) and the firmware.
 
@@ -116,6 +128,8 @@ ADR revised in the same commit.
   contradiction with the journal, so `docs/plan/architecture.md` was not needed.
 * **The text in force first** ([R3](#r3)). Reading an entry should not mean replaying its revisions. A model judging
   the current code reads fields 1 to 5 only.
+* **A slim `PLAN.md`** ([R5](#r5)). It is read first, every session; whatever it copies from the journal or the
+  progress files costs context and must be kept in step by hand, which had already drifted.
 * **The journal in English** ([R3](#r3)). The journal is read mostly next to the code and `AGENTS.md`, which are in
   English. English also costs a model fewer tokens than French for the same content.
 
@@ -128,6 +142,8 @@ ADR revised in the same commit.
 * An agent breaking a rule that now lives only in an appendix: move it back into `AGENTS.md`.
 * An appendix that drifts from the code: reduce it to references to the module docs.
 * A consolidated text that drifts from what its revisions say: write revisions as full sections again.
+* `PLAN.md` growing past about 15 KB again, or a session that needed a decision `PLAN.md` no longer names: look at
+  what it copies again, or give it back a short list of pointers to the journal.
 
 ## Revisions
 
@@ -178,3 +194,20 @@ ADR revised in the same commit.
 * D-002 to D-062 are consolidated and translated in step 22 (lot 22e), one commit per entry; each drift found against
   the code is a revision marked "recorded on consolidation".
 * No entry is in French any more: the transition paragraph of `journal/README.md` becomes a note on the history.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06: `PLAN.md` slimmed
+
+* `PLAN.md` was 51 KB: the decisions table 21 KB, the step summaries 12 KB, the map 5 KB, the steps in progress
+  12 KB, most of it copied from the journal's index or the progress files.
+* The "Décisions actées" table is removed; `journal/README.md`'s index is the one list of decisions in force, and
+  `AGENTS.md` no longer asks to keep the two in sync.
+* Each step keeps one short line; its long summary moves to the top of its progress file (`## Bilan`).
+* A step in progress lists only its pending lots; a lot done moves to the step's progress file, opened at the first
+  one (`etape-17.md`, `etape-19.md` created for it).
+* The map groups the plans of finished steps in one line.
+* The plans of finished steps are removed, as is the review of 2026-11-16 (each of its points was already in the
+  "Open points" of its ADR): they described an intent the ADRs' revisions, the guides and the progress files had
+  overtaken (`MELODY`'s plan still had `PROB`, `RANGE`, `REPEAT`). The measurements and reserves only they held
+  moved to the progress files; the step 7 report moved to `avancement/`; `roadmap.md` keeps only what is to come. The persistent-panic note, prepared but not decided, became issue #64.

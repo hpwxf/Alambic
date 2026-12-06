@@ -1,8 +1,12 @@
 # Étape 4 — réglages système, calibration, persistance (avancement, terminée le 2026-11-16)
 
-Plan : [etape-4-reglages-systeme.md](../etape-4-reglages-systeme.md). Décisions : D-026 (écran et accès), D-027
+Plan : `etape-4-reglages-systeme.md`, retiré (`git show bbc914f:docs/plan/etape-4-reglages-systeme.md`). Décisions : D-026 (écran et accès), D-027
 (calibration), D-028 (persistance), toutes adoptées puis révisées en cours d'implémentation ; D-024 (seuil de
 présence) révisée par la mesure ; D-002, D-003, D-006 révisées.
+
+## Bilan
+
+**4** — réglages système, calibration, persistance (2026-11-16) : ✅ écran `SETUP` et gestes de démarrage façon Phazerville (D-026) ; conversion dans `oc-core`, valeurs d'usine de Phazerville, assistant de calibration (D-027) ; réglages dans la flash du Teensy par l'API ROM, fichier (sim), patch (Rack) (D-028) ; seuil de présence 50 mV mesuré (D-024). Version **0.3.0**. Réserve : C++ Rack non compilé
 
 ## Fait
 

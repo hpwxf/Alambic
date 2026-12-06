@@ -1,8 +1,12 @@
 # Étape 20 — applet `ENTROPIC`, bruits « à la » Noise Plethora (avancement, terminée le 2026-12-06)
 
 Décision : D-061 (le brouillon du 2026-11-18, numéroté D-036, repris et révisé au fil de l'étape). Plan :
-[etape-20-entropic.md](../etape-20-entropic.md). Branche `entropic` (PR #55), sur `master` ; la première version est
+`etape-20-entropic.md`, retiré (`git show 58f5c5c:docs/plan/etape-20-entropic.md`). Branche `entropic` (PR #55), sur `master` ; la première version est
 gardée en local sur `entropic-wip`.
+
+## Bilan
+
+**20** — applet `ENTROPIC`, bruits à la Noise Plethora (2026-12-06) : ✅ brouillon du 2026-11-18 repris sur `master` ; générateur `Entropic` (D-044), DSP `oc_dsp::entropic` en `f32` aux phases entières, coefficients et état en enums ; `ALGO` parmi dix-sept (dix programmes, `GRIT`, `COLOR` à pente continue, `BAND`, `METAL`, `CHAOS`, `VELVET`, `BYTE`), réglages contextuels, filtre TPT et `CRUSH`, `TRIG` / `DECAY`, `LOOP`, `DIST` ; port `RANDOM` lisible par le routage interne (`Params::held_level`) ; illustration : spectre en vingt bandes et histogramme, mesurés sur une copie de la voie ; `xtask size` sans `snapshot` (D-052) ; état 608 o, pile 5 112 o libres ; essayé sur le module (D-061). Réserves : pas de relevé `cargo probe stats`, Rack non écouté
 
 ## Fait
 

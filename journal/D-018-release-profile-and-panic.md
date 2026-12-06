@@ -67,7 +67,7 @@ Two needs appeared later:
   `RATCHET` (2026-11-17); see the open points.
 * A panic in the audio interrupt (D-033): the SOS stops the loop too, so the screen says nothing.
 * A panic on the module that cannot be diagnosed without its message: keep the message across a reboot, as prepared in
-  `docs/plan/panique-persistante.md`, recorded as a revision of this entry before any code.
+  issue #64, recorded as a revision of this entry before any code.
 
 ## Open points (review of 2026-11-16)
 

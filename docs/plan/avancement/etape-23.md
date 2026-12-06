@@ -4,6 +4,10 @@ Les hauteurs et le rythme de `MELODY` séparés en deux applets liées par le ro
 sur `master` pour comparer. Branche `melody-timing`, rebasée sur `master` (PR #50). Numérotée 18 jusqu'au
 2026-12-06 (le 18 est `ACID`) : les lots 18a–18l des messages de commit sont les 23a–23l ci-dessous.
 
+## Bilan
+
+**23** — `NOTES` et `RHYTHM` (2026-12-05 → 12-06) : ✅ hauteurs et rythme de `MELODY` en deux applets liées par le routage interne, la paire jouant `MELODY` au tick près par défaut ; mise à jour dans l'ordre des liens (D-048) ; durées par groupe, `SKEW`, `VARIATION`, durée propre d'un pas ; barres des répartitions et de la fenêtre ; `.text` +18,4 Kio ; essayé sur le module (TESTING 9.3n), **les deux gardés** pour l'instant (D-058, issue #43) ; hors étape, accélération de l'encodeur droit essayée (D-059). Réserve : ergonomie de la paire face à `MELODY` à reprendre
+
 ## Lots
 
 | Lot | Contenu |

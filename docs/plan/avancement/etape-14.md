@@ -1,7 +1,11 @@
-# Étape 14 — applet `MELODY` : mélodies aléatoires contrôlables (avancement, en cours)
+# Étape 14 — applet `MELODY` : mélodies aléatoires contrôlables (terminée le 2026-12-06)
 
 Décision : D-047, adoptée le 2026-11-26 (choix tranchés avec l'utilisateur). Plan :
-[etape-14-melodie.md](../etape-14-melodie.md).
+`etape-14-melodie.md`, retiré (`git show ccc3f82:docs/plan/etape-14-melodie.md`).
+
+## Bilan
+
+**14** — `MELODY` (2026-11-26 → 12-06) : ✅ séquence de notes aléatoires mais contrôlables : gamme et tonique (`FREE` au cent), fenêtre `SPREAD` / `CENTER` / `BIAS`, marche `JUMP`, accord de deux tons, rythme aléatoire qui boucle (`DENSITY`, `LEGATO`), éditeur pas à pas ; ports `NOTE`, `CH1`, `CH2`, `GATE` ; `.text` ≈ +9,9 Kio ; essayée sur le module (TESTING 9.3i) (D-047). 14s–14u repris par `RHYTHM` (étape 23), 14q renvoyé à la feuille de route. Réserves : pas de verrou par pas, CV de hauteur au millivolt, pas essayée dans Rack
 
 ## Fait
 
@@ -12,7 +16,7 @@ Décision : D-047, adoptée le 2026-11-26 (choix tranchés avec l'utilisateur). 
 | 14c | `apps/melody/sequence.rs` : 32 pas en demi-tons, horloge, reset armé, longueur, remplacement à `PROB`, tirage `SPREAD` / `BIAS`, `REPEAT`, marche `JUMP`, `REROLL` ; xorshift à graine fixe ; proptests (gamme et étendue tenues, marche sans répétition) |
 | 14d | `MelodyApp` : seize réglages sur six pages (quinze sur cinq depuis 14g), six assignables (`Modulations<6>`, `CV1` en `ADD` sur `TRANSPOSE` jusqu'à 14i), édition des pas au clic gauche, sorties tenues, D en gate ; trait `App` (15 paramètres, `STEP` / `NOTE`, `REROLL` / `RESET`), ports `NOTE`, `CH1`, `CH2`, `CH3/G` (`GATE` depuis 14g), entrées `CLOCK`, `RESET` ; `AppId::Melody` (index 7), catégorie `SEQUENCE` ; `tests/melody.rs` (11 tests) |
 | 14e | rendu (titre, réglages, séquence et pointeur, cadre d'édition, sous-menu) ; scénarios `melody`, `melody_edit` ; `app_menu_open.screen` régénéré (ligne `SEQUENCE` seule) |
-| 14f | README, TESTING 9.3i, CHANGELOG, code-map ; mesures ci-dessous. **Reste** : essai sur le module (9.3i) |
+| 14f | README, TESTING 9.3i, CHANGELOG, code-map ; mesures ci-dessous ; essai sur le module (9.3i) concluant (utilisateur, 2026-12-06) |
 | 14g | révision de D-047 : `OUT D` retiré (le routage choisit les prises), ports `NOTE`, `CH1`, `CH2`, `GATE`, accord de deux tons, `INVERT` 0–1 ; un reset tient la note jouée ; test du routage de la gate ; guide `crates/oc-core/src/apps/melody/README.md`, résumé dans le README racine |
 | 14h | quatre lignes de réglages par page au lieu de trois (quatre pages : la boucle et sa tonalité, la hauteur et l'accord, le tirage, le reste), séquence sous la quatrième ; écrans `melody` et `melody_edit` régénérés |
 | 14i | aucune entrée assignée au démarrage, `TRANSPOSE` compris : un réglage modulable comme les autres (demande de l'utilisateur) ; test : `CV1` ne bouge rien avant l'assignation |
@@ -23,6 +27,11 @@ Décision : D-047, adoptée le 2026-11-26 (choix tranchés avec l'utilisateur). 
 | 14n | révision de D-047 (`dd16109`) puis code : chaque pas garde une place 16 bits dans une fenêtre (`melody/window.rs` : `pitch` par la courbe de `BIAS` en `log2` / `exp2` entiers, `place_of` par dichotomie, exacte car la projection est monotone) ; `SPREAD` 0–48 dt, `CENTER` ±100 %, `BIAS` ±100 % en direct, entrées comprises ; `RANGE` et la concentration au tirage retirés ; marche `JUMP` en degrés par la projection inversée, plus courte si la fenêtre est étroite, plus loin si elle saute la note visée ; édition sur la note jouée ; marques mises à l'échelle de la fenêtre ; proptests (projection monotone, place retrouvée, notes dans la fenêtre, marche sans répétition) |
 | 14o | révision de D-047 (`5a7041b`) puis code : rythme aléatoire qui boucle, tiré à part ; par pas un rang de jeu et un rang de liaison sur 8 bits (`Beat`), comparés en direct à `DENSITY` (assignable) et `LEGATO` ; `R PROB` et `R REROLL` ; pas silencieux : note tenue, gate fermée ; pas lié : gate tenue jusqu'à lui, un tick bas avant une gate neuve après une gate tenue ; éditeur : clic droit court = gate, appui long droit = nouvelle note ; marques en pointillés (silence) et reliées (liaison) ; quatrième page. Coût : `.text` +1,5 Kio (57,1 Kio libres), chaque emplacement +96 o (`ENGINE` 4 624 o), pile estimée 12 408 o (3 976 o libres, +1 280 o : `engine_in_static` 4 432 o, `select_at` 1 368 o, `Instance::new` 1 240 o) |
 | 14p | révision de D-038 : applet choisie une fois le moteur en place (`Engine::without_apps`, `AppHost::EMPTY`, puis `START APP` par les réglages lus en flash ou par défaut) ; pile estimée 12 408 → 10 056 o (6 328 o libres), le plus profond devenant la boucle (`run`, `Usb::serve`, `select_at`, `Instance::new` : 9 088 o) ; `Engine::new` non inliné essayé (18 024 o, écarté) ; `.text` −56 o ; commentaire de `Instance::new` mis à jour |
+| 14q | page d'options de l'applet pour ses réglages secondaires ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054), la page viendra plus tard et autrement (↪ déplacé dans la [feuille de route](../roadmap.md) (2026-12-06)) |
+| 14r | révision de D-047 : gamme `FREE`, la hauteur au cent sans tonique (`ROOT` à `--`), accord du majeur, édition et `JUMP` par demi-ton ; note et écart en cents au titre, comme les voix (✅) |
+| 14s | révision de D-047 : durée des pas redistribuée par groupe (`VARIATION`, `GROUP`, `GRID`, `melody/timing.rs`), poids par pas tiré avec le rythme et sauvé dans le patch (`weights`, fichiers antérieurs au milieu), `GATE` en part de la durée ; cinquième page ; `.text` +2,4 Kio (41,7 Kio d'ITCM libres), pile 4 232 o libres (↪ essayé sur la branche `melody-timing`, repris par `RHYTHM` (étape 23, D-058) ; `MELODY` gardée telle que sur `master`) |
+| 14t | `SKEW` : courbe sur les poids de durée (`x^(2^(2·s))`, bornes fixes), surtout des notes courtes ou surtout des longues ; dernière ligne de la cinquième page ; `.text` +0,3 Kio (41,4 Kio d'ITCM libres), pile 4 224 o libres (✅ repris par `RHYTHM` (étape 23, D-058), validé à l'usage pour l'instant (utilisateur, 2026-12-06) ; `MELODY` gardée telle que sur `master`) |
+| 14u | colonnes de la séquence (et de l'éditeur) à la largeur de la durée des pas, tour suivant ; pas absorbé en pixel pointillé ; scénario `melody_durations` ; `.text` +0,4 Kio (41,0 Kio d'ITCM libres), pile inchangée (✅ repris par `RHYTHM` (étape 23, D-058), validé à l'usage pour l'instant (utilisateur, 2026-12-06) ; `MELODY` gardée telle que sur `master`) |
 
 ## Mesures
 
@@ -76,5 +85,5 @@ Définition de fini passée localement : `cargo fmt --check`, les deux `clippy`,
 
 ## Réserves
 
-Notes des pas ni sauvegardées ni exposées à la sonde ; pas de silences ni de densité de gates ; pas de verrou par
-pas ; CV de hauteur arrondie au millivolt (D-041) ; non essayée sur le module ni dans Rack.
+Pas de verrou par pas ; CV de hauteur arrondie au millivolt (D-041) ; pas essayée dans Rack. Les notes des pas sont
+sauvées depuis les étapes 17 et 19, les silences et la densité des gates venus en 14o.

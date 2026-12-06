@@ -4,6 +4,10 @@ Un appui long sur l'encodeur droit fait éditer au panneau une copie de l'app au
 relâchement du prochain appui long publie tout (réglages, assignations, pas). Branche `freeze` (PR #34), sur
 `internal-routing` ; révision sur `melody-timing` (issue #43).
 
+## Bilan
+
+**16** — freeze du panneau (2026-11-27 → 12-06) : ✅ appui long de l'encodeur droit : le panneau édite une copie de l'app au focus, qui joue sans changement (titre inversé) ; le prochain appui long publie réglages, assignations et pas ; l'app figée ne tire plus au hasard (`App::hold_draws`) ; `.text` +3,5 Kio ; essayé sur le module (TESTING 9.3k) (D-049). Réserve : une instance à la fois
+
 ## Lots
 
 | Lot | Commits | Contenu |

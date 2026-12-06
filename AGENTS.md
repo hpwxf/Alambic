@@ -13,7 +13,8 @@ tool file (journal/D-001).
 
 | Need | Read |
 |---|---|
-| Project state, the lot in progress, decisions taken | **`PLAN.md`, first** |
+| Project state, the lots pending | **`PLAN.md`, first** |
+| The decisions in force | the index in `journal/README.md` |
 | Why a choice was made | `journal/` (ADRs in English; format and index in `journal/README.md`, terms in `docs/GLOSSARY.md`). An entry's fields 1–5 are the decision in force; read its `## Revisions` only for history (`sed '/^## Revisions/q'`) |
 | Firmware: build chain, the loop and the audio interrupt, the screen, measuring costs | `docs/agents/firmware.md` |
 | What each crate does, which file holds what | `docs/agents/code-map.md` |
@@ -26,11 +27,16 @@ tool file (journal/D-001).
 ## Working rules
 
 * **Read `PLAN.md` first**, then only what the current lot needs:
-  `docs/plan/roadmap.md`, `docs/plan/avancement/etape-N.md`,
-  `docs/plan/revue-decisions-2026-11-16.md`. Update `PLAN.md` before
-  committing at the end of a lot; when a step ends, write
-  `docs/plan/avancement/etape-N.md` and remove the step's lot table from
-  `PLAN.md`, which keeps its one-line summary only.
+  `docs/plan/roadmap.md`, `docs/plan/avancement/etape-N.md`. Keep
+  `PLAN.md` slim (journal/D-001): one short line per step, and for a step
+  in progress its pending lots only. A lot done moves, in the commit that
+  ends it, to `docs/plan/avancement/etape-N.md` (opened at the step's first
+  lot done), with its measurements; when a step ends, its long summary goes
+  to the top of that file and `PLAN.md` keeps one line. A step's plan
+  (`docs/plan/etape-N-*.md`) lives only while the step is open: at its
+  close, what still holds goes to the ADR, the applet's guide or the
+  progress file (measurements, reserves), links to it become
+  `git show <hash>:<path>`, and the plan is removed.
 * **Architectural decisions go in `journal/` as ADRs** (format in
   `journal/README.md`). From `D-024` on, the ADR is committed *before or
   with* the code it describes, as the first file of that commit. Never start
@@ -38,8 +44,8 @@ tool file (journal/D-001).
   from a recorded decision, *revise* that entry (status `adopted, revised`,
   a dated `Rn` under `## Revisions`, fields 1–5 updated to the text in force;
   format in `journal/README.md`) rather than opening a new one. Numbers are never reassigned.
-  Keep the index in `journal/README.md` and the "Décisions actées" table in
-  `PLAN.md` in sync. An assistant plan that carries an architectural decision
+  Keep the index in `journal/README.md` current: it is the one list of the
+  decisions in force. An assistant plan that carries an architectural decision
   must be tracked by git.
 * **Language**: working docs (`PLAN.md`, `docs/plan/`, `docs/hardware.md`)
   in French; code, comments, commit messages, `README.md`, `AGENTS.md`,

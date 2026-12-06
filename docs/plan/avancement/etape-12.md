@@ -1,8 +1,12 @@
 # Étape 12 — assignation des CV par la sonde, sous-panneau commun (avancement, terminée le 2026-11-24)
 
 Décision : D-045, proposée puis adoptée le 2026-11-22 ; prolonge D-035 et D-036, étend D-043. Plan :
-[etape-12-assignation-sonde.md](../etape-12-assignation-sonde.md). Branche `probe-cv-assign` (PR #17), le lot de la
+`etape-12-assignation-sonde.md`, retiré (`git show fc4c04c:docs/plan/etape-12-assignation-sonde.md`). Branche `probe-cv-assign` (PR #17), le lot de la
 pile sur `stack-depth` (PR #16) ; `CENTER` de la page dans le commit qui clôt l'étape.
+
+## Bilan
+
+**12** — assignation des CV par la sonde (2026-11-22 → 11-24) : ✅ état du sous-menu commun (`modulation::slots::Modulations`), assignation au trait `App` (`assigns` / `assigns_mut` / `assign_sweep`, `assign` / `set_assign` sur `dyn App`) ; protocole 8 (`GetAssign`, `SetAssign`) ; `cargo probe assign`, `CENTER` côté hôte ; un seul sous-panneau CV dans la page, `CENTER` compris ; pile de `DescribeApp` ramenée sous `.stack` (14 628 o), surveillée par `cargo xtask size` ; écrans de référence identiques ; essayé sur le module (CLI et page) (D-045). Réserves : `CENTER` de la page pas essayé sur le module, assignations non sauvegardées
 
 ## Fait
 

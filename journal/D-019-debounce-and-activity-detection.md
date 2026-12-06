@@ -139,7 +139,7 @@ every applet.
 * Two edges within one tick make one: accepted, with no musical use under 1 ms apart. A glitch of a few µs that
   sampling missed is now seen; the pads' hysteresis (D-007) is on.
 * Checked on the TLM module (32 Hz, 30 s): 960 / 960 at 0.94 ms (588 before), 960 / 960 at 15.6 ms, none at rest with
-  a cable plugged in. Detail: `docs/plan/etape-3c-cadence.md`.
+  a cable plugged in. Detail: `docs/plan/avancement/etape-3.md`.
 * This settles the review's remaining point, capture by interrupt to be decided with D-023: D-023's option C+ took
   the edge detector instead (D-023, revision of 2026-11-17).
 

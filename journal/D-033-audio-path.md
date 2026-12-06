@@ -6,7 +6,7 @@
 | **Date** | 2026-12-06 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and plan in one commit; implementation in the lots of step 7 (`docs/plan/etape-7-chemin-audio.md`); [R7](#r7) to [R11](#r11) with D-040, D-044, D-038; [R12](#r12) recorded on consolidation |
+| **Commits** | ADR and plan in one commit; implementation in the lots of step 7 (plan: `git show bbc914f:docs/plan/etape-7-chemin-audio.md`); [R7](#r7) to [R11](#r11) with D-040, D-044, D-038; [R12](#r12) recorded on consolidation |
 | **Relations** | implements option B of D-023 (leads of 2026-11-17); revises D-008 (an interrupt beside the loop), D-010 (hardware chip select, a clock per peripheral, the bus owned by the interrupt) and D-009 (the screen sent in chunks); keeps D-005 (millivolts at the edges) and D-027 (conversion by the calibration); D-042 sets the coupling of computation and DMA; D-040 prepares the voice in the loop; D-044 the generators; D-046 a voice per instance; D-038 the `oc-realtime` crate at `opt-level = 3` |
 
 ## 1. Context

@@ -4,7 +4,7 @@ Ce document explique le matériel sur lequel tourne Alambic, pour quelqu'un qui 
 mais peu l'électronique embarquée, et sert ensuite de référence. Il part des principes, dit ce que les fiches
 techniques garantissent, puis ce que ce module-ci est et ce qu'on y a mesuré. Il ne décrit pas le code : celui-ci
 est dans `AGENTS.md` et ses annexes (`agents/firmware.md` pour la boucle, le chemin audio et l'écran), les décisions
-dans `journal/`, le récit de l'étape audio dans [plan/rapport-etape-7-chemin-audio.md](plan/rapport-etape-7-chemin-audio.md).
+dans `journal/`, le récit de l'étape audio dans [plan/avancement/rapport-etape-7-chemin-audio.md](plan/avancement/rapport-etape-7-chemin-audio.md).
 
 ## 0. Comment lire ce document
 
@@ -404,7 +404,7 @@ inverseurs et pull-up (actifs à l'état bas). Détails et mesures : `plan/avanc
 Hors du périmètre de ce document : les deux contextes (boucle à 1 kHz, chemin audio), l'écran par tronçons et la
 mesure des coûts sont dans `agents/firmware.md` ; le déroulé d'une période dans la documentation de
 `crates/oc-firmware/src/audio.rs` ; le couplage du calcul et du DMA dans D-042 ; le récit des essais dans
-`plan/rapport-etape-7-chemin-audio.md`.
+`plan/avancement/rapport-etape-7-chemin-audio.md`.
 
 ---
 

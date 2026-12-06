@@ -2,6 +2,10 @@
 
 Reconstruit le 2026-11-16 depuis `git log`. Aucun plan écrit : lots au fil des essais sur le module.
 
+## Bilan
+
+**1** — mise en route sur le module (2026-08-02) : ✅ OLED SH1106 affiché (D-009), encodeurs et boutons (pull-ups, D-007), journal USB CDC + LED de démarrage (D-011), écran de démarrage (D-020), contrôles de disposition au flash (D-016), façade VCV alignée sur le module. Réserves : calibration, entrées CV et triggers non vérifiés au niveau 9
+
 ## Fait
 
 | Commit | Contenu |

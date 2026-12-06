@@ -4,6 +4,10 @@ Décision : D-039, proposée le 2026-11-19, adoptée le 2026-11-21 : le banc `f3
 D-005 (le DSP en `f32`), D-037 (le banc, `SHAPE`, `WIDTH`, les deux pages) et D-040 (la voix préparée dans la boucle,
 ouverte en chemin). Valeurs mesurées sur un module : indicatives.
 
+## Bilan
+
+**9** — le Supersaw en `f32` (2026-11-19 → 11-21) : ✅ banc `f32` essayé contre l'entier par `CALC`, puis adopté : phases entières (F2), comparaisons sans flottant ; `voice` 1,07 / 0,78 µs (`SHAPE` 25 % / 0) contre 1,37 / 1,25 en entier, aussi précis (`aliasing`) ; `SHAPE` et `WIDTH`, deux pages ; voix préparée dans la boucle (D-040) ; banc entier retiré (`.text` −4,9 Kio) ; D-039 adoptée ; banc `f32` écouté. Réserve : écoute comparée des deux bancs non faite
+
 ## Fait
 
 | Lot | Commits | Contenu |
