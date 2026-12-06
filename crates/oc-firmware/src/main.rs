@@ -51,6 +51,7 @@
 #![warn(missing_docs)]
 
 mod adc_chain;
+mod arena;
 mod boot_led;
 mod clock;
 mod cv_in;
@@ -416,6 +417,7 @@ fn boot() -> Running {
         usb,
         settings_store,
         patch_store,
+        arena: arena::take().unwrap_or_else(|| panic!("arena already taken")),
     }
 }
 
@@ -427,6 +429,9 @@ struct Running {
     settings_store: Option<&'static mut SettingsStore<RomFlash>>,
     /// `None` when the flash cannot hold the patches.
     patch_store: Option<&'static mut FirmwarePatchStore>,
+    /// The arena lent to the applets on every tick, in OCRAM
+    /// (journal/D-062).
+    arena: &'static mut [i16],
 }
 
 /// Wires the module, then runs the loop: [`boot`] and [`run`] one after
@@ -447,6 +452,7 @@ fn run(running: &mut Running) -> ! {
         usb,
         settings_store,
         patch_store,
+        arena,
     } = running;
     let probe = PROBE.take();
     // The audio path's counts as the loop starts, for the report a few
@@ -486,7 +492,7 @@ fn run(running: &mut Running) -> ! {
         // The interrupt plays the outputs; the engine renders no voice and
         // reports what it played (journal/D-040).
         engine.set_played(realtime::played());
-        let report = engine.tick();
+        let report = engine.tick_with(arena);
         let mark = engine.clock().fine_count();
         publisher.publish(engine.patch(), &engine.calibration().outputs);
         record_since(engine, Stage::Publish, mark);

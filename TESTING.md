@@ -1154,6 +1154,26 @@ a scope.
    `TRIG` at `TRIG`; `ACIDITY` in another slot, its `RESO` on `1:RANDOM`:
    the resonance follows.
 
+### 9.3q — Recorder (journal/D-062)
+
+1. `RECORDER` in slot 1, an LFO on `CV1`, a gate on `CV2` (`2 KIND GATE`), a
+   gate on `TR2`: while it is high the title reads `REC` and the time counts
+   up against the take's room (≈ 32.7 s with four voices at 1 kHz); the
+   outputs follow the inputs.
+2. `TR2` low, then `TR3` high: the title reads `PLAY`, A plays the LFO and B
+   the gates as recorded, in a loop; `TR3` low pauses, high goes on.
+3. `TR4`: the playback starts again at the beginning of the range.
+4. A click on the left encoder: `EDIT`, `START` and `END` in place of the
+   settings; turning moves the dotted marks, and the playback stays between
+   them.
+5. `SPEED CLOCK` with a clock on `TR1` while recording, then the same clock
+   twice as fast: the playback goes twice as fast; `RATIO /2` brings it back.
+6. `SAMPLE CLOCK`: A steps on each clock.
+7. A second `RECORDER` in slot 2 reads `MEM BUSY`; replacing the first with
+   `-` frees the arena for it.
+8. A 30-second take at 1 kHz: `cargo probe stats` shows no tick longer than
+   without it, rendering included, as the overview is rebuilt after `STOP`.
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then
@@ -1297,7 +1317,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
   9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
-  9.3k (journal/D-049) and 9.3n (journal/D-058) have not been run on the module; 9.3m (journal/D-051) and 9.3o (journal/D-060) have, the latter without a record of each point; 9.3m's
+  9.3k (journal/D-049) and 9.3n (journal/D-058) and 9.3q (journal/D-062) have not been run on the module; 9.3m (journal/D-051) and 9.3o (journal/D-060) have, the latter without a record of each point; 9.3m's
   cost measured and the voice heard, without a record of each point. The other sections have been, on the TLM
   module; their results are in the progress files of steps 3 to 8 and in
   `PLAN.md` for the step in progress.

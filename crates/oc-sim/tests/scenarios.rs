@@ -415,6 +415,22 @@ fn notes_plays_its_steps_on_a_clock() {
 }
 
 #[test]
+fn recorder_plays_back_the_take_it_recorded() {
+    use oc_core::apps::recorder::{RecorderApp, Transport};
+    let mut simulator = replay("recorder");
+    let recorder = simulator.app::<RecorderApp>();
+    let take = *recorder.take();
+    // A thousand ticks of REC; the simulated clock charges for its reads,
+    // so they last a little longer than a second, and the frames follow
+    // the time, not the ticks.
+    assert!((1_000..1_300).contains(&take.frames), "{take:?}");
+    assert_eq!((take.start, take.end), (0, take.frames));
+    assert_eq!(recorder.transport(), Transport::Playing);
+    assert!(recorder.overview_ready());
+    assert_screen_matches(&mut simulator, "recorder");
+}
+
+#[test]
 fn melody_boxes_one_field_of_a_two_field_row() {
     use oc_core::apps::melody::Setting;
     let mut simulator = replay("melody_chord");
@@ -738,6 +754,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "notes_window",
         "patch_page",
         "patch_rename",
+        "recorder",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

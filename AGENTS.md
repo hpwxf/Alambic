@@ -97,7 +97,7 @@ picked from a front-panel menu; the list is `AppId` in
 | Crate | `no_std` | `unsafe` |
 |---|---|---|
 | `oc-core` (all behaviour), `oc-dsp` (the applets' signal processing, compiled for speed), `oc-drivers` (peripheral protocols), `oc-protocol` (probe messages), `oc-halfkay` (bootloader reports) | yes | `forbid(unsafe_code)` |
-| `oc-firmware` (wiring, the loop, USB, settings) | yes (bin) | `deny(unsafe_code)`, two exceptions (below) |
+| `oc-firmware` (wiring, the loop, USB, settings) | yes (bin) | `deny(unsafe_code)`, four exceptions (below) |
 | `oc-board` (the pinout, clocks and timings), `oc-realtime` (the audio interrupt, the DAC by DMA, the screen between bursts) | yes | `deny(unsafe_code)`; `oc-realtime` one exception (below) |
 | `oc-sim`, `oc-probe`, `oc-image`, `oc-web`, `oc-vcv-ffi`, `oc-buildinfo`, `xtask` | no | ordinary (`oc-vcv-ffi`: defensive C ABI) |
 
@@ -144,6 +144,13 @@ Details per crate: `docs/agents/code-map.md`.
   among the assignable parameters (`slot_of`), which the host and the probe
   name it by. An applet's own tests drive it through
   `oc_core::testing::Standalone` (journal/D-056).
+* **A buffer larger than an applet's state goes in the arena**
+  (`oc_core::arena`, 256 KiB of `i16`, the same on every backend): the
+  backend owns it and lends it per tick (`Engine::tick_with`), the host
+  leases it whole to the first instance that asks (`App::uses_memory`) until
+  that instance is replaced, and refuses any other (`Memory::Busy`). Never
+  put such a buffer in an applet: every `Instance` is as large as the
+  largest, and is built on the stack (journal/D-038, D-062).
 * **No backend reports whether a cable is plugged in** (the module cannot
   know). An applet that needs a default for an unused input asks
   `oc_core::presence`, which derives it from the levels; never add a
@@ -195,12 +202,13 @@ Details per crate: `docs/agents/code-map.md`.
   damage the hardware. `board::split` hands out signal groups whose `claim`
   methods apply direction and pad configuration; a new pin goes in the table
   *and* in a group. Enforced by `xtask/tests/pin_rule.rs` (journal/D-007).
-* **`unsafe` is confined to four modules**, each with a module-level
+* **`unsafe` is confined to five modules**, each with a module-level
   `#![allow(unsafe_code)]` and a `SAFETY:` comment on every block:
   `oc-firmware`'s `flash_store.rs` (boot ROM flash driver, journal/D-028),
-  `reboot.rs` (fuse read and hand-over to the bootloader, journal/D-029)
-  and `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
-  journal/D-055), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
+  `reboot.rs` (fuse read and hand-over to the bootloader, journal/D-029),
+  `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
+  journal/D-055) and `arena.rs` (the arena's `static` in OCRAM made a
+  slice, journal/D-062), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
   the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any new `unsafe` goes in a module of its own, the same way.
 * **The firmware drives no UART**: every LPUART on pins 0–23 collides with
   the panel (`crates/oc-firmware/src/main.rs`). Diagnostics use USB CDC (a

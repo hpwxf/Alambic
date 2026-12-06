@@ -14,6 +14,7 @@ use oc_core::apps::melody::MelodyApp;
 use oc_core::apps::notes::NotesApp;
 use oc_core::apps::nothing::NothingApp;
 use oc_core::apps::ratchet::RatchetApp;
+use oc_core::apps::recorder::RecorderApp;
 use oc_core::apps::rhythm::RhythmApp;
 use oc_core::apps::scope::ScopeApp;
 use oc_core::apps::supersaw::SupersawApp;
@@ -36,6 +37,7 @@ fn by_value(id: AppId) -> Instance {
         AppId::Rhythm => Instance::Rhythm(RhythmApp::new()),
         AppId::Notes => Instance::Notes(NotesApp::new()),
         AppId::Entropic => Instance::Entropic(EntropicApp::new()),
+        AppId::Recorder => Instance::Recorder(RecorderApp::new()),
     }
 }
 

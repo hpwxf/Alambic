@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use oc_core::TickReport;
 use oc_core::apps::{App, AppId};
+use oc_core::arena::ARENA_WORDS;
 use oc_core::debounce::DEFAULT_STABLE_SAMPLES;
 use oc_core::engine::TICK_RATE_HZ;
 use oc_core::framebuffer::FrameBuffer;
@@ -72,6 +73,9 @@ pub struct Simulator {
     patches: Box<PatchStore<PatchMemoryFlash, Box<PatchBuffers>>>,
     /// Where the patches are mirrored, if anywhere.
     patches_path: Option<PathBuf>,
+    /// The arena lent to the applets on every tick (journal/D-062), as
+    /// large as the module's.
+    arena: Box<[i16]>,
 }
 
 /// The settings flash of a simulated module, mirrored to a file.
@@ -104,6 +108,7 @@ impl Simulator {
             settings_note: None,
             patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
             patches_path: None,
+            arena: vec![0; ARENA_WORDS].into_boxed_slice(),
         }
     }
 
@@ -333,7 +338,7 @@ impl Simulator {
     /// Runs one tick, then plays one sample of the outputs it published.
     pub fn step(&mut self) -> TickReport {
         self.engine.clock().advance(TICK_MICROS);
-        let report = self.engine.tick();
+        let report = self.engine.tick_with(&mut self.arena);
         let levels = self.player.play(self.engine.patch());
         self.engine.write_outputs(&levels);
         if let Some(outcome) = patch::serve(&mut self.engine, Some(&mut *self.patches)) {

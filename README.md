@@ -124,6 +124,7 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
+| `RECORDER`   | records up to four CVs or gates, then plays them back, free or on a clock (below) |
 | `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle |
 
 Because holding both buttons is a deliberate gesture, `up` and `down` fire
@@ -251,6 +252,31 @@ clock's pulses.
 How they play, every setting and its input:
 [`crates/oc-core/src/apps/rhythm/README.md`](crates/oc-core/src/apps/rhythm/README.md),
 [`crates/oc-core/src/apps/notes/README.md`](crates/oc-core/src/apps/notes/README.md).
+
+### `RECORDER`
+
+Records up to four voices (`IN1`…`IN4`, on `CV1`–`CV4`), each a level or a
+gate (`n KIND`; a gate reads high from 1 V and plays 0 or 5 V), and plays
+them back on A to D (journal/D-062). `TR2` (`REC`) high records, `TR3`
+(`PLAY`) high plays, `TR4` (`RESET`) goes back to the start, `TR1` (`CLOCK`)
+gives a tempo; the routing page can put `REC` and `PLAY` on one jack, or
+none. The `TRANSPORT` row does the same from the panel: the right encoder
+picks `REC` or `PLAY`, its click starts or stops it.
+
+* `MODE`: `OVERWRITE` starts a new take, `APPEND` goes on after the last.
+* `VOICES` (1 to 4) and `RATE` (1 kHz to 100 Hz) set how long a take can be:
+  about 32 s with four voices at 1 kHz, over 21 minutes with one at 100 Hz.
+* `SPEED`: a ratio (`/4` to `X4`), or `CLOCK`, the tempo now against the one
+  recorded, times `RATIO`.
+* `SAMPLE CLOCK` holds the levels from one clock to the next; `LOOP` or
+  `ONCE`.
+
+Below the settings, the shape of the take, a band per voice, the playhead
+across it. A click on the left encoder edits the part that plays: the left
+encoder moves its start, the right one its end. The take lives in the
+module's RAM: it is lost at power-off, when the slot gets another applet,
+or when a patch loads, and it is not saved with a patch (its settings are).
+Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`.
 
 ### Assigning an input
 

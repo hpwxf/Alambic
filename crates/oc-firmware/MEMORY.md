@@ -41,7 +41,7 @@ OCRAM for the heap and uninitialised data.
 | `.vector_table` | `0x2000_4000` | DTCM   | 1 KiB   | relocated interrupt vector table             |
 | `.data`/`.bss`  | above         | DTCM   | 256 KiB | mutable statics                              |
 | `.rodata`       | `0x2020_0000` | OCRAM  | —       | constants                                    |
-| `.uninit`       | `0x2020_0000` | OCRAM  | —       | uninitialised buffers                        |
+| `.uninit`       | after `.rodata` | OCRAM | 256 KiB | the applets' arena (`arena.rs`, journal/D-062), zeroed once by the firmware |
 | `.heap`         | `0x2020_0000` | OCRAM  | 16 KiB  | heap (currently unused, no allocator)        |
 
 Total flash budget is **1984 KiB**, the size of the Teensy 4.0 application
