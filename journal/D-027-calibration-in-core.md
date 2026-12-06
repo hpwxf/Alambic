@@ -1,112 +1,179 @@
-# D-027 — Calibration dans `oc-core`, modèle et procédure de Phazerville
+# D-027 — Calibration in `oc-core`, Phazerville's model and procedure
 
 | | |
 |---|---|
-| **Identifiant** | D-027 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR) ; implémentation aux lots 4a (conversion) et 4d (assistant) de l'étape 4 |
-| **Relations** | **révise** D-006 (sorties : affine ⇒ table par octave ; constantes ni réglables ni persistées ⇒ mesurées et persistées) et D-002 (traits `AnalogIn` / `AnalogOut`) ; sert D-026 ; s'appuie sur D-028 |
+| **Identifier** | D-027 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | ADR in the initial commit; implemented in lots 4a (conversion) and 4d (calibration wizard) of step 4; [R3](#r3) recorded on consolidation |
+| **Relations** | **revises** D-006 (outputs: affine ⇒ a table per octave; constants neither adjustable nor persisted ⇒ measured and persisted) and D-002 (`AnalogIn` / `AnalogOut` traits); serves D-026; relies on D-028; its entry moved by D-054 |
 
-## 1. Contexte
+## 1. Context
 
-Aujourd'hui la conversion code ↔ millivolts se fait **dans les backends** : `oc-firmware/src/cv_in.rs` applique
-`CvInputCalibration`, le pilote `Dac8565` applique `CvOutputCalibration` ; `oc-core` ne voit que des millivolts.
-Une procédure de calibration doit lire des codes bruts, imposer des codes de sortie et remplacer les constantes à
-l'exécution ; selon D-002, elle doit vivre dans `oc-core`.
+Before this decision, the backends converted between codes and millivolts themselves.
 
-Consigne de l'utilisateur : pas de schéma exotique ; reprendre Phazerville pour rester familier. Ce que fait
-Phazerville (`ebabdaa`, `OC_calibration.{h,cpp}`, `OC_ADC.cpp`, `apps/SETTINGS.h`) :
+* `oc-firmware/src/cv_in.rs` applied `CvInputCalibration`.
+* The `Dac8565` driver applied `CvOutputCalibration`.
+* `oc-core` saw millivolts only.
 
-* **Sorties** : table de **11 points par canal**, une par octave de −3 V à +7 V (`calibrated_octaves[4][11]`,
-  interpolation linéaire entre points). Au multimètre : point bas (octave 0, −3 V) puis point haut (octave 8,
-  +5 V), interpolation des autres (appui long sur `down`), affinage facultatif octave par octave. « Start fresh? »
-  repart des valeurs d'usine et recopie le canal A sur les autres.
-* **Entrées** : un **zéro par canal** (`offset[4]`, nominal 2/3 de l'échelle 12 bits ≈ 2730, « ADC offset @2.2V »),
-  capturé entrées débranchées (moyenne lissée, appui long pour recapturer) puis ajustable ; **un gain unique**
-  (`pitch_cv_scale`) mesuré sur **CV1** en rebouclant une sortie calibrée, qui produit 1 V puis 3 V
-  (`set_all_octave`) — méthode Mutable Instruments, extrapolée de deux octaves.
+A calibration procedure must read raw codes and impose output codes. It must also replace the constants at run
+time. Under D-002, it therefore lives in `oc-core`.
 
-La plage d'entrée réelle n'est donc pas ±5 V autour de mi-échelle comme `board.rs` le suppose. Aucune mesure passée
-n'est retenue ; seule la procédure produira les valeurs du module.
+Constraint: no exotic scheme. Following Phazerville keeps the module familiar to its users.
 
-## 2. Options envisagées
+What Phazerville does (`ebabdaa`, `OC_calibration.{h,cpp}`, `OC_ADC.cpp`, `apps/SETTINGS.h`):
 
-**Frontière** (qui convertit codes ↔ millivolts) :
+* **Outputs**:
+  * a table of **11 points per channel**, one per octave from −3 V to +7 V (`calibrated_octaves[4][11]`);
+  * linear interpolation between two points;
+  * with a multimeter, the low point is set (octave 0, −3 V), then the high point (octave 8, +5 V);
+  * a long press on `down` interpolates the other points;
+  * fine-tuning octave by octave is possible afterwards;
+  * "Start fresh?" restores the factory values and copies channel A to the others.
+* **Inputs**:
+  * a **zero per channel** (`offset[4]`), nominally at 2/3 of the 12-bit scale, about code 2730;
+  * this zero is captured with the inputs unplugged, then adjustable;
+  * a **single gain** (`pitch_cv_scale`) for the four inputs;
+  * this gain is measured on **CV1**, by patching into it a calibrated output that produces 1 V then 3 V
+    (Mutable Instruments' method).
 
-**A** — Les backends ne rendent et ne reçoivent que des **codes bruts** ; `oc-core` convertit avec la calibration
-courante. Une seule conversion pour les trois backends ; le simulateur et Rack modélisent un convertisseur idéal
-(volts ⇒ codes nominaux), donc la quantification 12 bits de l'ADC apparaît partout.
+The actual input range is therefore not ±5 V around mid-scale, contrary to what `board.rs` assumed. No past
+measurement is kept. Only the procedure produces the module's values.
 
-**B** — Les backends gardent la conversion ; `oc-core` leur pousse la calibration (`set_calibration`) et lit des
-codes bruts pendant la procédure. Moins de changement, mais la conversion vit dans chaque backend et un backend
-détient un état piloté par le cœur.
+## 2. Options considered
 
-**Modèle et procédure** : **Phazerville** (ci-dessus) ou **Squares-and-Circles** (3 points 0 / −2 / +2 V par canal,
-entrées par canal en rebouclage).
+**Boundary: who converts between codes and millivolts?**
 
-## 3. Ce que l'assistant a proposé
+* **A — the core.** The backends only produce and accept raw codes. `oc-core` converts them with the current
+  calibration.
+* **B — the backends.** They keep the conversion. `oc-core` pushes the calibration to them (`set_calibration`) and
+  reads raw codes during the procedure.
 
-**A** et le **modèle de Phazerville** :
+**Model and procedure:**
 
-* sorties : table de 11 points par octave et par canal, valeurs d'usine de `board.rs` pour le firmware (dérivées de
-  `kCalibrationDefaults` + `DAC_OFFSET` en tenant compte de l'inversion de l'étage, sourcées) ; assistant point bas,
-  point haut, interpolation, affinage ;
-* entrées : zéro par canal (capture + ajustement), gain unique mesuré sur CV1 à 1 V et 3 V par rebouclage ;
-* « Start fresh? » au début, « Save values? » à la fin ;
-* le modèle affine actuel reste pour les entrées (zéro par canal, pente commune) ; pour les sorties il devient un cas
-  particulier de la table ;
-* valeurs d'usine par backend tant que le stockage est vide ou invalide : firmware = constantes de référence ;
-  simulateur et Rack = convertisseur idéal.
+* **Phazerville**, described in § 1;
+* **Squares-and-Circles**: three points (0, −2 V, +2 V) per output channel, and a calibration per input by
+  loopback.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Factory values, used while the storage is empty or invalid:**
 
-**A** et le **modèle de Phazerville**, choisis par l'utilisateur le 2026-11-16. Phazerville parce qu'un schéma
-familier rend le module accessible à ses utilisateurs. A parce qu'une seule conversion, dans le cœur, se teste une
-fois et ne peut pas diverger entre backends ; le prix (trois backends à adapter, convertisseur idéal à modéliser
-dans le simulateur et Rack) est payé une fois.
+* **one per backend**: reference constants in `board.rs` for the firmware, an ideal converter for the simulator and
+  Rack;
+* **a single, shared set**: Phazerville's defaults serve all three backends.
 
-## 5. Ce qui nous ferait changer d'avis
+**Adjusting the outputs in the wizard:**
 
-* Gains d'entrée qui diffèrent nettement d'un canal à l'autre sur le module : un gain par canal (façon
-  Squares-and-Circles), au prix d'un écart à Phazerville.
-* Bruit d'entrée qui empêche un zéro stable : moyenne plus longue.
-* Coût mesurable de la conversion dans `oc-core` à la cadence de D-023 : précalculer.
+* **octave by octave**, as Phazerville does outside "Start fresh?";
+* **two points**, the table being redrawn as a straight line.
 
-## Révision (2026-11-16, lot 4a) — une seule calibration d'usine, partagée
+## 3. Decision
 
-Écart à l'implémentation : il n'y a pas de valeurs d'usine **par backend**. `Calibration::FACTORY` (dans
-`oc_core::calibration`) porte les défauts de Phazerville — entrée : zéro au code 2730, 10 V sur 4096 codes, pente
-négative ; sortie : `kCalibrationDefaults` décalé de `DAC_OFFSET` puis inversé, 0 V au code 40 984 — et sert aux
-trois backends. Le simulateur et Rack ne modélisent donc pas un convertisseur « idéal » arbitraire mais **celui du
-module** (mocks de `oc_core::testing`, qui convertissent avec `FACTORY`) : à calibration d'usine, les trois backends
-lisent et produisent les mêmes codes. C'est plus fidèle à D-002 et retire toute constante de calibration de
-`board.rs`.
+Boundary **A**, **Phazerville's** model, a **single** factory calibration ([R1](#r1)), outputs set on **two
+points** ([R2](#r2)).
 
-Conséquences mesurées : les entrées du simulateur et de Rack sont quantifiées à 12 bits (≈ 2,44 mV : 1,000 V se lit
-1,001 V), la plage d'entrée devient −3,333 V…+6,665 V (au lieu de ±5 V), et le 0 V de sortie sur le module passe du
-code 43 690 au code 40 984 (≈ 0,4 V d'écart à demande égale, jusqu'à la calibration). Deux écrans de référence régénérés
-(`cv_passthrough`, `app_menu`), diff expliqué par ces deux effets seuls.
+**Conversion:**
 
-## Révision (2026-11-16, lot 4d) — l'assistant tel qu'implémenté
+* The backends exchange raw codes (`AnalogIn::read_code`, `AnalogOut::write_code`).
+* `Engine` converts them with its `Calibration`.
 
-`oc_core::wizard::CalibrationWizard`, 13 étapes dans l'ordre de Phazerville : « Start fresh? », DAC A–D (point bas
-−3 V = point 0 de la table, point haut +5 V = point 8), zéro ADC, gain ADC à +1 V puis +3 V sur CV1, « Save
-values? ». `up` / `down` = étape précédente / suivante, encodeur droit = réglage ou choix, appui = pas grossier
-(128 codes ≈ 20 mV, sinon 8 codes ≈ 1,2 mV) sur un point DAC, capture sur une étape ADC ; l'accord `up` + `down`
-abandonne. Le geste « encodeur gauche au démarrage » ouvre directement l'assistant (D-026). Écarts et précisions :
+**Model:**
 
-* **pas d'affinage octave par octave** : la table est redessinée en droite par les deux points quand on quitte le
-  point haut — mais seulement si l'un des deux a été réglé, sinon traverser les étapes réécrirait une table d'usine
-  qui n'est pas exactement linéaire. L'affinage par octave (Phazerville, hors « fresh ») reste possible plus tard :
-  la table le permet ;
-* **copie de A** vers B, C, D en quittant le point haut de A, en mode « fresh » seulement, comme la référence ;
-* **moyenne** des codes ADC sur 256 ticks, après 32 ticks ignorés à chaque changement d'étape : les sorties ne
-  prennent leur nouveau niveau qu'au tick suivant, et le test de bout en bout (rebouclage OUT A → CV1) mesurait sans
-  cela 816 codes au lieu de 819 entre 1 V et 3 V ;
-* **fenêtres d'acceptation** : zéro à ±200 codes du code d'usine (sinon « REFUSED: UNPLUG CV IN ») ; gain à ±10 %
-  de la pente d'usine (sinon « REFUSED: CHECK PATCH ») ; une seule lecture de gain ne change rien ;
-* **gain commun** aux quatre entrées, chacune gardant son zéro (référence) ;
-* depuis `SETUP`, l'assistant part du brouillon de l'écran système ; abandonner revient aux réglages en vigueur avant
+* Outputs: a table of 11 points per octave and per channel, with linear interpolation. D-006's affine model becomes
+  a special case of it.
+* Inputs: an affine model. Each input has its own zero. The four inputs share one slope.
+
+**Factory calibration** ([R1](#r1)):
+
+* `Calibration::FACTORY` (in `oc_core::calibration`) holds Phazerville's defaults.
+* Input: zero at code 2730, 10 V over 4096 codes, negative slope.
+* Output: `kCalibrationDefaults` offset by `DAC_OFFSET`, then inverted. 0 V is at code 40 984.
+* The simulator and Rack convert with it (the mocks of `oc_core::testing`).
+* At factory calibration, the three backends therefore read and produce the same codes.
+* `board.rs` holds no calibration constant any more.
+
+**Procedure** ([R2](#r2)): `oc_core::wizard::CalibrationWizard` follows Phazerville's order: "Start fresh?", a
+low point (−3 V, table point 0) and a high point (+5 V, point 8) for each DAC from A to D, the input zero, the input
+gain on CV1 at +1 V then +3 V by loopback, "Save values?". The steps and controls are in the root `README.md`
+(*Calibration wizard*) and the module comment of `wizard.rs`.
+
+**Wizard rules:**
+
+* **Two points per output channel.** Leaving the high point redraws the table as a straight line through the two
+  points. This happens only if one of them was adjusted. Otherwise, walking through the steps would rewrite a
+  factory table that is not exactly linear.
+* **Copy of A.** Leaving A's high point copies A to B, C and D. This happens in "fresh" mode only, as in the
+  reference.
+* **Averaging.** On each step change, the wizard ignores 32 ticks. It then averages the ADC codes over 256 ticks.
+* **Acceptance windows.** A zero more than 200 codes from the factory code is refused. A gain more than 10 % from
+  the factory slope is refused. A single gain reading changes nothing.
+* **Entry** ([R3](#r3)). The wizard opens on the settings in force, from `CALIBRATE` on the global settings page
+  (D-054) or from the left encoder held at power-up (D-026). Aborting with the `up` + `down` chord restores them;
+  "Save values?" stores the result.
+
+## 4. Why
+
+* **Phazerville rather than Squares-and-Circles.** A familiar scheme makes the module approachable for its users.
+  Squares-and-Circles calibrates the inputs better, but is less known. It remains the way out if the input gains
+  diverge (§ 5).
+* **A rather than B.** A single conversion, in the core, is tested once. It cannot diverge between backends. B
+  changed less code, but each backend would have carried its own conversion and a state driven by the core. A's
+  price, three backends to adapt, is paid once.
+* **A shared factory calibration rather than one per backend** ([R1](#r1)). It is truer to D-002. An "ideal"
+  converter would make the simulator diverge from the module precisely where calibration acts.
+* **Two points rather than octave-by-octave fine-tuning** ([R2](#r2)). The procedure stays short. The 11-point
+  table keeps fine-tuning possible later, without changing the model.
+* **32 ticks ignored before averaging** ([R2](#r2)). The outputs only take their new level on the next tick.
+  Without this delay, the gain measurement is skewed.
+
+## 5. What would change our mind
+
+* Input gains clearly different from one channel to the next on the module. We would move to a gain per channel,
+  Squares-and-Circles style, at the cost of a departure from Phazerville.
+* Input noise that prevents a stable zero. We would lengthen the average.
+* A measurable cost of the conversion in `oc-core` at D-023's rate. We would precompute.
+* Outputs clearly non-linear between −3 V and +5 V. We would add octave-by-octave fine-tuning to the wizard.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-16: initial decision
+
+Boundary A and Phazerville's model. Factory values planned per backend. Procedure outlined: low point, high point,
+interpolation, octave-by-octave fine-tuning, "Start fresh?" at the start, "Save values?" at the end.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16, lot 4a: a single, shared factory calibration
+
+* Replaces the per-backend factory values (firmware: constants in `board.rs`; simulator and Rack: an ideal
+  converter) with `Calibration::FACTORY`, common to the three backends.
+* Reason: the implementation showed that a single calibration, the module's, serves D-002 better.
+* Measured effects:
+  * the simulator's and Rack's inputs are quantised to 12 bits (≈ 2.44 mV: 1.000 V reads 1.001 V);
+  * the input range becomes −3.333 V…+6.665 V instead of ±5 V;
+  * the module's 0 V output moves from code 43 690 to code 40 984, ≈ 0.4 V apart before calibration;
+  * two reference screens regenerated (`cv_passthrough`, `app_menu`), the diff explained by these two effects
+    alone.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16, lot 4d: the wizard as implemented
+
+* Fixes the wizard's 13 steps, controls and rules.
+* Removes octave-by-octave fine-tuning from the wizard. The table still allows it.
+* Adds the 32 ignored ticks before averaging. Without them, the end-to-end test (loopback OUT A → CV1) measured
+  816 codes instead of 819 between 1 V and 3 V.
+* Adds the entry through `SETUP`, in line with D-026.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the wizard opens on the settings in force (recorded on consolidation)
+
+* Since D-054's revision of 2026-12-05 (bis), `CALIBRATE` is a line of the global settings page, no longer of
   `SETUP`.
+* The wizard therefore opens on the settings in force, as from the power-up gesture, and no longer takes an unsaved
+  draft of `SETUP` with it. Aborting restores the settings in force.
+* The text in force had kept "from `SETUP`"; this revision records the change.
+* Field 3 keeps the choices only; the steps and controls move to the root `README.md` and `wizard.rs`.
