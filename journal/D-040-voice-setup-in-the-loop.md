@@ -1,146 +1,197 @@
-# D-040 — Préparer la voix dans la boucle : l'interruption audio ne reçoit que des coefficients prêts
+# D-040 — The voice prepared in the loop: the audio interrupt receives ready coefficients only
 
 | | |
 |---|---|
-| **Identifiant** | D-040 |
-| **Date** | 2026-11-19 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR et code) |
-| **Relations** | révise D-033 (partage du travail entre la boucle et l'interruption : la voix y était préparée à chaque changement de paramètres) ; mesurée par D-029 (étapes `voice`, `voice_params`, D-039) ; le banc du Supersaw de D-037 et D-039 en est le premier bénéficiaire |
+| **Identifier** | D-040 |
+| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `d8b0970` (ADR and code); `f162933` ([R1](#r1)); `178002f`, `c339f5c` ([R2](#r2)); `48f3fab` ([R3](#r3)); `78604b6` ([R4](#r4)) |
+| **Relations** | revises D-033 (the split of work between the loop and the interrupt, revision of 2026-11-19); measured by D-029 (the `voice`, `voice_params` and `publish` steps); the Supersaw bank of D-037 and D-039 its first beneficiary; the setup is a generator's (D-044); one voice and one setup per slot (D-046); the real-time side in `oc-realtime` (D-033, revisions of 2026-11-25 and 2026-11-26) |
 
-## 1. Contexte
+## 1. Context
 
-D-033 fait publier par la boucle les `Params` d'une applet (ce que porte chaque sortie) et laisse l'interruption à
-47 619 Hz les prendre dans sa propre `Voice` : `Voice::set_params` y recalcule, quand les paramètres changent, le pas
-de phase de chaque sortie et, pour le Supersaw, tout le banc (huit divisions `u64`, deux racines `u64`, le coefficient
-du passe-haut, et depuis D-039 la préparation du banc `f32`). Le Cortex-M7 n'a pas de division 64 bits matérielle :
-ces divisions sont des routines logicielles.
+D-033 has the loop publish an applet's parameters (what each output carries) and the interrupt at 47 619 Hz take
+them into its own `Voice`. Until 2026-11-19, `Voice::set_params` recomputed there, when the parameters changed, each
+output's phase step and, for the Supersaw, the whole bank: eight `u64` divisions, two `u64` roots, the high-pass
+coefficient, and since D-039 the `f32` bank's preparation. The Cortex-M7 has no hardware 64-bit division: these
+divisions are software routines.
 
-Relevés sur le module du 2026-11-19 (TESTING 9.3g) : `audio` vaut 4,9 µs au plus quand les paramètres sont fixes, et
-**11 µs** au plus quand une CV change la note à chaque tick, dans les deux modes de `CALC`. Ce pic dépasse de 6 µs
-l'attente de la rafale du DAC, sur une période de 21 µs : il retarde les morceaux d'écran (trame de 1 344 à 1 381 µs)
-et réduit la marge de l'interruption à chaque tick où une entrée bouge, c'est-à-dire tout le temps dès qu'une CV est
-branchée (et même débranchée : le bruit de CV1 sur `NOTE` change la fréquence). Ce travail n'a rien à faire à 48 kHz :
-il ne dépend que des paramètres, qui changent au plus une fois par tick.
+Surveyed on the module on 2026-11-19: `audio` reached 4.9 µs with fixed parameters, and **11 µs** when a CV changed
+the note every tick. That peak exceeded the wait for the DAC's burst by 6 µs, in a period of 21 µs: it delayed the
+screen's chunks and cut the interrupt's margin on every tick an input moved, that is all the time once a CV is
+patched (even unplugged: `CV1`'s noise on `NOTE` changes the frequency). This work has nothing to do at 48 kHz: it
+depends on the parameters only, which change at most once a tick.
 
-## 2. Options envisagées
+Needs that appeared since:
 
-* **A — préparer dans la boucle.** Une fonction pure, `Setup::new(&Params, rate)`, calcule tout ce qui dépend des
-  paramètres (pas, inverses, gains, normaliseurs, coefficients des deux bancs) ; `Voice::apply(&Setup)` ne fait que
-  copier en gardant les phases et l'état des filtres. La boucle calcule le `Setup` hors section critique quand les
-  paramètres changent et le dépose dans `MAILBOX` ; l'interruption l'applique. Coût : une `MAILBOX`
-  plus grande (≈ 300 octets copiés sous section critique à chaque changement, côté boucle), la même latence (la
-  période suivante).
-* **B — garder la préparation dans l'interruption et la rendre moins chère** : inverses en `f32` ou en 32 bits,
-  racine approchée. Le pic baisse sans disparaître, et chaque futur oscillateur devra refaire l'exercice.
-* **C — étaler la préparation sur plusieurs périodes** (une voix par période). Le pic disparaît, mais un changement
-  met plusieurs périodes à s'appliquer, les voix changent à des instants différents, et l'état intermédiaire est à
-  tester.
+* comparing the parameters every tick to know whether to publish cost 1.55 µs a tick under a critical section,
+  changed or not ([R1](#r1));
+* the engine rendered its own voice at 1 kHz that, on the module and in Rack, nobody played, costing a second setup
+  every tick under a moving CV ([R2](#r2));
+* `Setup` and `Voice` kept copies of the parameters that nothing on the audio side read ([R3](#r3));
+* the engine and the follower each compared parameters to know what changed ([R4](#r4)).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-**A**, à la suite de la lecture des relevés (D-039, lot 9b). `Voice::set_params` reste, défini comme
-`apply(&Setup::new(params, rate))`, pour la voix du moteur à 1 kHz, le simulateur et Rack : le comportement y est le
-même par construction, et les écrans de référence ne bougent pas. Le `Setup` est `Copy`, sans allocation, et sa construction
-ne touche pas à l'état de la voix ; le calculer hors section critique évite d'y bloquer l'interruption.
+**Where the preparation runs:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* **A — in the loop**: a pure function, `Setup::new(&Params, rate)`, computes everything the parameters decide (steps,
+  inverses, gains, normalisers, coefficients); `Voice::apply(&Setup)` only copies, keeping the phases and the filters'
+  state. The loop computes the setup outside the critical section and leaves it in `MAILBOX`;
+* B — in the interrupt, made cheaper: inverses in `f32` or 32 bits, an approximate root;
+* C — spread over several periods (one voice a period).
 
-**A**, demandé par l'utilisateur le 2026-11-19. La règle qui en sort pour `oc_core::audio` : **tout ce qui ne dépend que
-des paramètres se calcule dans `Setup::new`**, jamais par échantillon ni dans `apply`. L'interruption ne fait plus
-que copier un `Setup` et rendre des échantillons ; `voice_params` mesure cette copie.
+**How the loop knows the parameters changed** ([R1](#r1), [R4](#r4)):
 
-## 5. Ce qui nous ferait changer d'avis
+* compare the parameters and the output calibration with those in `MAILBOX` every tick;
+* a revision the engine advances when its parameters change;
+* **the patch numbering its own changes**, overall and per slot.
 
-* `voice_params` encore au-delà d'une microseconde sur le module : la copie elle-même pèse ; passer à un double tampon
-  dont l'interruption échange l'indice.
-* Un `Setup` qui grossit au point de rendre la section critique de la boucle visible (plusieurs kilo-octets, avec des
-  applets à plusieurs bancs) : même remède.
-* Un paramètre qui doit changer plus vite qu'une fois par tick (modulation audio) : il entrerait alors dans le calcul
-  par échantillon, pas dans le `Setup`.
+**Who plays the voice** ([R2](#r2)):
 
-## Révision du 2026-11-21 — une révision plutôt qu'une comparaison
+* the engine renders a sample every tick, for the outputs it writes itself;
+* the engine keeps its voice, cut on the module by a mode (`play_elsewhere`), tried first;
+* **the engine renders none; each backend plays the voice at its own rate**.
 
-`audio::publish` comparait à chaque tick, sous section critique, les `Params` (80 octets) et la calibration des
-sorties à ceux de `MAILBOX` : 1,55 µs par tick sur le module, que les paramètres changent ou non (D-044, étape
-`publish`). Le moteur numérote désormais ses paramètres (`Engine::params_revision`, qui avance quand `params` change) ;
-le firmware garde dans `audio::Publisher`, côté boucle, la révision et la calibration publiées, et ne prend la
-section critique que quand l'une des deux a changé. `rest_outputs` oublie la révision, pour que la publication
-suivante rende les paramètres. Mesuré : un tick inchangé coûte 1,02 µs à `publish` au lieu de 1,46 à 1,56. Le reste
-de cette entrée est inchangé.
+**What the setup and the voice keep** ([R3](#r3)):
 
-## Révision du 2026-11-22 — le moteur ne rend aucune voix, chaque backend joue la sienne
+* a copy of the parameters beside the generator's setup and state;
+* **the generator's setup alone; the voice its rate and the generator's state**.
 
-Le moteur rendait chaque tick un échantillon de sa propre voix, à 1 kHz, pour les sorties qu'il écrit lui-même : un
-héritage des sorties de CV d'avant le chemin audio. Sur le module, ces sorties sont muettes (`MutedOutputs`) et
-l'interruption rend les mêmes paramètres à 47 619 Hz ; dans Rack, la voix de `oc_engine_audio`, à la fréquence de
-Rack, écrase aussitôt la sortie du moteur. Sous une CV qui bouge, la boucle préparait donc deux `Setup` par tick
-(≈ 4,7 µs chacun en `f32`), le premier pour des échantillons que personne ne joue. Un `Setup` dépend de la fréquence
-d'échantillonnage : celui du moteur ne peut pas servir à l'interruption. Seul le simulateur jouait vraiment la voix
-du moteur.
+## 3. Decision
 
-Un premier essai coupait la voix du moteur sur le module par un mode (`play_elsewhere`) : un choix propre à un backend,
-caché dans le moteur. Décidé avec l'utilisateur à la place : **le moteur ne rend plus aucune voix**. `Engine::tick`
-publie `params()` et sa révision ; ce que portent les sorties est une entrée du tick, comme les CV lues, que le moteur
-rapporte à `TickReport::cv_out` et à l'écran (`TickContext::cv_out`, `DIAGNOSTIC`). Chaque backend joue la voix à sa
-cadence :
+**The rule:** everything that depends on the parameters alone is computed in `Setup::new` (through
+`Generator::setup`, D-044), never per sample nor in `apply`. The audio context only copies a setup and renders
+samples; `voice_params` measures that copy.
 
-* **`oc_core::audio::Follower`** suit les paramètres par leur révision et ne rend un `Setup`, à la fréquence qu'on lui
-  donne, que quand elle a bougé : le seul code qui décide de préparer, partagé par tous les backends ;
-* **`oc_core::audio::Player`** (une `Voice` et son `Follower`) rend des millivolts à la cadence du backend, sans rien
-  écrire. Le simulateur le joue une fois par tick, après `Engine::tick` (un pour un : il ne produit pas de son), et
-  écrit l'échantillon par `Engine::write_outputs`, qui le convertit par la calibration du moteur (D-027) et le retient
-  pour le tick suivant ; les tests font de même par `testing::MockEngine`. Rack le joue à chaque `process()` et, lisant
-  des millivolts, n'écrit pas de codes : il rapporte l'échantillon par `Engine::set_played` ;
-* **le firmware** garde son partage (`MAILBOX`) : `audio::Publisher` prépare par un `Follower` à 47 619 Hz,
-  l'interruption joue et dépose les millivolts de son dernier échantillon, la boucle les donne au moteur avant chaque
-  tick (`Engine::set_played`) ; ses sorties muettes ne sont plus écrites.
+* `Setup<G>` holds `G::Setup` alone ([R3](#r3)). Building it touches no voice, so a backend runs it outside its audio
+  context.
+* `Voice` keeps its rate and the generator's state only. `Voice::apply` copies, keeping phases and filter states;
+  `Voice::set_params` prepares then applies (tests, benches); `set_rate` changes the rate of the next preparations.
+* **The engine renders no voice** ([R2](#r2)). `Engine::tick` publishes its `Patch`; what the outputs carry is an
+  input of the tick, like the CVs read, which the engine reports in `TickReport::cv_out` and to the screen, one tick
+  late.
+* **The patch numbers its changes** ([R4](#r4)): a revision that moves on any change, and one per slot that moves
+  when that slot's parameters change. Its fields are private; the engine writes into it (`set_parts`, `hold`).
+* **`Follower`** keeps numbers only. `follow(&patch, rate)` returns, when the patch moved, the `Changes` to apply:
+  the setups of the slots that moved, prepared at the given rate, and every route and held level (D-046,
+  [R5](#r5)). It is the only code that decides to prepare, shared by every backend.
+* **`Player`** (`Voices` and a `Follower`, one context) renders millivolts at the backend's rate:
+  * the simulator plays it once per tick, after `Engine::tick`, and writes the sample through
+    `Engine::write_outputs`, which converts it by the engine's calibration (D-027); `testing::MockEngine` does the
+    same;
+  * Rack plays it at every `process()` and reports the sample by `Engine::set_played`; `Player::set_rate` forgets
+    what it followed, so the next `play` prepares every slot at the new rate, phases kept.
+* **The firmware** splits it across its contexts: `oc_realtime::dac::Publisher` prepares with a `Follower` at
+  47 619 Hz in the loop and leaves the `Changes` in `MAILBOX`; the interrupt applies them, plays, and leaves the last
+  sample's millivolts, which the loop gives to the engine before each tick (`Engine::set_played`) ([R5](#r5)).
+* The mechanism is generic in `oc_core::audio`; `oc_core::playback` makes it concrete for the image (D-044, [R5](#r5)).
 
-La règle « `Engine::tick` est l'unique point d'entrée » tient : le comportement reste dans le moteur, et la `Voice`
-que chaque backend appelle est le code d'`oc-core`, testé une fois. Pas de fil d'exécution pour le simulateur : il
-reste déterministe parce qu'il joue au rythme de ses ticks ; un vrai son (par exemple `cpal`) serait un backend en
-plus, qui lirait les `Params` publiés comme l'interruption.
+## 4. Why
 
-Conséquences : ce que le moteur voit des sorties (l'écran, `TickReport::cv_out`) a un tick de retard ; ce que les jacks
-portent (`Simulator::cv_out`, Rack) ne change pas ; sur le module, `cv_out` montre les échantillons de
-l'interruption au lieu de ceux d'une voix à 1 kHz. L'étape `outputs` du profil mesure `Engine::write_outputs` et
-disparaît du module et de Rack. Mesures : `docs/plan/avancement/etape-11.md`.
+* **Preparing in the loop rather than a cheaper preparation in the interrupt.** A cheaper preparation lowers the peak
+  without removing it, and every future oscillator would have to do the exercise again.
+* **Preparing in the loop rather than spreading it over several periods.** Spreading removes the peak, but a change
+  takes several periods to apply, voices change at different instants, and the intermediate state needs testing.
+  Preparing in the loop keeps the same latency (the next period); its price is a larger `MAILBOX`, copied under a
+  critical section on the loop's side.
+* **`set_params` as prepare-then-apply rather than a path of its own.** Behaviour is the same by construction, and the
+  reference screens did not move.
+* **The patch's numbers rather than comparing parameters** ([R1](#r1), [R4](#r4)). The comparison ran every tick under
+  a critical section, changed or not: 1.55 µs. With a revision, an unchanged tick cost 1.02 µs to `publish` instead
+  of 1.46 to 1.56. Numbering per slot then removed the remaining two comparisons and a third copy of the parameters:
+  `publish` −25 % with two modulated `SUPERSAW` (28.1 → 21.1 µs), −23 % with four (41.9 → 32.3 µs).
+* **No voice in the engine rather than a mode that cuts it on the module** ([R2](#r2)). The mode was a backend's
+  choice hidden in the engine. The engine's voice was played by nobody on the module and overwritten at once in Rack,
+  yet cost a second setup every tick under a moving CV (about 4.7 µs in `f32`). A setup depends on the sample rate:
+  the engine's could not serve the interrupt.
+* **`Engine::tick` stays the one entry point.** Behaviour stays in the engine, and the `Voice` every backend calls is
+  `oc-core`'s code, tested once. The simulator needs no thread: it stays deterministic by playing at the rhythm of its
+  ticks.
+* **No copies of the parameters in `Setup` or `Voice`** ([R3](#r3)). Nothing on the audio side read them, and the
+  control context is the one that knows what changed. At most two copies per context remain: the current and the new
+  patch in the loop, the setup handed over and the state played in the interrupt.
 
-## Révision du 2026-11-25 — un `Setup` sans paramètres, une `Voice` sans paramètres
+## 5. What would change our mind
 
-`audio::Setup` portait, à côté du réglage du générateur, la fréquence et une copie des `Params` dont il venait ;
-`Voice` en gardait une autre, pour `Voice::params()`, `set_rate` (préparer de nouveau aux mêmes paramètres) et
-`set_params` (ne pas préparer des paramètres inchangés). Des restes du moteur qui rendait sa voix (révision du
-2026-11-22) : côté audio, rien ne lit ces copies, et c'est le contexte de contrôle qui sait ce qui a changé.
+* `voice_params` still beyond a microsecond on the module: the copy itself weighs; move to a double buffer whose index
+  the interrupt swaps.
+* A setup that grows enough to make the loop's critical section visible (several kilobytes, with applets of several
+  banks): the same remedy.
+* A parameter that must change faster than once a tick (audio-rate modulation): it would enter the per-sample
+  computation, not the setup.
 
-* **`Setup<G>` ne porte que `G::Setup`** ; `Setup::REST` remplace `Setup::rest(rate)`. La fréquence est celle de la
-  voix, à qui le préparateur donne un `Setup` préparé à sa fréquence (`Follower::follow(…, rate_hz)`).
-* **`Voice` ne garde que sa fréquence et l'état du générateur.** `set_params` prépare toujours (tests et bancs) ;
-  `set_rate` change la fréquence des préparations suivantes.
-* **`Player::set_rate` (Rack) oublie ce qu'il a suivi** (`Follower::forget`) : le `play` suivant prépare chaque
-  emplacement de nouveau à la nouvelle fréquence, phases gardées ; le test `a_new_rate_keeps_the_pitch` passe par lui.
-* Au plus deux copies des paramètres par contexte : le patch courant et le nouveau dans la boucle, le `Setup` transmis
-  et l'état joué dans l'interruption. Firmware : `.text` −716 o, `.rodata` −208 o, `.data` −400 o (`MAILBOX` : un
-  `Params` de moins par emplacement), pile −8 o ; échantillons identiques au bit près.
+## Revisions
 
-## Révision du 2026-11-25 — le patch numérote ses changements, par emplacement
+<a id="r0"></a>
 
-Le moteur comparait chaque tick un `Patch` neuf au sien et avançait une révision globale ; le `Follower` comparait
-ensuite, emplacement par emplacement, les `Params` reçus à une copie des derniers préparés : deux comparaisons et une
-troisième copie des paramètres dans le contexte de contrôle.
+### R0 — 2026-11-19: initial decision
 
-* **`Patch` numérote ses propres changements** : une révision qui avance dès que quelque chose change, et une par
-  emplacement qui avance quand ses paramètres changent. Ses champs sont privés : `set_params`, `set_route`, `hold`,
-  `set_parts`, `update` comptent ce qui diffère ; `parts()`, `held()`, `revision()` le lisent.
-* **Le moteur écrit dans son patch** (`set_parts` avec ce que rendent les applets, puis `hold`) au lieu d'en bâtir un
-  neuf ; `Engine::params_revision` disparaît au profit de `Engine::patch().revision()`.
-* **`Follower` ne garde que des numéros** (`[Option<u32>; N]` au lieu de `[Option<Params>; N]`) ; `follow(&patch,
-  rate)` et `Player::play(&patch)` ne prennent plus de révision à part.
-* Gain attendu au tick : quelques centaines de cycles par changement, sous la dispersion de `publish` ; firmware
-  `.text` −1 656 o, `.rodata` −248 o, pile −40 o (le chemin le plus profond est celui du démarrage, que ce
-  changement ne touche pas). Échantillons identiques au bit près.
+* Option A, after the module's surveys (D-039, lot 9b). `Voice::set_params` stays, defined as
+  `apply(&Setup::new(params, rate))`, for the engine's 1 kHz voice, the simulator and Rack. The setup is `Copy`, with
+  no allocation; it is built outside the critical section.
+* The loop left a setup of about 300 bytes in `MAILBOX` on each change.
 
-Mesuré sur le module après ces deux révisions (`docs/plan/avancement/nettoyage-audio.md`) : `publish` −25 % avec deux
-`SUPERSAW` modulées (28,1 → 21,1 µs), −23 % avec quatre (41,9 → 32,3 µs), `voice_params` −23 % ; `audio` inchangé.
-Reste un coût fixe d'≈ 10 µs par tick qui change, celui des quatre emplacements de `Changes`.
+<a id="r1"></a>
+
+### R1 — 2026-11-21: a revision rather than a comparison
+
+* `audio::publish` compared the `Params` (80 bytes) and the output calibration with `MAILBOX`'s every tick, under a
+  critical section: 1.55 µs a tick on the module (D-044, `publish` step).
+* The engine numbered its parameters (`Engine::params_revision`); the firmware's `audio::Publisher` kept the revision
+  and calibration published, and took the critical section only when one of them changed. `rest_outputs` forgot the
+  revision so that the next publication sent the parameters again.
+* Measured: an unchanged tick cost 1.02 µs to `publish` instead of 1.46 to 1.56.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-22: the engine renders no voice, each backend plays its own
+
+* The engine rendered a sample of its own voice every tick, a legacy of CV outputs before the audio path. On the
+  module those outputs were muted (`MutedOutputs`); in Rack, `oc_engine_audio`'s voice overwrote them. Only the
+  simulator really played the engine's voice.
+* A first attempt cut the engine's voice on the module by a mode (`play_elsewhere`); replaced by an engine that renders
+  no voice, with `Follower` and `Player` in `oc_core::audio`.
+* Consequences: what the engine sees of the outputs is one tick late; what the jacks carry does not change; on the
+  module, `cv_out` shows the interrupt's samples. The profile's `outputs` step measures `Engine::write_outputs` and
+  disappears from the module and Rack. Measurements: `docs/plan/avancement/etape-11.md`.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-25: a setup without parameters, a voice without parameters
+
+* `audio::Setup` carried the rate and a copy of its `Params`; `Voice` another, for `Voice::params()`, `set_rate` and
+  for not preparing unchanged parameters: leftovers of the engine that rendered its voice.
+* `Setup<G>` holds `G::Setup` only; `Setup::REST` replaces `Setup::rest(rate)`. `Voice` keeps its rate and the
+  generator's state; `set_params` always prepares. `Player::set_rate` (Rack) forgets what it followed
+  (`Follower::forget`).
+* Firmware `.text` −716 bytes, `.rodata` −208, `.data` −400 (`MAILBOX`: one `Params` less per slot), stack −8;
+  samples bit for bit the same.
+
+<a id="r4"></a>
+
+### R4 — 2026-11-25: the patch numbers its changes, slot by slot
+
+* The engine compared a new `Patch` with its own every tick and advanced a global revision; the `Follower` then
+  compared each slot's `Params` with a copy of the last prepared.
+* `Patch` numbers its own changes, overall and per slot; its fields are private (`set_params`, `set_route`, `hold`,
+  `set_parts`, `update` count what differs). The engine writes into its patch; `Engine::params_revision` gives way to
+  `Engine::patch().revision()`. `Follower` keeps `[Option<u32>; N]` rather than `[Option<Params>; N]`.
+* Firmware `.text` −1 656 bytes, `.rodata` −248, stack −40; samples bit for bit the same. On the module, after
+  [R3](#r3) and this revision (`docs/plan/avancement/nettoyage-audio.md`): `publish` −25 % with two modulated
+  `SUPERSAW`, −23 % with four, `voice_params` −23 %, `audio` unchanged. A fixed cost of about 10 µs per changing tick
+  remains, that of the four slots of `Changes`.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06: recorded on consolidation
+
+Drifts between the text and the code, found on consolidation:
+
+* The firmware's publisher is `oc_realtime::dac::Publisher`, and `MAILBOX` lives in `oc-realtime`, no longer in the
+  firmware's `audio` module (D-033, revisions of 2026-11-25 and 2026-11-26).
+* `Follower`, `Player`, `Voices` and `Changes` are generic in `oc_core::audio` and made concrete for the image in
+  `oc_core::playback`, not in `audio` alone (D-044, revision of 2026-11-25).
+* `Follower::follow` returns `Changes` (the setups of the slots that moved, every route and held level), not one
+  setup; `Player` holds `Voices`, one voice per slot (D-046).
