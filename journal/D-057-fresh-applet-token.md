@@ -1,120 +1,171 @@
-# D-057 — Une applet neuve : une constante écrite en place, puis démarrée, gardée par un jeton
+# D-057 — A fresh applet: a constant written in place, then started, guarded by a token
 
 | | |
 |---|---|
-| **Identifiant** | D-057 |
-| **Date** | 2026-12-05 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée deux fois (2026-12-05 : `Unstarted`, puis `blank` rend un `Unstarted` ; voir en fin) |
-| **Commits** | branche `stack-in-place` (PR #50, issue #38) : cette entrée avec le code qu'elle décrit |
-| **Relations** | précise le trait `App` de D-043 ; budget de pile de D-038 ; s'appuie sur D-056 (états d'applet réduits) ; `oc-core` sans `unsafe` (D-002) |
+| **Identifier** | D-057 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | branch `stack-in-place` (PR #50, issue #38): this entry with the code it describes, `a129c6e`; revisions: see [R1](#r1) to [R3](#r3) |
+| **Relations** | refines D-043's `App` trait; the stack budget of D-038; relies on D-056 (smaller applet states); `oc-core` without `unsafe` (D-002) |
 
-## 1. Contexte
+## 1. Context
 
-Construire une applet à l'exécution (`Self::App(App::new())`) la bâtit sur la pile puis la déplace : Rust ne promet pas
-de construire en place, et LLVM ne superpose pas les bras d'un `match`. `Instance::new` portait ainsi un temporaire de
-chaque applet, sur le chemin le plus profond de la boucle (D-038, issue #38). Écrire une **constante** directement là
-où vit l'applet supprime ces temporaires (mesures : `docs/plan/avancement/pile-38.md`).
+Building an applet at run time (`Self::App(App::new())`) builds it on the stack and then moves it: Rust does not
+promise construction in place, and LLVM does not overlap the arms of a `match`. `Instance::new` thus carried a
+temporary of every applet, on the deepest path of the loop (D-038, issue #38). Writing a **constant** straight where
+the applet lives removes those temporaries (measurements: `docs/plan/avancement/pile-38.md`).
 
-Une applet n'est pas toujours une constante : `MELODY` tire sa séquence au départ, ce qu'une `const fn` ne peut pas
-faire. Il faut donc deux temps : la constante, puis un démarrage sur place. Entre les deux existe une applet **non
-démarrée**, qu'il ne doit pas être possible de faire tourner, d'afficher ou de copier dans un emplacement. Un premier
-essai (`App::start`, vide par défaut, appelé par `Instance::restart`) changeait le sens de `MelodyApp::new` (plus de
-séquence) et laissait l'appel à `start` à la discipline de chaque appelant : rien n'empêchait de l'oublier. L'exigence
-de l'utilisateur : que le chemin d'initialisation soit sûr par construction, indépendamment des tests.
+An applet is not always a constant: `MELODY` draws its sequence at start, which a `const fn` cannot do. So there are
+two stages: the constant, then a start in place. Between the two lives an applet **not started**, which it must not be
+possible to run, display or copy into a slot.
 
-## 2. Options envisagées
+A first attempt (`App::start`, empty by default, called by `Instance::restart`) changed the meaning of
+`MelodyApp::new` (no sequence any more) and left the call to `start` to each caller's discipline: nothing prevented
+forgetting it. The requirement: an initialisation path safe by construction, independently of the tests.
 
-1. **Encapsulation et test** : la constante en `pub(crate)`, seul `restart` l'utilise ; `new()` rend une applet
-   démarrée ; un test compare `Instance::new(id)` à `XApp::new()` pour chaque applet. Sans `unsafe`, mais la garantie
-   dans `oc-core` repose sur le test.
-2. **Typestate par valeur** : `Blank<A>` distinct de `A`, `fn start(self: Blank<A>) -> A`. Garanti par le type, mais
-   `start` prend et rend l'applet par valeur : c'est le déplacement qu'on cherche à supprimer.
-3. **Typestate sur place par `MaybeUninit`** : la place est un `MaybeUninit<A>` tant que l'applet n'est pas démarrée,
-   une seule fonction l'écrit, la démarre et rend `&mut A`. Il faut alors refaire `Instance` en union étiquetée à la
-   main (`app`, `app_mut`, `find`, `Clone`, `Debug`, constantes), avec de l'`unsafe` dans `oc-core`, contraire à
-   D-002, et un invariant que le compilateur ne vérifie plus.
-4. **Un jeton de capacité** : un type vide `fresh::Blank`, au champ privé, que seul le module `apps::fresh` peut
-   fabriquer. La constante d'une applet s'obtient par `const fn blank(_: Blank) -> Self`, son démarrage par
-   `App::start(&mut self, _: &Blank)` : sans jeton, ni l'une ni l'autre. Le module `fresh` est le seul à en tenir, et
-   ses deux chemins démarrent toujours l'applet.
+Two gaps appeared later: inside `apps::fresh` a path could still forget `start` ([R1](#r1)), and `blank` still gave a
+bare applet ([R2](#r2)). A constant written per variant was not always fully in place ([R3](#r3)).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-D'abord l'option 1, puis, sur l'exigence d'une garantie indépendante des tests, l'option 4 ; l'option 3 esquissée
-pour en montrer la portée et écartée.
+**Who may make and start an applet:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+1. **Encapsulation and a test**: the constant `pub(crate)`, used by `restart` alone; `new()` returns a started
+   applet; a test compares `Instance::new(id)` with `XApp::new()` for every applet. No `unsafe`, but the guarantee in
+   `oc-core` rests on the test.
+2. **Typestate by value**: `Blank<A>` distinct from `A`, `fn start(self: Blank<A>) -> A`. Guaranteed by the type,
+   but `start` takes and returns the applet by value: the very move to remove.
+3. **Typestate in place through `MaybeUninit`**: the place is a `MaybeUninit<A>` until the applet is started; a
+   single function writes it, starts it and returns `&mut A`. `Instance` must then be redone as a hand-written tagged
+   union (`app`, `app_mut`, `find`, `Clone`, `Debug`, constants), with `unsafe` in `oc-core`, against D-002, and an
+   invariant the compiler no longer checks.
+4. **A capability token**: an empty type `fresh::Blank`, its field private, that only `apps::fresh` can make. An
+   applet's constant comes from `const fn blank(_: Blank)`, its start from `App::start(&mut self, _: &Blank)`:
+   without a token, neither.
 
-**L'option 4.**
+**That `start` is called** ([R1](#r1)):
 
-* **`apps::fresh`** tient le jeton (`Blank`, taille nulle, champ privé, ni `Clone` ni `Copy`) et les seuls chemins vers
-  une applet neuve :
-  * `Instance::restart(&mut self, id)` : la constante de l'applet écrite bras par bras dans `*self`, puis `start`
-    sur place ; `Instance::new` passe par lui ;
-  * `fresh::started(blank)` : la constante prise par valeur puis démarrée, pour `XApp::new()` (tests, bancs,
-    `Default`), hors du chemin du firmware.
-* **Chaque applet** fournit `pub const fn blank(_: Blank) -> Self` (ses réglages par défaut, rien de calculé),
-  `pub fn new() -> Self` qui passe par `fresh::started`, et implémente `App::start(&mut self, _: &Blank)`, **sans
-  implémentation par défaut** : chaque applet écrit le sien, vide s'il n'y a rien à calculer.
-* **`new()` garde son sens** : une applet prête, `MELODY` avec sa séquence tirée.
-* **`Instance::NOTHING`**, la constante des emplacements vides, est écrite dans `fresh` : `NOTHING` n'a pas d'état,
-  son `start` est vide.
+* each path in `fresh` calls it, checked on review;
+* **the constant leaves `fresh` only in a form that must be started**: `Unstarted` by value, an `UnstartedIn` guard
+  in place that starts the applet on drop, and `mem::forget` denied.
 
-Pourquoi : la garantie vient du compilateur (visibilité d'un champ), sans `unsafe` et sans changer la forme
-d'`Instance`. Qui n'est pas dans `fresh` ne peut ni obtenir une applet non démarrée ni démarrer une applet ; ce qui
-doit être relu se limite à un module de quelques dizaines de lignes, comme les modules `unsafe` du firmware.
+**What `blank` returns** ([R2](#r2)): a bare applet; **an `Unstarted<Self>`**.
 
-Limite connue : le module d'une applet peut toujours écrire `Self { .. }` lui-même, ce qu'aucune règle de visibilité
-n'empêche ; c'est le corps de son `blank`, et nulle part ailleurs.
+**How the constant is written in place** ([R3](#r3)): the variant around a constant applet
+(`Instance::Ratchet(const { .. })`); **a constant of the whole enum**, tag included.
 
-## 5. Ce qui nous ferait changer d'avis
+## 3. Decision
 
-* Une applet dont le démarrage a besoin d'un contexte (l'hôte, une assignation, le temps) : `start` prendrait alors
-  plus qu'un jeton, et la question de qui le fournit reviendrait.
-* Une version de Rust qui construit en place de façon garantie (ou des `const fn` capables du tirage de `MELODY`) :
-  le jeton et le démarrage en deux temps deviendraient inutiles.
-* Un jeton qui fuit : une fonction qui en rendrait un hors de `fresh` annulerait la garantie ; `Blank` ne doit jamais
-  devenir `Clone`, `Copy` ou `Default`.
+**Option 4**, the capability token, in `crates/oc-core/src/apps/fresh.rs`.
 
-## Révision du 2026-12-05 : l'oubli de `start` rendu impossible (`Unstarted`)
+**The token** `Blank`: zero-sized, its field private, neither `Clone`, `Copy` nor `Default`. Only `fresh` makes one,
+and none of its uses returns or keeps one.
 
-**Ce qui manquait.** Le jeton dit *qui* peut fabriquer et démarrer une applet, pas *que* `start` soit appelé : dans
-`apps::fresh`, un nouveau chemin qui écrit une constante et oublie `start` compilait. Seule la relecture le voyait
-(relevé par l'utilisateur).
+**Each applet** provides:
 
-**Ce qui change.** Une constante d'applet ne sort plus de `fresh` que sous une forme qui oblige à la démarrer :
+* `pub const fn blank(token: Blank) -> Unstarted<Self>`: its defaults, nothing computed, wrapped by
+  `Unstarted::new(Self { .. }, token)` ([R2](#r2));
+* `pub fn new() -> Self`, `fresh::blank(Self::blank).start()`: a ready applet, `MELODY` with its sequence drawn
+  ([R1](#r1));
+* its own `App::start(&mut self, _: &Blank)`, **with no default implementation**: empty when nothing is computed.
 
-* **par valeur** : `fresh::blank(make) -> Unstarted<A>`, dont le champ est privé ; l'applet ne s'obtient que par
-  `Unstarted::start(self) -> A`. Un vrai typestate : oublier `start`, c'est ne pas avoir d'applet, ce que le
-  compilateur refuse dès qu'on veut s'en servir. Chaque applet : `new()` = `fresh::blank(Self::blank).start()`.
-  Déplacement par valeur, hors du chemin du firmware. `fresh::started` disparaît.
-* **sur place** : `write_blank(instance, id) -> UnstartedIn<'_>`, seule fonction qui écrit une constante dans une
-  `Instance` ; le garde ne tient qu'un pointeur, et son `Drop` démarre l'applet. `Instance::restart` se réduit à
-  `drop(write_blank(self, id))`. Le typestate par valeur ne s'applique pas ici (la constante est déjà dans
-  l'`Instance`), d'où le garde.
-* **`clippy::mem_forget` interdit dans `oc-core`** : oublier le garde par `mem::forget` ne compile plus.
+**By value** (`fresh::blank`, for the tests, the benches and `Default`): an `Unstarted<A>`, whose applet is out of
+reach but through `Unstarted::start(self) -> A`. Forgetting `start` means having no applet ([R1](#r1)).
 
-**Ce qui reste possible**, chaque fois explicite : `ManuallyDrop::new(garde)` (aucun lint ne l'interdit) ; écrire
-`Self { .. }` dans le module d'une applet (le corps de son `blank`) ; `Instance::NOTHING`, la seule constante écrite
-hors d'un garde, `NOTHING` n'ayant ni état ni démarrage. Le jeton n'est fabriqué que par `blank`,
-`Unstarted::start`, le `drop` d'`UnstartedIn`, les bras de `write_blank` et `Instance::NOTHING`, aucun ne le rendant
-ni ne le gardant.
+**In place** (`Instance::restart`, the firmware's path):
 
-**Coût** : une quarantaine de lignes dans `fresh.rs` ; pile, cadres et tailles inchangés (le garde est inliné dans
-`restart`, `.rodata` +8 o). Un troisième doctest `compile_fail` vérifie qu'on ne prend pas l'applet d'un `Unstarted`
-sans la démarrer.
+* `write_blank(instance, id)` is the only function that writes a constant into an `Instance`. It returns an
+  `UnstartedIn` guard, a pointer only, whose `drop` starts the applet ([R1](#r1)).
+* Each arm writes a constant of the whole `Instance`, tag included, copied straight from `.rodata` ([R3](#r3)).
+* `Instance::restart` is `drop(write_blank(self, id))`; `Instance::new` goes through it.
 
-## Révision du 2026-12-05, suite : `blank` ne rend plus une applet nue
+**`clippy::mem_forget` is denied in `oc-core`**: forgetting the guard does not compile ([R1](#r1)).
 
-**Ce qui restait.** `blank(_: Blank) -> Self` rendait une applet nue, non démarrée : là où il y a un jeton (dans
-`fresh`), on pouvait encore la prendre et s'en servir sans la démarrer (relevé par l'utilisateur).
+**`Instance::NOTHING`**, the constant of empty slots, is written in `fresh`, outside a guard: `NOTHING` has no state
+and its `start` does nothing.
 
-**Ce qui change.** `blank(token: Blank) -> Unstarted<Self>` : l'applet sort de sa constante déjà enfermée, par
-`Unstarted::new(app, token)` (une `const fn`, qui prend elle aussi le jeton). `fresh::blank(make)` ne fait plus que
-fournir le jeton. Une applet non démarrée n'existe plus nue qu'à trois endroits, tous dans `fresh.rs` et visibles à la
-relecture : le corps d'`Unstarted::start`, les bras de `write_blank` (`const { App::blank(Blank(())).0 }`, la
-constante passée aussitôt au garde) et `Instance::NOTHING` ; plus le littéral `Self { .. }` dans le corps du `blank`
-de chaque applet, que Rust ne permet pas d'interdire au module qui définit le type. Pile, cadres et tailles
-inchangés : la projection `.0` se fait dans le bloc `const`, la constante reste écrite en place.
+**What remains possible**, each time explicit and visible on review:
 
+* `ManuallyDrop::new(guard)`, which no lint forbids;
+* an applet not started exists bare only inside `Unstarted::start`, in the arms of `write_blank` and in
+  `Instance::NOTHING`, all in `fresh.rs` ([R2](#r2));
+* the literal `Self { .. }` in the body of each applet's `blank`, which Rust cannot forbid to the module that defines
+  the type.
+
+Three `compile_fail` doctests check that no token can be made outside `fresh`, that no applet's `blank` can be called
+there, and that an `Unstarted`'s applet cannot be taken without starting it.
+
+## 4. Why
+
+* **A token rather than encapsulation and a test** (option 1). The guarantee comes from the compiler (a field's
+  visibility), not from a test.
+* **A token rather than a typestate by value** (option 2). Option 2 moves the applet, the cost to remove.
+* **A token rather than `MaybeUninit`** (option 3). No `unsafe` in `oc-core` and no change to `Instance`'s shape.
+  Whoever is outside `fresh` can neither obtain an applet not started nor start one; what must be reviewed is a
+  module of a few dozen lines, like the firmware's `unsafe` modules.
+* **`Unstarted` and a guard rather than a call checked on review** ([R1](#r1)). The token says *who* may make and
+  start an applet, not *that* `start` is called: a new path in `fresh` that forgot it compiled. By value a true
+  typestate applies; in place the constant is already in the `Instance`, hence the guard.
+* **`blank` returning `Unstarted` rather than a bare applet** ([R2](#r2)). Where a token existed, a bare applet could
+  still be taken and used without being started.
+* **A whole-enum constant rather than a variant around a constant** ([R3](#r3)). For a variant whose payload sits
+  behind padding after the tag, LLVM copied the constant to the stack, wrote the tag, then copied padding and
+  payload from the stack; a whole-enum constant is one copy from `.rodata`.
+
+## 5. What would change our mind
+
+* An applet whose start needs a context (the host, an assignment, the time): `start` would take more than a token,
+  and the question of who provides it would return.
+* A Rust version that guarantees construction in place (or `const fn` able to draw `MELODY`'s sequence): the token
+  and the two-stage start would become unnecessary.
+* A leaking token: a function returning one outside `fresh` would void the guarantee; `Blank` must never become
+  `Clone`, `Copy` or `Default`.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-05: initial decision
+
+Option 4, after option 1 and with option 3 sketched to show its reach and rejected. `fresh` held the token and the
+only paths to a fresh applet: `Instance::restart`, the constant written arm by arm into `*self` then started in
+place, and `fresh::started(blank)`, the constant taken by value then started, for `XApp::new()`. Each applet
+provided `pub const fn blank(_: Blank) -> Self` and `new()` through `fresh::started`, and wrote its own `start`, with
+no default implementation. Known limit: an applet's module can still write `Self { .. }`, in the body of its
+`blank`.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-05: forgetting `start` made impossible (`Unstarted`)
+
+* The token said who could make and start an applet, not that `start` was called: inside `fresh`, a new path that
+  wrote a constant and forgot `start` compiled. Only review saw it.
+* By value: `fresh::blank(make) -> Unstarted<A>`, the applet reachable only through `Unstarted::start`. `new()` is
+  `fresh::blank(Self::blank).start()`; `fresh::started` goes.
+* In place: `write_blank(instance, id) -> UnstartedIn<'_>`, a guard whose `drop` starts the applet;
+  `Instance::restart` becomes `drop(write_blank(self, id))`.
+* `clippy::mem_forget` denied in `oc-core`.
+* Cost: some forty lines in `fresh.rs`; stack, frames and sizes unchanged (the guard inlined in `restart`, `.rodata`
+  +8 bytes). A third `compile_fail` doctest.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-05: `blank` no longer gives a bare applet
+
+`blank(_: Blank) -> Self` still gave a bare applet not started: where a token existed, in `fresh`, it could be taken
+and used without being started. `blank(token: Blank) -> Unstarted<Self>` now wraps it through `Unstarted::new(app,
+token)`, a `const fn` that takes the token too; `fresh::blank(make)` only provides the token. The arms of
+`write_blank` take `.0` inside the `const` block and hand the constant straight to the guard. Stack, frames and sizes
+unchanged.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: whole-enum constants, recorded on consolidation
+
+Made on 2026-12-05 (`a689a5a`, issue #38) without a revision of this entry. `Instance::Ratchet(const { .. })` was
+not fully in place: for a variant whose payload sits behind padding after the tag, LLVM copied the constant to the
+stack, wrote the tag, then copied padding and payload from the stack. Each arm of `write_blank` now writes a
+constant of the whole `Instance`, as `Instance::NOTHING` already was; `Sound::apply` does the same. Measured:
+`Instance::restart` 188 → 16 bytes of frame, `Sound::apply` 208 → 32, the deepest interrupt 656 → 480 bytes
+(`docs/plan/avancement/pile-38.md`).
