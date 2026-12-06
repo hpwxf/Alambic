@@ -1,69 +1,156 @@
-# D-017 — CI GitHub Actions, `clippy::pedantic` hôte et ARM, toolchain `stable` non épinglée
+# D-017 — GitHub Actions CI, `clippy::pedantic` on the host and on ARM, a pinned toolchain equal to the MSRV
 
 | | |
 |---|---|
-| **Identifiant** | D-017 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `1524760` (`ci.yml`, lints de workspace, `rust-toolchain.toml`), `8bdd9bc` (correctif clippy qui bloquait `-D warnings`), 2026-11-16 (toolchain épinglée 1.100.0 ; tests macOS à la demande) |
+| **Identifier** | D-017 |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
+| **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034) |
 
-## 1. Contexte
+## 1. Context
 
-Le plan voulait que la CI compile les trois cibles, exécute les tests et les benchmarks, avec `deny(warnings)`,
-`clippy::pedantic` et `rustfmt`. Le firmware est exclu de `default-members` (D-003), donc un `clippy` nu ne le voit
-pas ; et `RUSTFLAGS` ne peut pas servir à refuser les avertissements (D-004).
+The foundation plan wanted CI to compile the three targets and run the tests and the benchmarks, with
+`deny(warnings)`, `clippy::pedantic` and `rustfmt`. The firmware is outside `default-members` (D-003), so a bare
+`clippy` does not see it. `RUSTFLAGS` cannot serve to deny warnings (D-004).
 
-## 2. Options envisagées
+Needs that appeared later:
 
-**A** — CI minimale (fmt + test hôte). **B** — CI complète : `rustfmt` ; `clippy --all-targets --all-features
--D warnings` sur l'hôte **et** `clippy -p oc-firmware --target thumbv7em-none-eabihf -D warnings` ; tests sur
-Linux et macOS ; image firmware (`build`, `size`, `hex`) publiée en artefact ; benchmarks compilés (`--no-run`).
+* CI failed on `master`, and the local definition of done differed from what CI runs ([R1](#r1)).
+* A floating `stable` toolchain, with `-D warnings` and `pedantic`, made CI irreproducible over time; the declared
+  MSRV was tested nowhere ([R2](#r2)).
+* macOS runners are slow and billed at a much higher rate ([R3](#r3)).
 
-Pour la toolchain : canal `stable` flottant, ou version épinglée (comme `make_sound/D-016`, Rust 1.98.1).
+## 2. Options considered
 
-## 3. Ce que l'assistant a proposé
+**The scope of CI:**
 
-**B**, et le canal `stable` (`1524760`). `rust-version = "1.85"` est déclaré dans le workspace.
+* **A** — a minimal CI: `rustfmt` and the host tests.
+* **B** — a complete CI: `rustfmt`; `clippy --all-targets --all-features -D warnings` on the host **and** `clippy` for
+  the firmware on `thumbv7em-none-eabihf`; tests on Linux and macOS; the firmware image (`build`, `size`, `hex`)
+  published as an artefact; benchmarks compiled (`--no-run`).
 
-## 4. Ce que nous avons décidé, et pourquoi
+**The toolchain** ([R2](#r2)):
 
-**B**. Lints de workspace : `clippy::pedantic` (warn), `missing_debug_implementations`, `unreachable_pub`,
-`rust_2018_idioms` ; seul `module_name_repetitions` est permis globalement, tout autre `#[allow]` est local et
-justifié en une ligne. Le plugin VCV est hors CI (SDK téléchargé à la main, `190fb3f`).
+* the floating `stable` channel;
+* a pinned version, as `make_sound`'s D-016 (Rust 1.98.1), and a dedicated MSRV job;
+* a pinned version that is also the declared MSRV.
 
-## 5. Ce qui nous ferait changer d'avis
+**The macOS tests** ([R3](#r3)):
 
-* Une CI qui casse sans changement de code, parce qu'un nouveau `stable` ajoute un lint `pedantic` : c'est le prix du
-  canal flottant combiné à `-D warnings`.
-* Un contributeur sur la MSRV déclarée qui ne compile pas : la MSRV n'est vérifiée nulle part.
+* at every push;
+* on demand.
 
-## Révision (2026-11-16) — toolchain épinglée, MSRV = toolchain
+**The reference screens under `--all-features`** ([R1](#r1)):
 
-`rust-toolchain.toml` passe du canal `stable` à **`1.100.0`**, et `rust-version` de `1.85` à **`1.100`**, à la demande
-de l'utilisateur. Une seule version fait foi : celle qu'utilisent le développement local et la CI, qui est aussi la
-version minimale déclarée — la MSRV est donc testée par chaque job, sans job dédié. La monter est un commit délibéré
-(changer les deux valeurs, corriger les nouveaux lints).
+* CI testing without `--all-features`;
+* the reference screens always in braille (D-013).
 
-Constaté au passage, exactement le risque du point ouvert : clippy 1.100 a fait échouer `-D warnings` sur du code
-inchangé (`manual_is_multiple_of`, `collapsible_if` avec les chaînes de `let` de l'édition 2024,
-`assert_is_empty`). Huit corrections mécaniques, sans changement de comportement, dans le même commit. Le passage
-ouvre aussi la voie aux dépendances qui exigent une version récente (vergen 10 : 1.96, D-025).
+## 3. Decision
 
-## Révision (2026-11-16) — tests macOS à la demande
+**B**, in `.github/workflows/ci.yml`:
 
-À la demande de l'utilisateur, le job de tests ne tourne plus par défaut que sur Linux. Les runners macOS sont lents
-et facturés bien plus cher ; le job `test-macos` ne s'exécute que sur lancement manuel (`workflow_dispatch`, case
-« macos » cochée). Ce qui est perdu par défaut : une régression propre à macOS (chemins, `make`/SDK, `llvm-tools` du
-sysroot) n'est plus vue à chaque push ; elle reste couverte par le développement local, qui se fait sur macOS, et par
-un lancement manuel avant une version.
+* `rustfmt --check`;
+* `cargo clippy --all-targets --all-features -- -D warnings` on the host;
+* `cargo clippy` for `oc-firmware`, `oc-board` and `oc-realtime` on `thumbv7em-none-eabihf`, `-D warnings`
+  ([R4](#r4));
+* `cargo test --all-features` on Linux; on macOS only when run by hand, "macos" ticked ([R3](#r3));
+* the firmware image: `cargo xtask build`, `size`, `hex`, then `flash --dry-run` (D-016), the HEX uploaded as an
+  artefact ([R1](#r1));
+* the benchmarks compiled, `cargo bench --no-run`.
 
-## Points ouverts (revue du 2026-11-16)
+Warnings are denied per invocation; `RUSTFLAGS` is never set (D-004).
 
-* **Traité au lot 3a** (D-013, révision du 2026-11-16 ; « fait » = commandes CI dans `AGENTS.md`, D-001). **La CI échouait** sur `cargo test --all-features` (D-013 : feature `octant` contre écrans de référence en
-  braille). La commande documentée dans `CLAUDE.md` (`cargo test`) ne lance pas les features et passe : la
-  définition locale de « fait » et la CI divergent.
-* **Traité** (révision ci-dessus), sauf `cargo deny` (point suivant). Constat d'origine : canal `stable` non épinglé + `-D warnings` + `pedantic` : CI non reproductible dans le temps. Et `rust-version =
-  "1.85"` n'est testé par aucun job. Épingler une version (et la monter délibérément), ou ajouter un job MSRV.
-* Pas de politique de dépendances (`cargo deny` : licences, sources, avis de sécurité), contrairement à
-  `make_sound/D-008` et `D-016`. Lié à D-022.
+**The toolchain** ([R2](#r2)): `rust-toolchain.toml` pins **1.100.0**, and `rust-version` is **1.100**. One version
+holds for local development and CI, and it is the declared minimum. Raising it is a deliberate commit: both values
+change, and the new lints are fixed. The toolchain also carries the `wasm32-unknown-unknown` target for the browser
+tools (D-031, [R4](#r4)).
+
+**Workspace lints** (root `Cargo.toml`): `clippy::pedantic`, `missing_debug_implementations`, `unreachable_pub`,
+`rust_2018_idioms`, all as warnings. Only `module_name_repetitions` is allowed workspace-wide; any other `#[allow]`
+is local and justified in one line.
+
+**The local definition of done** is the CI commands, listed in `AGENTS.md` (D-001, [R1](#r1)).
+
+The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
+
+## 4. Why
+
+* **B rather than A.** The plan asked for every target, the tests and the benchmarks under `deny(warnings)`. The
+  firmware needs its own `clippy` job, outside `default-members`.
+* **A pinned toolchain rather than `stable`** ([R2](#r2)). A floating channel with `-D warnings` and `pedantic`
+  breaks CI with no change of code: clippy 1.100 did exactly that.
+* **The MSRV equal to the pinned version rather than a dedicated job** ([R2](#r2)). Every job then tests the MSRV.
+  The newer toolchain also admits dependencies that need it (vergen 10 needs 1.96, D-025).
+* **macOS on demand rather than at every push** ([R3](#r3)). Its runners are slow and billed at a much higher rate.
+  Local development, on macOS, and a manual run before a release cover it.
+* **Braille references rather than a CI without `--all-features`** ([R1](#r1)). CI must keep compiling every feature
+  (D-013).
+* **Warnings denied per invocation rather than through `RUSTFLAGS`.** The variable replaces the target's flags from
+  `.cargo/config.toml` and drops `-Tt4link.x` (D-004).
+* **The plugin out of CI.** Its SDK is not fetched automatically.
+
+## 5. What would change our mind
+
+* A regression specific to macOS (paths, `make` and the SDK, the sysroot's `llvm-tools`) found late: what the macOS
+  job on demand gives up ([R3](#r3)).
+
+## Open points (review of 2026-11-16)
+
+* No dependency policy (`cargo deny`: licences, sources, security advisories), unlike `make_sound`'s D-008 and
+  D-016. Linked to D-022.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-08-01: initial decision (retrospective, recorded on 2026-11-16)
+
+* **B** (`1524760`), with the floating `stable` channel; `rust-version = "1.85"` declared in the workspace.
+* The workspace lints as above; the VCV plugin out of CI.
+* What would have changed our mind: CI breaking with no change of code because a new `stable` adds a `pedantic`
+  lint; a contributor on the declared MSRV who cannot compile, since the MSRV was checked nowhere.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16: CI green again, done = the CI commands, the gate in CI (lot 3a)
+
+* The review of 2026-11-16 found CI red: `cargo test --all-features` enabled `octant`, and 5 of the 9 scenarios
+  failed against their braille reference screens. The documented local command (`cargo test`) enabled no feature
+  and passed: the local definition of done and CI differed.
+* The reference screens are now always rendered in braille (D-013, revision of 2026-11-16, `f862a9e`).
+* "Done" is the CI commands, listed in `AGENTS.md` (D-001).
+* The `firmware` job runs `cargo xtask flash --dry-run` (D-016, revision of 2026-11-16, `86e80dd`).
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16: the toolchain pinned, the MSRV equal to it (`27e3de1`)
+
+* `rust-toolchain.toml` moves from `stable` to **1.100.0**, and `rust-version` from 1.85 to **1.100**.
+* On the way, clippy 1.100 failed `-D warnings` on unchanged code (`manual_is_multiple_of`, `collapsible_if` with
+  the 2024 edition's `let` chains, `assert_is_empty`): eight mechanical fixes, with no change of behaviour, in the
+  same commit.
+* This settles the review's point on the toolchain and the MSRV; `cargo deny` stays open.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-16: macOS tests on demand (`f180fb1`)
+
+* The test job runs on Linux only by default.
+* `test-macos` runs only when launched by hand (`workflow_dispatch`, "macos" ticked).
+* What is lost by default: a regression specific to macOS is no longer seen at every push.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: ARM clippy on three crates, the WebAssembly target (recorded on consolidation)
+
+These changes came with other entries and were not recorded here.
+
+* **The ARM `clippy` job covers `oc-board` and `oc-realtime`** with `oc-firmware` (`38fd01d`), since they left the
+  firmware (D-007 and D-033, revisions of 2026-11-26); like it, they build for the target only.
+* **The toolchain carries `wasm32-unknown-unknown`** (D-031, `63a6608`). CI tests `oc-web` on the host, but does not
+  build the web page for that target (`cargo xtask web`): the Pages workflow does, at each `v*` tag or by hand
+  (D-034).
+* `AGENTS.md`'s definition of done lists the format, both `clippy` runs, the tests, and `cargo xtask build` and
+  `size`. CI also runs `cargo xtask hex`, `flash --dry-run` and `cargo bench --no-run`.
