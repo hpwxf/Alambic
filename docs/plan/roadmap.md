@@ -30,6 +30,8 @@
 |---|---|---|
 | ? — seconde applet de déclenchement | sortie de l'étape 6 (terminée avec Ratchet seul, 2026-11-24) : une applet simple mais utile à côté de Ratchet, à décrire | D-032, D-036, D-043 |
 | ? — seconde carte | Teensy 4.1 / O.R.N.8 (notes locales non suivies) | D-003, D-007 |
+| ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) et l'encodeur droit tient le freeze (D-049) : à traiter plus tard, d'une autre manière | D-047, D-049, D-054 |
+| ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : freeze de toutes les instances ; forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; d'autres générateurs de rythme (style Multi Repetitor : plusieurs voies, motif euclidien) ; ITCM (bancs FlexRAM) | D-038, D-049, D-050, D-058 |
 
 ## Questions ouvertes
 
