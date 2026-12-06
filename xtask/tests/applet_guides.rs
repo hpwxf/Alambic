@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// The applets still without a guide. Each guide written removes its
 /// applet from this list; the list only shrinks, and a listed applet that
 /// has a guide fails the test so the list cannot go stale.
-const WITHOUT_GUIDE: [&str; 5] = ["diagnostic", "gfx_demo", "nothing", "scope", "tone"];
+const WITHOUT_GUIDE: [&str; 4] = ["diagnostic", "gfx_demo", "nothing", "scope"];
 
 /// The applets' parent directory, from the workspace's root.
 const APPS: &str = "crates/oc-core/src/apps";
