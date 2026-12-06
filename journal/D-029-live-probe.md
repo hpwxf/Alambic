@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-029 |
-| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-06 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7) |
+| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R8](#r8) |
 | **Relations** | revises D-002 (one more capability on `Clock`), D-003 (two more crates), D-011 (two CDC ports, no `imxrt-log`); serves D-023 (lot 3b's measurement); touches D-016 (restart into the bootloader without the button); the client reused in the browser by D-031; the audio interrupt's stages from D-033; requests added by D-043, D-045, D-046, D-050 and later |
 
 ## 1. Context
@@ -102,7 +102,10 @@ crates.
   messages change;
 * the server (`server.rs`), generic over the `Engine` and tested against `mock_engine` ([R2](#r2));
 * every request that changes behaviour goes through the engine (`Engine::force_output`, `Engine::raw_codes`, the
-  applets' model), so the three backends could serve it and it is tested once.
+  applets' model), so the three backends could serve it and it is tested once;
+* a reply is never dropped ([R8](#r8)): a request waits in the server's inbox until the outgoing queue has room for
+  the largest answer (`REPLY_ROOM`); a stream sample, which may be lost, is queued only if it leaves that room; the
+  firmware reads a USB packet only when the inbox can keep it, which holds the host back.
 
 **Firmware** ([R2](#r2), [R5](#r5), [R6](#r6)):
 
@@ -271,3 +274,19 @@ Drifts between the text and the code, found when the entry moved to English:
 * The probe serves far more than R3's commands: the applets' model (D-043), CV assignments (D-045, D-056),
   instances and routes (D-046, D-048), the patch file (D-050). The protocol version is 14. The list of commands
   is left to `docs/agents/tools.md`.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-06: no reply dropped
+
+* Seen on the module, in the browser page: a manual screen capture sometimes missing bands of lines, and the
+  *Apps* panel, after a click on slot 1, listing every slot one place to the left (`2 ACIDITY` shown as
+  `1 ACIDITY`) while the parameters below stayed those of slot 1.
+* Cause: a reply that did not fit the outgoing queue (4 KiB) was dropped. The host matches replies to requests by
+  their order and number, so the next request's first reply completed this one: a capture drew another message as
+  a page, the list lost its first slot. Several requests served from one packet, or a stream at every tick, fill
+  the queue: a capture takes 1,072 bytes, `ENTROPIC`'s description 1,277.
+* Now: requests wait in a 256-byte inbox (`Server::serve_waiting`) until 1,536 bytes are free (`REPLY_ROOM`,
+  checked against every applet's description in `oc-protocol/tests/server.rs`); samples leave that room; the
+  firmware reads a packet only when `Server::has_room_for` it. The page also refuses a capture or a list of slots
+  that is not whole (`Instances::is_whole`) rather than draw it.
