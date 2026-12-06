@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-031 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `web-tools` (`63a6608`); [R1](#r1) `c4074ae`; [R2](#r2) `1438b5c`; [R3](#r3) records `e4df940` |
+| **Commits** | branch `web-tools` (`63a6608`); [R1](#r1) `c4074ae`; [R2](#r2) `1438b5c`; [R3](#r3) records `e4df940`; [R4](#r4): see that revision |
 | **Relations** | **complements** D-016 (a second flashing path, the same gate) and D-029 (a second client of the probe); **revises** D-003 (three more crates); the page's deployment is D-034; its applet panel belongs to D-043 and D-045 |
 
 ## 1. Context
@@ -95,6 +95,11 @@ each function sits in a "For developers" box ([R1](#r1)).
 * the page says when the checks are reduced, shows the SHA-256 of the file (the one `cargo xtask flash` prints),
   and asks for an explicit confirmation.
 
+**The probe's answers** ([R4](#r4)): the page matches them to its requests by their order, as `oc-probe` does. A
+request that fails (no answer in time, a refusal, a capture not whole) leaves the session out of step: the requests
+sent after it fail with it, and the next one sends a hello first and drops every answer before its reply. A
+capture is drawn only if its eight pages come in order.
+
 **Reaching the bootloader** ([R3](#r3)): the probe's restart request when the module speaks the page's protocol;
 otherwise, or when the request is refused, the port opened at 134 baud.
 
@@ -178,3 +183,14 @@ otherwise, or when the request is refused, the port opened at 134 baud.
   that port (or one allowed earlier) at 134 baud, the rate the firmware already honoured
   (`crates/oc-firmware/src/usb.rs`). A refused restart request falls back the same way. `d73c4b4` shows the refusal
   in bold red.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: back in step after a failed request
+
+* The page matched each answer to the oldest request waiting. A request given up after its timeout, or refused
+  before its last answer, left answers that the next requests took as theirs, for the rest of the session.
+  `oc-probe` opens a session per command and never met it.
+* Now: a hello resynchronises the session after any failed request (field 3), and a capture must bring its pages
+  0 to 7 in order. What cut the captures was a loss below the browser, avoided by pacing the module's probe
+  port: D-029 [R9](D-029-live-probe.md#r9).

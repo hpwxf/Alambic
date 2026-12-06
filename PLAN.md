@@ -15,7 +15,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42` |
-| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (le dernier : 15) |
+| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (aucune en cours ; le dernier retiré : 15) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `AGENTS.md`, `docs/agents/`, `TESTING.md`, `crates/oc-firmware/MEMORY.md`, `README.md` | en anglais : règles des agents et annexes, protocole de test, carte mémoire, usage |
@@ -48,7 +48,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **12** — assignation des CV par la sonde (2026-11-22 → 11-24) | ✅ assignations au trait `App`, protocole 8, sous-panneau de la page | [etape-12](docs/plan/avancement/etape-12.md) |
 | **13** — plusieurs applets à la fois (2026-11-24 → 11-25) | ✅ quatre emplacements, page de routage ; **0.7.0** | [etape-13](docs/plan/avancement/etape-13.md) |
 | **14** — `MELODY` (2026-11-26 → 12-06) | ✅ mélodies aléatoires contrôlables, rythme qui boucle, éditeur pas à pas | [etape-14](docs/plan/avancement/etape-14.md) |
-| **15** — routage interne (2026-11-27 →) | ⏳ 15l : les pictos dans la page web | [etape-15](docs/plan/avancement/etape-15.md) |
+| **15** — routage interne (2026-11-27 → 12-07) | ✅ sorties CV d'une app en entrée d'une autre, protocole 11, sonde fiabilisée | [etape-15](docs/plan/avancement/etape-15.md) |
 | **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long | [etape-16](docs/plan/avancement/etape-16.md) |
 | **17** — patch dans un fichier (2026-11-27 → 12-06) | ✅ `cargo probe save` / `load`, TOML lisible par noms | [etape-17](docs/plan/avancement/etape-17.md) |
 | **18** — `ACID` (2026-12-03) | ✅ voix façon TB-303, diode ladder ZDF | [etape-18](docs/plan/avancement/etape-18.md) |
@@ -62,8 +62,6 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 
 Seuls les lots pas encore faits ; les autres sont dans le fichier d'avancement de leur étape.
 
-| Lot | Contenu | État |
-|---|---|---|
-| 15l | pictos du routage dans la page web | ⏳ page |
+Aucun.
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

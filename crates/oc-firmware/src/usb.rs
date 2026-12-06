@@ -47,6 +47,23 @@ const PACKET_BYTES: usize = MAX_PACKET as usize;
 // be read, and the probe would get no reply.
 const _: () = assert!(PACKET_BYTES <= oc_protocol::server::HOST_PACKET);
 
+/// The most the probe port sends in one loop period (journal/D-029, R9).
+///
+/// On macOS, a reader slower to wake than a burst is to arrive, a
+/// browser's, got no more than 931 bytes of it: the end of a screen capture
+/// sent at once (1,072 bytes) was lost below the browser. Bytes leave in
+/// packets of at most 512, so a budget of 1,024 would send two back to back,
+/// a burst above that ceiling; 512 would cross it as soon as the reader
+/// missed one period; 256 leaves three periods of slack. A margin chosen,
+/// not a maximum: 512 and 768 were not measured.
+///
+/// 256 bytes a millisecond is 256 KB/s, about 22 times a 115,200-baud
+/// serial line: a stream at every tick takes about 50 KB/s, the largest
+/// reply (an applet's description, 1.3 KB) about 5 ms. A need above it,
+/// such as audio, belongs on a USB function of its own (journal/D-029,
+/// field 5), not here.
+const PROBE_BYTES_PER_TICK: usize = 256;
+
 /// Control packets on endpoint 0.
 const EP0_PACKET: u8 = 64;
 
@@ -68,6 +85,8 @@ pub(crate) struct Usb {
     probe: Port,
     configured: bool,
     reboot_requested: bool,
+    /// What the probe port may still send in this loop period.
+    probe_budget: usize,
 }
 
 impl Usb {
@@ -112,7 +131,14 @@ impl Usb {
             probe,
             configured: false,
             reboot_requested: false,
+            probe_budget: PROBE_BYTES_PER_TICK,
         }
+    }
+
+    /// Starts a loop period: the probe port may send
+    /// [`PROBE_BYTES_PER_TICK`] again.
+    pub(crate) const fn start_period(&mut self) {
+        self.probe_budget = PROBE_BYTES_PER_TICK;
     }
 
     /// Serves the bus and sends what the log has queued. Cheap when no host
@@ -142,7 +168,9 @@ impl Usb {
         // nobody read and were lost. Held back, they stay at the head of the
         // queue, which drops new lines rather than old ones when full.
         if self.log.dtr() {
-            crate::usb_log::with_queue(|queue| send(&mut self.log, queue));
+            crate::usb_log::with_queue(|queue| {
+                send(&mut self.log, queue, PACKET_BYTES);
+            });
         }
     }
 
@@ -177,7 +205,8 @@ impl Usb {
             0
         };
         server.receive(&received[..count], engine);
-        send(&mut self.probe, server.outgoing());
+        let sent = send(&mut self.probe, server.outgoing(), self.probe_budget);
+        self.probe_budget -= sent;
     }
 
     /// Whether a host set a port to 134 baud; true once.
@@ -186,13 +215,16 @@ impl Usb {
     }
 }
 
-/// Writes one packet of what `queue` holds, if the port takes it.
-fn send<const N: usize>(port: &mut Port, queue: &mut ByteQueue<N>) {
-    let waiting = queue.peek(PACKET_BYTES);
+/// Writes one packet of what `queue` holds, at most `max` bytes, if the
+/// port takes it; how many bytes went.
+fn send<const N: usize>(port: &mut Port, queue: &mut ByteQueue<N>, max: usize) -> usize {
+    let waiting = queue.peek(max.min(PACKET_BYTES));
     if waiting.is_empty() {
-        return;
+        return 0;
     }
-    if let Ok(written) = port.write_packet(waiting) {
-        queue.consume(written);
-    }
+    let Ok(written) = port.write_packet(waiting) else {
+        return 0;
+    };
+    queue.consume(written);
+    written
 }
