@@ -184,4 +184,7 @@ en boucle, écarté) :
 * **Filtre `OFF` au départ** (et en tête de la liste) : une couleur garde sa pente sans y penser ; le filtre se met en
   marche à la page 2.
 * **Coûts** : état 620 octets (`Instance` 624), pile 4 968 octets libres, `.text` de l'applet 10,6 Kio estimés.
+* **Écran** (demande de l'utilisateur, même jour) : plus de nom d'algorithme au titre, `ENTROPIC` seul ; l'illustration
+  descend d'une demi-ligne, 28 pixels de haut (histogramme de 28 niveaux, pair : 0 V entre les deux du milieu ; barres
+  de 27 pixels à 1,5 dB, 40,5 dB de course), une demi-ligne d'air sous les réglages.
 

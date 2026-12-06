@@ -18,11 +18,12 @@ use super::dsp::analysis::BANDS;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::{self, Ink};
 
-/// The picture's top: under the title and three rows of settings.
-pub const TOP: i32 = 4 * ROW_HEIGHT;
+/// The picture's top: under the title and three rows of settings, half a
+/// row apart from them.
+pub const TOP: i32 = 4 * ROW_HEIGHT + ROW_HEIGHT / 2;
 
 /// Bins of the histogram: one a row of pixels of the picture.
-// Thirty-two.
+// Twenty-eight: even, so that 0 V falls between the two middle bins.
 #[allow(clippy::cast_sign_loss)]
 pub const BINS: usize = (HEIGHT_I32 - TOP) as usize;
 
@@ -40,7 +41,7 @@ const BAR_HEIGHT: i32 = HEIGHT_I32 - TOP - 1;
 /// half of its power reads about -3, a white noise's highest band about -11.
 const TOP_DB: f32 = -6.0;
 
-/// Decibels a pixel of a bar: 46 dB over the 31 pixels of a bar.
+/// Decibels a pixel of a bar: 40.5 dB over the 27 pixels of a bar.
 const DB_PER_PIXEL: f32 = 1.5;
 
 /// The histogram's axis, right of the spectrum.

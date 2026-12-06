@@ -573,8 +573,7 @@ impl EntropicApp {
 
     /// Draws the title, a page of settings and their inputs, the picture
     /// of the lane; the selected setting's input submenu over them while it
-    /// is open. Off the first page, the title names the algorithm the
-    /// picture shows.
+    /// is open.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -592,9 +591,6 @@ impl EntropicApp {
             lit,
         );
         let page = self.page();
-        if page != 0 {
-            text::draw(frame, self.algo().name(), Point::new(last - 1, 0), right);
-        }
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(3);
         scroll_bar(
             frame,

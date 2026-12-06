@@ -28,10 +28,10 @@ and stops at its ends.
 | 2 | `FILTER`, `CUTOFF`, `RESO` |
 | 3 | `LEVEL`, 0 to 3 V |
 
-Off the first page, the title names the algorithm the picture shows. Each
-algorithm keeps its own settings: `FREQ` and `SHAPE` wait while `GRIT` plays
-on its `DENSITY`. The probe and the patch file name every setting as the
-screen does; one the algorithm does not take is shown inactive there.
+Each algorithm keeps its own settings: `FREQ` and `SHAPE` wait while
+`GRIT` plays on its `DENSITY`. The probe and the patch file name every
+setting as the screen does; one the algorithm does not take is shown
+inactive there.
 
 ## Algorithms
 

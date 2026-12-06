@@ -27,9 +27,8 @@ bruits à la fois : deux instances.
 puis `FILTER`, `CUTOFF`, `RESO`, puis `LEVEL`. L'encodeur gauche ne parcourt que les réglages montrés. Fréquence,
 densité et coupure suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF`, CV2 sur `FREQ`.
 
-**Écran.** Titre, et hors de la première page l'algorithme montré ; trois lignes de réglages au plus ; dessous, sur
-32 pixels, le spectre (vingt barres d'une demi-octave, 25 Hz à 18 kHz, 1,5 dB par pixel) et l'histogramme couché
-(32 niveaux de −1 à +1).
+**Écran.** Titre ; trois lignes de réglages au plus ; dessous, sur 28 pixels, le spectre (vingt barres d'une demi-octave, 25 Hz à 18 kHz, 1,5 dB par pixel) et l'histogramme couché
+(28 niveaux de −1 à +1).
 
 ## Lots
 
