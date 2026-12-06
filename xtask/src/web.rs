@@ -13,23 +13,24 @@
 //! scripts from its cache, and an old script under a new page leaves the new
 //! buttons without a handler.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-use crate::{cargo, paths};
+use crate::{cargo, paths, websim};
 use oc_image::validate::{hex_encode, sha256_digest};
 
 /// Cargo package name of the WebAssembly core.
 const WEB_PACKAGE: &str = "oc-web";
 
 /// Target the core is compiled for (`rust-toolchain.toml` provisions it).
-const WEB_TARGET: &str = "wasm32-unknown-unknown";
+pub(crate) const WEB_TARGET: &str = "wasm32-unknown-unknown";
 
 /// Static files of the page, relative to the workspace root.
-const WEB_DIR: &str = "web";
+pub(crate) const WEB_DIR: &str = "web";
 
 /// Builds the page into `dist/web/`.
 pub(crate) fn build() -> Result<()> {
@@ -71,8 +72,9 @@ pub(crate) fn build() -> Result<()> {
     cargo::run(bindgen)?;
 
     copy_static(&root.join(WEB_DIR), &out)?;
-    stamp_files(&out)?;
+    stamp_files(&out, &FINGERPRINTED, &STAMPED)?;
     println!("page: {}", out.display());
+    websim::build(&out)?;
     println!(
         "serve it from a secure context, e.g. `python3 -m http.server -d {} 8000`, \
          then open http://localhost:8000 in Chrome or Edge",
@@ -105,25 +107,67 @@ const FINGERPRINTED: [&str; 5] = [
     "oc_web_bg.wasm",
 ];
 
-/// Rewrites `index.html` and `app.js` in `out` with the build's fingerprint.
-fn stamp_files(out: &Path) -> Result<()> {
+/// A URL a page loads, and what it becomes once stamped with the build's
+/// fingerprint.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stamp {
+    /// The file that holds the URL.
+    pub(crate) file: &'static str,
+    /// The text as written in the source, exactly once.
+    pub(crate) from: &'static str,
+    /// The text once stamped, `{}` standing for the fingerprint.
+    pub(crate) to: &'static str,
+}
+
+/// What the probe's page loads; a source that no longer holds one of them
+/// fails the build rather than shipping an unstamped URL.
+const STAMPED: [Stamp; 4] = [
+    Stamp {
+        file: "index.html",
+        from: r#"src="app.js""#,
+        to: r#"src="app.js?v={}""#,
+    },
+    Stamp {
+        file: "index.html",
+        from: r#"href="style.css""#,
+        to: r#"href="style.css?v={}""#,
+    },
+    Stamp {
+        file: "app.js",
+        from: r#"from "./oc_web.js";"#,
+        to: r#"from "./oc_web.js?v={}";"#,
+    },
+    Stamp {
+        file: "app.js",
+        from: "await init();",
+        to: r#"await init({ module_or_path: new URL("./oc_web_bg.wasm?v={}", import.meta.url) });"#,
+    },
+];
+
+/// Rewrites the files of `out` that `stamps` name with the fingerprint of
+/// the `fingerprinted` files.
+pub(crate) fn stamp_files(out: &Path, fingerprinted: &[&str], stamps: &[Stamp]) -> Result<()> {
     let mut contents = Vec::new();
-    for name in FINGERPRINTED {
+    for name in fingerprinted {
         let path = out.join(name);
         contents
             .extend(fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?);
     }
     let token = fingerprint(&contents);
-    let html_path = out.join("index.html");
-    let script_path = out.join("app.js");
-    let html = fs::read_to_string(&html_path)
-        .with_context(|| format!("cannot read {}", html_path.display()))?;
-    let script = fs::read_to_string(&script_path)
-        .with_context(|| format!("cannot read {}", script_path.display()))?;
-    let (html, script) = stamped(&html, &script, &token)?;
-    fs::write(&html_path, html).with_context(|| format!("cannot write {}", html_path.display()))?;
-    fs::write(&script_path, script)
-        .with_context(|| format!("cannot write {}", script_path.display()))?;
+    let mut texts = BTreeMap::new();
+    for stamp in stamps {
+        if !texts.contains_key(stamp.file) {
+            let path = out.join(stamp.file);
+            let text = fs::read_to_string(&path)
+                .with_context(|| format!("cannot read {}", path.display()))?;
+            texts.insert(stamp.file, text);
+        }
+    }
+    stamped(&mut texts, stamps, &token)?;
+    for (file, text) in texts {
+        let path = out.join(file);
+        fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
+    }
     Ok(())
 }
 
@@ -134,48 +178,26 @@ fn fingerprint(contents: &[u8]) -> String {
     hex
 }
 
-/// What the page loads, and what it becomes once stamped with `token`; a
-/// source that no longer holds one of them fails the build rather than
-/// shipping an unstamped URL.
-const STAMPED: [(&str, &str, &str); 4] = [
-    ("index.html", r#"src="app.js""#, r#"src="app.js?v={}""#),
-    (
-        "index.html",
-        r#"href="style.css""#,
-        r#"href="style.css?v={}""#,
-    ),
-    (
-        "app.js",
-        r#"from "./oc_web.js";"#,
-        r#"from "./oc_web.js?v={}";"#,
-    ),
-    (
-        "app.js",
-        "await init();",
-        r#"await init({ module_or_path: new URL("./oc_web_bg.wasm?v={}", import.meta.url) });"#,
-    ),
-];
-
-/// `html` and `script` with their URLs stamped with `token`.
-fn stamped(html: &str, script: &str, token: &str) -> Result<(String, String)> {
-    let mut html = html.to_owned();
-    let mut script = script.to_owned();
-    for (file, from, to) in STAMPED {
-        let text = if file == "index.html" {
-            &mut html
-        } else {
-            &mut script
+/// Stamps `texts`, by file name, with `token`.
+fn stamped(texts: &mut BTreeMap<&str, String>, stamps: &[Stamp], token: &str) -> Result<()> {
+    for stamp in stamps {
+        let Some(text) = texts.get_mut(stamp.file) else {
+            bail!("no {} to stamp", stamp.file);
         };
-        if text.matches(from).count() != 1 {
-            bail!("{WEB_DIR}/{file} should hold `{from}` once, to stamp it with the build");
+        if text.matches(stamp.from).count() != 1 {
+            bail!(
+                "{} should hold `{}` once, to stamp it with the build",
+                stamp.file,
+                stamp.from
+            );
         }
-        *text = text.replacen(from, &to.replace("{}", token), 1);
+        *text = text.replacen(stamp.from, &stamp.to.replace("{}", token), 1);
     }
-    Ok((html, script))
+    Ok(())
 }
 
 /// Copies every file of `from` (not its subdirectories) into `to`.
-fn copy_static(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_static(from: &Path, to: &Path) -> Result<()> {
     let entries = fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?;
     for entry in entries {
         let entry = entry?;
@@ -220,11 +242,21 @@ mod tests {
         assert_eq!(locked_version(lock, "serde"), None);
     }
 
+    /// The probe's page and script as named texts.
+    fn texts(html: &str, script: &str) -> BTreeMap<&'static str, String> {
+        BTreeMap::from([
+            ("index.html", html.to_owned()),
+            ("app.js", script.to_owned()),
+        ])
+    }
+
     #[test]
     fn every_url_the_page_loads_is_stamped() {
         let html = r#"<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>"#;
         let script = "import init, * as oc from \"./oc_web.js\";\nasync function main() {\n  await init();\n}";
-        let (html, script) = stamped(html, script, "abc").unwrap();
+        let mut texts = texts(html, script);
+        stamped(&mut texts, &STAMPED, "abc").unwrap();
+        let (html, script) = (&texts["index.html"], &texts["app.js"]);
         assert!(html.contains(r#"href="style.css?v=abc""#), "{html}");
         assert!(html.contains(r#"src="app.js?v=abc""#), "{html}");
         assert!(script.contains(r#"from "./oc_web.js?v=abc";"#), "{script}");
@@ -236,7 +268,14 @@ mod tests {
 
     #[test]
     fn a_source_without_a_url_to_stamp_fails_the_build() {
-        assert!(stamped("<html></html>", "await init();", "abc").is_err());
+        assert!(
+            stamped(
+                &mut texts("<html></html>", "await init();"),
+                &STAMPED,
+                "abc"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -244,7 +283,7 @@ mod tests {
         let root = paths::workspace_root().join(WEB_DIR);
         let html = fs::read_to_string(root.join("index.html")).unwrap();
         let script = fs::read_to_string(root.join("app.js")).unwrap();
-        assert!(stamped(&html, &script, "0").is_ok());
+        assert!(stamped(&mut texts(&html, &script), &STAMPED, "0").is_ok());
     }
 
     #[test]

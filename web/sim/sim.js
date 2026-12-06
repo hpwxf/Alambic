@@ -1,0 +1,738 @@
+// The simulator's page (journal/D-064): the panel, the inputs and the
+// outputs. The module runs in the audio worklet; this script only sends it
+// gestures and draws what it sends back.
+
+const $ = (id) => document.getElementById(id);
+
+/** Where the page keeps what survives a reload. */
+const STORE = {
+  settings: "alambic.sim.settings",
+  patches: "alambic.sim.patches",
+  config: "alambic.sim.config",
+};
+
+/** The module's CV input range, in millivolts (TLM T4 board). */
+const CV_MIN = -3300;
+const CV_MAX = 6600;
+
+/** Scope colours by output, on a dark background. */
+const TRACE = ["#7fd1ff", "#ffb86b", "#9be38f", "#e59bff"];
+
+/** Shapes of an LFO, in the module's numbering. */
+const SHAPES = ["sine", "triangle", "saw", "square", "random"];
+
+/** Routes of an output, in the module's numbering. */
+const ROUTES = ["off", "left", "right", "both"];
+
+/** What the page remembers of its own controls. */
+const DEFAULT_CONFIG = {
+  gain: 500,
+  routes: [1, 2, 0, 0],
+  scopeWindow: 480,
+  layout: "azerty",
+  cv: [0, 1, 2, 3].map(() => ({ mode: "hand", millivolts: 0, shape: 0, hertz: 1, amplitude: 1, offset: 0 })),
+  triggers: [0, 1, 2, 3].map(() => ({ mode: "hand", bpm: 120, width: 10 })),
+};
+
+let config = loadConfig();
+let context = null;
+let node = null;
+let running = false;
+let recording = false;
+/** What `images` replies are for: a download. */
+let pendingDownload = null;
+
+// ---------------------------------------------------------------- storage
+
+function loadConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE.config) || "null");
+    return saved ? { ...structuredClone(DEFAULT_CONFIG), ...saved } : structuredClone(DEFAULT_CONFIG);
+  } catch (_) {
+    return structuredClone(DEFAULT_CONFIG);
+  }
+}
+
+function saveConfig() {
+  try {
+    localStorage.setItem(STORE.config, JSON.stringify(config));
+  } catch (_) {
+    // Private browsing or a full store: the controls simply do not persist.
+  }
+}
+
+function toBase64(bytes) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(text);
+}
+
+function fromBase64(text) {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/** A flash image kept in this browser, as an ArrayBuffer, or null. */
+function storedImage(kind) {
+  try {
+    const text = localStorage.getItem(STORE[kind]);
+    return text ? fromBase64(text).buffer : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function storeImage(kind, bytes) {
+  try {
+    if (bytes) localStorage.setItem(STORE[kind], toBase64(new Uint8Array(bytes)));
+    else localStorage.removeItem(STORE[kind]);
+    return true;
+  } catch (error) {
+    showBanner(`The ${kind} could not be kept in this browser: ${error.message}`);
+    return false;
+  }
+}
+
+function download(name, bytes, type = "application/octet-stream") {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------------------------------------------------------------- worklet
+
+function send(message) {
+  if (node) node.port.postMessage(message);
+}
+
+async function powerOn() {
+  $("power").disabled = true;
+  $("status").textContent = "starting…";
+  try {
+    context = new AudioContext({ latencyHint: "interactive" });
+    const [wasm] = await Promise.all([
+      fetch(new URL("./oc_websim.wasm", import.meta.url)).then((response) => {
+        if (!response.ok) throw new Error(`the module did not load (${response.status})`);
+        return response.arrayBuffer();
+      }),
+      context.audioWorklet.addModule(new URL("./worklet.js", import.meta.url)),
+    ]);
+    node = new AudioWorkletNode(context, "alambic", {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      processorOptions: { wasm },
+    });
+    node.port.onmessage = (event) => receive(event.data);
+    node.connect(context.destination);
+    boot();
+  } catch (error) {
+    showBanner(`The simulator could not start: ${error.message}`);
+    $("power").disabled = false;
+    $("status").textContent = "off";
+  }
+}
+
+/** Starts a fresh module, with the images this browser keeps. */
+function boot() {
+  send({ op: "boot", settings: storedImage("settings"), patches: storedImage("patches") });
+}
+
+/** Sends every control's state: after each boot. */
+function sendConfig() {
+  send({ op: "gain", permille: config.gain });
+  send({ op: "scope", window: config.scopeWindow });
+  config.routes.forEach((route, output) => send({ op: "route", output, route }));
+  config.cv.forEach((_, channel) => sendCv(channel));
+  config.triggers.forEach((_, channel) => sendTrigger(channel));
+}
+
+function sendCv(channel) {
+  const cv = config.cv[channel];
+  if (cv.mode === "lfo") {
+    send({
+      op: "cvLfo", channel, shape: cv.shape,
+      millihertz: Math.round(Math.max(0, cv.hertz) * 1000),
+      amplitude: Math.round(cv.amplitude * 1000),
+      offset: Math.round(cv.offset * 1000),
+    });
+  } else {
+    send({ op: "cvHand", channel, millivolts: cv.millivolts });
+  }
+}
+
+function sendTrigger(channel) {
+  const trigger = config.triggers[channel];
+  if (trigger.mode === "clock") {
+    send({
+      op: "triggerClock", channel,
+      decibpm: Math.round(Math.max(0, trigger.bpm) * 10),
+      width: Math.round(Math.min(100, Math.max(0, trigger.width))),
+    });
+  } else {
+    send({ op: "triggerHand", channel });
+  }
+}
+
+const KEEP_VERDICT = {
+  settings: { 0: null, 1: null, 2: "the settings kept here were unreadable: defaults apply", [-1]: "that file is not a settings image" },
+  patches: { 0: null, 1: null, 2: "the patches kept here were unreadable", [-1]: "that file is not a patches image" },
+};
+
+function receive(message) {
+  switch (message.type) {
+    case "ready":
+      running = true;
+      hideBanner();
+      for (const kind of ["settings", "patches"]) {
+        const problem = KEEP_VERDICT[kind][message.kept[kind]];
+        if (problem) showBanner(problem);
+      }
+      sendConfig();
+      setRunningControls(true);
+      $("status").textContent = `${message.rate} Hz`;
+      break;
+    case "view":
+      drawView(message);
+      if (message.settings) storeImage("settings", message.settings);
+      if (message.patches) storeImage("patches", message.patches);
+      if (message.note) $("note").textContent = new TextDecoder().decode(message.note);
+      break;
+    case "images":
+      if (pendingDownload === "settings") {
+        if (message.settings.length) download("alambic-settings.bin", message.settings);
+        else showBanner("No settings yet: the module keeps none until SAVE.");
+      } else if (pendingDownload === "patches") {
+        download("alambic-patches.bin", message.patches);
+      }
+      pendingDownload = null;
+      break;
+    case "loaded": {
+      const problem = KEEP_VERDICT[message.kind][message.result];
+      if (message.result === -1) {
+        showBanner(problem);
+      } else {
+        storeImage(message.kind, message.bytes);
+        $("note").textContent = `${message.kind} loaded`;
+        if (problem) showBanner(problem);
+      }
+      break;
+    }
+    case "scenario":
+      if (message.bytes.length) download("session.scn", message.bytes, "text/plain");
+      break;
+    case "crash": {
+      running = false;
+      setRunningControls(false);
+      $("restart").disabled = false;
+      const panic = new TextDecoder().decode(message.panic);
+      showBanner(`The module stopped: ${panic || message.error}. Restart it to go on.`);
+      $("status").textContent = "stopped";
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function setRunningControls(on) {
+  for (const id of ["pause", "restart", "export-settings", "export-patches",
+    "import-settings", "import-patches", "forget", "record"]) {
+    $(id).disabled = !on;
+  }
+  $("power").hidden = on || node !== null;
+}
+
+function showBanner(text) {
+  const banner = $("banner");
+  banner.textContent = text;
+  banner.hidden = false;
+}
+
+function hideBanner() {
+  $("banner").hidden = true;
+}
+
+// ---------------------------------------------------------------- drawing
+
+const screen = $("screen").getContext("2d");
+const screenImage = screen.createImageData(128, 64);
+const OLED_ON = [214, 236, 255];
+const OLED_OFF = [6, 8, 12];
+
+function drawView({ pixels, status, scope }) {
+  const data = screenImage.data;
+  for (let i = 0; i < pixels.length; i++) {
+    const colour = pixels[i] ? OLED_ON : OLED_OFF;
+    data[4 * i] = colour[0];
+    data[4 * i + 1] = colour[1];
+    data[4 * i + 2] = colour[2];
+    data[4 * i + 3] = 255;
+  }
+  screen.putImageData(screenImage, 0, 0);
+
+  const outputs = status.subarray(0, 4);
+  const cvIn = status.subarray(4, 8);
+  const triggers = status.subarray(8, 12);
+  const buttons = status.subarray(12, 16);
+  const ticks = status[16] + status[17] * 2 ** 31;
+  for (let i = 0; i < 4; i++) {
+    $(`out-level-${i}`).textContent = volts(outputs[i]);
+    $(`cv-level-${i}`).textContent = volts(cvIn[i]);
+    $(`tr-led-${i}`).classList.toggle("on", triggers[i] !== 0);
+    drawScope(i, scope.subarray(i * 256, (i + 1) * 256));
+  }
+  $("enc-left").classList.toggle("held", buttons[0] !== 0);
+  $("enc-right").classList.toggle("held", buttons[1] !== 0);
+  $("btn-up").classList.toggle("held", buttons[2] !== 0);
+  $("btn-down").classList.toggle("held", buttons[3] !== 0);
+  $("status").textContent = `${context.sampleRate} Hz · ${formatTime(ticks)}`;
+}
+
+function volts(millivolts) {
+  return `${(millivolts / 1000).toFixed(2)} V`;
+}
+
+function formatTime(ticks) {
+  const seconds = Math.floor(ticks / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")} run`;
+}
+
+function drawScope(output, pairs) {
+  const canvas = $(`scope-${output}`);
+  const g = canvas.getContext("2d");
+  const { width, height } = canvas;
+  g.fillStyle = "#0b0d12";
+  g.fillRect(0, 0, width, height);
+  let low = Infinity;
+  let high = -Infinity;
+  for (const level of pairs) {
+    low = Math.min(low, level);
+    high = Math.max(high, level);
+  }
+  // At least ±1 V around the trace, so that silence reads flat.
+  const middle = (low + high) / 2;
+  const half = Math.max(1000, (high - low) / 2) * 1.15;
+  const y = (level) => height / 2 - ((level - middle) / half) * (height / 2);
+  if (0 > middle - half && 0 < middle + half) {
+    g.strokeStyle = "#2a2f3a";
+    g.beginPath();
+    g.moveTo(0, y(0) + 0.5);
+    g.lineTo(width, y(0) + 0.5);
+    g.stroke();
+  }
+  g.strokeStyle = TRACE[output];
+  g.beginPath();
+  const step = width / 128;
+  for (let column = 0; column < 128; column++) {
+    const x = column * step + step / 2;
+    const top = y(pairs[2 * column + 1]);
+    const bottom = y(pairs[2 * column]);
+    g.moveTo(x, top);
+    g.lineTo(x, Math.max(bottom, top + 1));
+  }
+  g.stroke();
+  $(`out-range-${output}`).textContent = `${volts(low)} … ${volts(high)}`;
+}
+
+// ---------------------------------------------------------------- building the panels
+
+function element(tag, attributes = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key === "text") node.textContent = value;
+    else if (key === "class") node.className = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function select(options, value, onChange) {
+  const box = element("select");
+  options.forEach((label, index) => box.append(element("option", { value: index, text: label })));
+  box.value = value;
+  box.addEventListener("change", () => onChange(Number(box.value)));
+  return box;
+}
+
+function number(value, attributes, onChange) {
+  const box = element("input", { type: "number", ...attributes });
+  box.value = value;
+  box.addEventListener("change", () => onChange(Number(box.value)));
+  return box;
+}
+
+function buildOutputs() {
+  const list = $("output-list");
+  for (let i = 0; i < 4; i++) {
+    const route = select(ROUTES, config.routes[i], (value) => {
+      config.routes[i] = value;
+      saveConfig();
+      send({ op: "route", output: i, route: value });
+    });
+    list.append(element("div", { class: "output" }, [
+      element("div", { class: "output-head" }, [
+        element("strong", { text: "ABCD"[i] }),
+        element("span", { class: "level", id: `out-level-${i}`, text: "0.00 V" }),
+        element("span", { class: "range", id: `out-range-${i}` }),
+        route,
+      ]),
+      element("canvas", { id: `scope-${i}`, width: 384, height: 72, class: "scope" }),
+    ]));
+  }
+  const windowBox = $("scope-window");
+  windowBox.value = String(config.scopeWindow);
+  windowBox.addEventListener("change", () => {
+    config.scopeWindow = Number(windowBox.value);
+    saveConfig();
+    send({ op: "scope", window: config.scopeWindow });
+  });
+}
+
+function buildTriggers() {
+  const list = $("trigger-list");
+  for (let i = 0; i < 4; i++) {
+    const trigger = config.triggers[i];
+    const pulse = element("button", { text: "pulse", class: "small" });
+    pulse.addEventListener("click", () => send({ op: "pulse", channel: i }));
+    const gateBox = element("input", { type: "checkbox" });
+    gateBox.addEventListener("change", () => send({ op: "gate", channel: i, high: gateBox.checked }));
+    const hand = element("span", { class: "hand" }, [pulse, element("label", {}, [gateBox, " gate"])]);
+    const bpm = number(trigger.bpm, { min: 1, max: 999, step: 1, class: "short" }, (value) => {
+      trigger.bpm = value;
+      saveConfig();
+      sendTrigger(i);
+    });
+    const width = number(trigger.width, { min: 0, max: 100, step: 1, class: "short" }, (value) => {
+      trigger.width = value;
+      saveConfig();
+      sendTrigger(i);
+    });
+    const clock = element("span", { class: "clock" }, [bpm, " BPM ", width, " %"]);
+    const mode = select(["hand", "clock"], trigger.mode === "clock" ? 1 : 0, (value) => {
+      trigger.mode = value === 1 ? "clock" : "hand";
+      gateBox.checked = false;
+      saveConfig();
+      sendTrigger(i);
+      show();
+    });
+    const show = () => {
+      hand.hidden = trigger.mode !== "hand";
+      clock.hidden = trigger.mode !== "clock";
+    };
+    show();
+    list.append(element("div", { class: "input-row" }, [
+      element("span", { class: "led", id: `tr-led-${i}` }),
+      element("strong", { text: `TR${i + 1}` }),
+      mode, hand, clock,
+    ]));
+  }
+}
+
+function buildCvs() {
+  const list = $("cv-list");
+  for (let i = 0; i < 4; i++) {
+    const cv = config.cv[i];
+    const slider = element("input", { type: "range", min: CV_MIN, max: CV_MAX, step: 10 });
+    slider.value = cv.millivolts;
+    const typed = number((cv.millivolts / 1000).toFixed(2), { step: 0.01, class: "short" }, (value) => {
+      cv.millivolts = Math.round(Math.min(CV_MAX, Math.max(CV_MIN, value * 1000)));
+      slider.value = cv.millivolts;
+      saveConfig();
+      sendCv(i);
+    });
+    slider.addEventListener("input", () => {
+      cv.millivolts = Number(slider.value);
+      typed.value = (cv.millivolts / 1000).toFixed(2);
+      saveConfig();
+      sendCv(i);
+    });
+    slider.addEventListener("dblclick", () => {
+      cv.millivolts = 0;
+      slider.value = 0;
+      typed.value = "0.00";
+      saveConfig();
+      sendCv(i);
+    });
+    const hand = element("span", { class: "hand" }, [slider, typed, " V"]);
+    const field = (key, attributes) => number(cv[key], { class: "short", ...attributes }, (value) => {
+      cv[key] = value;
+      saveConfig();
+      sendCv(i);
+    });
+    const shape = select(SHAPES, cv.shape, (value) => {
+      cv.shape = value;
+      saveConfig();
+      sendCv(i);
+    });
+    const lfo = element("span", { class: "lfo" }, [
+      shape, " ", field("hertz", { min: 0, max: 500, step: 0.01 }), " Hz ±",
+      field("amplitude", { min: 0, max: 10, step: 0.1 }), " V around ",
+      field("offset", { min: -5, max: 10, step: 0.1 }), " V",
+    ]);
+    const mode = select(["hand", "LFO"], cv.mode === "lfo" ? 1 : 0, (value) => {
+      cv.mode = value === 1 ? "lfo" : "hand";
+      saveConfig();
+      sendCv(i);
+      show();
+    });
+    const show = () => {
+      hand.hidden = cv.mode !== "hand";
+      lfo.hidden = cv.mode !== "lfo";
+    };
+    show();
+    list.append(element("div", { class: "input-row" }, [
+      element("strong", { text: `CV${i + 1}` }),
+      element("span", { class: "level", id: `cv-level-${i}`, text: "0.00 V" }),
+      mode, hand, lfo,
+    ]));
+  }
+}
+
+// ---------------------------------------------------------------- the panel's controls
+
+/** Detents per pixel of wheel or drag. */
+const PIXELS_PER_DETENT = { wheel: 40, drag: 12 };
+
+function wireEncoder(knob) {
+  const index = Number(knob.dataset.index);
+  const mark = knob.querySelector(".mark");
+  let angle = 0;
+  const turn = (detents) => {
+    if (!detents) return;
+    send({ op: "turn", index, detents });
+    angle += detents * 15;
+    mark.style.transform = `rotate(${angle}deg)`;
+  };
+  let wheel = 0;
+  knob.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    wheel -= event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY;
+    const detents = Math.trunc(wheel / PIXELS_PER_DETENT.wheel);
+    wheel -= detents * PIXELS_PER_DETENT.wheel;
+    turn(detents);
+  }, { passive: false });
+
+  // A click presses; a long still hold holds; a drag turns.
+  let drag = null;
+  knob.addEventListener("pointerdown", (event) => {
+    knob.setPointerCapture(event.pointerId);
+    drag = { y: event.clientY, moved: false, pressed: false };
+    drag.timer = setTimeout(() => {
+      if (drag && !drag.moved) {
+        drag.pressed = true;
+        send({ op: "button", index, down: true });
+      }
+    }, 180);
+  });
+  knob.addEventListener("pointermove", (event) => {
+    if (!drag || drag.pressed) return;
+    const travel = drag.y - event.clientY;
+    const detents = Math.trunc(travel / PIXELS_PER_DETENT.drag);
+    if (detents) {
+      drag.moved = true;
+      drag.y -= detents * PIXELS_PER_DETENT.drag;
+      turn(detents);
+    }
+  });
+  const release = () => {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    if (drag.pressed) {
+      send({ op: "button", index, down: false });
+    } else if (!drag.moved) {
+      send({ op: "button", index, down: true });
+      send({ op: "button", index, down: false });
+    }
+    drag = null;
+  };
+  knob.addEventListener("pointerup", release);
+  knob.addEventListener("pointercancel", release);
+}
+
+function wireButton(button) {
+  const index = Number(button.dataset.button);
+  let down = false;
+  button.addEventListener("pointerdown", (event) => {
+    button.setPointerCapture(event.pointerId);
+    down = true;
+    send({ op: "button", index, down: true });
+  });
+  const release = () => {
+    if (!down) return;
+    down = false;
+    send({ op: "button", index, down: false });
+  };
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+}
+
+// ---------------------------------------------------------------- keyboard
+
+/**
+ * Keys as the terminal simulator binds them, by the QWERTY letter; with the
+ * AZERTY layout, `w` and `z` swap, as in the terminal.
+ */
+const KEYS = [
+  { key: "z", what: "pulse TR1 (Shift: gate)", trigger: 0 },
+  { key: "x", what: "pulse TR2 (Shift: gate)", trigger: 1 },
+  { key: "c", what: "pulse TR3 (Shift: gate)", trigger: 2 },
+  { key: "v", what: "pulse TR4 (Shift: gate)", trigger: 3 },
+  { key: "a", what: "hold the left encoder", hold: 0 },
+  { key: "w", what: "turn the left encoder back (Shift: ×10)", turn: [0, -1] },
+  { key: "e", what: "turn the left encoder on (Shift: ×10)", turn: [0, 1] },
+  { key: "r", what: "turn the right encoder back (Shift: ×10)", turn: [1, -1] },
+  { key: "t", what: "turn the right encoder on (Shift: ×10)", turn: [1, 1] },
+  { key: "y", what: "hold the right encoder", hold: 1 },
+  { key: "ArrowUp", label: "↑", what: "hold up", hold: 2 },
+  { key: "ArrowDown", label: "↓", what: "hold down", hold: 3 },
+  { key: "m", what: "up and down together: the app menu", chord: true },
+  { key: "o", what: "restart the module", reset: true },
+  { key: " ", label: "space", what: "pause / resume", pause: true },
+];
+
+/** The binding's letter for a typed one, or the reverse: `w` and `z` swap on AZERTY. */
+function swapForLayout(key) {
+  if (config.layout !== "azerty") return key;
+  return { w: "z", z: "w" }[key] || key;
+}
+
+const gates = [false, false, false, false];
+
+function onKey(event, down) {
+  if (event.target.closest("input, select, textarea") || event.metaKey || event.ctrlKey || event.altKey) return;
+  const typed = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const key = KEYS.find((entry) => entry.key === swapForLayout(typed));
+  if (!key || !running && !key.pause) return;
+  event.preventDefault();
+  if (key.hold !== undefined) {
+    if (!event.repeat) send({ op: "button", index: key.hold, down });
+    return;
+  }
+  if (!down) return;
+  if (key.turn) {
+    send({ op: "turn", index: key.turn[0], detents: key.turn[1] * (event.shiftKey ? 10 : 1) });
+  } else if (event.repeat) {
+    return;
+  } else if (key.trigger !== undefined) {
+    if (event.shiftKey) {
+      gates[key.trigger] = !gates[key.trigger];
+      send({ op: "gate", channel: key.trigger, high: gates[key.trigger] });
+    } else {
+      send({ op: "pulse", channel: key.trigger });
+    }
+  } else if (key.chord) {
+    send({ op: "chord" });
+  } else if (key.reset) {
+    send({ op: "reset" });
+  } else if (key.pause) {
+    togglePause();
+  }
+}
+
+function buildKeyTable() {
+  const table = $("key-table");
+  table.replaceChildren(...KEYS.map((key) => element("tr", {}, [
+    element("td", {}, [element("kbd", { text: key.label || swapForLayout(key.key) })]),
+    element("td", { text: key.what }),
+  ])));
+}
+
+// ---------------------------------------------------------------- page controls
+
+async function togglePause() {
+  if (!context) return;
+  if (context.state === "running") {
+    await context.suspend();
+    $("pause").textContent = "Resume";
+    $("status").textContent = "paused";
+  } else {
+    await context.resume();
+    $("pause").textContent = "Pause";
+  }
+}
+
+function readFile(input, kind) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  file.arrayBuffer().then((bytes) => send({ op: "load", kind, bytes }));
+}
+
+function main() {
+  if (!window.AudioWorkletNode || !window.WebAssembly) {
+    showBanner("This browser cannot run the simulator: it needs Web Audio worklets and WebAssembly.");
+    $("power").disabled = true;
+    return;
+  }
+  if (!window.isSecureContext) {
+    showBanner("Open this page over https or from localhost: audio worklets need a secure context.");
+  }
+  buildOutputs();
+  buildTriggers();
+  buildCvs();
+  buildKeyTable();
+  document.querySelectorAll(".encoder").forEach(wireEncoder);
+  document.querySelectorAll(".panel-button").forEach(wireButton);
+  $("chord").addEventListener("click", () => send({ op: "chord" }));
+
+  const gain = $("gain");
+  gain.value = config.gain;
+  gain.addEventListener("input", () => {
+    config.gain = Number(gain.value);
+    saveConfig();
+    send({ op: "gain", permille: config.gain });
+  });
+
+  for (const radio of document.querySelectorAll('input[name="layout"]')) {
+    radio.checked = radio.value === config.layout;
+    radio.addEventListener("change", () => {
+      config.layout = radio.value;
+      saveConfig();
+      buildKeyTable();
+    });
+  }
+
+  $("power").addEventListener("click", powerOn);
+  $("pause").addEventListener("click", togglePause);
+  $("restart").addEventListener("click", () => {
+    if (running) send({ op: "reset" });
+    else boot();
+  });
+  $("export-settings").addEventListener("click", () => {
+    pendingDownload = "settings";
+    send({ op: "images" });
+  });
+  $("export-patches").addEventListener("click", () => {
+    pendingDownload = "patches";
+    send({ op: "images" });
+  });
+  $("import-settings").addEventListener("change", (event) => readFile(event.target, "settings"));
+  $("import-patches").addEventListener("change", (event) => readFile(event.target, "patches"));
+  $("forget").addEventListener("click", () => {
+    storeImage("settings", null);
+    storeImage("patches", null);
+    $("note").textContent = "settings and patches forgotten; the module starts afresh";
+    boot();
+  });
+  $("record").addEventListener("click", () => {
+    recording = !recording;
+    send({ op: "record", on: recording });
+    $("record").textContent = recording ? "Stop and download" : "Record";
+    $("record-status").textContent = recording ? "recording…" : "";
+  });
+
+  window.addEventListener("keydown", (event) => onKey(event, true));
+  window.addEventListener("keyup", (event) => onKey(event, false));
+}
+
+main();

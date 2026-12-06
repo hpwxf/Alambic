@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alambic simulator</title>
+  <link rel="stylesheet" href="sim.css">
+  <script type="module" src="sim.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Alambic simulator</h1>
+    <p class="sub">The Alambic firmware running in this page, as on an Ornament &amp; Crime module, with its
+      four outputs played through your speakers. No module needed; any recent browser on a desktop
+      computer. <a href="../">The module tool</a> talks to a real module.</p>
+    <p id="banner" class="banner" hidden></p>
+  </header>
+
+  <main>
+    <div class="row power">
+      <button id="power" class="primary">Power on</button>
+      <button id="pause" disabled>Pause</button>
+      <button id="restart" disabled>Restart the module</button>
+      <label class="volume">Volume <input id="gain" type="range" min="0" max="2000" step="10" value="500"></label>
+      <span id="status" class="status">off</span>
+    </div>
+    <p class="hint">Sound needs a click first: browsers start audio only after a gesture. Start low on
+      the volume: an oscillator at full level is loud.</p>
+
+    <div class="layout">
+      <section class="panel faceplate" aria-label="Module">
+        <canvas id="screen" width="128" height="64" aria-label="Module screen"></canvas>
+        <div class="controls">
+          <div class="encoder" id="enc-left" data-index="0" tabindex="0" title="Left encoder: turn with the wheel or drag up and down; click to press">
+            <div class="cap"><span class="mark"></span></div>
+            <span class="label">L</span>
+          </div>
+          <div class="buttons">
+            <button class="panel-button" id="btn-up" data-button="2">UP</button>
+            <button class="panel-button" id="btn-down" data-button="3">DOWN</button>
+            <button class="small" id="chord" title="Up and down together: the app menu">menu</button>
+          </div>
+          <div class="encoder" id="enc-right" data-index="1" tabindex="0" title="Right encoder: turn with the wheel or drag up and down; click to press">
+            <div class="cap"><span class="mark"></span></div>
+            <span class="label">R</span>
+          </div>
+        </div>
+        <p class="hint">Hold a button as long as on the module: a long press is a long press. Turn an
+          encoder with the mouse wheel, or drag it up and down.</p>
+      </section>
+
+      <section class="panel outputs" aria-label="Outputs">
+        <h3>Outputs</h3>
+        <div id="output-list"></div>
+        <div class="row">
+          <label>Scope span
+            <select id="scope-window">
+              <option value="480" selected>10 ms</option>
+              <option value="1200">25 ms</option>
+              <option value="2400">50 ms</option>
+              <option value="4096">85 ms</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">Each output can go to the left speaker, the right one, both, or neither. A
+          constant level (a pitch, a held voltage) is filtered out of what you hear, but not out of the
+          scope.</p>
+      </section>
+    </div>
+
+    <div class="layout">
+      <section class="panel" aria-label="Trigger inputs">
+        <h3>Trigger inputs</h3>
+        <div id="trigger-list"></div>
+        <p class="hint"><em>pulse</em> raises the input for a few milliseconds; <em>gate</em> holds it
+          high. A clock pulses on every beat, for its width.</p>
+      </section>
+
+      <section class="panel" aria-label="CV inputs">
+        <h3>CV inputs</h3>
+        <div id="cv-list"></div>
+        <p class="hint">The module reads about −3.3 V to +6.6 V. An LFO swings its amplitude around its
+          offset.</p>
+      </section>
+    </div>
+
+    <section class="panel" aria-label="Settings and patches">
+      <h3>Settings and patches</h3>
+      <p class="hint">What the module saves to its flash (<em>SAVE</em> on the settings screen, the
+        patch page) is kept in this browser and comes back on the next visit. The files are the ones
+        <code>cargo sim run --settings</code> and <code>--patches</code> read.</p>
+      <div class="row">
+        <button id="export-settings" disabled>Download settings</button>
+        <button id="export-patches" disabled>Download patches</button>
+        <label class="file">Load settings… <input id="import-settings" type="file" disabled></label>
+        <label class="file">Load patches… <input id="import-patches" type="file" disabled></label>
+        <button id="forget" disabled>Forget them</button>
+      </div>
+      <p id="note" class="status"></p>
+    </section>
+
+    <section class="panel" aria-label="Recording">
+      <h3>Record a session</h3>
+      <div class="row">
+        <button id="record" disabled>Record</button>
+        <span id="record-status" class="status"></span>
+      </div>
+      <p class="hint">Records every gesture and input change, generators included, into a scenario
+        file the terminal simulator replays: <code>cargo sim replay session.scn</code>.</p>
+    </section>
+
+    <details class="panel keys">
+      <summary>Keyboard</summary>
+      <p class="hint">The terminal simulator's keys. Layout:
+        <label><input type="radio" name="layout" value="azerty" checked> AZERTY</label>
+        <label><input type="radio" name="layout" value="qwerty"> QWERTY</label></p>
+      <table id="key-table"></table>
+    </details>
+
+    <details class="dev">
+      <summary>For developers</summary>
+      <p>This is <code>oc-sim</code>'s simulator compiled to WebAssembly (<code>oc-websim</code>): the
+        same engine, presses and scenarios as <code>cargo run -p oc-sim</code>, ticked a thousand times
+        a second by the audio clock, its outputs rendered at the audio rate. Build it with
+        <code>cargo xtask web</code> (journal/D-064).</p>
+    </details>
+  </main>
+</body>
+</html>
