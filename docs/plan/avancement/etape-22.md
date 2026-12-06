@@ -2,6 +2,10 @@
 
 Étape close le 2026-12-06. Documentation seule : ni code ni mesure de firmware.
 
+## Bilan
+
+**22** — journal en anglais, guides des applets (2026-12-06) : ✅ format du journal (texte en vigueur d'abord, révisions datées, index des décisions en vigueur), glossaire `docs/GLOSSARY.md` ; un répertoire et un guide par applet, test de présence sans exception (D-063) ; D-002 à D-062 migrées et vérifiées contre le code, les dérives consignées en révisions datées ; D-001 R4 ; commentaires de code devenus faux corrigés, définition du « fini » d'`AGENTS.md` alignée sur la CI (D-017 R5)
+
 ## Ce qui est fait
 
 * **Format du journal** (22a) : `journal/README.md` en anglais, texte en vigueur d'abord, révisions datées à la suite

@@ -4,6 +4,10 @@ Plan : [etape-8-supersaw.md](../etape-8-supersaw.md). Décision : D-037, adopté
 assignables, ×4 tranché sur mesure, scies descendantes) ; D-036 gagne sa deuxième utilisatrice ; D-038 (budget
 mémoire) ouverte en chemin. Valeurs mesurées sur un module : indicatives.
 
+## Bilan
+
+**8** — premier oscillateur : Supersaw (2026-11-18) : ✅ `oc_core::audio::supersaw` : sept scies PolyBLEP en entier (désaccord et mix de Szabo, passe-haut sur la fondamentale), A / B mono ou stéréo, C sub-octave ; applet `SUPERSAW`, entrées par `oc_core::modulation` ; `audio` 3,9 µs sur 21 ; repliement mesuré par FFT (exemple `aliasing`) : sous 10 kHz ≤ −45 dB, ×4 non nécessaire ; scies descendantes, sans écrêtage jusqu'à 2 V (D-037) ; budget mémoire (D-038). Réserves : bruit de CV1 sur `NOTE`, assignations non sauvegardées, Rack non écouté. Version **0.6.0** (plugin Rack 2.6.0)
+
 ## Fait
 
 | Lot | Commits | Contenu |

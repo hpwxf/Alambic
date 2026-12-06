@@ -17,6 +17,8 @@ Décision : D-048, adoptée le 2026-11-27 (choix tranchés avec l'utilisateur). 
 | 15h | `InputSource::Off` (demande de l'utilisateur : un `RESET` qui ne bloque aucune prise) : CV à 0 V, trigger bas ; premier choix de la page de routage, avant `TR1` ; sonde `off` / `none`, `OFF` affiché ; page : code 255, `Instances::off_code` ; test : `RESET` sur `OFF`, `TR2` ne réarme plus |
 | 15i | `RATCHET` (demande de l'utilisateur) : les voyants `1 A B` du titre retirés ; l'état de l'horloge en rond (plein haut, vide bas) à droite du tempo, sans nom de prise, l'horloge pouvant venir d'ailleurs ; écrans `ratchet`, `ratchet_tempo` régénérés |
 | 15j | emplacements numérotés de 1 à 4 partout (demande de l'utilisateur), comme `1:NOTE` : page web (`1 MELODY`, `Run in slot 2`) et sonde (`@1`–`@4`, `apps::instance_position`, `apps::slot_label` ; `@0` refusé) ; `scripts/profile-supersaw.sh` suivi ; le protocole compte toujours depuis 0 |
+| 15k | sonde : aucune réponse perdue (révision de D-029) : la capture manuelle de l'écran à bandes vides et la liste *Apps* décalée d'un emplacement après un clic venaient d'une réponse jetée, file de sortie pleine ; requêtes tenues dans une boîte de réception tant que 1,5 Kio n'est pas libre, échantillons du flux sacrifiés d'abord, paquet USB lu seulement s'il tient ; la page refuse une capture ou une liste incomplète (⏳ module) |
+| 15l | pictos audio / CV / trigger à gauche des ports dans le routage de la page web, les bitmaps mêmes du module (`PortSignal::pictogram`, `InputKind::pictogram`, choix partagé avec la page de routage du module, `63399af`) (⏳ page) |
 
 ## Mesures
 

@@ -10,6 +10,10 @@ D-019, D-007, D-011, D-015, D-016 révisées par 3a ; D-019, D-009, D-010 révis
 situent des ordres de grandeur pour trancher D-023, elles ne deviennent aucune constante du code. Ce qui en
 dépend à l'exécution (marge d'attente sans `poll` USB) est mesuré par le firmware lui-même.
 
+## Bilan
+
+**3** — assainissement, sonde live, cadence (2026-11-16 → 11-17) : ✅ dette de revue (0.2.0) ; sonde live `oc-probe` (D-029) : profil au cycle, flux, sorties forcées, capture, redémarrage ; niveau 9 (CV, triggers, rebouclage, multimètre) ; D-023 adoptée en **C+** : fronts des triggers capturés (0,94 ms : 960 / 960), écran une page par tick (1 000 ticks/s au lieu de ≈ 947). Réserves : `signal_tick` / `ui_tick` reporté à l'option A ; DAC8565 simultané non vérifié ; entrées à ≈ 20 mV près
+
 ## Fait
 
 | Lot | Commits | Contenu |

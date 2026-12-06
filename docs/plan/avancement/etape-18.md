@@ -4,6 +4,10 @@ Décision : D-051, adoptée le 2026-12-03 (choix tranchés avec l'utilisateur : 
 diode ladder ZDF ; sorties `OUT` et `ENV`). Plan : [etape-18-acid.md](../etape-18-acid.md). Branche `acid`, partie de `master`
 (PR #39).
 
+## Bilan
+
+**18** — applet `ACID`, voix façon TB-303 (2026-12-03) : ✅ `oc_dsp::blep` (scie partagée avec le supersaw), `oc_dsp::approx` (`exp2`, `log2`, `tan`, `tanh` sans `libm`) ; voix `oc_dsp::acid` : pulse en PWM, diode ladder ZDF résonant (`tanh` d'entrée, chante à `k = 17`), enveloppe du filtre, VCA, accent et *accent sweep*, slide par `SLIDE` ou legato (gate tenue 2 ms), tie, `DRIVE` ; applet `ACID` (`SOUND`, `AppId` 8), ports `OUT` / `ENV`, `GATE` / `ACC` / `SLIDE`, `MELODY` la joue sans câble ; `.text` +9,9 Kio (34,2 Kio d'ITCM libres), pile 4 664 o libres ; sur le module `voice` 1,25 µs (+0,22 en glissant), 4 × `ACID` `audio` 9,24 µs au plus ; écoutée sur le module (D-051). Réserves : écoute sans relevé détaillé, repliement non mesuré, Rack non écouté
+
 ## Fait
 
 | Lot | Contenu |

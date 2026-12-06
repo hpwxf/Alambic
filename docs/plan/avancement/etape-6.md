@@ -3,6 +3,10 @@
 Décisions : D-032 (l'applet, adoptée, révisée), D-035 (le sous-menu d'assignation des entrées, adoptée, révisée),
 D-036 (sa mécanique dans `oc_core::modulation`, adoptée). Plan : [etape-6-ratchet.md](../etape-6-ratchet.md).
 
+## Bilan
+
+**6** — premier applet musical : Ratchet (2026-11-17 → 11-24) : ✅ `oc_core::fixed` (`log2`, `exp2` en 16.16), `RATCHET` : A copie TR1, B rafale (nombre ou gate, `SHAPE` signé, `FIRST` / `SPAN`, `PROB`, `PASSTHRU`, `SYNC`) (D-032) ; ascenseur et frise de la rafale en cours ; sous-menu d'assignation des entrées (`SCALE`, `SHIFT`, `MIN` / `MAX`, `SET` / `ADD` / `MUL`, `CENTER`, D-035), sorti dans `oc_core::modulation` (D-036) ; TESTING 9.3c concluant sur le module. Réserves : la seconde applet prévue sortie de l'étape (roadmap), quantification à 1 ms, assignations non sauvegardées
+
 ## Fait
 
 | Lot | Commits | Contenu |

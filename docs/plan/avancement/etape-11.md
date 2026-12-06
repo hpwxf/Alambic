@@ -3,6 +3,10 @@
 Décision : D-044, proposée puis adoptée sur mesure ; révise D-033 (forme de `Params` et de `Voice`) et D-037 (où vit
 le banc). Étape 2 de la trajectoire de D-043. Valeurs mesurées sur un module : indicatives.
 
+## Bilan
+
+**11** — générateurs audio (2026-11-21) : ✅ trait `Generator`, `Params` / `Setup` / `Voice` génériques, générateurs `Basic` et `SupersawBank` composés dans `apps/sound.rs` ; le banc dans l'app `SUPERSAW`, `oc_core::audio` ne nomme plus d'applet ; maintien par la sonde en surcouche ; échantillons identiques au bit près ; sur le module `voice` 1,68 → 1,56 µs, `voice_params` 0,47 → 0,50 µs ; `.text` +1,4 Kio (D-044) ; le moteur ne rend plus de voix, chaque backend joue la sienne, un seul `Setup` par changement : `tick` 21,1 → 15,0 µs sous CV, voix de `SUPERSAW` écoutées sur le module (D-040). Réserves : composition à la main, un générateur à la fois, pas de bibliothèque DSP
+
 ## Fait
 
 | Lot | Commits | Contenu |

@@ -2,6 +2,10 @@
 
 Reconstruit le 2026-11-16 depuis `git log` et le plan `.junie/plans/oc-rust-firmware-foundation.md`.
 
+## Bilan
+
+**0** — fondation (2026-08-01) : ✅ workspace 6 crates, chaîne croisée, `oc-core` + applet diagnostic, simulateur TUI, firmware Teensy, `xtask flash` validé, module VCV (compilé et lié). Écarts : pas de `memory.x` ni `flip-link` (D-004), `oc-drivers` ajouté (D-003), aucun UART (D-011), smoke test Renode non fait (D-012)
+
 ## Fait
 
 | Lot du plan Junie | Commit | Contenu |

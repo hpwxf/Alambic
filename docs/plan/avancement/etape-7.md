@@ -4,6 +4,10 @@ Plan : [etape-7-chemin-audio.md](../etape-7-chemin-audio.md). Décision : D-033,
 D-008, D-009, D-010 révisées. Récit détaillé de chaque essai, de ses échecs et de leurs corrections :
 [rapport-etape-7-chemin-audio.md](../rapport-etape-7-chemin-audio.md). Valeurs mesurées sur un module : indicatives.
 
+## Bilan
+
+**7** — chemin audio (2026-11-17 → 11-18) : ✅ `oc_core::audio` (paramètres de sortie, voix), applet `TONE` ; DAC en PCS0 à 22 MHz ; PIT → DMA → LPSPI4 à **47 619 Hz** (instant fixé par le matériel), interruption du DMA pour l'échantillon et l'écran par tronçons ; `audio` 3,4 µs sur 21 ; juste à l'accordeur jusqu'à B7 (D-033). Réserves : 48 kHz impossible (quartz de GPT2 muet), quatre voies écrites à chaque période, Rack non écouté. Version **0.5.0** (avec l'étape 6 ; plugin Rack 2.5.0)
+
 ## Fait
 
 | Lot | Commits | Contenu |

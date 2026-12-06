@@ -5,6 +5,10 @@ ici pour pouvoir inverser ; cinq pages ; `embedded-graphics` en dépendance de t
 D-009 révisée en chemin (texte par colonnes, police en paramètre). Valeurs mesurées sur un module et un hôte :
 indicatives.
 
+## Bilan
+
+**5** — primitives graphiques et applet de démo (2026-11-17) : ✅ texte par colonnes (Diagnostic 646 → 88 µs), six polices en paramètre ; `oc_core::gfx` (bases en octets, contrôles, courbes, motifs) ; applet `GFX DEMO` ; `embedded-graphics` en dépendance de test (D-030). Version **0.4.0** (avec l'étape 3 ; plugin Rack 2.4.0)
+
 ## Fait
 
 | Lot | Commits | Contenu |

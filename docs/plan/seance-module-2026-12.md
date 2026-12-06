@@ -126,5 +126,5 @@ Patch neuf (`PATCH RESET` puis `RECORDER` en 1) : LFO sur `CV1`, gate sur `CV2`,
 - [ ] Recharger le patch sauvé au bloc 0
 - [ ] Reporter les résultats : `avancement/etape-14.md`, `etape-15.md`, `etape-21.md` (existants) ; créer `etape-16.md`,
       `etape-17.md`, `etape-19.md`, `etape-23.md`
-- [ ] `PLAN.md` : lots passés à ✅, étapes closes ramenées à leur ligne de bilan
+- [ ] lots passés versés dans le fichier d'avancement de leur étape, retirés des lots en attente de `PLAN.md`
 - [ ] `TESTING.md`, « What is not tested yet » : retirer les sections passées

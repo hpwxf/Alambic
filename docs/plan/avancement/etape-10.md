@@ -4,6 +4,10 @@ Décision : D-043, proposée le 2026-11-20, adoptée sur mesure le 2026-11-21, r
 des essais de la page ; révise D-021 (`AppHost` fermé) et précise D-002. Étape 1 de la trajectoire de D-043. Branche
 `d043-app-trait` (PR #10).
 
+## Bilan
+
+**10** — apps modulaires : trait `App` et modèle de paramètres (2026-11-20 → 11-24) : ✅ trait `App` et registre (`&dyn App`, `find::<T>()`), accesseurs par app retirés ; modèle de paramètres, d'observables et d'actions (`ParamSpec`, `ParamValue`, `Refused`) pour les six apps ; protocole v4 à v6 (`ListApps`, `DescribeApp`, `GetParam`, `SetParam`, `Observe`, `Act`, `SelectApp`, libellé, faces inactives), CLI et panneau *Apps* de la page ; `.text` +9,2 Kio ; `voice` et `audio` inchangés sur le module ; page essayée dans Chrome sur le module (D-043). Réserves : observables hors `Stream`, pas d'`AppKey`, une seule app à la fois (étape 13)
+
 ## Fait
 
 | Lot | Commits | Contenu |
