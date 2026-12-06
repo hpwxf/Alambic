@@ -17,16 +17,17 @@ slot.
 
 ## Pages
 
-Three pages, three rows at most each, so that the picture under them is
-tall. The left encoder walks the settings shown, the right one changes the
-selected one; a name (an algorithm, a filter) is picked a detent at a time
-and stops at its ends.
+Two pages of four rows at most. The left encoder walks the settings shown,
+the right one changes the selected one; a name (an algorithm, a filter) is
+picked a detent at a time and stops at its ends.
 
 | Page | Settings |
 |---|---|
 | 1 | `ALGO`, then what it takes: `FREQ` and `SHAPE` for a program of the bank, `DENSITY` for `GRIT`, `SLOPE` and `RATE` for `COLOR` |
-| 2 | `FILTER`, `CUTOFF`, `RESO` |
-| 3 | `LEVEL`, 0 to 3 V |
+| 2 | `FILTER`, `CUTOFF`, `RESO`, `LEVEL` (0 to 3 V) |
+
+The filter never moves up to the first page, even when the algorithm leaves
+a row free there: it stays where the hand finds it.
 
 Each algorithm keeps its own settings: `FREQ` and `SHAPE` wait while
 `GRIT` plays on its `DENSITY`. The probe and the patch file name every
@@ -103,7 +104,7 @@ Under the settings, the noise is drawn as it sounds. Here `COLOR` at
 ![ENTROPIC's first page: a pink noise, its spectrum flat, its levels in a bell](pink.png)
 
 * On the left, its **spectrum**: twenty bars, one a band half an octave
-  wide, from 25 Hz on the left to 18 kHz on the right, 1.5 dB a pixel, the
+  wide, from 25 Hz on the left to 18 kHz on the right, 2 dB a pixel, the
   top of the picture about -6 dB of full scale. Each band is as wide in
   octaves as the next, as on a spectrum analyser, so a noise with as much
   power in every octave draws level bars: the pink noise here lies flat. A

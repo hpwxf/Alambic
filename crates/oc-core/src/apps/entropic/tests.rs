@@ -104,7 +104,7 @@ fn the_left_encoder_walks_only_the_settings_shown() {
             (Setting::Filter, 1),
             (Setting::Cutoff, 1),
             (Setting::Resonance, 1),
-            (Setting::Level, 2),
+            (Setting::Level, 1),
         ]
     );
     // The grit: its density alone under ALGO.
@@ -117,9 +117,14 @@ fn the_left_encoder_walks_only_the_settings_shown() {
         seen[..3],
         [Setting::Algo, Setting::Density, Setting::Filter]
     );
-    for page in 0..3 {
+    for page in 0..2 {
         assert!(app.rows(page).len() <= PAGE_ROWS, "page {page}");
     }
+    assert_eq!(
+        app.rows(0).len(),
+        2,
+        "a row left empty, the filter not moved up"
+    );
 }
 
 #[test]

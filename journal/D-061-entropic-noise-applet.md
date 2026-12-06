@@ -187,4 +187,8 @@ en boucle, écarté) :
 * **Écran** (demande de l'utilisateur, même jour) : plus de nom d'algorithme au titre, `ENTROPIC` seul ; l'illustration
   descend d'une demi-ligne, 28 pixels de haut (histogramme de 28 niveaux, pair : 0 V entre les deux du milieu ; barres
   de 27 pixels à 1,5 dB, 40,5 dB de course), une demi-ligne d'air sous les réglages.
+* **Retour à quatre lignes** (demande de l'utilisateur, même jour), l'histogramme jouant autant à 24 niveaux qu'à 28 :
+  deux pages, `ALGO` et ses réglages (la quatrième ligne vide au besoin), puis `FILTER`, `CUTOFF`, `RESO`, `LEVEL` ; le
+  filtre n'est jamais remonté en page 1, pour rester où la main le trouve. Illustration de 24 pixels sous les réglages,
+  sans air, barres de 23 pixels à 2 dB comme dans la première version.
 

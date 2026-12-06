@@ -22,13 +22,13 @@ la voie de la page comme elle sonne : son spectre et la distribution de ses nive
 résonance jusqu'à un sifflement) ; un `LEVEL`, 0 à 3 V crête. Routée nulle part, la voie n'est pas calculée. Deux
 bruits à la fois : deux instances.
 
-**Réglages.** Trois pages de trois lignes au plus : `ALGO` et ce qu'il prend (`FREQ`, `SHAPE` ; `DENSITY` ; `SLOPE`,
-`RATE`),
-puis `FILTER`, `CUTOFF`, `RESO`, puis `LEVEL`. L'encodeur gauche ne parcourt que les réglages montrés. Fréquence,
-densité et coupure suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF`, CV2 sur `FREQ`.
+**Réglages.** Deux pages de quatre lignes au plus : `ALGO` et ce qu'il prend (`FREQ`, `SHAPE` ; `DENSITY` ; `SLOPE`,
+`RATE`), la quatrième ligne vide ; puis `FILTER`, `CUTOFF`, `RESO`, `LEVEL`, jamais remontés en page 1. L'encodeur
+gauche ne parcourt que les réglages montrés. Fréquence, densité et coupure suivent leur entrée à 1 V/oct ; au départ
+CV1 sur `CUTOFF`, CV2 sur `FREQ`.
 
-**Écran.** Titre ; trois lignes de réglages au plus ; dessous, sur 28 pixels, le spectre (vingt barres d'une demi-octave, 25 Hz à 18 kHz, 1,5 dB par pixel) et l'histogramme couché
-(28 niveaux de −1 à +1).
+**Écran.** Titre ; quatre lignes de réglages au plus ; dessous, sur 24 pixels, le spectre (vingt barres d'une
+demi-octave, 25 Hz à 18 kHz, 2 dB par pixel) et l'histogramme couché (24 niveaux de −1 à +1).
 
 ## Lots
 
@@ -43,6 +43,7 @@ densité et coupure suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF
 | 20h | un seul générateur : trois ports `NOISE`, `GRIT`, `COLOR`, douze réglages en quatre pages (révision de D-061) |
 | 20i | une voie : `ALGO` et ses réglages contextuels, le filtre (`OFF` compris), `LEVEL` ; trois lignes par page, illustration de 32 px |
 | 20j | `COLOR` : `SLOPE` continue nommée aux couleurs, `RATE` ; filtre `OFF` au départ |
+| 20l | retour à quatre lignes : page 1 `ALGO` et ses réglages, page 2 le filtre et `LEVEL` ; illustration de 24 px |
 | 20f | essai sur le module (TESTING 9.3p) : `voice` et `audio` avec une puis quatre instances, `update`, écoute |
 
 ## Vérification

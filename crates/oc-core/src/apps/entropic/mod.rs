@@ -8,10 +8,11 @@
 //! 10 kHz) and a shape, the grit a density, the colour a slope (`SLOPE`,
 //! brown to violet, named where a colour is) and a sample-and-hold rate
 //! (`RATE`, 20 Hz to 20 kHz, `OFF` at the top): the first page shows the
-//! algorithm and, under it, only the settings it takes. The second page is
-//! the filter, `OFF` at start, or low-, band- or high-pass, its cutoff from
-//! 20 Hz to 20 kHz, its resonance up to a whistle; the third the level. Three rows at most a page, so that the picture under them is
-//! tall (revision of 2026-12-06 of journal/D-061).
+//! algorithm and, under it, only the settings it takes, its fourth row
+//! empty if they are fewer. The second page is the filter, `OFF` at start,
+//! or low-, band- or high-pass, its cutoff from 20 Hz to 20 kHz, its
+//! resonance up to a whistle, then the level (revision of 2026-12-06 of
+//! journal/D-061).
 //!
 //! The left encoder walks the settings shown, the right one changes the
 //! selected one, and its click opens its input submenu (journal/D-036).
@@ -244,15 +245,21 @@ const BANK_ROWS: [Setting; 3] = [Setting::Algo, Setting::Frequency, Setting::Sha
 const GRIT_ROWS: [Setting; 2] = [Setting::Algo, Setting::Density];
 const COLOR_ROWS: [Setting; 3] = [Setting::Algo, Setting::Slope, Setting::Rate];
 
-/// The filter's page and the level's.
-const FILTER_ROWS: [Setting; 3] = [Setting::Filter, Setting::Cutoff, Setting::Resonance];
-const LEVEL_ROWS: [Setting; 1] = [Setting::Level];
+/// The second page: the filter, then the level. Never moved up to the
+/// first page, even when the algorithm leaves a row free there: the filter
+/// stays where the hand finds it.
+const FILTER_ROWS: [Setting; 4] = [
+    Setting::Filter,
+    Setting::Cutoff,
+    Setting::Resonance,
+    Setting::Level,
+];
 
-/// Pages of settings: the algorithm, the filter, the level.
-const PAGES: usize = 3;
+/// Pages of settings: the algorithm, the filter and the level.
+const PAGES: usize = 2;
 
 /// The most rows a page has: the picture takes the rest of the screen.
-pub const PAGE_ROWS: usize = 3;
+pub const PAGE_ROWS: usize = 4;
 
 /// Right edge of a setting's value, left of the input's name.
 const VALUE_RIGHT: i32 = 98;
@@ -444,8 +451,8 @@ impl EntropicApp {
         shown
     }
 
-    /// The rows of `page`: the algorithm and what it takes, the filter, the
-    /// level.
+    /// The rows of `page`: the algorithm and what it takes; the filter and
+    /// the level.
     #[must_use]
     pub fn rows(&self, page: usize) -> &'static [Setting] {
         match page {
@@ -454,8 +461,7 @@ impl EntropicApp {
                 Program::Color => &COLOR_ROWS,
                 _ => &BANK_ROWS,
             },
-            1 => &FILTER_ROWS,
-            _ => &LEVEL_ROWS,
+            _ => &FILTER_ROWS,
         }
     }
 
@@ -591,7 +597,7 @@ impl EntropicApp {
             lit,
         );
         let page = self.page();
-        let rows = i32::try_from(PAGE_ROWS).unwrap_or(3);
+        let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         scroll_bar(
             frame,
             0,

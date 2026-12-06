@@ -209,7 +209,7 @@ it, what that algorithm takes: ten programs (`CLUSTER`, `SAWS`, `PRIMES`,
 `GRIT` (random impulses) a density, `COLOR` a slope from brown through pink,
 white and blue to violet, named where a colour is, and a sample-and-hold
 rate. The second page is its resonant filter (`OFF` at start, `LP`, `BP`,
-`HP`), the third its level. `CV1` moves the cutoff and `CV2` the
+`HP`) and its level. `CV1` moves the cutoff and `CV2` the
 frequency at start, at one volt per octave. Under
 the settings, the noise is drawn as it sounds: its spectrum in
 bands half an octave apart and the distribution of its levels.
