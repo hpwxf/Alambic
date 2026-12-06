@@ -319,8 +319,8 @@ fn entropic_draws_a_resonant_cluster() {
     let entropic = simulator.app::<EntropicApp>();
     assert_eq!(entropic.selected(), Setting::Resonance);
     assert_eq!(entropic.page(), 1, "NOISE's filter");
-    assert_eq!(entropic.value(Setting::Filter), 1, "band-pass");
-    assert_eq!(Mode::ALL[1], Mode::BandPass);
+    assert_eq!(entropic.value(Setting::Filter), 2, "band-pass");
+    assert_eq!(Mode::ALL[2], Mode::BandPass);
     assert_eq!(entropic.value(Setting::Cutoff), 700);
     assert_eq!(entropic.value(Setting::Resonance), 600);
     assert_screen_matches(&mut simulator, "entropic");
@@ -328,15 +328,14 @@ fn entropic_draws_a_resonant_cluster() {
 
 #[test]
 fn entropic_draws_a_flat_pink_noise() {
-    use oc_core::apps::entropic::dsp::{Mode, Program};
+    use oc_core::apps::entropic::dsp::Program;
     use oc_core::apps::entropic::{EntropicApp, Setting};
     let mut simulator = replay("entropic_colors");
     assert_eq!(simulator.current_app(), AppId::Entropic);
     let entropic = simulator.app::<EntropicApp>();
-    assert_eq!(entropic.algo(), Program::Pink);
-    assert_eq!(entropic.selected(), Setting::Filter);
-    assert_eq!(Mode::ALL[3], Mode::Off);
-    assert_eq!(entropic.value(Setting::Filter), 3);
+    assert_eq!(entropic.algo(), Program::Color);
+    assert_eq!(entropic.selected(), Setting::Slope);
+    assert_eq!(entropic.value(Setting::Slope), -30, "pink");
     let heights = entropic.view().heights();
     let (low, high) = (heights.iter().min(), heights.iter().max());
     assert!(

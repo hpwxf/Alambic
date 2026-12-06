@@ -2,14 +2,16 @@
 //! noise plethora through a multimode filter, rendered by an
 //! [`EntropicVoice`] from the [`Coefficients`] its parameters decide.
 //!
-//! One lane, which plays one of sixteen programs ([`Program::ALL`]): ten
+//! One lane, which plays one of twelve programs ([`Program::ALL`]): ten
 //! made of oscillators, shift registers and random draws
-//! ([`Program::BANK`]), a gritty noise ([`Program::Grit`]) and five
-//! coloured noises ([`Program::COLORS`]). A program of the bank takes a
-//! frequency (a pitch, a clock rate or a density) and a shape, its second
-//! dimension; the grit a density alone; a colour nothing. The lane goes
-//! through a state-variable filter, low-, band- or high-pass, or none
-//! ([`Mode::Off`], which leaves a colour its own spectrum).
+//! ([`Program::BANK`]), a gritty noise ([`Program::Grit`]) and a coloured
+//! noise ([`Program::Color`]). A program of the bank takes a frequency (a
+//! pitch, a clock rate or a density) and a shape, its second dimension; the
+//! grit a density alone; the colour a slope (in the shape, from brown to
+//! violet) and a sample-and-hold rate (in the frequency, above the
+//! cutoff's lowest; off at the top). The lane goes through a state-variable
+//! filter, low-, band- or high-pass, or none ([`Mode::Off`], which leaves a
+//! colour its own spectrum).
 //!
 //! Phases, shift registers, counters and the random state stay integers
 //! (journal/D-039): a phase is a `u32`, a turn being `2^32`; the random
@@ -159,23 +161,18 @@ pub enum Program {
     /// Single-sample impulses of random sign and level at the frequency on
     /// average: `ENTROPIC`'s gritty noise; the shape does nothing.
     Grit,
-    /// White noise, flat; the frequency and the shape do nothing, as for
-    /// every colour.
-    White,
-    /// Pink noise, three decibels less per octave.
-    Pink,
-    /// Brown noise, six decibels less per octave.
-    Brown,
-    /// Blue noise, three decibels more per octave.
-    Blue,
-    /// Violet noise, six decibels more per octave.
-    Violet,
+    /// A coloured noise, its slope in the shape, from brown (six decibels
+    /// less per octave) at 0 through pink, white and blue to violet (six
+    /// more) at [`FULL`], each named slope a quarter of the course from the
+    /// next; held between the ticks of a clock at the frequency, above
+    /// [`LOWEST_CUTOFF_HZ`], unless it is at the top of its course.
+    Color,
 }
 
 impl Program {
     /// Every program, in the panel's order: the bank, the grit, the
-    /// colours.
-    pub const ALL: [Self; 16] = [
+    /// colour.
+    pub const ALL: [Self; 12] = [
         Self::Cluster,
         Self::Saws,
         Self::Primes,
@@ -187,11 +184,7 @@ impl Program {
         Self::Lfsr,
         Self::Dust,
         Self::Grit,
-        Self::White,
-        Self::Pink,
-        Self::Brown,
-        Self::Blue,
-        Self::Violet,
+        Self::Color,
     ];
 
     /// The programs made of oscillators, registers and draws, which take a
@@ -209,16 +202,6 @@ impl Program {
         Self::Dust,
     ];
 
-    /// The coloured noises, from the brightest of the flat to the darkest,
-    /// then the brighter ones: the panel's order.
-    pub const COLORS: [Self; 5] = [
-        Self::White,
-        Self::Pink,
-        Self::Brown,
-        Self::Blue,
-        Self::Violet,
-    ];
-
     /// The name shown on screen.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -234,11 +217,7 @@ impl Program {
             Self::Lfsr => "LFSR",
             Self::Dust => "DUST",
             Self::Grit => "GRIT",
-            Self::White => "WHITE",
-            Self::Pink => "PINK",
-            Self::Brown => "BROWN",
-            Self::Blue => "BLUE",
-            Self::Violet => "VIOLET",
+            Self::Color => "COLOR",
         }
     }
 }
@@ -257,8 +236,8 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// Every mode, in the panel's order.
-    pub const ALL: [Self; 4] = [Self::LowPass, Self::BandPass, Self::HighPass, Self::Off];
+    /// Every mode, in the panel's order: none first, the default.
+    pub const ALL: [Self; 4] = [Self::Off, Self::LowPass, Self::BandPass, Self::HighPass];
 
     /// The name shown on screen.
     #[must_use]
@@ -307,6 +286,9 @@ impl Lane {
             gain: 0.0,
             taps: LFSR_TAPS[0],
             mask: (1 << LFSR_MIN_BITS) - 1,
+            pair: 0,
+            fade: 0.0,
+            held: false,
             filter: SvfCoefficients::new(self.mode, self.cutoff, self.resonance, rate_hz),
         };
         match self.program {
@@ -377,17 +359,27 @@ impl Lane {
                 let ring = shortest * exp2(octaves * shape) * rate;
                 lane.amount = exp2(-core::f32::consts::LOG2_E / ring);
             }
-            Program::Brown => {
-                // A leaky integrator: `y = leak y + gain x`, its corner at
-                // `BROWN_CORNER_HZ`, brought to `BROWN_RMS` from a white
-                // noise of mean square a third.
+            Program::Color => {
+                // A leaky integrator for the brown noise: `y = leak y + gain
+                // x`, its corner at `BROWN_CORNER_HZ`, brought to
+                // `BROWN_RMS` from a white noise of mean square a third.
                 let leak = exp2(
                     -core::f32::consts::TAU * BROWN_CORNER_HZ / rate * core::f32::consts::LOG2_E,
                 );
                 lane.amount = leak;
                 lane.gain = BROWN_RMS * square_root(3.0 * (1.0 - leak * leak));
+                // The two named colours the slope lies between, and how far.
+                let quarters = shape * 4.0;
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                // From zero to four; the last quarter ends at violet.
+                let pair = (quarters as u8).min(3);
+                lane.pair = pair;
+                lane.fade = quarters - f32::from(pair);
+                // Held at the frequency, above the cutoff's lowest, unless at
+                // the top of its course.
+                lane.held = self.frequency < COURSE;
+                lane.steps[0] = step_of(LOWEST_CUTOFF_HZ, self.frequency, rate_hz);
             }
-            Program::White | Program::Pink | Program::Blue | Program::Violet => {}
         }
         lane
     }
@@ -426,11 +418,17 @@ pub struct LaneCoefficients {
     pub(crate) steps: [u32; OSCILLATORS],
     /// The program's own amount: the index of `FM` in turns, the smoothing
     /// of `S&H` per sample, the spread of `WALK`, what a `DUST` impulse
-    /// keeps of itself per sample, the leak of the brown noise, six times
-    /// the shape of `PRIMES`.
+    /// keeps of itself per sample, the leak of the colour's brown noise,
+    /// six times the shape of `PRIMES`.
     pub(crate) amount: f32,
     /// What brings `PRIMES` back to full scale; the brown noise's input.
     pub(crate) gain: f32,
+    /// The colour's two named slopes, from the darkest (`0`, brown, to
+    /// `3`, blue and violet), and how far from the first to the second.
+    pub(crate) pair: u8,
+    pub(crate) fade: f32,
+    /// Whether the colour is held at the frequency's clock.
+    pub(crate) held: bool,
     pub(crate) filter: SvfCoefficients,
 }
 
@@ -444,6 +442,9 @@ impl LaneCoefficients {
         gain: 0.0,
         taps: LFSR_TAPS[0],
         mask: (1 << LFSR_MIN_BITS) - 1,
+        pair: 0,
+        fade: 0.0,
+        held: false,
         filter: SvfCoefficients::THROUGH,
     };
 

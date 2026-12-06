@@ -14,14 +14,16 @@ la voie de la page comme elle sonne : son spectre et la distribution de ses nive
 
 ## Comportement
 
-**Voie.** Un port, `OUT` (A au départ) : un algorithme (`ALGO`) parmi seize, les dix programmes (`CLUSTER`, `SAWS`,
+**Voie.** Un port, `OUT` (A au départ) : un algorithme (`ALGO`) parmi douze, les dix programmes (`CLUSTER`, `SAWS`,
 `PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`) réglés par une fréquence (10 Hz à 10 kHz) et une forme,
-`GRIT` (des impulsions de signe et d'amplitude aléatoires) par une densité, cinq couleurs (blanc, rose, brun, bleu,
-violet) sans réglage ; puis un filtre (passe-bas, passe-bande, passe-haut ou `OFF` ; coupure de 20 Hz à 20 kHz,
+`GRIT` (des impulsions de signe et d'amplitude aléatoires) par une densité, `COLOR` par une pente (`SLOPE`, −6 à
++6 dB/oct, nommée `BROWN`, `PINK`, `WHITE`, `BLUE`, `VIOLET`) et un échantillonneur-bloqueur (`RATE`, 20 Hz à 20 kHz,
+`OFF` en haut) ; puis un filtre (`OFF` au départ, passe-bas, passe-bande, passe-haut ; coupure de 20 Hz à 20 kHz,
 résonance jusqu'à un sifflement) ; un `LEVEL`, 0 à 3 V crête. Routée nulle part, la voie n'est pas calculée. Deux
 bruits à la fois : deux instances.
 
-**Réglages.** Trois pages de trois lignes au plus : `ALGO` et ce qu'il prend (`FREQ`, `SHAPE` ; `DENSITY` ; rien),
+**Réglages.** Trois pages de trois lignes au plus : `ALGO` et ce qu'il prend (`FREQ`, `SHAPE` ; `DENSITY` ; `SLOPE`,
+`RATE`),
 puis `FILTER`, `CUTOFF`, `RESO`, puis `LEVEL`. L'encodeur gauche ne parcourt que les réglages montrés. Fréquence,
 densité et coupure suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF`, CV2 sur `FREQ`.
 
@@ -41,6 +43,7 @@ densité et coupure suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF
 | 20g | la voie au titre, libellés sans son numéro ; capture du bruit rose dans le guide (`pink.png`) |
 | 20h | un seul générateur : trois ports `NOISE`, `GRIT`, `COLOR`, douze réglages en quatre pages (révision de D-061) |
 | 20i | une voie : `ALGO` et ses réglages contextuels, le filtre (`OFF` compris), `LEVEL` ; trois lignes par page, illustration de 32 px |
+| 20j | `COLOR` : `SLOPE` continue nommée aux couleurs, `RATE` ; filtre `OFF` au départ |
 | 20f | essai sur le module (TESTING 9.3p) : `voice` et `audio` avec une puis quatre instances, `update`, écoute |
 
 ## Vérification

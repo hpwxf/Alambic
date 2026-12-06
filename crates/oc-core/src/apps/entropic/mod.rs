@@ -3,13 +3,14 @@
 //! ([`generator`], journal/D-044).
 //!
 //! One lane on one port, `OUT` (A at start): an algorithm (`ALGO`) picked
-//! among sixteen ([`Program::ALL`]), then a multimode filter. The ten of
-//! the bank take a frequency (a pitch, a clock rate or a density, 10 Hz to
-//! 10 kHz) and a shape, the grit a density, a colour nothing: the first page
-//! shows the algorithm and, under it, only the settings it takes. The
-//! second page is the filter, low-, band- or high-pass or `OFF`, its cutoff
-//! from 20 Hz to 20 kHz, its resonance up to a whistle; the third the
-//! level. Three rows at most a page, so that the picture under them is
+//! among twelve ([`Program::ALL`]), then a multimode filter. The ten of the
+//! bank take a frequency (a pitch, a clock rate or a density, 10 Hz to
+//! 10 kHz) and a shape, the grit a density, the colour a slope (`SLOPE`,
+//! brown to violet, named where a colour is) and a sample-and-hold rate
+//! (`RATE`, 20 Hz to 20 kHz, `OFF` at the top): the first page shows the
+//! algorithm and, under it, only the settings it takes. The second page is
+//! the filter, `OFF` at start, or low-, band- or high-pass, its cutoff from
+//! 20 Hz to 20 kHz, its resonance up to a whistle; the third the level. Three rows at most a page, so that the picture under them is
 //! tall (revision of 2026-12-06 of journal/D-061).
 //!
 //! The left encoder walks the settings shown, the right one changes the
@@ -65,6 +66,10 @@ pub enum Setting {
     Shape,
     /// The grit's density.
     Density,
+    /// The colour's slope, in tenths of a decibel per octave.
+    Slope,
+    /// The colour's sample-and-hold rate, `OFF` at the top.
+    Rate,
     /// The filter's mode, one of [`Mode::ALL`].
     Filter,
     /// The filter's cutoff.
@@ -77,11 +82,13 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, top to bottom.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Algo,
         Self::Frequency,
         Self::Shape,
         Self::Density,
+        Self::Slope,
+        Self::Rate,
         Self::Filter,
         Self::Cutoff,
         Self::Resonance,
@@ -103,9 +110,11 @@ impl Setting {
             Self::Frequency => 0,
             Self::Shape => 1,
             Self::Density => 2,
-            Self::Cutoff => 3,
-            Self::Resonance => 4,
-            Self::Level => 5,
+            Self::Slope => 3,
+            Self::Rate => 4,
+            Self::Cutoff => 5,
+            Self::Resonance => 6,
+            Self::Level => 7,
         };
         Some(slot)
     }
@@ -114,7 +123,8 @@ impl Setting {
     const fn rate(self) -> Option<Rate> {
         match self {
             Self::Algo | Self::Filter => None,
-            Self::Frequency | Self::Density | Self::Cutoff => Some(OCTAVE_RATE),
+            Self::Frequency | Self::Density | Self::Rate | Self::Cutoff => Some(OCTAVE_RATE),
+            Self::Slope => Some(SLOPE_RATE),
             Self::Shape | Self::Resonance => Some(amount::RATE),
             Self::Level => Some(LEVEL_RATE),
         }
@@ -135,6 +145,29 @@ impl Setting {
 // A hundred, a thousand: `From` is not `const`.
 #[allow(clippy::cast_lossless)]
 const OCTAVE_RATE: Rate = Rate::new((0, COURSE as i32), 0, (UNITS_PER_OCTAVE as i32, 1_000));
+
+/// The steepest slope either way, in tenths of a decibel per octave: brown
+/// below, violet above.
+pub const STEEPEST: i32 = 60;
+
+/// The slopes with a name, in tenths of a decibel per octave, darkest
+/// first. Red noise is another name of brown.
+const NAMED_SLOPES: [(i32, &str); 5] = [
+    (-STEEPEST, "BROWN"),
+    (-30, "PINK"),
+    (0, "WHITE"),
+    (30, "BLUE"),
+    (STEEPEST, "VIOLET"),
+];
+
+/// How an input moves the slope: 3 dB an octave a volt, white at 0 V, brown
+/// to violet over -2 to +2 V.
+const SLOPE_RATE: Rate = Rate::new((-STEEPEST, STEEPEST), 0, (30, 1_000));
+
+/// `RATE` at the top of its course: no sample and hold.
+// A thousand.
+#[allow(clippy::cast_lossless)]
+const RATE_OFF: i32 = COURSE as i32;
 
 /// The names of [`Program::ALL`], in its order.
 const ALGO_NAMES: [&str; Program::ALL.len()] = {
@@ -167,11 +200,13 @@ const fn octaves(name: &'static str) -> ParamSpec {
 /// one per [`Setting`]. Frequencies and cutoffs in hundredths of an octave
 /// above their lowest, read as octaves; amounts in thousandths, read as
 /// percent; names by their index; the level in millivolts, read as volts.
-pub const PARAM_SPECS: [ParamSpec; 8] = [
+pub const PARAM_SPECS: [ParamSpec; 10] = [
     ParamSpec::choice("ALGO", &ALGO_NAMES),
     octaves("FREQ"),
     amount::spec("SHAPE"),
     octaves("DENSITY"),
+    ParamSpec::number("SLOPE", (-STEEPEST, STEEPEST), 5, 1, Unit::None).assignable(),
+    octaves("RATE"),
     ParamSpec::choice("FILTER", &FILTER_NAMES),
     octaves("CUTOFF"),
     amount::spec("RESO"),
@@ -179,7 +214,7 @@ pub const PARAM_SPECS: [ParamSpec; 8] = [
 ];
 
 /// What the lane plays once its inputs moved its settings: its frequency
-/// (or the grit's density) and its cutoff, in hertz.
+/// (the grit's density, the colour's rate) and its cutoff, in hertz.
 pub const OBSERVABLES: [ParamSpec; 2] = [
     ParamSpec::number("FREQ NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
     ParamSpec::number("CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
@@ -188,7 +223,7 @@ pub const OBSERVABLES: [ParamSpec; 2] = [
 /// What each setting takes at start: the first version's fixed inputs on
 /// its generator, each added at one volt per octave (journal/D-061).
 const DEFAULT_ASSIGNS: [(usize, Assign); 2] =
-    [(3, jack(CvChannel::One)), (0, jack(CvChannel::Two))];
+    [(5, jack(CvChannel::One)), (0, jack(CvChannel::Two))];
 
 /// `channel` added to a setting.
 const fn jack(channel: CvChannel) -> Assign {
@@ -199,14 +234,15 @@ const fn jack(channel: CvChannel) -> Assign {
 }
 
 /// The panel's value of each setting at start: a cluster at 160 Hz, half
-/// detuned, through a low-pass nearly open with a little resonance, 1.5 V;
-/// the grit, when picked, at 1.3 kHz.
-const DEFAULTS: [i32; 8] = [0, 400, 500, 700, 0, 900, 200, 1_500];
+/// detuned, unfiltered, 1.5 V; when picked, the grit at 1.3 kHz, the colour
+/// white and not held; the filter, once on, nearly open with a little
+/// resonance.
+const DEFAULTS: [i32; 10] = [0, 400, 500, 700, 0, RATE_OFF, 0, 900, 200, 1_500];
 
 /// The first page's rows, by kind of algorithm: `ALGO` and what it takes.
 const BANK_ROWS: [Setting; 3] = [Setting::Algo, Setting::Frequency, Setting::Shape];
 const GRIT_ROWS: [Setting; 2] = [Setting::Algo, Setting::Density];
-const COLOR_ROWS: [Setting; 1] = [Setting::Algo];
+const COLOR_ROWS: [Setting; 3] = [Setting::Algo, Setting::Slope, Setting::Rate];
 
 /// The filter's page and the level's.
 const FILTER_ROWS: [Setting; 3] = [Setting::Filter, Setting::Cutoff, Setting::Resonance];
@@ -233,7 +269,7 @@ pub struct EntropicApp {
     selected: Setting,
     /// The panel's value of each setting, in [`Setting::ALL`]'s order,
     /// names by their index.
-    values: [i32; 8],
+    values: [i32; 10],
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
     assign_menu: AssignMenu,
@@ -415,11 +451,7 @@ impl EntropicApp {
         match page {
             0 => match self.algo() {
                 Program::Grit => &GRIT_ROWS,
-                Program::White
-                | Program::Pink
-                | Program::Brown
-                | Program::Blue
-                | Program::Violet => &COLOR_ROWS,
+                Program::Color => &COLOR_ROWS,
                 _ => &BANK_ROWS,
             },
             1 => &FILTER_ROWS,
@@ -460,20 +492,23 @@ impl EntropicApp {
     }
 
     /// The lane as it plays, routed or not: the grit takes `DENSITY` for
-    /// its frequency.
+    /// its frequency, the colour `RATE`, and its `SLOPE` for its shape.
     #[must_use]
     pub fn lane(&self, assigned: &Assignments<'_>) -> Lane {
         let played = |setting| u16::try_from(self.played(setting, assigned)).unwrap_or(0);
         let program = self.algo();
-        let frequency = if program == Program::Grit {
-            Setting::Density
-        } else {
-            Setting::Frequency
+        let (frequency, shape) = match program {
+            Program::Grit => (played(Setting::Density), 0),
+            Program::Color => (
+                played(Setting::Rate),
+                slope_shape(self.played(Setting::Slope, assigned)),
+            ),
+            _ => (played(Setting::Frequency), played(Setting::Shape)),
         };
         Lane {
             program,
-            frequency: played(frequency),
-            shape: played(Setting::Shape),
+            frequency,
+            shape,
             mode: usize::try_from(self.value(Setting::Filter))
                 .ok()
                 .and_then(|index| Mode::ALL.get(index))
@@ -614,6 +649,14 @@ impl EntropicApp {
     }
 }
 
+/// `slope`, in tenths of a decibel per octave, as the colour's shape: brown
+/// at 0, white at the middle, violet at the top.
+fn slope_shape(slope: i32) -> u16 {
+    let position =
+        (slope.clamp(-STEEPEST, STEEPEST) + STEEPEST) * i32::from(dsp::FULL) / (2 * STEEPEST);
+    u16::try_from(position).unwrap_or(0)
+}
+
 /// The range of the signal that sweeps `setting` over all its values when
 /// it follows its input (journal/D-036); `None` for a name.
 #[must_use]
@@ -648,11 +691,29 @@ fn value_text(setting: Setting, value: i32) -> TextBuf<16> {
         Setting::Frequency | Setting::Density => {
             write_hertz(&mut line, millihertz(LOWEST_FREQUENCY_HZ, value));
         }
-        Setting::Cutoff => write_hertz(&mut line, millihertz(LOWEST_CUTOFF_HZ, value)),
+        Setting::Rate if value >= RATE_OFF => {
+            let _ = write!(line, "OFF");
+        }
+        Setting::Cutoff | Setting::Rate => {
+            write_hertz(&mut line, millihertz(LOWEST_CUTOFF_HZ, value));
+        }
+        Setting::Slope => write_slope(&mut line, value),
         Setting::Level => return level_text(value),
         _ => write_percent(&mut line, value),
     }
     line
+}
+
+/// A slope in tenths of a decibel per octave as the screen shows it: the
+/// colour's name where it has one, `-4.5DB` otherwise.
+fn write_slope<const N: usize>(line: &mut TextBuf<N>, slope: i32) {
+    if let Some((_, name)) = NAMED_SLOPES.iter().find(|(named, _)| *named == slope) {
+        let _ = write!(line, "{name}");
+        return;
+    }
+    let sign = if slope < 0 { '-' } else { '+' };
+    let tenths = slope.unsigned_abs();
+    let _ = write!(line, "{sign}{}.{}DB", tenths / 10, tenths % 10);
 }
 
 /// A frequency in millihertz as the screen shows it: `160HZ`, `1.3KHZ`,
@@ -693,7 +754,8 @@ impl App for EntropicApp {
     }
 
     /// Whether the algorithm picked takes setting `index`: `FREQ` and
-    /// `SHAPE` a program of the bank, `DENSITY` the grit, neither a colour.
+    /// `SHAPE` a program of the bank, `DENSITY` the grit, `SLOPE` and
+    /// `RATE` the colour.
     fn param_active(&self, index: usize) -> bool {
         Setting::ALL
             .get(index)
@@ -726,10 +788,14 @@ impl App for EntropicApp {
 
     fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let millihertz = match index {
-            0 => millihertz(
-                LOWEST_FREQUENCY_HZ,
-                i32::from(self.lane(assigned).frequency),
-            ),
+            0 => {
+                let lowest = if self.algo() == Program::Color {
+                    LOWEST_CUTOFF_HZ
+                } else {
+                    LOWEST_FREQUENCY_HZ
+                };
+                millihertz(lowest, i32::from(self.lane(assigned).frequency))
+            }
             1 => millihertz(LOWEST_CUTOFF_HZ, self.played(Setting::Cutoff, assigned)),
             _ => return None,
         };

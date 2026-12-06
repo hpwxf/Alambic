@@ -6,7 +6,10 @@
 //! decibels less per octave over as many octaves as rows; brown integrates
 //! white with a leak (six less per octave); blue and violet are the
 //! differences of pink and of white (three and six more per octave). Their
-//! slopes hold whatever the rate, relative to it.
+//! slopes hold whatever the rate, relative to it. All five are computed
+//! from the same draws every sample, and the colour's slope mixes the two
+//! named ones it lies between: an approximate slope between them, enough
+//! for a noise, and no click as the slope moves.
 
 use super::{HALF_TURN, LaneCoefficients, OSCILLATORS, Program};
 use crate::approx::sine;
@@ -33,9 +36,9 @@ const WORD: f32 = 1.0 / 2_147_483_648.0;
 pub struct Source {
     random: u32,
     phases: [u32; OSCILLATORS],
-    /// The level held or ringing (`S&H`, `DUST`, `BROWN`).
+    /// The level held or ringing (`S&H`, `DUST`), the brown noise's.
     level: f32,
-    /// The level a smoothed sample and hold heads to.
+    /// The level a smoothed sample and hold heads to; the colour held.
     target: f32,
     /// How far a walk has wandered from its frequency, as a ratio.
     walk: f32,
@@ -45,8 +48,9 @@ pub struct Source {
     /// The pink noise's rows and their running sum.
     rows: [i16; PINK_ROWS],
     row_sum: i32,
-    /// The sample the blue and violet noises differentiate against.
-    previous: f32,
+    /// The samples the blue and the violet noises differentiate against:
+    /// the last pink, the last white.
+    previous: [f32; 2],
 }
 
 impl Source {
@@ -64,7 +68,7 @@ impl Source {
             rows: [0; PINK_ROWS],
             row_sum: 0,
             counter: 0,
-            previous: 0.0,
+            previous: [0.0; 2],
         }
     }
 
@@ -100,9 +104,7 @@ impl Source {
             Program::SampleHold | Program::Walk | Program::Lfsr | Program::Dust | Program::Grit => {
                 self.chance(c)
             }
-            Program::White | Program::Pink | Program::Brown | Program::Blue | Program::Violet => {
-                self.colour(c)
-            }
+            Program::Color => self.colour(c),
         }
     }
 
@@ -224,37 +226,35 @@ impl Source {
         }
     }
 
-    /// One sample of a coloured noise.
+    /// One sample of the coloured noise: the five named colours from the
+    /// same draws, the two the slope lies between mixed, held at the
+    /// clock's ticks if it is held.
     #[inline]
     fn colour(&mut self, c: &LaneCoefficients) -> f32 {
-        match c.program {
-            Program::Pink => self.pink(),
-            Program::Brown => {
-                let white = self.white();
-                // Held at full scale, as the pink.
-                #[allow(clippy::manual_clamp)]
-                let level = (self.level * c.amount + white * c.gain).max(-1.0).min(1.0);
-                self.level = level;
-                level
-            }
-            Program::Blue => {
-                let pink = self.pink();
-                let blue = (pink - self.previous) * 2.0;
-                self.previous = pink;
-                // As the pink.
-                #[allow(clippy::manual_clamp)]
-                let blue = blue.max(-1.0).min(1.0);
-                blue
-            }
-            Program::Violet => {
-                let white = self.white();
-                let violet = (white - self.previous) * 0.5;
-                self.previous = white;
-                violet
-            }
-            // `WHITE`.
-            _ => self.white(),
+        let white = self.white();
+        let pink = self.pink();
+        // Held at full scale, as the pink.
+        #[allow(clippy::manual_clamp)]
+        let brown = (self.level * c.amount + white * c.gain).max(-1.0).min(1.0);
+        self.level = brown;
+        let [last_pink, last_white] = self.previous;
+        #[allow(clippy::manual_clamp)]
+        // As the pink.
+        let blue = ((pink - last_pink) * 2.0).max(-1.0).min(1.0);
+        let violet = (white - last_white) * 0.5;
+        self.previous = [pink, white];
+        let colours = [brown, pink, white, blue, violet];
+        let pair = usize::from(c.pair);
+        let darker = colours.get(pair).copied().unwrap_or(white);
+        let brighter = colours.get(pair + 1).copied().unwrap_or(white);
+        let mixed = darker + (brighter - darker) * c.fade;
+        if !c.held {
+            return mixed;
         }
+        if self.advance_first(c.steps[0]) {
+            self.target = mixed;
+        }
+        self.target
     }
 
     /// The next pink sample: one row renewed, the rows summed with a white

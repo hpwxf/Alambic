@@ -167,3 +167,21 @@ filtre, une dernière avec `LEVEL` ; trois lignes de réglages au plus par page,
 * **Coûts** : état 604 octets (`Instance` 608), pile 5 056 octets libres (5 568 sur `master`), `.text` de l'applet
   9,8 Kio estimés, 43,4 Kio d'ITCM libres.
 
+## Révision du 2026-12-06 (fin) : une couleur à pente continue, échantillonnée au besoin
+
+L'utilisateur relève qu'une couleur n'a aucun réglage. Deux sont retenus parmi ceux proposés (le troisième, un bruit
+en boucle, écarté) :
+
+* **`SLOPE`** : les cinq couleurs deviennent un seul algorithme, `COLOR` (`ALGO` parmi douze). Sa pente va de −6 à
+  +6 dB/oct par demi-décibel, assignable à 3 dB/oct par volt (brun à violet sur −2 à +2 V). Elle se lit sous le nom de
+  la couleur là où elle en a un (`BROWN`, `PINK`, `WHITE`, `BLUE`, `VIOLET`, demande de l'utilisateur), sinon en
+  décibels (`-4.5DB`). Le rouge, demandé, est un autre nom du brun : même pente, pas de nom de plus (dit dans le
+  guide). Les cinq couleurs sont calculées des mêmes tirages à chaque échantillon et la pente mêle les deux nommées
+  qui l'encadrent : une pente approchée entre elles, suffisante pour un bruit, et aucun clic quand elle bouge ; le
+  coût, cinq bruits au lieu d'un, reste de quelques additions.
+* **`RATE`** : un échantillonneur-bloqueur sur la couleur, de 20 Hz à 20 kHz à 1 V/oct, `OFF` en butée haute. Le bruit
+  devient granuleux, son spectre se replie en raies, ses niveaux en marches.
+* **Filtre `OFF` au départ** (et en tête de la liste) : une couleur garde sa pente sans y penser ; le filtre se met en
+  marche à la page 2.
+* **Coûts** : état 620 octets (`Instance` 624), pile 4 968 octets libres, `.text` de l'applet 10,6 Kio estimés.
+

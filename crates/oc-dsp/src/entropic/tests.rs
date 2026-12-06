@@ -35,10 +35,20 @@ fn samples(lane: &Lane, count: usize) -> Vec<f32> {
 }
 
 fn every_program() -> impl Iterator<Item = Program> {
-    Program::BANK
-        .into_iter()
-        .chain([Program::Grit])
-        .chain(Program::COLORS)
+    Program::ALL.into_iter()
+}
+
+/// The slopes of the named colours, in the colour's shape: brown, pink,
+/// white, blue, violet.
+const BROWN: u16 = 0;
+const PINK: u16 = 250;
+const WHITE: u16 = 500;
+const BLUE: u16 = 750;
+const VIOLET: u16 = 1_000;
+
+/// The coloured noise at `slope`, not held, unfiltered.
+const fn colour(slope: u16) -> Lane {
+    lane(Program::Color, COURSE, slope)
 }
 
 #[test]
@@ -128,7 +138,7 @@ fn new_coefficients_keep_the_phase_and_the_filter() {
 fn a_lane_plays_within_its_level_and_rests_at_zero_when_routed_nowhere() {
     let mut voice = EntropicVoice::new();
     let mut sound = Entropic {
-        lane: Some(lane(Program::White, 0, 0)),
+        lane: Some(colour(WHITE)),
         amplitude: 2_000,
     };
     voice.apply(&Coefficients::new(&sound, RATE));
@@ -143,8 +153,8 @@ fn a_lane_plays_within_its_level_and_rests_at_zero_when_routed_nowhere() {
 /// The share of a noise's power in its sample-to-sample changes (two for
 /// white, less for darker colours, more for brighter ones), and its mean
 /// square against full scale.
-fn brightness(program: Program) -> (f64, f64) {
-    let played = samples(&lane(program, 0, 0), RATE as usize);
+fn brightness(slope: u16) -> (f64, f64) {
+    let played = samples(&colour(slope), RATE as usize);
     let (mut power, mut change, mut previous) = (0.0, 0.0, 0.0);
     for &value in &played {
         let value = f64::from(value);
@@ -157,22 +167,17 @@ fn brightness(program: Program) -> (f64, f64) {
 
 #[test]
 fn the_colours_are_ordered_from_dark_to_bright_at_similar_levels() {
-    let order = [
-        Program::Brown,
-        Program::Pink,
-        Program::White,
-        Program::Blue,
-        Program::Violet,
-    ];
+    // The named colours, and a slope between each pair.
+    let order = [BROWN, 125, PINK, 375, WHITE, 625, BLUE, 875, VIOLET];
     let measured = order.map(brightness);
     for pair in measured.windows(2) {
         assert!(pair[0].0 < pair[1].0, "{order:?}: {measured:?}");
     }
     // Root mean squares between 0.15 and 0.65 of full scale.
-    for (program, (_, mean_square)) in order.into_iter().zip(measured) {
+    for (slope, (_, mean_square)) in order.into_iter().zip(measured) {
         assert!(
             (0.0225..0.4225).contains(&mean_square),
-            "{program:?}: {measured:?}"
+            "{slope}: {measured:?}"
         );
     }
 }
@@ -210,7 +215,7 @@ fn the_filter_is_stable_at_every_cutoff_and_resonance() {
     for cutoff in [0, 250, 500, 750, COURSE] {
         for resonance in [0, 500, FULL] {
             for mode in Mode::ALL {
-                let mut filtered = lane(Program::White, 0, 0);
+                let mut filtered = colour(WHITE);
                 filtered.mode = mode;
                 filtered.cutoff = cutoff;
                 filtered.resonance = resonance;
@@ -253,10 +258,11 @@ fn slope(analysis: &Analysis<16>) -> f32 {
 
 #[test]
 fn the_spectrum_shows_each_colour_s_slope() {
-    let white = slope(&analysed(&lane(Program::White, 0, 0)));
-    let pink = slope(&analysed(&lane(Program::Pink, 0, 0)));
-    let brown = slope(&analysed(&lane(Program::Brown, 0, 0)));
-    let violet = slope(&analysed(&lane(Program::Violet, 0, 0)));
+    let white = slope(&analysed(&colour(WHITE)));
+    let pink = slope(&analysed(&colour(PINK)));
+    let brown = slope(&analysed(&colour(BROWN)));
+    let violet = slope(&analysed(&colour(VIOLET)));
+    let between = slope(&analysed(&colour(375)));
     // Constant-Q bands: white rises 3 dB an octave, pink lies flat.
     assert!((white - 3.0).abs() < 1.0, "white {white}");
     assert!(pink.abs() < 1.0, "pink {pink}");
@@ -264,11 +270,15 @@ fn the_spectrum_shows_each_colour_s_slope() {
     // Steeper than the skirts of a band of two poles: the low bands catch
     // what lies above them, and the slope reads short of its 9 dB.
     assert!(violet > white + 2.5, "violet {violet}");
+    assert!(
+        pink < between && between < white,
+        "between pink and white {between}"
+    );
 }
 
 #[test]
 fn the_spectrum_shows_a_filter_s_band() {
-    let mut band = lane(Program::White, 0, 0);
+    let mut band = colour(WHITE);
     band.mode = Mode::BandPass;
     // 20 Hz · 2^5.32 ≈ 800 Hz: band 10.
     band.cutoff = 532;
@@ -291,7 +301,7 @@ fn the_histogram_shows_each_distribution() {
     let middle: f32 = bins[1..15].iter().sum();
     assert!(ends > 100.0 * middle.max(1e-3), "{bins:?}");
     // White noise everywhere alike.
-    let white = analysed(&lane(Program::White, 0, 0));
+    let white = analysed(&colour(WHITE));
     let (low, high) = white
         .bins()
         .iter()
@@ -311,4 +321,22 @@ fn the_bank_s_bands_are_half_an_octave_apart() {
     assert!((band_hz(0) - 25.0).abs() < 0.01);
     assert!((band_hz(2) - 50.0).abs() < 0.01);
     assert!((band_hz(BANDS - 1) / PREVIEW_RATE_HZ as f32 - 0.377).abs() < 0.01);
+}
+
+#[test]
+fn a_held_colour_changes_at_its_rate_only() {
+    // 20 Hz · 2^5.64 ≈ 1 kHz: a thousand levels a second.
+    let held = lane(Program::Color, 564, WHITE);
+    let played = samples(&held, RATE as usize);
+    let changes = played
+        .windows(2)
+        .filter(|pair| pair[0].to_bits() != pair[1].to_bits())
+        .count();
+    assert!(changes.abs_diff(1_000) < 20, "{changes}");
+    // At the top of its course, not held: a new level every sample.
+    let free = samples(&colour(WHITE), 1_000);
+    assert!(
+        free.windows(2)
+            .all(|pair| pair[0].to_bits() != pair[1].to_bits())
+    );
 }

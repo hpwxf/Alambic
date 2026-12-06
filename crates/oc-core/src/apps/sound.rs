@@ -302,9 +302,10 @@ mod tests {
     fn entropic_plays_its_noise_on_the_first_lane() {
         use crate::apps::entropic::dsp::{COURSE, Entropic, Lane, Mode, Program};
         let lane = Lane {
-            program: Program::White,
-            frequency: 0,
-            shape: 0,
+            program: Program::Color,
+            // Not held, white.
+            frequency: COURSE,
+            shape: 500,
             mode: Mode::Off,
             cutoff: COURSE,
             resonance: 0,

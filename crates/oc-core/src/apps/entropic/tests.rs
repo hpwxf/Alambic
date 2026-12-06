@@ -9,10 +9,16 @@ use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
 use crate::framebuffer::FrameBuffer;
 use crate::modulation::slots::slot_of;
+use crate::modulation::{Assign, Source};
+use crate::platform::CvChannel;
 use crate::testing::Standalone;
 
 extern crate std;
 use std::vec::Vec;
+
+/// `ALGO`'s index of the grit and of the colour.
+const GRIT: u8 = 10;
+const COLOR: u8 = 11;
 
 fn turn(left: i8, right: i8) -> InputSnapshot {
     let mut input = InputSnapshot::default();
@@ -34,13 +40,13 @@ fn walked(app: &mut Standalone<EntropicApp>) -> Vec<(Setting, usize)> {
 }
 
 #[test]
-fn it_starts_with_a_cluster_through_a_low_pass_on_a() {
+fn it_starts_with_a_cluster_unfiltered_on_a() {
     let mut app = Standalone::new(EntropicApp::new());
     let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
     let sound = sound.expect("ENTROPIC publishes its noise");
     let lane = sound.lane.unwrap_or_else(|| unreachable!());
     assert_eq!(lane.program, Program::Cluster);
-    assert_eq!(lane.mode, Mode::LowPass);
+    assert_eq!(lane.mode, Mode::Off);
     assert_eq!(sound.amplitude, 1_500);
     assert_eq!(app.output_ports().len(), 1, "OUT alone");
 }
@@ -71,10 +77,15 @@ fn the_first_page_shows_what_the_algorithm_takes() {
     assert_eq!(app.rows(0), [Setting::Algo, Setting::Density]);
     assert!(!app.param_active(Setting::Frequency as usize));
     assert!(app.param_active(Setting::Density as usize));
-    app.update(&turn(0, 2));
-    assert_eq!(app.algo(), Program::Pink);
-    assert_eq!(app.rows(0), [Setting::Algo], "a colour takes nothing");
+    app.update(&turn(0, 1));
+    assert_eq!(app.algo(), Program::Color);
+    assert_eq!(
+        app.rows(0),
+        [Setting::Algo, Setting::Slope, Setting::Rate],
+        "the colour: its slope and its rate"
+    );
     assert!(!app.param_active(Setting::Shape as usize));
+    assert!(app.param_active(Setting::Slope as usize));
     assert!(
         app.param_active(Setting::Cutoff as usize),
         "the filter stays"
@@ -97,7 +108,7 @@ fn the_left_encoder_walks_only_the_settings_shown() {
         ]
     );
     // The grit: its density alone under ALGO.
-    assert!(app.set(0, ParamValue::Choice(10)).is_ok());
+    assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
     let seen: Vec<_> = walked(&mut app)
         .into_iter()
         .map(|(setting, _)| setting)
@@ -116,10 +127,10 @@ fn a_selection_the_algorithm_hides_starts_again_from_algo() {
     let mut app = Standalone::new(EntropicApp::new());
     app.update(&turn(2, 0));
     assert_eq!(app.selected(), Setting::Shape);
-    // White, through the probe: SHAPE is no longer shown.
-    assert!(app.set(0, ParamValue::Choice(11)).is_ok());
+    // The grit, through the probe: SHAPE is no longer shown.
+    assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
     app.update(&turn(1, 0));
-    assert_eq!(app.selected(), Setting::Filter, "from ALGO, one along");
+    assert_eq!(app.selected(), Setting::Density, "from ALGO, one along");
 }
 
 #[test]
@@ -128,7 +139,7 @@ fn a_name_is_picked_by_the_detents_and_stops_at_its_ends() {
     app.update(&turn(0, 3));
     assert_eq!(app.algo(), Program::Ring);
     app.update(&turn(0, 100));
-    assert_eq!(app.algo(), Program::Violet);
+    assert_eq!(app.algo(), Program::Color);
     app.update(&turn(0, -100));
     assert_eq!(app.algo(), Program::Cluster);
 }
@@ -147,13 +158,66 @@ fn a_number_turns_by_its_step_within_its_course() {
 }
 
 #[test]
-fn the_filter_may_be_off_for_a_colour_s_own_spectrum() {
+fn the_filter_starts_off_and_its_modes_follow() {
     let mut app = Standalone::new(EntropicApp::new());
+    assert_eq!(app.lane(&app.assigned()).mode, Mode::Off);
     assert!(
-        app.set(Setting::Filter as usize, ParamValue::Choice(3))
+        app.set(Setting::Filter as usize, ParamValue::Choice(2))
             .is_ok()
     );
-    assert_eq!(app.lane(&app.assigned()).mode, Mode::Off);
+    assert_eq!(app.lane(&app.assigned()).mode, Mode::BandPass);
+}
+
+#[test]
+fn the_slope_names_its_colours() {
+    assert_eq!(value_text(Setting::Slope, -60).as_str(), "BROWN");
+    assert_eq!(value_text(Setting::Slope, -30).as_str(), "PINK");
+    assert_eq!(value_text(Setting::Slope, 0).as_str(), "WHITE");
+    assert_eq!(value_text(Setting::Slope, 30).as_str(), "BLUE");
+    assert_eq!(value_text(Setting::Slope, 60).as_str(), "VIOLET");
+    assert_eq!(value_text(Setting::Slope, -45).as_str(), "-4.5DB");
+    assert_eq!(value_text(Setting::Slope, 5).as_str(), "+0.5DB");
+    assert_eq!(value_text(Setting::Rate, 1_000).as_str(), "OFF");
+    assert_eq!(value_text(Setting::Rate, 564).as_str(), "997HZ");
+}
+
+#[test]
+fn the_colour_takes_its_slope_and_its_rate_and_a_volt_moves_three_decibels() {
+    let mut app = Standalone::new(EntropicApp::new());
+    assert!(app.set(0, ParamValue::Choice(COLOR)).is_ok());
+    let lane = app.lane(&app.assigned());
+    assert_eq!(
+        (lane.shape, lane.frequency),
+        (500, COURSE),
+        "white, not held"
+    );
+    // Pink on the panel, a volt up on CV3: white.
+    assert!(
+        app.set(Setting::Slope as usize, ParamValue::Number(-30))
+            .is_ok()
+    );
+    let on_cv3 = Assign {
+        input: Some(Source::Jack(CvChannel::Three)),
+        ..Assign::NONE
+    };
+    assert!(app.set_assign(Setting::Slope as usize, on_cv3).is_ok());
+    let input = InputSnapshot {
+        cv: [0, 0, 1_000, 0],
+        ..InputSnapshot::default()
+    };
+    let sound = app.update(&input).as_entropic().copied();
+    let shape = sound.and_then(|sound| sound.lane).map(|lane| lane.shape);
+    assert_eq!(shape, Some(500));
+    // Brown at the bottom, violet at the top.
+    assert!(
+        app.set(Setting::Slope as usize, ParamValue::Number(-60))
+            .is_ok()
+    );
+    assert!(
+        app.set_assign(Setting::Slope as usize, Assign::NONE)
+            .is_ok()
+    );
+    assert_eq!(app.lane(&app.assigned()).shape, 0);
 }
 
 #[test]
@@ -198,7 +262,7 @@ fn the_parameter_model_reads_and_writes_names_and_numbers() {
     assert_eq!(app.get(0), Some(ParamValue::Choice(0)));
     assert_eq!(app.set(0, ParamValue::Choice(5)), Ok(ParamValue::Choice(5)));
     assert_eq!(app.algo(), Program::Fm);
-    assert!(app.set(0, ParamValue::Choice(16)).is_err());
+    assert!(app.set(0, ParamValue::Choice(12)).is_err());
     assert_eq!(
         app.set(1, ParamValue::Number(250)),
         Ok(ParamValue::Number(250))
@@ -208,7 +272,7 @@ fn the_parameter_model_reads_and_writes_names_and_numbers() {
     // 10 Hz · 2^2.5.
     assert_eq!(app.observe(0), Some(ParamValue::Number(56_568)));
     // The grit: its density, 10 Hz · 2^7.
-    assert!(app.set(0, ParamValue::Choice(10)).is_ok());
+    assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
     assert_eq!(app.observe(0), Some(ParamValue::Number(1_280_000)));
 }
 
@@ -221,8 +285,8 @@ fn a_position_reads_in_hertz() {
     assert_eq!(value_text(Setting::Cutoff, 900).as_str(), "10KHZ");
     assert_eq!(value_text(Setting::Density, 700).as_str(), "1.3KHZ");
     assert_eq!(value_text(Setting::Algo, 3).as_str(), "RING");
-    assert_eq!(value_text(Setting::Algo, 12).as_str(), "PINK");
-    assert_eq!(value_text(Setting::Filter, 3).as_str(), "OFF");
+    assert_eq!(value_text(Setting::Algo, 11).as_str(), "COLOR");
+    assert_eq!(value_text(Setting::Filter, 0).as_str(), "OFF");
     assert_eq!(value_text(Setting::Shape, 500).as_str(), "50%");
     assert_eq!(value_text(Setting::Level, 1_500).as_str(), "1.5 V");
 }
@@ -245,7 +309,7 @@ fn the_picture_follows_the_algorithm() {
     let (outer, inner) = (outer.copied().max(), inner.iter().copied().max());
     assert!(outer > inner.map(|inner| inner * 10), "{lengths:?}");
     // The grit: mostly at zero.
-    assert!(app.set(0, ParamValue::Choice(10)).is_ok());
+    assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
     for _ in 0..200 {
         app.update(&InputSnapshot::default());
     }

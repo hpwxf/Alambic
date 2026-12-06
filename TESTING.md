@@ -1133,9 +1133,12 @@ a scope.
 3. Filter: `LP`, `BP`, `HP` swept by `CV1` (at one volt per octave), `RESO`
    from 0 to 100 %: the peak sharpens to a whistle, never blows up, never
    sticks once `RESO` comes down; the level of a noise stays about even.
-4. Colours, `FILTER` at `OFF`: white, pink, brown, blue, violet, at similar
-   loudness, darkest to brightest as expected.
-5. The picture: pink lies flat and white rises to the right; a band-pass
+4. `COLOR`, `FILTER` at `OFF`: `SLOPE` from `BROWN` to `VIOLET`, the
+   names on the way, at similar loudness, darkest to brightest, no click as
+   it moves (an LFO on its input); `RATE` down from `OFF`: grainier, then
+   pitched steps.
+5. The picture: pink lies flat, white rises to the right, the slope tilts
+   it as it moves; a held colour shows its levels in steps; a band-pass
    stands as a hill that moves with `CV1`; a `CLUSTER` at `SHAPE` 0 shows
    two bars at the ends of the histogram, `GRIT` one in the middle.
 

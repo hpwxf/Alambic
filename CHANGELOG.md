@@ -24,8 +24,9 @@ Architectural decisions behind each change are in `journal/` (French).
 ### Added
 
 - **`ENTROPIC`** (journal/D-061): a noise in the manner of a noise plethora,
-  in the `SOUND` column: one of sixteen algorithms (ten programs of
-  oscillators, registers and draws, a grit, five colours), its own settings
+  in the `SOUND` column: one of twelve algorithms (ten programs of
+  oscillators, registers and draws, a grit, a coloured noise whose slope
+  runs from brown to violet, held at a rate if wanted), its own settings
   under it, through a resonant low-, band- or high-pass filter. Under the
   settings, the noise drawn as it sounds: its spectrum and the
   distribution of its levels.
