@@ -5,7 +5,7 @@
 | **Identifiant** | D-052 |
 | **Date** | 2026-12-04 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | ADR et implémentation : ce commit |
 | **Relations** | suit la révision du 2026-12-04 de D-051 (`SHAPE` et `WIDTH` communs à `SUPERSAW` et `ACIDITY`) ; modèle de paramètres de D-043 ; entrées CV par `oc_core::modulation` (D-036, D-045), dont `Rate` ; applets `TONE` (D-033), `SUPERSAW` (D-037), `ACIDITY` (D-051) ; rapport par applet de `cargo xtask size` (D-038) |
 
@@ -65,3 +65,12 @@ D-051). Les écrans de référence sont inchangés. `.text` du firmware : 161 66
 * Un réglage de même nom qui doit différer d'une applet à l'autre (un `LEVEL` jusqu'à 6 V, une `NOTE` sur une autre
   plage) : il reprendrait sa spec dans l'applet plutôt que de paramétrer `common`.
 * Des chemins `apps::param` / `apps::sound` gênants à côté de `apps::common` : l'option C, en un commit.
+
+## Révision du 2026-12-06 : une applet, c'est un module qui implémente `App`
+
+L'utilisateur relève que `cargo xtask size` liste `SNAPSHOT` parmi les applets : le module `apps/snapshot.rs` (capture
+et restauration du patch, D-060), ajouté à plat sous `apps/`, manquait à `NOT_APPLETS`, l'écueil que ce choix devait
+éviter. La liste disparaît : `xtask` tient pour applet un module de `oc_core::apps` dont un type implémente `App`
+(`<… as oc_core::apps::App>` dans le nom d'une fonction, méthodes que `dyn App` garde toujours dans l'image) ; tout
+autre module, `common`, `param`, `sound`, `bus`, `order`, `snapshot` ou un suivant, compte comme partagé sans une
+ligne à écrire. `common` reste le lieu des réglages partagés, pour ce qu'il dit du code, plus pour `xtask`.

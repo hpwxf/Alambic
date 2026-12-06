@@ -21,12 +21,13 @@ const NM: &str = "\
 00002c30 00000010 t <oc_core::apps::gfx_demo::GfxDemoApp as oc_core::apps::App>::name
 00002c40 00000030 t oc_core::apps::common::shape::draw
 00002c70 00000008 t <oc_core::apps::acidity::AcidityApp as oc_core::apps::App>::id
+00002c80 00000060 t oc_core::apps::snapshot::capture
 ";
 
 #[test]
 fn functions_are_read_and_data_left_out() {
     let symbols = parse_nm(NM);
-    assert_eq!(symbols.len(), 16, "the static is not code");
+    assert_eq!(symbols.len(), 17, "the static is not code");
     assert_eq!(symbols[0].size, 400);
     assert!(symbols[2].name.contains("Deserialize>::deserialize"));
 }
@@ -55,13 +56,17 @@ fn each_applet_takes_its_module_and_its_dsp() {
         !breakdown.applets.contains_key("common"),
         "what applets share"
     );
+    assert!(
+        !breakdown.applets.contains_key("snapshot"),
+        "no type of it implements App"
+    );
 }
 
 #[test]
 fn the_rest_is_shared_by_where_it_comes_from() {
     let breakdown = attribute(&parse_nm(NM));
     let shared = |name: &str| breakdown.shared.get(name).map_or(0, |share| share.bytes);
-    assert_eq!(shared("oc_core, shared"), 500 + 90 + 50 + 30);
+    assert_eq!(shared("oc_core, shared"), 500 + 90 + 50 + 30 + 60);
     assert_eq!(shared("oc_dsp, shared"), 40, "phase_step is no applet's");
     assert_eq!(shared("firmware, board, drivers"), 600);
     assert_eq!(shared("probe protocol"), 200);
@@ -102,7 +107,7 @@ fn a_state_is_the_app_type_of_an_applet_module() {
         ty(&["oc_core", "apps", "Instance"], "Acidity", 772),
         ty(&["oc_core", "modulation"], "AssignApp", 9),
     ];
-    let (found, instance) = states(&types);
+    let (found, instance) = states(&types, &attribute(&parse_nm(NM)).applets);
     let found: Vec<_> = found.into_iter().collect();
     assert_eq!(
         found,
@@ -115,11 +120,14 @@ fn a_state_is_the_app_type_of_an_applet_module() {
 #[test]
 fn the_table_marks_the_largest_state_and_gives_the_enum() {
     let mut breakdown = attribute(&parse_nm(NM));
-    let (found, instance) = states(&[
-        ty(&["oc_core", "apps", "melody"], "MelodyApp", 500),
-        ty(&["oc_core", "apps", "supersaw"], "SupersawApp", 252),
-        ty(&["oc_core", "apps"], "Instance", 504),
-    ]);
+    let (found, instance) = states(
+        &[
+            ty(&["oc_core", "apps", "melody"], "MelodyApp", 500),
+            ty(&["oc_core", "apps", "supersaw"], "SupersawApp", 252),
+            ty(&["oc_core", "apps"], "Instance", 504),
+        ],
+        &breakdown.applets,
+    );
     breakdown.states = found;
     breakdown.instance = instance;
     let text = format_breakdown(&breakdown);

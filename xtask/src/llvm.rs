@@ -118,7 +118,8 @@ fn applet_breakdown(elf: &Path) -> Result<applet_size::Breakdown> {
     }
     let text = String::from_utf8(output.stdout).context("llvm-nm wrote non-UTF-8 output")?;
     let mut breakdown = applet_size::attribute(&applet_size::parse_nm(&text));
-    (breakdown.states, breakdown.instance) = applet_size::states(&type_sizes(elf)?);
+    (breakdown.states, breakdown.instance) =
+        applet_size::states(&type_sizes(elf)?, &breakdown.applets);
     Ok(breakdown)
 }
 

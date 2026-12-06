@@ -38,11 +38,13 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// The modules under `oc_core::apps` that are no applet: the app model, the
-/// generators' composition, the order of the updates, and `common`, where
-/// whatever several applets share lives, so that a new shared part counts as
-/// shared without a line here.
-const NOT_APPLETS: [&str; 5] = ["param", "sound", "bus", "order", "common"];
+/// What the name of a method of the `App` trait holds after its type: the
+/// mark of an applet. A module of `oc_core::apps` is an applet's when a type
+/// of it implements the trait, whose methods the host calls through `dyn
+/// App`, so that they are always in the image; any other module (the app
+/// model, the generators' composition, the order of the updates, the patch
+/// snapshot, `common`) is shared, without a list to keep up to date.
+const APP_IMPL: &str = " as oc_core::apps::App>";
 
 /// One function of the image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,11 +117,15 @@ pub struct TypeSize {
     pub size: u64,
 }
 
-/// The applets' states among `types`: in each applet module of
-/// `oc_core::apps`, the type named `…App` (`AcidityApp`), and the size of
+/// The applets' states among `types`: in each of `applets`' modules of
+/// `oc_core::apps` (an applet's, [`attribute`] found), the type named `…App`
+/// (`AcidityApp`), and the size of
 /// `oc_core::apps::Instance`.
 #[must_use]
-pub fn states(types: &[TypeSize]) -> (BTreeMap<String, u64>, Option<u64>) {
+pub fn states(
+    types: &[TypeSize],
+    applets: &BTreeMap<String, Share>,
+) -> (BTreeMap<String, u64>, Option<u64>) {
     let mut states = BTreeMap::new();
     let mut instance = None;
     for ty in types {
@@ -130,7 +136,7 @@ pub fn states(types: &[TypeSize]) -> (BTreeMap<String, u64>, Option<u64>) {
             [krate, apps, module]
                 if krate == "oc_core"
                     && apps == "apps"
-                    && !NOT_APPLETS.contains(&module.as_str())
+                    && applets.contains_key(module)
                     && ty.name.ends_with("App")
                     && ty.name.chars().all(|c| c.is_ascii_alphanumeric()) =>
             {
@@ -156,22 +162,18 @@ impl Breakdown {
 }
 
 /// The applet module the name lies in, if any: the first
-/// `oc_core::apps::<module>::` or `oc_dsp::<module>::` it holds, the module
-/// a lower-case name, not one of [`NOT_APPLETS`].
-fn applet_of(name: &str) -> Option<&str> {
-    let mut found: Option<(usize, &str)> = None;
+/// `oc_core::apps::<module>::` or `oc_dsp::<module>::` it holds whose module
+/// is one of `applets`.
+fn applet_of<'a>(name: &str, applets: &[&'a str]) -> Option<&'a str> {
+    let mut found: Option<(usize, &'a str)> = None;
     for prefix in ["oc_core::apps::", "oc_dsp::"] {
         let mut from = 0;
         while let Some(at) = name[from..].find(prefix) {
             let start = from + at + prefix.len();
-            let module: &str = name[start..]
-                .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
-                .next()
-                .unwrap_or("");
-            let follows_path = name[start + module.len()..].starts_with("::");
-            if !module.is_empty() && follows_path && !NOT_APPLETS.contains(&module) {
+            let module = module_at(&name[start..]);
+            if let Some(&applet) = applets.iter().find(|applet| **applet == module) {
                 if found.is_none_or(|(earliest, _)| start < earliest) {
-                    found = Some((start, module));
+                    found = Some((start, applet));
                 }
                 break;
             }
@@ -179,6 +181,30 @@ fn applet_of(name: &str) -> Option<&str> {
         }
     }
     found.map(|(_, module)| module)
+}
+
+/// The module `path` starts with: a lower-case name followed by `::`, or
+/// nothing.
+fn module_at(path: &str) -> &str {
+    let module = path
+        .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+        .next()
+        .unwrap_or("");
+    if !module.is_empty() && path[module.len()..].starts_with("::") {
+        module
+    } else {
+        ""
+    }
+}
+
+/// The applet module whose type implements `App` in this method's name:
+/// `<oc_core::apps::melody::MelodyApp as oc_core::apps::App>::render`
+/// gives `melody`.
+fn implementor(name: &str) -> Option<&str> {
+    let before = &name[..name.find(APP_IMPL)?];
+    let start = before.rfind("oc_core::apps::")? + "oc_core::apps::".len();
+    let module = module_at(&before[start..]);
+    (!module.is_empty()).then_some(module)
 }
 
 /// The shared part a function no applet owns comes from.
@@ -204,18 +230,20 @@ fn shared_of(name: &str) -> &'static str {
 }
 
 /// Shares `symbols` out: an applet's where its name says so, the rest by
-/// where it comes from. A module of `oc_dsp` named after no applet that
-/// `oc_core::apps` has is shared.
+/// where it comes from. The applets are the modules of `oc_core::apps` with
+/// a type that implements `App` ([`APP_IMPL`]); any other module there, and
+/// a module of `oc_dsp` named after none of them, is shared.
 #[must_use]
 pub fn attribute(symbols: &[Symbol]) -> Breakdown {
-    let core_applets: Vec<&str> = symbols
+    let mut applets: Vec<&str> = symbols
         .iter()
-        .filter(|symbol| symbol.name.contains("oc_core::apps::"))
-        .filter_map(|symbol| applet_of(&symbol.name))
+        .filter_map(|symbol| implementor(&symbol.name))
         .collect();
+    applets.sort_unstable();
+    applets.dedup();
     let mut breakdown = Breakdown::default();
     for symbol in symbols {
-        match applet_of(&symbol.name).filter(|module| core_applets.contains(module)) {
+        match applet_of(&symbol.name, &applets) {
             Some(module) => breakdown
                 .applets
                 .entry(module.to_owned())
