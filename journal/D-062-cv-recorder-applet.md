@@ -5,8 +5,8 @@
 | **Identifiant** | D-062 |
 | **Date** | 2026-12-06 |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | branche `recorder` : cette entrée, puis le code |
+| **Statut** | adoptée, révisée |
+| **Commits** | branche `recorder` : cette entrée, puis le code ; révision : deux voix, quatre lignes de réglages, tête de lecture au nouveau début |
 | **Relations** | réalise l'arena de D-038 (option I, bail unique ; révision du 2026-12-06) ; applets résidentes de D-021 ; trait `App` de D-043 ; ports d'entrée routés de D-046 ; patch de D-050 et D-060 (l'enregistrement n'y entre pas) ; tempo partagé (`oc_core::tempo`) de D-032 et D-058 ; édition à l'encodeur gauche comme `RHYTHM` (D-058) |
 
 ## 1. Contexte
@@ -111,3 +111,22 @@ branche fusionnée la seconde passe au suivant, l'index étant persisté.
   sauvegarde en flash (D-028).
 * **Le recalcul de l'aperçu visible au profil** (`cargo probe stats`) : morceaux plus petits.
 * **Des gates trop imprécises à 100 Hz** : des événements datés plutôt que des trames pour les voies `GATE`.
+
+## Révision (2026-12-06) — deux voix, quatre lignes de réglages, la tête de lecture au nouveau début
+
+À l'essai dans le simulateur, l'utilisateur demande de gagner de la place à l'écran : **deux voix au plus**
+(`VOICES` 1 ou 2, entrées `IN1` et `IN2`, sorties `A` et `B`, `1 KIND` et `2 KIND`), et **quatre lignes de
+réglages par page** au lieu de deux (trois pages). L'aperçu garde deux bandes de onze pixels sous les réglages. Ses
+2 Kio en fin d'arena deviennent 1 Kio ; les durées doublent pour deux voix : ≈ 65 s à 1 kHz, ≈ 10 min 50 à 100 Hz ;
+une voix reste à ≈ 2 min 10 et ≈ 21 min 45.
+
+Il relève aussi qu'en édition, l'encodeur gauche « pousse » le début vers l'avant mais ne le fait pas reculer : la
+valeur `START` reculait bien, mais la tête de lecture ne sautait au début que lorsqu'il la dépassait, et un début
+ramené en arrière ne s'entendait qu'au tour suivant. Désormais **tout changement du début ramène la lecture au
+nouveau début**, dans les deux sens, pour chercher le bon point de départ à l'oreille ; un changement de la fin ne la
+ramène que si la tête tombe au-delà.
+
+Le titre garde le nom de l'applet, `RECORDER`, au lieu d'un mot d'état (`REC`, `PLAY`, `STOP`, `EDIT`) : l'état est
+un symbole après le nom (un disque pendant l'enregistrement, un triangle pendant la lecture, un carré à l'arrêt avec
+une prise), et ce qui empêche d'enregistrer (`FULL`, `MEM BUSY`, `NO MEMORY`) prend la place du temps à droite.
+

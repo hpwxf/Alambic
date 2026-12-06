@@ -9,8 +9,10 @@
 
 use crate::platform::MilliVolts;
 
-/// Voices a frame holds at most: one per output.
-pub const MAX_VOICES: usize = 4;
+/// Voices a frame holds at most: two, so that the overview's bands stay
+/// readable under four rows of settings (journal/D-062, revision of
+/// 2026-12-06).
+pub const MAX_VOICES: usize = 2;
 
 /// Columns of the overview: the screen's width.
 pub const COLUMNS: usize = 128;
@@ -147,7 +149,7 @@ pub struct Take {
 
 impl Take {
     /// Nothing recorded.
-    // `MAX_VOICES` is 4; `From` is not `const`.
+    // `MAX_VOICES` is 2; `From` is not `const`.
     #[allow(clippy::cast_possible_truncation)]
     pub const EMPTY: Self = Self {
         voices: MAX_VOICES as u8,

@@ -1,11 +1,11 @@
-//! The Recorder applet (journal/D-062): records up to four CVs or gates into
+//! The Recorder applet (journal/D-062): records up to two CVs or gates into
 //! the arena, then plays them back, free or following `CLOCK`.
 //!
 //! `REC` high records, from its rising edge to its falling one; `PLAY` high
 //! plays, low pauses; `RESET` takes the playback to the start of the range.
 //! The `TRANSPORT` row does the same from the panel: the right encoder picks
 //! `REC` or `PLAY`, its click starts or stops it. `VOICES` voices record
-//! together (`IN1`…), at `RATE`, each a level or a gate (`n KIND`);
+//! together (`IN1`, `IN2`), at `RATE`, each a level or a gate (`n KIND`);
 //! `OVERWRITE` starts a new take, `APPEND` goes on after the last one's end.
 //! The playback goes at `SPEED`, a ratio, or `CLOCK`'s tempo against the
 //! one recorded times `RATIO`; `SAMPLE CLOCK` holds the levels from an edge
@@ -14,7 +14,8 @@
 //!
 //! Panel: the left encoder picks a setting, the right one changes it. The
 //! left switch edits the range: the left encoder moves its start, the right
-//! one its end, and the left switch leaves. Under the settings, the shape of
+//! one its end, each move taking the playback back to the start, and the
+//! left switch leaves. Under the settings, the shape of
 //! the recording, the range marked and the playhead.
 //!
 //! The recording lives in the arena, which the host lends to one instance
@@ -54,7 +55,7 @@ pub const GATE_THRESHOLD_MV: MilliVolts = 1_000;
 const SPAN_MV: (MilliVolts, MilliVolts) = (-5_000, 5_000);
 
 /// Settings shown per page, under the title bar and above the overview.
-const PAGE_ROWS: usize = 2;
+const PAGE_ROWS: usize = 4;
 
 /// Pages of settings.
 const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
@@ -63,6 +64,14 @@ const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
 // Two rows; `From` is not `const`.
 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
 const OVERVIEW_TOP: i32 = (PAGE_ROWS as i32 + 1) * ROW_HEIGHT + 1;
+
+/// Pixels between the title and the transport's symbol.
+const SYMBOL_GAP: i32 = 3;
+
+/// The width of `text` in the title's font.
+fn text_width(text: &str) -> i32 {
+    i32::try_from(text.len()).unwrap_or(0) * FONT_5X8.advance()
+}
 
 /// Right edge of the values.
 const VALUE_RIGHT: i32 = WIDTH_I32 - 3;
@@ -133,7 +142,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order of the parameters, the action last.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 10] = [
         Self::Mode,
         Self::Voices,
         Self::Rate,
@@ -143,8 +152,6 @@ impl Setting {
         Self::Loop,
         Self::Kind(0),
         Self::Kind(1),
-        Self::Kind(2),
-        Self::Kind(3),
         Self::Transport,
     ];
 
@@ -179,8 +186,9 @@ impl Setting {
 }
 
 /// The fields in the order the left encoder walks them, two a page: the
-/// action, how a take records, how it plays, what each voice carries.
-pub const FIELDS: [Setting; 12] = [
+/// action, how a take records, how it plays, what each voice carries,
+/// four a page.
+pub const FIELDS: [Setting; 10] = [
     Setting::Transport,
     Setting::Mode,
     Setting::Voices,
@@ -191,15 +199,13 @@ pub const FIELDS: [Setting; 12] = [
     Setting::Loop,
     Setting::Kind(0),
     Setting::Kind(1),
-    Setting::Kind(2),
-    Setting::Kind(3),
 ];
 
 /// What `RECORDER` is set by (journal/D-043), in the order of
 /// [`Setting::ALL`].
-// `MAX_VOICES` is 4; `From` is not `const`.
+// `MAX_VOICES` is 2; `From` is not `const`.
 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-pub const PARAM_SPECS: [ParamSpec; 11] = [
+pub const PARAM_SPECS: [ParamSpec; 9] = [
     ParamSpec::choice("MODE", &MODE_NAMES),
     ParamSpec::number("VOICES", (1, MAX_VOICES as i32), 1, 0, Unit::None),
     ParamSpec::choice("RATE", &Rate::NAMES),
@@ -209,8 +215,6 @@ pub const PARAM_SPECS: [ParamSpec; 11] = [
     ParamSpec::choice("LOOP", &LOOP_NAMES),
     ParamSpec::choice("1 KIND", &KIND_NAMES),
     ParamSpec::choice("2 KIND", &KIND_NAMES),
-    ParamSpec::choice("3 KIND", &KIND_NAMES),
-    ParamSpec::choice("4 KIND", &KIND_NAMES),
 ];
 
 /// What `RECORDER` can be read for: the take's length and where the
@@ -247,7 +251,7 @@ pub struct Settings {
 impl Settings {
     /// The settings at start: four levels at 1 kHz, played as recorded, in
     /// a loop.
-    // `MAX_VOICES` is 4; `From` is not `const`.
+    // `MAX_VOICES` is 2; `From` is not `const`.
     #[allow(clippy::cast_possible_truncation)]
     pub const DEFAULT: Self = Self {
         append: false,
@@ -509,18 +513,20 @@ impl RecorderApp {
         }
         let levels = self.read_inputs(input);
         if self.transport == Transport::Recording {
-            self.record(words, &levels, elapsed);
+            self.record(words, levels, elapsed);
         }
         let playing = self.transport == Transport::Playing;
         if playing && rose(clock, was_clock) {
             self.held = core::array::from_fn(|voice| self.level_now(words, voice));
         }
         self.outputs = match self.transport {
-            Transport::Recording => levels,
+            Transport::Recording => {
+                core::array::from_fn(|voice| levels.get(voice).copied().unwrap_or(0))
+            }
             Transport::Playing => self.played(words),
             // Held where it stopped, the gates shut.
             Transport::Stopped => core::array::from_fn(|voice| {
-                if self.take.kinds[voice] == Kind::Gate || voice >= self.take.voice_count() {
+                if voice >= self.take.voice_count() || self.take.kinds[voice] == Kind::Gate {
                     0
                 } else {
                     self.outputs[voice]
@@ -687,7 +693,7 @@ impl RecorderApp {
 
     /// Writes the frames due after `elapsed`: a gate high if it was at any
     /// tick since the last frame. The arena full ends the take.
-    fn record(&mut self, words: &mut [i16], levels: &[MilliVolts; MAX_VOICES], elapsed: u32) {
+    fn record(&mut self, words: &mut [i16], levels: [MilliVolts; MAX_VOICES], elapsed: u32) {
         self.since_frame = self.since_frame.saturating_add(elapsed);
         let period = self.take.rate.frame_micros();
         while self.since_frame >= period {
@@ -827,10 +833,11 @@ impl RecorderApp {
         let (start, end) = (self.take.start, self.take.end);
         let start = moved(start, i64::from(starts));
         let end = moved(end, i64::from(ends.over(COLUMNS_U32)));
+        let before = self.take.start;
         self.take.set_range(start.min(end.saturating_sub(1)), end);
-        if self.position < Position::at(self.take.start)
-            || self.position >= Position::at(self.take.end)
-        {
+        // A new start, either way, is heard at once; a new end only when the
+        // playhead falls outside.
+        if self.take.start != before || self.position >= Position::at(self.take.end) {
             self.rewind();
         }
     }
@@ -899,33 +906,55 @@ impl RecorderApp {
         }
     }
 
-    /// The title bar: what it is doing, and the time at the playhead or
-    /// recorded, of the length or of the arena.
+    /// The title bar: the applet's name and, after it, what it does (a
+    /// disc while it records, a triangle while it plays, a square once
+    /// stopped with a take); at the right, the time at the playhead of the
+    /// take's length, or recorded of the room while it records, or why it
+    /// cannot record.
     fn render_title(&self, frame: &mut FrameBuffer) {
         let lit = TextStyle::lit(&FONT_5X8);
-        let title = match (self.refusal, self.transport) {
-            (Some(Refusal::Busy), _) => "MEM BUSY",
-            (Some(Refusal::NoMemory), _) => "NO MEMORY",
-            (_, Transport::Recording) => "REC",
-            (_, Transport::Playing) => "PLAY",
-            (Some(Refusal::Full), Transport::Stopped) => "FULL",
-            _ if self.editing => "EDIT",
-            _ if self.take.is_empty() => "RECORDER",
-            _ => "STOP",
-        };
-        text::draw(frame, title, gfx::Point::new(TITLE_LEFT, 0), lit);
-        let (now, total) = match self.transport {
-            Transport::Recording => (self.take.frames, self.capacity),
-            _ => (self.position.frame(), self.take.frames),
-        };
-        let mut time = TextBuf::<16>::new();
-        write_tenths(&mut time, self.millis(now));
-        let _ = time.write_str("/");
-        write_tenths(&mut time, self.millis(total));
-        let _ = time.write_str("S");
+        text::draw(frame, "RECORDER", gfx::Point::new(TITLE_LEFT, 0), lit);
+        let symbol = TITLE_LEFT + text_width("RECORDER") + SYMBOL_GAP;
+        match self.transport {
+            Transport::Recording => {
+                gfx::fill_circle(frame, gfx::Point::new(symbol + 3, 3), 3, Ink::Lit);
+            }
+            Transport::Playing => {
+                // Pointing right: columns narrowing to the tip.
+                for column in 0..4 {
+                    gfx::vline(frame, symbol + column, column, 7 - 2 * column, Ink::Lit);
+                }
+            }
+            Transport::Stopped if !self.take.is_empty() => {
+                gfx::fill_rect(frame, symbol, 1, 5, 5, Ink::Lit);
+            }
+            Transport::Stopped => {}
+        }
+        let mut right = TextBuf::<16>::new();
+        match self.refusal {
+            Some(Refusal::Busy) => {
+                let _ = right.write_str("MEM BUSY");
+            }
+            Some(Refusal::NoMemory) => {
+                let _ = right.write_str("NO MEMORY");
+            }
+            Some(Refusal::Full) if self.transport == Transport::Stopped => {
+                let _ = right.write_str("FULL");
+            }
+            _ => {
+                let (now, total) = match self.transport {
+                    Transport::Recording => (self.take.frames, self.capacity),
+                    _ => (self.position.frame(), self.take.frames),
+                };
+                write_tenths(&mut right, self.millis(now));
+                let _ = right.write_str("/");
+                write_tenths(&mut right, self.millis(total));
+                let _ = right.write_str("S");
+            }
+        }
         text::draw(
             frame,
-            time.as_str(),
+            right.as_str(),
             gfx::Point::new(VALUE_RIGHT, 0),
             lit.aligned(Alignment::Right),
         );
@@ -1061,19 +1090,17 @@ impl Default for RecorderApp {
 }
 
 /// A port per voice, the first free jacks (journal/D-046).
-const PORTS: [Port; 4] = [Port::cv("A"), Port::cv("B"), Port::cv("C"), Port::cv("D")];
+const PORTS: [Port; MAX_VOICES] = [Port::cv("A"), Port::cv("B")];
 
-/// `TR1` clocks, `TR2` records, `TR3` plays, `TR4` rewinds; `CV1`–`CV4`
-/// are the voices.
-const INPUTS: [InputPort; 8] = [
+/// `TR1` clocks, `TR2` records, `TR3` plays, `TR4` rewinds; `CV1` and
+/// `CV2` are the voices.
+const INPUTS: [InputPort; 6] = [
     InputPort::new("CLOCK", InputKind::Trigger, 0),
     InputPort::new("REC", InputKind::Trigger, 1),
     InputPort::new("PLAY", InputKind::Trigger, 2),
     InputPort::new("RESET", InputKind::Trigger, 3),
     InputPort::new("IN1", InputKind::Cv, 0),
     InputPort::new("IN2", InputKind::Cv, 1),
-    InputPort::new("IN3", InputKind::Cv, 2),
-    InputPort::new("IN4", InputKind::Cv, 3),
 ];
 
 impl App for RecorderApp {

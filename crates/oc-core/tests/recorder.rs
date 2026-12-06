@@ -95,7 +95,7 @@ fn a_take_plays_back_as_it_was_recorded() {
 fn while_recording_the_outputs_follow_the_inputs() {
     let mut rig = Rig::arena();
     rig.act(REC);
-    assert_eq!(rig.tick([1, 2, 3, 4]), [1, 2, 3, 4]);
+    assert_eq!(rig.tick([1, 2, 3, 4]), [1, 2, 0, 0], "two voices");
     assert_eq!(rig.app.transport(), Transport::Recording);
 }
 
@@ -434,4 +434,29 @@ fn a_patch_keeps_the_settings_but_not_the_take() {
         .unwrap();
     assert_eq!(app.get(transport), None);
     assert_eq!(app.save_state(&mut [0; 256]), None);
+}
+
+#[test]
+fn the_start_moves_back_as_it_moved_on() {
+    let mut rig = Rig::arena();
+    rig.record((0..1_280).map(|i| i % 100));
+    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, ButtonEvents::default(), [3, 0]);
+    assert_eq!(rig.app.take().start, 30);
+    panel(&mut rig, ButtonEvents::default(), [-1, 0]);
+    assert_eq!(rig.app.take().start, 20);
+}
+
+#[test]
+fn moving_the_start_back_takes_the_playback_there() {
+    let mut rig = Rig::arena();
+    rig.record((0..10).map(|i| i * 10));
+    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, ButtonEvents::default(), [5, 0]);
+    assert_eq!(rig.play(2), [50, 60]);
+    // Ten frames, a frame a detent: back to frame 3, heard at once.
+    panel(&mut rig, ButtonEvents::default(), [-2, 0]);
+    assert_eq!(rig.app.take().start, 3);
+    assert_eq!(rig.app.outputs()[0], 30, "on the tick of the turn");
+    assert_eq!(rig.tick([0; 4])[0], 40);
 }

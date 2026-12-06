@@ -1158,14 +1158,15 @@ a scope.
 
 1. `RECORDER` in slot 1, an LFO on `CV1`, a gate on `CV2` (`2 KIND GATE`), a
    gate on `TR2`: while it is high the title reads `REC` and the time counts
-   up against the take's room (≈ 32.7 s with four voices at 1 kHz); the
+   up against the take's room (≈ 65.3 s with two voices at 1 kHz); the
    outputs follow the inputs.
 2. `TR2` low, then `TR3` high: the title reads `PLAY`, A plays the LFO and B
    the gates as recorded, in a loop; `TR3` low pauses, high goes on.
 3. `TR4`: the playback starts again at the beginning of the range.
 4. A click on the left encoder: `EDIT`, `START` and `END` in place of the
    settings; turning moves the dotted marks, and the playback stays between
-   them.
+   them; while it plays, a turn of the left encoder either way takes the
+   playhead to the new start at once.
 5. `SPEED CLOCK` with a clock on `TR1` while recording, then the same clock
    twice as fast: the playback goes twice as fast; `RATIO /2` brings it back.
 6. `SAMPLE CLOCK`: A steps on each clock.
