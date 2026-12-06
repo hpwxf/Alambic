@@ -115,7 +115,7 @@ French writes its own in French (`adoptée`, `révisée`, `rétrospective`, `pro
 | [D-006](D-006-signed-slope-calibration.md) | inverting stages expressed as data: a negative input slope and a decreasing output table, checked at compile time; the model and its values in D-027 | adopted (retrospective), revised |
 | [D-007](D-007-pinout-in-board-rs.md) | the pinout in one place, the `oc-board` crate, derived from the reference firmware and enforced by a test | adopted (retrospective), revised |
 | [D-008](D-008-cooperative-1khz-loop.md) | a cooperative 1 kHz loop on a fixed schedule, no RTOS; drawing one tick in 20; the audio path in an interrupt beside it (D-033) | adopted (retrospective), revised |
-| [D-009](D-009-display-framebuffer-and-oled-driver.md) | the screen: a 1 bpp framebuffer in the controller's order, an own driver, SH1106 by default; the frame sent in chunks | adopted (retrospective), revised |
+| [D-009](D-009-display-framebuffer-and-oled-driver.md) | the screen: a 1 bpp framebuffer in the controller's order, an own driver, SH1106 by default; text drawn column by column in a font per applet; the frame sent in chunks by the audio interrupt | adopted (retrospective), revised |
 | [D-010](D-010-shared-spi-bus.md) | the SPI bus shared by DAC and OLED: owned by the audio interrupt, lent to the OLED in chunks; the DAC's chip select in hardware | adopted (retrospective), revised |
 | [D-011](D-011-no-uart-usb-cdc-diagnostics.md) | no UART; diagnostics over USB CDC and the boot LED | adopted (retrospective), revised |
 | [D-012](D-012-native-simulation-over-renode.md) | the main harness is native simulation; Renode limited to a smoke test, not done | adopted (retrospective) |
