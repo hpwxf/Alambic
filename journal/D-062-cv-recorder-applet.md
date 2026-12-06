@@ -134,3 +134,6 @@ une prise), et ce qui empêche d'enregistrer (`FULL`, `MEM BUSY`, `NO MEMORY`) p
 En édition, le clic de l'encodeur droit lance ou arrête la lecture, pour entendre la plage sans quitter l'édition ;
 tourner l'encodeur droit règle toujours la fin.
 
+`ENTROPIC` (D-061) fusionné le premier, la branche `recorder` est rebasée sur `master` : `AppId::Recorder` prend
+l'index 12, comme prévu au §4, et sa section de TESTING devient 9.3q.
+

@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# The Recorder applet (journal/D-062): launch RECORDER, tenth down the menu
+# The Recorder applet (journal/D-062): launch RECORDER, eleventh down the menu
 # from DIAGNOSTIC, record one second of CV1 (a staircase) and CV2 (a
 # square) while TR2, its REC gate, is high, then play it back while TR3,
 # its PLAY gate, is high. The snapshot shows the take playing, its shape in
@@ -30,8 +30,10 @@ ticks 1900
 260 button down up
 270 button down down
 280 button down up
-300 button right down
-306 button right up
+290 button down down
+300 button down up
+320 button right down
+326 button right up
 400 trigger 2 high
 400 cv 1 -2000
 400 cv 2 3000
