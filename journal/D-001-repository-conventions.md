@@ -6,7 +6,7 @@
 | **Date** | 2026-12-07 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): with the plan it slims; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)) |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)) |
 
 ## 1. Context
 
