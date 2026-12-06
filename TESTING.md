@@ -270,9 +270,7 @@ of `AGENTS.md` true (journal/D-007).
 
 `xtask/tests/applet_guides.rs` runs here too: every module of `oc_core::apps`
 that implements `App` must be a directory with `mod.rs` and a user guide
-`README.md`. Its `WITHOUT_GUIDE` list names the applets still without one;
-it only shrinks, and a listed applet that has a guide fails the test
-(journal/D-063).
+`README.md`, without exception (journal/D-063).
 
 The same `cargo test -p xtask` invocation also runs the unit tests for
 `xtask::size_check` (parser + layout checklist over fixture `llvm-size` text).

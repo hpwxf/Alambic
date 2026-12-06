@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-063 |
-| **Date** | 2026-12-06 ([R0](#r0)) |
+| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | this entry with the move of the single-file applets, the glossary and the presence test; the guides in later commits |
+| **Status** | adopted, revised |
+| **Commits** | this entry with the move of the single-file applets, the glossary and the presence test; the guides in later commits; [R1](#r1) with the last guides |
 | **Relations** | applies D-001 (an ADR gives the choices, the guide the usage, [R3](D-001-repository-conventions.md#r3)); the applets of D-043; the size attribution of D-052 unchanged |
 
 ## 1. Context
@@ -52,6 +52,11 @@ The journal's glossary, then `journal/GLOSSARY.md`, fixes terms that the guides 
 * left out of the rule;
 * **held to it**, with a guide of a few lines.
 
+**The development tools `DIAGNOSTIC` and `GFX DEMO`** ([R1](#r1)):
+
+* exempt from the rule while they are kept;
+* **held to it**, their guide saying they are development tools that may be removed.
+
 **The glossary:**
 
 * the journal's alone, `journal/GLOSSARY.md`;
@@ -68,6 +73,8 @@ The journal's glossary, then `journal/GLOSSARY.md`, fixes terms that the guides 
 * Modules that implement no applet stay as they are (`common/`, `bus.rs`, `fresh.rs`, `order.rs`, `param.rs`,
   `snapshot.rs`, `sound.rs`).
 * `-` follows the rule like the others.
+* So do the development tools `DIAGNOSTIC` and `GFX DEMO`; their guide opens by saying they are not meant for
+  playing and may be removed ([R1](#r1)).
 
 **The guide** (`apps/<name>/README.md`):
 
@@ -88,9 +95,8 @@ to use the applet, and points to the entry. Neither copies the other.
 **Keeping guides current:**
 
 * A change of an applet's behaviour updates its guide in the same commit (`AGENTS.md`).
-* A test, `xtask/tests/applet_guides.rs`, checks that every applet module is a directory with a `README.md`. It
-  lists the applets still without a guide; each guide removes its applet from that list, and the test fails if a
-  listed applet has a guide.
+* A test, `xtask/tests/applet_guides.rs`, checks that every applet module is a directory with a `README.md`,
+  without exception ([R1](#r1)).
 
 **The glossary** moves to `docs/GLOSSARY.md`, shared by the journal and the guides.
 
@@ -104,6 +110,8 @@ to use the applet, and points to the entry. Neither copies the other.
 * **No test of the settings table.** Parsing Markdown against `PARAM_SPECS` would make every wording change a test
   failure. The presence test and the same-commit rule are tried first.
 * **`-` held to the rule.** One exception would be the first of many; its guide costs a few lines.
+* **The development tools documented rather than exempt** ([R1](#r1)). Exempting them was considered, since they
+  may be removed; a guide that says so costs little, and keeps the rule without exceptions.
 * **A shared glossary.** The guides and the journal describe the same module; two vocabularies would drift.
 
 ## 5. What would change our mind
@@ -121,3 +129,12 @@ to use the applet, and points to the entry. Neither copies the other.
 
 As above. The five single-file applets move into directories, the glossary to `docs/GLOSSARY.md`, and the presence
 test (`xtask/tests/applet_guides.rs`) lands with its list of seven applets without a guide. The guides follow.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: every applet has its guide
+
+* The guides of `RATCHET`, `RECORDER`, `TONE`, `SCOPE`, `-`, `DIAGNOSTIC` and `GFX DEMO` are written.
+* `DIAGNOSTIC` and `GFX DEMO` get one too, marked as development tools that may be removed; exempting them was
+  considered and rejected.
+* The test's list of applets without a guide, now empty, is removed: the test admits no exception.

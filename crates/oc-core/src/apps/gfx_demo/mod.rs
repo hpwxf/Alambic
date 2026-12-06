@@ -2,9 +2,12 @@
 //! fonts, controls, curves, sequencer patterns and meters, animated from the
 //! time the ticks report, so the simulator replays them exactly.
 //!
-//! Panel: the left encoder turns the pages, `up` and `down` move the focus on
+//! Panel: the left encoder turns the pages, its switch moves the focus on
 //! the knobs page, the right encoder changes what the page offers (the
-//! focused knob, the LFO shape, the Euclidean hits), its switch resets it.
+//! focused knob, the LFO shape, the Euclidean hits), its switch resets the
+//! focused knob; `up` and `down` are the panel's (journal/D-046). A
+//! development tool that may be removed; how to use it: `README.md` beside
+//! this file.
 //! Each page is also a load to measure: `cargo probe stats` shows what its
 //! drawing costs on the module.
 //!
