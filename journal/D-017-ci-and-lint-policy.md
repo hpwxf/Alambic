@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
@@ -154,3 +154,10 @@ These changes came with other entries and were not recorded here.
   (D-034).
 * `AGENTS.md`'s definition of done lists the format, both `clippy` runs, the tests, and `cargo xtask build` and
   `size`. CI also runs `cargo xtask hex`, `flash --dry-run` and `cargo bench --no-run`.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06: the definition of done is CI's again
+
+* `AGENTS.md`'s definition of done gains `cargo xtask hex`, `cargo xtask flash --dry-run` and `cargo bench --no-run`,
+  the three commands [R4](#r4) found CI running and it did not: the two lists are the same again.

@@ -27,7 +27,7 @@ Les plus notables :
 
 * D-033 : le titre et l'index disaient 48 kHz (47 619 Hz depuis le lot 7c) ; le moteur ne rend plus de voix (D-040).
 * D-027, D-026 : l'assistant s'ouvre sur les réglages en vigueur (`CALIBRATE` sur la page globale, D-054) ;
-  `TRIG DLY` en µs (D-055), `ENC ACCEL` (D-059).
+  `TRIG DLY` gardé en µs, toujours affiché en ms (D-055), `ENC ACCEL` (D-059).
 * D-047, D-049 : la page d'options n'a plus de geste sur `down` (D-046, D-054) ; les assignations du freeze passent
   par la réserve de l'hôte (D-056).
 * D-038, D-046 : l'applet de démarrage a cédé la place au dernier patch (D-060) ; `NOTHING` est `-` (D-054).
@@ -42,10 +42,14 @@ Les plus notables :
 `cargo fmt --check`, clippy hôte et cible, `cargo test --all-features` (1 151 tests), `cargo xtask build`,
 `cargo xtask size` (24,5 Kio d'ITCM libres, pile 4 240 o libres) : tout passe.
 
-## Réserves
+## Suites (2026-12-06)
 
-* Commentaires de code devenus faux, repérés pendant la migration, non corrigés (lot de documentation seule) :
-  voir [etape-22-journal.md](../etape-22-journal.md), *Repéré, hors de ce lot*.
-* La définition du « fini » d'`AGENTS.md` omet trois commandes que la CI passe (`cargo xtask hex`,
-  `cargo xtask flash --dry-run`, `cargo bench --no-run`) : un écart que D-001 appelle un défaut.
-* Branche `journal-and-guides` non poussée, PR non ouverte.
+* Commentaires de code devenus faux, repérés pendant la migration, corrigés : `App` et `AppId` (plusieurs
+  applets à la fois, indice ni persisté ni figé, `RECORDER` à deux voies), l'éditeur de `RHYTHM` (la durée du
+  pas, son guide aussi), `buttons.rs` (seul l'appui long compte le temps), `oc-web` (un HEX passe aussi),
+  `TESTING.md` 9.1 (le dernier patch rechargé au démarrage, la ligne `patch` du journal USB).
+* La définition du « fini » d'`AGENTS.md` reprend les trois commandes que la CI passait seule
+  (`cargo xtask hex`, `cargo xtask flash --dry-run`, `cargo bench --no-run`) : D-017 R5.
+* D-026 : `TRIG DLY` est gardé en µs mais toujours affiché et réglé en ms ; la formulation qui laissait croire
+  le contraire est corrigée.
+* CI locale avec ces trois commandes : tout passe.

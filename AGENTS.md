@@ -55,7 +55,9 @@ cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy -p oc-firmware -p oc-board -p oc-realtime --target thumbv7em-none-eabihf -- -D warnings
 cargo test --all-features
-cargo xtask build && cargo xtask size
+cargo xtask build && cargo xtask size && cargo xtask hex
+cargo xtask flash --dry-run
+cargo bench --no-run
 ```
 
 * **`[skip ci]` is for documentation-only commits**, and never at the head

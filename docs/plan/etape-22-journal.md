@@ -82,15 +82,3 @@ Un commit par entrée, message en anglais, documentation seule. Ordre proposé, 
   de routage donne à `IN` (`apps/scope/mod.rs`) ; le guide le dit tel quel. À corriger dans le code si l'on veut le
   nom de la source réelle.
 * Le guide d'`ENTROPIC` décrit l'écran au pixel près et les formules DSP ; la relecture de 22d ne les a pas vérifiés.
-* Commentaires de code devenus faux, relevés pendant la migration de 22e (à corriger dans un lot de code) :
-  * `crates/oc-core/src/apps/mod.rs` : `App::id` appelle l'indice d'`AppId` « sa clé persistée », et les docs
-    d'`AppId::Ratchet` et `AppId::Melody` en donnent la raison (l'applet de démarrage sauvée par son indice) : plus
-    vrai depuis le format 5 des réglages et les patchs par nom (D-043, D-060) ; la doc du trait `App` dit encore
-    « le moteur fait tourner une applet à la fois » ; `AppId::Recorder` dit « jusqu'à quatre CV », deux depuis
-    D-062 ;
-  * `crates/oc-core/src/apps/rhythm/mod.rs` : l'éditeur « change le poids » ; il règle la durée propre du pas
-    (D-058, révision du 2026-12-05, suite) ;
-  * `crates/oc-core/src/buttons.rs` : « sans minuterie, rien à régler », faux depuis l'appui long (D-046) ;
-  * `crates/oc-web/src/lib.rs` : `Firmware` dit valider « un ELF », un HEX passe aussi (D-031) ;
-  * `TESTING.md` 9.1, étape 4 : l'écran de démarrage passerait au diagnostic ; depuis D-060 le dernier patch est
-    rechargé (non vérifié).
