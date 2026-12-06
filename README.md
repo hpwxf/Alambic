@@ -31,6 +31,7 @@ behaviour runs on hardware, in a native simulator, and inside VCV Rack 2.
 | `crates/oc-halfkay`  | The Teensy bootloader's write protocol, as reports to send          |
 | `crates/oc-web`, `web/` | Browser probe and flasher: WebAssembly core and a static page   |
 | `crates/oc-sim`      | Native backend and terminal UI, with a deterministic virtual clock |
+| `crates/oc-websim`, `web/sim/` | The simulator in a browser, its outputs heard through Web Audio |
 | `crates/oc-vcv-ffi`  | `staticlib` exposing a C ABI to the VCV Rack 2 module              |
 | `vcv/OrnamentCrimeAlambic` | The Rack SDK plugin shim: module declaration and widget only, no behaviour |
 | `crates/oc-buildinfo` | Build-script helper: the build identifier (see below)             |
@@ -588,6 +589,46 @@ ticks 40
 `crates/oc-sim/tests/scenarios/` holds the committed scenarios, each with a
 golden snapshot of the resulting screen; how they are checked and
 regenerated: `TESTING.md`, Level 4.
+
+### In the browser, with sound
+
+The same simulator runs in a web page, and there it **plays the four outputs
+through the computer's speakers** (journal/D-064). Each version tag publishes
+it at **https://hpwxf.github.io/Alambic/sim/**, beside the module tool; to
+build it yourself:
+
+```sh
+cargo xtask web                              # builds dist/web/ and dist/web/sim/
+python3 -m http.server -d dist/web 8000      # then open http://localhost:8000/sim/
+```
+
+Any recent desktop browser works (it needs Web Audio worklets and
+WebAssembly), over `localhost` or https. *Power on* starts the module; browsers
+start audio only after a click.
+
+* **The panel**: the screen; the encoders turn with the mouse wheel or by
+  dragging up and down, and press on a click; `UP` and `DOWN` stay down as
+  long as the mouse button does, so a long press is a long press; *menu* is
+  the `up`+`down` chord. The terminal simulator's keys work too (AZERTY or
+  QWERTY, chosen under *Keyboard*), and a held key holds its button.
+* **Outputs**: each goes to the left speaker, the right one, both, or neither
+  (A left and B right at first), under one volume. A constant level, such as
+  a pitch, is filtered out of what you hear (below 5 Hz) but not out of the
+  output's scope.
+* **Inputs**: a trigger input is pulsed or held by hand, or clocked (tempo
+  and width); a CV input is set by a slider (−3.3 to +6.6 V, the module's
+  range) or driven by an LFO (sine, triangle, saw, square, random; rate,
+  amplitude, offset). The generators run in the module's time, a thousand
+  steps a second.
+* **Settings and patches**: what the module saves (`SAVE` on the settings
+  screen, the patch page) is kept in the browser and comes back on the next
+  visit. *Download* gives the files `--settings` and `--patches` read above;
+  *Load* takes them back.
+* **Record a session**: every gesture and input change, generators
+  included, downloaded as a scenario that `cargo sim replay` plays.
+
+The engine runs in the page's audio thread, ticked by the audio clock: the
+sound never drifts from the screen, and a busy page does not starve it.
 
 ## Performance
 

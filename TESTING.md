@@ -17,6 +17,7 @@ the reserves of `PLAN.md`.
 | 3 | Performance guard rails | `cargo bench -p oc-core` | host |
 | 4 | Simulator scenarios | `cargo test -p oc-sim --test scenarios` | host |
 | 5 | Simulator, by hand | `cargo run -p oc-sim` | host |
+| 5b | Browser simulator, by hand | `cargo xtask web`, then `dist/web/sim/` in a browser | host, browser |
 | 6 | Pre-flash image gate + layout checklist unit tests | `cargo test -p xtask` | host |
 | 7 | Firmware build & footprint | `cargo xtask build`, `cargo xtask size`, `cargo xtask hex` | host, cross-compiles ARM |
 | 8 | Dry-run flash | `cargo xtask flash --dry-run` | host, needs a built ELF |
@@ -238,6 +239,35 @@ panel follows. The key map is permanently on screen, and in `README.md`
 perspective.
 **Does not prove:** anything by itself — it produces no artefact; turn any
 interesting finding into a Level 4 scenario.
+
+## Level 5b — Browser simulator, by hand
+
+```sh
+cargo test -p oc-websim                          # automated part
+cargo xtask web                                  # fails if the module imports anything
+python3 -m http.server -d dist/web 8000          # then http://localhost:8000/sim/
+```
+
+`cargo test -p oc-websim` checks what can be checked without a browser
+(journal/D-064): exactly 1 000 ticks a second of samples at 22.05, 44.1, 48
+and 96 kHz; `TONE` at 440 Hz measured on output `A` at the audio rate; the
+screen equal to the terminal simulator's at the same tick; a click shorter
+than the debounce still pressing, a long hold lasting; the generators and
+the monitor; the flash images kept by the host surviving a restart; a whole
+session through the exported functions.
+
+By hand, in the browser: *Power on*, the splash then the empty slot `-`, the
+console free of errors; `m` opens the menu; launch `TONE` (left encoder to
+`SOUND`, right click) and **listen**: A4 on the left (sine) and the right
+(triangle); the four scopes show the four shapes. A long `down` opens
+`GLOBAL`; save a patch, reload the page, power on: the patch is listed.
+A clock on TR1 lights its LED on every beat; an LFO on CV1 moves its reading.
+
+**Proves:** the simulator runs and plays in a browser, its inputs, outputs
+and storage work end to end.
+**Does not prove:** that the module sounds the same: the module plays at
+47 619 Hz through its own analog stages, the page at the sound card's rate
+through a high-pass filter.
 
 ## Level 6 — Pre-flash image gate
 

@@ -1,0 +1,47 @@
+# Avancement — étape 24 : simulateur dans le navigateur, avec le son (D-064)
+
+Étape en cours ; ce fichier reçoit ses mesures.
+
+## Ce qui est fait
+
+* `oc-sim` : TUI, commande et écrans de référence derrière la feature `tui` (par défaut) ; `Simulator::advance`,
+  `patch`, `set_played` ; images de flash gardées par l'hôte (`keep_settings_image`, `keep_patches_image`,
+  `take_unsaved`) ; révision R3 de D-013.
+* `oc-websim` : `WebSim` (ticks entrelacés aux échantillons, `Player` au taux du contexte, boutons tenus par la main
+  mais au moins `PRESS_TICKS`), générateurs (`inputs.rs`), moniteur et scopes (`monitor.rs`), ABI sans import
+  (`abi.rs`, 27 fonctions et la mémoire).
+* `cargo xtask web` : `oc-websim` construit pour `wasm32-unknown-unknown`, refusé s'il importe quoi que ce soit,
+  sections `.debug_*` retirées, page dans `dist/web/sim/` avec empreintes ; CI : clippy d'`oc-websim` en wasm32 ;
+  Pages : ses tests.
+* Page `web/sim/` : façade, sorties (routage, scope), entrées (main, horloge, LFO), clavier de la TUI, persistance,
+  enregistrement d'un scénario ; lien depuis la sonde.
+
+## Mesures (2026-12-06, Chrome, macOS, `localhost`)
+
+| | Valeur |
+|---|---|
+| module `.wasm` | 6,2 Mio construit (`debug = 2`), 563 Kio publiés (sans `.debug_*`, section `name` gardée) |
+| coût du rendu, une seconde à 48 kHz, fil principal | `DIAGNOSTIC` 6,7 ms ; `TONE` 7,7 ms ; `SUPERSAW` 9,1 ms (≈ 1 % du temps réel) |
+
+## Tests
+
+* `cargo test -p oc-websim` : 23 tests (1 000 ticks par seconde à 22,05 / 44,1 / 48 / 96 kHz, `TONE` à 440 Hz
+  ± 0,5 Hz, écran égal à celui du terminal au même tick, appui bref, appui long, accord, générateurs, moniteur,
+  scopes, images, session par l'ABI).
+* `cargo test -p xtask` : section d'import lue, sections de débogage retirées, URL de la page présentes une fois.
+
+## Essai dans Chrome (2026-12-06)
+
+* Allumage, écran de démarrage avec l'identifiant de build, puis `DIAGNOSTIC` ; console sans erreur.
+* `m` ouvre le menu ; `SOUND` → `TONE` : les quatre formes à A4 sur les quatre scopes.
+* Horloge à 120 BPM sur TR1 (voyant à chaque temps), LFO sinus 1 Hz ± 1 V sur CV1 (lecture qui balaie).
+* `o` relance (écran de démarrage) ; appui long de `down` → `GLOBAL` → `PATCHES`, `SAVE` en 1 : image gardée dans
+  `localStorage`, note `patch: Saved` ; page rechargée et rallumée : `PATCH 1` listé.
+* Molette sur l'encodeur droit : il tourne, la page ne défile pas.
+
+## Reste
+
+* Écoute par l'utilisateur (l'outil ne l'entend pas).
+* Firefox et Safari non essayés.
+* Export / import des fichiers relus par `cargo sim run --settings … --patches …` : même format d'image que le
+  terminal par construction (`MemoryFlash`), non essayé à la main.

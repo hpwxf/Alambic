@@ -26,6 +26,14 @@ Architectural decisions behind each change are in `journal/` (French).
 
 ### Added
 
+- **The simulator in a browser, with sound** (journal/D-064): `cargo xtask
+  web` also builds `dist/web/sim/`, published at `/sim/` beside the module
+  tool. The firmware runs in the page and its four outputs play through the
+  speakers, each routed left, right, both or off; scopes, trigger inputs by
+  hand or clock, CV inputs by slider or LFO, the terminal simulator's keys,
+  settings and patches kept in the browser and exchanged as the `--settings`
+  and `--patches` files, and sessions recorded as scenarios. `oc-sim`'s
+  terminal interface moves behind its default `tui` feature.
 - **`ENTROPIC`** (journal/D-061): a noise in the manner of a noise plethora,
   in the `SOUND` column: one of seventeen algorithms (ten programs of
   oscillators, registers and draws, a grit, a coloured noise whose slope

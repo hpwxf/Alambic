@@ -57,7 +57,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **21** — `RECORDER` (2026-12-06) | ✅ enregistreur de CV, arena de 256 Kio en OCRAM | [etape-21](docs/plan/avancement/etape-21.md) |
 | **22** — journal en anglais, guides des applets (2026-12-06) | ✅ ADR au nouveau format, un guide par applet | [etape-22](docs/plan/avancement/etape-22.md) |
 | **23** — `NOTES` et `RHYTHM` (2026-12-05 → 12-06) | ✅ `MELODY` en deux applets liées, les trois gardées | [etape-23](docs/plan/avancement/etape-23.md) |
-| **24** — simulateur dans le navigateur, avec le son (2026-12-06 →) | ⏳ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/` | [plan](docs/plan/etape-24-simulateur-web.md) |
+| **24** — simulateur dans le navigateur, avec le son (2026-12-06 →) | ⏳ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/` | [etape-24](docs/plan/avancement/etape-24.md) |
 
 ## Lots en attente
 
@@ -67,10 +67,10 @@ Seuls les lots pas encore faits ; les autres sont dans le fichier d'avancement d
 
 Branche `web-simulator`. Plan : [etape-24-simulateur-web.md](docs/plan/etape-24-simulateur-web.md).
 
-| Lot | Contenu |
-|---|---|
-| 24c | `cargo xtask web` : `oc-websim`, sections de débogage retirées, contrôle « aucun import », `dist/web/sim/` ; CI et Pages |
-| 24d | page `web/sim/` : façade, clavier, souris, générateurs, routage, persistance, scénarios |
-| 24e | docs, essai dans Chrome, avancement |
+Lots 24a–24e faits, essayés dans Chrome ([etape-24.md](docs/plan/avancement/etape-24.md)). Reste :
+
+* écoute par l'utilisateur (l'outil ne l'entend pas) ;
+* essai dans Firefox et Safari ;
+* fichiers exportés relus par `cargo sim run --settings … --patches …`.
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

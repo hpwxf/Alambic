@@ -6,7 +6,7 @@
 | **Date** | 2026-12-06 (initial decision, [R0](#r0)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted |
-| **Commits** | this entry with `oc-websim` and the split of `oc-sim`; the page and `cargo xtask web` in later commits |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI) |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
