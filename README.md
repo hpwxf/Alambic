@@ -157,7 +157,9 @@ the left encoder's click fires a burst by hand.
 * `PROB`, the chance each repeat fires; `PASSTHRU` copies the incoming
   trigger to B too.
 
-Each burst setting can take an input (*Assigning an input*, below).
+Each burst setting can take an input (*Assigning an input*, below). How a
+burst plays, every setting and its input:
+[`crates/oc-core/src/apps/ratchet/README.md`](crates/oc-core/src/apps/ratchet/README.md).
 
 ### `SUPERSAW`
 

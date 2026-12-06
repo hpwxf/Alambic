@@ -15,11 +15,10 @@ use std::path::{Path, PathBuf};
 /// The applets still without a guide. Each guide written removes its
 /// applet from this list; the list only shrinks, and a listed applet that
 /// has a guide fails the test so the list cannot go stale.
-const WITHOUT_GUIDE: [&str; 7] = [
+const WITHOUT_GUIDE: [&str; 6] = [
     "diagnostic",
     "gfx_demo",
     "nothing",
-    "ratchet",
     "recorder",
     "scope",
     "tone",

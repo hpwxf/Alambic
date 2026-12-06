@@ -3,9 +3,9 @@
 //!
 //! Each burst setting can take an input (not `PASSTHRU`, `SYNC`, `MODE`),
 //! assigned in a submenu (journal/D-035, [`Assign`]): the input's signal is
-//! scaled, shifted and bounded, then sets the setting (`SET`, shown `CVn=`),
-//! is added to the value set on the panel (`ADD`, `CVn+`) or multiplies it
-//! (`MUL`, `CVn*`, 5 V leaving it unchanged). The burst's settings are latched at the edge, inputs included, so a burst runs
+//! scaled, shifted and bounded, then sets the setting (`SET`, shown `=CVn`),
+//! is added to the value set on the panel (`ADD`, `+CVn`) or multiplies it
+//! (`MUL`, `*CVn`, 5 V leaving it unchanged). The burst's settings are latched at the edge, inputs included, so a burst runs
 //! as it started; a new edge restarts it. Triggers are 5 V for 5 ms, or
 //! half the interval when the repeats come faster. Times are counted in the
 //! ticks' elapsed microseconds: a repeat falls on the first tick at or past its
@@ -29,8 +29,9 @@
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; its
 //! switch opens the setting's input submenu, where the left encoder picks a
-//! line, the right one changes it, and its switch or `down` closes it; `up`
-//! starts a burst by hand.
+//! line, the right one changes it, and its switch closes it; the left
+//! switch starts a burst by hand, `up` and `down` being the panel's
+//! (journal/D-046). How to use it: `README.md` beside this file.
 
 pub mod burst;
 
@@ -239,7 +240,8 @@ pub const OBSERVABLES: [ParamSpec; 2] = [
     ParamSpec::number("SENT", (0, MAX_REPEATS as i32), 1, 0, Unit::None),
 ];
 
-/// What `RATCHET` can be asked to do: a burst by hand, as `up` starts one.
+/// What `RATCHET` can be asked to do: a burst by hand, as the left switch
+/// starts one.
 pub const ACTIONS: [&str; 1] = ["BURST"];
 
 /// What `FIRST` is measured in.
