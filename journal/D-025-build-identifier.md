@@ -1,113 +1,145 @@
-# D-025 — Identifiant de build (hash court + `-dirty`) sur l'écran de démarrage des trois backends
+# D-025 — Build identifier (short hash and `-dirty`) on the boot screen of the three backends and in `SETUP`'s title
 
 | | |
 |---|---|
-| **Identifiant** | D-025 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | `b2565ff` (ADR), `e8d5f85` (implémentation), `0a684ce` (correctif `ls-files`), révisions : passage à vergen-gix, titre de `SETUP` |
-| **Relations** | révise D-003 (un crate de plus) ; sert D-016 (savoir quelle image tourne) |
+| **Identifier** | D-025 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `b2565ff` (this entry), `e8d5f85` (implementation), `0a684ce` (the `ls-files` fix); revisions: `3fbe809`, `526b33d` ([R1](#r1)), `3855d77`, `496cc7a` ([R2](#r2)) |
+| **Relations** | revises D-003 (one more crate); serves D-016 (knowing which image runs); drawn by the boot screen of D-020 and the system screen of D-026; reported by the probe of D-029 |
 
-## 1. Contexte
+## 1. Context
 
-L'écran de démarrage affiche `O&C Alambic v0.2.0`. La version ne suffit pas à dire **quelle image** tourne : entre
-deux versions, tous les builds affichent la même chose, et le plugin Rack a déjà tourné avec un binaire périmé sans
-que rien ne le montre (`9ccebca`). L'utilisateur veut, sous la version, le hash court du commit et `-dirty` si
-l'arbre de travail diffère de ce commit, sur les trois backends.
+The boot screen showed `O&C Alambic v0.2.0`. The version does not say **which image** runs: between two versions every
+build shows the same thing, and the Rack plugin had already run a stale binary without anything showing it
+(`9ccebca`). The need: under the version, the commit's short hash, with `-dirty` if the working tree differs from that
+commit, on the three backends.
 
-Contraintes : `oc-core` est `no_std` et doit rester déterministe (ses tests et les écrans de référence ne peuvent pas
-dépendre du commit courant) ; le firmware est croisé, le simulateur et le plugin sont hôtes ; un build hors dépôt
-git (archive) doit rester possible.
+Constraints:
 
-## 2. Options envisagées
+* `oc-core` is `no_std` and must stay deterministic: its tests and the reference screens cannot depend on the commit
+  being built;
+* the firmware is cross-compiled, the simulator and the plugin are host builds;
+* a build outside a git repository (an archive) must stay possible.
 
-**A** — Un `build.rs` dans `oc-core` qui pose la valeur via `env!`. Une seule source, mais tout changement de
-l'identifiant recompile le cœur et toute sa descendance, et la valeur entre dans les écrans de référence et les tests :
-un écran de référence changerait à chaque commit.
+The version and identifier were later wanted in the system screen's title too ([R2](#r2)).
 
-**B** — Un `build.rs` dans chacun des trois crates terminaux (`oc-firmware`, `oc-sim`, `oc-vcv-ffi`), qui passent la
-chaîne au cœur au démarrage (`Engine::set_build_id`). Le cœur ne fait que l'afficher ; par défaut elle est vide,
-donc les tests restent déterministes. Mais la logique git serait copiée trois fois.
+## 2. Options considered
 
-**C** — **B**, avec la logique dans un petit crate hôte `oc-buildinfo`, utilisé comme `[build-dependencies]` par les
-trois crates terminaux.
+**Where the value is computed:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — a `build.rs` in `oc-core` that sets the value for `env!`. One source, but any change of the identifier
+  recompiles the core and everything that depends on it, and the value enters the reference screens and the tests.
+* **B** — a `build.rs` in each of the three end crates (`oc-firmware`, `oc-sim`, `oc-vcv-ffi`), which pass the string
+  to the core at start-up (`Engine::set_build_id`). The core only draws it; empty by default, so the tests stay
+  deterministic. But the git logic is copied three times.
+* **C** — B, with the logic in a small host crate, `oc-buildinfo`, a `[build-dependencies]` of the three end crates.
 
-**C**.
+**How the repository is read** ([R1](#r1)):
 
-## 4. Ce que nous avons décidé, et pourquoi
+* the `git` binary (`git rev-parse`, `git status`), as first written;
+* `vergen-gix` (gitoxide, pure Rust);
+* `vergen-git2` (libgit2, C code, a C compiler required);
+* `vergen-gitcl` (the `git` binary, like the first implementation);
+* `built` with `gix` (writes a Rust file rather than environment variables).
 
-**C** :
+**Where the core keeps the value** ([R2](#r2)):
 
-* `crates/oc-buildinfo` (hôte, `std`, aucune dépendance) expose `emit()`, appelée par le `build.rs` des trois crates
-  terminaux. Elle pose `OC_BUILD_ID` = `git rev-parse --short HEAD`, suffixé `-dirty` si
-  `git status --porcelain --untracked-files=no` n'est pas vide — les fichiers non suivis ne comptent pas, comme
-  `git describe --dirty`. Hors dépôt git ou sans `git`, la valeur est vide et l'écran n'affiche que la version.
-* `git status` est lancé avec `GIT_OPTIONAL_LOCKS=0` : sinon il réécrit `.git/index` au passage, ce qui relancerait
-  le script au build suivant, indéfiniment.
-* Relance du script : sur `.git/HEAD`, `.git/index`, les refs, **et chaque fichier suivi** (`git ls-files`), pour que
-  modifier un source sans l'indexer passe bien en `-dirty`. Les artefacts non suivis (`target/`, `build/` du plugin)
-  n'en font pas partie, donc pas de reconstruction en boucle.
-* `oc-core` reste sans `build.rs` : `SplashScreen` porte un `build_id: &'static str`, `Engine::set_build_id` le
-  pose, une chaîne vide n'affiche rien. Les écrans de référence et les tests du cœur ne voient jamais le commit.
-* Chaque backend le pose au démarrage : `main.rs` du firmware (et dans son journal USB), la TUI et `replay` du
-  simulateur, `oc_engine_new` pour Rack. La bibliothèque `Simulator::new` ne le pose pas : les scénarios de référence
-  restent indépendants du commit.
+* in `SplashScreen`, as first written;
+* in `Engine`, passed to each screen that draws it;
+* a global constant read by `env!` in a crate `oc-core` depends on (option A again);
+* resolved at link time (`extern "Rust"` declared by a dedicated crate, defined by a macro in each binary).
 
-## 5. Ce qui nous ferait changer d'avis
+## 3. Decision
 
-* Un temps de build visiblement alourdi par la relance sur chaque fichier suivi : se replier sur les seules
-  métadonnées git, en acceptant un `-dirty` en retard sur les modifications non indexées.
-* Un besoin de builds reproductibles bit à bit (même image depuis deux arbres identiques) : l'identifiant y est
-  compatible, mais il faudrait alors une variable `OC_BUILD_ID` imposée par la CI plutôt que calculée.
+**C**, reading the repository with **vergen-gix** ([R1](#r1)):
 
-## Révision (2026-11-16) — vergen-gix plutôt que le binaire `git`
+* `crates/oc-buildinfo` (host, `std`) exposes `emit()`, called by the `build.rs` of `oc-firmware`, `oc-sim` and
+  `oc-vcv-ffi`. It sets `OC_BUILD_ID` to the short `VERGEN_GIT_SHA`, suffixed `-dirty` when `VERGEN_GIT_DIRTY` is set
+  (tracked files only). Outside a git repository the value is empty and only the version shows. An `OC_BUILD_ID` from
+  the environment always wins.
+* vergen-gix runs with its `emit_and_set` feature, its documented API.
+* vergen reruns the script only when `HEAD` or the current ref moves. `oc-buildinfo` adds `rerun-if-changed` on the
+  workspace's source paths and on `.git/index`, found without the `git` binary (a `.git` directory, or a `gitdir:` file
+  in a worktree). Never a directory a build writes into, or every build would retrigger the next.
+* `oc-core` has no `build.rs`. `Engine` holds the identifier once (`Engine::set_build_id`, kept by `Engine::reset`)
+  and passes it to each render that draws it ([R2](#r2)). An empty string draws nothing.
+* The boot screen draws it under the version (D-020). The system screen's title shows `SETUP` on the left and
+  `v<version> <identifier>` on the right; in safe mode, `SAFE MODE` takes the right side ([R2](#r2)).
+* Each backend sets it at start-up: the firmware's `main.rs` (and its USB log), the simulator's interactive session,
+  `oc_engine_new` for VCV Rack. `Simulator::new` and the headless replay do not: the reference scenarios stay
+  independent of the commit ([R3](#r3)).
+* The probe reports it in its identity, beside the version (D-029, [R3](#r3)).
 
-L'utilisateur a relevé que la détection git était écrite à la main alors que des crates répandues le font. Comparées
-(code lu, 2026-11-16) :
+## 4. Why
 
-| Crate | Sans binaire `git` | `-dirty` | Notes |
-|---|---|---|---|
-| **vergen-gix** 10.0.3 | oui (gitoxide, pur Rust) | oui (suivis ; non suivis en option) | famille vergen ≈ 59 M téléchargements ; MSRV 1.96 |
-| vergen-git2 | oui (libgit2, code C) | oui | compilateur C requis |
-| vergen-gitcl | non | oui | même principe que l'implémentation initiale |
-| `built` 0.8.1 (`gix`) | oui | oui | écrit un fichier Rust plutôt que des variables d'environnement |
+* **C rather than A.** With A, the identifier would recompile the core at every commit and enter the reference screens
+  and the tests.
+* **C rather than B.** The git logic is written once.
+* **vergen-gix rather than the `git` binary** ([R1](#r1)). The build no longer needs `git` (checked with a `PATH`
+  without it), and reading the repository (worktrees, submodules, packs) is left to gitoxide rather than code of our
+  own.
+* **vergen-gix rather than vergen-git2, vergen-gitcl or `built`** ([R1](#r1)). The comparison recorded what tells them
+  apart: vergen-git2 needs a C compiler, vergen-gitcl the `git` binary, and `built` writes a Rust file rather than
+  environment variables. No further reason was recorded.
+* **`emit_and_set` rather than `emit_to`.** The former is documented; the latter is `#[doc(hidden)]`.
+* **Our own rerun paths.** vergen alone leaves the identifier clean after an edit that is not staged.
+* **`Engine` rather than `SplashScreen` or a global constant** ([R2](#r2)). One copy serves every screen that draws
+  it. A constant would make the reference screens depend on the commit, as in option A.
+* **`Engine` rather than a link-time resolution** ([R2](#r2)). The latter keeps the core free of `unsafe`, but needs a
+  definition in each of the some forty binaries that link `oc-core`, tests and doctests included (the trial is kept on
+  the branch `experiment/link-time-build-id`).
 
-Mesuré sur vergen-gix dans un projet jetable : 145 crates, ≈ 15 s de build propre ; et **un défaut** : vergen ne
-relance le script que sur `.git/HEAD`, la ref courante et `build.rs` — un source modifié sans `git add` recompile le
-crate mais laisse `VERGEN_GIT_DIRTY=false`.
+## 5. What would change our mind
 
-Décidé (option retenue par l'utilisateur) : **vergen-gix**, avec la feature `emit_and_set` (API documentée ;
-`emit_to` est `#[doc(hidden)]`), et `oc-buildinfo` qui garde deux responsabilités :
+* A need for bit-for-bit reproducible builds (the same image from two identical trees): the identifier is compatible,
+  but `OC_BUILD_ID` would then be imposed by CI rather than computed. The environment variable already wins.
 
-* composer `OC_BUILD_ID` (`VERGEN_GIT_SHA` court, `-dirty` si `VERGEN_GIT_DIRTY`), vide si vergen ne trouve pas de
-  dépôt (valeur `VERGEN_IDEMPOTENT_OUTPUT`), `OC_BUILD_ID` de l'environnement toujours prioritaire ;
-* **corriger le défaut de relance** sans git : `rerun-if-changed` sur les chemins sources du workspace (`Cargo.toml`,
-  `Cargo.lock`, `rust-toolchain.toml`, `.cargo/config.toml`, `src`/`tests`/`benches`/`build.rs`/`Cargo.toml` de chaque
-  crate et de `xtask`, sources, `Makefile`, `plugin.json` et `res/` du plugin, **hors** l'en-tête C que `cargo xtask
-  vcv` y recopie), **et `.git/index`**, trouvé sans le binaire (`.git` dossier, ou fichier `gitdir:` d'un worktree),
-  pour qu'un `git add` suffise. Jamais un dossier où un build écrit, sinon chaque build relance le suivant.
+## Revisions
 
-Prix accepté : une modification de documentation non indexée ne passe en `-dirty` qu'au prochain `git add` ou commit ;
-145 crates de plus à compiler (une fois par profil). Gagné : plus de dépendance au binaire `git` (vérifié : build avec
-un `PATH` sans `git`, identifiant correct), et la lecture du dépôt (worktrees, sous-modules, packs) confiée à
-gitoxide plutôt qu'à du code maison.
+<a id="r0"></a>
 
-## Révision (2026-11-22) — version et identifiant dans le titre de `SETUP`
+### R0 — 2026-11-16: initial decision
 
-L'utilisateur veut lire la version et le hash court dans la barre de titre de l'écran des réglages système, pas
-seulement au démarrage. Décidé : l'identifiant n'est plus porté par `SplashScreen` mais par `Engine`, une seule fois
-(posé par `Engine::set_build_id`, conservé par `Engine::reset`) ; ni `SplashScreen` ni `SystemScreen` n'en gardent
-de copie, l'engine le leur passe à chaque rendu (`render(frame, build_id)`). Écartés : une constante globale lue par
-`env!` dans un crate dont dépend `oc-core` (option **A** : le commit entrerait dans les écrans de référence, qui
-demandent une valeur fixe), et une résolution à l'édition de liens (`extern "Rust"` déclaré par un crate dédié,
-défini par une macro dans chaque binaire), qui garde le cœur sans `unsafe` mais impose une définition dans chacun des
-quelque quarante binaires liant `oc-core`, tests et doctests compris (essai conservé sur la branche
-`experiment/link-time-build-id`). Le titre montre `SETUP` à gauche et, aligné à droite,
-`v<version> <identifiant>`. Sans identifiant (tests, écrans de référence, build hors dépôt git), rien à droite : les
-tests ne dépendent toujours ni du commit, ni de la version, et un build hors dépôt garde la version sur l'écran de
-démarrage. Une constante de compilation dans `oc-core` est écartée pour les raisons de l'option **A**. En mode sans échec, `SAFE MODE` prend la place à droite (les deux ne tiennent pas). Police
-5×8 (5 px par caractère) : `SETUP` et `v0.6.0 a1b2c3d-dirty` tiennent sur 128 px ; un test le vérifie avec la version
-courante, pour qu'une version plus longue ne fasse pas chevaucher le titre sans qu'on le voie.
+* C. `oc-buildinfo` ran `git rev-parse --short HEAD`, suffixed `-dirty` when
+  `git status --porcelain --untracked-files=no` was not empty, with `GIT_OPTIONAL_LOCKS=0` so that `git status` did not
+  rewrite `.git/index` and loop the script.
+* The script reran on `.git/HEAD`, `.git/index`, the refs, and every tracked file (`git ls-files`).
+* `SplashScreen` held a `build_id`, set by `Engine::set_build_id`.
+* Signal then: a build visibly slowed by rerunning on every tracked file; made obsolete by [R1](#r1), which watches
+  source paths instead.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16: vergen-gix rather than the `git` binary
+
+* Hand-written git detection was compared with common crates (code read on 2026-11-16): vergen-gix 10.0.3,
+  vergen-git2, vergen-gitcl, `built` 0.8.1.
+* Measured on vergen-gix in a throwaway project: 145 crates, about 15 s for a clean build, and one defect: vergen
+  reruns the script only on `.git/HEAD`, the current ref and `build.rs`, so an unstaged edit left
+  `VERGEN_GIT_DIRTY=false`.
+* vergen-gix with `emit_and_set`; `oc-buildinfo` composes `OC_BUILD_ID` and fixes the rerun with the workspace's
+  source paths and `.git/index`.
+* Price accepted: an unstaged documentation edit turns `-dirty` only at the next `git add` or commit; 145 more crates
+  to compile, once per profile.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-22: the version and identifier in `SETUP`'s title
+
+* The identifier moves from `SplashScreen` to `Engine`, held once, kept by `Engine::reset`; neither `SplashScreen` nor
+  `SystemScreen` keeps a copy.
+* The title shows `SETUP` on the left and `v<version> <identifier>` on the right; nothing on the right without an
+  identifier; `SAFE MODE` takes its place in safe mode. In the 5×8 font, `SETUP` and `v0.6.0 a1b2c3d-dirty` fit in
+  128 px, and a test checks the current version.
+* Rejected: a global constant read by `env!` (option A's reasons); a link-time resolution (a definition in some forty
+  binaries).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: recorded on consolidation
+
+* The probe's identity carries the identifier since the probe was served (D-029, `fcd683d`, 2026-11-16); this entry
+  did not say so.
+* The text said the simulator's headless `replay` sets the identifier; it never did (`e8d5f85`). Corrected in field 3.
