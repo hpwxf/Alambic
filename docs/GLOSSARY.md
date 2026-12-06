@@ -14,6 +14,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | open point | point ouvert | a doubt found on review, not settled |
 | progress file | fichier d'avancement | `docs/plan/avancement/etape-N.md` |
 | reference screen | écran de référence | a `.screen` snapshot of a simulator scenario (never "golden") |
+| consolidation | consolidation | rewriting an entry's text in force at its migration; its drift revisions say "recorded on consolidation" |
 
 ## Module and panel
 
@@ -30,6 +31,23 @@ here when an entry or a guide first needs it (journal/D-063).
 | system screen | écran système | `SETUP` |
 | global settings page | page des réglages globaux | the page opened by a long press on `down` |
 | abort | abandonner | leave without applying |
+| boot screen | écran de démarrage | the 1.5 s screen shown at power-up (D-020) |
+| build identifier | identifiant de build | short hash plus `-dirty` (D-025) |
+| safe mode | mode secours | the system screen opened by `up` + `down` held at power-up (D-026) |
+| overlay | surimpression | a screen drawn while the applets keep running (the menu, the routing page) |
+| scroll bar | ascenseur | the dotted track and thumb beside a list of settings |
+| probe | sonde | the module's binary USB CDC port and the host tool `cargo probe` (D-029) |
+| emulated EEPROM | EEPROM émulée | Teensyduino's sectors at `0x601F_0000`, here the settings and the patches |
+| restore program | programme de restauration | the last flash sector, never written |
+| frame | trame | one whole screen image (1 024 bytes) |
+| page (of the screen) | page | an eighth of a frame, a band 8 pixels high, the unit the OLED controller receives |
+| chunk | tronçon | a piece of a frame sent between two DAC bursts (D-033) |
+| DAC burst | rafale (du DAC) | the four DAC words the DMA writes each audio period; not `RATCHET`'s burst |
+| ring slot | emplacement (de l'anneau) | one entry of the DAC's DMA ring (D-042); not an instance slot |
+| real-time path | chemin temps réel | the audio interrupt, the DMA and the screen chunks (`oc-realtime`) |
+| pre-flash gate | barrière d'avant flash | the checks of `oc-image` run before any flash (D-016, D-031) |
+| scenario | scénario | a `.scn` text file of timed inputs replayed by the simulator |
+| level (of `TESTING.md`) | niveau | a test level; level 9 is the manual hardware checklist |
 
 ## Applets and routing
 
@@ -47,6 +65,22 @@ here when an entry or a guide first needs it (journal/D-063).
 | patch | patch | the whole module state saved by name |
 | arena | arena | the shared buffer lent to one instance (D-062) |
 | lease | bail | the arena held by one instance |
+| input map | carte d'entrées | an instance's input ports sent to jacks, internal ports or `OFF` (`InputRoute`, D-046) |
+| normalisation | normalisation | what a trigger port reads when routed to `OFF` (`Rest`, D-046) |
+| internal routing | routage interne | an applet's CV port read by another instance without a cable (D-048) |
+| link (between slots) | lien | one slot reading another's port, by an input port or an assignment (D-048) |
+| range seen | plage vue | the lowest and highest reading of an assigned input over the last 2 to 4 s (D-035) |
+| shaped signal | signal mis en forme | an input after `SCALE`, `SHIFT`, `MIN` / `MAX` (D-035) |
+| usable range | plage utile | the shaped signal that sweeps a setting end to end under its effect, which `CENTER` targets |
+| setup | `Setup` | what a generator's parameters decide, prepared outside the audio context (D-040) |
+| bank | banc | the supersaw's seven oscillators, rendered once per sample (D-037) |
+| part | part | what one output takes from a bank (`Mono`, `Left`, `Right`, `Sub`) |
+| take | enregistrement | what `RECORDER` holds in the arena (D-062) |
+| voice (of a take) | voie | one recorded channel of `RECORDER`, `CV` or `GATE`; not a routing lane, nor the playback `Voice` |
+| range (of a take) | plage (utile) | the part of a take that plays, edited with the left encoder |
+| overview | aperçu | the min / max shape of a take, kept at the end of the arena |
+| timeline | frise | `RATCHET`'s drawing of the burst at the bottom of its screen |
+| playhead | tête de lecture | the mark that follows the time elapsed in a burst or a sequence |
 
 ## Signals and sequences
 
@@ -66,6 +100,12 @@ here when an entry or a guide first needs it (journal/D-063).
 | held | tenu | kept until the next change |
 | armed reset | reset armé | the next clock plays the first step |
 | close (chord) | (accord) serré | not inverted |
+| debounce | anti-rebond | a level accepted after N identical samples (D-019) |
+| edge capture | capture des fronts | the GPIO edge latch, read and cleared once per tick (D-019, D-023) |
+| activity | activité | an input's peak-to-peak excursion over a window (D-019, D-024) |
+| presence | présence | whether an input carries something, derived from its signal (D-024) |
+| hold | maintien | how long the evidence keeps an input present (D-024) |
+| strike | frappe | `ACIDITY`'s note start (`STRIKE`), as opposed to its gate (D-051) |
 
 A word that two rows share ("step") is told apart by its context: a plan has steps and lots, a sequence has steps
 and places.

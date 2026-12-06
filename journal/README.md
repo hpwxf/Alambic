@@ -66,10 +66,10 @@ An entry may carry, after field 5 and before the revisions, a section **"Open po
 doubt found on review, not settled yet. It does not change the status; the decision that comes out of it, if it
 differs, is recorded as a revision.
 
-**Transition**: entries written before 2026-12-06 are in French and in the former format (field 3 "Ce que
-l'assistant a proposé", revisions as dated sections after the initial text). An entry moves to English and to this
-format at its next revision: the text in force is consolidated and translated with [`docs/GLOSSARY.md`](../docs/GLOSSARY.md),
-the former text becomes `R0`, each dated section becomes an `Rn` (D-001, [R3](D-001-repository-conventions.md#r3)).
+**History**: entries written before 2026-12-06 were in French and in a former format (field 3 "Ce que
+l'assistant a proposé", revisions as dated sections after the initial text). All were consolidated and translated on
+2026-12-06 (D-001, [R3](D-001-repository-conventions.md#r3)): the former text became `R0`, each dated section an `Rn`.
+`git log` keeps the French text; the glossary's French column reads it.
 
 ## Retrospective entries: D-002 to D-023
 
@@ -102,8 +102,7 @@ header date updated in the same commit. Numbers are never reassigned.
 
 ## Index
 
-Each line describes the decision in force, not its history. Statuses are given in English here; an entry still in
-French writes its own in French (`adoptée`, `révisée`, `rétrospective`, `proposée`).
+Each line describes the decision in force, not its history.
 
 | ID | Decision | Status |
 |---|---|---|

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3) |
@@ -97,7 +97,7 @@ decision must be **tracked by git**.
 * English: code, comments, commit messages, `README.md`, `AGENTS.md`, `docs/agents/`, `TESTING.md`, and
   `journal/`;
 * French: `PLAN.md`, `docs/plan/`, `docs/hardware.md`;
-* entries written in French before 2026-12-06 move to English at their next revision.
+* the entries written in French before 2026-12-06 were all moved to English on 2026-12-06 ([R4](#r4)).
 
 **Definition of done:** the CI commands pass locally — **exactly what CI replays** (D-017). Any difference between
 the local command and the CI command is a defect.
@@ -170,3 +170,11 @@ ADR revised in the same commit.
 * `journal/` moves to English, with a glossary for the terms carried over from French, `docs/GLOSSARY.md` since D-063.
 * The index in `journal/README.md` describes the decisions in force only.
 * First entry in the new format: D-001; D-027 and D-047 follow.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: every entry in the new format
+
+* D-002 to D-062 are consolidated and translated in step 22 (lot 22e), one commit per entry; each drift found against
+  the code is a revision marked "recorded on consolidation".
+* No entry is in French any more: the transition paragraph of `journal/README.md` becomes a note on the history.
