@@ -27,6 +27,7 @@ ne recharge que ce dont elle a besoin (journal/D-001).
 | `docs/plan/etape-18-acid.md` | plan de l'étape 18 : applet `ACID`, une voix façon TB-303 (D-051) |
 | `docs/plan/etape-20-entropic.md` | plan de l'étape 20 : applet `ENTROPIC`, bruits filtrés à la Noise Plethora (D-061) |
 | `docs/plan/etape-21-recorder.md` | plan de l'étape 21 : applet `RECORDER`, enregistreur de CV, et l'arena en OCRAM (D-062) |
+| `docs/plan/etape-22-journal.md` | plan de l'étape 22 : journal en anglais au nouveau format, guides des applets ; méthode et découpage de la migration des ADR (D-001 R3, D-063) |
 | `docs/hardware.md` | le matériel du module : principes, ce que disent les fiches, ce module et ses mesures ; glossaire |
 | `docs/plan/rapport-etape-7-chemin-audio.md` | rapport détaillé de l'étape 7 : essais, échecs, analyses et correctifs, du DAC à 1 kHz au DAC en DMA |
 | `docs/plan/panique-persistante.md` | préparé, non décidé : garder le message d'une panique à travers un redémarrage (D-018) |
@@ -200,6 +201,20 @@ Plan : [etape-21-recorder.md](docs/plan/etape-21-recorder.md).
 | 21d | scénario `recorder` ; tests du menu (`RECORDER` dernier) ; docs (`README.md`, `AGENTS.md`, `code-map.md`, `MEMORY.md`, TESTING 9.3q) ; `cargo xtask size` : `RECORDER` 7,7 Kio, état 168 o, `.uninit` 256 Kio, 47,4 Kio d'ITCM libres, pile 4 880 o libres ([etape-21.md](docs/plan/avancement/etape-21.md)) | ✅ |
 | 21e | deux voix au plus, quatre lignes de réglages par page, le clic droit lit ou arrête en édition, le titre `RECORDER` suivi d'un symbole d'état (révision de D-062) ; `RECORDER` 7,8 Kio, état 152 o | ✅ |
 | 21f | rebasée sur `master` après `ENTROPIC` : `AppId::Recorder` à l'index 12, TESTING 9.3q ; essai sur le module (TESTING 9.3q) | ⏳ module |
+
+## Étape en cours : 22 — journal en anglais, guides des applets (D-001 R3, D-063)
+
+Le journal passe en anglais, chaque entrée donnant d'abord son texte en vigueur puis ses révisions datées ; chaque
+applet a un répertoire et un guide. Branche `journal-and-guides`, non poussée.
+Plan et méthode de reprise : [etape-22-journal.md](docs/plan/etape-22-journal.md).
+
+| Lot | Contenu | État |
+|---|---|---|
+| 22a | format du journal (`journal/README.md` en anglais, index des décisions en vigueur), glossaire `docs/GLOSSARY.md`, D-001 consolidée (R3) | ✅ |
+| 22b | D-063 : un répertoire par applet (`diagnostic`, `gfx_demo`, `nothing`, `scope`, `tone` déplacés), test `xtask/tests/applet_guides.rs` | ✅ |
+| 22c | guides de `RATCHET`, `RECORDER`, `TONE`, `SCOPE`, `-`, `DIAGNOSTIC`, `GFX DEMO` ; D-063 R1 : toutes les applets ont un guide | ✅ |
+| 22d | relecture des six guides existants contre le code (`MELODY` : pas sauvegardés, freeze ; sondes et valeurs de départ ajoutées) | ✅ |
+| 22e | migration de D-002 à D-062 au nouveau format, vérifiées contre le code ; D-027 et D-047 depuis leurs brouillons non commités | ⏳ |
 
 ## Décisions actées
 
