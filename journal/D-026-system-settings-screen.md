@@ -84,8 +84,9 @@ Needs that appeared since:
     is erased until the user saves. The chord held at power-up does not open the menu.
 
 **Content** ([R5](#r5), [R6](#r6), [R7](#r7)): contrast, 180° rotation, horizontal shift, the direction of each
-encoder, `ENC ACCEL` (D-059), `TRIG DLY` (D-053, in microseconds since D-055), then `SAVE` and `EXIT`. No start
-applet: the last patch is reloaded (D-060). The wizard is reached from the global settings page (D-054, D-027).
+encoder, `ENC ACCEL` (D-059), `TRIG DLY` (D-053; shown and set in milliseconds, to a tenth, held in microseconds
+since D-055), then `SAVE` and `EXIT`. No start applet: the last patch is reloaded (D-060). The wizard is reached
+from the global settings page (D-054, D-027).
 
 **A draft** ([R1](#r1)):
 
@@ -200,8 +201,8 @@ wizard directly, as Phazerville's `[L] => Calibrate`; the `CALIBRATE` line opens
 
 <a id="r7"></a>
 
-### R7 — 2026-12-06: `ENC ACCEL` and a delay in microseconds (recorded on consolidation)
+### R7 — 2026-12-06: `ENC ACCEL` and a delay held in microseconds (recorded on consolidation)
 
 * `ENC ACCEL` joined `SETUP` with D-059 (2026-12-05), with no revision of this entry; [R6](#r6) already counted it.
 * Since D-055 (2026-12-04), `TRIG DLY` is held in microseconds (`trigger_delay_micros`, at most 31 000 µs), no
-  longer in milliseconds.
+  longer in milliseconds; `SETUP` still shows and sets it in milliseconds, to a tenth (`1.0ms`).
