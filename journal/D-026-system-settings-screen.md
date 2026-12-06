@@ -6,7 +6,7 @@
 | **Date** | 2026-12-06 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8) with D-054's revision of 2026-12-06 |
+| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`) |
 | **Relations** | **extends** D-021 (the menu, then the global settings page of D-054) and D-020 (power-up gestures); serves D-002 (the same screen on the three backends); relies on D-027 (calibration) and D-028 (persistence); hosts `TRIG DELAY` (D-053, D-055) and `ENC ACCEL` (D-059); the start applet replaced by the last patch (D-060) |
 
 ## 1. Context
