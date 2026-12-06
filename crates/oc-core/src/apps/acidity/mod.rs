@@ -7,8 +7,9 @@
 //! `TR1` both strikes the notes (`STRIKE`, its rising edge) and gates them
 //! (`GATE`, its level), `TR2` accents them (`ACC`), `TR3` makes them slide
 //! (`SLIDE`); the routing page may plug other triggers or the ports of
-//! another instance in (journal/D-046, D-048), and turn `GATE` off, which
-//! leaves the VCA open (`OPEN`: it rests high). A strike starts the
+//! another instance in (journal/D-046, D-048), and turn `GATE` off (`OPEN`:
+//! it rests high). With `STRIKE` off too, nothing can strike: the VCA is
+//! held open and `VCA DECAY` is inactive (journal/D-051, R7). A strike starts the
 //! envelopes again, and `ACC` high then (or in the next two milliseconds)
 //! accents it. A gate held from one note to the next with no strike between
 //! ties them; with `LEGATO ON` the pitch slides to a new note once the gate
@@ -58,7 +59,7 @@ use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate, Source};
-use crate::platform::{Button, CvChannel, MilliVolts};
+use crate::platform::{Button, CvChannel, MilliVolts, TRIGGER_CHANNELS};
 use crate::text::fonts::{FONT_4X6, FONT_5X8};
 use crate::text::{self, Alignment, TextStyle};
 
@@ -334,17 +335,24 @@ const PORTS: [Port; 2] = [Port::audio("OUT"), Port::audio("ENV")];
 
 /// `TR1` gates the notes and strikes them, `TR2` accents them, `TR3`
 /// slides them (revision of 2026-12-04 of journal/D-051). `GATE` rests
-/// high: routed nowhere, the VCA stays open. `STRIKE` is routed nowhere at
+/// high: routed nowhere, it reads high. `STRIKE` is routed nowhere at
 /// first and then follows `GATE`'s source, so that a gate plugged elsewhere
 /// (another instance's) strikes too; plugged in itself, it strikes alone.
 const INPUTS: [InputPort; 4] = [
-    InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
-    InputPort::new("STRIKE", InputKind::Trigger, 3)
+    InputPort::new("GATE", InputKind::Trigger, GATE_LANE as usize).resting(Rest::High),
+    InputPort::new("STRIKE", InputKind::Trigger, STRIKE_LANE)
         .reading(InputSource::Off)
-        .resting(Rest::Follows(0)),
+        .resting(Rest::Follows(GATE_LANE)),
     InputPort::new("ACC", InputKind::Trigger, 1),
     InputPort::new("SLIDE", InputKind::Trigger, 2),
 ];
+
+/// The trigger lane `GATE` reads, as [`Rest::Follows`] names it.
+const GATE_LANE: u8 = 0;
+
+/// The trigger lane `STRIKE` reads: when it reads nothing, `GATE` reads
+/// nothing either, for `STRIKE` then follows it, and nothing can strike.
+const STRIKE_LANE: usize = 3;
 
 /// How long the `STRIKE` lamp stays lit after a strike, so that a trigger
 /// of a millisecond shows.
@@ -378,6 +386,10 @@ pub struct AcidityApp {
     face: Face,
     /// The cutoff played, as it moved.
     trace: Trace,
+    /// Whether anything can strike: `STRIKE` reads a source, its own or
+    /// `GATE`'s. When nothing can, the VCA is held open and `VCA DECAY`
+    /// is inactive (journal/D-051, R7).
+    strikes: bool,
 }
 
 impl AcidityApp {
@@ -410,6 +422,8 @@ impl AcidityApp {
                 glided: false,
                 face: Face::new(),
                 trace: Trace::new(),
+                // `STRIKE` follows `GATE`, on `TR1` at start.
+                strikes: true,
             },
             token,
         )
@@ -458,9 +472,12 @@ impl AcidityApp {
         }
     }
 
-    /// Turns `setting` by `turn` (journal/D-059).
+    /// Turns `setting` by `turn` (journal/D-059); an inactive one stays.
     fn change(&mut self, setting: Setting, turn: Turn) {
         let index = setting as usize;
+        if !self.active(setting) {
+            return;
+        }
         if setting == Setting::Legato {
             // Any detent flips it.
             self.values[index] = 1 - self.values[index];
@@ -513,6 +530,7 @@ impl AcidityApp {
             env_mod: amount(Setting::EnvMod),
             decay_ms: amount(Setting::Decay),
             vca_decay_ms: amount(Setting::VcaDecay),
+            vca_open: !self.strikes,
             accent: amount(Setting::Accent),
             slide_ms: amount(Setting::Slide),
             drive: amount(Setting::Drive),
@@ -537,6 +555,13 @@ impl AcidityApp {
     #[must_use]
     pub const fn value(&self, setting: Setting) -> i32 {
         self.values[setting as usize]
+    }
+
+    /// Whether `setting` acts now: `VCA DECAY` does not when nothing can
+    /// strike, the VCA held open.
+    #[must_use]
+    pub fn active(&self, setting: Setting) -> bool {
+        setting != Setting::VcaDecay || self.strikes
     }
 
     /// Whether a held gate slides to the next note.
@@ -626,10 +651,12 @@ impl AcidityApp {
                 lit.proportional(),
             );
             // A setting that follows its input has no use for the panel's
-            // value: its input stands in its place.
-            if !self
-                .assign(setting, assigned)
-                .is_some_and(|assign| assign.sets())
+            // value: its input stands in its place. An inactive one says
+            // so, whatever its input.
+            if !self.active(setting)
+                || !self
+                    .assign(setting, assigned)
+                    .is_some_and(|assign| assign.sets())
             {
                 let value = self.value_text(setting, self.value(setting));
                 text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
@@ -742,10 +769,14 @@ impl AcidityApp {
         self.assign_menu.render(frame, &param, assigned);
     }
 
-    /// `value` of `setting` as the screen shows it.
+    /// `value` of `setting` as the screen shows it; `VCA DECAY` inactive
+    /// as `OPEN`, the word `GATE` shows for the same patch.
     fn value_text(&self, setting: Setting, value: i32) -> TextBuf<16> {
         let mut line = TextBuf::<16>::new();
         match setting {
+            Setting::VcaDecay if !self.active(setting) => {
+                let _ = write!(line, "OPEN");
+            }
             Setting::Note => {
                 let note = note_name(u8::try_from(value).unwrap_or(DEFAULT_NOTE));
                 let _ = write!(line, "{}", note.as_str());
@@ -819,8 +850,20 @@ impl App for AcidityApp {
         AppId::Acidity
     }
 
+    fn set_sourced(&mut self, sourced: [bool; TRIGGER_CHANNELS]) {
+        self.strikes = sourced[STRIKE_LANE];
+    }
+
     fn param_specs(&self) -> &'static [ParamSpec] {
         &PARAM_SPECS
+    }
+
+    /// `VCA DECAY` is inactive when nothing can strike; the probe and a
+    /// patch still set it, its value kept for when it acts again.
+    fn param_active(&self, index: usize) -> bool {
+        Setting::ALL
+            .get(index)
+            .is_none_or(|&setting| self.active(setting))
     }
 
     fn get(&self, index: usize) -> Option<ParamValue> {

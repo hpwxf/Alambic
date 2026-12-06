@@ -430,6 +430,20 @@ impl InputRoute {
         }
     }
 
+    /// Which trigger lanes read something: a jack or a port, or, routed
+    /// nowhere, the source of the lane they follow. A lane that reads
+    /// nothing only ever reads its rest, which no edge will ever leave.
+    #[must_use]
+    pub fn sourced(&self) -> [bool; TRIGGER_CHANNELS] {
+        core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
+            (InputSource::Off, Rest::Follows(other)) => self
+                .triggers
+                .get(usize::from(other))
+                .is_some_and(|followed| *followed != InputSource::Off),
+            (source, _) => source != InputSource::Off,
+        })
+    }
+
     /// The slots whose ports its lanes read, one per lane that reads one:
     /// what orders the host's updates (journal/D-048, revision of
     /// 2026-12-05).
@@ -614,6 +628,13 @@ pub trait App: Any {
     /// (`SUPERSAW`'s `SUB`), never a level another instance may read. Ignored by default; the lane then plays into
     /// nothing (journal/D-046).
     fn set_routed(&mut self, _routed: [bool; CV_CHANNELS]) {}
+
+    /// Which of its trigger lanes read something now
+    /// ([`InputRoute::sourced`]), told whenever its input map changes: a
+    /// lane that reads nothing stays at its rest for good, which an applet
+    /// may take as a mode (`ACIDITY`'s VCA held open when nothing can
+    /// strike, journal/D-051). Ignored by default.
+    fn set_sourced(&mut self, _sourced: [bool; TRIGGER_CHANNELS]) {}
 
     /// The parameters it is set by, in a fixed order: an index into this
     /// list names one in [`get`](Self::get) and [`set`](Self::set)
@@ -1041,6 +1062,12 @@ impl Slot {
         let routed = core::array::from_fn(|lane| route.output(lane).is_some());
         self.instance.app_mut().set_routed(routed);
     }
+
+    /// Tells the applet which of its trigger lanes its input map plugs.
+    fn tell_inputs(&mut self) {
+        let sourced = self.inputs.sourced();
+        self.instance.app_mut().set_sourced(sourced);
+    }
 }
 
 /// The applets running, one in each of the [`MAX_INSTANCES`] slots, the
@@ -1288,6 +1315,7 @@ impl AppHost {
         slot.history = [0; TRIGGER_CHANNELS];
         slot.instance.restart(id);
         slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
+        slot.tell_inputs();
         let ports = slot.instance.app().output_ports().len();
         let route = self.free_route(ports);
         let slot = &mut self.slots[position];
@@ -1443,7 +1471,15 @@ impl AppHost {
         if !held.inputs.set(port.kind, port.lane, source) {
             return Err(Refused::NoSuch);
         }
-        Ok(held.inputs)
+        held.tell_inputs();
+        let inputs = held.inputs;
+        // The copy the panel edits during a freeze shows the same mode.
+        if let Some((at, copy)) = &mut self.edited
+            && *at == position
+        {
+            copy.app_mut().set_sourced(inputs.sourced());
+        }
+        Ok(inputs)
     }
 
     /// The slot and port that reach `output`, if any.
@@ -1747,6 +1783,28 @@ mod tests {
         route.set(InputKind::Trigger, 0, InputSource::Off);
         let seen = route.apply(&input);
         assert!(seen.triggers[0] && !seen.triggers[3]);
+    }
+
+    #[test]
+    fn a_lane_is_sourced_by_its_own_source_or_the_one_it_follows() {
+        use super::{InputKind, InputPort, InputRoute, InputSource, Rest};
+        let ports = [
+            InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
+            InputPort::new("STRIKE", InputKind::Trigger, 3)
+                .reading(InputSource::Off)
+                .resting(Rest::Follows(0)),
+            InputPort::new("RESET", InputKind::Trigger, 1).reading(InputSource::Off),
+        ];
+        let mut route = InputRoute::for_ports(&ports);
+        assert_eq!(route.sourced(), [true, false, true, true], "STRIKE on TR1");
+        route.set(InputKind::Trigger, 0, InputSource::Off);
+        assert_eq!(
+            route.sourced(),
+            [false, false, true, false],
+            "GATE reads nothing, and STRIKE follows it"
+        );
+        route.set(InputKind::Trigger, 3, InputSource::Jack(2));
+        assert_eq!(route.sourced(), [false, false, true, true]);
     }
 
     #[test]

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-051 |
-| **Date** | 2026-12-06 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)) |
+| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)) |
 | **Relations** | the third generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet of D-043; ports routed by D-046 and D-048 (`GATE` and `STRIKE`: D-046, revision of 2026-12-04); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); `SHAPE` and `WIDTH` shared in `apps::common` (D-052); `MELODY` (D-047) and `RHYTHM` (D-058) as internal sequencers |
 
 ## 1. Context
@@ -28,7 +28,9 @@ Needs that appeared since:
 * a name and a waveform setting shared with `SUPERSAW` ([R1](#r1), [R2](#r2));
 * a screen that shows the voice playing rather than its frequency ([R3](#r3));
 * `TR1` held two roles, the strike and the gate, which a drone or a plucked sound needs apart ([R4](#r4));
-* the applet's state was the largest, and set the size of every `Instance` built on the stack ([R5](#r5)).
+* the applet's state was the largest, and set the size of every `Instance` built on the stack ([R5](#r5));
+* `GATE` at `OPEN` with nothing to strike fell silent after `VCA DECAY`, contrary to "the VCA stays open"; `HOLD`
+  kept it sounding only when set before `GATE` went to `OFF` ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -96,6 +98,18 @@ Needs that appeared since:
 
 **The VCA while the gate is held** ([R4](#r4)): a fixed fall (a 2 s time constant); **`VCA DECAY`, with `HOLD`**.
 
+**The VCA when nothing can strike** ([R7](#r7)):
+
+* `VCA DECAY` applies, as everywhere else, and the guide says so;
+* reaching `HOLD` while the gate is high opens the VCA again;
+* `GATE` at `OPEN` means no VCA at all, whatever `STRIKE`;
+* **the VCA held open and `VCA DECAY` inactive, only while neither `GATE` nor `STRIKE` has a source**.
+
+**What the inactive `VCA DECAY` shows** ([R7](#r7)): `OFF`; `DISABLED`; **`OPEN`**.
+
+**Setting the inactive `VCA DECAY`** ([R7](#r7)): refused everywhere; **refused on the panel, accepted by the probe
+and a patch**.
+
 **What the trace keeps** ([R5](#r5)): the whole `Coefficients` and `Acidity`; **only what the envelope depends on**.
 
 ## 3. Decision
@@ -117,7 +131,7 @@ envelopes again when `strike` differs from its own: one comparison, no division.
 * the filter envelope (3 ms attack, exponential fall over `DECAY`, the shortest on an accented note) and the accent
   sweep (an RC on the accented envelope, slower as the resonance rises), together `FilterEnvelope`;
 * the VCA envelope: 1 ms attack, a fall over `VCA DECAY` while the gate is held ([R4](#r4)), an 8 ms release when it
-  drops;
+  drops; held at 1 when nothing can strike ([R7](#r7));
 * `DRIVE` by a normalised `tanh`, skipped at 0 %;
 * no `libm`: `oc_dsp::approx` gives `exp2` (degree-5 polynomial, relative error 1e-7), `tan` (Padé [5/4], 8e-6 up to
   0.42·fs) and a bounded rational `tanh` (C¹).
@@ -127,12 +141,19 @@ octaves, the accent by up to three more. It is bounded at 0.42·fs.
 
 **Strike, gate, accent** ([R4](#r4)):
 
-* `GATE` is a level: the VCA, the tie, the legato. It rests high: routed nowhere (`OPEN`), the VCA stays open.
+* `GATE` is a level: the VCA, the tie, the legato. It rests high: routed nowhere (`OPEN`), it reads high.
 * `STRIKE` is an edge: both envelopes start again and the accent is read. It reads nothing at first and follows
   `GATE`'s source (`=GATE`), so a gate routed elsewhere strikes too; routed to a jack of its own, it strikes alone.
 * A rising gate opens the VCA, strike or not.
 * `ACC` high at the strike, or within the next 2 ms, accents the note.
 * The filter envelope falls whether the gate is high or not, as on the TB-303.
+* **Nothing can strike** when `GATE` is at `OPEN` and `STRIKE` at `=GATE`: both routed nowhere ([R7](#r7)). The VCA
+  then rises to 1 by its attack and stays there: `ACIDITY` is an oscillator through its filter at `LEVEL`.
+  `VCA DECAY` is inactive (`App::param_active`):
+  * the screen shows `OPEN` for its value, and the panel's encoder leaves it unchanged;
+  * the probe and a patch still set it; the probe lists it `(inactive)`;
+  * an input assigned to it keeps its assignment and acts on nothing;
+  * its value is kept, and acts again as soon as `GATE` or `STRIKE` has a source.
 
 **Slide and tie.** The glide (an RC, `SLIDE` from 10 to 200 ms) is engaged while `SLIDE` is high, or with
 `LEGATO ON` once the gate has been high 2 ms past the strike. A tied note slides, a struck note jumps. A tie is a gate
@@ -196,6 +217,21 @@ The settings, their ranges, the screen and the probe's names are in the guide,
 * **`VCA DECAY` rather than a fixed fall** ([R4](#r4)). On the TB-303 the fall is fixed, about 3 s: a held note dies
   away, and a gate forced high is no drone. The Devil Fish makes it adjustable, up to an infinite sustain (`HOLD`).
   Its start value is the TB-303's.
+* **The VCA held open only when nothing can strike, rather than the other options** ([R7](#r7)). The eight
+  combinations of `GATE` (a source or `OPEN`), `STRIKE` (a source or `=GATE`) and `VCA DECAY` (a time or `HOLD`) have
+  each a use, but two: `OPEN` and `=GATE` with a time opened the VCA once, when routed, then fell silent for good.
+  * `VCA DECAY` applying everywhere, with the guide corrected: the trap stays, only documented.
+  * Opening the VCA again on reaching `HOLD`: the order of the settings no longer matters, but `OPEN` alone still
+    fades.
+  * No VCA at `OPEN` whatever `STRIKE`: it removes the notes plucked by triggers alone (`OPEN`, `STRIKE` on a jack,
+    `VCA DECAY` as their length), the use of a trigger sequencer without gates.
+  * Held open when nothing can strike: the two useless combinations become the drone, the six others are unchanged.
+* **`VCA DECAY` shown inactive rather than left as it is** ([R7](#r7)). A setting that turns and does nothing reads
+  as a fault. `OPEN` rather than `OFF`, which reads as a closed VCA, the opposite; rather than `DISABLED`, which says
+  nothing of what the VCA does. `OPEN` is the word `GATE` already shows.
+* **The panel refused, the probe and a patch accepted** ([R7](#r7)). An inactive setting keeps its value and can still
+  be set, as `RATCHET`'s and `ENTROPIC`'s. A patch whose settings are loaded after its routing would otherwise lose
+  its `VCA DECAY`.
 * **Only the envelope's coefficients in the trace rather than full copies** ([R5](#r5)). `ACIDITY`'s state (768 B)
   was the largest and set the size of `Instance`, which `AppHost::select_at` builds on the stack.
 
@@ -207,6 +243,8 @@ The settings, their ranges, the screen and the probe's names are in the guide,
   filter alone by two.
 * A common sequencer that outputs its slides without holding the gate, so that the glide is struck again: `SLIDE`
   would also suppress the strike.
+* A use for a gate held open without strikes that fades, a swell started by routing: `VCA DECAY` would act there
+  again ([R7](#r7)).
 
 ## Revisions
 
@@ -301,3 +339,16 @@ The settings, their ranges, the screen and the probe's names are in the guide,
   port through the internal routing (D-048), as a trigger crossing 1 V.
 * The signal of [R0](#r0), a mode of `MELODY`'s ports for accents, is therefore obsolete; `MELODY` stays as it was
   (D-058).
+
+<a id="r7"></a>
+
+### R7 — 2026-12-07: the VCA held open when nothing can strike
+
+* On the module, `GATE` at `OPEN`, `STRIKE` at `=GATE` and `VCA DECAY` at 3 s: `OUT` was silent, `GATE` read high.
+  The VCA had opened once, when `GATE` was routed to `OFF`, then fell by a tenth every 3 s without a floor. Set to
+  `HOLD` afterwards, it stayed at 0 V for 12 s: `HOLD` only stops the fall where it is.
+* The text in force said "routed nowhere (`OPEN`), the VCA stays open" and "an open gate without strikes is a
+  drone"; the code held it only at `HOLD` set first.
+* When neither `GATE` nor `STRIKE` has a source, the VCA rises to 1 and stays there; `VCA DECAY` is inactive, shown
+  `OPEN`, fixed on the panel, still set by the probe and a patch, its value kept.
+* The other six combinations are unchanged.

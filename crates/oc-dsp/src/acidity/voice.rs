@@ -69,9 +69,11 @@ impl AcidityVoice {
         self.coefficients = *setup;
         let note = setup.note;
         // A strike opens the VCA again, and so does a gate that rises
-        // without one: `GATE` and `STRIKE` may come from apart.
+        // without one: `GATE` and `STRIKE` may come from apart. Held open,
+        // a VCA that fell before rises again: nothing else would raise it.
         let rising = note.gate && !self.gate;
-        if self.filter.apply(&setup.envelope, note) || rising {
+        let reopened = setup.vca_open && below(self.amp, 1.0);
+        if self.filter.apply(&setup.envelope, note) || rising || reopened {
             self.amp_rising = true;
         }
         self.gate = note.gate;

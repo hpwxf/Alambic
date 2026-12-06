@@ -18,6 +18,7 @@ fn sound() -> Acidity {
         env_mod: 500,
         decay_ms: 500,
         vca_decay_ms: LONGEST_VCA_DECAY_MS,
+        vca_open: false,
         accent: 500,
         slide_ms: 60,
         drive: 0,
@@ -95,6 +96,42 @@ fn past_the_longest_decay_the_vca_holds() {
     held.vca_decay_ms = VCA_HOLD_MS;
     let mut voice = voice_with(&held);
     let _ = peak(&mut voice, samples(5_000));
+    assert!((voice.amp_envelope() - 1.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn a_vca_held_open_stays_open_whatever_its_decay() {
+    let mut open = sound();
+    open.note.gate = true;
+    open.vca_decay_ms = 100;
+    open.vca_open = true;
+    let mut voice = voice_with(&open);
+    let _ = peak(&mut voice, samples(5_000));
+    assert!((voice.amp_envelope() - 1.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn a_vca_that_fell_rises_again_once_held_open() {
+    // The gate left open, nothing struck: the VCA opens once, then falls.
+    let mut open = sound();
+    open.note.gate = true;
+    open.vca_decay_ms = 100;
+    let mut voice = voice_with(&open);
+    let _ = peak(&mut voice, samples(1_000));
+    assert!(voice.amp_envelope() < 1e-6, "{}", voice.amp_envelope());
+    // Held at `HOLD` alone, it stays where it fell.
+    let mut hold = open;
+    hold.vca_decay_ms = VCA_HOLD_MS;
+    voice.apply(&Coefficients::new(&hold, RATE));
+    let _ = peak(&mut voice, samples(100));
+    assert!(voice.amp_envelope() < 1e-6, "{}", voice.amp_envelope());
+    // Held open, it rises by its attack, and stays.
+    open.vca_open = true;
+    voice.apply(&Coefficients::new(&open, RATE));
+    let _ = peak(&mut voice, samples(2));
+    assert!((voice.amp_envelope() - 1.0).abs() < f32::EPSILON);
+    let loud = peak(&mut voice, samples(1_000));
+    assert!(loud > 200, "{loud} mV");
     assert!((voice.amp_envelope() - 1.0).abs() < f32::EPSILON);
 }
 

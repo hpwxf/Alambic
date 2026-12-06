@@ -176,6 +176,32 @@ fn the_encoders_pick_and_change_and_the_pages_hold_four() {
 }
 
 #[test]
+fn with_nothing_to_strike_vca_decay_shows_open_and_the_panel_leaves_it() {
+    let mut app = Standalone::new(AcidityApp::new());
+    let index = Setting::VcaDecay as usize;
+    app.update(&turn(20, 0));
+    assert_eq!(app.selected(), Setting::VcaDecay);
+    assert_eq!(app.value_text(Setting::VcaDecay, 3_000).as_str(), "3.0 S");
+    // `STRIKE` reads nothing, so neither does `GATE`.
+    app.set_sourced([false, true, true, false]);
+    assert!(!app.param_active(index) && app.param_active(Setting::Decay as usize));
+    assert_eq!(app.value_text(Setting::VcaDecay, 3_000).as_str(), "OPEN");
+    app.update(&turn(0, -5));
+    assert_eq!(app.value(Setting::VcaDecay), 3_000, "the encoder leaves it");
+    assert!(app.acidity(&app.assigned()).vca_open);
+    // The probe still sets it, for when it acts again.
+    assert_eq!(
+        app.set(index, ParamValue::Number(1_000)),
+        Ok(ParamValue::Number(1_000))
+    );
+    app.set_sourced([true, true, true, true]);
+    assert!(app.param_active(index));
+    assert!(!app.acidity(&app.assigned()).vca_open);
+    app.update(&turn(0, -5));
+    assert_eq!(app.value(Setting::VcaDecay), 500);
+}
+
+#[test]
 fn every_setting_but_legato_takes_an_input() {
     let app = Standalone::new(AcidityApp::new());
     for (index, setting) in Setting::ALL.into_iter().enumerate() {

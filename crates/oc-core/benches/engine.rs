@@ -338,6 +338,7 @@ fn acidity_voice(criterion: &mut Criterion) {
         env_mod: 600,
         decay_ms: 2_000,
         vca_decay_ms: 3_000,
+        vca_open: false,
         accent: FULL,
         slide_ms: 200,
         drive: FULL / 2,
