@@ -1,155 +1,160 @@
-# D-023 — Double cadence : ISR signal (GPT2, 16 666 Hz) et boucle UI à 1 kHz — ou audio 48 kHz + DMA
+# D-023 — The loop's rate: option C+, a 1 kHz loop without gaps; beyond it, the audio path and the ADC chain
 
 | | |
 |---|---|
-| **Identifiant** | D-023 |
-| **Date** | 2026-11-16 (consigne un plan du 2026-08-02 et une étude du 2026-08-23 / 2026-09-03) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (option C+), révisée |
-| **Commits** | aucun pour l'implémentation ; étude : `83be36f`, `c8b3039` (`docs/audio/`) ; plan A : [`docs/plan/etape-3-plan-a-isr-16khz.md`](../docs/plan/etape-3-plan-a-isr-16khz.md) (suivi par git depuis le lot 3a ; auparavant `.junie/plans/isr-16khz-dual-rate.md`, exclu par `.git/info/exclude`) |
+| **Identifier** | D-023 |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | study: `83be36f`, `c8b3039` (`docs/audio/`); plan A: [`docs/plan/etape-3-plan-a-isr-16khz.md`](../docs/plan/etape-3-plan-a-isr-16khz.md); revisions: `ea716cc` ([R1](#r1)), `c2c6121`, `c771353`, `f4299a6`, `c21a765`, `7af0c64` ([R2](#r2)), `59faa2c` ([R3](#r3)) |
+| **Relations** | keeps the 1 kHz loop of D-008; revised D-019 (edges captured) and D-009 / D-010 (the screen by pages); its option B became the audio path of D-033; its third ADC lead became D-055; the probe of D-029 measured it |
 
-## 1. Contexte
+## 1. Context
 
-D-008 a fait tourner tout le firmware dans une boucle coopérative à 1 kHz. Deux documents veulent en sortir, pour
-deux raisons différentes :
+D-008 runs the whole firmware in a cooperative loop at 1 kHz. Two documents wanted to leave it, for two different
+reasons:
 
-* le plan `docs/plan/etape-3-plan-a-isr-16khz.md` (assistant Junie, 2026-08-02, longtemps hors git) vise la **cadence de contrôle** du firmware
-  de référence : chemin signal en ISR à 16 666 Hz (60 µs : ADC → applet → DAC), UI dans la boucle principale à
-  ≈ 1 kHz (panneau, rendu OLED ≈ 50 Hz, USB) ;
-* l'étude `docs/audio/synthese-audio-sur-ornament-and-crime.md` (§ 12–13) vise l'**audio** : sortie à 48 kHz,
-  suréchantillonnage interne ×4, DAC en **DMA double tampon**, ISR audio en priorité NVIC maximale, CV décimées
-  (÷ 24 → 2 kHz) depuis l'ISR audio, trame OLED découpée.
+* the plan `docs/plan/etape-3-plan-a-isr-16khz.md` (2026-08-02, long kept outside git) aims at the reference
+  firmware's **control rate**: the signal path in an interrupt at 16 666 Hz (60 µs: ADC, applet, DAC), the UI in the
+  main loop at about 1 kHz (panel, OLED render at about 50 Hz, USB);
+* the study `docs/audio/synthese-audio-sur-ornament-and-crime.md` (§ 12–13) aims at **audio**: output at 48 kHz,
+  internal ×4 oversampling, the DAC fed by **double-buffered DMA**, the audio interrupt at the highest NVIC priority,
+  CV decimated from it, the OLED frame cut up.
 
-Contrainte commune : le DAC et l'OLED partagent le bus SPI (D-010) ; une trame OLED complète coûte ≈ 1,05 ms, une
-page ≈ 131 µs — plus que la période de 60 µs.
+A common constraint: the DAC and the OLED share the SPI bus (D-010). A whole OLED frame costs about 1.05 ms, a page
+about 131 µs, more than a 60 µs period.
 
-## 2. Options envisagées
+The measurements of lot 3b then showed what the 1 kHz loop actually lost: short triggers, and a 2 ms gap whenever the
+screen was sent ([R2](#r2)).
 
-**A** — *Plan ISR 16 666 Hz* : `Engine::tick` scindé en `signal_tick` / `ui_tick` (`tick()` = composition, pour le
-simulateur et Rack) ; GPT2 en ISR périodique, GPT1 horloge libre ; paramètres UI → signal par atomiques ; OLED
-poussé depuis la boucle UI **en masquant l'IRQ GPT2** pendant la transaction ; sans RTIC. Coût assumé par le plan :
-≈ 16 échéances d'ISR manquées par trame OLED, ≈ 50 salves par seconde, compteur `overdue` exposé.
+## 2. Options considered
 
-**B** — *Architecture audio de l'étude* : ISR à 48 kHz, DAC alimenté par DMA déclenché par timer sur double tampon
-(l'ISR remplit un tampon et peut être retardée d'une demi-période sans perte), trame OLED fragmentée entre deux
-périodes, priorités NVIC, tampons DMA hors D-cache.
+**The loop's rate:**
 
-**C** — Garder D-008 et ne monter la cadence que pour un applet qui le demande (aucun aujourd'hui).
+* **A** — *the 16 666 Hz plan*: `Engine::tick` split into `signal_tick` / `ui_tick` (`tick()` composing them, for the
+  simulator and Rack); GPT2 as a periodic interrupt, GPT1 as a free-running clock; UI parameters passed to the signal
+  path by atomics; the OLED sent from the UI loop **with the GPT2 interrupt masked** during the transaction; no RTIC.
+  Cost the plan accepted: about 16 missed deadlines per OLED frame, about 50 bursts a second, an `overdue` counter.
+* **B** — *the study's audio architecture*: an interrupt at 48 kHz, the DAC fed by timer-triggered DMA on a double
+  buffer, the OLED frame split between periods, NVIC priorities, DMA buffers outside the data cache.
+* **C** — keep D-008, and raise the rate only for an applet that asks for it.
+* **C+** — C, completed by what C needed anyway: trigger edges captured independently, and no screen transaction that
+  holds the signal path back more than a period ([R1](#r1), [R2](#r2)).
 
-## 3. Ce que l'assistant a proposé
+**Sending the screen** ([R1](#r1)):
 
-**A**, dans le plan local (« Key Decisions » 1 à 6 : 16 666 Hz exacts, GPT2, pas de RTIC, scission dans `oc-core`,
-OLED sous masque d'IRQ, simulateur et Rack inchangés). L'étude supersaw, rédigée ensuite, recommande **B** pour tout
-chemin audio et écrit explicitement que masquer ou baisser le rafraîchissement n'est « pas une architecture ».
+* whole, under a masked interrupt (A as written);
+* page by page between two deadlines, as the reference firmware does in its interrupt.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**The shape in `oc-core`:** `signal_tick` / `ui_tick` now, or once A is designed ([R2](#r2)).
 
-Rien encore. Reste à trancher, dans cet ordre :
+## 3. Decision
 
-1. **L'objectif** du prochain applet : contrôle (CV, enveloppes, LFO, triggers fins) ou audio (supersaw). A répond au
-   premier, B au second ; A n'est pas une étape vers B si l'OLED reste sous masque d'IRQ.
-2. **Le partage du bus** : mesurer d'abord (protocole GPIO + oscilloscope de l'étude, § 13, étape 1) ce que coûte
-   réellement une trame et ce que fait Squares-and-Circles sur le même bus.
-3. **La forme dans `oc-core`** : `signal_tick` / `ui_tick` est utile à A comme à B ; c'est la partie à adopter en
-   premier, testable sur l'hôte, sans engager le firmware.
+**Option C+** ([R2](#r2)):
 
-## 5. Ce qui nous ferait changer d'avis
+* The control loop stays at 1 kHz (D-008).
+* Trigger edges are captured by the GPIO edge detector, read and cleared once per tick, with no interrupt (D-019).
+* No screen transaction holds the loop back more than a period. In lot 3c2 the loop sent one page per tick after the
+  drawing. Since D-033 the module hands the frame to the audio interrupt, which sends it in chunks between DAC
+  writes; the loop's paging stays in `oc-core` (`Display::page_count`), used by no backend today ([R4](#r4)).
+* The `signal_tick` / `ui_tick` split is not made; it is the first lot of option A, if A comes.
+* Plan A stays recorded as written, not adopted.
 
-* Si la mesure montrait qu'une trame OLED fragmentée par pages tient entre deux échantillons à 16 666 Hz, A sans
-  masque d'IRQ deviendrait acceptable.
-* Si aucun applet audio n'était prévu à moyen terme, C (rester à 1 kHz) serait le plus économique, à condition de
-  corriger la capture des triggers (D-019) indépendamment.
+**Beyond C+** ([R3](#r3), [R4](#r4)):
 
-## Points ouverts (revue du 2026-11-16)
+* The audio path is option B, taken by D-033: the DAC fed by DMA at 47 619 Hz, a clock per peripheral, the bus owned
+  by the audio interrupt.
+* The CV inputs are converted by hardware, PIT → XBAR → ADC_ETC, and read without waiting by the loop (D-055).
+* Option A remains the path for a control rate above 1 kHz.
 
-* **Traité au lot 3a (2026-11-16)** : le plan A est suivi par git sous `docs/plan/etape-3-plan-a-isr-16khz.md`,
-  avec un bandeau qui liste ce que les révisions postérieures rendent caduc (anti-rebond des triggers, `patched`)
-  et le conflit avec l'étude audio. Constat d'origine : le plan vivait dans un fichier exclu de git.
-* A et B ne sont pas compatibles en l'état ; adopter A tel qu'écrit, c'est accepter des trous de ≈ 1 ms toutes les
-  20 ms dans le chemin signal, ce que l'étude supersaw qualifie d'inacceptable pour l'audio.
-  **Proposition de l'assistant (2026-11-16, lot 3a), à trancher au lot 3c** : quelle que soit l'option, aucune
-  transaction OLED ne masque le chemin signal plus d'une période ; la trame est poussée **page par page** (≈ 131 µs,
-  voire demi-page) entre deux échéances, comme le fait le firmware de référence (« Flush OLED DMA → DAC → start
-  OLED DMA » dans son ISR). C'est la seule variante de A qui reste une étape vers B. L'essai Squares-and-Circles
-  (`docs/audio/` § 13 : audio sans tic sur le même bus) indique que ce découpage tient sur ce matériel ; la mesure
-  du lot 3b (coût réel d'une page et d'une trame, GPIO + oscilloscope) doit le confirmer avant l'adoption.
-* Les effets de bord de A sur D-010 (`RefCell` à deux contextes), D-018 (panique en ISR), D-019 (anti-rebond des
-  triggers à 60 µs ≈ 180 µs) et D-020 (splash rendu à cadence signal) sont listés dans le plan local ; ils devront
-  être révisés dans les entrées concernées le jour où A ou B est adoptée.
+## 4. Why
 
-## Révision (2026-11-17, lot 3c) — option C+ adoptée sur les mesures du lot 3b
+* **C+ rather than A or B for the loop** ([R2](#r2)). A and B both first need non-blocking sampling (about 72 µs per
+  channel when blocking, more than a 60 µs period) and an OLED sent by DMA or in chunks under the period: two projects
+  of their own, not details of A. No audio applet was planned before the audio path step; the next applets lived at
+  1 kHz. The defects seen, short triggers lost and a 2 ms gap, could be fixed at 1 kHz.
+* **Pages rather than a masked interrupt** ([R1](#r1)). A as written leaves gaps of about 1 ms every 20 ms in the
+  signal path, which the audio study calls unacceptable ("not an architecture"). Sending page by page is the only
+  variant of A that remains a step towards B; Squares-and-Circles plays audio without ticks on the same bus.
+* **The split deferred** ([R2](#r2)). C+ runs without it, and its right shape depends on what A would share between
+  the interrupt and the loop (atomics, parameters, applet state), which is not designed.
+* **B for audio.** See D-033.
 
-Mesures de la sonde (D-029) sur le module TLM, indicatives (un module) : une page OLED ≈ 145 µs, une trame
-≈ 1,16 ms, le dessin de l'écran diagnostic ≈ 0,63 ms, l'échantillonnage bloquant des quatre CV ≈ 0,29 ms ; un tick
-de rendu dure ≈ 2,1 ms, d'où ≈ 947 ticks par seconde ; au Pamela's Pro Workout, 39 % des triggers de 0,94 ms
-perdus, 3,9 % à 1,56 ms, 0,7 % à 2,5 ms, aucun à 5 ms et plus. Le protocole GPIO + oscilloscope prévu au § 4.2
-n'a pas été nécessaire.
+## 5. What would change our mind
 
-Ce que ces chiffres changent aux options :
+* An applet that needs a control rate above 1 kHz: envelopes of the order of a millisecond, triggers timed better than
+  a tick. That leads to A, the tick's split first; the non-blocking sampling it needed exists since D-055
+  ([R4](#r4)).
 
-* A et B demandent d'abord un **échantillonnage non bloquant** (≈ 72 µs par voie en conversion bloquante, plus
-  qu'une période de 60 µs) et un **envoi OLED en DMA ou en morceaux** sous la période ; ce sont deux chantiers à
-  part entière, pas des détails de A ;
-* aucun applet audio n'est prévu avant l'étape « chemin audio » de la feuille de route ; le prochain (quantizer,
-  enveloppes, LFO) vit à 1 kHz ;
-* le défaut que l'utilisateur voit aujourd'hui (triggers courts perdus, trou de 2 ms) se corrige à 1 kHz.
+## Revisions
 
-**Décision (utilisateur, 2026-11-17) : C+**, c'est-à-dire C (rester à 1 kHz, D-008) complétée de ce que le § 5
-demandait déjà (« corriger la capture des triggers indépendamment ») et de la proposition du lot 3a (aucune
-transaction OLED ne masque le chemin signal plus d'une période) :
+<a id="r0"></a>
 
-1. **capture des fronts des triggers** par le détecteur de front des GPIO, lu et effacé à chaque tick, sans
-   interruption (révision de D-019) ;
-2. **écran page par page** : dessin dans un tick, une page envoyée par tick suivant ; l'écran de démarrage garde la
-   trame entière (révision de D-009, D-010) ;
-3. **`signal_tick` / `ui_tick`** dans `oc-core` (§ 4.3), `tick()` restant la composition ;
-4. le plan A reste consigné tel quel (`docs/plan/etape-3-plan-a-isr-16khz.md`), non adopté.
+### R0 — 2026-11-16: recorded as proposed (a plan of 2026-08-02, a study of 2026-08-23 and 2026-09-03)
 
-Plan : [`docs/plan/etape-3c-cadence.md`](../docs/plan/etape-3c-cadence.md) (lots 3c1 à 3c4).
+* Options A, B and C. The local plan proposed A ("Key Decisions" 1 to 6: exactly 16 666 Hz, GPT2, no RTIC, the split
+  in `oc-core`, the OLED under a masked interrupt, the simulator and Rack unchanged). The audio study, written later,
+  recommended B for any audio path.
+* Nothing decided. To settle, in order: the next applet's goal (control or audio), the bus sharing (measure a frame,
+  and what Squares-and-Circles does on the same bus), the shape in `oc-core`.
+* Signals then: a paged frame fitting between two samples at 16 666 Hz would make A without masking acceptable; no
+  audio applet in the medium term would make C the cheapest, provided trigger capture was fixed (D-019). Replaced by
+  [R2](#r2).
+* The review of 2026-11-16 raised three points: the plan lived in a file excluded from git ([R1](#r1)); A and B are
+  incompatible as written ([R1](#r1), [R2](#r2)); A's side effects on D-010, D-018, D-019 and D-020 ([R4](#r4)).
 
-Ce qui ferait passer à A ou B (remplace le § 5) : un applet qui demande une cadence de contrôle au-delà de 1 kHz
-(enveloppes de l'ordre de la milliseconde, triggers datés à mieux qu'un tick) ⇒ A, précédée de l'échantillonnage
-non bloquant ; un chemin audio ⇒ B. Dans les deux cas, C+ en est la première marche : capture des
-fronts, envoi par pages et scission du tick restent.
+<a id="r1"></a>
 
-**Vérifié sur le module TLM (2026-11-17, lots 3c1 et 3c2)**, valeurs indicatives : triggers de 0,94 ms comptés
-960 / 960 (588 avant) ; 1 000 ticks par seconde (≈ 947 avant), toutes les périodes à moins de 4 µs de la cible sur
-les écrans Diagnostic, Scope et SETUP ; pire tick de dessin ≈ 0,96 ms échantillonnage compris (Diagnostic). Détail :
-`docs/plan/etape-3c-cadence.md`.
+### R1 — 2026-11-16, lot 3a: the plan tracked by git, the screen by pages proposed
 
-**Lot 3c3 reporté (utilisateur, 2026-11-17)** : la scission `signal_tick` / `ui_tick` (point 3 de la décision C+,
-§ 4.3) n'est pas faite. C+ tourne sans elle, et sa bonne forme dépend de ce que A partagera entre l'ISR et la boucle
-(atomiques, paramètres, état des applets), qui n'est pas conçu. Elle devient le premier lot de A, après
-l'échantillonnage non bloquant.
+* Plan A is tracked under `docs/plan/etape-3-plan-a-isr-16khz.md`, with a banner listing what later revisions made
+  obsolete (trigger debouncing, `patched`) and its conflict with the audio study.
+* Proposed for lot 3c: whatever the option, no OLED transaction masks the signal path more than a period; the frame
+  goes page by page (about 131 µs, or half a page) between two deadlines, as the reference firmware does. To be
+  confirmed by lot 3b's measurement before adoption.
 
-Note (2026-11-17, clôture de l'étape 3) : la feuille de route a été renumérotée, l'étape 4 ayant servi aux réglages
-système ; « premier applet musical » devient l'étape 5, « chemin audio » l'étape 6.
+<a id="r2"></a>
 
-## Pistes pour aller au-delà de C+ (2026-11-17) — ADC en attente, DAC prioritaire
+### R2 — 2026-11-17, lot 3c: option C+ adopted on lot 3b's measurements
 
-Après l'étape 5, l'échantillonnage bloquant est le premier poste d'un tick (≈ 288 µs, ≈ 29 %) ; l'utilisateur met
-l'ADC **en attente** : le Teensy 4.0 en limite les ambitions, et c'est le **DAC** qui compte pour générer du son.
+* Measured with the probe (D-029) on the TLM module, indicative: an OLED page about 145 µs, a frame about 1.16 ms,
+  drawing the diagnostic screen about 0.63 ms, blocking sampling of the four CVs about 0.29 ms; a render tick about
+  2.1 ms, hence about 947 ticks a second; 39 % of 0.94 ms triggers lost. The planned GPIO and oscilloscope protocol was
+  not needed.
+* C+ adopted: edge capture (D-019), the screen by pages, the boot screen keeping whole frames (D-009, D-010, D-020),
+  the tick's split in `oc-core`, plan A kept as written. Plan: `docs/plan/etape-3c-cadence.md`.
+* New signals, replacing those of [R0](#r0): a control rate above 1 kHz leads to A, after non-blocking sampling; an
+  audio path leads to B. C+ is the first step of both.
+* Checked on the module (lots 3c1 and 3c2): 960 / 960 triggers of 0.94 ms (588 before); 1 000 ticks a second (about
+  947 before), every period within 4 µs of its target.
+* Lot 3c3, the `signal_tick` / `ui_tick` split, deferred to option A.
 
-**ADC** (mesuré et lu, non engagé). `teensy4-bsp` crée l'ADC1 sur l'horloge ADACK divisée par 8 ; avec la vitesse
-« Medium » et 4 moyennes matérielles de `cv_in.rs`, une voie coûte ≈ 72 µs. Trois voies, de la moins à la plus
-coûteuse :
+<a id="r3"></a>
 
-1. horloge plus rapide (ADACK sans diviseur ou IPG), lecture encore bloquante mais de l'ordre de 20 à 40 µs pour
-   les quatre voies ; à vérifier : bruit (`cargo probe inputs`), justesse (`sweep`), recalibration ;
-2. conversions lancées par la boucle et terminées pendant l'attente de fin de tick (où l'USB est déjà servi) :
-   les 288 µs sortent du tick, au prix d'un tick de latence sur les CV ;
-3. chaîne matérielle timer → ADC_ETC → DMA : conversions sans le processeur, préalable de l'option A ; pas de
-   pilote ADC_ETC dans `imxrt-hal`, registres et `unsafe` confinés à écrire.
+### R3 — 2026-11-17: leads beyond C+, the ADC on hold, the DAC first
 
-**DAC pour l'audio** (option B). À 48 kHz la période est de 20,8 µs ; écrire les quatre voies prend ≈ 16 µs
-mesurées (12 octets à 8 MHz plus les CS), parce que le bus partagé tourne à la vitesse de l'OLED alors que le
-DAC8565 accepte 50 MHz. Pistes, dans l'ordre où elles se cumulent :
+* Blocking sampling was the largest cost of a tick (about 288 µs, about 29 %). The ADC is put on hold: the Teensy 4.0
+  limits its ambitions, and the DAC is what matters for sound.
+* Three ADC leads, from the cheapest: a faster ADC clock, still blocking; conversions started by the loop and finished
+  while it waits for the tick's end; a hardware chain, timer → ADC_ETC → DMA.
+* Four DAC leads for audio, which add up: a clock per peripheral (the DAC fast, the OLED at 8 MHz), revising D-010;
+  timer-triggered double-buffered DMA; the audio interrupt at the highest priority, DMA buffers outside the cache; the
+  OLED sent between two DAC writes (D-009).
 
-1. **horloge SPI par périphérique** : le DAC à 30–50 MHz (≈ 2–3 µs pour quatre voies), l'OLED à 8 MHz ; révise
-   D-010 (une seule horloge pour le bus) ;
-2. **DAC en DMA double tampon déclenché par timer** : l'audio ne dépend plus de la ponctualité du code ;
-3. priorité d'interruption de l'audio au plus haut, tampons DMA hors cache (ou maintenance de cache) ;
-4. l'envoi OLED intercalé entre deux écritures du DAC (page, demi-page ou DMA), D-009.
+<a id="r4"></a>
 
-Étude de fond : `docs/audio/synthese-audio-sur-ornament-and-crime.md` § 12–14. Index matériel (non versionné) :
-`HARDWARE.md`.
+### R4 — 2026-12-06: recorded on consolidation
+
+What other decisions did to this one, never recorded here:
+
+* **The audio path took option B** (D-033, 2026-11-17 and 2026-11-18): an interrupt at 47 619 Hz, a clock per
+  peripheral, then the DAC by DMA; the per-sample rendering of D-042. The signal "an audio path leads to B" has been
+  acted on.
+* **The screen left the loop on the module** (D-033, revision of 2026-11-17, lot 7c): `present` copies the frame for
+  the audio interrupt, which sends it in chunks. The loop's paging from lot 3c2 stays in the core but no backend uses
+  it.
+* **The ADC went beyond the leads** (D-055, 2026-12-04): a hardware chain PIT → XBAR → ADC_ETC, read without waiting by
+  the loop. The non-blocking sampling that option A needed first exists.
+* **The review's third point is settled**: D-010 was revised by D-033 (the bus owned by the interrupt), D-019 by the
+  edge capture, and D-020 needs nothing, no signal-rate interrupt having come. D-018 keeps its own signal, a panic in
+  the audio interrupt.
