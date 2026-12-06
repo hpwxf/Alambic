@@ -279,7 +279,9 @@ encoder moves its start, the right one its end, and a click on the right
 encoder plays or stops. The take lives in the
 module's RAM: it is lost at power-off, when the slot gets another applet,
 or when a patch loads, and it is not saved with a patch (its settings are).
-Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`.
+Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`. How it
+records and plays, every setting:
+[`crates/oc-core/src/apps/recorder/README.md`](crates/oc-core/src/apps/recorder/README.md).
 
 ### Assigning an input
 
