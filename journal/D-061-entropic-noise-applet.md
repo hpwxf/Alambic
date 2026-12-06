@@ -5,7 +5,7 @@
 | **Identifiant** | D-061 |
 | **Date** | 2026-11-18 (première version), 2026-12-06 (reprise sur `master`) |
 | **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
+| **Statut** | adoptée, révisée |
 | **Commits** | brouillon `6d8cc93` (branche `entropic-wip`, numéroté D-036, jamais fusionné) ; reprise : ce commit (ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scénarios, docs) |
 | **Relations** | quatrième générateur de D-044, composé dans `apps/sound.rs` ; DSP dans `oc-dsp` en `f32` (D-038, D-039), préparé par `Generator::setup` (D-040) ; applet au registre de D-043, née par `fresh` (D-057) ; ports routés par D-046 ; entrées CV par `oc_core::modulation` et la réserve de l'hôte (D-036, D-045, D-056) ; reprend `approx` de D-051 |
 
@@ -126,3 +126,19 @@ filtrées 58 ns par échantillon, `Setup` 214 ns, `update` 1,7 µs (illustration
   pile de `oc_realtime::start`, ou des coefficients d'une voie plus petits encore.
 * Un repliement gênant à haute fréquence (`CLUSTER`, `SAWS`, `RING`, `XMOD` ne sont pas limités en bande, comme sur
   l'original) : PolyBLEP de `oc_dsp::blep` sur les carrés et les scies.
+
+## Révision du 2026-12-06 : un seul générateur
+
+L'utilisateur relève que `NOISE1` et `NOISE2` sont le même moteur en double : même banc de dix programmes, mêmes
+réglages, seul l'aléa diffère. Il garde un seul générateur. Deux bruits de programme différents restent possibles par
+deux instances de l'applet (D-046), chacune avec ses ports.
+
+* **Trois voies et trois ports** : `NOISE` (le générateur), `GRIT`, `COLOR`, sur A, B, C au départ ; D reste libre
+  pour une autre applet. `oc_dsp::entropic::LANES` vaut 3, le générateur rend 0 V sur la quatrième sortie.
+* **Douze réglages en quatre pages** : `PROG`, `FREQ`, `SHAPE` ; `FILTER`, `CUTOFF`, `RESO` ; `DENSITY`,
+  `G FILTER`, `G CUTOFF`, `G RESO` ; `COLOR`, `LEVEL`. Les noms de la sonde et du patch n'ont plus de numéro ; ceux du
+  grit gardent leur `G`, que l'écran ôte (`CUTOFF` sous `GRIT`).
+* **Entrées par défaut** : CV1 sur `CUTOFF`, CV2 sur `FREQ`, celles du générateur dans la première version ; CV3 et
+  CV4 libres. Les quatre observables deviennent quatre : `FREQ NOW`, `CUTOFF NOW`, `DENSITY NOW`, `G CUTOFF NOW`.
+* **Coûts** : état de l'applet 596 octets (`Instance` 600), pile 4 608 octets libres (+416), `.text` de l'applet
+  10,0 Kio estimés.

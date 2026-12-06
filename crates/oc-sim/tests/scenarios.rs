@@ -317,12 +317,12 @@ fn entropic_draws_a_resonant_cluster() {
     let mut simulator = replay("entropic");
     assert_eq!(simulator.current_app(), AppId::Entropic);
     let entropic = simulator.app::<EntropicApp>();
-    assert_eq!(entropic.selected(), Setting::Resonance1);
-    assert_eq!(entropic.page(), 1, "NOISE1's filter");
-    assert_eq!(entropic.value(Setting::Filter1), 1, "band-pass");
+    assert_eq!(entropic.selected(), Setting::Resonance);
+    assert_eq!(entropic.page(), 1, "NOISE's filter");
+    assert_eq!(entropic.value(Setting::Filter), 1, "band-pass");
     assert_eq!(Mode::FILTERS[1], Mode::BandPass);
-    assert_eq!(entropic.value(Setting::Cutoff1), 700);
-    assert_eq!(entropic.value(Setting::Resonance1), 600);
+    assert_eq!(entropic.value(Setting::Cutoff), 700);
+    assert_eq!(entropic.value(Setting::Resonance), 600);
     assert_screen_matches(&mut simulator, "entropic");
 }
 

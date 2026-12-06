@@ -128,13 +128,13 @@ fn new_coefficients_keep_the_phase_and_the_filter() {
 fn a_lane_routed_nowhere_rests_at_zero() {
     let mut voice = EntropicVoice::new();
     let sound = Entropic {
-        lanes: [Some(lane(Program::White, 0, 0)), None, None, None],
+        lanes: [Some(lane(Program::White, 0, 0)), None, None],
         amplitude: 2_000,
     };
     voice.apply(&Coefficients::new(&sound, RATE));
     let frames: Vec<_> = (0..256).map(|_| voice.next_frame()).collect();
     assert!(frames.iter().any(|frame| frame[0] != 0));
-    assert!(frames.iter().all(|frame| frame[1..] == [0; 3]));
+    assert!(frames.iter().all(|frame| frame[1..] == [0; 2]));
     assert!(frames.iter().all(|frame| frame[0].abs() <= 2_000));
 }
 

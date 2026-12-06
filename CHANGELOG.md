@@ -24,11 +24,11 @@ Architectural decisions behind each change are in `journal/` (French).
 ### Added
 
 - **`ENTROPIC`** (journal/D-061): noises in the manner of a noise plethora,
-  in the `SOUND` column. `NOISE1` and `NOISE2` play one of ten programs
-  each (`CLUSTER`, `SAWS`, `PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`,
-  `LFSR`, `DUST`), `GRIT` random impulses at a density, `COLOR` a white,
-  pink, brown, blue or violet noise; every lane but `COLOR` through its own
-  resonant low-, band- or high-pass filter. Under the settings, the lane of
+  in the `SOUND` column. `NOISE` plays one of ten programs (`CLUSTER`,
+  `SAWS`, `PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`),
+  `GRIT` random impulses at a density, `COLOR` a white, pink, brown, blue or
+  violet noise; `NOISE` and `GRIT` each through its own resonant low-,
+  band- or high-pass filter. Under the settings, the lane of
   the page drawn as it sounds: its spectrum and the distribution of its
   levels.
 - `cargo xtask size` ends with each applet's estimated share of `.text`,

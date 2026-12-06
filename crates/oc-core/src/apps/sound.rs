@@ -310,7 +310,7 @@ mod tests {
             resonance: 0,
         };
         let sound = Entropic {
-            lanes: [Some(lane), None, Some(lane), None],
+            lanes: [Some(lane), None, Some(lane)],
             amplitude: 1_000,
         };
         let mut voice = Voice::new(47_619);

@@ -9,7 +9,7 @@ use crate::blep::millivolts;
 
 /// The seed of each lane's random state: apart, so that the lanes never
 /// play the same noise.
-const SEEDS: [u32; LANES] = [0x1234_5678, 0x9E37_79B9, 0x2545_F491, 0x6A09_E667];
+const SEEDS: [u32; LANES] = [0x1234_5678, 0x9E37_79B9, 0x6A09_E667];
 
 /// One lane: its source and its filter's state.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,7 +65,6 @@ impl EntropicVoice {
                 LaneVoice::new(SEEDS[0]),
                 LaneVoice::new(SEEDS[1]),
                 LaneVoice::new(SEEDS[2]),
-                LaneVoice::new(SEEDS[3]),
             ],
         }
     }

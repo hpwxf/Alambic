@@ -1,21 +1,21 @@
 # `ENTROPIC`
 
-Noises in the manner of a noise plethora (journal/D-061): two generators of
-ten programs each, a gritty noise and a coloured noise, each through its own
-filter. It lives in the `SOUND` column of the app menu.
+Noises in the manner of a noise plethora (journal/D-061): a generator of ten
+programs, a gritty noise and a coloured noise, the first two each through
+its own filter. It lives in the `SOUND` column of the app menu.
 
 ## Ports
 
 | Port | Default | What it carries |
 |---|---|---|
-| `NOISE1` | A | the first generator, its program through its filter |
-| `NOISE2` | B | the second generator, the same |
-| `GRIT` | C | impulses of random sign and level at a density, through its filter |
-| `COLOR` | D | a white, pink, brown, blue or violet noise, unfiltered |
+| `NOISE` | A | the generator, its program through its filter |
+| `GRIT` | B | impulses of random sign and level at a density, through its filter |
+| `COLOR` | C | a white, pink, brown, blue or violet noise, unfiltered |
 
-Every port can be sent to another jack or to `OFF` on the routing page (a
-long press of `up`); a lane at `OFF` is not computed at all. Each lane swings
-around 0 V, up to `LEVEL` either way.
+D is left free for another app. Every port can be sent to another jack or to
+`OFF` on the routing page (a long press of `up`); a lane at `OFF` is not
+computed at all. Each lane swings around 0 V, up to `LEVEL` either way.
+Two different programs at once take two `ENTROPIC`s, each in its own slot.
 
 ## Programs
 
@@ -44,7 +44,7 @@ colour is their spectrum, so `COLOR` has no filter.
 
 ## Filters
 
-Each lane but `COLOR` goes through a state-variable filter: `FILTER` picks
+`NOISE` and `GRIT` go each through a state-variable filter: `FILTER` picks
 low-pass (`LP`), band-pass (`BP`) or high-pass (`HP`), `CUTOFF` its corner
 (20 Hz to 20 kHz, held below 0.42 of the sample rate), `RESO` its resonance,
 from flat to a narrow whistle (a Q of 25). The band-pass peaks at the input's
@@ -54,36 +54,33 @@ that a noise through them does not swell.
 ## Settings
 
 The left encoder picks a setting, the right one changes it; the pages follow
-the lanes, the lane of the page named at the right of the title, so the two
-generators' pages read alike (`PROG`, `FREQ`, `SHAPE` under `NOISE1`, then
-under `NOISE2`). A name (a program, a filter, a colour) is picked a detent
-at a time and stops at its ends.
+the lanes, the lane of the page named at the right of the title. A name (a
+program, a filter, a colour) is picked a detent at a time and stops at its
+ends.
 
-| Page | Title | Settings | Name for the probe and the patch file |
-|---|---|---|---|
-| 1 | `NOISE1` | `PROG`, `FREQ`, `SHAPE` | `1 PROG`, `1 FREQ`, `1 SHAPE` |
-| 2 | `NOISE1` | `FILTER`, `CUTOFF`, `RESO` | `1 FILTER`, `1 CUTOFF`, `1 RESO` |
-| 3 | `NOISE2` | `PROG`, `FREQ`, `SHAPE` | `2 PROG`, `2 FREQ`, `2 SHAPE` |
-| 4 | `NOISE2` | `FILTER`, `CUTOFF`, `RESO` | `2 FILTER`, `2 CUTOFF`, `2 RESO` |
-| 5 | `GRIT` | `DENSITY`, `FILTER`, `CUTOFF`, `RESO` | `DENSITY`, `G FILTER`, `G CUTOFF`, `G RESO` |
-| 6 | `COLOR` | `COLOR`, `LEVEL` (all four lanes, 0 to 3 V) | `COLOR`, `LEVEL` |
+| Page | Title | Settings |
+|---|---|---|
+| 1 | `NOISE` | `PROG`, `FREQ`, `SHAPE` |
+| 2 | `NOISE` | `FILTER`, `CUTOFF`, `RESO` |
+| 3 | `GRIT` | `DENSITY`, `FILTER`, `CUTOFF`, `RESO` |
+| 4 | `COLOR` | `COLOR`, `LEVEL` (all three lanes, 0 to 3 V) |
 
-The probe and the patch file need a name per setting, unique in the applet:
-there, the lane's number or initial comes first.
+The probe and the patch file name each setting as the screen does, but the
+grit's filter, `G FILTER`, `G CUTOFF`, `G RESO`: a name is unique in the
+applet.
 
 ## Inputs
 
 A click on the right encoder opens the highlighted setting's input submenu
 (journal/D-036). Every number takes an input: `FREQ`, `DENSITY` and `CUTOFF`
 at one volt per octave, `SHAPE` and `RESO` at 20 % a volt, `LEVEL` 0 to 3 V
-over 0 to 5 V. Names take none. At start, as on the first version:
+over 0 to 5 V. Names take none. At start, as the first version's
+generator:
 
 | Input | Setting |
 |---|---|
-| `CV1` | `1 CUTOFF` |
-| `CV2` | `1 FREQ` |
-| `CV3` | `2 CUTOFF` |
-| `CV4` | `2 FREQ` |
+| `CV1` | `CUTOFF` |
+| `CV2` | `FREQ` |
 
 ## The picture
 

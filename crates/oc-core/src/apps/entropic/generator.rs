@@ -1,13 +1,13 @@
 //! `ENTROPIC`'s lanes as a generator (journal/D-044, D-061): what the applet
 //! publishes, what the loop prepares from it, what the audio context runs.
-//! Lane 0 and 1 carry the two generators, lane 2 the grit, lane 3 the
-//! coloured noise.
+//! Lane 0 carries the generator, lane 1 the grit, lane 2 the coloured
+//! noise; lane 3 rests at 0 V.
 
 use super::dsp::{Coefficients, Entropic, EntropicVoice};
 use crate::audio::Generator;
 use crate::platform::{CV_CHANNELS, MilliVolts};
 
-/// The entropic generator: four noises, one a lane.
+/// The entropic generator: three noises, one a lane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EntropicGenerator;
 
@@ -31,8 +31,7 @@ impl Generator for EntropicGenerator {
 
     #[inline]
     fn next(state: &mut EntropicVoice) -> [MilliVolts; CV_CHANNELS] {
-        state.next_frame()
+        let [noise, grit, colour] = state.next_frame();
+        [noise, grit, colour, 0]
     }
 }
-
-const _: () = assert!(super::dsp::LANES == CV_CHANNELS, "a lane per output");

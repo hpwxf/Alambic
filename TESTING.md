@@ -1114,17 +1114,17 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 
 ### 9.3p — Entropic (journal/D-061)
 
-`ENTROPIC` from the app menu (`SOUND`), A to D into a mixer or headphones
+`ENTROPIC` from the app menu (`SOUND`), A to C into a mixer or headphones
 amp, one at a time, and a scope.
 
-1. Cost: `cargo probe stats` just after a restart, the default patch (four
-   lanes, three filtered), then a CV moving on `CV2`: `voice` with one
+1. Cost: `cargo probe stats` just after a restart, the default patch (three
+   lanes, two filtered), then a CV moving on `CV2`: `voice` with one
    `ENTROPIC`, then with four (four slots, each on its own jack); `publish`
    under the moving CV (a setup per tick); `update` (the picture's own lane
    and its analysis, about 32 samples a tick). Target: `voice` under 2 µs
    per instance, the interrupt well under half its 21 µs period with four.
    A lane routed to `OFF` must lower `voice`.
-2. By ear, each program on `NOISE1`, `SHAPE` swept from 0 to 100 %:
+2. By ear, each program on `NOISE`, `SHAPE` swept from 0 to 100 %:
    `CLUSTER` and `SAWS` from a tone to a beating cloud, `PRIMES` thickening,
    `RING` and `XMOD` metallic, `FM` brightening, `S&H` from steps to glides,
    `WALK` wandering wider, `LFSR` from a buzz to a hiss, `DUST` from clicks
@@ -1135,7 +1135,7 @@ amp, one at a time, and a scope.
 4. `COLOR`: white, pink, brown, blue, violet, at similar loudness, darkest
    to brightest as expected.
 5. The picture: on `COLOR`'s page, pink lies flat and white rises to the
-   right; on `NOISE1`'s filter page a band-pass stands as a hill that moves
+   right; on `NOISE`'s filter page a band-pass stands as a hill that moves
    with `CV1`; a `CLUSTER` in unison shows two bars at the ends of the
    histogram, the grit one in the middle.
 

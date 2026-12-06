@@ -2,7 +2,7 @@
 //! noise plethora, each through its own multimode filter, rendered by an
 //! [`EntropicVoice`] from the [`Coefficients`] its parameters decide.
 //!
-//! Four lanes: two generators that each play one of ten programs
+//! Three lanes: a generator that plays one of ten programs
 //! ([`Program::BANK`]), a gritty noise ([`Program::Grit`]) and a coloured
 //! noise ([`Program::COLORS`]). Every program takes a frequency (a pitch, a
 //! clock rate or a density) and a shape, its second dimension; every lane
@@ -44,9 +44,8 @@ pub use self::voice::{EntropicVoice, LaneVoice};
 use crate::approx::{MAX_CUTOFF_RATIO, exp2, log2};
 use crate::{MilliVolts, phase_step};
 
-/// The lanes the generator renders: the two generators, the grit, the
-/// colour.
-pub const LANES: usize = 4;
+/// The lanes the generator renders: the generator, the grit, the colour.
+pub const LANES: usize = 3;
 
 /// The whole course of [`Lane::shape`] and [`Lane::resonance`].
 pub const FULL: u16 = 1_000;
@@ -175,7 +174,7 @@ pub enum Program {
 }
 
 impl Program {
-    /// The programs the two generators choose from, in the panel's order.
+    /// The programs the generator chooses from, in the panel's order.
     pub const BANK: [Self; 10] = [
         Self::Cluster,
         Self::Saws,

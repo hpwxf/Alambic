@@ -1,10 +1,10 @@
 # oc-sim scenario v1
 # The ENTROPIC applet (journal/D-061): open the app menu, move the highlight
 # down seven times to ENTROPIC (the fourth of SOUND), launch it, go to the
-# filter of NOISE1 (three detents, the second page), make it a band-pass
-# (one detent), pick 1 CUTOFF, lower it two octaves (twenty detents, about
-# 2.6 kHz), pick 1 RESO and raise it to 60 %, then let the picture settle.
-# The snapshot shows the second page, 1 RESO picked, CUTOFF's input CV1, and
+# filter of NOISE (three detents, the second page), make it a band-pass
+# (one detent), pick CUTOFF, lower it two octaves (twenty detents, about
+# 2.6 kHz), pick RESO and raise it to 60 %, then let the picture settle.
+# The snapshot shows the second page, RESO picked, CUTOFF's input CV1, and
 # under them the cluster as it sounds: its partials as spikes, raised around
 # the band's peak, and its levels spread over the seven a sum of six squares
 # takes, rounded by the filter.

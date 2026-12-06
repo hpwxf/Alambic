@@ -2,21 +2,22 @@
 //! plethora, its DSP in [`dsp`], reaching the outputs as a generator
 //! ([`generator`], journal/D-044).
 //!
-//! Four lanes, each an output port the routing page sends to a jack or
-//! nowhere (journal/D-046): `NOISE1` and `NOISE2` play one of ten programs
-//! each ([`Program::BANK`]), set by a frequency (a pitch, a clock rate or a
+//! Three lanes, each an output port the routing page sends to a jack or
+//! nowhere (journal/D-046): `NOISE` plays one of ten programs
+//! ([`Program::BANK`]), set by a frequency (a pitch, a clock rate or a
 //! density, 10 Hz to 10 kHz) and a shape (the program's second dimension);
 //! `GRIT` plays impulses of random sign and level at a density; `COLOR` a
-//! white, pink, brown, blue or violet noise. Every lane but `COLOR` goes
+//! white, pink, brown, blue or violet noise. `NOISE` and `GRIT` go each
 //! through its own filter, low-, band- or high-pass, its cutoff from 20 Hz
-//! to 20 kHz, its resonance up to a whistle; one `LEVEL` sets all four.
+//! to 20 kHz, its resonance up to a whistle; one `LEVEL` sets all three.
+//! A second generator like `NOISE` was dropped (revision of 2026-12-06 of
+//! journal/D-061): a second instance of the applet gives one.
 //!
 //! The left encoder picks a setting, the pages following the lanes; the
 //! right one changes it, and its click opens the setting's input submenu
 //! (journal/D-036). Every frequency, density and cutoff follows its input
-//! at one volt per octave; at start, `CV1` raises `1 CUTOFF`, `CV2`
-//! `1 FREQ`, `CV3` `2 CUTOFF`, `CV4` `2 FREQ`, as the first version's fixed
-//! inputs did.
+//! at one volt per octave; at start, `CV1` raises `CUTOFF` and `CV2`
+//! `FREQ`, as the first version's fixed inputs did.
 //!
 //! Under the settings, the lane of the page is drawn as it sounds: its
 //! spectrum in bands half an octave apart, and the distribution of its
@@ -76,40 +77,27 @@ pub enum Knob {
     Level,
 }
 
-/// The lanes, in the order of the outputs: the two generators, the grit,
-/// the colour.
-const NOISE1: usize = 0;
-const NOISE2: usize = 1;
-const GRIT: usize = 2;
-const COLOR: usize = 3;
+/// The lanes, in the order of the outputs: the generator, the grit, the
+/// colour.
+const NOISE: usize = 0;
+const GRIT: usize = 1;
+const COLOR: usize = 2;
 
 /// One setting of the applet, in the order of the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
-    /// `NOISE1`'s program.
-    Program1,
-    /// `NOISE1`'s frequency.
-    Frequency1,
-    /// `NOISE1`'s shape.
-    Shape1,
-    /// `NOISE1`'s filter.
-    Filter1,
-    /// `NOISE1`'s cutoff.
-    Cutoff1,
-    /// `NOISE1`'s resonance.
-    Resonance1,
-    /// `NOISE2`'s program.
-    Program2,
-    /// `NOISE2`'s frequency.
-    Frequency2,
-    /// `NOISE2`'s shape.
-    Shape2,
-    /// `NOISE2`'s filter.
-    Filter2,
-    /// `NOISE2`'s cutoff.
-    Cutoff2,
-    /// `NOISE2`'s resonance.
-    Resonance2,
+    /// `NOISE`'s program.
+    Program,
+    /// `NOISE`'s frequency.
+    Frequency,
+    /// `NOISE`'s shape.
+    Shape,
+    /// `NOISE`'s filter.
+    Filter,
+    /// `NOISE`'s cutoff.
+    Cutoff,
+    /// `NOISE`'s resonance.
+    Resonance,
     /// `GRIT`'s density.
     Density,
     /// `GRIT`'s filter.
@@ -126,19 +114,13 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, top to bottom.
-    pub const ALL: [Self; 18] = [
-        Self::Program1,
-        Self::Frequency1,
-        Self::Shape1,
-        Self::Filter1,
-        Self::Cutoff1,
-        Self::Resonance1,
-        Self::Program2,
-        Self::Frequency2,
-        Self::Shape2,
-        Self::Filter2,
-        Self::Cutoff2,
-        Self::Resonance2,
+    pub const ALL: [Self; 12] = [
+        Self::Program,
+        Self::Frequency,
+        Self::Shape,
+        Self::Filter,
+        Self::Cutoff,
+        Self::Resonance,
         Self::Density,
         Self::GritFilter,
         Self::GritCutoff,
@@ -151,18 +133,12 @@ impl Setting {
     #[must_use]
     pub const fn knob(self) -> (usize, Knob) {
         match self {
-            Self::Program1 => (NOISE1, Knob::Program),
-            Self::Frequency1 => (NOISE1, Knob::Frequency),
-            Self::Shape1 => (NOISE1, Knob::Shape),
-            Self::Filter1 => (NOISE1, Knob::Filter),
-            Self::Cutoff1 => (NOISE1, Knob::Cutoff),
-            Self::Resonance1 => (NOISE1, Knob::Resonance),
-            Self::Program2 => (NOISE2, Knob::Program),
-            Self::Frequency2 => (NOISE2, Knob::Frequency),
-            Self::Shape2 => (NOISE2, Knob::Shape),
-            Self::Filter2 => (NOISE2, Knob::Filter),
-            Self::Cutoff2 => (NOISE2, Knob::Cutoff),
-            Self::Resonance2 => (NOISE2, Knob::Resonance),
+            Self::Program => (NOISE, Knob::Program),
+            Self::Frequency => (NOISE, Knob::Frequency),
+            Self::Shape => (NOISE, Knob::Shape),
+            Self::Filter => (NOISE, Knob::Filter),
+            Self::Cutoff => (NOISE, Knob::Cutoff),
+            Self::Resonance => (NOISE, Knob::Resonance),
             Self::Density => (GRIT, Knob::Frequency),
             Self::GritFilter => (GRIT, Knob::Filter),
             Self::GritCutoff => (GRIT, Knob::Cutoff),
@@ -172,23 +148,20 @@ impl Setting {
         }
     }
 
-    /// Its parameter's name, the lane's number or initial first (`1 PROG`,
-    /// `G CUTOFF`): what the probe and the patch file name it by, unique.
+    /// Its parameter's name, the grit's with its initial first
+    /// (`G CUTOFF`): what the probe and the patch file name it by, unique.
     #[must_use]
     pub const fn label(self) -> &'static str {
         PARAM_SPECS[self as usize].name
     }
 
-    /// The name on screen: the parameter's without the lane, which the
-    /// title names (`PROG` under `NOISE1`), so that the two generators'
-    /// pages read alike.
+    /// The name on screen: the parameter's without the grit's initial,
+    /// the title naming the lane (`CUTOFF` under `GRIT`), so that the
+    /// filter's pages read alike.
     #[must_use]
     pub fn screen_label(self) -> &'static str {
         let name = self.label();
-        match name.split_once(' ') {
-            Some(("1" | "2" | "G", rest)) => rest,
-            _ => name,
-        }
+        name.strip_prefix("G ").unwrap_or(name)
     }
 
     /// Where this setting's input is kept, its rank among the assignable
@@ -196,24 +169,15 @@ impl Setting {
     /// colour, which are names.
     const fn input_slot(self) -> Option<usize> {
         let slot = match self {
-            Self::Program1
-            | Self::Filter1
-            | Self::Program2
-            | Self::Filter2
-            | Self::GritFilter
-            | Self::Color => return None,
-            Self::Frequency1 => 0,
-            Self::Shape1 => 1,
-            Self::Cutoff1 => 2,
-            Self::Resonance1 => 3,
-            Self::Frequency2 => 4,
-            Self::Shape2 => 5,
-            Self::Cutoff2 => 6,
-            Self::Resonance2 => 7,
-            Self::Density => 8,
-            Self::GritCutoff => 9,
-            Self::GritResonance => 10,
-            Self::Level => 11,
+            Self::Program | Self::Filter | Self::GritFilter | Self::Color => return None,
+            Self::Frequency => 0,
+            Self::Shape => 1,
+            Self::Cutoff => 2,
+            Self::Resonance => 3,
+            Self::Density => 4,
+            Self::GritCutoff => 5,
+            Self::GritResonance => 6,
+            Self::Level => 7,
         };
         Some(slot)
     }
@@ -288,21 +252,15 @@ const fn octaves(name: &'static str) -> ParamSpec {
 /// one per [`Setting`]. Frequencies and cutoffs in hundredths of an octave
 /// above their lowest, read as octaves; amounts in thousandths, read as
 /// percent; names by their index; the level in millivolts, read as volts.
-/// The lane's number or initial starts each name: the probe and the patch
-/// file name a setting by it.
-pub const PARAM_SPECS: [ParamSpec; 18] = [
-    ParamSpec::choice("1 PROG", &PROGRAM_NAMES),
-    octaves("1 FREQ"),
-    amount::spec("1 SHAPE"),
-    ParamSpec::choice("1 FILTER", &FILTER_NAMES),
-    octaves("1 CUTOFF"),
-    amount::spec("1 RESO"),
-    ParamSpec::choice("2 PROG", &PROGRAM_NAMES),
-    octaves("2 FREQ"),
-    amount::spec("2 SHAPE"),
-    ParamSpec::choice("2 FILTER", &FILTER_NAMES),
-    octaves("2 CUTOFF"),
-    amount::spec("2 RESO"),
+/// The grit's filter takes its initial: the probe and the patch file name a
+/// setting by its name, unique in the applet.
+pub const PARAM_SPECS: [ParamSpec; 12] = [
+    ParamSpec::choice("PROG", &PROGRAM_NAMES),
+    octaves("FREQ"),
+    amount::spec("SHAPE"),
+    ParamSpec::choice("FILTER", &FILTER_NAMES),
+    octaves("CUTOFF"),
+    amount::spec("RESO"),
     octaves("DENSITY"),
     ParamSpec::choice("G FILTER", &FILTER_NAMES),
     octaves("G CUTOFF"),
@@ -313,23 +271,17 @@ pub const PARAM_SPECS: [ParamSpec; 18] = [
 
 /// What each lane plays once its inputs moved its settings: its frequency
 /// (or density) and its cutoff, in hertz.
-pub const OBSERVABLES: [ParamSpec; 6] = [
-    ParamSpec::number("1 FREQ NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
-    ParamSpec::number("1 CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
-    ParamSpec::number("2 FREQ NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
-    ParamSpec::number("2 CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
+pub const OBSERVABLES: [ParamSpec; 4] = [
+    ParamSpec::number("FREQ NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
+    ParamSpec::number("CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
     ParamSpec::number("DENSITY NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
     ParamSpec::number("G CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
 ];
 
-/// What each setting takes at start: the first version's fixed inputs,
-/// each added at one volt per octave (journal/D-061).
-const DEFAULT_ASSIGNS: [(usize, Assign); 4] = [
-    (2, jack(CvChannel::One)),
-    (0, jack(CvChannel::Two)),
-    (6, jack(CvChannel::Three)),
-    (4, jack(CvChannel::Four)),
-];
+/// What each setting takes at start: the first version's fixed inputs on
+/// its first generator, each added at one volt per octave (journal/D-061).
+const DEFAULT_ASSIGNS: [(usize, Assign); 2] =
+    [(2, jack(CvChannel::One)), (0, jack(CvChannel::Two))];
 
 /// `channel` added to a setting.
 const fn jack(channel: CvChannel) -> Assign {
@@ -340,18 +292,18 @@ const fn jack(channel: CvChannel) -> Assign {
 }
 
 /// The panel's value of each setting at start: a cluster at 160 Hz on
-/// `NOISE1`, a ring at 640 Hz on `NOISE2`, the grit at 1.3 kHz, each filter
-/// nearly open with a little resonance; white on `COLOR`, 1.5 V.
-const DEFAULTS: [i32; 18] = [
-    0, 400, 500, 0, 900, 200, // NOISE1
-    3, 600, 500, 0, 900, 200, // NOISE2
+/// `NOISE`, the grit at 1.3 kHz, each filter nearly open with a little
+/// resonance; white on `COLOR`, 1.5 V.
+const DEFAULTS: [i32; 12] = [
+    0, 400, 500, 0, 900, 200, // NOISE
     700, 0, 900, 200, // GRIT
     0, 1_500, // COLOR, LEVEL
 ];
 
-/// The pages: each lane's source, then its filter, the grit's on one page,
-/// the colour and the level on the last. Each a range of [`Setting::ALL`].
-const PAGES: [(usize, usize); 6] = [(0, 3), (3, 6), (6, 9), (9, 12), (12, 16), (16, 18)];
+/// The pages: the generator's source, then its filter, the grit's on one
+/// page, the colour and the level on the last. Each a range of
+/// [`Setting::ALL`].
+const PAGES: [(usize, usize); 4] = [(0, 3), (3, 6), (6, 10), (10, 12)];
 
 /// The most rows a page has.
 const PAGE_ROWS: i32 = 4;
@@ -359,24 +311,24 @@ const PAGE_ROWS: i32 = 4;
 /// Right edge of a setting's value, left of the input's name.
 const VALUE_RIGHT: i32 = 98;
 
-/// The four lanes, on A to D by default; a route may turn any off, which
-/// stops computing it (journal/D-046). All rendered at the audio rate:
-/// nothing another instance's assignment could read (journal/D-048).
-const PORTS: [Port; CV_CHANNELS] = [
-    Port::audio("NOISE1"),
-    Port::audio("NOISE2"),
+/// The three lanes, on A to C by default, D left free; a route may turn
+/// any off, which stops computing it (journal/D-046). All rendered at the
+/// audio rate: nothing another instance's assignment could read
+/// (journal/D-048).
+const PORTS: [Port; LANES] = [
+    Port::audio("NOISE"),
     Port::audio("GRIT"),
     Port::audio("COLOR"),
 ];
 
-/// Two generators, a grit and a coloured noise, and the picture of the lane
-/// on the page.
+/// A generator, a grit and a coloured noise, and the picture of the lane on
+/// the page.
 #[derive(Debug, Clone)]
 pub struct EntropicApp {
     selected: usize,
     /// The panel's value of each setting, in [`Setting::ALL`]'s order,
     /// names by their index.
-    values: [i32; 18],
+    values: [i32; 12],
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
     assign_menu: AssignMenu,
@@ -432,8 +384,8 @@ impl Preview {
 }
 
 impl EntropicApp {
-    /// A cluster, a ring, the grit and a white noise, each filter nearly
-    /// open; the first version's inputs on the first two lanes.
+    /// A cluster, the grit and a white noise, each filter nearly open; the
+    /// first version's inputs on the generator.
     #[must_use]
     pub fn new() -> Self {
         fresh::blank(Self::blank).start()
@@ -538,25 +490,17 @@ impl EntropicApp {
                 .unwrap_or(Mode::LowPass)
         };
         match index {
-            NOISE1 | NOISE2 => {
-                let [program, frequency, shape, mode, cutoff, resonance] = if index == NOISE1 {
-                    [0, 1, 2, 3, 4, 5]
-                } else {
-                    [6, 7, 8, 9, 10, 11]
-                }
-                .map(|at| Setting::ALL[at]);
-                Lane {
-                    program: Program::BANK
-                        .get(pick(program))
-                        .copied()
-                        .unwrap_or(Program::Cluster),
-                    frequency: played(frequency),
-                    shape: played(shape),
-                    mode: filter(mode),
-                    cutoff: played(cutoff),
-                    resonance: played(resonance),
-                }
-            }
+            NOISE => Lane {
+                program: Program::BANK
+                    .get(pick(Setting::Program))
+                    .copied()
+                    .unwrap_or(Program::Cluster),
+                frequency: played(Setting::Frequency),
+                shape: played(Setting::Shape),
+                mode: filter(Setting::Filter),
+                cutoff: played(Setting::Cutoff),
+                resonance: played(Setting::Resonance),
+            },
             GRIT => Lane {
                 program: Program::Grit,
                 frequency: played(Setting::Density),
@@ -829,10 +773,8 @@ impl App for EntropicApp {
 
     fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
         let setting = [
-            Setting::Frequency1,
-            Setting::Cutoff1,
-            Setting::Frequency2,
-            Setting::Cutoff2,
+            Setting::Frequency,
+            Setting::Cutoff,
             Setting::Density,
             Setting::GritCutoff,
         ]
@@ -857,7 +799,7 @@ impl App for EntropicApp {
     }
 
     fn set_routed(&mut self, routed: [bool; CV_CHANNELS]) {
-        self.routed = routed;
+        self.routed = [routed[NOISE], routed[GRIT], routed[COLOR]];
     }
 
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
