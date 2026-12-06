@@ -138,6 +138,13 @@ Details per crate: `docs/agents/code-map.md`.
   temporary of every applet on the stack. Never make `Blank` `Clone`,
   `Copy` or `Default`, nor return one; `mem::forget` is denied in `oc-core`
   (journal/D-057).
+* **Each applet is a directory**, `oc_core::apps::<name>/`, with `mod.rs` and
+  its user guide `README.md` (sections and their order in journal/D-063,
+  terms in `docs/GLOSSARY.md`); a change of an applet's behaviour updates
+  its guide in the same commit, and `xtask/tests/applet_guides.rs` checks
+  that every applet has one.
+  The guide says how to use the applet, its journal entry what was chosen
+  and why; neither copies the other.
 * **An applet keeps no CV assignment**: the host keeps them all in one
   pool (`oc_core::modulation::pool`, an entry per assignment other than
   `Assign::NONE`, refused with `Refused::Full` when the pool is full) and
