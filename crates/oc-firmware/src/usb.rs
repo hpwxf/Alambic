@@ -161,10 +161,17 @@ impl Usb {
             }
             return;
         }
+        // A packet is read only when the server can keep it: otherwise it
+        // stays with the controller, which holds the host back, while the
+        // requests already taken wait for room for their replies
+        // (journal/D-029, revision of 2026-12-06).
         let mut received = [0; PACKET_BYTES];
-        if let Ok(count) = self.probe.read_packet(&mut received) {
-            server.receive(&received[..count], engine);
-        }
+        let count = if server.has_room_for(PACKET_BYTES) {
+            self.probe.read_packet(&mut received).unwrap_or(0)
+        } else {
+            0
+        };
+        server.receive(&received[..count], engine);
         send(&mut self.probe, server.outgoing());
     }
 

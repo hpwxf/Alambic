@@ -1,9 +1,10 @@
 //! The module's side of a session, served from a mock engine.
 
+use oc_core::apps::MAX_INSTANCES;
 use oc_core::platform::{CV_CHANNELS, CvChannel, Display as _, TriggerChannel};
 use oc_core::profile::Stage;
 use oc_core::testing::{MockEngine, mock_engine};
-use oc_protocol::server::{Identity, Server};
+use oc_protocol::server::{Identity, OUTGOING_BYTES, Server};
 use oc_protocol::{
     Error, FrameReader, MAX_FRAME, Reply, Request, SCREEN_PAGES, VERSION, decode, encode,
 };
@@ -274,4 +275,138 @@ fn the_screen_is_captured_upright_whatever_the_mounting() {
         screen.extend_from_slice(bytes);
     }
     assert_eq!(screen, upright);
+}
+
+/// What one request queues, in bytes, the queue drained before.
+fn burst(server: &mut Server, engine: &mut MockEngine, request: &Request) -> usize {
+    let _ = frames(server);
+    send(server, engine, &[*request]);
+    server.outgoing().len()
+}
+
+#[test]
+fn every_request_s_replies_fit_the_room_kept_for_them() {
+    use oc_core::apps::AppId;
+    use oc_protocol::Target;
+    use oc_protocol::server::REPLY_ROOM;
+
+    let (mut server, mut engine) = opened();
+    engine.tick();
+    let mut requests = vec![
+        Request::GetScreen,
+        Request::ListApps,
+        Request::ListInstances,
+    ];
+    for app in AppId::ALL {
+        let index = u8::try_from(app.index()).unwrap();
+        requests.push(Request::DescribeApp {
+            app: Target::App(index),
+        });
+    }
+    for request in &requests {
+        let bytes = burst(&mut server, &mut engine, request);
+        assert!(bytes <= REPLY_ROOM, "{request:?}: {bytes} bytes");
+    }
+    assert_eq!(server.outgoing().dropped(), 0);
+}
+
+#[test]
+fn requests_sent_together_wait_for_room_and_lose_no_reply() {
+    use oc_core::apps::AppId;
+    use oc_protocol::Target;
+
+    let (mut server, mut engine) = opened();
+    engine.tick();
+    let entropic = u8::try_from(AppId::Entropic.index()).unwrap();
+    let describe = Request::DescribeApp {
+        app: Target::App(entropic),
+    };
+    // Far more than the outgoing queue holds, sent before the host reads any.
+    let requests = [
+        Request::GetScreen,
+        describe,
+        Request::GetScreen,
+        describe,
+        Request::GetScreen,
+        Request::ListInstances,
+    ];
+    send(&mut server, &mut engine, &requests);
+    assert!(server.outgoing().len() < OUTGOING_BYTES);
+
+    // The host reads; the server serves what waited each time it sends.
+    let mut reader = FrameReader::new();
+    let mut replies = Vec::new();
+    while !server.outgoing().is_empty() {
+        let piece = server.outgoing().peek(64).to_vec();
+        server.outgoing().consume(piece.len());
+        server.serve_waiting(&mut engine);
+        for byte in piece {
+            if let Some(frame) = reader.push(byte) {
+                replies.push(frame.unwrap().to_vec());
+            }
+        }
+    }
+    assert_eq!(server.outgoing().dropped(), 0);
+    let kinds: Vec<Kind> = replies.into_iter().map(Kind::of).collect();
+    let count = |wanted: Kind| kinds.iter().filter(|&&kind| kind == wanted).count();
+    assert_eq!(count(Kind::Page), 3 * usize::from(SCREEN_PAGES));
+    assert_eq!(
+        count(Kind::Done),
+        3,
+        "two descriptions and the list, each closed"
+    );
+    // The list comes last and whole: one entry per slot, then its done.
+    let listed: Vec<Kind> = (0..MAX_INSTANCES)
+        .map(Kind::Instance)
+        .chain([Kind::Done])
+        .collect();
+    assert_eq!(kinds[kinds.len() - listed.len()..], listed);
+}
+
+/// What a reply is, for counting them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Page,
+    Done,
+    Instance(usize),
+    Other,
+}
+
+impl Kind {
+    fn of(mut frame: Vec<u8>) -> Self {
+        match decode::<Reply<'_>>(&mut frame) {
+            Ok(Reply::ScreenPage { .. }) => Self::Page,
+            Ok(Reply::Done) => Self::Done,
+            Ok(Reply::Instance { position, .. }) => Self::Instance(usize::from(position)),
+            _ => Self::Other,
+        }
+    }
+}
+
+#[test]
+fn the_stream_leaves_room_for_the_replies() {
+    let (mut server, mut engine) = opened();
+    send(
+        &mut server,
+        &mut engine,
+        &[Request::Stream { every_ticks: 1 }],
+    );
+    let _ = frames(&mut server);
+    // A host that does not read: the samples pile up, then stop.
+    for _ in 0..1_000 {
+        let report = engine.tick();
+        server.after_tick(&report, &mut engine);
+    }
+    let piled = server.outgoing().len();
+    assert!(piled > OUTGOING_BYTES / 2, "{piled} bytes of samples");
+
+    send(&mut server, &mut engine, &[Request::GetScreen]);
+    let pages = frames(&mut server)
+        .into_iter()
+        .filter_map(|mut frame| match decode::<Reply<'_>>(&mut frame) {
+            Ok(Reply::ScreenPage { page, .. }) => Some(page),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(pages, (0..SCREEN_PAGES).collect::<Vec<_>>());
 }

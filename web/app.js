@@ -293,6 +293,11 @@ async function request(button, status, pending, action) {
 
 async function captureScreen(probe) {
   const pages = await probe.ask(oc.request_screen(), 8);
+  // Eight pages, each once: anything else is another request's answer,
+  // and drawing it would leave a band of the screen blank.
+  const seen = new Set(pages.filter((page) => page.kind === oc.MessageKind.ScreenPage)
+    .map((page) => page.page));
+  if (seen.size !== pages.length) throw new Error("incomplete screen, capture again");
   const screen = new Uint8Array(1024);
   for (const page of pages) screen.set(page.bytes, page.page * 128);
   const rgba = oc.screen_rgba(screen, SCREEN_SCALE);
@@ -385,6 +390,11 @@ async function listInstances(probe) {
   const list = new oc.Instances();
   for (const item of items) list.absorb(item.message);
   release(items);
+  if (!list.is_whole()) {
+    // A slot missing would shift every other one onto the wrong number.
+    list.free();
+    throw new Error("incomplete list of slots, list again");
+  }
   instances?.free();
   instances = list;
   drawInstances();

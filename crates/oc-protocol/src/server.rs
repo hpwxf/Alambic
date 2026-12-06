@@ -6,6 +6,14 @@
 //! [`Server::outgoing`] holds, and closes the session when the host goes
 //! away ([`Server::close`]). Everything a request changes goes through the
 //! engine, so it behaves the same on every backend and is tested here, once.
+//!
+//! A reply is never dropped (journal/D-029, revision of 2026-12-06): the host
+//! matches replies to its requests by their order and their number, so one
+//! lost reply makes it read the next request's as the end of this one's. A
+//! request waits in [`Server::receive`]'s inbox until the outgoing queue has
+//! [`REPLY_ROOM`] free, and the stream's samples, which may be lost, leave
+//! that room alone. A backend that reads the host only while
+//! [`Server::has_room_for`] its next packet holds the host back.
 
 use oc_core::Engine;
 use oc_core::TickReport;
@@ -32,6 +40,19 @@ use crate::{
 /// pages) and some samples behind it.
 pub const OUTGOING_BYTES: usize = 4_096;
 
+/// The most one request's replies take in the outgoing queue, with a
+/// margin: a request is served only once this much is free, and a sample is
+/// queued only if it leaves this much free. The largest today is
+/// `ENTROPIC`'s description, about 1.3 KiB (`tests/server.rs` checks every
+/// applet's).
+pub const REPLY_ROOM: usize = 1_536;
+
+/// Room for the request bytes that wait for [`REPLY_ROOM`]: a few USB
+/// packets.
+pub const INBOX_BYTES: usize = 256;
+
+const _: () = assert!(REPLY_ROOM + MAX_FRAME <= OUTGOING_BYTES);
+
 /// What the module says about itself in [`Reply::Hello`], and what it can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Identity {
@@ -48,6 +69,8 @@ pub struct Identity {
 pub struct Server {
     identity: Identity,
     reader: FrameReader,
+    /// The host's bytes not served yet, waiting for room for their replies.
+    inbox: ByteQueue<INBOX_BYTES>,
     outgoing: ByteQueue<OUTGOING_BYTES>,
     session: bool,
     stream_every: u16,
@@ -66,6 +89,7 @@ impl Server {
         Self {
             identity,
             reader: FrameReader::new(),
+            inbox: ByteQueue::new(),
             outgoing: ByteQueue::new(),
             session: false,
             stream_every: 0,
@@ -98,7 +122,18 @@ impl Server {
         core::mem::replace(&mut self.reboot_requested, false)
     }
 
-    /// Serves every request complete in `bytes`.
+    /// Whether [`Self::receive`] can take `count` more bytes: a backend
+    /// that reads the host only then holds it back, rather than lose what
+    /// it sent.
+    #[must_use]
+    pub const fn has_room_for(&self, count: usize) -> bool {
+        self.inbox.free() >= count
+    }
+
+    /// Takes `bytes` from the host and serves the requests waiting, as far
+    /// as the outgoing queue has room for their replies
+    /// ([`Self::serve_waiting`]). Bytes past the inbox's room are lost:
+    /// ask [`Self::has_room_for`] first.
     pub fn receive<A, O, D, C, K, S>(&mut self, bytes: &[u8], engine: &mut Engine<A, O, D, C, K, S>)
     where
         A: AnalogIn,
@@ -108,7 +143,28 @@ impl Server {
         K: Clock,
         S: Display,
     {
-        for &byte in bytes {
+        let _ = self.inbox.push(bytes);
+        self.serve_waiting(engine);
+    }
+
+    /// Serves the requests waiting in the inbox, one after the other, while
+    /// the outgoing queue has [`REPLY_ROOM`] free: the others wait for the
+    /// host to read. A backend calls it each time it sends, so that a
+    /// request held back is served once there is room.
+    pub fn serve_waiting<A, O, D, C, K, S>(&mut self, engine: &mut Engine<A, O, D, C, K, S>)
+    where
+        A: AnalogIn,
+        O: AnalogOut,
+        D: DigitalIn,
+        C: Controls,
+        K: Clock,
+        S: Display,
+    {
+        while self.outgoing.free() >= REPLY_ROOM {
+            let Some(&byte) = self.inbox.peek(1).first() else {
+                return;
+            };
+            self.inbox.consume(1);
             let request = match self.reader.push(byte) {
                 None => continue,
                 Some(Ok(frame)) => decode::<Request>(frame),
@@ -142,6 +198,11 @@ impl Server {
             return;
         }
         self.since_sample = 0;
+        // A sample may be lost, a reply may not: the samples leave the
+        // replies their room.
+        if self.outgoing.free() < REPLY_ROOM + MAX_FRAME {
+            return;
+        }
         let sample = sample(report, engine);
         self.send(&Reply::Sample(sample));
     }
@@ -165,6 +226,7 @@ impl Server {
         self.session = false;
         self.stream_every = 0;
         self.reader = FrameReader::new();
+        self.inbox.clear();
         self.outgoing.clear();
     }
 
@@ -557,7 +619,6 @@ impl Server {
         }
     }
 
-    /// Queues one reply whole, or drops it if the host is not keeping up.
     /// Sends the piece of `target`'s own state from `offset` (journal/D-050):
     /// `None` once sent, the refusal otherwise.
     fn send_state(
@@ -621,6 +682,9 @@ impl Server {
         }
     }
 
+    /// Queues one reply whole. A request is served only with
+    /// [`REPLY_ROOM`] free, so a reply fits; a sample may not, and is
+    /// dropped.
     fn send(&mut self, reply: &Reply<'_>) {
         let mut buffer = [0; MAX_FRAME];
         if let Ok(frame) = encode(reply, &mut buffer) {

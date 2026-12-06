@@ -176,6 +176,19 @@ impl Instances {
         self.instances.is_empty()
     }
 
+    /// Whether every slot came, in its place: the page names a slot by its
+    /// rank in the list, so one entry lost on the way would show the next
+    /// slot's applet in its place.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        self.instances.len() == oc_core::apps::MAX_INSTANCES
+            && self
+                .instances
+                .iter()
+                .enumerate()
+                .all(|(at, instance)| usize::from(instance.position) == at)
+    }
+
     /// Instance `at`'s applet index.
     #[must_use]
     pub fn app(&self, at: usize) -> u8 {
@@ -1263,6 +1276,7 @@ mod tests {
             .map(|message| instances.absorb(message))
             .last();
         assert_eq!((done, instances.len()), (Some(true), MAX_INSTANCES));
+        assert!(instances.is_whole());
         assert!(instances.is_empty_slot(3) && !instances.is_empty_slot(1));
         assert_eq!(instances.app(1), supersaw);
         assert!(instances.focused(1) && !instances.focused(0));
@@ -1300,5 +1314,22 @@ mod tests {
         let mut after = Instances::new();
         after.absorb(&routed);
         assert_eq!(after.output(0, 2), 1, "SUB on B");
+        assert!(!after.is_whole(), "one slot is not the list");
+    }
+
+    #[test]
+    fn a_list_missing_a_slot_is_not_whole() {
+        use super::Instances;
+
+        let mut module = Module::new();
+        let messages = module.send(&Instances::list_request());
+        let mut shifted = Instances::new();
+        for message in &messages[1..] {
+            shifted.absorb(message);
+        }
+        assert!(
+            !shifted.is_whole(),
+            "the first slot lost, the others shifted"
+        );
     }
 }

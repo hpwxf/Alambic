@@ -51,6 +51,9 @@ impl Read for Loopback {
                 let count = waiting.len();
                 out[..count].copy_from_slice(waiting);
                 self.server.outgoing().consume(count);
+                // As the firmware does each time it sends: a request held
+                // back for room is served now (journal/D-029).
+                self.server.serve_waiting(&mut self.engine);
                 return Ok(count);
             }
             self.engine.clock().advance(1_000);
