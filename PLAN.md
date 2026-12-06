@@ -16,7 +16,6 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42` |
 | `docs/plan/etape-N-*.md` | plan d'une étape (3b, 3c, 4 à 8, 12 à 15, 18, 20 à 22) ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
-| `docs/plan/seance-module-2026-12.md` | essais sur le module en attente |
 | `docs/plan/revue-decisions-2026-11-16.md`, `panique-persistante.md`, `etape-3-plan-a-isr-16khz.md` | revue des décisions reconstruites ; préparé, non décidé (D-018) ; plan A de D-023, non adopté |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
@@ -49,12 +48,12 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **11** — générateurs audio (2026-11-21) | ✅ trait `Generator`, chaque backend joue sa voix | [etape-11](docs/plan/avancement/etape-11.md) |
 | **12** — assignation des CV par la sonde (2026-11-22 → 11-24) | ✅ assignations au trait `App`, protocole 8, sous-panneau de la page | [etape-12](docs/plan/avancement/etape-12.md) |
 | **13** — plusieurs applets à la fois (2026-11-24 → 11-25) | ✅ quatre emplacements, page de routage ; **0.7.0** | [etape-13](docs/plan/avancement/etape-13.md) |
-| **14** — `MELODY` (2026-11-26 →) | ⏳ essai sur le module | [etape-14](docs/plan/avancement/etape-14.md) |
-| **15** — routage interne (2026-11-27 →) | ⏳ 15k et 15l à essayer | [etape-15](docs/plan/avancement/etape-15.md) |
+| **14** — `MELODY` (2026-11-26 → 12-06) | ✅ mélodies aléatoires contrôlables, rythme qui boucle, éditeur pas à pas | [etape-14](docs/plan/avancement/etape-14.md) |
+| **15** — routage interne (2026-11-27 →) | ⏳ 15l : les pictos dans la page web | [etape-15](docs/plan/avancement/etape-15.md) |
 | **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long | [etape-16](docs/plan/avancement/etape-16.md) |
-| **17** — patch dans un fichier (2026-11-27 →) | ⏳ essai sur le module | [etape-17](docs/plan/avancement/etape-17.md) |
+| **17** — patch dans un fichier (2026-11-27 → 12-06) | ✅ `cargo probe save` / `load`, TOML lisible par noms | [etape-17](docs/plan/avancement/etape-17.md) |
 | **18** — `ACID` (2026-12-03) | ✅ voix façon TB-303, diode ladder ZDF | [etape-18](docs/plan/avancement/etape-18.md) |
-| **19** — patchs sur le module (2026-12-05 →) | ⏳ 19g, 19h, 19l à essayer | [etape-19](docs/plan/avancement/etape-19.md) |
+| **19** — patchs sur le module (2026-12-05 → 12-06) | ✅ huit patchs en flash, `PATCH RESET`, `CALIBRATE` dans `GLOBAL`, `-` par défaut | [etape-19](docs/plan/avancement/etape-19.md) |
 | **20** — `ENTROPIC` (2026-12-06) | ✅ bruits filtrés à la Noise Plethora | [etape-20](docs/plan/avancement/etape-20.md) |
 | **21** — `RECORDER` (2026-12-06) | ✅ enregistreur de CV, arena de 256 Kio en OCRAM | [etape-21](docs/plan/avancement/etape-21.md) |
 | **22** — journal en anglais, guides des applets (2026-12-06) | ✅ ADR au nouveau format, un guide par applet | [etape-22](docs/plan/avancement/etape-22.md) |
@@ -62,17 +61,10 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 
 ## Lots en attente
 
-Seuls les lots pas encore faits ; les autres sont dans le fichier d'avancement de leur étape. Les essais sur le module
-sont regroupés dans [seance-module-2026-12.md](docs/plan/seance-module-2026-12.md).
+Seuls les lots pas encore faits ; les autres sont dans le fichier d'avancement de leur étape.
 
 | Lot | Contenu | État |
 |---|---|---|
-| 14f | `MELODY` : docs, mesures, essai sur le module (TESTING 9.3i) | ⏳ module |
-| 15k | sonde : aucune réponse perdue (D-029 R8) ; capture et liste *Apps* à refaire avec un flux en cours | ⏳ module |
 | 15l | pictos du routage dans la page web | ⏳ page |
-| 17b | fichier de patch, `cargo probe save` / `load` (TESTING 9.3l) | ⏳ module |
-| 19g | `CALIBRATE` dans la page `GLOBAL`, l'assistant ouvert sur les réglages en vigueur | ⏳ module |
-| 19h | `PATCH RESET` sur la page `GLOBAL` (TESTING 9.3o, point 7) | ⏳ module |
-| 19l | `-` par défaut partout (D-060 R5) : démarrage sans patch, `PATCH RESET`, réinitialisation | ⏳ module |
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

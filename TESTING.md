@@ -1334,15 +1334,14 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
-  the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041),
-  9.3i (journal/D-047) and 9.3l (journal/D-050) have not been run on the
-  module; 9.3j, 9.3k, 9.3n, 9.3q and 9.5b point 6 have (2026-12-06), as have
-  9.3m (journal/D-051) and 9.3o (journal/D-060), all without a record of each
-  point, 9.3m's cost measured and the voice heard. Since then 9.3o point 7
-  and point 6's empty start (journal/D-060, revision of 2026-12-06) and the
-  probe's flow control (journal/D-029, revision of 2026-12-06) are untried. The other sections have been, on the TLM
-  module; their results are in the progress files of steps 3 to 8 and in
-  `PLAN.md` for the step in progress.
+  the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
+  have not been run on the module; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
+  (journal/D-060) with point 7 and the empty start, and the probe's flow
+  control (journal/D-029), all without a record of each point, 9.3m's cost
+  measured and the voice heard. The browser page's routing pictograms are
+  unchecked. The other sections have been, on the TLM module; their results
+  are in the progress files of their steps.
 
 ## Continuous integration
 
