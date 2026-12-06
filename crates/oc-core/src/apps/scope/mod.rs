@@ -10,7 +10,8 @@
 //!   by channel, `Ramp` shifts each channel by a quarter period, `Zero` is flat).
 //!
 //! It reads no control at all, which is the point: an applet owes the engine
-//! `update` and `render`, and nothing else.
+//! `update` and `render`, and nothing else. How to use it: `README.md`
+//! beside this file.
 
 use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;
