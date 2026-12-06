@@ -517,6 +517,7 @@ fn run(running: &mut Running) -> ! {
         // Keep the CDC pipe alive. Cheap when the host is absent: the backend
         // either has nothing queued or drops into a full ring buffer.
         let mark = engine.clock().fine_count();
+        usb.start_period();
         usb.poll();
         usb.serve(probe, engine);
         record_since(engine, Stage::Usb, mark);
@@ -581,6 +582,7 @@ fn restart_into_loader<A, O, D, C, K, S>(
     log::info!("restarting into the bootloader");
     let mut delay = CycleDelay;
     for _ in 0..RESTART_DRAIN_MS {
+        usb.start_period();
         usb.poll();
         usb.serve(probe, engine);
         delay.delay_ms(1);

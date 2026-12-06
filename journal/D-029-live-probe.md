@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-029 |
-| **Date** | 2026-12-06 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-06 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`) |
+| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`), the inbox `ec3ca82`; [R9](#r9): see that revision |
 | **Relations** | revises D-002 (one more capability on `Clock`), D-003 (two more crates), D-011 (two CDC ports, no `imxrt-log`); serves D-023 (lot 3b's measurement); touches D-016 (restart into the bootloader without the button); the client reused in the browser by D-031; the audio interrupt's stages from D-033; requests added by D-043, D-045, D-046, D-050 and later |
 
 ## 1. Context
@@ -29,7 +29,8 @@ Constraints:
 Needs that appeared later:
 
 * the first lines of the log, written at boot, never reached the host ([R5](#r5));
-* the periodic log lines repeated what the probe gives ([R6](#r6)).
+* the periodic log lines repeated what the probe gives ([R6](#r6));
+* a browser on macOS lost the end of any burst longer than about 900 bytes ([R9](#r9)).
 
 ## 2. Options considered
 
@@ -81,6 +82,12 @@ Needs that appeared later:
 * periodic lines (heartbeat, profile, input extents) and events;
 * the boot and events only.
 
+**How fast the probe port sends** ([R9](#r9)):
+
+* a packet whenever the endpoint is free, as fast as the loop polls;
+* a budget of bytes per loop period;
+* a reply cut into pieces the host asks for one by one (a screen page per request).
+
 ## 3. Decision
 
 **T1**, `postcard` + COBS, `usb-device` + `usbd-serial`, DWT `CYCCNT`, the probe **always built**, in two new
@@ -112,6 +119,9 @@ crates.
 * `crates/oc-firmware/src/usb.rs` wires a composite device with two `CdcAcmClass`, "Alambic log" and
   "Alambic probe"; the `Server` lives in a `ConstStaticCell`, off the stack.
 * Each port sends only once DTR is raised; the log's lines wait in a 4 KiB queue.
+* The probe port sends at most 256 bytes a loop period (`PROBE_BYTES_PER_TICK`, [R9](#r9)), 256 KB/s: a screen
+  capture leaves in about 5 ms, a stream at every tick (about 50 KB/s) keeps its 1,000 samples a second. The log
+  port is not paced.
 * The log carries the boot and events (settings loaded or saved, errors, restart), no periodic line.
 * Restart into the bootloader: a `SET_LINE_CODING` at 134 baud on either port makes the firmware execute
   `bkpt #251` outside secure mode (`reboot.rs`, its own `unsafe` module); on a locked chip the probe answers
@@ -148,6 +158,14 @@ crates.
   port never arrived; holding them keeps the boot lines first, whenever the terminal opens.
 * **The boot and events only rather than periodic lines** ([R6](#r6)). The probe gives the same figures on demand
   (`cargo probe info`, `stats`, `inputs`).
+* **A budget per loop period rather than sending as fast as the loop polls** ([R9](#r9)). A burst longer than
+  what the host's tty holds (about 900 bytes on macOS) loses its end when the reader wakes late, as a browser
+  does; nothing on the host can recover it.
+* **A budget per loop period rather than replies the host asks for piece by piece** ([R9](#r9)). Pacing covers
+  every reply (a capture, an applet's description) and the stream at once, without changing the protocol.
+* **256 bytes a period rather than 512 or 1,024** ([R9](#r9)). Bytes leave in packets of at most 512: 1,024 would
+  send two back to back, above the 931 bytes a browser was seen to get of a burst; 512 would cross that ceiling as
+  soon as the reader missed one period; 256 leaves three. A margin, not a measured maximum.
 
 ## 5. What would change our mind
 
@@ -158,6 +176,10 @@ crates.
   panic nothing serves USB any more, so it leaves on neither port.
 * If the restart into the bootloader needed more than the documented gesture, it would leave the probe (the
   PROGRAM button suffices, D-016).
+* **A need above 256 KB/s on the probe port** ([R9](#r9)): measure 512 and 768 bytes a period in a browser before
+  raising the budget. Audio is not such a need: one channel at the DAC's rate (47,619 Hz, 16 bits) is 95 KB/s,
+  four are 381 KB/s, and audio belongs on a USB Audio Class function (isochronous, paced by the bus, no tty on the
+  host), which is the T2 signal above.
 
 ## Revisions
 
@@ -291,3 +313,25 @@ Drifts between the text and the code, found when the entry moved to English:
   a packet only when `Server::has_room_for` it. The inbox holds two high-speed USB packets (1 KiB): first 256 bytes,
   less than the packet the firmware reads whole, it left the probe and the page without any answer. The page also
   refuses a capture or a list of slots that is not whole (`Instances::is_whole`) rather than draw it.
+
+<a id="r9"></a>
+
+### R9 — 2026-12-06: the probe port paced
+
+* Seen in the browser page only, never with `cargo probe screen` (30 captures out of 30): captures with the title
+  band or the bottom band black, or a piece of the title drawn at the end of page 6.
+* Measured in Chrome on macOS, the page's reading reproduced: a capture's 1,072 bytes, sent in one burst, arrived
+  cut at 931; 2 captures out of 25 whole with Web Serial's default `bufferSize` (255), 12 with 8 KiB, 8 with
+  1 MiB, none better with hardware flow control. A read never brought more than 931 bytes: the end of the burst
+  was lost below the browser (the tty or the CDC driver, not told apart) before the browser read. A frame cut that way joined the next capture's
+  bytes and decoded as a valid page, which explains the title at the end of page 6.
+* Now: the probe port sends at most 256 bytes a loop period (`PROBE_BYTES_PER_TICK` in `usb.rs`; why 256, field
+  4). Measured: 40 captures out of 40 whole with a 255-byte buffer, 40 out of 40 with 8 KiB, 40 out of 40 with a
+  stream at every tick alongside (1,000 samples a second, no error); a capture takes about 5 ms.
+* [R8](#r8)'s change checked apart, on an image paced but without it: 40 captures out of 40 whole, alone or with a
+  stream at every tick, so the browser symptoms R8 started from most likely came from this loss, not from a full
+  queue. Four or six captures asked in one write still brought 30 pages, not 32 or 48: the queue full, the server
+  dropped the rest. With R8 kept, 32 and 48 every time, with or without a stream. Pacing drains the queue more
+  slowly, which makes R8's room for the replies more needed, not less.
+* The browser page also comes back in step after a request that failed (D-031): the next request sends a hello
+  first and drops every answer before its reply.
