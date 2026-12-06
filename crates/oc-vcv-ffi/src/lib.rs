@@ -39,6 +39,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 
 use oc_core::Engine;
+use oc_core::arena::ARENA_WORDS;
 use oc_core::framebuffer::LEN as FRAMEBUFFER_LEN;
 use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{
@@ -89,6 +90,10 @@ pub struct OcEngine {
     /// kept in Rack's patch: [`oc_engine_patches_save`], boxed for its
     /// size.
     patches: Box<PatchStore<PatchMemoryFlash, Box<PatchBuffers>>>,
+    /// The arena lent to the applets on every tick (journal/D-062), as
+    /// large as the module's; not saved with Rack's patch, as a recording
+    /// is not saved with the module's.
+    arena: Box<[i16]>,
 }
 
 /// The voice's rate until [`oc_engine_audio`] gives Rack's.
@@ -130,6 +135,7 @@ pub extern "C" fn oc_engine_new() -> *mut OcEngine {
         trigger_seen: [false; TRIGGER_CHANNELS],
         player: Player::new(DEFAULT_SAMPLE_RATE_HZ),
         patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
+        arena: vec![0; ARENA_WORDS].into_boxed_slice(),
     });
     built.map_or(ptr::null_mut(), |engine| Box::into_raw(Box::new(engine)))
 }
@@ -334,7 +340,7 @@ pub unsafe extern "C" fn oc_engine_tick(engine: *mut OcEngine, now_micros: u64) 
             return;
         };
         engine.engine.clock().set(now_micros);
-        engine.engine.tick();
+        engine.engine.tick_with(&mut engine.arena);
         // Rack has no flash: the settings in force go out with the patch the
         // next time Rack saves it (`oc_engine_settings_save` from
         // `dataToJson`), so a SAVE on the settings screen needs nothing more.

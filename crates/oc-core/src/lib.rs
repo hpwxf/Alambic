@@ -38,6 +38,7 @@
 
 pub mod acceleration;
 pub mod apps;
+pub mod arena;
 pub mod audio;
 pub mod buttons;
 pub mod calibration;

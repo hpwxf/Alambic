@@ -320,6 +320,14 @@ where
     /// rest, so nothing downstream can react to a signal before the module
     /// has visibly finished starting up.
     pub fn tick(&mut self) -> TickReport {
+        self.tick_with(&mut [])
+    }
+
+    /// [`Self::tick`] with the arena `memory` lent for this tick: to the
+    /// applet that holds its lease, to record into and to draw from
+    /// (journal/D-062). The backend owns it, beside the engine, and lends
+    /// the same one on every tick: [`crate::arena::ARENA_WORDS`] words.
+    pub fn tick_with(&mut self, memory: &mut [i16]) -> TickReport {
         let tick_mark = self.clock.fine_count();
         if let Some(previous) = self.previous_fine {
             self.profile.record_period(tick_mark.wrapping_sub(previous));
@@ -383,7 +391,7 @@ where
             self.tick_period_micros,
         ));
         let mark = self.clock.fine_count();
-        self.update_params(&snapshot);
+        self.update_params(&snapshot, memory);
         self.record_since(Stage::Update, mark);
         let outputs = self.played;
 
@@ -402,7 +410,7 @@ where
         if rendered {
             self.ticks_since_render = 0;
             let mark = self.clock.fine_count();
-            self.render_screen(&outputs);
+            self.render_screen(&outputs, memory);
             self.record_since(Stage::Render, mark);
             self.prepare_frame();
             if self.display.page_count() > 1 {
@@ -429,7 +437,7 @@ where
     /// What the outputs carry from this tick on, from the screen in charge,
     /// then the levels a probe holds: written into the engine's patch,
     /// which counts what changed (journal/D-040).
-    fn update_params(&mut self, snapshot: &InputSnapshot) {
+    fn update_params(&mut self, snapshot: &InputSnapshot, memory: &mut [i16]) {
         let parts = match self.screen {
             Screen::Calibration => alone(Params::levels([self.wizard.output_level(); CV_CHANNELS])),
             // The applets play on behind the settings screen too: none of its
@@ -441,7 +449,7 @@ where
             | Screen::Global
             | Screen::Patches
             | Screen::System
-            | Screen::Splash => self.apps.update(snapshot),
+            | Screen::Splash => self.apps.update_with_memory(snapshot, memory),
         };
         self.patch.set_parts(&parts);
         // The wizard measures the outputs it drives: a forced level would
@@ -704,7 +712,7 @@ where
     /// Draws the screen on show into the frame: the applet with the focus,
     /// or a page of the engine, with the instances' marks over the applet's
     /// screen, its routing page and the app menu.
-    fn render_screen(&mut self, outputs: &[MilliVolts; CV_CHANNELS]) {
+    fn render_screen(&mut self, outputs: &[MilliVolts; CV_CHANNELS], memory: &[i16]) {
         // The applet sees its own lanes: what reached the jack each
         // goes to, nothing for one that goes nowhere (journal/D-046).
         let route = self.apps.route();
@@ -740,7 +748,7 @@ where
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::App | Screen::Splash => {
                 let frame = self.display.frame_mut();
-                self.apps.render(frame, &context);
+                self.apps.render_with_memory(frame, &context, memory);
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
                 // The title bar in inverse video while the panel edits a copy
                 // of the applet that plays (journal/D-049).

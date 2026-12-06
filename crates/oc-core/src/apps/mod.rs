@@ -37,6 +37,7 @@ pub mod nothing;
 pub mod order;
 pub mod param;
 pub mod ratchet;
+pub mod recorder;
 pub mod rhythm;
 pub mod scope;
 mod snapshot;
@@ -60,11 +61,13 @@ use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
 use crate::apps::param::{ParamSpec, ParamValue, Refused};
 use crate::apps::ratchet::RatchetApp;
+use crate::apps::recorder::RecorderApp;
 use crate::apps::rhythm::RhythmApp;
 use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
+use crate::arena::Memory;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
@@ -533,6 +536,38 @@ pub trait App: Any {
     /// them.
     fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>);
 
+    /// Whether the applet borrows the arena (journal/D-062): the host then
+    /// calls [`Self::update_with_memory`] and [`Self::render_with_memory`]
+    /// in place of [`Self::update`] and [`Self::render`]. None does by
+    /// default.
+    fn uses_memory(&self) -> bool {
+        false
+    }
+
+    /// Runs one tick as [`Self::update`] does, the arena lent or refused:
+    /// for an applet that [uses it](Self::uses_memory). [`Self::update`]
+    /// by default.
+    fn update_with_memory(
+        &mut self,
+        input: &InputSnapshot,
+        assigned: &mut AssignmentsMut<'_>,
+        _memory: Memory<'_>,
+    ) -> Params {
+        self.update(input, assigned)
+    }
+
+    /// Draws the screen as [`Self::render`] does, the arena to read when the
+    /// applet holds its lease. [`Self::render`] by default.
+    fn render_with_memory(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _memory: Option<&[i16]>,
+    ) {
+        self.render(frame, context, assigned);
+    }
+
     /// The outputs it writes, in the order of the lanes of the sound it
     /// publishes: port `i` is lane `i`, and a lane past the last port is
     /// never heard (journal/D-046). Every output by default, each a level.
@@ -756,11 +791,14 @@ pub enum AppId {
     /// A noise in the manner of a noise plethora: one of sixteen algorithms
     /// through a resonant filter (journal/D-061).
     Entropic,
+    /// Up to four CVs or gates recorded into the arena and played back,
+    /// free or on a clock (journal/D-062).
+    Recorder,
 }
 
 impl AppId {
     /// Every app, in the order the menu lists them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -773,6 +811,7 @@ impl AppId {
         Self::Rhythm,
         Self::Notes,
         Self::Entropic,
+        Self::Recorder,
     ];
 
     /// Zero-based index of this app.
@@ -807,6 +846,7 @@ impl AppId {
             Self::Rhythm => "RHYTHM",
             Self::Notes => "NOTES",
             Self::Entropic => "ENTROPIC",
+            Self::Recorder => "RECORDER",
         }
     }
 
@@ -817,7 +857,7 @@ impl AppId {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
-            Self::Melody | Self::Rhythm | Self::Notes => Category::Sequence,
+            Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
             Self::Nothing => Category::Empty,
         }
     }
@@ -903,6 +943,8 @@ pub enum Instance {
     Notes(NotesApp),
     /// See [`AppId::Entropic`].
     Entropic(EntropicApp),
+    /// See [`AppId::Recorder`].
+    Recorder(RecorderApp),
 }
 
 impl Instance {
@@ -924,6 +966,7 @@ impl Instance {
             Self::Rhythm(app) => app,
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
+            Self::Recorder(app) => app,
         }
     }
 
@@ -943,6 +986,7 @@ impl Instance {
             Self::Rhythm(app) => app,
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
+            Self::Recorder(app) => app,
         }
     }
 }
@@ -1009,6 +1053,9 @@ pub struct AppHost {
     /// The CV assignments of every instance, and of the copy a freeze
     /// edits (journal/D-056).
     assigns: AssignPool,
+    /// The slot that holds the arena's lease, until its instance is
+    /// replaced (journal/D-062).
+    lease: Option<usize>,
 }
 
 impl AppHost {
@@ -1024,6 +1071,7 @@ impl AppHost {
         levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
         trigger_delay: 0,
         assigns: AssignPool::new(),
+        lease: None,
     };
 
     /// The diagnostic applet in the first slot, every output its own, the
@@ -1209,6 +1257,10 @@ impl AppHost {
         // an instance and a slot as temporaries cost this frame as much
         // again (issue #38). Going nowhere first, the slot's outputs are
         // free for its new ports.
+        // The lease goes with the instance, and what it held with it.
+        if self.lease == Some(position) {
+            self.lease = None;
+        }
         let slot = &mut self.slots[position];
         slot.route = Route::OFF;
         slot.history = [0; TRIGGER_CHANNELS];
@@ -1427,6 +1479,18 @@ impl AppHost {
     /// already updated as they are on this tick, the others' as on the last
     /// (journal/D-048, revision of 2026-12-05).
     pub fn update(&mut self, input: &InputSnapshot) -> [Routed<Sound>; MAX_INSTANCES] {
+        self.update_with_memory(input, &mut [])
+    }
+
+    /// [`Self::update`] with the arena `memory` to lend: to the first
+    /// instance that [asks](App::uses_memory), and to it alone until it is
+    /// replaced; any other that asks is refused ([`Memory::Busy`],
+    /// journal/D-062).
+    pub fn update_with_memory(
+        &mut self,
+        input: &InputSnapshot,
+        memory: &mut [i16],
+    ) -> [Routed<Sound>; MAX_INSTANCES] {
         let mut input = *input;
         let freezing = self.follow_freeze(&mut input);
         let mut quiet = input;
@@ -1439,6 +1503,7 @@ impl AppHost {
         let edited = &mut self.edited;
         let pool = &mut self.assigns;
         let levels = &mut self.levels;
+        let lease = &mut self.lease;
         for index in order {
             let slot = &mut self.slots[index];
             let frozen = edited.as_ref().is_some_and(|(at, _)| *at == index);
@@ -1455,7 +1520,18 @@ impl AppHost {
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
             app.hold_draws(frozen);
-            let params = app.update(&seen, &mut pool.read_view(owner_at(index), &seen));
+            let assigned = &mut pool.read_view(owner_at(index), &seen);
+            let params = if app.uses_memory() {
+                let granted = *lease.get_or_insert(index) == index;
+                let lent = if granted {
+                    Memory::Granted(&mut *memory)
+                } else {
+                    Memory::Busy
+                };
+                app.update_with_memory(&seen, assigned, lent)
+            } else {
+                app.update(&seen, assigned)
+            };
             levels[index] = published(&params, outputs[index]);
             parts[index] = Routed {
                 params,
@@ -1528,18 +1604,40 @@ impl AppHost {
     /// Draws the screen of the instance with the focus: the copy the panel
     /// edits while it is frozen.
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
+        self.render_with_memory(frame, context, &[]);
+    }
+
+    /// [`Self::render`] with the arena `memory` to read, for the instance
+    /// with the focus if it holds the lease (journal/D-062).
+    pub fn render_with_memory(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        memory: &[i16],
+    ) {
+        let lent = (self.lease == Some(self.focus)).then_some(memory);
         match &self.edited {
             Some((at, copy)) if *at == self.focus => {
-                copy.app().render(
+                copy.app().render_with_memory(
                     frame,
                     context,
                     &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
+                    lent,
                 );
             }
-            _ => self
-                .focused()
-                .render(frame, context, &self.assigns.view(owner_at(self.focus))),
+            _ => self.focused().render_with_memory(
+                frame,
+                context,
+                &self.assigns.view(owner_at(self.focus)),
+                lent,
+            ),
         }
+    }
+
+    /// The slot that holds the arena's lease, if any (journal/D-062).
+    #[must_use]
+    pub const fn lease(&self) -> Option<usize> {
+        self.lease
     }
 }
 

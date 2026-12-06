@@ -33,6 +33,14 @@ Architectural decisions behind each change are in `journal/` (French).
   `RANDOM`, a random CV another applet can read without a cable. Under the
   settings, the noise drawn as it sounds: its spectrum and the
   distribution of its levels.
+- **`RECORDER`** (journal/D-062): records up to two CVs or gates into a
+  256 KiB arena in OCRAM, then plays them back. `REC` and `PLAY` gates,
+  `RESET`, a `TRANSPORT` row on the panel; `APPEND` or `OVERWRITE`;
+  `VOICES` and `RATE` trade voices for length (65 s with two voices at
+  1 kHz, over 21 minutes with one at 100 Hz); `SPEED` free or following
+  `CLOCK` against the tempo recorded, `SAMPLE CLOCK`, `LOOP` or `ONCE`. The
+  screen shows the take's shape; the left switch edits the range that
+  plays. The take is not saved with a patch.
 - `cargo xtask size` ends with each applet's estimated share of `.text`,
   from the image's symbols, then the shared parts (journal/D-038, note of
   2026-11-27).

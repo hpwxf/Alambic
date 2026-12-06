@@ -18,6 +18,7 @@ use embedded_storage_async::nor_flash::{
 use crate::apps::param::{ParamValue, Refused};
 use crate::apps::sound::Params;
 use crate::apps::{App, InputSnapshot, TickContext};
+use crate::arena::Memory;
 use crate::buttons::{ButtonEvents, ButtonReader};
 use crate::calibration::{CvInputCalibration, CvOutputCalibration};
 use crate::engine::{Engine, TICK_RATE_HZ, TickReport};
@@ -394,7 +395,12 @@ impl MockEngine {
     /// ([`Engine::write_outputs`]), as the simulator does; the engine's
     /// report, whose [`TickReport::cv_out`] is what played before the tick.
     pub fn tick(&mut self) -> TickReport {
-        let report = self.engine.tick();
+        self.tick_with(&mut [])
+    }
+
+    /// [`Self::tick`] with the arena `memory` lent (journal/D-062).
+    pub fn tick_with(&mut self, memory: &mut [i16]) -> TickReport {
+        let report = self.engine.tick_with(memory);
         self.outputs = self.player.play(self.engine.patch());
         self.engine.write_outputs(&self.outputs);
         report
@@ -672,6 +678,24 @@ impl<A: App> Standalone<A> {
     /// Draws its screen.
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
         self.app.render(frame, context, &self.assigned());
+    }
+
+    /// Runs one tick with the arena lent or refused, as the host does for
+    /// an applet that [uses it](App::uses_memory) (journal/D-062).
+    pub fn update_with_memory(&mut self, input: &InputSnapshot, memory: Memory<'_>) -> Params {
+        self.app
+            .update_with_memory(input, &mut self.pool.read_view(STANDALONE, input), memory)
+    }
+
+    /// Draws its screen, the arena to read.
+    pub fn render_with_memory(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        memory: Option<&[i16]>,
+    ) {
+        self.app
+            .render_with_memory(frame, context, &self.assigned(), memory);
     }
 
     /// Observable `index` now.
