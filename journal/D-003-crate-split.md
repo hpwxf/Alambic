@@ -1,78 +1,154 @@
-# D-003 — Découpage en crates ; `oc-firmware` hors `default-members`
+# D-003 — Crate split; the target-only crates outside `default-members`
 
 | | |
 |---|---|
-| **Identifiant** | D-003 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `1524760` (workspace à cinq membres), `ec140ed` (ajout de `oc-drivers`), D-025 (ajout de `oc-buildinfo`) |
+| **Identifier** | D-003 |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `1524760` (five-member workspace), `ec140ed` (`oc-drivers`); revisions: see [R1](#r1) to [R4](#r4) |
+| **Relations** | splits around the core of D-002; `oc-buildinfo` from D-025; `unsafe` modules from D-028, D-029, D-033, D-055, D-062; `oc-protocol` and `oc-probe` from D-029; `oc-image`, `oc-halfkay`, `oc-web` from D-031; `oc-dsp`, `oc-board`, `oc-realtime` from D-038; the pin rule of D-007; firmware lints in D-017 |
 
-## 1. Contexte
+## 1. Context
 
-D-002 isole le comportement. Restent trois natures de code : les protocoles de périphériques (DAC8565, OLED,
-lecture des triggers et du panneau), le câblage d'une carte précise, et l'outillage hôte (simulateur, ABI C, build
-et flash). Une contrainte pratique s'ajoute : le firmware ne compile que pour `thumbv7em-none-eabihf`.
+D-002 isolates the behaviour. Three kinds of code remain: the peripheral protocols (DAC8565, OLED, reading the
+triggers and the panel), the wiring of one particular board, and the host tooling (simulator, C ABI, build and
+flash). One practical constraint adds to it: the firmware compiles only for `thumbv7em-none-eabihf`.
 
-## 2. Options envisagées
+Needs that appeared later:
 
-**A** — Cinq crates comme dans le plan : `oc-core`, `oc-firmware` (qui contient aussi les pilotes), `oc-sim`,
-`oc-vcv-ffi`, `xtask`. Les pilotes ne sont alors testables que sur la cible.
+* the build identifier must be computed outside `oc-core`, which has no build script ([R2](#r2));
+* the boot ROM's flash API, the probe's reboot, the hardware CV conversion, the DMA and the arena need `unsafe`
+  ([R3](#r3), [R4](#r4));
+* the probe, the browser tools and the release profile brought crates of their own ([R4](#r4)).
 
-**B** — Sortir les pilotes dans un sixième crate `oc-drivers`, `no_std`, `forbid(unsafe_code)`, écrit **uniquement**
-contre `embedded-hal` 1.0, testé sur l'hôte contre des bus simulés qui enregistrent les octets écrits.
+## 2. Options considered
 
-Et, pour le firmware : membre normal du workspace (chaque `cargo build` hôte échoue ou demande `--exclude`), ou
-membre exclu de `default-members`.
+**Where the peripheral drivers live:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — inside `oc-firmware`, as the foundation plan had it: five crates, `oc-core`, `oc-firmware` (drivers
+  included), `oc-sim`, `oc-vcv-ffi`, `xtask`. The drivers are then testable on the target only.
+* **B** — a crate of their own, `oc-drivers`, `no_std`, `forbid(unsafe_code)`, written **only** against
+  `embedded-hal` 1.0 and tested on the host against simulated buses that record the bytes written ([R1](#r1)).
 
-Le plan Junie prévoyait **A** (« `oc-firmware/` # bin ARM : teensy4-bsp, ADC, LPSPI, DAC8565, SSD1309 »). Au
-moment d'écrire le firmware, l'assistant a fait **B** : le message de `ec140ed` justifie le nouveau crate par la
-testabilité (« fully exercised on the host against recording mock buses ») et par le fait que `oc-firmware` devient
-« pure wiring with no `unsafe` of its own ». L'exclusion de `default-members` est dans `1524760`.
+**The firmware in the workspace:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* a normal member: every host `cargo build` fails or needs `--exclude`;
+* a member left out of `default-members`.
 
-**B**, et `oc-firmware` exclu de `default-members`. Rôles :
+**Where the firmware's `unsafe` goes** ([R3](#r3)):
 
-| Crate | Rôle |
+* nowhere: `oc-firmware` without any `unsafe`;
+* confined to modules of its own, each with a module-level `#![allow(unsafe_code)]` and a `SAFETY:` comment per
+  block.
+
+**Where speed-critical and board code goes** ([R4](#r4)):
+
+* everything target-side in `oc-firmware`, one optimisation level for it all;
+* crates split by what they need: the DSP (`oc-dsp`), the real-time path (`oc-realtime`), the board facts both
+  firmware crates read (`oc-board`).
+
+## 3. Decision
+
+**B**, with the target-only crates outside `default-members`. Roles:
+
+| Crate | Role |
 |---|---|
-| `oc-core` | tout le comportement (D-002) |
-| `oc-drivers` | protocoles de périphériques sur `embedded-hal` 1.0, testés hôte |
-| `oc-firmware` | câblage `teensy4-bsp` / `imxrt-hal` → traits ; seul crate qui touche aux registres (via le HAL) |
-| `oc-sim` | backend hôte + TUI (D-013) |
-| `oc-vcv-ffi` | ABI C pour Rack (D-015) |
-| `xtask` | seul point d'entrée build / flash / VCV (D-016) |
+| `oc-core` | all behaviour (D-002) |
+| `oc-dsp` | the applets' signal processing, at `opt-level = 3` (D-038, [R4](#r4)) |
+| `oc-drivers` | peripheral protocols over `embedded-hal` 1.0, tested on the host ([R1](#r1)) |
+| `oc-firmware` | wiring of `teensy4-bsp` / `imxrt-hal` to the traits, the loop, USB, the settings flash; target only |
+| `oc-board` | the pinout and the board's clocks, bus timings and real-time budgets (D-007); target only ([R4](#r4)) |
+| `oc-realtime` | the audio interrupt, the DAC by DMA, the screen between bursts (D-033); target only ([R4](#r4)) |
+| `oc-protocol`, `oc-probe` | probe messages and the host tool over the probe port (D-029, [R4](#r4)) |
+| `oc-image`, `oc-halfkay`, `oc-web` | the pre-flash gate, the bootloader's reports, the browser tools (D-031, [R4](#r4)) |
+| `oc-sim` | host backend and TUI (D-013) |
+| `oc-vcv-ffi` | C ABI for Rack (D-015) |
+| `oc-buildinfo` | build-script helper for the build identifier (D-025, [R2](#r2)) |
+| `xtask` | single entry point for build, flash, VCV and web (D-016) |
 
-Le gain de B s'est vérifié à la première mise en route : le défaut de l'OLED (`3f50a42`, mode d'adressage SSD1306
-au lieu de SH1106, plafond de trame LPSPI) s'est corrigé dans `oc-drivers`, avec des tests hôte, sans toucher au
-comportement.
+* `oc-firmware`, `oc-board` and `oc-realtime` are outside `default-members`; bare `cargo build|test|clippy` touch the
+  host only, and the target crates are linted apart (D-017).
+* `oc-firmware`, `oc-board` and `oc-realtime` are `deny(unsafe_code)`. The exceptions are five modules, each with
+  `#![allow(unsafe_code)]` and a `SAFETY:` comment per block: `oc-firmware`'s `flash_store.rs` (D-028), `reboot.rs`
+  (D-029), `adc_chain.rs` (D-055) and `arena.rs` (D-062), and `oc-realtime`'s `irq.rs` (D-033) ([R3](#r3),
+  [R4](#r4)).
+* `oc-core`, `oc-dsp`, `oc-drivers`, `oc-protocol` and `oc-halfkay` are `forbid(unsafe_code)`.
+* `oc-drivers` depends on `embedded-hal` and `oc-core` only; adapters to the chip's DMA live in `oc-realtime`
+  ([R4](#r4)).
 
-L'exclusion du firmware fait que `cargo build|test|clippy` nus ne touchent que l'hôte ; le prix est que le firmware
-doit être linté **à part** (`cargo clippy -p oc-firmware --target …`), ce que la CI fait (D-017).
+## 4. Why
 
-## 5. Ce qui nous ferait changer d'avis
+* **B rather than A** ([R1](#r1)). The drivers are "fully exercised on the host against recording mock buses", and
+  `oc-firmware` becomes wiring. The gain showed at the first bring-up: the OLED defect (`3f50a42`, SSD1306
+  addressing instead of SH1106, the LPSPI frame ceiling) was fixed in `oc-drivers`, with host tests, without
+  touching behaviour.
+* **Outside `default-members` rather than a normal member.** Bare cargo commands then work on the host; the price is
+  a separate lint of the target crates, which CI runs (D-017).
+* **`unsafe` confined to modules rather than none** ([R3](#r3)). No crate provides the RT1062 boot ROM's flash API,
+  which takes calls through function pointers. The later exceptions are of the same kind: hardware no safe API
+  covers, one module each.
+* **Crates split by need rather than one target crate** ([R4](#r4)). The release profile optimises per crate: the
+  DSP and the real-time path compile at `3`, the rest at `s`; the board facts are read by both firmware crates
+  (D-038).
 
-* Si une seconde carte apparaît (Teensy 4.1 / O.R.N.8, évoquée dans les notes locales), le câblage devrait se
-  dédoubler en deux crates firmware ou en un crate à features, et `oc-drivers` devrait gagner les pilotes manquants
-  (ADC externe, codec) sans changer de nature.
-* Si `oc-drivers` devait dépendre de `imxrt-hal` (DMA, par exemple), la frontière « testé sur l'hôte » tomberait :
-  mieux vaudrait alors mettre l'adaptateur DMA dans `oc-firmware` et garder `oc-drivers` pur.
+## 5. What would change our mind
 
-## Révision (2026-08-01, `ec140ed`)
+* A second board (Teensy 4.1 / O.R.N.8, mentioned in local notes): the wiring would split into two firmware crates
+  or one crate with features, and `oc-drivers` would gain the missing drivers (external ADC, codec) without
+  changing its nature.
+* `oc-drivers` having to depend on `imxrt-hal`: the "tested on the host" boundary would fall. Better then to keep
+  the adapter in a target crate and `oc-drivers` pure, as was done for the DMA ([R4](#r4)).
 
-Ajout de `oc-drivers` (sixième crate), absent du plan de fondation. Consigné ici a posteriori.
-## Révision (2026-11-16, D-025) — `oc-buildinfo`
+## Revisions
 
-Un septième crate, `crates/oc-buildinfo` : bibliothèque hôte, utilisée seulement comme `[build-dependencies]` par
-`oc-firmware`, `oc-sim` et `oc-vcv-ffi`, pour calculer l'identifiant de build (hash court + `-dirty`). `oc-core`
-n'en dépend pas et reste sans `build.rs`. Raisons et détails dans D-025.
+<a id="r0"></a>
 
-## Révision (2026-11-16, D-028) — `unsafe` dans `oc-firmware`
+### R0 — 2026-08-01: initial decision (recorded on 2026-11-16)
 
-`oc-firmware` reste `deny(unsafe_code)` mais cesse d'être « sans `unsafe` » : l'écriture de la flash par l'API ROM
-du RT1062 (aucun crate ne la fournit) demande des appels par pointeurs de fonction. Ils sont confinés à
-`oc-firmware/src/flash_store.rs`, derrière un `#![allow(unsafe_code)]` de module, chaque bloc avec son commentaire
-`SAFETY:` (implémenté au lot 4e).
-`oc-core` et `oc-drivers` restent `forbid(unsafe_code)`.
+* The foundation plan foresaw option A: five crates, the drivers inside `oc-firmware` (`1524760`).
+* `oc-firmware` is left out of `default-members` in the same commit.
+* What else was weighed at the time was not recorded.
+
+<a id="r1"></a>
+
+### R1 — 2026-08-01: `oc-drivers` (`ec140ed`)
+
+* A sixth crate, `oc-drivers`, absent from the foundation plan, added when the firmware was written: option B.
+* The commit message argues testability on the host and an `oc-firmware` "pure wiring with no `unsafe` of its own".
+* Recorded here after the fact, on 2026-11-16.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16: `oc-buildinfo` (D-025)
+
+* A seventh crate, `crates/oc-buildinfo`: a host library used only as a `[build-dependencies]` of `oc-firmware`,
+  `oc-sim` and `oc-vcv-ffi`, to compute the build identifier (short hash + `-dirty`).
+* `oc-core` does not depend on it and keeps no `build.rs`. Reasons in D-025.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-16: `unsafe` in `oc-firmware` (D-028)
+
+* `oc-firmware` stays `deny(unsafe_code)` but is no longer free of `unsafe`: writing the flash through the RT1062's
+  ROM API takes calls through function pointers, and no crate provides it.
+* They are confined to `oc-firmware/src/flash_store.rs`, behind a module-level `#![allow(unsafe_code)]`, each block
+  with its `SAFETY:` comment (implemented in lot 4e).
+* `oc-core` and `oc-drivers` stay `forbid(unsafe_code)`.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: the crates added since (recorded on consolidation)
+
+Crates and `unsafe` modules added by other decisions and not recorded here at the time:
+
+* `oc-protocol` (2026-11-16, lot 3b2) and `oc-probe` (lot 3b4), for the live probe (D-029).
+* `oc-image`, `oc-halfkay` and `oc-web` (2026-11-17), for the browser tools (D-031).
+* `oc-dsp`, then `oc-board` and `oc-realtime` (D-038, revisions of 2026-11-26): the DSP and the real-time path
+  compiled at `opt-level = 3` while the firmware compiles at `s`, and the pinout moved out of `oc-firmware` so that
+  both firmware crates read it (D-007, revision of 2026-11-26). `oc-board` and `oc-realtime` join `oc-firmware`
+  outside `default-members`.
+* `unsafe` modules: `reboot.rs` (D-029, 2026-11-16), the interrupt module of the audio path (D-033, 2026-11-17),
+  now `oc-realtime`'s `irq.rs`, `adc_chain.rs` (D-055, 2026-12-04) and `arena.rs` (D-062, 2026-12-06).
+* The DMA came (D-033, lot 7e, 2026-11-18) without `oc-drivers` depending on the HAL: its adapter is in the target
+  crates, as the signal of field 5 asked.
