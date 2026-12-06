@@ -285,10 +285,9 @@ pub unsafe extern "C" fn oc_engine_button(engine: *mut OcEngine, index: u8, pres
     }));
 }
 
-/// Restarts the engine as if freshly powered on: the diagnostic applet's
-/// state is discarded and the module's boot splash screen (name, version and
-/// a border tracing itself around the screen) plays again before normal
-/// execution resumes.
+/// Restarts the engine as if freshly powered on: every slot is emptied and
+/// the module's boot splash screen (name, version and a border tracing
+/// itself around the screen) plays again before normal execution resumes.
 ///
 /// This is the ABI entry point a plugin should call from its own
 /// "Initialize" action, e.g. VCV Rack's `Module::onReset`, so that manually
@@ -701,12 +700,18 @@ mod tests {
     /// Ticks `engine` comfortably past the end of the boot splash screen, so
     /// a test can exercise steady-state applet behaviour on the very next
     /// tick instead of waiting out the real animation.
+    /// Runs `engine` past its boot splash screen and puts the diagnostic
+    /// applet these tests drive in its first slot: the module itself starts
+    /// with every slot empty (journal/D-060, revision of 2026-12-06).
     fn skip_boot(engine: *mut OcEngine) {
         let ticks = DURATION_MICROS / 1_000 + 2;
         for step in 0..u64::from(ticks) {
             // SAFETY: `engine` is live for the duration of the calling test.
             unsafe { oc_engine_tick(engine, (step + 1) * 1_000) };
         }
+        // SAFETY: `engine` is live for the duration of the calling test.
+        let engine = unsafe { as_mut(engine) }.unwrap();
+        engine.engine.select_app(oc_core::apps::AppId::Diagnostic);
     }
 
     #[test]

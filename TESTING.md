@@ -228,7 +228,7 @@ Useful to explore behaviour interactively before committing it as a scenario,
 and to sanity-check the TUI itself, which the scenario tests do not exercise
 (they call the simulator's engine directly). Like the firmware and the VCV
 Rack module, the simulator boots into the boot splash screen before the
-diagnostic applet takes over — confirm the name/version banner and the border
+first slot, empty, takes over — confirm the name/version banner and the border
 tracing itself around the screen, the same thing 9.1 checks on real hardware.
 Then press `m` to open the app menu, launch `SCOPE`, and confirm the outputs
 panel follows. The key map is permanently on screen, and in `README.md`
@@ -464,9 +464,10 @@ Record the results in the step's progress file, not here.
    `git rev-parse --short HEAD` of the flashed build), with a one-pixel border tracing
    itself clockwise all the way around the edge. Once the border completes
    its loop, the screen switches to the patch loaded or saved last
-   (journal/D-060), or, with none (`patch: none to load`), to the diagnostic
-   screen: a banner row, four channel rows, a mode row, an output row, and a
-   tick counter that increments continuously. No input is processed and the outputs stay at
+   (journal/D-060), or, with none (`patch: none to load`), to an empty slot
+   (`EMPTY SLOT`, `HOLD UP+DOWN: APPS`). Pick `DIAGNOSTIC` in the app menu
+   for the rest of this checklist: a banner row, four channel rows, a mode
+   row, an output row, and a tick counter that increments continuously. No input is processed and the outputs stay at
    0 V for the duration of the splash screen (`oc_core::Engine::tick`).
 5. **If the screen stays blank** but USB shows `oled init ok` or
    `oled init failed`, this is the expected symptom of an OLED controller
@@ -1116,10 +1117,10 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    it was.
 6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
-   it starts on the diagnostic applet.
+   it starts with every slot empty.
 7. `PATCH RESET` on the global page, clicked with the left encoder: `SURE?`,
-   a turn cancels it, a second click leaves `DIAGNOSTIC` alone in the first slot with `PATCH RESET` on
-   screen; the patch page still lists every patch, and a power cycle loads
+   a turn cancels it, a second click empties every slot (`-`), `PATCH RESET`
+   shown on screen; the patch page still lists every patch, and a power cycle loads
    the last one again.
 8. Listen while saving over a full bank (eight patches, many saves): the
    outputs rest at each save, the audio interrupt resumes after it
@@ -1242,7 +1243,8 @@ its sleeve, so the sign reads directly.
    `SCR SHIFT`, the picture moves sideways one column per detent.
 3. On `ENC LEFT`, reverse the left encoder, click `EXIT` with the left
    encoder (the right one's click does nothing there): nothing is kept.
-   Do it again and click `SAVE`: in the diagnostic applet the left encoder
+   Do it again and click `SAVE`: in the diagnostic applet (picked from the
+   app menu) the left encoder
    now moves the channel selection the other way, the screen shows
    `SETTINGS SAVED` for a second and a half, and the USB log prints
    `settings saved`. Power-cycle: the setting is still there, and the boot

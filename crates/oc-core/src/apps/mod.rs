@@ -1073,13 +1073,11 @@ impl AppHost {
         lease: None,
     };
 
-    /// The diagnostic applet in the first slot, every output its own, the
-    /// others empty.
+    /// Every slot empty, as the module starts without a patch (journal/D-060,
+    /// revision of 2026-12-06).
     #[must_use]
-    pub fn new() -> Self {
-        let mut host = Self::EMPTY;
-        host.select(AppId::Diagnostic);
-        host
+    pub const fn new() -> Self {
+        Self::EMPTY
     }
 
     /// How many ticks late every instance sees its trigger inputs.
@@ -1817,24 +1815,25 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_host_runs_the_diagnostic_applet_alone() {
-        let host = AppHost::new();
-        assert_eq!(host.current(), AppId::Diagnostic);
+    fn a_fresh_host_has_every_slot_empty() {
+        let mut host = AppHost::new();
+        assert_eq!(host.current(), AppId::Nothing);
         assert_eq!(host.focus(), 0);
-        let mut occupied = [false; MAX_INSTANCES];
-        occupied[0] = true;
-        assert_eq!(host.occupied(), occupied, "the other slots empty");
-        assert_eq!(host.route(), Route::IDENTITY, "every output its own");
-        for position in 1..MAX_INSTANCES {
+        assert_eq!(host.occupied(), [false; MAX_INSTANCES]);
+        for position in 0..MAX_INSTANCES {
             assert_eq!(host.at(position).map(App::id), Some(AppId::Nothing));
             assert!(host.route_at(position).unwrap().is_off());
         }
-        assert!(host.get(AppId::Scope).is_none(), "only what runs");
+        assert!(host.get(AppId::Diagnostic).is_none(), "only what runs");
+
+        host.select(AppId::Diagnostic);
+        assert_eq!(host.route(), Route::IDENTITY, "every output its own");
     }
 
     #[test]
     fn the_running_app_decides_what_the_outputs_carry() {
         let mut host = AppHost::new();
+        host.select(AppId::Diagnostic);
         let diagnostic = host.update(&snapshot(1_000, 2_000))[0].params;
         assert_eq!(
             diagnostic.as_basic().unwrap().channels[1],

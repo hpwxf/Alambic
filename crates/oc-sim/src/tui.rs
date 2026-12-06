@@ -791,6 +791,7 @@ mod tests {
     fn under_azerty_w_pulses_trigger_one() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         press_and_settle(&mut tui, 'w');
         assert_eq!(
@@ -806,6 +807,7 @@ mod tests {
     fn a_plain_up_then_down_press_do_not_overlap_and_the_menu_stays_shut() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         tui.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
         tui.simulator.step_many(u64::from(SETTLE_TICKS)); // Up fully auto-releases
@@ -822,6 +824,7 @@ mod tests {
     fn shift_up_then_shift_down_holds_both_and_opens_the_app_menu() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         tui.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
         tui.simulator.step_many(2);
@@ -845,6 +848,7 @@ mod tests {
     fn m_opens_and_closes_the_app_menu() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         press_and_settle(&mut tui, 'm');
         assert!(
@@ -860,6 +864,7 @@ mod tests {
     fn the_menu_launches_the_scope_from_the_keyboard() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         press_and_settle(&mut tui, 'm');
         tui.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
@@ -874,6 +879,7 @@ mod tests {
     fn the_panels_draw_once_diagnostic_is_replaced() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         // MELODY, eight entries down, in DIAGNOSTIC's slot: the inputs panel
         // used to read DIAGNOSTIC's counters and panicked.
@@ -900,6 +906,7 @@ mod tests {
 
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
         press_and_settle(&mut tui, 'a');
         assert_eq!(
             tui.simulator.app::<DiagnosticApp>().mode(),
@@ -934,6 +941,7 @@ mod tests {
     fn toggling_the_layout_swaps_which_key_pulses_trigger_one() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
         assert_eq!(tui.layout, KeyLayout::Azerty);
 
         tui.on_key(key('l'));
@@ -981,6 +989,7 @@ mod tests {
         for terminal_width in [100, 160, 220] {
             let mut tui = Tui::new();
             tui.simulator.skip_splash();
+            tui.simulator.select_app(AppId::Diagnostic);
             assert_eq!(
                 rendered_screen_panel_width(&mut tui, terminal_width),
                 expected_width,
@@ -1018,6 +1027,7 @@ mod tests {
         // which opens the routing page.
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
         tui.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
         tui.simulator.step_many(1_100);
         tui.on_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
@@ -1029,6 +1039,7 @@ mod tests {
     fn the_help_panel_is_always_visible_and_reflects_the_active_layout() {
         let mut tui = Tui::new();
         tui.simulator.skip_splash();
+        tui.simulator.select_app(AppId::Diagnostic);
 
         let rendered = rendered_text(&mut tui, 120, 50);
         assert!(rendered.contains("help"), "the help panel has a title");

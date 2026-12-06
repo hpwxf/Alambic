@@ -6,7 +6,7 @@
 //! every applet keeps running behind it. The left encoder picks a line,
 //! stopping at the ends, and its click acts on it: on `PATCH SAVE/LOAD`
 //! opens the module's patches (journal/D-060), on `PATCH RESET`, clicked
-//! twice, empties them but for the diagnostic applet, on `SETUP` the system
+//! twice, empties every slot (revision of 2026-12-06), on `SETUP` the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
 //! on `EXIT` closes the page, quicker than a long `down`. No line has a value
@@ -70,8 +70,8 @@ impl GlobalLine {
 pub enum GlobalOutcome {
     /// `PATCH SAVE/LOAD` was clicked: open the patch page.
     OpenPatches,
-    /// `PATCH RESET` was clicked twice: empty every slot but the first,
-    /// which starts the diagnostic applet.
+    /// `PATCH RESET` was clicked twice: empty every slot (journal/D-060,
+    /// revision of 2026-12-06).
     ResetPatch,
     /// `SETUP` was clicked: open the system settings.
     OpenSetup,

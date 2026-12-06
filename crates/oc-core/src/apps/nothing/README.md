@@ -1,7 +1,8 @@
 # `-` — an empty slot
 
 `-` is what a slot runs while no app is put in it (journal/D-046, D-054). It
-sits at the top of the app menu, in a column of its own.
+sits at the top of the app menu, in a column of its own. Without a patch to
+load, and after `PATCH RESET`, every slot runs it (journal/D-060).
 
 It has no port, no setting and no input: every output it could reach is
 left to the apps in the other slots. Its screen has no title and reads

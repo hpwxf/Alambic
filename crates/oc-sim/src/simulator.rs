@@ -93,7 +93,8 @@ impl Simulator {
     /// A module with every input at rest, freshly powered on: it boots into
     /// the same splash screen (name, version and a border tracing itself
     /// around the screen) as the firmware and the VCV Rack module, before
-    /// [`Self::step`] starts reaching the diagnostic applet.
+    /// [`Self::step`] reaches the first slot, empty until an applet is
+    /// picked ([`Self::select_app`]).
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -235,6 +236,14 @@ impl Simulator {
         self.engine.set_build_id(build_id);
     }
 
+    /// Puts a fresh applet of kind `id` in the slot with the focus, as the
+    /// app menu does: what a test or a scenario starts from, the module
+    /// itself starting with every slot empty (journal/D-060, revision of
+    /// 2026-12-06).
+    pub fn select_app(&mut self, id: oc_core::apps::AppId) {
+        self.engine.select_app(id);
+    }
+
     /// Skips straight past the boot splash screen, as if it had already run
     /// its course.
     ///
@@ -245,9 +254,9 @@ impl Simulator {
         self.engine.skip_splash();
     }
 
-    /// Restarts the module as if freshly powered on: the diagnostic applet's
-    /// state is discarded and the boot splash screen plays again before
-    /// normal execution resumes.
+    /// Restarts the module as if freshly powered on: every slot emptied and
+    /// the boot splash screen played again before normal execution
+    /// resumes.
     ///
     /// This is the simulator's equivalent of a host's "Initialize" action
     /// (VCV Rack's `Module::onReset`, wired to `oc_engine_reset`), so it
@@ -589,10 +598,18 @@ mod tests {
     use super::{PRESS_TICKS, Simulator};
     use crate::scenario::{Event, Scenario};
 
-    #[test]
-    fn a_pulse_is_counted_as_one_trigger_event() {
+    /// A simulator past its splash screen, running the diagnostic applet
+    /// these tests drive.
+    fn diagnostic() -> Simulator {
         let mut simulator = Simulator::new();
         simulator.skip_splash();
+        simulator.select_app(oc_core::apps::AppId::Diagnostic);
+        simulator
+    }
+
+    #[test]
+    fn a_pulse_is_counted_as_one_trigger_event() {
+        let mut simulator = diagnostic();
         simulator.pulse(TriggerChannel::One);
         simulator.step_many(u64::from(PRESS_TICKS) + 4);
 
@@ -610,8 +627,7 @@ mod tests {
 
     #[test]
     fn two_pulses_are_counted_separately() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         for _ in 0..2 {
             simulator.pulse(TriggerChannel::Three);
             simulator.step_many(u64::from(PRESS_TICKS) + 4);
@@ -626,8 +642,7 @@ mod tests {
 
     #[test]
     fn a_press_survives_debouncing_and_is_released() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         simulator.apply(Event::Encoder {
             index: 1,
             detents: 5,
@@ -709,8 +724,7 @@ mod tests {
 
     #[test]
     fn a_cv_level_reaches_the_matching_output() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         simulator.apply(Event::Cv {
             channel: 1,
             millivolts: -1_500,
@@ -724,8 +738,7 @@ mod tests {
 
     #[test]
     fn out_of_range_indices_are_ignored() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         simulator.apply(Event::Cv {
             channel: 99,
             millivolts: 1_000,
@@ -758,8 +771,7 @@ ticks 40
         let scenario: Scenario = text.parse().unwrap();
 
         let run = || {
-            let mut simulator = Simulator::new();
-            simulator.skip_splash();
+            let mut simulator = diagnostic();
             simulator.replay(&scenario);
             (simulator.frame().clone(), simulator.cv_out())
         };
@@ -769,8 +781,7 @@ ticks 40
 
     #[test]
     fn recording_captures_what_was_applied() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         simulator.start_recording();
         assert!(simulator.is_recording());
 
@@ -809,8 +820,7 @@ ticks 40
 
     #[test]
     fn a_recording_replays_to_the_same_state() {
-        let mut original = Simulator::new();
-        original.skip_splash();
+        let mut original = diagnostic();
         original.start_recording();
         original.apply(Event::Cv {
             channel: 2,
@@ -821,8 +831,7 @@ ticks 40
         original.step_many(20);
         let scenario = original.stop_recording().unwrap();
 
-        let mut replayed = Simulator::new();
-        replayed.skip_splash();
+        let mut replayed = diagnostic();
         replayed.replay(&scenario);
 
         assert_eq!(replayed.cv_out(), original.cv_out());
@@ -834,8 +843,7 @@ ticks 40
 
     #[test]
     fn the_reported_cycle_time_is_plausible() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         let report = simulator.step();
         assert!(
             report.duration_micros > 0 && report.duration_micros < 1_000,
@@ -866,8 +874,7 @@ ticks 40
 
     #[test]
     fn resetting_replays_the_splash_screen_and_clears_the_applet() {
-        let mut simulator = Simulator::new();
-        simulator.skip_splash();
+        let mut simulator = diagnostic();
         simulator.apply(Event::Encoder {
             index: 1,
             detents: 5,
@@ -877,9 +884,9 @@ ticks 40
 
         simulator.reset();
         assert_eq!(
-            simulator.app::<DiagnosticApp>().offset(),
-            0,
-            "reset restores the default applet state"
+            simulator.apps().occupied(),
+            [false; 4],
+            "reset empties every slot, as the module starts"
         );
 
         let report = simulator.step();

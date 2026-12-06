@@ -12,7 +12,7 @@ use oc_core::patch::{
     PatchStore, serve, start,
 };
 use oc_core::platform::{Button, CvChannel};
-use oc_core::testing::{MockEngine, PatchMemoryFlash, mock_engine};
+use oc_core::testing::{MockEngine, PatchMemoryFlash, bare_mock_engine_at_boot, mock_engine};
 use oc_core::toast::Notice;
 
 /// One tick of a millisecond.
@@ -286,12 +286,17 @@ fn store() -> PatchStore<PatchMemoryFlash, Box<PatchBuffers>> {
 #[test]
 fn a_new_store_is_empty_and_starts_nothing() {
     let mut store = store();
-    let mut engine = mock_engine(0);
+    let mut engine = bare_mock_engine_at_boot(0);
+    engine.skip_splash();
     assert_eq!(start(&mut engine, &mut store), Started::Fresh);
     for slot in PatchSlot::ALL {
         assert_eq!(engine.patch_directory().name(slot), None);
     }
-    assert_eq!(engine.current_app(), AppId::Diagnostic);
+    assert_eq!(
+        engine.apps().occupied(),
+        [false; MAX_INSTANCES],
+        "every slot empty"
+    );
 }
 
 /// Asks the page of `engine` for `request` and serves it from `store`.
@@ -596,8 +601,13 @@ fn patch_reset_empties_the_module_but_keeps_the_stored_patches() {
     left_click(&mut engine);
     assert!(!engine.global_is_open(), "back to the applet");
     assert_eq!(engine.toast(), Some(Notice::Patch(PatchOutcome::Reset)));
-    let fresh = mock_engine(0);
+    let fresh = bare_mock_engine_at_boot(0);
     assert_eq!(all_kept(engine.apps()), all_kept(fresh.apps()));
+    assert_eq!(
+        engine.apps().occupied(),
+        [false; MAX_INSTANCES],
+        "every slot empty"
+    );
     assert_eq!(engine.apps().focus(), 0);
     assert_eq!(
         store.last().unwrap(),
