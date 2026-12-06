@@ -1,82 +1,142 @@
-# D-054 — Page des réglages globaux à l'appui long de `down` ; `SETUP` hors du menu ; `NOTHING` devient `-`
+# D-054 — Global settings page on a long press of `down`; `SETUP` out of the menu; `NOTHING` becomes `-`
 
 | | |
 |---|---|
-| **Identifiant** | D-054 |
-| **Date** | 2026-12-04 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ADR et implémentation : le commit de cette entrée, branche `trigger-delay` |
-| **Relations** | révise D-046 (appui long de `down`, réservé depuis le 2026-11-26 à une page d'options de l'applet), D-026 (`SETUP` entrée du menu) et D-021 (menu en deux colonnes, catégorie `SYSTEM`) ; le délai global des triggers de D-053 (révision du 2026-12-04) est une ligne de `SETUP` ; le futur enregistrement et chargement du patch sur le module (réserve de D-050) |
+| **Identifier** | D-054 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)) |
+| **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027 |
 
-## 1. Contexte
+## 1. Context
 
-Le délai des entrées trigger (D-053) devient un réglage global du module, comme le `TRIG-In-Delay` de
-squares-and-circles. L'utilisateur demande (2026-12-04) une page de **réglages globaux** ouverte par l'appui long de
-`down` : elle portera plus tard l'enregistrement et le chargement d'un patch, et l'accès à `SETUP`, qui quitte donc le
-menu de sélection des applets. Le délai, lui, est une ligne de `SETUP`, avec son mécanisme d'enregistrement (`SAVE` /
-`EXIT`), à la demande de l'utilisateur. Dans le même mouvement, `NOTHING` sort de la catégorie `SYSTEM`, se place
-en tête du menu sous le nom `-`, et son écran n'a plus de titre.
+The delay of the trigger inputs (D-053) becomes a setting of the module, as squares-and-circles' `TRIG-In-Delay` is.
+On 2026-12-04 a page of **global settings** was asked for, opened by a long press of `down`. It was to carry, later,
+saving and loading a patch, and the way into `SETUP`, which therefore leaves the app menu. In the same change, the
+empty applet `NOTHING` leaves the `SYSTEM` category, heads the menu as `-`, and its screen loses its title.
 
-## 2. Options envisagées
+Needs that appeared since:
 
-* **Le geste** : l'appui long de `down`, réservé depuis D-046 à une page d'options de l'applet au focus (le rythme de
-  `MELODY`) ; une entrée de plus dans le menu ; une ligne de plus dans `SETUP`.
-* **`SETUP`** : laissé dans le menu ; ou atteint depuis la page globale seulement (le geste de démarrage `up` + `down`
-  reste, D-026).
-* **Ce qu'on garde des réglages globaux** : écrits dans la flash avec les réglages système (`Settings`) ; ou une partie
-  du patch.
-* **`NOTHING`** : nom gardé pour la sonde et les fichiers, `-` au menu seulement ; ou `-` partout.
-* **Au menu** : `-` comme catégorie de la colonne de gauche, à une seule entrée, dont la colonne de droite reste vide ;
-  ou dans une autre catégorie.
+* saving and loading patches on the module arrived (D-060), and needed a way in ([R1](#r1));
+* the calibration wizard, reached from `SETUP`, carried a draft of `SETUP` that was not saved ([R2](#r2)).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-Une page à part (`GlobalPage`, écran `Screen::Global`), ouverte et fermée par l'appui long de `down` comme la page de
-routage par celui de `up` ; une ligne par réglage, l'encodeur gauche choisit, le droit tourne un réglage, son clic
-ouvre `SETUP`. Le délai sur cette page, écrit dans `Settings` et enregistré en flash à la fermeture de la page s'il a
-changé. `NOTHING` gardé sous ce nom pour la sonde et les fichiers.
+**The gesture:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* **a long press of `down`**, reserved since D-046 for an options page of the focused applet (`MELODY`'s rhythm);
+* one more entry in the app menu;
+* one more line in `SETUP`.
 
-* **Appui long de `down`** : ouvre et ferme la page des réglages globaux, sur l'écran d'une applet comme sur sa page de
-  routage ; l'accord du menu la ferme aussi ; rien pendant le freeze (D-049). La page d'options d'une applet trouvera un
-  autre geste.
-* **La page** : titre `GLOBAL`, une ligne par entrée, aujourd'hui la seule `SETUP` ; l'enregistrement et le
-  chargement d'un patch viendront s'y ajouter. L'encodeur gauche choisit la ligne, sans boucler au-delà des bouts ; un
-  clic droit sur `SETUP` ouvre l'écran des réglages système, dont `SAVE` et `EXIT` ramènent à l'applet. Les appuis
-  courts de `up` et `down` y sont sans effet. Les applets jouent derrière.
-* **Le délai des triggers dans `SETUP`** (choix de l'utilisateur, plutôt que sur la page globale) : ligne `TRIG DLY`,
-  de `0ms` à `31ms`, dans le brouillon de l'écran, appliqué aussitôt, gardé et écrit en flash par `SAVE`, abandonné par
-  `EXIT` (D-053, révision du 2026-12-04).
-* **`SETUP` quitte le menu** (`MenuEntry::Setup`, `MenuOutcome::OpenSetup` retirés) ; le geste de démarrage `up` +
-  `down` (mode secours) l'ouvre toujours.
-* **`NOTHING` devient `-` partout** (choix de l'utilisateur, plutôt qu'au menu seulement) : son nom (`AppId::name`), donc
-  le menu, la sonde (`cargo probe select -`) et le fichier de patch (`app = "-"`). Un fichier écrit avant, avec
-  `app = "NOTHING"`, ne charge plus cet emplacement (l'app est signalée inconnue et passée), ce qui revient au même :
-  un emplacement absent du fichier prend `-`. Son écran n'écrit plus de titre.
-* **Au menu**, `-` est la première ligne de la colonne de gauche (`Category::Empty`, à la place de `SYSTEM`, qui
-  disparaît avec `SETUP`) ; sa colonne de droite reste vide, le clic droit vide l'emplacement.
+**`SETUP`:**
 
-Pourquoi : un réglage global n'appartient à aucune applet ni au menu qui les choisit ; le geste libre et symétrique de
-la page de routage le rend accessible sans quitter l'applet. `-` dit l'emplacement vide sans le nommer comme une app.
+* left in the app menu;
+* **reached from the global page only**, the power-up gesture `up` + `down` kept (D-026).
 
-## 5. Ce qui nous ferait changer d'avis
+**Where the trigger delay is set:**
 
-* Le besoin d'une page d'options par applet au même geste : un geste de plus (appui long sur un encodeur), ou une ligne
-  de la page globale qui ouvre celle de l'applet au focus.
-* Une page globale qui dépasse l'écran (enregistrement, chargement, MIDI) : un défilement comme la page de routage.
-* Des fichiers de patch anciens à recharger tels quels : accepter `NOTHING` comme alias de `-` à la lecture.
+* a line of the global page, written to flash when the page closes if it changed;
+* **a line of `SETUP`**, in its draft, under its `SAVE` / `EXIT`.
 
-## Révision (2026-12-05) — `PATCH SAVE/LOAD` en tête de la page
+**Where global settings are kept:** **written to flash with the system settings (`Settings`)**; part of the patch.
 
-L'enregistrement et le chargement d'un patch sur le module arrivent (D-060) : la ligne `PATCH SAVE/LOAD` passe en tête
-de la page, `SETUP` dessous ; un clic droit ouvre la page `PATCHES`, dont `EXIT` ramène ici. L'appui long de `down` et
-l'accord du menu ferment la page `PATCHES` comme celle-ci. Deux lignes tiennent sans défilement.
+**`NOTHING`'s name:**
 
-## Révision (2026-12-05, bis) — `CALIBRATE` sur la page
+* `NOTHING` kept for the probe and the files, `-` in the menu only;
+* **`-` everywhere**.
 
-À la demande de l'utilisateur, `CALIBRATE` quitte `SETUP` et devient la troisième ligne de la page, sous `SETUP` : un
-clic droit ouvre l'assistant sur les réglages en vigueur, que l'abandon rétablit et que `SAVE` enregistre, comme depuis
-le geste de démarrage (encodeur gauche tenu). L'assistant n'emporte donc plus un brouillon de `SETUP` non enregistré.
-Trois lignes tiennent sans défilement.
+**`-` in the menu:**
+
+* **a category of the left column with a single entry**, its right column empty;
+* an entry of another category.
+
+**The calibration wizard** ([R2](#r2)): a line of `SETUP`; **a line of the global page**.
+
+## 3. Decision
+
+**The gesture.** A long press of `down` opens the global settings page and closes it again, from an applet's screen
+as from its routing page. The menu chord closes it too. Nothing happens during a freeze (D-049). An applet's options
+page will need another gesture.
+
+**The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
+
+* one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
+  `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)); four lines fit without scrolling;
+* the left encoder picks a line, stopping at either end; a click of the right encoder acts on it;
+* `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
+  chord close `PATCHES` as they close this page;
+* `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
+* `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
+  from the power-up gesture ([R2](#r2));
+* short presses of `up` and `down` do nothing there;
+* the applets play on behind it.
+
+**The trigger delay** is a line of `SETUP`, `TRIG DLY`, up to 31 ms (D-053, D-055). It is in the screen's draft,
+applied at once, kept and written to flash by `SAVE`, dropped by `EXIT`.
+
+**`SETUP` leaves the app menu** (`MenuEntry::Setup` and `MenuOutcome::OpenSetup` removed). The power-up gesture
+`up` + `down` (safe mode) still opens it.
+
+**`NOTHING` becomes `-` everywhere**: its name (`AppId::name`), hence the menu, the probe (`cargo probe select -`) and
+the patch file (`app = "-"`). A file written before, with `app = "NOTHING"`, no longer loads that slot: the app is
+reported unknown and skipped, which comes to the same, since a slot missing from the file takes `-`. Its screen has
+no title.
+
+**In the menu**, `-` is the first line of the left column (`Category::Empty`, in place of `SYSTEM`, which goes with
+`SETUP`). Its right column is empty; a click of the right encoder empties the slot.
+
+## 4. Why
+
+* **A page of its own on a long press of `down` rather than an entry of the menu or of `SETUP`.** A global setting
+  belongs to no applet, nor to the menu that picks them. The gesture was free, and mirrors the routing page's long
+  press of `up`: it reaches the page without leaving the applet. An applet's options page will find another gesture.
+* **The trigger delay in `SETUP` rather than on the global page.** It then has `SETUP`'s saving mechanism, `SAVE` and
+  `EXIT`.
+* **`-` everywhere rather than in the menu only.** `-` says the slot is empty without naming it as an app. A file
+  that still says `NOTHING` loads as if the slot were missing, which gives the same result.
+* **`CALIBRATE` on the page rather than in `SETUP`** ([R2](#r2)). The wizard then starts from the settings in force,
+  and no longer carries an unsaved draft of `SETUP`.
+
+## 5. What would change our mind
+
+* The need for an applet's options page on the same gesture: one more gesture (a long press of an encoder), or a line
+  of the global page that opens the focused applet's.
+* A global page longer than the screen (more patch lines, MIDI): scrolling, as on the routing page.
+* Old patch files to reload as they are: accept `NOTHING` as an alias of `-` when reading.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-04: initial decision
+
+* A page of its own, opened and closed by a long press of `down`, one line per setting, `SETUP` its only line.
+* A delay line on that page, written to `Settings` and to flash when the page closes, was considered; the delay went
+  to `SETUP` instead, under its `SAVE` / `EXIT`.
+* `NOTHING` kept for the probe and the files was considered; `-` everywhere was chosen.
+* `SETUP` leaves the menu, `SYSTEM` goes with it, `-` heads the menu as `Category::Empty`.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-05: `PATCH SAVE/LOAD` first on the page
+
+* Saving and loading patches on the module arrive (D-060). The line `PATCH SAVE/LOAD` heads the page, `SETUP` below.
+* A click opens the page `PATCHES`, whose `EXIT` comes back here; a long `down` and the menu chord close it.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-05 (bis): `CALIBRATE` on the page
+
+* `CALIBRATE` leaves `SETUP` for a line of the page, under `SETUP`.
+* A click opens the wizard on the settings in force; aborting restores them, `SAVE` saves them, as from the power-up
+  gesture (left encoder held). The wizard no longer carries an unsaved draft of `SETUP`.
+* The text said three lines then.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: four lines (recorded on consolidation)
+
+* D-060's revision of 2026-12-05 added `PATCH RESET` under `PATCH SAVE/LOAD`. The page has four lines:
+  `PATCH SAVE/LOAD`, `PATCH RESET`, `SETUP`, `CALIBRATE`. `CALIBRATE` is the fourth, not the third, and four lines
+  still fit without scrolling (`crates/oc-core/src/global.rs`).
