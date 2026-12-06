@@ -198,14 +198,16 @@ impl RoutingPage {
     fn pictogram(host: &AppHost, row: RouteRow) -> Pictogram {
         let app = host.focused();
         match row {
-            RouteRow::Output(port) => match app.output_ports().get(port).map(|port| port.signal) {
-                Some(PortSignal::Audio) => Pictogram::AUDIO,
-                _ => Pictogram::CV,
-            },
-            RouteRow::Input(port) => match app.input_ports().get(port).map(|port| port.kind) {
-                Some(InputKind::Trigger) => Pictogram::TRIGGER,
-                _ => Pictogram::CV,
-            },
+            RouteRow::Output(port) => app
+                .output_ports()
+                .get(port)
+                .map_or(PortSignal::Cv, |port| port.signal)
+                .pictogram(),
+            RouteRow::Input(port) => app
+                .input_ports()
+                .get(port)
+                .map_or(InputKind::Cv, |port| port.kind)
+                .pictogram(),
         }
     }
 

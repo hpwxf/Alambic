@@ -1003,7 +1003,9 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 5. From the host: `cargo probe assign @2 note input=1:note` sets it and prints
    `1:NOTE`, `scale=0.5` is refused (nothing to shape), `input=2:sub` (its
    own slot) is refused; the browser page's
-   input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`.
+   input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`, and its routing
+   table draws each port's pictogram as the module's routing page does (a
+   sine for a sound, a staircase for a level, a pulse for a trigger).
 
 6. Internal clock: `RATCHET` in slot 1 on `TR1`, `MELODY` in slot 2, its
    routing page: `CLOCK` turned past `TR4` reads `1:THRU`, then `1:BURST`,

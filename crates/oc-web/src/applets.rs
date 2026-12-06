@@ -5,6 +5,7 @@
 //! `oc-probe`'s own code, the command line's, so the page shows and accepts
 //! what `cargo probe` does.
 
+use oc_core::apps::{InputKind, PortSignal};
 use oc_core::fmt::TextBuf;
 use oc_core::modulation::{AssignLine, Source};
 use oc_probe::apps::{
@@ -463,6 +464,35 @@ impl AppView {
             .inputs
             .get(at)
             .map_or_else(String::new, |port| port.name.clone())
+    }
+
+    /// The pictogram the module's routing page shows beside output port
+    /// `at`: its rows, top first, the highest bit the leftmost pixel.
+    #[must_use]
+    pub fn output_pictogram(&self, at: usize) -> Vec<u8> {
+        let level = self
+            .description
+            .outputs
+            .get(at)
+            .is_none_or(|port| port.level);
+        let signal = if level {
+            PortSignal::Cv
+        } else {
+            PortSignal::Audio
+        };
+        signal.pictogram().rows().to_vec()
+    }
+
+    /// The pictogram the module's routing page shows beside input port
+    /// `at`, as [`Self::output_pictogram`].
+    #[must_use]
+    pub fn input_pictogram(&self, at: usize) -> Vec<u8> {
+        let kind = if self.input_port_trigger(at) {
+            InputKind::Trigger
+        } else {
+            InputKind::Cv
+        };
+        kind.pictogram().rows().to_vec()
     }
 
     /// Whether input port `at` reads a trigger rather than a CV.
@@ -1290,6 +1320,9 @@ mod tests {
         }
         assert_eq!(view.output_count(), 3);
         assert_eq!(view.output_name(2), "SUB");
+        // The pictograms of the module's routing page: a sound, a trigger.
+        let audio = oc_core::gfx::pictogram::Pictogram::AUDIO.rows();
+        assert_eq!(view.output_pictogram(2), audio);
         let mut ratchet = AppView::of_instance(0, u8::try_from(AppId::Ratchet.index()).unwrap());
         for message in module.send(&ratchet.describe_request()) {
             if ratchet.absorb(&message) {
@@ -1304,6 +1337,14 @@ mod tests {
             (1, "CLOCK")
         );
         assert!(ratchet.input_port_trigger(0));
+        let trigger = oc_core::gfx::pictogram::Pictogram::TRIGGER.rows();
+        assert_eq!(ratchet.input_pictogram(0), trigger);
+        let cv = oc_core::gfx::pictogram::Pictogram::CV.rows();
+        assert_eq!(
+            ratchet.output_pictogram(0),
+            cv,
+            "RATCHET's outputs carry levels"
+        );
 
         // RATCHET frees B; SUPERSAW's SUB takes it.
         module.send(&Instances::route_request(0, 1, -1));

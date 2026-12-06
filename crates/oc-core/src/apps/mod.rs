@@ -71,6 +71,7 @@ use crate::arena::Memory;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
+use crate::gfx::pictogram::Pictogram;
 use crate::modulation::Assign;
 use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
@@ -95,6 +96,18 @@ pub enum PortSignal {
     Cv,
     /// A sound, rendered at the audio rate: nothing for a control to read.
     Audio,
+}
+
+impl PortSignal {
+    /// The pictogram the routing page shows beside an output carrying it,
+    /// on the module and in the browser page alike.
+    #[must_use]
+    pub const fn pictogram(self) -> Pictogram {
+        match self {
+            Self::Cv => Pictogram::CV,
+            Self::Audio => Pictogram::AUDIO,
+        }
+    }
 }
 
 /// One output an applet writes: a lane of its sound, which its route sends
@@ -139,6 +152,18 @@ pub enum InputKind {
     Cv,
     /// A trigger input, `TR1` to `TR4`.
     Trigger,
+}
+
+impl InputKind {
+    /// The pictogram the routing page shows beside an input reading it, on
+    /// the module and in the browser page alike.
+    #[must_use]
+    pub const fn pictogram(self) -> Pictogram {
+        match self {
+            Self::Cv => Pictogram::CV,
+            Self::Trigger => Pictogram::TRIGGER,
+        }
+    }
 }
 
 /// One input an applet reads by itself (not through a CV assignment): a
