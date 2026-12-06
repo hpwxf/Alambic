@@ -48,7 +48,7 @@ impl LaneVoice {
             let (phase, wrapped) = self.loop_phase.overflowing_add(coefficients.loop_step);
             self.loop_phase = phase;
             if wrapped {
-                self.source = Source::new(self.seed);
+                self.source.restart(self.seed, coefficients);
             }
         }
         let raw = self.source.next(coefficients);

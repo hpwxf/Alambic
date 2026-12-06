@@ -204,6 +204,7 @@ Branche `entropic`. Plan : [etape-20-entropic.md](docs/plan/etape-20-entropic.md
 | 20k | titre sans nom d'algorithme ; illustration de 28 px (histogramme de 28 niveaux), une demi-ligne sous les réglages | ✅ |
 | 20l | retour à quatre lignes : page 1 `ALGO` et ses réglages (ligne vide gardée), page 2 `FILTER`, `CUTOFF`, `RESO`, `LEVEL` ; illustration de 24 px à 2 dB par pixel | ✅ |
 | 20m | révision de D-061 : `BAND`, `METAL`, `CHAOS`, `VELVET`, `BYTE` (`ALGO` parmi dix-sept) ; `DIST` (`GRIT`, `COLOR`) ; `CRUSH` en page 2 ; entrée `TRIG`, `DECAY`, `LOOP`, `RND RATE` en page 3 ; port `RANDOM` (`Cv`, 0–5 V) lu par le routage interne (`Params::held_level`) ; test `ACIDITY` ← `1:RANDOM` ; `.text` +15,1 Kio estimés (35,6 Kio d'ITCM libres), état 776 o, pile 4 224 o libres | ✅ |
+| 20n | révision de D-061 : coefficients et état d'une voie en enums (`Kind` par programme, `State` par famille) : `LaneCoefficients` 140 → 96 o, `Source` 136 → 60 o, voix 316 → 196 o ; état de l'applet 656 o, pile 4 896 o libres ; sortie identique. Analyse partagée par l'hôte reportée | ✅ |
 | 20f | essai sur le module (TESTING 9.3p) : `voice`, `audio` à une et quatre instances, `update`, écoute | ⏳ module |
 
 ## Décisions actées

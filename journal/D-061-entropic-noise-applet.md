@@ -221,3 +221,22 @@ L'utilisateur retient toutes les idées proposées :
 * **Coûts** : `.text` de l'applet 15,1 Kio estimés (35,6 Kio d'ITCM libres), état 776 octets (`Instance` 776), pile
   4 224 octets libres ; sur l'hôte, `METAL` filtré et écrasé 38 ns par échantillon, `Setup` 118 ns.
 
+## Révision du 2026-12-06 (nuit) : les données de chaque algorithme en enum
+
+L'utilisateur relève la taille de l'état d'`ENTROPIC` (776 octets) et demande si l'algorithme n'est pas un enum, à la
+taille du pire cas. Il ne l'était qu'en partie : `Program` était un enum, mais les coefficients d'une voie et son état
+étaient des structures plates portant les champs de tous les algorithmes (partagés à la main, `steps`, `amount`), la
+somme plutôt que le pire cas. Ils deviennent des enums :
+
+* **Coefficients** (`entropic/kind.rs`, `Kind`) : une variante par programme, ses données seules (`Cluster` ses six
+  pas, `Metal` ses résonateurs, `Color` sa couleur…), à côté du commun (filtre, crush, boucle). `LaneCoefficients`
+  140 → 96 octets (sur l'hôte).
+* **État** (`source.rs`, `State`) : une variante par famille (oscillateurs, programmes cadencés, grit, couleur, bande,
+  métal), le générateur aléatoire à part. `Source` 136 → 60 octets. Un changement de famille repart d'un état neuf ;
+  un changement de réglages garde l'état.
+* **Effets** : `EntropicVoice` 316 → 196 octets, `Coefficients` 156 → 112 ; état de l'applet 776 → 656 octets ; pile
+  4 224 → 4 896 octets libres. Sortie identique : tests du DSP et écrans de référence inchangés.
+
+L'analyse de l'illustration (336 octets) reste dans chaque instance ; la partager par l'hôte entre les instances est
+reporté.
+

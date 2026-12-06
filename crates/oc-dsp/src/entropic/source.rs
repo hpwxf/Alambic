@@ -1,6 +1,11 @@
 //! What each program plays before its filter (journal/D-061), one sample
 //! at a time, in `-1..=1`.
 //!
+//! A lane's running state is a variant per family of programs, as its
+//! coefficients are ([`super::kind`]): the room of the largest, not of all
+//! of them together. A change of program starts its state afresh; a
+//! change of parameters keeps it, so a moving control never clicks.
+//!
 //! The pink noise is Voss-McCartney's: random rows, each renewed half as
 //! often as the one before, summed with a white sample, which gives three
 //! decibels less per octave over as many octaves as rows; brown integrates
@@ -11,7 +16,8 @@
 //! named ones it lies between: an approximate slope between them, enough
 //! for a noise, and no click as the slope moves.
 
-use super::{FORMULAS, HALF_TURN, LaneCoefficients, OSCILLATORS, Program};
+use super::kind::{Colour, Dist, Kind};
+use super::{FORMULAS, HALF_TURN, LaneCoefficients, OSCILLATORS};
 use crate::approx::sine;
 
 /// Rows of the pink noise: its slope holds over as many octaves below the
@@ -30,225 +36,102 @@ const SIXTH: f32 = 1.0 / 6.0;
 /// One over `2^31`: a word read as a signed fraction of full scale.
 const WORD: f32 = 1.0 / 2_147_483_648.0;
 
-/// One lane's running state: its phases, its random state and what its
-/// program holds from one sample to the next.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Source {
-    random: u32,
-    phases: [u32; OSCILLATORS],
-    /// The level held or ringing (`S&H`, `DUST`), the brown noise's.
-    level: f32,
-    /// The level a smoothed sample and hold heads to; the colour held.
-    target: f32,
-    /// How far a walk has wandered from its frequency, as a ratio.
-    walk: f32,
-    register: u16,
-    /// Counts the samples; its trailing zeros pick the pink row to renew.
-    counter: u16,
-    /// The pink noise's rows and their running sum.
-    rows: [i16; PINK_ROWS],
-    row_sum: i32,
-    /// The samples the blue and the violet noises differentiate against:
-    /// the last pink, the last white.
-    previous: [f32; 2],
-    /// `METAL`'s resonators, each its two integrators.
-    bank: [[f32; 2]; OSCILLATORS],
-    /// Samples left before `VELVET`'s next impulse, none when zero.
-    countdown: u32,
-    /// `BYTE`'s counter.
-    t: u32,
+/// The random state: a 32-bit xorshift, never zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Random(u32);
+
+impl Random {
+    /// The next word.
+    #[inline]
+    fn word(&mut self) -> u32 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.0 = x;
+        x
+    }
+
+    /// A level in `-1..1`.
+    #[inline]
+    fn white(&mut self) -> f32 {
+        #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
+        // Read as a signed fraction of full scale.
+        let level = self.word() as i32 as f32;
+        level * WORD
+    }
+
+    /// A level in `-2^15..2^15`, for the pink rows.
+    #[inline]
+    fn row(&mut self) -> i16 {
+        #[allow(clippy::cast_possible_truncation)]
+        // Its top sixteen bits, read as a signed level.
+        let level = (self.word() >> 16) as u16;
+        level.cast_signed()
+    }
+
+    /// A draw shaped by the distribution: a uniform level, a Gaussian one
+    /// (four uniforms summed, near one at three deviations) or a binary one
+    /// (its sign), mixed as `dist` weighs them.
+    #[inline]
+    fn shaped(&mut self, dist: Dist) -> f32 {
+        let [uniform, gaussian, binary] = dist.0;
+        let level = self.white();
+        let mut shaped = uniform * level;
+        if gaussian.to_bits() != 0 {
+            let sum = level + self.white() + self.white() + self.white();
+            #[allow(clippy::manual_clamp)]
+            // Two instructions, no flags moved (journal/D-039).
+            let normal = (sum * 0.5).max(-1.0).min(1.0);
+            shaped += gaussian * normal;
+        }
+        if binary.to_bits() != 0 {
+            shaped += binary * f32::from_bits(1.0f32.to_bits() | (level.to_bits() & HALF_TURN));
+        }
+        shaped
+    }
 }
 
-impl Source {
-    /// A lane at rest, its random state started from `seed` (zero is taken
-    /// as one: xorshift never leaves zero).
-    #[must_use]
-    pub const fn new(seed: u32) -> Self {
-        Self {
-            random: if seed == 0 { 1 } else { seed },
-            phases: [0; OSCILLATORS],
-            level: 0.0,
-            target: 0.0,
-            walk: 0.0,
-            register: 1,
-            rows: [0; PINK_ROWS],
-            row_sum: 0,
-            counter: 0,
-            previous: [0.0; 2],
-            bank: [[0.0; 2]; OSCILLATORS],
-            countdown: 0,
-            t: 0,
-        }
-    }
+/// The colour's running state: its five noises' memories and its hold.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ColourState {
+    /// The sample and hold's phase, and the level held.
+    phase: u32,
+    held: f32,
+    /// The pink noise's rows, their running sum, and the count of samples
+    /// whose trailing zeros pick the row to renew.
+    rows: [i16; PINK_ROWS],
+    row_sum: i32,
+    counter: u16,
+    /// The brown noise's integrator.
+    brown: f32,
+    /// The last pink and the last white, which the blue and the violet
+    /// differentiate against.
+    previous: [f32; 2],
+}
 
-    /// Takes new coefficients, keeping the phases, the random state and what
-    /// the program holds: only a shift register longer than its new length
-    /// is cut to it.
-    pub fn apply(&mut self, coefficients: &LaneCoefficients) {
-        if coefficients.program == Program::Lfsr {
-            self.register &= coefficients.mask;
-            if self.register == 0 {
-                self.register = 1;
-            }
-        }
-    }
+impl ColourState {
+    /// At rest.
+    const NEW: Self = Self {
+        phase: 0,
+        held: 0.0,
+        rows: [0; PINK_ROWS],
+        row_sum: 0,
+        counter: 0,
+        brown: 0.0,
+        previous: [0.0; 2],
+    };
 
-    /// The phase of the first oscillator: what a test checks a change of
-    /// coefficients keeps.
-    #[must_use]
-    pub const fn phase(&self) -> u32 {
-        self.phases[0]
-    }
-
-    /// One sample of the program, in `-1..=1`.
+    /// One sample: the five named colours from the same draws, the two the
+    /// slope lies between mixed, held at the clock's ticks if it is held.
     #[inline]
-    pub fn next(&mut self, c: &LaneCoefficients) -> f32 {
-        match c.program {
-            Program::Cluster
-            | Program::Saws
-            | Program::Primes
-            | Program::Ring
-            | Program::CrossMod
-            | Program::Fm => self.oscillators(c),
-            Program::SampleHold | Program::Walk | Program::Lfsr | Program::Dust | Program::Grit => {
-                self.chance(c)
-            }
-            Program::Color => self.colour(c),
-            Program::Band | Program::Metal | Program::Chaos | Program::Velvet | Program::Byte => {
-                self.textures(c)
-            }
-        }
-    }
-
-    /// One sample of a program of oscillators: `CLUSTER`, `SAWS`,
-    /// `PRIMES`, `RING`, `XMOD`, `FM`.
-    #[inline]
-    fn oscillators(&mut self, c: &LaneCoefficients) -> f32 {
-        match c.program {
-            Program::Saws => {
-                let phases = self.advance_all(c);
-                let mut sum = 0.0;
-                for phase in phases {
-                    sum += saw(phase);
-                }
-                sum * SIXTH
-            }
-            Program::Ring => {
-                let phases = self.advance_all(c);
-                square(phases[0] ^ phases[1])
-            }
-            Program::CrossMod => {
-                let [first, second] = [self.phases[0], self.phases[1]];
-                // Each pushed by the other's half of the turn.
-                self.phases[0] = first.wrapping_add(c.steps[half(second)]);
-                self.phases[1] = second.wrapping_add(c.steps[2 + half(first)]);
-                square(!(first ^ second))
-            }
-            Program::Fm => {
-                let phases = self.advance_all(c);
-                // The offset in turns, through `2^30` so that nearly two
-                // turns either way fit an `i32`; a phase wraps by design.
-                #[allow(clippy::cast_possible_truncation)]
-                let offset = (c.amount * sine(phases[1]) * 1_073_741_824.0) as i32;
-                #[allow(clippy::cast_sign_loss)]
-                let offset = (offset as u32) << 2;
-                sine(phases[0].wrapping_add(offset))
-            }
-            Program::Primes => {
-                let phases = self.advance_all(c);
-                // The first at full weight, each next faded in by its share
-                // of the shape: `min(max(6 shape - i, 0), 1)`.
-                let mut sum = square(phases[0]);
-                let mut rank = 0.0;
-                for &phase in &phases[1..] {
-                    rank += 1.0;
-                    #[allow(clippy::manual_clamp)]
-                    // Two instructions, no flags moved (journal/D-039).
-                    let weight = (c.amount - rank).max(0.0).min(1.0);
-                    sum += square(phase) * weight;
-                }
-                sum * c.gain
-            }
-            // `CLUSTER`: six squares alike.
-            _ => {
-                let phases = self.advance_all(c);
-                let mut sum = 0.0;
-                for phase in phases {
-                    sum += square(phase);
-                }
-                sum * SIXTH
-            }
-        }
-    }
-
-    /// One sample of a program that draws at random or counts: `S&H`,
-    /// `WALK`, `LFSR`, `DUST`, `GRIT`.
-    #[inline]
-    fn chance(&mut self, c: &LaneCoefficients) -> f32 {
-        match c.program {
-            Program::SampleHold => {
-                if self.advance_first(c.steps[0]) {
-                    self.target = self.white();
-                }
-                self.level += (self.target - self.level) * c.amount;
-                self.level
-            }
-            Program::Walk => {
-                #[allow(clippy::cast_precision_loss)]
-                // A step needs 24 bits, not 32.
-                let step = c.steps[0] as f32 * (1.0 + self.walk);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // At least a quarter of the step, below a turn, saturating.
-                let step = step as u32;
-                let before = self.phases[0];
-                if self.advance_first(step.min(HALF_TURN - 1)) {
-                    // A quarter of the spread at most each period.
-                    let stride = self.white() * c.amount * 0.5;
-                    #[allow(clippy::manual_clamp)]
-                    // Two instructions, no flags moved (journal/D-039).
-                    let walk = (self.walk + stride).max(-c.amount).min(c.amount);
-                    self.walk = walk;
-                }
-                square(before)
-            }
-            Program::Lfsr => {
-                if self.advance_first(c.steps[0]) {
-                    let out = self.register & 1;
-                    self.register >>= 1;
-                    self.register ^= c.taps & out.wrapping_neg();
-                }
-                bit_level(u32::from(self.register & 1))
-            }
-            Program::Dust => {
-                if self.next_random() < c.steps[0] {
-                    self.level = self.white();
-                } else {
-                    self.level *= c.amount;
-                }
-                self.level
-            }
-            // `GRIT`.
-            _ => {
-                if self.next_random() < c.steps[0] {
-                    self.shaped(c)
-                } else {
-                    0.0
-                }
-            }
-        }
-    }
-
-    /// One sample of the coloured noise: the five named colours from the
-    /// same draws, the two the slope lies between mixed, held at the
-    /// clock's ticks if it is held.
-    #[inline]
-    fn colour(&mut self, c: &LaneCoefficients) -> f32 {
-        let white = self.shaped(c);
-        let pink = self.pink();
+    fn next(&mut self, random: &mut Random, c: &Colour) -> f32 {
+        let white = random.shaped(c.dist);
+        let pink = self.pink(random);
         // Held at full scale, as the pink.
         #[allow(clippy::manual_clamp)]
-        let brown = (self.level * c.amount + white * c.gain).max(-1.0).min(1.0);
-        self.level = brown;
+        let brown = (self.brown * c.leak + white * c.gain).max(-1.0).min(1.0);
+        self.brown = brown;
         let [last_pink, last_white] = self.previous;
         #[allow(clippy::manual_clamp)]
         // As the pink.
@@ -260,33 +143,309 @@ impl Source {
         let darker = colours.get(pair).copied().unwrap_or(white);
         let brighter = colours.get(pair + 1).copied().unwrap_or(white);
         let mixed = darker + (brighter - darker) * c.fade;
-        if !c.held {
+        let Some(step) = c.held else {
             return mixed;
+        };
+        if advance(&mut self.phase, step) {
+            self.held = mixed;
         }
-        if self.advance_first(c.steps[0]) {
-            self.target = mixed;
-        }
-        self.target
+        self.held
     }
 
-    /// One sample of `BAND`, `METAL`, `CHAOS`, `VELVET` or `BYTE`.
+    /// The next pink sample: one row renewed, the rows summed with a white
+    /// sample.
+    fn pink(&mut self, random: &mut Random) -> f32 {
+        self.counter = self.counter.wrapping_add(1);
+        let row = self.counter.trailing_zeros() as usize;
+        let fresh = random.row();
+        if let Some(slot) = self.rows.get_mut(row) {
+            self.row_sum += i32::from(fresh) - i32::from(*slot);
+            *slot = fresh;
+        }
+        let white = random.row();
+        #[allow(clippy::cast_precision_loss)]
+        // Thirteen rows of sixteen bits: within 2^20.
+        let sum = (self.row_sum + i32::from(white)) as f32;
+        // `max` then `min`: two instructions, no flags moved
+        // (journal/D-039); rare peaks only.
+        #[allow(clippy::manual_clamp)]
+        let pink = (sum * PINK_SCALE).max(-1.0).min(1.0);
+        pink
+    }
+}
+
+/// A clocked program's running state: its clock's phase, a level, where it
+/// heads, and a count. `S&H` uses the level and where it heads, `DUST` the
+/// level, `CHAOS` the map's `x` where it heads, `WALK` the level as how
+/// far it has wandered, `BYTE` the level and its counter, `VELVET` the
+/// count of samples before its impulse, `LFSR` its register as the count.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ClockState {
+    phase: u32,
+    level: f32,
+    target: f32,
+    count: u32,
+}
+
+impl ClockState {
+    /// At rest, its count `count`.
+    const fn new(count: u32) -> Self {
+        Self {
+            phase: 0,
+            level: 0.0,
+            target: 0.0,
+            count,
+        }
+    }
+
+    /// One sample of the clocked program `kind`.
     #[inline]
-    fn textures(&mut self, c: &LaneCoefficients) -> f32 {
-        match c.program {
-            Program::Band => {
-                let white = self.white();
-                self.level += (white - self.level) * c.amount;
-                let carrier = sine(self.phases[0]);
-                self.phases[0] = self.phases[0].wrapping_add(c.steps[0]);
+    fn next(&mut self, random: &mut Random, kind: &Kind) -> f32 {
+        match kind {
+            Kind::SampleHold(clock) => {
+                if advance(&mut self.phase, clock.step) {
+                    self.target = random.white();
+                }
+                self.level += (self.target - self.level) * clock.amount;
+                self.level
+            }
+            Kind::Walk(clock) => {
+                #[allow(clippy::cast_precision_loss)]
+                // A step needs 24 bits, not 32.
+                let step = clock.step as f32 * (1.0 + self.level);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                // At least a quarter of the step, below a turn, saturating.
+                let step = step as u32;
+                let before = self.phase;
+                if advance(&mut self.phase, step.min(HALF_TURN - 1)) {
+                    // A quarter of the spread at most each period.
+                    let stride = random.white() * clock.amount * 0.5;
+                    #[allow(clippy::manual_clamp)]
+                    // Two instructions, no flags moved (journal/D-039).
+                    let walk = (self.level + stride).max(-clock.amount).min(clock.amount);
+                    self.level = walk;
+                }
+                square(before)
+            }
+            Kind::Lfsr(register) => {
+                if advance(&mut self.phase, register.step) {
+                    let out = self.count & 1;
+                    self.count >>= 1;
+                    self.count ^= u32::from(register.taps) & out.wrapping_neg();
+                }
+                bit_level(self.count & 1)
+            }
+            Kind::Dust(clock) => {
+                if random.word() < clock.step {
+                    self.level = random.white();
+                } else {
+                    self.level *= clock.amount;
+                }
+                self.level
+            }
+            Kind::Chaos(clock) => {
+                if advance(&mut self.phase, clock.step) {
+                    let x = self.target;
+                    let next = clock.amount * x * (1.0 - x);
+                    // Out of the open interval, the map dies at zero or
+                    // escapes: started again near the middle. Once a step.
+                    self.target = if next > 0.0 && next < 1.0 {
+                        next
+                    } else {
+                        0.5 + 0.25 * random.white()
+                    };
+                }
+                self.target * 2.0 - 1.0
+            }
+            Kind::Velvet(velvet) => {
+                if advance(&mut self.phase, velvet.step) {
+                    // Somewhere in the period to come.
+                    self.count = random.word() % velvet.period.max(1) + 1;
+                }
+                if self.count == 0 {
+                    return 0.0;
+                }
+                self.count -= 1;
+                if self.count == 0 {
+                    square(random.word())
+                } else {
+                    0.0
+                }
+            }
+            Kind::Byte(byte) => {
+                if advance(&mut self.phase, byte.step) {
+                    self.count = self.count.wrapping_add(1);
+                    let value = bytebeat(byte.formula, self.count) & 0xFF;
+                    #[allow(clippy::cast_precision_loss)]
+                    // A byte.
+                    let value = value as f32 / 127.5 - 1.0;
+                    self.level = value;
+                }
+                self.level
+            }
+            _ => 0.0,
+        }
+    }
+}
+
+/// A lane's running state, a variant per family of programs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum State {
+    /// The phases of `CLUSTER`, `SAWS`, `PRIMES`, `RING`, `XMOD`, `FM`.
+    Oscillators([u32; OSCILLATORS]),
+    /// `S&H`, `WALK`, `LFSR`, `DUST`, `CHAOS`, `VELVET`, `BYTE`.
+    Clocked(ClockState),
+    /// `GRIT`: nothing kept.
+    Grit,
+    /// `COLOR`.
+    Colour(ColourState),
+    /// `BAND`: its carrier's phase and its low-pass.
+    Band { phase: u32, level: f32 },
+    /// `METAL`: each resonator's two integrators.
+    Metal([[f32; 2]; OSCILLATORS]),
+}
+
+impl State {
+    /// A fresh state for the program `kind` is.
+    const fn of(kind: &Kind) -> Self {
+        match kind {
+            Kind::Cluster(_)
+            | Kind::Saws(_)
+            | Kind::Primes(_)
+            | Kind::Ring(_)
+            | Kind::CrossMod(_)
+            | Kind::Fm(_) => Self::Oscillators([0; OSCILLATORS]),
+            // A shift register is never all zeros.
+            Kind::Lfsr(_) => Self::Clocked(ClockState::new(1)),
+            Kind::SampleHold(_)
+            | Kind::Walk(_)
+            | Kind::Dust(_)
+            | Kind::Chaos(_)
+            | Kind::Velvet(_)
+            | Kind::Byte(_) => Self::Clocked(ClockState::new(0)),
+            Kind::Grit(_) => Self::Grit,
+            Kind::Color(_) => Self::Colour(ColourState::NEW),
+            Kind::Band(_) => Self::Band {
+                phase: 0,
+                level: 0.0,
+            },
+            Kind::Metal(_) => Self::Metal([[0.0; 2]; OSCILLATORS]),
+        }
+    }
+
+    /// Whether it is the state of `kind`'s family.
+    const fn fits(&self, kind: &Kind) -> bool {
+        matches!(
+            (self, kind),
+            (
+                Self::Oscillators(_),
+                Kind::Cluster(_)
+                    | Kind::Saws(_)
+                    | Kind::Primes(_)
+                    | Kind::Ring(_)
+                    | Kind::CrossMod(_)
+                    | Kind::Fm(_)
+            ) | (
+                Self::Clocked(_),
+                Kind::SampleHold(_)
+                    | Kind::Walk(_)
+                    | Kind::Lfsr(_)
+                    | Kind::Dust(_)
+                    | Kind::Chaos(_)
+                    | Kind::Velvet(_)
+                    | Kind::Byte(_)
+            ) | (Self::Grit, Kind::Grit(_))
+                | (Self::Colour(_), Kind::Color(_))
+                | (Self::Band { .. }, Kind::Band(_))
+                | (Self::Metal(_), Kind::Metal(_))
+        )
+    }
+}
+
+/// One lane's running state: its random state and its program's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Source {
+    random: Random,
+    state: State,
+}
+
+impl Source {
+    /// A lane at rest, its random state started from `seed` (zero is taken
+    /// as one: xorshift never leaves zero).
+    #[must_use]
+    pub const fn new(seed: u32) -> Self {
+        Self {
+            random: Random(if seed == 0 { 1 } else { seed }),
+            state: State::Grit,
+        }
+    }
+
+    /// Starts again from `seed`, the state of `coefficients`' program
+    /// fresh: what a loop does at each turn.
+    pub fn restart(&mut self, seed: u32, coefficients: &LaneCoefficients) {
+        *self = Self::new(seed);
+        self.state = State::of(&coefficients.kind);
+    }
+
+    /// Takes new coefficients: the same family keeps its state, phases,
+    /// draws and memories (only a shift register longer than its new length
+    /// is cut to it); another starts afresh.
+    pub fn apply(&mut self, coefficients: &LaneCoefficients) {
+        if !self.state.fits(&coefficients.kind) {
+            self.state = State::of(&coefficients.kind);
+        }
+        if let (Kind::Lfsr(register), State::Clocked(clock)) = (&coefficients.kind, &mut self.state)
+        {
+            clock.count &= u32::from(register.mask);
+            if clock.count == 0 {
+                clock.count = 1;
+            }
+        }
+    }
+
+    /// The phase of the first oscillator or of the clock: what a test
+    /// checks a change of coefficients keeps.
+    #[must_use]
+    pub const fn phase(&self) -> u32 {
+        match &self.state {
+            State::Oscillators(phases) => phases[0],
+            State::Clocked(clock) => clock.phase,
+            State::Band { phase, .. } => *phase,
+            State::Colour(colour) => colour.phase,
+            State::Grit | State::Metal(_) => 0,
+        }
+    }
+
+    /// One sample of the program, in `-1..=1`. A state that does not fit
+    /// the program (coefficients never applied) is started afresh, this
+    /// sample silent.
+    #[inline]
+    pub fn next(&mut self, c: &LaneCoefficients) -> f32 {
+        let random = &mut self.random;
+        match (&mut self.state, &c.kind) {
+            (State::Oscillators(phases), kind) => oscillators(phases, kind),
+            (State::Clocked(clock), kind) => clock.next(random, kind),
+            (State::Grit, Kind::Grit(grit)) => {
+                if random.word() < grit.chance {
+                    random.shaped(grit.dist)
+                } else {
+                    0.0
+                }
+            }
+            (State::Colour(colour), Kind::Color(c)) => colour.next(random, c),
+            (State::Band { phase, level }, Kind::Band(band)) => {
+                *level += (random.white() - *level) * band.coefficient;
+                let carrier = sine(*phase);
+                *phase = phase.wrapping_add(band.step);
                 #[allow(clippy::manual_clamp)]
                 // Two instructions, no flags moved (journal/D-039).
-                let band = (self.level * carrier * c.gain).max(-1.0).min(1.0);
+                let band = (*level * carrier * band.gain).max(-1.0).min(1.0);
                 band
             }
-            Program::Metal => {
-                let white = self.white();
+            (State::Metal(states), Kind::Metal(metal)) => {
+                let white = random.white();
                 let mut sum = 0.0;
-                for (state, &[g, a1]) in self.bank.iter_mut().zip(&c.bank) {
+                for (state, &[g, a1]) in states.iter_mut().zip(&metal.bank) {
                     let [ic1, ic2] = *state;
                     let a2 = g * a1;
                     let v3 = white - ic2;
@@ -297,140 +456,110 @@ impl Source {
                 }
                 // The bands at unit peak (`k v1`), brought to full scale.
                 #[allow(clippy::manual_clamp)]
-                let metal = (sum * c.amount * c.gain).max(-1.0).min(1.0);
+                let metal = (sum * metal.damping * metal.gain).max(-1.0).min(1.0);
                 metal
             }
-            Program::Chaos => {
-                if self.advance_first(c.steps[0]) {
-                    let x = self.target;
-                    let next = c.amount * x * (1.0 - x);
-                    // Out of the open interval, the map dies at zero or
-                    // escapes: started again near the middle. Once a step.
-                    self.target = if next > 0.0 && next < 1.0 {
-                        next
-                    } else {
-                        0.5 + 0.25 * self.white()
-                    };
-                }
-                self.target * 2.0 - 1.0
-            }
-            Program::Velvet => {
-                if self.advance_first(c.steps[0]) {
-                    // Somewhere in the period to come.
-                    self.countdown = self.next_random() % c.steps[1].max(1) + 1;
-                }
-                if self.countdown == 0 {
-                    return 0.0;
-                }
-                self.countdown -= 1;
-                if self.countdown == 0 {
-                    square(self.next_random())
-                } else {
-                    0.0
-                }
-            }
-            // `BYTE`.
-            _ => {
-                if self.advance_first(c.steps[0]) {
-                    self.t = self.t.wrapping_add(1);
-                    let byte = bytebeat(c.pair, self.t) & 0xFF;
-                    #[allow(clippy::cast_precision_loss)]
-                    // A byte.
-                    let level = byte as f32 / 127.5 - 1.0;
-                    self.level = level;
-                }
-                self.level
+            (state, kind) => {
+                *state = State::of(kind);
+                0.0
             }
         }
     }
+}
 
-    /// A white draw shaped by the distribution: a uniform level, a
-    /// Gaussian one (four uniforms summed, near one at three deviations) or
-    /// a binary one (its sign), mixed as `c.dist` weighs them.
-    #[inline]
-    fn shaped(&mut self, c: &LaneCoefficients) -> f32 {
-        let [uniform, gaussian, binary] = c.dist;
-        let level = self.white();
-        let mut shaped = uniform * level;
-        if gaussian.to_bits() != 0 {
-            let sum = level + self.white() + self.white() + self.white();
-            #[allow(clippy::manual_clamp)]
-            // Two instructions, no flags moved.
-            let normal = (sum * 0.5).max(-1.0).min(1.0);
-            shaped += gaussian * normal;
+/// One sample of a program of oscillators: `CLUSTER`, `SAWS`, `PRIMES`,
+/// `RING`, `XMOD`, `FM`.
+#[inline]
+fn oscillators(phases: &mut [u32; OSCILLATORS], kind: &Kind) -> f32 {
+    match kind {
+        Kind::Cluster(steps) => {
+            let mut sum = 0.0;
+            for phase in advance_all(phases, steps) {
+                sum += square(phase);
+            }
+            sum * SIXTH
         }
-        if binary.to_bits() != 0 {
-            shaped += binary * f32::from_bits(1.0f32.to_bits() | (level.to_bits() & HALF_TURN));
+        Kind::Saws(steps) => {
+            let mut sum = 0.0;
+            for phase in advance_all(phases, steps) {
+                sum += saw(phase);
+            }
+            sum * SIXTH
         }
-        shaped
-    }
-
-    /// The next pink sample: one row renewed, the rows summed with a white
-    /// sample.
-    fn pink(&mut self) -> f32 {
-        self.counter = self.counter.wrapping_add(1);
-        let row = self.counter.trailing_zeros() as usize;
-        let fresh = self.white_row();
-        if let Some(slot) = self.rows.get_mut(row) {
-            self.row_sum += i32::from(fresh) - i32::from(*slot);
-            *slot = fresh;
+        Kind::Primes(primes) => {
+            let before = advance_all(phases, &primes.steps);
+            // The first at full weight, each next faded in by its share of
+            // the shape: `min(max(6 shape - i, 0), 1)`.
+            let mut sum = square(before[0]);
+            let mut rank = 0.0;
+            for &phase in &before[1..] {
+                rank += 1.0;
+                #[allow(clippy::manual_clamp)]
+                // Two instructions, no flags moved (journal/D-039).
+                let weight = (primes.six_shape - rank).max(0.0).min(1.0);
+                sum += square(phase) * weight;
+            }
+            sum * primes.gain
         }
-        let white = self.white_row();
-        #[allow(clippy::cast_precision_loss)]
-        // Thirteen rows of sixteen bits: within 2^20.
-        let sum = (self.row_sum + i32::from(white)) as f32;
-        // `max` then `min`: two instructions, no flags moved
-        // (journal/D-039); rare peaks only.
-        #[allow(clippy::manual_clamp)]
-        let pink = (sum * PINK_SCALE).max(-1.0).min(1.0);
-        pink
-    }
-
-    /// The phases before advancing them all by their steps.
-    #[inline]
-    fn advance_all(&mut self, c: &LaneCoefficients) -> [u32; OSCILLATORS] {
-        let phases = self.phases;
-        for (phase, step) in self.phases.iter_mut().zip(c.steps) {
-            *phase = phase.wrapping_add(step);
+        Kind::Ring([first, second]) => {
+            let before = [phases[0], phases[1]];
+            phases[0] = before[0].wrapping_add(*first);
+            phases[1] = before[1].wrapping_add(*second);
+            square(before[0] ^ before[1])
         }
-        phases
+        Kind::CrossMod([first, second]) => {
+            let [a, b] = [phases[0], phases[1]];
+            // Each pushed by the other's half of the turn.
+            phases[0] = a.wrapping_add(first[half(b)]);
+            phases[1] = b.wrapping_add(second[half(a)]);
+            square(!(a ^ b))
+        }
+        Kind::Fm(fm) => {
+            let [carrier, modulator] = [phases[0], phases[1]];
+            phases[0] = carrier.wrapping_add(fm.carrier);
+            phases[1] = modulator.wrapping_add(fm.modulator);
+            // The offset in turns, through `2^30` so that nearly two turns
+            // either way fit an `i32`; a phase wraps by design.
+            #[allow(clippy::cast_possible_truncation)]
+            let offset = (fm.index * sine(modulator) * 1_073_741_824.0) as i32;
+            #[allow(clippy::cast_sign_loss)]
+            let offset = (offset as u32) << 2;
+            sine(carrier.wrapping_add(offset))
+        }
+        _ => 0.0,
     }
+}
 
-    /// Advances the first phase by `step`; whether it completed a period.
-    #[inline]
-    fn advance_first(&mut self, step: u32) -> bool {
-        let (phase, wrapped) = self.phases[0].overflowing_add(step);
-        self.phases[0] = phase;
-        wrapped
+/// The phases before advancing them all by their steps.
+#[inline]
+fn advance_all(phases: &mut [u32; OSCILLATORS], steps: &[u32; OSCILLATORS]) -> [u32; OSCILLATORS] {
+    let before = *phases;
+    for (phase, step) in phases.iter_mut().zip(steps) {
+        *phase = phase.wrapping_add(*step);
     }
+    before
+}
 
-    /// The next random word: xorshift32, never zero.
-    #[inline]
-    fn next_random(&mut self) -> u32 {
-        let mut x = self.random;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.random = x;
-        x
-    }
+/// Advances `phase` by `step`; whether it completed a period.
+#[inline]
+fn advance(phase: &mut u32, step: u32) -> bool {
+    let (next, wrapped) = phase.overflowing_add(step);
+    *phase = next;
+    wrapped
+}
 
-    /// A random level in `-1..1`.
-    #[inline]
-    fn white(&mut self) -> f32 {
-        #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
-        // Read as a signed fraction of full scale.
-        let level = self.next_random() as i32 as f32;
-        level * WORD
-    }
-
-    /// A random level in `-2^15..2^15`, for the pink rows.
-    #[inline]
-    fn white_row(&mut self) -> i16 {
-        #[allow(clippy::cast_possible_truncation)]
-        // Its top sixteen bits, read as a signed level.
-        let level = (self.next_random() >> 16) as u16;
-        level.cast_signed()
+/// `BYTE`'s formula `formula` of the counter `t`: classics of the bytebeat,
+/// whose low byte is the level.
+fn bytebeat(formula: u8, t: u32) -> u32 {
+    match formula % FORMULAS {
+        0 => t.wrapping_mul((t >> 5) | (t >> 8)),
+        1 => t.wrapping_mul((t >> 11) & (t >> 8) & 0x7B & (t >> 3)),
+        2 => (t.wrapping_mul(5) & (t >> 7)) | (t.wrapping_mul(3) & (t >> 10)),
+        3 => t.wrapping_mul(((t >> 12) | (t >> 8)) & 63 & (t >> 4)),
+        4 => (t ^ (t >> 4)).wrapping_mul((t >> 8) & 0x15),
+        5 => t.wrapping_mul(((t >> 9) | (t >> 13)) & 0x19 & (t >> 6)),
+        6 => ((t >> 6) | t | (t >> ((t >> 16) % 32))).wrapping_mul(10) + ((t >> 11) & 7),
+        _ => (t.wrapping_mul((t >> 10) & 7)) | (t >> 4),
     }
 }
 
@@ -456,21 +585,6 @@ fn saw(phase: u32) -> f32 {
 #[inline]
 fn half(phase: u32) -> usize {
     (phase >> 31) as usize
-}
-
-/// `BYTE`'s formula `formula` of the counter `t`: classics of the bytebeat,
-/// whose low byte is the level.
-fn bytebeat(formula: u8, t: u32) -> u32 {
-    match formula % FORMULAS {
-        0 => t.wrapping_mul((t >> 5) | (t >> 8)),
-        1 => t.wrapping_mul((t >> 11) & (t >> 8) & 0x7B & (t >> 3)),
-        2 => (t.wrapping_mul(5) & (t >> 7)) | (t.wrapping_mul(3) & (t >> 10)),
-        3 => t.wrapping_mul(((t >> 12) | (t >> 8)) & 63 & (t >> 4)),
-        4 => (t ^ (t >> 4)).wrapping_mul((t >> 8) & 0x15),
-        5 => t.wrapping_mul(((t >> 9) | (t >> 13)) & 0x19 & (t >> 6)),
-        6 => ((t >> 6) | t | (t >> ((t >> 16) % 32))).wrapping_mul(10) + ((t >> 11) & 7),
-        _ => (t.wrapping_mul(t >> 10 & 7)) | (t >> 4),
-    }
 }
 
 /// Full scale for a set bit, minus full scale for a clear one.

@@ -34,6 +34,7 @@
 
 pub mod analysis;
 mod filter;
+mod kind;
 mod source;
 mod voice;
 
@@ -44,6 +45,8 @@ pub use self::analysis::Analysis;
 pub use self::filter::{FilterState, SvfCoefficients};
 pub use self::source::Source;
 pub use self::voice::{EntropicVoice, LaneVoice};
+
+use self::kind::{Clock, Dist, Kind};
 
 use crate::approx::{MAX_CUTOFF_RATIO, exp2, log2};
 use crate::{MilliVolts, phase_step};
@@ -337,170 +340,162 @@ pub struct Lane {
 }
 
 impl Lane {
-    /// What `rate_hz` makes of this lane: its steps, its program's own
-    /// coefficients and its filter's.
+    /// What `rate_hz` makes of this lane: its program's own coefficients,
+    /// its filter's, its crush and its loop.
     #[must_use]
     pub fn coefficients(&self, rate_hz: u32) -> LaneCoefficients {
-        let rate = rate_of(rate_hz);
-        let base = step_of(LOWEST_FREQUENCY_HZ, self.frequency, rate_hz);
-        let shape = amount(self.shape);
-        let mut lane = LaneCoefficients {
-            program: self.program,
-            steps: [0; OSCILLATORS],
-            amount: 0.0,
-            gain: 0.0,
-            taps: LFSR_TAPS[0],
-            mask: (1 << LFSR_MIN_BITS) - 1,
-            pair: 0,
-            fade: 0.0,
-            held: false,
-            dist: [1.0, 0.0, 0.0],
-            crush: [0.0; 2],
-            loop_step: 0,
-            bank: [[0.0; 2]; OSCILLATORS],
-            filter: SvfCoefficients::new(self.mode, self.cutoff, self.resonance, rate_hz),
-        };
-        match self.program {
-            Program::Cluster | Program::Saws => {
-                for (index, detune) in DETUNE.into_iter().enumerate() {
-                    lane.steps[index] = scaled(base, 1.0 + detune * shape);
-                }
-            }
-            Program::Primes => {
-                // The first always plays; each next fades in over a sixth
-                // of the shape: the voice weighs them by `amount`, then
-                // brings the sum back to full scale by `gain`.
-                for (index, ratio) in PRIMES.into_iter().enumerate() {
-                    lane.steps[index] = scaled(base, ratio);
-                }
-                lane.amount = shape * 6.0;
-                let mut total = 1.0;
-                for index in 1..OSCILLATORS {
-                    #[allow(clippy::cast_precision_loss)]
-                    // Below six.
-                    let fade = (lane.amount - index as f32).clamp(0.0, 1.0);
-                    total += fade;
-                }
-                lane.gain = 1.0 / total;
-            }
-            Program::Ring => {
-                lane.steps[0] = base;
-                lane.steps[1] = scaled(base, 0.5 + 3.5 * shape);
-            }
-            Program::CrossMod => {
-                let second = scaled(base, XMOD_RATIO);
-                let depth = XMOD_DEPTH * shape;
-                // Each pushed up while the other is high (its phase in the
-                // first half of the turn), down while it is low: the first's
-                // two steps, then the second's.
-                lane.steps[..4].copy_from_slice(&[
-                    scaled(base, 1.0 + depth),
-                    scaled(base, 1.0 - depth),
-                    scaled(second, 1.0 + depth),
-                    scaled(second, 1.0 - depth),
-                ]);
-            }
-            Program::Fm => {
-                lane.steps[0] = base;
-                lane.steps[1] = scaled(base, FM_RATIO);
-                lane.amount = FM_INDEX * shape;
-            }
-            Program::SampleHold => {
-                lane.steps[0] = base;
-                lane.amount = exp2(-SMOOTHING_OCTAVES * shape);
-            }
-            Program::Walk => {
-                lane.steps[0] = base;
-                lane.amount = WALK_SPREAD * shape;
-            }
-            Program::Lfsr => {
-                lane.steps[0] = base;
-                let extra =
-                    usize::from(self.shape.min(FULL)) * (LFSR_TAPS.len() - 1) / usize::from(FULL);
-                lane.taps = LFSR_TAPS[extra];
-                lane.mask = (1 << (LFSR_MIN_BITS as usize + extra)) - 1;
-            }
-            Program::Dust | Program::Grit => {
-                // The step is also the chance of an impulse per sample, as
-                // a fraction of `2^32`: the frequency on average.
-                lane.steps[0] = base;
-                let (shortest, octaves) = DUST_RING;
-                let ring = shortest * exp2(octaves * shape) * rate;
-                lane.amount = exp2(-core::f32::consts::LOG2_E / ring);
-            }
-            Program::Color => self.colour(&mut lane, rate, rate_hz),
-            Program::Band => self.band(&mut lane, base, rate),
-            Program::Metal => self.metal(&mut lane, rate),
-            Program::Chaos => {
-                lane.steps[0] = base;
-                lane.amount = CHAOS_LOWEST + shape;
-            }
-            Program::Velvet => {
-                // The phase marks the grid's periods; the period in samples
-                // places an impulse in each.
-                lane.steps[0] = base;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // At least a sample, some thousands at most.
-                let period = (rate / hertz(LOWEST_FREQUENCY_HZ, self.frequency)) as u32;
-                lane.steps[1] = period.max(1);
-            }
-            Program::Byte => {
-                lane.steps[0] = base;
-                #[allow(clippy::cast_possible_truncation)]
-                // Below `FORMULAS`.
-                let formula = self.extra.min(u16::from(FORMULAS) - 1) as u8;
-                lane.pair = formula;
-            }
-        }
-        self.after(&mut lane, rate_hz);
-        lane
-    }
-
-    /// The colour's coefficients: the brown noise's integrator, the two
-    /// named slopes its slope lies between, its sample and hold.
-    fn colour(&self, lane: &mut LaneCoefficients, rate: f32, rate_hz: u32) {
-        let shape = amount(self.shape);
-        // A leaky integrator for the brown noise: `y = leak y + gain
-        // x`, its corner at `BROWN_CORNER_HZ`, brought to
-        // `BROWN_RMS` from a white noise of mean square a third.
-        let leak =
-            exp2(-core::f32::consts::TAU * BROWN_CORNER_HZ / rate * core::f32::consts::LOG2_E);
-        lane.amount = leak;
-        lane.gain = BROWN_RMS * square_root(3.0 * (1.0 - leak * leak));
-        // The two named colours the slope lies between, and how far.
-        let quarters = shape * 4.0;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        // From zero to four; the last quarter ends at violet.
-        let pair = (quarters as u8).min(3);
-        lane.pair = pair;
-        lane.fade = quarters - f32::from(pair);
-        // Held at the frequency, above the cutoff's lowest, unless at
-        // the top of its course.
-        lane.held = self.frequency < COURSE;
-        lane.steps[0] = step_of(LOWEST_CUTOFF_HZ, self.frequency, rate_hz);
-    }
-
-    /// What every program takes after its own: the distribution of the
-    /// grit's and the colour's draws, the crush, the loop.
-    fn after(&self, lane: &mut LaneCoefficients, rate_hz: u32) {
-        if matches!(self.program, Program::Grit | Program::Color) {
-            lane.dist = distribution(amount(self.extra));
-        }
-        if self.crush > 0 {
+        let crush = if self.crush > 0 {
             let bits = 16 - i32::from(self.crush.min(15));
             #[allow(clippy::cast_precision_loss)]
             // A power of two, exact.
             let scale = (1u32 << (bits - 1)) as f32;
-            lane.crush = [scale, 1.0 / scale];
+            [scale, 1.0 / scale]
+        } else {
+            [0.0; 2]
+        };
+        let loop_step = if self.looping > 0 {
+            step_of(LOWEST_FREQUENCY_HZ, self.looping, rate_hz)
+        } else {
+            0
+        };
+        LaneCoefficients {
+            kind: self.kind(rate_hz),
+            crush,
+            loop_step,
+            filter: SvfCoefficients::new(self.mode, self.cutoff, self.resonance, rate_hz),
         }
-        if self.looping > 0 {
-            lane.loop_step = step_of(LOWEST_FREQUENCY_HZ, self.looping, rate_hz);
+    }
+
+    /// The program's own coefficients at `rate_hz`.
+    fn kind(&self, rate_hz: u32) -> Kind {
+        let rate = rate_of(rate_hz);
+        let base = step_of(LOWEST_FREQUENCY_HZ, self.frequency, rate_hz);
+        let shape = amount(self.shape);
+        let detuned = || DETUNE.map(|detune| scaled(base, 1.0 + detune * shape));
+        match self.program {
+            Program::Cluster => Kind::Cluster(detuned()),
+            Program::Saws => Kind::Saws(detuned()),
+            Program::Primes => {
+                // The first always plays; each next fades in over a sixth
+                // of the shape, the sum brought back to full scale.
+                let six_shape = shape * 6.0;
+                let mut total = 1.0;
+                for index in 1..OSCILLATORS {
+                    #[allow(clippy::cast_precision_loss)]
+                    // Below six.
+                    let fade = (six_shape - index as f32).clamp(0.0, 1.0);
+                    total += fade;
+                }
+                Kind::Primes(kind::Primes {
+                    steps: PRIMES.map(|ratio| scaled(base, ratio)),
+                    six_shape,
+                    gain: 1.0 / total,
+                })
+            }
+            Program::Ring => Kind::Ring([base, scaled(base, 0.5 + 3.5 * shape)]),
+            Program::CrossMod => {
+                let second = scaled(base, XMOD_RATIO);
+                let depth = XMOD_DEPTH * shape;
+                // Each pushed up while the other is high (its phase in the
+                // first half of the turn), down while it is low.
+                Kind::CrossMod([
+                    [scaled(base, 1.0 + depth), scaled(base, 1.0 - depth)],
+                    [scaled(second, 1.0 + depth), scaled(second, 1.0 - depth)],
+                ])
+            }
+            Program::Fm => Kind::Fm(kind::Fm {
+                carrier: base,
+                modulator: scaled(base, FM_RATIO),
+                index: FM_INDEX * shape,
+            }),
+            Program::SampleHold => Kind::SampleHold(Clock {
+                step: base,
+                amount: exp2(-SMOOTHING_OCTAVES * shape),
+            }),
+            Program::Walk => Kind::Walk(Clock {
+                step: base,
+                amount: WALK_SPREAD * shape,
+            }),
+            Program::Lfsr => {
+                let extra =
+                    usize::from(self.shape.min(FULL)) * (LFSR_TAPS.len() - 1) / usize::from(FULL);
+                Kind::Lfsr(kind::Register {
+                    step: base,
+                    taps: LFSR_TAPS[extra],
+                    mask: (1 << (LFSR_MIN_BITS as usize + extra)) - 1,
+                })
+            }
+            Program::Dust => {
+                // The step is also the chance of an impulse per sample, as
+                // a fraction of `2^32`: the frequency on average.
+                let (shortest, octaves) = DUST_RING;
+                let ring = shortest * exp2(octaves * shape) * rate;
+                Kind::Dust(Clock {
+                    step: base,
+                    amount: exp2(-core::f32::consts::LOG2_E / ring),
+                })
+            }
+            Program::Grit => Kind::Grit(kind::Impulses {
+                chance: base,
+                dist: distribution(amount(self.extra)),
+            }),
+            Program::Color => Kind::Color(self.colour(rate, rate_hz)),
+            Program::Band => Kind::Band(self.band(base, rate)),
+            Program::Metal => Kind::Metal(self.metal(rate)),
+            Program::Chaos => Kind::Chaos(Clock {
+                step: base,
+                amount: CHAOS_LOWEST + shape,
+            }),
+            Program::Velvet => {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                // At least a sample, some thousands at most.
+                let period = (rate / hertz(LOWEST_FREQUENCY_HZ, self.frequency)) as u32;
+                Kind::Velvet(kind::Velvet {
+                    step: base,
+                    period: period.max(1),
+                })
+            }
+            Program::Byte => {
+                #[allow(clippy::cast_possible_truncation)]
+                // Below `FORMULAS`.
+                let formula = self.extra.min(u16::from(FORMULAS) - 1) as u8;
+                Kind::Byte(kind::Byte {
+                    step: base,
+                    formula,
+                })
+            }
+        }
+    }
+
+    /// The colour's coefficients: the brown noise's integrator, the two
+    /// named slopes its slope lies between, its sample and hold.
+    fn colour(&self, rate: f32, rate_hz: u32) -> kind::Colour {
+        // A leaky integrator for the brown noise: `y = leak y + gain x`,
+        // its corner at `BROWN_CORNER_HZ`, brought to `BROWN_RMS` from a
+        // white noise of mean square a third.
+        let leak =
+            exp2(-core::f32::consts::TAU * BROWN_CORNER_HZ / rate * core::f32::consts::LOG2_E);
+        // The two named colours the slope lies between, and how far.
+        let quarters = amount(self.shape) * 4.0;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        // From zero to four; the last quarter ends at violet.
+        let pair = (quarters as u8).min(3);
+        kind::Colour {
+            // Held at the frequency, above the cutoff's lowest, unless at
+            // the top of its course.
+            held: (self.frequency < COURSE)
+                .then(|| step_of(LOWEST_CUTOFF_HZ, self.frequency, rate_hz)),
+            leak,
+            gain: BROWN_RMS * square_root(3.0 * (1.0 - leak * leak)),
+            pair,
+            fade: quarters - f32::from(pair),
+            dist: distribution(amount(self.extra)),
         }
     }
 
     /// `BAND`'s coefficients: the carrier's step, the low-pass's
     /// coefficient and the gain that brings it to [`BAND_RMS`].
-    fn band(&self, lane: &mut LaneCoefficients, base: u32, rate: f32) {
+    fn band(&self, base: u32, rate: f32) -> kind::Band {
         let (narrowest, widest) = BAND_WIDTH;
         let corner = hertz(LOWEST_FREQUENCY_HZ, self.frequency)
             * narrowest
@@ -508,18 +503,20 @@ impl Lane {
         let coefficient =
             1.0 - exp2(-core::f32::consts::TAU * corner / rate * core::f32::consts::LOG2_E);
         let coefficient = coefficient.clamp(1e-6, 1.0);
-        lane.steps[0] = base;
-        lane.amount = coefficient;
         // A one-pole low-pass of a white noise of mean square a third has a
         // mean square of `a / (2 - a)` of it; the sine halves it.
         let mean_square = coefficient / (2.0 - coefficient) / 3.0 * 0.5;
-        lane.gain = BAND_RMS / square_root(mean_square);
+        kind::Band {
+            step: base,
+            coefficient,
+            gain: BAND_RMS / square_root(mean_square),
+        }
     }
 
     /// `METAL`'s coefficients: each resonator's prewarped gain and the
     /// first product of its solution, their shared damping, and the gain
     /// that keeps the sum near full scale.
-    fn metal(&self, lane: &mut LaneCoefficients, rate: f32) {
+    fn metal(&self, rate: f32) -> kind::Metal {
         let base = hertz(LOWEST_FREQUENCY_HZ, self.frequency);
         let spread = 0.25 + 0.75 * amount(self.shape);
         let (widest, octaves) = METAL_DAMPING;
@@ -527,15 +524,19 @@ impl Lane {
         // A resonator at unit peak passes `pi k f / fs` of a white noise's
         // power (its noise bandwidth, both sides), a third at full scale.
         let mut power = 0.0;
-        for (resonator, ratio) in lane.bank.iter_mut().zip(METAL_RATIOS) {
+        let mut bank = [[0.0; 2]; OSCILLATORS];
+        for (resonator, ratio) in bank.iter_mut().zip(METAL_RATIOS) {
             let ratio = exp2(spread * log2(ratio));
             let at = (base * ratio / rate).min(MAX_CUTOFF_RATIO);
             let g = crate::approx::tan(core::f32::consts::PI * at);
             *resonator = [g, 1.0 / (1.0 + g * (g + damping))];
             power += core::f32::consts::PI * damping * at / 3.0;
         }
-        lane.amount = damping;
-        lane.gain = METAL_RMS / square_root(power);
+        kind::Metal {
+            bank,
+            damping,
+            gain: METAL_RMS / square_root(power),
+        }
     }
 }
 
@@ -570,45 +571,16 @@ impl Entropic {
     };
 }
 
-/// What one lane's parameters decide at a rate. Each program reads its own
-/// fields, the others idle: kept small, since the real-time path holds a
-/// voice, and its copy of these, a slot (journal/D-061).
+/// What one lane's parameters decide at a rate: its program's own (a
+/// variant per program, the room of the largest), its crush, its loop and
+/// its filter's (journal/D-061).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaneCoefficients {
-    pub(crate) program: Program,
-    /// The shift register's feedback and length (`LFSR`).
-    pub(crate) taps: u16,
-    pub(crate) mask: u16,
-    /// The phase step of each oscillator; for `XMOD`, the first's while the
-    /// second is high, then low, then the second's; for `VELVET`, the
-    /// grid's step then its period in samples.
-    pub(crate) steps: [u32; OSCILLATORS],
-    /// The program's own amount: the index of `FM` in turns, the smoothing
-    /// of `S&H` per sample, the spread of `WALK`, what a `DUST` impulse
-    /// keeps of itself per sample, the leak of the colour's brown noise,
-    /// six times the shape of `PRIMES`, `BAND`'s low-pass, `METAL`'s
-    /// damping, `CHAOS`'s `r`.
-    pub(crate) amount: f32,
-    /// What brings `PRIMES`, `BAND` and `METAL` back to full scale; the
-    /// brown noise's input.
-    pub(crate) gain: f32,
-    /// The colour's two named slopes, from the darkest (`0`, brown, to
-    /// `3`, blue and violet), and how far from the first to the second;
-    /// `BYTE`'s formula.
-    pub(crate) pair: u8,
-    pub(crate) fade: f32,
-    /// Whether the colour is held at the frequency's clock.
-    pub(crate) held: bool,
-    /// How the grit's and the colour's draws mix a uniform, a Gaussian and
-    /// a binary level.
-    pub(crate) dist: [f32; 3],
+    pub(crate) kind: Kind,
     /// The levels' scale and its inverse when crushed, zero otherwise.
     pub(crate) crush: [f32; 2],
     /// The step of the loop's phase, zero for no loop.
     pub(crate) loop_step: u32,
-    /// `METAL`'s resonators: each one's prewarped gain and `1 / (1 + g (g +
-    /// k))`.
-    pub(crate) bank: [[f32; 2]; OSCILLATORS],
     pub(crate) filter: SvfCoefficients,
 }
 
@@ -616,26 +588,19 @@ impl LaneCoefficients {
     /// Silence: a grit that never fires, unfiltered. What a lane holds
     /// before its first coefficients.
     pub const SILENT: Self = Self {
-        program: Program::Grit,
-        steps: [0; OSCILLATORS],
-        amount: 0.0,
-        gain: 0.0,
-        taps: LFSR_TAPS[0],
-        mask: (1 << LFSR_MIN_BITS) - 1,
-        pair: 0,
-        fade: 0.0,
-        held: false,
-        dist: [1.0, 0.0, 0.0],
+        kind: Kind::Grit(kind::Impulses {
+            chance: 0,
+            dist: Dist::UNIFORM,
+        }),
         crush: [0.0; 2],
         loop_step: 0,
-        bank: [[0.0; 2]; OSCILLATORS],
         filter: SvfCoefficients::THROUGH,
     };
 
     /// The program it plays.
     #[must_use]
     pub const fn program(&self) -> Program {
-        self.program
+        self.kind.program()
     }
 }
 
@@ -691,13 +656,13 @@ impl Coefficients {
 /// The weights of a uniform, a Gaussian and a binary draw for a
 /// distribution `dist` from zero (uniform) through a half (Gaussian) to one
 /// (binary).
-fn distribution(dist: f32) -> [f32; 3] {
+fn distribution(dist: f32) -> Dist {
     if dist < 0.5 {
         let towards = dist * 2.0;
-        [1.0 - towards, towards, 0.0]
+        Dist([1.0 - towards, towards, 0.0])
     } else {
         let towards = dist * 2.0 - 1.0;
-        [0.0, 1.0 - towards, towards]
+        Dist([0.0, 1.0 - towards, towards])
     }
 }
 
