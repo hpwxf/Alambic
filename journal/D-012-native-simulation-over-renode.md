@@ -1,52 +1,76 @@
-# D-012 — Harnais principal = simulation native ; Renode limité à un smoke test, resté non fait
+# D-012 — The native simulator as the main harness; Renode limited to a smoke test, not done
 
 | | |
 |---|---|
-| **Identifiant** | D-012 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective) |
-| **Commits** | `84f9d86` (simulateur), `d173510` (Renode consigné comme non fait) |
+| **Identifier** | D-012 |
+| **Date** | 2026-11-16 (retrospective; decided on 2026-08-01, [R0](#r0)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective) |
+| **Commits** | `84f9d86` (simulator), `d173510` (Renode recorded as not done) |
+| **Relations** | runs the core of D-002; the simulator of D-013; the test strategy of D-014; the smoke test lost its UART with D-011 |
 
-## 1. Contexte
+## 1. Context
 
-Le firmware ne se teste pas sans matériel. Deux façons de rapprocher les tests de la cible : émuler le
-microcontrôleur (Renode a une plateforme i.MX RT1064 et un modèle GPT), ou exécuter le comportement sur l'hôte
-derrière les traits de D-002.
+The firmware cannot be tested without hardware. Two ways bring the tests closer to the target:
 
-## 2. Options envisagées
+* emulate the microcontroller: Renode has an i.MX RT1064 platform and a GPT model;
+* run the behaviour on the host, behind the platform traits of D-002.
 
-**A** — Renode comme harnais principal, avec des modèles C# de l'ADC, du LPSPI, du DAC8565 et de l'OLED. Teste le
-vrai binaire ARM, mais le plan estime ces modèles à « 1 à 2 semaines », disproportionné à ce stade.
+## 2. Options considered
 
-**B** — Simulation native de `oc-core` comme harnais quotidien, Renode réduit à un **smoke test** : « le vrai ELF
-ARM boote et journalise sa bannière sur LPUART ».
+**The harness:**
 
-**C** — Aucun émulateur ; le module réel comme seul test du binaire.
+* **A** — Renode as the main harness, with C# models of the ADC, LPSPI, the DAC8565 and the OLED. It tests the real
+  ARM binary, but the foundation plan put these models at "1 to 2 weeks".
+* **B** — the native simulation of `oc-core` as the everyday harness, Renode reduced to a **smoke test**: "the real
+  ARM ELF boots and logs its banner on LPUART".
+* **C** — no emulator; the real module as the only test of the binary.
 
-## 3. Ce que l'assistant a proposé
+**The smoke test once the UART was gone** (D-011, `d173510`):
 
-**B**. Plan de fondation, Key Decision 3 (validée). Puis, quand D-011 a supprimé l'UART, l'assistant a refusé de
-supprimer l'item en silence (`d173510`) : « The item is left open with the alternatives spelled out rather than
-quietly dropped » — bannière sur USB CDC, semihosting, ou observation des écritures SPI.
+* a banner over USB CDC;
+* semihosting;
+* observing the SPI writes;
+* none of them, the item left open.
 
-## 4. Ce que nous avons décidé, et pourquoi
+## 3. Decision
 
-**B** pour le harnais ; le smoke test Renode, tel qu'écrit, est infaisable et **n'a pas été remplacé**. En pratique,
-c'est **C** qui couvre le binaire : la mise en route sur le module (D-011) a trouvé en une journée les défauts
-qu'un smoke test de démarrage n'aurait pas vus (mode d'adressage OLED, pull-ups absents).
+**B** for the harness: the simulator (D-013) is the everyday harness.
 
-## 5. Ce qui nous ferait changer d'avis
+The Renode smoke test, as written, cannot be done, since the firmware drives no UART (D-011). It **has not been
+replaced**: none of its alternatives is implemented.
 
-* Un défaut de démarrage (FCB, IVT, initialisation d'horloge) qui ne se voit que sur le module et coûte plusieurs
-  cycles flash / essai : un smoke test Renode « atteint `main` et écrit sur le SPI » redeviendrait rentable.
-* L'arrivée d'une ISR et d'un DMA (D-023) : le comportement temporel ne se teste ni dans le simulateur ni dans
-  Renode sans modèles fidèles ; la mesure sur le module (GPIO + oscilloscope, `docs/audio/` § 13) restera le seul
-  juge.
+In practice **C** covers the binary: bringing up the module (D-011) found in a day defects that a boot smoke test
+would not have seen (the OLED's addressing mode, missing pull-ups). The manual checklist is `TESTING.md` Level 9.
 
-## Points ouverts (revue du 2026-11-16)
+## 4. Why
 
-* L'item est « ouvert » depuis le 2026-08-01 dans `AGENTS.md` et le plan Junie, sans échéance. Il faut soit
-  l'abandonner formellement (statut `abandonnée` d'un sous-point, et retrait des « Known gaps »), soit le reformuler
-  en tâche datée (ELF qui atteint `main` et écrit le premier mot DAC, observé dans Renode). Le laisser ouvert
-  indéfiniment dilue la liste des vrais manques.
+* **B rather than A.** Models of four peripherals were out of proportion at that stage.
+* **B rather than C alone.** The simulator lets one play with the module without hardware, and turn a defect found by
+  hand into a committed test (D-013).
+* **The smoke test left open rather than dropped in silence** (`d173510`). Its alternatives are written down; why
+  none was taken up was not recorded at the time.
+
+## 5. What would change our mind
+
+* A boot defect (FCB, IVT, clock initialisation) that shows only on the module and costs several flash-and-try
+  cycles: a Renode smoke test that "reaches `main` and writes on the SPI bus" would pay for itself.
+* Timing is tested neither by the simulator nor by Renode without faithful models: the audio interrupt and the DMA
+  of D-033 are judged by measurement on the module alone, through the probe's profile since D-029.
+
+## Open points (review of 2026-11-16)
+
+* The smoke test has been "open" since 2026-08-01, with no deadline; `AGENTS.md` ("Not done yet") and `TESTING.md`
+  still list it. Either abandon it formally (`abandoned` for that point, and its removal from the lists of gaps), or
+  restate it as a dated task: an ELF that reaches `main` and writes the first DAC word, observed in Renode. Left
+  open for ever, it dilutes the list of real gaps.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-08-01: initial decision (retrospective, recorded on 2026-11-16)
+
+* **B**: the foundation plan's Key Decision 3, marked as validated.
+* When D-011 removed the UART, the item was not deleted in silence (`d173510`): "The item is left open with the
+  alternatives spelled out rather than quietly dropped".
