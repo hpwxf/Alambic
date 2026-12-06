@@ -237,6 +237,8 @@ somme plutôt que le pire cas. Ils deviennent des enums :
 * **Effets** : `EntropicVoice` 316 → 196 octets, `Coefficients` 156 → 112 ; état de l'applet 776 → 656 octets ; pile
   4 224 → 4 896 octets libres. Sortie identique : tests du DSP et écrans de référence inchangés.
 
-L'analyse de l'illustration (336 octets) reste dans chaque instance ; la partager par l'hôte entre les instances est
-reporté.
+L'analyse de l'illustration (336 octets) reste dans chaque instance. La partager par l'hôte (une zone prêtée à
+l'instance au focus) allégerait `Instance` d'environ 500 octets, mais l'image repartirait de zéro à chaque changement
+de focus : l'utilisateur l'écarte, l'image d'une instance doit être là quand on y revient. Chaque instance continue
+donc d'analyser sa voie hors écran.
 
