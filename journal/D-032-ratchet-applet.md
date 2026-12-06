@@ -1,127 +1,207 @@
-# D-032 — Applet Ratchet : rafales de triggers, sorties trigger sur le DAC, entrées au choix
+# D-032 — The Ratchet applet: bursts of triggers, trigger outputs on the DAC, inputs by choice
 
 | | |
 |---|---|
-| **Identifiant** | D-032 |
-| **Date** | 2026-11-17 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR, plan) ; implémentation dans le commit suivant (`docs/plan/etape-6-ratchet.md`) |
-| **Relations** | ajoute une applet à D-021 ; premier usage musical de C+ (D-023 : 1 kHz, fronts capturés D-019) ; sorties par la calibration de D-027 ; écran par `gfx` / `text` (D-030) ; pas de flottant (D-005) |
+| **Identifier** | D-032 |
+| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `3009f84` (this entry, plan); implementation in `19e4f3e` (`docs/plan/etape-6-ratchet.md`); revisions: see [R1](#r1) to [R5](#r5) |
+| **Relations** | adds an applet to D-021; first musical use of C+ (D-023: 1 kHz, edges captured, D-019); outputs through D-027's calibration; screen through `gfx` / `text` (D-030); no floating point (D-005); inputs assigned through D-035, then D-036 and D-056; ports routed by D-046 and D-048; the user guide, `crates/oc-core/src/apps/ratchet/README.md` (D-063) |
 
-## 1. Contexte
+## 1. Context
 
-Premier applet musical demandé par l'utilisateur (2026-11-17) : un **ratchet**. Un trigger arrive sur TR1 ; il est
-réémis, et suivi de quelques triggers dont le nombre (ou « tant que le gate est haut ») et la répartition dans le
-temps se paramètrent, avec une probabilité, une synchronisation sur le tempo de TR1 et des entrées CV au choix.
+The first musical applet asked for: a **ratchet**. A trigger arrives on `TR1`; it is sent on, and followed by a
+few triggers whose number (or "while the gate is high") and spread in time are set, with a probability, a sync to
+`TR1`'s tempo and CV inputs by choice.
 
-Il pose des conventions qui serviront aux applets suivantes : niveau et largeur d'un trigger émis par le DAC, forme
-des réglages et de leurs entrées, pages de réglages, quantification au tick.
+It sets conventions for the applets that follow: level and width of a trigger sent by the DAC, the shape of the
+settings and their inputs, pages of settings, quantisation to the tick.
 
-## 2. Options envisagées
+Needs that appeared later:
 
-* **Sorties** : A copie de TR1 et B rafale ; une sortie de fin de rafale en plus ; A et B identiques.
-* **Répartition des répétitions** :
-  * un premier intervalle et un *rapport* du dernier au premier, la forme (constante, linéaire, exponentielle,
-    logarithmique) ne pliant que la courbe entre ces deux bornes : essayé, écarté, les formes s'entendaient à peine
-    (mêmes bornes, même sens, une quinzaine de ms d'écart) ;
-  * une forme qui donne le sens (accélère, ralentit) et une intensité : retenu, sous la forme d'une seule valeur
-    signée ;
-  * deux placements : à partir d'un premier intervalle, ou dans une durée de rafale.
-* **Entrées CV** : modulation figée (CV1 → nombre, CV2 → intervalle, CV3 → rapport) ; ou une entrée au choix par
-  réglage, qui suit l'entrée ou s'y ajoute.
-* **Nouveau front pendant une rafale** : redémarre, ou ignoré jusqu'à la fin.
+* the screen showed neither the page in view clearly nor the burst under way ([R2](#r2));
+* inputs needed scaling, bounds and more than two effects ([R3](#r3), D-035);
+* `SHAPE` was shown as octaves by the parameter model ([R4](#r4)).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-A copie, B rafale ; redémarrage ; puis, au fil des essais demandés par l'utilisateur : la forme signée, les deux
-placements à comparer en situation, l'entrée au choix par réglage, le tempo de TR1 et la synchronisation.
+**Outputs:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* A a copy of `TR1`, B the burst;
+* an extra end-of-burst output;
+* A and B identical.
 
-Choix de l'utilisateur (2026-11-17), avec les détails tranchés par l'assistant :
+**Spread of the repeats:**
 
-* **Sorties** : **A**, une impulsion par front de TR1 ; **B**, la rafale, le trigger d'entrée recopié en tête si
-  `PASSTHRU ON` (défaut). C et D à 0 V. Trigger : 5 V pendant 5 ms par la calibration (D-027), la moitié de
-  l'intervalle si les répétitions se suivent de plus près (au moins 1 ms).
-* **Un nouveau front redémarre la rafale.** Les réglages, entrées comprises, sont lus au front et tiennent toute la
-  rafale.
-* **Réglages**, page 1 : `COUNT`, `FIRST` ou `SPAN`, `SHAPE`, `PROB` ; page 2 : `PASSTHRU`, `SYNC`, `MODE`. Encodeur
-  gauche : choisir le réglage (l'écran montre sa page ; une flèche ▲ / ▼ dans la barre de titre indique l'autre
-  page) ; encodeur droit : le changer ; `up` : une rafale à la main.
-  * `COUNT` : 1 à 32 répétitions, ou `GATE` (en tournant au-delà de 32) : des répétitions tant que TR1 reste haut,
-    au plus 64.
-  * `SHAPE` : une valeur signée, −3,0 à +3,0 par pas de 0,1, un codage abstrait et non une unité : d'une courbe
-    **exponentielle** à −3,0, par une **droite** à 0 (**uniforme**), à une courbe **logarithmique** à +3,0 ; en
-    dessous de 0 la rafale **accélère**, au-dessus elle **ralentit** ; la valeur absolue est l'intensité. Chaque
-    modèle la lit à sa façon (exposant du dernier facteur pour `FIRST`, moitié de la courbure `c` pour `SPAN`).
-  * `MODE` choisit le placement, deux modèles gardés côte à côte pour être comparés en situation :
-    * `FIRST` : un premier intervalle, puis des intervalles qui varient géométriquement jusqu'à
-      `FIRST × 2^SHAPE` pour le dernier ;
-    * `SPAN` : les N répétitions aux positions `k / (N + 1)` d'une durée `SPAN`, pliées par
-      `(2^(c x) − 1) / (2^c − 1)`, `c = 2 |SHAPE|` (ralentit) ou son miroir (accélère) ; avec `SYNC`, `SPAN ×1`
-      remplit exactement le pas jusqu'au trigger suivant. Une rafale `GATE` s'y étale sur 8 répétitions de
-      référence puis garde son dernier intervalle.
-  * `PROB` : la chance de chaque répétition de B, 1 à 100 % ; ni A ni le trigger recopié n'y sont soumis ; une
-    répétition qui ne part pas laisse son temps s'écouler, les suivantes restent à leur place ; tirage xorshift
-    semé à l'identique à chaque démarrage (une même séquence d'entrées rejoue la même rafale).
-  * `SYNC ON` : `FIRST` ou `SPAN` devient une fraction de la période de TR1 : ×2, ×1.5, ×4/3, ×1, ×3/4, ×2/3,
-    /2, /3, /4, /6, /8, /12, /16, /24, /32 (défaut /4) ; sans tempo connu, la valeur en ms.
-* **Tempo de TR1** : moyenne des 4 derniers intervalles entre fronts montants, un trigger comptant pour un temps,
-  oublié après 2 s sans front ; affiché en BPM dans la barre de titre (`--- BPM` inconnu). Sur la frise de la
-  rafale, une ligne pointillée marque l'instant où le prochain trigger est attendu ; les répétitions au-delà, que le
-  redémarrage couperait, sont dessinées courtes.
-* **Entrées** : `COUNT`, `FIRST` / `SPAN`, `SHAPE` et `PROB` prennent chacun `--` (le panneau), `CV1=`..`CV4=`
-  (le réglage **suit** l'entrée) ou `CV1+`..`CV4+` (l'entrée **s'ajoute** à la valeur du panneau) ; un clic sur
-  l'encodeur droit bascule ce qu'il tourne, la valeur ou l'entrée. Correspondances : nombre +4 par volt (1 à 0 V
-  quand il suit ; `GATE` reste `GATE` quand on ajoute) ; temps 1 V/oct sur la cadence (100 ms pour `FIRST`, 400 ms
-  pour `SPAN` à 0 V quand il suit) ; `SHAPE` +1,0 par volt (0 à 0 V) ; `PROB` +20 % par volt (0 % à 0 V).
-* **Temps** : une répétition tombe au premier tick qui atteint son heure, le reste reporté sur la suivante : les
-  intervalles se quantifient au tick (1 ms) sans dériver. Intervalles bornés à 2 ms – 2 s, `SPAN` à 8 s.
-* **Calcul entier** : `log2` et `exp2` en virgule fixe 16.16 (`oc_core::fixed`, tables de 65 points), à quelques
-  unités près de `f64` (`tests/fixed.rs`) ; `oc-core` reste sans flottant.
-* **Écran** : réglages de la page en liste (le réglage choisi en vidéo inverse, son entrée dans une case sombre
-  quand on la choisit), témoins `1`, `A`, `B`, BPM, frise de la rafale sur les trois lignes du bas.
+* a first interval and a *ratio* of the last to the first, a shape (constant, linear, exponential, logarithmic)
+  bending only the curve between those bounds;
+* a shape that gives the direction (accelerate, slow down) and an intensity, as one signed value;
+* two placements: from a first interval, or within a burst's span.
 
-## 5. Ce qui nous ferait changer d'avis
+**CV inputs:**
 
-* L'essai en situation départagera `MODE FIRST` et `SPAN` : garder l'un, les deux, ou les fondre.
-* Des rafales qui sonnent irrégulières à cause de la quantification à 1 ms (intervalles courts, formes très
-  accélérées) : cadence plus fine pour le chemin trigger (D-023, option A).
-* Une largeur d'impulsion que des modules en aval ne voient pas : la rendre réglable.
-* Une modulation qui demande d'agir pendant la rafale (pas seulement au front) : échantillonnage continu.
+* fixed modulation (`CV1` → count, `CV2` → interval, `CV3` → ratio);
+* an input chosen per setting, which the setting follows or which adds to it;
+* an assignment submenu per setting: input, scale, shift, bounds, effect ([R3](#r3), D-035).
 
-## Révision du 2026-11-18 — essai sur le module (lot 6d)
+**A new edge during a burst:**
 
-L'utilisateur a essayé `RATCHET` sur le module, désormais sur le chemin audio (sorties par DMA, D-033) : correct.
-`MODE FIRST` et `SPAN` sont **gardés tous les deux** pour l'instant ; le choix reste ouvert (§ 5).
+* restarts it;
+* ignored until the end.
 
-## Révision du 2026-11-18 — écran : ascenseur, frise de la rafale en cours
+**When the settings and inputs are read:**
 
-Demandée par l'utilisateur après l'essai sur le module. La décision ne change pas, seulement l'écran (§ 4,
-« Écran » et l'encodeur gauche) :
+* at the edge, held for the whole burst;
+* continuously, during the burst.
 
-* la flèche ▲ / ▼ de la barre de titre est remplacée par un **ascenseur** à gauche des réglages : un rail
-  pointillé sur la hauteur des quatre lignes, un curseur plein sur la part de la page affichée ; les lignes se
-  décalent de 4 pixels à droite ;
-* la **frise** est réduite à 15 pixels (lignes 48 à 63) ; les pages gardent quatre réglages, les options restent
-  en page 2 ;
-* **pendant une rafale**, la frise montre la rafale en cours (ses réglages lus au front) et non celle que lancerait
-  un front maintenant : une tête de lecture ▼ au-dessus suit le temps écoulé, les triggers partis sur B sont en
-  trait épais, les répétitions écartées par `PROB` réduites à un point ; hors rafale, l'aperçu reste celui des
-  réglages courants.
+## 3. Decision
 
-## Révision du 2026-11-18 — entrées dans un sous-menu (D-035)
+**Ports** ([R5](#r5)):
 
-Le choix d'entrée au clic (`--`, `CVn=`, `CVn+` à l'encodeur droit) est remplacé par un sous-menu d'assignation :
-entrée, lecture en direct et bornes vues, échelle, décalage, bornes réglables, effet `SET` / `ADD` / `MUL`. Les
-correspondances de ce § 4 restent celles de `SET` (l'ancien `=`) et `ADD` (l'ancien `+`). Voir D-035.
+* `CLOCK`, an input port on `TR1` by default;
+* `THRU` on A: one trigger per clock edge;
+* `BURST` on B: the repeats, with the clock trigger copied first when `PASSTHRU ON` (the default).
+* C and D stay free for another applet; every port is routed like any applet's (D-046), and can be read by, or
+  read, another instance's port (D-048).
 
-## Révision du 2026-11-21 — `SHAPE` n'est pas en octaves
+**Triggers:** 5 V for 5 ms through the calibration (D-027), half the interval when repeats come closer, at least
+1 ms.
 
-Correction de l'utilisateur, à l'essai du modèle de paramètres (D-043) qui affichait `SHAPE` en `OCT` : `SHAPE` est
-un codage abstrait, de l'exponentiel au logarithmique en passant par le linéaire à 0, pas une grandeur en octaves ;
-le réglage de temps (`FIRST` ou `SPAN`) est une durée en millisecondes ou, avec `SYNC ON`, une fraction de la
-période de TR1 (le dernier intervalle de `FIRST` valant `FIRST × 2^SHAPE`). Le comportement ne change pas : la
-description ci-dessus, le README, la documentation de `ratchet` et `burst` et le modèle de paramètres (sans unité,
-avec son signe) disent désormais cela. L'entrée CV du temps le divise toujours par deux à chaque volt.
+**A new edge restarts the burst.** The settings, inputs included, are latched at the edge and hold for the whole
+burst.
+
+**Settings:** `COUNT` (1 to 32, or `GATE`: repeats while the clock is high, 64 at most), the time (`FIRST` or
+`SPAN`), `SHAPE`, `PROB` on page 1; `PASSTHRU`, `SYNC`, `MODE` on page 2. Ranges, defaults and the panel are in the
+guide.
+
+**Placement**, two models kept side by side to be compared in use ([R1](#r1)), chosen by `MODE`:
+
+* `FIRST`: a first interval, then intervals changing geometrically up to `FIRST × 2^SHAPE` for the last;
+* `SPAN`: the N repeats at positions `k / (N + 1)` of a span, bent by `(2^(c x) − 1) / (2^c − 1)`,
+  `c = 2 |SHAPE|` (slowing down) or its mirror (accelerating).
+* A `GATE` burst takes its shape over eight reference repeats, then keeps changing at the same rate (`FIRST`) or
+  keeps its last interval (`SPAN`).
+
+**`SHAPE`** is one signed value, −3.0 to +3.0 in tenths, an abstract coding rather than a unit ([R4](#r4)): an
+exponential curve at −3.0, a straight line (even) at 0, a logarithmic one at +3.0; below 0 the burst accelerates,
+above 0 it slows down; the absolute value is the intensity.
+
+**`PROB`** is each repeat's chance; neither `THRU` nor the copied trigger is subject to it. A repeat that does not
+fire lets its time pass, so the others keep their places. The draw is a xorshift seeded the same at every start:
+the same inputs replay the same bursts.
+
+**Sync and tempo:**
+
+* The clock's tempo is the mean of the last four intervals between rising edges, one trigger a beat, forgotten
+  after 2 s without an edge (`oc_core::tempo`, shared with `MELODY` since D-047).
+* With `SYNC ON`, the time becomes one of fifteen fractions of the clock's period; without a known tempo, the time
+  in milliseconds.
+
+**Inputs:** `COUNT`, the time, `SHAPE` and `PROB` each take an assignment, edited in the submenu of D-035; none is
+assigned at start. The scales of `SET` and `ADD` are those of the guide's *CV inputs* table.
+
+**Timing:** a repeat falls on the first tick at or past its time, the remainder carried to the next, so intervals
+are quantised to the tick without drifting. Intervals are bounded to 2 ms – 2 s, `SPAN` to 8 s.
+
+**Integer computation:** `log2` and `exp2` in 16.16 fixed point (`oc_core::fixed`, tables of 65 points), within a
+few units of `f64` (`tests/fixed.rs`).
+
+**Screen:** the page's settings as a list beside a scroll bar, the tempo in the title bar, and a timeline of the
+burst at the bottom ([R2](#r2)); details in the guide.
+
+## 4. Why
+
+* **A copy and B the burst rather than an end-of-burst output or identical outputs.** Rejected at review.
+* **A signed `SHAPE` rather than a first interval and a ratio bent by a named shape.** The ratio model was tried:
+  its shapes could hardly be heard apart (same bounds, same direction, some fifteen milliseconds of difference).
+* **Both placements rather than one.** They are kept to be compared in use; the trial on the module did not settle
+  it ([R1](#r1)).
+* **An input chosen per setting rather than fixed modulation.** Rejected at review; the per-setting choice became
+  the assignment submenu of D-035 ([R3](#r3)).
+* **Restart on a new edge rather than ignore it.** Rejected at review.
+* **Settings latched at the edge rather than read during the burst.** Not recorded at the time; the signal in
+  field 5 says when to revisit it.
+* **Fixed-point `log2` / `exp2` rather than floating point.** `oc-core` stays free of floating point outside DSP
+  blocks (D-005).
+* **`SHAPE` as a curve rather than octaves** ([R4](#r4)). It is a coding of the curve, not a quantity; the time
+  setting is the duration.
+
+## 5. What would change our mind
+
+* The trial in use will settle `MODE FIRST` against `SPAN`: keep one, both, or merge them.
+* Bursts that sound uneven because of the 1 ms quantisation (short intervals, strongly accelerating shapes): a finer
+  rate for the trigger path (D-023, option A).
+* A pulse width that downstream modules miss: make it adjustable.
+* A modulation that must act during the burst, not only at the edge: continuous sampling.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-17: initial decision
+
+* A an impulse per edge of `TR1`; B the burst, the input trigger copied first with `PASSTHRU ON`; C and D at 0 V.
+  Triggers 5 V for 5 ms, half the interval when repeats come closer.
+* A new edge restarts the burst; settings and inputs latched at the edge.
+* `COUNT`, `FIRST` / `SPAN`, `SHAPE`, `PROB` on page 1; `PASSTHRU`, `SYNC`, `MODE` on page 2; left encoder picks,
+  right encoder changes; `up` starts a burst by hand; an arrow ▲ / ▼ in the title bar shows the other page.
+* The two placement models, the signed `SHAPE`, `PROB` with a seeded xorshift, `SYNC` fractions of `TR1`'s period,
+  the tempo in BPM and the dotted line of the next expected trigger on the timeline.
+* Inputs: each of the four burst settings takes `--`, `CV1=`..`CV4=` (follows) or `CV1+`..`CV4+` (adds), a click on
+  the right encoder toggling what it turns. Scales: count +4 a volt; time 1 V/oct on the rate (100 ms for `FIRST`,
+  400 ms for `SPAN` at 0 V when following); `SHAPE` +1.0 a volt; `PROB` +20 % a volt.
+* Ticks quantise without drift; `oc_core::fixed` for `log2` / `exp2`.
+* The ratio model, tried first, rejected (field 4).
+
+<a id="r1"></a>
+
+### R1 — 2026-11-18 (lot 6d): trial on the module
+
+* `RATCHET` tried on the module, now on the audio path (outputs by DMA, D-033): correct.
+* `MODE FIRST` and `SPAN` both kept for now; the choice stays open (field 5).
+
+<a id="r2"></a>
+
+### R2 — 2026-11-18: screen, scroll bar, the burst under way
+
+The decision is unchanged; only the screen is.
+
+* The title bar's arrow gives way to a scroll bar left of the settings: a dotted track the height of the four rows,
+  a solid thumb on the part of the page shown; rows move 4 pixels right.
+* The timeline shrinks to 15 pixels (rows 48 to 63); pages keep four settings, the options stay on page 2.
+* During a burst the timeline shows the burst under way (its latched settings): a playhead above follows the time
+  elapsed, sent triggers are drawn bold, repeats dropped by `PROB` shrink to a dot. Outside a burst, it previews
+  the current settings.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-18: inputs in a submenu (D-035)
+
+* The input choice by click (`--`, `CVn=`, `CVn+` on the right encoder) gives way to an assignment submenu: input,
+  live reading and bounds seen, scale, shift, adjustable bounds, effect `SET` / `ADD` / `MUL`.
+* The scales of R0 stay those of `SET` (the former `=`) and `ADD` (the former `+`).
+
+<a id="r4"></a>
+
+### R4 — 2026-11-21: `SHAPE` is not in octaves
+
+* The parameter model (D-043) showed `SHAPE` in `OCT`. `SHAPE` is an abstract coding, from exponential through
+  linear at 0 to logarithmic, not a quantity in octaves; the time setting (`FIRST` or `SPAN`) is a duration in
+  milliseconds or, with `SYNC ON`, a fraction of `TR1`'s period.
+* Behaviour unchanged: the description, the README, the documentation of `ratchet` and `burst`, and the parameter
+  model (no unit, signed) now say so. The time's CV input still halves it at each volt.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06: recorded on consolidation
+
+Drifts between the text and the code, found when the entry moved to English:
+
+* A burst by hand is a click on the left encoder, not `up`, since D-046 gave `up` and `down` to the panel
+  (`527f0bc`, 2026-11-24).
+* The outputs are ports, `THRU` on A and `BURST` on B by default, and the clock an input port, `CLOCK` on `TR1`;
+  C and D are free for another applet rather than held at 0 V (D-046). The ports can be read by another instance,
+  and `CLOCK` can read another instance's port (D-048).
+* The tempo is computed in `oc_core::tempo`, shared with `MELODY` (D-047, 2026-11-26), not inside the applet.
+* The assignments live in the host's pool, not in the applet (D-056); `RATCHET` keeps only its submenu.
