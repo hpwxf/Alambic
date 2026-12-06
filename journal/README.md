@@ -128,7 +128,7 @@ French writes its own in French (`adoptée`, `révisée`, `rétrospective`, `pro
 | [D-019](D-019-debounce-and-activity-detection.md) | 3-sample debounce for buttons, trigger edges captured by hardware; activity by peak-to-peak, no cable presence | adopted (retrospective), revised |
 | [D-020](D-020-boot-splash.md) | boot screen: 1.5 s, outputs at rest, drawn and sent whole every tick; the build identifier and power-up gestures on it | adopted (retrospective), revised |
 | [D-021](D-021-app-host-and-menu-chord.md) | the menu on the `up` + `down` chord, an overlay replacing the focused slot's applet (D-046); `up` / `down` on release (short: neighbouring slot; long: routing or global settings); two columns by category, `-` first, right click launches | adopted (retrospective), revised |
-| [D-022](D-022-license.md) | `MIT OR Apache-2.0` licence, never written down as a decision | adopted (retrospective) |
+| [D-022](D-022-license.md) | `MIT OR Apache-2.0` licence, never written down as a decision | adopted (retrospective), revised |
 | [D-023](D-023-dual-rate-signal-isr.md) | option C+: a 1 kHz loop without gaps (hardware-captured edges, the screen by pages) | adopted, revised |
 | [D-024](D-024-derived-input-presence.md) | an input's presence derived from the signal: recent activity with hold, CV / trigger settings (latch, clock) | adopted, revised |
 | [D-025](D-025-build-identifier.md) | build identifier (short hash + `-dirty`) on the boot screen of the three backends and in `SETUP`'s title, crate `oc-buildinfo` on vergen-gix | adopted, revised |

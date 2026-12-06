@@ -1,44 +1,69 @@
-# D-022 — Licence `MIT OR Apache-2.0`, jamais écrite comme décision
+# D-022 — `MIT OR Apache-2.0` licence, never written down as a decision
 
 | | |
 |---|---|
-| **Identifiant** | D-022 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective) |
-| **Commits** | `1524760` (`license = "MIT OR Apache-2.0"` dans `[workspace.package]`), `40e8c3f` / `f12fd71` (`plugin.json` : `"license": "MIT"`) |
+| **Identifier** | D-022 |
+| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `1524760` (`license = "MIT OR Apache-2.0"` in `[workspace.package]`), `40e8c3f` / `f12fd71` (`plugin.json`: `"license": "MIT"`) |
+| **Relations** | D-061 takes no code from a GPL-3 source because of it; the dependency policy left out of D-017 (`cargo deny`) |
 
-## 1. Contexte
+## 1. Context
 
-Le code dérive des faits techniques (brochage, octets de commande du DAC8565) d'un firmware de référence publié
-sous sa propre licence, sera lié au Rack SDK (dont la licence encadre les plugins), et s'appuie sur des crates
-tiers. Aucun fichier `LICENSE-*` n'existe dans le dépôt.
+The code derives technical facts (the pinout, the DAC8565's command bytes) from a reference firmware published under
+its own licence. It is linked against the Rack SDK, whose licence frames plugins, and it relies on third-party crates.
+No `LICENSE-*` file exists in the repository.
 
-## 2. Options envisagées
+## 2. Options considered
 
-**A** — `MIT OR Apache-2.0`, convention de l'écosystème Rust, compatible avec l'intégration dans un plugin Rack.
+* **A** — `MIT OR Apache-2.0`, the Rust ecosystem's convention, compatible with a Rack plugin.
+* **B** — `GPL-3.0-or-later`, in line with the VCV ecosystem and with some derived Ornament & Crime firmwares.
 
-**B** — GPL-3.0-or-later, alignée sur l'écosystème VCV et sur certains firmwares O&C dérivés.
+## 3. Decision
 
-## 3. Ce que l'assistant a proposé
+* **A** for every crate of the workspace (`[workspace.package]`); the root `README.md` says "Dual-licensed under MIT or
+  Apache-2.0, at your option".
+* The Rack plugin's manifest (`plugin.json`) declares `MIT` alone.
+* D-061 applies it: no code of Befaco's Noise Plethora (GPL-3) is taken, only its organisation; the algorithms are
+  written here ([R1](#r1)).
 
-Non consigné à l'époque : la valeur apparaît dans le `Cargo.toml` du premier commit, sans commentaire.
+## 4. Why
 
-## 4. Ce que nous avons décidé, et pourquoi
+* **A rather than B.** Not recorded at the time: the value appears in the first commit's `Cargo.toml`, without a
+  comment.
+* **`MIT` alone in `plugin.json`.** Not recorded at the time.
 
-**A**, de fait, pour tous les crates. Le manifeste du plugin Rack déclare `MIT` seul.
+## 5. What would change our mind
 
-## 5. Ce qui nous ferait changer d'avis
+* Distributing the plugin through the VCV library, whose licence terms for plugins linked against the SDK are to be
+  read again before publishing.
+* Taking **code**, not facts, from a derived Ornament & Crime firmware under the GPL: A would become untenable for the
+  files concerned.
 
-* Une distribution du plugin par la bibliothèque VCV, dont les conditions de licence pour les plugins liés au SDK
-  sont à relire au moment de publier.
-* Une reprise de **code** (et non de faits) d'un firmware O&C dérivé sous GPL : A deviendrait intenable pour les
-  fichiers concernés.
+## Open points (review of 2026-11-16)
 
-## Points ouverts (revue du 2026-11-16)
+* The decision is implicit and to be confirmed. There are no `LICENSE-MIT` / `LICENSE-APACHE` files (`make_sound` has
+  them), and `plugin.json` (`MIT`) contradicts the workspace (`MIT OR Apache-2.0`).
+* The dependencies' licences are not checked: there is no `cargo deny` (D-017).
+* The licence of the reference firmware that `oc-board` and `oc-drivers`' `dac8565.rs` derive from is to be noted in
+  their provenance, even though only technical facts were taken ([R1](#r1)).
 
-* Décision implicite à confirmer : pas de fichiers `LICENSE-MIT` / `LICENSE-APACHE` (présents dans `make_sound`),
-  et `plugin.json` (`MIT`) contredit le workspace (`MIT OR Apache-2.0`).
-* Licences des dépendances non contrôlées (pas de `cargo deny`, D-017).
-* Licence du firmware de référence dont dérivent `board.rs` et `dac8565.rs` à noter dans la provenance, même si seuls
-  des faits techniques ont été repris.
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-16: initial decision (retrospective, taken on 2026-08-01)
+
+* A for every crate, from the first commit; the Rack plugin's manifest says `MIT` alone.
+* What was proposed, and why, was not recorded at the time.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: recorded on consolidation
+
+* The pinout the third open point names moved from the firmware's `board.rs` to the `oc-board` crate (D-007, revision
+  of 2026-11-26).
+* D-061 applied the second signal of field 5 without crossing it: `ENTROPIC` is organised after Befaco's Noise
+  Plethora, whose code is GPL-3, and takes none of it (2026-12-06). Field 3 now says so.
+* The three open points are unchanged: no licence file, `plugin.json` still `MIT`, no `cargo deny`.
