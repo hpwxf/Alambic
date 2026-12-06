@@ -47,9 +47,16 @@ pub const OUTGOING_BYTES: usize = 4_096;
 /// applet's).
 pub const REPLY_ROOM: usize = 1_536;
 
-/// Room for the request bytes that wait for [`REPLY_ROOM`]: a few USB
-/// packets.
-pub const INBOX_BYTES: usize = 256;
+/// The largest piece a backend reads from the host at once: a USB
+/// high-speed bulk packet, which the firmware takes whole only when
+/// [`Server::has_room_for`] it.
+pub const HOST_PACKET: usize = 512;
+
+/// Room for the request bytes that wait for [`REPLY_ROOM`]: two
+/// [`HOST_PACKET`]s, so that an empty inbox always lets a packet in and one
+/// can still arrive while another waits. Smaller than a packet, the
+/// firmware would never read the host at all.
+pub const INBOX_BYTES: usize = 2 * HOST_PACKET;
 
 const _: () = assert!(REPLY_ROOM + MAX_FRAME <= OUTGOING_BYTES);
 

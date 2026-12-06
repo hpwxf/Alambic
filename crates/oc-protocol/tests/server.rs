@@ -4,7 +4,7 @@ use oc_core::apps::MAX_INSTANCES;
 use oc_core::platform::{CV_CHANNELS, CvChannel, Display as _, TriggerChannel};
 use oc_core::profile::Stage;
 use oc_core::testing::{MockEngine, mock_engine};
-use oc_protocol::server::{Identity, OUTGOING_BYTES, Server};
+use oc_protocol::server::{HOST_PACKET, Identity, OUTGOING_BYTES, Server};
 use oc_protocol::{
     Error, FrameReader, MAX_FRAME, Reply, Request, SCREEN_PAGES, VERSION, decode, encode,
 };
@@ -58,6 +58,30 @@ fn opened() -> (Server, MockEngine) {
         })
     );
     (server, engine)
+}
+
+#[test]
+fn a_whole_host_packet_is_let_in_even_behind_one_waiting() {
+    // The firmware reads the probe port only when the inbox has room for a
+    // whole packet: an inbox smaller than one left the module mute.
+    let (mut server, mut engine) = opened();
+    assert!(server.has_room_for(HOST_PACKET));
+    // A host that does not read: requests pile up in the inbox.
+    send(
+        &mut server,
+        &mut engine,
+        &[Request::Stream { every_ticks: 1 }],
+    );
+    for _ in 0..1_000 {
+        let report = engine.tick();
+        server.after_tick(&report, &mut engine);
+    }
+    let mut waiting = 0;
+    while server.has_room_for(HOST_PACKET) && waiting < HOST_PACKET {
+        send(&mut server, &mut engine, &[Request::GetScreen]);
+        waiting += 1;
+    }
+    assert!(waiting > 0, "no packet let in behind the samples");
 }
 
 #[test]

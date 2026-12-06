@@ -286,7 +286,8 @@ Drifts between the text and the code, found when the entry moved to English:
   their order and number, so the next request's first reply completed this one: a capture drew another message as
   a page, the list lost its first slot. Several requests served from one packet, or a stream at every tick, fill
   the queue: a capture takes 1,072 bytes, `ENTROPIC`'s description 1,277.
-* Now: requests wait in a 256-byte inbox (`Server::serve_waiting`) until 1,536 bytes are free (`REPLY_ROOM`,
-  checked against every applet's description in `oc-protocol/tests/server.rs`); samples leave that room; the
-  firmware reads a packet only when `Server::has_room_for` it. The page also refuses a capture or a list of slots
-  that is not whole (`Instances::is_whole`) rather than draw it.
+* Now: requests wait in an inbox (`Server::serve_waiting`) until 1,536 bytes are free (`REPLY_ROOM`, checked
+  against every applet's description in `oc-protocol/tests/server.rs`); samples leave that room; the firmware reads
+  a packet only when `Server::has_room_for` it. The inbox holds two high-speed USB packets (1 KiB): first 256 bytes,
+  less than the packet the firmware reads whole, it left the probe and the page without any answer. The page also
+  refuses a capture or a list of slots that is not whole (`Instances::is_whole`) rather than draw it.
