@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-009 |
-| **Date** | 2026-11-17 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `555f492` (`framebuffer.rs`), `ec140ed` (`ssd130x.rs`, SSD1306 by default), `3f50a42` (SH1106 by default), `2deca8a` (features relayed by `xtask`); revisions: see [R1](#r1) to [R6](#r6) |
+| **Commits** | `555f492` (`framebuffer.rs`), `ec140ed` (`ssd130x.rs`, SSD1306 by default), `3f50a42` (SH1106 by default), `2deca8a` (features relayed by `xtask`); revisions: see [R1](#r1) to [R7](#r7) |
 | **Relations** | the reference screens of D-013; the shared bus of D-010; the screen by pages from D-023 (option C+); the frame sent by the audio interrupt (D-033); drawing primitives and `embedded-graphics` as a test dependency in D-030 |
 
 ## 1. Context
@@ -19,7 +19,9 @@ Needs that appeared later:
 
 * drawing and sending a whole frame in one tick took longer than the tick ([R2](#r2));
 * drawing text was most of the drawing's cost ([R4](#r4)), and an applet must choose its own lettering ([R5](#r5));
-* the audio interrupt owns the shared bus ([R6](#r6)).
+* the audio interrupt owns the shared bus ([R6](#r6));
+* in a list, a label starting with `T` or `I` began a pixel right of the others, and one holding them had uneven
+  holes (`BIAS`): 5×8 centres those glyphs in their cell ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -47,7 +49,9 @@ Needs that appeared later:
 
 * with `embedded-graphics`, pixel by pixel;
 * column by column, a glyph's column copied into the framebuffer's bytes ([R4](#r4));
-* in one fixed 5×8 font aligned on the pages, or in a font each applet chooses ([R5](#r5)).
+* in one fixed 5×8 font aligned on the pages, or in a font each applet chooses ([R5](#r5));
+* a glyph narrower than its cell ([R7](#r7)): left as `embedded-graphics` draws it; moved left in the font tables;
+  the whole line moved left when that glyph starts it; **each glyph its ink's width and a letter gap, on request**.
 
 ## 3. Decision
 
@@ -58,6 +62,10 @@ Needs that appeared later:
 * `oc_core::text` draws text column by column (`FrameBuffer::paint_column`) in a `ColumnFont` each applet chooses
   through its `TextStyle`; `text::fonts` holds six fonts generated from `embedded-graphics`' ASCII fonts
   ([R4](#r4), [R5](#r5)). Shapes are `oc_core::gfx`'s (D-030). `embedded-graphics` is the tests' reference only.
+* `TextStyle::proportional` draws each glyph at its ink's width followed by the font's letter gap (the advance less
+  the ink of `H`), a blank glyph a whole cell. The labels of the engine's lists and of the applets' settings, the
+  port names of the routing page and the patch names use it; a number, a value that changes and a text whose
+  characters line up with other lines keep their cells ([R7](#r7)).
 * `oc_drivers::ssd130x` drives the panel, parameterised by `Controller`: SH1106 by default, SSD1306 and SSD1309 as
   the `ssd1306` / `ssd1309` features, relayed by `cargo xtask build|size|hex|flash --features` ([R1](#r1)).
 * On the module, `present` hands the frame to the audio interrupt, which sends it in chunks between samples
@@ -81,6 +89,11 @@ Needs that appeared later:
   interrupt sends the frame in pieces short enough to sit between two samples.
 * **Column by column rather than pixel by pixel** ([R4](#r4)). Text took ≈ 96 % of the Diagnostic screen's drawing;
   on the module, `render` went from 645.5 to 87.8 µs, with the same pixels as `embedded-graphics`.
+* **Proportional labels rather than glyphs moved in the tables or a line moved as a whole** ([R7](#r7)). Moving `T`
+  left in its cell puts its hole after it, and drifts from the generated tables; moving the line only fixes its
+  start (`BIAS` keeps its hole). Labels do not change while shown, so losing the cells costs nothing there; a value
+  that changes keeps them, so that its digits do not shift, and a line whose parts line up with other lines is
+  drawn in pieces (a patch's number, then its name).
 * **A font per applet rather than one fixed font** ([R5](#r5)). Page alignment and the 5×8 font were display choices
   of the Diagnostic, not constraints. The cost of the generality was measured small (a text screen 1.06 → 1.72 µs on
   the host).
@@ -181,3 +194,17 @@ Needs that appeared later:
   sends it in chunks of a few tens of bytes between two samples (`ssd130x::FrameStream`, the same bytes as
   `Ssd130x`, tested against each other).
 * Initialisation stays blocking, before the interrupt.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-06: list labels drawn proportional
+
+* `TRIG DLY` in `SETUP` looked a pixel right of `ENC LEFT`, and `BIAS` had a two-pixel hole before its `I`: `FONT_5X8`
+  centres `T`, `I`, `0` and `1` in columns 1 to 3 of their cell, where `E` starts at column 0; `Y`, `m`, `w` fill
+  their cell and touch the next letter.
+* `TextStyle::proportional`: each glyph takes its ink's width and the font's letter gap (`ColumnFont::letter_gap`,
+  the advance less the ink of `H`, computed when the font is built); a blank glyph a whole cell. Used by the labels
+  of `SETUP`, `GLOBAL`, the app menu, the routing page's port names, the applets' setting labels and the patch names
+  of `PATCHES` (drawn after their number, which keeps its cell).
+* Examined first: moving the glyphs left in the tables (the hole goes after the letter), and moving the whole line
+  left when its first glyph is set further right (the first draft of this revision: the holes inside a word stay).
