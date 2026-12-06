@@ -42,6 +42,11 @@ const MAX_PACKET: u16 = 512;
 /// [`MAX_PACKET`] as a buffer length.
 const PACKET_BYTES: usize = MAX_PACKET as usize;
 
+// The probe port is read a packet at a time, only when the server's inbox
+// has room for a whole one: a larger packet than it plans for would never
+// be read, and the probe would get no reply.
+const _: () = assert!(PACKET_BYTES <= oc_protocol::server::HOST_PACKET);
+
 /// Control packets on endpoint 0.
 const EP0_PACKET: u8 = 64;
 
