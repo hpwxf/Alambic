@@ -1,57 +1,107 @@
-# D-036 — Module partagé de modulation par une entrée CV (`oc_core::modulation`)
+# D-036 — A shared module for modulation by a CV input (`oc_core::modulation`)
 
 | | |
 |---|---|
-| **Identifiant** | D-036 |
-| **Date** | 2026-11-18 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | ce commit (ADR, extraction, `Ratchet` branchée dessus) |
-| **Relations** | sort de `RATCHET` la mécanique de D-035 pour d'autres applets (D-021) ; `oc-core` seul porteur du comportement (D-002) ; écran par `gfx` / `text` (D-030) ; deuxième utilisatrice : `SUPERSAW` (révision de D-037) |
+| **Identifier** | D-036 |
+| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it) |
+| **Relations** | takes D-035's mechanics out of `RATCHET` for other applets (D-021); `oc-core` as the only holder of behaviour (D-002); drawn with `gfx` / `text` (D-030); second user `SUPERSAW` (D-037); extended by D-045, D-048 and D-056 ([R1](#r1)) |
 
-## 1. Contexte
+## 1. Context
 
-D-035 a donné à `RATCHET` un sous-menu d'assignation des entrées : chaîne `borne(cv × SCALE + SHIFT, MIN, MAX)`,
-effet `SET` / `ADD` / `MUL`, plage vue glissante, `CENTER`, cadre par-dessus l'écran, deux barres. Tout vit dans
-`apps/ratchet/mod.rs`, mêlé aux réglages de la rafale. L'utilisateur demande (2026-11-18) d'en extraire la mécanique
-pour la réutiliser dans d'autres applets.
+D-035 gave `RATCHET` a submenu to assign its inputs: the chain `clamp(cv × SCALE + SHIFT, MIN, MAX)`, the effect
+`SET` / `ADD` / `MUL`, a sliding range seen, `CENTER`, a frame over the screen, two bars. All of it lived in
+`apps/ratchet/mod.rs`, mixed with the burst's settings.
 
-## 2. Options envisagées
+The need raised on 2026-11-18: extract the mechanics, to reuse them in other applets.
 
-* **Un module `oc_core::modulation`** : les types et la logique sans écran (`Assign`, `Effect`, la plage vue), plus
-  un éditeur (`AssignEditor`) qui suit le panneau et dessine le cadre ; l'applet ne fournit que ce qui dépend de son
-  paramètre.
-* **Un trait que chaque paramètre implémente** (nom, valeur, plage, application de l'effet) et un éditeur générique
-  sur ce trait.
-* **Ne rien extraire** avant une deuxième applet qui en ait besoin.
+Needs that appeared since ([R1](#r1)): the probe reaching every applet's inputs (D-045), an input reading another
+instance's port (D-048), the assignments kept outside the applets (D-056).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-Le module, sans trait : l'applet passe à l'éditeur une description de son paramètre par valeur (`Param` : nom,
-valeur affichée, plage de signal qui le balaie, positions sur sa barre) à chaque tick ou rendu. Un trait obligerait
-chaque paramètre à être un objet, alors que dans `RATCHET` ce sont des champs d'une même structure (`Burst`) ; une
-description par valeur se calcule à la demande et ne prête rien.
+**What to share:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* **a module `oc_core::modulation`**: the types and the logic without a screen (`Assign`, `Effect`, the range seen),
+  and an editor (`AssignEditor`) that follows the panel and draws the frame; the applet supplies only what depends
+  on its parameter;
+* a trait every parameter implements (name, value, range, applying the effect), and a generic editor over it;
+* nothing, until a second applet needs it.
 
-La proposition.
+## 3. Decision
 
-* **`oc_core::modulation`** (`modulation/mod.rs`) : `Effect` et `UNIT_MV` (sortis de `ratchet::burst`), `Assign`
-  (entrée, `SCALE`, `SHIFT`, `MIN` / `MAX`, effet ; `shape`, `reading`, `center`, `turn`), `AssignLine`, `multiplied`
-  (l'effet `MUL` sur une valeur entière), `usable_range(sweep, effect)` qui dérive de la plage `SET` d'un paramètre
-  (`sweep`) celles d'`ADD` (même largeur centrée sur 0 V) et de `MUL` (0 à 10 V) ; la plage vue (`Window`).
-* **`modulation::editor`** : `AssignEditor`, l'état du sous-menu ouvert (champ choisi, plage vue) ;
-  `follow(&mut Assign, input, sweep)` suit le panneau et dit s'il reste ouvert ; `observe` ajoute la lecture ;
-  `render(frame, &Assign, cv, &Param)` dessine le cadre, les champs et les deux barres.
-* **Ce qui reste à l'applet** : quels paramètres prennent une entrée et où ranger leurs `Assign` ; la plage `SET` de
-  chacun (sa correspondance volts → valeur) ; l'application de l'effet à sa valeur (`count_from`, `time_from`, … dans
-  `RATCHET`) ; le texte de la valeur et sa position sur la barre ; l'ouverture (clic droit sur l'écran principal) et
-  le dessin de l'écran sous le cadre.
-* **Comportement inchangé** : écrans de référence et tests de `RATCHET` identiques ; les tests de la mécanique passent dans
-  `tests/modulation.rs`.
+**The module, without a trait.** The applet hands the editor a description of its parameter by value (`Param`: name,
+value shown, positions on its bar) at each drawing, and the signal that sweeps it (`sweep`) at each tick.
 
-## 5. Ce qui nous ferait changer d'avis
+**`oc_core::modulation`** (`crates/oc-core/src/modulation/`) holds:
 
-* Une deuxième applet dont les paramètres ne tiennent pas dans `Param` (plusieurs barres, une valeur non scalaire) :
-  élargir `Param`, ou passer au trait.
-* Le besoin de persister les assignations (D-028) : `Assign` entre alors dans les réglages sérialisés.
+* `Effect`, `UNIT_MV`, `multiplied` (`MUL` on an integer value);
+* `Assign`: input, `SCALE`, `SHIFT`, `MIN` / `MAX`, effect; shaping, reading, `center`;
+* `usable_range(sweep, effect)`, which derives from a parameter's `SET` range those of `ADD` (the same width centred
+  on 0 V) and `MUL` (0 to 10 V);
+* the range seen (`Window`);
+* `Rate`, a parameter's bounds, value at 0 V and volts-to-units ratio, for applets that describe their settings by it
+  ([R1](#r1));
+* `Source`, the input: a CV jack or another instance's port (D-048, [R1](#r1));
+* the mark of a setting's input at the right of its row (`+CV1`, `=1:NOTE`, or a ring for none, [R1](#r1)).
+
+**`modulation::editor`**: `AssignEditor`, the open submenu's state (field picked, range seen); `follow` tracks the
+panel and says whether it stays open; `observe` adds a reading; `render` draws the frame, the fields and both bars.
+
+**`modulation::slots`** and **`modulation::pool`** ([R1](#r1)): a parameter's slot is its rank among its applet's
+assignable parameters (D-045); the assignments of every instance live in the host's pool, and the applet keeps only
+its submenu, an `AssignMenu` (D-056).
+
+**What stays with the applet:**
+
+* which parameters take an input (`ParamSpec::assignable`);
+* each one's `SET` range, its mapping from volts to value;
+* applying the effect to its value (`RATCHET`'s `count_from`, `time_from`, …);
+* the value's text and its position on the bar;
+* opening the submenu, and drawing its screen under the frame.
+
+The mechanics' tests are in `crates/oc-core/tests/modulation.rs`.
+
+## 4. Why
+
+* **A module rather than a trait per parameter.** A trait would make every parameter an object, while in `RATCHET`
+  they are fields of one struct (`Burst`). A description by value is computed on demand and borrows nothing.
+* **Extracting now rather than at the second applet.** Not recorded at the time. `SUPERSAW` took it up the same day
+  (D-037).
+* **The meaning of a parameter left to its applet rather than to the module.** The engine would otherwise have to
+  know what every parameter means (D-045).
+
+## 5. What would change our mind
+
+* An applet whose parameters do not fit `Param` (several bars, a value that is not a scalar): widen `Param`, or move
+  to the trait.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-18: initial decision
+
+* `oc_core::modulation` with `Effect`, `UNIT_MV`, `Assign`, `AssignLine`, `multiplied`, `usable_range`, `Window`, and
+  `modulation::editor` with `AssignEditor`; no trait.
+* The applet kept its `Assign`s, where it chose.
+* `RATCHET`'s behaviour unchanged: same reference screens and tests.
+* Signal then: the need to persist assignments (D-028) would put `Assign` in the serialised settings.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: the module as other decisions grew it (recorded on consolidation)
+
+Changes made by other decisions without a revision of this entry:
+
+* D-045 (2026-11-22): an applet's inputs are reached through the `App` trait; a parameter's slot is its rank among
+  the assignable ones (`modulation::slots`).
+* 2026-11-26 (`2aea88e`): `draw_input` marks a setting an input can move, a ring while it has none, shared by every
+  applet with assignable settings.
+* D-048 (2026-11-27): the input is a `Source`, a jack or another instance's port, which assigns strictly.
+* D-051 (2026-12-03): `Rate` describes a setting's response to an input, for `ACIDITY` and `MELODY`.
+* D-056 (2026-12-05): the assignments move to the host's pool (`modulation::pool`); the applet keeps only its
+  `AssignMenu`.
+* `Assign` is serialised in the patch (D-050). The signal "persist assignments" is obsolete.
