@@ -15,6 +15,7 @@ members = [
     "crates/oc-sim",
     "crates/oc-vcv-ffi",
     "crates/oc-web",
+    "crates/oc-websim",
     "xtask",
 ]
 
@@ -34,6 +35,7 @@ default-members = [
     "crates/oc-sim",
     "crates/oc-vcv-ffi",
     "crates/oc-web",
+    "crates/oc-websim",
     "xtask",
 ]
 
@@ -53,6 +55,8 @@ oc-protocol = { path = "crates/oc-protocol", version = "0.7.0" }
 oc-image = { path = "crates/oc-image" }
 oc-halfkay = { path = "crates/oc-halfkay" }
 oc-probe = { path = "crates/oc-probe", default-features = false }
+# Without its terminal interface: a dependent asks for it (journal/D-064).
+oc-sim = { path = "crates/oc-sim", default-features = false }
 # Build-script helper only: computes the build identifier (journal/D-025).
 oc-buildinfo = { path = "crates/oc-buildinfo" }
 # Reads the commit and dirty state for oc-buildinfo through gitoxide (pure
@@ -162,6 +166,11 @@ opt-level = 3
 # VCV Rack's module: the same per-sample path, instantiated here, at Rack's
 # sample rate.
 [profile.release.package.oc-vcv-ffi]
+opt-level = 3
+# The browser simulator (journal/D-064): the same per-sample path, and the
+# engine's tick, run inside the page's audio callback, which drops samples
+# rather than wait.
+[profile.release.package.oc-websim]
 opt-level = 3
 
 [profile.dev]

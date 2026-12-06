@@ -2794,6 +2794,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oc-websim"
+version = "0.7.0"
+dependencies = [
+ "oc-buildinfo",
+ "oc-core",
+ "oc-sim",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

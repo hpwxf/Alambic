@@ -10,6 +10,11 @@
 //! * [`braille`] — the 128x64 screen rendered as terminal glyphs;
 //! * [`tui`] — the interactive terminal interface.
 //!
+//! The last two, and the `oc-sim` command, come with the feature `tui`, on by
+//! default. Without it the crate is the simulator alone and builds for
+//! `wasm32-unknown-unknown`, where the browser simulator wraps it
+//! (journal/D-064).
+//!
 //! # Example
 //!
 //! ```
@@ -30,10 +35,12 @@
 //! ```
 
 /// Dense 2x4 terminal glyphs for the module screen (braille by default).
+#[cfg(feature = "tui")]
 pub mod braille;
 pub mod clock;
 pub mod scenario;
 pub mod simulator;
+#[cfg(feature = "tui")]
 pub mod tui;
 
 pub use scenario::{Event, Scenario};
