@@ -7,9 +7,9 @@
 //! detectable — a human pressing "both together" lands the two presses twenty to
 //! fifty milliseconds apart, while the debouncer settles in three.
 //!
-//! The arbitration is deliberately timer-free: `up` and `down` act on **release**,
-//! and only when the chord did not form while they were down. Nothing has to be
-//! tuned, and the behaviour is identical at any tick rate.
+//! The chord's arbitration is deliberately timer-free: `up` and `down` act on
+//! **release**, and only when the chord did not form while they were down, so
+//! the chord has no delay to tune. Only the long press below counts time.
 //!
 //! The two encoder switches keep acting on press. They take no part in the chord,
 //! so there is nothing to arbitrate and no reason to make them feel sluggish.

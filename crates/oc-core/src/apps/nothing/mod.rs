@@ -4,7 +4,8 @@
 //! The pool always holds [`MAX_INSTANCES`](super::MAX_INSTANCES) applets;
 //! a slot nobody uses holds this one, which the menu replaces like any
 //! other, and which `-` in the menu puts back. Its screen has no title
-//! (journal/D-054) and says what the slot is and how to fill it.
+//! (journal/D-054) and says what the slot is and how to fill it. Its user
+//! guide: `README.md` beside this file.
 
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::sound::Params;

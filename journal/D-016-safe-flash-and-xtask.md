@@ -1,63 +1,140 @@
-# D-016 — `cargo xtask` seul point d'entrée ; flash = validations puis `teensy_loader_cli`, sans sonde USB
+# D-016 — `cargo xtask` as the single entry point; flashing = checks, then `teensy_loader_cli`, no USB detection
 
 | | |
 |---|---|
-| **Identifiant** | D-016 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01, complétée le 2026-08-02) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `1524760` (`xtask build|size|hex`), `ec140ed` (`xtask flash`, `validate.rs`), `6f81467` (vérifications de disposition), `2deca8a` (relais des features) |
+| **Identifier** | D-016 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `1524760` (`xtask build`, `size`, `hex`), `ec140ed` (`xtask flash`, `validate.rs`), `6f81467` (layout checks), `2deca8a` (features relayed); revisions: `ec140ed` ([R1](#r1)), `86e80dd` ([R2](#r2)), `fb6f3a1`, `63a6608`, `1438b5c`, `6e02676` ([R3](#r3)) |
+| **Relations** | HalfKay in ROM (D-007); the layout checklist of D-004; the CI of D-017; the reserved flash of D-028 and D-060; the 134-baud restart of D-029; the gate shared with the browser flasher of D-031; the release images of D-034 |
 
-## 1. Contexte
+## 1. Context
 
-Construire, mesurer, empaqueter et flasher demande une suite d'étapes faciles à rater (cible, script de lien,
-`objcopy`, HEX, chargeur). Le plan voulait que `cargo xtask flash` refuse tout binaire suspect avant d'écrire sur le
-module, alors même que HalfKay rend le « brick » impossible (D-007).
+Building, measuring, packaging and flashing take a series of steps that are easy to get wrong: the target, the link
+script, `objcopy`, the HEX, the loader. The foundation plan wanted `cargo xtask flash` to refuse any suspicious
+binary before writing to the module, even though HalfKay makes a "brick" impossible (D-007).
 
-## 2. Options envisagées
+Needs that appeared later:
 
-**A** — Scripts shell / `Makefile` + `teensy_loader_cli` à la main.
+* A regression of the FCB or the vector table would only show at flash time ([R2](#r2)).
+* The browser flasher needed the same checks; the settings and patches took the top of the flash; a module could be
+  restarted into its bootloader over USB ([R3](#r3)).
 
-**B** — Un crate `xtask` (clap) comme **seul** point d'entrée : `build`, `size`, `hex`, `flash`, `vcv`. Le flash
-valide l'ELF, imprime ses faits et un SHA-256, demande confirmation (`--yes` pour l'automatisation, `--dry-run` pour
-valider seulement) et **délègue** l'écriture à `teensy_loader_cli` sans réimplémenter le protocole HID HalfKay.
+## 2. Options considered
 
-**C** — Réimplémenter le protocole HalfKay en Rust (`hidapi`) : détection du Teensy, pas de dépendance externe.
+**The entry point:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — shell scripts or a `Makefile`, and `teensy_loader_cli` by hand.
+* **B** — an `xtask` crate (clap) as the **single** entry point: `build`, `size`, `hex`, `flash`, `vcv`. Flashing
+  validates the ELF, prints its facts and a SHA-256, asks for confirmation (`--yes` for automation, `--dry-run` to
+  validate only) and **delegates** the writing to `teensy_loader_cli`, without reimplementing HalfKay's HID
+  protocol.
+* **C** — reimplement HalfKay's protocol in Rust (`hidapi`): Teensy detection, no external dependency.
 
-**B**. Plan de fondation, Key Decision 4 (validée) : « `cargo xtask flash` en garde-fou, `teensy_loader_cli` en
-exécutant ». Le plan listait sept vérifications, dont la détection du périphérique (VID `16C0`).
+**Detecting the Teensy before flashing** ([R1](#r1), [R3](#r3)):
 
-## 4. Ce que nous avons décidé, et pourquoi
+* check for the device (VID `16C0`), as the plan's sixth check;
+* no detection, a standing warning that points to the PROGRAM button;
+* ask a running module to restart into its bootloader, at 134 baud on its serial ports, then wait for HalfKay.
 
-**B**. Vérifications réalisées (`validate.rs`, toutes rapportées d'un coup) : classe ELF, endianness, `EM_ARM`, ABI
-ARM, taille chargeable sous 1 984 Kio, segment FlexSPI Configuration Block, couverture des segments, table des
-vecteurs et vecteur de reset, cible. `cargo xtask size` ajoute une liste de contrôle de disposition (D-004). Le
-chargeur n'est **jamais** invoqué sur une image rejetée.
+**Where the real image is validated** ([R2](#r2)):
 
-Écart au plan : **pas de détection USB**. `warn_about_device()` l'assume : « We deliberately avoid a USB/HID
-dependency; without one we cannot probe for a Teensy, so the operator is always steered toward the button rather
-than given a false "device found" signal. »
+* at flash time only;
+* also in CI, with `cargo xtask flash --dry-run`.
 
-`2deca8a` relaie `--features` (variantes d'OLED) à toutes les sous-commandes, pour que le flash d'une variante
-passe par la même validation.
+## 3. Decision
 
-## 5. Ce qui nous ferait changer d'avis
+**B.** `cargo xtask` builds, measures, packages and flashes: `build`, `size`, `hex`, `flash`, `vcv`, and `web` for
+the browser tools (D-031). `--features` (the OLED variants) reaches every subcommand, so a variant goes through the
+same gate.
 
-* Si l'on voulait flasher une image construite ailleurs (artefact de CI) : aujourd'hui `flash` reconstruit
-  toujours depuis les sources, donc l'image flashée n'est pas celle que la CI a produite.
-* Si `teensy_loader_cli` disparaissait des gestionnaires de paquets, C redeviendrait pertinent.
+**The gate** (`oc_image::validate`, reached as `xtask::validate`, [R3](#r3)):
 
-## Révision (2026-08-01, `ec140ed`)
+* every rejection is reported at once;
+* ELF class, endianness, `EM_ARM`, ARM ABI;
+* loadable size under 1,984 KiB, and no loaded segment reaching the reserved top 64 KiB of the flash
+  (`0x601F_0000`.., D-028, D-060, [R3](#r3));
+* the FlexSPI Configuration Block segment, the coverage of the segments, the vector table and the reset vector, the
+  target.
 
-Vérification n° 6 du plan (« Périphérique Teensy détecté (VID `16C0`) ») abandonnée, remplacée par un avertissement
-permanent qui renvoie au bouton PROGRAM.
+`cargo xtask size` adds a layout checklist (D-004, D-038).
 
-## Points ouverts (revue du 2026-11-16)
+**Flashing** (`xtask/src/flash.rs`):
 
-* **Traité au lot 3a (2026-11-16)** : le job `firmware` lance `cargo xtask flash --dry-run` après `hex` ; l'empreinte
-  SHA-256 du `.hex` apparaît dans le journal de CI et peut être comparée à celle qu'affiche un flash local (même
-  chemin `dist/oc-firmware.hex`). Constat d'origine : la validation de l'**image réelle** (`validate_image` sur l'ELF produit) ne tourne qu'au flash : la CI construit,
-  mesure et empaquette, mais ne lance pas `cargo xtask flash --dry-run`, qui ne demande pourtant ni module ni
-  chargeur. Une régression du FCB ou de la table des vecteurs ne serait vue qu'au moment de flasher.
+* `flash` always builds from the sources, then runs the gate; the loader is **never** run on a rejected image.
+* It prints the image's facts and the SHA-256 of the ELF and of the HEX.
+* It asks for confirmation, and refuses without a terminal unless `--yes`; `--dry-run` stops before any upload.
+* It asks a running module to restart into its bootloader by setting its serial ports to 134 baud
+  (`oc_probe::port`, D-029, [R3](#r3)); otherwise the operator is told to press PROGRAM.
+* It hands the HEX to `teensy_loader_cli`.
+* There is **no USB detection**: the tool never says a device was found.
+
+CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)).
+
+## 4. Why
+
+* **B rather than A.** The steps that are easy to get wrong are written once, and every path to the device
+  (interactive, `--yes` or `--dry-run`) runs the same gate.
+* **B rather than C.** The plan made `teensy_loader_cli` the executor; why HalfKay was not reimplemented was not
+  recorded at the time. The browser, which cannot run the loader, has its own HalfKay over WebHID (`oc-halfkay`,
+  D-031).
+* **No USB detection rather than checking for the device** ([R1](#r1)). "We deliberately avoid a USB/HID dependency;
+  without one we cannot probe for a Teensy, so the operator is always steered toward the button rather than given a
+  false 'device found' signal."
+* **A restart at 134 baud** ([R3](#r3)). Every firmware since lot 3b3 honours that rate, whatever its probe
+  protocol, so a flash needs neither a PROGRAM press nor a reboot first. Setting a serial port's rate needs no
+  USB/HID dependency.
+* **The gate in CI too** ([R2](#r2)). It needs neither a module nor the loader. A regression of the FCB or of the
+  vector table shows at the push, not at flash time.
+* **The gate in `oc-image`** ([R3](#r3)). The browser flasher runs the very same checks.
+
+## 5. What would change our mind
+
+* `teensy_loader_cli` disappearing from the package managers: the command line would then need a HalfKay of its own,
+  as the browser has.
+* Flashing from the command line an image built elsewhere (a CI or release artefact): `cargo xtask flash` always
+  rebuilds, so the image it flashes is not the one CI produced. The browser flasher takes such an image (D-031).
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-08-01: initial decision (retrospective, recorded on 2026-11-16)
+
+* **B**: the foundation plan's Key Decision 4, marked as validated: "`cargo xtask flash` as the guard,
+  `teensy_loader_cli` as the executor". The plan listed seven checks, among them detecting the device.
+* Completed on 2026-08-02: the layout checks (`6f81467`) and `--features` relayed to every subcommand (`2deca8a`).
+
+<a id="r1"></a>
+
+### R1 — 2026-08-01: no device detection (`ec140ed`)
+
+* The plan's sixth check, "Teensy device detected (VID `16C0`)", is dropped.
+* A standing warning replaces it, pointing to the PROGRAM button (`warn_about_device()`).
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16: the gate on the real image in CI (lot 3a, `86e80dd`)
+
+* The review of 2026-11-16 found that the real image was validated only at flash time: CI built, measured and
+  packaged, but did not run `cargo xtask flash --dry-run`, which needs neither a module nor the loader.
+* The `firmware` job now runs it after `hex`. The HEX's SHA-256 shows in the CI log, and can be compared with the one
+  a local flash prints (same path, `dist/oc-firmware.hex`).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the gate shared, the reserved flash, the restart at 134 baud (recorded on consolidation)
+
+These changes came with other entries, or with none, and were not recorded here.
+
+* **The reserved flash** (2026-11-16, `fb6f3a1`, D-028): the gate rejects a segment that reaches `0x601F_0000`,
+  where the settings live, and the patches since D-060.
+* **The gate in `oc-image`** (D-031, 2026-11-17, `63a6608`): the browser flasher runs the same checks;
+  `xtask::validate` re-exports it. The browser also accepts a HEX, with a reduced check (D-031, revision of
+  2026-11-17, `1438b5c`): it can flash the image CI or a release (D-034) publishes, which answers part of R0's signal
+  about an image built elsewhere.
+* **The restart at 134 baud** (2026-11-25, `6e02676`, no entry; D-029 still lists it as not done): `cargo xtask
+  flash` sets the module's serial ports to 134 baud before the loader. `warn_about_device()` is gone; the messages
+  say what was tried, never that a device was found.
+* **`cargo xtask web`** (D-031) builds the browser tools.

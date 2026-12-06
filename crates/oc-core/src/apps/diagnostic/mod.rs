@@ -10,16 +10,17 @@
 //! | Control              | Effect                                    |
 //! |----------------------|-------------------------------------------|
 //! | left encoder, turn   | select the channel driven by the offset   |
-//! | left encoder, press  | reset the trigger counters                |
+//! | left encoder, tap    | next output mode                          |
+//! | left encoder, hold   | reset the trigger counters                |
 //! | right encoder, turn  | change the offset by 100 mV per detent    |
 //! | right encoder, press | set the offset back to 0 V                |
-//! | up / down            | next / previous output mode, on release   |
 //!
-//! `up` and `down` act on release rather than on press because holding both
-//! together is the global gesture that opens the app menu; see
-//! [`crate::buttons`] for why that has to be arbitrated before an applet sees
-//! anything. Every button press, either encoder's included, is counted (see
+//! `up` and `down` are the panel's (journal/D-046). Every button press,
+//! either encoder's and theirs included, is counted (see
 //! [`DiagnosticApp::button_press_count`]), the same way trigger edges are.
+//!
+//! A development tool that may be removed; how to use it: `README.md`
+//! beside this file.
 //!
 //! Each CV row shows the derived presence of the input (`P` present, `.`
 //! absent, [`crate::presence`]), whether it is moving (`~`), the trigger gate

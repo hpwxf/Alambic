@@ -16,7 +16,8 @@
 //! left switch edits the range: the left encoder moves its start, the right
 //! one its end, the right switch plays or stops, and the left switch
 //! leaves. Under the settings, the shape of
-//! the recording, the range marked and the playhead.
+//! the recording, the range marked and the playhead. How to use it:
+//! `README.md` beside this file.
 //!
 //! The recording lives in the arena, which the host lends to one instance
 //! only: another `RECORDER` reads `MEM BUSY`. Neither it nor the range goes
@@ -249,7 +250,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The settings at start: four levels at 1 kHz, played as recorded, in
+    /// The settings at start: two levels at 1 kHz, played as recorded, in
     /// a loop.
     // `MAX_VOICES` is 2; `From` is not `const`.
     #[allow(clippy::cast_possible_truncation)]

@@ -1,63 +1,87 @@
-# D-034 — Publication : le firmware à chaque étiquette, la page web sur GitHub Pages
+# D-034 — Release: the firmware at each tag, the web page on GitHub Pages
 
 | | |
 |---|---|
-| **Identifiant** | D-034 |
-| **Date** | 2026-11-18 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | ce commit (ADR, `.github/workflows/release.yml`, `.github/workflows/pages.yml`) |
-| **Relations** | prolonge D-017 (CI, image firmware en artefact) et D-031 (sonde et flasheur dans le navigateur) ; garde la barrière d'avant flash de D-016 |
+| **Identifier** | D-034 |
+| **Date** | 2026-11-18 (initial decision, [R0](#r0)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted |
+| **Commits** | `55d8c1e` (this entry, `.github/workflows/release.yml`, `.github/workflows/pages.yml`) |
+| **Relations** | extends D-017 (CI, the firmware image as an artefact) and D-031 (the probe and flasher in the browser); keeps D-016's pre-flash gate |
 
-## 1. Contexte
+## 1. Context
 
-La CI (D-017) construit l'image du firmware à chaque poussée, mais seulement en artefact de 90 jours, attaché à une
-exécution. Une version (0.5.0 et suivantes) n'a donc pas d'image durable à flasher, et la page de D-031 (sonde par
-Web Serial, flash par WebHID) ne se construit qu'en local (`cargo xtask web`), alors qu'elle n'a besoin que d'un
-contexte sûr (HTTPS) pour fonctionner. L'utilisateur demande (2026-11-18) un build du firmware à chaque étiquette et
-la page publiée sur GitHub, comme pour `hpwxf/pdf-shrinker` (déploiement Pages par GitHub Actions).
+CI (D-017) builds the firmware image on every push, but only as a 90-day artefact attached to a run. A version
+(0.5.0 and later) therefore has no lasting image to flash.
 
-## 2. Options envisagées
+D-031's page (probe over Web Serial, flashing over WebHID) is built only locally (`cargo xtask web`). It needs nothing
+but a secure context (HTTPS) to work.
 
-* **Firmware** : artefacts d'exécution seulement (l'existant) ; ou une *release* GitHub par étiquette `v*`, avec les
-  images attachées ; et, pour les images, l'ELF seul, le HEX seul, ou les deux, une ou plusieurs variantes d'écran.
-* **Page** : déployée à la main depuis `master` (`pdf-shrinker`) ; à chaque étiquette ; ou à chaque poussée sur
-  `master`.
+The need raised on 2026-11-18: a firmware build at each tag, and the page published on GitHub, as `hpwxf/pdf-shrinker`
+does (a Pages deployment by GitHub Actions).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-Deux workflows :
+**Where the firmware of a version lives:**
 
-* `release.yml`, sur une étiquette `v*` (ou à la main, l'étiquette en paramètre) : vérifier que l'étiquette est la
-  version du workspace, construire et mesurer (`xtask build`, `size`), passer la barrière d'avant flash
-  (`xtask flash --dry-run`), puis attacher à une *release* l'ELF et le HEX de l'écran par défaut (SH1106) et le HEX
-  des variantes SSD1306 et SSD1309, avec leurs empreintes SHA-256 ; les notes viennent de la section du
-  `CHANGELOG.md` de cette version ;
-* `pages.yml`, à chaque étiquette `v*` et à la main : construire la page (`xtask web`, CLI `wasm-bindgen` à la
-  version de `Cargo.lock`) et la déployer sur GitHub Pages. La page publiée correspond donc à la dernière version, pas
-  à un état intermédiaire de `master`.
+* run artefacts only, as before;
+* **a GitHub release per `v*` tag**, with the images attached.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Which images:**
 
-La proposition. Les raisons :
+* the ELF only, the HEX only, or **both**;
+* one screen variant, or **every screen variant**.
 
-* **Une release par étiquette** : l'image d'une version doit rester téléchargeable, avec son empreinte, sans
-  dépendre de la durée de vie d'un artefact ; l'ELF garde toutes les vérifications de la barrière (D-016), le HEX est
-  ce que demandent `teensy_loader_cli` et la page (D-031).
-* **Les variantes d'écran** : ce sont les seules features d'usage (`ssd1306`, `ssd1309`) ; `oled-spi-8mhz` et
-  `settings-stress` sont des outils de mise au point, pas des images à distribuer.
-* **La page sur étiquette** : la page flashe des images de release ; la publier au même moment garde les deux
-  accordées. Le déclenchement manuel reste pour republier sans nouvelle version.
-* **Une étiquette posée avant ces workflows** (`v0.5.0`, sur `e645c63`) ne les déclenche pas : GitHub lit le
-  workflow dans le commit étiqueté. On les lance alors à la main avec l'étiquette en paramètre ; le firmware est bien
-  construit depuis l'étiquette.
-* **Réglages uniques** : Settings › Pages › Build and deployment › Source : « GitHub Actions » (la page est ensuite à
-  `https://hpwxf.github.io/Alambic/`) ; et, pour le déploiement sur étiquette, Settings › Environments ›
-  `github-pages` › Deployment branches and tags : ajouter la règle d'étiquette `v*` (par défaut seule la branche par
-  défaut peut déployer). Lancé à la main depuis `master`, l'étiquette en paramètre `ref`, il n'en faut pas plus.
+**When the page is deployed:**
 
-## 5. Ce qui nous ferait changer d'avis
+* by hand from `master`, as `pdf-shrinker` does;
+* **at each `v*` tag**, and by hand;
+* at each push to `master`.
 
-* Des utilisateurs d'autres cartes (Teensy 4.1, D-003) : des images par carte.
-* Le plugin VCV Rack à distribuer : il demande le SDK Rack dans la CI et une construction par plateforme.
-* Une page qui doit suivre `master` (essais entre deux versions) : déploiement sur poussée, ou une seconde page.
+## 3. Decision
+
+Two workflows.
+
+**`.github/workflows/release.yml`**, on a `v*` tag, or by hand with the tag as input:
+
+* checks that the tag is the workspace version;
+* builds and measures (`cargo xtask build`, `size`) and passes the pre-flash gate (`cargo xtask flash --dry-run`)
+  for each image;
+* attaches to a release the ELF and HEX of the default screen (SH1106), the HEX of the SSD1306 and SSD1309 variants,
+  and their SHA-256 (`SHA256SUMS`);
+* takes the release notes from that version's section of `CHANGELOG.md`.
+
+**`.github/workflows/pages.yml`**, on a `v*` tag, or by hand with a tag or branch as input:
+
+* builds the page (`cargo xtask web`, the `wasm-bindgen` command line at `Cargo.lock`'s version) after testing
+  `oc-web` on the host;
+* deploys it to GitHub Pages. The published page matches the last version, not an intermediate state of `master`.
+
+A tag set before these workflows existed (`v0.5.0`, on `e645c63`) does not trigger them, since GitHub reads the
+workflow from the tagged commit: they are run by hand with the tag. The one-time repository settings are written at
+the head of `pages.yml`.
+
+## 4. Why
+
+* **A release per tag rather than run artefacts.** A version's image must stay downloadable, with its digest, beyond
+  an artefact's lifetime.
+* **The ELF and the HEX rather than one of them.** The ELF keeps every check of the gate (D-016); the HEX is what
+  `teensy_loader_cli` and the rest of the Teensy ecosystem take.
+* **Every screen variant rather than the default alone.** `ssd1306` and `ssd1309` are the only features meant for
+  use. `oled-spi-8mhz` and `settings-stress` are tuning tools, not images to distribute.
+* **The page on a tag rather than by hand or on each push.** The page flashes release images; publishing both at
+  the same moment keeps them in step. The manual trigger stays, to republish without a new version.
+
+## 5. What would change our mind
+
+* Users of other boards (Teensy 4.1, D-003): images per board.
+* The VCV Rack plugin to distribute: it needs the Rack SDK in CI and one build per platform.
+* A page that must follow `master` (trials between versions): deployment on push, or a second page.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-18: initial decision
+
+As above: `release.yml` and `pages.yml`, both on a `v*` tag and by hand.

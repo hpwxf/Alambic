@@ -1,232 +1,261 @@
-# D-043 — Un trait `App` : registre ouvert, modèle de paramètres et d'observables, écran propre à chaque app
+# D-043 — An `App` trait: an open registry, a model of parameters and observables, each app's own screen
 
 | | |
 |---|---|
-| **Identifiant** | D-043 |
-| **Date** | 2026-11-20 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | `8e475a4` (ADR) ; `f295b3f` (10a), `dc042fc` (10b), `b5c444a` (10d), `ff2c4e4` (10e) ; adoptée en `8b241ee` (10c) ; révisions `0ffeee3`, `69df592`, `f80ed9a` ; étape close le 2026-11-24 |
-| **Relations** | révisera D-021 (`AppHost` fermé, une instance de chaque app) et précisera D-002 (ce que le cœur sait des apps) ; laisse intacts D-033 et D-040 (l'interruption ne voit que `Setup` et `Voice`) ; la modulation de D-035 / D-036 et la persistance de D-028 deviennent des consommateurs du modèle ; la sonde de D-029 en est un consommateur prévu ; D-042 se rouvre quand plusieurs apps tourneront ensemble |
+| **Identifier** | D-043 |
+| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `8e475a4` (entry); `f295b3f` (10a), `dc042fc` (10b), `b5c444a` (10d), `ff2c4e4` (10e); adopted in `8b241ee` (10c); revisions `0ffeee3`, `69df592`, `f80ed9a`; step closed on 2026-11-24 |
+| **Relations** | revises D-021 (a closed `AppHost`, one instance per app) and specifies D-002 (what the core knows of the apps); leaves D-033 and D-040 intact (the audio interrupt sees only `Setup` and `Voice`); the modulation of D-035 / D-036, the persistence of D-028 and the probe of D-029 consume the model; step 2 of its path is D-044, step 3 is D-046, D-048 and D-050; extended by D-045 (assignments), D-056 (the host's pool), D-057 (`App::start`); D-042 reopens when apps exchange audio |
 
-## 1. Contexte
+## 1. Context
 
-Les applets vivent dans `oc_core::apps`. Elles ne dépendent que de la boîte à outils du cœur (`platform`,
-`framebuffer`, `text`, `gfx`, `fmt`, `fixed`, `modulation`, `presence`, `audio::wave`), ce qui est sain. L'inverse
-ne l'est pas : le cœur nomme chacune d'elles.
+On 2026-11-20 the applets lived in `oc_core::apps` and depended only on the core's toolbox (`platform`,
+`framebuffer`, `text`, `gfx`, `fmt`, `fixed`, `modulation`, `presence`, `audio::wave`). The reverse coupling was the
+problem: the core named each of them.
 
-| Couplage | Où | Effet |
-|---|---|---|
-| `AppHost` : un champ par app, aiguillage par `match`, aucun trait | `apps/mod.rs` | ensemble fermé : une app de plus modifie le cœur |
-| `AppId`, enum fermé, persisté par son indice | `menu.rs`, `system.rs`, `settings.rs` | « chaque nouvelle app vient en dernier » pour relire une sauvegarde |
-| un accesseur par app : `Engine::diagnostic()`, `Engine::apps().ratchet()`… | `engine.rs`, `apps/mod.rs`, 26 usages dans `oc-sim` et ses tests | les backends et les tests manipulent les types concrets |
-| un modèle de réglages refait à la main dans chaque app : `enum Setting`, `label`, `value_text`, `write_value` ; `modulation::editor::Param` rempli app par app au dessin | `apps/supersaw.rs`, `apps/ratchet/` | rien de commun à lire de l'extérieur, rien à sauvegarder d'une app |
-| la voix audio connaît le Supersaw (`Channel::Supersaw`, `Params::supersaw`, le banc dans `Voice`) | `audio/mod.rs` | hors du périmètre de cette entrée (§ 4, étape 2) |
+* `AppHost` had one field per app and dispatched by `match`, with no trait: a new app changed the core.
+* `AppId`, a closed enum, was persisted by its index, so every new app had to come last.
+* Each app had its own accessor (`Engine::diagnostic()`, `Engine::apps().ratchet()`…), 26 uses in `oc-sim` and
+  its tests: backends and tests handled the concrete types.
+* Each app rebuilt its settings model by hand (`enum Setting`, `label`, `value_text`, `write_value`), and filled
+  `modulation::editor::Param` at drawing time: nothing to read from outside, nothing to save.
+* The audio voice knew the Supersaw (`Channel::Supersaw`, `Params::supersaw`); that was left to D-044.
 
-Ce que l'utilisateur a fixé le 2026-11-20 :
+The requirements, set on 2026-11-20:
 
-* la modularité passe par un **trait**, maintenant ; la composition en crates (un paquet par app, un crate qui
-  assemble une image) viendra plus tard, si le besoin se confirme ;
-* à terme, le cœur doit faire **tourner plusieurs apps à la fois** et **router** des signaux entre elles, pas
-  seulement vers les entrées et sorties physiques ;
-* cette interface unifiée servira aussi à **interroger et piloter les apps à distance**, par l'USB ;
-* **l'écran reste propre à chaque app** : sur 128 × 64, chaque rendu s'optimise pour lui-même.
+* modularity through a **trait**, now; composition in crates (a package per app, a crate assembling an image)
+  later, if the need is confirmed;
+* the core must eventually **run several apps at once** and **route** signals between them, not only to the
+  jacks;
+* the same interface serves to **query and drive the apps remotely**, over USB;
+* **each app keeps its own screen**: on 128 × 64 pixels, each layout is tuned for itself.
 
-## 2. Options envisagées
+Two needs appeared once the probe and the web page used the model: a `set` that moves other parameters
+([R5](#r5)), and a setting whose label changes with another setting or that does not act for now ([R6](#r6)).
 
-* **Aiguillage** :
-  * **A** — l'enum fermé actuel, sans trait ;
-  * **B** — un trait `App` et des `&mut dyn App` sur des instances statiques (pas d'allocateur dans le firmware) ;
-  * **C** — un trait `App` et un enum d'aiguillage généré par une macro (statique, inliné).
-* **Accès aux apps depuis l'extérieur** : les accesseurs par app (actuel) ; un accès générique par identifiant
-  (`get(id) -> &dyn App`), plus un accès typé par `core::any::Any` pour les tests ; le modèle de paramètres seul.
-* **État des apps** : chaque app garde son modèle à elle (actuel) ; un modèle de paramètres et d'observables dans le
-  trait ; un registre de paramètres global dans le cœur, séparé des apps.
-* **Identité** : l'indice de l'enum `AppId` ; une clé stable déclarée par l'app.
-* **Écran et navigation aux encodeurs** : génériques, tirés du modèle ; propres à chaque app.
+## 2. Options considered
 
-## 3. Ce que l'assistant a proposé
+**Dispatch:**
 
-* **B** pour le contexte de contrôle : le plus simple, sans macro, et un `dyn` produit plutôt moins de code que la
-  monomorphisation. C reste la voie des nœuds DSP de l'étape 2, là où le coût par échantillon compte.
-* **Un registre sans accesseurs par app** : accès générique par identifiant ; accès typé par `Any` réservé aux tests ;
-  les tests qui le peuvent passent par le modèle de paramètres, comme le ferait l'hôte.
-* **Un modèle dans le trait**, sans allocation, descripteurs statiques :
+* **A** — the closed enum, no trait;
+* **B** — an `App` trait reached as `&dyn App` on statically placed instances (no allocator in the firmware);
+* **C** — an `App` trait and a dispatch enum generated by a macro (static, inlined).
 
-  ```rust
-  pub trait App {
-      fn key(&self) -> AppKey;                     // stable, persisted
-      fn name(&self) -> &'static str;
-      fn params(&self) -> &'static [ParamSpec];    // name, kind, range, unit
-      fn get(&self, index: usize) -> ParamValue;
-      fn set(&mut self, index: usize, value: ParamValue) -> Result<(), Refused>;
-      fn observe(&self, index: usize) -> Observed; // read-only: BPM, played pitch, counters
-      fn action(&mut self, index: usize);          // e.g. fire a burst by hand
-      fn update(&mut self, input: &InputSnapshot) -> Params;
-      fn render(&self, frame: &mut FrameBuffer, context: &TickContext);
-  }
-  ```
+**Access from outside:**
 
-  Un même `set`, avec les mêmes bornes, pour un cran d'encodeur, une écriture par USB, une restauration depuis la
-  flash et, plus tard, une route depuis une autre app. Une valeur jouée (déplacée par une CV) est un observable,
-  pas un paramètre écrit.
-* **L'écran et la navigation restent dans l'app** : ordre des réglages, pages, mise en page. Le modèle décrit l'état,
-  pas l'affichage ; une app peut s'en servir pour écrire un libellé, sans obligation. Le sous-menu d'assignation des
-  CV (D-035, D-036), déjà commun, peut lire plage et valeur jouée dans le modèle ; son dessin ne change pas.
-* **Une clé stable** `AppKey(u16)`, de valeur égale à l'indice actuel de chaque app : une sauvegarde de
-  `startup_app` faite avant ce changement se relit telle quelle (D-028).
-* **La sonde** : le serveur tourne déjà dans la boucle ; une écriture distante suit le chemin d'un cran d'encodeur,
-  sans synchronisation nouvelle, testable sur `mock_engine`. Messages prévus (`oc-protocol`, version à monter) :
-  `ListApps`, `DescribeApp`, `GetParam`, `SetParam`, `Act`, `Select`, et des valeurs choisies dans `Stream`.
-* **Une trajectoire par étapes**, chacune avec son ADR, tout dans `oc-core` jusqu'à la quatrième :
-  1. le trait, le registre et le modèle (cette entrée) ;
-  2. une voix extensible : chaque app apporte son nœud DSP (`Setup` et rendu), `audio` ne nomme plus le Supersaw ;
-  3. plusieurs instances, une seule ayant le focus (panneau et écran), le routage au rythme de contrôle (les
-     `Source`s de `modulation` étendues aux sorties d'une autre instance), le patch persisté ;
-  4. la composition en crates ou en features par app, si le budget ITCM (D-038) ou des apps tierces le demandent ;
-  5. le routage audio entre apps, en rouvrant D-042 (calcul par blocs).
-* **Performances** : le trait vit dans la boucle à 1 kHz ; depuis D-040 l'interruption ne voit que `Setup` et
-  `Voice`. Coût audio de l'étape 1 : nul par construction. Dans la boucle, quelques appels indirects par tick sur
-  600 000 cycles ; `get` et `set` hors du chemin de chaque tick ; descripteurs en flash. Le coût audio réel se pose
-  à l'étape 2 (un appel indirect par nœud et par échantillon, estimé à 10 à 20 cycles, non mesuré, contre ≈ 700
-  pour la voix du Supersaw), et surtout quand plusieurs apps actives additionneront leurs DSP.
+* an accessor per app (as before);
+* generic access by identifier (`get(id) -> &dyn App`), plus typed access through `core::any::Any` for tests;
+* the parameter model alone.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**The apps' state:**
 
-**Proposée.** Tranché par l'utilisateur le 2026-11-20 : un trait maintenant, la composition plus tard ; l'écran propre
-à chaque app ; l'interface unifiée comme base du contrôle à distance.
+* each app keeps its own model (as before);
+* a model of parameters and observables in the trait;
+* a global parameter registry in the core, apart from the apps.
 
-Reste à trancher au premier lot :
+**Identity:**
 
-* l'aiguillage, B ou C, par le coût en code mesuré ;
-* la forme exacte de `ParamSpec`, `ParamValue` et `Observed` (types de valeur : entier borné, choix dans une liste,
-  booléen ; unité ; pas d'un cran), éprouvée sur `RATCHET` et `SUPERSAW`, les deux apps les plus riches en réglages ;
-* ce que les tests lisent par le modèle et ce qu'ils gardent par l'accès typé.
+* the index of `AppId`;
+* a stable key declared by the app (`AppKey(u16)`);
+* the app's name ([R7](#r7)).
 
-Premier lot : le trait et le registre ; `DIAGNOSTIC` et `RATCHET` migrées d'abord, puis les autres ; les accesseurs
-par app retirés d'`Engine`, d'`AppHost` et d'`oc-sim`. Les messages de la sonde viennent dans un lot à part.
+**Screen and encoder navigation:** generic, derived from the model; or each app's own.
 
-**Critères d'acceptation du premier lot** (ce qui le fait passer à `adoptée`) :
+**A setting with two faces** (`RATCHET`'s `COUNT` or `GATE`, `FIRST` or `DIVISION`) ([R1](#r1)): one composite
+parameter; or two parameters.
 
-* sur le module, `cargo probe stats` : `voice` et `audio` inchangés au bruit près ; `update` et `render` à quelques
-  microsecondes de leur valeur d'avant ;
-* criterion : `engine/tick_idle`, `engine/tick_busy` et `voice/*` inchangés au bruit près ;
-* coût en `.text` relevé par différence de `cargo xtask size` (méthode de D-038) ;
-* écrans de référence inchangés, sans `UPDATE_SCREENS` ; une sauvegarde faite avant le lot relue avec la même app de
-  démarrage.
+**After a `set` that moves other parameters** ([R5](#r5)): the reply carries every parameter that moved; or the
+host reads the values back.
 
-## 5. Ce qui nous ferait changer d'avis
+**A label that follows the screen** ([R6](#r6)): rename the parameter; or keep a fixed name and add a label.
 
-* `voice` ou `audio` qui bougent : le trait a fui dans l'interruption ; le ramener dans la boucle.
-* Un coût en `.text` de plus de quelques kilo-octets, ou l'ITCM à court (D-038) : C au lieu de B.
-* Une app réelle que le modèle ne décrit qu'avec des contorsions (paramètre composite, bornes qui dépendent d'un autre
-  réglage, liste de longueur variable) : garder le modèle minimal et laisser ce réglage hors du modèle plutôt que de
-  le compliquer pour tous.
-* Des tests moins lisibles par le modèle que par le type concret : l'accès typé leur reste.
-* Un contrôle distant qui demande d'écrire hors de la boucle (latence) : une file de commandes vidée par la boucle,
-  jamais d'accès direct depuis un autre contexte.
+## 3. Decision
 
-## Lots 10a et 10b (2026-11-20) — ce que le premier lot a tranché
+**Dispatch B.** Every applet implements `App` (`crates/oc-core/src/apps/mod.rs`) and the engine reaches it only as
+`&dyn App`. The one `match` over the applets is `Instance::app` / `app_mut` ([R7](#r7)); `AppId` is the list of
+what the image composes.
 
-Le statut reste `proposée` jusqu'à la mesure sur le module (lot 10c). Ce que l'implémentation a fixé :
+**A registry without per-app accessors** ([R1](#r1)):
 
-* **Aiguillage B** (`&dyn App`) : `AppHost::get` / `get_mut` sont le seul `match` sur les apps ; `update` et
-  `render` passent par eux. Coût : `.text` +724 o, `.rodata` +192 o (les vtables) ; criterion `engine/tick_*` et
-  `voice/*` inchangés au bruit près.
-* **Pas d'`AppKey(u16)` pour l'instant** : écart à la proposition. `AppId` reste la liste de ce que l'image compose
-  et la clé persistée (son indice, inchangé, la règle « une nouvelle app en dernier » tient). Une clé séparée n'a
-  de sens qu'une fois la composition sortie du cœur (étape 4 de la trajectoire) ; elle viendra avec elle.
-* **Accès par type** : `AppHost::find::<T>()`, `Engine::app::<T>()`, `Simulator::app::<T>()` remplacent les six
-  accesseurs ; `Simulator::current()` rend l'app en cours comme `&dyn App`.
-* **Le modèle s'appelle `param_specs`, pas `params`** : `params` désigne déjà ce que portent les sorties
-  (`Engine::params`, `ToneApp::params`, `audio::Params`). Module `oc_core::apps::param` : `ParamSpec` (nom,
-  `Kind::Number { min, max, step, decimals, unit }` / `Choice` / `Toggle`, `assignable`), `ParamValue`, `Refused`,
-  `write_summary`. Méthodes du trait avec des défauts vides : `param_specs`, `get`, `set`, `observables`,
-  `observe`, `actions`, `act`.
-* **Bornes** : `set` refuse une valeur hors de la plage déclarée ou d'un autre type (`ParamSpec::check`) ; une
-  borne qui dépend d'un autre réglage resserre la valeur et `set` rend ce qu'il a appliqué (`FIRST` de `RATCHET`
-  à 2 s en `MODE FIRST`, 8 s en `SPAN`).
-* **Un réglage du panneau à deux faces devient deux paramètres** plutôt qu'un type composite : `COUNT` (1 à 32)
-  et `GATE` ; `FIRST` (ms) et `DIVISION` (avec `SYNC ON`). Le panneau ne change pas.
-* **Les six apps ont leur modèle** ; la ligne d'état du simulateur en est tirée (`write_summary`), au lieu d'un
-  `match` par app. Coût : `.text` +2 784 o, `.rodata` +1 840 o (descripteurs, noms, `get` / `set`), gardés par les
-  vtables même tant que rien dans le firmware ne les appelle ; c'est le coût du modèle, qu'un aiguillage C ne
-  changerait pas. Total du lot contre `master` : ≈ 5,4 Kio, sous le seuil du § 5.
+* `AppHost::get` / `get_mut` give an instance by `AppId` as `&dyn App`;
+* `AppHost::find::<T>()`, `Engine::app::<T>()` and `Simulator::app::<T>()` give the concrete type, for tests and
+  the simulator only; the engine never needs it.
 
-## Lot 10d (2026-11-20) — les apps par la sonde
+**The model in the trait**, without allocation, from static descriptors (`oc_core::apps::param`):
 
-* **Protocole v4** (`oc-protocol`) : requêtes `ListApps`, `DescribeApp`, `GetParam`, `SetParam`, `Observe`, `Act`,
-  `SelectApp` ; réponses `App`, `Spec` (paramètre ou observable, avec sa valeur), `ChoiceName` (un nom d'un choix,
-  pour qu'une réponse n'emprunte qu'une chaîne), `Action`, `Value`, `Observed` ; erreurs `NoSuchApp` et
-  `Refused(Refused)`. Une app est nommée par son indice dans `AppId`, un paramètre par le sien. `ParamValue`,
-  `Unit` et `Refused` sont ceux d'`oc-core`, sérialisés tels quels.
-* **Le serveur passe par le trait** : `Engine::app_mut` pour `set` et `act`, `Engine::select_app` pour la sélection
-  (comme le menu : un menu ouvert se ferme, l'écran système, l'assistant et l'écran de démarrage restent). Le
-  chemin d'une écriture distante est celui d'un cran d'encodeur, dans la boucle.
-* **L'hôte** (`oc-probe`) : `Client::apps`, `describe`, `get_param`, `set_param`, `observe`, `act`, `select_app` ;
-  le module `apps` trouve une app ou un paramètre par son nom (casse et ponctuation ignorées) ou son indice, lit
-  une valeur depuis du texte (`-1.5`, `A4`, `span`, `on`) et l'écrit avec `write_number`, la fonction d'`oc-core`
-  qui fait aussi le texte du simulateur ; CLI `apps`, `app`, `get`, `set`, `act`, `select`. `oc-web` reçoit les
-  nouvelles réponses (`MessageKind::Applet`) et construit les requêtes sans valeur ; la page ne s'en sert pas
-  encore, ni d'un `SetParam`, qui demande de lire une valeur selon son descripteur.
-* **Pas d'observables dans `Stream`** : différé, rien ne le demande encore.
-* **Coût** : `.text` +5 908 o, `.rodata` +980 o. Le lot entier (10a, 10b, 10d) contre `master` : `.text` +9,2 Kio
-  (163 Kio sur les 192 de l'ITCM), `.rodata` +2,9 Kio. Au-delà des « quelques kilo-octets » du § 5, mais ce coût
-  est celui du modèle et du protocole, que l'aiguillage C ne réduirait pas ; la marge de l'ITCM (D-038) est la
-  limite à surveiller.
+* `param_specs`: each parameter's `ParamSpec` (name, `Kind::Number { min, max, step, decimals, unit }`, `Choice`
+  or `Toggle`, `assignable`);
+* `get` and `set`; `set` refuses a value of another kind or outside the declared range (`ParamSpec::check`,
+  `Refused`) and returns what it applied, which a bound depending on another setting may narrow ([R1](#r1));
+* `observables` and `observe`: what the app plays once its inputs moved its parameters, what it measured or
+  counted; a value moved by a CV is an observable, never a parameter written;
+* `actions` and `act`.
 
-## Lot 10c (2026-11-21) — mesure sur le module, adoptée
+**One `set`** serves the probe, a patch restored (D-050, D-060) and a freeze published (D-049), with the bounds the
+panel uses. Another instance reaches a parameter through a CV assignment (D-048), not through `set` ([R7](#r7)).
 
-Relevé par l'utilisateur, `cargo probe stats` sur le module TLM, `SUPERSAW` en `F32`, `NOTE` et `DETUNE` modulés par
-du bruit, `MIX` 50 %, `SHAPE` 25 %, `STEREO ON`, avant (`8e475a4`) et après (`b5c444a`), environ 10 s chacun :
+**A setting with two faces is two parameters** ([R1](#r1)). `App::param_active` says which face acts now; the
+inactive one keeps its value and still takes one ([R6](#r6)).
 
-| Étape | Avant | Après |
-|---|---|---|
-| `voice` moyenne / max | 1,66 / 1,84 µs | 1,68 / 1,75 µs |
-| `audio` moyenne / max | 4,23 / 5,62 µs | 4,22 / 5,66 µs |
-| `voice_params` | 0,47 µs | 0,47 µs |
-| `update` moyenne / max | 15,10 / 18,13 µs | 14,87 / 18,02 µs |
-| `render` moyenne | 53,93 µs | 53,84 µs |
-| `outputs` / `usb` moyenne | 1,33 / 2,72 µs | 1,47 / 2,89 µs |
-| `tick` moyenne / max | 26,62 / 83,05 µs | 26,65 / 83,17 µs |
+**After a `set`, the host reads the values back** ([R5](#r5)). The reply to `SetParam` carries the parameter written
+only.
 
-`frame`, `period` et l'histogramme de gigue sont les mêmes. Les critères du § 4 sont tenus : `voice` et `audio`
-inchangés au bruit près (le trait n'a pas fui dans l'interruption), `update` et `render` dans le bruit, criterion
-inchangé (lot 10a), coût en code relevé (lots 10a, 10b, 10d), écrans de référence intacts. La relecture d'une sauvegarde
-d'avant le lot est tenue par construction (les indices d'`AppId` n'ont pas changé ; tests de `settings`), sans avoir
-été observée sur le module. **D-043 est adoptée.**
+**A fixed name, a label that follows the screen** ([R6](#r6)): `ParamSpec::name` finds a parameter; `App::param_label`
+is what the screen calls it now (`SPAN` for `RATCHET`'s `FIRST` in `MODE SPAN`).
 
-## Lot 10e (2026-11-21) — les apps dans la page web
+**Identity** ([R7](#r7)): no separate `AppKey`. An app is persisted by its name: the patch file (D-050) and the
+module's patches (D-060, by the name's hash). The `AppId` index names an app on the probe (`Target::App`) and is
+stored nowhere.
 
-La page a son panneau *Apps*, l'équivalent de la CLI. La logique reste dans le cœur wasm, testé sur l'hôte (D-031) :
-`AppList` et `AppView` absorbent les messages d'une réponse, puis donnent noms, valeurs, plages et éditeurs, et
-construisent les requêtes ; la lecture et l'écriture d'une valeur sont celles d'`oc_probe::apps`, la description est
-bâtie par les mêmes méthodes d'`AppDescription` que le client. Le JS ne fait que poser les champs et transmettre.
+**Each app keeps its screen and navigation**: order of settings, pages, layout. The model describes state, not
+display; an app may use it to write a label.
 
-## Révision du 2026-11-21 — un `set` peut déplacer d'autres paramètres
+**The probe** goes through the trait, in the loop, on the path of a detent ([R2](#r2)): `ListApps`, `DescribeApp`,
+`GetParam`, `SetParam`, `Observe`, `Act`, `SelectApp` (`crates/oc-protocol/src/lib.rs`). The CLI (`oc_probe::apps`)
+and the web page's *Apps* panel (`oc_web::applets`, [R4](#r4)) read and write values with the core's
+`write_number`, the function that also makes the simulator's status line (`write_summary`).
 
-Essai de la page par l'utilisateur : `GATE` off remettait `COUNT` à 32 sur le module, mais la page gardait 4, et
-valider 4 n'envoyait rien (le champ ne voyait pas de changement). Un `set` déplace parfois d'autres paramètres,
-comme le cran le ferait : l'autre face d'un même réglage (`GATE` et `COUNT`), une borne qui en dépend (`MODE` et
-`FIRST`). Le modèle le dit désormais (`App::set`, `Request::SetParam`) : **après un `set`, l'hôte relit les
-valeurs**. La page relit l'app entière (`DescribeApp`, une requête) et marque ce qui a bougé avec le réglage
-écrit (`AppView::refresh_request`, `absorb_refresh`, `param_moved`) ; la CLI imprime les autres paramètres changés
-(`oc_probe::apps::moved`). Dans la page, Entrée envoie toujours, même une valeur déjà affichée. La réponse à un
-`SetParam` ne porte toujours que le paramètre écrit : y joindre les autres alourdirait le protocole pour un cas que
-la relecture couvre.
+**The path**, one entry per step:
 
-## Révision du 2026-11-21 — un nom stable, un libellé qui suit l'écran
+1. the trait, the registry and the model (this entry);
+2. an extensible voice, each app bringing its DSP: D-044;
+3. several instances, one with the focus, routing at control rate, the patch persisted: D-046, D-048, D-050;
+4. composition in crates or features per app, if the ITCM budget (D-038) or third-party apps call for it; not done;
+5. audio routing between apps, reopening D-042; not done.
 
-Essai de la page par l'utilisateur : en `MODE SPAN`, l'écran du module appelle `SPAN` la ligne du temps, la page
-l'appelait toujours `FIRST`. Le **nom** d'un paramètre (`ParamSpec::name`) reste fixe : c'est lui qui le trouve
-(`cargo probe set ratchet first …` marche dans les deux modes). Son **libellé** est celui de l'écran à cet instant :
-`App::param_label`, `ParamSpec::name` par défaut, `SPAN` pour le `FIRST` de `RATCHET` en `MODE SPAN`. La réponse
-`Spec` porte les deux (**protocole v5**) ; l'hôte affiche le libellé, trouve par l'un ou l'autre, et la CLI montre
-`SPAN (FIRST)` quand ils diffèrent ; la page met les libellés à jour à chaque relecture, et la ligne d'état du
-simulateur les emploie.
+## 4. Why
 
-**Faces inactives** (même jour, à la demande de l'utilisateur) : `App::param_active`, vrai par défaut, dit si un
-paramètre agit maintenant. `RATCHET` : `FIRST` avec `SYNC OFF`, `DIVISION` avec `SYNC ON`, `COUNT` hors `GATE`. La
-réponse `Spec` porte l'indicateur (**protocole v6**) ; la page grise la ligne sans la bloquer (une face inactive garde
-sa valeur et la prend toujours, prête pour quand l'autre réglage la ramène), la CLI la marque `(inactive)`, la ligne
-d'état du simulateur l'omet comme l'écran.
+* **B rather than C.** B is the simplest, with no macro, and a `dyn` call produces rather less code than
+  monomorphisation. The trait lives in the 1 kHz loop, where a few indirect calls per tick cost nothing against
+  600 000 cycles; static dispatch is kept for the per-sample path (D-044). Measured: `.text` +724 B for the
+  dispatch, criterion unchanged ([R1](#r1)), `voice` and `audio` unchanged on the module ([R3](#r3)).
+* **A registry rather than per-app accessors.** A new app then changes `AppId` and the places that build one, not
+  the engine nor the backends. Tests that can go through the model do, as the host would; typed access stays for the
+  others.
+* **The model in the trait rather than each app's own or a global registry.** The panel, the probe, the flash and
+  the simulator read and write one description, with one set of bounds: a value set from afar behaves as one turned
+  by hand.
+* **Each app's screen rather than a generic one.** On 128 × 64 pixels, a generic layout serves no app well.
+* **Two parameters rather than a composite one** ([R1](#r1)). The model stays a list of plain values; the panel does
+  not change.
+* **Reading back rather than a longer reply** ([R5](#r5)). Joining the moved parameters to the reply would weigh on
+  the protocol for a case that one `DescribeApp` covers.
+* **A label beside a fixed name rather than a renaming** ([R6](#r6)). A command that finds `FIRST` keeps working in
+  both modes; the host shows what the screen shows.
+* **The name rather than an index or an `AppKey`** ([R7](#r7)). A key apart from the name made sense only once
+  composition left the core ([R1](#r1)); finding by name lets a patch outlive a firmware that adds, removes or
+  reorders apps (D-050, D-060).
+
+## 5. What would change our mind
+
+* `voice` or `audio` moving with a change to the trait: the trait has leaked into the interrupt; bring it back into
+  the loop.
+* The ITCM running short (D-038): C for the dispatch. The cost of the model and the protocol would stay ([R2](#r2)).
+* A real app that the model describes only with contortions (a composite parameter, a list of variable length):
+  leave that setting out of the model rather than complicate it for every app.
+* Tests less readable through the model than through the concrete type: typed access stays theirs.
+* Remote control that needs to write outside the loop (latency): a command queue drained by the loop, never direct
+  access from another context.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-20: initial decision, proposed
+
+* An `App` trait now, composition later; each app's own screen; the unified interface as the base of remote
+  control.
+* Proposed: dispatch B, a registry without per-app accessors, a model in the trait (`params`, `get`, `set`,
+  `observe`, `action`), a stable key `AppKey(u16)` equal to each app's index, the probe messages to come, and the
+  five-step path of field 3.
+* Left to settle by the first lot: B or C by measured code cost, the exact shape of `ParamSpec`, `ParamValue` and
+  `Observed` (tried on `RATCHET` and `SUPERSAW`), what tests read through the model.
+* Acceptance criteria: `voice` and `audio` unchanged on the module, `update` and `render` within a few
+  microseconds, criterion unchanged, the `.text` cost measured (D-038's method), reference screens unchanged, a
+  save made before the lot read back with the same startup app.
+* Signal recorded then: a `.text` cost of more than a few kilobytes would call for C; see [R2](#r2).
+
+<a id="r1"></a>
+
+### R1 — 2026-11-20: lots 10a and 10b, what the first lot settled
+
+* Dispatch B: `.text` +724 B, `.rodata` +192 B (the vtables); criterion `engine/tick_*` and `voice/*` unchanged.
+* No `AppKey(u16)`, a deviation from R0: `AppId` stays the list and the persisted key (its index). A separate key
+  would make sense once composition leaves the core (step 4).
+* Typed access `AppHost::find::<T>()`, `Engine::app::<T>()`, `Simulator::app::<T>()` replaces the six accessors.
+* The model is named `param_specs`, not `params`, which already names what the outputs carry. Module
+  `oc_core::apps::param`: `ParamSpec`, `Kind`, `ParamValue`, `Refused`, `write_summary`; trait methods with empty
+  defaults.
+* `set` refuses out of range or of another kind, and returns what it applied (`RATCHET`'s `FIRST` at 2 s in
+  `MODE FIRST`, 8 s in `SPAN`).
+* A setting with two faces becomes two parameters: `COUNT` and `GATE`; `FIRST` and `DIVISION`.
+* All six apps have their model; the simulator's status line comes from it. `.text` +2 784 B, `.rodata` +1 840 B.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-20: lot 10d, the apps through the probe
+
+* Protocol 4: requests `ListApps`, `DescribeApp`, `GetParam`, `SetParam`, `Observe`, `Act`, `SelectApp`; replies
+  `App`, `Spec`, `ChoiceName`, `Action`, `Value`, `Observed`; errors `NoSuchApp` and `Refused`.
+* The server goes through the trait, on the path of a detent, in the loop.
+* The host: `oc-probe`'s client and CLI (`apps`, `app`, `get`, `set`, `act`, `select`), finding by name or index;
+  `oc-web` reads the new replies.
+* No observables in `Stream`: deferred, nothing asks for it.
+* Cost: `.text` +5 908 B, `.rodata` +980 B; the whole of 10a, 10b and 10d `.text` +9.2 KiB (163 KiB of the ITCM's
+  192). Beyond R0's "few kilobytes", but this is the cost of the model and the protocol, which C would not reduce;
+  the ITCM margin (D-038) is the limit to watch.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-21: lot 10c, measured on the module, adopted
+
+* `cargo probe stats` on the module, `SUPERSAW` in `F32` with `NOTE` and `DETUNE` modulated by noise, before
+  (`8e475a4`) and after (`b5c444a`): `voice` 1.66 → 1.68 µs, `audio` 4.23 → 4.22 µs, `update` 15.10 → 14.87 µs,
+  `render` 53.93 → 53.84 µs, `tick` 26.62 → 26.65 µs (means).
+* Every criterion of R0 held. Reading back an older save held by construction (`AppId` indices unchanged, tests of
+  `settings`), not observed on the module.
+* Status `adopted`.
+
+<a id="r4"></a>
+
+### R4 — 2026-11-21: lot 10e, the apps in the web page
+
+The page has an *Apps* panel, the CLI's equivalent. The logic stays in the wasm core, tested on the host (D-031):
+`AppList` and `AppView` absorb replies and build requests; values are read and written by `oc_probe::apps`.
+
+<a id="r5"></a>
+
+### R5 — 2026-11-21: a `set` may move other parameters
+
+* Found on trying the page: `GATE` off put `COUNT` at 32 on the module while the page kept 4.
+* A `set` may move the other face of a setting or a bound that depends on it; after a `set`, the host reads the
+  values back. The page reads the whole app again and marks what moved; the CLI prints the other parameters that
+  changed (`oc_probe::apps::moved`).
+* The reply to `SetParam` still carries the parameter written only.
+
+<a id="r6"></a>
+
+### R6 — 2026-11-21: a stable name, a label that follows the screen; inactive faces
+
+* In `MODE SPAN` the module's screen calls the time row `SPAN`, the page still called it `FIRST`. `ParamSpec::name`
+  stays the name to find it by; `App::param_label` is the screen's label now. `Spec` carries both (protocol 5).
+* Same day: `App::param_active` says whether a parameter acts now (`RATCHET`: `FIRST` with `SYNC OFF`, `DIVISION`
+  with `SYNC ON`, `COUNT` outside `GATE`). `Spec` carries it (protocol 6); the page greys the row without blocking
+  it, the CLI marks it `(inactive)`.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-06: recorded on consolidation, what later decisions changed
+
+The text had not followed four later decisions; the code had.
+
+* **Identity (D-050, D-060).** No `AppId` index is stored any more: settings format 5 dropped the startup applet,
+  and patches find an applet by its name, the probe's file by the name itself (D-050), the module's patches by its
+  hash (D-060). The index names an app on the probe only.
+* **Instances (D-046).** `AppHost` holds four slots of `Instance`, whose `app` / `app_mut` is the one `match`; the
+  probe targets an applet or an instance (`Target`, protocol 9, now 14).
+* **The trait grew** without changing this decision: `update`, `render`, `observe` and `act` take the instance's
+  assignments (D-056); `start` (D-057); `save_state` / `load_state` (D-050); ports (D-046).
+* **Routing between apps** goes through CV assignments (D-048), not through `set` as R0 foresaw.

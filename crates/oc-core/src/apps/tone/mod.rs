@@ -9,7 +9,8 @@
 //! (journal/D-036, [`Assign`]). Neither takes an input at start: an
 //! unplugged input reads a few millivolts of noise on the module, and a test
 //! tone must stay clean until one is chosen. The sawtooth and the square are
-//! not band-limited and alias: that is expected of a test tone.
+//! not band-limited and alias: that is expected of a test tone. How to use
+//! it: `README.md` beside this file.
 
 use crate::apps::fresh::{self, Blank, Unstarted};
 use core::fmt::Write as _;

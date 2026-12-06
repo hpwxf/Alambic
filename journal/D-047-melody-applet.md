@@ -1,371 +1,323 @@
-# D-047 — Applet Melody : séquence cyclique de notes aléatoires contrôlables, gamme, accords diatoniques
+# D-047 — The Melody applet: a looping sequence of random but controllable notes, a scale, diatonic chords
 
 | | |
 |---|---|
-| **Identifiant** | D-047 |
-| **Date** | 2026-11-26 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`) ; implémentation `ee8914c` ; révision du 2026-11-26 : ce commit ; révision du 2026-12-05 (gamme `FREE`) : le commit qui l'ajoute |
-| **Relations** | ajoute une applet au registre de D-043 et une catégorie au menu de D-021 ; entrées et sorties routées par D-046 ; entrées CV par `oc_core::modulation` (D-036, D-045) ; sorties en millivolts tenus (D-005, D-033) ; arrondi au millivolt de la CV de hauteur laissé à D-041 ; tempo de l'horloge repris de Ratchet (D-032) |
+| **Identifier** | D-047 |
+| **Date** | 2026-12-06 (last revision, [R8](#r8)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)) |
+| **Relations** | adds an applet to D-043's registry and a category to D-021's menu; inputs and outputs routed by D-046; CV inputs through `oc_core::modulation` (D-036, D-045); outputs as held millivolts (D-005, D-033); rounding to the millivolt left to D-041; tempo taken from Ratchet (D-032); right long press taken by D-049's freeze; steps saved in the patch by D-050; step duration and the `CHANGE` renaming in D-058 |
 
-## 1. Contexte
+## 1. Context
 
-L'utilisateur demande (2026-11-26) une applet qui génère des mélodies, « une succession de notes aléatoires mais
-contrôlables », dans l'esprit du meloDICER (Vermona), de Mimetic Digitalis (Noise Engineering) et de Marbles
-(Mutable Instruments) :
+The request (2026-11-26): an applet that generates melodies, "a succession of random but controllable notes". The
+models named are the meloDICER (Vermona), Mimetic Digitalis (Noise Engineering) and Marbles (Mutable Instruments).
+It must offer:
 
-* séquences cycliques de longueur réglable ;
-* affichage en bas de l'écran des hauteurs des notes, avec un pointeur sur la position courante ;
-* génération aléatoire selon une probabilité de remplacement ;
-* le choix d'une gamme ;
-* la note sur la première sortie, des accords sur les suivantes ;
-* un trigger d'horloge et un trigger de reset ;
-* une édition de l'affichage : un appui sur le clic gauche y entre, l'encodeur gauche choisit la note, le droit sa
-  hauteur.
+* looping sequences of adjustable length;
+* at the bottom of the screen, the notes' pitches and a pointer on the current position;
+* random generation by a replacement probability;
+* a choice of scale;
+* the note on the first output, chords on the next ones;
+* a clock trigger and a reset trigger;
+* editing of the steps on screen.
 
-C'est le premier applet « séquence » : il lit des triggers et publie des CV de hauteur, quand Ratchet publie des
-triggers et `TONE` / `SUPERSAW` de l'audio.
+It is the first "sequence" applet. It reads triggers and publishes pitch CVs. Ratchet publishes triggers; `TONE`
+and `SUPERSAW` publish audio.
 
-## 2. Options envisagées
+Three needs appeared later:
 
-* **Mémoire d'un pas** : un degré de gamme (toujours juste, mais changer de gamme décale les octaves d'une gamme de
-  cinq notes à une de sept) ; ou un demi-ton au-dessus de la tonique, quantifié à la sortie (changer de gamme est
-  réversible).
-* **Aléa** : remplacement d'un pas à son passage avec une probabilité (Turing Machine, meloDICER) ; régénération de
-  toute la séquence à chaque tour ; distribution uniforme seule, ou resserrée autour d'un centre (`SPREAD` /
-  `BIAS` de Marbles) ; marche aléatoire depuis la note précédente (Mimetic Digitalis).
-* **Accords** : tierces empilées dans la gamme, de type réglable ; intervalles chromatiques fixes (majeur, mineur…,
-  qui sortent de la gamme) ; un décalage en degrés libre par sortie.
-* **Gate** : aucune (A note, B–D accord, l'horloge sert de gate) ; D en gate au choix.
-* **Transposition** : aucune ; par une entrée CV en V/oct, quantifiée sur la gamme.
-* **Reset** : retour immédiat au premier pas ; ou retour armé, l'horloge suivante jouant le premier pas (convention
-  Eurorack, qui évite un double premier pas quand reset et horloge arrivent ensemble).
+* **A loop that deforms live** ([R2](#r2)). On the Gamut Repetitor (Noise Engineering), a locked loop narrows,
+  stretches or slides when `Spread` or `Down/Up` is turned, without losing its shape. A memory of fixed semitones
+  does not allow it: the settings only act on later draws.
+* **A random rhythm that loops** ([R3](#r3)). The Gamut Repetitor and the meloDICER draw rests and ties apart from
+  the melody. A gate on every step does not allow it.
+* **Pitches between the notes** ([R5](#r5)). The voices show their pitch as the nearest note and an offset in
+  cents. An unquantised scale gives that offset a meaning.
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-Un demi-ton par pas, quantifié à la sortie ; remplacement au passage avec `PROB`, nouvelles notes dans `RANGE`
-octaves ; gamme et tonique ; accords diatoniques à type réglable (`TRIAD`, `7TH`, `SUS2`, `SUS4`, `OCT`) avec
-renversement ; D en gate au choix ; reset armé ; `TR1` horloge et `TR2` reset en ports d'entrée routables ; les
-réglages continus assignables à une entrée CV par le sous-menu commun ; clic gauche pour entrer dans l'édition des
-pas, `up` / `down` restant au panneau (D-046). En option, posées à l'utilisateur : transposition par CV, `SPREAD` /
-`BIAS`, marche, absence de répétition, action `REROLL`.
+**What a step holds as its pitch:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* a **scale degree**: always in key, but changing the scale shifts the octaves (five notes against seven);
+* a **semitone above the root**, quantised at the output: changing the scale is reversible;
+* semitones plus a **window offset** in semitones: centring, but nothing live on the loop;
+* a **normalised place in a window**, projected at the output: every window setting acts live.
 
-Les propositions, avec toutes les options (réponses de l'utilisateur, 2026-11-26) :
+**Drawing:**
 
-* **Pas** : 32 au plus, une note en demi-tons au-dessus de la tonique (0 à 48), quantifiée à la sortie au plus proche
-  dans la gamme (égalité vers le bas). Une gamme se change sans perdre la séquence.
-* **Aléa** : à chaque pas atteint, la note est remplacée avec la probabilité `PROB` (0 % : la boucle se répète,
-  100 % : tout est neuf). Sans `JUMP`, la note est tirée dans `RANGE` octaves, uniforme à `SPREAD` 100 %, en
-  triangle autour de `BIAS` en dessous ; `REPEAT OFF` refait un tirage égal à la note précédente. Avec `JUMP` 1 à 7,
-  marche de ±1 à `JUMP` degrés depuis le pas précédent, jamais nulle, réfléchie aux bords. `REROLL` (panneau et
-  sonde) retire toute la séquence. Générateur xorshift à graine fixe, comme Ratchet : un rejeu est identique.
-* **Gamme** : `SCALE` parmi treize (chromatique, majeur, mineur, les modes, mineur harmonique, pentatoniques, blues,
-  par tons), `ROOT` de C à B, `OCTAVE`, et `TRANSPOSE` en demi-tons assignable, qui prenait `CV1` en `ADD` au démarrage (retiré, voir la révision)
-  (1 V = 12 demi-tons), comme `NOTE` de `SUPERSAW`.
-* **Accords** : B, C, D portent des tierces empilées dans la gamme depuis le degré de A, de type `CHORD`, renversées
-  par `INVERT` ; la gamme chromatique emprunte les degrés de la gamme majeure, sans quoi ses « tierces » seraient des
-  secondes.
-* **Gate** : `OUT D` met D en gate (5 V pendant `GATE` % de la période de l'horloge mesurée, 10 ms tant qu'elle est
-  inconnue) ; accord par défaut, comme demandé.
-* **Reset armé** ; horloge et reset en ports d'entrée (`CLOCK`, `RESET`), routables comme ceux de Ratchet.
-* **Sorties** : niveaux tenus (`Params::levels`), changés à l'horloge seulement : un `Setup` par pas, aucun calcul
-  par échantillon ; demi-tons × 1000 / 12 arrondi, soit 0,5 mV (≈ 0,6 cent) au plus, ce que D-041 tranchera.
-* **Menu** : catégorie nouvelle `SEQUENCE`. `AppId::Melody` vient après `NOTHING` (index persisté 7) ; le menu
-  trie par catégorie, `NOTHING` reste en bas de `SYSTEM`.
-* **Partage** : le tempo de Ratchet sort dans `oc_core::tempo` plutôt que d'être importé d'une applet à l'autre.
+* replacing a step as it is reached, with a probability (Turing Machine, meloDICER);
+* regenerating the whole sequence every time round;
+* a uniform distribution, or one **concentrated at draw time** round a centre (Marbles' `SPREAD` / `BIAS`);
+* a random walk from the previous note (Mimetic Digitalis).
 
-Pourquoi : chaque choix suit la demande ou un modèle cité ; le demi-ton en mémoire garde la séquence à travers les
-gammes ; des niveaux tenus ne coûtent rien au chemin audio ; tout vit dans `oc-core` et s'essaie au simulateur.
+**Chords:**
 
-## 5. Ce qui nous ferait changer d'avis
+* thirds stacked in the scale, of adjustable type;
+* fixed chromatic intervals (major, minor…), which leave the scale;
+* a free degree offset per output.
 
-* Une séquence qui ne « sonne » pas après un changement de gamme (notes qui se doublent par la quantification) :
-  passer à une mémoire en degrés.
-* Un accord qui grince au module (renversements, gamme chromatique) : intervalles libres par sortie.
-* L'arrondi au millivolt audible sur des accords tenus : trancher D-041.
-* Le besoin de silences ou d'une densité de gates (meloDICER) : une sortie gate par pas, au prix d'un accord à deux
-  sons.
-* Le coût en ITCM (`cargo xtask size`) sous l'alerte de 16 Kio : code des applets en flash (D-038).
+**What the jacks carry.** A route has four lanes, one per jack (D-044, D-046). The note, three chord tones and a
+gate would make five ports.
 
-## Révision du 2026-11-26 : la gate est un port, l'accord a deux tons
+* an **applet setting** (`OUT D`) chooses what D carries: the third tone or the gate;
+* **four ports** `NOTE`, `CH1`, `CH2`, `GATE`, the chord cut to two tones;
+* **more lanes than jacks** (up to eight ports), the routing page choosing what reaches A–D;
+* no gate, four pitch ports.
 
-**Contexte.** `OUT D` choisissait dans l'applet ce que portait D (le troisième ton de l'accord ou la gate).
-L'utilisateur l'a refusé à la relecture : décider de ce qui atteint une prise est le rôle de la page de routage
-(D-046), pas d'un réglage de l'applet.
+**Transposition:**
 
-**Options.** Une route a quatre voies, une par prise (`Route`, `BasicParams`, les voix en `CV_CHANNELS`, D-044,
-D-046) : la note, trois tons et une gate font cinq ports.
+* none;
+* through a CV input at V/oct, quantised to the scale, **wired by default** to `CV1` in `ADD`;
+* through a setting assignable like the others, **with no input at start**.
 
-* quatre ports, `NOTE`, `CH1`, `CH2`, `GATE`, l'accord réduit à deux tons ;
-* plus de voies que de prises (jusqu'à huit ports, la page de routage choisissant lesquels atteignent A–D) : révise
-  D-044 et D-046 (`Route`, `Params`, `Voices`, `Setup`, protocole, page de routage), coût du chemin audio à mesurer ;
-* pas de gate, quatre ports de hauteur.
+**Reset:**
 
-**Proposé et décidé.** L'assistant a recommandé, et l'utilisateur a retenu, **quatre ports** : `NOTE` (A), `CH1`
-(B), `CH2` (C), `GATE` (D) par défaut, chacun routable ou coupé ; `OUT D` retiré. L'accord a deux tons :
-`TRIAD` tierce et quinte, `7TH` tierce et septième (sans la quinte), `SUS2` seconde et quinte, `SUS4` quarte et
-quinte, `OCT` une octave en dessous et une au-dessus ; `INVERT` 0 ou 1 (le ton grave à l'octave). `GATE` règle
-toujours la longueur. Aucun changement d'architecture.
+* an immediate return to the first step;
+* an **armed** return: the next clock plays the first step (the Eurorack convention).
 
-Dans le même temps : un reset arme sans toucher aux sorties, la note jouée tient jusqu'à l'horloge suivante (avant,
-les sorties sautaient au premier pas dès le reset) ; l'applet a son guide, `crates/oc-core/src/apps/melody/README.md`.
+**Rhythm:**
 
-**Ce qui ferait changer d'avis.** Un accord à trois tons réclamé avec la gate : plus de voies que de prises, la
-deuxième option, à décider comme une révision de D-046.
+* a gate on every step;
+* density and tie thresholds over ranks drawn per step, **apart** from the note;
+* the same thresholds, drawn **with** the note.
 
-Toujours le 2026-11-26, à la relecture : **aucune entrée au démarrage**. `TRANSPOSE` prenait `CV1` en `ADD`, comme
-`NOTE` de `SUPERSAW` ; l'utilisateur veut un réglage modulable comme les autres, sans entrée tant que le sous-menu
-ne lui en donne pas. Un `CV1` branché pour une autre app ne transpose donc pas `MELODY` par surprise.
+**Step duration:**
 
-Puis, le même jour, **trois pages de réglages au plus**, demandées par l'utilisateur. Quinze lignes sur quatre pages
-deviennent douze sur trois :
+* one step per clock edge;
+* a second app of variable-length events, like the meloDICER;
+* in `MELODY`, "held" or "split" steps chosen by rank;
+* in `MELODY`, a duration per step **redistributed over a group** of steps;
+* the same redistribution, in a **separate `RHYTHM` applet** (D-058).
 
-* **`REPEAT` dans `JUMP`** : `JUMP` vaut `OFF` (tirage libre), `NO REP` (tirage sans répétition du pas précédent)
-  ou 1 à 7 (marche, qui ne répète jamais) ; `REPEAT` n'avait de sens que sans marche. Pendant une marche, les
-  valeurs de `SPREAD` et `BIAS` sont masquées ; `JUMP` passe devant eux, sur leur page.
-* **Deux lignes à deux champs** : `KEY` (la tonique puis la gamme) et `CHORD` (l'accord puis son inversion).
-  L'encodeur gauche parcourt les champs un à un, même sur une même ligne ; l'encodeur droit change le champ choisi,
-  seul encadré (choix de l'utilisateur, contre un clic droit qui changerait de champ).
-* **L'inversion en flèche, à trois états** : ↑ monte le ton grave d'une octave, ↓ descend le ton aigu, un tiret
-  laisse l'accord serré (`INVERT` de −1 à +1 pour la sonde).
+**Pitches outside the scale:**
 
-Les paramètres de la sonde restent un par champ (`ROOT`, `SCALE`, `CHORD`, `INVERT`, `JUMP` par ses noms), dans
-l'ordre des champs ; les emplacements des entrées CV ne bougent pas.
+* a **`FREE` scale to the cent**;
+* a pitch directly **in millivolts**: closest to the output, but in 1.2-cent steps, hard to read;
+* a **quantisation setting**, on / off: two settings for one idea, and a root with no purpose.
 
-## Révision du 2026-11-27 : une boucle qui se déforme sans se perdre
+**Picking a field on a two-field row:**
 
-**Statut de cette révision** : décidée le 2026-11-27, implémentée dans le commit qui suit celui de cette section
-(`melody/window.rs`, `melody/sequence.rs`).
+* the left encoder walks the fields one by one;
+* a right click moves from one field to the other.
 
-**Contexte.** La comparaison avec le Gamut Repetitor de Noise Engineering (manuel officiel, relu le 2026-11-27) a
-montré la différence qui compte le plus : sur le GR, une boucle verrouillée se resserre, s'étire ou glisse quand on
-tourne `Spread` ou `Down/Up`, en direct, sans perdre sa forme. Dans `MELODY`, un pas garde des demi-tons fixes au-dessus
-de la tonique : `RANGE`, `SPREAD` et `BIAS` ne jouent que sur les tirages suivants, à retardement, et l'étendue se règle
-à l'octave, au-dessus de la tonique seulement. Le centrage du GR (`Spread` 24, `Down/Up` au milieu) ne se reproduit
-qu'à peu près (`RANGE 2`, `OCTAVE −1`, `BIAS 50 %`), à l'octave près, et pas pour une étendue impaire.
+## 3. Decision
 
-**Options.**
+Usage details (ranges, defaults, controls, screen, probe, CV input scales) are in the applet's guide,
+`crates/oc-core/src/apps/melody/README.md`. This field keeps the choices only.
 
-* garder le modèle en demi-tons et ajouter un décalage de fenêtre en demi-tons : le centrage, mais toujours rien en
-  direct sur la boucle ;
-* **garder par pas une position normalisée dans une fenêtre**, projetée à la sortie : tout réglage de la fenêtre agit
-  en direct, et une projection monotone garde le contour ;
-* en plus de la fenêtre en direct, garder une concentration au tirage (l'actuel `SPREAD`, façon Marbles).
+**What a step holds:**
 
-**Proposé par l'assistant et décidé par l'utilisateur : la position normalisée, sans concentration au tirage.**
+* a **place `u`** in a window, 0 to 1 on 16 bits, drawn once ([R2](#r2));
+* two **rhythm ranks**, `r` (play) and `l` (tie), drawn once, apart from the place ([R3](#r3));
+* nothing else: a step lasts one clock period ([R6](#r6)). Variable duration lives in `RHYTHM` (D-058).
 
-* **Ce qu'un pas garde** : `u`, une position de 0 à 1 dans la fenêtre (16 bits), tirée une fois, uniformément ; elle
-  ne change qu'à un remplacement (`PROB`), un `REROLL` ou une édition. Les 32 pas prennent 64 o au lieu de 32
-  (`MelodyApp` ≈ 330 o, chaque emplacement grandit d'autant ; à remesurer, D-038).
-* **La projection, à la sortie**, réglage par réglage, chacun en direct et monotone, si bien qu'une note plus haute
-  qu'une autre le reste et que le contour de la mélodie survit à tout réglage :
-  1. `BIAS` courbe `u` ;
-  2. `SPREAD` et `CENTER` placent le résultat dans une fenêtre de hauteurs autour de la tonique ;
-  3. `TRANSPOSE`, puis la quantification dans la gamme ; `ROOT` et `OCTAVE` placent le tout.
-* **`SPREAD`, la largeur** : de 0 à 48 demi-tons, la taille de la fenêtre ; la mélodie s'étire ou se resserre, à 0
-  elle tient sur une seule note. C'est le `Spread` du GR (0 à 24), au demi-ton près. Il remplace `RANGE`, qui
-  disparaît. Par défaut 24 (deux octaves, comme `RANGE 2`), `CENTER` et `BIAS` à 0.
-* **`CENTER`, la position** : de −100 % à +100 %, où la fenêtre se place par rapport à la tonique : à −100 % elle
-  finit sur la tonique, à 0 elle est centrée dessus, à +100 % elle commence dessus. La mélodie glisse sans changer de
-  forme ; c'est le `Down/Up` du GR. La tonique au centre de la fenêtre devient le réglage par défaut.
-* **`BIAS`, l'inclinaison** : de −100 % à +100 %, une courbe appliquée à `u`, `u' = u^(2^(−k·b))`, `b` de −1 à +1,
-  `k` de l'ordre de 2 (exposant de 1/4 à 4), sur le modèle du `SHAPE` signé de `RATCHET` (D-032). À 0 la projection
-  est linéaire ; vers + les notes se tassent vers le haut de la fenêtre, la mélodie passe plus de temps dans l'aigu ;
-  vers − dans le grave. Les bornes restent fixes (0 → 0, 1 → 1) : `BIAS` ne rétrécit jamais l'étendue, il redistribue
-  les notes à l'intérieur, ce qui le distingue de `SPREAD` et de `CENTER`. Son sens change donc : il ne dit plus où
-  tombent les prochains tirages, il déforme toutes les notes en direct.
-* **L'ancien `SPREAD`, la concentration au tirage, disparaît** : il recréait le comportement à retardement qu'on
-  supprime, et resserrer autour du centre est désormais réduire la largeur ; les tirages sont uniformes en `u`, comme
-  sur le GR.
-* **`JUMP`** : une marche de ±1 à 7 degrés depuis la note *jouée* du pas précédent, convertie en `u` par la
-  projection courante, inversée (la courbe de `BIAS` est inversible, la quantification par le milieu de la note
-  d'arrivée), réfléchie aux bords de la fenêtre. Tant qu'on ne touche pas à la fenêtre, c'est une marche en degrés ; si
-  on la resserre ensuite, les pas se resserrent avec elle, comme les autres. `NO REP` compare les notes jouées.
-* **L'édition au panneau** : l'encodeur droit monte ou descend d'un degré la note *affichée*, et le `u` du pas est
-  recalculé par la projection inversée ; à `SPREAD 0`, où toute la fenêtre est une note, l'édition ne fait rien.
-* **Plusieurs pas sur une même note** : en resserrant la fenêtre, des pas voisins en hauteur tombent sur la même
-  note de la gamme ; en la ré-étirant, ils se séparent de nouveau, `u` n'ayant rien perdu. C'est voulu, comme sur le
-  GR.
-* **Ce qui ne change pas** : `ROOT`, `SCALE`, `OCTAVE`, les accords (empilés sur la note jouée), la gate, l'horloge,
-  le reset armé, `PROB`, `REROLL`, `LENGTH`. Les sorties restent des niveaux tenus ; la projection se calcule à
-  chaque tick pour le pas joué, pas par échantillon, et les marques de l'écran suivent la projection (les hauteurs
-  jouées).
-* **Entrées CV** : `SPREAD` (12 demi-tons par volt), `CENTER` et `BIAS` (20 % par volt) sont assignables, comme
-  `RANGE`, `SPREAD` et `BIAS` l'étaient ; ils agissent en direct sur la boucle, plus seulement à l'horloge. Les
-  emplacements des entrées gardent leur rang (`SPREAD` prend celui de `RANGE`, `CENTER` celui de l'ancien `SPREAD`).
-* **Pages de réglages** : le compte de lignes ne change pas (`SPREAD`, `CENTER`, `BIAS` à la place de `RANGE`,
-  `SPREAD`, `BIAS`). Le dépassement des pages qui viendrait d'autres ajouts sera traité à part : les réglages
-  secondaires passeront sur une page d'options de l'app, ouverte par un appui long sur `down` ou sur l'encodeur
-  droit (précisé par l'utilisateur le 2026-11-27 ; à faire, hors de cette révision).
+**The pitch played** is a projection of the place, computed at the output ([R2](#r2)):
 
-**Ce qui ferait changer d'avis.**
+1. `BIAS` bends `u`, its ends fixed;
+2. `SPREAD` (width) and `CENTER` (position round the root) place the result in the window;
+3. `TRANSPOSE` is added in semitones;
+4. the scale quantises to the nearest note, ties going down; `FREE` does not quantise and keeps the cents
+   ([R5](#r5));
+5. `ROOT` and `OCTAVE` place the whole.
 
-* Des boucles qui sonnent pauvres une fois resserrées (trop de pas sur la même note) : garder aussi une
-  concentration au tirage, la troisième option.
-* Une marche (`JUMP`) qui dérive en degrés après des réglages de fenêtre et gêne à l'usage : la garder en degrés
-  absolus, hors de la projection.
-* Le surcoût de 32 o par pas (×4 emplacements) qui compterait dans le budget de D-038 : `u` sur 8 bits (256 positions,
-  ≈ 0,19 demi-ton à 48 demi-tons de largeur).
+Each stage is monotonic and acts live: the melody's contour survives any setting. The projection is computed per
+tick for the step playing, never per sample.
 
-## Révision du 2026-11-27 (suite) : un rythme aléatoire qui boucle
+**Drawing:**
 
-**Contexte.** `MELODY` déclenche une gate à chaque pas d'horloge. Le Gamut Repetitor génère des rythmes aléatoires
-répétés sur ses sorties de triggers ; le meloDICER a une section rythme (silences, liaisons) tirée à part de la
-mélodie (manuels relus le 2026-11-27). C'était le premier manque relevé face aux deux.
+* each time a step is reached, replacement with the probability `CHANGE` ([R7](#r7));
+* a uniform draw in `u`, with no concentration ([R2](#r2));
+* `JUMP`: a free draw, a draw without repeats, or a walk in degrees from the note played, turned back into `u` by
+  the inverted projection ([R1](#r1), [R2](#r2));
+* a fixed-seed generator, as in Ratchet: a replay is identical.
 
-**Décidé (réponses de l'utilisateur, détails proposés par l'assistant).**
+**Rhythm** ([R3](#r3)):
 
-* **Ce qu'un pas garde en plus** : deux valeurs de 16 bits tirées une fois, comme sa place : `r`, son rang de jeu, et
-  `l`, son rang de liaison. Elles bouclent avec la séquence.
-* **`DENSITY`** (0 à 100 %, 100 % par défaut, le comportement d'avant) : un pas joue si `r` est sous le seuil de la
-  densité. Le seuil se compare en direct, comme la fenêtre : monter la densité ajoute des pas, la baisser en retire,
-  toujours les mêmes et dans le même ordre ; assignable à une entrée CV (20 % par volt), qui agit tout de suite.
-* **`LEGATO`** (0 à 100 %, 0 par défaut) : un pas joué dont `l` est sous le seuil se lie au pas joué qui le précède :
-  sa note change sans nouvelle gate, la gate de l'autre tenue jusqu'à lui. Un pas lié après un silence joue
-  normalement. Une gate qui suit une gate tenue sans liaison commence par un tick bas, pour que l'enveloppe voie le
-  front.
-* **Un pas silencieux** : la gate ne s'ouvre pas, et `NOTE` et l'accord gardent la dernière note jouée, qui suit
-  toujours la fenêtre en direct ; le pointeur, lui, avance.
-* **Un tirage à part, comme le meloDICER** : `PROB` et `REROLL` ne tirent plus que les places ; le rythme a les
-  siens, une chance de nouveau tirage au passage (`R PROB`, 0 % par défaut) et un `R REROLL` du rythme seul. Un
-  rythme figé sous une mélodie qui change, ou l'inverse. L'action de sonde `REROLL` reste celle des notes ; une
-  action `R REROLL` tire le rythme.
-* **L'éditeur des pas** : un clic droit court bascule la gate du pas encadré (son `r` à 0, joué dès que la densité
-  dépasse 0 %, ou au plus haut, silencieux même à 100 %) ; un appui long sur l'encodeur droit tire une nouvelle note
-  au hasard pour ce seul pas, comme le clic droit le faisait. Hors de l'éditeur, l'appui long droit reste réservé à
-  la future page d'options, que l'appui long de `down` ouvrira aussi. (Depuis D-049, le 2026-11-27, l'appui long
-  droit hors de l'éditeur est le freeze ; la page d'options passera par `down` seul.)
-* **L'écran** : un pas silencieux garde sa marque de hauteur, en pointillés ; un pas lié est relié à la marque du
-  précédent.
-* **Pages** : `DENSITY`, `LEGATO`, `R PROB` et `R REROLL` ajoutent une quatrième page ; le dépassement des trois
-  pages sera repris par la page d'options (hors de cette révision).
+* `DENSITY` and `LEGATO` are thresholds compared live with the ranks `r` and `l`: they always add or remove the
+  same steps;
+* the rhythm is drawn apart from the notes (`R CHANGE`, `R REROLL`);
+* a silent step opens no gate; the pitches keep the last note played.
 
-**Ce qui ferait changer d'avis.** Une liaison qui sonne mal avec des gates courtes (`GATE` bas) : la tenir à la
-longueur de `GATE` au lieu de l'étendre au pas suivant. Un rythme manuel écrasé par `DENSITY 0 %` qui gêne : un
-verrou par pas, hors des seuils.
+**Chords** ([R1](#r1)): two tones counted in degrees of the scale from A's note, of type `CHORD` (thirds, a
+seventh, suspended, octaves), a three-state inversion. Scales without thirds of their own (chromatic, `FREE`) borrow the major scale's intervals.
 
-## Révision du 2026-12-05 : une gamme `FREE`, au cent et sans tonique
+**Ports** ([R1](#r1)):
 
-**Contexte.** `MELODY` ne joue que des demi-tons : la fenêtre arrondit la place au demi-ton, puis la gamme
-quantifie. Les voix (`SUPERSAW`, `TONE`, `ACIDITY`) et `MELODY` affichent désormais leur hauteur en note la plus
-proche et écart en cents ; l'utilisateur a demandé une gamme non quantifiée, où la mélodie tombe entre les notes et
-où cet écart prend un sens.
+* outputs `NOTE`, `CH1`, `CH2`, `GATE`, each routed or cut by the routing page (D-046);
+* inputs `CLOCK` and `RESET`, routable;
+* outputs as held levels (`Params::levels`); rounding to the millivolt belongs to D-041.
 
-**Options envisagées.**
+**Reset arms**: the next clock plays the first step, and the outputs do not move before it ([R1](#r1)).
 
-* **Une gamme `FREE` au cent** : la fenêtre donne la hauteur de la place au cent près, sans quantification ; ce qui
-  joue un pas devient une hauteur en cents (`scale::Pitch`), des demi-tons entiers dans les autres gammes, dont le
-  calcul ne change pas.
-* **Au millivolt** : la hauteur directement en millivolts (1 V/octave), au plus près de la sortie mais à 1,2 cent
-  le pas, peu lisible à l'écran.
-* **Un réglage de quantification à part** (marche / arrêt) : garderait la gamme choisie pour l'accord et la marche,
-  mais deux réglages pour une seule idée, et une tonique qui n'aurait plus de sens.
+**CV inputs**: continuous settings assignable through the shared submenu (D-036, D-045), no input at start
+([R1](#r1)). A setting that replaces another takes over its slot (`SPREAD` took `RANGE`'s) ([R2](#r2)).
 
-**Ce que l'assistant a proposé.** La gamme `FREE` au cent ; la tonique affichée `--` et ignorée, la fenêtre placée
-autour de C ; l'accord pris sur les intervalles du majeur, comme `CHROMATIC`, la note gardant ses cents ; l'édition
-d'un pas et la marche `JUMP` par demi-ton.
+**Panel:**
 
-**Décidé (réponses de l'utilisateur).** Tout ce que l'assistant a proposé :
+* two-field rows (`KEY`, `CHORD`); the left encoder walks the fields one by one ([R1](#r1));
+* editing a step goes through the inverted projection, as the walk does ([R2](#r2));
+* outside the editor, the right long press is the freeze (D-049);
+* an options page for the app is still to do. It cannot open from `down`, which belongs to the panel since D-046
+  ([R8](#r8)).
 
-* **`FREE`** est la dernière gamme de `SCALE`, après `WHOLE`, pour que l'index des gammes déjà sauvegardées ne bouge
-  pas. Ses degrés sont ceux de la gamme chromatique.
-* **La hauteur** d'un pas est celle de la fenêtre arrondie au cent, `TRANSPOSE` ajouté en demi-tons ; A la sort au
-  millivolt près (un cent vaut 0,83 mV), comme les autres gammes.
-* **La tonique** n'a plus de sens : `ROOT` s'affiche `--` et l'encodeur ne la change pas ; la fenêtre se place autour
-  de C, à l'octave `OCTAVE`. Revenir à une autre gamme retrouve la tonique d'avant.
-* **L'accord** sur `CH1` et `CH2` emprunte les intervalles du majeur à la note, comme `CHROMATIC`, chaque ton
-  gardant les cents de la note.
-* **L'éditeur des pas** déplace la note d'un demi-ton par cran, ses cents gardés ; la marche `JUMP` va de demi-ton
-  en demi-ton à partir de la note la plus proche, et `NO REP` compare les notes les plus proches : deux hauteurs à
-  quelques cents l'une de l'autre sont la même note.
-* **L'écran** montre la note la plus proche et l'écart en cents, comme les voix ; les marques de la séquence se
-  placent au cent.
+**Integration**: menu category `SEQUENCE`; `AppId::Melody` after `NOTHING` (persisted index 7); Ratchet's tempo
+moves to `oc_core::tempo`; the steps (places and rhythm ranks) are saved in the patch as the app's own state
+(D-050).
 
-**Ce qui ferait changer d'avis.** Une mélodie `FREE` qui sonne seulement faux plutôt que libre : la quantifier à une
-grille plus fine (le quart de ton) au lieu du cent. Une tonique qui manque pour placer la fenêtre : la garder comme
-centre, sans quantifier.
+## 4. Why
 
-## Révision du 2026-11-27 (suite 2) : la durée des pas, redistribuée par groupe
+* **A place in a window rather than fixed semitones** ([R2](#r2)). Every window setting acts live on the loop. A
+  monotonic projection keeps the contour. Fixed semitones already kept the sequence across scales; the place keeps
+  it too. A window offset alone would have given centring, but nothing live.
+* **No concentration at draw time** ([R2](#r2)). It recreated the delayed behaviour being removed. Narrowing round
+  the centre now means lowering `SPREAD`.
+* **Degrees of the scale rather than chromatic intervals.** The request asks for diatonic chords: the chord stays in
+  the scale. Chromatic
+  intervals left it.
+* **Four ports, a two-tone chord** ([R1](#r1)). Deciding what reaches a jack is the routing page's job, not an
+  applet setting's: `OUT D` is rejected for that reason. More lanes than jacks would have revised D-044 and D-046
+  (`Route`, `Params`, `Voices`, `Setup`, the protocol, the routing page) for an audio cost still to measure.
+* **No input at start** ([R1](#r1)). `TRANSPOSE` is a setting modulated like the others. A `CV1` patched for
+  another app does not transpose `MELODY` by surprise.
+* **Armed reset.** A reset and a clock arriving together do not play the first step twice.
+* **Rhythm drawn apart** ([R3](#r3)). A rhythm frozen under a changing melody, or the other way round: this is what
+  the meloDICER allows. Thresholds compared live always add or remove the same steps.
+* **Step duration outside `MELODY`** ([R6](#r6)). Issue #43 splits pitches and rhythm into two applets (`NOTES`,
+  `RHYTHM`, D-058). `MELODY` stays as it is, to compare in use.
+* **`FREE` to the cent** ([R5](#r5)). A separate quantisation setting would have made two settings for one idea.
+  The millivolt was unreadable on screen.
+* **The left encoder walks the fields** ([R1](#r1)). A right click to change fields was considered and rejected at
+  review, as a matter of handling preference.
+* **Held levels.** They cost the audio path nothing. Everything lives in `oc-core` and can be tried in the
+  simulator.
 
-**Statut de cette révision** : décidée le 2026-11-27 ; `VARIATION`, `GROUP` et `GRID` implémentés dans le commit de
-cette section (`melody/timing.rs`), `SKEW` dans le commit suivant, les colonnes à la largeur de la durée dans celui
-d'après.
+## 5. What would change our mind
 
-**Contexte.** Le rythme tiré à part (silences, liaisons) laisse un manque face au meloDICER (User Guide V 1.4, relu le
-2026-11-27) : la durée des notes. Le meloDICER a `NOTE VALUE` (une valeur fixe, de 1 à 1/32, triolets compris) et
-`VARIATION` (d'autres valeurs au hasard, plus longues ou plus courtes), sur une grille de temps qui lui est propre
-(horloge à 1, 4 ou 24 PPQN, pattern d'au plus quatre noires) ; le nombre de notes y varie. `MELODY` joue un pas par
-front d'horloge : une durée n'y est qu'un multiple de la période.
+* A chord that grates on the module (inversions, the chromatic scale): free intervals per output.
+* A three-tone chord wanted together with the gate: more lanes than jacks, to be decided as a revision of D-046.
+* Rounding to the millivolt audible on held chords: settle D-041.
+* Loops that sound poor once narrowed (too many steps on one note): keep a concentration at draw time as well.
+* A walk (`JUMP`) that drifts in degrees after window changes: keep it in absolute degrees, outside the projection.
+* The place's extra cost (32 bytes more for 32 steps, per slot) in D-038's budget: `u` on 8 bits (≈ 0.19 semitone
+  at a 48-semitone width).
+* A tie that sounds wrong with short gates: hold it for `GATE`'s length, without stretching it to the next step.
+* A manual rhythm overridden by `DENSITY 0 %`: a per-step lock, outside the thresholds.
+* A `FREE` melody that merely sounds out of tune: a grid finer than the semitone (the quarter tone) instead of the
+  cent.
+* A root missed in `FREE` to place the window: keep it as the centre, without quantising.
+* ITCM cost (`cargo xtask size`) under the 16 KiB warning: applet code in flash (D-038).
 
-**Options.**
+## Revisions
 
-* une seconde app à événements de durée variable dans une mesure, comme le meloDICER : le nombre de notes change, une
-  hauteur n'est plus attachée à un pas ; éditeur, écran et `LENGTH` à refaire ;
-* dans `MELODY`, des pas « tenus » (plus longs) et « divisés » (en rafale) choisis par rangs ;
-* **dans `MELODY`, une durée par pas redistribuée sur un groupe de pas** : comme la place pour la hauteur, une valeur
-  brute tirée une fois et projetée par des réglages globaux, la somme d'un groupe de N pas valant N périodes.
+<a id="r0"></a>
 
-**Décidé (proposé par l'utilisateur, détails par l'assistant) : la redistribution par groupe.** Les pas restent des
-pas, chacun garde sa note : le rythme bouge sans déplacer la mélodie, et la boucle retombe juste tous les N pas.
+### R0 — 2026-11-26: initial decision
 
-* **Ce qu'un pas garde en plus** : `w`, son poids de durée, un rang de 0 à 254 tiré une fois avec son rythme, comme
-  `play` et `tie` (`R PROB`, `R REROLL`). Il entre dans l'état du patch (D-050) : `melody::Steps` gagne `weights`, que
-  le fichier TOML écrit à côté de `plays` et `ties` ; un fichier qui n'en a pas (antérieur) les prend tous au milieu.
-* **`GROUP`** (1 à 32, 4 par défaut) : la somme des durées d'un groupe de `GROUP` pas vaut exactement `GROUP`
-  périodes. Valeur effective min(`GROUP`, `LENGTH`) ; le réglage garde la sienne quand la boucle raccourcit. Les
-  groupes partent du pas 1 ; si `LENGTH` n'en est pas un multiple, le dernier est plus court (r pas sur r périodes).
-  `GROUP 1` cale chaque pas sur son front.
-* **`VARIATION`** (0 à 100 %, 0 par défaut) : le contraste des poids autour du milieu, `w' = m + v·(w − m)`, `m` =
-  127 ; à 0 tous les pas sont égaux, le comportement d'avant, à 100 % les poids bruts. Assignable à une entrée CV
-  (20 % par volt).
-* **`GRID`**, le quantum des durées, nommé en valeur de note pour une horloge à la double croche : `1/8`, `1/8T`,
-  `1/16` (par défaut), `1/16T`, `1/32`, `1/32T`, `FREE` (1/48 de période). Un groupe compte `U` unités, `GROUP` fois
-  les unités d'une période arrondi au plus proche, au moins une : 2 par période à `1/32`, 2/3 à `1/8T`, d'où 3 unités
-  sur un groupe de 4, un triolet de croches exact. Une valeur qui ne tombe pas juste sur le groupe (`1/8` sur un groupe
-  impair) arrondit le nombre d'unités : la fin du groupe reste juste.
-* **La répartition** : chaque pas reçoit `U·w'/Σw'` unités, arrondies par la méthode des plus forts restes (à égalité,
-  le pas le plus tôt), ce qui garde la somme exacte ; Σw' nul : parts égales. Un pas qui reçoit 0 unité est absorbé :
-  il est atteint (`PROB` et `R PROB` s'y appliquent) mais ne joue pas, ni note ni gate, la gate d'avant restant comme
-  elle est ; les poids les plus faibles disparaissent les premiers quand `VARIATION` monte. Plus de pas que d'unités
-  (`1/8` sur un groupe de 4) en absorbe forcément.
-* **Quand** : le plan d'un groupe se calcule au front qui le commence (`VARIATION` et son entrée lus à ce front,
-  `GROUP`, `GRID`, les poids des pas), puis reste figé jusqu'au groupe suivant ; un nouveau tirage de `R PROB` compte
-  au tour suivant. Latence d'au plus `GROUP` pas, en échange d'un groupe toujours juste.
-* **Le temps** : un pas commence quand la phase du groupe, `k + t/P` (front `k` du groupe, `t` depuis ce front, `P`
-  la période moyenne de `Tempo`), atteint son début, jamais au-delà du front suivant, qui recale : l'erreur reste
-  bornée à une période quand le tempo varie. Période inconnue (avant deux fronts) : les pas partent aux fronts. Un pas
-  pas encore parti quand arrive le front qui commence le groupe suivant est sauté (atteint, pas joué).
-* **`GATE`** : en pourcentage de la durée du pas, et non plus de la période ; la même chose sur des pas égaux.
-  `LENGTH`, `PROB` et `TRANSPOSE` se lisent au début de chaque pas.
-* **Reset** : arme comme avant ; le reste du plan est abandonné et le front suivant commence un groupe au pas 1. Une
-  `LENGTH` raccourcie sous la fin du groupe en cours le termine au front suivant, qui commence un groupe au pas
-  d'après, ou au pas 1 s'il est au-delà.
-* **`SKEW`** (−100 à +100 %, 0 par défaut ; commit suivant) : l'asymétrie des durées, une courbe sur les poids
-  normalisés, `x^(2^(2·s))`, comme `BIAS` sur les places. Vers + les poids se tassent vers le bas : surtout des notes
-  courtes, parfois une longue ; vers − vers le haut : surtout des longues, parfois une rafale. Appliquée avant
-  `VARIATION`, sans effet à `VARIATION 0 %`.
-* **L'écran** : une colonne par pas, aussi large que le pas dure (un pixel chacune, le reste partagé selon la durée),
-  au tour suivant tel que les réglages le donnent maintenant (le groupe en cours garde son plan) ; un pas absorbé y
-  est un pixel en pointillés, que l'éditeur encadre encore ; sur des pas égaux, les colonnes d'avant.
-* **Pages** : une cinquième page (`VARIATION`, `GROUP`, `GRID`, puis `SKEW`), à reprendre avec la page d'options.
+* A step holds a semitone above the root (0 to 48), quantised at the output.
+* New notes within `RANGE` octaves, uniform at `SPREAD` 100 %, triangular round `BIAS` below. `REPEAT OFF` redraws
+  a note equal to the previous one. `JUMP` 1 to 7 for the walk.
+* Three-tone chords on B, C, D; `OUT D` makes D a gate on request, the chord by default.
+* `TRANSPOSE` takes `CV1` in `ADD` at start, like `SUPERSAW`'s `NOTE`.
+* A scale among thirteen; armed reset; `SEQUENCE` menu; tempo in `oc_core::tempo`.
+* Conditions for change withdrawn since: a sequence that sounds wrong after a scale change would have meant a
+  memory in degrees; a need for rests would have meant a gate per step. [R2](#r2) and [R3](#r3) answered them
+  otherwise.
 
-**Ce qui ferait changer d'avis.** Un plan figé trop lent à suivre une CV sur `VARIATION` : redistribuer le reste du
-groupe en cours. Des rafales trop systématiques après une note longue : choisir où va la compensation, ou le modèle à
-nombre de notes variable dans une seconde app. Des noms de `GRID` qui trompent sur une horloge autre que la double
-croche : des divisions de la période (×2, ×3).
+<a id="r1"></a>
 
-## Révision du 2026-12-05 : la durée des pas quitte `MELODY` pour `RHYTHM`
+### R1 — 2026-11-26: the gate is a port, the chord has two tones, three pages
 
-**Contexte.** La révision précédente (suite 2) et ses suites (`SKEW`, colonnes à la largeur des pas, tirages retenus
-au freeze) n'ont vécu que sur la branche `melody-timing`. L'issue #43 sépare les hauteurs et le rythme en deux
-applets ; l'utilisateur demande (2026-12-05) de garder `MELODY` telle qu'elle est sur `master` pour comparer, et
-d'arbitrer à l'usage.
+* `OUT D` removed: four ports `NOTE`, `CH1`, `CH2`, `GATE`. The chord drops to two tones; `INVERT` is 0 or 1.
+* A reset arms without touching the outputs. Before, they jumped to the first step on the reset.
+* `TRANSPOSE` has no input at start any more.
+* Fifteen rows over four pages become twelve over three:
+  * `REPEAT` merges into `JUMP` (`OFF`, `NO REP`, 1 to 7);
+  * `KEY` and `CHORD` become two-field rows;
+  * `INVERT` gets three states, shown as an arrow.
+* The applet gets its guide, `crates/oc-core/src/apps/melody/README.md`.
 
-**Décidé.** `MELODY` reste celle de `master` : un pas par front d'horloge, la gate en part de la période, quatre pages,
-l'état de patch sans `weights`. La redistribution par groupe (`VARIATION`, `GROUP`, `GRID`, `SKEW`, `timing.rs`) et
-les colonnes à la largeur des durées vivent dans `RHYTHM`, les hauteurs dans `NOTES` (D-058). La section « suite 2 »
-ci-dessus reste pour son raisonnement, qui vaut pour `RHYTHM` ; elle ne décrit plus `MELODY`.
+<a id="r2"></a>
 
+### R2 — 2026-11-27: a loop that deforms without getting lost
+
+* A step holds a place `u` in a window instead of fixed semitones. The 32 steps take 64 bytes instead of 32.
+* `SPREAD` becomes the window's width (in semitones) and replaces `RANGE` (in octaves).
+* `CENTER` appears; `BIAS` becomes a live curve instead of a concentration at draw time.
+* The former `SPREAD`, a concentration at draw time, goes.
+* The walk and editing go through the inverted projection.
+* The row count does not change. The app's options page is announced.
+* Implemented in `melody/window.rs` and `melody/sequence.rs`.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-27: a random rhythm that loops
+
+* Adds `r` and `l` per step, `DENSITY`, `LEGATO`, `R PROB` and `R REROLL`.
+* `PROB` and `REROLL` now draw the places only.
+* Editor: the short right click toggles the gate; the right long press draws a note, which the right click used to
+  do.
+* Screen: dots for a rest, a link for a tie.
+* A fourth page of settings.
+* The same day, D-049 took the right long press outside the editor for the freeze; the options page will open
+  from `down` alone.
+
+<a id="r4"></a>
+
+### R4 — 2026-11-27: step duration, redistributed over a group (withdrawn from `MELODY` by [R6](#r6))
+
+Implemented on the `melody-timing` branch only (`melody/timing.rs`). Its reasoning holds for `RHYTHM` (D-058),
+which takes it over.
+
+* **The gap**: note duration, against the meloDICER's `NOTE VALUE` and `VARIATION` (User Guide V 1.4).
+* **The option kept**: a duration per step redistributed over a group. Steps stay steps and keep their note; the
+  loop lands right every N steps.
+* **A weight per step**, `w` from 0 to 254, drawn with the rhythm and saved in the patch state (D-050).
+* **`GROUP`** (1 to 32, 4 by default): the durations of `GROUP` steps add up to `GROUP` periods.
+* **`VARIATION`** (0 to 100 %): the weights' contrast, `w' = m + v·(w − m)`, `m` = 127.
+* **`GRID`**: the duration quantum, named for a sixteenth-note clock (`1/8` to `1/32T`, `FREE`).
+* **Sharing out**: `U·w'/Σw'` units per step, rounded by the largest-remainder method. A step with 0 units is
+  absorbed: reached, but silent.
+* **When**: a group's plan is computed at the edge that starts it, then stays fixed.
+* **Time**: a step starts when the group's phase reaches its start; every edge realigns.
+* **`GATE`** as a percentage of the step's duration.
+* **`SKEW`** (−100 to +100 %): the durations' asymmetry, a curve over the weights, like `BIAS` over the places.
+* **The screen**: one column per step, as wide as the step lasts.
+* **Conditions for change**: a fixed plan too slow under a CV; bursts too systematic; `GRID` names misleading with
+  another clock.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-05: a `FREE` scale, to the cent and without a root
+
+* Adds `FREE`, the last scale of `SCALE`.
+* A step's pitch becomes a pitch in cents (`scale::Pitch`). The other scales give whole semitones, computed as
+  before.
+* `ROOT` reads `--` in `FREE`; the chord borrows the major scale; editing and the walk move by semitone.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-05: step duration leaves `MELODY` for `RHYTHM`
+
+* `MELODY` stays as on `master`: one step per clock edge, the gate as a share of the period, four pages, patch
+  state without weights.
+* [R4](#r4) lives in `RHYTHM`, the pitches in `NOTES` (D-058, issue #43).
+* Commit `eab677b`.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-05: `PROB` becomes `CHANGE` (decided in D-058)
+
+* `PROB` did not say it is the probability that a step changes.
+* `PROB` becomes `CHANGE`, `R PROB` becomes `R CHANGE`. Only the name changes.
+* Decided in D-058 (revision "suite 2"), without a revision of D-047 at the time; recorded here on consolidation.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-06: no options page on `down` (recorded on consolidation)
+
+* [R1](#r1) and [R3](#r3) planned an options page for the app, opened from a long press on `down`.
+* Since D-046, `up` and `down` belong to the panel: a short press moves the focus, a long press on `down` opens the
+  global settings page (D-054). The module comment of `melody/mod.rs` already said so.
+* The options page stays to do, with another gesture; the text in force no longer names `down`.

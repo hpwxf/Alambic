@@ -1,71 +1,104 @@
-# D-041 — Unité des sorties sous le millivolt : micro-volts entiers ou volts `f32` pour le chemin audio
+# D-041 — Output unit below the millivolt: integer microvolts, or `f32` volts for the audio path
 
 | | |
 |---|---|
-| **Identifiant** | D-041 |
-| **Date** | 2026-11-19 |
-| **Auteur** | Pascal Havé |
-| **Statut** | proposée |
-| **Commits** | ce commit (ADR seul, aucun code) |
-| **Relations** | révisera D-005 (unité de signal, son § 5 : « dixièmes de millivolt ou codes DAC pour l'accord fin ») ; touche D-006 et D-027 (conversion par la calibration, déjà sous le code), D-033 (`Params`, `Voice`), D-015 (ABI C en `int32_t` millivolts) ; indépendante de D-039 (l'arithmétique du banc), qui rend aujourd'hui des millivolts arrondis |
+| **Identifier** | D-041 |
+| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Author** | Pascal Havé |
+| **Status** | proposed |
+| **Commits** | `68dc1f7` (this entry alone, no code) |
+| **Relations** | would revise D-005 (the signal unit; its field 5, "tenths of a millivolt or DAC codes for fine tuning"); touches D-006 and D-027 (conversion by the calibration, already finer than a code), D-033 (`Params`, `Voice`), D-015 (the C ABI in `int32_t` millivolts); D-039 settled the bank's arithmetic, not this ([R1](#r1)); D-047 leaves its pitch rounding to this entry |
 
-## 1. Contexte
+## 1. Context
 
-D-005 a choisi le millivolt `i32` comme unité de tout le signal parce qu'il est « plus fin que le pas de l'ADC
-(≈ 2,4 mV) et plus grossier que celui du DAC (≈ 0,14 mV) ». Le premier point vaut toujours : en entrée, le millivolt ne
-perd rien, la limite est l'ADC (bruit mesuré de ±5 codes, ≈ 3 cents par code en V/oct). Le second était un constat
-sans conséquence tant que les sorties portaient des niveaux de contrôle ; depuis le chemin audio (D-033) et le
-Supersaw (D-037), il en a deux :
+D-005 chose the `i32` millivolt for the whole signal because it is "finer than the ADC's step (≈ 2.4 mV) and coarser
+than the DAC's (≈ 0.14 mV)".
 
-* **CV de hauteur** : 1 mV ≈ 1,2 cent à 1 V/oct, là où le DAC donne 0,17 cent. D-005 § 5 le signalait déjà.
-* **Audio** : arrondir chaque échantillon au millivolt réduit la sortie à environ 9 000 niveaux (−3 à +6 V) au lieu
-  des 65 536 du DAC, soit environ 3 bits de moins. Le bruit d'arrondi (≈ 1 mV / √12 ≈ 0,29 mV efficaces) est fixe ;
-  ce qui compte est le niveau du signal à côté. Pour un sinus (6,02 N + 1,76 dB), à 1 V crête : ≈ 68 dB au
-  millivolt contre ≈ 85 dB au code DAC ; à 100 mV : ≈ 48 contre ≈ 65 dB ; à 10 mV, une vingtaine de niveaux en tout
-  (≈ 28 dB). Ces niveaux bas ne sont pas rares : `MUL` sur `LEVEL` fait du Supersaw un VCA sous enveloppe (D-036,
-  D-037), et chaque fin de note les traverse.
+The first half still holds. At the inputs the millivolt loses nothing; the limit is the ADC (a measured noise of
+±5 codes, ≈ 3 cents a code at 1 V/oct).
 
-Ce qui n'est pas mesuré : le plancher de bruit analogique de l'étage de sortie du module. S'il dépasse l'arrondi au
-millivolt, une unité plus fine ne gagne rien d'audible.
+The second half had no consequence while the outputs carried control levels. Since the audio path (D-033) and the
+Supersaw (D-037), it has two:
 
-## 2. Options envisagées
+* **Pitch CV**: 1 mV ≈ 1.2 cents at 1 V/oct, where the DAC gives 0.17 cent. D-005's field 5 already flagged it.
+  `MELODY` rounds a semitone to the nearest millivolt, ≤ 0.5 mV ≈ 0.6 cent (D-047, [R1](#r1)).
+* **Audio**: rounding each sample to the millivolt leaves about 9 000 levels (−3 to +6 V) instead of the DAC's
+  65 536, about 3 bits fewer. The rounding noise (≈ 1 mV / √12 ≈ 0.29 mV RMS) is fixed; what matters is the signal
+  level beside it. For a sine (6.02 N + 1.76 dB):
+  * at 1 V peak, ≈ 68 dB at the millivolt against ≈ 85 dB at the DAC code;
+  * at 100 mV, ≈ 48 against ≈ 65 dB;
+  * at 10 mV, some twenty levels in all (≈ 28 dB).
 
-* **A — garder le millivolt** partout. Aucun travail ; les limites ci-dessus restent.
-* **B — micro-volts `i32` pour tout ce qui sort** (±2 147 V de plage) : niveaux de `Params`, échantillons de la
-  voix, entrée de `CvOutputCalibration::to_code`, et par cohérence les entrées converties (une seule unité de
-  signal). Tout ce qui justifiait D-005 reste : entiers, conversions exactes, `Eq` / `Hash` sur `Params` (la
-  détection de changement), tests et écrans comparés à l'égalité, déterminisme entre backends. La calibration a
-  déjà une résolution sous le code (D-006) : elle n'a qu'à recevoir la finesse. Coût : un changement mécanique mais
-  large (`MilliVolts` dans `platform`, `audio`, les applets, `modulation`, les tests, l'ABI C de Rack en `int32_t`
-  millivolts et son module C++), et des débordements à revoir là où un produit de millivolts tenait en `i32`.
-* **C — volts `f32` pour le chemin audio seulement** : la voix rend des échantillons `f32` que la calibration
-  convertit directement en code DAC ; le contrôle (entrées, niveaux tenus, `Params`) reste en millivolts. Moins de
-  code touché, et naturel si D-039 retient le `f32` pour le DSP (le banc ne ferait plus d'arrondi au millivolt).
-  Coût : deux unités de sortie côte à côte (un niveau tenu en millivolts, un échantillon en volts), une seconde
-  entrée de la calibration, des comparaisons à tolérance là où l'audio est testé, et la CV de hauteur reste au
-  millivolt.
+  Such low levels are common: `MUL` on `LEVEL` makes the Supersaw a VCA under an envelope (D-036, D-037), and every
+  note's end goes through them.
 
-## 3. Ce que l'assistant a proposé
+Since D-039 was settled for `f32` (2026-11-21), the DSP blocks compute in `f32` and render rounded millivolts at
+their edges (D-005); the rounding happens there and nowhere else in the audio path ([R1](#r1)).
 
-**B**, sous réserve de la mesure : le millivolt n'a jamais été choisi pour sa finesse, et le micro-volt garde les
-propriétés qui fondaient D-005 en descendant sous le pas du DAC ; il règle aussi la CV de hauteur, que C laisse de
-côté. C est l'alternative si le chantier de B paraît disproportionné, ou si D-039 adopte le `f32` et que seul
-l'audio compte.
+Not measured: the analog noise floor of the module's output stage. If it is above the rounding to the millivolt, a
+finer unit gains nothing audible.
 
-## 4. Ce que nous avons décidé, et pourquoi
+## 2. Options considered
 
-Rien encore (2026-11-19). L'utilisateur garde B et C ouvertes et tranchera après la mesure de `TESTING.md` 9.3h :
-le plancher de bruit de la sortie A sous `TONE` (sinus à 1 V, puis à 100 mV), comparé au bruit d'arrondi au
-millivolt (≈ 0,29 mV efficaces, ≈ 68 dB sous un sinus de 1 V crête sur la bande 0–23,8 kHz).
+* **A — keep the millivolt** everywhere. No work; the limits above remain.
+* **B — `i32` microvolts for everything that goes out** (±2 147 V of range): `Params` levels, the voice's samples,
+  the input of `CvOutputCalibration::to_code`, and for consistency the converted inputs (one signal unit).
+  * It keeps all that justified D-005: integers, exact conversions, `Eq` / `Hash` on `Params` (change detection),
+    tests and reference screens compared for equality, determinism across backends. The calibration already
+    resolves finer than a code (D-006); it only has to receive the precision.
+  * Cost: a mechanical but wide change (`MilliVolts` in `platform`, `audio`, the applets, `modulation`, the tests,
+    Rack's C ABI in `int32_t` millivolts and its C++ module), and overflows to review where a product of millivolts
+    fitted in `i32`.
+* **C — `f32` volts for the audio path only**: the voice renders `f32` samples that the calibration turns straight
+  into a DAC code; control (inputs, held levels, `Params`) stays in millivolts.
+  * Less code touched, and the DSP blocks already compute in `f32` (D-039): only the rounding at their edge would go
+    ([R1](#r1)).
+  * Cost: two output units side by side (a held level in millivolts, a sample in volts), a second input to the
+    calibration, comparisons with a tolerance where audio is tested; the pitch CV stays at the millivolt.
 
-* Plancher mesuré à ≈ 68 dB sous le sinus de 1 V (ou un plancher à 100 mV ≈ 20 dB plus haut relativement, à
-  niveau absolu égal) : la sortie est limitée par l'arrondi, B ou C apportent jusqu'à ≈ 17 dB.
-* Plancher nettement plus haut que l'arrondi : la sortie est limitée par l'analogique ; A suffit pour l'audio, et
-  seule la CV de hauteur plaide encore pour B.
+## 3. Decision
 
-## 5. Ce qui nous ferait changer d'avis
+Not settled. B is preferred, subject to the measurement; C is the alternative if B's work proves disproportionate,
+or if only the audio matters.
 
-* Une interface d'enregistrement dont le propre plancher n'est pas à au moins 15 dB sous celui qu'on mesure : la
-  mesure ne tranche rien, il faut une autre chaîne (ou un firmware de test qui compare les deux unités à l'oreille).
-* B qui fait déborder des calculs en `i32` dans les applets ou la modulation au point d'imposer `i64` partout : C
-  redevient la voie raisonnable.
+To settle: `TESTING.md` 9.3h, not run yet. The noise floor of output A under `TONE` (a sine at 1 V, then at 100 mV),
+against the rounding to the millivolt (≈ 0.29 mV RMS, ≈ 68 dB under a 1 V peak sine over 0 to 23.8 kHz):
+
+* a floor ≈ 68 dB under the 1 V sine, the same in volts at 100 mV: the output is limited by the rounding; B or C
+  gain up to ≈ 17 dB;
+* a floor clearly above the rounding: the output is limited by the analog stage; A is enough for audio, and only the
+  pitch CV still argues for B.
+
+## 4. Why
+
+* **B rather than A, if the floor allows.** The millivolt was never chosen for its fineness. The microvolt keeps the
+  properties D-005 rested on while going below the DAC's step.
+* **B rather than C.** B also settles the pitch CV, which C leaves at the millivolt, and keeps one unit and equality
+  in tests.
+* **C rather than B, if B costs too much.** C touches the audio path alone.
+
+## 5. What would change our mind
+
+* A recording interface whose own floor is not at least 15 dB under the one measured: the measurement settles
+  nothing; another chain is needed, or a test firmware comparing both units by ear.
+* B overflowing `i32` computations in the applets or the modulation to the point of needing `i64` everywhere: C
+  becomes the reasonable way.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-19: initial entry (proposed)
+
+* Options A, B and C as above; B preferred subject to the measurement of `TESTING.md` 9.3h; nothing decided.
+* D-039 was then a trial between an integer and an `f32` bank, and C was described as natural "if D-039 keeps
+  `f32` for the DSP".
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: context brought up to date (recorded on consolidation)
+
+* D-039 settled for `f32` on 2026-11-21, and D-005 was revised: DSP blocks compute in `f32` and render rounded
+  millivolts at their edges. C's premise holds; this entry stays open.
+* `MELODY` (D-047, 2026-11-26) rounds its pitch CV to the millivolt and leaves the question here.
+* `TESTING.md` 9.3h has still not been run on the module.

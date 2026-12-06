@@ -1,76 +1,120 @@
-# D-052 — Réglages communs des applets dans `oc_core::apps::common`
+# D-052 — Settings shared by applets in `oc_core::apps::common`
 
 | | |
 |---|---|
-| **Identifiant** | D-052 |
-| **Date** | 2026-12-04 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ADR et implémentation : ce commit |
-| **Relations** | suit la révision du 2026-12-04 de D-051 (`SHAPE` et `WIDTH` communs à `SUPERSAW` et `ACIDITY`) ; modèle de paramètres de D-043 ; entrées CV par `oc_core::modulation` (D-036, D-045), dont `Rate` ; applets `TONE` (D-033), `SUPERSAW` (D-037), `ACIDITY` (D-051) ; rapport par applet de `cargo xtask size` (D-038) |
+| **Identifier** | D-052 |
+| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | entry and implementation `e3fbc6a`; `2557b04` (`ACIDITY` renamed in the code); [R1](#r1) `6461a9c` |
+| **Relations** | follows D-051's revision of 2026-12-04 (`SHAPE` and `WIDTH` shared by `SUPERSAW` and `ACIDITY`); D-043's parameter model; CV inputs through `oc_core::modulation` (D-036, D-045), `Rate` included; applets `TONE` (D-033), `SUPERSAW` (D-037), `ACIDITY` (D-051), `ENTROPIC` (D-061), `MELODY` (D-047), `NOTES` and `RHYTHM` (D-058); `cargo xtask size`'s report per applet (D-038); the encoder's acceleration (D-059); D-063 leaves the attribution unchanged |
 
-## 1. Contexte
+## 1. Context
 
-En renommant `WAVE` en `SHAPE` dans `ACIDITY` (révision de D-051), le premier module partagé `apps/shape.rs` est
-apparu à côté des applets. L'inventaire des recoupements montre que ce n'est pas le seul : `NOTE` (C1 à C8, un volt
-par octave, `SET` depuis C4) est déclaré à l'identique dans `TONE`, `SUPERSAW` et `ACIDITY` ; `LEVEL` (0 à 3 V, pas de
-100 mV, 0 à 3 V sur 0 à 5 V, `MUL` en VCA) aussi ; les quantités de 0 à 100 % (pas de 1 %, 20 % par volt) sont
-recopiées dans `SUPERSAW` et `ACIDITY`, avec leur affichage. Les aides de la note (`frequency`, `note_name`,
-`frequency_from`, …) vivent dans l'applet `TONE`, que `SUPERSAW`, `ACIDITY`, `MELODY` et le modèle de paramètres
-importent. `SUPERSAW` déplace ses réglages par ses propres fonctions (`amount_from`, `level_from`, `width_from`)
-quand `ACIDITY` et `MELODY` passent par `Rate`. Chaque applet borne aussi à la main le pas de son encodeur.
+On 2026-12-04, renaming `WAVE` to `SHAPE` in `ACIDITY` (D-051) put a first shared module, `apps/shape.rs`, beside
+the applets. It was not the only overlap:
 
-`cargo xtask size` attribue une fonction à l'applet dont elle porte le module ; un module partagé doit être ajouté à
-la main à sa liste `NOT_APPLETS`, faute de quoi il apparaît comme une applet (c'est arrivé à `shape`).
+* `NOTE` (C1 to C8, one volt per octave, `SET` from C4) was declared identically in `TONE`, `SUPERSAW` and
+  `ACIDITY`;
+* so was `LEVEL` (0 to 3 V in steps of 100 mV, 0 to 3 V over 0 to 5 V, `MUL` as a VCA);
+* amounts from 0 to 100 % (steps of 1 %, 20 % a volt) were copied into `SUPERSAW` and `ACIDITY`, with their display;
+* the note helpers (`frequency`, `note_name`, `frequency_from`…) lived in the `TONE` applet, which `SUPERSAW`,
+  `ACIDITY`, `MELODY` and the parameter model imported;
+* `SUPERSAW` moved its settings by its own functions (`amount_from`, `level_from`, `width_from`) while `ACIDITY`
+  and `MELODY` went through `Rate`;
+* each applet bounded its encoder's step by hand.
 
-L'utilisateur demande (2026-12-04) de factoriser `LEVEL`, `NOTE` et les quantités, et de ranger les parties communes
-dans un sous-répertoire, pour le rangement et pour que `xtask size` les reconnaisse.
+`cargo xtask size` attributes a function to the applet whose module it carries. A shared module had to be added by
+hand to its `NOT_APPLETS` list, or it showed as an applet (it happened to `shape`).
 
-## 2. Options envisagées
+`LEVEL`, `NOTE` and the amounts were to be factored out, and the shared parts kept in a subdirectory, for tidiness
+and so that `xtask size` would recognise them.
 
-* **A — un sous-répertoire `apps/common/`**, un module par réglage (`note`, `level`, `amount`, `shape`) : la spec,
-  le `Rate`, l'affichage et les aides de chacun ; `xtask size` traite `common` comme partagé une fois pour toutes.
-* **B — des modules partagés à plat sous `apps/`**, chacun ajouté à `NOT_APPLETS` : moins de profondeur, mais un
-  module partagé se confond avec une applet à la lecture du répertoire, et chaque ajout touche `xtask`.
-* **C — tout le cadre des apps dans le sous-répertoire**, `param`, `sound` et `bus` compris : `NOT_APPLETS` se
-  réduirait à `common`, mais une cinquantaine de chemins changeraient dans six crates (sonde, protocole,
-  simulateur), pour des modules qui sont le modèle des apps plutôt que des réglages qu'elles partagent.
+Later, `xtask size` listed `SNAPSHOT` as an applet: a shared module added flat under `apps/` had been missed again
+([R1](#r1)).
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-L'option A, `param`, `sound` et `bus` laissés en place (l'option C signalée à l'utilisateur comme possible
-ensuite). Dans les applets, tout réglage qui a un `Rate` passe par lui, `SUPERSAW` compris, et le pas de
-l'encodeur par une méthode du modèle de paramètres, `ParamSpec::turned`.
+**Where shared settings live:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* **A** — a subdirectory `apps/common/`, one module per setting (`note`, `level`, `amount`, `shape`): each one's
+  spec, `Rate`, display and helpers; `xtask size` treats `common` as shared once and for all.
+* **B** — shared modules flat under `apps/`, each added to `NOT_APPLETS`: less depth, but a shared module reads like
+  an applet in the directory, and each addition touches `xtask`.
+* **C** — the whole applet framework in the subdirectory, `param`, `sound` and `bus` included: `NOT_APPLETS` would
+  shrink to `common`, but some fifty paths would change in six crates (probe, protocol, simulator), for modules that
+  are the applets' model rather than settings they share.
 
-L'option A.
+**How `xtask size` tells an applet from shared code** ([R1](#r1)):
 
-* `oc_core::apps::common` : `note` (bornes, `NOTE_SPEC`, `NOTE_SWEEP`, `frequency`, `frequency_from`,
-  `note_name`, `write_hertz`, `pitch_permille`, sortis de `TONE`), `level` (`LEVEL_SPEC`, `LEVEL_RATE`,
-  `level_text`), `amount` (`spec`, `RATE`, `write_percent`), `shape` (`SHAPE_SPEC` bâti sur `amount`, `WIDTH_SPEC`,
-  leurs `Rate`, le dessin de la forme d'onde). Une applet ne garde que ce qui lui est propre, ses valeurs de départ
-  comprises (A4 et 1 V pour `TONE`, A2 et 1 V pour `SUPERSAW`, C2 et 1,5 V pour `ACIDITY`).
-* `SUPERSAW` et `TONE` passent par `Rate` comme `ACIDITY` et `MELODY` : un seul calcul d'une entrée sur un réglage.
-  `SUPERSAW` lit et écrit ses valeurs par le modèle de paramètres pour tourner l'encodeur.
-* `ParamSpec::turned` : le pas d'une détente, borné, pour tout nombre ; `ACIDITY`, `SUPERSAW` et `TONE` s'en servent.
-* `cargo xtask size` : `common` dans `NOT_APPLETS`, et `ACIDITY` nommé comme au menu, non comme son module `acid`.
+* a list of the modules that are not applets (`NOT_APPLETS`);
+* a module is an applet when one of its types implements `App`.
 
-Écarts de comportement, tous sous le millivolt ou le pour-mille : `Rate` arrondit au plus proche là où
-`SUPERSAW` et `TONE` tronquaient ; `MUL` sur `WIDTH` dans `SUPERSAW` multiplie la largeur entière (révision de
-D-051). Les écrans de référence sont inchangés. `.text` du firmware : 161 668 → 160 756 octets.
+## 3. Decision
 
-## 5. Ce qui nous ferait changer d'avis
+**Option A**; `param`, `sound` and `bus` stay where they are.
 
-* Un réglage de même nom qui doit différer d'une applet à l'autre (un `LEVEL` jusqu'à 6 V, une `NOTE` sur une autre
-  plage) : il reprendrait sa spec dans l'applet plutôt que de paramétrer `common`.
-* Des chemins `apps::param` / `apps::sound` gênants à côté de `apps::common` : l'option C, en un commit.
+* `oc_core::apps::common` holds what several applets share, each module with its spec, `Rate`, display and helpers:
+  `note`, `level`, `amount`, `shape`, and since [R2](#r2) `marks` and `steps`. The list and their users are in
+  `crates/oc-core/src/apps/common/mod.rs`.
+* An applet keeps only what is its own, its starting values included (A4 and 1 V for `TONE`, A2 and 1 V for
+  `SUPERSAW`, C2 and 1.5 V for `ACIDITY`).
+* Every setting that has a `Rate` goes through it, `SUPERSAW` and `TONE` included: one computation of an input on a
+  setting.
+* `ParamSpec::turned` gives a detent's step on any number, bounded, and since D-059 accelerated ([R2](#r2)).
+* `cargo xtask size` counts as an applet a module of `oc_core::apps` with a type that implements `App`; every other
+  module counts as shared, with no list to keep ([R1](#r1)). `common` stays the place of shared settings for what it
+  says about the code, no longer for `xtask`.
 
-## Révision du 2026-12-06 : une applet, c'est un module qui implémente `App`
+## 4. Why
 
-L'utilisateur relève que `cargo xtask size` liste `SNAPSHOT` parmi les applets : le module `apps/snapshot.rs` (capture
-et restauration du patch, D-060), ajouté à plat sous `apps/`, manquait à `NOT_APPLETS`, l'écueil que ce choix devait
-éviter. La liste disparaît : `xtask` tient pour applet un module de `oc_core::apps` dont un type implémente `App`
-(`<… as oc_core::apps::App>` dans le nom d'une fonction, méthodes que `dyn App` garde toujours dans l'image) ; tout
-autre module, `common`, `param`, `sound`, `bus`, `order`, `snapshot` ou un suivant, compte comme partagé sans une
-ligne à écrire. `common` reste le lieu des réglages partagés, pour ce qu'il dit du code, plus pour `xtask`.
+* **A rather than B.** A shared module does not read like an applet, and adding one does not touch `xtask`.
+* **A rather than C.** C changes some fifty paths in six crates for modules that are the applets' model, not
+  settings they share.
+* **One `Rate` per setting.** An input moves a setting by one computation, whichever applet carries it.
+  Behaviour changed by less than a millivolt or a permille: `Rate` rounds to nearest where `SUPERSAW` and `TONE`
+  truncated, and `MUL` on `SUPERSAW`'s `WIDTH` multiplies the whole width (D-051). Reference screens unchanged;
+  firmware `.text` 161 668 → 160 756 bytes.
+* **Implementing `App` rather than a list** ([R1](#r1)). The list was missed twice (`shape`, `snapshot`), the pitfall
+  the subdirectory was meant to avoid. The methods `dyn App` keeps are always in the image, so their names identify
+  every applet.
+
+## 5. What would change our mind
+
+* A setting of the same name that must differ from one applet to another (a `LEVEL` up to 6 V, a `NOTE` over another
+  range): it takes its spec back into the applet rather than parametrise `common`.
+* `apps::param` / `apps::sound` paths awkward beside `apps::common`: option C, in one commit.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-04: initial decision
+
+* Option A, with `note`, `level`, `amount` and `shape`; the note helpers moved out of `TONE`.
+* `SUPERSAW` and `TONE` through `Rate`; `SUPERSAW` reads and writes its values through the parameter model to turn
+  the encoder.
+* `ParamSpec::turned`, used by `ACIDITY`, `SUPERSAW` and `TONE`.
+* `cargo xtask size`: `common` in `NOT_APPLETS`, and `ACIDITY` named as in the menu.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: an applet is a module that implements `App`
+
+* `cargo xtask size` listed `SNAPSHOT` among the applets: `apps/snapshot.rs` (capturing and restoring the patch,
+  D-060), added flat under `apps/`, was missing from `NOT_APPLETS`.
+* The list goes: `xtask` takes for an applet a module of `oc_core::apps` with a type that implements `App`
+  (`<… as oc_core::apps::App>` in a function's name). Every other module (`common`, `param`, `sound`, `bus`,
+  `order`, `snapshot`, or a later one) counts as shared without a line to write.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-06: recorded on consolidation, `common` grew
+
+The text had not followed these changes; the code had.
+
+* `common` gained `marks` (bars beside a value showing where a setting puts values drawn evenly, for `MELODY`,
+  `NOTES` and `RHYTHM`) and `steps` (the playhead, a pulse on a port, signed values, for `NOTES`, `RHYTHM` and
+  `RECORDER`), both on 2026-12-05 with D-058.
+* `ENTROPIC` (D-061) uses `level` and `amount`.
+* `ParamSpec::turned` takes a `Turn`, the detents with the pace they were turned at (D-059).

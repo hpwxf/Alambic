@@ -1,88 +1,126 @@
-# D-007 — Brochage centralisé dans `board.rs`, dérivé du firmware de référence
+# D-007 — The pinout in one place, the `oc-board` crate, derived from the reference firmware
 
 | | |
 |---|---|
-| **Identifiant** | D-007 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `ec140ed` (table et constantes), `a8f3560` (configuration des pastilles : pull-up 22 kΩ + hystérésis), lot 3a (réservation des broches dans `board.rs`, test de garde) |
+| **Identifier** | D-007 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `ec140ed` (table and constants), `a8f3560` (pad configuration: 22 kΩ pull-up and hysteresis); revisions: see [R1](#r1) to [R3](#r3) |
+| **Relations** | the crate split of D-003; `oc-board` made a crate by D-038; the DAC's chip select given to LPSPI4 by D-033; the calibration constants moved out by D-027 (D-006) |
 
-## 1. Contexte
+## 1. Context
 
-Un mauvais firmware ne peut pas « briquer » un Teensy 4.0 : le chargeur HalfKay vit sur une puce séparée et le
-bouton PROGRAM le restaure toujours. Le seul risque matériel réel est **électrique** : configurer en sortie une
-broche que la carte pilote en entrée (une entrée analogique CV, par exemple). Le brochage exact de la variante TLM
-Audio n'est pas publié ; il faut le dériver.
+A wrong firmware cannot brick a Teensy 4.0: the HalfKay bootloader lives on a separate chip and the PROGRAM button
+always restores it. The one real hardware risk is **electrical**: configuring as an output a pin the board drives as
+an input (an analog CV input, for instance). The exact pinout of the TLM Audio build is not published; it has to be
+derived.
 
-## 2. Options envisagées
+Since then, the real-time path became a crate of its own, which reads the board's facts as the firmware does
+([R2](#r2)).
 
-**A** — Nommer les broches là où on en a besoin (dans chaque module du firmware). Habituel, mais une revue de
-sécurité doit alors lire tout le firmware.
+## 2. Options considered
 
-**B** — Une **table unique**, documentée et revue, dans `crates/oc-firmware/src/board.rs` ; partout ailleurs, on
-raisonne en types `oc-core` (`CvChannel`, `TriggerChannel`, `Button`). Brochage dérivé de `OC_gpio.cpp` /
-`OC_gpio.h` du firmware de référence (branche « old hardware », orientation par défaut), le Teensy 4.0 étant
-compatible broche à broche avec le 3.2 sur 0–23.
+**Where pins are named:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — where each is needed, in every firmware module. Usual, but a safety review must then read the whole
+  firmware.
+* **B** — a **single table**, documented and reviewed, in one file; everywhere else, code reasons in `oc-core` types
+  (`CvChannel`, `TriggerChannel`, `Button`). The pinout is derived from `OC_gpio.cpp` / `OC_gpio.h` of the
+  reference firmware ("old hardware" branch, default orientation), the Teensy 4.0 being pin-compatible with the 3.2
+  on pins 0–23.
 
-**B**. Le plan de fondation en fait la mitigation du premier risque (« Brochage exact du variant TLM Audio
-inconnu ») et la note de sécurité matérielle conclut : risques « traités par une table de pinout unique et
-centralisée dans `oc-firmware/src/board.rs`, revue avant le premier flash, et non par l'outil d'upload ».
+**How the rule is kept** ([R1](#r1)):
 
-## 4. Ce que nous avons décidé, et pourquoi
+* by review: the table documents, `main.rs` reserves the pins;
+* restated: "only `board.rs` and `main.rs`'s wiring sequence name pins, and they must agree";
+* by construction: the table's file consumes the BSP's pin set and hands out typed groups, and a test fails if any
+  other file names a pin.
 
-**B**, érigé en règle dure dans `AGENTS.md` et `CLAUDE.md` : « `board.rs` is the **only** file allowed to name a
-Teensy pin ». Garde-fous : canaux ADC résolus depuis les types de pastille (`imxrt-iomuxc`) et recopiés dans
-`CV_ADC_CHANNELS` uniquement pour une assertion de cohérence ; l'ordre `CV1..CV4` (broches 19, 18, 20, 17) n'est
-pas l'ordre des broches, et la table le signale.
+## 3. Decision
 
-`a8f3560` a ajouté la configuration électrique des entrées numériques (`DIGITAL_INPUT_CONFIG` : pull-up 22 kΩ,
-hystérésis) : sans elle, `Port::input` laissait les lignes flotter et ni les encodeurs ni les boutons ne
-répondaient sur le module.
+**B**, enforced by construction ([R1](#r1)):
 
-## 5. Ce qui nous ferait changer d'avis
+* `crates/oc-board/src/lib.rs` is the only file allowed to name a Teensy pin ([R2](#r2)). It holds the table, with
+  each pin's direction and provenance.
+* `board::split(Pins) -> BoardPins` consumes the BSP's pin set and returns **groups named by signal** (`cv`,
+  `triggers`, `spi`, `dac`, `oled`, `panel`, `led_sck`) with private fields. Only each group's `claim` method turns
+  it into peripherals, in the direction and pad configuration the table states. Unused pins stay in `Pins` and are
+  dropped.
+* The panel's digital inputs get a 22 kΩ pull-up and hysteresis (`DIGITAL_INPUT_CONFIG`, private to the file).
+* ADC channels are resolved from the pad types (`imxrt-iomuxc`) and copied into `CV_ADC_CHANNELS` only for a
+  consistency assertion. The order `CV1..CV4` (pins 19, 18, 20, 17) is not the pins' order, and the table says so.
+* `xtask/tests/pin_rule.rs` fails if a source of `oc-firmware`, `oc-board` or `oc-realtime` other than the table's
+  file names a BSP pin token (`P13`, `p13`) outside a comment. It runs on the host, in `cargo test` and in CI.
+* `oc-board` also holds the board's other facts: clocks, the shared bus's timings, the real-time path's budgets
+  ([R3](#r3)).
 
-* Une seconde carte (Teensy 4.1) : la table deviendrait un trait ou un module par carte.
-* Une erreur de brochage constatée au niveau 9 : il faudrait une vérification croisée automatique (table ↔ appels
-  de `main.rs`) plutôt qu'une relecture.
+## 4. Why
 
-## Révision (2026-11-16, lot 3a) — la règle devient vraie et vérifiée
+* **B rather than A.** The safety review reads one file. The foundation plan made it the mitigation of its first
+  risk (the TLM build's exact pinout unknown): risks "handled by a single, centralised pinout table, reviewed before
+  the first flash, and not by the upload tool".
+* **By construction rather than by review or a restated rule** ([R1](#r1)). The review of 2026-11-16 found the rule
+  false in the code: `main.rs` reserved the 27 pins, and pin 12 was missing from the table. Only moving the
+  reservation into the table's file makes the rule checkable.
+* **A crate rather than a file of `oc-firmware`** ([R2](#r2)). The firmware and its real-time path, compiled at
+  different optimisation levels, both read it (D-038).
+* **The pad configuration in the table's file.** Without it, `Port::input` left the lines floating, and neither the
+  encoders nor the buttons answered on the module (`a8f3560`).
 
-La réservation des broches quitte `main.rs` pour `board.rs`. `board::split(Pins) -> BoardPins` consomme le jeu de
-broches du BSP et rend des **groupes nommés par signal** (`cv`, `triggers`, `spi`, `dac`, `oled`, `panel`,
-`led_sck`) dont les champs sont privés ; seule la méthode `claim` de chaque groupe en tire des périphériques
-(`AnalogInput`, `Input` avec pull-up, `Output`), dans la direction que dit la table. Les broches inutilisées restent
-dans `Pins` et sont détruites avec lui. `with_pullup` et `DIGITAL_INPUT_CONFIG` sont désormais privés à `board.rs` ;
-`boot_led` reçoit `board::LedSckPin` au lieu de nommer `P13`. La broche 12 (`SPI MISO`, entrée, réclamée par LPSPI4
-seulement parce que son jeu de broches l'exige) entre dans la table.
+## 5. What would change our mind
 
-Vérification : `xtask/tests/pin_rule.rs` échoue si un autre fichier de `crates/oc-firmware/src/` contient, hors
-commentaire, un jeton de broche du BSP (`P13`, `p13`). Le test tourne sur l'hôte, donc dans `cargo test` et en CI,
-bien que `oc-firmware` n'y soit pas compilé. Il ne vérifie pas que la table en commentaire concorde avec `split` :
-les deux sont maintenant à quelques lignes l'un de l'autre, dans le même fichier, ce qui suffit à la relecture.
+* A second board (Teensy 4.1): the table would become a trait or one module per board.
+* A pinout error found on a module: a cross-check between the comment table and `split`, which the test does not
+  cover today.
 
-Comportement inchangé, sauf l'ordre des réservations sur GPIO2 : les deux lignes du DAC (CS et reset) sont prises
-ensemble, avant celles de l'OLED, au lieu du reset après l'OLED. Le reset du DAC reste à l'état bas (actif) jusqu'à
-son relâchement explicite, comme avant ; il l'est seulement quelques microsecondes de plus.
+## Revisions
 
-## Points ouverts (revue du 2026-11-16)
+<a id="r0"></a>
 
-* ~~**La règle n'est pas respectée par le code.**~~ **Traité** (révision ci-dessus). `board.rs` *documente* la table, mais c'est `main.rs` qui réserve
-  les broches (27 occurrences de `pins.pN` : `pins.p19`, `pins.p22`, `pins.p10`…). Rien ne vérifie que la table et
-  `main.rs` concordent. Deux sorties possibles : déplacer la réservation des broches dans `board.rs` (une fonction
-  qui consomme `Pins` et rend des types de haut niveau), ou reformuler la règle (« seuls `board.rs` et la séquence
-  de câblage de `main.rs` nomment des broches, et ils doivent concorder »). Le premier est préférable : c'est le
-  seul qui rend la règle vérifiable.
-* **Traité** (révision ci-dessus). La broche 12 (`LPSPI4 SDI`, entrée) était réservée par `main.rs` mais **absente de la table** de `board.rs`. Elle est
-  configurée en entrée, donc sans danger électrique, mais c'est précisément le genre d'écart que la table doit
-  rendre impossible.
-* La provenance est un firmware écrit pour le Teensy 3.2 ; la carte TLM T4 n'a été vérifiée que partiellement sur
-  le module (OLED, encodeurs, boutons : `3f50a42`, `a8f3560`). Entrées CV et triggers : niveau 9 à faire.
+### R0 — 2026-08-01: initial decision (recorded on 2026-11-16)
 
-## Révision du 2026-11-26 — `board.rs` dans sa crate, `oc-board`
+* Option B: a single table in `crates/oc-firmware/src/board.rs`, made a hard rule in `AGENTS.md`: "`board.rs` is
+  the **only** file allowed to name a Teensy pin".
+* `main.rs` reserved the pins, by review against the table.
+* On 2026-08-02, `a8f3560` added the pad configuration of the digital inputs.
+* What else was weighed at the time was not recorded.
 
-Le fichier qui nomme les broches devient `crates/oc-board/src/lib.rs`, tel quel, pour que le firmware et son chemin
-temps réel, désormais une crate à part (`oc-realtime`, D-038), le lisent tous deux. La règle tient : c'est le seul
-fichier à nommer une broche ; `xtask/tests/pin_rule.rs` balaie `oc-firmware`, `oc-board` et `oc-realtime`.
+<a id="r1"></a>
+
+### R1 — 2026-11-16, lot 3a: the rule made true and checked
+
+* The pin reservation moves from `main.rs` to `board.rs`: `split` and the signal groups with their `claim` methods.
+  `with_pullup` and `DIGITAL_INPUT_CONFIG` become private; `boot_led` receives `board::LedSckPin` rather than naming
+  `P13`.
+* Pin 12 (`SPI MISO`, input, claimed by LPSPI4 only because its pin set needs one) enters the table.
+* `xtask/tests/pin_rule.rs` checks the rule. It does not check that the comment table matches `split`: the two are a
+  few lines apart in the same file, which is enough for review.
+* Behaviour unchanged, except the order of the GPIO2 reservations: the DAC's chip select and reset were taken
+  together, before the OLED's.
+* This settles the first two open points of the review of 2026-11-16: the rule not kept by the code, and pin 12
+  missing from the table.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-26: `board.rs` in a crate of its own, `oc-board`
+
+* The file that names pins becomes `crates/oc-board/src/lib.rs`, as it was, so that the firmware and its real-time
+  path, now a crate of its own (`oc-realtime`, D-038), both read it.
+* The rule holds: `xtask/tests/pin_rule.rs` scans `oc-firmware`, `oc-board` and `oc-realtime`.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: rows checked on the module, the board's other facts (recorded on consolidation)
+
+Changes made elsewhere and not recorded here at the time:
+
+* **The CV, trigger and DAC rows checked** (2026-11-17, `59faa2c`): with the probe at `TESTING.md` level 9
+  (step 3), the CV input rows (17 to 20, channel order included), the trigger rows (0 to 3) and the DAC rows (9 and
+  10, outputs checked with a multimeter). This settles the last open point of the review of 2026-11-16, which said
+  only the OLED, encoders and buttons were checked. Still derived from source: the OLED controller on other builds
+  and the DAC8565's simultaneous update mode.
+* **The DAC's chip select in hardware** (D-033): pin 10 is muxed to LPSPI4's PCS0 by `DacPins::claim`, which keeps
+  only the reset as a GPIO.
+* **The board's other facts** (D-033, D-038): clocks, the shared bus's timings and the real-time path's budgets
+  live in `oc-board` beside the pinout.

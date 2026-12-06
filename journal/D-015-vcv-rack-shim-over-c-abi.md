@@ -1,70 +1,156 @@
-# D-015 — Module VCV Rack 2 : coquille C++ sur `staticlib`, ABI C défensive, tick décimé à 1 kHz
+# D-015 — VCV Rack 2 module: a C++ shell over a `staticlib`, a defensive C ABI, the tick decimated to 1 kHz
 
 | | |
 |---|---|
-| **Identifiant** | D-015 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01, révisée le 2026-09-03) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `40e8c3f` (ABI, plugin, `xtask vcv`), `350ee90` (façade alignée sur le module), `0c2cc90` (écran de démarrage via l'ABI), `f12fd71` (`OrnamentCrimeRust` → `OrnamentCrimeAlambic`, `vcv clean`), `a839a03` (entrée de menu contextuel pour l'accord), `190fb3f` (SDK ignoré), `8bdd9bc` (module `Diagnostic` → `Alambic`), lot 3a (`oc_engine_set_cv_in` sans état de câble, D-019) |
+| **Identifier** | D-015 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `40e8c3f` (ABI, plugin, `xtask vcv`), `350ee90` (panel matching the module), `0c2cc90` (boot splash through the ABI), `f12fd71` (`OrnamentCrimeRust` → `OrnamentCrimeAlambic`, `vcv clean`), `190fb3f` (SDK ignored); revisions: `8bdd9bc`, `a839a03` ([R1](#r1)), `c87b305`, `4766d31` ([R2](#r2)), `7993063`, `c771353`, `b3eed29`, `c3cc2eb` ([R3](#r3)) |
+| **Relations** | applies D-002 (one core); built by D-016's `xtask`; outside the CI of D-017; no cable state since D-019; the voice of D-033 and D-040; the settings of D-028, the patches of D-060, the arena of D-062 |
 
-## 1. Contexte
+## 1. Context
 
-Le module doit exister dans VCV Rack 2 avec les mêmes ports et le même écran que le matériel. Le Rack SDK impose du
-C++ (déclaration du module, widgets, `Makefile`). Rack exécute `process()` à la fréquence audio (44,1 à 192 kHz) ;
-`oc-core` est pensé pour un tick à 1 kHz.
+The module must exist in VCV Rack 2 with the same ports and the same screen as the hardware. The Rack SDK imposes
+C++: the module's declaration, its widgets, a `Makefile`. Rack runs `process()` at the audio rate (44.1 to 192 kHz);
+`oc-core` is built for a 1 kHz tick.
 
-## 2. Options envisagées
+Needs that appeared later:
 
-**A** — Réécrire le comportement en C++ dans le plugin. Contraire à D-002.
+* The module, named after its first applet, showed as "Diagnostic" in Rack's browser; the menu's button chord
+  cannot be played with a mouse ([R1](#r1)).
+* Rack passed a real cable state that the module cannot have, so the two backends drew different screens
+  ([R2](#r2)).
+* Audio applets (D-033), a pulse shorter than a tick, saved settings and patches, endless encoders ([R3](#r3)).
 
-**B** — Une `staticlib` Rust (`oc-vcv-ffi`) exposant une ABI C (`oc_engine_new/free/set_cv_in/set_trigger/encoder/
-button/tick/cv_out/framebuffer`, plus des accesseurs de nombre de canaux), et un C++ réduit à la déclaration des
-ports et à un widget qui dessine le framebuffer en rectangles NanoVG.
+## 2. Options considered
 
-**C** — Bindings C++ générés (`cxx`). Plus de types partagés, plus de surface et un outil de plus dans la build.
+**How Rack reaches the behaviour:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — rewrite the behaviour in C++ in the plugin.
+* **B** — a Rust `staticlib` (`oc-vcv-ffi`) exposing a C ABI, and C++ reduced to the ports' declaration and a
+  widget that draws the framebuffer as NanoVG rectangles.
+* **C** — generated C++ bindings (`cxx`): more shared types, more surface, and one more tool in the build.
 
-**B**. Plan de fondation, Key Decision 5 (validée), et `40e8c3f` : chaque fonction tolère un pointeur nul ou un index
-hors bornes et enveloppe son corps dans `catch_unwind` (avec un `AssertUnwindSafe` justifié) ; l'en-tête est
-régénéré par `cbindgen` à chaque build ; l'ABI n'utilise que des types C primitifs pour que `cbindgen` n'ait jamais
-à lire `oc-core`. La décimation à ≈ 1 kHz se fait par accumulateur de microsecondes dans `process()`.
+**The outputs at Rack's rate** ([R3](#r3)):
 
-## 4. Ce que nous avons décidé, et pourquoi
+* the 1 kHz tick's levels, as steps;
+* interpolated in the C++;
+* the voice played in Rust at Rack's sample rate.
 
-**B**. La build passe par `cargo xtask vcv build|install|clean` (D-016), qui compile la `staticlib`, copie l'en-tête
-puis pilote le `Makefile` du SDK. `isConnected()` de chaque port est transmis à `oc_engine_set_cv_in`. Les
-encodeurs sont émulés par des potentiomètres lus en **mouvement relatif**.
+**The cable state** ([R2](#r2)):
 
-Le geste matériel « haut + bas ensemble » est injouable à la souris : `a839a03` ajoute une entrée de menu
-contextuel qui maintient les deux boutons pendant dix ticks moteur, décomptés dans la boucle de tick et non dans
-`process()` (qui tourne des dizaines de fois plus vite et ferait expirer l'appui avant qu'un tick le voie).
+* Rack's `isConnected()`, passed to the engine;
+* none, as on the module.
 
-## 5. Ce qui nous ferait changer d'avis
+**The encoders:**
 
-* Un applet audio (D-023) : un tick moteur à 1 kHz rend des sorties en escalier ; il faudrait soit appeler la
-  partie signal à la fréquence de Rack, soit interpoler côté C++ (ce qui mettrait du comportement en C++).
-* Une panique attrapée qui laisse un moteur dans un état incohérent sans que l'utilisateur le voie : il faudrait un
-  drapeau d'erreur dans l'ABI et un affichage dans le widget.
+* knobs read as relative movement, bounded;
+* endless knobs ([R3](#r3)).
 
-## Révision (2026-09-03, `8bdd9bc`)
+## 3. Decision
 
-Le module, nommé d'après son seul applet d'origine, apparaissait comme « Diagnostic » dans le navigateur de Rack
-alors qu'il héberge tout le moteur. Renommé `Alambic` (slug, nom, classe, fichiers) : les patchs enregistrés avec
-l'ancien slug ne retrouvent plus le module, coût jugé nul puisque rien n'est distribué. Le `DiagnosticApp` de
-`oc-core` garde son nom.
+**B.**
 
-## Points ouverts (revue du 2026-11-16)
+**The ABI** (`crates/oc-vcv-ffi/src/lib.rs`):
 
-* **Traité au lot 3a (2026-11-16)** : `oc_engine_set_cv_in` ne prend plus d'état de câble, le module ne transmet
-  plus `isConnected()` (D-019, révision). Constat d'origine — **divergence de comportement entre backends** : Rack transmet un vrai `isConnected()`, le firmware répond toujours
-  `true` (pas de détection de jack, D-019). L'écran de diagnostic affiche donc des `P` différents dans Rack et sur
-  le module, contrairement à la promesse de D-002.
-* **Traité au lot 3a (2026-11-16)** : `README.md`, `AGENTS.md` et `TESTING.md` disent que le plugin se charge dans
-  Rack (`8bdd9bc`) mais que panneau, émulation d'encodeur et entrée de menu n'ont pas de vérification consignée.
-  Constat d'origine : `AGENTS.md` et `README.md` disaient que le plugin n'a « jamais été chargé dans une instance de Rack » ; le message de
-  `8bdd9bc` décrit pourtant son nom « dans le navigateur de Rack ». À confirmer, puis mettre à jour les « Known
-  gaps » (panneau, émulation d'encodeur, entrée de menu).
-* Le plugin n'est pas construit en CI (le SDK est téléchargé à la main) : une rupture de l'ABI côté C++ ne se voit
-  qu'en local.
+* Every function tolerates a null pointer or an out-of-range index, as a documented no-op or a harmless default.
+* Every function body runs in `catch_unwind`, with a justified `AssertUnwindSafe`.
+* The header is regenerated by `cbindgen` at each build. The ABI uses primitive C types only, CV in and out as
+  `int32_t` millivolts.
+* The engine runs on the host backend of `oc_core::testing`, the one the core's tests and the simulator use.
+
+**The plugin** (`vcv/OrnamentCrimeAlambic/`):
+
+* `process()` decimates the tick to about 1 kHz with an accumulator of microseconds.
+* A trigger high at any sample between two ticks reaches the next tick ([R3](#r3)).
+* Each `process()` plays one sample per output at Rack's rate through `oc_engine_audio`, from what the last tick
+  asked; the engine renders no voice (D-033, D-040, [R3](#r3)).
+* No cable state reaches the engine: `oc_engine_set_cv_in` takes none (D-019, [R2](#r2)).
+* The encoders are endless knobs, read as relative movement ([R3](#r3)).
+* A context-menu entry plays the menu's button chord: it holds `up` and `down` for ten engine ticks, counted in the
+  tick loop ([R1](#r1)).
+* The settings and the module's patches are kept in Rack's patch (D-028, D-060, [R3](#r3)); Rack's "Initialize"
+  resets the engine.
+* The module is `Alambic`, in the plugin `OrnamentCrimeAlambic` ([R1](#r1)).
+* `cargo xtask vcv build|install|clean` builds it (D-016): the `staticlib`, the header, then the SDK's `Makefile`.
+
+## 4. Why
+
+* **B rather than A.** A behaviour in C++ would contradict D-002.
+* **B rather than C.** `cxx` would share more types, widen the surface and add a tool to the build.
+* **Primitive C types only.** `cbindgen` never has to read `oc-core`.
+* **`catch_unwind` everywhere.** A panic unwinding into C++ would be undefined behaviour.
+* **The core's host backend.** The code path that `oc-core`'s test suite exercises is the one that runs in Rack.
+* **Decimating in `process()`.** The core expects a 1 kHz tick, whatever Rack's sample rate.
+* **The voice at Rack's rate rather than steps or interpolation** ([R3](#r3)). A 1 kHz tick renders stepped
+  outputs, and interpolating in C++ would put behaviour in C++.
+* **No cable state** ([R2](#r2)). The module cannot detect a cable; Rack reporting one made its diagnostic screen
+  differ from the module's, against D-002.
+* **The chord counted in ticks rather than in `process()`.** `process()` runs tens of times faster than the tick,
+  and would expire the hold before a tick saw it.
+* **Endless knobs** ([R3](#r3)). A bounded knob stopped at its end, unlike the hardware's encoders. The first reading
+  primes the previous value: a knob restored from a patch would otherwise replay its whole travel as a burst of
+  detents.
+* **The name `Alambic`** ([R1](#r1)). The module hosts the whole engine, not the diagnostic applet. Patches saved
+  with the former slug lose the module, a cost judged nil since nothing had been distributed.
+
+## 5. What would change our mind
+
+* A caught panic that leaves an engine inconsistent without the user seeing it: an error flag in the ABI, and a
+  display in the widget.
+
+## Open points (review of 2026-11-16)
+
+* The plugin is not built in CI (the SDK is downloaded by hand): a break of the ABI on the C++ side shows only
+  locally.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-08-01: initial decision (retrospective, recorded on 2026-11-16)
+
+* **B**: the foundation plan's Key Decision 5, marked as validated, and `40e8c3f`.
+* `isConnected()` of each port was passed to `oc_engine_set_cv_in`.
+* The encoders were knobs read as relative movement.
+* Completed on 2026-08-02: the panel laid out as on the module (`350ee90`), the boot splash through the ABI
+  (`0c2cc90`), the plugin renamed `OrnamentCrimeAlambic` with `vcv clean` (`f12fd71`).
+* What would have changed our mind: an audio applet (D-023), whose outputs a 1 kHz tick renders as steps, calling
+  either for the signal part at Rack's rate or for interpolation in C++.
+
+<a id="r1"></a>
+
+### R1 — 2026-09-03: the module renamed `Alambic`, the chord in the context menu
+
+* The module, named after its first applet, showed as "Diagnostic" in Rack's browser. It is renamed `Alambic` (slug,
+  name, class, files; `8bdd9bc`). `DiagnosticApp` in `oc-core` keeps its name.
+* "`up` and `down` together" cannot be played with a mouse: a context-menu entry holds both buttons for ten engine
+  ticks (`a839a03`).
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16: no cable state, what was checked in Rack written down (lot 3a)
+
+* The review of 2026-11-16 found the backends diverging: Rack passed a real `isConnected()`, the firmware always
+  `true`, so the diagnostic screen showed different `P` marks. `oc_engine_set_cv_in` takes no cable state any more,
+  and the module passes none (`c87b305`, D-019).
+* `AGENTS.md` and `README.md` said the plugin had never been loaded in Rack, while `8bdd9bc` describes its name in
+  Rack's browser. `README.md`, `AGENTS.md` and `TESTING.md` now say it loads, and that its panel, the encoder
+  emulation and the menu entry have no recorded check (`4766d31`).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: what other decisions changed in the plugin (recorded on consolidation)
+
+These changes came with other entries, or with none, and were not recorded here.
+
+* **Triggers between ticks** (2026-11-17, `c771353`, D-023 lot 3c1): Rack sets the levels at its rate; a trigger
+  high at any sample since the previous tick reaches the engine, as the module's edge capture does (D-019).
+* **The voice at Rack's rate** (D-033, lot 7b, 2026-11-17, `7993063`): `oc_engine_audio` plays one sample per
+  `process()`. Since 2026-11-22 it goes through `oc_core::playback::Player` (`b3eed29`), and the engine renders no
+  voice (D-040, revision of 2026-11-22). This answers R0's signal.
+* **Settings and patches in Rack's patch**: the settings since 2026-11-16 (`3ac9e65`, D-028), the module's patches
+  since 2026-12-05 (`1c7e63b`, D-060). The arena (D-062) is lent at each tick and not saved.
+* **Endless encoders** (2026-11-26, `c3cc2eb`, no entry): the knobs have infinite bounds, 40 detents per unit of
+  travel, and the first reading primes the previous value.

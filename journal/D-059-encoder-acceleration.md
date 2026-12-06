@@ -1,64 +1,117 @@
-# D-059 — Accélération des encodeurs : des pas plus grands quand on tourne vite
+# D-059 — Encoder acceleration: larger steps when turning fast
 
 | | |
 |---|---|
-| **Identifiant** | D-059 |
-| **Date** | 2026-12-05 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | branche `encoder-acceleration` : cette entrée, puis le code |
-| **Relations** | réglages et écran `SETUP` de D-026, persistance de D-028 ; réglages communs et `ParamSpec::turned` de D-052 ; délai des triggers dans `Settings` (D-053, D-055) |
+| **Identifier** | D-059 |
+| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | branch `encoder-acceleration`: this entry (`ee0946e`), then the code (`2375c9d`); revisions: see [R1](#r1) |
+| **Relations** | the settings and the `SETUP` screen of D-026, persistence of D-028; the shared settings and `ParamSpec::turned` of D-052; the trigger delay in `Settings` (D-053, D-055); settings format 5 of D-060 |
 
-## 1. Contexte
+## 1. Context
 
-Un cran de l'encodeur droit change une valeur d'un pas. Pour un réglage à beaucoup de valeurs (`NOTE` en a 85, le
-`SHIFT` d'une assignation 401, ses bornes 201), aller d'un bout à l'autre demande des dizaines de tours.
-L'utilisateur demande (2026-12-05) des pas dynamiques : en tournant vite, l'échelle grandit ; à petite vitesse, on
-revient au pas-à-pas. La force de l'accélération se règle dans `SETUP`.
+One detent of the right encoder changes a value by one step. For a setting with many values (`NOTE` has 85, an
+assignment's `SHIFT` 401, its bounds 201), going from one end to the other takes dozens of turns. Dynamic steps were
+asked for on 2026-12-05: turning fast, the scale grows; at low speed, back to one step per detent. The strength of
+the acceleration is set in `SETUP`.
 
-## 2. Options envisagées
+## 2. Options considered
 
-* **Où se mesure la vitesse** : dans chaque backend (le firmware à l'interruption, Rack et le simulateur à leur
-  façon) ; dans `Engine::tick`, sur les crans que tous les backends livrent déjà, avec le temps écoulé du tick.
-* **Comment elle devient un gain** : un accumulateur qui monte à chaque cran et décroît avec le temps (façon firmware
-  de référence) ; l'intervalle entre deux crans, lissé sur deux, un gain de 1 au-dessus d'un seuil.
-* **Où s'applique le gain** : aux crans eux-mêmes, avant toute applet (un seul endroit, mais un choix de cinq noms qui
-  boucle saute alors au hasard) ; aux seules valeurs à beaucoup de pas, l'applet disant combien sa valeur en a.
-* **Quels encodeurs** : les deux ; le droit seulement, le gauche choisissant des lignes en listes courtes.
-* **Le format des réglages** : un format 4 qui ignore le 3 (la calibration du module perdue) ; un format 4 qui relit
-  le 3 et y ajoute la valeur par défaut.
+**Where the speed is measured:**
 
-## 3. Ce que l'assistant a proposé
+* in each backend (the firmware in its interrupt, Rack and the simulator in their own way);
+* **in `Engine::tick`**, on the detents every backend already delivers, with the tick's elapsed time.
 
-La vitesse mesurée dans `Engine::tick`, comme tout comportement (le cœur est la seule source de vérité) : un `Pace`
-par encodeur garde l'intervalle entre crans, lissé sur deux. Plus lent que 50 ms par cran, le gain vaut 1 ; un seul
-cran lent, un départ depuis le repos (plusieurs crans en un tick après 50 ms sans mouvement, ce que livrent le
-simulateur et les scénarios) ou un changement de sens suffisent à y revenir. Plus vite,
-`gain = 1 + force × (50 ms − t) / t` (à force 2 : 3 à 40 crans/s, vers 5 à 60). Le gain arrive aux applets avec les
-crans dans un `Turn` (`InputSnapshot::turn`), et `Turn::over(valeurs)` le plafonne à `valeurs / 16` : rien ne change
-sous 32 valeurs ; `ParamSpec::turned` le fait pour tout nombre déclaré. Une énumération (liste de noms, entrée et effet
-d'une assignation) avance toujours d'un nom par cran, quelle que soit sa longueur : l'utilisateur l'a précisé pendant
-le travail (« uniquement quand c'est des valeurs numériques, pas pour des énumérations »). Le droit seulement : le
-gauche reste au cran. Force `OFF`, 1 à 4 dans `SETUP` (ligne `ENC ACCEL`), 2 par défaut. Format 4, qui relit le 3.
+**How the speed becomes a gain:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* an accumulator that rises with each detent and decays with time (as in the reference firmware);
+* **the interval between two detents**, smoothed over two, a gain of 1 above a threshold.
 
-La proposition. La mesure dans le cœur rend le même comportement sur le module, dans le simulateur et dans Rack, et se
-teste une fois sur l'hôte. L'intervalle plutôt qu'un accumulateur : le retour au pas-à-pas est immédiat au premier
-cran lent, ce que la demande exige, sans constante de décroissance à régler. Le plafond par le nombre de valeurs garde
-précis ce qui est court et laisse aux valeurs longues un gain qui croît avec elles (`NOTE` jusqu'à 5, `SHIFT`
-jusqu'à 25). `RATCHET` accélère `SHAPE` et `PROB` ; son `TIME` avance déjà d'un seizième de lui-même par cran et
-reste tel quel, comme la durée d'un pas de `RHYTHM` et la hauteur d'un pas à l'éditeur, comptées en crans. L'écran
-`SETUP` lit ses crans sans gain, comme il les lit sans inversion : un mauvais réglage ne doit pas gêner l'écran qui le
-répare. Le mode sûr remet la force par défaut, comme le sens des encodeurs.
+**Where the gain applies:**
 
-Le format 3 est relu (`SettingsV3`, converti avec la force par défaut) : la calibration d'un module ne se perd pas
-pour un réglage ajouté. Le prochain ajout fera de même.
+* to the detents themselves, before any applet: one place, but a looping choice of five names then jumps at random;
+* **to settings with many values only**, the applet saying how many values its setting has.
 
-## 5. Ce qui nous ferait changer d'avis
+**Which encoders:** both; **the right one only**, the left one picking lines in short lists.
 
-* Des sauts sur une valeur qu'on veut régler finement en tournant vite d'un cran à l'autre : seuil à baisser, ou
-  plafond par valeur.
-* Un gain qui retombe à 1 au milieu d'un tour rapide (crans irréguliers de l'encodeur) : lisser sur plus de deux
-  intervalles.
-* Le besoin d'accélérer aussi le choix des lignes (listes longues à gauche) : `Turn` sur l'encodeur gauche.
+**The settings format:**
+
+* a new format that ignores the previous one (the module's calibration lost);
+* **a new format that reads the previous one** and adds the default value.
+
+## 3. Decision
+
+The code is `crates/oc-core/src/acceleration.rs`.
+
+**The pace:** `Engine::tick` keeps a `Pace` per encoder, the interval between detents smoothed over two.
+
+* Slower than 50 ms per detent, the gain is 1.
+* A single slow detent, a start from rest (several detents in one tick after 50 ms without movement, as the
+  simulator and the scenarios deliver them) or a change of direction brings it back to 1.
+* Faster, `gain = 1 + strength × (50 ms − t) / t`, `t` the smoothed interval.
+
+**The gain reaches the applets** with the detents in a `Turn` (`InputSnapshot::turn`).
+
+* `Turn::over(values)` caps it at `values / 16`: nothing changes below 32 values.
+* `ParamSpec::turned` applies it to every declared number (D-052).
+* An enumeration (a list of names, an assignment's input and effect) always moves one name per detent, whatever its
+  length.
+* Settings counted in detents keep their own steps: `RATCHET`'s `TIME`, the duration of a step of `RHYTHM`, the
+  pitch of a step in an editor.
+
+**The right encoder only.** The applets read the left encoder's detents alone, one line per detent.
+
+**The strength:** `ENC ACCEL` in `SETUP`, `OFF` or 1 to 4, 2 by default (`Settings::encoder_acceleration`).
+
+* The `SETUP` screen reads its detents without gain, as it reads them without reversal.
+* Safe mode puts the strength back to its default, like the encoders' direction.
+
+**The settings format:** a field added to `Settings` takes a new format, which reads the previous one for a while
+and converts it with the default value, so that a module's calibration is not lost. The format in force is 5
+(D-060); the older ones are no longer read ([R1](#r1)).
+
+## 4. Why
+
+* **The measurement in the core rather than per backend.** It gives the same behaviour on the module, in the
+  simulator and in Rack, and is tested once on the host.
+* **The interval rather than an accumulator.** The return to one step per detent is immediate at the first slow
+  detent, as required, with no decay constant to tune.
+* **A cap by the number of values rather than a gain on every detent.** What is short stays precise, and long ranges
+  get a gain that grows with them (`NOTE` up to 5, `SHIFT` up to 25). A gain applied before the applets would make a
+  looping choice of names jump at random.
+* **Names one per detent rather than accelerated.** Acceleration was asked for numeric values only, never for
+  enumerations.
+* **`RATCHET`'s `TIME` kept as it is.** It already moves by a sixteenth of itself per detent.
+* **The `SETUP` screen without gain.** A bad setting must not hinder the screen that repairs it.
+* **The right encoder rather than both.** The left one picks lines in short lists.
+* **The previous format read rather than ignored.** A module's calibration is not lost for an added setting.
+
+## 5. What would change our mind
+
+* Jumps on a value one wants to set finely while turning fast from one detent to the next: lower the threshold, or
+  cap per value.
+* A gain that drops to 1 in the middle of a fast turn (irregular detents from the encoder): smooth over more than
+  two intervals.
+* The need to accelerate the choice of lines too (long lists on the left): a `Turn` on the left encoder.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-05: initial decision
+
+The speed measured in `Engine::tick` by a `Pace` per encoder, the interval between detents smoothed over two, a
+gain of 1 slower than 50 ms per detent, `1 + strength × (50 ms − t) / t` faster (at strength 2: 3 at 40 detents/s,
+towards 5 at 60). The gain in a `Turn`, capped at `values / 16` by `Turn::over`, applied by `ParamSpec::turned`;
+enumerations one name per detent. The right encoder only. `ENC ACCEL` in `SETUP`, `OFF` or 1 to 4, 2 by default.
+Settings format 4, reading format 3 (`SettingsV3`, converted with the default strength).
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: settings format 5, recorded on consolidation
+
+On 2026-12-05 D-060 moved `Settings` to format 5 (no start applet, the last patch instead), and formats 4 and 3 were
+read, then no longer read once the one module that held them had been saved again (`7162bc0`, D-028, revision of
+2026-12-05). `SettingsV3` is gone. The principle stays: an added setting takes a new format that reads the previous
+one for a while.

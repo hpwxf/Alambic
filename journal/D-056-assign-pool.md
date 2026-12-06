@@ -1,120 +1,180 @@
-# D-056 — Les assignations CV dans une réserve commune de l'hôte, hors de l'état des applets
+# D-056 — CV assignments in a pool shared by the host, outside the applets' state
 
 | | |
 |---|---|
-| **Identifiant** | D-056 |
-| **Date** | 2026-12-05 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée |
-| **Commits** | ADR seul : le commit qui l'introduit (branche `assign-pool`) ; implémentation : les commits suivants |
-| **Relations** | révise D-045 (où vit l'état du sous-menu commun et des assignations) et D-036 (le sous-menu d'assignation) ; s'appuie sur D-046 (emplacements d'instances) et D-048 (assignation d'un port d'une autre instance) ; touche D-049 (le gel copie l'applet) ; budget mémoire de D-038 ; protocole de D-043 |
+| **Identifier** | D-056 |
+| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | the entry alone: `c1aefc6` (branch `assign-pool`); implementation: `05c336a` and the commits after it; revisions: see [R1](#r1) and [R2](#r2) |
+| **Relations** | revises D-045 (where the shared submenu's state and the assignments live) and D-036 (the assignment submenu); relies on D-046 (instance slots) and D-048 (assigning another instance's port); touches D-049 (the freeze copies the applet); the memory budget of D-038; the protocol of D-043 |
 
-## 1. Contexte
+## 1. Context
 
-Depuis D-045, chaque applet qui prend des entrées CV garde un `Modulations<N>` : une case par réglage assignable
-(l'`Assign`, 20 o ; la dernière lecture, 4 o ; le nom du port lu, 8 o), plus le sous-menu (36 o). Les cases sont
-réservées que le réglage ait une entrée ou non. `cargo xtask size`, qui donne maintenant la taille de l'état de chaque
-applet (DWARF du firmware), montre que ce tableau domine : 420 o des 628 d'`ACIDITY` (12 réglages assignables), 260
-des 500 de `MELODY`.
+Since D-045, each applet that takes CV inputs kept a `Modulations<N>`: one cell per assignable setting (the
+`Assign`, 20 bytes; the last reading, 4 bytes; the name of the port read, 8 bytes), plus the submenu (36 bytes). The
+cells were reserved whether the setting had an input or not. `cargo xtask size`, which gives the size of each
+applet's state (the firmware's DWARF), showed that array dominating: 420 of `ACIDITY`'s 628 bytes (12 assignable
+settings), 260 of `MELODY`'s 500.
 
-Le coût ne reste pas dans l'applet. `Instance`, l'énumération qui tient n'importe quelle applet, est aussi grande que
-la plus grande : quatre emplacements, plus la copie que fait le gel (D-049), et surtout une `Instance` construite sur
-la pile sous `AppHost::select_at`, le chemin le plus profond de la boucle (D-038). Chaque applet à venir avec beaucoup
-de réglages assignables relèverait ce pire cas pour toutes. Or, en jeu, une applet n'a que quelques entrées branchées :
-le module a quatre prises CV, et les ports des autres instances (D-048) ne changent pas l'ordre de grandeur.
+The cost does not stay in the applet. `Instance`, the enum that holds any applet, is as large as the largest: four
+slots, plus the copy a freeze makes (D-049), and above all an `Instance` built on the stack under
+`AppHost::select_at`, the deepest path of the loop (D-038). Every future applet with many assignable settings would
+raise that worst case for all. Yet in play an applet has only a few inputs patched: the module has four CV jacks,
+and the ports of other instances (D-048) do not change the order of magnitude.
 
-## 2. Options envisagées
+At implementation, reading the pool by walking it cost measurable time on the module, and the freeze's first form
+could erase assignments with a full pool ([R1](#r1)).
 
-1. **Le tas** : des assignations allouées à la demande. Le firmware n'a pas d'allocateur (`.heap` réservée mais
-   inutilisée, `MEMORY.md`) ; il faudrait en ajouter un et `alloc` dans `oc-core`, accepter des allocations dans la
-   boucle (le gel copie l'applet) et un échec d'allocation qui panique.
-2. **Des cases partagées dans l'applet** : `Modulations` garde au plus K entrées actives, chacune avec le rang de son
-   réglage. Changement local, mais chaque applet paie encore K entrées, et la limite est par applet.
-3. **Une réserve commune de l'hôte** : `AppHost` garde un tableau fixe d'entrées pour toutes les instances, chaque
-   entrée marquée de son instance et de son réglage ; les applets ne gardent que le sous-menu.
-4. **Compacter `Assign`** (champs `i16`, sans nom de port) : complément possible des autres, sans changer le principe.
+## 2. Options considered
 
-## 3. Ce que l'assistant a proposé
+**Where the assignments live:**
 
-L'option 2, la moins coûteuse à faire, avec K = 4 ou 6, en écartant le tas pour un firmware temps réel.
+1. **The heap**: assignments allocated on demand. The firmware has no allocator (`.heap` reserved but unused,
+   `MEMORY.md`); it would need one and `alloc` in `oc-core`, allocations in the loop (the freeze copies the applet),
+   and an allocation failure that panics.
+2. **Shared cells in the applet**: `Modulations` keeps at most K active entries, each with its setting's rank. A
+   local change, but each applet still pays for K entries, and the limit is per applet.
+3. **A pool shared by the host**: `AppHost` keeps a fixed array of entries for all instances, each entry marked with
+   its instance and its setting; the applets keep only the submenu.
+4. **Compacting `Assign`** (`i16` fields, no port name): a possible complement to the others, without changing the
+   principle.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**How a freeze changes assignments:**
 
-**L'option 3**, plus lourde mais la seule qui ne grandisse pas avec le nombre d'applets (choix de l'utilisateur).
+* copy the instance's entries under a separate owner at the start of the freeze, give them back on publishing;
+* **an overlay of the changed cells only**, published cell by cell ([R1](#r1)).
 
-* **La réserve** (`oc_core::modulation::pool::AssignPool`) : `POOL_ENTRIES` entrées (24 au départ : quatre instances
-  à quatre entrées, plus huit pour les cases qu'un gel change, une entrée de surcouche chacune). Une entrée tient son propriétaire (l'emplacement
-  de l'instance, ou la copie du gel), le rang du réglage parmi les assignables (D-045), l'`Assign`, la dernière
-  lecture et le nom du port lu. Elle vit dans `AppHost`, dans la donnée statique du moteur (`ENGINE`) : hors de la
-  pile.
-* **Une entrée existe si et seulement si l'assignation diffère de `Assign::NONE`.** Un réglage sans entrée lit
-  `Assign::NONE` ; remettre une assignation à `NONE` libère son entrée.
-* **Réserve pleine : refus.** Au panneau, l'entrée choisie dans le sous-menu n'est pas prise et le sous-menu le dit
-  (`FULL`) ; à la sonde, `Refused::Full`, nouvelle variante (protocole 14).
-* **Ce que voient les applets** : une vue de la réserve bornée à leur instance, en lecture (`Assignments`) pour
-  `render` et `observe`, en écriture (`AssignmentsMut`) pour `update`. Le trait `App` les reçoit en argument ; ses
-  méthodes `assigns` et `assigns_mut` disparaissent, et `assign` / `set_assign` passent à `AppHost`, qui sait où sont
-  les entrées. Une applet déclare ses assignations de départ (`default_assigns`, `NOTE` sur `CV1` pour les sons) au
-  lieu de les passer à son `Modulations`.
-* **Le sous-menu reste à l'applet** (`AssignMenu`, l'ancien `Modulations` sans ses cases) : c'est l'état de son
-  panneau. Il édite une copie de l'assignation et la rend à la réserve, qui peut la refuser.
-* **L'hôte lit les entrées** à chaque tick, instance par instance, sur l'entrée telle que la voit l'instance (sa carte
-  d'entrées, D-046), avant son `update` : ce que faisait `Modulations::read`.
-* **Une instance remplacée ou retirée** libère ses entrées ; la nouvelle reçoit ses assignations de départ.
-* **Le gel** (D-049) : la copie de l'applet ne porte plus d'assignations, et ses entrées ne sont pas copiées. Elle
-  lit celles de l'instance, et ce que le panneau y change va dans une surcouche, sous un propriétaire à part : une
-  entrée par case changée, retrait compris (`Assign::NONE` y est gardé). La publication applique ces changements
-  case par case et libère la surcouche ; l'abandon la libère. Rien ne peut s'y perdre : un changement libère son
-  entrée de surcouche avant d'en prendre une. Réserve pleine, un changement pendant le gel est refusé (`FULL`).
-* **Réserve pleine, ce qui reste possible.** Hors gel, une assignation existante se modifie sur place et se retire
-  (son entrée est libérée) : seule une *nouvelle* est refusée. Pendant le gel, **toute** modification d'assignation,
-  même d'un réglage déjà assigné, même un retrait, prend une entrée de surcouche : réserve pleine, aucune assignation
-  n'est modifiable au gel. Il faut sortir du gel, retirer une assignation au panneau ou à la sonde, puis geler de
-  nouveau. C'est ce qui justifie la marge de huit entrées au-dessus des seize d'usage courant.
-* **La sonde, la CLI, la page et les fichiers de patch** gardent leurs messages (`GetAssign`, `SetAssign`, D-050) ;
-  seule la variante `Full` s'ajoute.
-* **Les tests** : `oc_core::testing::Standalone` tient une applet seule avec sa réserve, pour que les tests d'une
-  applet l'appellent comme avant.
+**How a view finds an entry:**
 
-Pourquoi : l'état d'une applet ne dépend plus du nombre de ses réglages assignables, `Instance` rétrécit d'autant, et
-la mémoire des assignations se règle à un seul endroit, sur l'usage réel. Le prix est une signature du trait `App`
-plus large et une limite globale, explicite, au nombre d'entrées branchées.
+* walk the pool for each reading;
+* **a pool sorted by owner then slot, with no gap, and a slot index built per view** ([R1](#r1)).
 
-## 5. Ce qui nous ferait changer d'avis
+## 3. Decision
 
-* Des patchs réels qui butent sur la limite : relever `POOL_ENTRIES`, ou compacter `Assign` (option 4).
-* Une applet qui a besoin de ses lectures hors de `update`, `render` et `observe` : lui passer la vue là aussi, plutôt
-  que de lui rendre des cases.
-* Un allocateur adopté pour une autre raison : la réserve pourrait devenir dynamique sans changer l'interface des
-  applets.
+**Option 3**, a pool shared by the host (`oc_core::modulation::pool`).
 
-## Mise en œuvre (2026-12-05)
+**The pool** (`AssignPool`):
 
-* **La vue va aussi à `act`** : l'action `BURST` de `RATCHET` lance une rafale, qui lit ses entrées. `AppHost::act`
-  la passe, comme `AppHost::observe` ; la sonde passe par eux.
-* **`Assignments::none()`** : une vue vide, pour une applet construite hors d'un hôte (`MELODY` calcule ses sorties
-  dès sa construction) et pour la sonde qui décrit une applet qui ne tourne pas (ses assignations de départ, lues dans
-  `default_assigns`, sans réserve temporaire sur la pile du chemin de `DescribeApp`).
-* **`MELODY`** ne recalcule plus ses sorties quand un paramètre est réglé hors d'un tick : sans ses entrées, elles
-  seraient fausses ; le tick suivant les recalcule, comme il le faisait déjà à chaque tick.
-* **Un écart corrigé au passage** : dans `SUPERSAW`, la case d'un réglage (`input_slot`) ne suivait plus son rang
-  parmi les assignables depuis que `SHAPE` et `WIDTH` ont été déplacés (D-052) : la sonde assignant `LEVEL` modulait
-  `WIDTH`. Les cases suivent maintenant `slot_of`, et un test le vérifie pour `SUPERSAW` et `ACIDITY` (`RATCHET` et
-  `MELODY` le respectaient).
-* **Une réserve triée, des vues indexées** : chercher chaque lecture en parcourant la réserve coûtait, mesuré sur
-  le module avec `SUPERSAW` seul, `update` 18,05 → 21,05 µs et `render` 116,3 → 125,2 µs. La réserve est **triée par
-  propriétaire puis par case, sans trou** (à la demande de l'utilisateur) : les entrées d'une instance forment une
-  plage, trouvée par dichotomie ; prendre ou libérer une entrée décale celles qui suivent, ce qui n'arrive qu'à une
-  édition. Une vue construit, en parcourant cette plage (et celle de la surcouche du gel), un index case → entrée
-  (`SlotIndex`, au plus `MAX_SLOTS` = 16 cases par applet ; `ACIDITY` en a 12), dans le même parcours que la lecture
-  des entrées pour `update` : chaque lecture va droit à son entrée. Sur un patch réaliste (quatre applets, 12
-  entrées sur 24), la plage parcourue à chaque lecture coûtait 2,95 µs de `update` contre `master`, dont 2 pour
-  `ACIDITY`, qui lit ses entrées une quinzaine de fois par tick. L'index, passé par référence (par valeur, chaque
-  lecture recopiait ses 16 octets sur la pile), ramène `update` à 40,99 µs contre 40,0 pour `master` ; `render`
-  garde +2,6 µs à code d'applet identique, effet supposé de la disposition du code.
-* **Mesures** (`docs/plan/avancement/budget-memoire.md`) : `Instance` de 632 à 280 o (le plus gros état est
-  maintenant celui de `MELODY`), la pile au plus profond de 12 264 à 10 376 o, le moteur statique de 6 400 à 5 512 o
-  malgré la réserve.
-* **Le gel copiait d'abord les entrées** de l'instance, et la publication les remplaçait par celles de la copie :
-  la réserve pleine, la copie était partielle ou vide, et un gel suivi de sa publication effaçait des assignations
-  (relevé par l'utilisateur au panneau). Il passe à la surcouche décrite plus haut ; un test reproduit le cas.
+* `POOL_ENTRIES` entries, 24: four instances with four entries each, plus eight for the cells a freeze changes.
+* An entry holds its owner (the instance's slot, or the freeze's overlay), the setting's rank among the assignable
+  ones (D-045), the `Assign`, the last reading and the name of the port read.
+* It lives in `AppHost`, in the engine's static data (`ENGINE`): off the stack.
+* **An entry exists if and only if the assignment differs from `Assign::NONE`.** A setting without an entry reads
+  `Assign::NONE`; setting an assignment back to `NONE` frees its entry.
+* The entries are kept **sorted by owner then slot, with no gap**: an instance's entries form a span, found by
+  halving. Taking or freeing an entry moves those after it, which happens only on an edit ([R1](#r1)).
+
+**A full pool refuses.** On the panel, the input chosen in the submenu is not taken and the submenu says `FULL`. On
+the probe, `Refused::Full` (protocol 14). Outside a freeze, an existing assignment can still be changed in place or
+removed: only a *new* one is refused.
+
+**What applets see:**
+
+* A view of the pool bound to their instance: `Assignments` to read, for `render`, `observe` and `act`;
+  `AssignmentsMut` to write, for `update` ([R1](#r1) for `act`). The `App` trait receives them as arguments.
+* A view builds, while walking its span (and the freeze overlay's), an index from slot to entry (`SlotIndex`, at
+  most `MAX_SLOTS` = 16 slots per applet), passed by reference: each reading goes straight to its entry ([R1](#r1)).
+* `Assignments::none()` is an empty view, for an applet built outside a host and for the probe describing an applet
+  that is not running ([R1](#r1)).
+* `assign` / `set_assign` belong to `AppHost`, which knows where the entries are.
+* An applet declares its starting assignments (`App::default_assigns`): `SUPERSAW` and `ACIDITY` take `NOTE` on
+  `CV1`; the others none ([R2](#r2)).
+
+**The submenu stays in the applet** (`AssignMenu`): it is the state of its panel. It edits a copy of the assignment
+and gives it back to the pool, which may refuse it.
+
+**The host reads the entries** on each tick, instance by instance, on the input as the instance sees it (its input
+map, D-046), before its `update`.
+
+**A replaced or removed instance** frees its entries; the new one receives its starting assignments.
+
+**The freeze** (D-049), [R1](#r1):
+
+* The applet's copy carries no assignments, and its entries are not copied: it reads the instance's.
+* What the panel changes goes into an overlay, under an owner of its own: one entry per changed cell, removal
+  included (`Assign::NONE` is kept there).
+* Publishing applies the changes cell by cell and frees the overlay; aborting frees it.
+* A change frees its overlay entry before taking one, so nothing is lost.
+* With a full pool, **any** change during a freeze is refused, even a removal. One leaves the freeze, removes an
+  assignment on the panel or the probe, then freezes again. That is what the margin of eight entries above the
+  sixteen of ordinary use is for.
+
+**Unchanged:** the probe, the CLI, the web page and the patch files keep their messages (`GetAssign`, `SetAssign`,
+D-050); only the `Full` variant is added.
+
+**Tests:** `oc_core::testing::Standalone` holds one applet with its pool, so that an applet's tests call it as
+before.
+
+## 4. Why
+
+* **A host pool rather than cells in the applet.** It is the only option that does not grow with the number of
+  applets. An applet's state no longer depends on how many of its settings are assignable, `Instance` shrinks
+  accordingly, and the memory for assignments is set in one place, on actual use. The price is a wider `App`
+  signature and an explicit, global limit on the number of entries patched.
+* **A fixed pool rather than the heap.** The firmware has no allocator; adding one would bring allocations into the
+  loop and a failure that panics.
+* **Cells in the applet rejected** although the cheapest to make: each applet would still pay for its K entries,
+  and the limit would be per applet.
+* **An overlay rather than a copy for the freeze.** With a full pool, the copy was partial or empty, and a freeze
+  followed by its publishing erased assignments ([R1](#r1)).
+* **A sorted pool and an indexed view rather than a walk per reading.** Walking the pool for each reading cost, on
+  the module with `SUPERSAW` alone, `update` 18.05 → 21.05 µs and `render` 116.3 → 125.2 µs ([R1](#r1)).
+* **The index by reference rather than by value.** By value, each reading copied its 16 bytes onto the stack
+  ([R1](#r1)).
+
+## 5. What would change our mind
+
+* Real patches that hit the limit: raise `POOL_ENTRIES`, or compact `Assign` (option 4).
+* An applet that needs its readings outside `update`, `render`, `observe` and `act`: pass it the view there too,
+  rather than give it cells back.
+* An allocator adopted for another reason: the pool could become dynamic without changing the applets' interface.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-05: initial decision
+
+Option 3: a pool of 24 entries in `AppHost`, one entry per assignment other than `NONE`, a full pool refusing
+(`FULL`, `Refused::Full`, protocol 14). Views `Assignments` / `AssignmentsMut` passed to `update`, `render` and
+`observe`; the submenu alone in the applet (`AssignMenu`); starting assignments declared by `default_assigns`
+("`NOTE` on `CV1` for the sounds"). The freeze copied the instance's entries under a separate owner, gave them back
+on publishing and freed them on abort; with no room for the copy, what fitted was copied and any new assignment
+refused. Option 2 (cells in the applet, K = 4 or 6) was the cheapest to make and was rejected for option 3.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-05: at implementation
+
+* **The view goes to `act` too**: `RATCHET`'s `BURST` action starts a burst, which reads its inputs.
+  `AppHost::act` passes it, as `AppHost::observe` does; the probe goes through them.
+* **`Assignments::none()`**: an empty view for an applet built outside a host (`MELODY` computes its outputs from
+  its construction) and for the probe describing an applet that is not running, with no temporary pool on the
+  stack of the `DescribeApp` path.
+* **`MELODY`** no longer recomputes its outputs when a parameter is set outside a tick: without its inputs they
+  would be wrong; the next tick recomputes them.
+* **A gap fixed on the way**: in `SUPERSAW`, a setting's slot (`input_slot`) no longer followed its rank among the
+  assignable settings since `SHAPE` and `WIDTH` moved (D-052); the probe assigning `LEVEL` modulated `WIDTH`. The
+  slots now follow `slot_of`, and a test checks it for `SUPERSAW` and `ACIDITY`.
+* **A sorted pool, indexed views**: walking the pool for each reading cost `update` 18.05 → 21.05 µs and `render`
+  116.3 → 125.2 µs on the module with `SUPERSAW` alone. The pool is kept sorted by owner then slot, with no gap; a
+  view builds a slot index (`SlotIndex`, `MAX_SLOTS` = 16) in the same walk that reads the entries for `update`.
+  On a realistic patch (four applets, 12 entries out of 24), the walk cost 2.95 µs of `update` against `master`,
+  2 of them for `ACIDITY`, which reads its inputs some fifteen times a tick. The index, passed by reference, brings
+  `update` to 40.99 µs against 40.0 for `master`; `render` keeps +2.6 µs with identical applet code, assumed to be
+  an effect of code layout.
+* **Measurements** (`docs/plan/avancement/budget-memoire.md`): `Instance` from 632 to 280 bytes (the largest state
+  is now `MELODY`'s), the deepest stack from 12,264 to 10,376 bytes, the static engine from 6,400 to 5,512 bytes
+  despite the pool.
+* **The freeze as an overlay**: copying the entries first, then replacing them with the copy's on publishing,
+  erased assignments with a full pool (found on the panel). The freeze moves to the overlay of the changed cells;
+  a test reproduces the case. What a full pool still allows, in and out of a freeze, is spelled out.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-06: starting assignments, recorded on consolidation
+
+R0 gave `NOTE` on `CV1` as the starting assignment "for the sounds". In the code only `SUPERSAW` and `ACIDITY`
+declare it. `TONE` declares none. `ENTROPIC` declares none since D-061, revision of 2026-12-06: a jack carries what
+the rest of the patch put there.

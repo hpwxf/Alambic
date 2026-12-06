@@ -268,6 +268,10 @@ and fails if one names a BSP pin
 token (`P13`, `p13`) outside a comment, which keeps the pin-naming safety rule
 of `AGENTS.md` true (journal/D-007).
 
+`xtask/tests/applet_guides.rs` runs here too: every module of `oc_core::apps`
+that implements `App` must be a directory with `mod.rs` and a user guide
+`README.md`, without exception (journal/D-063).
+
 The same `cargo test -p xtask` invocation also runs the unit tests for
 `xtask::size_check` (parser + layout checklist over fixture `llvm-size` text).
 Those do not need a firmware build either; the live checklist on a real ELF is
@@ -441,6 +445,7 @@ Record the results in the step's progress file, not here.
    oled init ok (…)   # or: oled init failed: Bus|Pin
    panel ok; entering 1 kHz loop
    settings: Loaded            # or Empty, Failed(…); a warning if the flash is unavailable
+   patch 3 loaded              # the patch loaded or saved last; or: patch: none to load
    boot done; this log now shows events only, live data: cargo probe (stats, stream, inputs)
    ```
 
@@ -458,9 +463,10 @@ Record the results in the step's progress file, not here.
    identifier (short commit hash, `-dirty` if the tree differed; it must match
    `git rev-parse --short HEAD` of the flashed build), with a one-pixel border tracing
    itself clockwise all the way around the edge. Once the border completes
-   its loop, the screen switches to the diagnostic screen: a banner row, four
-   channel rows, a mode row, an output row, and a tick counter that
-   increments continuously. No input is processed and the outputs stay at
+   its loop, the screen switches to the patch loaded or saved last
+   (journal/D-060), or, with none (`patch: none to load`), to the diagnostic
+   screen: a banner row, four channel rows, a mode row, an output row, and a
+   tick counter that increments continuously. No input is processed and the outputs stay at
    0 V for the duration of the splash screen (`oc_core::Engine::tick`).
 5. **If the screen stays blank** but USB shows `oled init ok` or
    `oled init failed`, this is the expected symptom of an OLED controller

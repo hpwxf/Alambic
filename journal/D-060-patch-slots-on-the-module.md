@@ -1,126 +1,186 @@
-# D-060 — Patchs enregistrés sur le module : huit emplacements en flash, page `PATCHES`, dernier patch au démarrage
+# D-060 — Patches saved on the module: eight slots in flash, page `PATCHES`, the last patch at power-up
 
 | | |
 |---|---|
-| **Identifiant** | D-060 |
-| **Date** | 2026-12-05 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | branche `patch-slots` : cette entrée, puis le code |
-| **Relations** | réalise la réserve de D-050 (§5 : le patch sauvé sur le module) ; une ligne de plus sur la page `GLOBAL` (D-054) ; persistance de D-028 (une seconde zone de flash, `Settings` format 5) ; retire `START APP` de `SETUP` (D-026) ; l'état propre des applets de D-050 ; les assignations du pool de D-056 |
+| **Identifier** | D-060 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)) |
+| **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
-## 1. Contexte
+## 1. Context
 
-Le module oublie son patch (applets, routes, réglages, assignations, état propre) à chaque mise hors tension ; seule
-la sonde sait le sauver dans un fichier (D-050). L'utilisateur demande (2026-12-05) de sauver et recharger le patch
-sur le module même : dans `GLOBAL`, une entrée `PATCH SAVE/LOAD` ouvre une liste d'emplacements ; l'encodeur gauche
-parcourt les emplacements et une ligne `EXIT`, l'encodeur droit choisit l'action (`SAVE`, `LOAD`, `DELETE`,
-`RENAME`), son clic l'exécute. `RENAME` ouvre un éditeur de nom : l'encodeur gauche choisit une position du texte puis
-`RENAME`, `CANCEL`, `DEL` (dernière lettre), le droit fait défiler les symboles ; un clic droit dans le texte valide la
-lettre, ailleurs exécute l'action.
+The module forgets its patch (applets, routes, settings, assignments, own state) at every power-off. Only the probe
+can save it, to a file (D-050). On 2026-12-05, saving and reloading the patch on the module itself was asked for:
 
-## 2. Options envisagées
+* in `GLOBAL`, an entry `PATCH SAVE/LOAD` opens a list of slots;
+* the left encoder runs through the slots and an `EXIT` line, the right one picks the action (`SAVE`, `LOAD`,
+  `DELETE`, `RENAME`), its click does it;
+* `RENAME` opens a name editor.
 
-* **Nombre d'emplacements** : 4, 8 ou 16, dans les 44 Kio libres de l'EEPROM émulée de Teensyduino, entre les
-  réglages (`0x601F_0000`, 16 Kio) et le programme de restauration (`0x601F_F000`).
-* **Clés** : par index (réglage, port, applet), compact mais faux dès qu'une applet gagne ou réordonne un réglage ; par
-  nom, comme le fichier TOML de D-050, robuste aux mises à jour, au prix de la place ; par hash 32 bits du nom.
-* **Forme de l'enregistrement** : une structure `PatchRecord` sérialisée d'un bloc par `serde` ; ou une suite de
-  petites valeurs `postcard` écrites et relues une à une.
-* **Confirmation** : `DELETE` et `SAVE` sur un emplacement occupé immédiats ; ou un second clic.
-* **Démarrage** : l'applet de démarrage de `SETUP` (D-026) ; ou le dernier patch chargé ou sauvé.
-* **Backends** : la même `NorFlash` partout (flash du Teensy, fichier du simulateur, image dans le JSON de Rack) ; ou
-  un tampon par emplacement côté Rack.
+Needs that appeared since:
 
-## 3. Ce que l'assistant a proposé
+* putting the module back as it starts without a patch, without a power cycle ([R1](#r1));
+* knowing how a patch is found in flash, and what that costs, which the decision left implicit ([R2](#r2)).
 
-Huit emplacements ; clés par hash du nom (FNV-1a 32 bits) ; second clic (`SURE?`) ; le démarrage sur l'applet de
-`SETUP` gardé, un patch de démarrage pour plus tard ; la même `NorFlash` sur les trois backends, l'image de Rack en
-base64 dans son JSON. Un `PatchRecord` sérialisé d'un bloc, d'abord ; puis, à la lecture du code, une suite de petites
-valeurs : une structure complète (quatre emplacements, leurs réglages, assignations et états) pèse environ 7 Kio, que
-`postcard` et `sequential-storage` rendent par valeur, donc sur une pile de 16 Kio dont 4 à 5 sont libres.
+## 2. Options considered
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Number of slots:** 4, **8** or 16, in the 44 KiB left free by Teensyduino's EEPROM emulation, between the settings
+(`0x601F_0000`, 16 KiB) and the restore program (`0x601F_F000`).
 
-Réponses de l'utilisateur (2026-12-05) : **huit emplacements**, **hash du nom**, **second clic**, et **au démarrage
-le dernier patch chargé ou sauvé**, `START APP` retiré de `SETUP`.
+**Keys:**
 
-* **Contenu** : celui de D-050, la calibration et `Settings` jamais touchés. Un nom (`PatchName`, 10 caractères de la
-  police, `PATCH 1` par défaut), l'emplacement au focus, puis par emplacement d'applet : l'applet, chaque port de
-  sortie et sa prise, chaque port d'entrée et sa source, chaque réglage et sa valeur, chaque assignation autre que
-  `Assign::NONE`, l'état propre (`App::save_state`, 256 octets au plus).
-* **Clés** : `NameKey`, le FNV-1a 32 bits du nom de l'applet, du réglage ou du port ; un test vérifie qu'aucun nom
-  n'en heurte un autre de la même applet. Un réglage retiré depuis est passé au chargement, et le toast le dit
-  (`PARTIAL`). Une valeur de choix reste son rang, une source interne (`1:NOTE`) son emplacement et son rang de port.
-* **Enregistrement** : une suite de valeurs `postcard` (en-tête, puis par emplacement l'applet et quatre listes
-  préfixées de leur longueur, puis l'état), écrite directement dans le tampon du store et relue en place, valeur par
-  valeur : jamais de structure entière sur la pile. Octet de format en tête.
-* **Stockage** : `oc_core::patch::PatchStore`, une carte `sequential-storage` comme `SettingsStore` (D-028) : clés 0
-  à 7 pour les emplacements, une clé pour le dernier emplacement chargé ou sauvé ; un patch effacé est un
-  enregistrement vide (la suppression propre de la carte demande une flash qui accepte une seconde écriture sur un
-  mot). Ses deux tampons (≈ 7 Kio, `PatchBuffers`) sont à part, pour que le firmware les pose en place dans une
-  `static` constante plutôt que de les faire passer par la pile du démarrage. Un patch pèse au
-  plus ≈ 3,5 Kio et tient dans une page : la zone prend les **11 secteurs** libres (`0x601F_4000`–`0x601F_EFFF`,
-  44 Kio) plutôt que 8, pour que huit patchs pleins laissent encore des pages à recycler.
-* **Écran** : page `PATCHES` ouverte par la ligne `PATCH SAVE/LOAD` de `GLOBAL` ; huit lignes (`1 NOM`, `2 ----`
-  pour un vide) et `EXIT` ; l'action de la ligne choisie à droite, `SAVE` seule sur un vide ; `SURE?` au premier clic
-  de `DEL` et d'un `SAVE` qui écrase, tourner annule. `LOAD` réussi ramène à l'applet. Un toast dit l'issue.
-* **Requêtes** : l'`Engine` demande (`take_patch_request`), le backend possède le store, et une seule fonction
-  d'`oc-core` exécute la requête et rend compte, pour les trois backends : la logique est testée une fois.
-* **Démarrage** : le dernier patch chargé ou sauvé est rechargé ; à défaut, l'état d'`AppHost::new`. `startup_app`
-  quitte `Settings` (format 5, qui relit les formats 4 et 3).
-* **Backends** : flash du Teensy par l'API ROM (le pilote de D-028, base paramétrée, pas de module `unsafe` de plus) ;
-  fichier du simulateur (`run --patches`) ; pour Rack, plutôt qu'une image de 44 Kio en base64, une banque compacte
-  (`PatchStore::export` / `import` : le dernier emplacement, puis chaque patch précédé de sa longueur) dans le JSON du
-  module, rechargée avec le dernier patch quand Rack ouvre son patch.
+* by index (setting, port, applet): compact, but wrong as soon as an applet gains or reorders a setting;
+* by name, as the TOML file of D-050: robust across updates, at the cost of space;
+* **by a 32-bit hash of the name**.
 
-Pourquoi : le hash garde les patchs à travers les mises à jour du firmware, que l'utilisateur fait souvent, pour 4
-octets par clé. Le flux de petites valeurs coûte un peu de code de lecture et garde la pile sûre. Le dernier patch au
-démarrage rend au module ce qu'on y a laissé.
+**Form of the record:**
 
-## 5. Ce qui nous ferait changer d'avis
+* a `PatchRecord` structure serialised in one block by `serde`;
+* **a sequence of small `postcard` values**, written and read one at a time.
 
-* Un patch qui ne tient plus dans une page (état propre plus grand, plus d'emplacements d'applets) : découper
-  l'enregistrement par emplacement d'applet.
-* Une coupure audio gênante pendant l'écriture (interruptions masquées pendant l'effacement) : écriture découpée sur
-  plusieurs ticks.
-* Le besoin d'échanger ces patchs avec l'hôte : la sonde lirait et écrirait ce même enregistrement, que l'outil
-  traduirait en TOML.
+**Confirmation:** `DELETE` and a `SAVE` over an occupied slot at once; **a second click**.
 
-## Révision (2026-12-05) — `PATCH RESET`
+**Power-up:** the startup applet of `SETUP` (D-026); **the last patch loaded or saved**.
 
-À la demande de l'utilisateur, une ligne `PATCH RESET` sous `PATCH SAVE/LOAD` sur la page `GLOBAL` : `SURE?` au premier
-clic, comme `DEL`, tourner un encodeur annule ; au second, le module revient à son état de démarrage sans patch
-(`AppHost::reset_patch` : chaque emplacement vidé, `DIAGNOSTIC` dans le premier, focus dessus, freeze abandonné), retour
-à l'applet, toast `PATCH RESET`. Rien n'est écrit en flash : les patchs enregistrés et le dernier patch chargé ou sauvé
-restent, et une coupure d'alimentation recharge celui-ci. Choix de l'assistant, à revoir si l'usage demande que le
-reset vaille aussi pour le démarrage (effacer `LAST`).
+**Backends:**
 
-## Révision (2026-12-05, bis) — comment un patch est retrouvé en flash
+* **the same `NorFlash` everywhere** (the Teensy's flash, a file in the simulator, an image in Rack's JSON);
+* a buffer per slot on Rack's side;
+* for Rack, **a compact bank** rather than a 44 KiB flash image in base64.
 
-Ce que le §4 laissait implicite, relu dans `sequential-storage` 8.0.2 (`map.rs`) :
+**`PATCH RESET`** ([R1](#r1)): **back to the power-up state without a patch, the flash untouched**; the same, also
+clearing the last patch loaded or saved.
 
-* **Un journal, sans index ni taille fixe.** Chaque sauvegarde est un élément de taille variable (en-tête avec longueur
-  et CRC, clé d'un octet, octets du patch, arrondis au mot de 4 octets) ajouté à la fin de la page en cours ; rien
-  n'est réécrit en place. Ressauver un emplacement ajoute un élément de même clé, qui rend le précédent périmé ;
-  l'effacer ajoute un élément vide.
-* **Recherche séquentielle, sans cache** (`Cache<Uncached, …>`, comme les réglages). `fetch_item` trouve la page en
-  cours (la seule partiellement remplie), en parcourt les éléments du début à la fin en relisant chacun pour comparer
-  sa clé, garde la dernière occurrence, et remonte aux pages précédentes tant qu'elles sont fermées. Le cache de
-  positions du crate (`KeyPointerCache`) est écarté : quelques centaines d'octets de RAM et un état de plus à garder
-  juste, pour des lectures rares.
-* **La liste des noms est au moteur.** `directory()` fait neuf recherches (les huit emplacements et `LAST`) au
-  démarrage du module, ou quand Rack relit son patch ; ensuite la page `PATCHES` affiche ce que le moteur tient à jour
-  après chaque requête (`set_patch_directory`), sans relire la flash. Une requête ne fait qu'une recherche (`LOAD`,
-  `RENAME`) ou un ajout (`SAVE`, `DEL`).
-* **La migration.** Quand la page en cours se remplit, la plus ancienne est effacée pour être réutilisée, après
-  recopie de ses éléments encore à jour dans la page qui s'ouvre (`migrate_items`, qui refait une recherche par
-  élément). Un `SAVE` peut donc durer une recopie et un effacement de plus qu'une simple écriture ; les sorties restent
-  au repos pendant ce temps (`serve_flash`).
-* **Coût.** Toutes les lectures passent par la fonction `read` de la ROM, par blocs de 256 octets, interruptions
-  masquées le temps de chaque bloc. Un parcours de toute la zone (44 Kio) est estimé à quelques millisecondes ; non
-  mesuré sur le module.
+**Finding a patch** ([R2](#r2)): **`sequential-storage`'s map without cache**; its position cache
+(`KeyPointerCache`).
 
-Ce qui ferait changer d'avis : une recherche ou un démarrage perceptiblement lents (à relever par l'horodatage du
-journal USB), ou une interruption audio retardée au-delà de sa marge pendant une lecture ; alors le cache de positions
-du crate, ou un répertoire des noms gardé dans un élément à part.
+## 3. Decision
+
+**Content:** D-050's; the calibration and `Settings` are never touched.
+
+* A name (`PatchName`, 10 characters of the font, `PATCH 1` by default) and the slot with the focus.
+* Per applet slot: the applet, each output port and its jack, each input port and its source, each setting and its
+  value, each assignment other than `Assign::NONE`, the own state (`App::save_state`, 256 bytes at most).
+
+**Keys:** `NameKey`, the 32-bit FNV-1a of the name of the applet, the setting or the port. A test checks that no name
+collides with another of the same applet. A setting removed since is skipped on loading, and the toast says so
+(`PARTIAL`). A choice's value stays its rank; an internal source (`1:NOTE`) stays its slot and its port's rank.
+
+**Record:** a sequence of `postcard` values (a header, then per slot the applet and four length-prefixed lists, then
+the own state), written straight into the store's buffer and read back in place, value by value. No whole structure
+is ever on the stack. A format byte comes first.
+
+**Storage:** `oc_core::patch::PatchStore`, a `sequential-storage` map as `SettingsStore` is (D-028):
+
+* keys 0 to 7 for the slots, a key for the slot last loaded or saved; a deleted patch is an empty record;
+* its two buffers (≈ 7 KiB, `PatchBuffers`) apart, so that the firmware lays them out in place in a constant
+  `static` rather than passing them through the start-up stack;
+* a patch weighs at most ≈ 3.5 KiB (`RECORD_MAX`) and fits a page; the region takes the **11 free sectors**
+  (`0x601F_4000`–`0x601F_EFFF`, 44 KiB) rather than 8, so that eight full patches still leave pages to recycle;
+* no cache: a fetch walks the items of the page in use, then of the closed pages before it ([R2](#r2)); the slots'
+  names are read once (`directory()`, at power-up or when Rack reads its patch), then kept by the engine
+  (`set_patch_directory`).
+
+**Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots and `EXIT`; the chosen
+line's action at the right, `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that
+overwrites, a turn cancelling. A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
+
+**`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
+`AppHost::reset_patch` puts the module back as it starts without a patch. Nothing is written to flash: the saved
+patches and the last one loaded or saved stay, and a power cycle reloads it.
+
+**Requests:** the `Engine` asks (`take_patch_request`), the backend owns the store, and one function of `oc-core`
+carries out the request and reports, for the three backends.
+
+**Power-up:** the last patch loaded or saved is reloaded; failing that, `AppHost::new`'s state. `startup_app` leaves
+`Settings` (format 5; only format 5 is read since D-028's revision of 2026-12-05 (bis), [R3](#r3)).
+
+**Backends:**
+
+* the Teensy's flash through the ROM API (D-028's driver, its base a parameter, no new `unsafe` module); while a
+  request is served the outputs rest (`serve_flash`);
+* the simulator: a file (`run --patches`);
+* Rack: a compact bank in the module's JSON (`PatchStore::export` / `import`: the last slot, then each patch preceded
+  by its length), reloaded with the last patch when Rack opens its patch.
+
+The page's controls and the name editor are in the main `README.md` and in `crates/oc-core/src/patches.rs`.
+
+## 4. Why
+
+* **A hash of the name rather than an index.** Patches survive the firmware updates, which are frequent, for four
+  bytes a key. An index goes wrong as soon as an applet gains or reorders a setting.
+* **A hash rather than the name itself.** It costs four bytes a key, a name its length.
+* **A stream of small values rather than one `PatchRecord`.** A whole structure (four slots, their settings,
+  assignments and states) weighs about 7 KiB. `postcard` and `sequential-storage` return it by value, on a 16 KiB
+  stack with 4 to 5 KiB free. The stream costs some reading code and keeps the stack safe.
+* **Eight slots rather than 4 or 16.** Chosen at review; the reason is not recorded.
+* **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
+  recycle.
+* **A second click rather than an immediate `DEL` or overwrite.** Chosen at review; the reason is not recorded.
+* **The last patch at power-up rather than `SETUP`'s startup applet.** The module gives back what was left on it.
+* **A compact bank for Rack rather than a 44 KiB image in base64.** The bank holds the last slot and the patches
+  only, not the whole region.
+* **`PATCH RESET` leaves the flash alone rather than also clearing the last patch** ([R1](#r1)). The reason is not
+  recorded; field 5 says what would reverse it.
+* **No cache rather than `KeyPointerCache`** ([R2](#r2)). The cache costs a few hundred bytes of RAM and one more
+  state to keep right, for rare reads.
+
+## 5. What would change our mind
+
+* A patch that no longer fits a page (a larger own state, more applet slots): split the record per applet slot.
+* An audio dropout that bothers during a write (interrupts masked during the erase): a write split over several ticks.
+* A need to exchange these patches with the host: the probe would read and write this same record, which the tool
+  would translate to TOML.
+* Use showing that `PATCH RESET` should hold for power-up too: clear the last patch loaded or saved.
+* A search or a power-up noticeably slow (to read from the USB log's timestamps), or an audio interrupt delayed past
+  its margin during a read: the crate's position cache, or a directory of names kept in an item of its own.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-05: initial decision
+
+* Eight slots, keys by FNV-1a hash of the name, a second click (`SURE?`), the last patch loaded or saved at power-up
+  and `START APP` removed from `SETUP` (`Settings` format 5, then reading formats 4 and 3).
+* The same `NorFlash` on the three backends; for Rack, a compact bank in its JSON rather than an image in base64.
+* A `PatchRecord` serialised in one block first; then, reading the code, a stream of small values, for the stack.
+* 11 sectors rather than 8.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-05: `PATCH RESET`
+
+* A line `PATCH RESET` under `PATCH SAVE/LOAD` on `GLOBAL`: `SURE?` at the first click, a turn of either encoder
+  cancels.
+* At the second, `AppHost::reset_patch`: every slot emptied, `DIAGNOSTIC` in the first, the focus on it, a freeze
+  dropped; back to the applet, toast `PATCH RESET`.
+* Nothing is written to flash; the last patch loaded or saved still comes back at power-up.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-05 (bis): how a patch is found in flash
+
+What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
+
+* A log, with no index nor fixed size: each save appends an item (header with length and CRC, a one-byte key, the
+  patch's bytes, rounded to a 4-byte word) to the page in use. Saving a slot again makes the previous item stale;
+  deleting it appends an empty item.
+* A sequential search, uncached: `fetch_item` finds the page in use, reads its items from start to end to compare
+  keys, keeps the last match, and goes back through the closed pages.
+* The list of names is the engine's: `directory()` makes nine searches at power-up, or when Rack reads its patch.
+  A request makes one search (`LOAD`, `RENAME`) or one append (`SAVE`, `DEL`).
+* Migration: when the page in use fills, the oldest is erased after its live items are copied forward
+  (`migrate_items`). A `SAVE` may pay for one copy and one erase more; the outputs rest meanwhile (`serve_flash`).
+* Cost: every read goes through the ROM's `read`, in blocks of 256 bytes, interrupts masked for each block. A walk
+  of the whole region (44 KiB) is estimated at a few milliseconds; not measured on the module.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: only format 5 read (recorded on consolidation)
+
+* The text said that `Settings` format 5 still read formats 4 and 3. D-028's revision of 2026-12-05 (bis) removed
+  them once the module had been saved again in format 5: only format 5 is read
+  (`crates/oc-core/src/settings.rs`).

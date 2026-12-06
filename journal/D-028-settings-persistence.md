@@ -1,171 +1,258 @@
-# D-028 — Persistance des réglages : briques standard de l'écosystème Rust embarqué, flash du Teensy 4.0
+# D-028 — Settings persistence: standard building blocks of the embedded Rust ecosystem, the Teensy 4.0's flash
 
 | | |
 |---|---|
-| **Identifiant** | D-028 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR) ; implémentation aux lots 4b (encodage, stockage) et 4e (flash) de l'étape 4 |
-| **Relations** | **révise** D-002 (une capacité de plateforme de plus), D-003 (`oc-firmware` « sans `unsafe` »), D-006 (« non persistées ») ; sert D-026 et D-027 ; touche D-004 / D-016 (zone flash réservée, contrôlée par `xtask`) |
+| **Identifier** | D-028 |
+| **Date** | 2026-12-06 (last revision, [R8](#r8)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | this entry (`92ab189`); implementation in lots 4b (encoding, storage, `3ac9e65`) and 4e (flash, `fb6f3a1`) of step 4; revisions: see [R1](#r1) to [R8](#r8) |
+| **Relations** | revises D-002 (one more platform capability), D-003 (`oc-firmware` "without `unsafe`"), D-006 ("not persisted"); serves D-026 and D-027; touches D-004 / D-016 (reserved flash, checked by `xtask`); the settings' content grows with D-053, D-055 and D-059; the patches take a second region with D-060 |
 
-## 1. Contexte
+## 1. Context
 
-Les réglages de D-026 et D-027 ne servent que s'ils survivent à une coupure. Le Teensy 4.0 n'a pas d'EEPROM : sa
-flash FlexSPI de 2 Mio porte l'image (1 984 Kio au plus, D-016) ; les 64 Kio du haut contiennent, chez Teensyduino,
-l'EEPROM émulée (60 Kio) puis le **programme de restauration** (4 Kio, à ne jamais toucher). Cible : Teensy 4.0
-seul.
+The settings of D-026 and D-027 are useful only if they survive a power cut. The Teensy 4.0 has no EEPROM. Its 2 MiB
+`FlexSPI` flash holds the image (1,984 KiB at most, D-016). In Teensyduino, the top 64 KiB hold the emulated EEPROM
+(60 KiB), then the **restore program** (4 KiB, never to be touched). Target: the Teensy 4.0 only.
 
-Ce que font les références : **Phazerville** range la calibration dans l'EEPROM émulée de Teensyduino au travers de
-`PageStorage` (pages tournantes, numéro de génération, marque, somme de contrôle, écriture seulement si le contenu
-change), et ses réglages globaux dans **LittleFS** sur 512 Kio de flash programme. **Squares-and-Circles** : support
-non documenté.
+What the references do:
 
-Choix de l'utilisateur : même mécanisme sur les trois backends (fichier dans le simulateur, JSON du patch dans Rack).
-Question de l'utilisateur : existe-t-il un standard, au-delà de ces deux firmwares ?
+* **Phazerville** keeps its calibration in Teensyduino's emulated EEPROM through `PageStorage` (rotating pages,
+  generation number, marker, checksum, a write only when the content changes), and its global settings in
+  **LittleFS** on 512 KiB of program flash.
+* **Squares-and-Circles**: storage not documented.
 
-## 2. Options envisagées
+The same mechanism was wanted on the three backends: a file in the simulator, the patch's JSON in Rack. The question
+was whether a standard exists beyond these two firmwares.
 
-Il n'existe pas de standard unique, mais des **briques de fait** dans l'écosystème Rust embarqué :
+Needs that appeared later:
 
-* **interface** : traits `NorFlash` / `ReadNorFlash` du crate `embedded-storage` (groupe de travail Rust embarqué) ;
-* **stockage** : `sequential-storage` (Tweede golf) — carte clé-valeur ou file sur ces traits, pages en rotation
-  (usure répartie), en-têtes et données sous CRC, résistant aux coupures ; API asynchrone d'abord, utilisable en
-  bloquant ; alternatives : `ekv` (Embassy, pour beaucoup de clés), `littlefs2` (système de fichiers, ce que fait
-  Phazerville, liaison C) ;
-* **encodage** : `postcard` (+ `serde`), format compact `no_std` ;
-* **écriture de la flash i.MX RT** : l'**API ROM** de NXP (pilote NOR FlexSPI en ROM, exemple `fsl_romapi` du SDK
-  MCUXpresso) est la voie documentée par le constructeur ; Teensyduino envoie lui-même des commandes FlexSPI depuis
-  la RAM. Aucun crate Rust trouvé n'implémente `NorFlash` pour le Teensy 4.
+* settings fields added, a format change each time, and a module's calibration to keep across the update
+  ([R3](#r3) to [R7](#r7));
+* patches saved on the module, which need flash of their own ([R6](#r6), D-060).
 
-**S** — Briques standard : `postcard` pour encoder les réglages, `sequential-storage` sur `NorFlash`, une
-implémentation `NorFlash` par backend (flash via API ROM ; fichier ; tampon mémoire sérialisé dans le JSON Rack).
+## 2. Options considered
 
-**M** — Format maison (en-tête, champs à plat, CRC-32) et journal circulaire maison façon `PageStorage`, derrière un
-trait `Storage` d'`oc-core`. Moins de dépendances, plus de code à tester soi-même.
+There is no single standard, but there are **de facto building blocks** in the embedded Rust ecosystem:
 
-## 3. Ce que l'assistant a proposé
+* **interface**: the `NorFlash` / `ReadNorFlash` traits of `embedded-storage` (embedded Rust working group), in
+  their asynchronous form `embedded-storage-async` for the store chosen ([R8](#r8));
+* **storage**: `sequential-storage` (Tweede golf), a key-value map or a queue over these traits, rotating pages
+  (wear levelling), headers and data under CRC, robust to power cuts, asynchronous API first, usable blocking;
+  alternatives: `ekv` (Embassy, for many keys), `littlefs2` (a file system, what Phazerville does, a C binding);
+* **encoding**: `postcard` (+ `serde`), a compact `no_std` format;
+* **writing the i.MX RT flash**: NXP's **ROM API** (a `FlexSPI` NOR driver in ROM, example `fsl_romapi` of the
+  MCUXpresso SDK) is the route the manufacturer documents; Teensyduino sends `FlexSPI` commands itself from RAM. No
+  Rust crate found implements `NorFlash` for the Teensy 4.
 
-**S**, parce que l'usure, les coupures pendant l'écriture et le CRC sont déjà traités et testés ailleurs :
+**How to store:**
 
-* `oc-core` ne dépend que de `embedded-storage` et `sequential-storage` ; il encode les réglages (`postcard`, une
-  clé par section : calibration, système) et appelle la carte en bloquant ;
-* firmware : `oc-firmware/src/flash_store.rs` implémente `NorFlash` sur l'**API ROM** (à vérifier dans le manuel de
-  référence du RT1060 avant d'écrire du code : adresse de l'arbre d'API, signatures, adresses relatives à la base
-  FlexSPI) ; chaque bloc `unsafe` avec sa section `# Safety`, interruptions masquées et caches invalidés autour de
-  l'opération ; zone : quatre secteurs de 4 Kio en bas de la zone EEPROM de Teensyduino (`0x601F_0000`–
-  `0x601F_3FFF`), jamais le dernier secteur ; données laissées par Phazerville ignorées (CRC / format) ;
-* simulateur : fichier image de flash (option `--settings`, absente ⇒ mémoire seule, scénarios déterministes) ;
-  Rack : tampon mémoire exposé par l'ABI (`oc_engine_storage_get/set`), en base64 dans le JSON du patch ;
-* sauvegarde bloquante (effacement : dizaines de ms) acceptée, uniquement depuis l'écran système, sorties au repos ;
-* `cargo xtask size` / `flash` nomment la zone réservée et vérifient que l'image n'y déborde pas.
+* **S** — standard blocks: `postcard` to encode the settings, `sequential-storage` over `NorFlash`, one `NorFlash`
+  implementation per backend (flash through the ROM API; a file; a memory buffer).
+* **M** — a home-made format (header, flat fields, CRC-32) and a home-made circular log in the style of
+  `PageStorage`, behind a `Storage` trait of `oc-core`. Fewer dependencies, more code to test ourselves.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Where the store lives** ([R1](#r1)):
 
-**S** et l'**API ROM**, choisis par l'utilisateur le 2026-11-16, avec le fichier dans le simulateur et le JSON du
-patch dans Rack. Des briques maintenues et largement utilisées plutôt qu'un journal maison : l'usure, la coupure en
-pleine écriture et le contrôle d'intégrité sont les parties difficiles, et elles y sont déjà testées. L'API ROM
-parce que c'est la voie documentée par le constructeur, et que son code s'exécute depuis la ROM pendant que la flash
-est occupée. La vérification au manuel de référence reste le premier pas du lot 4e.
+* a seventh platform trait of the `Engine`;
+* a store beside the `Engine`, which the backend builds on its flash and whose result it applies.
 
-## 5. Ce qui nous ferait changer d'avis
+**What Rack keeps** ([R1](#r1)):
 
-* API ROM absente, différente ou défaillante sur la puce du Teensy : commandes FlexSPI façon Teensyduino.
-* `sequential-storage` trop lourd en taille de code ou contraignant à cause de son API asynchrone : M.
-* Sauvegarde perceptible comme une coupure gênante : écriture découpée sur plusieurs ticks.
+* a 16 KiB flash image exposed by the ABI, in base64 in the patch's JSON;
+* the encoded record alone, a few hundred bytes.
 
-## Révision (2026-11-16, lot 4b) — stockage hors de l'`Engine`, blob encodé pour Rack
+**A settings format the firmware no longer writes** ([R3](#r3), [R5](#r5), [R7](#r7)):
 
-Écarts à l'implémentation :
+* ignored, the module starting on the defaults;
+* still read and converted for a while, then removed.
 
-* **pas de paramètre de plateforme de plus dans l'`Engine`** : `oc_core::settings::SettingsStore<F: NorFlash>`
-  porte le chargement et la sauvegarde (bloquants, `embassy_futures::block_on` sur l'API asynchrone de
-  `sequential-storage` 8.0.2) ; le backend le construit sur sa flash, charge au démarrage
-  (`load_or_default`, qui retombe toujours sur `Settings::DEFAULT`) et passe le résultat à
-  `Engine::apply_settings`. La logique (format, repli, usure) reste dans `oc-core` et testée une fois ; l'`Engine`
-  garde ses six traits. La demande de sauvegarde viendra de l'écran système (4c) ;
-* **Rack ne garde pas une image de flash** mais l'enregistrement encodé (`settings::encode` / `decode`, octet de
-  format puis `postcard`), via `oc_engine_settings_max_len` / `_save` / `_load` (et non `oc_engine_storage_get/set`) :
-  quelques centaines d'octets en base64 dans le JSON du patch au lieu de 16 Kio ;
-* **format** : octet `FORMAT = 1`, qui est aussi la clé de la carte ; un changement de `Settings` que `postcard` ne
-  relit pas l'incrémente, et l'ancien enregistrement est ignoré (valeurs par défaut) ;
-* **zone** : `FLASH_BYTES` = 4 secteurs de 4 Kio, adresses `0..16 Kio` de la `NorFlash` fournie ; le firmware la
-  placera à `0x601F_0000` (4e) ;
-* **flash simulée** : `testing::MemoryFlash`, NOR stricte (effacement à `0xFF`, écriture qui ne fait que baisser des
-  bits) ; le simulateur l'écrit dans un fichier (`run --settings`). Testé : flash vierge, aller-retour après
-  « coupure », 456 sauvegardes successives (secteurs recyclés), données étrangères ignorées puis écrasées par une
-  sauvegarde.
+**Where the patches live** ([R6](#r6)):
 
-## Révision (2026-11-16, lot 4e) — la flash du Teensy par l'API ROM, vérifiée
+* the sectors of the emulated EEPROM after the settings';
+* program flash below `0x601F_0000`.
 
-**Vérification préalable** (sources lues le 2026-11-16 : `fsl_romapi.{h,c}` et `MIMXRT1062_features.h` du SDK
-MCUXpresso de NXP, `teensy4/eeprom.c` de Teensyduino, `teensy4-fcb` 0.5.0, `imxrt-boot-gen` 0.4.0) :
+## 3. Decision
 
-* le pointeur de l'arbre d'API est à `0x0020_001C` ; son cinquième mot pointe le pilote NOR `FlexSPI`
-  (`version`, `init`, `program`, `erase_all`, `erase`, `read`, `clear_cache`, …) ; le RT1062 a toutes ces
-  fonctions (`FSL_FEATURE_BOOT_ROM_HAS_ROMAPI`, `FSL_ROM_FLEXSPINOR_API_HAS_FEATURE_*`) ; adresses relatives à la
-  base `FlexSPI`, instance 0 ;
-* le bloc de configuration de 512 octets que la ROM attend est celui de l'image (`teensy4_fcb`,
-  `SERIAL_NOR_CONFIGURATION_BLOCK`, W25Q16JV) et contient les séquences d'écriture (write enable, effacement de
-  secteur `0x20`, programmation de page `0x02`, lecture d'état), pages de 256 octets, secteurs de 4 Kio ;
-* Teensyduino place l'EEPROM émulée du Teensy 4.0 à `0x601F_0000` sur 15 secteurs, le dernier secteur restant au
-  programme de restauration ;
-* `imxrt-rt` exécute `.text` depuis l'ITCM et n'active pas les caches.
+**S**, with the **ROM API** on the firmware.
 
-**Implémentation** (`oc-firmware/src/flash_store.rs`, `SettingsFlash`, seul `unsafe` du firmware) :
+**In `oc-core`** (`oc_core::settings`):
 
-* `init` une fois au démarrage avec une copie alignée du bloc de configuration ; chaque appel ROM sous
-  `cortex_m::interrupt::free`, suivi de `clear_cache` ;
-* **lectures par la fonction ROM `read`**, jamais par la fenêtre mémoire : aucune question de cohérence de cache ou
-  de tampon AHB après une écriture ;
-* `WRITE_SIZE` 4, `READ_SIZE` 4, `ERASE_SIZE` 4 Kio ; une écriture programme la ou les pages concernées, le reste de
-  la page à `0xFF` (sans effet sur une cellule NOR) ;
-* zone : `board::SETTINGS_FLASH_OFFSET = 0x1F_0000`, assertions de compilation : au-dessus du budget de 1 984 Kio,
-  avant le secteur de restauration ; `xtask::validate` refuse désormais tout segment chargé qui atteint
-  `0x601F_0000` (`RESERVED_FLASH_START`) ;
-* au démarrage : `SettingsStore::load_or_default`, résultat dans le journal USB (`settings: Loaded|Empty|Failed`) ;
-  si la ROM ne fournit pas de pilote, le module démarre sur les valeurs par défaut sans rien sauver ; sur demande de
-  l'écran système : `save`, résultat dans le journal.
+* `Settings` gathers what is persisted: calibration, screen, encoder directions and acceleration, trigger delay
+  (D-053, D-055, D-059).
+* It is encoded with `postcard` behind a format byte, `FORMAT` (5 today, [R6](#r6)), which is also the map's key.
+* `SettingsStore<F: NorFlash>` keeps it in a `sequential-storage` map over addresses `0..FLASH_BYTES` (four 4 KiB
+  sectors) of the flash it is given, blocking through `embassy_futures::block_on` ([R1](#r1)).
+* The store sits beside the `Engine`, not in it: the backend loads at power-up (`load_or_default`, which always
+  falls back to the defaults) and passes the result to `Engine::apply_settings` ([R1](#r1)).
+* Only the current format is read. A change to `Settings` that `postcard` cannot read back bumps `FORMAT`; the older
+  format may be read and converted for a while, so that a module keeps its calibration, then is removed
+  ([R3](#r3) to [R7](#r7)).
 
-**Conséquence assumée** : la zone recouvre les quatre premiers secteurs de l'EEPROM émulée de Teensyduino. Un module
-venant de Phazerville démarre ici sur les valeurs par défaut (données étrangères ignorées) ; revenir à Phazerville
-après une sauvegarde lui fait perdre une partie de son EEPROM (ses sommes de contrôle le ramèneront à ses propres
-valeurs par défaut). Rester dans la zone EEPROM est ce qui fait survivre les réglages aux mises à jour du firmware ;
-une zone sous `0x601F_0000` serait dans l'espace programme.
+**On the firmware** ([R2](#r2), [R6](#r6)):
 
-**Reste à mesurer sur le module** (`TESTING.md` 9.4, 9.5b) : sauvegarde relue après coupure, cent sauvegardes sans
-erreur, coupure juste après `SAVE`.
+* `crates/oc-firmware/src/flash_store.rs` implements `NorFlash` on the boot ROM's `FlexSPI` NOR driver, one
+  `RomFlash` per `Region` (`Region::SETTINGS`, `Region::PATCHES`), the driver initialised once.
+* It is one of the firmware's `unsafe` modules; its facts (API tree address, driver layout, configuration block) are
+  in its module comment.
+* The settings take the four sectors at `0x601F_0000` (`oc_board::SETTINGS_FLASH_OFFSET`), the patches the eleven
+  after them (`PATCH_FLASH_OFFSET`, D-060): the whole of Teensyduino's emulated EEPROM. The restore program's sector
+  is never written.
+* Compile-time assertions keep both regions above the 1,984 KiB image budget and before the restore program;
+  `xtask::validate` (`oc_image::validate`, D-031) rejects an image whose loaded segment reaches `0x601F_0000`.
+* A save blocks for tens of milliseconds. It happens only on an explicit request (the system screen's `SAVE`, the
+  calibration wizard's save, a patch page action), with the outputs at rest meanwhile.
+* If the ROM provides no driver, the module starts on its defaults and saves nothing.
 
-## Révision du 2026-12-04 : format 2, le format 1 encore lu
+**On the other backends:**
 
-`Settings` gagne `trigger_delay` (D-053) : `FORMAT` passe à 2. Ignorer le format 1, comme la règle le prévoyait,
-ferait perdre sa calibration à tout module mis à jour ; le format 1 est donc encore lu (`SettingsV1`), délai à 0,
-par `SettingsStore::load` (clé 2 d'abord, puis clé 1) et par `decode` (le JSON du patch de Rack). Le prochain `SAVE`
-écrit le format 2 à côté.
+* simulator: a flash image in a file (`run --settings`); without the option, memory only, so that scenarios stay
+  deterministic;
+* Rack: the encoded record (`settings::encode` / `decode`) through `oc_engine_settings_max_len` / `_save` / `_load`,
+  in base64 in the patch's JSON ([R1](#r1)).
 
-## Révision du 2026-12-04 (bis) : format 3
+## 4. Why
 
-Le délai des triggers passe en microsecondes (D-055) : `FORMAT` passe à 3, et les formats 2 (délai en ticks d'une
-milliseconde, converti) et 1 sont encore lus. Un module sans réglage enregistré démarre, sur le firmware seulement,
-avec un délai de 1 ms. Les anciens formats seront retirés une fois le module de l'utilisateur réenregistré.
+* **Maintained building blocks (S) rather than a home-made log (M).** Wear, a power cut mid-write and integrity
+  checks are the hard parts, and they are already tested there.
+* **The ROM API rather than `FlexSPI` commands sent from RAM.** It is the route the manufacturer documents, and its
+  code runs from ROM while the flash is busy.
+* **The store beside the `Engine` rather than a seventh platform trait** ([R1](#r1)). The logic (format, fallback,
+  wear) stays in `oc-core` and is tested once; the `Engine` keeps its six traits.
+* **The encoded record in Rack rather than a flash image** ([R1](#r1)). A few hundred bytes in the patch's JSON
+  instead of 16 KiB.
+* **Reads through the ROM's `read` rather than the memory-mapped window** ([R2](#r2)). No cache or AHB buffer can
+  then serve stale bytes after a write.
+* **The emulated EEPROM rather than program flash** ([R2](#r2), [R6](#r6)). Staying there is what lets the settings
+  and patches survive firmware updates; a region below `0x601F_0000` would be program space. The cost is owned: a
+  module coming from Phazerville starts here on the defaults (foreign data ignored), and going back to Phazerville
+  after a save loses part of its emulated EEPROM (its checksums bring it back to its own defaults).
+* **An old format read for a while rather than ignored at once** ([R3](#r3)). Ignoring it would make every updated
+  module lose its calibration.
+* **Old formats removed once no module holds them rather than kept** ([R5](#r5), [R7](#r7)). The one module that
+  held them was saved again in the new format; a module updated from an older firmware starts on the defaults,
+  calibration included, as the rule says.
 
-## Révision du 2026-12-04 (ter) : formats 1 et 2 retirés
+## 5. What would change our mind
 
-Le seul module qui les portait a été réenregistré en format 3 (journal USB : `settings: Loaded` sur `aeebd16`) ;
-seul le format 3 est lu, un réglage plus ancien est ignoré comme la règle le prévoit.
+* `sequential-storage` too heavy in code size, or too constraining because of its asynchronous API: M.
+* A save heard as a disturbing cut: a write spread over several ticks.
 
-## Révision du 2026-12-05 : format 5, une seconde région pour les patchs
+## Revisions
 
-`startup_app` quitte `Settings` (D-026, révision du 2026-12-05) : `FORMAT` passe à 5. Les formats 4 (accélération des
-encodeurs, D-059) et 3 sont encore lus et convertis, l'applet de démarrage ignorée, pour que la calibration du module
-survive à la mise à jour. Les patchs (D-060) prennent les 11 secteurs suivants de l'EEPROM émulée
-(`0x601F_4000`–`0x601F_EFFF`, `board::PATCH_FLASH_OFFSET`), avec le même pilote ROM, dont `flash_store.rs` fait un
-`RomFlash` par région (`Region::SETTINGS`, `Region::PATCHES`), initialisé une fois. Toute l'EEPROM émulée de
-Teensyduino est désormais à ce firmware ; le secteur du programme de restauration reste intouché.
+<a id="r0"></a>
 
-## Révision du 2026-12-05 (bis) : formats 4 et 3 retirés
+### R0 — 2026-11-16: initial decision
 
-À la demande de l'utilisateur, une fois son module réenregistré en format 5 : seul le format 5 est lu (`SettingsV4`,
-`SettingsV3` et leurs conversions retirés de `settings.rs`, de `SettingsStore::load` et de `decode`). Un réglage plus
-ancien est ignoré, comme la règle le prévoit ; un module mis à jour depuis un firmware antérieur démarre sur les valeurs
-par défaut, calibration comprise.
+* S and the ROM API, with a file in the simulator and the patch's JSON in Rack.
+* `oc-core` depends only on the storage and encoding crates; one key per section (calibration, system).
+* The firmware's `NorFlash` on the ROM API, to be checked in the RT1060 reference manual before any code; each
+  `unsafe` block with its `# Safety`, interrupts masked and caches invalidated around the operation; four 4 KiB
+  sectors at the bottom of Teensyduino's EEPROM area (`0x601F_0000`–`0x601F_3FFF`); Phazerville's data ignored.
+* Rack was to keep a memory buffer through `oc_engine_storage_get/set`.
+* A blocking save accepted, only from the system screen, outputs at rest; `cargo xtask size` / `flash` name the
+  reserved area and check the image does not reach it.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16 (lot 4b): the store outside the `Engine`, an encoded record for Rack
+
+* `oc_core::settings::SettingsStore<F: NorFlash>` loads and saves, blocking with `embassy_futures::block_on` on the
+  asynchronous API of `sequential-storage` 8.0.2; the backend applies the result through `Engine::apply_settings`.
+  The `Engine` keeps its six traits.
+* Rack keeps the encoded record (format byte, then `postcard`) through `oc_engine_settings_max_len` / `_save` /
+  `_load`, not a 16 KiB flash image.
+* Format byte `FORMAT = 1`, also the map's key; a change `postcard` cannot read bumps it and the old record is
+  ignored.
+* `FLASH_BYTES` = four 4 KiB sectors; `testing::MemoryFlash`, a strict NOR (erase to `0xFF`, a write only clears
+  bits), mirrored to a file by the simulator (`run --settings`).
+* Tested: blank flash, a round trip after a "power cut", 456 successive saves (sectors reclaimed), foreign data
+  ignored then overwritten by a save.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16 (lot 4e): the Teensy's flash through the ROM API, checked
+
+* Checked first against NXP's `fsl_romapi.{h,c}` and `MIMXRT1062_features.h`, Teensyduino's `teensy4/eeprom.c`,
+  `teensy4-fcb` 0.5.0 and `imxrt-boot-gen` 0.4.0: the API tree pointer at `0x0020_001C`, its fifth word the
+  `FlexSPI` NOR driver, all functions present on the RT1062, addresses relative to the `FlexSPI` base; the image's
+  configuration block (W25Q16JV) carries the write sequences; Teensyduino's emulated EEPROM is 15 sectors at
+  `0x601F_0000`; `imxrt-rt` runs `.text` from ITCM with caches off.
+* Implementation `SettingsFlash` in `flash_store.rs`: `init` once with an aligned copy of the configuration block,
+  every ROM call in `cortex_m::interrupt::free` and followed by `clear_cache`, reads through the ROM's `read`,
+  `WRITE_SIZE` and `READ_SIZE` 4, `ERASE_SIZE` 4 KiB.
+* `board::SETTINGS_FLASH_OFFSET = 0x1F_0000` with compile-time assertions; `xtask::validate` rejects any loaded
+  segment reaching `RESERVED_FLASH_START` (`0x601F_0000`).
+* At power-up `load_or_default`, outcome in the USB log (`settings: Loaded|Empty|Failed`); without a ROM driver,
+  defaults and no save.
+* The cost of overlapping Teensyduino's emulated EEPROM with Phazerville is owned (field 4).
+* The signal "ROM API missing, different or faulty on the Teensy's chip: `FlexSPI` commands as Teensyduino does"
+  no longer holds: the API was checked and works.
+* To measure on the module (`TESTING.md` 9.4, 9.5b): a save read back after a power cut, a hundred saves without
+  error, a cut just after `SAVE`.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-04: format 2, format 1 still read
+
+* `Settings` gains the trigger delay (D-053): `FORMAT` becomes 2.
+* Ignoring format 1, as the rule said, would make every updated module lose its calibration. Format 1 is therefore
+  still read (`SettingsV1`, delay 0) by `SettingsStore::load` (key 2 first, then key 1) and by `decode` (Rack). The
+  next `SAVE` writes format 2 beside it.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-04: format 3
+
+* The trigger delay moves to microseconds (D-055): `FORMAT` becomes 3; formats 2 (delay in 1 ms ticks, converted)
+  and 1 are still read.
+* A module with no stored settings starts, on the firmware only, with a 1 ms delay.
+* The older formats are to be removed once the module is saved again.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-04: formats 1 and 2 removed
+
+* The one module that held them was saved again in format 3 (USB log: `settings: Loaded` on `aeebd16`).
+* Only format 3 is read; older settings are ignored, as the rule says.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-05: format 5, a second region for patches
+
+* `startup_app` leaves `Settings` (D-026, revision of 2026-12-05): `FORMAT` becomes 5.
+* Formats 4 (encoder acceleration, D-059) and 3 are still read and converted, the startup applet ignored, so that the
+  module's calibration survives the update. Format 4 had come with D-059 without a revision of this entry.
+* The patches (D-060) take the eleven following sectors of the emulated EEPROM (`0x601F_4000`–`0x601F_EFFF`,
+  `board::PATCH_FLASH_OFFSET`), through the same ROM driver.
+* `SettingsFlash` becomes `RomFlash`, one per region (`Region::SETTINGS`, `Region::PATCHES`), initialised once.
+* All of Teensyduino's emulated EEPROM now belongs to this firmware; the restore program's sector stays untouched.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-05: formats 4 and 3 removed
+
+* Once the module was saved again in format 5: only format 5 is read (`SettingsV4`, `SettingsV3` and their
+  conversions removed from `settings.rs`, `SettingsStore::load` and `decode`).
+* Older settings are ignored, as the rule says; a module updated from an earlier firmware starts on the defaults,
+  calibration included.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-06: recorded on consolidation
+
+Drifts between the text and the code, found when the entry moved to English:
+
+* The traits are those of `embedded-storage-async`, not `embedded-storage`, since lot 4b: `sequential-storage` 8's
+  API is asynchronous ([R1](#r1)).
+* `flash_store.rs` is no longer the firmware's only `unsafe` module, as [R2](#r2) said: `reboot.rs` (D-029),
+  `adc_chain.rs` (D-055) and `arena.rs` (D-062) followed it.
+* The flash offsets live in the `oc-board` crate (`oc_board::SETTINGS_FLASH_OFFSET`, `PATCH_FLASH_OFFSET`) since
+  D-007's revision of 2026-11-26, not in the firmware's `board.rs`.
+* `xtask::validate` is a re-export of `oc_image::validate` since D-031.
+* Saves come from the system screen's `SAVE` and from the calibration wizard (D-026, D-027), and patches from the
+  patch page (D-060), not from the system screen alone. The outputs rest during the flash work; since D-033, the
+  interrupts masked around each ROM call include the audio interrupt.
+* The module checks of [R2](#r2) were done on 2026-11-16 with the `settings-stress` test firmware (`TESTING.md`
+  9.5c, `docs/plan/avancement/etape-4.md`): 300 saves read back, several power cuts during the run without a failed
+  load.

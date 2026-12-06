@@ -1,207 +1,273 @@
-# D-029 — Sonde live : profilage dans le cœur, second port USB CDC binaire, outil hôte `oc-probe`
+# D-029 — Live probe: profiling in the core, a second, binary USB CDC port, the host tool `oc-probe`
 
 | | |
 |---|---|
-| **Identifiant** | D-029 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | `706410a` (ADR) ; `1a7d0c6` (3b1, profilage), `5528472` (3b2, protocole), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, outil hôte), `1c11495` → adoption (3b5, mesures) |
-| **Relations** | **révise** D-002 (une capacité de plus sur `Clock`), D-003 (deux crates de plus), D-011 (deux ports CDC, sans `imxrt-log`) ; sert D-023 (mesure du lot 3b) ; touche D-016 (redémarrage en mode chargement sans bouton) |
+| **Identifier** | D-029 |
+| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7) |
+| **Relations** | revises D-002 (one more capability on `Clock`), D-003 (two more crates), D-011 (two CDC ports, no `imxrt-log`); serves D-023 (lot 3b's measurement); touches D-016 (restart into the bootloader without the button); the client reused in the browser by D-031; the audio interrupt's stages from D-033; requests added by D-043, D-045, D-046, D-050 and later |
 
-## 1. Contexte
+## 1. Context
 
-Le diagnostic hôte du module se limite à un journal texte sur USB CDC (`imxrt-log`, D-011) : des lignes à sens
-unique, une par seconde. Le lot 3b doit mesurer le coût réel d'une trame OLED et la gigue de la boucle (D-023) ;
-le protocole prévu (GPIO + oscilloscope, `docs/audio/` § 13) demande deux sondes, des broches libres et une
-lecture à l'œil.
+The module's host diagnostics were a text log on USB CDC (`imxrt-log`, D-011): one-way lines, one per second. Lot 3b
+had to measure the real cost of an OLED frame and the loop's jitter (D-023). The planned method (GPIO and
+oscilloscope, `docs/audio/synthese-audio-sur-ornament-and-crime.md` § 13) needed two probes, free pins and reading
+by eye.
 
-Demande de l'utilisateur (2026-11-16) : une interface plus élaborée pour capter des informations fines pendant
-l'exécution, qui serve aussi au profilage, sous la forme d'un outil du projet avec des capacités dans les deux sens
-(envoi de commandes, réception d'informations) avec le module en marche.
+What was asked: a richer interface to capture fine information at run time, usable for profiling too, as a tool of
+the project, working both ways (sending commands, receiving information) while the module runs.
 
-Contraintes : pas d'UART (D-011) ; pas de sonde SWD accessible sur le Teensy 4.0 ; la boucle est coopérative et
-sans exécuteur (D-008) ; `oc-core` reste `no_std` et sans `unsafe`.
+Constraints:
 
-## 2. Options envisagées
+* no UART (D-011);
+* no SWD probe reachable on the Teensy 4.0;
+* a cooperative loop with no executor (D-008);
+* `oc-core` stays `no_std` and free of `unsafe`.
 
-**Transport.**
+Needs that appeared later:
 
-* **T1 — deux ports CDC** sur un même périphérique USB composite : le premier garde le journal texte (lisible par
-  `screen`), le second porte un protocole binaire réservé à l'outil hôte.
-* **T2 — un port, tout encadré** : le journal devient un type de message ; l'outil hôte devient obligatoire.
-* **T3 — un port, commandes texte** : mini-shell ; simple, fragile pour des flux et des histogrammes.
+* the first lines of the log, written at boot, never reached the host ([R5](#r5));
+* the periodic log lines repeated what the probe gives ([R6](#r6)).
 
-**Encodage.** `postcard` (déjà utilisé, D-028) avec l'encadrement COBS qu'il fournit (`to_slice_cobs`,
-`CobsAccumulator`). `postcard-rpc` est écarté : son serveur exige un exécuteur embassy ou des E/S asynchrones.
+## 2. Options considered
 
-**Pile USB.** `usb-device` + `usbd-serial` sur `imxrt-usbd`, les crates qu'`imxrt-log` utilise déjà
-(`Cargo.lock`) ; `imxrt-log` possède le périphérique USB et ne peut pas le partager, il est donc remplacé par un
-journal `log` maison sur le premier port.
+**Transport:**
 
-**Mesure du temps.** Le compteur de cycles du Cortex-M7 (DWT `CYCCNT`, 600 MHz, 32 bits, ≈ 7 s avant
-repliement) : une lecture coûte quelques cycles, la résolution est de 1,7 ns.
+* **T1** — two CDC ports on one composite USB device: the first keeps the text log (readable by `screen` or `cat`),
+  the second carries a binary protocol for the host tool.
+* **T2** — one port, everything framed: the log becomes a message type; the host tool becomes mandatory.
+* **T3** — one port, text commands: a mini-shell; simple, fragile for streams and histograms.
 
-**Présence dans l'image.** Toujours compilée, ou derrière une feature comme `settings-stress`.
+**Encoding:**
 
-## 3. Ce que l'assistant a proposé
+* `postcard` (already used, D-028) with the COBS framing it provides (`to_slice_cobs`, `CobsAccumulator`);
+* `postcard-rpc`: its server needs an Embassy executor or asynchronous I/O.
 
-T1, `postcard` + COBS, `usb-device` + `usbd-serial`, DWT ; sonde toujours présente : une image de debug à part
-changerait précisément les timings que l'on veut mesurer, et le canal ne fait rien tant qu'aucun hôte ne lui
-parle.
+**USB stack:**
 
-Forme dans le code :
+* `usb-device` + `usbd-serial` on `imxrt-usbd`, the crates `imxrt-log` already pulled in;
+* `imxrt-log`, which owns the USB peripheral and cannot share it.
 
-* **profilage dans `oc-core`** (`oc_core::profile`) : des étapes nommées (tick, acquisition, applet, sorties,
-  rendu, envoi de la trame) mesurées par l'`Engine`, des statistiques min / max / moyenne / nombre et un
-  histogramme de la période de boucle, testés sur l'hôte. Le temps fin vient d'une capacité **par défaut** de
-  `Clock` (`fine_count`, `fine_per_micro`, déduites de `now_micros` sauf surcharge) : le firmware y branche
-  `CYCCNT`, le simulateur et Rack n'ont rien à faire ;
-* **`oc-protocol`** (nouvelle crate, `no_std`, `forbid(unsafe_code)`) : les messages des deux sens, leur
-  encadrement, et le numéro de version du protocole ; testée sur l'hôte, partagée par le firmware et l'outil ;
-* **commandes dans le cœur** quand elles changent le comportement (forcer une sortie, relire le framebuffer) :
-  les trois backends pourraient les servir, et elles sont testées une fois ;
-* **`oc-probe`** (nouvelle crate, binaire hôte) : `oc-probe stats | stream | out | screen | reboot`, sur le port
-  série (`serialport`) ; un TUI viendra plus tard s'il sert ;
-* **redémarrage en mode chargement** : le geste de Teensyduino (débit 134 bauds sur le port série), à vérifier
-  sur les sources du cœur Teensy 4 avant d'écrire le moindre `unsafe`, dans un module à lui.
+**Time measurement:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* the Cortex-M7 cycle counter (DWT `CYCCNT`, 600 MHz, 32 bits, about 7 s before wrapping): a read costs a few
+  cycles, resolution 1.7 ns;
+* the microsecond clock alone.
 
-Choix de l'utilisateur (2026-11-16) : **T1**, **toujours présente**, périmètre complet pour la première version
-(profilage, flux de valeurs, commandes de test, capture d'écran et redémarrage), **`oc-protocol` + `oc-probe`**
-plutôt qu'une sous-commande `xtask` (qui mélangerait construction et instrumentation live).
+**Presence in the image:**
 
-Statut `proposée` : adoptée lot par lot, comme D-026 à D-028.
+* always built;
+* behind a feature, like `settings-stress`.
 
-## 5. Ce qui nous ferait changer d'avis
+**Where the host tool lives:**
 
-* Si la pile USB à deux ports coûtait plus que quelques pour cent d'une période de 1 ms en sondage, ou si macOS
-  ne voyait pas les deux ports, T2 sur un seul port.
-* **Point de bascule vers T2 (un seul port encadré), noté le 2026-11-17 à la demande de l'utilisateur** : le second
-  port ne sert qu'à lire le journal sans outil. On passe à un seul port (journal comme type de message du
-  protocole, affiché par `oc-probe log` ; `screen` ne suffit plus) dès que l'une de ces raisons apparaît :
-  l'arrivée de l'USB MIDI (ou d'une autre fonction USB) qui veut ses points de terminaison ; une gêne à l'usage
-  (deux ports à distinguer). Coûts constatés de T1 : un descripteur de configuration de 141 octets (énumération
-  impossible sans `control-buffer-256`), la recherche du bon port par `oc-probe`. Le message de panique n'est pas
-  un argument pour T1 : après une panique, plus rien ne sonde l'USB, il ne part sur aucun des deux ports.
-* Si le redémarrage logiciel en mode chargement exigeait plus qu'un appel documenté, il resterait hors de la
-  sonde (le bouton PROGRAM suffit, D-016).
-* Si l'audio (D-023 option B) passe en DMA et en interruptions, le profilage devra mesurer l'ISR elle-même ; les
-  étapes nommées restent, leur point de mesure change.
+* new crates `oc-protocol` and `oc-probe`;
+* an `xtask` subcommand.
 
-## Révision (2026-11-16, lot 3b1) — un compteur fin absent par défaut, un profil qui commence après le démarrage
+**Fine counter on a clock without one** ([R1](#r1)):
 
-Écarts à la proposition, apparus en écrivant le lot :
+* derived from `now_micros`;
+* zero, leaving the profile empty.
 
-* **`Clock::fine_count` vaut zéro par défaut** (et `fine_per_micro` aussi), au lieu d'être déduit de
-  `now_micros` : la `VirtualClock` des tests avance à chaque lecture de `now_micros` (coût de lecture modélisé), si
-  bien qu'un défaut qui la lirait déplacerait le temps de chaque tick et changerait les tests et les écrans de référence.
-  `VirtualClock` fournit son propre compteur fin, son temps lu sans l'avancer ; une horloge sans compteur fin
-  laisse le profil vide. Le simulateur et Rack, qui tournent sur la `VirtualClock`, ont donc un profil
-  déterministe mais sans valeur de mesure : seul le module mesure.
-* **Le profil est remis à zéro à la fin de l'écran de démarrage** : celui-ci redessine à chaque tick (D-020), ses
-  durées ne décrivent pas le module en marche.
-* **`Present` ne mesure que l'envoi** (`Display::present`), pas le contraste, la rotation ni le décalage : c'est le
-  coût du bus que D-023 doit connaître. Le détail par page (`Stage::Page`) attend le lot 3b3, qui doit ouvrir le
-  pilote OLED page par page.
-* En attendant l'outil hôte, le firmware écrit le profil **sur le journal USB**, deux lignes par seconde
-  (`profile_log.rs`) : les chiffres du lot 3b sont lisibles avec `screen` dès ce lot.
-* La revue a trouvé, au passage, les deux arguments de la ligne `tick=… last_us=…` inversés depuis le lot 4e
-  (`last_us` affichait le détail des réglages) ; corrigé.
+**When the log port sends** ([R5](#r5)):
 
-Statut inchangé (`proposée`) : le transport et l'outil hôte restent à faire.
+* as soon as the host has configured the device;
+* only once a program has opened the port (DTR raised).
 
-## Révision (2026-11-16, lot 3b3) — le serveur dans `oc-protocol`, le redémarrage vérifié sur les sources
+**What the log carries** ([R6](#r6)):
 
-* **Le serveur de la sonde est dans `oc-protocol`** (`server.rs`), générique sur l'`Engine` et testé contre
-  `mock_engine` : session et version, profil, flux d'échantillons, sortie forcée, écran en huit pages, demande de
-  redémarrage, fermeture qui relâche les sorties. Le firmware n'a gardé que le câblage USB (`usb.rs`), conformément
-  à la règle « pas de tests dans `oc-firmware`, tester l'abstraction ». La file d'octets (`queue.rs`) sert aux deux
-  ports.
-* **Commandes dans le cœur** : `Engine::force_output` (ignorée pendant l'écran de démarrage et par l'assistant de
-  calibration, qui mesure ses propres niveaux ; `reset` relâche tout) et `Engine::raw_codes`. La capture d'écran lit
-  le framebuffer tel qu'envoyé (rotation et décalage déjà appliqués), sans commande dans le cœur.
-* **Pile USB** : `usb-device` + `usbd-serial` sur l'`imxrt-usbd` que le BSP réexporte, `BusAdapter::new` (la variante
-  sûre, avec sections critiques) ; périphérique composite à IAD, deux `CdcAcmClass` nommées « Alambic log » et
-  « Alambic probe » ; mêmes VID / PID que l'ancien backend. Le journal garde le format `[LEVEL cible]: message`.
-  Le `Server` (≈ 4,6 Kio) vit dans un `ConstStaticCell`, pas sur la pile de 16 Kio.
-* **Redémarrage en mode chargement, vérifié** sur `teensy4/usb.c` (cœur Teensyduino) : hors mode sécurisé
-  (`HW_OCOTP_CFG5 & 0x02`), `_reboot_Teensyduino_` exécute `bkpt #251`, auquel répond la puce du bootloader ; le
-  déclencheur des outils Teensy est un `SET_LINE_CODING` à 134 bauds. Les deux sont repris (`reboot.rs`, second
-  module `unsafe` du firmware) ; la variante sécurisée (saut dans la ROM NXP) n'est pas reprise et la sonde répond
-  `Unsupported` sur une puce verrouillée. Le mécanisme (requête de contrôle sur l'endpoint 0, aucune donnée série ;
-  contrôleur PJRC sur le port de debug ; ce qui est lu des sources et ce qui est vérifié) est décrit dans la
-  documentation de `usb.rs` et de `reboot.rs`.
-* **Pages OLED** : `Ssd130x::flush_page` ; le firmware enveloppe le pilote (`TimedPanel`) pour envoyer et chronométrer
-  chaque page (`Stage::Page`). Sur SSD1306 / SSD1309, la trame passe donc en huit fenêtres d'une page au lieu d'une
-  seule fenêtre (6 octets de commande en plus par page).
+* periodic lines (heartbeat, profile, input extents) and events;
+* the boot and events only.
 
-Statut inchangé (`proposée`) : essai sur module et outil hôte à faire.
+## 3. Decision
 
-## Révision (2026-11-16, lot 3b4) — l'outil hôte, testé contre le serveur réel
+**T1**, `postcard` + COBS, `usb-device` + `usbd-serial`, DWT `CYCCNT`, the probe **always built**, in two new
+crates.
 
-* **`oc-probe`** : `Client` générique sur `Read + Write` (le port série en vrai, une boucle en mémoire dans les
-  tests), qui met de côté les échantillons rencontrés en attendant une réponse ; `port` trouve le port de la sonde
-  en envoyant un hello à chaque candidat (le port du journal ne répond pas) ; `render` affiche le profil en
-  tableau, l'écran en texte (demi-blocs) ou en PNG. CLI : `ports`, `info`, `stats [--fresh S] [--watch S]`,
-  `stream`, `out <A-D> <mV>` (jusqu'à Entrée), `screen [--png]`, `reboot` ; alias `cargo probe`.
-* **Tests** : le client contre le vrai `oc_protocol::server` sur `mock_engine`, par une boucle qui fait tourner le
-  moteur pendant que l'hôte attend : toute la chaîne des deux côtés, sans matériel. Ils ont trouvé un blocage
-  (attendre un échantillon pendant un flux ne rendait jamais la main), corrigé avant tout essai sur module.
-* **`serialport` sans `libudev`** (feature par défaut) : elle exige les en-têtes système sous Linux, donc la CI ;
-  sans elle, la liste des ports n'a pas toujours les identifiants USB, et l'outil essaie alors tous les ports.
-  Licence MPL-2.0, au niveau du fichier : sans effet sur notre code.
-* **La capture d'écran défait rotation et décalage** côté module (le serveur connaît les réglages) : elle se lit
-  comme la façade.
-* Non fait : `cargo xtask flash` qui demanderait lui-même le redémarrage ; `cargo probe reboot` puis
-  `cargo xtask flash` en tient lieu.
+**Profiling** (`oc_core::profile`):
 
-Statut inchangé (`proposée`) : essai de l'outil sur module (lot 3b5).
+* Named stages are timed in fine counts, with min / max / mean / count statistics and a histogram of the loop
+  period, tested on the host.
+* The engine times its own stages; a backend adds what happens outside it (sampling, publishing, USB, the audio
+  interrupt, the CV conversions' age), through `Engine::profile_mut` ([R7](#r7)).
+* The fine time comes from `Clock::fine_count` and `fine_per_micro`, **zero by default** ([R1](#r1)): the firmware
+  plugs in `CYCCNT`; a clock without a fine counter leaves the profile empty. Only the module measures.
+* The profile is reset at the end of the splash screen ([R1](#r1)).
 
-## Révision (2026-11-17, lot 3b5) — adoptée après essai sur module
+**Protocol and server** (`oc-protocol`, `no_std`, `forbid(unsafe_code)`):
 
-* **Mesures de niveau 9 dans l'outil** (`oc_probe::measure`, fonctions pures testées sur l'hôte) : `inputs`
-  (extrêmes, moyenne, crête à crête et codes des quatre entrées, à chaque tick), `triggers` (fronts montants et
-  intervalles, `INEXACT` si l'hôte a perdu des échantillons), `sweep` (une sortie rebouclée sur une entrée, palier
-  par palier). Documentées dans `TESTING.md` 9.1b à 9.3b.
-* **Les échantillons portent l'horloge du module** (`Sample.micros`, protocole **version 2**) : un tick ne dure pas
-  toujours 1 ms (les ticks de rendu durent ≈ 2,1 ms, ≈ 947 ticks par seconde mesurés, valeur indicative) ; des
-  durées comptées en ticks étaient fausses d'≈ 5 %.
-* **Une sortie tenue par la sonde se voit sur la façade** : `TickContext` porte les sorties écrites et le fait
-  qu'elles sont forcées ; l'applet diagnostic affiche `OUT*`.
-* **Critères du § 5, constatés sur le module TLM** (un exemplaire, valeurs indicatives) : macOS voit les deux ports ;
-  le service USB coûte ≈ 2 µs en moyenne par tick (max ≈ 7 µs), bien moins que « quelques pour cent » d'une période ;
-  le redémarrage par 134 bauds remplace l'appui sur PROGRAM. T1 est gardé ; la bascule vers T2 reste celle notée au
-  § 5.
-* **Ce que la sonde a permis de mesurer**, au lieu de l'oscilloscope prévu : coût d'une page OLED (≈ 145 µs) et
-  d'une trame (≈ 1,16 ms), du rendu (≈ 0,63 ms), de l'échantillonnage (≈ 0,29 ms) ; gigue de la boucle hors rendu
-  sous ≈ 8 µs ; et, au multimètre, que l'écart du rebouclage vient de l'entrée, pas de la sortie. Détail :
-  `docs/plan/etape-3b-sonde.md`, bilan : `docs/plan/avancement/etape-3.md`.
-* Toujours non fait : `cargo xtask flash` qui demanderait lui-même le redémarrage (`cargo probe reboot` avant
-  suffit).
+* the messages both ways, their framing, and a protocol version (`oc_protocol::VERSION`), bumped whenever the
+  messages change;
+* the server (`server.rs`), generic over the `Engine` and tested against `mock_engine` ([R2](#r2));
+* every request that changes behaviour goes through the engine (`Engine::force_output`, `Engine::raw_codes`, the
+  applets' model), so the three backends could serve it and it is tested once.
 
-## Révision (2026-11-17) — le journal attend qu'un terminal ouvre le port
+**Firmware** ([R2](#r2), [R5](#r5), [R6](#r6)):
 
-Constat de l'utilisateur : les premières lignes du journal (démarrage, erreurs précoces) n'apparaissaient jamais,
-même en ouvrant `screen` dès que le port est visible. Le firmware envoyait le journal dès que l'hôte avait
-configuré le périphérique, sans attendre qu'un programme ouvre le port ; ce que l'hôte faisait de ces octets n'a
-pas été établi, ils n'arrivaient pas. Désormais le premier port n'envoie que lorsque DTR est levé (comme le port
-de la sonde) : les lignes du démarrage restent en tête de la file de 4 Kio et sortent en premier, quel que soit le
-moment où le terminal s'ouvre ; une fois la file pleine, ce sont les lignes nouvelles qui sont perdues.
+* `crates/oc-firmware/src/usb.rs` wires a composite device with two `CdcAcmClass`, "Alambic log" and
+  "Alambic probe"; the `Server` lives in a `ConstStaticCell`, off the stack.
+* Each port sends only once DTR is raised; the log's lines wait in a 4 KiB queue.
+* The log carries the boot and events (settings loaded or saved, errors, restart), no periodic line.
+* Restart into the bootloader: a `SET_LINE_CODING` at 134 baud on either port makes the firmware execute
+  `bkpt #251` outside secure mode (`reboot.rs`, its own `unsafe` module); on a locked chip the probe answers
+  `Unsupported`. The mechanism is documented in `usb.rs` and `reboot.rs`.
 
-Reste hors de portée : le message d'une panique, qui ne sort toujours sur aucun port (plus rien ne sonde l'USB
-après une panique). La conserver à travers un redémarrage est préparé dans
-`docs/plan/panique-persistante.md`, à décider après l'essai de cette correction.
+**Host tool** (`oc-probe`, [R3](#r3)):
 
-## Révision (2026-11-17) — un journal de démarrage et d'événements, sans lignes périodiques
+* a `Client` generic over `Read + Write`, which finds the probe port by sending a hello to each candidate;
+* the measurements of the hardware checklist as pure functions (`oc_probe::measure`, [R4](#r4));
+* the command line, behind its `cli` feature ([R7](#r7)), with the alias `cargo probe`; its commands are listed in
+  `docs/agents/tools.md` and by `cargo probe --help`;
+* `serialport` without `libudev`.
 
-Proposition de l'utilisateur : les lignes périodiques du journal font double emploi avec la sonde. Retirées :
-la pulsation `tick=… last_us=… settings=…` (`cargo probe info` / `stats`), les deux lignes de profil
-(`profile_log.rs`, ajoutées au lot 3b1 en attendant l'outil hôte ; `cargo probe stats`) et les étendues par entrée
-`cvN mv=… code=…` (`cargo probe inputs`) ; `oc_core::signal::Extent`, qui ne servait qu'à elles, aussi. Le journal
-garde le démarrage et les événements : réglages chargés ou enregistrés, erreurs, redémarrage, lignes de
-`settings-stress`. L'état des réglages répété sur chaque pulsation (étape 4, parce que les lignes du démarrage se
-perdaient) n'a plus lieu d'être depuis que le journal attend l'ouverture du port. Lecture recommandée : `cat`
-plutôt que `screen`, qui fait sortir les premières lignes de sa propre fenêtre. Effet sur le firmware : `.text` 113 980 →
-107 248 octets, `.rodata` 25 536 → 25 152 (`cargo xtask size`).
+## 4. Why
+
+* **T1 rather than T2.** The log stays readable without any tool; the costs of the second port were measured
+  small ([R4](#r4)). The switch to T2 is kept as a signal (field 5).
+* **T1 rather than T3.** Text commands are fragile for streams and histograms.
+* **`postcard` + COBS rather than `postcard-rpc`.** Its server needs an executor or asynchronous I/O, which the
+  cooperative loop does not have.
+* **`usb-device` + `usbd-serial` rather than `imxrt-log`.** `imxrt-log` owns the USB peripheral and cannot share
+  it between two ports.
+* **The cycle counter rather than the microsecond clock.** A read costs a few cycles and resolves 1.7 ns.
+* **Always built rather than behind a feature.** A separate debug image would change the very timings to be
+  measured, and the channel does nothing while no host talks to it.
+* **`oc-protocol` + `oc-probe` rather than an `xtask` subcommand.** An `xtask` subcommand would mix building and
+  live instrumentation.
+* **A fine counter at zero by default rather than derived from `now_micros`** ([R1](#r1)). The tests'
+  `VirtualClock` advances at each read of `now_micros`; a default that read it would move every tick's time and
+  change the tests and reference screens.
+* **The server in `oc-protocol` rather than in the firmware** ([R2](#r2)). `oc-firmware` has no tests; the server
+  is tested against `mock_engine`, and the firmware keeps only the USB wiring.
+* **Sending once DTR is raised rather than on configuration** ([R5](#r5)). Lines sent before a program opened the
+  port never arrived; holding them keeps the boot lines first, whenever the terminal opens.
+* **The boot and events only rather than periodic lines** ([R6](#r6)). The probe gives the same figures on demand
+  (`cargo probe info`, `stats`, `inputs`).
+
+## 5. What would change our mind
+
+* **Switch to T2 (one framed port)** as soon as one of these appears: USB MIDI (or another USB function) wanting
+  its endpoints; a nuisance in use (two ports to tell apart). The log then becomes a message type of the protocol,
+  shown by `oc-probe log`. Costs of T1 seen so far: a 141-byte configuration descriptor (no enumeration without
+  `control-buffer-256`), and `oc-probe` searching for the right port. A panic message is no argument for T1: after a
+  panic nothing serves USB any more, so it leaves on neither port.
+* If the restart into the bootloader needed more than the documented gesture, it would leave the probe (the
+  PROGRAM button suffices, D-016).
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-16: proposed
+
+* T1, `postcard` + COBS, `usb-device` + `usbd-serial`, DWT, always built.
+* Profiling in `oc-core`, the fine counter a default capability of `Clock` derived from `now_micros`;
+  `oc-protocol` and `oc-probe` as new crates; commands in the core; the restart gesture of Teensyduino (134 baud)
+  to be checked against the Teensy 4 core's sources before any `unsafe`.
+* Full scope for the first version (profiling, value stream, test commands, screen capture, restart).
+* Status `proposed`, adopted lot by lot as D-026 to D-028.
+* Signal: if the two-port USB stack cost more than a few percent of a 1 ms period when polled, or if macOS did not
+  see both ports, T2 on one port.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16 (lot 3b1): a fine counter absent by default, a profile that starts after the splash
+
+* `Clock::fine_count` and `fine_per_micro` are zero by default rather than derived from `now_micros` (field 4).
+  `VirtualClock` provides its own fine counter, its time read without advancing it; the simulator and Rack get a
+  deterministic profile that measures nothing.
+* The profile is reset at the end of the splash screen, which redraws every tick (D-020).
+* `Present` times only the sending (`Display::present`); the per-page detail waits for lot 3b3.
+* Until the host tool, the firmware writes the profile on the USB log, two lines a second (`profile_log.rs`).
+* The two arguments of the `tick=… last_us=…` log line, swapped since lot 4e, are put back in order.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16 (lot 3b3): the server in `oc-protocol`, the restart checked against the sources
+
+* The probe server lives in `oc-protocol` (`server.rs`), generic over the `Engine` and tested against
+  `mock_engine`: session and version, profile, sample stream, forced output, screen in eight pages, restart
+  request, a close that releases the outputs. The firmware keeps the USB wiring (`usb.rs`); the byte queue
+  (`queue.rs`) serves both ports.
+* Commands in the core: `Engine::force_output` (ignored during the splash and by the calibration wizard; `reset`
+  releases everything) and `Engine::raw_codes`. The screen capture reads the framebuffer as sent.
+* USB stack: `usb-device` + `usbd-serial` on the BSP's `imxrt-usbd`, `BusAdapter::new`; a composite device with
+  IAD, two `CdcAcmClass`, "Alambic log" and "Alambic probe"; the `Server` (about 4.6 KiB) in a `ConstStaticCell`.
+* Restart into the bootloader checked against `teensy4/usb.c`: outside secure mode (`HW_OCOTP_CFG5 & 0x02`),
+  `bkpt #251`, answered by the bootloader chip; the trigger is a `SET_LINE_CODING` at 134 baud. Both are taken over
+  in `reboot.rs`, the firmware's second `unsafe` module. The secure variant (a jump into NXP's ROM) is not; the
+  probe answers `Unsupported` on a locked chip.
+* OLED pages: `Ssd130x::flush_page`, each page sent and timed (`Stage::Page`) through a `TimedPanel` wrapper.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-16 (lot 3b4): the host tool, tested against the real server
+
+* `oc-probe`: a `Client` generic over `Read + Write`, which keeps aside the samples met while waiting for a reply;
+  `port` finds the probe port by a hello to each candidate; `render` shows the profile as a table, the screen as
+  text (half blocks) or PNG. Commands `ports`, `info`, `stats`, `stream`, `out`, `screen`, `reboot`.
+* Tests: the client against the real `oc_protocol::server` on `mock_engine`, through a loop that runs the engine
+  while the host waits. They found a deadlock (waiting for a sample during a stream never returned), fixed before
+  any trial on the module.
+* `serialport` without `libudev`: that feature needs system headers on Linux, hence in CI; without it the port list
+  may lack USB identifiers, and the tool tries every port. MPL-2.0 licence, file-level: no effect on our code.
+* The screen capture undoes rotation and shift on the module, so it reads like the front panel.
+* Not done: `cargo xtask flash` asking for the restart itself; `cargo probe reboot` then `cargo xtask flash` stands
+  in for it.
+
+<a id="r4"></a>
+
+### R4 — 2026-11-17 (lot 3b5): adopted after a trial on the module
+
+* Hardware checklist measurements in the tool (`oc_probe::measure`, pure functions tested on the host): `inputs`,
+  `triggers`, `sweep` (`TESTING.md` 9.1b to 9.3b).
+* Samples carry the module's clock (`Sample.micros`, protocol **version 2**): a tick does not always last 1 ms, and
+  durations counted in ticks were about 5 % off.
+* An output held by the probe shows on the front panel (`OUT*` in the diagnostic applet).
+* The criteria of the R0 signal, seen on the TLM module (one unit, indicative values): macOS sees both ports; serving
+  USB costs about 2 µs a tick on average (max about 7 µs); the 134-baud restart replaces pressing PROGRAM. T1 is kept;
+  the R0 signal no longer holds, the switch to T2 noted on 2026-11-17 stays (field 5).
+* What the probe measured instead of the oscilloscope: an OLED page (about 145 µs), a frame (about 1.16 ms), the
+  rendering (about 0.63 ms), the sampling (about 0.29 ms), loop jitter outside rendering under about 8 µs. Detail:
+  `docs/plan/etape-3b-sonde.md`, summary in `docs/plan/avancement/etape-3.md`.
+
+<a id="r5"></a>
+
+### R5 — 2026-11-17: the log waits for a terminal to open the port
+
+* The first log lines (boot, early errors) never appeared, even with `screen` opened as soon as the port showed. The
+  firmware sent once the host had configured the device, before any program opened the port; what the host did
+  with those bytes was not established.
+* The log port now sends only when DTR is raised, like the probe port. Boot lines stay at the head of the 4 KiB
+  queue; once it is full, new lines are lost.
+* Still out of reach: a panic's message. Keeping it across a restart is prepared in
+  `docs/plan/panique-persistante.md`, not decided.
+
+<a id="r6"></a>
+
+### R6 — 2026-11-17: a log of the boot and events, no periodic lines
+
+* Removed: the heartbeat `tick=… last_us=… settings=…` (`cargo probe info` / `stats`), the two profile lines
+  (`profile_log.rs`; `cargo probe stats`), the per-input extents `cvN mv=… code=…` (`cargo probe inputs`), and
+  `oc_core::signal::Extent`, used only by them.
+* The settings state repeated on each heartbeat (step 4) is no longer needed now that the log waits for the port to
+  open.
+* Recommended reading: `cat` rather than `screen`, which pushes the first lines out of its own window.
+* Firmware effect: `.text` 113,980 → 107,248 bytes, `.rodata` 25,536 → 25,152 (`cargo xtask size`).
+
+<a id="r7"></a>
+
+### R7 — 2026-12-06: recorded on consolidation
+
+Drifts between the text and the code, found when the entry moved to English:
+
+* The audio interrupt is profiled: the backend records `Stage::Audio`, `Voice`, `VoiceParams`, `AudioPeriod` and
+  `Frame` since D-033 (2026-11-17) and D-039, and `Stage::AdcAge` since D-055. The R0 signal "if the audio moves to
+  DMA and interrupts, profiling must measure the ISR itself" was met: the named stages stayed, new ones were added.
+* `oc-probe`'s command line is behind a `cli` feature since D-031 (2026-11-17), so that `oc-web` reuses the client
+  without `serialport`.
+* The probe serves far more than R3's commands: the applets' model (D-043), CV assignments (D-045, D-056),
+  instances and routes (D-046, D-048), the patch file (D-050). The protocol version is 14. The list of commands
+  is left to `docs/agents/tools.md`.

@@ -1,66 +1,107 @@
-# D-005 — Unité de signal interne : millivolts `i32`, flottant seulement à la frontière VCV
+# D-005 — Internal signal unit: `i32` millivolts; floating point at the VCV boundary and inside DSP blocks
 
 | | |
 |---|---|
-| **Identifiant** | D-005 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `555f492` (`platform::MilliVolts`, calibration), `40e8c3f` (conversion en `float` dans le module Rack) |
+| **Identifier** | D-005 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `555f492` (`platform::MilliVolts`, calibration), `40e8c3f` (conversion to `float` in the Rack module); revisions: see [R1](#r1) to [R3](#r3) |
+| **Relations** | conversions and calibration in D-006, then D-027; the DSP in `f32` decided by D-039; the DSP's crate from D-038; a unit below the millivolt for outputs proposed by D-041 |
 
-## 1. Contexte
+## 1. Context
 
-Les signaux traversent un ADC 12 bits en entrée et un DAC 16 bits en sortie, sur des plages bipolaires
-(entrées −5 V…+5 V, sorties −3 V…+6 V dans `calibration.rs`). Il faut une unité commune aux conversions, aux
-applets, aux tests et aux trois backends. Le Cortex-M7 a un FPU simple et double précision ; VCV Rack parle en
-volts `float`.
+Signals go through a 12-bit ADC at the input and a 16-bit DAC at the output, over bipolar ranges (inputs about
+−3.3 V to +6.7 V, outputs −3 V to +6 V, `calibration.rs`, [R3](#r3)). A unit is needed that the conversions, the
+applets, the tests and the three backends share. The Cortex-M7 has a single- and double-precision FPU; VCV Rack
+speaks `float` volts.
 
-## 2. Options envisagées
+Since then, the audio applets compute oscillators and filters per sample, which are naturally written in floating
+point ([R1](#r1), [R2](#r2)).
 
-**A** — `f32` en volts partout. Naturel pour du DSP, aligné sur Rack ; mais les tests d'égalité deviennent des tests
-de tolérance, et la reproductibilité bit à bit (exigée du simulateur) dépend de l'ordre des opérations.
+## 2. Options considered
 
-**B** — Entier signé en **millivolts** (`i32`), conversions affines exactes vers les codes ADC / DAC (D-006), `f32`
-uniquement dans le C++ du module Rack.
+**The unit shared by conversions, applets, tests and backends:**
 
-**C** — Codes bruts (ADC / DAC) dans les applets. Aucune conversion, mais chaque applet doit connaître le matériel.
+* **A** — `f32` volts everywhere. Natural for DSP and aligned with Rack. But equality tests become tolerance
+  tests, and bit-for-bit reproducibility (required of the simulator) depends on the order of operations.
+* **B** — signed integer **millivolts** (`i32`), exact affine conversions to the ADC / DAC codes, `f32` only in the
+  Rack module's C++.
+* **C** — raw converter codes in the applets. No conversion, but every applet has to know the hardware.
 
-## 3. Ce que l'assistant a proposé
+**Inside a DSP block** ([R1](#r1), [R2](#r2)):
 
-**B**. Plan de fondation, Key Decision 6 (validée) : « Unité de signal interne : millivolts `i32`, pas de flottants
-dans le chemin critique du firmware ; conversion en `f32` uniquement à la frontière VCV. »
+* fixed point, like the rest;
+* `f32`, with integer accumulators, rendering millivolts at its edges.
 
-## 4. Ce que nous avons décidé, et pourquoi
+## 3. Decision
 
-**B**. Le millivolt est plus fin que le pas de l'ADC (≈ 2,4 mV sur 10 V / 4096) et plus grossier que celui du DAC
-(≈ 0,14 mV sur 9 V / 65536) ; la calibration garde une résolution sous le code (D-006) pour que la troncature reste
-sous un pas de convertisseur. L'ABI C reste en `int32_t` millivolts ; seul `Alambic::process()` convertit vers et
-depuis les volts de Rack. Les tests comparent des entiers, et `proptest` vérifie les allers-retours sur toute la
-plage.
+**B**, with floating point inside DSP blocks ([R2](#r2)):
 
-## 5. Ce qui nous ferait changer d'avis
+* `oc_core::platform::MilliVolts` is `i32`. Parameters, control, conversions and calibration stay in integer
+  millivolts.
+* The C ABI stays in `int32_t` millivolts; only `Alambic::process()` converts from and to Rack's `float` volts.
+* A DSP block computes in `f32`, keeps what accumulates (phases) in integers, and renders millivolts at its edges.
+  The blocks live in `oc-dsp` ([R3](#r3)); the rules are in `docs/agents/firmware.md`, "DSP in `f32`".
+* Tests compare integers; `proptest` checks round trips over the whole range.
 
-* Un applet audio (le supersaw de `docs/audio/`) : un oscillateur à PolyBLEP, un filtre ou un suréchantillonnage
-  s'écrivent naturellement en `f32` et le M7 les exécute en matériel. Le signal **de contrôle** pourra rester en mV,
-  mais il faudra décider où vit la frontière entier / flottant dans `oc-core` au lieu de l'improviser applet par
-  applet. Signal : le premier applet qui convertit en `f32` en interne.
-* Si un besoin de précision sous le millivolt apparaissait côté sortie (1 V/oct : 1 mV ≈ 1,2 cent), il faudrait
-  passer en dixièmes de millivolt ou en codes DAC pour l'accord fin. À mesurer au niveau 9 de `TESTING.md`.
+## 4. Why
 
-## Révision du 2026-11-19 — un banc audio en `f32`, à l'essai (D-039)
+* **B rather than A.** Tests compare exact values, and the backends render the same values bit for bit.
+* **B rather than C.** An applet must not know the converters; the calibration does (D-027).
+* **The millivolt as the step.** It is finer than the ADC's step (≈ 2.4 mV, 10 V over 4,096 codes) and coarser
+  than the DAC's (≈ 0.15 mV, 10 V over 65,536 codes, [R3](#r3)). The calibration keeps a resolution below the code
+  (D-006, D-027) so that truncation stays under one converter step.
+* **`f32` rather than fixed point inside a DSP block** ([R2](#r2)). Measured on the module, the `f32` bank of the
+  Supersaw was cheaper and as accurate (D-039). Basic `f32` operations are deterministic (IEEE 754, without FMA
+  contraction), so the simulator, Rack and the module render the same samples.
 
-Le signal du § 5 est arrivé : le Supersaw (D-037) a été écrit en virgule fixe sans rouvrir cette entrée. D-039 ajoute
-un second banc du Supersaw en `f32`, choisi par le réglage `CALC` de l'applet, pour mesurer sur le module ce que
-coûte le flottant dans l'interruption audio. La frontière posée par D-039 : le flottant n'entre dans `oc-core` que
-dans le calcul d'un banc audio ; les paramètres publiés (`Params`), le contrôle, les conversions et la calibration
-restent en millivolts `i32`, et le banc rend des millivolts arrondis. La raison « tests d'égalité contre tests de
-tolérance » ne vaut qu'en partie : les opérations de base `f32` sont déterministes (IEEE 754, sans contraction en
-FMA), donc simulateur, Rack et module rendent les mêmes échantillons ; seules les comparaisons au banc entier se font
-avec une tolérance. La décision de fond (garder l'entier ou passer au `f32` pour le DSP) attend la mesure de D-039.
+## 5. What would change our mind
 
-## Révision du 2026-11-21 — le DSP en `f32` (D-039 adoptée)
+* A need for precision below the millivolt at the output (1 V/oct: 1 mV ≈ 1.2 cent): tenths of a millivolt, or DAC
+  codes for fine tuning. D-041 holds the question, to settle by the output's measured noise floor.
 
-D-039 est tranchée pour le `f32` : le banc du Supersaw est en `f32` seulement, et les blocs DSP à venir s'écriront de
-même. La frontière ne bouge pas : `Params`, le contrôle, les conversions et la calibration restent en millivolts
-`i32`, un bloc rend des millivolts arrondis, et ce qui s'accumule (les phases) reste entier. Le reste de cette entrée
-est inchangé.
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-08-01: initial decision (recorded on 2026-11-16)
+
+* Option B. Foundation plan, Key Decision 6 (validated): internal unit `i32` millivolts, no floating point in the
+  firmware's critical path, conversion to `f32` only at the VCV boundary.
+* Ranges then: inputs −5 V to +5 V, outputs −3 V to +6 V.
+* A signal then: an audio applet (an oscillator with PolyBLEP, a filter, oversampling) is naturally written in
+  `f32`, which the M7 runs in hardware; the boundary between integer and floating point would have to be decided in
+  `oc-core` rather than improvised per applet. Signal: the first applet converting to `f32` internally.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-19: an audio bank in `f32`, on trial (D-039)
+
+* The signal of R0 arrived: the Supersaw (D-037) was written in fixed point without reopening this entry.
+* D-039 adds a second bank of the Supersaw in `f32`, chosen by the applet's `CALC` setting, to measure on the
+  module what floating point costs in the audio interrupt.
+* The boundary set: floating point enters `oc-core` only in the computation of an audio bank. `Params`, control,
+  conversions and calibration stay in `i32` millivolts, and the bank renders rounded millivolts.
+* "Equality tests rather than tolerance tests" holds only in part: basic `f32` operations are deterministic, so the
+  backends render the same samples; only comparisons with the integer bank need a tolerance.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-21: the DSP in `f32` (D-039 adopted)
+
+* D-039 settles for `f32`: the Supersaw's bank is in `f32` only, and DSP blocks to come are written the same way.
+* The boundary does not move: `Params`, control, conversions and calibration stay in `i32` millivolts, a block
+  renders rounded millivolts, and what accumulates (phases) stays integer.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the input range and the DSP's crate (recorded on consolidation)
+
+Changes made by other decisions and not recorded here at the time:
+
+* **The input range** (D-027, 2026-11-16). The factory 0 V input code is at two thirds of the ADC range, not at
+  mid-scale: the inputs read about −3.3 V to +6.7 V, not −5 V to +5 V. The DAC's step follows the factory table,
+  10 V over the full range (≈ 0.15 mV); it was written ≈ 0.14 mV (9 V) before.
+* **The DSP in `oc-dsp`** (D-038 and D-044, revisions of 2026-11-26). Floating point no longer enters `oc-core`:
+  the blocks moved to `oc-dsp`, compiled for speed; the boundary is unchanged.

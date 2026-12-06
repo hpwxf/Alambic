@@ -114,10 +114,10 @@ the chord is unreachable with a mouse, so right-click the module and choose
 
 | App          | What it does                                             |
 |--------------|----------------------------------------------------------|
-| `DIAGNOSTIC` | the I/O diagnostic screen the module boots into          |
-| `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs  |
+| `DIAGNOSTIC` | the I/O diagnostic screen, in the first slot when the module starts without a patch; a development tool, its guide: [`crates/oc-core/src/apps/diagnostic/README.md`](crates/oc-core/src/apps/diagnostic/README.md) |
+| `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs; its guide: [`crates/oc-core/src/apps/scope/README.md`](crates/oc-core/src/apps/scope/README.md) |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
-| `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row, as its nearest note and the cents off it, as in `SUPERSAW`. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate |
+| `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row, as its nearest note and the cents off it, as in `SUPERSAW`. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `ENTROPIC`   | a noise in the manner of a noise plethora: one of seventeen algorithms through a resonant filter, a trigger's envelope, a random CV beside it, its spectrum and the distribution of its levels drawn live (below) |
@@ -125,7 +125,7 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
 | `RECORDER`   | records up to two CVs or gates, then plays them back, free or on a clock (below) |
-| `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle |
+| `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle; a development tool, its guide: [`crates/oc-core/src/apps/gfx_demo/README.md`](crates/oc-core/src/apps/gfx_demo/README.md) |
 
 Because holding both buttons is a deliberate gesture, `up` and `down` fire
 their own action on **release**, and not at all when the chord formed while they
@@ -157,7 +157,9 @@ the left encoder's click fires a burst by hand.
 * `PROB`, the chance each repeat fires; `PASSTHRU` copies the incoming
   trigger to B too.
 
-Each burst setting can take an input (*Assigning an input*, below).
+Each burst setting can take an input (*Assigning an input*, below). How a
+burst plays, every setting and its input:
+[`crates/oc-core/src/apps/ratchet/README.md`](crates/oc-core/src/apps/ratchet/README.md).
 
 ### `SUPERSAW`
 
@@ -277,7 +279,9 @@ encoder moves its start, the right one its end, and a click on the right
 encoder plays or stops. The take lives in the
 module's RAM: it is lost at power-off, when the slot gets another applet,
 or when a patch loads, and it is not saved with a patch (its settings are).
-Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`.
+Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`. How it
+records and plays, every setting:
+[`crates/oc-core/src/apps/recorder/README.md`](crates/oc-core/src/apps/recorder/README.md).
 
 ### Assigning an input
 

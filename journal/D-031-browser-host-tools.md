@@ -1,152 +1,180 @@
-# D-031 — Outils hôte dans le navigateur : sonde par Web Serial, flash par WebHID, cœur en WebAssembly
+# D-031 — Host tools in the browser: probe over Web Serial, flashing over WebHID, the core in WebAssembly
 
 | | |
 |---|---|
-| **Identifiant** | D-031 |
-| **Date** | 2026-11-17 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | branche `web-tools` |
-| **Relations** | **complète** D-016 (un second chemin de flash, même porte de validation) et D-029 (un second client de la sonde) ; **révise** D-003 (trois crates de plus) |
+| **Identifier** | D-031 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | branch `web-tools` (`63a6608`); [R1](#r1) `c4074ae`; [R2](#r2) `1438b5c`; [R3](#r3) records `e4df940` |
+| **Relations** | **complements** D-016 (a second flashing path, the same gate) and D-029 (a second client of the probe); **revises** D-003 (three more crates); the page's deployment is D-034; its applet panel belongs to D-043 and D-045 |
 
-## 1. Contexte
+## 1. Context
 
-Sonder le module (`oc-probe`) ou le flasher (`cargo xtask flash`) demande aujourd'hui la chaîne Rust épinglée et
-`teensy_loader_cli`. Pour un musicien qui veut seulement installer une version publiée ou regarder ce que fait son
-module, c'est une marche haute. Question de l'utilisateur (2026-11-17) : peut-on faire la sonde et le flash depuis
-un navigateur, idéalement en WebAssembly ?
+Probing the module (`oc-probe`) or flashing it (`cargo xtask flash`) needs the pinned Rust toolchain and
+`teensy_loader_cli`. For a musician who only wants to install a published version, or see what the module does,
+that is a high step. The question raised on 2026-11-17: can the probe and the flasher run in a browser, ideally in
+WebAssembly?
 
-Ce que le navigateur offre : **Web Serial** (ports CDC) et **WebHID** (périphériques HID), dans Chromium seulement
-(Chrome, Edge, Opera ; ni Firefox ni Safari), en contexte sécurisé (https ou `localhost`), un port choisi par un
-geste de l'utilisateur. Le bootloader HalfKay du Teensy est un périphérique HID à page d'usage propriétaire
-(16C0:0478), hors de la liste de blocage de WebHID.
+What the browser offers:
 
-Ce que le dépôt offre déjà : `oc-protocol` est `no_std` et sans allocation ; le client de `oc-probe` ne connaît
-qu'un flux d'octets ; `validate_image` est une fonction pure sur des octets ; la sonde sait redémarrer le module en
-mode chargement (D-029), si bien qu'un flash n'a pas besoin du bouton PROGRAM.
+* **Web Serial** (CDC ports) and **WebHID** (HID devices), in Chromium only (Chrome, Edge, Opera; neither Firefox
+  nor Safari);
+* a secure context only (https or `localhost`), and a port picked by a user gesture;
+* the Teensy's HalfKay bootloader is a HID device with a vendor usage page (16C0:0478), outside WebHID's block list.
 
-## 2. Options envisagées
+What the repository already offers:
 
-**Forme de l'outil.**
+* `oc-protocol` is `no_std` and allocation-free;
+* `oc-probe`'s client knows only a byte stream;
+* `validate_image` is a pure function over bytes;
+* the probe can restart the module into its bootloader (D-029), so flashing does not need the PROGRAM button.
 
-* **W1 — page statique + WebAssembly** : le protocole, la validation et le découpage HalfKay compilés en wasm, une
-  page HTML et un peu de JavaScript pour les API du navigateur (asynchrones).
-* **W2 — tout en JavaScript** : réécrire le protocole (postcard, COBS) et la validation ; deux implémentations à
-  garder d'accord.
-* **W3 — application de bureau** (Tauri, Electron) : pas de limite Chromium, mais une installation, ce qu'on veut
-  éviter.
+Two needs appeared since:
 
-**Boucle d'E/S.** Le `Client` de `oc-probe` est bloquant (`std::io::Read + Write`), impossible dans le fil
-principal d'une page. Soit un client asynchrone en Rust (`wasm-bindgen-futures`, trait de transport async), soit
-un cœur **sans E/S** en wasm (encoder une requête, pousser des octets reçus, rendre des messages décodés) et la
-boucle asynchrone en JavaScript.
+* the HEX file is what CI publishes and what the whole Teensy ecosystem uses ([R2](#r2));
+* a module running a firmware of another probe protocol refuses the page's `Hello`, so the probe cannot restart it
+  ([R3](#r3)).
 
-**Ce que le flash web accepte.** L'ELF (la porte de D-016 s'applique telle quelle, l'image à écrire se déduit des
-segments `PT_LOAD`) ou le HEX (ce que publie `cargo xtask hex`, mais aucune validation structurelle possible
-au-delà des adresses).
+## 2. Options considered
 
-**Protocole HalfKay.** Réimplémenter celui de `teensy_loader_cli` pour `TEENSY40` : rapports de 64 octets
-d'en-tête (adresse sur 24 bits, petit-boutiste, relative à `0x6000_0000`) suivis de 1 024 octets de données ; blocs
-vierges sautés sauf le premier, dont l'écriture efface la puce (attente longue) ; un rapport d'adresse `0xFFFFFF`
-redémarre.
+**The tool's form:**
 
-## 3. Ce que l'assistant a proposé
+* **W1** — a static page and WebAssembly: the protocol, the gate and the HalfKay cutting compiled to wasm; a page
+  and a little JavaScript for the browser's asynchronous APIs.
+* **W2** — everything in JavaScript: the protocol (postcard, COBS) and the gate rewritten.
+* **W3** — a desktop application (Tauri, Electron): no Chromium limit, but an installation.
 
-W1, cœur sans E/S en wasm, flash depuis l'**ELF** seulement, en trois crates :
+**The I/O loop** (`oc-probe`'s `Client` blocks on `std::io::Read + Write`, impossible on a page's main thread):
 
-* **`oc-image`** : la validation de `xtask` déplacée telle quelle (`xtask::validate` la réexporte, ses tests et
-  `cargo xtask flash` ne changent pas), plus l'image flash tirée des segments `PT_LOAD` ;
-* **`oc-halfkay`** : le découpage en rapports HalfKay, pur, testé sur l'hôte ; l'envoi (WebHID, ou un jour
-  `hidapi` pour remplacer `teensy_loader_cli`) reste au transport ;
-* **`oc-web`** : les liaisons `wasm-bindgen` ; `oc-probe` sépare son outil en ligne de commande (`serialport`,
-  `clap`, `png`) derrière une feature `cli` par défaut, pour que `oc-web` réutilise le rendu du profil et des
-  échantillons sans tirer de dépendance d'OS.
+* an asynchronous client in Rust (`wasm-bindgen-futures`, an async transport trait);
+* **an I/O-free core** in wasm (encode a request, push received bytes, return decoded messages), the asynchronous
+  loop in JavaScript.
 
-La page (`web/`) n'a pas d'outil de construction JavaScript : `cargo xtask web` compile `oc-web` pour
-`wasm32-unknown-unknown`, appelle `wasm-bindgen` (CLI, version vérifiée contre `Cargo.lock`) et copie les
-fichiers statiques dans `dist/web/`. Le flash web garde la rigueur de `xtask flash` : validation complète,
-empreinte SHA-256 affichée, confirmation explicite.
+**What the web flasher accepts:**
 
-Risque principal : WebHID face à HalfKay n'a jamais été essayé sur ce module. L'outil de flash est donc un
-**prototype à valider sur le module** avant tout investissement d'interface.
+* the ELF only: D-016's gate applies as it is, the image to write follows from the `PT_LOAD` segments;
+* the HEX only: what `cargo xtask hex` publishes, but no structural check beyond addresses;
+* **both**, the HEX with reduced checks ([R2](#r2)).
 
-## 4. Ce que nous avons décidé, et pourquoi
+**How a module reaches its bootloader** ([R3](#r3)):
 
-Choix de l'utilisateur (2026-11-17) : poursuivre selon la proposition, dans un worktree distinct partant de
-`master`.
+* the PROGRAM button;
+* the probe's restart request (D-029), which needs a session in the page's protocol;
+* a line rate of 134 baud set on the port, Teensyduino's gesture, which needs no session.
 
-Statut `proposée` : passe à `adoptée` quand un flash complet (redémarrage par la sonde, écriture, redémarrage sur
-la nouvelle image, identifiant de build changé sur l'écran de démarrage) et une session de sonde auront été faits
-depuis Chrome sur le module.
+## 3. Decision
 
-## 5. Ce qui nous ferait changer d'avis
+**W1 with an I/O-free core**, in three crates (D-003):
 
-* Si HalfKay refusait les rapports envoyés par WebHID (taille, identifiant de rapport, délais d'effacement), le
-  flash resterait dans `xtask` et la page ne garderait que la sonde.
-* Si le support de Web Serial / WebHID disparaissait de Chromium, ou si l'usage réel venait surtout de Firefox ou
-  Safari, W3.
-* Si le cœur sans E/S obligeait à dupliquer en JavaScript une logique de session non triviale (relances,
-  synchronisation), un client asynchrone en Rust partagé avec `oc-probe`.
-* Si les versions publiées ne portaient que le HEX, accepter le HEX avec une validation réduite aux adresses.
+* **`oc-image`**: `xtask`'s gate moved as it was (`xtask::validate` re-exports it), the flash image taken from the
+  `PT_LOAD` segments, and the reading of an Intel HEX file with its boot header check ([R2](#r2));
+* **`oc-halfkay`**: the cutting into HalfKay reports, pure and tested on the host; sending them stays with the
+  transport;
+* **`oc-web`**: the `wasm-bindgen` bindings. `oc-probe` puts its command line (`serialport`, `clap`, `png`, `toml`)
+  behind a default `cli` feature, so `oc-web` reuses its rendering without an operating-system dependency.
 
-## 6. Révision du 2026-11-17 — essai sur le module
+**The page** (`web/`) has no JavaScript build tool. `cargo xtask web` compiles `oc-web` for
+`wasm32-unknown-unknown`, runs the `wasm-bindgen` command line (its version checked against `Cargo.lock`) and copies
+the static files into `dist/web/`. It is written for a user who is not a developer; the command-line equivalent of
+each function sits in a "For developers" box ([R1](#r1)).
 
-Essayé depuis Chrome (macOS) sur le module TLM, page servie sur `localhost`.
+**HalfKay**, as `teensy_loader_cli` does it for `TEENSY40` ([R1](#r1), `crates/oc-halfkay/src/lib.rs`):
 
-**Sonde.** Connexion, capture d'écran (aussi en continu), profil (lecture et remise à zéro, 20 sur 20 pendant la
-capture continue, environ 21 ms par réponse), flux d'échantillons, sortie A tenue à 1 000 mV (multimètre) puis
-relâchée : conformes.
+* reports of a 64-byte header (a 24-bit little-endian address relative to `0x6000_0000`) and 1 024 bytes of data,
+  no report identifier;
+* erased blocks skipped, except the first, whose write erases the chip;
+* 45 s allowed to each of the first five reports, for the erase;
+* the boot request (address `0xFF_FFFF`) retried like a block, and the page waits for HalfKay to leave the bus.
 
-**Flash.** Le redémarrage en mode chargement par la sonde marche. Le descripteur HID de HalfKay (lu par `ioreg`) n'a
-pas d'identifiant de rapport et un rapport de sortie de 1 088 octets, ce que la page envoie. Trois écarts avec
-`teensy_loader_cli` sont apparus et ont été corrigés :
+**What is flashed** ([R2](#r2)):
 
-* **délai d'effacement** : 5 s pour le premier bloc ne suffisaient pas (« Failed to write the report ») ;
-  `teensy_loader_cli` laisse **45 s à chacun des cinq premiers blocs**, `oc-halfkay` fait de même ;
-* **blocs vierges** : écrits jusque-là malgré la section 2 ; désormais sautés, sauf le premier ;
-* **demande de démarrage** : envoyée une fois sans relance, son échec ignoré ; l'image était écrite (le module est
-  passé de `11de326` à `32e0384`, démarré à la main par `teensy_loader_cli -b`) mais restait dans HalfKay.
-  Elle est maintenant relancée comme un bloc, et la page attend que HalfKay quitte le bus avant de dire « done ».
+* an ELF passes D-016's full gate; it stays the recommended format;
+* an Intel HEX passes reduced checks: syntax, checksums, the end record, every byte in the application flash and
+  written once, and the boot header the ROM reads (FCB, IVT, boot data; `crates/oc-image/src/boot.rs`);
+* the page says when the checks are reduced, shows the SHA-256 of the file (the one `cargo xtask flash` prints),
+  and asks for an explicit confirmation.
 
-Après correction, une installation complète depuis la page (redémarrage par la sonde, écriture, redémarrage seul
-sur la nouvelle image) a réussi. Piège noté : Chrome sert l'ancien `app.js` depuis son cache après un
-`cargo xtask web` ; recharger sans cache (Cmd+Shift+R).
+**Reaching the bootloader** ([R3](#r3)): the probe's restart request when the module speaks the page's protocol;
+otherwise, or when the request is refused, the port opened at 134 baud.
 
-La page a aussi été réécrite pour un utilisateur qui n'est pas développeur, l'équivalent en ligne de commande de
-chaque fonction restant dans un encart « For developers ».
+`cargo xtask flash` stays the developers' reference path ([R1](#r1)).
 
-Statut : **adoptée**. `cargo xtask flash` reste le chemin de référence des développeurs.
+## 4. Why
 
-## 7. Révision du 2026-11-17 — le HEX accepté, avec une vérification réduite
+* **W1 rather than W2.** W2 means two implementations of the protocol and the gate to keep in agreement.
+* **W1 rather than W3.** W3 needs an installation, which is what the page is meant to avoid.
+* **An I/O-free core rather than an asynchronous client in Rust.** The code that decides what goes on the wire is
+  then the code the command-line tools and the firmware already test (`crates/oc-web/src/lib.rs`).
+* **The ELF and the HEX rather than the ELF only** ([R2](#r2)). The HEX is CI's artefact (D-016, D-017) and the
+  format of Teensyduino, the Teensy Loader and the other O&C firmwares (Phazerville). Its reduced checks are said,
+  not hidden; the ELF keeps the full gate.
+* **The boot header checked on the HEX rather than addresses alone** ([R2](#r2)). The header is common to every
+  Teensy 4.0 firmware, and is the one structure a HEX still carries.
+* **`teensy_loader_cli`'s timings rather than shorter ones** ([R1](#r1)). A 5 s erase wait on the first block failed
+  on the module ("Failed to write the report").
+* **The 134 baud fallback rather than the PROGRAM button** ([R3](#r3)). Without a session, *Install* only waited for
+  the button; a line rate restarts a module whatever its probe protocol.
 
-**Contexte.** La CI publie `dist/oc-firmware.hex` en artefact (D-016, D-017), et le HEX est le format de tout
-l'écosystème Teensy : Teensyduino, l'application Teensy Loader, les autres firmwares O&C (Phazerville). La section 5
-prévoyait ce cas. Choix de l'utilisateur : la page accepte aussi le HEX, dans la même PR.
+## 5. What would change our mind
 
-**Ce qu'on vérifie d'un HEX.** Un HEX ne porte que des adresses et des octets : ni l'architecture, ni la cible, ni
-la table des sections. La page vérifie donc :
+* Web Serial or WebHID dropped from Chromium, or real use coming mostly from Firefox or Safari: W3.
+* The I/O-free core forcing a non-trivial session logic (retries, synchronisation) to be duplicated in JavaScript:
+  an asynchronous client in Rust shared with `oc-probe`.
+* A HEX from Teensyduino or Phazerville wrongly refused by the boot header check: loosen the check, do not bypass
+  it ([R2](#r2)).
 
-* la syntaxe Intel HEX (enregistrements 00, 01, 02, 04, 03 et 05 tolérés), chaque somme de contrôle, et la présence
-  de l'enregistrement de fin, qui distingue un fichier complet d'un téléchargement tronqué ;
-* que chaque octet tombe dans la flash applicative (`FLEXSPI_BASE`..`RESERVED_FLASH_START`) et qu'aucune adresse
-  n'est écrite deux fois ;
-* l'**en-tête de démarrage** tel que la ROM le lit, commun à tout firmware Teensy 4.0 (relevé sur ce firmware, et
-  écrit de la même façon par Teensyduino, `bootdata.c`) : le FCB (`FCFB`) à `0x6000_0000` ; l'IVT à
-  `0x6000_1000` (tag `0xD1`, longueur `0x0020`, version `0x4x`, champ `self` égal à `0x6000_1000`, point d'entrée
-  dans une mémoire du composant) ; les boot data qu'elle désigne, dans la flash, commençant à `0x6000_0000`, de
-  taille au plus 1984 Kio.
+## Revisions
 
-L'empreinte affichée est le SHA-256 du fichier `.hex`, celle que `cargo xtask flash` imprime (`hex sha256`) et que
-la CI journalise. La page dit clairement que la vérification est réduite. Le chemin ELF ne change pas : il garde la
-porte complète de D-016, et reste le format recommandé.
+<a id="r0"></a>
 
-**Forme.** `oc-image` gagne la lecture du HEX et le contrôle de l'en-tête de démarrage, sur l'image flash et non
-sur l'ELF, et un point d'entrée qui reconnaît le format (signature ELF, `:` initial d'un HEX) ; `FlashImage` ne
-porte plus les faits propres à l'ELF mais le format, l'empreinte, le point d'entrée et les avertissements.
+### R0 — 2026-11-17: initial decision (proposed)
 
-**Essai.** Le HEX publié par la CI, installé depuis la page sur le module : accepté (« Intel HEX »), écrit, et le
-module a redémarré dessus. Le HEX réel de `cargo xtask hex` donne la même image flash que son ELF, octet pour octet
-(test `real_firmware_hex_reads_as_its_elf_when_present`). Un HEX produit par Teensyduino n'a pas encore été essayé.
+* W1, an I/O-free core in wasm, flashing from the ELF only, in the three crates `oc-image`, `oc-halfkay` and
+  `oc-web`; `oc-probe`'s command line behind a `cli` feature; `cargo xtask web` builds `dist/web/`.
+* Status `proposed`, pending a full flash and a probe session from Chrome on the module: WebHID against HalfKay had
+  never been tried.
+* Signals then: HalfKay refusing WebHID's reports would keep flashing in `xtask` and the page a probe only; releases
+  carrying only the HEX would make the page accept it.
 
-**Ce qui nous ferait changer d'avis.** Un HEX de Teensyduino ou de Phazerville refusé à tort par le contrôle de
-l'en-tête : ce contrôle serait alors à assouplir, pas à contourner.
+<a id="r1"></a>
+
+### R1 — 2026-11-17: tried on the module, adopted
+
+* From Chrome (macOS) on `localhost`, the probe conforms: connection, screen capture (continuous too), profile,
+  sample stream, output A held at 1 000 mV (multimeter) then released.
+* The restart into the bootloader by the probe works. HalfKay's descriptor (read with `ioreg`) has no report
+  identifier and a 1 088-byte output report, which the page sends.
+* Three differences with `teensy_loader_cli`, fixed: 45 s for each of the first five blocks instead of 5 s for the
+  first; erased blocks skipped, except the first; the boot request retried, and the page waits for HalfKay to leave.
+* A full install from the page then succeeded. Chrome serves a stale `app.js` from its cache after `cargo xtask web`:
+  reload without cache.
+* The page is rewritten for a non-developer, with a "For developers" box.
+* Status `adopted`. The signal "HalfKay refuses WebHID's reports" is obsolete.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-17: the HEX accepted, with reduced checks
+
+* The page accepts an Intel HEX too, in the same pull request, as field 5 of R0 foresaw.
+* Checks: syntax (records 00 to 05), checksums, the end record (a truncated download), every byte in
+  `FLEXSPI_BASE`..`RESERVED_FLASH_START`, no address written twice, and the boot header (FCB at `0x6000_0000`, IVT at
+  `0x6000_1000`, boot data starting at `0x6000_0000` and no larger than the application flash).
+* `oc-image` reads the HEX and checks the header on the flash image; a single entry point recognises the format.
+  `FlashImage` carries the format, digest, entry point and warnings instead of ELF facts.
+* Tried: CI's HEX installed from the page on the module. The real HEX of `cargo xtask hex` gives the same flash
+  image as its ELF, byte for byte (`real_firmware_hex_reads_as_its_elf_when_present`). A Teensyduino HEX was not
+  tried.
+* The signal "releases carrying only the HEX" is obsolete.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the restart at 134 baud (recorded on consolidation)
+
+* Recorded on consolidation of a change of 2026-11-25 (`e4df940`) made without a revision of this entry.
+* Cause: the probe protocol's version check (D-029), with the protocol bumps of D-046. A module on a firmware of
+  another protocol refused the page's `Hello`; the page dropped the port, and *Install* only waited for PROGRAM.
+* The page now keeps the port picked, says the module speaks another protocol, and *Install* restarts it by opening
+  that port (or one allowed earlier) at 134 baud, the rate the firmware already honoured
+  (`crates/oc-firmware/src/usb.rs`). A refused restart request falls back the same way. `d73c4b4` shows the refusal
+  in bold red.

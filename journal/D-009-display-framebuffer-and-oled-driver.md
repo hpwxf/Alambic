@@ -1,160 +1,183 @@
-# D-009 — Écran : framebuffer 1 bpp dans l'ordre du contrôleur, pilote maison, SH1106 par défaut
+# D-009 — The screen: a 1 bpp framebuffer in the controller's order, an own driver, SH1106 by default
 
 | | |
 |---|---|
-| **Identifiant** | D-009 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-08-01, révisée le 2026-08-02) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `555f492` (`framebuffer.rs`), `ec140ed` (`ssd130x.rs`, défaut SSD1306), `3f50a42` (SH1106 par défaut), `2deca8a` (features relayées par `xtask`) |
+| **Identifier** | D-009 |
+| **Date** | 2026-11-17 (last revision, [R6](#r6)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `555f492` (`framebuffer.rs`), `ec140ed` (`ssd130x.rs`, SSD1306 by default), `3f50a42` (SH1106 by default), `2deca8a` (features relayed by `xtask`); revisions: see [R1](#r1) to [R6](#r6) |
+| **Relations** | the reference screens of D-013; the shared bus of D-010; the screen by pages from D-023 (option C+); the frame sent by the audio interrupt (D-033); drawing primitives and `embedded-graphics` as a test dependency in D-030 |
 
-## 1. Contexte
+## 1. Context
 
-L'OLED 128×64 monochrome est l'unique retour visuel du module. Le même écran doit s'afficher dans le simulateur
-(braille / octants) et dans Rack (NanoVG). Le contrôleur exact de la dalle n'était pas connu : SSD1306, SSD1309 ou
-SH1106 selon les fabrications.
+The 128×64 monochrome OLED is the module's only visual feedback. The same screen must show in the simulator
+(braille / octants) and in Rack (NanoVG). The panel's exact controller was not known: SSD1306, SSD1309 or SH1106
+depending on the build.
 
-## 2. Options envisagées
+Needs that appeared later:
 
-Pour la mémoire d'image :
+* drawing and sending a whole frame in one tick took longer than the tick ([R2](#r2));
+* drawing text was most of the drawing's cost ([R4](#r4)), and an applet must choose its own lettering ([R5](#r5));
+* the audio interrupt owns the shared bus ([R6](#r6)).
 
-**A** — `embedded-graphics` avec un `DrawTarget` propre à chaque backend (`SimulatorDisplay` côté hôte, crate
-`ssd1306` côté cible), comme le suggérait le plan.
+## 2. Options considered
 
-**B** — Un seul `FrameBuffer` de 1 024 octets **dans l'ordre mémoire du contrôleur** (pages de 8 lignes, un octet =
-une colonne de 8 pixels), écrit par `embedded-graphics` dans `oc-core`, poussé tel quel par le firmware et lu octet
-pour octet par le simulateur et l'ABI C.
+**The image in memory:**
 
-Pour le contrôleur :
+* **A** — `embedded-graphics` with a `DrawTarget` per backend (`SimulatorDisplay` on the host, the `ssd1306` crate
+  on the target), as the plan suggested.
+* **B** — a single `FrameBuffer` of 1,024 bytes **in the controller's memory order** (pages of 8 rows, one byte = a
+  column of 8 pixels), drawn in `oc-core`, pushed as is by the firmware and read byte for byte by the simulator and
+  the C ABI.
 
-**C** — Crates tiers `ssd1306` / `sh1106`. **D** — Un pilote maison `ssd130x` paramétré par `Controller`, testé
-contre un bus simulé.
+**The controller driver:**
 
-## 3. Ce que l'assistant a proposé
+* **C** — third-party crates, `ssd1306` / `sh1106`;
+* **D** — an own driver, `ssd130x`, parameterised by `Controller`, tested against a simulated bus.
 
-**B** et **D**. `555f492` : « 128x64 1bpp in the OLED controller order, so the firmware can push it unrepacked and
-every backend reads the same bytes ». `ec140ed` : `ssd130x` « supports both OLED controllers the panel ships with;
-a test asserts that only the charge-pump and pre-charge bytes differ ». Défaut initial : SSD1306, SSD1309 en
-feature.
+**How the frame is sent:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* whole, in the tick that drew it;
+* one page per following tick ([R2](#r2));
+* handed to the audio interrupt, which sends it in chunks between samples ([R6](#r6));
+* only what changed since the last frame, or half pages ([R3](#r3)): examined, not taken.
 
-**B** et **D**. Un seul format d'image partagé est ce qui rend les écrans de référence du simulateur (D-013) représentatifs
-du module, et le pilote maison laisse `oc-drivers` testable sans dépendre des choix d'API d'un crate tiers.
+**How text is drawn:**
 
-## 5. Ce qui nous ferait changer d'avis
+* with `embedded-graphics`, pixel by pixel;
+* column by column, a glyph's column copied into the framebuffer's bytes ([R4](#r4));
+* in one fixed 5×8 font aligned on the pages, or in a font each applet chooses ([R5](#r5)).
 
-* Un rendu partiel (ne pousser que les pages modifiées, ou une page par période d'ISR — piste de D-023) : le format
-  page-major s'y prête, mais il faudra un suivi de pages sales dans `FrameBuffer`.
-* Une dalle en niveaux de gris ou plus grande : le format « ordre du contrôleur » cesserait d'être universel.
+## 3. Decision
 
-## Révision (2026-08-02, `3f50a42`)
+**B** and **D**:
 
-Premier essai sur le module : seules ≈ 8 lignes de pixels semblaient vivantes. Le module porte une dalle **SH1106**
-(132 colonnes, décalage de 2, rafraîchissement par page), pas un SSD1306 en adressage horizontal. Le défaut devient
-SH1106 ; `ssd1306` et `ssd1309` deviennent des features. Le même commit découpe les écritures SPI sous le plafond de
-trame LPSPI de 512 octets (D-010). `2deca8a` relaie `--features` à travers `cargo xtask build|size|hex|flash`.
+* `FrameBuffer` (`oc_core::framebuffer`) is 1,024 bytes in the controller's order; every backend reads the same
+  bytes.
+* `oc_core::text` draws text column by column (`FrameBuffer::paint_column`) in a `ColumnFont` each applet chooses
+  through its `TextStyle`; `text::fonts` holds six fonts generated from `embedded-graphics`' ASCII fonts
+  ([R4](#r4), [R5](#r5)). Shapes are `oc_core::gfx`'s (D-030). `embedded-graphics` is the tests' reference only.
+* `oc_drivers::ssd130x` drives the panel, parameterised by `Controller`: SH1106 by default, SSD1306 and SSD1309 as
+  the `ssd1306` / `ssd1309` features, relayed by `cargo xtask build|size|hex|flash --features` ([R1](#r1)).
+* On the module, `present` hands the frame to the audio interrupt, which sends it in chunks between samples
+  (`ssd130x::FrameStream`, the same bytes as `Ssd130x`, tested against each other). Initialisation stays blocking,
+  before the interrupt starts ([R6](#r6)). The boot splash presents every tick.
+* The engine still supports a paged display (`Display::page_count`, `present_page`: drawn in one tick, one page
+  sent per following tick, never a half-redrawn page), but no backend uses it today; the simulator, Rack and the
+  tests receive the frame in the tick that drew it ([R2](#r2)).
 
-## Révision (2026-11-17, lot 3c2) — la trame part une page par tick
+## 4. Why
 
-D-023 (option C+) : dessiner et envoyer la trame entière dans le même tick coûtait ≈ 0,63 + 1,16 ms, au-delà de la
-période (mesure du lot 3b, indicative). Le framebuffer et le pilote ne changent pas ; ce qui change est **qui
-découpe l'envoi** :
+* **B rather than A.** "128x64 1bpp in the OLED controller order, so the firmware can push it unrepacked and every
+  backend reads the same bytes" (`555f492`). A single shared format is what makes the simulator's reference screens
+  (D-013) representative of the module.
+* **D rather than C.** The own driver "supports both OLED controllers the panel ships with; a test asserts that
+  only the charge-pump and pre-charge bytes differ" (`ec140ed`), and keeps `oc-drivers` testable without depending
+  on a third-party crate's API choices.
+* **SH1106 by default rather than SSD1306** ([R1](#r1)). The module carries an SH1106.
+* **Pages, then chunks, rather than a whole frame in a tick** ([R2](#r2), [R6](#r6)). Drawing and sending a whole
+  frame took ≈ 0.63 + 1.16 ms, beyond the period. Since D-033, the bus belongs to the audio interrupt, so the
+  interrupt sends the frame in pieces short enough to sit between two samples.
+* **Column by column rather than pixel by pixel** ([R4](#r4)). Text took ≈ 96 % of the Diagnostic screen's drawing;
+  on the module, `render` went from 645.5 to 87.8 µs, with the same pixels as `embedded-graphics`.
+* **A font per applet rather than one fixed font** ([R5](#r5)). Page alignment and the 5×8 font were display choices
+  of the Diagnostic, not constraints. The cost of the generality was measured small (a text screen 1.06 → 1.72 µs on
+  the host).
+* **Neither changed-only sending nor half pages** ([R3](#r3)). Half pages lengthen the visible transition, cost the
+  bus ≈ 10 % more and shorten a worst tick that already had ≈ 540 µs of margin. Why sending only what changed was
+  left aside was not recorded at the time.
 
-* `Display` gagne `page_count` (1 par défaut) et `present_page` (par défaut, la trame entière pour la page 0) ;
-* l'`Engine` dessine dans un tick (toast, rotation, décalage compris), puis envoie **une page par tick suivant** ;
-  il ne redessine qu'après la dernière page, si bien qu'**aucune page n'est envoyée à moitié redessinée**, même
-  avec un intervalle de rendu plus court que le nombre de pages. Ce n'est pas une image sans transition : pendant
-  l'envoi (≈ 8 ms, une page par tick), l'OLED montre en haut les pages déjà reçues de la nouvelle trame et en bas
-  celles de l'ancienne. La transition durait ≈ 1,2 ms quand la trame partait d'un bloc ; elle occupe maintenant
-  8 des 20 ms de chaque image. Rien de visible sur le Diagnostic, le Scope et le SETUP (2026-11-17) ; un contenu
-  qui défile vite pourrait montrer un décalage entre haut et bas. Parades si c'était le cas : deux pages par tick
-  sur les ticks sans dessin, ou le SPI en DMA (D-023, option A) ;
-* un écran d'une page (simulateur, Rack, tests) reçoit la trame dans le tick qui la dessine, comme avant : les
-  écrans de référence ne bougent pas ;
-* l'écran de démarrage envoie toujours la trame entière à chaque tick (sorties au repos, rien à protéger) ;
-* le firmware n'enveloppe plus le pilote pour chronométrer (`TimedPanel` devient `PagedPanel`) : l'`Engine` mesure
-  chaque page (`Stage::Page`), `Stage::Present` ne couvre plus que les envois entiers.
+## 5. What would change our mind
 
-## Points ouverts (revue du 2026-11-16)
+* A need to send the screen in less bus time (the audio period crowded by the screen's chunks): send only what
+  changed since the last frame, as examined in [R3](#r3).
+* A grey-level or larger panel: the "controller order" format would stop being universal.
 
-* Les features `ssd1306` et `ssd1309` sont mutuellement exclusives, mais rien ne l'impose : avec les deux,
-  `ssd1309` gagne silencieusement. Un `compile_error!` sur la combinaison coûterait deux lignes.
+## Open points (review of 2026-11-16)
 
-## Pistes (2026-11-17, après le lot 3c2) — non engagées
+* The `ssd1306` and `ssd1309` features are mutually exclusive, but nothing enforces it: with both, `ssd1309` wins
+  silently. A `compile_error!` on the combination would cost two lines.
 
-Deux gains distincts, à ne pas confondre :
+## Revisions
 
-* **N'envoyer que ce qui a changé.** Le SH1106 comme le SSD130x acceptent un envoi qui commence à n'importe quelle
-  colonne d'une page (commandes de colonne et de page, puis N octets ; fenêtre colonnes / pages sur SSD130x), dans
-  n'importe quel ordre. Les applets ne changent pas : elles dessinent toujours leur image entière ; le cœur la
-  compare à la dernière image envoyée (copie de 1 Kio) et n'en extrait que les morceaux modifiés. Limites : l'unité
-  est l'octet (8 pixels verticaux) et l'OLED ne se relit pas (pas de MISO) ; chaque morceau coûte ≈ 3 octets de
-  commande et deux fenêtres CS (≈ 14 µs de surcoût par envoi d'après une page mesurée, indicatif), d'où des morceaux
-  voisins fusionnés et une page entière au-delà d'un seuil ; le pire cas (Scope qui défile, changement d'écran)
-  reste une trame entière, donc un budget de bus par tick reste nécessaire. Gain : le **bus** (et la transition de
-  ≈ 8 ms) ; utile surtout à l'option A de D-023. Ne réduit pas le dessin.
-* **Envoyer par demi-page (ou par quart), pas par page** (examiné le 2026-11-17, non retenu pour l'instant).
-  Une demi-page (64 octets, ses propres commandes de colonne et fenêtres CS) coûterait ≈ 80 µs au lieu de ≈ 145 µs,
-  sur 16 ticks au lieu de 8 (il en reste de libres sur 20) ; pire tick ≈ 0,39 ms au lieu de ≈ 0,46 ms
-  échantillonnage compris (indicatif). Pas retenu : le calendrier est fixe, raccourcir le pire tick ne change ni
-  les périodes ni les triggers ni les sorties, la marge est déjà de ≈ 540 µs ; le bus travaille ≈ 10 % de plus
-  (surcoût fixe payé deux fois plus souvent) ; la transition visible passe de ≈ 8 à ≈ 16 ms sur 20 ; et une
-  demi-page (80 µs) reste trop longue pour l'option A de D-023 (période de 60 µs). À reprendre quand une applet
-  rendra le pire tick serré : un paramètre « morceaux par page » (1, 2, 4 ; `flush_page` sur une plage de
-  colonnes, `page_count` devenu un nombre de morceaux), comparé à « n'envoyer que ce qui a changé », qui réduit
-  le nombre et la durée des envois sans allonger la transition. Le premier poste d'un tick reste l'échantillonnage
-  bloquant (≈ 288 µs).
-* **Accélérer le dessin du texte.** Le dessin, pas l'envoi, fixe la marge du tick le plus chargé (≈ 646 µs pour le
-  Diagnostic contre ≈ 73 µs pour le Scope, ≈ 40 µs de marge ; indicatif) ; le texte en est le suspect. Le texte est
-  aligné sur les pages (police de 8 pixels, `ROW_HEIGHT`) : une colonne de glyphe tient dans un octet et pourrait
-  être copiée telle quelle au lieu d'être posée pixel par pixel. Transparent pour ce que les applets affichent ;
-  hypothèse à mesurer avant d'écrire quoi que ce soit (exploration ouverte le 2026-11-17).
+<a id="r0"></a>
 
-## Révision (2026-11-17) — le texte posé colonne par colonne (`oc_core::text`)
+### R0 — 2026-08-01: initial decision (recorded on 2026-11-16)
 
-La seconde piste ci-dessus, mesurée puis faite. Mesure d'abord (hôte, criterion, indicatif) : le texte prenait
-≈ 96 % du dessin de l'écran Diagnostic ; `embedded-graphics` pose chaque pixel de glyphe à part (≈ 40 itérations
-par caractère, police rangée par lignes, framebuffer par colonnes).
+* Options B and D, the framebuffer written by `embedded-graphics` in `oc-core`.
+* SSD1306 by default, SSD1309 as a feature.
+* A signal then: partial rendering (only the changed pages, or one page per ISR period, a lead of D-023) would need
+  dirty-page tracking in `FrameBuffer`.
 
-* **`oc_core::text`** : `FONT_5X8` en table de colonnes (`GLYPHS`, 96 glyphes × 5 octets, extraits de
-  `embedded-graphics`) ; `text::draw` pose chaque colonne d'un coup (`FrameBuffer::paint_column` : un octet sur la
-  grille des pages, deux moitiés décalées sinon). Couleur (allumé, éteint), alignement, ligne de base, lignes
-  multiples et glyphe de remplacement comme `embedded-graphics`.
-* **Mêmes pixels** : les tests comparent les deux tracés pour chaque glyphe, dans les deux couleurs, sur et hors
-  de la grille des pages et aux bords, et pour chaque alignement et ligne de base ; écrans de référence inchangés.
-  `embedded-graphics` reste la référence des tests et sert toujours aux lignes et rectangles.
-* **Tous les textes** passent par `text::draw` (Diagnostic, Scope, menu, SETUP, assistant, écran de démarrage,
-  message de sauvegarde) ; les applets ne changent que l'appel.
-* **Gain** (hôte, criterion, indicatif) : `applet/render` 15,7 → 2,8 µs (−82 %), `menu/render` 4,6 → 2,0 µs,
-  un écran de texte 13,4 → 1,06 µs (banc `benches/graphics.rs`, qui garde les deux tracés).
-* **Sur le module TLM** (`53ee310`, `cargo probe stats --fresh 10`, Diagnostic, indicatif) : `render`
-  645,5 → **87,8 µs** (÷ 7,4) ; pire tick 671 → 169 µs, ≈ 0,46 ms échantillonnage compris : la marge du tick le
-  plus chargé passe d'≈ 40 à ≈ 540 µs, et ce sont désormais les ticks d'envoi d'une page, plus le dessin, qui
-  sont les plus longs ; périodes 997,6 – 1 002,3 µs.
+<a id="r1"></a>
 
-## Révision (2026-11-17) — la police devient un paramètre
+### R1 — 2026-08-02: SH1106 by default (`3f50a42`)
 
-Remarque de l'utilisateur : l'alignement sur les pages (`ROW_HEIGHT`) et la police 5×8 sont des choix d'affichage du
-Diagnostic, pas des contraintes ; une applet doit pouvoir choisir son affichage. L'alignement n'était déjà pas
-imposé (hors grille, une colonne est posée en deux moitiés décalées) ; la police l'était (table `GLYPHS` 5×8, un
-octet par colonne). Corrigé :
+* First trial on the module: only about 8 pixel rows seemed alive. The module carries an **SH1106** panel (132
+  columns, an offset of 2, refreshed by page), not an SSD1306 in horizontal addressing.
+* SH1106 becomes the default; `ssd1306` and `ssd1309` become features.
+* The same commit splits SPI writes below the LPSPI's 512-byte frame ceiling (D-010). `2deca8a` relays `--features`
+  through `cargo xtask build|size|hex|flash`.
 
-* **`ColumnFont`** : largeur, hauteur, espacement, ligne de base, et colonnes de ⌈hauteur / 8⌉ octets ; la police
-  fait partie du `TextStyle` (`TextStyle::lit(&fonts::FONT_6X10)`), chaque applet choisit la sienne ;
-* **`text::fonts`**, généré : `FONT_4X6`, `FONT_5X8`, `FONT_6X10`, `FONT_7X13`, `FONT_9X15`, `FONT_10X20` (un à trois
-  octets par colonne), extraits des polices ASCII d'`embedded-graphics` par `tests/fonts.rs`
-  (`UPDATE_FONTS=1 cargo test -p oc-core --test fonts`, sur le modèle des écrans de référence) ; le même test compare les
-  pixels pour chaque police, glyphe, couleur, alignement, ligne de base et position, et échoue si le fichier n'est
-  plus à jour. Une police qu'aucun code n'utilise n'entre pas dans l'image ;
-* `embedded-graphics` reste la référence des tests ; à l'exécution, il a été retiré ensuite (D-030, révision du
+<a id="r2"></a>
+
+### R2 — 2026-11-17, lot 3c2: the frame sent one page per tick
+
+* D-023 (option C+): drawing and sending the whole frame in the same tick cost ≈ 0.63 + 1.16 ms, beyond the period
+  (lot 3b's measurement, indicative).
+* `Display` gains `page_count` (1 by default) and `present_page`. The engine draws in one tick, then sends one page
+  per following tick, and redraws only after the last page: no page is sent half-redrawn.
+* The transition is visible: during the ≈ 8 ms of sending, the top shows the new frame and the bottom the old.
+  Nothing visible on the Diagnostic, the Scope and `SETUP`.
+* A one-page display (simulator, Rack, tests) receives the frame in the tick that draws it: the reference screens
+  do not change. The boot splash still sends the whole frame each tick.
+* The engine times each page (`Stage::Page`); `TimedPanel` becomes `PagedPanel`.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-17: leads after lot 3c2, not committed
+
+* **Send only what changed**: the core compares the frame with the last one sent and sends only the changed pieces,
+  merging neighbours. It saves bus time and the transition, not drawing; useful mostly to D-023's option A. Not
+  taken.
+* **Half pages rather than pages**: ≈ 80 µs instead of ≈ 145 µs per send, over 16 ticks instead of 8. Not taken:
+  the schedule is fixed, so a shorter worst tick changes neither periods, triggers nor outputs; the margin was
+  already ≈ 540 µs; the bus works ≈ 10 % more; the transition grows from ≈ 8 to ≈ 16 ms out of 20; and half a page
+  still exceeds option A's 60 µs period.
+* **Faster text drawing**: the drawing, not the sending, set the margin of the busiest tick, and text was the
+  suspect. Taken in [R4](#r4).
+
+<a id="r4"></a>
+
+### R4 — 2026-11-17: text drawn column by column (`oc_core::text`)
+
+* Measured first (host, criterion): text took ≈ 96 % of the Diagnostic screen's drawing; `embedded-graphics` sets
+  each glyph pixel apart.
+* `oc_core::text`: `FONT_5X8` as a table of columns, each column painted at once (`FrameBuffer::paint_column`).
+  Colour, alignment, baseline, multiple lines and the replacement glyph behave as in `embedded-graphics`.
+* Same pixels: tests compare both drawings for every glyph, colour, alignment and position; reference screens
+  unchanged. Every text goes through `text::draw`.
+* Gain on the module (`53ee310`, Diagnostic, indicative): `render` 645.5 → 87.8 µs; worst tick 671 → 169 µs.
+
+<a id="r5"></a>
+
+### R5 — 2026-11-17: the font becomes a parameter
+
+* Page alignment and the 5×8 font were display choices of the Diagnostic, not constraints; an applet must be able
+  to choose its display.
+* `ColumnFont` (width, height, spacing, baseline, columns of ⌈height / 8⌉ bytes) is part of `TextStyle`.
+* `text::fonts`, generated by `tests/fonts.rs` (`UPDATE_FONTS=1 cargo test -p oc-core --test fonts`):
+  `FONT_4X6`, `FONT_5X8`, `FONT_6X10`, `FONT_7X13`, `FONT_9X15`, `FONT_10X20`. The test compares the pixels with
+  `embedded-graphics` and fails if the file is stale. A font no code uses does not enter the image.
+* `embedded-graphics` stays the tests' reference; at run time it was removed afterwards (D-030, revision of
   2026-11-17).
 
-Coût de la généralité (hôte, criterion, indicatif) : un écran de texte 1,06 → 1,72 µs ; `applet/render` ≈ 2,6 µs,
-inchangé à la mesure près.
+<a id="r6"></a>
 
-## Révision du 2026-11-17 — l'écran envoyé par tronçons (D-033, lot 7c)
+### R6 — 2026-11-17: the screen sent in chunks (D-033, lot 7c)
 
-Sur le module, la trame n'est plus envoyée par la boucle, page par page : `present` la remet à l'interruption
-audio, qui l'envoie par tronçons de quelques dizaines d'octets entre deux échantillons (`ssd130x::FrameStream`,
-mêmes octets que `Ssd130x`, testés l'un contre l'autre). L'initialisation reste bloquante, avant l'interruption.
+* On the module, the loop no longer sends the frame page by page: `present` hands it to the audio interrupt, which
+  sends it in chunks of a few tens of bytes between two samples (`ssd130x::FrameStream`, the same bytes as
+  `Ssd130x`, tested against each other).
+* Initialisation stays blocking, before the interrupt.

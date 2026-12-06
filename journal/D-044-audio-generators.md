@@ -1,201 +1,192 @@
-# D-044 — Des générateurs pour la sortie audio : la voix ne nomme plus le Supersaw
+# D-044 — Generators for the audio output: the voice no longer names the Supersaw
 
 | | |
 |---|---|
-| **Identifiant** | D-044 |
-| **Date** | 2026-11-21 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR seule) ; implémentation au premier lot qui l'adoptera |
-| **Relations** | étape 2 de la trajectoire de D-043 ; révisera D-033 (forme de `Params` et de `Voice`) et D-037 (où vit le banc du Supersaw) ; garde D-040 (le `Setup` préparé dans la boucle, copié par l'interruption) et D-042 (un échantillon par période) ; mesurée par D-029 (`voice`, `voice_params`, `audio`) |
+| **Identifier** | D-044 |
+| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `7ac8496` (entry); `bbc05ae` (11a); adopted in `13d85a6` (11b); revisions `61b26ea`, `c102866` |
+| **Relations** | step 2 of D-043's path; revises D-033 (the shape of `Params` and `Voice`) and D-037 (where the Supersaw's bank lives); keeps D-040 (the `Setup` prepared in the loop, copied by the interrupt) and D-042 (one sample per period); a voice per instance and routes since D-046; generators added by D-051 and D-061; `oc-dsp` compiled for speed by D-038; measured by D-029 (`voice`, `voice_params`, `audio`) |
 
-## 1. Contexte
+## 1. Context
 
-D-043 a sorti les apps du cœur côté contrôle : le moteur ne les atteint plus que par le trait `App`. Le côté signal,
-lui, nomme encore une app (`crates/oc-core/src/audio/mod.rs`) :
+D-043 took the apps out of the core on the control side: the engine reaches them only through the `App` trait. On
+2026-11-21 the signal side still named an app (`crates/oc-core/src/audio/mod.rs`):
 
-* `Channel` est un enum fermé : `Level`, `Tone`, `Supersaw(Part)` ;
-* `Params` porte un champ `supersaw: Supersaw` pour toutes les apps ;
-* `Setup` porte un `supersaw::Setup` et le drapeau `bank_used` ;
-* `Voice` contient le banc du Supersaw, et `next_sample` aiguille sur `Channel` à chaque échantillon ;
-* le banc lui-même vit dans `audio/supersaw/` (`fixed.rs`, `float.rs`), à côté des briques génériques
-  (`wave`, la table de sinus).
+* `Channel` was a closed enum: `Level`, `Tone`, `Supersaw(Part)`;
+* `Params` carried a `supersaw` field for every app;
+* `Setup` carried a `supersaw::Setup` and a `bank_used` flag;
+* `Voice` held the Supersaw's bank, and `next_sample` dispatched on `Channel` at every sample;
+* the bank lived in `audio/supersaw/`, beside the generic blocks (`wave`, the sine table).
 
-Une nouvelle app sonore modifie donc `Channel`, `Params`, `Setup` et `Voice` ; deux apps sonores simultanées sont
-impossibles (un seul banc). Le `Setup` copié par l'interruption est la **somme** de tout ce que toutes les sources
-peuvent demander (les pas des tonalités et tout le banc), alors qu'une seule sert à la fois.
+A new sound app therefore changed `Channel`, `Params`, `Setup` and `Voice`. Two sound apps at once were impossible
+(one bank). The `Setup` the interrupt copies was the **sum** of what every source could ask for, while only one
+served at a time.
 
-Contraintes qui ne changent pas : l'interruption tourne à 47 619 Hz, sans allocation ; tout ce qui ne dépend que des
-paramètres se calcule dans la boucle (`Setup::new`, D-040) et l'interruption ne fait que copier et rendre ; une
-tonalité garde sa phase quand ses paramètres changent (pas de clic, D-033).
+Constraints that do not change:
 
-Tranché par l'utilisateur le 2026-11-21 : **le banc du Supersaw vit dans l'app `SUPERSAW`**. S'il doit un jour être
-partagé, ce sera par une bibliothèque DSP commune (un module ou une crate `dsp`), pas en le laissant dans `audio`.
+* the interrupt runs at 47 619 Hz, without allocation;
+* whatever depends on the parameters alone is computed in the loop (`Setup::new`, D-040); the interrupt only copies
+  and renders;
+* a tone keeps its phase when its parameters change (no click, D-033).
 
-## 2. Options envisagées
+Set on 2026-11-21: **the Supersaw's bank lives in the `SUPERSAW` app**. If it is ever shared, that goes through a
+common DSP library, not by leaving it in `audio`.
 
-* **A — l'enum fermé actuel.** Rien à faire ; le couplage reste.
-* **B — un trait `Generator` et un enum de générateurs composé.** Un générateur rend un échantillon des quatre sorties
-  à partir de son `Setup` (un banc alimente plusieurs sorties à la fois : l'unité n'est pas une sortie) :
+Two needs appeared later: backends playing types that the applets had no use for ([R3](#r3)), and a release profile
+that compiles `oc-core` for size ([R4](#r4)).
 
-  ```rust
-  pub trait Generator {
-      type Params: Copy + PartialEq;   // published by the applet once a tick
-      type Setup: Copy;                // computed in the loop (D-040), copied by the interrupt
-      type State;                      // phases, filters: lives in the interrupt
-      fn setup(params: &Self::Params, rate_hz: u32) -> Self::Setup;
-      fn apply(state: &mut Self::State, setup: &Self::Setup); // keeps phases
-      fn next(state: &mut Self::State, setup: &Self::Setup) -> [MilliVolts; CV_CHANNELS];
-  }
-  ```
+## 2. Options considered
 
-  L'endroit qui compose l'image (là où vit `AppHost`) déclare la liste des générateurs ; une macro d'`audio` en tire
-  trois enums (`Params`, `Setup`, `State`) et leur aiguillage, statique. `audio` garde le mécanisme (la voix, la
-  macro, le trait) et les briques génériques, dont le générateur `Basic` (niveaux tenus et tonalités) que partagent
-  les apps CV et `TONE`.
-* **C — des générateurs derrière `dyn` dans l'interruption.** Ouvert sans macro, mais un appel indirect par
-  échantillon, un état à loger dans une mémoire statique sans allocateur, et un `Setup` qui n'est plus une valeur
-  `Copy` de taille fixe à déposer dans `MAILBOX` : D-040 serait à refaire.
-* **D — l'app rend elle-même ses échantillons** (une méthode audio sur `App`). Mélange les deux contextes : l'app
-  vit dans la boucle, ses échantillons dans l'interruption ; contraire à D-033 et D-040.
+**How the voice reaches a sound:**
 
-Où vit le banc : dans `audio` (brique réutilisable que la voix ne nomme plus), dans l'app, ou dans une bibliothèque
-DSP partagée. Tranché : dans l'app (§ 1).
+* **A** — the closed enum, as it was. Nothing to do; the coupling stays.
+* **B** — a `Generator` trait and a composed enum of generators, dispatched statically. A generator renders one
+  sample of the four lanes from its prepared state (a bank feeds several outputs at once: the unit is not one
+  output).
+* **C** — generators behind `dyn` in the interrupt. Open without a macro, but an indirect call per sample, a state
+  to place in static memory without an allocator, and a `Setup` that is no longer a `Copy` value of fixed size to
+  put in `MAILBOX`: D-040 would have to be redone.
+* **D** — the app renders its own samples (an audio method on `App`). It mixes the two contexts: the app lives in
+  the loop, its samples in the interrupt; contrary to D-033 and D-040.
 
-## 3. Ce que l'assistant a proposé
+**Where the bank lives:** in `audio` (a reusable block the voice no longer names); in the app; in a shared DSP
+library ([R4](#r4)).
 
-**B.** C'est l'option C de D-043 (l'aiguillage statique réservé au chemin où le coût par échantillon compte) : pas
-d'appel indirect, un `Setup` toujours `Copy` et de taille fixe, la règle de D-040 intacte.
+**How the list of generators is composed:** a macro that writes the enums; or the enums written by hand ([R1](#r1)).
 
-* **Ce qui bouge** : `audio/supersaw/` devient `apps/supersaw/bank/` (le banc entier et le banc `f32`, leurs `Setup`
-  et `Bank`) ; `audio` ne garde que `Voice`, le trait, la macro, `wave`, la table de sinus, `phase_step`, et le
-  générateur `Basic` (le `Channel::Level` / `Channel::Tone` d'aujourd'hui, sur les quatre sorties).
-* **La composition** : `apps/mod.rs` déclare `Basic` et le banc du Supersaw ; `App::update` rend les paramètres de
-  son générateur (`Params::Basic(..)`, `Params::Supersaw(..)`). Les parts `Mono` / `Left` / `Right` / `Sub` et leur
-  affectation aux sorties A à D deviennent des paramètres du générateur Supersaw, plus de `Channel`.
-* **Changer de générateur** (passer de `TONE` à `SUPERSAW`) repart d'un état neuf ; garder le même générateur garde
-  ses phases, comme aujourd'hui. Le maintien d'une sortie par la sonde (`Params::hold`, D-029) passe par une
-  surcouche de la voix, pas par chaque générateur.
-* **La taille copiée** devient le **maximum** des `Setup`, plus leur somme : la copie de `voice_params` (0,47 µs
-  mesurée, seuil d'une microseconde dans D-040) ne peut que baisser.
-* **Pour plus tard**, sans le faire ici : une voix à plusieurs emplacements de générateurs et un mélange ou un routage
-  vers les sorties, quand plusieurs apps sonores tourneront ensemble (étapes 3 et 5 de D-043, et D-042 pour le
-  calcul par blocs) ; la bibliothèque DSP au premier partage d'un bloc.
+**Where a probe's held output applies:** in each generator; or as an overlay on the voice ([R1](#r1)).
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Where the backends' concrete types live:** in `apps::sound`, beside the composition; or in a module of their own
+([R3](#r3)).
 
-**Proposée.** Tranché par l'utilisateur : le banc dans l'app `SUPERSAW`, une bibliothèque DSP seulement le jour où un
-bloc est partagé. À trancher au premier lot : la forme exacte de la macro de composition, et où se place le maintien
-d'une sortie par la sonde.
+## 3. Decision
 
-**Critères d'acceptation du premier lot** (ce qui le fait passer à `adoptée`), comme pour D-043 :
+**B.** `oc_core::audio` holds the mechanism and names no applet:
 
-* **échantillons identiques au bit près** : une somme de contrôle des premiers échantillons de chaque app, relevée
-  avant le lot, inchangée après (`TONE`, `SUPERSAW` en `INT` et en `F32`, les apps CV) ; écrans de référence intacts ;
-* criterion `voice/*` inchangé au bruit près ;
-* sur le module, `cargo probe stats` : `voice`, `audio` et `voice_params` inchangés au bruit près (`voice_params`
-  plutôt en baisse) ;
-* coût en `.text` relevé par différence de `cargo xtask size` (méthode de D-038), l'ITCM étant la limite à
-  surveiller (163 Kio sur 192 après D-043).
+* the `Generator` trait (`Params`, `Setup`, `State`, `REST`, `REST_SETUP`, `START`, `setup`, `apply`, `next`); a
+  generator is named by a marker type;
+* the generic `Params`, `Setup`, `Voice`, and since D-046 the `Route`, the `Patch` of every slot and the `Voices`
+  that play it ([R5](#r5));
+* the generic blocks: `wave`, `phase_step`, and `basic`, the `Basic` generator (held levels and tones) shared by the
+  CV apps and `TONE`.
 
-## 5. Ce qui nous ferait changer d'avis
+**The composition** is `crates/oc-core/src/apps/sound.rs`, written by hand ([R1](#r1)): `Sound` and its three enums
+(`SoundParams`, `SoundSetup`, `SoundState`), one variant per kind of sound: `Basic`, `Supersaw`, `Acidity` (D-051),
+`Entropic` (D-061) ([R5](#r5)). The voice dispatches on it once a sample. The `Setup` the interrupt copies is the
+**largest** of the generators' setups, not their sum.
 
-* `voice` qui monte au-delà du bruit : l'aiguillage par enum coûte plus que l'actuel ; revoir sa forme (une seule
-  correspondance par échantillon, pas par sortie).
-* Une macro de composition qui rend le code illisible ou les erreurs incompréhensibles : écrire les trois enums à la
-  main, la liste étant courte.
-* Un générateur dont l'état ne tient pas en mémoire statique raisonnable (une réverbération, plusieurs kilo-octets) :
-  l'emplacement de l'état devient une question à part (arena de D-038).
-* Deux apps qui veulent le même bloc DSP : la bibliothèque `dsp` partagée arrive à ce moment-là.
+**What a backend plays with** is `oc_core::playback` ([R3](#r3)): the concrete `Patch`, `Voices`, `Follower`,
+`Player`, `Setup`, `Voice` for this image. Applets see only `apps::sound::Params`.
 
-## Lot 11a (2026-11-21) — les générateurs, sur l'hôte
+**The DSP** of each generator lives in `oc-dsp` ([R4](#r4)): `supersaw`, `acidity`, `entropic`, and the blocks they
+share (`blep`, `fixed`, `approx`). The applet keeps its settings, screen, CV inputs and generator
+(`apps/<name>/generator.rs`), and re-exports its DSP (`apps::<name>::dsp`).
 
-Le statut reste `proposée` jusqu'à la mesure sur le module (lot 11b). Ce que l'implémentation a fixé :
+**A change of generator** starts from a fresh state, the constant `START` stored in place ([R5](#r5)); keeping the same
+generator keeps its phases. **A probe's held output** is an overlay applied after the generators, only when an
+output is held ([R1](#r1)); since D-046 the `Patch` carries it ([R5](#r5)).
 
-* **`audio`** : le trait `Generator` (`Params`, `Setup`, `State`, `REST`, `REST_SETUP`, `setup`, `start`,
-  `apply`, `next` ; supertraits `Copy + PartialEq + Debug`, le générateur étant nommé par un type marqueur),
-  `Params<G>`, `Setup<G>`, `Voice<G>`, et `basic` (le générateur `Basic`, niveaux et tonalités, et ses
-  `Channel` / `Tone`). `Setup::rest` reste une `const fn` : `MAILBOX`, dans le firmware, est une `static`.
-* **Le banc** : `audio/supersaw/` est devenu `apps/supersaw/bank/` (déplacé par `git mv`), avec le générateur
-  `SupersawBank` (`SupersawParams` : le banc et la part de chaque sortie, `None` pour 0 V).
-* **La composition** : `apps/sound.rs`, **écrite à la main** (le point laissé ouvert) : `Sound`, ses trois
-  enums, et les alias `Params`, `Setup`, `Voice` que les backends emploient. Une macro viendra si la liste
-  s'allonge.
-* **Le maintien d'une sortie par la sonde** (le second point ouvert) : une surcouche de la voix,
-  `Params::held`, appliquée après le générateur, et seulement quand une sortie est maintenue (`any_held`,
-  décidé à chaque changement de paramètres). Le son continue dessous : une tonalité relâchée reprend à la phase
-  où elle en est, et non plus là où le maintien l'avait figée.
-* **Mesuré sur l'hôte** :
-  * échantillons identiques au bit près : `tests/voice_samples.rs`, relevé avant le lot (`26fa243`), passe
-    inchangé (`TONE`, `SUPERSAW` en `INT` et en `F32`, la rampe du diagnostic, les triggers de `RATCHET`) ;
-    écrans de référence intacts ;
-  * criterion, contre `master` : `voice/tone` 19,65 → 20,18 ns (dans la dispersion de `master`, 19,65 à
-    20,04), `voice/supersaw` 36,5 → 30,8 ns, `square` 47,4 → 37,3 ns, `f32` 33,8 → 28,9 ns. Une première
-    version perdait jusqu'à 26 % (`f32`) : la voix générique s'instancie dans la crate de l'appelant, et
-    sans `#[inline]` le chemin par échantillon du banc ne s'y inlinait pas en LTO *thin* (le profil des
-    bancs) ; `#[inline]` sur ce chemin, et la surcouche sautée quand rien n'est maintenu, ont tout rendu.
-    Le gain est propre aux bancs : le firmware est en LTO *fat*, une seule unité ;
-  * firmware contre `master` : `.text` +1 380 o (164 Kio sur 192 d'ITCM), `.rodata` +400 o, `.data` −16 o
-    (`MAILBOX`, qui porte le `Setup`).
+## 4. Why
 
-## Lot 11b (2026-11-21) — mesure sur le module, adoptée
+* **B rather than C.** It is D-043's option C kept for the path where the cost per sample counts: no indirect call,
+  a `Setup` always `Copy` and of fixed size, D-040's rule intact.
+* **B rather than D.** The app lives in the loop and its samples in the interrupt; D-033 and D-040 keep them apart.
+* **The bank in the app rather than in `audio`.** Set on 2026-11-21: `audio` keeps the mechanism, an app's sound
+  goes with the app.
+* **The DSP in `oc-dsp` rather than in `oc-core`** ([R4](#r4)). With fat LTO a function keeps its crate's optimisation
+  level; the coefficients' preparation, compiled at `s` in `oc-core`, cost `publish` +33 % with four `SUPERSAW`
+  modulated (D-038).
+* **The enums by hand rather than a macro** ([R1](#r1)). The list is short; a macro comes if it grows.
+* **An overlay for a held output rather than each generator** ([R1](#r1)). The sound goes on underneath: a released
+  tone resumes at the phase it reached.
+* **`playback` apart rather than in `apps::sound`** ([R3](#r3)). Applets read only `Params`; `Player` and the other
+  backends' types did not concern them.
+* **A constant `START` rather than a function** ([R5](#r5)). Building a fresh state per arm put one temporary of each
+  kind side by side on the audio interrupt's stack (issue #38).
 
-Relevé par l'utilisateur, `cargo probe stats` sur le module TLM, dans les réglages de D-043 (lot 10c) : `SUPERSAW` en
-`F32`, `NOTE` et `DETUNE` modulés par du bruit, `MIX` 50 %, `SHAPE` 25 %, `STEREO ON`, environ 10 s. Avant :
-`b5c444a` (le relevé du lot 10c ; chemin audio identique à `master`) ; après : `bbc05ae`.
+## 5. What would change our mind
 
-| Étape | Avant | Après |
-|---|---|---|
-| `voice` moyenne / max | 1,68 / 1,75 µs | **1,56 / 1,65 µs** |
-| `audio` moyenne / max | 4,22 / 5,66 µs | 4,21 / 5,70 µs |
-| `voice_params` moyenne / max | 0,47 / 0,47 µs | 0,50 / 0,52 µs |
-| `update` moyenne / max | 14,87 / 18,02 µs | 13,65 / 17,21 µs |
-| `outputs` moyenne / max | 1,47 / 5,63 µs | 2,27 / 6,04 µs |
-| `render` moyenne | 53,84 µs | 54,13 µs |
-| `tick` moyenne / max | 26,65 / 83,17 µs | 25,71 / 82,13 µs |
+* `voice` rising beyond the noise: the dispatch costs more than it should; revisit its shape (one match per sample,
+  not per output).
+* The hand-written composition growing long or error-prone: a macro that writes the three enums.
+* A generator whose state does not fit reasonable static memory (a reverb, several kilobytes): where its state lives
+  becomes a question of its own (the arena of D-038).
 
-Trame (1 344,7 µs), période de la boucle et gigue inchangées.
+## Revisions
 
-* **`voice` baisse de 7 %** : l'aiguillage par générateur, une correspondance par échantillon et non plus par sortie,
-  coûte moins que l'enum `Channel` ; le premier critère de § 5 ne joue pas.
-* **`voice_params` monte de 0,03 µs** (une vingtaine de cycles) au lieu de baisser : le `Setup` du Supersaw
-  dominait déjà la somme, `MAILBOX` n'a perdu que 16 octets, et la copie d'un enum n'est pas plus courte.
-  Écart dans le bruit, loin du seuil d'une microseconde de D-040 ; ce relevé est le pire cas (le bruit change le
-  `Setup` à chaque tick, une copie par milliseconde).
-* **`update` et `outputs`** : −1,2 et +0,8 µs, −0,4 µs à eux deux. Les étapes de la boucle se mesurent en temps
-  écoulé, interruptions comprises : `outputs` (≈ 0,9 µs de code) prend l'interruption audio (4,2 µs) quand `update`
-  s'allonge assez pour l'y pousser. Le partage entre les deux suit l'endroit où l'interruption tombe ; seule leur
-  somme compte. `usb` (2,89 → 1,90 µs) dépend de l'hôte, pas du lot.
+<a id="r0"></a>
 
-Même réglage **sans modulation** (`NOTE` et `DETUNE` fixes, `bbc05ae`) : `voice` 1,56 / 1,65 µs, `audio` 4,18 /
-5,02 µs, aucun `voice_params` (le `Setup` ne change pas), `update` 4,71 µs, `outputs` 0,91 µs (0,91 au plus sur
-10 000 ticks : jamais interrompu), `tick` 15,25 µs. La modulation coûte donc ≈ 10,5 µs par tick à la boucle (la voix
-du moteur refait `Setup::new` dans `update`, et ce qu'elle pousse sur l'interruption suivante), presque rien à
-l'interruption (+0,03 µs sur `audio`). S'y ajoute un second `Setup::new`, identique, dans `audio::publish`, appelé
-après `Engine::tick` hors de toute étape du profil.
+### R0 — 2026-11-21: initial decision, proposed
 
-Critères de § 4 tenus (le léger écart de `voice_params` mis à part) : **D-044 adoptée**. D-033 (forme de `Params` et de
-`Voice`) et D-037 (où vit le banc) sont révisées en conséquence.
+* Option B, the bank in the `SUPERSAW` app (set on 2026-11-21), a DSP library only once a block is shared.
+* What moves: `audio/supersaw/` to `apps/supersaw/bank/`; `audio` keeps the voice, the trait, `wave`, the sine
+  table, `phase_step` and `Basic`. The Supersaw's parts (`Mono`, `Left`, `Right`, `Sub`) become its generator's
+  parameters.
+* Left to settle: the shape of the composition macro, and where a probe's held output applies.
+* Acceptance criteria: samples identical to the bit, criterion `voice/*` unchanged, `voice`, `audio` and
+  `voice_params` unchanged on the module, `.text` cost measured (the ITCM at 163 KiB of 192 after D-043).
+* Signal recorded then: two apps wanting the same DSP block would bring the shared library; see [R4](#r4) and
+  [R5](#r5).
 
-## Révision du 2026-11-25 — `apps::sound` pour les applets, `playback` pour les backends
+<a id="r1"></a>
 
-`apps/sound.rs` portait, à côté de la composition (`Sound`) et de ce qu'une applet publie (`Params`), les types
-concrets des backends ajoutés à l'étape 13 (`Patch`, `Changes`, `Voices`, `Follower`, `Player`, `Setup`, `Voice`) :
-le seul fichier qui connaissait à la fois `Sound` et `MAX_INSTANCES`. Les applets n'en lisent que `Params` ;
-`Player` y apparaissait sans les concerner (remarque de l'utilisateur).
+### R1 — 2026-11-21: lot 11a, the generators on the host
 
-* **`oc_core::playback`**, module de premier niveau, à côté d'`audio` et d'`apps` : les alias concrets de ce que
-  joue un backend, `audio::X<Sound, MAX_INSTANCES>`. Il dépend d'`apps` (pour `Sound` et `MAX_INSTANCES`) et
-  d'`audio` ; rien dans `apps` ne dépend de lui.
-* **`apps::sound`** garde la composition de l'image et `Params`. Le moteur y prend `Params`, et `Patch` dans
-  `playback` ; les backends prennent tout dans `playback`.
-* Code produit inchangé : des alias déplacés.
+* The trait as in field 3, with a `start` function then; `Setup::rest` a `const fn`, since `MAILBOX` is a `static`.
+* The bank moved to `apps/supersaw/bank/`, with the `SupersawBank` generator.
+* The composition written by hand in `apps/sound.rs`, the first open point.
+* A held output as an overlay (`Params::held`), applied only when an output is held, the second open point.
+* Samples identical to the bit (`tests/voice_samples.rs`, recorded before the lot); reference screens intact.
+* Criterion against `master`: `voice/tone` within noise, `voice/supersaw` 36.5 → 30.8 ns. A first version lost up
+  to 26 %: the generic voice is instantiated in the caller's crate, and without `#[inline]` the bank's per-sample
+  path was not inlined under thin LTO.
+* Firmware: `.text` +1 380 B (164 KiB of 192 of ITCM).
 
-## Révision du 2026-11-26 — le DSP du supersaw dans `oc-dsp`
+<a id="r2"></a>
 
-Le banc devait quitter l'applet au premier partage, vers une bibliothèque DSP. Il la quitte pour une autre raison :
-le profil `release` passe en `s` par défaut et ne garde `3` que pour ce qui le justifie (D-038, révision du même
-jour) ; la préparation des coefficients, non générique, serait compilée en `s` dans `oc-core` (`publish` +33 % avec
-quatre `SUPERSAW` modulées). `crates/oc-dsp` porte le DSP (`supersaw`, `fixed`, `phase_step`) ; l'applet garde ses
-réglages, son écran, ses CV et son générateur (`apps/supersaw/generator.rs`), et ré-exporte le DSP
-(`apps::supersaw::dsp`). `oc_core::audio` reste le mécanisme (trait, voix, routes), `apps/sound.rs` la composition.
+### R2 — 2026-11-21: lot 11b, measured on the module, adopted
+
+* `cargo probe stats`, D-043's settings (`SUPERSAW` in `F32`, `NOTE` and `DETUNE` modulated by noise): `voice`
+  1.68 → 1.56 µs (−7 %), `audio` 4.22 → 4.21 µs, `voice_params` 0.47 → 0.50 µs, `tick` 26.65 → 25.71 µs (means).
+* `voice_params` rose by about twenty cycles instead of falling: the Supersaw's `Setup` already dominated the sum.
+  Within noise, far from D-040's one-microsecond threshold.
+* `update` and `outputs` moved by −1.2 and +0.8 µs: loop stages are measured in elapsed time, interrupts included,
+  and the audio interrupt lands in one or the other.
+* Without modulation, `tick` 15.25 µs: modulation costs the loop about 10.5 µs per tick, the interrupt almost
+  nothing.
+* Status `adopted`; D-033 and D-037 revised accordingly.
+
+<a id="r3"></a>
+
+### R3 — 2026-11-25: `apps::sound` for the applets, `playback` for the backends
+
+* `apps/sound.rs` also held the backends' concrete types added in step 13 (`Patch`, `Changes`, `Voices`, `Follower`,
+  `Player`, `Setup`, `Voice`).
+* They move to `oc_core::playback`, a top-level module depending on `apps` and `audio`; nothing in `apps` depends on
+  it. `apps::sound` keeps the composition and `Params`.
+* Generated code unchanged: aliases moved.
+
+<a id="r4"></a>
+
+### R4 — 2026-11-26: the supersaw's DSP in `oc-dsp`
+
+* The bank leaves the applet for a reason other than sharing: the release profile goes to `s` by default and keeps
+  `3` only where justified (D-038, revision of the same day).
+* `crates/oc-dsp` holds the DSP (`supersaw`, `fixed`, `phase_step`); the applet keeps its settings, screen, CV inputs
+  and generator (`apps/supersaw/generator.rs`), and re-exports the DSP (`apps::supersaw::dsp`).
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06: recorded on consolidation, what later decisions changed
+
+The text had not followed these changes; the code had.
+
+* **Instances (D-046).** A `Voice` per instance slot, lanes placed on the outputs by a `Route`, the whole a `Patch`
+  that also carries the held outputs; the overlay of [R1](#r1) now lives there.
+* **More generators.** `Acidity` (D-051) and `Entropic` (D-061) join `Basic` and `Supersaw`; their DSP is in
+  `oc-dsp`, which also holds the blocks they share (`blep`, used by the supersaw, `ACIDITY` and `ENTROPIC`). R0's
+  signal, two apps wanting the same block, has been met by `oc-dsp`.
+* **`START` (2026-12-03, issue #38).** `Generator::start` became the constant `START`, stored in place on a change of
+  kind: the audio interrupt's deepest frame went from 904 to 648 B.

@@ -1,145 +1,208 @@
-# D-026 — Réglages système : un écran dans `oc-core`, accès calqués sur Phazerville
+# D-026 — System settings: a screen in `oc-core`, access modelled on Phazerville
 
 | | |
 |---|---|
-| **Identifiant** | D-026 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR) ; implémentation au lot 4c de l'étape 4 |
-| **Relations** | **étend** D-021 (menu haut + bas : un item de plus) et D-020 (écran de démarrage : des gestes) ; sert D-002 (même écran sur les trois backends) ; s'appuie sur D-027 (calibration) et D-028 (persistance) |
+| **Identifier** | D-026 |
+| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation |
+| **Relations** | **extends** D-021 (the menu, then the global settings page of D-054) and D-020 (power-up gestures); serves D-002 (the same screen on the three backends); relies on D-027 (calibration) and D-028 (persistence); hosts `TRIG DLY` (D-053, D-055) and `ENC ACCEL` (D-059); the start applet replaced by the last patch (D-060) |
 
-## 1. Contexte
+## 1. Context
 
-Sur le module, le firmware n'a aucun réglage modifiable : la calibration est figée dans `board.rs` (D-006), l'applet
-de démarrage est toujours le diagnostic, l'écran et les encodeurs n'ont qu'une configuration. L'utilisateur demande
-un menu de réglages système, utilisable en particulier sur le matériel, contenant une fonction de calibration, et une
-persistance pour que ces réglages servent. Cible : **O&C à base de Teensy 4.0 uniquement** (le 4.1 viendra plus
-tard).
+On the module, the firmware had no adjustable setting: the calibration was fixed in `board.rs` (D-006), the start
+applet was always the diagnostic, the screen and encoders had one configuration. The request: a system settings
+menu, usable on the hardware in particular, with a calibration function, and persistence so that the settings
+serve. Target: **Teensy 4.0-based O&C only** (the 4.1 later).
 
-Contenu demandé pour la première version : **calibration** (sorties et entrées, D-027), **applet au démarrage**
-(reprendre le dernier choisi), **écran** (contraste, rotation 180°), **sens de chaque encodeur**. Accès demandé :
-**menu et geste au démarrage**, ce dernier servant de secours. Consigne : pas de schéma exotique ; se rapprocher de
-Phazerville pour que le module reste familier à ses utilisateurs.
+Content asked for the first version: **calibration** (outputs and inputs, D-027), a **start applet** (the last one
+chosen), the **screen** (contrast, 180° rotation), the **direction of each encoder**. Access asked: **a menu and a
+power-up gesture**, the latter as a fallback. Constraint: no exotic scheme; stay close to Phazerville so that the
+module remains familiar to its users.
 
-Ce que font les firmwares de référence (lu le 2026-11-16) :
+What the reference firmwares do (read on 2026-11-16):
 
-* **Phazerville** (`ebabdaa`, `OC_ui.cpp::Splashscreen`, `apps/SETTINGS.h`, `OC_calibration.h`) : pendant l'écran de
-  démarrage, bouton de l'**encodeur gauche** maintenu ⇒ calibration ; encodeur droit ⇒ menu principal ;
-  **`up` + `down`** ⇒ remise à zéro des réglages d'applets. L'écran l'affiche (`[L] => Calibrate`). La calibration
-  est un assistant en étapes (`[PREV]` / `[NEXT]` sur les boutons, encodeur droit pour ajuster, appui long sur `down`
-  pour mesurer ou interpoler), qui inclut aussi le décalage horizontal de l'écran et l'économiseur ; le
-  retournement d'écran, le sens des encodeurs et le choix de démarrage sont des drapeaux de la même structure
-  `CalibrationData`. Sauvegarde explicite, bloquante, confirmée à l'écran.
-* **Squares-and-Circles** (README seul, le cœur n'est pas publié) : `LEFT` maintenu à la mise sous tension ⇒
-  procédure de réglage (écran : rotation, luminosité ; sens des encodeurs ; calibration DAC puis ADC ; test d'E/S).
+* **Phazerville** (`ebabdaa`, `OC_ui.cpp::Splashscreen`, `apps/SETTINGS.h`, `OC_calibration.h`):
+  * during the boot screen, the **left encoder** button held opens the calibration; the right encoder, the main
+    menu; **`up` + `down`** resets the applets' settings. The screen says so (`[L] => Calibrate`);
+  * the calibration is a step wizard, which also holds the screen's horizontal shift and the screensaver;
+  * screen flip, encoder direction and start choice are flags of the same `CalibrationData` structure;
+  * saving is explicit, blocking, confirmed on screen.
+* **Squares-and-Circles** (README only, its core is not published): `LEFT` held at power-up opens a setup procedure
+  (screen rotation and brightness, encoder direction, DAC then ADC calibration, I/O test).
 
-## 2. Options envisagées
+Needs that appeared since:
 
-**A** — Les réglages comme un applet de plus (`AppId::System`) dans `AppHost`, comme Phazerville. Mais un applet
-reste résident et serait mémorisable comme applet de démarrage ; les réglages doivent prendre la main sur les
-sorties (consignes de calibration).
+* `SETUP` moved out of the applet menu to the global settings page, and gained the trigger delay ([R3](#r3));
+* the trigger delay is set by ear, so the applets must keep playing behind `SETUP` ([R4](#r4));
+* the module reloads its last patch at power-up, which makes a start applet pointless ([R5](#r5));
+* `CALIBRATE` moved to the global settings page ([R6](#r6)).
 
-**B** — Un écran à part, au même niveau que `Splash`, `App` et `Menu` dans l'`Engine` (`Screen::System`), module
-`oc_core::system` ; même interaction que Phazerville, autre structure interne.
+## 2. Options considered
 
-**C** — Réglages hors module (outil hôte par USB CDC). Écarté : la demande vise l'usage sur le matériel.
+**Where the settings live:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — an applet like the others (`AppId::System`) in `AppHost`, as Phazerville does;
+* **B** — a screen apart, at the level of `Splash`, `App` and `Menu` in the `Engine` (`Screen::System`), module
+  `oc_core::system`; Phazerville's interaction, another internal structure;
+* **C** — settings outside the module (a host tool over USB CDC).
 
-**B**, avec l'interaction de Phazerville reprise telle quelle là où elle existe :
+**Encoders on the settings screen:**
 
-* **Gestes au démarrage**, lus pendant l'écran de démarrage et rappelés sur celui-ci :
-  * bouton de l'encodeur **gauche** maintenu ⇒ assistant de calibration (D-027) ;
-  * **`up` + `down`** maintenus ⇒ réglages système **sans** les réglages d'écran et d'encodeurs chargés (secours si un
-    réglage rend le module difficile à utiliser) ; rien n'est effacé tant que l'utilisateur ne sauve pas.
-* **Menu** : item `SETUP` en fin du menu haut + bas, séparé des applets ; il ouvre la liste des réglages, dont
-  l'entrée « Calibrate ».
-* **Navigation** : celle de l'assistant Phazerville — `up` / `down` = étape précédente / suivante, encodeur droit =
-  ajuster (appui = pas grossier), appui long sur `down` = mesurer ou interpoler ; dernière étape « Save values? ».
-* **Sauvegarde explicite**, bloquante, sorties au repos, confirmée à l'écran.
-* **Sorties** : 0 V dans l'écran système, sauf pendant une étape de calibration qui impose sa consigne.
-* **Réglages v1** : applet au démarrage, contraste, rotation 180°, décalage horizontal de l'écran (« Center
-  Display » de Phazerville, utile au SH1106), sens de chaque encodeur.
-* **Rotation** faite dans `oc-core` (retournement du framebuffer avant `present`) : identique sur les trois backends
-  et sur SH1106 / SSD1306 / SSD1309. **Contraste** et **décalage** demandent au backend `Display` deux capacités de
-  plus, sans effet dans Rack et le simulateur.
+* read as wired, whatever their inversion;
+* inverted, except the setting being edited.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**The start applet** ([R1](#r1), [R5](#r5)):
 
-**B**, avec l'interaction de Phazerville proposée ci-dessus : plan accepté par l'utilisateur le 2026-11-16, avec la
-consigne de coller à Phazerville pour que le module reste familier à ses utilisateurs. Un écran à part plutôt qu'un
-applet, parce qu'il pilote les sorties pendant la calibration et ne doit jamais devenir l'applet de démarrage.
+* the last one chosen, stored at each launch from the menu;
+* an explicit line, `START APP`;
+* none: the last patch reloaded (D-060).
 
-## 5. Ce qui nous ferait changer d'avis
+**Outputs while `SETUP` is open** ([R4](#r4)):
 
-* Un geste de démarrage qui entre en conflit avec un usage d'applet : décaler vers un autre geste Phazerville.
-* Un applet qui a besoin de réglages propres persistants : généraliser l'écran en pages (système, puis une par
-  applet) plutôt que dupliquer.
+* the applet paused and the outputs at 0 V;
+* the applets playing behind the screen.
 
-## Révision (2026-11-16, lot 4c) — ce que l'implémentation a fixé
+**Where `SETUP` and `CALIBRATE` are reached** ([R3](#r3), [R6](#r6)):
 
-* **Item du menu** : `SETUP` (et non `SYSTEM`), dernière entrée, une ligne vide sous les applets
-  (`MenuEntry::Setup`, `MenuOutcome::OpenSetup`).
-* **Brouillon** : l'écran édite une copie des `Settings` que l'`Engine` applique pendant qu'il est ouvert (aperçu
-  immédiat du contraste, de la rotation, du décalage). `SAVE` garde le brouillon et lève une demande de sauvegarde
-  (`Engine::take_save_request`), que le backend satisfait avec son `SettingsStore` (D-028) ; `EXIT` ou l'accord
-  `up` + `down` rétablit les réglages d'entrée. Pas de confirmation de sortie : rien n'est perdu de ce qui était
-  enregistré.
-* **Encodeurs** : l'écran lit toujours les encodeurs tels que câblés, quelle que soit leur inversion (au lieu
-  d'ignorer l'inversion du seul réglage en cours d'édition) : plus simple, et l'écran qui répare un réglage ne peut
-  jamais être rendu inutilisable par lui.
-* **Applet de démarrage** : une ligne explicite (`START APP`), et non « le dernier choisi » mémorisé à chaque
-  lancement depuis le menu : une écriture flash par changement d'applet serait une usure sans demande explicite.
-* **Gestes** : lus sur l'état anti-rebondi des boutons à la fin de l'écran de démarrage ; l'accord `up` + `down`
-  tenu pendant le démarrage n'ouvre pas le menu. Rappel en bas de l'écran de démarrage :
-  `L:CALIB  UP+DN:SAFE`.
-* **Sorties** : l'applet est en pause et les sorties à 0 V tant que l'écran est ouvert.
-* **Écran** : rotation (`FrameBuffer::rotate_half_turn`) puis décalage (`FrameBuffer::shift_columns`, ±8 colonnes)
-  appliqués aux pixels dans le cœur avant `present`, sur tous les écrans, démarrage compris ; contraste par
-  `Display::set_contrast` (méthode à corps vide par défaut, commande `0x81` sur SSD130x), envoyé seulement quand il
-  change.
-* **Calibration** : la ligne `CALIBRATE` existe mais reste inerte jusqu'au lot 4d.
+* items of the applet menu, `CALIBRATE` a line of `SETUP`;
+* lines of the global settings page (D-054).
 
-## Révision (2026-11-16, lot 4d) — le geste « encodeur gauche » ouvre l'assistant
+## 3. Decision
 
-Au lot 4c, faute d'assistant, le geste ouvrait l'écran système sur la ligne `CALIBRATE`. Depuis 4d il ouvre
-directement l'assistant de calibration, comme le `[L] => Calibrate` de Phazerville et comme proposé au § 3 ; la ligne
-`CALIBRATE` de `SETUP` l'ouvre aussi (détails dans D-027).
+**B**, a screen apart, with Phazerville's interaction where it exists. The lines and controls are in the root
+`README.md` (*System settings*).
 
-## Révision du 2026-12-04 : `SETUP` atteint par la page des réglages globaux ; le délai des triggers
+**Access:**
 
-`SETUP` n'est plus une entrée du menu des applets : la page des réglages globaux, ouverte par l'appui long de `down`,
-l'ouvre d'un clic droit sur sa ligne (D-054). Le geste de démarrage `up` + `down` (mode secours) est inchangé.
-L'écran gagne une ligne, `TRIG DLY` (0 à 31 ms, D-053), entre `ENC RIGHT` et `CALIBRATE`, dans le brouillon comme
-les autres. `START APP` parcourt désormais toutes les applets sauf `-` : il prenait les index 0 à 7, donc proposait
-l'emplacement vide (index 6) et jamais `ACIDITY` (index 8).
+* from the global settings page (long press on `down`), its `SETUP` line ([R3](#r3), D-054);
+* **power-up gestures**, read on the debounced buttons at the end of the boot screen and recalled on it
+  (`L:CALIB  UP+DN:SAFE`):
+  * the **left** encoder button held opens the calibration wizard ([R2](#r2));
+  * **`up` + `down`** held opens `SETUP` in safe mode, **without** the screen and encoder settings loaded; nothing
+    is erased until the user saves. The chord held at power-up does not open the menu.
 
-## Révision du 2026-12-04 : les applets jouent derrière `SETUP`
+**Content** ([R5](#r5), [R6](#r6), [R7](#r7)): contrast, 180° rotation, horizontal shift, the direction of each
+encoder, `ENC ACCEL` (D-059), `TRIG DLY` (D-053; shown and set in milliseconds, to a tenth, held in microseconds
+since D-055), then `SAVE` and `EXIT`. No start applet: the last patch is reloaded (D-060). The wizard is reached
+from the global settings page (D-054, D-027).
 
-**Contexte.** `SETUP` s'ouvre maintenant depuis la page des réglages globaux (D-054), et porte le délai des triggers
-(D-053), qu'il faut régler à l'oreille. L'utilisateur juge que l'écran n'a plus de raison de mettre l'applet en pause
-et les sorties à 0 V.
+**A draft** ([R1](#r1)):
 
-**Décidé.** Tant que `SETUP` est ouvert, les applets jouent : il prend le panneau comme le menu, la page de routage et
-la page globale, et les applets ne reçoivent pas les gestes qui lui sont destinés. Aucune de ses lignes ne touche aux
-sorties ; le brouillon, appliqué aussitôt, s'entend donc aussi (`TRIG DLY`). Seul l'assistant de calibration garde les
-sorties, qu'il pilote. `SETUP` lit toujours les encodeurs tels que câblés. Au démarrage en mode secours, l'applet de
-démarrage joue derrière l'écran.
+* the screen edits a copy of the `Settings`, which the `Engine` applies while it is open (immediate preview);
+* `SAVE` keeps the draft and raises a save request (`Engine::take_save_request`), served by the backend's
+  `SettingsStore` (D-028);
+* `EXIT` or the `up` + `down` chord restores the settings in force on entry. No exit confirmation.
 
-**Conséquence admise.** `SAVE` écrit en flash, interruptions masquées : l'effacement d'un secteur, quelques dizaines de
-millisecondes, interrompt le calcul des échantillons, d'où une micro-coupure possible au moment de l'enregistrement,
-que les sorties à 0 V masquaient. L'utilisateur l'accepte (2026-12-04).
+**Encoders** ([R1](#r1)): the screen always reads them as wired, whatever their inversion.
 
-## Révision (2026-12-05) — `START APP` retiré
+**The applets play behind `SETUP`** ([R4](#r4)): it takes the panel as the menu and the routing page do; none of its
+lines touches the outputs. Only the calibration wizard drives the outputs.
 
-Le module recharge au démarrage le dernier patch chargé ou sauvé (D-060), ce qui rend l'applet de démarrage sans
-objet : la ligne `START APP` quitte `SETUP` (choix de l'utilisateur) et `startup_app` quitte `Settings` (format 5,
-D-028). Sans patch, le module démarre sur `DIAGNOSTIC`. `SETUP` s'ouvre désormais sur `CONTRAST`, en mode secours
-aussi.
+**The display** ([R1](#r1)): rotation (`FrameBuffer::rotate_half_turn`) then shift (`FrameBuffer::shift_columns`,
+±8 columns) applied to the pixels in the core before `present`, on every screen, boot included; contrast through
+`Display::set_contrast` (empty by default, command `0x81` on SSD130x), sent only when it changes.
 
-## Révision (2026-12-05, bis) — `CALIBRATE` hors de `SETUP`
+## 4. Why
 
-La ligne `CALIBRATE` quitte `SETUP` pour la page des réglages globaux (D-054, révision du même jour) ; le geste de
-démarrage qui ouvre l'assistant reste. `SETUP` garde neuf lignes : contraste, rotation, décalage, sens des deux
-encodeurs, accélération, délai des triggers, `SAVE`, `EXIT`.
+* **B rather than A.** An applet stays resident and could be stored as the start applet; the calibration must take
+  over the outputs.
+* **B rather than C.** The request aims at use on the hardware.
+* **Phazerville's gestures rather than a scheme of our own.** The module stays familiar to its users.
+* **A draft applied at once, with no exit confirmation** ([R1](#r1)). Contrast, rotation and shift are seen
+  immediately; leaving loses nothing that was saved.
+* **Encoders read as wired rather than inverted** ([R1](#r1)). Simpler, and the screen that repairs a setting can
+  never be made unusable by it.
+* **An explicit start line rather than the last applet stored at each launch** ([R1](#r1)). A flash write per change
+  of applet would be wear without an explicit request.
+* **The last patch rather than a start applet** ([R5](#r5)). Reloading the last patch loaded or saved (D-060) makes
+  a start applet pointless.
+* **Applets playing behind `SETUP` rather than outputs at 0 V** ([R4](#r4)). `TRIG DLY` is set by ear. Accepted
+  consequence: `SAVE` writes the flash with interrupts masked; erasing a sector, a few tens of milliseconds,
+  interrupts the samples, so a short dropout is possible at that moment.
+* **`SETUP` and `CALIBRATE` on the global settings page rather than in the applet menu** ([R3](#r3), [R6](#r6)).
+  Decided with D-054, whose entry gives the reasons; `CALIBRATE` was moved at the user's request.
+
+## 5. What would change our mind
+
+* A power-up gesture that conflicts with an applet's use: move to another Phazerville gesture.
+* An applet that needs persistent settings of its own: generalise the screen into pages (system, then one per
+  applet) rather than duplicate it.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-16: initial decision
+
+* **B**, Phazerville's interaction: the left encoder held at power-up for the calibration, `up` + `down` for a safe
+  mode; a `SETUP` item at the end of the applet menu, holding "Calibrate".
+* The wizard's navigation as Phazerville's; explicit, blocking saving with the outputs at rest; outputs at 0 V on
+  the system screen.
+* Version 1 settings: start applet, contrast, rotation, horizontal shift ("Center Display", useful on the SH1106),
+  encoder directions. Rotation in `oc-core`; contrast and shift as two more `Display` capabilities, no-ops in Rack
+  and the simulator.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16, lot 4c: what the implementation settled
+
+* The menu item is `SETUP`, last, below a blank line.
+* A draft applied while open; `SAVE` raises a save request; `EXIT` or the chord restores; no exit confirmation.
+* Encoders read as wired.
+* An explicit `START APP` line rather than the last applet chosen.
+* The gestures read at the end of the boot screen; the hint `L:CALIB  UP+DN:SAFE`.
+* The applet paused and the outputs at 0 V while the screen is open.
+* Rotation and shift in the core, contrast by `Display::set_contrast`.
+* `CALIBRATE` present but inert until lot 4d.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-16, lot 4d: the left-encoder gesture opens the wizard
+
+In lot 4c, with no wizard, the gesture opened the system screen on `CALIBRATE`. From 4d it opens the calibration
+wizard directly, as Phazerville's `[L] => Calibrate`; the `CALIBRATE` line opens it too (D-027).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-04: `SETUP` reached from the global settings page; the trigger delay
+
+* `SETUP` leaves the applet menu: the global settings page, opened by a long press on `down`, opens it from its line
+  (D-054). The safe-mode gesture is unchanged.
+* A `TRIG DLY` line (0 to 31 ms, D-053) between `ENC RIGHT` and `CALIBRATE`, in the draft like the others.
+* `START APP` now walks every applet but `-`: it took indices 0 to 7, offering the empty slot and never `ACIDITY`.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-04: the applets play behind `SETUP`
+
+* `SETUP` carries the trigger delay, set by ear; there is no reason left to pause the applet.
+* The applets play while `SETUP` is open; it takes the panel; its draft is heard at once. Only the wizard keeps the
+  outputs. In safe mode, the start applet plays behind the screen.
+* Accepted consequence: a possible dropout while `SAVE` erases a flash sector (2026-12-04).
+
+<a id="r5"></a>
+
+### R5 — 2026-12-05: `START APP` removed
+
+* The module reloads the last patch loaded or saved at power-up (D-060), which makes the start applet pointless.
+* `START APP` leaves `SETUP` and `startup_app` leaves `Settings` (format 5, D-028). With no patch, the module starts
+  on `DIAGNOSTIC`. `SETUP` opens on `CONTRAST`, in safe mode too.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-05 (bis): `CALIBRATE` out of `SETUP`
+
+* `CALIBRATE` moves to the global settings page (D-054, revision of the same day); the power-up gesture that opens
+  the wizard stays.
+* `SETUP` keeps nine lines: contrast, rotation, shift, the two encoder directions, acceleration, trigger delay,
+  `SAVE`, `EXIT`.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-06: `ENC ACCEL` and a delay held in microseconds (recorded on consolidation)
+
+* `ENC ACCEL` joined `SETUP` with D-059 (2026-12-05), with no revision of this entry; [R6](#r6) already counted it.
+* Since D-055 (2026-12-04), `TRIG DLY` is held in microseconds (`trigger_delay_micros`, at most 31 000 µs), no
+  longer in milliseconds; `SETUP` still shows and sets it in milliseconds, to a tenth (`1.0ms`).

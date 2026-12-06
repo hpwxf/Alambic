@@ -1,118 +1,190 @@
-# D-021 — Plusieurs applets résidents, menu par accord haut + bas, haut / bas agissent au relâchement
+# D-021 — The app menu on the `up` + `down` chord, `up` / `down` acting on release; a two-column menu by category
 
 | | |
 |---|---|
-| **Identifiant** | D-021 |
-| **Date** | 2026-11-16 (rétrospective ; décision prise le 2026-09-03) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée (rétrospective), révisée |
-| **Commits** | `d97db13` (haut + bas = remise à zéro de l'offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` en module, `InputSnapshot` et `TickContext` partagés) |
+| **Identifier** | D-021 |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted (retrospective), revised |
+| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)) |
+| **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the freeze of D-049 blocks the menu; the debounce of D-019; the Rack menu item of D-015 |
 
-## 1. Contexte
+## 1. Context
 
-`oc-core` n'avait qu'un applet codé en dur (`DiagnosticApp`, champ de `Engine`), sans identifiant ni registre.
-L'O&C est un module multi-applets ; la façade n'a que deux boutons et deux encodeurs à poussoir, déjà tous utilisés
-par le diagnostic. Il faut un geste pour changer d'applet, et décider du sort de l'état d'un applet quand on le
-quitte.
+`oc-core` had a single applet, hard-coded (`DiagnosticApp`, a field of `Engine`), with no identifier and no registry.
+The Ornament & Crime is a module of many applets. Its panel has only two buttons and two push encoders, all already
+used by the diagnostic applet. A gesture was needed to change applet, and a rule for the state of an applet left
+behind.
 
-## 2. Options envisagées
+Needs that appeared since:
 
-Pour le geste : appui long sur un bouton (temporisation à régler), ou **accord haut + bas**. Problème de l'accord :
-haut et bas ont déjà chacun une action ; l'anti-rebond s'établit en 3 échantillons alors qu'un humain qui appuie
-« ensemble » espace les deux appuis de 20 à 50 ms — le premier bouton agit bien avant que l'accord soit détectable.
+* several applets run at once, each in a slot, and `up` / `down` move between them (D-046, [R1](#r1));
+* seven applets and `SETUP` outgrew the menu's single list, seven lines under the title ([R2](#r2));
+* `SETUP` moved to the global settings page (D-054), and the empty applet became `-` ([R3](#r3)).
 
-Pour l'état : un `enum` d'applets (un seul vivant, l'état des autres perdu), ou **tous les applets résidents** dans
-un `AppHost`, seul le courant étant mis à jour.
+## 2. Options considered
 
-Pour le menu : écran plein qui suspend l'applet, ou **surimpression** pendant laquelle l'applet continue de tourner
-et ses sorties restent vivantes.
+**The gesture that opens the menu:**
 
-## 3. Ce que l'assistant a proposé
+* a long press on one button, with a duration to tune;
+* the **`up` + `down` chord**. Its difficulty: `up` and `down` each have an action already, and a person pressing
+  "both together" lands the two presses 20 to 50 ms apart, while the debouncer settles in three samples. The first
+  button acts long before the chord can be detected.
 
-Le message de `a839a03` (co-signé Claude) argumente chaque point : haut / bas **différés au relâchement** et annulés
-si l'accord s'est formé pendant l'appui (« There is no timeout to tune, and the behaviour is identical at any tick
-rate ») ; encodeurs à poussoir toujours sur l'appui (« they take no part in the chord ») ; applets résidents (« an
-offset dialled into the diagnostic screen would vanish on a glance elsewhere and back ») ; menu en surimpression
-(`InputSnapshot::silence_controls`) pour qu'ouvrir le menu n'interrompe jamais un patch. `ScopeApp`, volontairement
-minimal, recopie CV1 sur les quatre sorties — signature qu'aucun mode du diagnostic ne produit, pour qu'une seule
-assertion prouve la bascule.
+**Arbitrating the chord:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* `up` and `down` **deferred to their release**, and cancelled if the chord formed while they were down;
+* a short, bounded chord window.
 
-Les quatre propositions. Le coût de mise à jour reste constant (seul l'applet courant tourne), le firmware et l'ABI
-n'ont pas changé, le simulateur gagne la touche `m` et Rack une entrée de menu contextuelle (D-015).
-`Engine::app()` devient `diagnostic()` : « keeping a method called `app()` that returns the diagnostic applet while
-another one runs would be an API lie ». `0b0fe3b` regroupe ensuite les applets sous `apps/` et y place
-`InputSnapshot` / `TickContext`, contrat commun des applets.
+**The state of an applet left behind:**
 
-## 5. Ce qui nous ferait changer d'avis
+* an `enum` of applets, one alive, the others' state lost;
+* every applet **resident** in an `AppHost`, only the current one updated;
+* a pool of slots that all run, a newly chosen applet starting fresh (D-046, [R1](#r1)).
 
-* Si le différé au relâchement se révélait désagréable au jeu (latence perçue sur haut / bas), il faudrait une
-  fenêtre d'accord courte et bornée plutôt que le relâchement.
-* Si le nombre d'applets ou leur état grossissait au point de peser sur la RAM (DTCM 320 Kio), les applets résidents
-  devraient pouvoir sérialiser / restaurer leur état au lieu de rester tous vivants.
-* Avec D-023, un applet devra déclarer sa partie signal et sa partie UI : le contrat `InputSnapshot` / `update` /
-  `render` devra se scinder.
+**How the menu shows:**
 
-## Révision (2026-09-03, `a839a03`)
+* a full screen that suspends the applet;
+* an **overlay**, during which the applets keep running and their outputs stay live.
 
-La veille, `d97db13` avait attribué l'accord haut + bas à la remise à zéro de l'offset du diagnostic. `a839a03`
-réattribue l'accord au menu et supprime cette remise à zéro, déjà offerte par l'appui sur l'encodeur droit.
+**The menu's layout** ([R2](#r2), [R3](#r3)):
 
-## Points ouverts (revue du 2026-11-16)
+* one list;
+* two columns, categories and their apps, one encoder each;
+* two columns with one active at a time: the left click enters a category, the right click launches;
+* `-` and `SETUP` outside the categories, as fixed lines under them;
+* `-` alone as the first line of the left column, the right column empty when it is chosen.
 
-* Le différé au relâchement n'a été éprouvé qu'au simulateur et en tests ; à vérifier sur le module (niveau 9) et
-  dans Rack, où l'accord passe par un menu contextuel.
+**Which click launches** ([R2](#r2)): either encoder's, or the right one's only.
 
-## Révision du 2026-11-24 — plusieurs instances, appui long (D-046, lots 13c et 13d)
+## 3. Decision
 
-* **La résidence tombe** (lot 13c) : `AppHost` n'a plus une instance de chaque app mais un pool de `MAX_INSTANCES`
-  emplacements qui tournent tous ; choisir une autre app dans le menu la démarre neuve. L'état d'une app gardé
-  pendant un coup d'œil ailleurs reviendra par la sauvegarde du patch.
-* **`up` et `down` appartiennent au panneau** (lot 13d) : un appui court passe à l'instance de gauche ou de droite,
-  un appui long (`LONG_PRESS_TICKS`, 1 s pour commencer) ouvrira la page de routage. Les apps ne s'en servent plus :
-  `RATCHET` déclenche à la main par le clic gauche, `DIAGNOSTIC` change de mode par un tap du clic gauche et remet
-  ses compteurs à zéro par son appui long, `GFX DEMO` passe au bouton suivant par le clic gauche, le sous-menu CV se
-  ferme au clic droit seul.
-* **La règle « sans minuterie » tombe** : distinguer court et long demande une durée, comptée en ticks par
-  `ButtonReader`, donc la même sur les trois backends. `up` et `down` agissent toujours au relâchement, mais
-  seulement si l'appui était court ; jamais dans l'accord. Les clics d'encodeur agissent toujours à l'appui ; une app
-  qui leur donne aussi un appui long lit leur *tap* (relâché avant le seuil).
-* **Le clic qui ferme le menu est avalé** : il lançait l'app, il ne lui parvient pas aussi, et son relâchement n'est
-  pas un tap (`ButtonReader::swallow`). Le défaut existait avant (le clic gauche remettait à zéro les compteurs de
-  `DIAGNOSTIC` lancée par lui), sans effet visible jusqu'ici.
+**Applets** ([R1](#r1)):
 
+* `AppHost` holds a pool of four slots, all running (D-046). The menu replaces the applet of the focused slot.
+* A newly chosen applet starts fresh; choosing the applet the slot already runs keeps it as it is.
+* `-`, the menu's first line, empties the slot ([R3](#r3)).
 
-## Révision du 2026-11-26 — menu par catégories
+**The menu:**
 
-À sept apps et `SETUP`, la liste unique dépasse l'écran (sept lignes sous le titre) et grandira avec chaque applet.
-Le menu passe en **deux colonnes**, chacune avec son ascenseur : les catégories sur la moitié gauche de l'écran, les
-entrées de la catégorie surlignée sur la droite.
+* The `up` + `down` chord opens it from an applet's screen, and closes it. The chord also leaves any other page (the
+  routing page, the global settings, the patches, `SETUP` without keeping its draft, the calibration wizard without
+  applying it). It does nothing while the panel is frozen (D-049, [R4](#r4)).
+* It is an overlay: the applets keep tracking their inputs and driving their jacks; only the panel and the framebuffer
+  belong to the menu (`InputSnapshot::silence_controls`).
+* Two columns, each with its scroll bar ([R2](#r2)): the categories on the left half of the screen, the apps of the
+  highlighted one on the right. `-` is the left column's first line, alone ([R3](#r3)).
+* A category is a property of the app (`AppId::category`), declared with it; the list is in the code ([R4](#r4)).
+  Categories come in a fixed order, each listing its apps in the order of `AppId::ALL`.
+* The left encoder changes category and highlights its first app; the right encoder moves within the category; both
+  wrap. `up` / `down` step to the previous or next entry across categories. **Only the right click launches.**
+* The slots' marks stay at the top left, as on an applet's screen, so the menu shows which slot it will replace.
+* The click that closes the menu is swallowed: it does not also reach the applet, and its release is not a tap
+  ([R1](#r1)).
 
-* **Catégories** : `TOOLS` (`DIAGNOSTIC`, `SCOPE`, `GFX DEMO`), `TRIGGERS` (`RATCHET`), `SOUND` (`TONE`,
-  `SUPERSAW`), `SYSTEM` (`NOTHING`, `SETUP`). La catégorie est une propriété de l'app (`AppId::category`), déclarée
-  avec elle ; `SETUP`, qui n'est pas une app, est rangée par le menu dans `SYSTEM`. Choix de l'utilisateur.
-* **Ordre** : catégorie après catégorie, chacune dans l'ordre d'`AppId::ALL`. `TOOLS` vient en premier pour que
-  l'ordre aplati reste celui de la liste unique (`DIAGNOSTIC` en tête, `SETUP` en dernier) : les scénarios du
-  simulateur et les gestes appris (`down` deux fois pour `GFX DEMO`) ne changent pas. L'ordre des catégories demandé
-  au départ (`SOUND`, `TRIGGERS`, `TOOLS`, `SYSTEM`) aurait tout décalé sans rien apporter à l'écran.
-* **Gestes** : l'encodeur gauche change de catégorie (en boucle) et surligne sa première entrée ; l'encodeur droit
-  parcourt la catégorie (en boucle, sans en sortir) ; `up` / `down` passent à l'entrée précédente ou suivante à
-  travers les catégories, comme dans la liste unique. **Seul le clic droit lance** : le clic gauche, qui lançait
-  aussi, ne fait plus rien, chaque encodeur restant à sa colonne. Choix de l'utilisateur.
-* **Les marques des emplacements restent** en haut à gauche, comme sur l'écran d'une app et sa page de routage
-  (D-046), le titre décalé à droite d'elles : le menu montre quel emplacement l'app choisie remplacera, même une fois
-  le surlignage parti de l'app courante. Demande de l'utilisateur.
-* **Options écartées** : une colonne active à la fois (clic gauche pour entrer dans la catégorie, clic droit pour
-  lancer) ; elle double les gestes pour atteindre une app, alors que le panneau a deux encodeurs pour deux colonnes.
-  `NOTHING` et `SETUP` hors catégorie, en lignes fixes sous les catégories : une colonne droite vide à expliquer.
-* **Ce qui ferait changer d'avis** : une catégorie qui dépasse sept entrées (l'ascenseur suffit, mais l'encodeur
-  droit en boucle devient long), ou un clic gauche réclamé par l'usage pour lancer.
+**Buttons** ([R1](#r1)):
 
-## Révision du 2026-12-04 : `-` en tête, `SETUP` hors du menu
+* `up` and `down` act on **release**, only when the press was short and the chord did not form while they were down.
+* A short `up` or `down` moves the focus to the neighbouring slot (D-046). A long press (`LONG_PRESS_TICKS`, 1 s of
+  ticks): `up` opens the routing page (D-046, revision of 2026-11-26), `down` the global settings page (D-054)
+  ([R4](#r4)).
+* The encoder switches act on **press** and take no part in the chord. An applet that gives one a long action reads
+  its tap, a press released before the threshold.
 
-`SETUP` quitte le menu pour la page des réglages globaux (appui long de `down`, D-054), et `NOTHING`, renommé `-`, sort
-de `SYSTEM`, qui disparaît : `-` est la première ligne de la colonne de gauche (`Category::Empty`), seul, et la
-colonne de droite reste vide quand elle est choisie ; le clic droit vide l'emplacement. L'option écartée plus haut
-(« une colonne droite vide à expliquer ») est admise pour ce seul cas, choisi par l'utilisateur : `-` se nomme
-lui-même.
+The simulator presses both buttons in one tick (key `m`); VCV Rack's context menu holds both for a few ticks (D-015).
+
+## 4. Why
+
+* **Release rather than a chord window.** There is no timeout to tune, and the behaviour is identical at any tick rate
+  (`a839a03`). Long presses later needed a duration anyway; it is counted in ticks by `ButtonReader`, so the same on
+  every backend ([R1](#r1)).
+* **The chord rather than a long press on one button.** Not recorded at the time.
+* **Encoder switches on press.** They take no part in the chord: there is nothing to arbitrate, and no reason to make
+  them feel sluggish.
+* **An overlay rather than a full screen.** Opening the menu never interrupts a patch.
+* **Slots that all run rather than resident applets** ([R1](#r1)). Several applets play at once (D-046). The state of
+  an applet across a glance elsewhere comes back through the saved patch, not through residence.
+* **Two columns rather than one list** ([R2](#r2)). The single list overflowed the screen and grows with each applet.
+* **Both columns active rather than one at a time** ([R2](#r2)). One active column doubles the gestures to reach an
+  app, while the panel has two encoders for two columns.
+* **The right click only** ([R2](#r2)). Each encoder stays with its column.
+* **The categories' order** ([R2](#r2)). `TOOLS` comes first so that the flattened order stays the single list's: the
+  simulator's scenarios and the learned gestures did not change.
+* **`-` alone, first** ([R3](#r3)). The empty right column, rejected in [R2](#r2) for `-` and `SETUP`, is admitted
+  for this one case: `-` names itself.
+
+## 5. What would change our mind
+
+* Deferring to release proving unpleasant in play (a latency felt on `up` / `down`): a short, bounded chord window
+  instead.
+* A category with more than seven entries: the scroll bar copes, but the right encoder's wrap gets long ([R2](#r2)).
+* A left click asked for by use to launch an app ([R2](#r2)).
+
+## Open points (review of 2026-11-16)
+
+* Deferring `up` / `down` to their release has been tried only in the simulator and in tests. It is to be checked on
+  the module (level 9) and in VCV Rack, where the chord goes through a context menu. No such check is recorded since.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-16: initial decision (retrospective, taken on 2026-09-03)
+
+* The day before, `d97db13` had given the chord to resetting the diagnostic applet's offset; `a839a03` gave it to
+  the menu and removed that reset, which the right encoder's press already offered.
+* `up` / `down` deferred to release; encoder switches on press; every applet resident, only the current one updated
+  ("an offset dialled into the diagnostic screen would vanish on a glance elsewhere and back"); the menu as an
+  overlay; `ScopeApp`, copying CV1 to the four outputs so that one assertion proves the switch.
+* `Engine::app()` became `diagnostic()`; `0b0fe3b` gathered the applets under `apps/` with their shared contract,
+  `InputSnapshot` and `TickContext`.
+* Signals then: the latency felt on release; resident applets weighing on the RAM (made obsolete by [R1](#r1)); a
+  split of the applet contract into a signal part and a UI part with D-023 (made obsolete, [R4](#r4)).
+
+<a id="r1"></a>
+
+### R1 — 2026-11-24: several instances, the long press (D-046, lots 13c and 13d)
+
+* Residence ends: `AppHost` holds a pool of slots that all run; another app chosen in the menu starts fresh.
+* `up` and `down` belong to the panel: a short press moves to the slot on the left or right, a long press
+  (`LONG_PRESS_TICKS`, 1 s to start with) opens the routing page. Applets stopped using them: `RATCHET` fires by hand
+  on the left click, `DIAGNOSTIC` changes mode on a left tap and clears its counters on a long left press, `GFX DEMO`
+  steps on the left click, the CV submenu closes on the right click alone.
+* The timer-free rule ends: telling short from long needs a duration, counted in ticks.
+* The click that closes the menu is swallowed (`ButtonReader::swallow`).
+
+<a id="r2"></a>
+
+### R2 — 2026-11-26: a menu by categories
+
+* With seven apps and `SETUP`, the single list outgrew the screen. The menu becomes two columns, each with its scroll
+  bar: the categories on the left, the apps of the highlighted one on the right.
+* Categories `TOOLS`, `TRIGGERS`, `SOUND`, `SYSTEM` (`NOTHING`, `SETUP`); a category is a property of the app; `TOOLS`
+  first to keep the flattened order. The order first asked for (`SOUND`, `TRIGGERS`, `TOOLS`, `SYSTEM`) would have
+  shifted everything for nothing on screen.
+* Left encoder: category; right encoder: app; `up` / `down` across categories; only the right click launches.
+* The slots' marks stay at the top left.
+* Rejected: one active column at a time; `NOTHING` and `SETUP` as fixed lines under the categories.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-04: `-` first, `SETUP` out of the menu
+
+* `SETUP` leaves the menu for the global settings page, opened by a long `down` (D-054).
+* `NOTHING`, renamed `-`, leaves `SYSTEM`, which disappears: `-` is the left column's first line (`Category::Empty`),
+  alone; the right column stays empty when it is chosen, and the right click empties the slot.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: recorded on consolidation
+
+Drifts between the text and the code, each caused by another decision:
+
+* **A category `SEQUENCE`** came with `MELODY` (D-047, 2026-11-26, `ee8914c`); it now holds `MELODY`, `NOTES`,
+  `RHYTHM` and `RECORDER`. Field 3 now points to `AppId::category` rather than list the categories.
+* **The long presses.** [R1](#r1) gave the routing page to a long `up` or `down`. Since D-046's revision of
+  2026-11-26 only a long `up` opens it; a long `down` opens the global settings page since D-054 (2026-12-04).
+* **The freeze** (D-049, 2026-11-27): while the panel edits a frozen copy, the chord opens nothing.
+* **The signal "split the applet contract into signal and UI parts with D-023"** is obsolete: D-023 took option C+,
+  with no signal-rate interrupt, and the audio path split the applets differently, their parameters published to a
+  voice per slot (D-033, D-044).

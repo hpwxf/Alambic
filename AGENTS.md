@@ -14,7 +14,7 @@ tool file (journal/D-001).
 | Need | Read |
 |---|---|
 | Project state, the lot in progress, decisions taken | **`PLAN.md`, first** |
-| Why a choice was made | `journal/` (ADRs, French; index in `journal/README.md`) |
+| Why a choice was made | `journal/` (ADRs in English; format and index in `journal/README.md`, terms in `docs/GLOSSARY.md`). An entry's fields 1–5 are the decision in force; read its `## Revisions` only for history (`sed '/^## Revisions/q'`) |
 | Firmware: build chain, the loop and the audio interrupt, the screen, measuring costs | `docs/agents/firmware.md` |
 | What each crate does, which file holds what | `docs/agents/code-map.md` |
 | Host tools: flashing variants, probe, browser, VCV Rack, release, benchmarks | `docs/agents/tools.md` |
@@ -35,14 +35,16 @@ tool file (journal/D-001).
   `journal/README.md`). From `D-024` on, the ADR is committed *before or
   with* the code it describes, as the first file of that commit. Never start
   an architectural change without its entry; if the implementation diverges
-  from a recorded decision, *revise* that entry (`Statut: adoptée, révisée`,
-  dated section) rather than opening a new one. Numbers are never reassigned.
+  from a recorded decision, *revise* that entry (status `adopted, revised`,
+  a dated `Rn` under `## Revisions`, fields 1–5 updated to the text in force;
+  format in `journal/README.md`) rather than opening a new one. Numbers are never reassigned.
   Keep the index in `journal/README.md` and the "Décisions actées" table in
   `PLAN.md` in sync. An assistant plan that carries an architectural decision
   must be tracked by git.
-* **Language**: working docs (`PLAN.md`, `docs/plan/`, `journal/`,
-  `docs/hardware.md`) in French; code, comments, commit messages,
-  `README.md`, `AGENTS.md`, `docs/agents/` and `TESTING.md` in English.
+* **Language**: working docs (`PLAN.md`, `docs/plan/`, `docs/hardware.md`)
+  in French; code, comments, commit messages, `README.md`, `AGENTS.md`,
+  `docs/agents/`, `TESTING.md` and `journal/` in English, the journal's terms
+  from `docs/GLOSSARY.md` (journal/D-001, D-063).
 * **Measurements** go in `docs/plan/avancement/`, not in this file or its
   annexes.
 * **Definition of done**: a lot is done only when the CI commands pass
@@ -53,7 +55,9 @@ cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy -p oc-firmware -p oc-board -p oc-realtime --target thumbv7em-none-eabihf -- -D warnings
 cargo test --all-features
-cargo xtask build && cargo xtask size
+cargo xtask build && cargo xtask size && cargo xtask hex
+cargo xtask flash --dry-run
+cargo bench --no-run
 ```
 
 * **`[skip ci]` is for documentation-only commits**, and never at the head
@@ -135,6 +139,13 @@ Details per crate: `docs/agents/code-map.md`.
   temporary of every applet on the stack. Never make `Blank` `Clone`,
   `Copy` or `Default`, nor return one; `mem::forget` is denied in `oc-core`
   (journal/D-057).
+* **Each applet is a directory**, `oc_core::apps::<name>/`, with `mod.rs` and
+  its user guide `README.md` (sections and their order in journal/D-063,
+  terms in `docs/GLOSSARY.md`); a change of an applet's behaviour updates
+  its guide in the same commit, and `xtask/tests/applet_guides.rs` checks
+  that every applet has one.
+  The guide says how to use the applet, its journal entry what was chosen
+  and why; neither copies the other.
 * **An applet keeps no CV assignment**: the host keeps them all in one
   pool (`oc_core::modulation::pool`, an entry per assignment other than
   `Assign::NONE`, refused with `Refused::Full` when the pool is full) and

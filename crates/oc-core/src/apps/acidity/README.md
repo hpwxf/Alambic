@@ -4,7 +4,7 @@ One voice in the manner of the TB-303 (journal/D-051): a band-limited sawtooth
 blended into a pulse, a resonant diode ladder, an envelope on its cutoff, a
 VCA, an accent and a slide. It lives in the `SOUND` column of the app menu.
 
-## Ports
+## Patching
 
 | Port | Default | What it carries or reads |
 |---|---|---|
@@ -79,13 +79,17 @@ four, and `VCA DECAY` alone on a fourth.
 The **accent sweep** smooths the accented envelope, more slowly as `RESO`
 rises, as on the TB-303: accents close together climb.
 
+## CV inputs
+
 Every setting but `LEGATO` takes an input, chosen in the submenu the right
-encoder's click opens (*Assigning an input* in the main `README.md`). Amounts
-move 20 % a volt, `WIDTH`, `DECAY` and `SLIDE` their whole course over 0–5 V,
-`LEVEL` 0–3 V over 0–5 V. `CUTOFF` moves one octave a volt, so that a pitch
+encoder's click opens (*Assigning an input* in the main `README.md`). At
+start, only `NOTE` has one (`CV1`, added at one volt per octave). Amounts
+move 20 % a volt; `WIDTH`, `DECAY`, `SLIDE` and `VCA DECAY` their whole
+course over 0–5 V, `VCA DECAY` reaching `HOLD` at 5 V; `LEVEL` 0–3 V over
+0–5 V. `CUTOFF` moves one octave a volt, so that a pitch
 assigned to it tracks the keyboard.
 
-## Screen
+## The screen
 
 The title and the pitch played, as its nearest note over `NOTE`'s value and
 the cents off it over the inputs' column (`SUPERSAW`'s), then the page of
@@ -110,3 +114,19 @@ its value (`SUPERSAW`'s picture). Under them:
   (lit for 50 ms after a strike, so that a short trigger shows), `ACC` (the
   note under way is accented), `SLIDE` (the pitch is on its way to a new
   one, as for the face). A lamp is filled while it holds.
+
+## Through the probe
+
+The parameters are those of the table above, by name: `NOTE` (a note's name
+or its MIDI number), the amounts in percent, `CUTOFF` too (in percent of
+its course in octaves, not in hertz), `DECAY`, `SLIDE` and `VCA DECAY` in
+milliseconds (`VCA DECAY` 3100 is `HOLD`), `LEVEL` in volts, `LEGATO` on or
+off. What plays can be read: `FREQ` and `CUTOFF NOW` in hertz, and whether
+the gate is high (`GATE`), the note accented (`ACCENTED`) and the pitch
+sliding (`GLIDE`).
+
+```sh
+cargo probe app acidity
+cargo probe set acidity reso 80
+cargo probe get acidity cutoffnow
+```
