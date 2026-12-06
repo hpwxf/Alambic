@@ -1,10 +1,12 @@
 # oc-sim scenario v1
 # ENTROPIC's coloured noise (journal/D-061): launch ENTROPIC as in
-# entropic.scn, go to COLOR (ten detents, the last page), pick PINK (one
-# detent), then let the picture settle. The snapshot shows the last page,
-# COLOR picked, PINK in the title, and the pink noise as it sounds: a
-# spectrum lying flat from 25 Hz to 18 kHz (the bands are half an octave
-# wide: white would rise to the right), and its levels in a bell.
+# entropic.scn, pick PINK as its ALGO (twelve detents), go to FILTER (one
+# detent, the second page: a colour has no setting of its own) and turn it
+# OFF (three detents), then let the picture settle. The snapshot shows the
+# filter's page, FILTER picked at OFF, PINK in the title, and the pink noise
+# as it sounds: a spectrum lying flat from 25 Hz to 18 kHz (the bands are
+# half an octave wide: white would rise to the right), and its levels in a
+# bell.
 ticks 1200
 20  button up down
 60  button down down
@@ -26,5 +28,6 @@ ticks 1200
 220 button down up
 240 button right down
 246 button right up
-270 encoder 1 +10
-280 encoder 2 +1
+270 encoder 2 +12
+280 encoder 1 +1
+290 encoder 2 +3

@@ -3,8 +3,7 @@
 use super::dsp::{COURSE, Mode, Program};
 use super::view::BINS;
 use super::{
-    COLOR, EntropicApp, GRIT, NOISE, OBSERVABLES, PAGES, PARAM_SPECS, Setting, millihertz, sweep,
-    value_text,
+    EntropicApp, OBSERVABLES, PAGE_ROWS, PARAM_SPECS, Setting, millihertz, sweep, value_text,
 };
 use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
@@ -21,83 +20,117 @@ fn turn(left: i8, right: i8) -> InputSnapshot {
     input
 }
 
-#[test]
-fn it_starts_with_a_cluster_the_grit_and_white() {
-    let mut app = Standalone::new(EntropicApp::new());
-    let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
-    let sound = sound.expect("ENTROPIC publishes its noises");
-    let programs = sound.lanes.map(|lane| lane.map(|lane| lane.program));
-    assert_eq!(
-        programs,
-        [
-            Some(Program::Cluster),
-            Some(Program::Grit),
-            Some(Program::White)
-        ]
-    );
-    assert_eq!(sound.amplitude, 1_500);
-    let colour = sound.lanes[COLOR].unwrap_or_else(|| unreachable!());
-    assert_eq!(colour.mode, Mode::Off, "a colour is its spectrum");
+/// The settings the left encoder reaches from the first on, each once: it
+/// stops at the last.
+fn walked(app: &mut Standalone<EntropicApp>) -> Vec<(Setting, usize)> {
+    app.update(&turn(-20, 0));
+    let mut seen = Vec::new();
+    for _ in 0..Setting::ALL.len() + 2 {
+        seen.push((app.selected(), app.page()));
+        app.update(&turn(1, 0));
+    }
+    seen.dedup();
+    seen
 }
 
 #[test]
-fn cv1_and_cv2_move_the_generator_at_one_volt_per_octave() {
+fn it_starts_with_a_cluster_through_a_low_pass_on_a() {
+    let mut app = Standalone::new(EntropicApp::new());
+    let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
+    let sound = sound.expect("ENTROPIC publishes its noise");
+    let lane = sound.lane.unwrap_or_else(|| unreachable!());
+    assert_eq!(lane.program, Program::Cluster);
+    assert_eq!(lane.mode, Mode::LowPass);
+    assert_eq!(sound.amplitude, 1_500);
+    assert_eq!(app.output_ports().len(), 1, "OUT alone");
+}
+
+#[test]
+fn cv1_and_cv2_move_the_cutoff_and_the_frequency_at_one_volt_per_octave() {
     let mut app = Standalone::new(EntropicApp::new());
     let input = InputSnapshot {
         cv: [1_000, 2_000, -1_000, 500],
         ..InputSnapshot::default()
     };
     let sound = app.update(&input).as_entropic().copied();
-    let [noise, grit, _] = sound.map_or_else(Default::default, |sound| sound.lanes);
-    let noise = noise.unwrap_or_else(|| unreachable!());
-    assert_eq!(noise.cutoff, 900 + 100, "CV1: an octave up");
-    assert_eq!(noise.frequency, 400 + 200, "CV2: two octaves up");
-    let grit = grit.unwrap_or_else(|| unreachable!());
+    let lane = sound.and_then(|sound| sound.lane);
+    let lane = lane.unwrap_or_else(|| unreachable!());
+    assert_eq!(lane.cutoff, 900 + 100, "CV1: an octave up");
+    assert_eq!(lane.frequency, 400 + 200, "CV2: two octaves up");
+}
+
+#[test]
+fn the_first_page_shows_what_the_algorithm_takes() {
+    let mut app = Standalone::new(EntropicApp::new());
     assert_eq!(
-        (grit.frequency, grit.cutoff),
-        (700, 900),
-        "CV3, CV4: nothing"
+        app.rows(0),
+        [Setting::Algo, Setting::Frequency, Setting::Shape]
+    );
+    app.update(&turn(0, 10));
+    assert_eq!(app.algo(), Program::Grit);
+    assert_eq!(app.rows(0), [Setting::Algo, Setting::Density]);
+    assert!(!app.param_active(Setting::Frequency as usize));
+    assert!(app.param_active(Setting::Density as usize));
+    app.update(&turn(0, 2));
+    assert_eq!(app.algo(), Program::Pink);
+    assert_eq!(app.rows(0), [Setting::Algo], "a colour takes nothing");
+    assert!(!app.param_active(Setting::Shape as usize));
+    assert!(
+        app.param_active(Setting::Cutoff as usize),
+        "the filter stays"
     );
 }
 
 #[test]
-fn the_left_encoder_walks_the_settings_and_the_pages_follow_the_lanes() {
+fn the_left_encoder_walks_only_the_settings_shown() {
     let mut app = Standalone::new(EntropicApp::new());
-    let mut seen = Vec::new();
-    for _ in 0..Setting::ALL.len() + 2 {
-        seen.push((app.selected(), app.page(), app.page_lane()));
-        app.update(&turn(1, 0));
+    assert_eq!(
+        walked(&mut app),
+        [
+            (Setting::Algo, 0),
+            (Setting::Frequency, 0),
+            (Setting::Shape, 0),
+            (Setting::Filter, 1),
+            (Setting::Cutoff, 1),
+            (Setting::Resonance, 1),
+            (Setting::Level, 2),
+        ]
+    );
+    // The grit: its density alone under ALGO.
+    assert!(app.set(0, ParamValue::Choice(10)).is_ok());
+    let seen: Vec<_> = walked(&mut app)
+        .into_iter()
+        .map(|(setting, _)| setting)
+        .collect();
+    assert_eq!(
+        seen[..3],
+        [Setting::Algo, Setting::Density, Setting::Filter]
+    );
+    for page in 0..3 {
+        assert!(app.rows(page).len() <= PAGE_ROWS, "page {page}");
     }
-    assert_eq!(seen[0], (Setting::Program, 0, NOISE));
-    assert_eq!(seen[3], (Setting::Filter, 1, NOISE));
-    assert_eq!(seen[6], (Setting::Density, 2, GRIT));
-    assert_eq!(seen[10], (Setting::Color, 3, COLOR));
-    assert_eq!(seen[11], (Setting::Level, 3, COLOR));
-    assert_eq!(seen[13], (Setting::Level, 3, COLOR), "stops at the end");
-    for (page, &(first, end)) in PAGES.iter().enumerate() {
-        assert!(end - first <= 4, "page {page}: four rows at most");
-        let lanes: Vec<_> = Setting::ALL[first..end]
-            .iter()
-            .map(|setting| setting.knob().0)
-            .collect();
-        assert!(
-            lanes.windows(2).all(|pair| pair[0] == pair[1]),
-            "one lane a page"
-        );
-    }
+}
+
+#[test]
+fn a_selection_the_algorithm_hides_starts_again_from_algo() {
+    let mut app = Standalone::new(EntropicApp::new());
+    app.update(&turn(2, 0));
+    assert_eq!(app.selected(), Setting::Shape);
+    // White, through the probe: SHAPE is no longer shown.
+    assert!(app.set(0, ParamValue::Choice(11)).is_ok());
+    app.update(&turn(1, 0));
+    assert_eq!(app.selected(), Setting::Filter, "from ALGO, one along");
 }
 
 #[test]
 fn a_name_is_picked_by_the_detents_and_stops_at_its_ends() {
     let mut app = Standalone::new(EntropicApp::new());
     app.update(&turn(0, 3));
-    assert_eq!(app.value(Setting::Program), 3);
+    assert_eq!(app.algo(), Program::Ring);
     app.update(&turn(0, 100));
-    assert_eq!(app.value(Setting::Program), 9);
-    let lane = app.lane(NOISE, &app.assigned());
-    assert_eq!(lane.program, Program::Dust);
+    assert_eq!(app.algo(), Program::Violet);
     app.update(&turn(0, -100));
-    assert_eq!(app.value(Setting::Program), 0);
+    assert_eq!(app.algo(), Program::Cluster);
 }
 
 #[test]
@@ -114,12 +147,21 @@ fn a_number_turns_by_its_step_within_its_course() {
 }
 
 #[test]
+fn the_filter_may_be_off_for_a_colour_s_own_spectrum() {
+    let mut app = Standalone::new(EntropicApp::new());
+    assert!(
+        app.set(Setting::Filter as usize, ParamValue::Choice(3))
+            .is_ok()
+    );
+    assert_eq!(app.lane(&app.assigned()).mode, Mode::Off);
+}
+
+#[test]
 fn a_lane_routed_nowhere_is_not_prepared() {
     let mut app = Standalone::new(EntropicApp::new());
-    app.set_routed([true, false, true, true]);
+    app.set_routed([false, true, true, true]);
     let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
-    let lanes = sound.map(|sound| sound.lanes.map(|lane| lane.is_some()));
-    assert_eq!(lanes, Some([true, false, true]));
+    assert_eq!(sound.map(|sound| sound.lane.is_some()), Some(false));
 }
 
 #[test]
@@ -155,35 +197,19 @@ fn the_parameter_model_reads_and_writes_names_and_numbers() {
     let mut app = Standalone::new(EntropicApp::new());
     assert_eq!(app.get(0), Some(ParamValue::Choice(0)));
     assert_eq!(app.set(0, ParamValue::Choice(5)), Ok(ParamValue::Choice(5)));
-    assert_eq!(app.lane(NOISE, &app.assigned()).program, Program::Fm);
-    assert!(app.set(0, ParamValue::Choice(10)).is_err());
+    assert_eq!(app.algo(), Program::Fm);
+    assert!(app.set(0, ParamValue::Choice(16)).is_err());
     assert_eq!(
         app.set(1, ParamValue::Number(250)),
         Ok(ParamValue::Number(250))
     );
     assert!(app.set(1, ParamValue::Number(1_001)).is_err());
-    let color = Setting::Color as usize;
-    assert_eq!(
-        app.set(color, ParamValue::Choice(2)),
-        Ok(ParamValue::Choice(2))
-    );
-    assert_eq!(app.lane(COLOR, &app.assigned()).program, Program::Brown);
     assert_eq!(app.observables().len(), OBSERVABLES.len());
     // 10 Hz · 2^2.5.
     assert_eq!(app.observe(0), Some(ParamValue::Number(56_568)));
-}
-
-#[test]
-fn the_screen_names_a_setting_without_its_lane() {
-    assert_eq!(Setting::Program.screen_label(), "PROG");
-    assert_eq!(Setting::GritCutoff.screen_label(), "CUTOFF");
-    assert_eq!(Setting::Density.screen_label(), "DENSITY");
-    assert_eq!(Setting::Level.screen_label(), "LEVEL");
-    assert_eq!(
-        Setting::GritCutoff.label(),
-        "G CUTOFF",
-        "the probe's name keeps it"
-    );
+    // The grit: its density, 10 Hz · 2^7.
+    assert!(app.set(0, ParamValue::Choice(10)).is_ok());
+    assert_eq!(app.observe(0), Some(ParamValue::Number(1_280_000)));
 }
 
 #[test]
@@ -194,14 +220,15 @@ fn a_position_reads_in_hertz() {
     assert_eq!(value_text(Setting::Frequency, 400).as_str(), "160HZ");
     assert_eq!(value_text(Setting::Cutoff, 900).as_str(), "10KHZ");
     assert_eq!(value_text(Setting::Density, 700).as_str(), "1.3KHZ");
-    assert_eq!(value_text(Setting::Program, 3).as_str(), "RING");
-    assert_eq!(value_text(Setting::GritFilter, 2).as_str(), "HP");
+    assert_eq!(value_text(Setting::Algo, 3).as_str(), "RING");
+    assert_eq!(value_text(Setting::Algo, 12).as_str(), "PINK");
+    assert_eq!(value_text(Setting::Filter, 3).as_str(), "OFF");
     assert_eq!(value_text(Setting::Shape, 500).as_str(), "50%");
     assert_eq!(value_text(Setting::Level, 1_500).as_str(), "1.5 V");
 }
 
 #[test]
-fn the_picture_follows_the_lane_on_the_page() {
+fn the_picture_follows_the_algorithm() {
     let mut app = Standalone::new(EntropicApp::new());
     // A cluster in unison is a square: its levels mostly at the two ends.
     assert!(
@@ -217,11 +244,8 @@ fn the_picture_follows_the_lane_on_the_page() {
     let inner = &lengths[quarter..BINS - quarter];
     let (outer, inner) = (outer.copied().max(), inner.iter().copied().max());
     assert!(outer > inner.map(|inner| inner * 10), "{lengths:?}");
-    // The grit's page: mostly at zero.
-    for _ in 0..6 {
-        app.update(&turn(1, 0));
-    }
-    assert_eq!(app.page_lane(), GRIT);
+    // The grit: mostly at zero.
+    assert!(app.set(0, ParamValue::Choice(10)).is_ok());
     for _ in 0..200 {
         app.update(&InputSnapshot::default());
     }

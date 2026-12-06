@@ -14,20 +14,20 @@ la voie de la page comme elle sonne : son spectre et la distribution de ses nive
 
 ## Comportement
 
-**Voies.** Trois ports, sur A, B, C au départ, D libre : `NOISE` joue l'un de dix programmes (`CLUSTER`, `SAWS`,
-`PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`), réglé par une fréquence (10 Hz à 10 kHz) et une forme ;
-`GRIT` des impulsions de signe et d'amplitude aléatoires à une densité ; `COLOR` un bruit blanc, rose, brun, bleu ou
-violet. `NOISE` et `GRIT` passent chacun par son filtre (passe-bas, passe-bande, passe-haut ; coupure de 20 Hz à
-20 kHz, résonance jusqu'à un sifflement). Un `LEVEL` commun, 0 à 3 V crête. Une voie routée nulle part n'est pas
-calculée. Un second générateur identique a été retiré (révision de D-061) : une seconde instance en donne un.
+**Voie.** Un port, `OUT` (A au départ) : un algorithme (`ALGO`) parmi seize, les dix programmes (`CLUSTER`, `SAWS`,
+`PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`) réglés par une fréquence (10 Hz à 10 kHz) et une forme,
+`GRIT` (des impulsions de signe et d'amplitude aléatoires) par une densité, cinq couleurs (blanc, rose, brun, bleu,
+violet) sans réglage ; puis un filtre (passe-bas, passe-bande, passe-haut ou `OFF` ; coupure de 20 Hz à 20 kHz,
+résonance jusqu'à un sifflement) ; un `LEVEL`, 0 à 3 V crête. Routée nulle part, la voie n'est pas calculée. Deux
+bruits à la fois : deux instances.
 
-**Réglages.** Douze, quatre pages d'une voie chacune : source de `NOISE` (`PROG`, `FREQ`, `SHAPE`), son filtre
-(`FILTER`, `CUTOFF`, `RESO`), le grit (`DENSITY`, `G FILTER`, `G CUTOFF`, `G RESO`), la couleur et le niveau (`COLOR`,
-`LEVEL`). Fréquences, densité et coupures suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF`, CV2 sur `FREQ`.
+**Réglages.** Trois pages de trois lignes au plus : `ALGO` et ce qu'il prend (`FREQ`, `SHAPE` ; `DENSITY` ; rien),
+puis `FILTER`, `CUTOFF`, `RESO`, puis `LEVEL`. L'encodeur gauche ne parcourt que les réglages montrés. Fréquence,
+densité et coupure suivent leur entrée à 1 V/oct ; au départ CV1 sur `CUTOFF`, CV2 sur `FREQ`.
 
-**Écran.** Titre et voie de la page (`NOISE`, `GRIT`, `COLOR`) ; quatre lignes de réglages au plus, libellés sans le
-`G` du grit (nom gardé pour la sonde) ; dessous, le spectre de la voie de la page (vingt barres d'une demi-octave,
-25 Hz à 18 kHz, 2 dB par pixel) et son histogramme couché (24 niveaux de −1 à +1).
+**Écran.** Titre, et hors de la première page l'algorithme montré ; trois lignes de réglages au plus ; dessous, sur
+32 pixels, le spectre (vingt barres d'une demi-octave, 25 Hz à 18 kHz, 1,5 dB par pixel) et l'histogramme couché
+(32 niveaux de −1 à +1).
 
 ## Lots
 
@@ -40,6 +40,7 @@ calculée. Un second générateur identique a été retiré (révision de D-061)
 | 20e | docs (`README.md`, guide `apps/entropic/README.md`, `code-map.md`, `TESTING.md` 9.3p, `CHANGELOG.md`) ; `cargo xtask size` |
 | 20g | la voie au titre, libellés sans son numéro ; capture du bruit rose dans le guide (`pink.png`) |
 | 20h | un seul générateur : trois ports `NOISE`, `GRIT`, `COLOR`, douze réglages en quatre pages (révision de D-061) |
+| 20i | une voie : `ALGO` et ses réglages contextuels, le filtre (`OFF` compris), `LEVEL` ; trois lignes par page, illustration de 32 px |
 | 20f | essai sur le module (TESTING 9.3p) : `voice` et `audio` avec une puis quatre instances, `update`, écoute |
 
 ## Vérification

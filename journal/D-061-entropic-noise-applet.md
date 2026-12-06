@@ -142,3 +142,28 @@ deux instances de l'applet (D-046), chacune avec ses ports.
   CV4 libres. Les quatre observables deviennent quatre : `FREQ NOW`, `CUTOFF NOW`, `DENSITY NOW`, `G CUTOFF NOW`.
 * **Coûts** : état de l'applet 596 octets (`Instance` 600), pile 4 608 octets libres (+416), `.text` de l'applet
   10,0 Kio estimés.
+
+## Révision du 2026-12-06 (suite) : une voie, un sélecteur d'algorithme, des pages contextuelles
+
+L'utilisateur n'a pas besoin des trois générateurs à la fois, et relève que `FILTER`, `CUTOFF`, `RESO` ne
+s'appliquaient pas à `COLOR`. Il demande une première page avec le sélecteur d'algorithme et, en dessous, ses
+paramètres propres (contextuels : un programme, le grit et une couleur n'ont pas les mêmes), une deuxième avec le
+filtre, une dernière avec `LEVEL` ; trois lignes de réglages au plus par page, pour une illustration plus grande.
+
+* **Une voie, un port** `OUT` (A au départ). `Entropic` porte une `Lane` (ou `None` routée nulle part), la voix une
+  `LaneVoice` ; le générateur rend la voie sur la première sortie, 0 V sur les autres.
+* **`ALGO`** choisit parmi seize (`Program::ALL`) : les dix du banc, `GRIT`, les cinq couleurs. Sous lui, page 1 :
+  `FREQ` et `SHAPE` pour un programme du banc, `DENSITY` pour le grit, rien pour une couleur. Chaque algorithme garde
+  ses réglages (`FREQ` attend pendant que `GRIT` joue sur `DENSITY`). L'encodeur gauche ne parcourt que les réglages
+  montrés ; la sonde voit les autres inactifs (`App::param_active`).
+* **Page 2, le filtre**, pour tous les algorithmes, avec un quatrième mode **`OFF`** : une couleur garde son spectre
+  à `OFF`, et peut aussi être filtrée. Plutôt que masquer la page pour une couleur, ce qui aurait rendu le filtre
+  d'une couleur impossible.
+* **Page 3, `LEVEL`.** Au plus trois lignes : l'illustration prend 32 pixels de haut au lieu de 24 (histogramme de
+  32 niveaux, barres du spectre de 31 pixels à 1,5 dB par pixel).
+* **Titre** : `ENTROPIC`, et hors de la première page le nom de l'algorithme que l'image montre (sur la première,
+  `ALGO` le dit déjà).
+* **Huit réglages**, six assignables ; CV1 sur `CUTOFF`, CV2 sur `FREQ` au départ.
+* **Coûts** : état 604 octets (`Instance` 608), pile 5 056 octets libres (5 568 sur `master`), `.text` de l'applet
+  9,8 Kio estimés, 43,4 Kio d'ITCM libres.
+

@@ -1,15 +1,14 @@
-//! `ENTROPIC`'s lanes at the audio rate (journal/D-061): each its source and
-//! its filter, from the [`Coefficients`] the voice copies.
+//! `ENTROPIC`'s lane at the audio rate (journal/D-061): its source and its
+//! filter, from the [`Coefficients`] the voice copies.
 
 use super::filter::FilterState;
 use super::source::Source;
-use super::{Coefficients, LANES, LaneCoefficients};
+use super::{Coefficients, LaneCoefficients};
 use crate::MilliVolts;
 use crate::blep::millivolts;
 
-/// The seed of each lane's random state: apart, so that the lanes never
-/// play the same noise.
-const SEEDS: [u32; LANES] = [0x1234_5678, 0x9E37_79B9, 0x6A09_E667];
+/// The seed of the lane's random state.
+const SEED: u32 = 0x1234_5678;
 
 /// One lane: its source and its filter's state.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,60 +47,47 @@ impl LaneVoice {
     }
 }
 
-/// Every lane, and the coefficients copied from the last [`Coefficients`].
+/// The lane, and the coefficients copied from the last [`Coefficients`].
 #[derive(Debug, Clone)]
 pub struct EntropicVoice {
     coefficients: Coefficients,
-    lanes: [LaneVoice; LANES],
+    lane: LaneVoice,
 }
 
 impl EntropicVoice {
-    /// Silent lanes.
+    /// A silent lane.
     #[must_use]
     pub const fn new() -> Self {
         Self {
             coefficients: Coefficients::OFF,
-            lanes: [
-                LaneVoice::new(SEEDS[0]),
-                LaneVoice::new(SEEDS[1]),
-                LaneVoice::new(SEEDS[2]),
-            ],
+            lane: LaneVoice::new(SEED),
         }
     }
 
     /// Plays what `setup` prepared from the next sample on: copies, and
-    /// keeps every lane's state.
+    /// keeps the lane's state.
     pub fn apply(&mut self, setup: &Coefficients) {
         self.coefficients = *setup;
-        for (lane, coefficients) in self.lanes.iter_mut().zip(&setup.lanes) {
-            if let Some(coefficients) = coefficients {
-                lane.apply(coefficients);
-            }
+        if let Some(coefficients) = &setup.lane {
+            self.lane.apply(coefficients);
         }
     }
 
-    /// One sample of every lane, in millivolts, 0 V for a lane routed
-    /// nowhere.
+    /// One sample, in millivolts; 0 V for a lane routed nowhere.
     #[inline]
-    pub fn next_frame(&mut self) -> [MilliVolts; LANES] {
-        let amplitude = self.coefficients.amplitude;
-        let mut frame = [0; LANES];
-        for ((out, lane), coefficients) in frame
-            .iter_mut()
-            .zip(&mut self.lanes)
-            .zip(&self.coefficients.lanes)
-        {
-            if let Some(coefficients) = coefficients {
-                *out = millivolts(lane.next(coefficients) * amplitude);
+    pub fn next_sample(&mut self) -> MilliVolts {
+        match &self.coefficients.lane {
+            Some(coefficients) => {
+                millivolts(self.lane.next(coefficients) * self.coefficients.amplitude)
             }
+            None => 0,
         }
-        frame
     }
 
-    /// Lane `index`: what a test follows.
+    /// The lane: what a test follows.
     #[must_use]
-    pub fn lane(&self, index: usize) -> Option<&LaneVoice> {
-        self.lanes.get(index)
+    pub const fn lane(&self) -> &LaneVoice {
+        &self.lane
     }
 }
 

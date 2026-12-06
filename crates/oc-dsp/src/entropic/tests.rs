@@ -7,7 +7,7 @@ use std::vec::Vec;
 
 use super::analysis::{Analysis, BANDS, PREVIEW_RATE_HZ, band_hz};
 use super::{
-    COURSE, Coefficients, Entropic, EntropicVoice, FULL, LANES, LFSR_MIN_BITS, LFSR_TAPS, Lane,
+    COURSE, Coefficients, Entropic, EntropicVoice, FULL, LFSR_MIN_BITS, LFSR_TAPS, Lane,
     LaneCoefficients, LaneVoice, Mode, Program, SvfCoefficients,
 };
 
@@ -111,31 +111,33 @@ fn the_grit_fires_at_its_density_on_average() {
 fn new_coefficients_keep_the_phase_and_the_filter() {
     let mut voice = EntropicVoice::new();
     let mut sound = Entropic {
-        lanes: [Some(lane(Program::Cluster, 600, 0)); LANES],
+        lane: Some(lane(Program::Cluster, 600, 0)),
         amplitude: 1_000,
     };
     voice.apply(&Coefficients::new(&sound, RATE));
     for _ in 0..10 {
-        voice.next_frame();
+        voice.next_sample();
     }
-    let phase = voice.lane(0).map(|lane| lane.source().phase());
-    sound.lanes[0] = Some(lane(Program::Cluster, 900, 400));
+    let phase = voice.lane().source().phase();
+    sound.lane = Some(lane(Program::Cluster, 900, 400));
     voice.apply(&Coefficients::new(&sound, RATE));
-    assert_eq!(voice.lane(0).map(|lane| lane.source().phase()), phase);
+    assert_eq!(voice.lane().source().phase(), phase);
 }
 
 #[test]
-fn a_lane_routed_nowhere_rests_at_zero() {
+fn a_lane_plays_within_its_level_and_rests_at_zero_when_routed_nowhere() {
     let mut voice = EntropicVoice::new();
-    let sound = Entropic {
-        lanes: [Some(lane(Program::White, 0, 0)), None, None],
+    let mut sound = Entropic {
+        lane: Some(lane(Program::White, 0, 0)),
         amplitude: 2_000,
     };
     voice.apply(&Coefficients::new(&sound, RATE));
-    let frames: Vec<_> = (0..256).map(|_| voice.next_frame()).collect();
-    assert!(frames.iter().any(|frame| frame[0] != 0));
-    assert!(frames.iter().all(|frame| frame[1..] == [0; 2]));
-    assert!(frames.iter().all(|frame| frame[0].abs() <= 2_000));
+    let played: Vec<_> = (0..256).map(|_| voice.next_sample()).collect();
+    assert!(played.iter().any(|&level| level != 0));
+    assert!(played.iter().all(|level| level.abs() <= 2_000));
+    sound.lane = None;
+    voice.apply(&Coefficients::new(&sound, RATE));
+    assert!((0..256).all(|_| voice.next_sample() == 0));
 }
 
 /// The share of a noise's power in its sample-to-sample changes (two for
@@ -207,7 +209,7 @@ fn the_resonance_sharpens_the_band_and_raises_the_low_pass_peak() {
 fn the_filter_is_stable_at_every_cutoff_and_resonance() {
     for cutoff in [0, 250, 500, 750, COURSE] {
         for resonance in [0, 500, FULL] {
-            for mode in Mode::FILTERS {
+            for mode in Mode::ALL {
                 let mut filtered = lane(Program::White, 0, 0);
                 filtered.mode = mode;
                 filtered.cutoff = cutoff;

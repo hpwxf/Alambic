@@ -754,9 +754,8 @@ pub enum AppId {
     /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
     /// tick its note changes (journal/D-058).
     Notes,
-    /// Noises in the manner of a noise plethora: a generator of ten
-    /// programs, a grit and a coloured noise, the first two through their
-    /// filters (journal/D-061).
+    /// A noise in the manner of a noise plethora: one of sixteen algorithms
+    /// through a resonant filter (journal/D-061).
     Entropic,
 }
 

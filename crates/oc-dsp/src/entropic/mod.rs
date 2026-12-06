@@ -1,17 +1,19 @@
-//! `ENTROPIC`'s DSP (journal/D-061): noise generators in the manner of a
-//! noise plethora, each through its own multimode filter, rendered by an
+//! `ENTROPIC`'s DSP (journal/D-061): a noise generator in the manner of a
+//! noise plethora through a multimode filter, rendered by an
 //! [`EntropicVoice`] from the [`Coefficients`] its parameters decide.
 //!
-//! Three lanes: a generator that plays one of ten programs
-//! ([`Program::BANK`]), a gritty noise ([`Program::Grit`]) and a coloured
-//! noise ([`Program::COLORS`]). Every program takes a frequency (a pitch, a
-//! clock rate or a density) and a shape, its second dimension; every lane
-//! goes through a state-variable filter, low-, band- or high-pass, or none
-//! ([`Mode::Off`], the coloured noise's: its colour is its spectrum).
+//! One lane, which plays one of sixteen programs ([`Program::ALL`]): ten
+//! made of oscillators, shift registers and random draws
+//! ([`Program::BANK`]), a gritty noise ([`Program::Grit`]) and five
+//! coloured noises ([`Program::COLORS`]). A program of the bank takes a
+//! frequency (a pitch, a clock rate or a density) and a shape, its second
+//! dimension; the grit a density alone; a colour nothing. The lane goes
+//! through a state-variable filter, low-, band- or high-pass, or none
+//! ([`Mode::Off`], which leaves a colour its own spectrum).
 //!
 //! Phases, shift registers, counters and the random state stay integers
 //! (journal/D-039): a phase is a `u32`, a turn being `2^32`; the random
-//! state is a 32-bit xorshift with a seed per lane, so what a lane plays
+//! state is a 32-bit xorshift from a fixed seed, so what a lane plays
 //! depends on its parameters only. Levels, the filters and the mixing are
 //! `f32`. Everything a division, a logarithm or a tangent decides is
 //! computed when the parameters change, by [`Coefficients::new`], which a
@@ -43,9 +45,6 @@ pub use self::voice::{EntropicVoice, LaneVoice};
 
 use crate::approx::{MAX_CUTOFF_RATIO, exp2, log2};
 use crate::{MilliVolts, phase_step};
-
-/// The lanes the generator renders: the generator, the grit, the colour.
-pub const LANES: usize = 3;
 
 /// The whole course of [`Lane::shape`] and [`Lane::resonance`].
 pub const FULL: u16 = 1_000;
@@ -174,7 +173,29 @@ pub enum Program {
 }
 
 impl Program {
-    /// The programs the generator chooses from, in the panel's order.
+    /// Every program, in the panel's order: the bank, the grit, the
+    /// colours.
+    pub const ALL: [Self; 16] = [
+        Self::Cluster,
+        Self::Saws,
+        Self::Primes,
+        Self::Ring,
+        Self::CrossMod,
+        Self::Fm,
+        Self::SampleHold,
+        Self::Walk,
+        Self::Lfsr,
+        Self::Dust,
+        Self::Grit,
+        Self::White,
+        Self::Pink,
+        Self::Brown,
+        Self::Blue,
+        Self::Violet,
+    ];
+
+    /// The programs made of oscillators, registers and draws, which take a
+    /// frequency and a shape.
     pub const BANK: [Self; 10] = [
         Self::Cluster,
         Self::Saws,
@@ -231,14 +252,13 @@ pub enum Mode {
     BandPass,
     /// Passes what lies above the cutoff.
     HighPass,
-    /// Passes everything as it is: the coloured noise's.
+    /// Passes everything as it is: what leaves a colour its spectrum.
     Off,
 }
 
 impl Mode {
-    /// The modes the panel offers a filtered lane: every one but
-    /// [`Self::Off`].
-    pub const FILTERS: [Self; 3] = [Self::LowPass, Self::BandPass, Self::HighPass];
+    /// Every mode, in the panel's order.
+    pub const ALL: [Self; 4] = [Self::LowPass, Self::BandPass, Self::HighPass, Self::Off];
 
     /// The name shown on screen.
     #[must_use]
@@ -376,25 +396,25 @@ impl Lane {
 /// What `ENTROPIC` plays, as the applet publishes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Entropic {
-    /// Each lane, `None` for one routed nowhere: neither prepared nor
+    /// The lane, `None` when it is routed nowhere: neither prepared nor
     /// rendered, it rests at 0 V.
-    pub lanes: [Option<Lane>; LANES],
-    /// The peak level of every lane, in millivolts: a full-scale lane
-    /// swings from minus this to plus this.
+    pub lane: Option<Lane>,
+    /// Its peak level, in millivolts: a full-scale lane swings from minus
+    /// this to plus this.
     pub amplitude: MilliVolts,
 }
 
 impl Entropic {
     /// Nothing played.
     pub const OFF: Self = Self {
-        lanes: [None; LANES],
+        lane: None,
         amplitude: 0,
     };
 }
 
 /// What one lane's parameters decide at a rate. Each program reads its own
-/// fields, the others idle: kept small, since the voice copies four of them
-/// and the real-time path holds a voice a slot (journal/D-061).
+/// fields, the others idle: kept small, since the real-time path holds a
+/// voice, and its copy of these, a slot (journal/D-061).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaneCoefficients {
     pub(crate) program: Program,
@@ -434,18 +454,18 @@ impl LaneCoefficients {
     }
 }
 
-/// What [`Entropic`] decides at a rate: every lane's coefficients, and the
-/// level they are rendered at.
+/// What [`Entropic`] decides at a rate: the lane's coefficients, and the
+/// level it is rendered at.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coefficients {
-    pub(crate) lanes: [Option<LaneCoefficients>; LANES],
+    pub(crate) lane: Option<LaneCoefficients>,
     pub(crate) amplitude: f32,
 }
 
 impl Coefficients {
     /// Nothing played.
     pub const OFF: Self = Self {
-        lanes: [None; LANES],
+        lane: None,
         amplitude: 0.0,
     };
 
@@ -457,9 +477,7 @@ impl Coefficients {
         // Millivolts, a few thousand.
         let amplitude = sound.amplitude as f32;
         Self {
-            lanes: sound
-                .lanes
-                .map(|lane| lane.map(|lane| lane.coefficients(rate_hz))),
+            lane: sound.lane.map(|lane| lane.coefficients(rate_hz)),
             amplitude,
         }
     }

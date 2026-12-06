@@ -1114,30 +1114,30 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 
 ### 9.3p — Entropic (journal/D-061)
 
-`ENTROPIC` from the app menu (`SOUND`), A to C into a mixer or headphones
-amp, one at a time, and a scope.
+`ENTROPIC` from the app menu (`SOUND`), A into a mixer or headphones amp and
+a scope.
 
-1. Cost: `cargo probe stats` just after a restart, the default patch (three
-   lanes, two filtered), then a CV moving on `CV2`: `voice` with one
-   `ENTROPIC`, then with four (four slots, each on its own jack); `publish`
-   under the moving CV (a setup per tick); `update` (the picture's own lane
-   and its analysis, about 32 samples a tick). Target: `voice` under 2 µs
-   per instance, the interrupt well under half its 21 µs period with four.
-   A lane routed to `OFF` must lower `voice`.
-2. By ear, each program on `NOISE`, `SHAPE` swept from 0 to 100 %:
+1. Cost: `cargo probe stats` just after a restart, the default patch, then a
+   CV moving on `CV2`: `voice` with one `ENTROPIC`, then with four (four
+   slots, each on its own jack), `FM` through a resonant `BP`; `publish`
+   under the moving CV (a setup per tick); `update` (the picture's own copy
+   and its analysis, 32 samples a tick). Target: `voice` under 1 µs per
+   instance, the interrupt well under half its 21 µs period with four.
+   `OUT` routed to `OFF` must lower `voice`.
+2. By ear, each algorithm of the bank, `SHAPE` swept from 0 to 100 %:
    `CLUSTER` and `SAWS` from a tone to a beating cloud, `PRIMES` thickening,
    `RING` and `XMOD` metallic, `FM` brightening, `S&H` from steps to glides,
    `WALK` wandering wider, `LFSR` from a buzz to a hiss, `DUST` from clicks
-   to pings. No click when a setting moves.
-3. Filters: `LP`, `BP`, `HP` swept by `CV1` (at one volt per octave), `RESO`
+   to pings. No click when a setting moves. `GRIT`: crackle thickening with
+   `DENSITY`. The first page shows only what each takes.
+3. Filter: `LP`, `BP`, `HP` swept by `CV1` (at one volt per octave), `RESO`
    from 0 to 100 %: the peak sharpens to a whistle, never blows up, never
    sticks once `RESO` comes down; the level of a noise stays about even.
-4. `COLOR`: white, pink, brown, blue, violet, at similar loudness, darkest
-   to brightest as expected.
-5. The picture: on `COLOR`'s page, pink lies flat and white rises to the
-   right; on `NOISE`'s filter page a band-pass stands as a hill that moves
-   with `CV1`; a `CLUSTER` in unison shows two bars at the ends of the
-   histogram, the grit one in the middle.
+4. Colours, `FILTER` at `OFF`: white, pink, brown, blue, violet, at similar
+   loudness, darkest to brightest as expected.
+5. The picture: pink lies flat and white rises to the right; a band-pass
+   stands as a hill that moves with `CV1`; a `CLUSTER` at `SHAPE` 0 shows
+   two bars at the ends of the histogram, `GRIT` one in the middle.
 
 ### 9.4 — Calibration
 

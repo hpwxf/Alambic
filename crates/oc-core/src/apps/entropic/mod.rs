@@ -1,28 +1,26 @@
-//! The `ENTROPIC` applet (journal/D-061): noises in the manner of a noise
+//! The `ENTROPIC` applet (journal/D-061): a noise in the manner of a noise
 //! plethora, its DSP in [`dsp`], reaching the outputs as a generator
 //! ([`generator`], journal/D-044).
 //!
-//! Three lanes, each an output port the routing page sends to a jack or
-//! nowhere (journal/D-046): `NOISE` plays one of ten programs
-//! ([`Program::BANK`]), set by a frequency (a pitch, a clock rate or a
-//! density, 10 Hz to 10 kHz) and a shape (the program's second dimension);
-//! `GRIT` plays impulses of random sign and level at a density; `COLOR` a
-//! white, pink, brown, blue or violet noise. `NOISE` and `GRIT` go each
-//! through its own filter, low-, band- or high-pass, its cutoff from 20 Hz
-//! to 20 kHz, its resonance up to a whistle; one `LEVEL` sets all three.
-//! A second generator like `NOISE` was dropped (revision of 2026-12-06 of
-//! journal/D-061): a second instance of the applet gives one.
+//! One lane on one port, `OUT` (A at start): an algorithm (`ALGO`) picked
+//! among sixteen ([`Program::ALL`]), then a multimode filter. The ten of
+//! the bank take a frequency (a pitch, a clock rate or a density, 10 Hz to
+//! 10 kHz) and a shape, the grit a density, a colour nothing: the first page
+//! shows the algorithm and, under it, only the settings it takes. The
+//! second page is the filter, low-, band- or high-pass or `OFF`, its cutoff
+//! from 20 Hz to 20 kHz, its resonance up to a whistle; the third the
+//! level. Three rows at most a page, so that the picture under them is
+//! tall (revision of 2026-12-06 of journal/D-061).
 //!
-//! The left encoder picks a setting, the pages following the lanes; the
-//! right one changes it, and its click opens the setting's input submenu
-//! (journal/D-036). Every frequency, density and cutoff follows its input
-//! at one volt per octave; at start, `CV1` raises `CUTOFF` and `CV2`
-//! `FREQ`, as the first version's fixed inputs did.
+//! The left encoder walks the settings shown, the right one changes the
+//! selected one, and its click opens its input submenu (journal/D-036).
+//! Frequencies, density and cutoff follow their input at one volt per
+//! octave; at start, `CV1` raises `CUTOFF` and `CV2` `FREQ`.
 //!
-//! Under the settings, the lane of the page is drawn as it sounds: its
-//! spectrum in bands half an octave apart, and the distribution of its
-//! levels beside it ([`view`]). The applet runs a copy of that lane for the
-//! picture, at a fixed rate, a few dozen samples a tick.
+//! Under the settings, the lane is drawn as it sounds: its spectrum in
+//! bands half an octave apart, and the distribution of its levels beside it
+//! ([`view`]). The applet runs a copy of the lane for the picture, at a
+//! fixed rate, a few dozen samples a tick.
 
 pub mod dsp;
 pub mod generator;
@@ -32,8 +30,8 @@ use core::fmt::Write as _;
 
 use self::dsp::analysis::PREVIEW_RATE_HZ;
 use self::dsp::{
-    Analysis, COURSE, Entropic, LANES, LOWEST_CUTOFF_HZ, LOWEST_FREQUENCY_HZ, Lane,
-    LaneCoefficients, LaneVoice, Mode, Program, UNITS_PER_OCTAVE,
+    Analysis, COURSE, Entropic, LOWEST_CUTOFF_HZ, LOWEST_FREQUENCY_HZ, Lane, LaneCoefficients,
+    LaneVoice, Mode, Program, UNITS_PER_OCTAVE,
 };
 use crate::acceleration::Turn;
 use crate::apps::common::amount::{self, write_percent};
@@ -56,150 +54,77 @@ use crate::text::{self, Alignment, TextStyle};
 
 use self::view::{BINS, View};
 
-/// What a setting sets on its lane.
+/// One setting of the applet, in the order of the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Knob {
-    /// The program, one of [`Program::BANK`].
-    Program,
-    /// The frequency, or the grit's density.
+pub enum Setting {
+    /// The algorithm, one of [`Program::ALL`].
+    Algo,
+    /// A bank program's frequency.
     Frequency,
-    /// The program's second dimension.
+    /// A bank program's shape, its second dimension.
     Shape,
-    /// The filter's mode, one of [`Mode::FILTERS`].
+    /// The grit's density.
+    Density,
+    /// The filter's mode, one of [`Mode::ALL`].
     Filter,
     /// The filter's cutoff.
     Cutoff,
     /// The filter's resonance.
     Resonance,
-    /// The noise's colour, one of [`Program::COLORS`].
-    Color,
-    /// The level of every lane.
-    Level,
-}
-
-/// The lanes, in the order of the outputs: the generator, the grit, the
-/// colour.
-const NOISE: usize = 0;
-const GRIT: usize = 1;
-const COLOR: usize = 2;
-
-/// One setting of the applet, in the order of the screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Setting {
-    /// `NOISE`'s program.
-    Program,
-    /// `NOISE`'s frequency.
-    Frequency,
-    /// `NOISE`'s shape.
-    Shape,
-    /// `NOISE`'s filter.
-    Filter,
-    /// `NOISE`'s cutoff.
-    Cutoff,
-    /// `NOISE`'s resonance.
-    Resonance,
-    /// `GRIT`'s density.
-    Density,
-    /// `GRIT`'s filter.
-    GritFilter,
-    /// `GRIT`'s cutoff.
-    GritCutoff,
-    /// `GRIT`'s resonance.
-    GritResonance,
-    /// `COLOR`'s noise.
-    Color,
-    /// The level of every lane.
+    /// The peak level.
     Level,
 }
 
 impl Setting {
     /// Every setting, top to bottom.
-    pub const ALL: [Self; 12] = [
-        Self::Program,
+    pub const ALL: [Self; 8] = [
+        Self::Algo,
         Self::Frequency,
         Self::Shape,
+        Self::Density,
         Self::Filter,
         Self::Cutoff,
         Self::Resonance,
-        Self::Density,
-        Self::GritFilter,
-        Self::GritCutoff,
-        Self::GritResonance,
-        Self::Color,
         Self::Level,
     ];
 
-    /// The lane it sets, and what it sets there; `LEVEL` is `COLOR`'s page.
-    #[must_use]
-    pub const fn knob(self) -> (usize, Knob) {
-        match self {
-            Self::Program => (NOISE, Knob::Program),
-            Self::Frequency => (NOISE, Knob::Frequency),
-            Self::Shape => (NOISE, Knob::Shape),
-            Self::Filter => (NOISE, Knob::Filter),
-            Self::Cutoff => (NOISE, Knob::Cutoff),
-            Self::Resonance => (NOISE, Knob::Resonance),
-            Self::Density => (GRIT, Knob::Frequency),
-            Self::GritFilter => (GRIT, Knob::Filter),
-            Self::GritCutoff => (GRIT, Knob::Cutoff),
-            Self::GritResonance => (GRIT, Knob::Resonance),
-            Self::Color => (COLOR, Knob::Color),
-            Self::Level => (COLOR, Knob::Level),
-        }
-    }
-
-    /// Its parameter's name, the grit's with its initial first
-    /// (`G CUTOFF`): what the probe and the patch file name it by, unique.
+    /// Its name, on screen and for the probe and the patch file.
     #[must_use]
     pub const fn label(self) -> &'static str {
         PARAM_SPECS[self as usize].name
     }
 
-    /// The name on screen: the parameter's without the grit's initial,
-    /// the title naming the lane (`CUTOFF` under `GRIT`), so that the
-    /// filter's pages read alike.
-    #[must_use]
-    pub fn screen_label(self) -> &'static str {
-        let name = self.label();
-        name.strip_prefix("G ").unwrap_or(name)
-    }
-
     /// Where this setting's input is kept, its rank among the assignable
-    /// parameters (journal/D-045): every number; no program, filter or
-    /// colour, which are names.
+    /// parameters (journal/D-045): every number; neither the algorithm nor
+    /// the filter's mode, which are names.
     const fn input_slot(self) -> Option<usize> {
         let slot = match self {
-            Self::Program | Self::Filter | Self::GritFilter | Self::Color => return None,
+            Self::Algo | Self::Filter => return None,
             Self::Frequency => 0,
             Self::Shape => 1,
-            Self::Cutoff => 2,
-            Self::Resonance => 3,
-            Self::Density => 4,
-            Self::GritCutoff => 5,
-            Self::GritResonance => 6,
-            Self::Level => 7,
+            Self::Density => 2,
+            Self::Cutoff => 3,
+            Self::Resonance => 4,
+            Self::Level => 5,
         };
         Some(slot)
     }
 
     /// How an input moves it; `None` for a name.
     const fn rate(self) -> Option<Rate> {
-        if self.input_slot().is_none() {
-            return None;
+        match self {
+            Self::Algo | Self::Filter => None,
+            Self::Frequency | Self::Density | Self::Cutoff => Some(OCTAVE_RATE),
+            Self::Shape | Self::Resonance => Some(amount::RATE),
+            Self::Level => Some(LEVEL_RATE),
         }
-        Some(match self.knob().1 {
-            Knob::Frequency | Knob::Cutoff => OCTAVE_RATE,
-            Knob::Level => LEVEL_RATE,
-            _ => amount::RATE,
-        })
     }
 
     /// The names it picks from, if it is a name.
     const fn names(self) -> Option<&'static [&'static str]> {
-        match self.knob().1 {
-            Knob::Program => Some(&PROGRAM_NAMES),
-            Knob::Filter => Some(&FILTER_NAMES),
-            Knob::Color => Some(&COLOR_NAMES),
+        match self {
+            Self::Algo => Some(&ALGO_NAMES),
+            Self::Filter => Some(&FILTER_NAMES),
             _ => None,
         }
     }
@@ -211,34 +136,24 @@ impl Setting {
 #[allow(clippy::cast_lossless)]
 const OCTAVE_RATE: Rate = Rate::new((0, COURSE as i32), 0, (UNITS_PER_OCTAVE as i32, 1_000));
 
-/// The names of [`Program::BANK`], in its order.
-const PROGRAM_NAMES: [&str; Program::BANK.len()] = {
-    let mut names = [""; Program::BANK.len()];
+/// The names of [`Program::ALL`], in its order.
+const ALGO_NAMES: [&str; Program::ALL.len()] = {
+    let mut names = [""; Program::ALL.len()];
     let mut index = 0;
     while index < names.len() {
-        names[index] = Program::BANK[index].name();
+        names[index] = Program::ALL[index].name();
         index += 1;
     }
     names
 };
 
-/// The names of [`Mode::FILTERS`], in its order.
-const FILTER_NAMES: [&str; Mode::FILTERS.len()] = [
-    Mode::FILTERS[0].name(),
-    Mode::FILTERS[1].name(),
-    Mode::FILTERS[2].name(),
+/// The names of [`Mode::ALL`], in its order.
+const FILTER_NAMES: [&str; Mode::ALL.len()] = [
+    Mode::ALL[0].name(),
+    Mode::ALL[1].name(),
+    Mode::ALL[2].name(),
+    Mode::ALL[3].name(),
 ];
-
-/// The names of [`Program::COLORS`], in its order.
-const COLOR_NAMES: [&str; Program::COLORS.len()] = {
-    let mut names = [""; Program::COLORS.len()];
-    let mut index = 0;
-    while index < names.len() {
-        names[index] = Program::COLORS[index].name();
-        index += 1;
-    }
-    names
-};
 
 /// A frequency or a cutoff named `name`, in hundredths of an octave, a
 /// detent a tenth of one, that takes an input.
@@ -252,36 +167,28 @@ const fn octaves(name: &'static str) -> ParamSpec {
 /// one per [`Setting`]. Frequencies and cutoffs in hundredths of an octave
 /// above their lowest, read as octaves; amounts in thousandths, read as
 /// percent; names by their index; the level in millivolts, read as volts.
-/// The grit's filter takes its initial: the probe and the patch file name a
-/// setting by its name, unique in the applet.
-pub const PARAM_SPECS: [ParamSpec; 12] = [
-    ParamSpec::choice("PROG", &PROGRAM_NAMES),
+pub const PARAM_SPECS: [ParamSpec; 8] = [
+    ParamSpec::choice("ALGO", &ALGO_NAMES),
     octaves("FREQ"),
     amount::spec("SHAPE"),
+    octaves("DENSITY"),
     ParamSpec::choice("FILTER", &FILTER_NAMES),
     octaves("CUTOFF"),
     amount::spec("RESO"),
-    octaves("DENSITY"),
-    ParamSpec::choice("G FILTER", &FILTER_NAMES),
-    octaves("G CUTOFF"),
-    amount::spec("G RESO"),
-    ParamSpec::choice("COLOR", &COLOR_NAMES),
     LEVEL_SPEC,
 ];
 
-/// What each lane plays once its inputs moved its settings: its frequency
-/// (or density) and its cutoff, in hertz.
-pub const OBSERVABLES: [ParamSpec; 4] = [
+/// What the lane plays once its inputs moved its settings: its frequency
+/// (or the grit's density) and its cutoff, in hertz.
+pub const OBSERVABLES: [ParamSpec; 2] = [
     ParamSpec::number("FREQ NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
     ParamSpec::number("CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
-    ParamSpec::number("DENSITY NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
-    ParamSpec::number("G CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
 ];
 
 /// What each setting takes at start: the first version's fixed inputs on
-/// its first generator, each added at one volt per octave (journal/D-061).
+/// its generator, each added at one volt per octave (journal/D-061).
 const DEFAULT_ASSIGNS: [(usize, Assign); 2] =
-    [(2, jack(CvChannel::One)), (0, jack(CvChannel::Two))];
+    [(3, jack(CvChannel::One)), (0, jack(CvChannel::Two))];
 
 /// `channel` added to a setting.
 const fn jack(channel: CvChannel) -> Assign {
@@ -291,60 +198,57 @@ const fn jack(channel: CvChannel) -> Assign {
     }
 }
 
-/// The panel's value of each setting at start: a cluster at 160 Hz on
-/// `NOISE`, the grit at 1.3 kHz, each filter nearly open with a little
-/// resonance; white on `COLOR`, 1.5 V.
-const DEFAULTS: [i32; 12] = [
-    0, 400, 500, 0, 900, 200, // NOISE
-    700, 0, 900, 200, // GRIT
-    0, 1_500, // COLOR, LEVEL
-];
+/// The panel's value of each setting at start: a cluster at 160 Hz, half
+/// detuned, through a low-pass nearly open with a little resonance, 1.5 V;
+/// the grit, when picked, at 1.3 kHz.
+const DEFAULTS: [i32; 8] = [0, 400, 500, 700, 0, 900, 200, 1_500];
 
-/// The pages: the generator's source, then its filter, the grit's on one
-/// page, the colour and the level on the last. Each a range of
-/// [`Setting::ALL`].
-const PAGES: [(usize, usize); 4] = [(0, 3), (3, 6), (6, 10), (10, 12)];
+/// The first page's rows, by kind of algorithm: `ALGO` and what it takes.
+const BANK_ROWS: [Setting; 3] = [Setting::Algo, Setting::Frequency, Setting::Shape];
+const GRIT_ROWS: [Setting; 2] = [Setting::Algo, Setting::Density];
+const COLOR_ROWS: [Setting; 1] = [Setting::Algo];
 
-/// The most rows a page has.
-const PAGE_ROWS: i32 = 4;
+/// The filter's page and the level's.
+const FILTER_ROWS: [Setting; 3] = [Setting::Filter, Setting::Cutoff, Setting::Resonance];
+const LEVEL_ROWS: [Setting; 1] = [Setting::Level];
+
+/// Pages of settings: the algorithm, the filter, the level.
+const PAGES: usize = 3;
+
+/// The most rows a page has: the picture takes the rest of the screen.
+pub const PAGE_ROWS: usize = 3;
 
 /// Right edge of a setting's value, left of the input's name.
 const VALUE_RIGHT: i32 = 98;
 
-/// The three lanes, on A to C by default, D left free; a route may turn
-/// any off, which stops computing it (journal/D-046). All rendered at the
-/// audio rate: nothing another instance's assignment could read
-/// (journal/D-048).
-const PORTS: [Port; LANES] = [
-    Port::audio("NOISE"),
-    Port::audio("GRIT"),
-    Port::audio("COLOR"),
-];
+/// The lane, on A at start; a route may turn it off, which stops computing
+/// it (journal/D-046). Rendered at the audio rate: nothing another
+/// instance's assignment could read (journal/D-048).
+const PORTS: [Port; 1] = [Port::audio("OUT")];
 
-/// A generator, a grit and a coloured noise, and the picture of the lane on
-/// the page.
+/// A noise through a filter, and its picture.
 #[derive(Debug, Clone)]
 pub struct EntropicApp {
-    selected: usize,
+    /// The setting the right encoder changes.
+    selected: Setting,
     /// The panel's value of each setting, in [`Setting::ALL`]'s order,
     /// names by their index.
-    values: [i32; 12],
+    values: [i32; 8],
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
     assign_menu: AssignMenu,
-    /// Which lanes reach a jack: the others are neither prepared nor
-    /// rendered.
-    routed: [bool; LANES],
-    /// The lane on the page, played again for the picture.
+    /// Whether the lane reaches a jack: otherwise it is neither prepared
+    /// nor rendered.
+    routed: bool,
+    /// The lane, played again for the picture.
     preview: Preview,
 }
 
-/// A copy of the lane on the page, at [`PREVIEW_RATE_HZ`], and what it
-/// shows.
+/// A copy of the lane, at [`PREVIEW_RATE_HZ`], and what it shows.
 #[derive(Debug, Clone)]
 struct Preview {
-    /// The lane it plays, and its index, once it has played one.
-    shown: Option<(usize, Lane)>,
+    /// The lane it plays, once it has played one.
+    shown: Option<Lane>,
     coefficients: LaneCoefficients,
     voice: LaneVoice,
     analysis: Analysis<BINS>,
@@ -363,17 +267,16 @@ impl Preview {
         analysis: Analysis::NEW,
     };
 
-    /// Plays [`PREVIEW_SAMPLES`] of `lane`, lane `index`, into the picture:
-    /// a lane changed is prepared again, another lane starts the picture
-    /// afresh.
-    fn follow(&mut self, index: usize, lane: Lane) {
-        if self.shown.map(|(shown, _)| shown) != Some(index) {
+    /// Plays [`PREVIEW_SAMPLES`] of `lane` into the picture: a lane changed
+    /// is prepared again, another algorithm starts the picture afresh.
+    fn follow(&mut self, lane: Lane) {
+        if self.shown.map(|shown| shown.program) != Some(lane.program) {
             self.analysis.clear();
         }
-        if self.shown != Some((index, lane)) {
+        if self.shown != Some(lane) {
             self.coefficients = lane.coefficients(PREVIEW_RATE_HZ);
             self.voice.apply(&self.coefficients);
-            self.shown = Some((index, lane));
+            self.shown = Some(lane);
         }
         for _ in 0..PREVIEW_SAMPLES {
             let sample = self.voice.next(&self.coefficients);
@@ -383,9 +286,43 @@ impl Preview {
     }
 }
 
+/// The settings the screen shows, page after page: at most every one, kept
+/// without the heap.
+#[derive(Debug, Clone, Copy, Default)]
+struct Shown {
+    settings: [Option<Setting>; Setting::ALL.len()],
+    len: usize,
+}
+
+impl Shown {
+    /// Adds `setting` at the end.
+    fn push(&mut self, setting: Setting) {
+        if let Some(place) = self.settings.get_mut(self.len) {
+            *place = Some(setting);
+            self.len += 1;
+        }
+    }
+
+    /// Where `setting` is in the list, if it is.
+    fn position(&self, setting: Setting) -> Option<usize> {
+        self.settings[..self.len]
+            .iter()
+            .position(|shown| *shown == Some(setting))
+    }
+
+    /// The setting `index` places along, held at the last.
+    fn at(&self, index: usize) -> Setting {
+        self.settings
+            .get(index.min(self.len.saturating_sub(1)))
+            .copied()
+            .flatten()
+            .unwrap_or(Setting::Algo)
+    }
+}
+
 impl EntropicApp {
-    /// A cluster, the grit and a white noise, each filter nearly open; the
-    /// first version's inputs on the generator.
+    /// A cluster through a low-pass nearly open; the first version's
+    /// inputs on its cutoff and its frequency.
     #[must_use]
     pub fn new() -> Self {
         fresh::blank(Self::blank).start()
@@ -396,10 +333,10 @@ impl EntropicApp {
     pub const fn blank(token: Blank) -> Unstarted<Self> {
         Unstarted::new(
             Self {
-                selected: 0,
+                selected: Setting::Algo,
                 values: DEFAULTS,
                 assign_menu: AssignMenu::new(),
-                routed: [true; LANES],
+                routed: true,
                 preview: Preview::NEW,
             },
             token,
@@ -411,31 +348,28 @@ impl EntropicApp {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
         self.assign_menu.read(input, assigned);
-        let lane = self.page_lane();
-        self.preview.follow(lane, self.lane(lane, assigned));
+        self.preview.follow(self.lane(assigned));
         self.params(assigned)
     }
 
     /// The submenu follows the panel while it is open; otherwise the left
-    /// encoder picks a setting, the right one changes it, and its click
-    /// opens the setting's submenu.
+    /// encoder walks the settings shown, the right one changes the selected
+    /// one, and its click opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
         if self
             .assign_menu
-            .follow(input, sweep(self.selected()), assigned)
+            .follow(input, sweep(self.selected), assigned)
         {
             return;
         }
-        let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
-        let last = i32::try_from(Setting::ALL.len() - 1).unwrap_or(0);
-        self.selected = usize::try_from(pick.clamp(0, last)).unwrap_or(0);
+        self.walk(i32::from(input.controls.delta(0)));
         if let (true, Some(slot)) = (
             input.buttons.tapped(Button::RightEncoder),
-            self.selected().input_slot(),
+            self.selected.input_slot(),
         ) {
             self.assign_menu.open(slot);
         }
-        let setting = self.selected();
+        let setting = self.selected;
         if let Some(names) = setting.names() {
             // A name is picked by the detents alone, stopping at the ends.
             let detents = i32::from(input.controls.delta(1));
@@ -447,6 +381,49 @@ impl EntropicApp {
             if !turn.is_still() {
                 self.change(setting, turn);
             }
+        }
+    }
+
+    /// Moves the selection `detents` settings along those shown, stopping
+    /// at the ends; a selection the algorithm no longer shows (its setting
+    /// changed through the probe) starts again from `ALGO`.
+    fn walk(&mut self, detents: i32) {
+        let shown = self.shown();
+        let at = shown.position(self.selected).unwrap_or(0);
+        let to = i32::try_from(at)
+            .unwrap_or(0)
+            .saturating_add(detents)
+            .max(0);
+        self.selected = shown.at(usize::try_from(to).unwrap_or(0));
+    }
+
+    /// Every setting the screen shows now, page after page.
+    fn shown(&self) -> Shown {
+        let mut shown = Shown::default();
+        for page in 0..PAGES {
+            for &setting in self.rows(page) {
+                shown.push(setting);
+            }
+        }
+        shown
+    }
+
+    /// The rows of `page`: the algorithm and what it takes, the filter, the
+    /// level.
+    #[must_use]
+    pub fn rows(&self, page: usize) -> &'static [Setting] {
+        match page {
+            0 => match self.algo() {
+                Program::Grit => &GRIT_ROWS,
+                Program::White
+                | Program::Pink
+                | Program::Brown
+                | Program::Blue
+                | Program::Violet => &COLOR_ROWS,
+                _ => &BANK_ROWS,
+            },
+            1 => &FILTER_ROWS,
+            _ => &LEVEL_ROWS,
         }
     }
 
@@ -462,86 +439,63 @@ impl EntropicApp {
         Params::entropic(self.entropic(assigned))
     }
 
-    /// What the voice plays: every lane routed somewhere, its settings moved
-    /// by their inputs.
+    /// What the voice plays: the lane if it is routed somewhere, its
+    /// settings moved by their inputs.
     #[must_use]
     pub fn entropic(&self, assigned: &Assignments<'_>) -> Entropic {
-        let mut lanes = [None; LANES];
-        for (index, (lane, routed)) in lanes.iter_mut().zip(self.routed).enumerate() {
-            if routed {
-                *lane = Some(self.lane(index, assigned));
-            }
-        }
         Entropic {
-            lanes,
+            lane: self.routed.then(|| self.lane(assigned)),
             amplitude: self.played(Setting::Level, assigned),
         }
     }
 
-    /// Lane `index` as it plays, routed or not.
+    /// The algorithm picked.
     #[must_use]
-    pub fn lane(&self, index: usize, assigned: &Assignments<'_>) -> Lane {
+    pub fn algo(&self) -> Program {
+        usize::try_from(self.value(Setting::Algo))
+            .ok()
+            .and_then(|index| Program::ALL.get(index))
+            .copied()
+            .unwrap_or(Program::Cluster)
+    }
+
+    /// The lane as it plays, routed or not: the grit takes `DENSITY` for
+    /// its frequency.
+    #[must_use]
+    pub fn lane(&self, assigned: &Assignments<'_>) -> Lane {
         let played = |setting| u16::try_from(self.played(setting, assigned)).unwrap_or(0);
-        let pick = |setting| usize::try_from(self.value(setting)).unwrap_or(0);
-        let filter = |setting| {
-            Mode::FILTERS
-                .get(pick(setting))
-                .copied()
-                .unwrap_or(Mode::LowPass)
+        let program = self.algo();
+        let frequency = if program == Program::Grit {
+            Setting::Density
+        } else {
+            Setting::Frequency
         };
-        match index {
-            NOISE => Lane {
-                program: Program::BANK
-                    .get(pick(Setting::Program))
-                    .copied()
-                    .unwrap_or(Program::Cluster),
-                frequency: played(Setting::Frequency),
-                shape: played(Setting::Shape),
-                mode: filter(Setting::Filter),
-                cutoff: played(Setting::Cutoff),
-                resonance: played(Setting::Resonance),
-            },
-            GRIT => Lane {
-                program: Program::Grit,
-                frequency: played(Setting::Density),
-                shape: 0,
-                mode: filter(Setting::GritFilter),
-                cutoff: played(Setting::GritCutoff),
-                resonance: played(Setting::GritResonance),
-            },
-            _ => Lane {
-                program: Program::COLORS
-                    .get(pick(Setting::Color))
-                    .copied()
-                    .unwrap_or(Program::White),
-                frequency: 0,
-                shape: 0,
-                mode: Mode::Off,
-                cutoff: COURSE,
-                resonance: 0,
-            },
+        Lane {
+            program,
+            frequency: played(frequency),
+            shape: played(Setting::Shape),
+            mode: usize::try_from(self.value(Setting::Filter))
+                .ok()
+                .and_then(|index| Mode::ALL.get(index))
+                .copied()
+                .unwrap_or(Mode::LowPass),
+            cutoff: played(Setting::Cutoff),
+            resonance: played(Setting::Resonance),
         }
     }
 
     /// The setting the right encoder changes.
     #[must_use]
     pub const fn selected(&self) -> Setting {
-        Setting::ALL[self.selected]
+        self.selected
     }
 
     /// The page of settings on screen, from 0: the selected setting's.
     #[must_use]
     pub fn page(&self) -> usize {
-        PAGES
-            .iter()
-            .position(|&(first, end)| (first..end).contains(&self.selected))
+        (0..PAGES)
+            .find(|&page| self.rows(page).contains(&self.selected))
             .unwrap_or(0)
-    }
-
-    /// The lane the page sets, which the picture shows.
-    #[must_use]
-    pub const fn page_lane(&self) -> usize {
-        self.selected().knob().0
     }
 
     /// The panel's value of `setting`, a name by its index.
@@ -576,15 +530,16 @@ impl EntropicApp {
         }
     }
 
-    /// The picture of the lane on the page.
+    /// The picture of the lane.
     #[must_use]
     pub fn view(&self) -> View<'_> {
         View::new(&self.preview.analysis)
     }
 
-    /// Draws the title and the lane on the page, a page of settings and
-    /// their inputs, the picture of the lane; the selected setting's input
-    /// submenu over them while it is open.
+    /// Draws the title, a page of settings and their inputs, the picture
+    /// of the lane; the selected setting's input submenu over them while it
+    /// is open. Off the first page, the title names the algorithm the
+    /// picture shows.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -601,25 +556,23 @@ impl EntropicApp {
             Point::new(TITLE_LEFT, 0),
             lit,
         );
-        // The lane the page sets and the picture shows.
-        let lane = PORTS[self.page_lane()].name;
-        text::draw(frame, lane, Point::new(last - 1, 0), right);
-
         let page = self.page();
-        let (first, end) = PAGES[page];
+        if page != 0 {
+            text::draw(frame, self.algo().name(), Point::new(last - 1, 0), right);
+        }
+        let rows = i32::try_from(PAGE_ROWS).unwrap_or(3);
         scroll_bar(
             frame,
             0,
             ROW_HEIGHT,
             SCROLL_WIDTH,
-            PAGE_ROWS * ROW_HEIGHT,
+            rows * ROW_HEIGHT,
             page,
-            PAGES.len(),
+            PAGES,
         );
-        for (row, &setting) in (1..).zip(&Setting::ALL[first..end]) {
+        for (row, &setting) in (1..).zip(self.rows(page)) {
             let top = row * ROW_HEIGHT;
-            let label = setting.screen_label();
-            text::draw(frame, label, Point::new(LIST_LEFT + 1, top), lit);
+            text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
             if !self
@@ -632,7 +585,7 @@ impl EntropicApp {
             if let Some(slot) = setting.input_slot() {
                 assigned.draw_input(frame, slot, last - 1, top, lit);
             }
-            if setting == self.selected() {
+            if setting == self.selected {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
             }
         }
@@ -646,7 +599,7 @@ impl EntropicApp {
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
     fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
+        let setting = self.selected;
         let played = self.played(setting, assigned);
         let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
         let now = value_text(setting, played);
@@ -658,16 +611,6 @@ impl EntropicApp {
             now_permille: permille(played),
         };
         self.assign_menu.render(frame, &param, assigned);
-    }
-
-    /// What `setting` plays now, in millihertz: a frequency, a density or a
-    /// cutoff.
-    fn played_millihertz(&self, setting: Setting, assigned: &Assignments<'_>) -> u32 {
-        let lowest = match setting.knob().1 {
-            Knob::Cutoff => LOWEST_CUTOFF_HZ,
-            _ => LOWEST_FREQUENCY_HZ,
-        };
-        millihertz(lowest, self.played(setting, assigned))
     }
 }
 
@@ -701,10 +644,12 @@ fn value_text(setting: Setting, value: i32) -> TextBuf<16> {
         let _ = write!(line, "{name}");
         return line;
     }
-    match setting.knob().1 {
-        Knob::Frequency => write_hertz(&mut line, millihertz(LOWEST_FREQUENCY_HZ, value)),
-        Knob::Cutoff => write_hertz(&mut line, millihertz(LOWEST_CUTOFF_HZ, value)),
-        Knob::Level => return level_text(value),
+    match setting {
+        Setting::Frequency | Setting::Density => {
+            write_hertz(&mut line, millihertz(LOWEST_FREQUENCY_HZ, value));
+        }
+        Setting::Cutoff => write_hertz(&mut line, millihertz(LOWEST_CUTOFF_HZ, value)),
+        Setting::Level => return level_text(value),
         _ => write_percent(&mut line, value),
     }
     line
@@ -747,6 +692,14 @@ impl App for EntropicApp {
         &PARAM_SPECS
     }
 
+    /// Whether the algorithm picked takes setting `index`: `FREQ` and
+    /// `SHAPE` a program of the bank, `DENSITY` the grit, neither a colour.
+    fn param_active(&self, index: usize) -> bool {
+        Setting::ALL
+            .get(index)
+            .is_some_and(|&setting| self.shown().position(setting).is_some())
+    }
+
     fn get(&self, index: usize) -> Option<ParamValue> {
         let setting = *Setting::ALL.get(index)?;
         let value = self.values[index];
@@ -772,15 +725,14 @@ impl App for EntropicApp {
     }
 
     fn observe(&self, index: usize, assigned: &Assignments<'_>) -> Option<ParamValue> {
-        let setting = [
-            Setting::Frequency,
-            Setting::Cutoff,
-            Setting::Density,
-            Setting::GritCutoff,
-        ]
-        .get(index)
-        .copied()?;
-        let millihertz = self.played_millihertz(setting, assigned);
+        let millihertz = match index {
+            0 => millihertz(
+                LOWEST_FREQUENCY_HZ,
+                i32::from(self.lane(assigned).frequency),
+            ),
+            1 => millihertz(LOWEST_CUTOFF_HZ, self.played(Setting::Cutoff, assigned)),
+            _ => return None,
+        };
         Some(ParamValue::Number(
             i32::try_from(millihertz).unwrap_or(i32::MAX),
         ))
@@ -799,7 +751,7 @@ impl App for EntropicApp {
     }
 
     fn set_routed(&mut self, routed: [bool; CV_CHANNELS]) {
-        self.routed = [routed[NOISE], routed[GRIT], routed[COLOR]];
+        self.routed = routed[0];
     }
 
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {

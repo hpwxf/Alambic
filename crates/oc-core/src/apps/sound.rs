@@ -299,7 +299,7 @@ mod tests {
     }
 
     #[test]
-    fn entropic_plays_a_noise_on_each_lane_routed() {
+    fn entropic_plays_its_noise_on_the_first_lane() {
         use crate::apps::entropic::dsp::{COURSE, Entropic, Lane, Mode, Program};
         let lane = Lane {
             program: Program::White,
@@ -310,18 +310,14 @@ mod tests {
             resonance: 0,
         };
         let sound = Entropic {
-            lanes: [Some(lane), None, Some(lane)],
+            lane: Some(lane),
             amplitude: 1_000,
         };
         let mut voice = Voice::new(47_619);
         voice.set_params(&Params::entropic(sound));
         let samples: [_; 256] = core::array::from_fn(|_| voice.next_sample());
         assert!(samples.iter().any(|lanes| lanes[0] != 0));
-        assert!(
-            samples.iter().any(|lanes| lanes[0] != lanes[2]),
-            "seeds apart"
-        );
-        assert!(samples.iter().all(|lanes| lanes[1] == 0 && lanes[3] == 0));
+        assert!(samples.iter().all(|lanes| lanes[1..] == [0; 3]));
         assert!(Params::entropic(sound).as_entropic().is_some());
         assert!(Params::entropic(sound).as_acidity().is_none());
     }

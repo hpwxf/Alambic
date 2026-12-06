@@ -120,7 +120,7 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row, as its nearest note and the cents off it, as in `SUPERSAW`. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
-| `ENTROPIC`   | noises in the manner of a noise plethora: a generator of ten programs, a grit and a coloured noise, the first two through their filters, its spectrum and the distribution of its levels drawn live (below) |
+| `ENTROPIC`   | a noise in the manner of a noise plethora: one of sixteen algorithms through a resonant filter, its spectrum and the distribution of its levels drawn live (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
@@ -202,18 +202,18 @@ How it plays, every setting and its input:
 
 ### `ENTROPIC`
 
-Noises in the manner of Befaco's Noise Plethora (journal/D-061), on three
-ports: `NOISE` (A) plays one of ten programs (`CLUSTER`, `SAWS`, `PRIMES`,
-`RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`), set by a frequency and
-a shape; `GRIT` (B) random impulses at a density; `COLOR` (C) a white, pink,
-brown, blue or violet noise; D stays free. `NOISE` and `GRIT` each have
-their own low-, band- or high-pass filter, resonant. Twelve settings on four
-pages, one lane a page; `CV1` moves the cutoff and `CV2` the frequency of
-`NOISE` at start, at one volt per octave. Under
+A noise in the manner of Befaco's Noise Plethora (journal/D-061) on one
+port, `OUT` (A). The first page picks its algorithm (`ALGO`) and shows, under
+it, what that algorithm takes: ten programs (`CLUSTER`, `SAWS`, `PRIMES`,
+`RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`) a frequency and a shape,
+`GRIT` (random impulses) a density, the five colours (white, pink, brown,
+blue, violet) nothing. The second page is its resonant filter (`LP`, `BP`,
+`HP` or `OFF`), the third its level. `CV1` moves the cutoff and `CV2` the
+frequency at start, at one volt per octave. Under
 the settings, the lane of the page is drawn as it sounds: its spectrum in
 bands half an octave apart and the distribution of its levels.
 
-How it plays, every program, setting and input:
+How it plays, every algorithm, setting and input, and how to read the picture:
 [`crates/oc-core/src/apps/entropic/README.md`](crates/oc-core/src/apps/entropic/README.md).
 
 ### `MELODY`
