@@ -524,3 +524,32 @@ fn a_trigger_starts_the_envelope_which_falls_with_its_decay() {
     }
     assert!(peak(&mut voice, 480) > 500);
 }
+
+#[test]
+fn a_decay_turned_back_off_opens_the_level_without_a_trigger() {
+    let mut voice = EntropicVoice::new();
+    let mut sound = Entropic {
+        lane: Some(colour(WHITE)),
+        amplitude: 1_000,
+        strike: 0,
+        decay: COURSE,
+        random: 0,
+    };
+    let peak = |voice: &mut EntropicVoice, count: usize| {
+        (0..count)
+            .map(|_| voice.next_sample().abs())
+            .max()
+            .unwrap_or(0)
+    };
+    // A decay set, left to fall to silence, no trigger.
+    sound.decay = 500;
+    voice.apply(&Coefficients::new(&sound, RATE));
+    for _ in 0..24_000 {
+        voice.next_sample();
+    }
+    assert!(peak(&mut voice, 480) < 5);
+    // Back to `OFF`: the noise again, continuous.
+    sound.decay = COURSE;
+    voice.apply(&Coefficients::new(&sound, RATE));
+    assert!(peak(&mut voice, 480) > 500);
+}
