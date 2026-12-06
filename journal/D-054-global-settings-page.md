@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)) |
@@ -19,7 +19,9 @@ empty applet `NOTHING` leaves the `SYSTEM` category, heads the menu as `-`, and 
 Needs that appeared since:
 
 * saving and loading patches on the module arrived (D-060), and needed a way in ([R1](#r1));
-* the calibration wizard, reached from `SETUP`, carried a draft of `SETUP` that was not saved ([R2](#r2)).
+* the calibration wizard, reached from `SETUP`, carried a draft of `SETUP` that was not saved ([R2](#r2));
+* leaving the page took a long press of `down`, slower than a click; and the right encoder's click acted on lines
+  the left encoder had picked, with nothing for the right encoder to choose ([R4](#r4)).
 
 ## 2. Options considered
 
@@ -53,6 +55,13 @@ Needs that appeared since:
 
 **The calibration wizard** ([R2](#r2)): a line of `SETUP`; **a line of the global page**.
 
+**Which switch acts on a line** ([R4](#r4)):
+
+* the right encoder's, everywhere;
+* **the left encoder's where the left encoder picks a line that has no value for the right encoder to choose**, the
+  right one's then doing nothing;
+* either.
+
 ## 3. Decision
 
 **The gesture.** A long press of `down` opens the global settings page and closes it again, from an applet's screen
@@ -62,8 +71,10 @@ page will need another gesture.
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
 * one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
-  `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)); four lines fit without scrolling;
-* the left encoder picks a line, stopping at either end; a click of the right encoder acts on it;
+  `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `EXIT` ([R4](#r4)); five lines fit without scrolling;
+* the left encoder picks a line, stopping at either end; a click of the left encoder acts on it, the right one's
+  does nothing ([R4](#r4));
+* `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
 * `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
@@ -72,8 +83,14 @@ page will need another gesture.
 * short presses of `up` and `down` do nothing there;
 * the applets play on behind it.
 
-**The trigger delay** is a line of `SETUP`, `TRIG DLY`, up to 31 ms (D-053, D-055). It is in the screen's draft,
+**The trigger delay** is a line of `SETUP`, `TRIG DELAY`, up to 31 ms (D-053, D-055). It is in the screen's draft,
 applied at once, kept and written to flash by `SAVE`, dropped by `EXIT`.
+
+**The left switch acts where the left encoder picks** ([R4](#r4)). On the engine's pages, a line the left encoder
+picks and that has no value for the right encoder to choose is acted on by the left encoder's click alone: every line
+of this page, `SAVE` and `EXIT` of `SETUP` (D-026), `EXIT` of `PATCHES` and the name editor's actions (D-060). Where
+the right encoder chooses (a setting of `SETUP`, a slot's action, a letter), its click still acts. The calibration
+wizard, whose steps `up` and `down` walk, and the assignment submenu, inside an applet, keep the right switch.
 
 **`SETUP` leaves the app menu** (`MenuEntry::Setup` and `MenuOutcome::OpenSetup` removed). The power-up gesture
 `up` + `down` (safe mode) still opens it.
@@ -95,6 +112,10 @@ no title.
   `EXIT`.
 * **`-` everywhere rather than in the menu only.** `-` says the slot is empty without naming it as an app. A file
   that still says `NOTHING` loads as if the slot were missing, which gives the same result.
+* **The left switch rather than the right one where the left encoder picks** ([R4](#r4)). The hand that picked the
+  line clicks it without moving to the other encoder; the right one's click doing nothing there rather than acting
+  too keeps one gesture per line, asked for by the user.
+* **An `EXIT` line rather than the long `down` alone** ([R4](#r4)). A click is quicker than a one-second press.
 * **`CALIBRATE` on the page rather than in `SETUP`** ([R2](#r2)). The wizard then starts from the settings in force,
   and no longer carries an unsaved draft of `SETUP`.
 
@@ -103,6 +124,8 @@ no title.
 * The need for an applet's options page on the same gesture: one more gesture (a long press of an encoder), or a line
   of the global page that opens the focused applet's.
 * A global page longer than the screen (more patch lines, MIDI): scrolling, as on the routing page.
+* Use showing the right switch's click missed where it no longer acts (a habit from the reference firmware): let
+  either switch act there.
 * Old patch files to reload as they are: accept `NOTHING` as an alias of `-` when reading.
 
 ## Revisions
@@ -140,3 +163,13 @@ no title.
 * D-060's revision of 2026-12-05 added `PATCH RESET` under `PATCH SAVE/LOAD`. The page has four lines:
   `PATCH SAVE/LOAD`, `PATCH RESET`, `SETUP`, `CALIBRATE`. `CALIBRATE` is the fourth, not the third, and four lines
   still fit without scrolling (`crates/oc-core/src/global.rs`).
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: `EXIT` on the page; the left switch acts where the left encoder picks
+
+* An `EXIT` line under `CALIBRATE` goes back to the applet, quicker than a long `down`; five lines.
+* The lines of this page, `SAVE` and `EXIT` of `SETUP` (D-026), `EXIT` of `PATCHES` and the name editor's actions
+  (D-060) take the left encoder's click, the right one's no longer acting there. The text said a click of the right
+  encoder acted on a line of this page.
+* `SETUP`'s trigger delay line reads `TRIG DELAY`, no longer `TRIG DLY`.

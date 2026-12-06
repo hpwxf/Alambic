@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)) |
@@ -22,7 +22,8 @@ can save it, to a file (D-050). On 2026-12-05, saving and reloading the patch on
 Needs that appeared since:
 
 * putting the module back as it starts without a patch, without a power cycle ([R1](#r1));
-* knowing how a patch is found in flash, and what that costs, which the decision left implicit ([R2](#r2)).
+* knowing how a patch is found in flash, and what that costs, which the decision left implicit ([R2](#r2));
+* `SAVE` offered first on a slot holding a patch, where loading it is the usual wish ([R4](#r4)).
 
 ## 2. Options considered
 
@@ -84,8 +85,10 @@ is ever on the stack. A format byte comes first.
   (`set_patch_directory`).
 
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots and `EXIT`; the chosen
-line's action at the right, `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that
-overwrites, a turn cancelling. A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
+line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
+([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
+cancelling. `EXIT` and the name editor's actions (`RENAME`, `CANCEL`, `DEL`) take the left encoder's click, a slot's
+action and a letter the right one's (D-054, revision of 2026-12-06). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
 **`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
 `AppHost::reset_patch` puts the module back as it starts without a patch. Nothing is written to flash: the saved
@@ -119,6 +122,8 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
   recycle.
 * **A second click rather than an immediate `DEL` or overwrite.** Chosen at review; the reason is not recorded.
+* **`LOAD` first rather than `SAVE` on a slot holding a patch** ([R4](#r4)). Loading is what a full slot is most
+  often picked for; `SAVE` over it asks `SURE?` anyway.
 * **The last patch at power-up rather than `SETUP`'s startup applet.** The module gives back what was left on it.
 * **A compact bank for Rack rather than a 44 KiB image in base64.** The bank holds the last slot and the patches
   only, not the whole region.
@@ -184,3 +189,12 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * The text said that `Settings` format 5 still read formats 4 and 3. D-028's revision of 2026-12-05 (bis) removed
   them once the module had been saved again in format 5: only format 5 is read
   (`crates/oc-core/src/settings.rs`).
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06: `LOAD` first; the left switch on `EXIT` and the editor's actions
+
+* On a slot holding a patch the right encoder offers `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first; the text
+  had `SAVE` first.
+* `EXIT` and the name editor's actions take the left encoder's click, the right one's no longer acting there (D-054,
+  revision of 2026-12-06).
