@@ -14,7 +14,7 @@
 
 ## Tests
 
-* `crates/oc-core/tests/recorder.rs` : 23 tests (21, puis le début qui recule et la tête ramenée au nouveau début) (lecture fidèle, `APPEND`, gates `REC` / `PLAY`, `RESET`, `ONCE`,
+* `crates/oc-core/tests/recorder.rs` : 23 tests (21, puis le début qui recule, la lecture continuant où elle est) (lecture fidèle, `APPEND`, gates `REC` / `PLAY`, `RESET`, `ONCE`,
   OU des gates sur une trame, interpolation, arena pleine, `VOICES`, rapport, `SPEED CLOCK`, `SAMPLE CLOCK`, `Busy`,
   bail de l'hôte, aperçu par morceaux égal au min / max direct, `TRANSPORT` au panneau, plage).
 * Scénario `recorder` : une seconde enregistrée (1 240 trames, l'horloge simulée comptant ses lectures), rejouée.

@@ -1165,8 +1165,7 @@ a scope.
 3. `TR4`: the playback starts again at the beginning of the range.
 4. A click on the left encoder: `EDIT`, `START` and `END` in place of the
    settings; turning moves the dotted marks, and the playback stays between
-   them; while it plays, a turn of the left encoder either way takes the
-   playhead to the new start at once.
+   them; a click on the right encoder plays or stops.
 5. `SPEED CLOCK` with a clock on `TR1` while recording, then the same clock
    twice as fast: the playback goes twice as fast; `RATIO /2` brings it back.
 6. `SAMPLE CLOCK`: A steps on each clock.

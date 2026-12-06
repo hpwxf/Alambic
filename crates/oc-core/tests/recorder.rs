@@ -448,15 +448,30 @@ fn the_start_moves_back_as_it_moved_on() {
 }
 
 #[test]
-fn moving_the_start_back_takes_the_playback_there() {
+fn moving_the_start_back_leaves_the_playback_where_it_is() {
     let mut rig = Rig::arena();
     rig.record((0..10).map(|i| i * 10));
     panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
     panel(&mut rig, ButtonEvents::default(), [5, 0]);
     assert_eq!(rig.play(2), [50, 60]);
-    // Ten frames, a frame a detent: back to frame 3, heard at once.
+    // Ten frames, a frame a detent: back to frame 3, the playback going on.
     panel(&mut rig, ButtonEvents::default(), [-2, 0]);
     assert_eq!(rig.app.take().start, 3);
-    assert_eq!(rig.app.outputs()[0], 30, "on the tick of the turn");
-    assert_eq!(rig.tick([0; 4])[0], 40);
+    assert_eq!(rig.app.outputs()[0], 70, "on from where it was");
+    // Moved past the playhead, the start takes it along.
+    panel(&mut rig, ButtonEvents::default(), [6, 0]);
+    assert_eq!(rig.app.take().start, 9);
+    assert_eq!(rig.app.outputs()[0], 90);
+}
+
+#[test]
+fn in_the_editor_the_right_switch_plays_and_stops() {
+    let mut rig = Rig::arena();
+    rig.record((0..10).map(|i| i * 10));
+    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::RightEncoder), [0; ENCODERS]);
+    assert_eq!(rig.app.transport(), Transport::Playing);
+    assert!(rig.app.editing());
+    panel(&mut rig, tapped(Button::RightEncoder), [0; ENCODERS]);
+    assert_eq!(rig.app.transport(), Transport::Stopped);
 }

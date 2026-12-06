@@ -40,8 +40,8 @@ pendant `REC`), ou `FULL`, `MEM BUSY`, `NO MEMORY`. Quatre lignes de réglages p
 une bande par voie, min / max par colonne, pointillé hors de la plage, bornes en pointillé, tête en vidéo inverse.
 
 **Plage utile.** Clic gauche : édition (`START`, `END` à la place des réglages) ; encodeur gauche pour le début,
-droit pour la fin, une colonne par cran (une trame au moins) ; un nouveau début ramène aussitôt la lecture, dans
-les deux sens ; clic gauche pour sortir.
+droit pour la fin, une colonne par cran (une trame au moins) ; la lecture continue où elle est, sauf si la plage
+la laisse dehors ; clic droit pour lire ou arrêter ; clic gauche pour sortir.
 
 ## Architecture
 

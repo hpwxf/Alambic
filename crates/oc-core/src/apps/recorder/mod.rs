@@ -14,8 +14,8 @@
 //!
 //! Panel: the left encoder picks a setting, the right one changes it. The
 //! left switch edits the range: the left encoder moves its start, the right
-//! one its end, each move taking the playback back to the start, and the
-//! left switch leaves. Under the settings, the shape of
+//! one its end, the right switch plays or stops, and the left switch
+//! leaves. Under the settings, the shape of
 //! the recording, the range marked and the playhead.
 //!
 //! The recording lives in the arena, which the host lends to one instance
@@ -789,6 +789,14 @@ impl RecorderApp {
         }
         if self.editing {
             self.edit_range(i32::from(input.controls.delta(0)), input.turn(1));
+            // The right switch plays or stops, to hear the range being set.
+            if input.buttons.tapped(Button::RightEncoder) {
+                self.request = Some(if self.transport == Transport::Playing {
+                    Request::Stop
+                } else {
+                    Request::Play
+                });
+            }
             return;
         }
         let picks = i32::from(input.controls.delta(0));
@@ -833,11 +841,11 @@ impl RecorderApp {
         let (start, end) = (self.take.start, self.take.end);
         let start = moved(start, i64::from(starts));
         let end = moved(end, i64::from(ends.over(COLUMNS_U32)));
-        let before = self.take.start;
         self.take.set_range(start.min(end.saturating_sub(1)), end);
-        // A new start, either way, is heard at once; a new end only when the
-        // playhead falls outside.
-        if self.take.start != before || self.position >= Position::at(self.take.end) {
+        // The playback goes on where it is, unless the range left it out.
+        if self.position < Position::at(self.take.start)
+            || self.position >= Position::at(self.take.end)
+        {
             self.rewind();
         }
     }

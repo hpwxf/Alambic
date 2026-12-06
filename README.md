@@ -273,8 +273,8 @@ picks `REC` or `PLAY`, its click starts or stops it.
 
 Below the settings, the shape of the take, a band per voice, the playhead
 across it. A click on the left encoder edits the part that plays: the left
-encoder moves its start, the right one its end; a new start is heard at
-once, the playback taken back to it. The take lives in the
+encoder moves its start, the right one its end, and a click on the right
+encoder plays or stops. The take lives in the
 module's RAM: it is lost at power-off, when the slot gets another applet,
 or when a patch loads, and it is not saved with a patch (its settings are).
 Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`.
