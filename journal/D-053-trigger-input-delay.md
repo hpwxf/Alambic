@@ -1,128 +1,165 @@
-# D-053 — Une CV lue sur un trigger : triggers avant l'ADC, délai par entrée trigger
+# D-053 — A CV read on a trigger: triggers before the CVs, one global trigger delay
 
 | | |
 |---|---|
-| **Identifiant** | D-053 |
-| **Date** | 2026-12-04 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | triggers lus avant l'ADC : `057fb66` ; délai global, ADR et implémentation : le commit de cette entrée (le délai par port, essayé sur la branche le même jour, a été retiré de l'historique avant publication) |
-| **Relations** | issue #42 ; étend la carte d'entrées de D-046 et ses ports internes (D-048, révision du 2026-11-27) ; front capturé de D-019 et D-023 ; texte du fichier de patch de D-050 ; l'échantillonnage non bloquant de l'ADC reste aux pistes de D-023 |
+| **Identifier** | D-053 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | triggers read before the ADC: `057fb66`; the global delay, entry and implementation: `5dd01b9` (the delay per port, tried on the branch the same day, was removed from the history before publication); [R2](#r2) `a9472a5` |
+| **Relations** | issue #42; applies to the input map of D-046 and its internal ports (D-048, revision of 2026-11-27); the captured edge of D-019 and D-023; a row of `SETUP` (D-026), reached from the global settings page (D-054); kept in the system settings (D-028); in time, and the CV conversions made continuous, by D-055 |
 
-## 1. Contexte
+## 1. Context
 
-Une applet qui verrouille une CV sur un front d'horloge (`MelodyApp::edge` : `TRANSPOSE`, `ROOT`) doit lire la CV
-envoyée avec ce front. Or chaque tick du firmware convertissait les quatre CV (≈ 72 µs chacune, ≈ 288 µs en tout,
-bloquant) **avant** de lire les fronts capturés. Un front tombé pendant la conversion est rapporté dans ce tick ; une
-voie convertie avant lui garde la valeur d'avant : environ un front sur cinq sur `CV1`, jusqu'à ≈ 0 sur `CV4`. Le
-résultat est une fausse note pendant tout un pas, pas un flou de timing. S'y ajoute le temps d'établissement de la
-source elle-même (séquenceur, quantificateur, S&H en amont).
+An applet that latches a CV on a clock edge (`MelodyApp::edge`: `TRANSPOSE`, `ROOT`) must read the CV sent with that
+edge. On 2026-12-04 each firmware tick converted the four CVs (about 72 µs each, 288 µs in all, blocking) **before**
+reading the captured edges. An edge that fell during the conversions was reported in that tick, while a channel
+converted before it kept the previous value: about one edge in five on `CV1`, down to almost none on `CV4`. The
+result was a wrong note for a whole step, not a timing blur. The source's own settling time adds to it (a sequencer,
+a quantiser, a sample and hold upstream).
 
-Les routes internes (D-048) n'en souffrent pas : un trigger et une CV qu'une applet publie dans le même tick arrivent
-ensemble, un tick plus tard.
+Internal routes (D-048) do not suffer from it: a trigger and a CV that an applet publishes in the same tick arrive
+together, one tick later.
 
-Ailleurs : Phazerville lit les triggers au début de chaque tick et fait attendre `HEMISPHERE_ADC_LAG` (33 ticks,
-≈ 2 ms) les applets qui échantillonnent une CV sur une horloge ; squares-and-circles a un `TRIG-In-Delay` global de
-0 à 49,5 ms par pas de 0,5 ms. Tous deux retardent le trigger au lieu de viser l'exactitude au front.
+Elsewhere:
 
-## 2. Options envisagées
+* Phazerville reads the triggers at the start of each tick and makes the applets that sample a CV on a clock wait
+  `HEMISPHERE_ADC_LAG` (33 ticks, about 2 ms);
+* squares-and-circles has a global `TRIG-In-Delay` of 0 to 49.5 ms in steps of 0.5 ms.
 
-* **L'ordre dans le tick** : lire les triggers puis convertir (gratuit, firmware seul) ; ou garder l'ordre et ne
-  compter que sur un délai.
-* **Où vit le délai** : dans chaque applet qui verrouille une CV (la `Phazerville`) ; global au module
-  (squares-and-circles) ; ou par port d'entrée trigger, dans la carte d'entrées de l'instance (D-046), que les
-  applets ignorent.
-* **Ce qu'il retarde** : les seuls fronts (une file d'instants) ; ou le niveau, un bit par tick dans un registre à
-  décalage.
-* **Sa plage** : 0 à 31 ticks (un `u32`) ; plus long, au prix d'un tableau.
-* **Les sources couvertes** : les seules prises ; ou aussi un port interne (D-048), ce qui compense une chaîne
-  d'applets.
-* **L'édition à la page de routage** : une ligne de plus par entrée trigger ; ou deux champs sur la ligne de l'entrée,
-  comme `KEY` et `CHORD` de `MELODY`.
-* **À la sonde** : une requête de plus ; ou un champ de plus dans `SetInput`, l'entrée décrite en entier d'un coup.
-* **L'échantillonnage non bloquant de l'ADC** (troisième volet de l'issue) : horloge plus rapide, conversions
-  lancées puis lues au tick suivant, ou chaîne timer → ADC_ETC → DMA.
+Both delay the trigger rather than aim for exactness at the edge.
 
-## 3. Ce que l'assistant a proposé
+Two requirements came after the first implementation ([R1](#r1)): a single global setting, kept with the system
+settings, and "ideally, the difference between internal and external routing should be inaudible".
 
-Lire les triggers avant l'ADC : chaque front rapporté précède alors les quatre conversions, et la source a 0 à
-≈ 288 µs pour s'établir. Puis un délai par port d'entrée trigger, de 0 à 31 ms par pas d'un tick, 0 par défaut,
-dans la carte d'entrées : un registre `u32` par voie trigger de chaque instance, un bit par tick, lu au bit du
-délai, ce qui garde exact un délai plus long que la période (tout front en attente est gardé), pour quelques octets
-par instance. Pour les deux genres de source. À l'écran, deux champs sur la ligne de l'entrée (`CLOCK <- TR1 +2ms`),
-l'encodeur gauche passant de l'un à l'autre ; à la sonde, `SetInput` porte le délai (protocole 13) et le texte
-`tr1+2` ; dans le fichier de patch, le même texte, sans changer `format = 1`. L'ADC non bloquant après mesure.
+## 2. Options considered
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Order within the tick:** read the triggers, then the CVs (free, firmware only); or keep the order and rely on a
+delay alone.
 
-Les propositions, l'utilisateur ayant demandé les trois volets de l'issue et l'option ADC « pas maintenant »
-(2026-12-04) :
+**Where the delay lives:**
 
-* **Triggers lus avant l'ADC**, dans la boucle du firmware (`main.rs`). Le simulateur et Rack lisent tout d'un coup
-  et n'ont pas ce décalage.
-* **Délai par port d'entrée trigger, dans `InputRoute`** : `delays`, de 0 à [`MAX_TRIGGER_DELAY`] = 31 ticks
-  (31 ms), 0 par défaut ; refusé sur un port CV et au-delà de 31. Le registre (`history`) est un état du `Slot`,
-  pas de la carte : il avance à chaque tick quel que soit le délai, si bien qu'un délai changé en cours de jeu
-  reprend aussitôt le passé ; un emplacement neuf (autre applet) repart d'une carte d'identité et d'un passé bas.
-  Le niveau est retardé, pas seulement les fronts : une impulsion plus courte qu'un tick, capturée (D-019), reste
-  haute un tick, et ressort telle quelle.
-* **Pour toutes les sources** : prise, port interne, `OFF` (sans effet).
-* **Page de routage** : une entrée trigger a deux champs, sa source et son délai (`+0ms` à `+31ms`) ; l'encodeur
-  gauche parcourt les champs, l'encodeur droit tourne celui choisi, sans boucler.
-* **Protocole 13** : `SetInput` porte `delay`, `Instance` porte `delays` ; le texte d'une entrée est `TR1`, ou
-  `TR1 +2ms` (lu aussi `tr1+2`, `tr1+2ms`) ; un texte sans délai le remet à 0. Le fichier de patch écrit ce texte,
-  et un ancien fichier se lit tel quel.
-* **ADC non bloquant** : pas maintenant ; à trancher entre les pistes de D-023 sur `cargo probe stats` (étape
-  `sample`), le bruit et `sweep`, avec la contrainte qu'un front rapporté reste apparié à une conversion prise après
-  lui. Un tick à 2 kHz attend ce choix.
+* in each applet that latches a CV (Phazerville's way);
+* per trigger input port, in the instance's input map (D-046), which applets ignore ([R0](#r0));
+* global to the module (squares-and-circles' way) ([R1](#r1));
+* global, plus a delay per port ([R1](#r1)).
 
-Pourquoi : le premier point corrige le cas courant pour rien. Le délai couvre le reste (une source lente, une chaîne
-d'applets) là où le choix a un sens, l'entrée de l'instance, sans qu'une applet ait à le connaître ; tout reste dans
-`oc-core` (D-002), testé une fois, déterministe pour le freeze, la sonde et les scénarios. Un délai retarde tout ce
-que l'applet joue, mais un tempo mesuré ne change pas, tous les fronts bougeant ensemble ; l'horloge et le reset
-d'une même applet prennent le même délai (le reset armé de `MELODY` tolère un écart).
+**Where it is stored:** in the system settings (flash); or in the patch ([R1](#r1)).
 
-## 5. Ce qui nous ferait changer d'avis
+**What it delays:** the edges alone (a queue of instants); or the level, one bit per tick in a shift register.
 
-* Une fausse note encore entendue au point 8 de 9.3 de `TESTING.md` avec les triggers lus en premier et un délai de
-  quelques ms : la source n'est pas en cause, chercher dans l'applet.
-* Le besoin de plus de 31 ms (un module lent en amont) : un registre plus long, ou une file d'instants.
-* Le besoin d'un délai sur une entrée CV ou d'une avance (un trigger en retard sur sa CV) : ce n'est plus le même
-  outil.
-* Un tick plus rapide : le délai compte en ticks, son pas et sa plage changent avec lui.
+**Its unit:** ticks; or time, converted to ticks at the tick's period ([R2](#r2)).
 
-## Révision du 2026-12-04 : un seul délai, global, dans `SETUP`
+**Sources covered:** the jacks `TR1`–`TR4` only, once before routing; or every trigger input port, jack or internal
+port (D-048), which also compensates a chain of applets.
 
-**Contexte.** Comparé au `TRIG-In-Delay` de squares-and-circles, un réglage global, l'utilisateur ne garde que lui :
-« juste un réglage global ». Il le veut dans les réglages système (`SETUP`), avec leur mécanisme d'enregistrement, et
-non dans la carte d'entrées. Sur la portée : « idéalement, la différence entre un routage interne ou externe devrait
-être inaudible ».
+**Non-blocking sampling of the ADC** (the issue's third part): a faster ADC clock, conversions started then read on
+the next tick, or a timer → ADC_ETC chain. Left to D-023's leads, then settled by D-055.
 
-**Options.** Délai global seul, ou ajouté au délai par port ; écrit dans les réglages système (flash) ou dans le patch ;
-appliqué aux seules prises `TR1`–`TR4` (une fois, avant le routage), ou à tout port d'entrée trigger, prise ou port
-interne.
+## 3. Decision
 
-**Décidé.**
+**Triggers first.** The firmware's loop reads the captured triggers, then the latest CV conversions (`main.rs`). Since
+D-055 the hardware converts the CVs continuously, and an edge is paired with a CV converted after it by the delay,
+which exceeds a conversion's age ([R3](#r3)). The simulator and Rack read everything at once.
 
-* **Un seul délai, global**, de 0 à [`MAX_TRIGGER_DELAY`] = 31 ticks : le délai par port est retiré, avec le second
-  champ de la page de routage, les champs `delay` / `delays` d'un protocole 13 jamais publié (le protocole reste à 12) et le
-  texte `TR1 +2ms` de la sonde et du fichier de patch (les révisions du jour de D-046, D-048 et D-050 sont retirées).
-* **Dans `Settings`** (`trigger_delay`), ligne `TRIG DLY` de `SETUP` (D-054) : brouillon en vigueur pendant l'écran,
-  `SAVE` l'écrit en flash, `EXIT` le défait. Jamais dans un fichier de patch (D-050 ne touche pas les réglages
-  système). Le format des réglages passe à 2 ; le format 1 est encore lu, délai à 0, pour qu'un module mis à jour garde
-  sa calibration (D-028, révision du 2026-12-04).
-* **Sur tout port d'entrée trigger**, prise ou port interne : chaque emplacement garde son registre par voie et lit le
-  bit du délai commun (`AppHost::set_trigger_delay`, que le moteur tient du réglage à chaque tick). Une horloge sortie
-  sur `D` et câblée dans `TR1` ou routée en interne (`1:THRU`) arrive avec le même délai : le câble et la route
-  sonnent pareil. Seul le tick du saut interne les distingue encore, comme le tick de la conversion pour le câble.
-* La sonde et la page web n'ont pas encore accès au délai ; il se règle au panneau.
+**One global delay** ([R1](#r1)):
 
-**Ce qui ferait changer d'avis.** Le besoin d'un délai différent pour deux sources (une seule lente) : un délai par
-port, en plus du global. Une chaîne d'applets internes à compenser, sans retarder les prises : un réglage de portée.
+* kept in time, `Settings::trigger_delay_micros`, from 0 to 31 ms (`MAX_TRIGGER_DELAY_MICROS`) ([R2](#r2));
+* set on the `TRIG DLY` row of `SETUP`, in steps of one tick, the value shown being the one applied ([R3](#r3)); a
+  draft while the screen is open, written to flash by `SAVE`, undone by `EXIT`; never in a patch file;
+* 0 in the core (simulator, Rack), 1 ms on the module (`MODULE_TRIGGER_DELAY_MICROS`, D-055);
+* converted to ticks at the engine's tick period, rounded up, at most 63 ticks (`MAX_TRIGGER_DELAY`).
 
-## Révision du 2026-12-04 : le délai compte en temps
+**On every trigger input port**, jack or another instance's port:
 
-Le délai est gardé en microsecondes (`Settings::trigger_delay_micros`, pas de 0,5 ms) et converti en ticks selon la
-période du tick, pour garder son sens si la cadence de la boucle change ; il sert aussi à apparier un front et une CV
-convertie après lui, les CV étant désormais converties en continu. Défaut : 0 dans le cœur (simulateur, Rack), 1 ms
-sur le module. Le détail : D-055, révision du 2026-12-04.
+* each slot keeps a history per trigger lane, a `u64` with one bit per tick (`TriggerHistory`) ([R3](#r3)), and
+  reads the bit of the shared delay (`AppHost::set_trigger_delay`, which the engine sets from the setting each tick);
+* the history moves on every tick whatever the delay, so a delay changed while playing reads the past at once; a
+  slot given another applet starts from a low past;
+* the level is delayed, not only the edges: a pulse shorter than a tick, captured (D-019), stays high one tick and
+  comes out as it went in, and a delay longer than the clock's period keeps every edge.
+
+**Not reached by the probe** nor the web page; it is set on the panel.
+
+## 4. Why
+
+* **Triggers first rather than a delay alone.** It fixed the common case for nothing.
+* **A delay at the input rather than in each applet.** The applet need not know it; everything stays in `oc-core`
+  (D-002), tested once, deterministic for the freeze, the probe and the scenarios.
+* **Global rather than per port** ([R1](#r1)). The delay per port was rejected at review, after comparison with
+  squares-and-circles' global setting, and withdrawn before publication.
+* **In the system settings rather than in the patch** ([R1](#r1)). Asked for at review: in `SETUP`, with its saving
+  mechanism. D-050 leaves the system settings alone, so a patch never carries it.
+* **Every trigger input port rather than the jacks alone** ([R1](#r1)). A clock patched from `D` into `TR1` and the
+  same clock routed internally (`1:THRU`) arrive with the same delay: cable and route sound alike. Only the tick of
+  the internal hop, as the tick of the conversion for the cable, still tells them apart.
+* **The level in a shift register rather than a queue of edges.** It keeps a delay longer than the period exact for
+  a few bytes per instance.
+* **Time rather than ticks** ([R2](#r2)). The delay keeps its meaning if the loop's rate changes, and pairs an edge
+  with a CV converted after it.
+* **A step of one tick rather than 0.5 ms** ([R3](#r3)). At 1 kHz a 0.5 ms step showed a value that was not the one
+  applied (D-055).
+* A delay shifts everything the applet plays, but a measured tempo does not change, every edge moving together;
+  an applet's clock and reset take the same delay (`MELODY`'s armed reset tolerates a gap).
+
+## 5. What would change our mind
+
+* A wrong note still heard at step 8 of `TESTING.md` 9.3 with the triggers read first and a delay of a few ms: the
+  source is not the cause; look into the applet.
+* A need for more than 31 ms (a slow module upstream): raise the setting's bound, up to 63 ticks of the register;
+  beyond, a longer register or a queue of instants.
+* A need for a delay on a CV input, or for an advance (a trigger late on its CV): no longer the same tool.
+* A need for different delays on two sources (only one of them slow): a delay per port, in addition to the global
+  one.
+* A chain of internal applets to compensate without delaying the jacks: a setting for the delay's scope.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-04: initial decision
+
+* Triggers read before the ADC in the firmware's loop (`057fb66`): each reported edge preceded the four conversions,
+  giving the source 0 to about 288 µs to settle.
+* A delay per trigger input port in `InputRoute` (`delays`), 0 to 31 ticks (a `u32` register per lane), 0 by
+  default, refused on a CV port; two fields on the routing page's input row (`CLOCK <- TR1 +2ms`); protocol 13
+  (`SetInput` with `delay`); the text `TR1 +2ms` in the probe and the patch file.
+* Non-blocking ADC: not now, to be settled among D-023's leads; a 2 kHz tick waits for that choice.
+* Signal recorded then: a faster tick would change the delay's step and range, the delay counting in ticks; see
+  [R2](#r2).
+
+<a id="r1"></a>
+
+### R1 — 2026-12-04: one global delay, in `SETUP`
+
+* Compared with squares-and-circles' global `TRIG-In-Delay`, only a global setting is kept, in the system settings
+  with their saving mechanism, not in the input map.
+* The delay per port goes, with the routing page's second field, the `delay` / `delays` fields of a protocol 13
+  never published (the protocol stays at 12), and the `TR1 +2ms` text; the same-day revisions of D-046, D-048 and
+  D-050 are withdrawn.
+* `Settings::trigger_delay`, row `TRIG DLY` of `SETUP` (D-054); settings format 2, format 1 still read with a delay
+  of 0 (D-028).
+* On every trigger input port, jack or internal, each slot reading the shared delay.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-04: the delay counts in time
+
+* The delay is kept in microseconds (`Settings::trigger_delay_micros`, a 0.5 ms step then) and converted to ticks at
+  the tick's period, so it keeps its meaning if the loop's rate changes. It also pairs an edge with a CV converted
+  after it, the CVs being converted continuously from then on.
+* Default 0 in the core (simulator, Rack), 1 ms on the module. Detail in D-055, revision of 2026-12-04.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: recorded on consolidation, what D-055 changed
+
+The text had not followed D-055; the code had.
+
+* The history per lane is a `u64` (`TriggerHistory`), 63 ticks at most (`MAX_TRIGGER_DELAY`), so that 31 ms still
+  fits at 2 kHz; no longer a `u32`.
+* `SETUP` steps the delay by one tick (the engine's period, 1 ms today) and shows the value applied, rounded up to the
+  tick; no longer by 0.5 ms.
+* The CVs are converted continuously by the hardware; the triggers are still read first, and the delay, above a
+  conversion's age, pairs an edge with a CV converted after it.
+* Settings formats 1 and 2 are no longer read; the format is 5 today (D-059, D-060).
