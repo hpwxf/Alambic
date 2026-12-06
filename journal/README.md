@@ -126,7 +126,7 @@ French writes its own in French (`adoptée`, `révisée`, `rétrospective`, `pro
 | [D-017](D-017-ci-and-lint-policy.md) | CI on GitHub Actions, `clippy::pedantic` on host and ARM, a pinned toolchain equal to the MSRV, macOS tests on demand, the VCV plugin outside CI | adopted (retrospective), revised |
 | [D-018](D-018-release-profile-and-panic.md) | release profile: fat LTO, `overflow-checks` on, `opt-level = "s"` by default (D-038); a panic stops the module (SOS), its message never sent | adopted (retrospective), revised |
 | [D-019](D-019-debounce-and-activity-detection.md) | 3-sample debounce for buttons, trigger edges captured by hardware; activity by peak-to-peak, no cable presence | adopted (retrospective), revised |
-| [D-020](D-020-boot-splash.md) | boot screen: 1.5 s, outputs at rest, rendered every tick | adopted (retrospective) |
+| [D-020](D-020-boot-splash.md) | boot screen: 1.5 s, outputs at rest, drawn and sent whole every tick; the build identifier and power-up gestures on it | adopted (retrospective), revised |
 | [D-021](D-021-app-host-and-menu-chord.md) | resident applets, the menu on the `up` + `down` chord, `up` / `down` acting on release; instances (D-046); a two-column menu by category, `-` first, `SETUP` outside it | adopted (retrospective), revised |
 | [D-022](D-022-license.md) | `MIT OR Apache-2.0` licence, never written down as a decision | adopted (retrospective) |
 | [D-023](D-023-dual-rate-signal-isr.md) | option C+: a 1 kHz loop without gaps (hardware-captured edges, the screen by pages) | adopted, revised |
