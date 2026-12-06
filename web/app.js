@@ -24,10 +24,22 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A request answered by a list that a done closes. */
 const UNTIL_DONE = Infinity;
+/**
+ * The hello that brings a session back in step: the module answers in the
+ * order it was asked, so everything before this hello's answer belongs to
+ * requests already given up, and is dropped.
+ */
+const UNTIL_HELLO = -1;
 
 /** Frees the WebAssembly messages a request kept. */
 function release(items) {
   for (const item of items) item.message?.free();
+}
+
+/** An answer in a few words, for the console. */
+function summary(item) {
+  const kind = oc.MessageKind[item.kind] ?? item.kind;
+  return kind === "ScreenPage" ? `${kind} ${item.page}` : `${kind} ${item.text}`.trim();
 }
 
 // --- Probe session ----------------------------------------------------------
@@ -52,6 +64,13 @@ class Session {
     this.port = port;
     this.reader = new oc.ProbeReader();
     this.pending = [];
+    /**
+     * Set when a request ended before all its answers came (no answer in
+     * time, a refusal, answers that made no sense): the rest may still
+     * arrive, and would be taken as the next request's. The next request
+     * first sends a hello and drops everything before its answer.
+     */
+    this.outOfStep = false;
     /** The readings a `CENTER` collects from the stream, or null. */
     this.listening = null;
     this.closed = false;
@@ -105,7 +124,23 @@ class Session {
     const item = { kind, text: message.text, page: message.page, bytes: message.bytes };
     const head = this.pending[0];
     if (!head) { // an answer nobody waits for
+      console.warn("probe: an answer nobody waits for, dropped", summary(item));
       message.free();
+      return;
+    }
+    if (head.count === UNTIL_HELLO) {
+      message.free();
+      if (kind === oc.MessageKind.Hello) {
+        this.pending.shift();
+        clearTimeout(head.timer);
+        if (head.messages.length > 0) {
+          console.warn(`probe: back in step, ${head.messages.length} stale answers dropped`,
+            head.messages.map(summary));
+        }
+        head.resolve([]);
+      } else {
+        head.messages.push(item);
+      }
       return;
     }
     if (kind === oc.MessageKind.Error) {
@@ -164,15 +199,44 @@ class Session {
   /**
    * Sends one frame and waits for `count` answers, or for every answer up
    * to the closing done with `UNTIL_DONE`; `keep` hands back the
-   * WebAssembly messages as well.
+   * WebAssembly messages as well. Out of step, a hello goes first
+   * (`UNTIL_HELLO`); a request that fails leaves the session out of step.
    */
-  ask(frame, count = 1, keep = false) {
+  async ask(frame, count = 1, keep = false) {
+    if (this.outOfStep) {
+      this.outOfStep = false;
+      await this.exchange(oc.request_hello(), UNTIL_HELLO, false);
+    }
+    return this.exchange(frame, count, keep);
+  }
+
+  /** One request and its answers, as `ask` describes. */
+  async exchange(frame, count, keep) {
+    try {
+      return await this.send(frame, count, keep);
+    } catch (error) {
+      this.outOfStep = true;
+      throw error;
+    }
+  }
+
+  /** Writes `frame` and queues the wait for its answers. */
+  send(frame, count, keep) {
     return new Promise((resolve, reject) => {
       const waiting = { count, keep, messages: [], resolve, reject };
       waiting.timer = setTimeout(() => {
+        // The requests sent after this one would take its late answers as
+        // theirs: they fail with it, and the next one brings the session
+        // back in step.
         const at = this.pending.indexOf(waiting);
+        const behind = at >= 0 ? this.pending.splice(at + 1) : [];
         if (at >= 0) this.pending.splice(at, 1);
         reject(new Error("no answer from the module"));
+        for (const later of behind) {
+          clearTimeout(later.timer);
+          release(later.messages);
+          later.reject(new Error("an earlier request got no answer"));
+        }
       }, ANSWER_TIMEOUT_MS);
       this.pending.push(waiting);
       this.writer.write(frame).catch((error) => {
@@ -293,11 +357,17 @@ async function request(button, status, pending, action) {
 
 async function captureScreen(probe) {
   const pages = await probe.ask(oc.request_screen(), 8);
-  // Eight pages, each once: anything else is another request's answer,
-  // and drawing it would leave a band of the screen blank.
-  const seen = new Set(pages.filter((page) => page.kind === oc.MessageKind.ScreenPage)
-    .map((page) => page.page));
-  if (seen.size !== pages.length) throw new Error("incomplete screen, capture again");
+  // The eight pages in order, as the module sends them: anything else holds
+  // another request's answers, the end of an older capture before the start
+  // of this one, which drawn would mix two screens. What is left of this
+  // capture may still come: the session is out of step.
+  const inOrder = pages.every((page, at) =>
+    page.kind === oc.MessageKind.ScreenPage && page.page === at);
+  if (!inOrder) {
+    probe.outOfStep = true;
+    console.warn("probe: a capture out of order, refused", pages.map(summary));
+    throw new Error("incomplete screen, capture again");
+  }
   const screen = new Uint8Array(1024);
   for (const page of pages) screen.set(page.bytes, page.page * 128);
   const rgba = oc.screen_rgba(screen, SCREEN_SCALE);
