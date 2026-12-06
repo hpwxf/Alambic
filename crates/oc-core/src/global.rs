@@ -4,11 +4,13 @@
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line,
-//! stopping at the ends; a click of the right encoder on `PATCH SAVE/LOAD`
+//! stopping at the ends, and its click acts on it: on `PATCH SAVE/LOAD`
 //! opens the module's patches (journal/D-060), on `PATCH RESET`, clicked
 //! twice, empties them but for the diagnostic applet, on `SETUP` the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
-//! calibration wizard, which left `SETUP` for it (revision of 2026-12-05).
+//! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
+//! on `EXIT` closes the page, quicker than a long `down`. No line has a value
+//! for the right encoder to choose, so its switch does nothing here.
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -37,11 +39,19 @@ pub enum GlobalLine {
     Setup,
     /// Opens the calibration wizard (journal/D-027).
     Calibrate,
+    /// Closes the page, back to the applet.
+    Exit,
 }
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 4] = [Self::Patches, Self::Reset, Self::Setup, Self::Calibrate];
+    pub const ALL: [Self; 5] = [
+        Self::Patches,
+        Self::Reset,
+        Self::Setup,
+        Self::Calibrate,
+        Self::Exit,
+    ];
 
     /// Its name on the page.
     const fn label(self) -> &'static str {
@@ -50,6 +60,7 @@ impl GlobalLine {
             Self::Reset => "PATCH RESET",
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
+            Self::Exit => "EXIT",
         }
     }
 }
@@ -66,6 +77,8 @@ pub enum GlobalOutcome {
     OpenSetup,
     /// `CALIBRATE` was clicked: open the calibration wizard.
     OpenCalibration,
+    /// `EXIT` was clicked: back to the applet.
+    Exit,
 }
 
 /// The global settings page.
@@ -104,8 +117,8 @@ impl GlobalPage {
         GlobalLine::ALL[self.cursor]
     }
 
-    /// Feeds one tick of panel input: the left encoder picks a line, the
-    /// right one's click acts on it. `PATCH RESET` asks first, as the patch
+    /// Feeds one tick of panel input: the left encoder picks a line, its
+    /// click acts on it. `PATCH RESET` asks first, as the patch
     /// page's `DEL` does: a turn of either encoder thinks better of it.
     pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<GlobalOutcome> {
         if deltas != [0, 0] {
@@ -114,7 +127,7 @@ impl GlobalPage {
         let last = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1) - 1;
         let cursor = i32::try_from(self.cursor).unwrap_or(0) + i32::from(deltas[0]);
         self.cursor = usize::try_from(cursor.clamp(0, last)).unwrap_or(0);
-        if !buttons.pressed(Button::RightEncoder) {
+        if !buttons.pressed(Button::LeftEncoder) {
             return None;
         }
         match self.line() {
@@ -129,6 +142,7 @@ impl GlobalPage {
             }
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
+            GlobalLine::Exit => Some(GlobalOutcome::Exit),
         }
     }
 
@@ -178,14 +192,14 @@ mod tests {
     fn the_left_encoder_stops_at_the_ends() {
         let mut page = GlobalPage::new();
         assert_eq!(page.update(&ButtonEvents::default(), [5, 2]), None);
-        assert_eq!(page.line(), GlobalLine::Calibrate, "the last, no wrapping");
+        assert_eq!(page.line(), GlobalLine::Exit, "the last, no wrapping");
         page.update(&ButtonEvents::default(), [-5, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "the first");
     }
 
     #[test]
     fn patch_reset_asks_first_and_a_turn_thinks_better_of_it() {
-        let click = crate::testing::press(crate::platform::Button::RightEncoder);
+        let click = crate::testing::press(crate::platform::Button::LeftEncoder);
         let mut page = GlobalPage::new();
         page.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(page.line(), GlobalLine::Reset);
@@ -199,6 +213,27 @@ mod tests {
         page.update(&click, [0, 0]);
         page.render(&mut frame);
         assert!(frame.lit_pixels() > 0);
+    }
+
+    #[test]
+    fn the_left_switch_clicks_and_exit_closes() {
+        use crate::platform::Button;
+        let mut page = GlobalPage::new();
+        assert_eq!(
+            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
+            Some(GlobalOutcome::OpenPatches)
+        );
+        page.update(&ButtonEvents::default(), [10, 0]);
+        assert_eq!(page.line(), GlobalLine::Exit);
+        assert_eq!(
+            page.update(&crate::testing::press(Button::RightEncoder), [0, 0]),
+            None,
+            "the right switch no longer clicks"
+        );
+        assert_eq!(
+            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
+            Some(GlobalOutcome::Exit)
+        );
     }
 
     #[test]

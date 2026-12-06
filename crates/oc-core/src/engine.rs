@@ -769,8 +769,8 @@ where
         )
     }
 
-    /// Drives the global settings page: a long `down` closes it, a click
-    /// opens the page of its line (journal/D-054).
+    /// Drives the global settings page: a long `down` or its `EXIT` closes
+    /// it, a click opens the page of its line (journal/D-054).
     fn route_global(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
             self.screen = Screen::App;
@@ -799,6 +799,7 @@ where
                 self.patches.open();
                 self.screen = Screen::Patches;
             }
+            Some(GlobalOutcome::Exit) => self.screen = Screen::App,
             None => {}
         }
     }

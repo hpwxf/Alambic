@@ -14,8 +14,9 @@
 //!
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts
-//! the highlighted value, and pressing the right encoder runs the
-//! highlighted action. This screen always reads the encoders as wired,
+//! the highlighted value. Pressing the left encoder runs the highlighted
+//! action (`SAVE`, `EXIT`): it picked the line, and an action has no value
+//! for the right encoder to choose. This screen always reads the encoders as wired,
 //! whatever their reversal setting, so that a wrong setting cannot make the
 //! very screen that fixes it unusable.
 
@@ -100,7 +101,7 @@ impl Line {
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
             Self::Acceleration => "ENC ACCEL",
-            Self::TriggerDelay => "TRIG DLY",
+            Self::TriggerDelay => "TRIG DELAY",
             Self::Save => "SAVE",
             Self::Exit => "EXIT",
         }
@@ -267,7 +268,8 @@ impl SystemScreen {
         self.move_by(steps);
         self.adjust(i32::from(deltas[1]));
 
-        if !buttons.pressed(Button::RightEncoder) {
+        // The left switch runs the action its encoder picked.
+        if !buttons.pressed(Button::LeftEncoder) {
             return None;
         }
         match self.line() {
@@ -548,7 +550,7 @@ mod tests {
             saving.update(&ButtonEvents::default(), [1, 0]);
         }
         assert_eq!(
-            saving.update(&press(Button::RightEncoder), [0, 0]),
+            saving.update(&press(Button::LeftEncoder), [0, 0]),
             Some(SystemOutcome::Save(edited))
         );
 
@@ -557,7 +559,22 @@ mod tests {
             leaving.update(&ButtonEvents::default(), [1, 0]);
         }
         assert_eq!(
-            leaving.update(&press(Button::RightEncoder), [0, 0]),
+            leaving.update(&press(Button::LeftEncoder), [0, 0]),
+            Some(SystemOutcome::Exit(Settings::DEFAULT))
+        );
+    }
+
+    #[test]
+    fn the_left_switch_runs_save_and_exit_the_right_one_does_not() {
+        let mut screen = opened_at(Line::Save);
+        assert_eq!(screen.update(&press(Button::RightEncoder), [0, 0]), None);
+        assert_eq!(
+            screen.update(&press(Button::LeftEncoder), [0, 0]),
+            Some(SystemOutcome::Save(Settings::DEFAULT))
+        );
+        let mut screen = opened_at(Line::Exit);
+        assert_eq!(
+            screen.update(&press(Button::LeftEncoder), [0, 0]),
             Some(SystemOutcome::Exit(Settings::DEFAULT))
         );
     }
@@ -566,6 +583,7 @@ mod tests {
     fn pressing_on_a_value_line_does_nothing() {
         let mut screen = opened_at(Line::Contrast);
         assert_eq!(screen.update(&press(Button::RightEncoder), [0, 0]), None);
+        assert_eq!(screen.update(&press(Button::LeftEncoder), [0, 0]), None);
     }
 
     #[test]
