@@ -6,7 +6,7 @@
 | **Date** | 2026-11-18 |
 | **Auteur** | Pascal Havé |
 | **Statut** | adoptée, révisée |
-| **Commits** | `0438059` (ADR seul, aucun code) ; révisions : profondeur de la pile estimée par `cargo xtask size`, moteur hors de la pile, `main` coupé en `boot` et `run` ; seuil de l'ITCM dans `xtask size`, runtime configuré par `oc-firmware`, code froid en `s` ; appels `dyn App` suivis ; applet choisie une fois le moteur en place |
+| **Commits** | `0438059` (ADR seul, aucun code) ; révisions : arena réalisée pour `RECORDER` (D-062) ; profondeur de la pile estimée par `cargo xtask size`, moteur hors de la pile, `main` coupé en `boot` et `run` ; seuil de l'ITCM dans `xtask size`, runtime configuré par `oc-firmware`, code froid en `s` ; appels `dyn App` suivis ; applet choisie une fois le moteur en place |
 | **Relations** | précise D-004 (script de lien généré par `imxrt-rt`, disposition vérifiée par `cargo xtask size`) ; DMA et anneau du DAC (D-033) ; tampons de mesure à venir (capture du signal par la sonde, D-029) ; firmware de test par feature (`settings-stress`, D-028) ; applets résidents (D-021) |
 
 ## 1. Contexte
@@ -474,3 +474,19 @@ d'un `ConstStaticCell` (`PatchBuffers`), posée en place, comme la sonde.
 Le code de l'interruption audio ne change pas, mais tout ce qui la suit dans l'ITCM glisse : `audio` est à relever sur
 le module (effet de placement, voir la révision sur les niveaux d'optimisation). L'option C reste écartée tant que
 512 Kio de FlexRAM suffisent.
+
+## Révision (2026-12-06) — l'arena réalisée pour `RECORDER`
+
+Premier usage réel dans une applet, l'enregistreur de CV (D-062) : l'arena (**I**) est faite, en bail unique comme
+prévu au §4. `oc_core::arena::ARENA_WORDS` (131 072 `i16`, 256 Kio) est la taille commune aux trois backends ; le
+firmware la place dans une `static` en `.uninit.arena` (OCRAM, NOLOAD), mise à zéro une fois au démarrage, dans un
+module `unsafe` à part (`oc-firmware/src/arena.rs`) ; le simulateur et Rack tiennent un `Box<[i16]>`.
+
+Elle ne devient pas un paramètre de l'`Engine` : elle vit à côté, comme le magasin des patchs (D-060), et
+`Engine::tick_with` la prête pour un tick, `Engine::tick` passant une arena vide. `AppHost` tient le bail par
+emplacement (`App::uses_memory`), rendu au remplacement de l'instance ; une seconde demande reçoit `Memory::Busy`.
+La tension avec D-021 se règle par la première réponse du §2 : l'applet garde son bail tant qu'elle reste dans son
+emplacement, un détour par une autre page ne lui fait rien perdre.
+
+L'OCRAM est cachée ; seul le processeur lit et écrit l'arena, aucun DMA. La feature de test **F** n'a pas été faite :
+une capture future sera une part de l'arena (parts fixes, §5).
