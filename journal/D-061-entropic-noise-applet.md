@@ -1,260 +1,226 @@
-# D-061 — Applet `ENTROPIC` : bruits filtrés « à la » Noise Plethora, un générateur de plus
+# D-061 — The `ENTROPIC` applet: filtered noises in the manner of the Noise Plethora, one more generator
 
 | | |
 |---|---|
-| **Identifiant** | D-061 |
-| **Date** | 2026-11-18 (première version), 2026-12-06 (reprise sur `master`) |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | brouillon `6d8cc93` (branche `entropic-wip`, numéroté D-036, jamais fusionné) ; reprise : ce commit (ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scénarios, docs) |
-| **Relations** | quatrième générateur de D-044, composé dans `apps/sound.rs` ; DSP dans `oc-dsp` en `f32` (D-038, D-039), préparé par `Generator::setup` (D-040) ; applet au registre de D-043, née par `fresh` (D-057) ; ports routés par D-046 ; entrées CV par `oc_core::modulation` et la réserve de l'hôte (D-036, D-045, D-056) ; reprend `approx` de D-051 |
+| **Identifier** | D-061 |
+| **Date** | 2026-12-06 (last revision, [R6](#r6)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day |
+| **Relations** | the fourth generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, `RANDOM` read by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); takes `approx` and the `strike` counter from D-051 |
 
-## 1. Contexte
+## 1. Context
 
-L'utilisateur demande (2026-11-18) une applet de bruit « à la Befaco Noise Plethora », nommée **`ENTROPIC`**. Le
-module de Befaco a trois générateurs : A et B choisissent chacun un algorithme dans des banques (amas d'oscillateurs,
-modulations en anneau, échantillonneurs-bloqueurs, bruits numériques…), réglé par deux paramètres X et Y, suivi d'un
-filtre multimode (coupure, résonance, passe-bas / passe-bande / passe-haut) ; C est un bruit blanc et un bruit
-« granuleux » à densité réglable, filtrés.
+The request (2026-11-18): a noise applet "à la Befaco Noise Plethora", named **`ENTROPIC`**. Befaco's module has
+three generators: A and B each pick an algorithm from banks (oscillator clusters, ring modulation, sample and holds,
+digital noises), set by two parameters X and Y, followed by a multimode filter; C is a white and a "grit" noise of
+adjustable density, filtered.
 
-Une première version a été écrite le jour même sur la branche `entropic` (commit `wip`), numérotée D-036, sur le
-chemin audio d'alors : un troisième `Channel` (`Noise`) de la voix de D-033, l'état par sortie dans la voix, le calcul
-en entiers (D-005), une reconfiguration **sans division de 64 bits** parce qu'elle tournait dans l'interruption, des
-entrées CV fixes (CV1–CV4), un menu à sept lignes. Elle n'a jamais été fusionnée ; le numéro D-036 a été pris depuis
-par le module `oc_core::modulation`.
+A first version was written the same day on the `entropic` branch, numbered D-036, on the audio path of the time: a
+`Noise` channel of D-033's voice, integer computation, reconfiguration without 64-bit division because it ran in the
+interrupt, fixed CV inputs, a seven-line menu. It was never merged; D-036 has since been taken by
+`oc_core::modulation`.
 
-L'utilisateur demande (2026-12-06) de la reprendre au-dessus de `master`, de la finir au standard d'aujourd'hui et
-d'actualiser cette décision, avec une illustration dynamique qui représente l'algorithme de bruit, autour de son
-spectre ou de sa distribution. Entre-temps, le standard a changé :
+The request (2026-12-06): take it up on `master`, finish it to today's standard, with a dynamic illustration of the
+noise algorithm, around its spectrum or its distribution. The standard had changed meanwhile: generators (D-044),
+setups prepared in the loop (D-040), DSP in `oc-dsp` in `f32` with integer accumulators (D-038, D-039), output ports
+(D-046), assignable inputs kept by the host (D-045, D-056), `fresh` (D-057), a menu by category, pages of four lines.
 
-* le son passe par des **générateurs** (D-044) : `Params` → `Setup` dans la boucle (D-040) → état dans le contexte
-  audio ; plus de `Channel::Noise` ;
-* le DSP d'une applet vit dans **`oc-dsp`**, compilé en `opt-level 3`, en **`f32`** aux accumulateurs entiers
-  (D-038, D-039) ; `oc_dsp::approx` donne `exp2`, `log2`, `tan` (D-051) ;
-* une applet a des **ports** de sortie routés vers les prises ou nulle part (D-046), des **réglages** au modèle de
-  paramètres (D-043), des **entrées assignables** dont l'hôte garde les assignations (D-045, D-056), et naît par
-  `fresh` (D-057) ;
-* le menu a des catégories (D-021, révisions) ; pages de quatre lignes.
+No Befaco code is taken (GPL-3; this repository is `MIT OR Apache-2.0`, D-022): the organisation is inspired, the
+algorithms written here.
 
-Aucun code de Befaco n'est repris (GPL-3, ce dépôt est `MIT OR Apache-2.0`, D-022) : l'organisation est inspirée, les
-algorithmes sont écrits ici.
+Needs that appeared the same day:
 
-## 2. Options envisagées
+* `NOISE1` and `NOISE2` were the same engine twice ([R1](#r1)); three generators at once were not needed, and the
+  filter did not apply to `COLOR` ([R2](#r2));
+* a colour had no setting ([R3](#r3));
+* more algorithms, an envelope, a crush, a loop, a distribution, a held random level to modulate another applet
+  ([R4](#r4));
+* the applet's state was the sum of every algorithm's fields, not the worst case ([R5](#r5));
+* on the module, an external ramp on `CV2`, assigned by default to `FREQ`, pulsed the pitch ([R6](#r6)).
 
-* **Mécanisme** : un générateur de plus (`Sound::Entropic`), comme `SUPERSAW` et `ACIDITY` ; ou garder un canal de
-  bruit dans `audio::basic` (le mécanisme de D-033 n'existe plus sous cette forme).
-* **Calcul** : porter les entiers de la première version ; ou `f32` aux bords entiers, selon D-039.
-* **Filtre** : Chamberlin suréchantillonné 2× (première version, choisi pour éviter les divisions dans
-  l'interruption) ; variable d'état intégrée par trapèzes (« TPT », Simper), stable partout, une tangente et une
-  division par changement ; biquad.
-* **Sorties** : quatre ports (deux générateurs, le grit, la couleur) ; ou trois, la couleur en mode du troisième.
-* **Entrées** : fixes, comme la première version ; ou assignables, avec la première affectation comme défaut.
-* **Illustration** : le spectre calculé analytiquement (réponse du filtre, pente supposée de la source) ; une copie de
-  la voie affichée, jouée par l'applet et mesurée (banc de filtres, histogramme) ; une trace temporelle.
+## 2. Options considered
 
-## 3. Ce que l'assistant a proposé
+**Mechanism:** one more generator (`Sound::Entropic`), as `SUPERSAW` and `ACIDITY`; a noise channel kept in
+`audio::basic` (D-033's mechanism no longer exists in that form).
 
-* Un **générateur** `EntropicGenerator` (`apps/entropic/generator.rs`), quatrième variante de `Sound`. Paramètres en
-  entiers (`Eq`, `Hash`) : par voie un programme, une fréquence et une coupure en centièmes d'octave, une forme et une
-  résonance en millièmes, un mode ; un niveau commun ; une voie routée nulle part vaut `None` et n'est ni préparée ni
-  rendue.
-* Le **DSP** dans `oc_dsp::entropic`, en `f32` aux accumulateurs entiers : phases `u32`, registres à décalage,
-  compteurs et xorshift32 (une graine par voie) en entiers ; niveaux, filtres et mélange en `f32`. `Lane::coefficients`
-  (pas de phase, coefficients du programme et du filtre) dans `Setup::new` ; par échantillon, ni division ni
-  comparaison flottante (signe d'un carré par le bit haut de la phase, bornes par `max` / `min`).
-* Les **programmes** de la première version, réécrits en `f32` : dix pour les générateurs (`CLUSTER`, `SAWS`,
-  `PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`), le `GRIT`, cinq couleurs (blanc, rose de
-  Voss-McCartney, brun par intégrateur à fuite, bleu et violet par différences). `FM` prend un sinus de la phase
-  (`approx::sine`, ajouté) ; la décroissance de `DUST` et le coin du brun sont des temps, donc indépendants de la
-  cadence.
-* Un **filtre TPT** par voie, ses trois réponses mélangées par trois poids (passe-bas, passe-bande au pic unitaire,
-  passe-haut, ou l'entrée seule pour la couleur) : aucun branchement par échantillon.
-* **Quatre ports** `NOISE1`, `NOISE2`, `GRIT`, `COLOR` sur A–D au départ.
-* **Dix-huit réglages** en six pages, une voie par page : source puis filtre de chaque générateur, le grit, la couleur
-  et le niveau. Les nombres (fréquences, densité, coupures à 1 V/oct, formes et résonances à 20 %/V, niveau)
-  assignables ; les noms (programmes, modes, couleur) non. Au départ, la première affectation : CV1 sur `1 CUTOFF`,
-  CV2 sur `1 FREQ`, CV3 sur `2 CUTOFF`, CV4 sur `2 FREQ`.
-* L'**illustration** mesurée : l'applet joue une copie de la voie de la page à 48 kHz, 32 échantillons par tick, et
-  la passe dans `oc_dsp::entropic::Analysis` : vingt filtres passe-bande d'une demi-octave (25 Hz à 18 kHz, une table
-  calculée à la compilation, `approx::tan` devenu `const`) et un histogramme des niveaux. À l'écran, sous les quatre
-  lignes de réglages : le spectre en barres à gauche, l'histogramme couché à droite ; la voie de la page au titre
-  (`NOISE1`…), les libellés sans le numéro de la voie (`PROG` ; `1 PROG` reste le nom pour la sonde et le patch,
-  unique). Une première mise en page montrait le programme au titre et `1 PROG` sur la ligne : le programme deux fois,
-  et deux `PROG` qu'on lisait comme ceux d'un même générateur.
+**Computation:** the first version's integers; `f32` with integer edges, as D-039.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Filter:** a 2× oversampled Chamberlin (the first version, chosen to avoid divisions in the interrupt); a
+trapezoidal state variable ("TPT", Simper), stable everywhere, a tangent and a division per change; a biquad.
 
-La proposition, dans son ensemble (demande de l'utilisateur : reprendre la première version au standard actuel).
+**How many voices and ports:**
 
-* **Générateur** : le seul mécanisme du dépôt pour un son ; les trois backends le jouent sans une ligne de plus.
-  `Program`, `Mode`, `Lane`, `Entropic` ne nomment ni applet ni plateforme.
-* **`f32` et TPT** : la reconfiguration ne tourne plus dans l'interruption mais dans la boucle (D-040). La contrainte
-  qui imposait Chamberlin et les entiers est tombée ; le TPT est stable à toute coupure (bornée à 0,42·fs, celle
-  d'`approx::tan`) et toute résonance, sans suréchantillonnage. La résonance va de `k = √2` (Butterworth) à
-  `k = 0,04` (Q de 25), régulièrement en octaves. Un bruit blanc dans un passe-bas résonant croît comme `√Q` quand un
-  son sous la coupure garde son niveau : le passe-bas et le passe-haut sont ramenés **à mi-chemin en décibels**
-  (`(k/√2)^¼`), ni le bruit ne gonfle trop, ni le son ne s'éteint ; le passe-bande a son pic à 1.
-* **Coefficients d'une voie compacts** (64 octets) : chaque programme lit ses champs, les autres attendent (`steps`
-  sert aussi aux quatre pas de `XMOD`, `amount` à l'indice de `FM`, au lissage, à la décroissance, à la fuite).
-  L'état temps réel est construit sur la pile au démarrage (`oc_realtime::start`) avec une voix par emplacement : une
-  première mesure à 916 octets de voix et 468 de `Setup` laissait 2 160 octets de pile ; compactés, 4 192.
-* **Quatre ports** : quatre prises, trois générateurs, comme le module d'inspiration, et la couleur tient sa prise.
-* **Entrées assignables** : le standard ; la première affectation reste celle par défaut, jouable sans menu. Les noms
-  ne sont pas assignables : un programme qui saute sous une CV bruitée n'aurait rien de musical.
-* **Illustration mesurée** plutôt que calculée : c'est l'algorithme lui-même qui est montré, programme compris
-  (spectre en raies d'un `CLUSTER`, colline d'un passe-bande, pente du rose, du brun, du violet ; histogramme à deux
-  barres d'un carré, en pic à zéro du grit, plat du blanc, en cloche d'un bruit filtré). À cadence fixe et par
-  l'applet, l'image est la même sur les trois backends et dans les écrans de référence. Bandes à Q constant : le
-  blanc y monte de 3 dB par octave, le rose y est plat, comme sur un analyseur. Les bandes basses se lissent sur huit
-  périodes, les hautes sur 512 échantillons au moins.
-* **Menu** : catégorie `SOUND`, après `ACIDITY` ; `AppId` 11, en fin d'énumération (rang persisté).
-* Programmes déterministes (graine fixe par voie) : tests et écrans de référence ne dépendent que des entrées.
+* four ports (two generators, the grit, the colour) ([R0](#r0));
+* three, one generator ([R1](#r1));
+* **one voice**, an algorithm selector, port `OUT` ([R2](#r2)), plus a held `RANDOM` level ([R4](#r4)).
 
-Coûts mesurés à la reprise : `.text` +10,1 Kio estimés pour l'applet (42,3 Kio d'ITCM libres) ; état de l'applet
-620 octets, désormais le plus gros, `Instance` 624 octets ; pile 4 192 octets libres. Sur l'hôte, quatre voies
-filtrées 58 ns par échantillon, `Setup` 214 ns, `update` 1,7 µs (illustration comprise). Sur le module : à mesurer
-(TESTING 9.3p).
+**The filter for a colour** ([R2](#r2)): the filter page hidden for a colour; a filter mode `OFF`, the page kept.
 
-## 5. Ce qui nous ferait changer d'avis
+**A colour's settings** ([R3](#r3)): five fixed colours; a continuous slope; a sample and hold (`RATE`); a looped
+noise (rejected then, taken as `LOOP` in [R4](#r4)).
 
-* `voice` au-delà de 2 µs par `ENTROPIC` sur le module, ou `audio` au-delà de la moitié de la période avec quatre
-  instances : programmes allégés (cinq oscillateurs), filtre partagé entre voies, ou voies non routées déjà sautées
-  ne suffisant pas, un banc de programmes plus court.
-* `update` trop cher sous quatre instances (l'analyse tourne pour chacune) : l'analyse réservée à l'instance au
-  focus, ou moins d'échantillons par tick.
-* Une pile qui passe sous l'avertissement de 2 048 octets : construire l'état temps réel en place plutôt que sur la
-  pile de `oc_realtime::start`, ou des coefficients d'une voie plus petits encore.
-* Un repliement gênant à haute fréquence (`CLUSTER`, `SAWS`, `RING`, `XMOD` ne sont pas limités en bande, comme sur
-  l'original) : PolyBLEP de `oc_dsp::blep` sur les carrés et les scies.
+**Modulating another applet from `ENTROPIC`** ([R4](#r4)): reading `OUT` through internal routing; a held level port,
+`RANDOM`.
 
-## Révision du 2026-12-06 : un seul générateur
+**The per-voice data** ([R5](#r5)): flat structures carrying every algorithm's fields; an enum per algorithm.
 
-L'utilisateur relève que `NOISE1` et `NOISE2` sont le même moteur en double : même banc de dix programmes, mêmes
-réglages, seul l'aléa diffère. Il garde un seul générateur. Deux bruits de programme différents restent possibles par
-deux instances de l'applet (D-046), chacune avec ses ports.
+**The illustration's analysis** ([R5](#r5)): in each instance; shared by the host, lent to the instance with the
+focus.
 
-* **Trois voies et trois ports** : `NOISE` (le générateur), `GRIT`, `COLOR`, sur A, B, C au départ ; D reste libre
-  pour une autre applet. `oc_dsp::entropic::LANES` vaut 3, le générateur rend 0 V sur la quatrième sortie.
-* **Douze réglages en quatre pages** : `PROG`, `FREQ`, `SHAPE` ; `FILTER`, `CUTOFF`, `RESO` ; `DENSITY`,
-  `G FILTER`, `G CUTOFF`, `G RESO` ; `COLOR`, `LEVEL`. Les noms de la sonde et du patch n'ont plus de numéro ; ceux du
-  grit gardent leur `G`, que l'écran ôte (`CUTOFF` sous `GRIT`).
-* **Entrées par défaut** : CV1 sur `CUTOFF`, CV2 sur `FREQ`, celles du générateur dans la première version ; CV3 et
-  CV4 libres. Les quatre observables deviennent quatre : `FREQ NOW`, `CUTOFF NOW`, `DENSITY NOW`, `G CUTOFF NOW`.
-* **Coûts** : état de l'applet 596 octets (`Instance` 600), pile 4 608 octets libres (+416), `.text` de l'applet
-  10,0 Kio estimés.
+**Inputs at start:**
 
-## Révision du 2026-12-06 (suite) : une voie, un sélecteur d'algorithme, des pages contextuelles
+* fixed, as the first version;
+* assignable, with the first version's mapping as default ([R0](#r0)); CV1 on `CUTOFF` and CV2 on `FREQ`
+  ([R1](#r1));
+* **assignable, none at start** ([R6](#r6)).
 
-L'utilisateur n'a pas besoin des trois générateurs à la fois, et relève que `FILTER`, `CUTOFF`, `RESO` ne
-s'appliquaient pas à `COLOR`. Il demande une première page avec le sélecteur d'algorithme et, en dessous, ses
-paramètres propres (contextuels : un programme, le grit et une couleur n'ont pas les mêmes), une deuxième avec le
-filtre, une dernière avec `LEVEL` ; trois lignes de réglages au plus par page, pour une illustration plus grande.
+**Illustration:** the spectrum computed analytically (filter response, assumed source slope); a copy of the voice
+played by the applet and measured (a filter bank, a histogram); a time trace.
 
-* **Une voie, un port** `OUT` (A au départ). `Entropic` porte une `Lane` (ou `None` routée nulle part), la voix une
-  `LaneVoice` ; le générateur rend la voie sur la première sortie, 0 V sur les autres.
-* **`ALGO`** choisit parmi seize (`Program::ALL`) : les dix du banc, `GRIT`, les cinq couleurs. Sous lui, page 1 :
-  `FREQ` et `SHAPE` pour un programme du banc, `DENSITY` pour le grit, rien pour une couleur. Chaque algorithme garde
-  ses réglages (`FREQ` attend pendant que `GRIT` joue sur `DENSITY`). L'encodeur gauche ne parcourt que les réglages
-  montrés ; la sonde voit les autres inactifs (`App::param_active`).
-* **Page 2, le filtre**, pour tous les algorithmes, avec un quatrième mode **`OFF`** : une couleur garde son spectre
-  à `OFF`, et peut aussi être filtrée. Plutôt que masquer la page pour une couleur, ce qui aurait rendu le filtre
-  d'une couleur impossible.
-* **Page 3, `LEVEL`.** Au plus trois lignes : l'illustration prend 32 pixels de haut au lieu de 24 (histogramme de
-  32 niveaux, barres du spectre de 31 pixels à 1,5 dB par pixel).
-* **Titre** : `ENTROPIC`, et hors de la première page le nom de l'algorithme que l'image montre (sur la première,
-  `ALGO` le dit déjà).
-* **Huit réglages**, six assignables ; CV1 sur `CUTOFF`, CV2 sur `FREQ` au départ.
-* **Coûts** : état 604 octets (`Instance` 608), pile 5 056 octets libres (5 568 sur `master`), `.text` de l'applet
-  9,8 Kio estimés, 43,4 Kio d'ITCM libres.
+## 3. Decision
 
-## Révision du 2026-12-06 (fin) : une couleur à pente continue, échantillonnée au besoin
+Usage details (algorithms, settings, ranges, pages, screen) are in the applet's guide,
+`crates/oc-core/src/apps/entropic/README.md`. This field keeps the choices.
 
-L'utilisateur relève qu'une couleur n'a aucun réglage. Deux sont retenus parmi ceux proposés (le troisième, un bruit
-en boucle, écarté) :
+**A generator**, `EntropicGenerator`, the fourth variant of `Sound`. Integer parameters (`Eq`, `Hash`); a voice
+routed nowhere is `None`, neither prepared nor rendered.
 
-* **`SLOPE`** : les cinq couleurs deviennent un seul algorithme, `COLOR` (`ALGO` parmi douze). Sa pente va de −6 à
-  +6 dB/oct par demi-décibel, assignable à 3 dB/oct par volt (brun à violet sur −2 à +2 V). Elle se lit sous le nom de
-  la couleur là où elle en a un (`BROWN`, `PINK`, `WHITE`, `BLUE`, `VIOLET`, demande de l'utilisateur), sinon en
-  décibels (`-4.5DB`). Le rouge, demandé, est un autre nom du brun : même pente, pas de nom de plus (dit dans le
-  guide). Les cinq couleurs sont calculées des mêmes tirages à chaque échantillon et la pente mêle les deux nommées
-  qui l'encadrent : une pente approchée entre elles, suffisante pour un bruit, et aucun clic quand elle bouge ; le
-  coût, cinq bruits au lieu d'un, reste de quelques additions.
-* **`RATE`** : un échantillonneur-bloqueur sur la couleur, de 20 Hz à 20 kHz à 1 V/oct, `OFF` en butée haute. Le bruit
-  devient granuleux, son spectre se replie en raies, ses niveaux en marches.
-* **Filtre `OFF` au départ** (et en tête de la liste) : une couleur garde sa pente sans y penser ; le filtre se met en
-  marche à la page 2.
-* **Coûts** : état 620 octets (`Instance` 624), pile 4 968 octets libres, `.text` de l'applet 10,6 Kio estimés.
-* **Écran** (demande de l'utilisateur, même jour) : plus de nom d'algorithme au titre, `ENTROPIC` seul ; l'illustration
-  descend d'une demi-ligne, 28 pixels de haut (histogramme de 28 niveaux, pair : 0 V entre les deux du milieu ; barres
-  de 27 pixels à 1,5 dB, 40,5 dB de course), une demi-ligne d'air sous les réglages.
-* **Retour à quatre lignes** (demande de l'utilisateur, même jour), l'histogramme jouant autant à 24 niveaux qu'à 28 :
-  deux pages, `ALGO` et ses réglages (la quatrième ligne vide au besoin), puis `FILTER`, `CUTOFF`, `RESO`, `LEVEL` ; le
-  filtre n'est jamais remonté en page 1, pour rester où la main le trouve. Illustration de 24 pixels sous les réglages,
-  sans air, barres de 23 pixels à 2 dB comme dans la première version.
+**The DSP** in `oc_dsp::entropic`, in `f32` with integer accumulators: phases, shift registers, counters and
+xorshift32 in integers; levels, filters and mixing in `f32`. Coefficients prepared in `Setup::new`; per sample,
+neither division nor floating-point comparison. Programs are deterministic (a fixed seed).
 
-## Révision du 2026-12-06 (soir) : cinq algorithmes, enveloppe, crush, boucle, distribution, `RANDOM`
+**One voice** ([R2](#r2)): port `OUT` (an audio port, A at start), and `RANDOM` (a CV port, B at start), a level
+drawn from 0 to 5 V at `RND RATE` or on each `TRIG` edge, held between ([R4](#r4)). Input `TRIG`.
 
-L'utilisateur retient toutes les idées proposées :
+**`ALGO`** chooses among seventeen algorithms ([R2](#r2), [R3](#r3), [R4](#r4)): the ten of the first bank, `GRIT`,
+`COLOR` (a continuous slope from −6 to +6 dB/oct, sampled by `RATE`), `BAND`, `METAL`, `CHAOS`, `VELVET`, `BYTE`.
+Under it, only its own settings; each algorithm keeps its settings; the probe sees the others inactive
+(`App::param_active`).
 
-* **Cinq algorithmes** (`ALGO` parmi dix-sept) : `BAND` (bruit blanc passé dans un passe-bas à un pôle, multiplié par
-  un sinus à `FREQ` : une bande accordée, `WIDTH` de 0,5 % à 100 % de la fréquence, niveau ramené par le calcul de la
-  variance), `METAL` (bruit blanc dans six résonateurs TPT aux rapports des oscillateurs de cymbale de la TR-808,
-  `SHAPE` les écarte d'un amas à ces rapports, `SUSTAIN` le Q de 2 à 128 ; niveau ramené par la bande équivalente de
-  bruit de chacun), `CHAOS` (application logistique cadencée, `r` de 3 à 4), `VELVET` (une impulsion ±1 par période
-  d'une grille, à une place tirée), `BYTE` (huit formules de *bytebeat* d'un compteur cadencé, `FORMULA`). Les
-  résonateurs de `METAL` : 48 octets de coefficients et 48 d'état de plus par voie.
-* **`DIST`** pour `GRIT` et `COLOR` : uniforme, gaussienne (quatre tirages sommés, même écart type) au milieu, binaire
-  (le signe) en haut, mêlées entre.
-* **`CRUSH`** en page 2 : des bits ôtés après le filtre (`OFF`, puis 15 à 1 bits), troncature vers zéro.
-* **Entrée `TRIG` et `DECAY`** (« DELAY » dans la demande, lu `DECAY`) : un front relance une enveloppe (attaque
-  immédiate, chute à un dixième en `DECAY`, de 2 ms à 2 s ; `OFF` en haut : pas d'enveloppe). Le front traverse les
-  paramètres par un compteur `strike`, comme dans `ACIDITY` (D-051).
-* **`LOOP`** en page 3 : la source repart de sa graine à une cadence de 10 Hz à 10 kHz (`OFF` en bas) : le même
-  morceau de bruit, une hauteur à cadence rapide ; un algorithme d'oscillateurs est resynchronisé.
-* **Port `RANDOM`**, de type `Cv` (B au départ) : un niveau tiré de 0 à 5 V à `RND RATE` (0,05 à 51 Hz), ou à chaque
-  front de `TRIG` (`TRIG` en bas de course), tenu entre deux. L'utilisateur voulait lire `OUT` par le routage interne
-  pour moduler la résonance d'`ACIDITY` : un port audio n'a pas de niveau tenu à publier (ses échantillons sont rendus
-  dans l'interruption), `RANDOM` en a un. Le bus ne lisait que les générateurs de niveaux (`Basic`) ;
-  `Params::held_level` donne désormais le niveau tenu de toute voie qui en a un, le second de `ENTROPIC` compris.
-* **Pages** : `ALGO` et ses réglages (quatre lignes pour `COLOR` et `METAL`) ; `FILTER`, `CUTOFF`, `RESO`, `CRUSH` ;
-  `DECAY`, `LEVEL`, `LOOP`, `RND RATE`.
-* **Coûts** : `.text` de l'applet 15,1 Kio estimés (35,6 Kio d'ITCM libres), état 776 octets (`Instance` 776), pile
-  4 224 octets libres ; sur l'hôte, `METAL` filtré et écrasé 38 ns par échantillon, `Setup` 118 ns.
+**The filter**, for every algorithm: TPT, low-pass, band-pass (unit peak) or high-pass, mixed by three weights with no
+branch per sample; low-pass and high-pass brought back halfway in decibels (`(k/√2)^¼`); a mode **`OFF`**, the
+default and first in the list ([R2](#r2), [R3](#r3)). Then `CRUSH`, bits removed after the filter ([R4](#r4)).
 
-## Révision du 2026-12-06 (nuit) : les données de chaque algorithme en enum
+**Around the source** ([R4](#r4)): `DIST` (uniform, Gaussian, binary) for `GRIT` and `COLOR`; an envelope relaunched
+by a `TRIG` edge, `DECAY` (`OFF` at the top), the edge passed through the parameters by a `strike` counter as in
+`ACIDITY`; `LOOP`, the source restarted from its seed at a rate (`OFF` at the bottom).
 
-L'utilisateur relève la taille de l'état d'`ENTROPIC` (776 octets) et demande si l'algorithme n'est pas un enum, à la
-taille du pire cas. Il ne l'était qu'en partie : `Program` était un enum, mais les coefficients d'une voie et son état
-étaient des structures plates portant les champs de tous les algorithmes (partagés à la main, `steps`, `amount`), la
-somme plutôt que le pire cas. Ils deviennent des enums :
+**Eighteen settings** (`PARAM_SPECS`); the numbers assignable, the names (algorithm, filter, formula) not. **No input
+assigned at start** ([R6](#r6)).
 
-* **Coefficients** (`entropic/kind.rs`, `Kind`) : une variante par programme, ses données seules (`Cluster` ses six
-  pas, `Metal` ses résonateurs, `Color` sa couleur…), à côté du commun (filtre, crush, boucle). `LaneCoefficients`
-  140 → 96 octets (sur l'hôte).
-* **État** (`source.rs`, `State`) : une variante par famille (oscillateurs, programmes cadencés, grit, couleur, bande,
-  métal), le générateur aléatoire à part. `Source` 136 → 60 octets. Un changement de famille repart d'un état neuf ;
-  un changement de réglages garde l'état.
-* **Effets** : `EntropicVoice` 316 → 196 octets, `Coefficients` 156 → 112 ; état de l'applet 776 → 656 octets ; pile
-  4 224 → 4 896 octets libres. Sortie identique : tests du DSP et écrans de référence inchangés.
+**Per-voice data as enums** ([R5](#r5)): the coefficients (`Kind`, a variant per program) and the state (`State`, a
+variant per family) beside the common part (filter, crush, loop). A change of family starts from a fresh state; a
+change of settings keeps it.
 
-L'analyse de l'illustration (336 octets) reste dans chaque instance. La partager par l'hôte (une zone prêtée à
-l'instance au focus) allégerait `Instance` d'environ 500 octets, mais l'image repartirait de zéro à chaque changement
-de focus : l'utilisateur l'écarte, l'image d'une instance doit être là quand on y revient. Chaque instance continue
-donc d'analyser sa voie hors écran.
-* **Histogramme en `u16`** (demande de l'utilisateur, même nuit) : les comptes en seizièmes, une perte de 5/256 par
-  tick arrondie au-dessus (0,980 gardé, comme les 0,98 en `f32`) ; 48 octets de moins par instance, image au pixel
-  près en bout de barre. Le spectre garde ses vingt bandes : sa finesse compte. État de l'applet 608 octets, pile
-  5 112 octets libres.
+**The illustration, measured**: the applet plays a copy of its voice at 48 kHz, 32 samples a tick, through
+`oc_dsp::entropic::Analysis`: twenty half-octave band-pass filters (25 Hz to 18 kHz) and a histogram of levels (in
+`u16`, [R5](#r5)). On screen, under the settings: the spectrum in bars, the histogram lying on its side. Each
+instance analyses its voice, off screen too.
 
+**Integration**: `SOUND` category, after `ACIDITY`; `AppId::Entropic` (11).
 
-## Révision du 2026-12-06 (sur le module) : aucune entrée assignée au départ
+## 4. Why
 
-Sur le module, l'utilisateur entend `CLUSTER` « par impulsions » alors que `TRIG`, `LOOP` et `DECAY` sont à `OFF`, et
-pas dans VCV Rack. La sonde montre la cause : une rampe descendante externe (≈ 2,9 V → 0,2 V en 0,75 s) arrive sur CV2,
-assignée par défaut à `FREQ` ; la hauteur tombe de trois octaves à chaque cycle. Dans Rack, CV2 n'est pas branchée.
-Dans un patch réel, CV2 porte souvent autre chose, destiné à un autre applet : une affectation implicite de la hauteur
-y surprend plus qu'elle ne sert. L'utilisateur demande de la retirer de l'initialisation, puis CV1 sur `CUTOFF` pour
-la même raison : dans le même patch, CV1 porte la note de `MELODY` destinée à `ACIDITY`.
+* **A generator rather than a noise channel.** The repository's only mechanism for a sound; the three backends play
+  it with no line more.
+* **`f32` and TPT rather than integers and Chamberlin.** Reconfiguration runs in the loop (D-040): the constraint
+  that imposed Chamberlin and integers is gone. TPT is stable at any cutoff (bounded at 0.42·fs, `approx::tan`'s)
+  and resonance, without oversampling.
+* **Low-pass and high-pass brought back halfway in decibels.** White noise through a resonant low-pass grows as `√Q`
+  while a sound below the cutoff keeps its level: neither swells too much nor fades.
+* **One voice rather than three or four** ([R1](#r1), [R2](#r2)). The two noise generators were the same engine;
+  two different noises remain possible as two instances (D-046). Three at once were not needed.
+* **A filter mode `OFF` rather than a hidden page** ([R2](#r2)). A colour keeps its spectrum at `OFF` and may still
+  be filtered. `OFF` by default so that a colour keeps its slope without thinking about it ([R3](#r3)).
+* **A continuous slope rather than five colours** ([R3](#r3)). The five colours are computed from the same draws and
+  the slope blends the two named ones around it: an approximate slope, no click when it moves, a few additions.
+* **`RANDOM` rather than reading `OUT`** ([R4](#r4)). An audio port has no held level to publish (its samples are
+  rendered in the interrupt); `RANDOM` has. `Params::held_level` gives the held level of any voice that has one.
+* **Names not assignable.** A program jumping under a noisy CV would be nothing musical.
+* **Enums rather than flat structures** ([R5](#r5)). The worst case rather than the sum: `EntropicVoice` 316 → 196
+  bytes, the applet's state 776 → 656 bytes, identical output.
+* **The analysis in each instance rather than shared** ([R5](#r5)). Shared, the image would restart from zero at each
+  change of focus; an instance's image must be there when one comes back to it.
+* **No input at start rather than CV1 and CV2** ([R6](#r6)). In a real patch the CVs often carry something meant for
+  another applet: an implicit assignment surprises more than it serves.
+* **A measured illustration rather than a computed one.** The algorithm itself is shown, program included (a
+  `CLUSTER`'s lines, a band-pass hill, the slope of a colour; a square's two-bar histogram, a filtered noise's bell).
+  At a fixed rate and by the applet, the image is the same on the three backends and in the reference screens.
 
-* **Entrées par défaut** : aucune ; chaque réglage s'assigne dans son sous-menu. Une instance déjà en place (ou un
-  patch enregistré) garde ce qu'elle avait.
+## 5. What would change our mind
+
+* `voice` above 2 µs per `ENTROPIC` on the module, or `audio` above half the period with four instances: lighter
+  programs, a filter shared between voices, a shorter bank.
+* `update` too costly under four instances: the analysis kept to the instance with the focus, or fewer samples a
+  tick.
+* A stack under the 2 048-byte warning: the real-time state built in place rather than on `oc_realtime::start`'s
+  stack, or smaller per-voice coefficients.
+* Annoying aliasing at high frequency (`CLUSTER`, `SAWS`, `RING`, `XMOD` are not band-limited, as on the original):
+  `oc_dsp::blep`'s PolyBLEP on the squares and saws.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-06: initial decision, taken up on `master`
+
+* A generator, the DSP in `oc_dsp::entropic` in `f32`, a TPT filter per voice.
+* The first version's programs rewritten: ten for the generators, `GRIT`, five colours.
+* Four ports `NOISE1`, `NOISE2`, `GRIT`, `COLOR` on A–D; eighteen settings in six pages; CV1–CV4 assigned at start to
+  `1 CUTOFF`, `1 FREQ`, `2 CUTOFF`, `2 FREQ`.
+* The measured illustration; the voice's coefficients compacted to 64 bytes for the stack (4 192 bytes free).
+* Costs: `.text` +10.1 KiB estimated, state 620 bytes; on the host four filtered voices 58 ns a sample.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: one generator
+
+`NOISE1` and `NOISE2` were the same engine. Three voices and ports, `NOISE`, `GRIT`, `COLOR` on A, B, C; twelve
+settings in four pages, the probe's names without a number; CV1 on `CUTOFF`, CV2 on `FREQ` at start.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-06 (continued): one voice, an algorithm selector, contextual pages
+
+* One voice, one port `OUT`; `ALGO` among sixteen (the ten programs, `GRIT`, the five colours), its own settings
+  under it.
+* A filter page for every algorithm, with a fourth mode `OFF`; `LEVEL` on its own page; at most three lines a page
+  for a larger illustration.
+* Eight settings, six assignable.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06 (end): a colour with a continuous slope, sampled on demand
+
+* `SLOPE`: the five colours become one algorithm, `COLOR`, its slope from −6 to +6 dB/oct, read as a colour name where
+  it has one. `RATE`: a sample and hold on the colour, `OFF` at the top. A looped noise was rejected then.
+* The filter `OFF` at start and first in the list.
+* The screen at the user's request: `ENTROPIC` alone in the title; back to four lines a page, the filter never moved
+  to page 1, the illustration 24 pixels high.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-06 (evening): five algorithms, envelope, crush, loop, distribution, `RANDOM`
+
+* `BAND`, `METAL` (six resonators at the TR-808 cymbal's ratios), `CHAOS`, `VELVET`, `BYTE`: `ALGO` among seventeen.
+* `DIST`, `CRUSH`, `TRIG` and `DECAY`, `LOOP`, the port `RANDOM` with `RND RATE`.
+* Pages: `ALGO` and its settings; `FILTER`, `CUTOFF`, `RESO`, `CRUSH`; `DECAY`, `LEVEL`, `LOOP`, `RND RATE`.
+* Costs: `.text` 15.1 KiB estimated, state 776 bytes, stack 4 224 bytes free.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06 (night): each algorithm's data as an enum
+
+* The coefficients and the state become enums (`Kind`, `State`): `LaneCoefficients` 140 → 96 bytes, `Source` 136 →
+  60, the applet's state 776 → 656, the stack 4 224 → 4 896 bytes free; output identical.
+* Sharing the analysis through the host was rejected by the user.
+* The histogram in `u16`: 48 bytes less per instance; state 608 bytes, stack 5 112 bytes free.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-06 (on the module): no input assigned at start
+
+On the module, `CLUSTER` pulsed with `TRIG`, `LOOP` and `DECAY` at `OFF`: an external ramp on CV2, assigned by default
+to `FREQ`, dropped the pitch three octaves each cycle; in Rack CV2 was unplugged. CV1 on `CUTOFF` is withdrawn for the
+same reason. An instance already in place, or a saved patch, keeps what it had.
