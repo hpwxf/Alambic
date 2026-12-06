@@ -36,6 +36,9 @@
 ## Questions ouvertes
 
 * ~~Cadence~~ : C+ à 1 kHz pour le contrôle, et depuis l'étape 7 un chemin audio à 47 619 Hz par DMA (D-033, option B de D-023)
+* Économies d'ITCM si la place manque : les ajouts esthétiques des écrans et leur coût mesuré, du plus gros au plus petit
+  ([issue #61](https://github.com/hpwxf/Alambic/issues/61) ; `GFX DEMO` 5,2 Kio, visage d'`ACIDITY` 3,3 Kio, forme d'onde de
+  `SUPERSAW` 1,7 Kio…)
 * ADC non bloquant : en attente (Teensy 4.0) ; trois voies notées dans D-023, de l'horloge plus rapide à la chaîne timer → ADC_ETC → DMA
 * Comment Squares-and-Circles partage-t-il le bus SPI sans tic sur ce module ? (D-010, `docs/audio/` § 13)
 * ~~Plage réelle des entrées CV de la carte TLM T4~~ : ≈ −3,33 à +6,67 V, fixée par l'étage analogique (lot 3b5)
