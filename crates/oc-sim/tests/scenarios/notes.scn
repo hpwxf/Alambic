@@ -1,9 +1,9 @@
 # oc-sim scenario v1
-# The Notes applet (journal/D-058): launch NOTES, ninth down the menu from
+# The Notes applet (journal/D-058): launch NOTES, tenth down the menu from
 # DIAGNOSTIC, then send three clocks on TR1, its GATE input on nothing and so
 # following the clock. The snapshot shows the third step playing, 03/08 in
 # the title with the note it plays, the first page of settings.
-ticks 600
+ticks 620
 20  button up down
 60  button down down
 70  button up up
@@ -26,11 +26,13 @@ ticks 600
 240 button down up
 250 button down down
 260 button down up
-280 button right down
-286 button right up
-400 trigger 1 high
-405 trigger 1 low
-450 trigger 1 high
-455 trigger 1 low
-500 trigger 1 high
-505 trigger 1 low
+270 button down down
+280 button down up
+300 button right down
+306 button right up
+420 trigger 1 high
+425 trigger 1 low
+470 trigger 1 high
+475 trigger 1 low
+520 trigger 1 high
+525 trigger 1 low

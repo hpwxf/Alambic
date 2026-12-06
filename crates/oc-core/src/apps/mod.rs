@@ -28,6 +28,7 @@ pub mod acidity;
 pub mod bus;
 pub mod common;
 pub mod diagnostic;
+pub mod entropic;
 pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
@@ -51,6 +52,7 @@ use crate::acceleration::{Gain, Turn};
 use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
 use crate::apps::diagnostic::DiagnosticApp;
+use crate::apps::entropic::EntropicApp;
 use crate::apps::gfx_demo::GfxDemoApp;
 use crate::apps::melody::MelodyApp;
 use crate::apps::notes::NotesApp;
@@ -63,7 +65,6 @@ use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
-use crate::audio::basic::Channel;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
@@ -752,11 +753,14 @@ pub enum AppId {
     /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
     /// tick its note changes (journal/D-058).
     Notes,
+    /// A noise in the manner of a noise plethora: one of sixteen algorithms
+    /// through a resonant filter (journal/D-061).
+    Entropic,
 }
 
 impl AppId {
     /// Every app, in the order the menu lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -768,6 +772,7 @@ impl AppId {
         Self::Acidity,
         Self::Rhythm,
         Self::Notes,
+        Self::Entropic,
     ];
 
     /// Zero-based index of this app.
@@ -801,6 +806,7 @@ impl AppId {
             Self::Acidity => "ACIDITY",
             Self::Rhythm => "RHYTHM",
             Self::Notes => "NOTES",
+            Self::Entropic => "ENTROPIC",
         }
     }
 
@@ -810,7 +816,7 @@ impl AppId {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet => Category::Triggers,
-            Self::Tone | Self::Supersaw | Self::Acidity => Category::Sound,
+            Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
             Self::Melody | Self::Rhythm | Self::Notes => Category::Sequence,
             Self::Nothing => Category::Empty,
         }
@@ -895,6 +901,8 @@ pub enum Instance {
     Rhythm(RhythmApp),
     /// See [`AppId::Notes`].
     Notes(NotesApp),
+    /// See [`AppId::Entropic`].
+    Entropic(EntropicApp),
 }
 
 impl Instance {
@@ -915,6 +923,7 @@ impl Instance {
             Self::Acidity(app) => app,
             Self::Rhythm(app) => app,
             Self::Notes(app) => app,
+            Self::Entropic(app) => app,
         }
     }
 
@@ -933,6 +942,7 @@ impl Instance {
             Self::Acidity(app) => app,
             Self::Rhythm(app) => app,
             Self::Notes(app) => app,
+            Self::Entropic(app) => app,
         }
     }
 }
@@ -1556,11 +1566,8 @@ fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> I
 /// The level each lane of `params` carries on its [`PortSignal::Cv`] port
 /// among `ports`, 0 V for the others: what the other instances read of it.
 fn published(params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
-    let Some(basic) = params.as_basic() else {
-        return [0; CV_CHANNELS];
-    };
-    core::array::from_fn(|lane| match (ports.get(lane), basic.channels[lane]) {
-        (Some(port), Channel::Level(level)) if port.signal == PortSignal::Cv => level,
+    core::array::from_fn(|lane| match (ports.get(lane), params.held_level(lane)) {
+        (Some(port), Some(level)) if port.signal == PortSignal::Cv => level,
         _ => 0,
     })
 }

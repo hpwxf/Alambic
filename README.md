@@ -96,7 +96,7 @@ column.
 **Holding `up` and `down` together** opens the app menu, in two columns,
 each with its scroll bar: on the left `-`, first, which empties the slot,
 then the categories (`TOOLS`: `DIAGNOSTIC`, `SCOPE`, `GFX DEMO`; `TRIGGERS`:
-`RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`; `SEQUENCE`: `MELODY`,
+`RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`; `SEQUENCE`: `MELODY`,
 `RHYTHM`, `NOTES`), the
 apps of the highlighted one on the right, nothing for `-`.
 The left encoder picks the category, the right one the app in it; `up`/`down`
@@ -120,6 +120,7 @@ the chord is unreachable with a mouse, so right-click the module and choose
 | `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row, as its nearest note and the cents off it, as in `SUPERSAW`. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
+| `ENTROPIC`   | a noise in the manner of a noise plethora: one of seventeen algorithms through a resonant filter, a trigger's envelope, a random CV beside it, its spectrum and the distribution of its levels drawn live (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
@@ -199,6 +200,27 @@ to `HOLD`).
 How it plays, every setting and its input:
 [`crates/oc-core/src/apps/acidity/README.md`](crates/oc-core/src/apps/acidity/README.md).
 
+### `ENTROPIC`
+
+A noise in the manner of Befaco's Noise Plethora (journal/D-061). The first
+page picks its algorithm among seventeen (`ALGO`) and shows, under it, what
+that algorithm takes: ten programs of oscillators, registers and draws
+(`CLUSTER` to `DUST`), `GRIT` (random impulses), `COLOR` (a slope from brown
+to violet, named where a colour is), `BAND` (a noise that plays notes),
+`METAL` (cymbals and bells), `CHAOS` (the logistic map), `VELVET` and
+`BYTE` (bytebeats). The second page is its resonant filter (`OFF` at start,
+`LP`, `BP`, `HP`) and `CRUSH`; the third the envelope a trigger on `TRIG`
+starts (`DECAY`), the level, a `LOOP` that repeats the noise, and the rate
+of `RANDOM`. The noise comes out on `OUT` (A); `RANDOM` (B) is a random
+control voltage, 0 to 5 V, which any other applet's setting can read
+without a cable (`1:RANDOM`). `CV1` moves the cutoff and `CV2` the
+frequency at start, at one volt per octave. Under the settings, the noise
+is drawn as it sounds: its spectrum in bands half an octave apart and the
+distribution of its levels.
+
+How it plays, every algorithm, setting and input, and how to read the picture:
+[`crates/oc-core/src/apps/entropic/README.md`](crates/oc-core/src/apps/entropic/README.md).
+
 ### `MELODY`
 
 A looping sequence of random but controllable notes, in the spirit of the
@@ -232,7 +254,7 @@ How they play, every setting and its input:
 
 ### Assigning an input
 
-In `RATCHET`, `SUPERSAW`, `ACIDITY`, `MELODY`, `RHYTHM` and `NOTES`, a click on the right encoder opens, over the main
+In `RATCHET`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `RHYTHM` and `NOTES`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows

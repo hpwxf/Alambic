@@ -383,6 +383,50 @@ fn acidity_voice(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// `ENTROPIC`'s lane (journal/D-061), its costliest program (`METAL`, six
+/// resonators) through a resonant filter, crushed; its setup; and the
+/// applet's picture, a tick of its own lane analysed.
+fn entropic_voice(criterion: &mut Criterion) {
+    use oc_core::apps::entropic::EntropicApp;
+    use oc_core::apps::entropic::dsp::{Entropic, Lane, Mode, Program};
+    let mut group = criterion.benchmark_group("voice");
+    let lane = |program, mode| Lane {
+        program,
+        frequency: 500,
+        shape: 700,
+        extra: 700,
+        mode,
+        cutoff: 700,
+        resonance: 800,
+        crush: 4,
+        looping: 0,
+    };
+    let sound = Entropic {
+        lane: Some(lane(Program::Metal, Mode::BandPass)),
+        amplitude: 1_500,
+        ..Entropic::OFF
+    };
+    let mut voice = Voice::new(48_000);
+    voice.set_params(&Params::entropic(sound));
+    let output = CvOutputCalibration::FACTORY;
+    group.bench_function("entropic_sample_to_codes", |bencher| {
+        bencher.iter(|| {
+            let samples = voice.next_sample();
+            black_box(samples.map(|level| output.to_code(level)))
+        });
+    });
+    let params = Params::entropic(sound);
+    group.bench_function("entropic_setup", |bencher| {
+        bencher.iter(|| black_box(Setup::new(black_box(&params), 47_619)));
+    });
+    let mut app = Standalone::new(EntropicApp::new());
+    let input = InputSnapshot::default();
+    group.bench_function("entropic_update", |bencher| {
+        bencher.iter(|| black_box(app.update(black_box(&input))));
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
     engine_tick,
@@ -391,6 +435,7 @@ criterion_group!(
     menu,
     conversions,
     voice,
-    acidity_voice
+    acidity_voice,
+    entropic_voice
 );
 criterion_main!(benches);

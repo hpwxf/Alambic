@@ -8,6 +8,7 @@
 
 use oc_core::apps::acidity::AcidityApp;
 use oc_core::apps::diagnostic::DiagnosticApp;
+use oc_core::apps::entropic::EntropicApp;
 use oc_core::apps::gfx_demo::GfxDemoApp;
 use oc_core::apps::melody::MelodyApp;
 use oc_core::apps::notes::NotesApp;
@@ -34,6 +35,7 @@ fn by_value(id: AppId) -> Instance {
         AppId::Acidity => Instance::Acidity(AcidityApp::new()),
         AppId::Rhythm => Instance::Rhythm(RhythmApp::new()),
         AppId::Notes => Instance::Notes(NotesApp::new()),
+        AppId::Entropic => Instance::Entropic(EntropicApp::new()),
     }
 }
 

@@ -4,7 +4,7 @@
 # turns it back twice from MAJOR to FREE, the last scale; three clocks on TR1
 # follow. KEY shows -- for the root FREE has none of, and the title the note
 # the third step plays with the cents it lies off it.
-ticks 600
+ticks 620
 20  button up down
 60  button down down
 70  button up up
@@ -23,13 +23,15 @@ ticks 600
 200 button down up
 204 button down down
 210 button down up
-220 button right down
-226 button right up
-300 encoder 1 +3
-350 encoder 2 -2
-400 trigger 1 high
-405 trigger 1 low
-450 trigger 1 high
-455 trigger 1 low
-500 trigger 1 high
-505 trigger 1 low
+220 button down down
+230 button down up
+240 button right down
+246 button right up
+320 encoder 1 +3
+370 encoder 2 -2
+420 trigger 1 high
+425 trigger 1 low
+470 trigger 1 high
+475 trigger 1 low
+520 trigger 1 high
+525 trigger 1 low

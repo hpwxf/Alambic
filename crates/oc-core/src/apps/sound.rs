@@ -9,11 +9,13 @@
 //! and a [`Setup`](crate::playback::Setup) stays a value of fixed size the audio interrupt copies
 //! (journal/D-040): the largest of the generators' setups, not their sum.
 //!
-//! Written by hand while the list is three long; a macro would write the
+//! Written by hand while the list is four long; a macro would write the
 //! same three enums once it grows further.
 
 use crate::apps::acidity::dsp::{Acidity, AcidityVoice, Coefficients as AciditySetup};
 use crate::apps::acidity::generator::AcidityGenerator;
+use crate::apps::entropic::dsp::{Coefficients as EntropicSetup, Entropic, EntropicVoice};
+use crate::apps::entropic::generator::EntropicGenerator;
 use crate::apps::supersaw::generator::{
     SupersawGenerator, SupersawParams, SupersawSetup, SupersawState,
 };
@@ -37,6 +39,8 @@ pub enum SoundParams {
     Supersaw(SupersawParams),
     /// `ACIDITY`'s voice.
     Acidity(Acidity),
+    /// `ENTROPIC`'s noises.
+    Entropic(Entropic),
 }
 
 /// The setup of one kind of sound.
@@ -52,6 +56,8 @@ pub enum SoundSetup {
     Supersaw(SupersawSetup),
     /// See [`SoundParams::Acidity`].
     Acidity(AciditySetup),
+    /// See [`SoundParams::Entropic`].
+    Entropic(EntropicSetup),
 }
 
 /// The running state of one kind of sound.
@@ -67,6 +73,8 @@ pub enum SoundState {
     Supersaw(SupersawState),
     /// See [`SoundParams::Acidity`].
     Acidity(AcidityVoice),
+    /// See [`SoundParams::Entropic`].
+    Entropic(EntropicVoice),
 }
 
 impl Generator for Sound {
@@ -85,6 +93,9 @@ impl Generator for Sound {
             }
             SoundParams::Acidity(params) => {
                 SoundSetup::Acidity(AcidityGenerator::setup(params, rate_hz))
+            }
+            SoundParams::Entropic(params) => {
+                SoundSetup::Entropic(EntropicGenerator::setup(params, rate_hz))
             }
         }
     }
@@ -112,6 +123,9 @@ impl Generator for Sound {
             (SoundState::Acidity(state), SoundSetup::Acidity(setup)) => {
                 AcidityGenerator::apply(state, setup);
             }
+            (SoundState::Entropic(state), SoundSetup::Entropic(setup)) => {
+                EntropicGenerator::apply(state, setup);
+            }
             (_, SoundSetup::Basic(setup)) => {
                 *state = const { SoundState::Basic(Basic::START) };
                 if let SoundState::Basic(fresh) = state {
@@ -130,6 +144,12 @@ impl Generator for Sound {
                     AcidityGenerator::apply(fresh, setup);
                 }
             }
+            (_, SoundSetup::Entropic(setup)) => {
+                *state = const { SoundState::Entropic(EntropicGenerator::START) };
+                if let SoundState::Entropic(fresh) = state {
+                    EntropicGenerator::apply(fresh, setup);
+                }
+            }
         }
     }
 
@@ -139,6 +159,7 @@ impl Generator for Sound {
             SoundState::Basic(state) => Basic::next(state),
             SoundState::Supersaw(state) => SupersawGenerator::next(state),
             SoundState::Acidity(state) => AcidityGenerator::next(state),
+            SoundState::Entropic(state) => EntropicGenerator::next(state),
         }
     }
 }
@@ -169,12 +190,34 @@ impl Params {
         Self::new(SoundParams::Acidity(sound))
     }
 
+    /// `ENTROPIC`'s noises, as `sound` sets them.
+    #[must_use]
+    pub const fn entropic(sound: Entropic) -> Self {
+        Self::new(SoundParams::Entropic(sound))
+    }
+
+    /// The level `lane` holds through the tick, for a port that carries a
+    /// level another instance may read (journal/D-048): a basic lane's
+    /// level, `ENTROPIC`'s `RANDOM`; `None` for a lane rendered at the
+    /// audio rate.
+    #[must_use]
+    pub const fn held_level(&self, lane: usize) -> Option<MilliVolts> {
+        match &self.sound {
+            SoundParams::Basic(sound) if lane < CV_CHANNELS => match sound.channels[lane] {
+                crate::audio::basic::Channel::Level(level) => Some(level),
+                crate::audio::basic::Channel::Tone(_) => None,
+            },
+            SoundParams::Entropic(sound) if lane == 1 => Some(sound.random),
+            _ => None,
+        }
+    }
+
     /// The levels and tones it plays, if that is its kind.
     #[must_use]
     pub const fn as_basic(&self) -> Option<&BasicParams> {
         match &self.sound {
             SoundParams::Basic(sound) => Some(sound),
-            SoundParams::Supersaw(_) | SoundParams::Acidity(_) => None,
+            SoundParams::Supersaw(_) | SoundParams::Acidity(_) | SoundParams::Entropic(_) => None,
         }
     }
 
@@ -183,7 +226,7 @@ impl Params {
     pub const fn as_supersaw(&self) -> Option<&SupersawParams> {
         match &self.sound {
             SoundParams::Supersaw(sound) => Some(sound),
-            SoundParams::Basic(_) | SoundParams::Acidity(_) => None,
+            SoundParams::Basic(_) | SoundParams::Acidity(_) | SoundParams::Entropic(_) => None,
         }
     }
 
@@ -192,7 +235,16 @@ impl Params {
     pub const fn as_acidity(&self) -> Option<&Acidity> {
         match &self.sound {
             SoundParams::Acidity(sound) => Some(sound),
-            SoundParams::Basic(_) | SoundParams::Supersaw(_) => None,
+            SoundParams::Basic(_) | SoundParams::Supersaw(_) | SoundParams::Entropic(_) => None,
+        }
+    }
+
+    /// `ENTROPIC`'s noises it plays, if that is its kind.
+    #[must_use]
+    pub const fn as_entropic(&self) -> Option<&Entropic> {
+        match &self.sound {
+            SoundParams::Entropic(sound) => Some(sound),
+            SoundParams::Basic(_) | SoundParams::Supersaw(_) | SoundParams::Acidity(_) => None,
         }
     }
 }
@@ -210,7 +262,7 @@ impl SoundState {
     pub const fn supersaw(&self) -> Option<&SupersawState> {
         match self {
             SoundState::Supersaw(state) => Some(state),
-            SoundState::Basic(_) | SoundState::Acidity(_) => None,
+            SoundState::Basic(_) | SoundState::Acidity(_) | SoundState::Entropic(_) => None,
         }
     }
 }
@@ -260,6 +312,38 @@ mod tests {
         assert!(samples.iter().all(|lanes| lanes[2] == 0 && lanes[3] == 0));
         assert!(Params::acidity(sound).as_acidity().is_some());
         assert!(Params::acidity(sound).as_supersaw().is_none());
+    }
+
+    #[test]
+    fn entropic_plays_its_noise_then_its_random_level() {
+        use crate::apps::entropic::dsp::{COURSE, Entropic, Lane, Mode, Program};
+        let lane = Lane {
+            program: Program::Color,
+            // Not held, white.
+            frequency: COURSE,
+            shape: 500,
+            extra: 0,
+            mode: Mode::Off,
+            cutoff: COURSE,
+            resonance: 0,
+            crush: 0,
+            looping: 0,
+        };
+        let sound = Entropic {
+            lane: Some(lane),
+            amplitude: 1_000,
+            random: 2_345,
+            ..Entropic::OFF
+        };
+        let mut voice = Voice::new(47_619);
+        voice.set_params(&Params::entropic(sound));
+        let samples: [_; 256] = core::array::from_fn(|_| voice.next_sample());
+        assert!(samples.iter().any(|lanes| lanes[0] != 0));
+        assert!(samples.iter().all(|lanes| lanes[1..] == [2_345, 0, 0]));
+        assert_eq!(Params::entropic(sound).held_level(1), Some(2_345));
+        assert_eq!(Params::entropic(sound).held_level(0), None, "audio");
+        assert!(Params::entropic(sound).as_entropic().is_some());
+        assert!(Params::entropic(sound).as_acidity().is_none());
     }
 
     #[test]
