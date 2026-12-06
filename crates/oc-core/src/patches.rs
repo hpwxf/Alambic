@@ -3,8 +3,9 @@
 //!
 //! The left encoder picks a slot, or `EXIT` below them, stopping at the
 //! ends; the right one picks what to do with it, shown at the right of its
-//! line: `SAVE`, `LOAD`, `DEL`, `RENAME`, `SAVE` alone on an empty slot.
-//! Its click does it. `DEL`, and a `SAVE` that writes over a patch, ask
+//! line: `LOAD` first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty
+//! slot. Its click does it; `EXIT`, which has nothing to choose, is clicked
+//! by the left switch alone. `DEL`, and a `SAVE` that writes over a patch, ask
 //! first: the click turns the action into `SURE?`, a second click does it,
 //! a turn of either encoder thinks better of it. The page only asks; the
 //! backend, which owns the store, does it ([`crate::patch::serve`]).
@@ -12,8 +13,9 @@
 //! `RENAME` opens a name editor ([`NameEditor`]): the left encoder walks the
 //! letters of the name, the place after the last, then `RENAME`, `CANCEL`
 //! and `DEL`; on a letter the right encoder runs through the symbols and its
-//! click writes the one shown and moves on, on an action its click does it.
-//! `DEL` takes the last letter off.
+//! click writes the one shown and moves on; an action, which has nothing to
+//! choose, is done by the left switch's click alone. `DEL` takes the last
+//! letter off.
 
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
@@ -53,8 +55,9 @@ pub enum PatchAction {
 }
 
 impl PatchAction {
-    /// What a slot holding a patch offers, in the right encoder's order.
-    const ON_PATCH: [Self; 4] = [Self::Save, Self::Load, Self::Delete, Self::Rename];
+    /// What a slot holding a patch offers, in the right encoder's order:
+    /// loading first, what a slot holding a patch is most often picked for.
+    const ON_PATCH: [Self; 4] = [Self::Load, Self::Save, Self::Delete, Self::Rename];
 
     /// What an empty slot offers.
     const ON_EMPTY: [Self; 1] = [Self::Save];
@@ -215,10 +218,13 @@ impl NameEditor {
             let at = i32::try_from(self.symbol).unwrap_or(0) + i32::from(deltas[1]);
             self.symbol = usize::try_from(at.rem_euclid(count)).unwrap_or(0);
         }
-        if !buttons.pressed(Button::RightEncoder) {
-            return None;
-        }
+        let right = buttons.pressed(Button::RightEncoder);
+        let left = buttons.pressed(Button::LeftEncoder);
         match self.focus() {
+            // A letter's symbol is the right encoder's choice: its click
+            // writes it. An action is the left encoder's: its click does it.
+            NameFocus::Letter(_) if !right => None,
+            NameFocus::Action(_) if !left => None,
             NameFocus::Letter(place) => {
                 self.name.set(place, self.symbol());
                 self.cursor = (place + 1).min(self.letters() - 1);
@@ -345,7 +351,7 @@ impl PatchPage {
         }
     }
 
-    /// Opens on the first slot, `SAVE` picked, the list shown.
+    /// Opens on the first slot, its first action picked, the list shown.
     pub const fn open(&mut self) {
         self.cursor = 0;
         self.action = 0;
@@ -421,12 +427,16 @@ impl PatchPage {
             self.action = step(self.action, deltas[1], self.actions().len());
             self.armed = false;
         }
-        if !buttons.pressed(Button::RightEncoder) {
+        let right = buttons.pressed(Button::RightEncoder);
+        let Some(slot) = self.slot() else {
+            // `EXIT` has nothing to choose: the left switch clicks it.
+            return buttons
+                .pressed(Button::LeftEncoder)
+                .then_some(PatchPageOutcome::Exit);
+        };
+        if !right {
             return None;
         }
-        let Some(slot) = self.slot() else {
-            return Some(PatchPageOutcome::Exit);
-        };
         let held = self.directory.name(slot);
         let action = self.action()?;
         let asks_first = match action {
@@ -497,9 +507,7 @@ impl PatchPage {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            let mut label = TextBuf::<16>::new();
-            write_line(&mut label, PatchSlot::new(line), &self.directory);
-            text::draw(frame, label.as_str(), Point::new(TEXT_INSET, top), style);
+            draw_line(frame, top, PatchSlot::new(line), &self.directory, style);
             if picked && let Some(action) = self.action() {
                 let shown = if self.armed { "SURE?" } else { action.label() };
                 text::draw(
@@ -526,22 +534,44 @@ fn step(at: usize, delta: i8, len: usize) -> usize {
     usize::try_from(moved.clamp(0, last.max(0))).unwrap_or(0)
 }
 
-/// How a line reads: `1 NAME`, `2 ----` for an empty slot, `EXIT`.
-fn write_line(out: &mut TextBuf<16>, slot: Option<PatchSlot>, directory: &PatchDirectory) {
+/// Where a slot's name starts: after its number, one digit, and a space.
+const NAME_COLUMN: i32 = TEXT_INSET + 2 * FONT_5X8.advance();
+
+const _: () = assert!(PATCH_SLOTS < 10, "a slot's number is one digit");
+
+/// Draws a line, `top` its top row: `1 NAME`, `2 ----` for an empty slot,
+/// `EXIT`. The number keeps its cell, so the names line up after it, each
+/// proportional ([`TextStyle::proportional`]): a name that starts with `T`
+/// starts where one that starts with `P` does.
+fn draw_line(
+    frame: &mut FrameBuffer,
+    top: i32,
+    slot: Option<PatchSlot>,
+    directory: &PatchDirectory,
+    style: TextStyle,
+) {
     use core::fmt::Write as _;
 
     let Some(slot) = slot else {
-        let _ = write!(out, "EXIT");
+        text::draw(
+            frame,
+            "EXIT",
+            Point::new(TEXT_INSET, top),
+            style.proportional(),
+        );
         return;
     };
-    match directory.name(slot) {
-        Some(name) => {
-            let _ = write!(out, "{} {}", slot.number(), name.as_str());
-        }
-        None => {
-            let _ = write!(out, "{} ----", slot.number());
-        }
-    }
+    let mut number = TextBuf::<4>::new();
+    let _ = write!(number, "{}", slot.number());
+    text::draw(frame, number.as_str(), Point::new(TEXT_INSET, top), style);
+    let name = directory.name(slot);
+    let shown = name.as_ref().map_or("----", PatchName::as_str);
+    text::draw(
+        frame,
+        shown,
+        Point::new(NAME_COLUMN, top),
+        style.proportional(),
+    );
 }
 
 #[cfg(test)]
@@ -558,6 +588,11 @@ mod tests {
 
     fn still() -> ButtonEvents {
         ButtonEvents::default()
+    }
+
+    /// A click of the left switch, which does the editor's actions.
+    fn left_click() -> ButtonEvents {
+        crate::testing::press(Button::LeftEncoder)
     }
 
     fn page_with_patch_in(slot: usize) -> PatchPage {
@@ -585,6 +620,8 @@ mod tests {
     #[test]
     fn a_save_over_a_patch_asks_first_and_keeps_its_name() {
         let mut page = page_with_patch_in(0);
+        assert_eq!(page.action(), Some(PatchAction::Load), "load first");
+        page.update(&still(), [0, 1]);
         assert_eq!(page.update(&click(), [0, 0]), None);
         assert!(page.armed());
         assert_eq!(
@@ -617,7 +654,8 @@ mod tests {
     #[test]
     fn a_load_needs_one_click() {
         let mut page = page_with_patch_in(3);
-        page.update(&still(), [3, 1]);
+        page.update(&still(), [3, 0]);
+        assert_eq!(page.action(), Some(PatchAction::Load), "picked first");
         assert_eq!(
             page.update(&click(), [0, 0]),
             Some(PatchPageOutcome::Request(PatchRequest::Load(
@@ -632,8 +670,17 @@ mod tests {
         page.update(&still(), [20, 0]);
         assert_eq!(page.slot(), None);
         assert_eq!(page.action(), None);
-        assert_eq!(page.update(&click(), [0, 0]), Some(PatchPageOutcome::Exit));
+        assert_eq!(page.update(&click(), [0, 0]), None, "not the right switch");
+        assert_eq!(
+            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
+            Some(PatchPageOutcome::Exit)
+        );
         page.update(&still(), [-20, 0]);
+        assert_eq!(
+            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
+            None,
+            "not on a slot, whose action is the right encoder's choice"
+        );
         assert_eq!(page.slot(), Some(PatchSlot::ALL[0]));
         assert_eq!(PATCH_SLOTS, 8);
     }
@@ -691,7 +738,7 @@ mod tests {
         page.update(&still(), [-2, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Rename));
         assert_eq!(
-            page.update(&click(), [0, 0]),
+            page.update(&left_click(), [0, 0]),
             Some(PatchPageOutcome::Request(PatchRequest::Rename(
                 PatchSlot::ALL[0],
                 PatchName::from_text("BB")
@@ -705,8 +752,8 @@ mod tests {
         let mut page = editing("ABC");
         page.update(&still(), [20, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Delete));
-        page.update(&click(), [0, 0]);
-        page.update(&click(), [0, 0]);
+        page.update(&left_click(), [0, 0]);
+        page.update(&left_click(), [0, 0]);
         assert_eq!(page.editor().unwrap().name().as_str(), "A");
         assert_eq!(
             focus(&page),
@@ -715,18 +762,45 @@ mod tests {
         );
         page.update(&still(), [-1, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Cancel));
-        assert_eq!(page.update(&click(), [0, 0]), None);
+        assert_eq!(page.update(&left_click(), [0, 0]), None);
         assert!(page.editor().is_none(), "back to the list");
+    }
+
+    #[test]
+    fn the_left_switch_does_an_action_the_right_one_a_letter() {
+        let mut page = editing("AB");
+        page.update(&still(), [0, 2]);
+        assert_eq!(page.update(&left_click(), [0, 0]), None);
+        assert_eq!(page.editor().unwrap().name().as_str(), "AB", "unwritten");
+        assert_eq!(focus(&page), NameFocus::Letter(0), "not moved on");
+        page.update(&still(), [20, 0]);
+        page.update(&click(), [0, 0]);
+        assert_eq!(
+            page.editor().unwrap().name().as_str(),
+            "AB",
+            "not by the right"
+        );
+        page.update(&left_click(), [0, 0]);
+        assert_eq!(page.editor().unwrap().name().as_str(), "A", "DEL");
+        page.update(&still(), [-2, 0]);
+        assert_eq!(focus(&page), NameFocus::Action(NameAction::Rename));
+        assert_eq!(
+            page.update(&left_click(), [0, 0]),
+            Some(PatchPageOutcome::Request(PatchRequest::Rename(
+                PatchSlot::ALL[0],
+                PatchName::from_text("A")
+            )))
+        );
     }
 
     #[test]
     fn a_blank_name_renames_to_the_slot_default() {
         let mut page = editing("A");
         page.update(&still(), [20, 0]);
-        page.update(&click(), [0, 0]);
+        page.update(&left_click(), [0, 0]);
         page.update(&still(), [-2, 0]);
         assert_eq!(
-            page.update(&click(), [0, 0]),
+            page.update(&left_click(), [0, 0]),
             Some(PatchPageOutcome::Request(PatchRequest::Rename(
                 PatchSlot::ALL[0],
                 PatchName::from_text("PATCH 1")
@@ -743,6 +817,26 @@ mod tests {
             assert!(frame.lit_pixels() > 0);
             page.update(&still(), [1, 0]);
         }
+    }
+
+    #[test]
+    fn a_name_starting_with_t_lines_up_with_the_others() {
+        use crate::framebuffer::ROW_HEIGHT;
+
+        let mut page = PatchPage::new();
+        let mut directory = PatchDirectory::EMPTY;
+        directory.set(PatchSlot::ALL[1], Some(PatchName::from_text("TAPE")));
+        directory.set(PatchSlot::ALL[2], Some(PatchName::from_text("PAD")));
+        page.set_directory(directory);
+        let mut frame = FrameBuffer::new();
+        page.render(&mut frame);
+        let first_lit = |row: i32| {
+            (super::NAME_COLUMN - 1..super::NAME_COLUMN + 5)
+                .find(|&x| (row * ROW_HEIGHT..(row + 1) * ROW_HEIGHT).any(|y| frame.pixel(x, y)))
+        };
+        assert_eq!(first_lit(2), Some(super::NAME_COLUMN), "TAPE");
+        assert_eq!(first_lit(3), Some(super::NAME_COLUMN), "PAD");
+        assert_eq!(first_lit(4), Some(super::NAME_COLUMN), "----");
     }
 
     #[test]

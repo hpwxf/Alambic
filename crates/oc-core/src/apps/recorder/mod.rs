@@ -998,7 +998,7 @@ impl RecorderApp {
                 frame,
                 setting.label(),
                 gfx::Point::new(LIST_LEFT + 2, top),
-                style,
+                style.proportional(),
             );
             let active = setting.param().is_none_or(|index| self.param_active(index));
             let value = if active {
@@ -1022,7 +1022,12 @@ impl RecorderApp {
         let lit = TextStyle::lit(&FONT_5X8);
         for (row, (label, at)) in (1..).zip([("START", self.take.start), ("END", self.take.end)]) {
             let top = row * ROW_HEIGHT;
-            text::draw(frame, label, gfx::Point::new(LIST_LEFT + 2, top), lit);
+            text::draw(
+                frame,
+                label,
+                gfx::Point::new(LIST_LEFT + 2, top),
+                lit.proportional(),
+            );
             let mut value = TextBuf::<16>::new();
             write_tenths(&mut value, self.millis(at));
             let _ = value.write_str("S");

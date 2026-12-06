@@ -279,7 +279,12 @@ impl ToneApp {
         );
         for (row, setting) in (1..).zip(Setting::ALL) {
             let top = row * ROW_HEIGHT;
-            text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
+            text::draw(
+                frame,
+                setting.label(),
+                Point::new(LIST_LEFT + 1, top),
+                lit.proportional(),
+            );
             let slot = setting.index();
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.

@@ -14,8 +14,9 @@
 //!
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts
-//! the highlighted value, and pressing the right encoder runs the
-//! highlighted action. This screen always reads the encoders as wired,
+//! the highlighted value. Pressing the left encoder runs the highlighted
+//! action (`SAVE`, `EXIT`): it picked the line, and an action has no value
+//! for the right encoder to choose. This screen always reads the encoders as wired,
 //! whatever their reversal setting, so that a wrong setting cannot make the
 //! very screen that fixes it unusable.
 
@@ -100,7 +101,7 @@ impl Line {
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
             Self::Acceleration => "ENC ACCEL",
-            Self::TriggerDelay => "TRIG DLY",
+            Self::TriggerDelay => "TRIG DELAY",
             Self::Save => "SAVE",
             Self::Exit => "EXIT",
         }
@@ -267,7 +268,8 @@ impl SystemScreen {
         self.move_by(steps);
         self.adjust(i32::from(deltas[1]));
 
-        if !buttons.pressed(Button::RightEncoder) {
+        // The left switch runs the action its encoder picked.
+        if !buttons.pressed(Button::LeftEncoder) {
             return None;
         }
         match self.line() {
@@ -415,7 +417,12 @@ impl SystemScreen {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            text::draw(frame, line.label(), Point::new(TEXT_INSET, top), style);
+            text::draw(
+                frame,
+                line.label(),
+                Point::new(TEXT_INSET, top),
+                style.proportional(),
+            );
             let mut value = TextBuf::<12>::new();
             self.value(line, &mut value);
             text::draw(frame, value.as_str(), Point::new(VALUE_COLUMN, top), style);
@@ -548,7 +555,7 @@ mod tests {
             saving.update(&ButtonEvents::default(), [1, 0]);
         }
         assert_eq!(
-            saving.update(&press(Button::RightEncoder), [0, 0]),
+            saving.update(&press(Button::LeftEncoder), [0, 0]),
             Some(SystemOutcome::Save(edited))
         );
 
@@ -557,7 +564,22 @@ mod tests {
             leaving.update(&ButtonEvents::default(), [1, 0]);
         }
         assert_eq!(
-            leaving.update(&press(Button::RightEncoder), [0, 0]),
+            leaving.update(&press(Button::LeftEncoder), [0, 0]),
+            Some(SystemOutcome::Exit(Settings::DEFAULT))
+        );
+    }
+
+    #[test]
+    fn the_left_switch_runs_save_and_exit_the_right_one_does_not() {
+        let mut screen = opened_at(Line::Save);
+        assert_eq!(screen.update(&press(Button::RightEncoder), [0, 0]), None);
+        assert_eq!(
+            screen.update(&press(Button::LeftEncoder), [0, 0]),
+            Some(SystemOutcome::Save(Settings::DEFAULT))
+        );
+        let mut screen = opened_at(Line::Exit);
+        assert_eq!(
+            screen.update(&press(Button::LeftEncoder), [0, 0]),
             Some(SystemOutcome::Exit(Settings::DEFAULT))
         );
     }
@@ -566,6 +588,7 @@ mod tests {
     fn pressing_on_a_value_line_does_nothing() {
         let mut screen = opened_at(Line::Contrast);
         assert_eq!(screen.update(&press(Button::RightEncoder), [0, 0]), None);
+        assert_eq!(screen.update(&press(Button::LeftEncoder), [0, 0]), None);
     }
 
     #[test]
@@ -669,9 +692,25 @@ mod tests {
 
 #[cfg(test)]
 mod warning_tests {
-    use super::{Line, SystemScreen, VALUE_COLUMN};
+    use super::{Line, SystemScreen, TEXT_INSET, VALUE_COLUMN};
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
     use crate::settings::Settings;
+
+    #[test]
+    fn every_label_starts_on_the_same_column() {
+        // Opened on the first line, highlighted; the six under it, `TRIG
+        // DELAY` among them, are drawn lit.
+        let mut screen = SystemScreen::new();
+        screen.open(Settings::DEFAULT, Line::Contrast);
+        let mut frame = FrameBuffer::new();
+        screen.render(&mut frame, "");
+        for row in 2..=7 {
+            // From right of the scroll bar.
+            let first = (TEXT_INSET - 2..VALUE_COLUMN)
+                .find(|&x| (row * ROW_HEIGHT..(row + 1) * ROW_HEIGHT).any(|y| frame.pixel(x, y)));
+            assert_eq!(first, Some(TEXT_INSET), "row {row}");
+        }
+    }
 
     /// Whether anything is lit right of the value column on screen row
     /// `row`, past the room a value takes.

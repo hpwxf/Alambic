@@ -709,7 +709,7 @@ in which case run it again:
    tick later (1 ms) is before or after the jump. On the module
    (2026-12-04, Dixie II): 125 of 508 edges met the CV from before at 0,
    none at 1 ms (`docs/plan/avancement/entrees-issue-42.md`).
-9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DLY` turned to
+9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DELAY` turned to
    `20.0ms`: `MELODY` (point 8's patch) still steps once per clock, each step
    20 ms late (a scope on its `GATE` against `TR1`), at 120 BPM sixteenths
    as well (a delay longer than half the period). `EXIT` puts back what was
@@ -1094,23 +1094,31 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 ### 9.3o — Patches on the module (journal/D-060)
 
 1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP` and `CALIBRATE`, and `SETUP` no longer has a `CALIBRATE` line. Click it: eight lines `1 ----` to `8 ----`, then `EXIT`.
+   `PATCH RESET`, `SETUP`, `CALIBRATE` and `EXIT`, and `SETUP` no longer has
+   a `CALIBRATE` line. The right encoder's click does nothing on this page;
+   the left encoder's on `EXIT` goes back to the applet. Click
+   `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
+   then `EXIT`, which the left encoder's click leaves and the right one's
+   does not.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
    USB log reads `patch saved`.
-3. Change everything, then `LOAD` slot 1: back to the applet, the screens,
-   the routing pages and the sound as before, the steps included.
+3. Change everything, then on slot 1, where `LOAD` is now the action shown
+   first, click: back to the applet, the screens, the routing pages and the
+   sound as before, the steps included.
 4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
    second click writes. `DEL` asks the same way and empties the line.
 5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
-   video; turn the right encoder and click to write letters, `DEL` takes the
-   last one off, `RENAME` stores the name, `CANCEL` leaves it as it was.
+   video; turn the right encoder and click it to write letters; the actions
+   take the left encoder's click, the right one's doing nothing there: `DEL`
+   takes the last letter off, `RENAME` stores the name, `CANCEL` leaves it as
+   it was.
 6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
    it starts on the diagnostic applet.
-7. `PATCH RESET` on the global page: `SURE?`, a turn cancels it, a second
-   click leaves `DIAGNOSTIC` alone in the first slot with `PATCH RESET` on
+7. `PATCH RESET` on the global page, clicked with the left encoder: `SURE?`,
+   a turn cancels it, a second click leaves `DIAGNOSTIC` alone in the first slot with `PATCH RESET` on
    screen; the patch page still lists every patch, and a power cycle loads
    the last one again.
 8. Listen while saving over a full bank (eight patches, many saves): the
@@ -1225,15 +1233,16 @@ its sleeve, so the sign reads directly.
 
 1. Hold `down` one second: the global settings page opens (journal/D-054),
    the app still playing; hold it again, it closes; the app menu no longer
-   lists `SETUP`. Open the page again and click the right encoder on
+   lists `SETUP`. Open the page again and click the left encoder on
    `SETUP`: the settings screen opens and the app keeps playing behind it
    (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
    a few milliseconds while it writes the flash, no more.
 2. On `CONTRAST`, turn the right encoder: the panel brightens and dims at
    once. On `SCR ROTATE`, one detent turns the whole picture upside down; on
    `SCR SHIFT`, the picture moves sideways one column per detent.
-3. On `ENC LEFT`, reverse the left encoder, choose `EXIT`: nothing is kept.
-   Do it again and choose `SAVE`: in the diagnostic applet the left encoder
+3. On `ENC LEFT`, reverse the left encoder, click `EXIT` with the left
+   encoder (the right one's click does nothing there): nothing is kept.
+   Do it again and click `SAVE`: in the diagnostic applet the left encoder
    now moves the channel selection the other way, the screen shows
    `SETTINGS SAVED` for a second and a half, and the USB log prints
    `settings saved`. Power-cycle: the setting is still there, and the boot
@@ -1243,7 +1252,7 @@ its sleeve, so the sign reads directly.
    open in `SAFE MODE`, upright and with the encoders as wired, and the app
    menu does not open.
 
-5. A module never set up starts with `TRIG DLY` at `1.0ms` (journal/D-055).
+5. A module never set up starts with `TRIG DELAY` at `1.0ms` (journal/D-055).
    Only settings in format 5 are read (journal/D-028, revision of
    2026-12-05): a module last saved by an older firmware starts on the
    defaults, calibration included, until calibrated and saved again.

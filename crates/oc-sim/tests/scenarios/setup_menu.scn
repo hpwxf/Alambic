@@ -2,7 +2,7 @@
 # Hold down for over a second: the global settings page (journal/D-054);
 # move to SETUP, under PATCH SAVE/LOAD and PATCH RESET (journal/D-060),
 # confirm it with the
-# right encoder, move down one line to SCR ROTATE with the left encoder, and
+# left encoder, move down one line to SCR ROTATE with the left encoder, and
 # turn the right encoder once: the whole
 # screen, settings included, is drawn upside down from then on, before any
 # save (journal/D-026). 2 V on CV2 from then on: the diagnostic applet,
@@ -11,8 +11,8 @@ ticks 1260
 20   button down down
 1100 button down up
 1130 encoder 1 +2
-1150 button right down
-1156 button right up
+1150 button left down
+1156 button left up
 1180 encoder 1 +1
 1200 encoder 2 +1
 1220 cv 2 2000

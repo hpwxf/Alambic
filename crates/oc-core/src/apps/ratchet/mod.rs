@@ -739,7 +739,7 @@ impl RatchetApp {
                 frame,
                 self.label(setting),
                 Point::new(LIST_LEFT + 2, top),
-                style,
+                style.proportional(),
             );
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.

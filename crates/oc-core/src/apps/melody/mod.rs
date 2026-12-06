@@ -1030,7 +1030,7 @@ impl MelodyApp {
                 frame,
                 row_label(fields),
                 Point::new(LIST_LEFT + 2, top),
-                style,
+                style.proportional(),
             );
             // A row of one field with an input: the input's name at the
             // right, the value left of it.

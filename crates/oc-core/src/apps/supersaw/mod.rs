@@ -502,7 +502,12 @@ impl SupersawApp {
         let shown = &Setting::ALL[first..(first + PAGE_ROWS).min(Setting::ALL.len())];
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
-            text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
+            text::draw(
+                frame,
+                setting.label(),
+                Point::new(LIST_LEFT + 1, top),
+                lit.proportional(),
+            );
             let assign = self.assign(setting, assigned);
             let slot = setting.input_slot();
             // A setting that follows its input has no use for the panel's

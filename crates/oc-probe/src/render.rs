@@ -119,7 +119,7 @@ const GROUPS: [(&str, &[(Row, &str)]); 5] = [
         "CV inputs, converted by the hardware",
         &[(
             Row::Stage(Stage::AdcAge),
-            "oldest of the four codes read, from its conversion's start; past TRIG DLY, an edge may meet an older CV",
+            "oldest of the four codes read, from its conversion's start; past TRIG DELAY, an edge may meet an older CV",
         )],
     ),
 ];

@@ -51,8 +51,11 @@ long press of `up` (one second) opens the shown app's **routing page**, and
 closes it again; a long press of `down` opens the **global settings** page,
 and closes it again (journal/D-054): `PATCH SAVE/LOAD` opens the module's
 **patches** (below), `PATCH RESET` empties the patch playing, `SETUP` opens
-the system settings and `CALIBRATE` the calibration wizard, each with a
-click of the right encoder; the apps play on behind it. A long press
+the system settings, `CALIBRATE` the calibration wizard and `EXIT` goes back
+to the app, each with a click of the left encoder, which picks the line;
+the apps play on behind it. Wherever the left encoder picks a line that has
+no value for the right encoder to choose, its click, not the right one's,
+does what the line says. A long press
 of the right encoder **freezes** the shown app (journal/D-049): its title
 bar turns to inverse video and it plays on as it was, while the panel goes
 through its settings, CV inputs and, for `MELODY`, `NOTES` and `RHYTHM`,
@@ -314,7 +317,7 @@ to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
 the more values they have (`NOTE`, an input's `SHIFT` or bounds): turned
 slower than about 20 detents a second, or the other way, every detent is
-one step again at once. Lists of names always move one name a detent. `TRIG DLY`, 0 to 31 ms by steps of one tick of the
+one step again at once. Lists of names always move one name a detent. `TRIG DELAY`, 0 to 31 ms by steps of one tick of the
 loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
 later, a jack and an internal route alike, so that a CV an app latches on a
 clock, sent by the same sequencer, was converted after the clock and has
@@ -325,11 +328,11 @@ and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
 At `0.0ms` a warning sign follows the value: on the module, an edge may
 then meet the CV from before it. `up`/`down` or
 the left encoder move between lines, the right encoder changes the
-highlighted value, and pressing the right encoder runs `SAVE` or `EXIT`.
+highlighted value, and pressing the left encoder runs `SAVE` or `EXIT`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
 `SETTINGS SAVED`, or `SAVE FAILED!`), `EXIT` or `up` + `down` leaves and puts
 back what was in force. The apps play on behind the screen, so a changed
-`TRIG DLY` is heard at once; `SAVE` may cut the sound for a few
+`TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
 wired, whatever their direction setting, and without acceleration, so that
 a wrong setting cannot make the very screen that fixes it unusable.
@@ -349,13 +352,14 @@ runs, where its outputs go, what its inputs read, every setting, every CV
 assignment and an applet's own state (`MELODY`'s, `NOTES`' and `RHYTHM`'s
 steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, or `2 ----` for an empty slot, then `EXIT`. The left encoder
-picks a line; the right encoder picks what to do with it, shown at the right
-of the line, and its click does it:
+picks a line, and its click on `EXIT` goes back to the global page; on a
+slot the right encoder picks what to do with it, shown at the right of the
+line, `LOAD` first on a slot holding a patch, and its click does it:
 
 | Action   | What it does |
 |----------|--------------|
-| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty one, keeping the name on another; over a patch it asks `SURE?` first, and a second click writes |
 | `LOAD`   | puts the slot's patch in the place of the one playing, and goes back to the app |
+| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty one, keeping the name on another; over a patch it asks `SURE?` first, and a second click writes |
 | `DEL`    | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
 
@@ -363,8 +367,8 @@ Turning either encoder after a `SURE?` thinks better of it. In the name
 editor the left encoder walks the letters, the place after the last, then
 `RENAME`, `CANCEL` and `DEL`; on a letter the right encoder runs through
 the symbols (`A`–`Z`, `0`–`9`, a few signs) and its click writes the one
-shown and moves on; on an action its click does it, `DEL` taking the last
-letter off. A name is ten characters at most.
+shown and moves on; an action is done by the left encoder's click, `DEL`
+taking the last letter off. A name is ten characters at most.
 
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
 puts the module back as it starts without a patch: the diagnostic applet in

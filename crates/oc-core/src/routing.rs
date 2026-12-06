@@ -302,7 +302,12 @@ impl RoutingPage {
                     (spec.name, "<-", text)
                 }
             };
-            text::draw(frame, name, Point::new(TEXT_INSET, top), style);
+            text::draw(
+                frame,
+                name,
+                Point::new(TEXT_INSET, top),
+                style.proportional(),
+            );
             text::draw(frame, arrow, Point::new(arrow_column, top), style);
             text::draw(frame, jack.as_str(), Point::new(jack_column, top), style);
         }

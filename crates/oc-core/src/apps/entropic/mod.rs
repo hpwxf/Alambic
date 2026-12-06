@@ -791,7 +791,12 @@ impl EntropicApp {
         );
         for (row, &setting) in (1..).zip(self.rows(page)) {
             let top = row * ROW_HEIGHT;
-            text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
+            text::draw(
+                frame,
+                setting.label(),
+                Point::new(LIST_LEFT + 1, top),
+                lit.proportional(),
+            );
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
             if !self
