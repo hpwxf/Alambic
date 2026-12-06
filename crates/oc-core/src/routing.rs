@@ -12,15 +12,20 @@
 //! through the four jacks of its kind, which any applet may share. The
 //! right encoder stops at the ends rather than wrapping round, so a quick
 //! turn down always lands on `OFF`, first, and one up on the last free jack.
+//!
+//! Each row starts with a pictogram of the signal its port carries: a sine
+//! for a sound, a staircase for a control voltage, a pulse for a trigger
+//! (revision of 2026-12-06 of journal/D-046).
 
 use core::fmt::Write as _;
 
-use crate::apps::{AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, Rest};
+use crate::apps::{AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, PortSignal, Rest};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
 use crate::gfx::controls::{
     LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track, scroll_window,
 };
+use crate::gfx::pictogram::Pictogram;
 use crate::gfx::{Ink, Point};
 use crate::modulation::Source;
 use crate::platform::{CV_CHANNELS, CvChannel};
@@ -33,8 +38,15 @@ const FIRST_ROW: i32 = 1;
 /// Rows of the list under the title.
 const VISIBLE: usize = (ROWS - FIRST_ROW) as usize;
 
-/// Where a row's name starts, right of the scroll bar.
-const TEXT_INSET: i32 = LIST_LEFT + 2;
+/// Where a row's pictogram starts, right of the scroll bar.
+const PICTOGRAM_INSET: i32 = LIST_LEFT + 2;
+
+/// Where a row's name starts, right of its pictogram.
+const TEXT_INSET: i32 = PICTOGRAM_INSET + Pictogram::WIDTH + 3;
+
+/// The row under a pictogram's last, as under the text's capitals: the
+/// descenders' row.
+const BASELINE: i32 = ROW_HEIGHT - 1;
 
 /// The gap between a row's columns, in pixels.
 const COLUMN_GAP: i32 = 4;
@@ -182,8 +194,24 @@ impl RoutingPage {
         }
     }
 
-    /// Draws the title, the applet's name, and a row per port: its name,
-    /// then where it goes or where it comes from.
+    /// The pictogram of the signal the port of `row` carries.
+    fn pictogram(host: &AppHost, row: RouteRow) -> Pictogram {
+        let app = host.focused();
+        match row {
+            RouteRow::Output(port) => match app.output_ports().get(port).map(|port| port.signal) {
+                Some(PortSignal::Audio) => Pictogram::AUDIO,
+                _ => Pictogram::CV,
+            },
+            RouteRow::Input(port) => match app.input_ports().get(port).map(|port| port.kind) {
+                Some(InputKind::Trigger) => Pictogram::TRIGGER,
+                _ => Pictogram::CV,
+            },
+        }
+    }
+
+    /// Draws the title, the applet's name, and a row per port: the
+    /// pictogram of its signal, its name, then where it goes or where it
+    /// comes from.
     pub fn render(&self, frame: &mut FrameBuffer, host: &AppHost) {
         frame.clear();
         let app = host.focused();
@@ -245,7 +273,15 @@ impl RoutingPage {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            let (name, arrow, jack) = match Self::row(host, index) {
+            let row = Self::row(host, index);
+            let ink = if picked { Ink::Dark } else { Ink::Lit };
+            let pictogram = Self::pictogram(host, row);
+            pictogram.draw(
+                frame,
+                Point::new(PICTOGRAM_INSET, top + BASELINE - pictogram.height()),
+                ink,
+            );
+            let (name, arrow, jack) = match row {
                 RouteRow::Output(port) => (
                     app.output_ports()[port].name,
                     "->",
@@ -484,6 +520,21 @@ mod tests {
             Some(3),
             "TR4, the last"
         );
+    }
+
+    #[test]
+    fn each_row_shows_the_signal_of_its_port() {
+        use crate::gfx::pictogram::Pictogram;
+        let mut host = AppHost::new();
+        host.select(AppId::Entropic);
+        let rows = [
+            (RouteRow::Output(0), Pictogram::AUDIO, "OUT"),
+            (RouteRow::Output(1), Pictogram::CV, "RANDOM"),
+            (RouteRow::Input(0), Pictogram::TRIGGER, "TRIG"),
+        ];
+        for (row, pictogram, name) in rows {
+            assert_eq!(RoutingPage::pictogram(&host, row), pictogram, "{name}");
+        }
     }
 
     #[test]

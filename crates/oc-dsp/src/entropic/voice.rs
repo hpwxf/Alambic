@@ -97,7 +97,10 @@ impl EntropicVoice {
     /// keeps the lane's state.
     pub fn apply(&mut self, setup: &Coefficients) {
         self.coefficients = *setup;
-        if setup.strike != self.strike {
+        // No envelope (a release of one) is the full level, not the level
+        // the last decay fell to: a decay turned back to `OFF` with no
+        // trigger since would otherwise hold the lane silent.
+        if setup.strike != self.strike || setup.release >= 1.0 {
             self.strike = setup.strike;
             self.envelope = 1.0;
         }
