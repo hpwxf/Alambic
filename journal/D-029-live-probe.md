@@ -6,7 +6,7 @@
 | **Date** | 2026-12-06 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R8](#r8) |
+| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`) |
 | **Relations** | revises D-002 (one more capability on `Clock`), D-003 (two more crates), D-011 (two CDC ports, no `imxrt-log`); serves D-023 (lot 3b's measurement); touches D-016 (restart into the bootloader without the button); the client reused in the browser by D-031; the audio interrupt's stages from D-033; requests added by D-043, D-045, D-046, D-050 and later |
 
 ## 1. Context
