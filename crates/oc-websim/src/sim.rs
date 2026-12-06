@@ -8,6 +8,7 @@
 //! generators, the monitor mix, and buttons held for as long as the hand
 //! holds them.
 
+use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::engine::TICK_RATE_HZ;
 use oc_core::framebuffer::{HEIGHT, WIDTH};
 use oc_core::platform::{
@@ -16,7 +17,7 @@ use oc_core::platform::{
 use oc_core::playback::Player;
 use oc_sim::Simulator;
 use oc_sim::scenario::{Event, Scenario};
-use oc_sim::simulator::{PRESS_TICKS, Unsaved};
+use oc_sim::simulator::{PRESS_TICKS, SETTLE_TICKS, Unsaved};
 
 use crate::inputs::{CvSource, Inputs, TriggerSource};
 use crate::monitor::{Monitor, Route, SCOPE_COLUMNS, Scope};
@@ -32,16 +33,23 @@ const MIN_RATE_HZ: u32 = 8_000;
 /// The pixels of the screen, one byte each.
 pub const PIXELS: usize = WIDTH * HEIGHT;
 
+/// How long [`WebSim::long_press`] holds a button: past
+/// [`LONG_PRESS_TICKS`] once the debounce has seen it.
+pub const LONG_HOLD_TICKS: u32 = LONG_PRESS_TICKS + SETTLE_TICKS;
+
 /// A button as the hand holds it: pressed and released as the page says,
-/// but held at least [`PRESS_TICKS`], so that a click shorter than the
-/// debounce still registers.
+/// but held at least [`Hold::at_least`] ticks, so that a click shorter than
+/// the debounce still registers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Hold {
     /// Whether the simulator sees it down.
     down: bool,
     /// Ticks since it went down.
     ticks: u32,
-    /// The hand let go before [`PRESS_TICKS`]: release it once they pass.
+    /// The fewest ticks it stays down: [`PRESS_TICKS`] for the hand's
+    /// press, [`LONG_HOLD_TICKS`] for a long press.
+    at_least: u32,
+    /// The hand let go before [`Hold::at_least`]: release it once they pass.
     release_due: bool,
 }
 
@@ -153,7 +161,7 @@ impl WebSim {
             }
             hold.ticks = hold.ticks.saturating_add(1);
             if hold.release_due
-                && hold.ticks >= PRESS_TICKS
+                && hold.ticks >= hold.at_least
                 && let Some(button) = Button::from_index(index)
             {
                 *hold = Hold::default();
@@ -177,13 +185,14 @@ impl WebSim {
             if !hold.down {
                 *hold = Hold {
                     down: true,
+                    at_least: PRESS_TICKS,
                     ..Hold::default()
                 };
                 self.sim.apply(Event::Button { button, down: true });
             }
             hold.release_due = false;
         } else if hold.down {
-            if hold.ticks >= PRESS_TICKS {
+            if hold.ticks >= hold.at_least {
                 *hold = Hold::default();
                 self.sim.apply(Event::Button {
                     button,
@@ -193,6 +202,26 @@ impl WebSim {
                 hold.release_due = true;
             }
         }
+    }
+
+    /// Presses button `index` long enough for its long action, then
+    /// releases it: [`LONG_HOLD_TICKS`] counted in ticks, so the length
+    /// does not depend on the page's timers. A button already down is held
+    /// that long from its press. An index outside `0..4` is ignored.
+    pub fn long_press(&mut self, index: usize) {
+        let Some(button) = Button::from_index(index) else {
+            return;
+        };
+        let hold = &mut self.holds[index];
+        if !hold.down {
+            *hold = Hold {
+                down: true,
+                ..Hold::default()
+            };
+            self.sim.apply(Event::Button { button, down: true });
+        }
+        hold.at_least = LONG_HOLD_TICKS;
+        hold.release_due = true;
     }
 
     /// Presses `up` and `down` together, briefly: the app menu's chord.
@@ -340,12 +369,13 @@ impl WebSim {
 #[cfg(test)]
 mod tests {
     use oc_core::apps::AppId;
+    use oc_core::buttons::LONG_PRESS_TICKS;
     use oc_core::platform::Button;
     use oc_sim::Simulator;
     use oc_sim::scenario::Event;
-    use oc_sim::simulator::PRESS_TICKS;
+    use oc_sim::simulator::{PRESS_TICKS, SETTLE_TICKS};
 
-    use super::WebSim;
+    use super::{LONG_HOLD_TICKS, WebSim};
     use crate::inputs::{Clock, CvSource, Lfo, Shape, TriggerSource};
     use crate::monitor::Route;
 
@@ -438,6 +468,36 @@ mod tests {
         assert!(sim.simulator().button_held(Button::Down));
         sim.button(Button::Down.index(), false);
         assert!(!sim.simulator().button_held(Button::Down));
+    }
+
+    #[test]
+    fn a_long_press_outlasts_the_long_press_threshold_then_lets_go() {
+        let mut sim = WebSim::new(48_000);
+        sim.simulator().skip_splash();
+        sim.long_press(Button::Down.index());
+        run(&mut sim, LONG_PRESS_TICKS + 1);
+        assert!(sim.simulator().button_held(Button::Down));
+        run(&mut sim, SETTLE_TICKS);
+        assert!(!sim.simulator().button_held(Button::Down));
+    }
+
+    #[test]
+    fn a_long_press_does_what_a_click_does_not() {
+        let settled = |long: bool| {
+            let mut sim = WebSim::new(48_000);
+            sim.simulator().skip_splash();
+            sim.simulator().select_app(AppId::Tone);
+            run(&mut sim, 50);
+            if long {
+                sim.long_press(Button::Down.index());
+            } else {
+                sim.button(Button::Down.index(), true);
+                sim.button(Button::Down.index(), false);
+            }
+            run(&mut sim, LONG_HOLD_TICKS + 100);
+            sim.pixels().to_vec()
+        };
+        assert_ne!(settled(true), settled(false));
     }
 
     #[test]

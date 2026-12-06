@@ -125,11 +125,11 @@ select, input[type="number"] { font: inherit; }
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  touch-action: none;
   user-select: none;
-  cursor: ns-resize;
 }
 .encoder .cap {
+  touch-action: none;
+  cursor: ns-resize;
   position: relative;
   width: 72px;
   height: 72px;
@@ -158,12 +158,19 @@ select, input[type="number"] { font: inherit; }
 .encoder .label { font-size: 0.8rem; color: var(--muted); }
 
 .buttons { display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.panel-button {
-  width: 76px;
-  touch-action: none;
-  user-select: none;
+/* A button and its `long` half, joined. */
+.split { display: inline-flex; }
+.split button { touch-action: none; user-select: none; }
+.split button:first-child { border-radius: 6px 0 0 6px; }
+.split .long {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
 }
-.panel-button.held { background: var(--accent); color: #fff; }
+.panel-button { width: 76px; }
+.split.held .panel-button, .encoder.held .push { background: var(--accent); color: #fff; }
 
 /* Outputs. */
 .output { margin-bottom: 10px; }

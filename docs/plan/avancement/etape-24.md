@@ -9,7 +9,7 @@
   `take_unsaved`) ; révision R3 de D-013.
 * `oc-websim` : `WebSim` (ticks entrelacés aux échantillons, `Player` au taux du contexte, boutons tenus par la main
   mais au moins `PRESS_TICKS`), générateurs (`inputs.rs`), moniteur et scopes (`monitor.rs`), ABI sans import
-  (`abi.rs`, 27 fonctions et la mémoire).
+  (`abi.rs`, 28 fonctions et la mémoire).
 * `cargo xtask web` : `oc-websim` construit pour `wasm32-unknown-unknown`, refusé s'il importe quoi que ce soit,
   sections `.debug_*` retirées, page dans `dist/web/sim/` avec empreintes ; CI : clippy d'`oc-websim` en wasm32 ;
   Pages : ses tests.
@@ -25,8 +25,8 @@
 
 ## Tests
 
-* `cargo test -p oc-websim` : 23 tests (1 000 ticks par seconde à 22,05 / 44,1 / 48 / 96 kHz, `TONE` à 440 Hz
-  ± 0,5 Hz, écran égal à celui du terminal au même tick, appui bref, appui long, accord, générateurs, moniteur,
+* `cargo test -p oc-websim` : 25 tests (1 000 ticks par seconde à 22,05 / 44,1 / 48 / 96 kHz, `TONE` à 440 Hz
+  ± 0,5 Hz, écran égal à celui du terminal au même tick, appui bref, appui tenu, appui long (*long*), accord, générateurs, moniteur,
   scopes, images, session par l'ABI).
 * `cargo test -p xtask` : section d'import lue, sections de débogage retirées, URL de la page présentes une fois.
 
@@ -38,6 +38,14 @@
 * `o` relance (écran de démarrage) ; appui long de `down` → `GLOBAL` → `PATCHES`, `SAVE` en 1 : image gardée dans
   `localStorage`, note `patch: Saved` ; page rechargée et rallumée : `PATCH 1` listé.
 * Molette sur l'encodeur droit : il tourne, la page ne défile pas.
+
+## Retours après essai (2026-12-07)
+
+* Encodeurs : saisir le capuchon pour tourner déclenchait parfois l'appui. Le capuchon ne fait plus que tourner
+  (molette, glisser) ; l'appui est un bouton *push* dessous.
+* *push*, `UP` et `DOWN` gagnent une moitié *long* : un appui long, tenu `LONG_PRESS_TICKS` + `SETTLE_TICKS` ticks,
+  compté par le simulateur (`WebSim::long_press`, `oc_sim_long_press`) et non par un minuteur de la page. Essai
+  dans Chrome : *long* sur `DOWN` ouvre `GLOBAL` ; console sans erreur.
 
 ## Reste
 

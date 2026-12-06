@@ -606,10 +606,11 @@ Any recent desktop browser works (it needs Web Audio worklets and
 WebAssembly), over `localhost` or https. *Power on* starts the module; browsers
 start audio only after a click.
 
-* **The panel**: the screen; the encoders turn with the mouse wheel or by
-  dragging up and down, and press on a click; `UP` and `DOWN` stay down as
-  long as the mouse button does, so a long press is a long press; *menu* is
-  the `up`+`down` chord. The terminal simulator's keys work too (AZERTY or
+* **The panel**: the screen; an encoder's cap turns with the mouse wheel or
+  by dragging up and down, and never presses: its press is the *push* button
+  under it. *push*, `UP` and `DOWN` stay down as long as the mouse button
+  does; each has a *long* half that gives one long press, timed by the
+  simulator. *menu* is the `up`+`down` chord. The terminal simulator's keys work too (AZERTY or
   QWERTY, chosen under *Keyboard*), and a held key holds its button.
 * **Outputs**: each goes to the left speaker, the right one, both, or neither
   (A left and B right at first), under one volume. A constant level, such as

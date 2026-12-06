@@ -106,6 +106,13 @@ pub extern "C" fn oc_sim_button(button: u32, down: u32) {
     with_sim((), |sim| sim.button(index(button), down != 0));
 }
 
+/// Presses button `button` (as [`oc_sim_button`]) long enough for its
+/// long action, then releases it.
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_long_press(button: u32) {
+    with_sim((), |sim| sim.long_press(index(button)));
+}
+
 /// Turns encoder `encoder` (0 left, 1 right) by `detents`, clockwise when
 /// positive.
 #[unsafe(no_mangle)]

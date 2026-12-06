@@ -31,22 +31,37 @@
       <section class="panel faceplate" aria-label="Module">
         <canvas id="screen" width="128" height="64" aria-label="Module screen"></canvas>
         <div class="controls">
-          <div class="encoder" id="enc-left" data-index="0" tabindex="0" title="Left encoder: turn with the wheel or drag up and down; click to press">
-            <div class="cap"><span class="mark"></span></div>
+          <div class="encoder" id="enc-left" data-index="0">
+            <div class="cap" title="Left encoder: turn with the wheel or drag up and down"><span class="mark"></span></div>
             <span class="label">L</span>
+            <div class="split">
+              <button class="push" data-button="0" title="Press the left encoder, as long as you hold it">push</button>
+              <button class="long" data-long="0" title="A long press of the left encoder">long</button>
+            </div>
           </div>
           <div class="buttons">
-            <button class="panel-button" id="btn-up" data-button="2">UP</button>
-            <button class="panel-button" id="btn-down" data-button="3">DOWN</button>
+            <div class="split" id="btn-up">
+              <button class="panel-button" data-button="2" title="Press up, as long as you hold it">UP</button>
+              <button class="long" data-long="2" title="A long press of up">long</button>
+            </div>
+            <div class="split" id="btn-down">
+              <button class="panel-button" data-button="3" title="Press down, as long as you hold it">DOWN</button>
+              <button class="long" data-long="3" title="A long press of down">long</button>
+            </div>
             <button class="small" id="chord" title="Up and down together: the app menu">menu</button>
           </div>
-          <div class="encoder" id="enc-right" data-index="1" tabindex="0" title="Right encoder: turn with the wheel or drag up and down; click to press">
-            <div class="cap"><span class="mark"></span></div>
+          <div class="encoder" id="enc-right" data-index="1">
+            <div class="cap" title="Right encoder: turn with the wheel or drag up and down"><span class="mark"></span></div>
             <span class="label">R</span>
+            <div class="split">
+              <button class="push" data-button="1" title="Press the right encoder, as long as you hold it">push</button>
+              <button class="long" data-long="1" title="A long press of the right encoder">long</button>
+            </div>
           </div>
         </div>
-        <p class="hint">Hold a button as long as on the module: a long press is a long press. Turn an
-          encoder with the mouse wheel, or drag it up and down.</p>
+        <p class="hint">Turn an encoder with the mouse wheel, or drag its cap up and down; press it
+          with <em>push</em> under it. A button stays down as long as you hold it; its <em>long</em>
+          half gives one long press, held a little over a second.</p>
       </section>
 
       <section class="panel outputs" aria-label="Outputs">

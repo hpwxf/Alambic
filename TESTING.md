@@ -252,15 +252,16 @@ python3 -m http.server -d dist/web 8000          # then http://localhost:8000/si
 (journal/D-064): exactly 1 000 ticks a second of samples at 22.05, 44.1, 48
 and 96 kHz; `TONE` at 440 Hz measured on output `A` at the audio rate; the
 screen equal to the terminal simulator's at the same tick; a click shorter
-than the debounce still pressing, a long hold lasting; the generators and
+than the debounce still pressing, a long hold lasting, a *long* press past
+the long-press threshold doing what a click does not; the generators and
 the monitor; the flash images kept by the host surviving a restart; a whole
 session through the exported functions.
 
 By hand, in the browser: *Power on*, the splash then the empty slot `-`, the
 console free of errors; `m` opens the menu; launch `TONE` (left encoder to
-`SOUND`, right click) and **listen**: A4 on the left (sine) and the right
-(triangle); the four scopes show the four shapes. A long `down` opens
-`GLOBAL`; save a patch, reload the page, power on: the patch is listed.
+`SOUND`, right *push*) and **listen**: A4 on the left (sine) and the right
+(triangle); the four scopes show the four shapes. Grabbing an encoder's cap
+without moving presses nothing. *long* on `DOWN` opens `GLOBAL`; save a patch, reload the page, power on: the patch is listed.
 A clock on TR1 lights its LED on every beat; an LFO on CV1 moves its reading.
 
 **Proves:** the simulator runs and plays in a browser, its inputs, outputs

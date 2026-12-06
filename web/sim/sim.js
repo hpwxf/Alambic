@@ -503,8 +503,13 @@ function buildCvs() {
 /** Detents per pixel of wheel or drag. */
 const PIXELS_PER_DETENT = { wheel: 40, drag: 12 };
 
-function wireEncoder(knob) {
-  const index = Number(knob.dataset.index);
+/**
+ * An encoder's cap only turns, by the wheel or a drag; its press is the
+ * button under it, so that grabbing the cap to turn it never clicks.
+ */
+function wireEncoder(encoder) {
+  const index = Number(encoder.dataset.index);
+  const knob = encoder.querySelector(".cap");
   const mark = knob.querySelector(".mark");
   let angle = 0;
   const turn = (detents) => {
@@ -522,43 +527,26 @@ function wireEncoder(knob) {
     turn(detents);
   }, { passive: false });
 
-  // A click presses; a long still hold holds; a drag turns.
   let drag = null;
   knob.addEventListener("pointerdown", (event) => {
     knob.setPointerCapture(event.pointerId);
-    drag = { y: event.clientY, moved: false, pressed: false };
-    drag.timer = setTimeout(() => {
-      if (drag && !drag.moved) {
-        drag.pressed = true;
-        send({ op: "button", index, down: true });
-      }
-    }, 180);
+    drag = { y: event.clientY };
   });
   knob.addEventListener("pointermove", (event) => {
-    if (!drag || drag.pressed) return;
+    if (!drag) return;
     const travel = drag.y - event.clientY;
     const detents = Math.trunc(travel / PIXELS_PER_DETENT.drag);
     if (detents) {
-      drag.moved = true;
       drag.y -= detents * PIXELS_PER_DETENT.drag;
       turn(detents);
     }
   });
-  const release = () => {
-    if (!drag) return;
-    clearTimeout(drag.timer);
-    if (drag.pressed) {
-      send({ op: "button", index, down: false });
-    } else if (!drag.moved) {
-      send({ op: "button", index, down: true });
-      send({ op: "button", index, down: false });
-    }
-    drag = null;
-  };
+  const release = () => { drag = null; };
   knob.addEventListener("pointerup", release);
   knob.addEventListener("pointercancel", release);
 }
 
+/** A panel button: down while the pointer holds it, however long. */
 function wireButton(button) {
   const index = Number(button.dataset.button);
   let down = false;
@@ -574,6 +562,15 @@ function wireButton(button) {
   };
   button.addEventListener("pointerup", release);
   button.addEventListener("pointercancel", release);
+}
+
+/**
+ * The `long` half of a panel button: one long press, its length counted by
+ * the simulator in ticks rather than by a timer of the page.
+ */
+function wireLong(button) {
+  const index = Number(button.dataset.long);
+  button.addEventListener("click", () => send({ op: "long", index }));
 }
 
 // ---------------------------------------------------------------- keyboard
@@ -682,7 +679,8 @@ function main() {
   buildCvs();
   buildKeyTable();
   document.querySelectorAll(".encoder").forEach(wireEncoder);
-  document.querySelectorAll(".panel-button").forEach(wireButton);
+  document.querySelectorAll("[data-button]").forEach(wireButton);
+  document.querySelectorAll("[data-long]").forEach(wireLong);
   $("chord").addEventListener("click", () => send({ op: "chord" }));
 
   const gain = $("gain");

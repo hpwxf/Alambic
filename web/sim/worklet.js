@@ -81,6 +81,7 @@ class AlambicProcessor extends AudioWorkletProcessor {
     const x = this.exports;
     switch (message.op) {
       case "button": x.oc_sim_button(message.index, message.down ? 1 : 0); break;
+      case "long": x.oc_sim_long_press(message.index); break;
       case "turn": x.oc_sim_turn(message.index, message.detents); break;
       case "chord": x.oc_sim_chord(); break;
       case "pulse": x.oc_sim_pulse(message.channel); break;
