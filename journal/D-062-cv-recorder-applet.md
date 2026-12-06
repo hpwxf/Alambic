@@ -1,139 +1,204 @@
-# D-062 — Applet `RECORDER` : enregistreur de CV, l'arena en OCRAM
+# D-062 — Applet `RECORDER`: a CV recorder, the arena in OCRAM
 
 | | |
 |---|---|
-| **Identifiant** | D-062 |
-| **Date** | 2026-12-06 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | branche `recorder` : cette entrée, puis le code ; révision : deux voix, quatre lignes de réglages, titre |
-| **Relations** | réalise l'arena de D-038 (option I, bail unique ; révision du 2026-12-06) ; applets résidentes de D-021 ; trait `App` de D-043 ; ports d'entrée routés de D-046 ; patch de D-050 et D-060 (l'enregistrement n'y entre pas) ; tempo partagé (`oc_core::tempo`) de D-032 et D-058 ; édition à l'encodeur gauche comme `RHYTHM` (D-058) |
+| **Identifier** | D-062 |
+| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | branch `recorder`: the entry `224f54e`, then the code `94de2a2`; revision: `1c174cd`, `bf843f8`, `44ef1e8` ([R1](#r1)) |
+| **Relations** | carries out the arena of D-038 (option I, a single lease; its revision of 2026-12-06); resident applets of D-021; the `App` trait of D-043; routed input ports of D-046; the patch of D-050 and D-060 (the take stays out of it); the shared tempo (`oc_core::tempo`) of D-032 and D-058; editing with the left encoder as `RHYTHM` (D-058) |
 
-## 1. Contexte
+## 1. Context
 
-L'utilisateur demande (2026-12-06) une applet qui enregistre des CV, triggers et gates compris, et les rejoue :
+On 2026-12-06 an applet was asked for that records CVs, triggers and gates included, and plays them back:
 
-* l'enregistrement en OCRAM, d'une durée maximale à estimer, exclu du patch (trop gros) ;
-* une entrée de gate pour la fenêtre d'enregistrement, une autre pour la lecture (le routage d'entrée permet de les
-  confondre, de les séparer ou de les couper), une entrée `RESET` qui relance la lecture ;
-* une entrée `CLOCK` qui donne un tempo, réutilisé pour synchroniser la lecture ;
-* au menu, un bouton `REC` / `PLAY` déclenché par l'encodeur droit, une option `APPEND` / `OVERWRITE` ;
-* à la restitution, un échantillonnage à la *sample & hold* déclenché par `CLOCK`, ou libre ; une vitesse de lecture
-  dont une valeur suit `CLOCK`, avec un diviseur / multiplicateur ;
-* `LOOP` / `ONCE` ;
-* l'écran montre la forme de l'enregistrement ; l'encodeur gauche passe en édition pour choisir la plage utile.
+* the recording in OCRAM, its longest duration to estimate, kept out of the patch (too large);
+* a gate input for the recording window, another for playback (the input routing can join them, separate them or
+  cut them), and a `RESET` input that restarts playback;
+* a `CLOCK` input giving a tempo, used again to synchronise playback;
+* on the panel, a `REC` / `PLAY` control on the right encoder, and an `APPEND` / `OVERWRITE` option;
+* at playback, sampling in the manner of a sample-and-hold triggered by `CLOCK`, or free; a playback speed with one
+  value following `CLOCK`, with a divider or multiplier;
+* `LOOP` / `ONCE`;
+* the screen shows the take's shape; the left encoder enters an editing mode to pick the range that plays.
 
-Les échantillons ne tiennent ni dans l'applet (chaque emplacement d'`Instance` a la taille de la plus grande applet,
-quelques centaines d'octets, et la construction d'une applet passe par la pile, D-038) ni dans un patch
-(`STATE_MAX` = 256 o, D-050). D-038 (option I) avait réservé à ce premier usage une arena en OCRAM, « bail unique
-avec refus explicite ».
+The samples fit neither in the applet nor in a patch. Every slot of `Instance` has the size of the largest applet, a
+few hundred bytes, and building an applet goes through the stack (D-038). A patch's own state holds 256 bytes at most
+(`STATE_MAX`, D-050). D-038 (option I) had kept for this first use an arena in OCRAM, "a single lease with an
+explicit refusal".
 
-## 2. Options envisagées
+A need appeared since: room on the screen, which four voices and two setting rows per page left short of
+([R1](#r1)).
 
-* **Voies** : quatre CV et deux gates fixes (TR3, TR4) dans chaque trame ; quatre voies réglables chacune en `CV` ou
-  `GATE` ; deux CV et deux gates. Et, pour la durée : toujours les quatre, ou un nombre de voies réglable.
-* **Type d'une voie `GATE`** : un port trigger (jacks TR seulement) ; un port CV seuillé (jacks CV et ports internes).
-* **Budget** : 256 Kio avec une résolution réglable (`RATE`) ; 384 Kio ; 256 Kio à 1 kHz fixe.
-* **Partage entre instances** : bail unique (une instance prend toute l'arena, une autre est refusée) ; parts
-  fixes par emplacement (quatre fois plus court chacun).
-* **Où vit l'arena** : un paramètre générique de l'`Engine` (`M: DerefMut<Target = [i16]>`), qui change la signature
-  de chaque fonction générique sur l'`Engine` (sonde, patchs, firmware) ; une référence `'static` (fuite d'un tampon
-  par module dans Rack) ; à côté de l'`Engine`, passée à chaque tick, comme `PatchStore` (D-060).
-* **Aperçu de la forme** : calculé à chaque rendu sur tout l'enregistrement (jusqu'à 131 072 lectures par image) ;
-  gardé dans l'applet (1 Kio de plus à chaque `Instance`) ; gardé dans l'arena, recalculé par morceaux.
-* **Vitesse `CLOCK`** : la table de `RATCHET` (`DIVISIONS`, fractions de la période, surtout des divisions jusqu'à
-  `/32`) partagée ; une table de rapports propre à la vitesse.
+## 2. Options considered
 
-## 3. Ce que l'assistant a proposé
+**Voices:**
 
-Quatre CV et deux gates fixes, 256 Kio et `RATE`, bail unique, la lecture en boucle sans que `GATE` y serve ;
-l'arena comme paramètre générique de l'`Engine`, la table de `RATCHET` déplacée dans `apps/common` ; pas d'aperçu
-de la forme (le rendu n'a pas accès à l'arena).
+* four CVs and two fixed gates (`TR3`, `TR4`) in every frame;
+* four voices, each set to `CV` or `GATE`, all of them always recorded or a number set by `VOICES`;
+* two CVs and two gates;
+* **at most two voices, each `CV` or `GATE`, `VOICES` 1 or 2** ([R1](#r1)).
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Type of a `GATE` voice:** a trigger port (the `TR` jacks only); **a CV port read against a threshold** (the CV jacks
+and internal ports).
 
-L'utilisateur a choisi quatre voies réglables, `VOICES` de 1 à 4, 256 Kio et `RATE`, le bail unique, deux gates
-`REC` et `PLAY` et un `RESET`, `LOOP` / `ONCE`, puis demandé l'aperçu et l'édition de la plage. À la lecture du
-code, l'assistant a changé deux points : l'arena passée au tick plutôt qu'en générique, une table de rapports propre.
+**Budget:** **256 KiB with an adjustable resolution (`RATE`)**; 384 KiB; 256 KiB at a fixed 1 kHz.
 
-**Ports.** Entrées trigger `CLOCK` (TR1), `REC` (TR2), `PLAY` (TR3), `RESET` (TR4) ; entrées CV `IN1`…`IN4`
-(CV1–CV4) ; sorties `A`…`D`, une par voie. Une voie `GATE` est un port CV seuillé à 1 V (comme un trigger lu sur un
-port interne, D-048) et rejouée en 0 / 5 V : un port ne change pas de type, et une voie peut ainsi lire un port
-d'une autre instance.
+**Sharing between instances:** **a single lease** (one instance takes the whole arena, another is refused); fixed
+shares per slot (each four times shorter).
 
-**Enregistrement.** `VOICES` voies (1 à 4, toujours les premières) enregistrées ensemble, une trame de `VOICES`
-`i16` en millivolts à `RATE` (1 kHz, 500, 250, 100 Hz), mesuré en temps (`elapsed_micros`), non en ticks. Une voie
-CV garde sa dernière valeur de la période, une voie `GATE` le OU de ses ticks : aucune impulsion perdue. 256 Kio,
-moins l'aperçu : ≈ 32 s en quatre voies à 1 kHz, ≈ 21 min 40 en une voie à 100 Hz. `OVERWRITE` fige `VOICES`,
-`RATE`, le type des voies et efface la plage ; `APPEND` continue à la fin avec ceux de l'enregistrement. L'arena
-pleine arrête l'enregistrement (`FULL`). Pendant l'enregistrement, les sorties suivent les entrées. La période de
-`CLOCK` à la fin de l'enregistrement est gardée avec lui.
+**Where the arena lives:**
 
-**Transport.** Front montant de `REC` : enregistre ; front descendant : arrête. `PLAY` haut : lit ; bas : pause.
-`RESET` : la lecture au début de la plage. La ligne `TRANSPORT` du menu choisit `REC` ou `PLAY` au tourner de
-l'encodeur droit, son clic lance ou arrête ; la sonde a les actions `REC`, `PLAY`, `STOP`. Le dernier événement
-l'emporte.
+* a generic parameter of the `Engine` (`M: DerefMut<Target = [i16]>`), which changes the signature of every generic
+  function over the `Engine` (probe, patches, firmware);
+* a `'static` reference (a buffer leaked per module in Rack);
+* **beside the `Engine`, lent on each tick**, as `PatchStore` is (D-060).
 
-**Lecture.** Position en trames, en virgule fixe 16.16 ; incrément en entiers depuis le temps écoulé, `RATE` et le
-facteur de vitesse. `SPEED` : `CLOCK` ou un rapport libre (`/4` … `X4`) ; en `CLOCK`, facteur = période enregistrée /
-période actuelle × `RATIO` (même table), `RATIO` seul quand l'une des deux manque. Une table propre plutôt que celle
-de `RATCHET` : la sienne divise une période jusqu'à `/32`, la vitesse veut des rapports symétriques autour de `X1`.
-`SAMPLE FREE` interpole linéairement les voies CV ; `SAMPLE CLOCK` les tient d'un front de `CLOCK` au suivant. Une
-voie `GATE` n'est ni interpolée ni tenue. `LOOP` boucle dans la plage ; `ONCE` s'arrête à sa fin, la dernière valeur
-tenue.
+**The take's overview:**
 
-**Plage utile et aperçu.** L'appui de l'encodeur gauche entre et sort de l'édition ; l'encodeur gauche y règle le
-début, le droit la fin, une colonne d'écran par cran (une trame au moins), accélérés. La plage est non destructive.
-L'aperçu (min / max par voie sur 128 colonnes) vit à la fin de l'arena (2 Kio) : pendant l'enregistrement, mis à
-jour à chaque trame à l'échelle de l'arena entière ; ensuite recalculé à l'échelle de l'enregistrement par morceaux
-de 2 048 trames par tick, pour ne pas allonger un tick. L'écran montre tout l'enregistrement, la plage marquée.
+* computed at every render over the whole take (up to 131 072 reads a frame);
+* kept in the applet (1 KiB more in every `Instance`);
+* **kept in the arena, rebuilt in chunks**;
+* none, the render having no access to the arena.
 
-**L'arena.** `oc_core::arena::ARENA_WORDS` (131 072 `i16`, 256 Kio), la même sur les trois backends. Elle vit à côté
-de l'`Engine`, comme `PatchStore` : `Engine::tick_with(&mut [i16])` la prête au tick (mise à jour et rendu),
-`Engine::tick` est `tick_with(&mut [])`. Firmware : une `static` en `.uninit` (OCRAM, non chargée), mise à zéro au
-démarrage dans un module `unsafe` à part (`arena.rs`) ; simulateur et Rack : un `Box<[i16]>`. Une seule signature
-change, aucun générique ne s'ajoute. `AppHost` tient le bail : la première instance dont `App::uses_memory` est vrai
-le prend (`Memory::Granted`), une autre reçoit `Memory::Busy` (`MEM BUSY` à l'écran) ; il est rendu quand
-l'instance est remplacée, et l'enregistrement avec lui. Le rendu reçoit l'arena en lecture
-(`App::render_with_memory`) pour l'instance qui tient le bail. La copie d'une applet gelée (D-049) n'y a pas accès :
-elle règle, elle n'enregistre pas.
+**Speed against `CLOCK`:** `RATCHET`'s table (`DIVISIONS`, fractions of the period, mostly divisions down to `/32`)
+moved to `apps/common` and shared; **a table of ratios of its own**.
 
-**Patch.** Les réglages y entrent ; ni l'enregistrement, ni la plage, ni le transport.
+**Playback against `GATE`:** a loop that `GATE` plays no part in; **gates `REC` and `PLAY`**, and `RESET`.
 
-**Numéro d'applet.** `AppId::Recorder` prend l'index 11 sur `master`, comme `Entropic` (D-061) sur sa branche : la
-branche fusionnée la seconde passe au suivant, l'index étant persisté.
+**Moving the range's start during playback** ([R1](#r1)): the playback jumps to the new start at every change;
+**the playback goes on where it is while the range contains it**.
 
-## 5. Ce qui nous ferait changer d'avis
+**Title** ([R1](#r1)): a word of state (`REC`, `PLAY`, `STOP`, `EDIT`); **the applet's name and a symbol**.
 
-* **Deux enregistreurs utiles à la fois**, ou un autre grand usage (capture, ligne à retard) qui doive coexister :
-  parts fixes (D-038, §5).
-* **Un enregistrement à garder** au changement d'applet ou à l'extinction : bail gardé hors de l'instance, ou
-  sauvegarde en flash (D-028).
-* **Le recalcul de l'aperçu visible au profil** (`cargo probe stats`) : morceaux plus petits.
-* **Des gates trop imprécises à 100 Hz** : des événements datés plutôt que des trames pour les voies `GATE`.
+## 3. Decision
 
-## Révision (2026-12-06) — deux voix, quatre lignes de réglages, le titre
+**Ports.** Trigger inputs `CLOCK` (`TR1`), `REC` (`TR2`), `PLAY` (`TR3`), `RESET` (`TR4`); CV inputs `IN1` and `IN2`
+(`CV1`, `CV2`); outputs `A` and `B`, one per voice ([R1](#r1)). A `GATE` voice is a CV port read high from 1 V, as a
+trigger read on an internal port (D-048), and played back as 0 or 5 V.
 
-À l'essai dans le simulateur, l'utilisateur demande de gagner de la place à l'écran : **deux voix au plus**
-(`VOICES` 1 ou 2, entrées `IN1` et `IN2`, sorties `A` et `B`, `1 KIND` et `2 KIND`), et **quatre lignes de
-réglages par page** au lieu de deux (trois pages). L'aperçu garde deux bandes de onze pixels sous les réglages. Ses
-2 Kio en fin d'arena deviennent 1 Kio ; les durées doublent pour deux voix : ≈ 65 s à 1 kHz, ≈ 10 min 50 à 100 Hz ;
-une voix reste à ≈ 2 min 10 et ≈ 21 min 45.
+**Recording:**
 
-Il relève aussi qu'en édition, l'encodeur gauche « pousse » le début vers l'avant mais ne le fait pas reculer : la
-valeur `START` reculait bien, mais la tête de lecture ne sautait au début que lorsqu'il la dépassait, et un début
-ramené en arrière ne s'entendait qu'au tour suivant. L'assistant a fait ramener la lecture au nouveau début à chaque
-changement, dans les deux sens. À l'usage, en `PLAY`, ce saut à chaque cran dérange plus qu'il n'aide :
-l'utilisateur demande de **revenir au comportement d'origine**, la lecture continuant où elle est tant que la plage
-la contient.
+* `VOICES` voices (1 or 2, always the first) recorded together ([R1](#r1)): a frame of `VOICES` `i16`, in
+  millivolts, at `RATE` (1 kHz, 500, 250, 100 Hz), measured in time (`elapsed_micros`), not in ticks;
+* a CV voice keeps its last value of the period, a `GATE` voice the OR of its ticks: no pulse is lost;
+* 256 KiB less the overview (1 KiB): about 65 s with two voices at 1 kHz, about 21 min 45 s with one at 100 Hz;
+* `OVERWRITE` fixes `VOICES`, `RATE` and the voices' kinds, and clears the range; `APPEND` goes on at the end with
+  those of the take;
+* a full arena stops the recording (`FULL`);
+* while recording, the outputs follow the inputs;
+* `CLOCK`'s period at the end of the recording is kept with it.
 
-Le titre garde le nom de l'applet, `RECORDER`, au lieu d'un mot d'état (`REC`, `PLAY`, `STOP`, `EDIT`) : l'état est
-un symbole après le nom (un disque pendant l'enregistrement, un triangle pendant la lecture, un carré à l'arrêt avec
-une prise), et ce qui empêche d'enregistrer (`FULL`, `MEM BUSY`, `NO MEMORY`) prend la place du temps à droite.
+**Transport.** A rising `REC` records, a falling one stops. `PLAY` high plays, low pauses. `RESET` takes the
+playback to the start of the range. The `TRANSPORT` row picks `REC` or `PLAY` with the right encoder, its click
+starts or stops; the probe has the actions `REC`, `PLAY`, `STOP`. The last event wins.
 
-En édition, le clic de l'encodeur droit lance ou arrête la lecture, pour entendre la plage sans quitter l'édition ;
-tourner l'encodeur droit règle toujours la fin.
+**Playback:**
 
-`ENTROPIC` (D-061) fusionné le premier, la branche `recorder` est rebasée sur `master` : `AppId::Recorder` prend
-l'index 12, comme prévu au §4, et sa section de TESTING devient 9.3q.
+* a position in frames, in 16.16 fixed point; its increment in integers from the elapsed time, `RATE` and the speed
+  factor;
+* `SPEED` is `CLOCK` or a ratio (`/4` … `X4`); with `CLOCK`, the factor is the recorded period over the current
+  one, times `RATIO` (the same table), `RATIO` alone while either is missing;
+* `SAMPLE FREE` interpolates the CV voices linearly; `SAMPLE CLOCK` holds them from one edge of `CLOCK` to the next;
+  a `GATE` voice is neither interpolated nor held;
+* `LOOP` loops within the range; `ONCE` stops at its end, the last value held.
 
+**Range and overview:**
+
+* a press of the left encoder enters and leaves editing; the left encoder moves the start, the right one the end, a
+  column of the screen a detent (a frame at least); the range is not destructive;
+* while editing, the right encoder's click plays or stops ([R1](#r1));
+* the playback goes on where it is while the range contains it, and goes to its start otherwise ([R1](#r1));
+* the overview (min / max per voice over 128 columns) lives at the end of the arena. While recording it is updated
+  at every frame, at the scale of the whole arena; then rebuilt at the take's scale in chunks of 2 048 frames a tick.
+  The screen shows the whole take, the range marked.
+
+**Title** ([R1](#r1)): `RECORDER`, then a symbol of the state (a disc recording, a triangle playing, a square stopped
+with a take); what prevents recording (`FULL`, `MEM BUSY`, `NO MEMORY`) takes the place of the time at the right.
+
+**The arena.** `oc_core::arena::ARENA_WORDS` (131 072 `i16`, 256 KiB), the same on the three backends:
+
+* it lives beside the `Engine`, as `PatchStore` does: `Engine::tick_with(&mut [i16])` lends it for the tick (update
+  and render), and `Engine::tick` is `tick_with(&mut [])`. One signature changes; no generic is added;
+* the firmware keeps it in a `static` in `.uninit` (OCRAM, not loaded), zeroed at start in a module of its own
+  allowed `unsafe` (`arena.rs`); the simulator and Rack in a `Box<[i16]>`;
+* `AppHost` holds the lease: the first instance whose `App::uses_memory` is true takes it (`Memory::Granted`),
+  another gets `Memory::Busy` (`MEM BUSY` on screen); it is given back when the instance is replaced, and the take
+  with it;
+* the render reads the arena (`App::render_with_memory`) for the instance that holds the lease. The copy of a frozen
+  applet (D-049) has no access to it: it sets, it does not record.
+
+**Patch.** The settings go in; neither the take, nor the range, nor the transport.
+
+**Applet number.** `AppId::Recorder` takes index 12, after `Entropic` (D-061), merged first ([R1](#r1)).
+
+The settings, the screen and the probe's names are in the guide,
+[`crates/oc-core/src/apps/recorder/README.md`](../crates/oc-core/src/apps/recorder/README.md).
+
+## 4. Why
+
+* **Voices set to `CV` or `GATE` rather than fixed kinds.** Chosen at review; the reason is not recorded.
+* **Two voices at most rather than four** ([R1](#r1)). Room on the screen: four setting rows a page and two bands of
+  overview under them.
+* **Gates `REC` and `PLAY` rather than a loop that `GATE` plays no part in.** The request asked for a gate for the
+  recording window and another for playback.
+* **A thresholded CV port rather than a trigger port for a `GATE` voice.** A port does not change type, and a voice
+  can then read another instance's port.
+* **256 KiB and `RATE` rather than 384 KiB or a fixed 1 kHz.** Chosen at review; the reason is not recorded.
+* **A single lease rather than fixed shares.** Chosen at review; each share would be four times shorter. Field 5 says
+  when shares would be needed.
+* **The arena lent on each tick rather than a generic parameter or a `'static` reference.** A generic changes the
+  signature of every generic function over the `Engine`; lent on the tick, one signature changes and no generic is
+  added. A `'static` reference leaks a buffer per module in Rack.
+* **The overview in the arena, rebuilt in chunks, rather than at every render or in the applet.** At every render it
+  is up to 131 072 reads a frame; in the applet it adds 1 KiB to every `Instance`. Chunks of 2 048 frames keep a tick
+  short.
+* **A table of ratios of its own rather than `RATCHET`'s.** `RATCHET`'s divides a period down to `/32`; a speed wants
+  ratios symmetric around `X1`.
+* **The playback left in place rather than jumping to each new start** ([R1](#r1)). Jumping to the start at every
+  change, in both directions, was tried: in `PLAY`, the jump at every detent got in the way more than it helped.
+* **The name and a symbol in the title rather than a word of state** ([R1](#r1)). Chosen after the trial in the
+  simulator; the reason is not recorded.
+
+## 5. What would change our mind
+
+* **Two recorders useful at once**, or another large use (a capture, a delay line) that must coexist: fixed shares
+  (D-038, field 5).
+* **A take to keep** across a change of applet or a power-off: a lease kept outside the instance, or saving to flash
+  (D-028).
+* **The overview's rebuild visible in the profile** (`cargo probe stats`): smaller chunks.
+* **Gates too coarse at 100 Hz**: timed events rather than frames for `GATE` voices.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-06: initial decision
+
+* Four voices, each `CV` or `GATE`, `VOICES` 1 to 4; inputs `IN1` to `IN4`, outputs `A` to `D`; two setting rows a
+  page.
+* 256 KiB and `RATE`, a single lease, gates `REC` and `PLAY` and a `RESET`, `LOOP` / `ONCE`; then the overview and
+  the range editing.
+* Four CVs and two fixed gates, a loop without `GATE`, the arena as a generic of the `Engine`, `RATCHET`'s table
+  moved to `apps/common` and no overview were considered first. Reading the code changed two points: the arena lent
+  on the tick, a table of ratios of its own.
+* The overview took 2 KiB at the end of the arena: about 32 s with four voices at 1 kHz, about 21 min 40 s with one
+  at 100 Hz.
+* `AppId::Recorder` at index 11 on `master`, as `Entropic` (D-061) on its branch: the branch merged second takes the
+  next.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-06: two voices, four setting rows, the title
+
+* After a trial in the simulator, to make room on the screen: **two voices at most** (`VOICES` 1 or 2, `IN1` and
+  `IN2`, `A` and `B`, `1 KIND` and `2 KIND`) and **four setting rows a page** rather than two (three pages). The
+  overview keeps two bands of eleven pixels under the settings; its 2 KiB become 1 KiB. Durations double for two
+  voices: about 65 s at 1 kHz, about 10 min 50 s at 100 Hz.
+* Moving the start back while editing did not move the playback back until it passed the start. Bringing the
+  playback to the new start at every change, both ways, was tried, then reverted: the playback goes on where it is
+  while the range contains it.
+* The title keeps `RECORDER`, the state a symbol after it; what prevents recording replaces the time at the right.
+* While editing, the right encoder's click plays or stops, to hear the range without leaving editing.
+* `ENTROPIC` (D-061) merged first: `AppId::Recorder` takes index 12, and its section of `TESTING.md` becomes 9.3q.
