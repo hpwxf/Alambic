@@ -1,107 +1,161 @@
-# D-049 — Freeze : éditer une app sans publier, puis tout appliquer d'un coup
+# D-049 — Freeze: edit an app without publishing, then apply everything at once
 
 | | |
 |---|---|
-| **Identifiant** | D-049 |
-| **Date** | 2026-11-27 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ADR et implémentation : ce commit ; révisions du 2026-11-27 et du 2026-12-05 : branche `melody-timing` (issue #43) |
-| **Relations** | geste au panneau de l'app au focus (D-046) ; reprend l'appui long de l'encodeur droit, réservé à la page d'options (lot 14q), qui ne s'ouvrira plus que par `down` ; applique par le modèle de paramètres de D-043 et les assignations de D-045 ; l'éditeur de pas de `MELODY` (D-047) garde son appui long |
+| **Identifier** | D-049 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation |
+| **Relations** | a gesture on the panel of the app with the focus (D-046); takes the right encoder's long press from the options page planned by D-047; applies through D-043's parameter model; assignments kept by the host's pool since D-056; `MELODY`'s step editor (D-047) keeps its long press; held draws implemented by `NOTES` and `RHYTHM` (D-058) |
 
-## 1. Contexte
+## 1. Context
 
-L'utilisateur demande (2026-11-27) un geste : un appui long sur l'encodeur droit fait passer en **freeze** ; on peut
-alors parcourir les réglages et en changer les valeurs sans qu'ils soient publiés ; ils le sont tous au relâchement du
-prochain appui long sur l'encodeur droit. Changer plusieurs réglages à la fois sur un son qui tourne, sans entendre
-les états intermédiaires.
+The request (2026-11-27): a long press on the right encoder enters a **freeze**. The settings can then be browsed and
+changed without being published. They are all published on the release of the next long press on the right
+encoder. The aim: change several settings at once on a sound that plays, without hearing the intermediate states.
 
-Deux contraintes du panneau : l'encodeur droit agit aujourd'hui **à l'appui** (sous-menu d'entrée, `REROLL`), donc un
-appui long déclencherait d'abord le clic ; et l'appui long droit était réservé à la page d'options (lot 14q) et sert,
-dans l'éditeur de pas de `MELODY`, à tirer une nouvelle note.
+Two constraints of the panel:
 
-## 2. Options envisagées
+* the right encoder acted **on press** (input submenu, `REROLL`): a long press would first fire the click;
+* the right long press was reserved for an options page (lot 14q), and serves, in `MELODY`'s step editor, to draw a
+  new note.
 
-* **Portée** : l'app au focus ; ou tout le module, les quatre apps figées ensemble, la navigation entre elles permise.
-* **Mécanisme** :
-  * une copie de l'app (son `Instance`) que le panneau édite pendant que l'originale joue, ses changements reportés
-    au relâchement ;
-  * une mise en attente dans chaque app (des réglages « en cours » à côté des réglages joués), à écrire app par app ;
-  * le moteur qui retiendrait les `set` du panneau : impossible, le panneau agit dans l'app, pas par le modèle de
-    paramètres.
-* **Ce qui est retenu** : les valeurs des réglages, les assignations CV, les pas édités de `MELODY`, les actions.
-* **Le clic droit** : au relâchement d'un appui court, ou toujours à l'appui, l'appui long venant en plus.
+A need appeared the same day ([R1](#r1)): the frozen app kept drawing at random, so the sequence changed while the
+gesture promised a fixed sound.
 
-## 3. Ce que l'assistant a proposé
+## 2. Options considered
 
-L'app au focus seule, changer d'app (et ouvrir le menu ou la page de routage) bloqué pendant le freeze ; une copie de
-l'instance éditée par le panneau, reportée au relâchement par le modèle de paramètres (`get` / `set`) et les
-assignations, plus ce que chaque app sait seule reporter ; le clic droit au relâchement d'un appui court là où l'appui
-long sert ; le freeze hors de l'éditeur de pas, la page d'options par `down` seulement.
+**Scope:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* the app with the focus;
+* the whole module, the four apps frozen together, navigation between them allowed.
 
-Les propositions, et les pas édités de `MELODY` retenus aussi (réponses de l'utilisateur, 2026-11-27) :
+**Mechanism:**
 
-* **Geste** : l'appui long droit (1 s) entre en freeze dès qu'il se déclenche ; le relâchement du **prochain** appui
-  long droit applique et sort. Pas dans l'éditeur de pas de `MELODY`, où l'appui long tire toujours une nouvelle note
-  (`App::takes_long_right`) ; la page d'options (lot 14q) s'ouvrira par l'appui long de `down` seulement.
-* **Clic droit au relâchement** d'un appui court (`ButtonEvents::tapped`) dans les apps et le sous-menu d'entrée ; le
-  menu, l'écran `SETUP` et l'assistant, sans freeze, gardent le clic à l'appui.
-* **Copie d'édition** : `AppHost` garde une copie de l'instance au focus (`Instance`, la taille d'un emplacement).
-  L'originale continue de jouer, sans le panneau, comme une app sans focus ; la copie reçoit le panneau et les CV, mais
-  ni trigger ni temps (aucune horloge, aucun pas tiré) ; l'écran montre la copie, la barre de titre en inverse vidéo.
-* **Report au relâchement** (`AppHost::apply_freeze`) : chaque paramètre dont la valeur diffère est posé sur
-  l'originale par `App::set`, dans l'ordre, deux passes pour les bornes qu'un autre réglage déplace ; les assignations
-  sont recopiées ; puis `App::adopt` reporte ce que l'app seule connaît : la sélection et le sous-menu, et, pour
-  `MELODY`, les places et les rythmes des pas (sa position et son tirage restent ceux de l'originale).
-* **Actions** : faites sur la copie, elles ne valent que par ce qu'elles y changent : un `REROLL` de `MELODY` tire
-  les pas de la copie, publiés avec eux ; une rafale à la main de `RATCHET` n'atteint aucune sortie.
-* **Pendant le freeze** : `up` / `down` court, le menu et la page de routage sont sans effet ; la sonde agit sur
-  l'originale (un réglage qu'elle change et que la copie a changé aussi prend, au relâchement, la valeur de la copie).
+* a copy of the app (its `Instance`) that the panel edits while the original plays, its changes carried over on
+  release;
+* pending settings in each app beside the settings played, written app by app;
+* the engine holding back the panel's `set`s: impossible, the panel acts inside the app, not through the parameter
+  model.
 
-Pourquoi : une copie ne demande rien aux apps pour figer et réutilise le chemin de la sonde pour appliquer, déjà testé ;
-seul `adopt` est propre à chaque app. Une app au focus, une copie : la mémoire d'un emplacement de plus.
+**What is held back:** setting values, CV assignments, `MELODY`'s edited steps, actions.
 
-## 5. Ce qui nous ferait changer d'avis
+**The right click:** on the release of a short press, or always on press with the long press added.
 
-* Le besoin de figer plusieurs apps ensemble (un accord de réglages entre `MELODY` et `SUPERSAW`) : une copie par
-  emplacement, la navigation permise.
-* Une action attendue immédiate pendant le freeze (une rafale à la main) : la transmettre à l'originale.
-* La pile ou la DTCM (`cargo xtask size`) : la copie construite en place plutôt que clonée sur la pile.
-* Le clic au relâchement ressenti comme lent : un appui long plus court, ou un autre geste pour le freeze.
+**Random draws during a freeze** ([R1](#r1)):
 
-## Révision du 2026-11-27 : le freeze retient aussi le hasard
+* the frozen app keeps drawing, as an app without the focus;
+* it draws nothing, playing on what it had drawn.
 
-**Statut de cette révision** : décidée le 2026-11-27 (demande de l'utilisateur), implémentée dans le commit de cette
-section.
+**How draws are held** ([R1](#r1)):
 
-**Contexte.** Pendant un freeze, l'originale joue « comme une app sans focus » : `MELODY` continue de retirer ses pas
-au passage (`PROB`, `R PROB`). On entend donc la séquence changer alors que le geste promet un son figé, et ces
-tirages sont de toute façon perdus au relâchement, `App::adopt` reprenant les pas de la copie.
+* a state set at the start of the freeze and cleared at its end;
+* a call every tick, `true` for the frozen slot only.
 
-**Décidé.** Pendant le freeze, l'app figée ne tire plus rien au hasard : elle reste sur ce qu'elle avait tiré.
+## 3. Decision
 
-* **Le mécanisme** : `App::hold_draws(held)`, sans effet par défaut, que `AppHost` appelle à chaque tick sur chaque
-  emplacement avant son `update`, `true` pour l'emplacement figé seulement. Un appel par tick plutôt qu'un état posé
-  au début et levé à la fin : un freeze qui se termine autrement (l'app remplacée) ne laisse rien de retenu.
-* **`MELODY`** : tant que ses tirages sont retenus, `PROB` et `R PROB` comptent pour 0 % ; les pas, leur rythme et
-  leurs poids de durée restent ceux du début du freeze, l'horloge, le reset, la fenêtre et les CV continuent d'agir.
-  Au relâchement, les pas de la copie (les mêmes, plus les éditions) sont publiés, puis les tirages reprennent.
-* **Ce qui reste permis** : les tirages demandés, `REROLL`, `R REROLL` et l'appui long de l'éditeur, faits sur la
-  copie et publiés avec elle ; une action de la sonde sur l'originale, qui est une demande explicite.
-* **Les autres apps** : rien à retenir ; la chance par répétition de `RATCHET` se tire à chaque rafale et ne garde
-  aucun tirage antérieur.
+The behaviour on the panel is in the root `README.md` and the applets' guides; this field keeps the choices.
 
-**Ce qui ferait changer d'avis.** Le besoin d'entendre la séquence dériver pendant qu'on prépare un changement : un
-réglage qui choisit, ou le freeze qui retient le seul panneau comme avant.
+**Gesture:**
 
-## Révision du 2026-12-05 : `MELODY` revenue à `master`, les tirages retenus par `NOTES` et `RHYTHM`
+* the right long press (1 s) enters the freeze as soon as it fires; the release of the **next** right long press
+  applies and leaves;
+* not in `MELODY`'s and `RHYTHM`'s step editors, where the long press keeps its own action
+  (`App::takes_long_right`).
 
-**Contexte.** L'issue #43 sépare les hauteurs et le rythme de `MELODY` en deux applets (D-058) ; `MELODY` revient à
-son état de `master` pour la comparaison, sans `hold_draws`.
+**Right click on release** of a short press (`ButtonEvents::tapped`) in the apps and the input submenu. The menu,
+`SETUP` and the wizard, without freeze, keep the click on press.
 
-**Décidé.** Le mécanisme reste (`App::hold_draws`, appelé à chaque tick par `AppHost`) ; `NOTES` (`PROB`) et
-`RHYTHM` (`PROB` de ses rangs) l'implémentent comme `MELODY` le faisait ; `MELODY` figée continue de tirer, comme sur
-`master`. Figer `NOTES` laisse `RHYTHM` tirer : tenir toutes les instances reste à décider à l'usage (D-058, § 5).
+**An edit copy:**
 
+* `AppHost` keeps a copy of the instance with the focus (`Instance`, the size of a slot);
+* the original keeps playing without the panel, as an app without the focus;
+* the copy receives the panel and the CVs, but neither trigger nor time;
+* the screen shows the copy, its title bar in inverse video.
+
+**Applying on release** (`AppHost::apply_freeze`):
+
+* each parameter whose value differs is set on the original through `App::set`, in order, twice round for the
+  bounds one setting moves for another;
+* the assignments the panel changed are published from the host's pool, cell by cell ([R3](#r3), D-056);
+* `App::adopt` carries over what only the app knows: the selection, the submenu, and its drawn steps (`MELODY`'s
+  places and rhythm, `NOTES`'s places, `RHYTHM`'s beats). The original's position and draws stay its own.
+
+**Actions** are done on the copy and count only by what they change there: a `REROLL` draws the copy's steps,
+published with them; a manual burst of `RATCHET` reaches no output.
+
+**During the freeze:**
+
+* short `up` / `down`, their long presses, the menu chord: no effect (no menu, no other app, no routing page, no
+  global settings page);
+* the probe acts on the original. A setting it changes that the copy changed too takes the copy's value on release.
+
+**Held draws** ([R1](#r1), [R2](#r2)): `App::hold_draws(held)`, a no-op by default, called by `AppHost` every tick
+on every slot before its `update`, `true` for the frozen slot only. `NOTES` and `RHYTHM` implement it: their
+`CHANGE` counts as 0 %; the clock, the reset, the window and the CVs keep acting. Requested draws (`REROLL`, the
+editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, keeps drawing ([R2](#r2)).
+
+## 4. Why
+
+* **A copy rather than pending settings in each app.** It asks nothing of the apps to freeze, and reuses the
+  probe's path, already tested, to apply. Only `adopt` is specific to each app.
+* **The app with the focus rather than the whole module.** One app, one copy: the memory of one more slot.
+* **The click on release rather than on press.** Otherwise the long press would first fire the click.
+* **Nothing drawn during a freeze rather than draws continuing** ([R1](#r1)). The gesture promises a fixed sound;
+  draws made on the original would be lost anyway, `adopt` taking the copy's steps.
+* **A call every tick rather than a state set and cleared** ([R1](#r1)). A freeze that ends otherwise (the app
+  replaced) leaves nothing held.
+* **The assignments in the host's pool rather than copied with the app** ([R3](#r3)). Since D-056 an applet keeps
+  no assignment; the copy reads the instance's and its changes go into an overlay.
+
+## 5. What would change our mind
+
+* A need to freeze several apps together (settings matched between `MELODY` and `SUPERSAW`): a copy per slot,
+  navigation allowed.
+* An action expected immediately during the freeze (a manual burst): pass it to the original.
+* The stack or DTCM (`cargo xtask size`): the copy built in place rather than cloned on the stack.
+* The click on release felt as slow: a shorter long press, or another gesture for the freeze.
+* A need to hear the sequence drift while preparing a change ([R1](#r1)): a setting to choose, or a freeze holding
+  the panel only.
+* A freeze of `NOTES` surprising because `RHYTHM` keeps drawing ([R2](#r2)): hold every instance (D-058).
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-27: initial decision
+
+* The app with the focus, an edit copy, applied by the parameter model, the assignments copied, then `App::adopt`.
+* The click on release; the freeze outside `MELODY`'s step editor; the options page (lot 14q) to open from a long
+  press on `down` alone.
+* Navigation blocked during the freeze; the probe on the original.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-27: the freeze holds chance back too
+
+* During a freeze, `MELODY`'s original kept redrawing its steps (`PROB`, `R PROB`, since named `CHANGE`,
+  `R CHANGE`): the sequence changed while the gesture promised a fixed sound.
+* `App::hold_draws(held)`, called every tick; `MELODY` counts its probabilities as 0 % while held.
+* Requested draws stay allowed. `RATCHET` has nothing to hold: its chance per repeat is drawn at each burst.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-05: `MELODY` back to `master`, draws held by `NOTES` and `RHYTHM`
+
+* Issue #43 splits `MELODY`'s pitches and rhythm into two applets (D-058); `MELODY` goes back to its `master` state,
+  without `hold_draws`.
+* The mechanism stays; `NOTES` and `RHYTHM` implement it as `MELODY` did. A frozen `MELODY` keeps drawing.
+* Freezing `NOTES` lets `RHYTHM` draw: holding every instance is left to decide in use.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the assignments in the pool, no options page on `down` (recorded on consolidation)
+
+* Since D-056 (2026-12-05), the host keeps the assignments: the copy carries none, reads the instance's, and its
+  changes go into an overlay of the pool, published cell by cell on release. The text in force said they were
+  copied.
+* Since D-046, `up` and `down` belong to the panel, and a long press on `down` opens the global settings page
+  (D-054); the options page planned on `down` has no gesture left (D-047, [R8](D-047-melody-applet.md#r8)). During
+  a freeze these presses do nothing.
