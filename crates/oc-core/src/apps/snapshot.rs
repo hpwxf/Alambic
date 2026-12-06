@@ -190,9 +190,9 @@ impl AppHost {
     }
 
     /// Puts the module back as it starts without a patch: every slot
-    /// empty but the first, which starts the diagnostic applet, the focus
-    /// on it, a freeze dropped (journal/D-060, revision of 2026-12-05). The
-    /// stored patches are not touched.
+    /// empty, the focus on the first, a freeze dropped (journal/D-060,
+    /// revisions of 2026-12-05 and 2026-12-06). The stored patches are not
+    /// touched.
     pub fn reset_patch(&mut self) {
         self.edited = None;
         self.assigns.clear(Owner::EDITED);
@@ -201,7 +201,6 @@ impl AppHost {
         for position in 0..MAX_INSTANCES {
             self.select_at(position, AppId::Nothing);
         }
-        self.select_at(0, AppId::Diagnostic);
         self.focus = 0;
     }
 

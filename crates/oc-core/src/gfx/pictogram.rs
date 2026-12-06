@@ -41,6 +41,13 @@ impl Pictogram {
         rows: &[0b0001_1000, 0b0001_1000, 0b0001_1000, 0b1110_0111],
     };
 
+    /// Its rows, top first, each a byte whose highest bit is the leftmost
+    /// pixel: for a page that draws it outside the framebuffer.
+    #[must_use]
+    pub const fn rows(&self) -> &'static [u8] {
+        self.rows
+    }
+
     /// How many rows it has.
     #[must_use]
     pub const fn height(&self) -> i32 {

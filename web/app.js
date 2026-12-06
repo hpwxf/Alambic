@@ -293,6 +293,11 @@ async function request(button, status, pending, action) {
 
 async function captureScreen(probe) {
   const pages = await probe.ask(oc.request_screen(), 8);
+  // Eight pages, each once: anything else is another request's answer,
+  // and drawing it would leave a band of the screen blank.
+  const seen = new Set(pages.filter((page) => page.kind === oc.MessageKind.ScreenPage)
+    .map((page) => page.page));
+  if (seen.size !== pages.length) throw new Error("incomplete screen, capture again");
   const screen = new Uint8Array(1024);
   for (const page of pages) screen.set(page.bytes, page.page * 128);
   const rgba = oc.screen_rgba(screen, SCREEN_SCALE);
@@ -385,6 +390,11 @@ async function listInstances(probe) {
   const list = new oc.Instances();
   for (const item of items) list.absorb(item.message);
   release(items);
+  if (!list.is_whole()) {
+    // A slot missing would shift every other one onto the wrong number.
+    list.free();
+    throw new Error("incomplete list of slots, list again");
+  }
   instances?.free();
   instances = list;
   drawInstances();
@@ -476,9 +486,11 @@ function drawRouting() {
   body.replaceChildren();
   if (shownInstance === null || !instances) return;
   const at = shownInstance;
-  const line = (name, arrow, options, value, send) => {
+  const line = (rows, name, arrow, options, value, send) => {
     const tr = document.createElement("tr");
-    tr.append(cell(name), cell(arrow));
+    const label = cell(name);
+    label.prepend(pictogram(rows));
+    tr.append(label, cell(arrow));
     const select = document.createElement("select");
     select.className = "needs-probe";
     options.forEach(([label, option]) => select.add(new Option(label, option)));
@@ -499,7 +511,8 @@ function drawRouting() {
   };
   const outputs = [...OUTPUT_JACKS.map((jack, index) => [jack, index]), ["OFF", -1]];
   for (let port = 0; port < appView.output_count; port += 1) {
-    line(appView.output_name(port), "→", outputs, instances.output(at, port),
+    line(appView.output_pictogram(port), appView.output_name(port), "→", outputs,
+      instances.output(at, port),
       (output) => oc.Instances.route_request(at, port, output));
   }
   for (let port = 0; port < appView.input_port_count; port += 1) {
@@ -509,9 +522,35 @@ function drawRouting() {
     const jacks = [["OFF", oc.Instances.off_code()]]
       .concat([0, 1, 2, 3].map((jack) => [`${kind}${jack + 1}`, jack]))
       .concat(Array.from(instances.lane_codes(at), (code) => [instances.source_label(code), code]));
-    line(appView.input_port_name(port), "←", jacks, instances.input(at, port),
+    line(appView.input_pictogram(port), appView.input_port_name(port), "←", jacks,
+      instances.input(at, port),
       (jack) => oc.Instances.input_request(at, port, jack));
   }
+}
+
+/**
+ * The module's routing pictogram of a port (a sound, a level, a trigger):
+ * its bitmap rows, top first, the highest bit the leftmost pixel, drawn in
+ * the text's colour.
+ */
+function pictogram(rows) {
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("class", "pictogram");
+  svg.setAttribute("viewBox", `0 0 8 ${rows.length}`);
+  svg.setAttribute("aria-hidden", "true");
+  rows.forEach((bits, y) => {
+    for (let x = 0; x < 8; x += 1) {
+      if (!(bits & (0x80 >> x))) continue;
+      const pixel = document.createElementNS(svgNs, "rect");
+      pixel.setAttribute("x", x);
+      pixel.setAttribute("y", y);
+      pixel.setAttribute("width", 1);
+      pixel.setAttribute("height", 1);
+      svg.append(pixel);
+    }
+  });
+  return svg;
 }
 
 const cell = (text, className) => {

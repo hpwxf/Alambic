@@ -5,6 +5,7 @@
 //! `oc-probe`'s own code, the command line's, so the page shows and accepts
 //! what `cargo probe` does.
 
+use oc_core::apps::{InputKind, PortSignal};
 use oc_core::fmt::TextBuf;
 use oc_core::modulation::{AssignLine, Source};
 use oc_probe::apps::{
@@ -174,6 +175,19 @@ impl Instances {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.instances.is_empty()
+    }
+
+    /// Whether every slot came, in its place: the page names a slot by its
+    /// rank in the list, so one entry lost on the way would show the next
+    /// slot's applet in its place.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        self.instances.len() == oc_core::apps::MAX_INSTANCES
+            && self
+                .instances
+                .iter()
+                .enumerate()
+                .all(|(at, instance)| usize::from(instance.position) == at)
     }
 
     /// Instance `at`'s applet index.
@@ -450,6 +464,35 @@ impl AppView {
             .inputs
             .get(at)
             .map_or_else(String::new, |port| port.name.clone())
+    }
+
+    /// The pictogram the module's routing page shows beside output port
+    /// `at`: its rows, top first, the highest bit the leftmost pixel.
+    #[must_use]
+    pub fn output_pictogram(&self, at: usize) -> Vec<u8> {
+        let level = self
+            .description
+            .outputs
+            .get(at)
+            .is_none_or(|port| port.level);
+        let signal = if level {
+            PortSignal::Cv
+        } else {
+            PortSignal::Audio
+        };
+        signal.pictogram().rows().to_vec()
+    }
+
+    /// The pictogram the module's routing page shows beside input port
+    /// `at`, as [`Self::output_pictogram`].
+    #[must_use]
+    pub fn input_pictogram(&self, at: usize) -> Vec<u8> {
+        let kind = if self.input_port_trigger(at) {
+            InputKind::Trigger
+        } else {
+            InputKind::Cv
+        };
+        kind.pictogram().rows().to_vec()
     }
 
     /// Whether input port `at` reads a trigger rather than a CV.
@@ -1263,6 +1306,7 @@ mod tests {
             .map(|message| instances.absorb(message))
             .last();
         assert_eq!((done, instances.len()), (Some(true), MAX_INSTANCES));
+        assert!(instances.is_whole());
         assert!(instances.is_empty_slot(3) && !instances.is_empty_slot(1));
         assert_eq!(instances.app(1), supersaw);
         assert!(instances.focused(1) && !instances.focused(0));
@@ -1276,6 +1320,9 @@ mod tests {
         }
         assert_eq!(view.output_count(), 3);
         assert_eq!(view.output_name(2), "SUB");
+        // The pictograms of the module's routing page: a sound, a trigger.
+        let audio = oc_core::gfx::pictogram::Pictogram::AUDIO.rows();
+        assert_eq!(view.output_pictogram(2), audio);
         let mut ratchet = AppView::of_instance(0, u8::try_from(AppId::Ratchet.index()).unwrap());
         for message in module.send(&ratchet.describe_request()) {
             if ratchet.absorb(&message) {
@@ -1290,6 +1337,14 @@ mod tests {
             (1, "CLOCK")
         );
         assert!(ratchet.input_port_trigger(0));
+        let trigger = oc_core::gfx::pictogram::Pictogram::TRIGGER.rows();
+        assert_eq!(ratchet.input_pictogram(0), trigger);
+        let cv = oc_core::gfx::pictogram::Pictogram::CV.rows();
+        assert_eq!(
+            ratchet.output_pictogram(0),
+            cv,
+            "RATCHET's outputs carry levels"
+        );
 
         // RATCHET frees B; SUPERSAW's SUB takes it.
         module.send(&Instances::route_request(0, 1, -1));
@@ -1300,5 +1355,22 @@ mod tests {
         let mut after = Instances::new();
         after.absorb(&routed);
         assert_eq!(after.output(0, 2), 1, "SUB on B");
+        assert!(!after.is_whole(), "one slot is not the list");
+    }
+
+    #[test]
+    fn a_list_missing_a_slot_is_not_whole() {
+        use super::Instances;
+
+        let mut module = Module::new();
+        let messages = module.send(&Instances::list_request());
+        let mut shifted = Instances::new();
+        for message in &messages[1..] {
+            shifted.absorb(message);
+        }
+        assert!(
+            !shifted.is_whole(),
+            "the first slot lost, the others shifted"
+        );
     }
 }

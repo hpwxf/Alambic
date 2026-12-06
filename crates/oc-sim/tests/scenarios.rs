@@ -46,8 +46,12 @@ fn replay(name: &str) -> Simulator {
 
     let mut simulator = Simulator::new();
     // These fixtures predate the boot splash screen and exercise the
-    // applet's steady-state behaviour directly, so start past it.
+    // applet's steady-state behaviour directly, so start past it. They were
+    // recorded from the diagnostic applet in the first slot, as the module
+    // started before it started empty (journal/D-060, revision of
+    // 2026-12-06): it is put there first.
     simulator.skip_splash();
+    simulator.select_app(AppId::Diagnostic);
     simulator.replay(&scenario);
     assert_eq!(
         simulator.tick_count(),

@@ -8,9 +8,9 @@
 known way, so that a freshly flashed module can be checked end to end from
 the front panel alone. It sits in the `TOOLS` column of the app menu.
 
-At power-up the module loads the patch last loaded or saved; with none, it
-starts with `DIAGNOSTIC` in the first slot, the others empty, and
-`PATCH RESET` puts it back that way (README, *Patches*).
+The module does not start on it: without a patch every slot is empty, and
+`PATCH RESET` puts it back that way (README, *Patches*). Pick it in the app
+menu to check a module.
 
 ## Patching
 

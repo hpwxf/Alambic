@@ -1,6 +1,6 @@
-# Avancement — étape 21 : applet `RECORDER` (D-062)
+# Avancement — étape 21 : applet `RECORDER` (D-062, terminée le 2026-12-06)
 
-Étape en cours ; ce fichier reçoit ses mesures.
+Lots 21a–21f : voir l'historique de `PLAN.md` ; plan : [etape-21-recorder.md](../etape-21-recorder.md).
 
 ## Empreinte (`cargo xtask size`, 2026-12-06, branche `recorder`)
 
@@ -24,3 +24,8 @@
 
 Le pas de lecture en 16.16 tronqué dérivait : à 100 Hz, 6 553 au lieu de 6 553,6 par tick, une trame jouée onze
 ticks au lieu de dix. Le reste est maintenant reporté d'un tick au suivant.
+
+## Sur le module
+
+TESTING 9.3q passé le 2026-12-06 (utilisateur) : concluant, sans relevé point par point (pas de `cargo probe stats`
+d'une prise de 30 s noté ici).

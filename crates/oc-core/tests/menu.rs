@@ -294,7 +294,7 @@ fn the_menu_screen_replaces_the_applet_screen() {
 }
 
 #[test]
-fn a_reset_leaves_the_menu_and_returns_to_the_diagnostic_applet() {
+fn a_reset_leaves_the_menu_and_empties_every_slot() {
     let mut engine = mock_engine(0);
     chord(&mut engine);
     tap(&mut engine, Button::Down);
@@ -305,7 +305,8 @@ fn a_reset_leaves_the_menu_and_returns_to_the_diagnostic_applet() {
     engine.reset();
 
     assert!(!engine.menu_is_open());
-    assert_eq!(engine.current_app(), AppId::Diagnostic);
+    assert_eq!(engine.current_app(), AppId::Nothing);
+    assert_eq!(engine.apps().occupied(), [false; 4]);
 }
 
 #[test]

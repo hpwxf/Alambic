@@ -17,7 +17,7 @@ use embedded_storage_async::nor_flash::{
 
 use crate::apps::param::{ParamValue, Refused};
 use crate::apps::sound::Params;
-use crate::apps::{App, InputSnapshot, TickContext};
+use crate::apps::{App, AppId, InputSnapshot, TickContext};
 use crate::arena::Memory;
 use crate::buttons::{ButtonEvents, ButtonReader};
 use crate::calibration::{CvInputCalibration, CvOutputCalibration};
@@ -437,7 +437,8 @@ impl DerefMut for MockEngine {
 }
 
 /// Builds an engine over the mock platform, past its boot splash screen,
-/// with a clock that charges `cost` microseconds per reading.
+/// with a clock that charges `cost` microseconds per reading, the
+/// diagnostic applet in its first slot.
 ///
 /// A real [`Engine::new`] always starts with the boot animation, which is
 /// what [`mock_engine_at_boot`] gives a test that actually wants to exercise
@@ -452,12 +453,18 @@ pub fn mock_engine(clock_read_cost_micros: u64) -> MockEngine {
     engine
 }
 
-/// Builds a genuinely fresh engine over the mock platform, boot splash
-/// screen included, with a clock that charges `cost` microseconds per
-/// reading.
+/// Builds a fresh engine over the mock platform, boot splash screen
+/// included, with a clock that charges `cost` microseconds per reading.
+///
+/// The module starts with every slot empty (journal/D-060, revision of
+/// 2026-12-06); the tests' engine puts the diagnostic applet in the first,
+/// the applet most of them drive. A test of the start state itself builds
+/// its engine with [`bare_mock_engine_at_boot`].
 #[must_use]
 pub fn mock_engine_at_boot(clock_read_cost_micros: u64) -> MockEngine {
-    MockEngine::new(bare_mock_engine_at_boot(clock_read_cost_micros))
+    let mut engine = MockEngine::new(bare_mock_engine_at_boot(clock_read_cost_micros));
+    engine.select_app(AppId::Diagnostic);
+    engine
 }
 
 /// [`mock_engine_at_boot`] without its voice, for a backend that plays the

@@ -141,3 +141,14 @@ button.slot.active {
   color: var(--panel);
   font-weight: 600;
 }
+
+/* The module's routing pictograms (a sound, a level, a trigger), in the
+   text's colour, pixel for pixel at twice their size. */
+svg.pictogram {
+  width: 16px;
+  height: auto;
+  margin-right: 0.4em;
+  vertical-align: middle;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}

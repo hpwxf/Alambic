@@ -371,12 +371,12 @@ shown and moves on; an action is done by the left encoder's click, `DEL`
 taking the last letter off. A name is ten characters at most.
 
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
-puts the module back as it starts without a patch: the diagnostic applet in
-the first slot, the others empty. It writes nothing: the stored patches stay,
+puts the module back as it starts without a patch: every slot empty (`-`).
+It writes nothing: the stored patches stay,
 and so does the one the module loads at power-up.
 
 At power-up the module loads the patch last loaded or saved; with none, it
-starts on the diagnostic applet. Applets and settings are found again by
+starts with every slot empty, the app menu (`up` + `down`) a gesture away. Applets and settings are found again by
 name, so a patch saved before a firmware update loads after it; a setting
 the update removed is passed over, and the message says `IN PART`. The
 calibration and the system settings are never part of a patch. A save or a
@@ -476,7 +476,8 @@ horizontal banding between braille rows, rebuild with
 instead (same resolution; needs a font that covers the Symbols for Legacy
 Computing Supplement — see below). Like the firmware and the VCV Rack module,
 the simulator boots into the boot splash screen (name, version, build
-identifier and a border tracing itself around the screen) before the diagnostic applet takes over,
+identifier and a border tracing itself around the screen) before the first slot takes over (empty
+until an app is picked),
 and `o` (or `0`) replays that same boot sequence at any time, exactly like a
 host's "Initialize" action.
 
@@ -773,7 +774,7 @@ right down to the boot sequence: a freshly constructed engine (`Alambic()`)
 and Rack's own "Initialize" action (`Alambic::onReset`, wired to
 `oc_engine_reset`) both show the same splash screen — the module's name and
 version centred on the screen, the build identifier under it, with a one-pixel border tracing itself around
-the edge — before the diagnostic screen takes over.
+the edge — before the first slot, empty, takes over.
 
 Building it needs a [Rack SDK](https://vcvrack.com/downloads) (not the full
 Rack source) matching your platform, extracted anywhere:

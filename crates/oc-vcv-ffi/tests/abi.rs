@@ -117,24 +117,29 @@ fn two_engines_are_independent() {
     assert!(!second.is_null());
     assert_ne!(first, second, "two allocations must not coincide");
 
-    // Channel 1, not 0: in the applet's default `Offset` mode the selected
-    // channel (0 by default) emits the dialled offset rather than mirroring
-    // its input, so only the non-selected channels pass their CV straight
-    // through (see `OutputMode::Offset` in `oc_core::app`).
     skip_boot(first);
     skip_boot(second);
 
     // SAFETY: both pointers are live for the duration of this test.
     unsafe {
-        oc_engine_set_cv_in(first, 1, 4_000);
-        oc_engine_tick(first, u64::from(DURATION_MICROS) * 2);
-        oc_engine_tick(second, u64::from(DURATION_MICROS) * 2);
-        oc_engine_audio(first, 48_000);
-        oc_engine_audio(second, 48_000);
+        let same = |first, second| {
+            let len = oc_engine_framebuffer_len();
+            std::slice::from_raw_parts(oc_engine_framebuffer(first), len)
+                == std::slice::from_raw_parts(oc_engine_framebuffer(second), len)
+        };
+        assert!(same(first, second), "two fresh engines show the same");
 
-        // The level crosses the modelled 12-bit ADC on the way.
-        assert_eq!(oc_engine_cv_out(first, 1), adc_reading(4_000));
-        assert_eq!(oc_engine_cv_out(second, 1), 0);
+        // The first alone opens its app menu (`up` + `down` held); the
+        // module starts with every slot empty, so the screen is what tells.
+        let mut now = u64::from(DURATION_MICROS) * 2;
+        oc_engine_button(first, 2, true);
+        oc_engine_button(first, 3, true);
+        for _ in 0..1_200 {
+            now += 1_000;
+            oc_engine_tick(first, now);
+            oc_engine_tick(second, now);
+        }
+        assert!(!same(first, second), "the second did not follow the first");
 
         oc_engine_free(first);
         oc_engine_free(second);

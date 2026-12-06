@@ -121,9 +121,9 @@ fn resetting_a_booted_engine_plays_the_animation_again() {
 
     engine.reset();
     assert_eq!(
-        engine.app::<DiagnosticApp>().offset(),
-        0,
-        "reset restores the default applet state"
+        engine.apps().occupied(),
+        [false; 4],
+        "reset empties every slot, as the module starts"
     );
 
     engine.tick();

@@ -207,8 +207,9 @@ where
     K: Clock,
     S: Display,
 {
-    /// Builds an engine over the given platform implementations, running
-    /// the start-up applet of the default settings: [`Self::without_apps`]
+    /// Builds an engine over the given platform implementations, with the
+    /// default settings and every slot empty, as the module starts without
+    /// a patch (journal/D-060, revision of 2026-12-06): [`Self::without_apps`]
     /// then [`Self::apply_settings`].
     pub fn new(
         analog_in: A,
@@ -226,12 +227,12 @@ where
 
     /// Builds an engine whose slots are all empty, for a backend that moves
     /// it into its place before applying its settings
-    /// ([`Self::apply_settings`]), whose start-up applet it then runs.
-    /// Choosing an applet
-    /// builds it on the stack, under every frame still on it: under the
-    /// engine's own temporary value (≈ 4.4 KiB on the firmware), that was
-    /// the deepest path of the firmware's stack (journal/D-038, revision
-    /// of 2026-11-27).
+    /// ([`Self::apply_settings`]) and loading its last patch
+    /// ([`crate::patch::start`]). Choosing an applet builds it on the
+    /// stack, under every frame still on it: under the engine's own
+    /// temporary value (≈ 4.4 KiB on the firmware), that was the deepest
+    /// path of the firmware's stack (journal/D-038, revision of
+    /// 2026-11-27).
     pub fn without_apps(
         analog_in: A,
         analog_out: O,
@@ -315,9 +316,8 @@ where
     /// Runs one complete cycle: acquire, update, output, render.
     ///
     /// While the boot splash screen has not yet finished tracing its border
-    /// around the screen, this instead runs `tick_splash`: the
-    /// diagnostic applet does not see any input and the outputs stay at
-    /// rest, so nothing downstream can react to a signal before the module
+    /// around the screen, this instead runs `tick_splash`: no applet sees
+    /// any input and the outputs stay at rest, so nothing downstream can react to a signal before the module
     /// has visibly finished starting up.
     pub fn tick(&mut self) -> TickReport {
         self.tick_with(&mut [])
@@ -463,7 +463,7 @@ where
     /// Runs one tick of the boot animation.
     ///
     /// Control input is drained so it is not replayed in one lump once the
-    /// diagnostic applet takes over, but otherwise ignored; the outputs stay
+    /// applets take over, but otherwise ignored; the outputs stay
     /// at rest and the animation is rendered on every tick, regardless of
     /// [`Self::render_interval`], so the border traces smoothly.
     fn tick_splash(&mut self, started: u64, elapsed: u32) -> TickReport {
@@ -495,9 +495,9 @@ where
         }
     }
 
-    /// Restarts the engine as if freshly powered on: the diagnostic applet's
-    /// state is discarded and the boot splash screen plays again before
-    /// normal execution resumes.
+    /// Restarts the engine as if freshly powered on: every slot emptied
+    /// (journal/D-060, revision of 2026-12-06) and the boot splash screen
+    /// played again before normal execution resumes.
     ///
     /// This is what a host should call for its own "Initialize" action (VCV
     /// Rack's `Module::onReset`, for instance), so the module confirms its
@@ -505,7 +505,6 @@ where
     /// cycle.
     pub fn reset(&mut self) {
         self.apps = AppHost::EMPTY;
-        self.apps.select(AppId::Diagnostic);
         self.splash.reset();
         self.menu.reset();
         self.system = SystemScreen::new();
@@ -1020,15 +1019,11 @@ where
 
     /// Installs settings loaded at power-up: the calibration takes effect on
     /// the next tick. Like the calibration, they survive [`Self::reset`].
-    /// An engine with no applet yet ([`Self::without_apps`]) starts the
-    /// diagnostic applet, which the last patch may then replace
-    /// ([`crate::patch::start`], journal/D-060); one that runs applets keeps
-    /// them.
-    pub fn apply_settings(&mut self, settings: Settings) {
+    /// The applets are left as they are: empty slots for an engine just
+    /// built, which the last patch may then fill ([`crate::patch::start`],
+    /// journal/D-060, revision of 2026-12-06).
+    pub const fn apply_settings(&mut self, settings: Settings) {
         self.settings = settings;
-        if self.apps.occupied() == [false; crate::apps::MAX_INSTANCES] {
-            self.apps.select(AppId::Diagnostic);
-        }
     }
 
     /// Time since the previous tick, clamped and wrap-safe.
@@ -1433,10 +1428,10 @@ mod tests {
         let (_, analog_out, ..) = engine.parts_mut();
         assert_eq!(analog_out.codes, [shifted.to_code(0); CV_CHANNELS]);
 
-        // A reset is a restart of the same module: same settings, the
-        // diagnostic applet as a module with no patch starts.
+        // A reset is a restart of the same module: same settings, every
+        // slot empty as a module with no patch starts.
         engine.reset();
-        assert_eq!(engine.current_app(), AppId::Diagnostic);
+        assert_eq!(engine.current_app(), AppId::Nothing);
         assert_eq!(engine.settings(), &settings);
     }
 
@@ -1543,6 +1538,7 @@ mod tests {
     fn the_engine_reports_what_the_outputs_played() {
         let mut engine = bare_mock_engine_at_boot(0);
         engine.skip_splash();
+        engine.select_app(crate::apps::AppId::Diagnostic);
         engine.parts_mut().0.patch(CvChannel::Two, 1_500);
         assert_eq!(engine.tick().cv_out, [0; CV_CHANNELS], "nothing played yet");
         assert_eq!(engine.parts_mut().1.flushes, 0, "the tick writes no output");

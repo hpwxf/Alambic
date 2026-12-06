@@ -228,7 +228,7 @@ Useful to explore behaviour interactively before committing it as a scenario,
 and to sanity-check the TUI itself, which the scenario tests do not exercise
 (they call the simulator's engine directly). Like the firmware and the VCV
 Rack module, the simulator boots into the boot splash screen before the
-diagnostic applet takes over — confirm the name/version banner and the border
+first slot, empty, takes over — confirm the name/version banner and the border
 tracing itself around the screen, the same thing 9.1 checks on real hardware.
 Then press `m` to open the app menu, launch `SCOPE`, and confirm the outputs
 panel follows. The key map is permanently on screen, and in `README.md`
@@ -464,9 +464,10 @@ Record the results in the step's progress file, not here.
    `git rev-parse --short HEAD` of the flashed build), with a one-pixel border tracing
    itself clockwise all the way around the edge. Once the border completes
    its loop, the screen switches to the patch loaded or saved last
-   (journal/D-060), or, with none (`patch: none to load`), to the diagnostic
-   screen: a banner row, four channel rows, a mode row, an output row, and a
-   tick counter that increments continuously. No input is processed and the outputs stay at
+   (journal/D-060), or, with none (`patch: none to load`), to an empty slot
+   (`EMPTY SLOT`, `HOLD UP+DOWN: APPS`). Pick `DIAGNOSTIC` in the app menu
+   for the rest of this checklist: a banner row, four channel rows, a mode
+   row, an output row, and a tick counter that increments continuously. No input is processed and the outputs stay at
    0 V for the duration of the splash screen (`oc_core::Engine::tick`).
 5. **If the screen stays blank** but USB shows `oled init ok` or
    `oled init failed`, this is the expected symptom of an OLED controller
@@ -1002,7 +1003,9 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 5. From the host: `cargo probe assign @2 note input=1:note` sets it and prints
    `1:NOTE`, `scale=0.5` is refused (nothing to shape), `input=2:sub` (its
    own slot) is refused; the browser page's
-   input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`.
+   input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`, and its routing
+   table draws each port's pictogram as the module's routing page does (a
+   sine for a sound, a staircase for a level, a pulse for a trigger).
 
 6. Internal clock: `RATCHET` in slot 1 on `TR1`, `MELODY` in slot 2, its
    routing page: `CLOCK` turned past `TR4` reads `1:THRU`, then `1:BURST`,
@@ -1116,10 +1119,10 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    it was.
 6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
-   it starts on the diagnostic applet.
+   it starts with every slot empty.
 7. `PATCH RESET` on the global page, clicked with the left encoder: `SURE?`,
-   a turn cancels it, a second click leaves `DIAGNOSTIC` alone in the first slot with `PATCH RESET` on
-   screen; the patch page still lists every patch, and a power cycle loads
+   a turn cancels it, a second click empties every slot (`-`), `PATCH RESET`
+   shown on screen; the patch page still lists every patch, and a power cycle loads
    the last one again.
 8. Listen while saving over a full bank (eight patches, many saves): the
    outputs rest at each save, the audio interrupt resumes after it
@@ -1242,7 +1245,8 @@ its sleeve, so the sign reads directly.
    `SCR SHIFT`, the picture moves sideways one column per detent.
 3. On `ENC LEFT`, reverse the left encoder, click `EXIT` with the left
    encoder (the right one's click does nothing there): nothing is kept.
-   Do it again and click `SAVE`: in the diagnostic applet the left encoder
+   Do it again and click `SAVE`: in the diagnostic applet (picked from the
+   app menu) the left encoder
    now moves the channel selection the other way, the screen shows
    `SETTINGS SAVED` for a second and a half, and the USB log prints
    `settings saved`. Power-cycle: the setting is still there, and the boot
@@ -1330,10 +1334,13 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
-  the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041)
-  9.3i (journal/D-047), 9.3j (journal/D-048, run through the probe only) and
-  9.3k (journal/D-049) and 9.3n (journal/D-058) and 9.3q (journal/D-062) have not been run on the module; 9.3m (journal/D-051) and 9.3o (journal/D-060) have, the latter without a record of each point; 9.3m's
-  cost measured and the voice heard, without a record of each point. The other sections have been, on the TLM
+  the input assignment submenu of 9.3c (lot 6e), 9.3h (journal/D-041),
+  9.3i (journal/D-047) and 9.3l (journal/D-050) have not been run on the
+  module; 9.3j, 9.3k, 9.3n, 9.3q and 9.5b point 6 have (2026-12-06), as have
+  9.3m (journal/D-051) and 9.3o (journal/D-060), all without a record of each
+  point, 9.3m's cost measured and the voice heard. Since then 9.3o point 7
+  and point 6's empty start (journal/D-060, revision of 2026-12-06) and the
+  probe's flow control (journal/D-029, revision of 2026-12-06) are untried. The other sections have been, on the TLM
   module; their results are in the progress files of steps 3 to 8 and in
   `PLAN.md` for the step in progress.
 

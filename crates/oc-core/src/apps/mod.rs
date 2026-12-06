@@ -71,6 +71,7 @@ use crate::arena::Memory;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
+use crate::gfx::pictogram::Pictogram;
 use crate::modulation::Assign;
 use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
@@ -95,6 +96,18 @@ pub enum PortSignal {
     Cv,
     /// A sound, rendered at the audio rate: nothing for a control to read.
     Audio,
+}
+
+impl PortSignal {
+    /// The pictogram the routing page shows beside an output carrying it,
+    /// on the module and in the browser page alike.
+    #[must_use]
+    pub const fn pictogram(self) -> Pictogram {
+        match self {
+            Self::Cv => Pictogram::CV,
+            Self::Audio => Pictogram::AUDIO,
+        }
+    }
 }
 
 /// One output an applet writes: a lane of its sound, which its route sends
@@ -139,6 +152,18 @@ pub enum InputKind {
     Cv,
     /// A trigger input, `TR1` to `TR4`.
     Trigger,
+}
+
+impl InputKind {
+    /// The pictogram the routing page shows beside an input reading it, on
+    /// the module and in the browser page alike.
+    #[must_use]
+    pub const fn pictogram(self) -> Pictogram {
+        match self {
+            Self::Cv => Pictogram::CV,
+            Self::Trigger => Pictogram::TRIGGER,
+        }
+    }
 }
 
 /// One input an applet reads by itself (not through a CV assignment): a
@@ -1073,13 +1098,11 @@ impl AppHost {
         lease: None,
     };
 
-    /// The diagnostic applet in the first slot, every output its own, the
-    /// others empty.
+    /// Every slot empty, as the module starts without a patch (journal/D-060,
+    /// revision of 2026-12-06).
     #[must_use]
-    pub fn new() -> Self {
-        let mut host = Self::EMPTY;
-        host.select(AppId::Diagnostic);
-        host
+    pub const fn new() -> Self {
+        Self::EMPTY
     }
 
     /// How many ticks late every instance sees its trigger inputs.
@@ -1817,24 +1840,25 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_host_runs_the_diagnostic_applet_alone() {
-        let host = AppHost::new();
-        assert_eq!(host.current(), AppId::Diagnostic);
+    fn a_fresh_host_has_every_slot_empty() {
+        let mut host = AppHost::new();
+        assert_eq!(host.current(), AppId::Nothing);
         assert_eq!(host.focus(), 0);
-        let mut occupied = [false; MAX_INSTANCES];
-        occupied[0] = true;
-        assert_eq!(host.occupied(), occupied, "the other slots empty");
-        assert_eq!(host.route(), Route::IDENTITY, "every output its own");
-        for position in 1..MAX_INSTANCES {
+        assert_eq!(host.occupied(), [false; MAX_INSTANCES]);
+        for position in 0..MAX_INSTANCES {
             assert_eq!(host.at(position).map(App::id), Some(AppId::Nothing));
             assert!(host.route_at(position).unwrap().is_off());
         }
-        assert!(host.get(AppId::Scope).is_none(), "only what runs");
+        assert!(host.get(AppId::Diagnostic).is_none(), "only what runs");
+
+        host.select(AppId::Diagnostic);
+        assert_eq!(host.route(), Route::IDENTITY, "every output its own");
     }
 
     #[test]
     fn the_running_app_decides_what_the_outputs_carry() {
         let mut host = AppHost::new();
+        host.select(AppId::Diagnostic);
         let diagnostic = host.update(&snapshot(1_000, 2_000))[0].params;
         assert_eq!(
             diagnostic.as_basic().unwrap().channels[1],

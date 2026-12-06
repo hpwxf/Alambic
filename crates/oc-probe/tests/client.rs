@@ -51,6 +51,9 @@ impl Read for Loopback {
                 let count = waiting.len();
                 out[..count].copy_from_slice(waiting);
                 self.server.outgoing().consume(count);
+                // As the firmware does each time it sends: a request held
+                // back for room is served now (journal/D-029).
+                self.server.serve_waiting(&mut self.engine);
                 return Ok(count);
             }
             self.engine.clock().advance(1_000);
@@ -167,7 +170,10 @@ fn an_applet_is_found_described_and_set_by_name() {
     let mut client = session();
     let list = client.apps().unwrap();
     assert_eq!(list.len(), oc_core::apps::AppId::ALL.len());
-    assert!(list[0].running, "the diagnostic applet runs at start");
+    assert!(
+        list[0].running,
+        "the tests' engine runs the diagnostic applet"
+    );
     let ratchet = apps::find_app(&list, "ratchet").unwrap().clone();
     // Described before it runs, from a fresh one; set once it runs
     // (journal/D-046).
