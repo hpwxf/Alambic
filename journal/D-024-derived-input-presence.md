@@ -1,104 +1,125 @@
-# D-024 — Présence d'une entrée déduite du signal : un mécanisme, deux réglages, une surcharge à venir
+# D-024 — An input's presence derived from the signal: one mechanism, a closed set of settings
 
 | | |
 |---|---|
-| **Identifiant** | D-024 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | ce commit (ADR) ; implémentation dans le commit suivant (`oc_core::presence`) |
-| **Relations** | **complète** D-019 (point « activité » : `SignalDetector` en est une source) ; **respecte** D-019 (aucune présence de câble fournie par la plateforme) ; sert D-002 (même comportement sur les trois backends) |
+| **Identifier** | D-024 |
+| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `089f888` (this entry), `19a1a59` (`oc_core::presence`); revisions: `f5d02f2` ([R1](#r1)) |
+| **Relations** | completes D-019 (its activity detector is one source of evidence) and keeps its rule that no backend reports a cable; serves D-002 (the same behaviour on the three backends); the calibration of D-027 set its threshold; the ports' value at `OFF` of D-046 ([R2](#r2)) |
 
-## 1. Contexte
+## 1. Context
 
-La révision R5 de D-019 a retiré `AnalogIn::is_patched` : le module ne peut pas détecter un câble (jacks sans
-contact relié au microcontrôleur), et la valeur que fournissait Rack (`isConnected()`) faisait diverger les backends.
-Le besoin reste : un applet veut savoir si une entrée « porte quelque chose » pour prendre une **valeur par défaut**
-sinon (une horloge interne faute d'horloge externe, un paramètre qui revient à son réglage, etc.).
+D-019 removed `AnalogIn::is_patched`: the module cannot detect a cable (its jacks have no contact wired to the
+microcontroller), and the value VCV Rack gave (`isConnected()`) made the backends diverge. The need remains: an applet
+wants to know whether an input "carries something", to take a **default value** otherwise (an internal clock without
+an external one, a parameter that falls back to its setting).
 
-Contraintes posées par l'utilisateur : comportement **portable** entre module, simulateur et Rack ; **aucune
-modification matérielle**, même sur une broche libre — le module TLM n'est qu'un support d'exemple, le firmware doit
-tourner sur tout O&C.
+Constraints:
 
-Ce que font les firmwares de référence (code lu le 2026-11-16, Phazerville `ebabdaa`, Squares-and-Circles
-`dbbd707`) : aucun ne détecte de câble par le matériel. Trois idiomes logiciels :
+* the behaviour is **portable** between the module, the simulator and VCV Rack;
+* **no hardware change**, not even on a free pin: the TLM module is one example, and the firmware must run on any
+  Ornament & Crime.
 
-* **Phazerville, `Calculate.h`** : un canal Rand est « non cadencé » jusqu'au premier front d'horloge, puis le reste
-  (`rand_clocked[ch] = 1`) ; le canal 2 reprend l'horloge de TR1 tant qu'il n'a pas la sienne (normalisation
-  logicielle) ;
-* **Squares-and-Circles, `hasTrig()` / `hasAccent()`** : l'entrée est « branchée » si l'utilisateur l'a assignée dans
-  la page I/O-Configuration (routage déclaré, mémorisé) ; Braids utilise alors le Decay comme VCA, Plaits passe en
-  `TRIGGER_UNPATCHED` ;
-* **Squares-and-Circles, Rings** : l'entrée compte comme branchée si son énergie dépasse −50 dBFS dans les 100
-  dernières ms (« There are no jacks here ») — activité avec maintien.
+What the reference firmwares do (code read on 2026-11-16, Phazerville `ebabdaa`, Squares-and-Circles `dbbd707`): none
+detects a cable in hardware. Three software idioms:
 
-## 2. Options envisagées
+* **Phazerville, `Calculate.h`**: a Rand channel is "unclocked" until its first clock edge, then stays clocked; channel
+  2 takes TR1's clock while it has none of its own (software normalisation);
+* **Squares-and-Circles, `hasTrig()` / `hasAccent()`**: an input is "patched" if the user assigned it in the
+  I/O-Configuration page (declared, remembered routing);
+* **Squares-and-Circles, Rings**: an input counts as patched if its energy exceeded −50 dBFS within the last 100 ms
+  ("There are no jacks here"): activity with hold.
 
-**A** — Rétablir `is_patched` en trois états (`Patched` / `Unpatched` / `Unknown`), le module répondant `Unknown`.
-Garde l'information exacte de Rack, mais le module n'utilise jamais la valeur par défaut : le comportement testé sur
-l'hôte n'est pas celui du module.
+## 2. Options considered
 
-**B** — Laisser chaque applet choisir et coder son idiome parmi les trois. Souple, mais chaque applet a sa propre
-notion de « branché » : l'utilisateur ne peut plus prévoir quand un défaut s'applique, et chaque variante se teste à
-part.
+* **A** — restore `is_patched` with three states (`Patched` / `Unpatched` / `Unknown`), the module answering `Unknown`.
+* **B** — let each applet pick and code its own idiom among the three.
+* **C** — **one mechanism in `oc-core`**: *recent activity with hold*. An input is present if it has shown evidence of
+  a signal within the last hold period; Phazerville's first edge is the case of an infinite hold. Settings from a
+  **closed set**, picked by the applet. Squares-and-Circles' declared routing would later become an **override**
+  (force present or absent from a menu), not a third detection.
+* **D** — provide nothing: the convention "unplugged = 0 V", each parameter being its setting plus a CV.
 
-**C** — **Un mécanisme unique dans `oc-core`** : *activité récente avec maintien*. Une entrée est présente si elle a
-montré une preuve de signal depuis moins de T. Le premier front de Phazerville en est le cas T infini. Deux réglages
-fixés, au choix de l'applet dans une **liste fermée** (CV ; trigger en verrou ou en horloge). Le routage déclaré de
-Squares-and-Circles devient plus tard une **surcharge** (forcer présente / absente depuis un menu), pas une troisième
-détection.
+## 3. Decision
 
-**D** — Ne rien fournir : convention « débranché = 0 V », chaque paramètre = réglage + CV. Couvre les défauts
-additifs, pas un défaut qui *remplace* la valeur (horloge interne, source interne).
+**C**, in `oc_core::presence`, with D as a companion rule:
 
-## 3. Ce que l'assistant a proposé
+* **`CvPresence`**: evidence is activity from `SignalDetector` (peak-to-peak at least 40 mV, D-019) **or** a level
+  more than `CV_LEVEL_THRESHOLD_MV` = 50 mV away from 0 V ([R1](#r1)); held `CV_HOLD_MICROS` = 300 ms.
+* **`TriggerPresence`**: evidence is a rising edge. Two settings: `latch()`, present from the first edge until
+  `reset()` (Phazerville's idiom); `clock()`, held `CLOCK_HOLD_MICROS` = 2 s, so a stopped clock becomes absent again.
+* The generic detector (hold, latch) is **private** to the module: an applet takes one of the three settings and
+  cannot invent another.
+* Time is counted in **elapsed microseconds** (`InputSnapshot::elapsed_micros`), not in ticks.
+* Everything is computed in `oc-core` from the levels read alone: the three backends give the same result for the same
+  levels. VCV Rack's `isConnected()` stays unused, and no backend can report presence (D-019).
+* `DIAGNOSTIC` shows each CV input's presence (`P` / `.`), so the state is visible and checkable at level 9.
+* Two companion rules: pick, where possible, a default close to what 0 V would give; show the presence state on the
+  screen of the applet that uses it.
+* Deferred: the override by declared routing. It would sit on top of the detection without changing its definition.
 
-**C**, avec D comme règle de conception complémentaire (choisir, quand c'est possible, un défaut proche de ce que
-donnerait 0 V, pour que l'erreur résiduelle soit inoffensive), et l'exclusion explicite de toute source qu'un seul
-backend possède.
+The known blind spot: an input held at exactly 0 V (within 50 mV) reads as absent.
 
-## 4. Ce que nous avons décidé, et pourquoi
+## 4. Why
 
-**C**, implémenté dans `oc_core::presence` :
+* **C rather than A.** A keeps Rack's exact information, but the module, answering `Unknown`, never uses the default:
+  the behaviour tested on the host is not the module's.
+* **C rather than B.** With an idiom per applet, each applet has its own notion of "plugged in": the user cannot
+  predict when a default applies, and each variant is tested on its own.
+* **C with D rather than D alone.** D covers additive defaults, not a default that *replaces* the value (an internal
+  clock, an internal source). As a companion rule it makes the residual error harmless.
+* **A closed set rather than a generic detector.** An applet cannot invent its own notion of presence.
+* **A 300 ms hold.** An LFO crossing 0 V does not flicker absent.
+* **50 mV** ([R1](#r1)). About three times the worst excursion measured at rest on a calibrated module; about six
+  tenths of a semitone at 1 V/oct.
+* **Microseconds rather than ticks.** The durations hold if the loop's rate changes (D-023).
 
-* **`CvPresence`** — preuve = activité de `SignalDetector` (crête-à-crête ≥ 40 mV, D-019) **ou** niveau à plus de
-  `CV_LEVEL_THRESHOLD_MV` = 100 mV de 0 V ; maintien `CV_HOLD_MICROS` = 300 ms. Le maintien évite de basculer quand
-  un LFO traverse 0 V ; 100 mV dépasse l'erreur de décalage attendue d'une calibration provisoire (D-006) tout en
-  restant musicalement négligeable (un peu plus d'un demi-ton).
-* **`TriggerPresence`** — preuve = front montant ; deux réglages : `latch()` (présente dès le premier front, jusqu'à
-  `reset()`, idiome Phazerville) et `clock()` (maintien `CLOCK_HOLD_MICROS` = 2 s : une horloge arrêtée redevient
-  absente).
-* Le détecteur générique (maintien, verrou) est **privé** au module : un applet ne peut prendre qu'un des trois
-  réglages, il ne peut pas en inventer un.
-* Le temps est compté en **microsecondes écoulées** (`InputSnapshot::elapsed_micros`), pas en ticks, pour que les
-  durées tiennent si la cadence change (D-023).
-* Tout est calculé dans `oc-core` à partir des seuls niveaux lus : module, simulateur et Rack donnent le même
-  résultat pour les mêmes niveaux. **`isConnected()` de Rack reste inutilisé**, et aucun backend ne peut fournir de
-  présence (le trait `AnalogIn` n'en a pas, D-019).
-* `DiagnosticApp` affiche la présence CV (`P` / `.`), ce qui rend l'état visible et vérifiable au niveau 9.
+## 5. What would change our mind
 
-Limite assumée : une entrée branchée sur exactement 0 V fixe (à 100 mV près) est vue absente. Les deux règles
-d'accompagnement : défaut proche de 0 V quand c'est possible ; état présent / absent visible à l'écran de l'applet
-qui s'en sert.
+* Another module, uncalibrated or noisier, that shows `P` on an unplugged input: revise the threshold or wait for its
+  calibration, rather than invent another detection ([R1](#r1)).
+* A real applet that none of the three settings serves: add a setting to the closed set, as a revision of this entry,
+  not a local idiom.
+* An Ornament & Crime board whose jack contacts reach the microcontroller: it could give one more piece of evidence,
+  provided the other backends have an equivalent; otherwise it would be a divergence (D-002).
 
-Différé : la surcharge par routage déclaré, qui attend des menus de réglage et la persistance (D-006, revue V1). Elle
-s'ajoutera par-dessus la détection, sans en changer la définition.
+## Open points (review of 2026-12-06)
 
-## 5. Ce qui nous ferait changer d'avis
+* Whether the deferred override is still to be built, now that an applet's input port declares what it reads when
+  routed to `OFF` (D-046, revision of 2026-12-04), and whether `TriggerPresence`, used by no applet, is still needed
+  ([R2](#r2)).
 
-* Au niveau 9, une entrée débranchée lue au-delà de 100 mV (décalage de calibration plus grand que prévu) : relever le
-  seuil ou attendre la calibration mesurée, plutôt qu'inventer une autre détection.
-* Un applet réel qu'aucun des trois réglages ne sert : ajouter un réglage à la liste fermée (révision de cette
-  entrée), pas un idiome local.
-* Une carte O&C dont les contacts de jack seraient reliés au microcontrôleur : elle pourrait fournir une preuve de
-  plus, à condition que les autres backends aient un équivalent ; sinon, ce serait une divergence (D-002).
+## Revisions
 
-## Révision (2026-11-16, étape 4, lot 4f) — seuil CV mesuré : 50 mV
+<a id="r0"></a>
 
-Le seuil de 100 mV couvrait l'erreur de la calibration provisoire (zéro d'entrée à mi-échelle, faux : D-027). Mesure
-sur le module TLM calibré par l'assistant (avancement de l'étape 4) : entrées débranchées à ±10 mV de 0 V au pire,
-17 mV crête à crête au pire, aucun `~` au repos. C'est la case « quelques mV, pas de `~` » du tableau de décision
-préparé avant la mesure : `CV_LEVEL_THRESHOLD_MV` passe à **50 mV**, environ trois fois la pire excursion au repos,
-six dixièmes de demi-ton à 1 V/oct. Maintien inchangé (300 ms). À revoir si un autre module, non calibré ou plus bruité,
-lit `P` débranché.
+### R0 — 2026-11-16: initial decision
 
+* C with D as a companion rule, no source that only one backend has. `CvPresence` (activity or a level more than
+  100 mV from 0 V, held 300 ms), `TriggerPresence` (latch or clock, 2 s), the generic detector private, time in
+  microseconds, `P` / `.` on the diagnostic screen.
+* 100 mV covered the offset expected from the provisional calibration (D-006) while staying musically negligible, a
+  little over a semitone.
+* Signal then: an unplugged input read above 100 mV at level 9. Replaced by [R1](#r1).
+* The override by declared routing deferred until settings menus and persistence existed.
+
+<a id="r1"></a>
+
+### R1 — 2026-11-16, step 4, lot 4f: the CV threshold measured, 50 mV
+
+* The 100 mV threshold covered the provisional calibration's error (an input zero at mid-scale, wrong: D-027).
+* Measured on the calibrated TLM module: unplugged inputs within ±10 mV of 0 V at worst, 17 mV peak-to-peak at worst,
+  no activity at rest.
+* `CV_LEVEL_THRESHOLD_MV` becomes 50 mV, about three times the worst excursion at rest. The hold is unchanged.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-06: recorded on consolidation
+
+* On 2026-12-06 only `DIAGNOSTIC` uses `oc_core::presence` (`CvPresence`); `TriggerPresence` has no user.
+* The defaults this entry was for came another way. Since D-046's revision of 2026-12-04, an applet's input port
+  declares what it reads when routed to `OFF`: low, high, or the source of another port, like a normalised jack in
+  Eurorack. That is a routing choice, not a detection: an empty jack still reads low, and the rule of D-019 holds.
+* No decision relates the two: an open point is added.
