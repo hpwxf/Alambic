@@ -24,7 +24,7 @@ la voie de la page comme elle sonne : son spectre et la distribution de ses nive
 **Réglages.** Trois pages de quatre lignes au plus : `ALGO` et ce qu'il prend (une ligne vide au besoin, jamais
 comblée) ; `FILTER`, `CUTOFF`, `RESO`, `CRUSH` ; `DECAY`, `LEVEL`, `LOOP`, `RND RATE`. L'encodeur gauche ne parcourt
 que les réglages montrés. Fréquences, densité, coupure, temps et cadences suivent leur entrée à 1 V/oct ; au départ
-CV1 sur `CUTOFF`, CV2 sur `FREQ`.
+aucune entrée assignée (révision du 2026-12-06 de D-061).
 
 **Écran.** Titre ; quatre lignes de réglages au plus ; dessous, sur 24 pixels, le spectre (vingt barres d'une
 demi-octave, 25 Hz à 18 kHz, 2 dB par pixel) et l'histogramme couché (24 niveaux de −1 à +1).

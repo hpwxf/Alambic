@@ -69,7 +69,7 @@ fn it_starts_with_a_cluster_unfiltered_on_a_and_random_on_b() {
 }
 
 #[test]
-fn cv1_and_cv2_move_the_cutoff_and_the_frequency_at_one_volt_per_octave() {
+fn no_input_moves_a_setting_at_start() {
     let mut app = Standalone::new(EntropicApp::new());
     let input = InputSnapshot {
         cv: [1_000, 2_000, -1_000, 500],
@@ -78,8 +78,8 @@ fn cv1_and_cv2_move_the_cutoff_and_the_frequency_at_one_volt_per_octave() {
     let sound = app.update(&input).as_entropic().copied();
     let lane = sound.and_then(|sound| sound.lane);
     let lane = lane.unwrap_or_else(|| unreachable!());
-    assert_eq!(lane.cutoff, 900 + 100, "CV1: an octave up");
-    assert_eq!(lane.frequency, 400 + 200, "CV2: two octaves up");
+    assert_eq!(lane.cutoff, 900, "CV1 moves nothing");
+    assert_eq!(lane.frequency, 400, "CV2 moves nothing");
 }
 
 #[test]

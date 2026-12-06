@@ -22,7 +22,8 @@
 //! The left encoder walks the settings shown, the right one changes the
 //! selected one, and its click opens its input submenu (journal/D-036).
 //! Frequencies, density, cutoff and rates follow their input at one volt
-//! per octave; at start, `CV1` raises `CUTOFF` and `CV2` `FREQ`.
+//! per octave. At start no setting takes an input: a jack carries what
+//! another applet's patch put there, and should move nothing unasked.
 //!
 //! Under the settings, the noise is drawn as it sounds: its spectrum in
 //! bands half an octave apart, and the distribution of its levels beside it
@@ -54,8 +55,8 @@ use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, s
 use crate::gfx::{Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use crate::modulation::{Assign, AssignLine, Rate, Source};
-use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
+use crate::modulation::{Assign, AssignLine, Rate};
+use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 
@@ -299,19 +300,6 @@ pub const OBSERVABLES: [ParamSpec; 3] = [
     ParamSpec::number("CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
     ParamSpec::number("RANDOM NOW", (0, RANDOM_TOP_MV), 1, 3, Unit::Volts),
 ];
-
-/// What each setting takes at start: the first version's fixed inputs on
-/// its generator, each added at one volt per octave (journal/D-061).
-const DEFAULT_ASSIGNS: [(usize, Assign); 2] =
-    [(8, jack(CvChannel::One)), (0, jack(CvChannel::Two))];
-
-/// `channel` added to a setting.
-const fn jack(channel: CvChannel) -> Assign {
-    Assign {
-        input: Some(Source::Jack(channel)),
-        ..Assign::NONE
-    }
-}
 
 /// The panel's value of each setting at start: a cluster at 160 Hz, half
 /// detuned, unfiltered, uncrushed, no envelope, 1.5 V, no loop; when
@@ -1055,10 +1043,6 @@ impl App for EntropicApp {
 
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         sweep(*Setting::ALL.get(index)?)
-    }
-
-    fn default_assigns(&self) -> &'static [(usize, Assign)] {
-        &DEFAULT_ASSIGNS
     }
 
     fn output_ports(&self) -> &'static [Port] {

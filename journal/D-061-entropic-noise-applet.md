@@ -246,3 +246,15 @@ donc d'analyser sa voie hors écran.
   près en bout de barre. Le spectre garde ses vingt bandes : sa finesse compte. État de l'applet 608 octets, pile
   5 112 octets libres.
 
+
+## Révision du 2026-12-06 (sur le module) : aucune entrée assignée au départ
+
+Sur le module, l'utilisateur entend `CLUSTER` « par impulsions » alors que `TRIG`, `LOOP` et `DECAY` sont à `OFF`, et
+pas dans VCV Rack. La sonde montre la cause : une rampe descendante externe (≈ 2,9 V → 0,2 V en 0,75 s) arrive sur CV2,
+assignée par défaut à `FREQ` ; la hauteur tombe de trois octaves à chaque cycle. Dans Rack, CV2 n'est pas branchée.
+Dans un patch réel, CV2 porte souvent autre chose, destiné à un autre applet : une affectation implicite de la hauteur
+y surprend plus qu'elle ne sert. L'utilisateur demande de la retirer de l'initialisation, puis CV1 sur `CUTOFF` pour
+la même raison : dans le même patch, CV1 porte la note de `MELODY` destinée à `ACIDITY`.
+
+* **Entrées par défaut** : aucune ; chaque réglage s'assigne dans son sous-menu. Une instance déjà en place (ou un
+  patch enregistré) garde ce qu'elle avait.

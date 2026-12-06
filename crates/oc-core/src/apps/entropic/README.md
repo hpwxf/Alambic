@@ -120,12 +120,9 @@ A click on the right encoder opens the selected setting's input submenu
 `RATE`, `CUTOFF`, `DECAY`, `LOOP` and `RND RATE` at one volt per octave;
 `SHAPE`, `WIDTH`, `SUSTAIN`, `DIST` and `RESO` at 20 % a volt; `SLOPE` 3 dB
 an octave a volt; `CRUSH` three bits a volt; `LEVEL` 0 to 3 V over 0 to
-5 V. Names take none. At start, as on the first version:
-
-| Input | Setting |
-|---|---|
-| `CV1` | `CUTOFF` |
-| `CV2` | `FREQ` |
+5 V. Names take none. At start, no setting takes an input: one is picked
+in its submenu, so that a cable meant for another applet moves nothing
+here.
 
 ## The picture
 
