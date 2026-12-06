@@ -451,3 +451,19 @@ Eurorack, où une prise sans câble reçoit un signal choisi par le module.
   câble manque, et une prise vide reste lue basse (D-019, D-024).
 * **Pile.** `Slot::new` calcule la carte une fois l'instance en place : lue avant, elle en coûtait une copie de plus
   sur la pile (+1 Kio sous `AppHost::select_at`, mesuré).
+
+## Révision du 2026-12-06 : un pictogramme du signal en tête de chaque ligne de la page de routage
+
+L'utilisateur veut distinguer, sur la page de routage, les sorties qui portent une CV de celles qui portent un son.
+Le type existait (`PortSignal`, D-048) sans être montré : le bus interne n'offre que les ports `Cv`, mais rien à
+l'écran ne disait pourquoi. Une étiquette texte (`AUD` / `CV`) à droite a été proposée, puis écartée au profit d'un
+pictogramme, plus immédiat ; l'utilisateur le veut en tête de ligne, sur les entrées comme sur les sorties.
+
+* **Trois pictogrammes** (`oc_core::gfx::pictogram::Pictogram`, bitmaps de 8 pixels de large, 4 ou 5 de haut) : une
+  sinusoïde pour un port `Audio`, un escalier pour un port `Cv` ou une entrée CV (des niveaux tenus d'un changement à
+  l'autre ; une marche seule évoquait plutôt une gate), une impulsion brève pour une entrée trigger.
+* **Le type, pas le sens** : le pictogramme dit ce que porte le port, la flèche (`->` / `<-`) d'où il va. Une entrée à
+  `OFF`, `OPEN` ou `=GATE`, dont la prise ne disait plus la nature, la montre ainsi encore.
+* **Dessin** : à gauche du nom, posé sur la ligne de base du texte ; en noir sur la ligne choisie, comme le texte. Le
+  nom et les colonnes se décalent de 11 pixels ; le pire cas (nom de six lettres, `2:RANDOM`) tient dans 128.
+* Rien ne change pour la sonde, la CLI, la page web ni les patchs : un affichage du panneau seul.

@@ -20,6 +20,9 @@ Architectural decisions behind each change are in `journal/` (French).
 - Slots count from 1 to 4 everywhere, as the module names another app's
   port (`1:NOTE`): the browser page's buttons, and the probe's `@N`
   (`@1` is the first slot; it was `@0`). The protocol still counts from 0.
+- Each row of the routing page starts with a pictogram of what its port
+  carries (journal/D-046): a sine for a sound, a staircase for a CV, a
+  pulse for a trigger.
 
 ### Added
 

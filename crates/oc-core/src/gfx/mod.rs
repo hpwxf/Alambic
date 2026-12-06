@@ -15,6 +15,7 @@
 
 pub mod controls;
 pub mod patterns;
+pub mod pictogram;
 pub mod plots;
 pub mod trig;
 
