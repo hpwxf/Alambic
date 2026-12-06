@@ -88,7 +88,7 @@ Needs that appeared later:
 
 * A log that must outlive a blocked loop or a panic. A panic's message goes out on no port today: nothing polls USB
   after it (D-029, revision of 2026-11-17). Keeping it across a restart is prepared in
-  `docs/plan/panique-persistante.md`, to be decided in D-018; a USB interrupt is the other way.
+  issue #64, to be decided in D-018; a USB interrupt is the other way.
 * A debug module with SWD added to the board: `defmt` over RTT would replace the text log.
 
 ## Revisions

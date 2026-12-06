@@ -127,7 +127,7 @@ simulated signals ([R2](#r2)). Pages, controls and outputs are in its guide,
   sequencer (row of steps, dots, Euclidean ring, one-octave keyboard); layout (title bar with a page indicator).
 * A four-page demo applet in the menu, always, left encoder for the page, right for the value. Inspiration only:
   S&C's drawing code is not in the repository, its API (MIT) only consulted.
-* The lot plan: `docs/plan/etape-5-gfx.md`.
+* The lot plan: `git show bbc914f:docs/plan/etape-5-gfx.md`.
 
 <a id="r1"></a>
 

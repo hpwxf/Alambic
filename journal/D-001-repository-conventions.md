@@ -77,10 +77,11 @@ Two needs appeared later:
 * `PLAN.md` is the entry point that `AGENTS.md` imposes ([R5](#r5)): the map, one short line per step, and for each
   step in progress its pending lots only. It lists no decision: the index of `journal/README.md` is the one list of
   the decisions in force.
-* `docs/plan/roadmap.md` holds the steps and open questions.
+* `docs/plan/roadmap.md` holds the steps to come and the open questions ([R5](#r5)).
 * `docs/plan/avancement/etape-N.md` records what was done, measured and corrected, for each step: its summary, and
   each lot once done, moved there from `PLAN.md` while the step is still in progress ([R5](#r5)).
-* A file `docs/plan/etape-N-*.md` opens each step.
+* A file `docs/plan/etape-N-*.md` opens each step and lives only while it is open: at its close, what still holds
+  goes to the ADR, the applet's guide or the progress file, and the plan is removed; git keeps it ([R5](#r5)).
 * `docs/hardware.md` is the hardware guide ([R1](#r1)). It separates the principle, the specification (data
   sheets, reference manual), this module (assembly and measurements) and the firmware.
 
@@ -206,3 +207,7 @@ ADR revised in the same commit.
 * A step in progress lists only its pending lots; a lot done moves to the step's progress file, opened at the first
   one (`etape-17.md`, `etape-19.md` created for it).
 * The map groups the plans of finished steps in one line.
+* The plans of finished steps are removed, as is the review of 2026-11-16 (each of its points was already in the
+  "Open points" of its ADR): they described an intent the ADRs' revisions, the guides and the progress files had
+  overtaken (`MELODY`'s plan still had `PROB`, `RANGE`, `REPEAT`). The measurements and reserves only they held
+  moved to the progress files; the step 7 report moved to `avancement/`; `roadmap.md` keeps only what is to come. The persistent-panic note, prepared but not decided, became issue #64.

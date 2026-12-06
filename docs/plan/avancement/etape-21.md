@@ -1,6 +1,6 @@
 # Avancement — étape 21 : applet `RECORDER` (D-062, terminée le 2026-12-06)
 
-Plan : [etape-21-recorder.md](../etape-21-recorder.md).
+Plan : `etape-21-recorder.md`, retiré (`git show bf843f8:docs/plan/etape-21-recorder.md`).
 
 ## Bilan
 
@@ -13,7 +13,7 @@ Plan : [etape-21-recorder.md](../etape-21-recorder.md).
 | 21a | ADR D-062 ; révision de D-038 (arena réalisée, bail unique) ; plan ; `PLAN.md` | ✅ |
 | 21b | `oc_core::arena` (`ARENA_WORDS`, `Memory`) ; `App::uses_memory`, `update_with_memory`, `render_with_memory` ; bail dans `AppHost` (rendu au remplacement) ; `Engine::tick_with` ; firmware `arena.rs` (`.uninit.arena`, module `unsafe`), simulateur et Rack en `Box<[i16]>` | ✅ |
 | 21c | `RecorderApp` (`AppId` 12, `SEQUENCE`) : `take.rs` (trames, aperçu en fin d'arena recalculé par morceaux de 2 048 trames, position 16.16 sans dérive) ; ports `CLOCK`, `REC`, `PLAY`, `RESET`, `IN1`–`IN4` ; `TRANSPORT`, `MODE`, `VOICES`, `RATE`, `SPEED`, `RATIO`, `SAMPLE`, `LOOP`, `n KIND` ; édition de la plage ; tests `tests/recorder.rs` (21) | ✅ |
-| 21d | scénario `recorder` ; tests du menu (`RECORDER` dernier) ; docs (`README.md`, `AGENTS.md`, `code-map.md`, `MEMORY.md`, TESTING 9.3q) ; `cargo xtask size` : `RECORDER` 7,7 Kio, état 168 o, `.uninit` 256 Kio, 47,4 Kio d'ITCM libres, pile 4 880 o libres ([etape-21.md](docs/plan/avancement/etape-21.md)) | ✅ |
+| 21d | scénario `recorder` ; tests du menu (`RECORDER` dernier) ; docs (`README.md`, `AGENTS.md`, `code-map.md`, `MEMORY.md`, TESTING 9.3q) ; `cargo xtask size` : `RECORDER` 7,7 Kio, état 168 o, `.uninit` 256 Kio, 47,4 Kio d'ITCM libres, pile 4 880 o libres | ✅ |
 | 21e | deux voix au plus, quatre lignes de réglages par page, le clic droit lit ou arrête en édition, le titre `RECORDER` suivi d'un symbole d'état (révision de D-062) ; `RECORDER` 7,8 Kio, état 152 o | ✅ |
 | 21f | rebasée sur `master` après `ENTROPIC` : `AppId::Recorder` à l'index 12, TESTING 9.3q ; essai sur le module (TESTING 9.3q) | ✅ essayé sur le module (utilisateur, 2026-12-06) |
 
@@ -44,3 +44,13 @@ ticks au lieu de dix. Le reste est maintenant reporté d'un tick au suivant.
 
 TESTING 9.3q passé le 2026-12-06 (utilisateur) : concluant, sans relevé point par point (pas de `cargo probe stats`
 d'une prise de 30 s noté ici).
+
+## Réserves
+
+Reprises du plan de l'étape, retiré.
+
+* Une seule instance enregistre (bail unique) ; l'enregistrement est perdu au remplacement de l'instance, au
+  chargement d'un patch et à l'extinction.
+* `SAMPLE CLOCK` échantillonne à chaque front, sans diviseur propre.
+* Gates à 10 ms près à 100 Hz.
+* Rack : l'arena n'est pas gardée dans le JSON du patch.

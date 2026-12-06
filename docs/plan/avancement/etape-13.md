@@ -2,7 +2,7 @@
 
 Décision : D-046, proposée le 2026-11-24, adoptée le 2026-11-25 ; révise D-021 (instances, `up` / `down` au
 panneau), D-043 (`AppHost`, ce que nomme la sonde) et D-044 (un `Params` par instance). Étape 3 de la trajectoire
-de D-043. Plan : [etape-13-applets-simultanees.md](../etape-13-applets-simultanees.md). Branche
+de D-043. Plan : `etape-13-applets-simultanees.md`, retiré (`git show c0fdc86:docs/plan/etape-13-applets-simultanees.md`). Branche
 `simultaneous-applets` (PR #22).
 
 ## Bilan

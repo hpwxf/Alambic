@@ -456,7 +456,7 @@ Record the results in the step's progress file, not here.
    the probe (9.1b: `cargo probe info`, `stats`, `stream`, `inputs`). A
    panic still writes its message to the log, but nothing sends it any more
    once the panic handler blinks the SOS (journal/D-029;
-   `docs/plan/panique-persistante.md`).
+   issue #64).
 4. Power the module (Eurorack rail or USB). Expect the OLED to first show the
    boot splash screen for about 1.5 seconds: the name and version
    (`O&C Alambic vX.Y.Z`) centred on screen and, under it, the build
@@ -690,7 +690,7 @@ in which case run it again:
    window) at every width, down to the shortest the source sends, with a
    longest interval of about one period; twice the period means a lost
    pulse. Before edge capture, 39 % of 0.94 ms pulses were lost that way
-   (`docs/plan/etape-3b-sonde.md`). Repeat at the widest setting: no edge
+   (`docs/plan/avancement/etape-3.md`). Repeat at the widest setting: no edge
    may be counted twice.
 8. **A CV that comes with its clock** (issue #42, journal/D-055). The
    hardware converts the CV inputs continuously; the trigger delay, 1 ms

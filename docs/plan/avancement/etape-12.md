@@ -1,7 +1,7 @@
 # Étape 12 — assignation des CV par la sonde, sous-panneau commun (avancement, terminée le 2026-11-24)
 
 Décision : D-045, proposée puis adoptée le 2026-11-22 ; prolonge D-035 et D-036, étend D-043. Plan :
-[etape-12-assignation-sonde.md](../etape-12-assignation-sonde.md). Branche `probe-cv-assign` (PR #17), le lot de la
+`etape-12-assignation-sonde.md`, retiré (`git show fc4c04c:docs/plan/etape-12-assignation-sonde.md`). Branche `probe-cv-assign` (PR #17), le lot de la
 pile sur `stack-depth` (PR #16) ; `CENTER` de la page dans le commit qui clôt l'étape.
 
 ## Bilan

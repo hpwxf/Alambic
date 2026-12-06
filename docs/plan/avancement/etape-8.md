@@ -1,6 +1,6 @@
 # Étape 8 — premier oscillateur : Supersaw (avancement, terminée le 2026-11-18)
 
-Plan : [etape-8-supersaw.md](../etape-8-supersaw.md). Décision : D-037, adoptée puis révisée trois fois (entrées
+Plan : `etape-8-supersaw.md`, retiré (`git show a84bd00:docs/plan/etape-8-supersaw.md`). Décision : D-037, adoptée puis révisée trois fois (entrées
 assignables, ×4 tranché sur mesure, scies descendantes) ; D-036 gagne sa deuxième utilisatrice ; D-038 (budget
 mémoire) ouverte en chemin. Valeurs mesurées sur un module : indicatives.
 

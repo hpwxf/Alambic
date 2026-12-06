@@ -27,13 +27,16 @@ tool file (journal/D-001).
 ## Working rules
 
 * **Read `PLAN.md` first**, then only what the current lot needs:
-  `docs/plan/roadmap.md`, `docs/plan/avancement/etape-N.md`,
-  `docs/plan/revue-decisions-2026-11-16.md`. Keep `PLAN.md` slim
-  (journal/D-001): one short line per step, and for a step in progress its
-  pending lots only. A lot done moves, in the commit that ends it, to
-  `docs/plan/avancement/etape-N.md` (opened at the step's first lot done),
-  with its measurements; when a step ends, its long summary goes to the top
-  of that file and `PLAN.md` keeps one line.
+  `docs/plan/roadmap.md`, `docs/plan/avancement/etape-N.md`. Keep
+  `PLAN.md` slim (journal/D-001): one short line per step, and for a step
+  in progress its pending lots only. A lot done moves, in the commit that
+  ends it, to `docs/plan/avancement/etape-N.md` (opened at the step's first
+  lot done), with its measurements; when a step ends, its long summary goes
+  to the top of that file and `PLAN.md` keeps one line. A step's plan
+  (`docs/plan/etape-N-*.md`) lives only while the step is open: at its
+  close, what still holds goes to the ADR, the applet's guide or the
+  progress file (measurements, reserves), links to it become
+  `git show <hash>:<path>`, and the plan is removed.
 * **Architectural decisions go in `journal/` as ADRs** (format in
   `journal/README.md`). From `D-024` on, the ADR is committed *before or
   with* the code it describes, as the first file of that commit. Never start

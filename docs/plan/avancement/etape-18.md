@@ -1,7 +1,7 @@
 # Étape 18 — applet `ACID`, une voix façon TB-303 (avancement, terminée le 2026-12-03)
 
 Décision : D-051, adoptée le 2026-12-03 (choix tranchés avec l'utilisateur : entrée `ACC` seule, `MELODY` inchangé ;
-diode ladder ZDF ; sorties `OUT` et `ENV`). Plan : [etape-18-acid.md](../etape-18-acid.md). Branche `acid`, partie de `master`
+diode ladder ZDF ; sorties `OUT` et `ENV`). Plan : `etape-18-acid.md`, retiré (`git show 816f168:docs/plan/etape-18-acid.md`). Branche `acid`, partie de `master`
 (PR #39).
 
 ## Bilan

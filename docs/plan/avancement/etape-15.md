@@ -1,7 +1,7 @@
 # Étape 15 — routage interne : les sorties CV d'une app comme entrée d'assignation (avancement, en cours)
 
 Décision : D-048, adoptée le 2026-11-27 (choix tranchés avec l'utilisateur). Plan :
-[etape-15-routage-interne.md](../etape-15-routage-interne.md).
+`etape-15-routage-interne.md`, retiré (`git show c439365:docs/plan/etape-15-routage-interne.md`).
 
 ## Fait
 

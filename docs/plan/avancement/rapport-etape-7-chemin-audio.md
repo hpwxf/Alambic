@@ -2,8 +2,8 @@
 
 Rédigé le 2026-11-18, à la fin du lot 7e, pour servir de source de vérité sur toute l'étape : ce qui a été voulu,
 essayé, raté, compris et corrigé, jusqu'à la version qui tourne (`27211a5`). Il complète, sans les remplacer, la
-décision [D-033](../../journal/D-033-audio-path.md) et ses révisions, le plan
-[etape-7-chemin-audio.md](etape-7-chemin-audio.md), et les révisions de D-008, D-009 et D-010. Les mesures viennent
+décision [D-033](../../../journal/D-033-audio-path.md) et ses révisions, le plan
+`etape-7-chemin-audio.md` (retiré, `git show bbc914f:docs/plan/etape-7-chemin-audio.md`), et les révisions de D-008, D-009 et D-010. Les mesures viennent
 d'**un seul module** (TLM Audio, Teensy 4.0) : ce sont des observations, jamais des constantes du code.
 
 Conventions : *module* = l'Ornament & Crime réel ; *boucle* = la boucle coopérative à 1 kHz de
@@ -11,7 +11,7 @@ Conventions : *module* = l'Ornament & Crime réel ; *boucle* = la boucle coopér
 une période audio (21 µs aujourd'hui) ; *tick* = une période de la boucle (1 ms). Les essais sur le module sont
 numérotés dans l'ordre où l'utilisateur les a faits.
 
-Chaque affirmation technique relève de l'un de quatre ordres, comme dans [../hardware.md](../hardware.md) :
+Chaque affirmation technique relève de l'un de quatre ordres, comme dans [../hardware.md](../../hardware.md) :
 **[principe]** (vrai de toute machine de ce genre), **[spécifié]** (promis par une fiche technique ou le manuel de
 référence, cité), **[ce module]** (l'assemblage concret et ce qu'on y a mesuré), **[firmware]** (un choix du code).
 Les étiquettes sont posées là où le contexte ne suffit pas. Dans le récit des essais (§ 7 et § 10), tout ce qui est
@@ -56,7 +56,7 @@ le tout bloquant dans une boucle à 1 kHz) ne tenait ni la cadence ni la régula
 
 ## 2. Le matériel en jeu (ce qu'il faut savoir pour suivre)
 
-Le détail est dans [../hardware.md](../hardware.md) ; ici, l'essentiel pour suivre le récit.
+Le détail est dans [../hardware.md](../../hardware.md) ; ici, l'essentiel pour suivre le récit.
 
 ### 2.1 Les horloges du i.MX RT1062
 

@@ -1,7 +1,7 @@
 # Étape 6 — premier applet musical : Ratchet (avancement, terminée le 2026-11-24)
 
 Décisions : D-032 (l'applet, adoptée, révisée), D-035 (le sous-menu d'assignation des entrées, adoptée, révisée),
-D-036 (sa mécanique dans `oc_core::modulation`, adoptée). Plan : [etape-6-ratchet.md](../etape-6-ratchet.md).
+D-036 (sa mécanique dans `oc_core::modulation`, adoptée). Plan : `etape-6-ratchet.md`, retiré (`git show a3a1504:docs/plan/etape-6-ratchet.md`).
 
 ## Bilan
 

@@ -1,8 +1,8 @@
 # Étape 7 — chemin audio (avancement, terminée le 2026-11-18)
 
-Plan : [etape-7-chemin-audio.md](../etape-7-chemin-audio.md). Décision : D-033, adoptée puis révisée six fois ;
+Plan : `etape-7-chemin-audio.md`, retiré (`git show bbc914f:docs/plan/etape-7-chemin-audio.md`). Décision : D-033, adoptée puis révisée six fois ;
 D-008, D-009, D-010 révisées. Récit détaillé de chaque essai, de ses échecs et de leurs corrections :
-[rapport-etape-7-chemin-audio.md](../rapport-etape-7-chemin-audio.md). Valeurs mesurées sur un module : indicatives.
+[rapport-etape-7-chemin-audio.md](rapport-etape-7-chemin-audio.md). Valeurs mesurées sur un module : indicatives.
 
 ## Bilan
 

@@ -234,7 +234,7 @@ crates.
   the R0 signal no longer holds, the switch to T2 noted on 2026-11-17 stays (field 5).
 * What the probe measured instead of the oscilloscope: an OLED page (about 145 µs), a frame (about 1.16 ms), the
   rendering (about 0.63 ms), the sampling (about 0.29 ms), loop jitter outside rendering under about 8 µs. Detail:
-  `docs/plan/etape-3b-sonde.md`, summary in `docs/plan/avancement/etape-3.md`.
+  `git show 2a713a2:docs/plan/etape-3b-sonde.md`, summary in `docs/plan/avancement/etape-3.md`.
 
 <a id="r5"></a>
 
@@ -246,7 +246,7 @@ crates.
 * The log port now sends only when DTR is raised, like the probe port. Boot lines stay at the head of the 4 KiB
   queue; once it is full, new lines are lost.
 * Still out of reach: a panic's message. Keeping it across a restart is prepared in
-  `docs/plan/panique-persistante.md`, not decided.
+  issue #64, not decided.
 
 <a id="r6"></a>
 

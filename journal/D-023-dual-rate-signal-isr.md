@@ -6,7 +6,7 @@
 | **Date** | 2026-12-06 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | study: `83be36f`, `c8b3039` (`docs/audio/`); plan A: [`docs/plan/etape-3-plan-a-isr-16khz.md`](../docs/plan/etape-3-plan-a-isr-16khz.md); revisions: `ea716cc` ([R1](#r1)), `c2c6121`, `c771353`, `f4299a6`, `c21a765`, `7af0c64` ([R2](#r2)), `59faa2c` ([R3](#r3)) |
+| **Commits** | study: `83be36f`, `c8b3039` (`docs/audio/`); plan A: `git show a84bd00:docs/plan/etape-3-plan-a-isr-16khz.md` (removed with the finished steps' plans, D-001 [R5](D-001-repository-conventions.md#r5)); revisions: `ea716cc` ([R1](#r1)), `c2c6121`, `c771353`, `f4299a6`, `c21a765`, `7af0c64` ([R2](#r2)), `59faa2c` ([R3](#r3)) |
 | **Relations** | keeps the 1 kHz loop of D-008; revised D-019 (edges captured) and D-009 / D-010 (the screen by pages); its option B became the audio path of D-033; its third ADC lead became D-055; the probe of D-029 measured it |
 
 ## 1. Context
@@ -14,7 +14,7 @@
 D-008 runs the whole firmware in a cooperative loop at 1 kHz. Two documents wanted to leave it, for two different
 reasons:
 
-* the plan `docs/plan/etape-3-plan-a-isr-16khz.md` (2026-08-02, long kept outside git) aims at the reference
+* plan A, `docs/plan/etape-3-plan-a-isr-16khz.md` (2026-08-02, long kept outside git, since removed: see **Commits**), aims at the reference
   firmware's **control rate**: the signal path in an interrupt at 16 666 Hz (60 µs: ADC, applet, DAC), the UI in the
   main loop at about 1 kHz (panel, OLED render at about 50 Hz, USB);
 * the study `docs/audio/synthese-audio-sur-ornament-and-crime.md` (§ 12–13) aims at **audio**: output at 48 kHz,
@@ -122,7 +122,7 @@ screen was sent ([R2](#r2)).
   2.1 ms, hence about 947 ticks a second; 39 % of 0.94 ms triggers lost. The planned GPIO and oscilloscope protocol was
   not needed.
 * C+ adopted: edge capture (D-019), the screen by pages, the boot screen keeping whole frames (D-009, D-010, D-020),
-  the tick's split in `oc-core`, plan A kept as written. Plan: `docs/plan/etape-3c-cadence.md`.
+  the tick's split in `oc-core`, plan A kept as written. Plan: `git show bbc914f:docs/plan/etape-3c-cadence.md`.
 * New signals, replacing those of [R0](#r0): a control rate above 1 kHz leads to A, after non-blocking sampling; an
   audio path leads to B. C+ is the first step of both.
 * Checked on the module (lots 3c1 and 3c2): 960 / 960 triggers of 0.94 ms (588 before); 1 000 ticks a second (about

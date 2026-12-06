@@ -1,7 +1,7 @@
 # Étape 20 — applet `ENTROPIC`, bruits « à la » Noise Plethora (avancement, terminée le 2026-12-06)
 
 Décision : D-061 (le brouillon du 2026-11-18, numéroté D-036, repris et révisé au fil de l'étape). Plan :
-[etape-20-entropic.md](../etape-20-entropic.md). Branche `entropic` (PR #55), sur `master` ; la première version est
+`etape-20-entropic.md`, retiré (`git show 58f5c5c:docs/plan/etape-20-entropic.md`). Branche `entropic` (PR #55), sur `master` ; la première version est
 gardée en local sur `entropic-wip`.
 
 ## Bilan

@@ -1,6 +1,6 @@
 # Étape 5 — primitives graphiques et applet de démonstration (avancement, terminée le 2026-11-17)
 
-Plan : [etape-5-gfx.md](../etape-5-gfx.md). Décision : D-030, adoptée puis révisée (lignes et cercles écrits
+Plan : `etape-5-gfx.md`, retiré (`git show bbc914f:docs/plan/etape-5-gfx.md`). Décision : D-030, adoptée puis révisée (lignes et cercles écrits
 ici pour pouvoir inverser ; cinq pages ; `embedded-graphics` en dépendance de test ; un banc pour le graphisme).
 D-009 révisée en chemin (texte par colonnes, police en paramètre). Valeurs mesurées sur un module et un hôte :
 indicatives.

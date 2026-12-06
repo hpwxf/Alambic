@@ -12,11 +12,10 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | Document | Contenu |
 |---|---|
 | `journal/` | ADR, une par décision d'architecture ; `README.md` : format, et **l'index des décisions en vigueur**, seule liste des décisions actées |
-| `docs/plan/roadmap.md` | étapes passées et à venir, questions ouvertes |
-| `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves |
+| `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
+| `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42` |
-| `docs/plan/etape-N-*.md` | plan d'une étape (3b, 3c, 4 à 8, 12 à 15, 18, 20 à 22) ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
-| `docs/plan/revue-decisions-2026-11-16.md`, `panique-persistante.md`, `etape-3-plan-a-isr-16khz.md` | revue des décisions reconstruites ; préparé, non décidé (D-018) ; plan A de D-023, non adopté |
+| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (le dernier : 15) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `AGENTS.md`, `docs/agents/`, `TESTING.md`, `crates/oc-firmware/MEMORY.md`, `README.md` | en anglais : règles des agents et annexes, protocole de test, carte mémoire, usage |
