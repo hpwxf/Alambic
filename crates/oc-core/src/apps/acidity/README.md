@@ -10,7 +10,7 @@ VCA, an accent and a slide. It lives in the `SOUND` column of the app menu.
 |---|---|---|
 | `OUT` | A | the sound |
 | `ENV` | B | the filter envelope, 0 to 4 V at its peak, up to 1 V more under a full accent: a filter or a VCA elsewhere can follow it |
-| `GATE` | `TR1` | while high, the VCA is open and the note held; low, the sound fades out in about 8 ms. At `OFF`, shown `OPEN`, it reads high: the VCA stays open, as an oscillator without one |
+| `GATE` | `TR1` | while high, the VCA is open and the note held; low, the sound fades out in about 8 ms. At `OFF`, shown `OPEN`, it reads high |
 | `STRIKE` | `OFF`, shown `=GATE` | a rising edge strikes a note: the envelopes start again and the accent is read. At `OFF` it follows `GATE`'s source, so that a gate routed elsewhere strikes too; plugged into a jack of its own, it strikes alone |
 | `ACC` | `TR2` | high when the note is struck (or within the next 2 ms), the note is accented |
 | `SLIDE` | `TR3` | while high, the pitch slides to each new note |
@@ -20,13 +20,18 @@ Every port can be routed elsewhere on the routing page (a long press of
 trigger, to another app's port, or to `OFF`.
 
 At start, `TR1` both strikes and gates, as on the TB-303: no gate, no sound.
-Two patches go further:
+Three patches go further:
 
-* **A plucked drone**: `GATE` to `OFF` (`OPEN`) and `STRIKE` to `TR1`. The
-  sound never stops; each trigger on `TR1` plucks it through the filter
-  envelope, and `VCA DECAY` at `HOLD` keeps it from fading.
-* **A drone**: `GATE` to `OFF` and nothing on `STRIKE`, `VCA DECAY` at
-  `HOLD`: the oscillator through the filter at its cutoff.
+* **A drone**: `GATE` to `OFF` (`OPEN`), `STRIKE` left at `=GATE`. Nothing
+  can strike, so the VCA stays open: the oscillator through the filter at
+  its cutoff, for good. `VCA DECAY` has no use then: it shows `OPEN` and
+  the right encoder leaves it as it was, until `GATE` or `STRIKE` reads a
+  jack again.
+* **Plucked notes**: `GATE` to `OFF` and `STRIKE` to `TR1`. Each trigger
+  strikes a note, which fades in `VCA DECAY`: the length of the notes, for
+  a sequencer that sends triggers and no gates.
+* **A plucked drone**: the same with `VCA DECAY` at `HOLD`. The sound never
+  stops; each trigger plucks it through the filter envelope.
 
 `OFF` is a routing choice: an empty jack still reads low, so pulling the
 cable out of `TR1` closes the VCA (the module cannot tell a cable is
@@ -74,7 +79,7 @@ four, and `VCA DECAY` alone on a fourth.
 | 3 | `SLIDE` | 10–200 ms | 60 ms | the time a slide takes to come within about 5 % of its note |
 | 3 | `DRIVE` | 0–100 % | 0 % | the saturation of the output, its peak kept at `LEVEL` |
 | 3 | `LEGATO` | `ON` / `OFF` | `ON` | whether a held gate slides |
-| 4 | `VCA DECAY` | 0.1–3 s, `HOLD` | 3 s | the time the VCA takes to fall to a tenth while the gate is held, the TB-303's at 3 s; `HOLD` keeps it open, as the Devil Fish's infinite sustain |
+| 4 | `VCA DECAY` | 0.1–3 s, `HOLD` | 3 s | the time the VCA takes to fall to a tenth while the gate is held, the TB-303's at 3 s; `HOLD` keeps it open, as the Devil Fish's infinite sustain. Shown `OPEN` and left alone when nothing can strike (the drone above) |
 
 The **accent sweep** smooths the accented envelope, more slowly as `RESO`
 rises, as on the TB-303: accents close together climb.
@@ -121,7 +126,8 @@ The parameters are those of the table above, by name: `NOTE` (a note's name
 or its MIDI number), the amounts in percent, `CUTOFF` too (in percent of
 its course in octaves, not in hertz), `DECAY`, `SLIDE` and `VCA DECAY` in
 milliseconds (`VCA DECAY` 3100 is `HOLD`), `LEVEL` in volts, `LEGATO` on or
-off. What plays can be read: `FREQ` and `CUTOFF NOW` in hertz, and whether
+off. When nothing can strike, `VCA DECAY` is listed inactive; the probe
+and a patch still set it, for when it acts again. What plays can be read: `FREQ` and `CUTOFF NOW` in hertz, and whether
 the gate is high (`GATE`), the note accented (`ACCENTED`) and the pitch
 sliding (`GLIDE`).
 

@@ -75,7 +75,7 @@ journal/D-048), after `OFF`, which reads nothing (a `RESET` the patch does
 not need, leaving every `TR` jack to the others): `MELODY`'s `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of
 `TR1` on the same tick, a trigger input being high from 1 V. A trigger input
 may read something else at `OFF`, and the page says what: `OPEN` for one that
-then reads high (`ACIDITY`'s `GATE`, the VCA left open), `=GATE` for one that
+then reads high (`ACIDITY`'s `GATE`; with `STRIKE` at `=GATE` too, nothing strikes and the VCA stays open), `=GATE` for one that
 follows another input's source (`ACIDITY`'s `STRIKE`, journal/D-046). The right encoder stops at the ends instead of wrapping round: a
 quick turn down lands on `OFF`, the first place, and one up on the last free
 jack. An app's CV inputs are set in their own submenu: one of the four

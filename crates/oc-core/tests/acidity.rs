@@ -67,6 +67,49 @@ fn gate_off_leaves_the_vca_open_and_strikes_nothing() {
     assert_eq!(note.strike, 0, "STRIKE follows GATE, which reads nothing");
 }
 
+/// Whether `ACIDITY`'s `VCA DECAY` acts, as the probe reads it.
+fn vca_decay_active(engine: &MockEngine) -> bool {
+    engine
+        .apps()
+        .at(0)
+        .unwrap()
+        .param_active(Setting::VcaDecay as usize)
+}
+
+#[test]
+fn with_nothing_to_strike_the_vca_is_held_open_and_vca_decay_inactive() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Acidity);
+    tick(&mut engine, false, false);
+    assert!(vca_decay_active(&engine) && !acidity(&engine).vca_open);
+    // `GATE` at `OPEN`, `STRIKE` at `=GATE`: nothing can strike.
+    engine.apps_mut().set_input(0, 0, InputSource::Off).unwrap();
+    tick(&mut engine, false, false);
+    assert!(!vca_decay_active(&engine) && acidity(&engine).vca_open);
+    // Its value stays, and the probe still sets it.
+    let app = engine.apps_mut().at_mut(0).unwrap();
+    assert_eq!(
+        app.set(Setting::VcaDecay as usize, ParamValue::Number(500)),
+        Ok(ParamValue::Number(500))
+    );
+    tick(&mut engine, false, false);
+    assert_eq!(acidity(&engine).vca_decay_ms, 500);
+    // A strike of its own, or a gate again: `VCA DECAY` acts.
+    engine
+        .apps_mut()
+        .set_input(0, 1, InputSource::Jack(0))
+        .unwrap();
+    tick(&mut engine, false, false);
+    assert!(vca_decay_active(&engine) && !acidity(&engine).vca_open);
+    engine.apps_mut().set_input(0, 1, InputSource::Off).unwrap();
+    engine
+        .apps_mut()
+        .set_input(0, 0, InputSource::Jack(0))
+        .unwrap();
+    tick(&mut engine, false, false);
+    assert!(vca_decay_active(&engine) && !acidity(&engine).vca_open);
+}
+
 #[test]
 fn a_strike_on_its_own_jack_plucks_an_open_gate() {
     let mut engine = acidity_with_input(0, InputSource::Off);

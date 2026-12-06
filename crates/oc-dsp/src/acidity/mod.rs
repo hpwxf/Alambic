@@ -161,6 +161,11 @@ pub struct Acidity {
     /// milliseconds, from [`SHORTEST_VCA_DECAY_MS`] to
     /// [`LONGEST_VCA_DECAY_MS`]; from [`VCA_HOLD_MS`] on, it does not fall.
     pub vca_decay_ms: u16,
+    /// Whether the VCA is held open: it rises to one while the gate is high
+    /// and stays there, whatever [`Self::vca_decay_ms`]. The applet sets it
+    /// when nothing can strike, its gate left open with no strike to come
+    /// (journal/D-051, R7): a fall would silence it for good.
+    pub vca_open: bool,
     /// How much an accented note adds, in thousandths: to the cutoff
     /// through the sweep, to the level, to [`Frame::env`].
     pub accent: u16,
@@ -186,6 +191,7 @@ impl Acidity {
         env_mod: 0,
         decay_ms: SHORTEST_DECAY_MS,
         vca_decay_ms: LONGEST_VCA_DECAY_MS,
+        vca_open: false,
         accent: 0,
         slide_ms: SHORTEST_SLIDE_MS,
         drive: 0,
@@ -244,6 +250,8 @@ pub struct Coefficients {
     pub(crate) amp_attack: f32,
     /// What it keeps per sample while the gate is held.
     pub(crate) amp_hold: f32,
+    /// Whether the VCA is held open ([`Acidity::vca_open`]).
+    pub(crate) vca_open: bool,
     /// What it keeps per sample once the gate dropped.
     pub(crate) release: f32,
     /// What a full accented envelope adds to the level, as a factor less one.
@@ -276,6 +284,7 @@ impl Coefficients {
         envelope: EnvelopeCoefficients::OFF,
         amp_attack: 1.0,
         amp_hold: 0.0,
+        vca_open: false,
         release: 0.0,
         accent_gain: 0.0,
         drive: 0.0,
@@ -333,7 +342,7 @@ impl Coefficients {
             compensation: 1.0 + COMPENSATION * feedback,
             envelope: EnvelopeCoefficients::new(params, rate_hz),
             amp_attack: 1.0 / (AMP_ATTACK_S * rate),
-            amp_hold: if params.vca_decay_ms >= VCA_HOLD_MS {
+            amp_hold: if params.vca_open || params.vca_decay_ms >= VCA_HOLD_MS {
                 1.0
             } else {
                 let vca_decay_s = seconds(
@@ -344,6 +353,7 @@ impl Coefficients {
                 // A tenth after the decay's time, as the filter's.
                 keep(vca_decay_s / core::f32::consts::LN_10, rate)
             },
+            vca_open: params.vca_open,
             release: keep(AMP_RELEASE_S, rate),
             accent_gain: accent,
             drive: if params.drive == 0 { 0.0 } else { drive_gain },
