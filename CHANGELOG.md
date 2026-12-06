@@ -24,10 +24,13 @@ Architectural decisions behind each change are in `journal/` (French).
 ### Added
 
 - **`ENTROPIC`** (journal/D-061): a noise in the manner of a noise plethora,
-  in the `SOUND` column: one of twelve algorithms (ten programs of
+  in the `SOUND` column: one of seventeen algorithms (ten programs of
   oscillators, registers and draws, a grit, a coloured noise whose slope
-  runs from brown to violet, held at a rate if wanted), its own settings
-  under it, through a resonant low-, band- or high-pass filter. Under the
+  runs from brown to violet, a band of noise that plays notes, a metal, the
+  logistic map, a velvet noise, bytebeats), its own settings under it,
+  through a resonant low-, band- or high-pass filter and a bit crusher,
+  shaped by an envelope `TRIG` starts, looped at a rate if wanted; and
+  `RANDOM`, a random CV another applet can read without a cable. Under the
   settings, the noise drawn as it sounds: its spectrum and the
   distribution of its levels.
 - `cargo xtask size` ends with each applet's estimated share of `.text`,

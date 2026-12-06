@@ -65,7 +65,6 @@ use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
-use crate::audio::basic::Channel;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
@@ -1567,11 +1566,8 @@ fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> I
 /// The level each lane of `params` carries on its [`PortSignal::Cv`] port
 /// among `ports`, 0 V for the others: what the other instances read of it.
 fn published(params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
-    let Some(basic) = params.as_basic() else {
-        return [0; CV_CHANNELS];
-    };
-    core::array::from_fn(|lane| match (ports.get(lane), basic.channels[lane]) {
-        (Some(port), Channel::Level(level)) if port.signal == PortSignal::Cv => level,
+    core::array::from_fn(|lane| match (ports.get(lane), params.held_level(lane)) {
+        (Some(port), Some(level)) if port.signal == PortSignal::Cv => level,
         _ => 0,
     })
 }

@@ -1119,7 +1119,8 @@ a scope.
 
 1. Cost: `cargo probe stats` just after a restart, the default patch, then a
    CV moving on `CV2`: `voice` with one `ENTROPIC`, then with four (four
-   slots, each on its own jack), `FM` through a resonant `BP`; `publish`
+   slots, each on its own jack), `METAL` (six resonators) through a
+   resonant `BP`, crushed; `publish`
    under the moving CV (a setup per tick); `update` (the picture's own copy
    and its analysis, 32 samples a tick). Target: `voice` under 1 µs per
    instance, the interrupt well under half its 21 µs period with four.
@@ -1141,6 +1142,17 @@ a scope.
    it as it moves; a held colour shows its levels in steps; a band-pass
    stands as a hill that moves with `CV1`; a `CLUSTER` at `SHAPE` 0 shows
    two bars at the ends of the histogram, `GRIT` one in the middle.
+6. The new algorithms: `BAND` follows a V/oct sequence on `CV2` in tune,
+   `WIDTH` from a whistle to a hiss; `METAL` at `SUSTAIN` 100 % rings
+   without blowing up at any `FREQ`; `CHAOS` from two levels to noise as
+   `SHAPE` rises; `VELVET` smooth; `BYTE` with `FREQ` near 8 kHz plays its
+   eight formulas. `DIST` on `GRIT` and `COLOR`: `GAUSS` softer, `BINARY`
+   buzzing. `CRUSH`: the histogram in steps. `LOOP`: a pitch at its rate.
+7. `TRIG` and `DECAY`: a clock on `TR1`, `DECAY` 64 ms: a hat or a snare,
+   no click at the strike; `DECAY` `OFF`: the noise plays on.
+8. `RANDOM` on B into a scope: a new level 0–5 V at `RND RATE`, or at each
+   `TRIG` at `TRIG`; `ACIDITY` in another slot, its `RESO` on `1:RANDOM`:
+   the resonance follows.
 
 ### 9.4 — Calibration
 

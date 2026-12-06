@@ -196,6 +196,22 @@ impl Params {
         Self::new(SoundParams::Entropic(sound))
     }
 
+    /// The level `lane` holds through the tick, for a port that carries a
+    /// level another instance may read (journal/D-048): a basic lane's
+    /// level, `ENTROPIC`'s `RANDOM`; `None` for a lane rendered at the
+    /// audio rate.
+    #[must_use]
+    pub const fn held_level(&self, lane: usize) -> Option<MilliVolts> {
+        match &self.sound {
+            SoundParams::Basic(sound) if lane < CV_CHANNELS => match sound.channels[lane] {
+                crate::audio::basic::Channel::Level(level) => Some(level),
+                crate::audio::basic::Channel::Tone(_) => None,
+            },
+            SoundParams::Entropic(sound) if lane == 1 => Some(sound.random),
+            _ => None,
+        }
+    }
+
     /// The levels and tones it plays, if that is its kind.
     #[must_use]
     pub const fn as_basic(&self) -> Option<&BasicParams> {
@@ -299,26 +315,33 @@ mod tests {
     }
 
     #[test]
-    fn entropic_plays_its_noise_on_the_first_lane() {
+    fn entropic_plays_its_noise_then_its_random_level() {
         use crate::apps::entropic::dsp::{COURSE, Entropic, Lane, Mode, Program};
         let lane = Lane {
             program: Program::Color,
             // Not held, white.
             frequency: COURSE,
             shape: 500,
+            extra: 0,
             mode: Mode::Off,
             cutoff: COURSE,
             resonance: 0,
+            crush: 0,
+            looping: 0,
         };
         let sound = Entropic {
             lane: Some(lane),
             amplitude: 1_000,
+            random: 2_345,
+            ..Entropic::OFF
         };
         let mut voice = Voice::new(47_619);
         voice.set_params(&Params::entropic(sound));
         let samples: [_; 256] = core::array::from_fn(|_| voice.next_sample());
         assert!(samples.iter().any(|lanes| lanes[0] != 0));
-        assert!(samples.iter().all(|lanes| lanes[1..] == [0; 3]));
+        assert!(samples.iter().all(|lanes| lanes[1..] == [2_345, 0, 0]));
+        assert_eq!(Params::entropic(sound).held_level(1), Some(2_345));
+        assert_eq!(Params::entropic(sound).held_level(0), None, "audio");
         assert!(Params::entropic(sound).as_entropic().is_some());
         assert!(Params::entropic(sound).as_acidity().is_none());
     }

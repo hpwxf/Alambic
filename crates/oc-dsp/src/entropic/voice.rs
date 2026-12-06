@@ -10,11 +10,14 @@ use crate::blep::millivolts;
 /// The seed of the lane's random state.
 const SEED: u32 = 0x1234_5678;
 
-/// One lane: its source and its filter's state.
+/// One lane: its source and its filter's state, and the loop that starts
+/// its source again.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaneVoice {
     source: Source,
     filter: FilterState,
+    seed: u32,
+    loop_phase: u32,
 }
 
 impl LaneVoice {
@@ -24,6 +27,8 @@ impl LaneVoice {
         Self {
             source: Source::new(seed),
             filter: FilterState::NEW,
+            seed,
+            loop_phase: 0,
         }
     }
 
@@ -33,11 +38,29 @@ impl LaneVoice {
         self.source.apply(coefficients);
     }
 
-    /// One sample, filtered, in about `-1..=1` (a resonant peak may pass).
+    /// One sample, filtered and crushed, in about `-1..=1` (a resonant
+    /// peak may pass). At each turn of the loop, the source starts again
+    /// from its seed, phases and draws alike: the same stretch of noise
+    /// again, a pitch at the loop's rate; an oscillator is synced.
     #[inline]
     pub fn next(&mut self, coefficients: &LaneCoefficients) -> f32 {
+        if coefficients.loop_step != 0 {
+            let (phase, wrapped) = self.loop_phase.overflowing_add(coefficients.loop_step);
+            self.loop_phase = phase;
+            if wrapped {
+                self.source = Source::new(self.seed);
+            }
+        }
         let raw = self.source.next(coefficients);
-        self.filter.next(&coefficients.filter, raw)
+        let filtered = self.filter.next(&coefficients.filter, raw);
+        let [scale, inverse] = coefficients.crush;
+        if scale.to_bits() == 0 {
+            return filtered;
+        }
+        // Truncated toward zero, saturating: `scale` levels either way.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        let crushed = (filtered * scale) as i32 as f32;
+        crushed * inverse
     }
 
     /// Its source: what a test checks a change of coefficients keeps.
@@ -52,6 +75,10 @@ impl LaneVoice {
 pub struct EntropicVoice {
     coefficients: Coefficients,
     lane: LaneVoice,
+    /// The envelope `TRIG` starts, zero to one, and the trigger count it
+    /// last started at.
+    envelope: f32,
+    strike: u8,
 }
 
 impl EntropicVoice {
@@ -61,6 +88,8 @@ impl EntropicVoice {
         Self {
             coefficients: Coefficients::OFF,
             lane: LaneVoice::new(SEED),
+            envelope: 1.0,
+            strike: 0,
         }
     }
 
@@ -68,6 +97,10 @@ impl EntropicVoice {
     /// keeps the lane's state.
     pub fn apply(&mut self, setup: &Coefficients) {
         self.coefficients = *setup;
+        if setup.strike != self.strike {
+            self.strike = setup.strike;
+            self.envelope = 1.0;
+        }
         if let Some(coefficients) = &setup.lane {
             self.lane.apply(coefficients);
         }
@@ -78,10 +111,18 @@ impl EntropicVoice {
     pub fn next_sample(&mut self) -> MilliVolts {
         match &self.coefficients.lane {
             Some(coefficients) => {
-                millivolts(self.lane.next(coefficients) * self.coefficients.amplitude)
+                let level = self.lane.next(coefficients) * self.envelope;
+                self.envelope *= self.coefficients.release;
+                millivolts(level * self.coefficients.amplitude)
             }
             None => 0,
         }
+    }
+
+    /// The level `RANDOM` holds: the generator's second lane.
+    #[must_use]
+    pub const fn random(&self) -> MilliVolts {
+        self.coefficients.random
     }
 
     /// The lane: what a test follows.

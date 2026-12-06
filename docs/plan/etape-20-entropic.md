@@ -14,17 +14,16 @@ la voie de la page comme elle sonne : son spectre et la distribution de ses nive
 
 ## Comportement
 
-**Voie.** Un port, `OUT` (A au départ) : un algorithme (`ALGO`) parmi douze, les dix programmes (`CLUSTER`, `SAWS`,
-`PRIMES`, `RING`, `XMOD`, `FM`, `S&H`, `WALK`, `LFSR`, `DUST`) réglés par une fréquence (10 Hz à 10 kHz) et une forme,
-`GRIT` (des impulsions de signe et d'amplitude aléatoires) par une densité, `COLOR` par une pente (`SLOPE`, −6 à
-+6 dB/oct, nommée `BROWN`, `PINK`, `WHITE`, `BLUE`, `VIOLET`) et un échantillonneur-bloqueur (`RATE`, 20 Hz à 20 kHz,
-`OFF` en haut) ; puis un filtre (`OFF` au départ, passe-bas, passe-bande, passe-haut ; coupure de 20 Hz à 20 kHz,
-résonance jusqu'à un sifflement) ; un `LEVEL`, 0 à 3 V crête. Routée nulle part, la voie n'est pas calculée. Deux
-bruits à la fois : deux instances.
+**Ports.** `OUT` (A au départ), le bruit ; `RANDOM` (B), une CV de 0 à 5 V tirée à `RND RATE` ou à chaque front de
+`TRIG`, que le routage interne offre aux autres applets ; `TRIG` (`TR1`), qui relance l'enveloppe.
 
-**Réglages.** Deux pages de quatre lignes au plus : `ALGO` et ce qu'il prend (`FREQ`, `SHAPE` ; `DENSITY` ; `SLOPE`,
-`RATE`), la quatrième ligne vide ; puis `FILTER`, `CUTOFF`, `RESO`, `LEVEL`, jamais remontés en page 1. L'encodeur
-gauche ne parcourt que les réglages montrés. Fréquence, densité et coupure suivent leur entrée à 1 V/oct ; au départ
+**Algorithmes.** `ALGO` parmi dix-sept : les dix programmes (`FREQ`, `SHAPE`), `GRIT` (`DENSITY`, `DIST`), `COLOR`
+(`SLOPE`, `RATE`, `DIST`), `BAND` (`FREQ`, `WIDTH`), `METAL` (`FREQ`, `SHAPE`, `SUSTAIN`), `CHAOS` (`FREQ`, `SHAPE`),
+`VELVET` (`DENSITY`), `BYTE` (`FREQ`, `FORMULA`).
+
+**Réglages.** Trois pages de quatre lignes au plus : `ALGO` et ce qu'il prend (une ligne vide au besoin, jamais
+comblée) ; `FILTER`, `CUTOFF`, `RESO`, `CRUSH` ; `DECAY`, `LEVEL`, `LOOP`, `RND RATE`. L'encodeur gauche ne parcourt
+que les réglages montrés. Fréquences, densité, coupure, temps et cadences suivent leur entrée à 1 V/oct ; au départ
 CV1 sur `CUTOFF`, CV2 sur `FREQ`.
 
 **Écran.** Titre ; quatre lignes de réglages au plus ; dessous, sur 24 pixels, le spectre (vingt barres d'une
@@ -44,6 +43,7 @@ demi-octave, 25 Hz à 18 kHz, 2 dB par pixel) et l'histogramme couché (24 nivea
 | 20i | une voie : `ALGO` et ses réglages contextuels, le filtre (`OFF` compris), `LEVEL` ; trois lignes par page, illustration de 32 px |
 | 20j | `COLOR` : `SLOPE` continue nommée aux couleurs, `RATE` ; filtre `OFF` au départ |
 | 20l | retour à quatre lignes : page 1 `ALGO` et ses réglages, page 2 le filtre et `LEVEL` ; illustration de 24 px |
+| 20m | `BAND`, `METAL`, `CHAOS`, `VELVET`, `BYTE` ; `DIST`, `CRUSH`, `TRIG` / `DECAY`, `LOOP` ; port `RANDOM` |
 | 20f | essai sur le module (TESTING 9.3p) : `voice` et `audio` avec une puis quatre instances, `update`, écoute |
 
 ## Vérification

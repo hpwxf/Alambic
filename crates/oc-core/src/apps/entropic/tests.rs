@@ -3,7 +3,8 @@
 use super::dsp::{COURSE, Mode, Program};
 use super::view::BINS;
 use super::{
-    EntropicApp, OBSERVABLES, PAGE_ROWS, PARAM_SPECS, Setting, millihertz, sweep, value_text,
+    EntropicApp, OBSERVABLES, PAGE_ROWS, PARAM_SPECS, RANDOM_TOP_MV, Setting, millihertz, sweep,
+    value_text,
 };
 use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
@@ -16,9 +17,12 @@ use crate::testing::Standalone;
 extern crate std;
 use std::vec::Vec;
 
-/// `ALGO`'s index of the grit and of the colour.
+/// `ALGO`'s index of some algorithms.
 const GRIT: u8 = 10;
 const COLOR: u8 = 11;
+const METAL: u8 = 13;
+const VELVET: u8 = 15;
+const BYTE: u8 = 16;
 
 fn turn(left: i8, right: i8) -> InputSnapshot {
     let mut input = InputSnapshot::default();
@@ -26,10 +30,19 @@ fn turn(left: i8, right: i8) -> InputSnapshot {
     input
 }
 
+/// A millisecond, `TRIG` (`TR1`) as given.
+fn tick(trigger: bool) -> InputSnapshot {
+    InputSnapshot {
+        triggers: [trigger, false, false, false],
+        elapsed_micros: 1_000,
+        ..InputSnapshot::default()
+    }
+}
+
 /// The settings the left encoder reaches from the first on, each once: it
 /// stops at the last.
 fn walked(app: &mut Standalone<EntropicApp>) -> Vec<(Setting, usize)> {
-    app.update(&turn(-20, 0));
+    app.update(&turn(-40, 0));
     let mut seen = Vec::new();
     for _ in 0..Setting::ALL.len() + 2 {
         seen.push((app.selected(), app.page()));
@@ -40,15 +53,19 @@ fn walked(app: &mut Standalone<EntropicApp>) -> Vec<(Setting, usize)> {
 }
 
 #[test]
-fn it_starts_with_a_cluster_unfiltered_on_a() {
+fn it_starts_with_a_cluster_unfiltered_on_a_and_random_on_b() {
     let mut app = Standalone::new(EntropicApp::new());
     let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
     let sound = sound.expect("ENTROPIC publishes its noise");
     let lane = sound.lane.unwrap_or_else(|| unreachable!());
     assert_eq!(lane.program, Program::Cluster);
     assert_eq!(lane.mode, Mode::Off);
+    assert_eq!((lane.crush, lane.looping), (0, 0));
+    assert_eq!(sound.decay, COURSE, "no envelope");
     assert_eq!(sound.amplitude, 1_500);
-    assert_eq!(app.output_ports().len(), 1, "OUT alone");
+    let ports: Vec<_> = app.output_ports().iter().map(|port| port.name).collect();
+    assert_eq!(ports, ["OUT", "RANDOM"]);
+    assert_eq!(app.input_ports().len(), 1, "TRIG");
 }
 
 #[test]
@@ -66,30 +83,40 @@ fn cv1_and_cv2_move_the_cutoff_and_the_frequency_at_one_volt_per_octave() {
 }
 
 #[test]
-fn the_first_page_shows_what_the_algorithm_takes() {
+fn the_first_page_shows_what_each_algorithm_takes() {
     let mut app = Standalone::new(EntropicApp::new());
+    let expected: [(u8, &[Setting]); 6] = [
+        (GRIT, &[Setting::Algo, Setting::Density, Setting::Dist]),
+        (
+            COLOR,
+            &[Setting::Algo, Setting::Slope, Setting::Rate, Setting::Dist],
+        ),
+        (12, &[Setting::Algo, Setting::Frequency, Setting::Width]),
+        (
+            METAL,
+            &[
+                Setting::Algo,
+                Setting::Frequency,
+                Setting::Shape,
+                Setting::Sustain,
+            ],
+        ),
+        (VELVET, &[Setting::Algo, Setting::Density]),
+        (BYTE, &[Setting::Algo, Setting::Frequency, Setting::Formula]),
+    ];
     assert_eq!(
         app.rows(0),
         [Setting::Algo, Setting::Frequency, Setting::Shape]
     );
-    app.update(&turn(0, 10));
-    assert_eq!(app.algo(), Program::Grit);
-    assert_eq!(app.rows(0), [Setting::Algo, Setting::Density]);
-    assert!(!app.param_active(Setting::Frequency as usize));
-    assert!(app.param_active(Setting::Density as usize));
-    app.update(&turn(0, 1));
-    assert_eq!(app.algo(), Program::Color);
-    assert_eq!(
-        app.rows(0),
-        [Setting::Algo, Setting::Slope, Setting::Rate],
-        "the colour: its slope and its rate"
-    );
-    assert!(!app.param_active(Setting::Shape as usize));
-    assert!(app.param_active(Setting::Slope as usize));
-    assert!(
-        app.param_active(Setting::Cutoff as usize),
-        "the filter stays"
-    );
+    for (algo, rows) in expected {
+        assert!(app.set(0, ParamValue::Choice(algo)).is_ok());
+        assert_eq!(app.rows(0), rows, "{:?}", app.algo());
+        assert!(app.rows(0).len() <= PAGE_ROWS);
+        for setting in Setting::ALL {
+            let shown = (0..3).any(|page| app.rows(page).contains(&setting));
+            assert_eq!(app.param_active(setting as usize), shown, "{setting:?}");
+        }
+    }
 }
 
 #[test]
@@ -104,11 +131,15 @@ fn the_left_encoder_walks_only_the_settings_shown() {
             (Setting::Filter, 1),
             (Setting::Cutoff, 1),
             (Setting::Resonance, 1),
-            (Setting::Level, 1),
+            (Setting::Crush, 1),
+            (Setting::Decay, 2),
+            (Setting::Level, 2),
+            (Setting::Loop, 2),
+            (Setting::RandomRate, 2),
         ]
     );
-    // The grit: its density alone under ALGO.
-    assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
+    // The velvet: its density alone under ALGO, the filter not moved up.
+    assert!(app.set(0, ParamValue::Choice(VELVET)).is_ok());
     let seen: Vec<_> = walked(&mut app)
         .into_iter()
         .map(|(setting, _)| setting)
@@ -116,14 +147,6 @@ fn the_left_encoder_walks_only_the_settings_shown() {
     assert_eq!(
         seen[..3],
         [Setting::Algo, Setting::Density, Setting::Filter]
-    );
-    for page in 0..2 {
-        assert!(app.rows(page).len() <= PAGE_ROWS, "page {page}");
-    }
-    assert_eq!(
-        app.rows(0).len(),
-        2,
-        "a row left empty, the filter not moved up"
     );
 }
 
@@ -144,7 +167,7 @@ fn a_name_is_picked_by_the_detents_and_stops_at_its_ends() {
     app.update(&turn(0, 3));
     assert_eq!(app.algo(), Program::Ring);
     app.update(&turn(0, 100));
-    assert_eq!(app.algo(), Program::Color);
+    assert_eq!(app.algo(), Program::Byte);
     app.update(&turn(0, -100));
     assert_eq!(app.algo(), Program::Cluster);
 }
@@ -163,6 +186,101 @@ fn a_number_turns_by_its_step_within_its_course() {
 }
 
 #[test]
+fn each_algorithm_takes_its_own_settings_into_its_lane() {
+    let mut app = Standalone::new(EntropicApp::new());
+    let set = |app: &mut Standalone<EntropicApp>, setting: Setting, value| {
+        assert!(app.set(setting as usize, ParamValue::Number(value)).is_ok());
+    };
+    set(&mut app, Setting::Dist, 500);
+    set(&mut app, Setting::Sustain, 800);
+    set(&mut app, Setting::Width, 100);
+    assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
+    let lane = app.lane(&app.assigned());
+    assert_eq!((lane.frequency, lane.extra), (700, 500), "DENSITY, DIST");
+    assert!(app.set(0, ParamValue::Choice(METAL)).is_ok());
+    let lane = app.lane(&app.assigned());
+    assert_eq!((lane.shape, lane.extra), (500, 800), "SHAPE, SUSTAIN");
+    assert!(app.set(0, ParamValue::Choice(12)).is_ok());
+    assert_eq!(app.lane(&app.assigned()).shape, 100, "BAND's WIDTH");
+    assert!(
+        app.set(Setting::Formula as usize, ParamValue::Choice(5))
+            .is_ok()
+    );
+    assert!(app.set(0, ParamValue::Choice(BYTE)).is_ok());
+    assert_eq!(app.lane(&app.assigned()).extra, 5, "the formula");
+}
+
+#[test]
+fn crush_and_loop_reach_the_lane_from_the_second_and_third_pages() {
+    let mut app = Standalone::new(EntropicApp::new());
+    assert!(
+        app.set(Setting::Crush as usize, ParamValue::Number(12))
+            .is_ok()
+    );
+    assert!(
+        app.set(Setting::Loop as usize, ParamValue::Number(450))
+            .is_ok()
+    );
+    let lane = app.lane(&app.assigned());
+    assert_eq!((lane.crush, lane.looping), (12, 450));
+}
+
+#[test]
+fn a_trigger_counts_a_strike_and_decay_reaches_the_voice() {
+    let mut app = Standalone::new(EntropicApp::new());
+    assert!(
+        app.set(Setting::Decay as usize, ParamValue::Number(500))
+            .is_ok()
+    );
+    let strike = |params: crate::apps::sound::Params| {
+        params
+            .as_entropic()
+            .map(|sound| (sound.strike, sound.decay))
+    };
+    assert_eq!(strike(app.update(&tick(false))), Some((0, 500)));
+    assert_eq!(strike(app.update(&tick(true))), Some((1, 500)));
+    assert_eq!(strike(app.update(&tick(true))), Some((1, 500)), "held");
+    app.update(&tick(false));
+    assert_eq!(strike(app.update(&tick(true))), Some((2, 500)));
+}
+
+#[test]
+fn random_draws_at_its_rate_within_zero_to_five_volts() {
+    let mut app = Standalone::new(EntropicApp::new());
+    // 0.05 Hz · 2^6 = 3.2 Hz: three or four draws a second.
+    let mut levels = Vec::new();
+    for _ in 0..1_000 {
+        let params = app.update(&tick(false));
+        levels.push(params.held_level(1).unwrap_or(-1));
+    }
+    let mut changes = levels.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    assert!((2..=4).contains(&changes), "{changes}");
+    assert!(
+        levels
+            .iter()
+            .all(|level| (0..=RANDOM_TOP_MV).contains(level))
+    );
+    // At TRIG, a draw at each rising edge, none between.
+    assert!(
+        app.set(Setting::RandomRate as usize, ParamValue::Number(0))
+            .is_ok()
+    );
+    let before = app.random();
+    for _ in 0..500 {
+        app.update(&tick(false));
+    }
+    assert_eq!(app.random(), before, "no trigger, no draw");
+    changes = 0;
+    for _ in 0..5 {
+        let held = app.random();
+        app.update(&tick(true));
+        app.update(&tick(false));
+        changes += usize::from(app.random() != held);
+    }
+    assert!(changes >= 4, "{changes}");
+}
+
+#[test]
 fn the_filter_starts_off_and_its_modes_follow() {
     let mut app = Standalone::new(EntropicApp::new());
     assert_eq!(app.lane(&app.assigned()).mode, Mode::Off);
@@ -174,7 +292,7 @@ fn the_filter_starts_off_and_its_modes_follow() {
 }
 
 #[test]
-fn the_slope_names_its_colours() {
+fn values_read_as_names_where_they_have_one() {
     assert_eq!(value_text(Setting::Slope, -60).as_str(), "BROWN");
     assert_eq!(value_text(Setting::Slope, -30).as_str(), "PINK");
     assert_eq!(value_text(Setting::Slope, 0).as_str(), "WHITE");
@@ -182,8 +300,23 @@ fn the_slope_names_its_colours() {
     assert_eq!(value_text(Setting::Slope, 60).as_str(), "VIOLET");
     assert_eq!(value_text(Setting::Slope, -45).as_str(), "-4.5DB");
     assert_eq!(value_text(Setting::Slope, 5).as_str(), "+0.5DB");
+    assert_eq!(value_text(Setting::Dist, 0).as_str(), "UNIFORM");
+    assert_eq!(value_text(Setting::Dist, 500).as_str(), "GAUSS");
+    assert_eq!(value_text(Setting::Dist, 1_000).as_str(), "BINARY");
+    assert_eq!(value_text(Setting::Dist, 250).as_str(), "25%");
     assert_eq!(value_text(Setting::Rate, 1_000).as_str(), "OFF");
     assert_eq!(value_text(Setting::Rate, 564).as_str(), "997HZ");
+    assert_eq!(value_text(Setting::Crush, 0).as_str(), "OFF");
+    assert_eq!(value_text(Setting::Crush, 8).as_str(), "8BIT");
+    assert_eq!(value_text(Setting::Decay, 1_000).as_str(), "OFF");
+    assert_eq!(value_text(Setting::Decay, 500).as_str(), "64MS");
+    assert_eq!(value_text(Setting::Decay, 990).as_str(), "1.9S");
+    assert_eq!(value_text(Setting::Loop, 0).as_str(), "OFF");
+    assert_eq!(value_text(Setting::Loop, 500).as_str(), "320HZ");
+    assert_eq!(value_text(Setting::RandomRate, 0).as_str(), "TRIG");
+    assert_eq!(value_text(Setting::RandomRate, 600).as_str(), "3.2HZ");
+    assert_eq!(value_text(Setting::RandomRate, 100).as_str(), "0.10HZ");
+    assert_eq!(value_text(Setting::Formula, 2).as_str(), "3");
 }
 
 #[test]
@@ -213,16 +346,6 @@ fn the_colour_takes_its_slope_and_its_rate_and_a_volt_moves_three_decibels() {
     let sound = app.update(&input).as_entropic().copied();
     let shape = sound.and_then(|sound| sound.lane).map(|lane| lane.shape);
     assert_eq!(shape, Some(500));
-    // Brown at the bottom, violet at the top.
-    assert!(
-        app.set(Setting::Slope as usize, ParamValue::Number(-60))
-            .is_ok()
-    );
-    assert!(
-        app.set_assign(Setting::Slope as usize, Assign::NONE)
-            .is_ok()
-    );
-    assert_eq!(app.lane(&app.assigned()).shape, 0);
 }
 
 #[test]
@@ -267,7 +390,7 @@ fn the_parameter_model_reads_and_writes_names_and_numbers() {
     assert_eq!(app.get(0), Some(ParamValue::Choice(0)));
     assert_eq!(app.set(0, ParamValue::Choice(5)), Ok(ParamValue::Choice(5)));
     assert_eq!(app.algo(), Program::Fm);
-    assert!(app.set(0, ParamValue::Choice(12)).is_err());
+    assert!(app.set(0, ParamValue::Choice(17)).is_err());
     assert_eq!(
         app.set(1, ParamValue::Number(250)),
         Ok(ParamValue::Number(250))
@@ -279,6 +402,7 @@ fn the_parameter_model_reads_and_writes_names_and_numbers() {
     // The grit: its density, 10 Hz · 2^7.
     assert!(app.set(0, ParamValue::Choice(GRIT)).is_ok());
     assert_eq!(app.observe(0), Some(ParamValue::Number(1_280_000)));
+    assert_eq!(app.observe(2), Some(ParamValue::Number(app.random())));
 }
 
 #[test]
@@ -291,6 +415,7 @@ fn a_position_reads_in_hertz() {
     assert_eq!(value_text(Setting::Density, 700).as_str(), "1.3KHZ");
     assert_eq!(value_text(Setting::Algo, 3).as_str(), "RING");
     assert_eq!(value_text(Setting::Algo, 11).as_str(), "COLOR");
+    assert_eq!(value_text(Setting::Algo, 16).as_str(), "BYTE");
     assert_eq!(value_text(Setting::Filter, 0).as_str(), "OFF");
     assert_eq!(value_text(Setting::Shape, 500).as_str(), "50%");
     assert_eq!(value_text(Setting::Level, 1_500).as_str(), "1.5 V");
@@ -329,12 +454,16 @@ fn the_picture_follows_the_algorithm() {
 }
 
 #[test]
-fn it_renders_every_page() {
+fn it_renders_every_page_of_every_algorithm() {
     let mut app = Standalone::new(EntropicApp::new());
     let mut frame = FrameBuffer::new();
-    for _ in 0..Setting::ALL.len() {
-        app.update(&turn(1, 0));
-        app.render(&mut frame, &TickContext::default());
-        assert!(frame.as_bytes().iter().any(|&byte| byte != 0));
+    for algo in 0..17 {
+        assert!(app.set(0, ParamValue::Choice(algo)).is_ok());
+        app.update(&turn(-40, 0));
+        for _ in 0..Setting::ALL.len() {
+            app.update(&turn(1, 0));
+            app.render(&mut frame, &TickContext::default());
+            assert!(frame.as_bytes().iter().any(|&byte| byte != 0));
+        }
     }
 }

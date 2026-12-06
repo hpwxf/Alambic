@@ -11,7 +11,7 @@
 //! named ones it lies between: an approximate slope between them, enough
 //! for a noise, and no click as the slope moves.
 
-use super::{HALF_TURN, LaneCoefficients, OSCILLATORS, Program};
+use super::{FORMULAS, HALF_TURN, LaneCoefficients, OSCILLATORS, Program};
 use crate::approx::sine;
 
 /// Rows of the pink noise: its slope holds over as many octaves below the
@@ -51,6 +51,12 @@ pub struct Source {
     /// The samples the blue and the violet noises differentiate against:
     /// the last pink, the last white.
     previous: [f32; 2],
+    /// `METAL`'s resonators, each its two integrators.
+    bank: [[f32; 2]; OSCILLATORS],
+    /// Samples left before `VELVET`'s next impulse, none when zero.
+    countdown: u32,
+    /// `BYTE`'s counter.
+    t: u32,
 }
 
 impl Source {
@@ -69,6 +75,9 @@ impl Source {
             row_sum: 0,
             counter: 0,
             previous: [0.0; 2],
+            bank: [[0.0; 2]; OSCILLATORS],
+            countdown: 0,
+            t: 0,
         }
     }
 
@@ -105,6 +114,9 @@ impl Source {
                 self.chance(c)
             }
             Program::Color => self.colour(c),
+            Program::Band | Program::Metal | Program::Chaos | Program::Velvet | Program::Byte => {
+                self.textures(c)
+            }
         }
     }
 
@@ -218,7 +230,7 @@ impl Source {
             // `GRIT`.
             _ => {
                 if self.next_random() < c.steps[0] {
-                    self.white()
+                    self.shaped(c)
                 } else {
                     0.0
                 }
@@ -231,7 +243,7 @@ impl Source {
     /// clock's ticks if it is held.
     #[inline]
     fn colour(&mut self, c: &LaneCoefficients) -> f32 {
-        let white = self.white();
+        let white = self.shaped(c);
         let pink = self.pink();
         // Held at full scale, as the pink.
         #[allow(clippy::manual_clamp)]
@@ -255,6 +267,102 @@ impl Source {
             self.target = mixed;
         }
         self.target
+    }
+
+    /// One sample of `BAND`, `METAL`, `CHAOS`, `VELVET` or `BYTE`.
+    #[inline]
+    fn textures(&mut self, c: &LaneCoefficients) -> f32 {
+        match c.program {
+            Program::Band => {
+                let white = self.white();
+                self.level += (white - self.level) * c.amount;
+                let carrier = sine(self.phases[0]);
+                self.phases[0] = self.phases[0].wrapping_add(c.steps[0]);
+                #[allow(clippy::manual_clamp)]
+                // Two instructions, no flags moved (journal/D-039).
+                let band = (self.level * carrier * c.gain).max(-1.0).min(1.0);
+                band
+            }
+            Program::Metal => {
+                let white = self.white();
+                let mut sum = 0.0;
+                for (state, &[g, a1]) in self.bank.iter_mut().zip(&c.bank) {
+                    let [ic1, ic2] = *state;
+                    let a2 = g * a1;
+                    let v3 = white - ic2;
+                    let band = a1 * ic1 + a2 * v3;
+                    let low = ic2 + a2 * ic1 + g * a2 * v3;
+                    *state = [2.0 * band - ic1, 2.0 * low - ic2];
+                    sum += band;
+                }
+                // The bands at unit peak (`k v1`), brought to full scale.
+                #[allow(clippy::manual_clamp)]
+                let metal = (sum * c.amount * c.gain).max(-1.0).min(1.0);
+                metal
+            }
+            Program::Chaos => {
+                if self.advance_first(c.steps[0]) {
+                    let x = self.target;
+                    let next = c.amount * x * (1.0 - x);
+                    // Out of the open interval, the map dies at zero or
+                    // escapes: started again near the middle. Once a step.
+                    self.target = if next > 0.0 && next < 1.0 {
+                        next
+                    } else {
+                        0.5 + 0.25 * self.white()
+                    };
+                }
+                self.target * 2.0 - 1.0
+            }
+            Program::Velvet => {
+                if self.advance_first(c.steps[0]) {
+                    // Somewhere in the period to come.
+                    self.countdown = self.next_random() % c.steps[1].max(1) + 1;
+                }
+                if self.countdown == 0 {
+                    return 0.0;
+                }
+                self.countdown -= 1;
+                if self.countdown == 0 {
+                    square(self.next_random())
+                } else {
+                    0.0
+                }
+            }
+            // `BYTE`.
+            _ => {
+                if self.advance_first(c.steps[0]) {
+                    self.t = self.t.wrapping_add(1);
+                    let byte = bytebeat(c.pair, self.t) & 0xFF;
+                    #[allow(clippy::cast_precision_loss)]
+                    // A byte.
+                    let level = byte as f32 / 127.5 - 1.0;
+                    self.level = level;
+                }
+                self.level
+            }
+        }
+    }
+
+    /// A white draw shaped by the distribution: a uniform level, a
+    /// Gaussian one (four uniforms summed, near one at three deviations) or
+    /// a binary one (its sign), mixed as `c.dist` weighs them.
+    #[inline]
+    fn shaped(&mut self, c: &LaneCoefficients) -> f32 {
+        let [uniform, gaussian, binary] = c.dist;
+        let level = self.white();
+        let mut shaped = uniform * level;
+        if gaussian.to_bits() != 0 {
+            let sum = level + self.white() + self.white() + self.white();
+            #[allow(clippy::manual_clamp)]
+            // Two instructions, no flags moved.
+            let normal = (sum * 0.5).max(-1.0).min(1.0);
+            shaped += gaussian * normal;
+        }
+        if binary.to_bits() != 0 {
+            shaped += binary * f32::from_bits(1.0f32.to_bits() | (level.to_bits() & HALF_TURN));
+        }
+        shaped
     }
 
     /// The next pink sample: one row renewed, the rows summed with a white
@@ -348,6 +456,21 @@ fn saw(phase: u32) -> f32 {
 #[inline]
 fn half(phase: u32) -> usize {
     (phase >> 31) as usize
+}
+
+/// `BYTE`'s formula `formula` of the counter `t`: classics of the bytebeat,
+/// whose low byte is the level.
+fn bytebeat(formula: u8, t: u32) -> u32 {
+    match formula % FORMULAS {
+        0 => t.wrapping_mul((t >> 5) | (t >> 8)),
+        1 => t.wrapping_mul((t >> 11) & (t >> 8) & 0x7B & (t >> 3)),
+        2 => (t.wrapping_mul(5) & (t >> 7)) | (t.wrapping_mul(3) & (t >> 10)),
+        3 => t.wrapping_mul(((t >> 12) | (t >> 8)) & 63 & (t >> 4)),
+        4 => (t ^ (t >> 4)).wrapping_mul((t >> 8) & 0x15),
+        5 => t.wrapping_mul(((t >> 9) | (t >> 13)) & 0x19 & (t >> 6)),
+        6 => ((t >> 6) | t | (t >> ((t >> 16) % 32))).wrapping_mul(10) + ((t >> 11) & 7),
+        _ => (t.wrapping_mul(t >> 10 & 7)) | (t >> 4),
+    }
 }
 
 /// Full scale for a set bit, minus full scale for a clear one.

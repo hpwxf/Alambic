@@ -192,3 +192,32 @@ en boucle, écarté) :
   filtre n'est jamais remonté en page 1, pour rester où la main le trouve. Illustration de 24 pixels sous les réglages,
   sans air, barres de 23 pixels à 2 dB comme dans la première version.
 
+## Révision du 2026-12-06 (soir) : cinq algorithmes, enveloppe, crush, boucle, distribution, `RANDOM`
+
+L'utilisateur retient toutes les idées proposées :
+
+* **Cinq algorithmes** (`ALGO` parmi dix-sept) : `BAND` (bruit blanc passé dans un passe-bas à un pôle, multiplié par
+  un sinus à `FREQ` : une bande accordée, `WIDTH` de 0,5 % à 100 % de la fréquence, niveau ramené par le calcul de la
+  variance), `METAL` (bruit blanc dans six résonateurs TPT aux rapports des oscillateurs de cymbale de la TR-808,
+  `SHAPE` les écarte d'un amas à ces rapports, `SUSTAIN` le Q de 2 à 128 ; niveau ramené par la bande équivalente de
+  bruit de chacun), `CHAOS` (application logistique cadencée, `r` de 3 à 4), `VELVET` (une impulsion ±1 par période
+  d'une grille, à une place tirée), `BYTE` (huit formules de *bytebeat* d'un compteur cadencé, `FORMULA`). Les
+  résonateurs de `METAL` : 48 octets de coefficients et 48 d'état de plus par voie.
+* **`DIST`** pour `GRIT` et `COLOR` : uniforme, gaussienne (quatre tirages sommés, même écart type) au milieu, binaire
+  (le signe) en haut, mêlées entre.
+* **`CRUSH`** en page 2 : des bits ôtés après le filtre (`OFF`, puis 15 à 1 bits), troncature vers zéro.
+* **Entrée `TRIG` et `DECAY`** (« DELAY » dans la demande, lu `DECAY`) : un front relance une enveloppe (attaque
+  immédiate, chute à un dixième en `DECAY`, de 2 ms à 2 s ; `OFF` en haut : pas d'enveloppe). Le front traverse les
+  paramètres par un compteur `strike`, comme dans `ACIDITY` (D-051).
+* **`LOOP`** en page 3 : la source repart de sa graine à une cadence de 10 Hz à 10 kHz (`OFF` en bas) : le même
+  morceau de bruit, une hauteur à cadence rapide ; un algorithme d'oscillateurs est resynchronisé.
+* **Port `RANDOM`**, de type `Cv` (B au départ) : un niveau tiré de 0 à 5 V à `RND RATE` (0,05 à 51 Hz), ou à chaque
+  front de `TRIG` (`TRIG` en bas de course), tenu entre deux. L'utilisateur voulait lire `OUT` par le routage interne
+  pour moduler la résonance d'`ACIDITY` : un port audio n'a pas de niveau tenu à publier (ses échantillons sont rendus
+  dans l'interruption), `RANDOM` en a un. Le bus ne lisait que les générateurs de niveaux (`Basic`) ;
+  `Params::held_level` donne désormais le niveau tenu de toute voie qui en a un, le second de `ENTROPIC` compris.
+* **Pages** : `ALGO` et ses réglages (quatre lignes pour `COLOR` et `METAL`) ; `FILTER`, `CUTOFF`, `RESO`, `CRUSH` ;
+  `DECAY`, `LEVEL`, `LOOP`, `RND RATE`.
+* **Coûts** : `.text` de l'applet 15,1 Kio estimés (35,6 Kio d'ITCM libres), état 776 octets (`Instance` 776), pile
+  4 224 octets libres ; sur l'hôte, `METAL` filtré et écrasé 38 ns par échantillon, `Setup` 118 ns.
+

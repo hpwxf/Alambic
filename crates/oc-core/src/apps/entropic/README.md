@@ -1,64 +1,70 @@
 # `ENTROPIC`
 
 A noise in the manner of a noise plethora (journal/D-061): one algorithm
-picked among twelve, through a resonant filter. It lives in the `SOUND`
-column of the app menu.
+picked among seventeen, through a resonant filter, crushed and looped if
+wanted, shaped by an envelope a trigger starts; and beside it `RANDOM`, a
+random control voltage. It lives in the `SOUND` column of the app menu.
 
-## Port
+## Ports
 
-| Port | Default | What it carries |
+| Port | Default | What it carries or reads |
 |---|---|---|
-| `OUT` | A | the noise, through its filter |
+| `OUT` | A | the noise, at the audio rate |
+| `RANDOM` | B | a level drawn between 0 and 5 V at `RND RATE`, or at each trigger, held in between |
+| `TRIG` | `TR1` | a rising edge starts the envelope again (`DECAY`), and draws `RANDOM` when `RND RATE` is at `TRIG` |
 
-`OUT` can be sent to another jack or to `OFF` on the routing page (a long
-press of `up`); at `OFF` nothing is computed. It swings around 0 V, up to
-`LEVEL` either way. Two noises at once take two `ENTROPIC`s, each in its own
-slot.
+`OUT` is a sound: rendered sample by sample, it reaches a jack, never
+another applet's setting. `RANDOM` is a control voltage, a level held a
+tick: another applet can read it without a cable, as a jack, in the input
+submenu of any of its settings (`1:RANDOM` for `ENTROPIC` in the first slot;
+journal/D-048). To move `ACIDITY`'s `RESO` at random, for example, pick
+`1:RANDOM` as its input. Every port can be routed elsewhere on the routing
+page (a long press of `up`); `OUT` at `OFF` is not computed at all.
 
 ## Pages
 
-Two pages of four rows at most. The left encoder walks the settings shown,
-the right one changes the selected one; a name (an algorithm, a filter) is
-picked a detent at a time and stops at its ends.
+Three pages of four rows at most. The left encoder walks the settings
+shown, the right one changes the selected one; a name (an algorithm, a
+formula, a filter) is picked a detent at a time and stops at its ends.
 
 | Page | Settings |
 |---|---|
-| 1 | `ALGO`, then what it takes: `FREQ` and `SHAPE` for a program of the bank, `DENSITY` for `GRIT`, `SLOPE` and `RATE` for `COLOR` |
-| 2 | `FILTER`, `CUTOFF`, `RESO`, `LEVEL` (0 to 3 V) |
+| 1 | `ALGO`, then what it takes (below), a row left empty when it takes fewer |
+| 2 | `FILTER`, `CUTOFF`, `RESO`, `CRUSH` |
+| 3 | `DECAY`, `LEVEL` (0 to 3 V), `LOOP`, `RND RATE` |
 
-The filter never moves up to the first page, even when the algorithm leaves
-a row free there: it stays where the hand finds it.
-
-Each algorithm keeps its own settings: `FREQ` and `SHAPE` wait while
-`GRIT` plays on its `DENSITY`. The probe and the patch file name every
-setting as the screen does; one the algorithm does not take is shown
-inactive there.
+The filter never moves up to the first page, even when the algorithm
+leaves a row free there: it stays where the hand finds it. Each algorithm
+keeps its own settings: `FREQ` and `SHAPE` wait while `GRIT` plays on its
+`DENSITY`. The probe and the patch file name every setting as the screen
+does; one the algorithm does not take is shown inactive there.
 
 ## Algorithms
 
-The ten of the bank take a frequency (`FREQ`, 10 Hz to 10 kHz: a pitch, a
-clock rate or a density) and a shape (`SHAPE`, their second dimension).
-
-| `ALGO` | What plays | `SHAPE` |
+| `ALGO` | Its settings | What plays |
 |---|---|---|
-| `CLUSTER` | six squares | detunes them from unison, irregularly, so the beating never lines up |
-| `SAWS` | six sawtooths | the same |
-| `PRIMES` | squares at half the first six primes | adds them one by one |
-| `RING` | two squares in a ring (exclusive or) | the second's ratio, half to four times the first |
-| `XMOD` | two squares pushing each other's frequency up and down | the depth |
-| `FM` | a sine modulated in phase by another, `sqrt 2` above | the index, up to nearly two turns |
-| `S&H` | a random level each period | smooths the steps into glides |
-| `WALK` | a square whose pitch wanders at random each period | how far, up to three quarters of `FREQ` |
-| `LFSR` | a shift register clocked at `FREQ` | its length, 3 to 15 bits: tones when short, noise when long |
-| `DUST` | random impulses, `FREQ` a second on average | how long each rings down, 20 µs to 40 ms |
+| `CLUSTER` | `FREQ`, `SHAPE`: detunes them from unison, irregularly, so the beating never lines up | six squares |
+| `SAWS` | `FREQ`, `SHAPE`: the same | six sawtooths |
+| `PRIMES` | `FREQ`, `SHAPE`: adds them one by one | squares at half the first six primes |
+| `RING` | `FREQ`, `SHAPE`: the second's ratio, half to four times the first | two squares in a ring (exclusive or) |
+| `XMOD` | `FREQ`, `SHAPE`: the depth | two squares pushing each other's frequency up and down |
+| `FM` | `FREQ`, `SHAPE`: the index, up to nearly two turns | a sine modulated in phase by another, `sqrt 2` above |
+| `S&H` | `FREQ`, `SHAPE`: smooths the steps into glides | a random level each period |
+| `WALK` | `FREQ`, `SHAPE`: how far, up to three quarters of `FREQ` | a square whose pitch wanders at random each period |
+| `LFSR` | `FREQ`, `SHAPE`: its length, 3 to 15 bits: tones when short, noise when long | a shift register clocked at `FREQ` |
+| `DUST` | `FREQ`, `SHAPE`: how long each rings down, 20 µs to 40 ms | random impulses, `FREQ` a second on average |
+| `GRIT` | `DENSITY`, `DIST` | single-sample impulses of random sign and level, `DENSITY` a second on average |
+| `COLOR` | `SLOPE`, `RATE`, `DIST` | a coloured noise (below) |
+| `BAND` | `FREQ`, `WIDTH`: from a whistle to a hiss | a band of noise around `FREQ`: a low-passed white noise multiplying a sine; at one volt per octave, a noise that plays notes |
+| `METAL` | `FREQ`, `SHAPE`: spreads the partials from a cluster to the TR-808's cymbal ratios; `SUSTAIN`: how long they ring | white noise through six resonators at inharmonic ratios: cymbals, bells, metal |
+| `CHAOS` | `FREQ`, `SHAPE`: the map's `r`, 3 to 4 | the logistic map `x <- r x (1 - x)` stepped at `FREQ`: two levels, four, eight, then chaos as `SHAPE` rises |
+| `VELVET` | `DENSITY` | one impulse of random sign per period of a grid at `DENSITY`, somewhere in it: a sparse noise that sounds smooth (as in reverberators) |
+| `BYTE` | `FREQ`: the counter's clock; `FORMULA`: 1 to 8 | a bytebeat: classic formulas of a counter (`t*(t>>5\|t>>8)`…), their low byte the level; a clock near 8 kHz plays them as written |
 
-The squares and sawtooths are not band-limited, as on the original: high up
-they alias, which is part of the sound.
+The oscillators' squares and sawtooths are not band-limited, as on the
+original: high up they alias, which is part of the sound.
 
-`GRIT` plays single-sample impulses of random sign and level, `DENSITY` a
-second on average (10 Hz to 10 kHz).
-
-`COLOR` plays a coloured noise, its colour a slope:
+### `COLOR`
 
 * `SLOPE`, from −6 to +6 dB per octave by half a decibel, reads as the
   colour's name where it has one: `BROWN` at −6 (above 20 Hz; red noise is
@@ -72,23 +78,49 @@ second on average (10 Hz to 10 kHz).
   is held. Held, the noise grows grainy and digital: its spectrum folds
   into lines at multiples of `RATE`, its levels into steps.
 
-With `FILTER` at `OFF` (at start) the colour keeps its own spectrum.
+### `DIST`
 
-## Filter
+The distribution of `GRIT`'s and `COLOR`'s levels: `UNIFORM` at 0 (every
+level alike), `GAUSS` at 50 % (four draws summed: most levels near 0 V,
+a bell on the histogram, same loudness), `BINARY` at 100 % (only the two
+ends: a hard, buzzing noise), blended in between.
+
+## Filter and crush
 
 A state-variable filter: `FILTER` picks none (`OFF`, at start), low-pass
-(`LP`), band-pass (`BP`) or high-pass (`HP`), `CUTOFF` its corner (20 Hz to 20 kHz, held
-below 0.42 of the sample rate), `RESO` its resonance, from flat to a narrow
-whistle (a Q of 25). The band-pass peaks at the input's level; the low- and
-high-pass lose a little level as the resonance rises, so that a noise
-through them does not swell.
+(`LP`), band-pass (`BP`) or high-pass (`HP`), `CUTOFF` its corner (20 Hz to
+20 kHz, held below 0.42 of the sample rate), `RESO` its resonance, from
+flat to a narrow whistle (a Q of 25). The band-pass peaks at the input's
+level; the low- and high-pass lose a little level as the resonance rises,
+so that a noise through them does not swell.
+
+`CRUSH` then takes bits from the levels: `OFF`, then 15 bits down to one
+(`8BIT`, `1BIT`), three bits a volt on an input. The histogram shows the
+steps.
+
+## Envelope, loop and `RANDOM`
+
+* `DECAY`: a rising edge on `TRIG` opens the level at once and lets it fall
+  to a tenth in `DECAY`, from 2 ms to 2 s; at the top of its course, `OFF`
+  (at start), there is no envelope and the noise plays on. `ENTROPIC`
+  becomes a snare or a hat under a clock: `RHYTHM`'s `TRIG` or `RATCHET`'s
+  bursts can play it without a cable (the routing page of `TRIG`).
+* `LOOP` starts the noise again from the same point, at a rate from 10 Hz
+  to 10 kHz (one volt per octave); `OFF` at the bottom (at start). A slow
+  loop repeats a stretch of noise, a fast one becomes a pitch; an
+  oscillator algorithm is reset, as by a hard sync.
+* `RND RATE` sets how often `RANDOM` draws, from 0.05 to 51 Hz at one volt
+  per octave; at the bottom, `TRIG`, it draws at each rising edge of
+  `TRIG` instead, a sample and hold of random levels.
 
 ## Inputs
 
 A click on the right encoder opens the selected setting's input submenu
-(journal/D-036). Every number takes an input: `FREQ`, `DENSITY`, `RATE` and
-`CUTOFF` at one volt per octave, `SHAPE` and `RESO` at 20 % a volt, `SLOPE`
-3 dB an octave a volt, `LEVEL` 0 to 3 V over 0 to 5 V. Names take none. At start, as on the first version:
+(journal/D-036). Every number takes an input: frequencies, `DENSITY`,
+`RATE`, `CUTOFF`, `DECAY`, `LOOP` and `RND RATE` at one volt per octave;
+`SHAPE`, `WIDTH`, `SUSTAIN`, `DIST` and `RESO` at 20 % a volt; `SLOPE` 3 dB
+an octave a volt; `CRUSH` three bits a volt; `LEVEL` 0 to 3 V over 0 to
+5 V. Names take none. At start, as on the first version:
 
 | Input | Setting |
 |---|---|

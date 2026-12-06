@@ -1,12 +1,14 @@
 //! `ENTROPIC`'s noise as a generator (journal/D-044, D-061): what the applet
 //! publishes, what the loop prepares from it, what the audio context runs.
-//! Lane 0 carries the noise; the others rest at 0 V.
+//! Lane 0 carries the noise, lane 1 `RANDOM`'s level; the others rest at
+//! 0 V.
 
 use super::dsp::{Coefficients, Entropic, EntropicVoice};
 use crate::audio::Generator;
 use crate::platform::{CV_CHANNELS, MilliVolts};
 
-/// The entropic generator: one noise, on the first lane.
+/// The entropic generator: a noise on the first lane, a held level on the
+/// second.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EntropicGenerator;
 
@@ -30,6 +32,6 @@ impl Generator for EntropicGenerator {
 
     #[inline]
     fn next(state: &mut EntropicVoice) -> [MilliVolts; CV_CHANNELS] {
-        [state.next_sample(), 0, 0, 0]
+        [state.next_sample(), state.random(), 0, 0]
     }
 }

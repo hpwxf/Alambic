@@ -383,8 +383,8 @@ fn acidity_voice(criterion: &mut Criterion) {
     group.finish();
 }
 
-/// `ENTROPIC`'s lane (journal/D-061), its costliest program through a
-/// resonant filter; their setup; and the
+/// `ENTROPIC`'s lane (journal/D-061), its costliest program (`METAL`, six
+/// resonators) through a resonant filter, crushed; its setup; and the
 /// applet's picture, a tick of its own lane analysed.
 fn entropic_voice(criterion: &mut Criterion) {
     use oc_core::apps::entropic::EntropicApp;
@@ -394,13 +394,17 @@ fn entropic_voice(criterion: &mut Criterion) {
         program,
         frequency: 500,
         shape: 700,
+        extra: 700,
         mode,
         cutoff: 700,
         resonance: 800,
+        crush: 4,
+        looping: 0,
     };
     let sound = Entropic {
-        lane: Some(lane(Program::Fm, Mode::BandPass)),
+        lane: Some(lane(Program::Metal, Mode::BandPass)),
         amplitude: 1_500,
+        ..Entropic::OFF
     };
     let mut voice = Voice::new(48_000);
     voice.set_params(&Params::entropic(sound));
