@@ -190,7 +190,12 @@ fn draw_column(
         } else {
             TextStyle::lit(&FONT_5X8)
         };
-        text::draw(frame, label(index), Point::new(x + TEXT_INSET, top), style);
+        text::draw(
+            frame,
+            label(index),
+            Point::new(x + TEXT_INSET, top),
+            style.proportional(),
+        );
     }
 }
 

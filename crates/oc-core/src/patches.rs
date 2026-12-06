@@ -507,9 +507,7 @@ impl PatchPage {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            let mut label = TextBuf::<16>::new();
-            write_line(&mut label, PatchSlot::new(line), &self.directory);
-            text::draw(frame, label.as_str(), Point::new(TEXT_INSET, top), style);
+            draw_line(frame, top, PatchSlot::new(line), &self.directory, style);
             if picked && let Some(action) = self.action() {
                 let shown = if self.armed { "SURE?" } else { action.label() };
                 text::draw(
@@ -536,22 +534,44 @@ fn step(at: usize, delta: i8, len: usize) -> usize {
     usize::try_from(moved.clamp(0, last.max(0))).unwrap_or(0)
 }
 
-/// How a line reads: `1 NAME`, `2 ----` for an empty slot, `EXIT`.
-fn write_line(out: &mut TextBuf<16>, slot: Option<PatchSlot>, directory: &PatchDirectory) {
+/// Where a slot's name starts: after its number, one digit, and a space.
+const NAME_COLUMN: i32 = TEXT_INSET + 2 * FONT_5X8.advance();
+
+const _: () = assert!(PATCH_SLOTS < 10, "a slot's number is one digit");
+
+/// Draws a line, `top` its top row: `1 NAME`, `2 ----` for an empty slot,
+/// `EXIT`. The number keeps its cell, so the names line up after it, each
+/// proportional ([`TextStyle::proportional`]): a name that starts with `T`
+/// starts where one that starts with `P` does.
+fn draw_line(
+    frame: &mut FrameBuffer,
+    top: i32,
+    slot: Option<PatchSlot>,
+    directory: &PatchDirectory,
+    style: TextStyle,
+) {
     use core::fmt::Write as _;
 
     let Some(slot) = slot else {
-        let _ = write!(out, "EXIT");
+        text::draw(
+            frame,
+            "EXIT",
+            Point::new(TEXT_INSET, top),
+            style.proportional(),
+        );
         return;
     };
-    match directory.name(slot) {
-        Some(name) => {
-            let _ = write!(out, "{} {}", slot.number(), name.as_str());
-        }
-        None => {
-            let _ = write!(out, "{} ----", slot.number());
-        }
-    }
+    let mut number = TextBuf::<4>::new();
+    let _ = write!(number, "{}", slot.number());
+    text::draw(frame, number.as_str(), Point::new(TEXT_INSET, top), style);
+    let name = directory.name(slot);
+    let shown = name.as_ref().map_or("----", PatchName::as_str);
+    text::draw(
+        frame,
+        shown,
+        Point::new(NAME_COLUMN, top),
+        style.proportional(),
+    );
 }
 
 #[cfg(test)]
@@ -797,6 +817,26 @@ mod tests {
             assert!(frame.lit_pixels() > 0);
             page.update(&still(), [1, 0]);
         }
+    }
+
+    #[test]
+    fn a_name_starting_with_t_lines_up_with_the_others() {
+        use crate::framebuffer::ROW_HEIGHT;
+
+        let mut page = PatchPage::new();
+        let mut directory = PatchDirectory::EMPTY;
+        directory.set(PatchSlot::ALL[1], Some(PatchName::from_text("TAPE")));
+        directory.set(PatchSlot::ALL[2], Some(PatchName::from_text("PAD")));
+        page.set_directory(directory);
+        let mut frame = FrameBuffer::new();
+        page.render(&mut frame);
+        let first_lit = |row: i32| {
+            (super::NAME_COLUMN - 1..super::NAME_COLUMN + 5)
+                .find(|&x| (row * ROW_HEIGHT..(row + 1) * ROW_HEIGHT).any(|y| frame.pixel(x, y)))
+        };
+        assert_eq!(first_lit(2), Some(super::NAME_COLUMN), "TAPE");
+        assert_eq!(first_lit(3), Some(super::NAME_COLUMN), "PAD");
+        assert_eq!(first_lit(4), Some(super::NAME_COLUMN), "----");
     }
 
     #[test]

@@ -846,7 +846,7 @@ impl NotesApp {
                 frame,
                 row_label(fields),
                 Point::new(LIST_LEFT + 2, top),
-                style,
+                style.proportional(),
             );
             let slot = match fields {
                 [setting] => setting.input_slot(),

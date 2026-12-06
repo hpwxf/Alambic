@@ -417,7 +417,12 @@ impl SystemScreen {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            text::draw(frame, line.label(), Point::new(TEXT_INSET, top), style);
+            text::draw(
+                frame,
+                line.label(),
+                Point::new(TEXT_INSET, top),
+                style.proportional(),
+            );
             let mut value = TextBuf::<12>::new();
             self.value(line, &mut value);
             text::draw(frame, value.as_str(), Point::new(VALUE_COLUMN, top), style);
@@ -687,9 +692,25 @@ mod tests {
 
 #[cfg(test)]
 mod warning_tests {
-    use super::{Line, SystemScreen, VALUE_COLUMN};
+    use super::{Line, SystemScreen, TEXT_INSET, VALUE_COLUMN};
     use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
     use crate::settings::Settings;
+
+    #[test]
+    fn every_label_starts_on_the_same_column() {
+        // Opened on the first line, highlighted; the six under it, `TRIG
+        // DELAY` among them, are drawn lit.
+        let mut screen = SystemScreen::new();
+        screen.open(Settings::DEFAULT, Line::Contrast);
+        let mut frame = FrameBuffer::new();
+        screen.render(&mut frame, "");
+        for row in 2..=7 {
+            // From right of the scroll bar.
+            let first = (TEXT_INSET - 2..VALUE_COLUMN)
+                .find(|&x| (row * ROW_HEIGHT..(row + 1) * ROW_HEIGHT).any(|y| frame.pixel(x, y)));
+            assert_eq!(first, Some(TEXT_INSET), "row {row}");
+        }
+    }
 
     /// Whether anything is lit right of the value column on screen row
     /// `row`, past the room a value takes.

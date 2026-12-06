@@ -169,7 +169,12 @@ impl GlobalPage {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            text::draw(frame, line.label(), Point::new(TEXT_INSET, top), style);
+            text::draw(
+                frame,
+                line.label(),
+                Point::new(TEXT_INSET, top),
+                style.proportional(),
+            );
             if picked && self.armed {
                 text::draw(
                     frame,

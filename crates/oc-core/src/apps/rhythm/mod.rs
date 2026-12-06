@@ -853,7 +853,7 @@ impl RhythmApp {
                 frame,
                 setting.label(),
                 Point::new(LIST_LEFT + 2, top),
-                style,
+                style.proportional(),
             );
             let slot = setting.input_slot();
             // A setting that follows its input shows the input alone.
