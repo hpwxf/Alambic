@@ -1,94 +1,138 @@
-# D-045 — L'assignation des CV par le trait `App` : un mécanisme commun, atteint par la sonde
+# D-045 — CV assignment through the `App` trait: one shared mechanism, reached by the probe
 
 | | |
 |---|---|
-| **Identifiant** | D-045 |
-| **Date** | 2026-11-22 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | `cab6b5d` (ADR et plan) ; `fc4c04c` (cœur, 12b), `06c97b8` (protocole 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (page web, 12e), `e25b47d` (pile, 12f) ; adoptée en `1a6d35b` ; `CENTER` de la page à la clôture de l'étape (12g) |
-| **Relations** | prolonge D-035 (le sous-menu d'assignation) et D-036 (sa mécanique dans `oc_core::modulation`) ; étend le modèle de D-043 (trait `App`, protocole de la sonde) ; prépare la persistance des assignations (réserve de l'étape 8, D-028) |
+| **Identifier** | D-045 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | `cab6b5d` (entry and plan); `fc4c04c` (core, 12b), `06c97b8` (protocol 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (web page, 12e), `e25b47d` (stack, 12f); adopted in `1a6d35b`; [R1](#r1) `169b13d`; [R2](#r2) `c1aefc6` |
+| **Relations** | extends D-035 (the assignment submenu) and D-036 (its mechanics in `oc_core::modulation`); extends D-043's model (the `App` trait, the probe's protocol); revised by D-056 (the assignments in the host's pool); its `Assign` reads another instance's port since D-048; assignments saved in the patch by D-050 and D-060 |
 
-## 1. Contexte
+## 1. Context
 
-La sonde règle les paramètres d'une app par le trait `App` (`param_specs`, `get`, `set`, D-043) ; `ParamSpec::assignable`
-dit déjà qu'un paramètre prend une CV. Mais l'assignation elle-même (`modulation::Assign` : entrée, `SCALE`, `SHIFT`,
-`MIN` / `MAX`, effet) ne se lit ni ne se règle que sur le panneau : la page web montre une marque CV sans rien
-derrière.
+On 2026-11-22 the probe set an app's parameters through the `App` trait (`param_specs`, `get`, `set`, D-043), and
+`ParamSpec::assignable` already said that a parameter takes a CV. The assignment itself (`modulation::Assign`: input,
+`SCALE`, `SHIFT`, `MIN` / `MAX`, effect) could only be read and set on the panel. The web page showed a CV mark with
+nothing behind it.
 
-Sur le module, le sous-menu est commun (`modulation::editor::AssignEditor`, D-036), mais l'état qui l'entoure est
-recopié dans chacune des trois apps qui prennent des CV (`TONE`, `RATCHET`, `SUPERSAW`) : un tableau
-`assigns: [Assign; N]`, un `assigning: Option<AssignEditor>`, les dernières CV, les accesseurs `assign()`,
-`assigning()`, la lecture d'une entrée, l'ouverture, `follow`, `observe` et le dessin du sous-menu.
+On the module the submenu was shared (`modulation::editor::AssignEditor`, D-036), but the state around it was copied
+into each of the three apps that took CVs (`TONE`, `RATCHET`, `SUPERSAW`): an array `assigns: [Assign; N]`, an
+`assigning: Option<AssignEditor>`, the last CVs, the accessors, the reading of an input, opening, `follow`,
+`observe` and drawing the submenu.
 
-Constat : dans les trois apps, l'emplacement d'un `Assign` est **le rang du paramètre parmi les `assignable`** de ses
-`PARAM_SPECS` (`RATCHET` : `COUNT` 0, `FIRST` 1, `SHAPE` 2, `PROB` 3, les faces `GATE` et `DIVISION` n'en prenant
-pas). L'index d'un paramètre suffit donc à nommer son assignation, sans table propre à chaque app.
+In all three apps, an `Assign`'s slot was **the parameter's rank among the `assignable` ones** of its `PARAM_SPECS`
+(`RATCHET`: `COUNT` 0, `FIRST` 1, `SHAPE` 2, `PROB` 3; the faces `GATE` and `DIVISION` take none). A parameter's
+index was therefore enough to name its assignment, with no table of its own in each app.
 
-## 2. Options envisagées
+Later, the assignments left the applets' state for a pool kept by the host ([R2](#r2)).
 
-* **A — par app, des actions de sonde.** Chaque app expose ses assignations comme des paramètres de plus
-  (`NOTE CV`, `NOTE SCALE`…). Rien à changer au protocole, mais six paramètres de plus par réglage assignable, des
-  noms inventés par app, et la page ne sait pas qu'ils forment un sous-panneau.
-* **B — au trait, emplacement par le rang parmi les `assignable`.** Le trait gagne `assigns()` / `assigns_mut()`
-  (la tranche des assignations de l'app) et `assign_sweep(param)`, la plage qui balaie le paramètre ;
-  `assign(param)` / `set_assign(param, assign)` s'en déduisent, une fois pour toutes, en méthodes de `dyn App` :
-  en méthodes par défaut du trait, chaque app en aurait une copie dans sa table (≈ 1,9 Kio de `.text` pour sept
-  apps, mesuré en 12b). L'état et l'aiguillage du sous-menu sortent dans un
-  type commun de `modulation`. Le protocole gagne `GetAssign` / `SetAssign` et une réponse `Assign`.
-* **C — un registre de modulations dans le moteur**, hors des apps, que le moteur appliquerait avant `update`.
-  C'est la forme d'un routage interne à venir, mais l'effet d'une CV sur une valeur (`MUL` sur un compte, `SET` sur
-  une note) est propre à l'app (D-036) : le moteur devrait connaître ce que chaque paramètre veut dire.
+## 2. Options considered
 
-## 3. Ce que l'assistant a proposé
+**How the probe reaches an assignment:**
 
-B. L'app reste propriétaire de ses assignations et de ce qu'elles font à ses valeurs ; le trait n'en voit qu'une
-tranche et une plage. Une valeur venue de la sonde passe les mêmes bornes que le panneau (`Assign::check`, comme
-`ParamSpec::check`). `CENTER`, qui a besoin des lectures vues, se fait côté hôte : la sonde lit les CV dans `Stream`
-et appelle la même fonction `Assign::center` que le module, avec la plage `assign_sweep` ; le module n'a pas à garder
-de fenêtre de lectures hors du sous-menu. `DescribeApp` envoie l'assignation de chaque paramètre assignable après son
-`Spec`, pour que la page n'ait qu'un échange à faire. La page bâtit un seul sous-panneau, instancié sous chaque réglage
-assignable.
+* **A** — per app, through probe parameters: each app exposes its assignments as more parameters (`NOTE CV`,
+  `NOTE SCALE`…). No protocol change, but six more parameters per assignable setting, names invented per app, and
+  the page cannot tell that they form a subpanel.
+* **B** — through the trait, the slot being the rank among the `assignable` parameters. The submenu's state and its
+  dispatch move to a shared type of `modulation`. The protocol gains `GetAssign` / `SetAssign` and an `Assign`
+  reply.
+* **C** — a registry of modulations in the engine, outside the apps, applied before `update`. That is the shape of
+  internal routing, but a CV's effect on a value (`MUL` on a count, `SET` on a note) is the app's own (D-036): the
+  engine would have to know what each parameter means.
 
-## 4. Ce que nous avons décidé, et pourquoi
+**Where `assign` / `set_assign` live:** default methods of the trait; methods of `dyn App` (12b); methods of
+`AppHost`, once the host keeps the assignments ([R2](#r2)).
 
-B, adoptée le 2026-11-22 sur les deux critères posés à la proposition :
+**Where `CENTER` runs for the probe:** on the module, with a window of readings kept per slot; or on the host, from
+the readings of `Stream`.
 
-* **les écrans de référence restent identiques** après la mise en commun dans `Modulations` (12b) : les scénarios
-  d'`oc-sim` passent sans `UPDATE_SCREENS` ;
-* **la CLI règle une assignation sur le module** (12d) : `cargo probe assign supersaw detune input=cv2 effect=add`
-  appliquée, relue par `assign` et marquée `+CV2` à l'écran ; `cargo probe app` décrit les six applets.
+## 3. Decision
 
-Pourquoi B : l'app garde ce qu'une CV fait à ses valeurs (D-036), le trait n'en voit qu'une tranche et une plage, et
-l'index d'un paramètre suffit à nommer son entrée, si bien que le panneau, la sonde, la CLI et la page web passent par
-un seul mécanisme sans code propre à chaque app. Deux précisions venues de la mise en œuvre :
-`assign` / `set_assign` sont des méthodes de `dyn App`, pas des méthodes par défaut du trait (une copie par table
-d'app coûtait ≈ 1,9 Kio de `.text`) ; `CENTER` se fait côté hôte, sur les lectures de `Stream`, avec le même
-`Assign::center`.
+**B.**
 
-Restaient à essayer sur le module, sans enjeu pour la décision : le sous-panneau web champ par champ (TESTING 9.1c) et
-`--center` sous un LFO (TESTING 9.1b) ; essayés, concluants (2026-11-24). Le plan est
-`docs/plan/etape-12-assignation-sonde.md`, l'avancement `docs/plan/avancement/etape-12.md`.
+* An assignment's slot is its parameter's rank among the `assignable` ones (`modulation::slots::slot_of`); the
+  parameter's index names it.
+* The host keeps the assignments in its pool and reaches one by instance and parameter index: `AppHost::assign` /
+  `set_assign` ([R2](#r2), D-056).
+* The trait gives `assign_sweep(index)`, the signal that sweeps the parameter end to end. The applet keeps the state
+  of its submenu (`AssignMenu`) and what a CV does to its values (D-036).
+* An assignment's input is a jack or another instance's port (`Source`, D-048) ([R3](#r3)).
+* A value from the probe passes the bounds the submenu stops at (`Assign::check`, as `ParamSpec::check` for a
+  parameter); a full pool refuses (`Refused::Full`, D-056).
 
-### Complément du 2026-11-24 : `CENTER` dans la page
+**The probe:**
 
-La page gagne le `CENTER` de la CLI, sans rien changer à la décision : elle lit le flux à chaque tick pendant
-quelques secondes, garde les échantillons sur une durée de l'horloge du module, comme `cargo probe`, et
-ajuste l'entrée par `oc_probe::apps::centered`, donc par le même `Assign::center` que le module. Firmware inchangé.
+* `GetAssign` and `SetAssign` (`crates/oc-protocol/src/lib.rs`); `DescribeApp` sends each assignable parameter's
+  `Assign` after its `Spec`, so the page needs one exchange.
+* The CLI: `cargo probe assign`.
+* `CENTER` runs on the host: the CLI and the page read the CVs in `Stream` and fit the input with
+  `oc_probe::apps::centered`, which calls the module's own `Assign::center` with the range from `assign_sweep`
+  ([R1](#r1)).
 
-## 5. Ce qui nous ferait changer d'avis
+**The web page** builds one CV subpanel, instantiated under each assignable setting.
 
-* Une app dont l'assignation ne suit pas le rang des `assignable` (deux paramètres partageant une entrée, un
-  paramètre à deux entrées) : il faudrait une table explicite paramètre → emplacement.
-* Le routage entre apps (D-043, à terme) qui demanderait qu'une modulation vienne d'ailleurs qu'une entrée CV : C
-  redeviendrait d'actualité, l'`Assign` gagnant une source plus générale.
-* `CENTER` côté hôte trop imprécis (la sonde échantillonne `Stream` moins souvent que le module ne lit ses CV) :
-  une action `Center` sur le module, avec une fenêtre gardée par emplacement.
+## 4. Why
 
-## Révision du 2026-12-05 : les assignations quittent l'applet (D-056)
+* **B rather than A.** One mechanism serves the panel, the probe, the CLI and the page, with no code of its own in
+  each app; A multiplies parameters and names, and hides that they form a subpanel.
+* **B rather than C.** The app keeps what a CV does to its values (D-036); C would make the engine know what each
+  parameter means.
+* **The rank among the `assignable` rather than a table per app.** The three apps already placed their assignments
+  that way; the parameter's index is enough.
+* **Not default methods of the trait.** Each app's vtable would carry a copy: about 1.9 KiB of `.text` for seven
+  apps, measured in 12b.
+* **The host's pool rather than each applet's array** ([R2](#r2)). The reasoning is D-056's.
+* **`CENTER` on the host rather than on the module.** It needs the readings seen; the module would have to keep a
+  window of readings outside the submenu.
 
-Les assignations et leurs lectures ne sont plus gardées par chaque applet dans un `Modulations<N>`, une case par
-réglage assignable, mais par l'hôte, dans une réserve commune où une entrée n'existe que pour une assignation
-différente de `Assign::NONE` (D-056). L'emplacement d'une entrée reste le rang du réglage parmi les `assignable` ; la
-sonde garde `GetAssign` / `SetAssign`, qui passent par `AppHost` au lieu de `dyn App::assign` / `set_assign`, et
-gagne le refus `Full`. L'applet ne garde que l'état de son sous-menu (`AssignMenu`).
+## 5. What would change our mind
+
+* An app whose assignment does not follow the rank among the `assignable` (two parameters sharing an input, a
+  parameter with two inputs): an explicit table from parameter to slot.
+* `CENTER` on the host too imprecise (the probe samples `Stream` less often than the module reads its CVs): a
+  `Center` action on the module, with a window kept per slot.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-22: initial decision, adopted
+
+* Option B. The trait gained `assigns()` / `assigns_mut()` (the app's slice of assignments) and `assign_sweep`;
+  `assign` / `set_assign` were methods of `dyn App`, derived once. The submenu's state moved to a shared type,
+  `modulation::slots::Modulations`.
+* Protocol 8 (`GetAssign`, `SetAssign`, the `Assign` reply); the CLI's `cargo probe assign`; one web subpanel.
+* Adopted on the two criteria set at the proposal: reference screens identical after the sharing (12b), and the CLI
+  setting an assignment on the module (12d). The web subpanel and `--center` under an LFO were tried on the module
+  on 2026-11-24.
+* Signal recorded then: routing between apps asking for a modulation from elsewhere than a CV input would bring C
+  back; see [R3](#r3).
+
+<a id="r1"></a>
+
+### R1 — 2026-11-24: `CENTER` in the web page
+
+The page gains the CLI's `CENTER`: it reads the stream at every tick for a few seconds, keeps the samples over a
+span of the module's clock as `cargo probe` does, and fits the input by `oc_probe::apps::centered`, hence by the same
+`Assign::center`. Firmware unchanged; the decision unchanged.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-05: the assignments leave the applet (D-056)
+
+* The assignments and their readings are no longer kept by each applet in a `Modulations<N>`, one cell per
+  assignable setting, but by the host, in a shared pool where an entry exists only for an assignment other than
+  `Assign::NONE`.
+* A slot is still the setting's rank among the `assignable` ones.
+* The probe keeps `GetAssign` / `SetAssign`, which go through `AppHost` instead of `dyn App`, and gains the refusal
+  `Full`.
+* The applet keeps only its submenu's state (`AssignMenu`).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: recorded on consolidation, an input from another instance (D-048)
+
+* Internal routing (D-048, 2026-11-27) gave `Assign::input` a `Source`: a jack or another instance's port.
+* The signal of [R0](#r0) was met without C: the assignment gained a more general source, and the app still decides
+  what it does to its values.
