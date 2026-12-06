@@ -5,7 +5,7 @@ picked among seventeen, through a resonant filter, crushed and looped if
 wanted, shaped by an envelope a trigger starts; and beside it `RANDOM`, a
 random control voltage. It lives in the `SOUND` column of the app menu.
 
-## Ports
+## Patching
 
 | Port | Default | What it carries or reads |
 |---|---|---|
@@ -21,7 +21,7 @@ journal/D-048). To move `ACIDITY`'s `RESO` at random, for example, pick
 `1:RANDOM` as its input. Every port can be routed elsewhere on the routing
 page (a long press of `up`); `OUT` at `OFF` is not computed at all.
 
-## Pages
+## Settings
 
 Three pages of four rows at most. The left encoder walks the settings
 shown, the right one changes the selected one; a name (an algorithm, a
@@ -38,6 +38,13 @@ leaves a row free there: it stays where the hand finds it. Each algorithm
 keeps its own settings: `FREQ` and `SHAPE` wait while `GRIT` plays on its
 `DENSITY`. The probe and the patch file name every setting as the screen
 does; one the algorithm does not take is shown inactive there.
+
+At start: `CLUSTER` at 160 Hz, half detuned, unfiltered (`FILTER OFF`), not
+crushed, no envelope (`DECAY OFF`), `LEVEL` 1.5 V, no loop, `RANDOM` drawn
+at 3.2 Hz. An algorithm picked for the first time starts from its own
+defaults: `GRIT` at 1.3 kHz, `COLOR` white and not held, uniform draws, a
+third of `BAND`'s width, half of `METAL`'s sustain, `BYTE`'s first formula;
+the filter, once on, nearly open with a little resonance.
 
 ## Algorithms
 
@@ -113,7 +120,7 @@ steps.
   per octave; at the bottom, `TRIG`, it draws at each rising edge of
   `TRIG` instead, a sample and hold of random levels.
 
-## Inputs
+## CV inputs
 
 A click on the right encoder opens the selected setting's input submenu
 (journal/D-036). Every number takes an input: frequencies, `DENSITY`,
@@ -124,7 +131,7 @@ an octave a volt; `CRUSH` three bits a volt; `LEVEL` 0 to 3 V over 0 to
 in its submenu, so that a cable meant for another applet moves nothing
 here.
 
-## The picture
+## The screen
 
 Under the settings, the noise is drawn as it sounds. Here `COLOR` at
 `SLOPE` `PINK`, not held, unfiltered, from the simulator
@@ -153,3 +160,18 @@ The applet plays its own copy of the noise for the picture, at 48 kHz
 whatever the backend's rate: the picture is the same in the simulator, in
 Rack and on the module. The low bands settle in about half a second, the
 high ones at once.
+
+## Through the probe
+
+The parameters are named as the screen names them. Frequencies, densities,
+rates, the cutoff, `DECAY`, `LOOP` and `RND RATE` are in octaves above their
+lowest value, to the hundredth; amounts in percent; `SLOPE` in decibels an
+octave; `CRUSH` in bits taken; names by their name; `LEVEL` in volts. What
+plays can be read: `FREQ NOW` and `CUTOFF NOW` in hertz, `RANDOM NOW` in
+volts.
+
+```sh
+cargo probe app entropic
+cargo probe set entropic algo metal
+cargo probe get entropic randomnow
+```

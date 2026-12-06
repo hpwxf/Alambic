@@ -9,7 +9,7 @@
 //! (`SLIDE`); the routing page may plug other triggers or the ports of
 //! another instance in (journal/D-046, D-048), and turn `GATE` off, which
 //! leaves the VCA open (`OPEN`: it rests high). A strike starts the
-//! envelopes again, and `ACC` high then (or in the next millisecond)
+//! envelopes again, and `ACC` high then (or in the next two milliseconds)
 //! accents it. A gate held from one note to the next with no strike between
 //! ties them; with `LEGATO ON` the pitch slides to a new note once the gate
 //! has been held a little past the strike, as the TB-303's does, and

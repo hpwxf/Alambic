@@ -212,8 +212,7 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
   100 %.
 * A long press on the right encoder (a second) draws a new note for that
   step alone, by the rules above, its gate untouched. Out of the editor, the
-  long press is kept for the app's options page, to come, which a long
-  press of `down` will open too.
+  long press is the freeze (README; journal/D-049).
 * Another left click leaves.
 
 The clock keeps running while you edit: the edited step plays its new note
@@ -280,5 +279,7 @@ cargo probe get melody note
 cargo probe act melody reroll
 ```
 
-The steps' notes and rhythm are not visible to the probe, and are not saved: the
-sequence starts from the same seed at each start.
+The steps' notes and rhythm are not parameters, so the probe does not show
+them; they are saved in a patch, on the module (`PATCHES`) or in a file
+(`cargo probe save`), and come back when it loads (journal/D-050). Without a
+patch, the sequence starts from the same seed at each start.

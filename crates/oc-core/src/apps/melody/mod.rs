@@ -857,8 +857,8 @@ impl MelodyApp {
                 }
             }
             // A short click toggles the step's gate; a long press draws it
-            // a new note, the long press out of the editor being kept for
-            // the app's options (journal/D-047, revision of 2026-11-27).
+            // a new note, the long press out of the editor being the
+            // freeze (journal/D-047, revision of 2026-11-27; D-049).
             if input.buttons.tapped(Button::RightEncoder) {
                 let plays = self
                     .sequence

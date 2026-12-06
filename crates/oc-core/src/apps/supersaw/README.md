@@ -6,7 +6,7 @@ a one-pole high-pass on the fundamental, a blend into a pulse with variable
 width, mono or stereo spread, and a sub-octave sawtooth. It lives in the
 `SOUND` column of the app menu.
 
-## Ports
+## Patching
 
 | Port | Default | What it carries |
 |---|---|---|
@@ -73,7 +73,7 @@ so an unplugged jack moves nothing.
 past `CV4` to `1:NOTE` (`MELODY` in slot 1) so the bank tracks the melody's
 pitches directly.
 
-## Screen
+## The screen
 
 The title bar shows `SUPERSAW` and the pitch played as its nearest note and
 the cents it lies off it (`A2` and `+ 0c`, the sign always in the same column), what a player tunes by: the note
@@ -87,3 +87,17 @@ the `SHAPE` row also draws two periods of the played waveform between its
 label and its value. At the bottom, seven vertical bars over a dotted baseline
 show the voices as played: each bar sits at its pitch offset from the
 fundamental and stands as tall as its gain.
+
+## Through the probe
+
+The parameters are those of the table above, by name: `NOTE` (a note's name
+such as `A2`, or its MIDI number), the amounts in percent, `LEVEL` in volts,
+`STEREO` on or off. What plays once the inputs moved the settings can be
+read: `FREQ` (hertz), `DETUNE NOW`, `MIX NOW`, `SHAPE NOW`, `WIDTH NOW`
+(percent) and `LEVEL NOW` (volts).
+
+```sh
+cargo probe app supersaw
+cargo probe set supersaw detune 70
+cargo probe get supersaw freq
+```
