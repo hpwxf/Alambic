@@ -1,105 +1,172 @@
-# D-001 — Conventions du dépôt : `PLAN.md` index, `docs/plan/`, journal, langue, définition de « fait »
+# D-001 — Repository conventions: `PLAN.md` as an index, `docs/plan/`, the journal, language, definition of done
 
 | | |
 |---|---|
-| **Identifiant** | D-001 |
-| **Date** | 2026-11-16 |
-| **Auteur** | Pascal Havé |
-| **Statut** | adoptée, révisée |
-| **Commits** | commit d'ouverture du journal (D-001 à D-023) |
+| **Identifier** | D-001 |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Author** | Pascal Havé |
+| **Status** | adopted, revised |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3) |
 
-## 1. Contexte
+## 1. Context
 
-Le dépôt a 24 commits, écrits en sessions d'assistants successives (Junie en août, Claude en septembre) qui ne
-partagent aucun contexte. La continuité reposait sur quatre supports hétérogènes :
+On 2026-11-16 the repository had 24 commits, written in successive assistant sessions (Junie in August, Claude in
+September) that shared no context. Continuity rested on four unrelated supports:
 
-* `.junie/plans/oc-rust-firmware-foundation.md` — le plan de fondation, en français, avec ses « Key Decisions »
-  et ses écarts (pas de `memory.x`, pas de `flip-link`, Renode non fait). `AGENTS.md` le désigne comme l'endroit
-  où vit « the historical rationale for every decision » ;
-* `AGENTS.md`, `TESTING.md`, `README.md`, `crates/oc-firmware/MEMORY.md` — documentation technique en anglais, à
-  jour sur certains points et périmée sur d'autres (voir D-011, D-015) ;
-* les messages de commit, très argumentés pour certains (`a839a03`, `8bdd9bc`), d'une ligne pour d'autres ;
-* des fichiers **exclus de git** par `.git/info/exclude` : `HARDWARE.md`, `TODO.md` et un second plan,
-  `.junie/plans/isr-16khz-dual-rate.md`, qui contient la prochaine décision d'architecture (D-023) — déplacé sous
-  `docs/plan/etape-3-plan-a-isr-16khz.md` au lot 3a.
+* `.junie/plans/oc-rust-firmware-foundation.md`: the foundation plan, in French, with its "Key Decisions" and its
+  deviations (no `memory.x`, no `flip-link`, Renode not done). `AGENTS.md` named it as the place for "the historical
+  rationale for every decision";
+* `AGENTS.md`, `TESTING.md`, `README.md`, `crates/oc-firmware/MEMORY.md`: technical documentation in English,
+  current on some points and stale on others (see D-011, D-015);
+* commit messages, some closely argued (`a839a03`, `8bdd9bc`), others one line long;
+* files **excluded from git** by `.git/info/exclude`: `HARDWARE.md`, `TODO.md` and a second plan,
+  `.junie/plans/isr-16khz-dual-rate.md`, which held the next architectural decision (D-023).
 
-Aucun de ces supports ne répond à « pourquoi ce choix, contre quoi, et qu'est-ce qui le remettrait en cause ».
-Les dépôts frères `make_sound` (D-001) et `slidekit` (D-002, D-016) ont déjà payé cette question.
+None of them answered "why this choice, against what, and what would call it into question". The sibling
+repositories `make_sound` (D-001) and `slidekit` (D-002, D-016) had already paid for that question.
 
-## 2. Options envisagées
+Two needs appeared later:
 
-**A** — Garder l'existant : le plan Junie comme mémoire des décisions, `AGENTS.md` comme référence. Rien à écrire,
-mais le plan Junie est un document de livraison figé (ses étapes sont cochées) : il ne sait pas recevoir les
-décisions postérieures (menu d'applets, SH1106, USB CDC) ni leurs révisions.
+* `AGENTS.md` grew to 446 lines, loaded in every agent session ([R2](#r2)).
+* The journal's entries became long to read, for a person and for a model's context, because each revision was
+  appended to a text that it contradicted ([R3](#r3)).
 
-**B** — Un `PLAN.md` unique qui absorbe tout. Simple, mais `slidekit` a dû l'éclater à 89 Ko (slidekit/D-016).
+## 2. Options considered
 
-**C** — L'état final de `make_sound` : `PLAN.md` réduit à un **index** (carte, bilan d'une ligne par étape, étape en
-cours, décisions actées), détail sous `docs/plan/`, arbitrages dans `journal/`, entrées antérieures reconstruites
-et marquées comme telles (méthode `slidekit`).
+**Where decisions live:**
 
-## 3. Ce que l'assistant a proposé
+* **A** — keep what exists: the Junie plan as the memory of decisions, `AGENTS.md` as the reference. Nothing to
+  write, but the Junie plan is a frozen delivery document (its steps are ticked): it cannot take later decisions
+  or their revisions.
+* **B** — a single `PLAN.md` that absorbs everything. Simple, but `slidekit` had to split it at 89 KB
+  (slidekit/D-016).
+* **C** — `make_sound`'s final layout: `PLAN.md` reduced to an **index**, detail under `docs/plan/`, trade-offs in
+  `journal/`, earlier entries rebuilt and marked as such (`slidekit`'s method).
 
-**C**, en reprenant le format d'ADR de `make_sound/journal/README.md` (cinq champs, règle d'antériorité), la section
-« entrées rétrospectives » de `slidekit/journal/README.md`, et en ajoutant une section « Points ouverts (revue) »
-pour consigner les doutes de la relecture sans changer le statut des décisions.
+**Where agent instructions live:**
 
-## 4. Ce que nous avons décidé, et pourquoi
+* everything in `AGENTS.md`;
+* `AGENTS.md` reduced to what every task needs, the detail per domain in appendices it routes ([R2](#r2));
+* the architecture moved to `docs/plan/architecture.md`, `AGENTS.md` reduced to the pitfalls.
 
-**C**, avec les conventions suivantes :
+**How an entry carries its revisions:**
 
-* **Documents** : `PLAN.md` est le point d'entrée imposé par `AGENTS.md`. `docs/plan/roadmap.md` (étapes, questions
-  ouvertes), `docs/plan/avancement/etape-N.md` (fait, mesuré, corrigé, pour chaque étape terminée), un fichier
-  `docs/plan/etape-N-*.md` au démarrage de chaque étape. L'architecture reste dans `AGENTS.md` (déjà exacte sur la
-  structure, et lue par les agents) : pas de `docs/plan/architecture.md` en doublon.
-* **Consignes aux agents** : `AGENTS.md` est la **seule source de vérité** pour tous les agents (Claude Code, Junie,
-  …). `CLAUDE.md` n'est plus suivi par git (`.gitignore`) : fichier local qui importe `AGENTS.md` (`@AGENTS.md`) et
-  n'ajoute que des notes propres à Claude Code. Ce qui compte pour le dépôt (commandes, règles, plan, journal) va
-  dans `AGENTS.md`, jamais seulement dans un fichier d'outil.
-* **Plans d'assistant** : le plan de fondation `.junie/plans/oc-rust-firmware-foundation.md` reste en place comme plan
-  de l'étape 0 ; un plan d'assistant qui porte une décision d'architecture doit être **suivi par git** — le plan ISR
-  exclu par `.git/info/exclude` ne peut pas rester la seule trace de D-023.
-* **Langue** : documents de travail (`PLAN.md`, `docs/plan/`, `journal/`) en français ; code, commentaires, messages
-  de commit, `README.md`, `AGENTS.md`, `TESTING.md` en anglais.
-* **Définition de « fait »** : `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
-  `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf -- -D warnings`, `cargo test --all-features` et
-  `cargo xtask build && cargo xtask size` passent en local — c'est-à-dire **exactement ce que rejoue la CI**
-  (D-017). Toute différence entre la commande locale et la commande CI est un défaut (voir D-013, point ouvert).
-* **Écarts consignés** : quand l'implémentation contredit un plan ou une décision, on corrige le plan et on révise
-  l'ADR dans le même commit.
+* dated sections appended after the initial text, which stays as written;
+* the text in force consolidated at the top, the revisions as short dated sections after it ([R3](#r3)).
 
-## 5. Ce qui nous ferait changer d'avis
+**The journal's language:**
 
-* Si une étape se termine sans fichier d'avancement, ou si une décision d'architecture entre dans un commit sans
-  entrée du journal : la convention n'est pas tenue et il faut la simplifier plutôt que la laisser pourrir.
-* Si `AGENTS.md` et le journal se mettent à se contredire, il faudra sortir l'architecture dans
-  `docs/plan/architecture.md` (en français) et réduire `AGENTS.md` aux pièges.
+* French, like the other working documents;
+* English, like the code and `AGENTS.md` ([R3](#r3)).
 
-## Révision du 2026-11-18 — `HARDWARE.md` versionné sous `docs/hardware.md`
+## 3. Decision
 
-À la demande de l'utilisateur, le guide du matériel, jusque-là un fichier local non suivi, devient
-`docs/hardware.md`, en français comme les autres documents de travail. Il distingue ce qui relève du principe, de la
-spécification (fiches, manuel de référence), de ce module (assemblage et mesures) et du firmware ; la même distinction
-vaut pour les rapports d'étape. La partie générique de l'ancien fichier (exemples RTIC, tableau Linux / embarqué,
-« ADC externes ») n'est pas reprise : elle ne décrivait pas ce module.
+**Option C**, with the following conventions.
 
+**Documents:**
 
-## Révision du 2026-11-20 — `AGENTS.md` réduit, détail dans `docs/agents/`
+* `PLAN.md` is the entry point that `AGENTS.md` imposes: map, one-line summary per step, current step, decisions
+  taken.
+* `docs/plan/roadmap.md` holds the steps and open questions.
+* `docs/plan/avancement/etape-N.md` records what was done, measured and corrected, for each finished step.
+* A file `docs/plan/etape-N-*.md` opens each step.
+* `docs/hardware.md` is the hardware guide ([R1](#r1)). It separates the principle, the specification (data
+  sheets, reference manual), this module (assembly and measurements) and the firmware.
 
-À la demande de l'utilisateur. `AGENTS.md` faisait 446 lignes, chargées à chaque session d'agent, et répétait le
-code (docs de module de `main.rs`, `audio.rs`, `oc_core::audio`), `PLAN.md` (les réserves des étapes),
-`crates/oc-firmware/MEMORY.md` et lui-même (tableau des crates et index des fichiers) ; il portait aussi des mesures
-déjà périmées (coût de l'interruption audio). La cause est la taille, pas une contradiction avec le journal : la
-piste du § 5 (`docs/plan/architecture.md` en français) n'est pas prise.
+**Agent instructions:**
 
-* `AGENTS.md` garde ce que toute tâche demande : où lire, règles de travail (plan, journal, langue, « fait »),
-  commandes courantes, règles faciles à casser, style. Il reste la **seule source de vérité** des agents.
-* Le détail par domaine passe dans des annexes en anglais que `AGENTS.md` route, lues quand la tâche touche leur
-  domaine : `docs/agents/firmware.md` (chaîne croisée, les deux contextes, l'écran, la mesure des coûts),
-  `docs/agents/code-map.md` (les crates, où vit quoi), `docs/agents/tools.md` (sonde, navigateur, VCV Rack,
-  publication, bancs). Ce qu'une docs de module dit déjà n'y est pas recopié : elles y renvoient.
-* Aucune mesure dans ces fichiers (elles vont dans `docs/plan/avancement/`) ; les lacunes connues renvoient aux
-  réserves de `PLAN.md`.
+* `AGENTS.md` is the **single source of truth** for every agent (Claude Code, Junie, …).
+* `CLAUDE.md` is not tracked by git: a local file that imports `AGENTS.md` and adds Claude Code notes only.
+* `AGENTS.md` keeps what every task needs: where to read, working rules, common commands, rules easy to break,
+  style ([R2](#r2)).
+* The detail per domain lives in English appendices that `AGENTS.md` routes: `docs/agents/firmware.md`,
+  `docs/agents/code-map.md`, `docs/agents/tools.md` ([R2](#r2)). They refer to module docs rather than copy them.
+* No measurement goes in these files; measurements go in `docs/plan/avancement/`.
 
-Ce qui ferait revenir en arrière : un agent qui casse une règle parce qu'elle n'est plus que dans une annexe (la
-remonter dans `AGENTS.md`) ; une annexe qui dérive du code (la réduire à des renvois vers les docs de module).
+**Assistant plans:** the foundation plan stays as step 0's plan. An assistant plan that carries an architectural
+decision must be **tracked by git**.
+
+**The journal** ([R3](#r3)):
+
+* each entry gives the text in force first (fields 1 to 5), then its revisions under `## Revisions`;
+* an entry does not say who proposed what; an option defended then rejected is listed and its rejection argued;
+* the format is in `journal/README.md`.
+
+**Language** ([R3](#r3)):
+
+* English: code, comments, commit messages, `README.md`, `AGENTS.md`, `docs/agents/`, `TESTING.md`, and
+  `journal/`;
+* French: `PLAN.md`, `docs/plan/`, `docs/hardware.md`;
+* entries written in French before 2026-12-06 move to English at their next revision.
+
+**Definition of done:** the CI commands pass locally — **exactly what CI replays** (D-017). Any difference between
+the local command and the CI command is a defect.
+
+**Recorded deviations:** when the implementation contradicts a plan or a decision, the plan is corrected and the
+ADR revised in the same commit.
+
+## 4. Why
+
+* **C rather than A.** The Junie plan cannot receive later decisions nor their revisions.
+* **C rather than B.** A single plan grows until it must be split, as in `slidekit`.
+* **`AGENTS.md` as the single source of truth.** Several agents work on the repository; a rule kept only in one
+  tool's file is invisible to the others.
+* **Appendices rather than a single `AGENTS.md`** ([R2](#r2)). `AGENTS.md` is loaded in every session. At 446 lines
+  it repeated the code, `PLAN.md` and itself, and carried stale measurements. The cause was size, not a
+  contradiction with the journal, so `docs/plan/architecture.md` was not needed.
+* **The text in force first** ([R3](#r3)). Reading an entry should not mean replaying its revisions. A model judging
+  the current code reads fields 1 to 5 only.
+* **The journal in English** ([R3](#r3)). The journal is read mostly next to the code and `AGENTS.md`, which are in
+  English. English also costs a model fewer tokens than French for the same content.
+
+## 5. What would change our mind
+
+* A step that ends without a progress file, or an architectural decision committed without a journal entry: the
+  convention is not kept, and must be simplified rather than left to rot.
+* `AGENTS.md` and the journal contradicting each other: move the architecture to `docs/plan/architecture.md` and
+  reduce `AGENTS.md` to the pitfalls.
+* An agent breaking a rule that now lives only in an appendix: move it back into `AGENTS.md`.
+* An appendix that drifts from the code: reduce it to references to the module docs.
+* A consolidated text that drifts from what its revisions say: write revisions as full sections again.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-11-16: initial decision
+
+* Option C, with the conventions above for documents, agent instructions, assistant plans and the definition of
+  done.
+* Language: working documents (`PLAN.md`, `docs/plan/`, `journal/`) in French; code, comments, commit messages,
+  `README.md`, `AGENTS.md`, `TESTING.md` in English.
+* The ADR format comes from `make_sound/journal/README.md` (five fields, precedence rule), with the retrospective
+  section of `slidekit/journal/README.md` and an added "open points (review)" section. Field 3 was then "What the
+  assistant proposed".
+
+<a id="r1"></a>
+
+### R1 — 2026-11-18: `HARDWARE.md` tracked as `docs/hardware.md`
+
+* The hardware guide, until then an untracked local file, becomes `docs/hardware.md`, in French like the other
+  working documents.
+* The generic part of the old file (RTIC examples, Linux / embedded table, "external ADCs") is not kept: it did not
+  describe this module.
+
+<a id="r2"></a>
+
+### R2 — 2026-11-20: `AGENTS.md` reduced, detail in `docs/agents/`
+
+* `AGENTS.md` went from 446 lines to what every task needs.
+* The detail per domain moved to `docs/agents/firmware.md`, `docs/agents/code-map.md` and `docs/agents/tools.md`.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the journal in English, the text in force first
+
+* Entries give the consolidated text in force first, then short dated revisions under `## Revisions`, each with an
+  explicit anchor that the text refers to.
+* Field 3 "What the assistant proposed" is removed; fields become Context, Options considered, Decision, Why, What
+  would change our mind.
+* `journal/` moves to English, with a glossary for the terms carried over from French, `docs/GLOSSARY.md` since D-063.
+* The index in `journal/README.md` describes the decisions in force only.
+* First entry in the new format: D-001; D-027 and D-047 follow.

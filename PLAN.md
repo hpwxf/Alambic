@@ -207,7 +207,7 @@ Valeurs seules ; le raisonnement est dans `journal/`.
 
 | Sujet | Valeur | ADR |
 |---|---|---|
-| conventions | `PLAN.md` index, `docs/plan/`, journal d'ADR, docs de travail en français, code et commits en anglais | D-001 |
+| conventions | `PLAN.md` index, `docs/plan/`, journal d'ADR (texte en vigueur d'abord, révisions à la suite, en anglais, glossaire), docs de travail en français, code, commits et journal en anglais | D-001 |
 | cœur | `oc-core` `no_std`, `forbid(unsafe_code)`, six traits de plateforme, `Engine::tick` seul point d'appel | D-002 |
 | crates | `oc-core`, `oc-dsp` (DSP, en `3`, D-038), `oc-drivers`, `oc-firmware`, `oc-board` (brochage), `oc-realtime` (chemin temps réel, en `3`) (hors `default-members`), `oc-sim`, `oc-vcv-ffi`, `oc-buildinfo` (dépendance de build), `xtask` ; `oc-image`, `oc-halfkay`, `oc-web` (outils web) | D-003, D-025, D-031 |
 | chaîne croisée | `thumbv7em-none-eabihf`, `t4link.x` généré par `imxrt-rt`, pas de `memory.x` ni `flip-link`, outils LLVM du sysroot, jamais `RUSTFLAGS` | D-004 |

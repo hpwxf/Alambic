@@ -1,133 +1,171 @@
-# Journal de décisions — `Alambic`
+# Decision journal — `Alambic`
 
-Journal d'ADR (*Architecture Decision Records*) : un fichier par arbitrage d'architecture, avec les options
-écartées et ce qui ferait changer d'avis. Format repris de `~/haveneer/make_sound/journal` et
+A journal of ADRs (*Architecture Decision Records*): one file per architectural trade-off, with the options
+rejected and what would change our mind. The format started from `~/haveneer/make_sound/journal` and
 `~/haveneer/slidekit/journal`.
 
-## Ce qui entre ici
+## What goes here
 
-Ce que **le matériel et l'objectif ne fixent pas**. Le module Ornament & Crime (Teensy 4.0, DAC8565, OLED,
-4 CV in / 4 trigger in / 4 CV out, 2 encodeurs, 2 boutons) impose ses broches, ses convertisseurs et ses étages
-analogiques ; l'objectif (une fondation d'ingénierie vérifiable : firmware, simulateur, module VCV Rack, flash
-sûr) dit ce qui doit marcher. Ni l'un ni l'autre ne disent le découpage en crates, l'unité de signal, le modèle
-d'exécution (boucle, interruptions, DMA), la stratégie de test, la forme de l'ABI C ni la politique d'outillage.
-C'est le périmètre de ce journal.
+What **the hardware and the goal do not settle**. The Ornament & Crime module (Teensy 4.0, DAC8565, OLED, 4 CV in /
+4 trigger in / 4 CV out, 2 encoders, 2 buttons) imposes its pins, its converters and its analog stages. The goal (a
+verifiable engineering foundation: firmware, simulator, VCV Rack module, safe flashing) says what must work.
+Neither says how to split the crates, the signal unit, the execution model (loop, interrupts, DMA), the test
+strategy, the shape of the C ABI or the tooling policy. That is this journal's scope.
 
-Une propriété du matériel n'est pas une décision : « les étages d'entrée et de sortie inversent » est un fait lu
-dans le firmware de référence ; le choix de l'encoder comme **pente négative** dans la calibration, plutôt que comme
-une inversion dans le code, en est une (D-006). Une mesure (durée d'un tick, coût d'une trame OLED) va dans le
-fichier d'avancement de l'étape, pas ici.
+A property of the hardware is not a decision. "The input and output stages invert" is a fact read in the reference
+firmware. Encoding it as a **negative slope** in the calibration, rather than as an inversion in the code, is a
+decision (D-006). A measurement (a tick's duration, an OLED frame's cost) goes in the step's progress file, not here.
 
 ## Format
 
-Un fichier par décision, `D-NNN-slug-en-anglais.md`, contenu en français. En-tête : identifiant, date, auteur, statut
-(`proposée` / `adoptée` / `révisée` / `abandonnée`), commits concernés. Puis cinq champs, tous obligatoires :
+One file per decision, `D-NNN-english-slug.md`, written in English. An entry reads in two parts:
 
-1. **Contexte** — la question qui se posait ;
-2. **Options envisagées** — au moins deux, avec ce qui les distingue ;
-3. **Ce que l'assistant a proposé** — fidèlement, y compris quand c'était la bonne réponse ;
-4. **Ce que nous avons décidé, et pourquoi** ;
-5. **Ce qui nous ferait changer d'avis** — le signal qui dirait que c'était une erreur.
+* **the text in force** (header and fields 1 to 5): what holds today, revisions included. It is enough to
+  understand or judge the current code;
+* **the revisions**, at the end of the file: the history. Read them only to learn when and why a point changed.
+  To read the text in force alone: `sed '/^## Revisions/q' D-NNN-*.md`.
 
-Une décision `proposée` a ses champs 1 à 3 remplis ; le champ 4 dit ce qui reste à trancher et comment (mesure,
-essai sur le module, question à l'utilisateur). Elle passe à `adoptée` dans le commit qui la tranche.
+**Header**: identifier; date of the last revision, with a link to it (`2026-12-05 (last revision, [R7](#r7))`);
+author; status (`proposed` / `adopted` / `adopted, revised` / `abandoned`); commits; relations.
 
-Une entrée peut finir par une section **« Points ouverts (revue du AAAA-MM-JJ) »** : doute identifié à la relecture,
-pas encore tranché. Elle ne change pas le statut ; la décision qui en sortira, si elle diffère, se consigne comme une
-révision (section datée, `Statut: adoptée, révisée`).
+**Five fields**, all required:
 
-## Entrées rétrospectives : D-002 à D-023
+1. **Context** — the question that arose, and the needs that appeared since, each with its link (`[R2](#r2)`);
+2. **Options considered** — by axis of choice, at least two options per axis, with what tells them apart; options
+   rejected in a revision are listed too;
+3. **Decision** — what is chosen, as it stands. A point that comes from a revision carries its link;
+4. **Why** — one point per choice, in the form "X rather than Y", with the reason to reject Y;
+5. **What would change our mind** — the signals still valid; those made obsolete go in the revision that made them
+   so.
 
-Le journal a été ouvert le 2026-11-16, après 24 commits (du 2026-08-01 au 2026-09-05). Les entrées **D-002 à D-023
-sont reconstruites** depuis `git log`, le plan de fondation `.junie/plans/oc-rust-firmware-foundation.md`
-(§ « Key Decisions », écarts consignés), `crates/oc-firmware/MEMORY.md`, `AGENTS.md`, `TESTING.md` et le code. Elles
-portent `Statut: adoptée (rétrospective)` (D-023 : `proposée`). Deux conséquences, assumées plutôt que masquées :
+**Revisions**: a `## Revisions` section, then one subsection per revision, in date order:
 
-* le champ 3, « ce que l'assistant a proposé », est **partiellement inconnaissable**. Les six premiers commits sont
-  co-signés par l'assistant Junie, qui a rédigé le plan de fondation (ses « Key Decisions » portent la mention
-  « validé ») ; plusieurs commits de septembre sont co-signés par Claude et argumentés dans leur message. Là où la
-  trace ne dit rien, l'entrée écrit « non consigné à l'époque » au lieu de reconstituer un dialogue plausible ;
-* `git log --diff-filter=A -- journal/` montre ces entrées ajoutées **d'un seul commit**. C'est la vérité : le
-  journal commence là. La progression étalée que cette commande vérifie ne vaut qu'à partir de D-024.
+* `R0` sums up the initial decision and its date;
+* `R1`, `R2`…: the date, the lot if any, what changes, why, the measurements that prompted it;
+* each subsection is preceded by an explicit anchor, `<a id="r1"></a>`, that the text's links point to;
+* a revision summarises; the detail of the changes stays in `git log`. Exception: reasoning still used elsewhere
+  (another entry relies on it) stays complete until that entry takes it over.
 
-D-042 est aussi rétrospective : elle formalise, sans code, le couplage du calcul audio et du DMA que D-033 avait laissé
-implicite (2026-11-20).
+An entry does not say who proposed what. An option defended then rejected, whatever its origin, goes in field 2,
+and the reason to reject it in field 4. A reason absent from the record is not invented: write "rejected at review"
+rather than reconstruct an argument.
 
-## Règle d'antériorité
+**Style**:
 
-À partir de D-024, l'entrée est commitée **avant ou avec** le code qu'elle décrit, en premier fichier du commit
-concerné.
+* one idea per sentence;
+* lists for procedures, sets of rules and options;
+* code names as they are today (a renaming is a revision);
+* field 3 says what was chosen among options; usage details (a table of settings, controls, the screen) are left to
+  the applet's guide or the code, which field 3 points to;
+* the terms of the glossary, [`docs/GLOSSARY.md`](../docs/GLOSSARY.md).
+
+A `proposed` decision has fields 1 and 2 filled in; field 3 says what is left to settle and how (a measurement, a
+trial on the module, a question to the user). It becomes `adopted` in the commit that settles it.
+
+An entry may carry, after field 5 and before the revisions, a section **"Open points (review of YYYY-MM-DD)"**: a
+doubt found on review, not settled yet. It does not change the status; the decision that comes out of it, if it
+differs, is recorded as a revision.
+
+**Transition**: entries written before 2026-12-06 are in French and in the former format (field 3 "Ce que
+l'assistant a proposé", revisions as dated sections after the initial text). An entry moves to English and to this
+format at its next revision: the text in force is consolidated and translated with [`docs/GLOSSARY.md`](../docs/GLOSSARY.md),
+the former text becomes `R0`, each dated section becomes an `Rn` (D-001, [R3](D-001-repository-conventions.md#r3)).
+
+## Retrospective entries: D-002 to D-023
+
+The journal opened on 2026-11-16, after 24 commits (from 2026-08-01 to 2026-09-05). Entries **D-002 to D-023 are
+rebuilt** from `git log`, the foundation plan `.junie/plans/oc-rust-firmware-foundation.md` ("Key Decisions",
+recorded deviations), `crates/oc-firmware/MEMORY.md`, `AGENTS.md`, `TESTING.md` and the code. They carry the status
+`adopted (retrospective)` (D-023: `proposed` at the time). Two consequences, owned rather than hidden:
+
+* what was proposed, and by whom, is **partly unknowable**. The first six commits are co-signed by the Junie
+  assistant, which wrote the foundation plan; several September commits are co-signed by Claude and argued in their
+  message. Where the record says nothing, the entry says "not recorded at the time" rather than reconstruct a
+  plausible dialogue;
+* `git log --diff-filter=A -- journal/` shows these entries added **in a single commit**. That is the truth: the
+  journal starts there. The gradual progression this command checks holds only from D-024 on.
+
+D-042 is retrospective too: it formalises, with no code, the coupling of audio computation and DMA that D-033 left
+implicit (2026-11-20).
+
+## Precedence rule
+
+From D-024 on, an entry is committed **before or with** the code it describes, as the first file of that commit.
 
 ```bash
 git log --diff-filter=A -- journal/
 ```
 
-Si l'implémentation fait dévier une décision déjà consignée, on **révise** l'entrée (`Statut: adoptée, révisée`, plus
-une section datée en fin de fichier) au lieu d'en ouvrir une nouvelle. Les numéros ne sont jamais réattribués.
+If the implementation makes a recorded decision deviate, the entry is **revised** rather than a new one opened:
+status `adopted, revised`, a dated `Rn` subsection under `## Revisions`, the text in force (fields 1 to 5) and the
+header date updated in the same commit. Numbers are never reassigned.
 
 ## Index
 
-| ID | Décision | Statut |
+Each line describes the decision in force, not its history. Statuses are given in English here; an entry still in
+French writes its own in French (`adoptée`, `révisée`, `rétrospective`, `proposée`).
+
+| ID | Decision | Status |
 |---|---|---|
-| [D-001](D-001-repository-conventions.md) | conventions du dépôt : `PLAN.md` index, `docs/plan/`, journal, langue, définition de « fait » | adoptée, révisée |
-| [D-002](D-002-single-behavioural-core.md) | un seul cœur comportemental `oc-core` (`no_std`, traits de plateforme, `Engine::tick`) | adoptée (rétrospective), révisée |
-| [D-003](D-003-crate-split.md) | découpage en crates ; `oc-drivers` apparu en cours de route ; firmware hors `default-members` | adoptée (rétrospective), révisée |
-| [D-004](D-004-cross-compilation-toolchain.md) | chaîne croisée : script de lien généré par `imxrt-rt`, ni `memory.x` ni `flip-link`, LLVM du sysroot, `RUSTFLAGS` proscrit | adoptée (rétrospective) |
-| [D-005](D-005-millivolt-signal-unit.md) | unité de signal interne : millivolts `i32`, flottant à la frontière VCV et dans le calcul des blocs DSP, millivolts à leurs bords (D-039) | adoptée (rétrospective), révisée |
-| [D-006](D-006-signed-slope-calibration.md) | calibration affine à pente signée ; étages inverseurs = pente négative ; constantes provisoires | adoptée (rétrospective), révisée |
-| [D-007](D-007-pinout-in-board-rs.md) | brochage centralisé dans `board.rs`, dérivé du firmware de référence ; depuis le 2026-11-26 la crate `oc-board` | adoptée (rétrospective), révisée |
-| [D-008](D-008-cooperative-1khz-loop.md) | boucle coopérative à 1 kHz, sans RTOS ni interruption ; rendu découplé (1 tick sur 20) | adoptée (rétrospective), révisée |
-| [D-009](D-009-display-framebuffer-and-oled-driver.md) | écran : framebuffer 1 bpp dans l'ordre du contrôleur, pilote maison, SH1106 par défaut | adoptée (rétrospective), révisée |
-| [D-010](D-010-shared-spi-bus.md) | bus SPI partagé DAC / OLED : `SharedBus` sur `RefCell`, CS en GPIO, 8 MHz, tronçons ≤ 512 octets | adoptée (rétrospective), révisée |
-| [D-011](D-011-no-uart-usb-cdc-diagnostics.md) | aucun UART ; diagnostic par USB CDC sondé et LED de démarrage | adoptée (rétrospective), révisée |
-| [D-012](D-012-native-simulation-over-renode.md) | harnais principal = simulation native ; Renode limité à un smoke test, resté non fait | adoptée (rétrospective) |
-| [D-013](D-013-simulator-tui-and-scenarios.md) | simulateur : TUI ratatui, horloge virtuelle déterministe, scénarios texte et écrans de référence | adoptée (rétrospective), révisée |
-| [D-014](D-014-host-only-test-strategy.md) | stratégie de test : tout sur l'hôte, firmware sans tests, bus simulés, proptest, criterion, niveau 9 manuel | adoptée (rétrospective) |
-| [D-015](D-015-vcv-rack-shim-over-c-abi.md) | module VCV Rack 2 : coquille C++ sur `staticlib`, ABI C défensive, tick décimé à 1 kHz | adoptée (rétrospective), révisée |
-| [D-016](D-016-safe-flash-and-xtask.md) | `cargo xtask` seul point d'entrée ; flash = validations puis `teensy_loader_cli`, sans sonde USB | adoptée (rétrospective), révisée |
-| [D-017](D-017-ci-and-lint-policy.md) | CI GitHub Actions, `clippy::pedantic` hôte et ARM, toolchain épinglée (1.100.0, = MSRV), tests macOS à la demande, plugin VCV hors CI | adoptée (rétrospective), révisée |
-| [D-018](D-018-release-profile-and-panic.md) | profil release : LTO, `overflow-checks` actifs ; une panique arrête le module (SOS) | adoptée (rétrospective) |
-| [D-019](D-019-debounce-and-activity-detection.md) | anti-rebond 3 échantillons pour les boutons, front pur pour les triggers ; activité par crête-à-crête, aucune présence de câble | adoptée (rétrospective), révisée |
-| [D-020](D-020-boot-splash.md) | écran de démarrage : 1,5 s, sorties au repos, rendu à chaque tick | adoptée (rétrospective) |
-| [D-021](D-021-app-host-and-menu-chord.md) | plusieurs applets résidents, menu par accord haut + bas, haut / bas agissent au relâchement ; depuis D-046 : instances, haut / bas au panneau (court : instance, long : routage) ; menu en deux colonnes, catégories à gauche (2026-11-26) ; `-` en tête du menu, `SETUP` hors du menu (2026-12-04) | adoptée (rétrospective), révisée |
-| [D-022](D-022-license.md) | licence `MIT OR Apache-2.0`, jamais écrite comme décision | adoptée (rétrospective) |
-| [D-023](D-023-dual-rate-signal-isr.md) | double cadence : ISR signal (GPT2, 16 666 Hz) et boucle UI 1 kHz — ou audio 48 kHz + DMA ; **C+ adoptée** : 1 kHz sans trous (capture des fronts, écran par pages) | adoptée, révisée |
-| [D-024](D-024-derived-input-presence.md) | présence d'une entrée déduite du signal : activité récente avec maintien, réglages CV / trigger (verrou, horloge) | adoptée, révisée |
-| [D-025](D-025-build-identifier.md) | identifiant de build (hash court + `-dirty`) sur l'écran de démarrage des trois backends et dans le titre de `SETUP`, crate `oc-buildinfo` sur vergen-gix | adoptée, révisée |
-| [D-026](D-026-system-settings-screen.md) | réglages système : écran dans `oc-core`, gestes de démarrage et assistant calqués sur Phazerville, item `SETUP` du menu ; `SETUP` par la page des réglages globaux, ligne `TRIG DLY`, les applets jouent derrière (2026-12-04) ; `START APP` retiré, le dernier patch à sa place ; `CALIBRATE` sur la page globale (2026-12-05) | adoptée, révisée |
-| [D-027](D-027-calibration-in-core.md) | calibration dans `oc-core` (codes bruts à la frontière) ; modèle Phazerville : table DAC par octave, zéro ADC par canal, gain sur CV1 | adoptée, révisée |
-| [D-028](D-028-settings-persistence.md) | persistance : `postcard` + `sequential-storage` sur `embedded-storage`, flash du Teensy 4.0 par l'API ROM, fichier (sim), JSON du patch (Rack) ; format 2, le format 1 encore lu (2026-12-04) ; format 3 (2026-12-04) ; format 5 sans applet de démarrage, seconde région pour les patchs, les formats 4 et 3 relus puis retirés (2026-12-05) | adoptée, révisée |
-| [D-029](D-029-live-probe.md) | sonde live : profilage dans `oc-core`, second port USB CDC binaire (`postcard` COBS), crates `oc-protocol` et `oc-probe` | adoptée, révisée |
-| [D-030](D-030-graphics-primitives-and-demo.md) | primitives graphiques `oc_core::gfx` (bases en octets, contrôles, courbes, motifs) et applet de démonstration dans le menu ; `embedded-graphics` en dépendance de test | adoptée, révisée |
-| [D-031](D-031-browser-host-tools.md) | outils hôte dans le navigateur : sonde par Web Serial, flash par WebHID (HalfKay), cœur sans E/S en WebAssembly, crates `oc-image`, `oc-halfkay`, `oc-web` | adoptée, révisée |
-| [D-032](D-032-ratchet-applet.md) | applet Ratchet : A copie de TR1, B rafale (nombre ou gate, `SHAPE` signé, placement `FIRST` / `SPAN`, probabilité, synchronisation sur TR1), triggers de 5 ms sur le DAC, entrées CV au choix | adoptée, révisée |
-| [D-033](D-033-audio-path.md) | chemin audio : DAC à 48 kHz dans une interruption de timer, CS matériel (PCS0), horloge par périphérique, bus possédé par l'interruption et cédé à l'OLED par tronçons, voix séparée du contrôle dans `oc-core`, applet `TONE` | adoptée, révisée |
-| [D-034](D-034-release-and-pages.md) | publication : à chaque étiquette `v*`, une release GitHub avec les images du firmware (ELF et HEX SH1106, HEX SSD1306 et SSD1309, SHA-256) et la page web déployée sur GitHub Pages | adoptée |
-| [D-035](D-035-ratchet-cv-assignment.md) | Ratchet : sous-menu d'assignation des entrées CV, par réglage : entrée, lecture en direct et bornes vues, `SCALE`, `SHIFT`, `MIN` / `MAX`, effet `SET` / `ADD` / `MUL` (5 V pour l'unité) | adoptée, révisée |
-| [D-036](D-036-cv-modulation-module.md) | module partagé `oc_core::modulation` : `Assign`, `Effect`, plage vue, `CENTER`, et l'éditeur (`AssignEditor`, `Param`) réutilisable par toute applet ; l'applet garde le sens de ses paramètres | adoptée |
-| [D-037](D-037-supersaw-applet.md) | applet Supersaw : sept scies PolyBLEP en entier (désaccord et mix de Szabo, passe-haut sur la fondamentale), banc d'oscillateurs partagé par les sorties (A / B stéréo, C sub-octave), ×4 seulement si le repliement s'entend ; entrées assignables par `oc_core::modulation` ; scies descendantes contre l'écrêtage | adoptée, révisée |
-| [D-038](D-038-memory-budget-and-placement.md) | budget mémoire : code en ITCM, FlexRAM 192 + 320 Kio du BSP puis 256 + 256 Kio pour les patchs (2026-12-05), configurée par le `build.rs` d'`oc-firmware` hors de la feature `rt` ; coût d'une applet mesuré par différence de compilations ; si l'ITCM manque, bancs repartagés puis code en flash ; tampon de mesure derrière une feature, en `.uninit` (OCRAM), arena au premier grand usage d'applet, réalisée pour `RECORDER` (256 Kio, bail unique, 2026-12-06) ; ce que lit le DMA reste en DTCM ; `xtask size` lit le partage dans l'ELF et avertit sous 16 Kio d'ITCM libres ; profondeur de la pile estimée par `cargo xtask size`, appels `dyn App` compris, moteur démarré une fois en place (2026-11-27) ; profil `release` en `opt-level = "s"` par défaut, `3` pour `oc-dsp`, `oc-realtime`, `oc-vcv-ffi` (justifié dans `Cargo.toml`) | adoptée, révisée |
-| [D-039](D-039-supersaw-float-trial.md) | le Supersaw en `f32` : essayé contre l'entier par le réglage `CALC`, adopté sur mesure (moins cher, aussi précis), banc entier retiré ; phases entières, comparaisons sans flottant ; le DSP à venir en `f32` | adoptée, révisée |
-| [D-040](D-040-voice-setup-in-the-loop.md) | voix préparée dans la boucle : `Setup::new` (pas, inverses, coefficients des deux bancs), fonction pure calculée hors section critique ; l'interruption audio ne fait que copier (`Voice::apply`) ; le moteur ne rend aucune voix, chaque backend la joue (`Follower`, `Player`) | adoptée, révisée |
-| [D-041](D-041-output-unit-below-the-millivolt.md) | unité des sorties sous le millivolt : micro-volts `i32` partout (B) ou volts `f32` pour le chemin audio seul (C), contre le millivolt de D-005 (A) ; à trancher par le plancher de bruit de la sortie mesuré sous `TONE` | proposée |
-| [D-042](D-042-per-sample-audio-rendering.md) | rendu audio échantillon par échantillon dans l'interruption de fin de copie du DMA (anneau de 8, deux d'avance), pas par blocs ; blocs si `voice` approche la moitié de la période, API par blocs dans `oc-core` au premier backend par blocs | adoptée (rétrospective) |
-| [D-043](D-043-app-trait-and-parameter-model.md) | un trait `App` : registre sans accesseurs par app, modèle de paramètres, d'observables et d'actions (un même `set` pour le panneau, la sonde USB, la flash, le routage futur), clé stable persistée, écran et navigation propres à chaque app ; premier pas vers plusieurs apps simultanées et le routage interne | adoptée, révisée |
-| [D-044](D-044-audio-generators.md) | des générateurs pour la sortie audio : trait `Generator` (`Params`, `Setup`, `State`, `next`), enum composé à l'aiguillage statique, `audio` ne nomme plus le Supersaw ; le banc dans l'app `SUPERSAW`, une bibliothèque DSP au premier partage ; ce que jouent les backends dans `oc_core::playback` ; le DSP du supersaw dans `oc-dsp` (2026-11-26) | adoptée, révisée |
-| [D-045](D-045-cv-assignment-by-the-trait.md) | l'assignation des CV par le trait `App` : emplacement par le rang parmi les `assignable`, état du sous-menu commun dans `modulation`, `GetAssign` / `SetAssign` à la sonde, `CENTER` côté hôte ; un seul sous-panneau web ; les assignations dans une réserve de l'hôte (2026-12-05, D-056) | adoptée, révisée |
-| [D-046](D-046-simultaneous-applets-and-routing.md) | plusieurs applets à la fois : pool fixe d'instances (deux fois la même app possible), ports de sortie routés vers les sorties physiques sans recouvrement ou désactivés, carte d'entrées par instance, une `Voice` et un `Setup` par instance ; une seule au focus, appui court sur `up` / `down`, page de routage à l'appui long de `up` (révision du 2026-11-26), indicateur ; protocole 9 par instance ; depuis le 2026-11-25, quatre emplacements toujours occupés (`NOTHING`), protocole 10 ; l'appui long de `down` ouvre les réglages globaux (2026-12-04, D-054) ; chaque port déclare sa source de départ et ce qu'il lit à `OFF` (bas, haut, ou la source d'un autre port, 2026-12-04) ; un pictogramme du signal (son, CV, trigger) en tête de chaque ligne de la page de routage (2026-12-06) | adoptée, révisée |
-| [D-047](D-047-melody-applet.md) | applet Melody : séquence cyclique de notes en demi-tons quantifiées sur une gamme, remplacement aléatoire au passage (`PROB`, `RANGE`, `SPREAD` / `BIAS`, marche, `REROLL`), horloge et reset armé en ports, accord diatonique de deux tons sur B et C, gate sur D, chaque port routé (révision du 2026-11-26), édition des pas au panneau ; pas en position normalisée dans une fenêtre `SPREAD` / `CENTER` / `BIAS` en direct (révision du 2026-11-27) ; gamme `FREE` au cent, sans tonique (révision du 2026-12-05) ; rythme tiré à part (`DENSITY`, `LEGATO`, `R PROB`) ; durée des pas redistribuée par groupe, essayée sur une branche puis laissée à `RHYTHM` (D-058), `MELODY` gardée telle que sur `master` (révision du 2026-12-05) | adoptée, révisée |
-| [D-048](D-048-internal-routing.md) | routage interne : une assignation lit une prise ou un port CV d'une autre instance (`Source`), ports déclarés `Cv` / `Audio`, niveau publié au tick précédent, l'app elle-même sautée ; un port assigne strictement (comme `SET`, sans mise en forme) et se nomme `1:NOTE` ; un port d'entrée (horloge, CV) lit aussi un port interne, trigger haut dès 1 V (révisions du 2026-11-27) ; protocole 11 ; emplacements mis à jour dans l'ordre des liens, une source déjà mise à jour lue au tick en cours, un cycle coupé d'abord sur une assignation (révision du 2026-12-05) | adoptée, révisée |
-| [D-049](D-049-panel-freeze.md) | freeze : l'appui long de l'encodeur droit fait éditer au panneau une copie de l'app au focus pendant qu'elle joue ; le relâchement du prochain appui long publie les valeurs, les assignations et les pas de `MELODY` ; clic droit au relâchement ; navigation bloquée pendant le freeze ; l'app figée ne tire plus au hasard (révision du 2026-11-27), `NOTES` et `RHYTHM` seulement, `MELODY` revenue à `master` (révision du 2026-12-05) | adoptée, révisée |
-| [D-050](D-050-patch-file.md) | patch du module dans un fichier TOML par noms (`cargo probe save` / `load`) : apps, routes, réglages, assignations, pas de `MELODY` ; état propre d'une app (`App::save_state` / `load_state`) par morceaux, protocole 12 ; le chargement remplace tout, jamais la calibration ; le patch sauvé sur le module même, D-060 (2026-12-05) | adoptée, révisée |
-| [D-051](D-051-acid-applet.md) | applet Acid, voix façon TB-303 : scie PolyBLEP et PWM, diode ladder ZDF avec `tanh`, enveloppe du filtre, VCA, accent (`ACC`, *accent sweep*), slide par `SLIDE` ou legato, tie par la gate tenue, `DRIVE` ; fronts par un compteur `strike` dans les paramètres ; ports `OUT` et `ENV` ; renommée `ACIDITY` jusque dans le code, `SHAPE` et `WIDTH` partagés avec `SUPERSAW` ; écran : trace de la sortie `ENV` par l'enveloppe de la voix (`FilterEnvelope`), visage, fréquence ôtée du titre ; entrées `GATE` (`OPEN` à `OFF`) et `STRIKE` (suit `GATE` à `OFF`) séparées, `VCA DECAY` jusqu'à `HOLD` | adoptée, révisée |
-| [D-052](D-052-common-settings.md) | réglages communs des applets dans `apps/common` (`note`, `level`, `amount`, `shape`) : spec, `Rate`, affichage ; `SUPERSAW` et `TONE` passent par `Rate` ; `ParamSpec::turned` ; `common` partagé pour `xtask size`, puis tout module sans type qui implémente `App` (2026-12-06) | adoptée, révisée |
-| [D-053](D-053-trigger-input-delay.md) | une CV lue sur un trigger : triggers lus avant l'ADC ; délai de 0 à 31 ms, d'abord par port, puis un seul, global, dans `SETUP` (`Settings`, format 2), sur tout port d'entrée trigger, prise ou interne (révision du 2026-12-04) ; ADC non bloquant laissé aux pistes de D-023 ; délai en temps (2026-12-04, D-055) | adoptée, révisée |
-| [D-054](D-054-global-settings-page.md) | page des réglages globaux à l'appui long de `down` (`PATCH SAVE/LOAD`, `PATCH RESET`, `SETUP`, `CALIBRATE`, 2026-12-05) ; `SETUP` hors du menu ; `NOTHING` devient `-`, en tête du menu, sans titre | adoptée, révisée |
-| [D-055](D-055-non-blocking-adc.md) | entrées CV converties en continu : PIT → XBAR → ADC_ETC, chaîne CV1–CV4 relue sans attente par la boucle, durée mesurée au démarrage, repli sur une chaîne logicielle ; délai des triggers en temps (µs), 0 dans le cœur, 1 ms sur le module, signe d'avertissement à 0 ; horloge d'ADC plus rapide à mesurer | adoptée, révisée |
-| [D-056](D-056-assign-pool.md) | les assignations CV dans une réserve commune de l'hôte (`AssignPool`, 24 entrées, une entrée par assignation différente de `NONE`), hors de l'état des applets ; vues `Assignments` / `AssignmentsMut` passées à `update`, `render`, `observe` ; sous-menu seul dans l'applet (`AssignMenu`) ; réserve pleine : refus, `Refused::Full` (protocole 14) ; gel : une surcouche des seules cases changées, publiée case par case | adoptée |
-| [D-057](D-057-fresh-applet-token.md) | une applet neuve : sa constante (`blank`) écrite en place puis démarrée (`App::start`, sans implémentation par défaut), par le seul module `apps::fresh`, qui tient le jeton (`Blank`) sans lequel on ne peut ni fabriquer une applet non démarrée ni en démarrer une ; `new()` rend une applet prête ; ni `unsafe` ni `MaybeUninit` ; l'oubli de `start` impossible : `Unstarted` par valeur, garde `UnstartedIn` sur place qui démarre l'applet à sa destruction, `mem::forget` interdit (révision du 2026-12-05) | adoptée, révisée |
-| [D-058](D-058-notes-and-rhythm.md) | les hauteurs et le rythme séparés : `NOTES` (hauteurs de `MELODY`, gate en écho de son entrée `GATE`) et `RHYTHM` (rythme redistribué par groupe, ports `TRIG`, `GATE`, `ACCENT`, `LOOP`), liés par le routage interne ; `MELODY` gardée telle que sur `master` pour comparer ; d'autres générateurs de rythme au même contrat de ports ; contraste des durées en octaves, `1/64` et `1/64T`, groupes et courbe de `SKEW` à l'écran, durée propre d'un pas à l'éditeur, d'une unité de grille au groupe (révisions du 2026-12-05) | adoptée, révisée |
-| [D-059](D-059-encoder-acceleration.md) | accélération de l'encodeur droit : vitesse mesurée dans `Engine::tick` (`Pace`, intervalle entre crans), gain aux applets dans un `Turn`, plafonné à `valeurs / 16` sur les seuls nombres, jamais aux listes de noms ; `ENC ACCEL` dans `SETUP` (`OFF`, 1–4) ; `Settings` format 4, le 3 relu | adoptée |
-| [D-060](D-060-patch-slots-on-the-module.md) | patchs enregistrés sur le module : huit emplacements dans 11 secteurs de flash, clés par hash du nom, flux de valeurs `postcard` ; page `PATCHES` (`SAVE`, `LOAD`, `DEL`, `RENAME`, `SURE?`) ; dernier patch rechargé au démarrage, `START APP` retiré (`Settings` format 5) ; `PATCH RESET` sur la page globale (2026-12-05) | adoptée, révisée |
-| [D-061](D-061-entropic-noise-applet.md) | applet `ENTROPIC`, bruits à la Noise Plethora : générateur de plus (D-044), DSP `oc_dsp::entropic` en `f32` aux phases entières, deux générateurs de dix programmes, un grit, un bruit coloré, filtre TPT par voie ; quatre ports, réglages assignables ; illustration mesurée : spectre en bandes d'une demi-octave et histogramme de la voie de la page ; brouillon du 2026-11-18 (D-036, jamais fusionné) repris sur `master` (2026-12-06) ; une seule voie, `ALGO` et ses réglages en dessous, filtre (`OFF` compris) en page 2, `LEVEL` en page 3 ; une couleur à pente continue (`SLOPE`, brun à violet, nommée) et échantillonnée (`RATE`) ; `BAND`, `METAL`, `CHAOS`, `VELVET`, `BYTE`, `DIST`, `CRUSH`, `TRIG` et `DECAY`, `LOOP`, port `RANDOM` lisible par le routage interne (2026-12-06) | adoptée, révisée |
-| [D-062](D-062-cv-recorder-applet.md) | applet `RECORDER` : jusqu'à deux voies CV ou gate (quatre d'abord, révision du 2026-12-06 : place à l'écran, quatre lignes de réglages) enregistrées dans l'arena (256 Kio en OCRAM, D-038), `VOICES` et `RATE` pour la durée, `APPEND` / `OVERWRITE` ; gates `REC` et `PLAY`, `RESET`, `CLOCK` ; vitesse libre ou suivant le tempo enregistré (`RATIO`), `SAMPLE CLOCK`, `LOOP` / `ONCE` ; aperçu de la forme dans l'arena, plage utile éditée à l'encodeur gauche ; arena prêtée au tick (`Engine::tick_with`), bail unique tenu par `AppHost` ; hors du patch | adoptée, révisée |
+| [D-001](D-001-repository-conventions.md) | repository conventions: `PLAN.md` as an index, `docs/plan/`, the journal (text in force first, in English), language, definition of done | adopted, revised |
+| [D-002](D-002-single-behavioural-core.md) | a single behavioural core, `oc-core` (`no_std`, platform traits, `Engine::tick`); raw codes at the boundary | adopted (retrospective), revised |
+| [D-003](D-003-crate-split.md) | crate split; the target-only crates outside `default-members` | adopted (retrospective), revised |
+| [D-004](D-004-cross-compilation-toolchain.md) | cross toolchain: linker script generated by `imxrt-rt`, neither `memory.x` nor `flip-link`, the sysroot's LLVM, `RUSTFLAGS` forbidden | adopted (retrospective) |
+| [D-005](D-005-millivolt-signal-unit.md) | internal signal unit: `i32` millivolts; floating point at the VCV boundary and inside DSP blocks, millivolts at their edges | adopted (retrospective), revised |
+| [D-006](D-006-signed-slope-calibration.md) | inverting stages expressed as a negative calibration slope; the model and its values replaced by D-027 | adopted (retrospective), revised |
+| [D-007](D-007-pinout-in-board-rs.md) | the pinout in one place, the `oc-board` crate, derived from the reference firmware and enforced by a test | adopted (retrospective), revised |
+| [D-008](D-008-cooperative-1khz-loop.md) | a cooperative 1 kHz loop, no RTOS; the audio path in an interrupt beside it (D-033) | adopted (retrospective), revised |
+| [D-009](D-009-display-framebuffer-and-oled-driver.md) | the screen: a 1 bpp framebuffer in the controller's order, an own driver, SH1106 by default; the frame sent in chunks | adopted (retrospective), revised |
+| [D-010](D-010-shared-spi-bus.md) | the SPI bus shared by DAC and OLED: owned by the audio interrupt, lent to the OLED in chunks; the DAC's chip select in hardware | adopted (retrospective), revised |
+| [D-011](D-011-no-uart-usb-cdc-diagnostics.md) | no UART; diagnostics over USB CDC and the boot LED | adopted (retrospective), revised |
+| [D-012](D-012-native-simulation-over-renode.md) | the main harness is native simulation; Renode limited to a smoke test, not done | adopted (retrospective) |
+| [D-013](D-013-simulator-tui-and-scenarios.md) | the simulator: ratatui TUI, deterministic virtual clock, text scenarios and reference screens | adopted (retrospective), revised |
+| [D-014](D-014-host-only-test-strategy.md) | test strategy: everything on the host, no firmware tests, simulated buses, proptest, criterion, level 9 by hand | adopted (retrospective) |
+| [D-015](D-015-vcv-rack-shim-over-c-abi.md) | VCV Rack 2 module: a C++ shell over a `staticlib`, a defensive C ABI, the tick decimated to 1 kHz | adopted (retrospective), revised |
+| [D-016](D-016-safe-flash-and-xtask.md) | `cargo xtask` as the single entry point; flashing = validations then `teensy_loader_cli`, no USB probe | adopted (retrospective), revised |
+| [D-017](D-017-ci-and-lint-policy.md) | CI on GitHub Actions, `clippy::pedantic` on host and ARM, a pinned toolchain equal to the MSRV, macOS tests on demand, the VCV plugin outside CI | adopted (retrospective), revised |
+| [D-018](D-018-release-profile-and-panic.md) | release profile: LTO, `overflow-checks` on; a panic stops the module (SOS) | adopted (retrospective) |
+| [D-019](D-019-debounce-and-activity-detection.md) | 3-sample debounce for buttons, trigger edges captured by hardware; activity by peak-to-peak, no cable presence | adopted (retrospective), revised |
+| [D-020](D-020-boot-splash.md) | boot screen: 1.5 s, outputs at rest, rendered every tick | adopted (retrospective) |
+| [D-021](D-021-app-host-and-menu-chord.md) | resident applets, the menu on the `up` + `down` chord, `up` / `down` acting on release; instances (D-046); a two-column menu by category, `-` first, `SETUP` outside it | adopted (retrospective), revised |
+| [D-022](D-022-license.md) | `MIT OR Apache-2.0` licence, never written down as a decision | adopted (retrospective) |
+| [D-023](D-023-dual-rate-signal-isr.md) | option C+: a 1 kHz loop without gaps (hardware-captured edges, the screen by pages) | adopted, revised |
+| [D-024](D-024-derived-input-presence.md) | an input's presence derived from the signal: recent activity with hold, CV / trigger settings (latch, clock) | adopted, revised |
+| [D-025](D-025-build-identifier.md) | build identifier (short hash + `-dirty`) on the boot screen of the three backends and in `SETUP`'s title, crate `oc-buildinfo` on vergen-gix | adopted, revised |
+| [D-026](D-026-system-settings-screen.md) | the system screen in `oc-core`, power-up gestures and wizard after Phazerville; reached from the global settings page, `TRIG DLY` row, applets playing behind it; no start applet (the last patch instead) | adopted, revised |
+| [D-027](D-027-calibration-in-core.md) | calibration in `oc-core` (raw codes at the boundary), one shared factory calibration; Phazerville's model: a DAC table per octave set on two points, an ADC zero per channel, one gain on CV1 | adopted, revised |
+| [D-028](D-028-settings-persistence.md) | persistence: `postcard` + `sequential-storage` on `embedded-storage`, the Teensy 4.0's flash through the ROM API, a file (sim), the patch JSON (Rack); format 5, a second region for patches | adopted, revised |
+| [D-029](D-029-live-probe.md) | live probe: profiling in `oc-core`, a second, binary USB CDC port (`postcard` COBS), crates `oc-protocol` and `oc-probe` | adopted, revised |
+| [D-030](D-030-graphics-primitives-and-demo.md) | graphics primitives `oc_core::gfx` (byte-based, controls, curves, patterns) and a demo applet; `embedded-graphics` as a test dependency | adopted, revised |
+| [D-031](D-031-browser-host-tools.md) | host tools in the browser: probe over Web Serial, flashing over WebHID (HalfKay), the I/O-free core in WebAssembly, crates `oc-image`, `oc-halfkay`, `oc-web` | adopted, revised |
+| [D-032](D-032-ratchet-applet.md) | Ratchet applet: A copies TR1, B a burst (count or gate, signed `SHAPE`, `FIRST` / `SPAN` placement, probability, sync on TR1), 5 ms triggers on the DAC, CV inputs through a submenu | adopted, revised |
+| [D-033](D-033-audio-path.md) | audio path: DAC at 48 kHz by DMA, hardware chip select (PCS0), the bus owned by the interrupt and lent to the OLED in chunks, the voice apart from control, the real-time path in `oc-realtime`; `TONE` applet | adopted, revised |
+| [D-034](D-034-release-and-pages.md) | release: on each `v*` tag, a GitHub release with the firmware images (SH1106 ELF and HEX, SSD1306 and SSD1309 HEX, SHA-256) and the web page deployed on GitHub Pages | adopted |
+| [D-035](D-035-ratchet-cv-assignment.md) | CV input assignment submenu per setting: input, live reading and bounds, `SCALE`, `SHIFT`, `MIN` / `MAX`, effect `SET` / `ADD` / `MUL` (5 V for unity); mechanics shared by D-036 | adopted, revised |
+| [D-036](D-036-cv-modulation-module.md) | shared module `oc_core::modulation`: `Assign`, `Effect`, visible range, `CENTER`, and the reusable editor; the applet keeps the meaning of its parameters | adopted |
+| [D-037](D-037-supersaw-applet.md) | Supersaw applet: seven PolyBLEP saws (Szabo's detune and mix, high-pass on the fundamental), an oscillator bank shared by the outputs (A / B stereo, C sub-octave), `SHAPE` saw to square, `WIDTH`; inputs through `oc_core::modulation`; falling saws against clipping | adopted, revised |
+| [D-038](D-038-memory-budget-and-placement.md) | memory budget: code in ITCM, FlexRAM banks 8 / 8 (256 + 256 KiB) configured by `oc-firmware`'s `build.rs`; an applet's cost measured by build difference; the arena in OCRAM (256 KiB, single lease); what DMA reads in DTCM; `xtask size` reads the split, warns under 16 KiB of free ITCM and estimates stack depth; release at `opt-level = "s"`, `3` for `oc-dsp`, `oc-realtime`, `oc-vcv-ffi` | adopted, revised |
+| [D-039](D-039-supersaw-float-trial.md) | the Supersaw in `f32`, adopted on measurement against integer; integer phases, comparisons without floating point; later DSP in `f32` | adopted, revised |
+| [D-040](D-040-voice-setup-in-the-loop.md) | the voice prepared in the loop: `Setup::new`, a pure function outside the critical section; the audio interrupt only copies (`Voice::apply`); the engine renders no voice, each backend plays its own (`Follower`, `Player`) | adopted, revised |
+| [D-041](D-041-output-unit-below-the-millivolt.md) | output unit below the millivolt: `i32` microvolts everywhere (B) or `f32` volts for the audio path only (C), against D-005's millivolt (A); to settle by the output's noise floor measured under `TONE` | proposed |
+| [D-042](D-042-per-sample-audio-rendering.md) | audio rendered sample by sample in the DMA's end-of-copy interrupt (a ring of 8, two ahead), not in blocks; blocks if `voice` nears half the period | adopted (retrospective) |
+| [D-043](D-043-app-trait-and-parameter-model.md) | an `App` trait: a registry without per-app accessors, a model of parameters, observables and actions (one `set` for panel, probe, flash and routing), a stable persisted key, each app's own screen and navigation | adopted, revised |
+| [D-044](D-044-audio-generators.md) | generators for the audio output: trait `Generator` (`Params`, `Setup`, `State`, `next`), a statically dispatched enum; `audio` names no applet; what backends play in `oc_core::playback`; the supersaw DSP in `oc-dsp` | adopted, revised |
+| [D-045](D-045-cv-assignment-by-the-trait.md) | CV assignment through the `App` trait: slot by rank among the assignable settings, the shared submenu's state in `modulation`, `GetAssign` / `SetAssign` on the probe, `CENTER` on the host side; one web subpanel; assignments in the host's pool (D-056) | adopted, revised |
+| [D-046](D-046-simultaneous-applets-and-routing.md) | several applets at once: four slots always occupied (`-`), output ports routed to jacks without overlap or off, an input map per instance, a `Voice` and a `Setup` per instance; focus by a short press on `up` / `down`, routing page on a long press on `up`, global settings on a long press on `down`; each port declares its starting source and what it reads when off; a signal pictogram per routing row | adopted, revised |
+| [D-047](D-047-melody-applet.md) | Melody applet: a looping sequence of places in a live window (`SPREAD` / `CENTER` / `BIAS`) quantised to a scale (`FREE` to the cent), redrawn with `CHANGE`, `JUMP` walks; a rhythm drawn apart (`DENSITY`, `LEGATO`, `R CHANGE`); a two-tone diatonic chord; ports `NOTE`, `CH1`, `CH2`, `GATE`, `CLOCK`, armed `RESET`; one step per clock (durations in `RHYTHM`, D-058) | adopted, revised |
+| [D-048](D-048-internal-routing.md) | internal routing: an assignment reads a jack or another instance's CV port (`Source`), named `1:NOTE`, assigned strictly (as `SET`); input ports (clock, CV) read internal ports too, a trigger high from 1 V; slots updated in link order, a cycle cut on an assignment first | adopted, revised |
+| [D-049](D-049-panel-freeze.md) | freeze: a long press on the right encoder edits a copy of the focused app while it plays; the next long press publishes values, assignments and steps; navigation locked meanwhile; frozen `NOTES` and `RHYTHM` stop drawing | adopted, revised |
+| [D-050](D-050-patch-file.md) | the module's patch in a TOML file by names (`cargo probe save` / `load`): apps, routes, settings, assignments, each app's own state (`App::save_state` / `load_state`); loading replaces everything but the calibration; saving on the module in D-060 | adopted, revised |
+| [D-051](D-051-acid-applet.md) | `ACIDITY` applet, a TB-303-style voice: PolyBLEP saw and PWM, ZDF diode ladder with `tanh`, filter envelope, VCA, accent, slide by `SLIDE` or legato, tie by a held gate, `DRIVE`; ports `OUT` and `ENV`; `SHAPE` and `WIDTH` shared with `SUPERSAW`; separate `GATE` and `STRIKE` inputs, `VCA DECAY` up to `HOLD`; the envelope traced on screen | adopted, revised |
+| [D-052](D-052-common-settings.md) | settings shared by applets in `apps/common` (`note`, `level`, `amount`, `shape`): spec, `Rate`, display; `ParamSpec::turned`; `xtask size` counts as shared every module with no type implementing `App` | adopted, revised |
+| [D-053](D-053-trigger-input-delay.md) | a CV read on a trigger: triggers read before the ADC; one global delay in `SETUP`, in time (D-055), on every trigger input port, jack or internal | adopted, revised |
+| [D-054](D-054-global-settings-page.md) | the global settings page on a long press on `down` (`PATCH SAVE/LOAD`, `PATCH RESET`, `SETUP`, `CALIBRATE`); `SETUP` outside the menu; `NOTHING` becomes `-`, first in the menu, untitled | adopted, revised |
+| [D-055](D-055-non-blocking-adc.md) | CV inputs converted continuously: PIT → XBAR → ADC_ETC, the CV1–CV4 chain read by the loop without waiting, its duration measured at power-up, a software fallback; trigger delay in µs, 0 in the core, 1 ms on the module | adopted, revised |
+| [D-056](D-056-assign-pool.md) | CV assignments in a pool shared by the host (`AssignPool`, 24 entries, one per assignment other than `NONE`), outside the applets' state; views passed to `update`, `render`, `observe`; the submenu alone in the applet (`AssignMenu`); a full pool refuses (`Refused::Full`); a freeze overlays the changed cells only | adopted |
+| [D-057](D-057-fresh-applet-token.md) | a fresh applet: its constant (`blank`) written in place then started (`App::start`), only through `apps::fresh`, which holds the `Blank` token; `Unstarted` by value, an `UnstartedIn` guard that starts it on drop, `mem::forget` denied; neither `unsafe` nor `MaybeUninit` | adopted, revised |
+| [D-058](D-058-notes-and-rhythm.md) | pitches and rhythm apart: `NOTES` (`MELODY`'s pitches, the gate echoing its `GATE` input) and `RHYTHM` (durations redistributed over groups, contrast in octaves, down to `1/64T`; ports `TRIG`, `GATE`, `ACCENT`, `LOOP`), linked by internal routing; `MELODY` kept to compare | adopted, revised |
+| [D-059](D-059-encoder-acceleration.md) | right encoder acceleration: speed measured in `Engine::tick` (`Pace`), a gain passed to applets in a `Turn`, capped at `values / 16`, numbers only; `ENC ACCEL` in `SETUP` | adopted |
+| [D-060](D-060-patch-slots-on-the-module.md) | patches saved on the module: eight slots in 11 flash sectors, keyed by the name's hash, a `postcard` value stream; `PATCHES` page (`SAVE`, `LOAD`, `DEL`, `RENAME`, `SURE?`); the last patch reloaded at power-up; `PATCH RESET` | adopted, revised |
+| [D-061](D-061-entropic-noise-applet.md) | `ENTROPIC` applet, Noise Plethora-style noises: one generator (D-044), DSP in `oc_dsp::entropic` in `f32` with integer phases; one voice, an `ALGO` selector with its settings, a filter, a continuous colour (`SLOPE`) sampled by `RATE`; distortion, crush, trigger and decay, loop; a `RANDOM` port; a measured spectrum and histogram on screen; no input assigned at start | adopted, revised |
+| [D-062](D-062-cv-recorder-applet.md) | `RECORDER` applet: up to two CV or gate voices recorded in the arena (D-038), `VOICES` and `RATE` for the duration, `APPEND` / `OVERWRITE`; `REC`, `PLAY`, `RESET`, `CLOCK` gates; free speed or following the recorded tempo (`RATIO`), `LOOP` / `ONCE`; the useful range edited on screen; outside the patch | adopted, revised |
