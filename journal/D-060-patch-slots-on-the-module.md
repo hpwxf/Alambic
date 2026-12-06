@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`) |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): with the code |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -97,7 +97,8 @@ patches and the last one loaded or saved stay, and a power cycle reloads it.
 **Requests:** the `Engine` asks (`take_patch_request`), the backend owns the store, and one function of `oc-core`
 carries out the request and reports, for the three backends.
 
-**Power-up:** the last patch loaded or saved is reloaded; failing that, `AppHost::new`'s state. `startup_app` leaves
+**Power-up:** the last patch loaded or saved is reloaded; failing that, `AppHost::new`'s state: **every slot empty**
+(`-`), as after `PATCH RESET` and a host's reset (`Engine::reset`) ([R5](#r5)). `startup_app` leaves
 `Settings` (format 5; only format 5 is read since D-028's revision of 2026-12-05 (bis), [R3](#r3)).
 
 **Backends:**
@@ -125,6 +126,8 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **`LOAD` first rather than `SAVE` on a slot holding a patch** ([R4](#r4)). Loading is what a full slot is most
   often picked for; `SAVE` over it asks `SURE?` anyway.
 * **The last patch at power-up rather than `SETUP`'s startup applet.** The module gives back what was left on it.
+* **Empty slots rather than `DIAGNOSTIC` without a patch** ([R5](#r5)). `DIAGNOSTIC` is a development tool
+  (D-063): a module with nothing to play should play nothing, its outputs at rest, and say how to pick an app.
 * **A compact bank for Rack rather than a 44 KiB image in base64.** The bank holds the last slot and the patches
   only, not the whole region.
 * **`PATCH RESET` leaves the flash alone rather than also clearing the last patch** ([R1](#r1)). The reason is not
@@ -198,3 +201,13 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   had `SAVE` first.
 * `EXIT` and the name editor's actions take the left encoder's click, the right one's no longer acting there (D-054,
   revision of 2026-12-06).
+
+<a id="r5"></a>
+
+### R5 — 2026-12-06: empty slots by default
+
+* Without a patch to load, after `PATCH RESET` and after a host's reset (`Engine::reset`, Rack's *Initialize*), every
+  slot runs `-`; it was `DIAGNOSTIC` in the first slot. Asked after the trial on the module.
+* `AppHost::new` is `AppHost::EMPTY`; `Engine::apply_settings` no longer chooses an applet.
+* The tests that drive `DIAGNOSTIC` put it in the first slot themselves (`oc_core::testing::mock_engine`, the
+  simulator's scenarios and the Rack tests); the scenarios and their reference screens are unchanged.
