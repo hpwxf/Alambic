@@ -197,6 +197,7 @@ Branche `entropic`. Plan : [etape-20-entropic.md](docs/plan/etape-20-entropic.md
 | 20c | générateur `Sound::Entropic` ; `EntropicApp` (`AppId` 11, `SOUND`) : dix-huit réglages en six pages, ports `NOISE1`, `NOISE2`, `GRIT`, `COLOR`, CV1–CV4 par défaut sur coupures et fréquences des deux générateurs ; illustration ; tests | ✅ |
 | 20d | scénarios `entropic`, `entropic_colors` ; dix scénarios décalés d'une ligne de menu (écrans inchangés) ; bancs `voice/entropic_*` (hôte : 58 ns par échantillon, `Setup` 214 ns, `update` 1,7 µs) | ✅ |
 | 20e | docs ; `cargo xtask size` : `.text` +10,1 Kio estimés (42,3 Kio d'ITCM libres), état 620 o (le plus gros, `Instance` 624 o), pile 4 192 o libres après compactage des coefficients | ✅ |
+| 20g | la voie de la page au titre (`NOISE1`…) au lieu du programme, montré deux fois ; libellés à l'écran sans le numéro de la voie (`PROG`), `1 PROG` gardé pour la sonde et le patch ; capture du bruit rose expliquée dans le guide (`apps/entropic/pink.png`) | ✅ |
 | 20f | essai sur le module (TESTING 9.3p) : `voice`, `audio` à une et quatre instances, `update`, écoute | ⏳ module |
 
 ## Décisions actées

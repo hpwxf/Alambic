@@ -172,10 +172,23 @@ impl Setting {
         }
     }
 
-    /// The label on screen, its parameter's name too.
+    /// Its parameter's name, the lane's number or initial first (`1 PROG`,
+    /// `G CUTOFF`): what the probe and the patch file name it by, unique.
     #[must_use]
     pub const fn label(self) -> &'static str {
         PARAM_SPECS[self as usize].name
+    }
+
+    /// The name on screen: the parameter's without the lane, which the
+    /// title names (`PROG` under `NOISE1`), so that the two generators'
+    /// pages read alike.
+    #[must_use]
+    pub fn screen_label(self) -> &'static str {
+        let name = self.label();
+        match name.split_once(' ') {
+            Some(("1" | "2" | "G", rest)) => rest,
+            _ => name,
+        }
     }
 
     /// Where this setting's input is kept, its rank among the assignable
@@ -644,9 +657,9 @@ impl EntropicApp {
             Point::new(TITLE_LEFT, 0),
             lit,
         );
-        // The program the picture shows.
-        let program = self.lane(self.page_lane(), assigned).program;
-        text::draw(frame, program.name(), Point::new(last - 1, 0), right);
+        // The lane the page sets and the picture shows.
+        let lane = PORTS[self.page_lane()].name;
+        text::draw(frame, lane, Point::new(last - 1, 0), right);
 
         let page = self.page();
         let (first, end) = PAGES[page];
@@ -661,7 +674,8 @@ impl EntropicApp {
         );
         for (row, &setting) in (1..).zip(&Setting::ALL[first..end]) {
             let top = row * ROW_HEIGHT;
-            text::draw(frame, setting.label(), Point::new(LIST_LEFT + 1, top), lit);
+            let label = setting.screen_label();
+            text::draw(frame, label, Point::new(LIST_LEFT + 1, top), lit);
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
             if !self

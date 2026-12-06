@@ -175,6 +175,20 @@ fn the_parameter_model_reads_and_writes_names_and_numbers() {
 }
 
 #[test]
+fn the_screen_names_a_setting_without_its_lane() {
+    assert_eq!(Setting::Program1.screen_label(), "PROG");
+    assert_eq!(Setting::Program2.screen_label(), "PROG");
+    assert_eq!(Setting::GritCutoff.screen_label(), "CUTOFF");
+    assert_eq!(Setting::Density.screen_label(), "DENSITY");
+    assert_eq!(Setting::Level.screen_label(), "LEVEL");
+    assert_eq!(
+        Setting::Program1.label(),
+        "1 PROG",
+        "the probe's name keeps it"
+    );
+}
+
+#[test]
 fn a_position_reads_in_hertz() {
     assert_eq!(millihertz(10, 0), 10_000);
     assert_eq!(millihertz(10, 100), 20_000);

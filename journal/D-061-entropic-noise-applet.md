@@ -77,7 +77,10 @@ algorithmes sont écrits ici.
 * L'**illustration** mesurée : l'applet joue une copie de la voie de la page à 48 kHz, 32 échantillons par tick, et
   la passe dans `oc_dsp::entropic::Analysis` : vingt filtres passe-bande d'une demi-octave (25 Hz à 18 kHz, une table
   calculée à la compilation, `approx::tan` devenu `const`) et un histogramme des niveaux. À l'écran, sous les quatre
-  lignes de réglages : le spectre en barres à gauche, l'histogramme couché à droite ; le programme montré au titre.
+  lignes de réglages : le spectre en barres à gauche, l'histogramme couché à droite ; la voie de la page au titre
+  (`NOISE1`…), les libellés sans le numéro de la voie (`PROG` ; `1 PROG` reste le nom pour la sonde et le patch,
+  unique). Une première mise en page montrait le programme au titre et `1 PROG` sur la ligne : le programme deux fois,
+  et deux `PROG` qu'on lisait comme ceux d'un même générateur.
 
 ## 4. Ce que nous avons décidé, et pourquoi
 

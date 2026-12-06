@@ -26,8 +26,9 @@ pas calculée.
 couleur et le niveau (`COLOR`, `LEVEL`). Fréquences, densité et coupures suivent leur entrée à 1 V/oct ; au départ CV1
 sur `1 CUTOFF`, CV2 sur `1 FREQ`, CV3 sur `2 CUTOFF`, CV4 sur `2 FREQ`.
 
-**Écran.** Titre et programme montré ; quatre lignes de réglages ; dessous, le spectre de la voie de la page (vingt
-barres d'une demi-octave, 25 Hz à 18 kHz, 2 dB par pixel) et son histogramme couché (24 niveaux de −1 à +1).
+**Écran.** Titre et voie de la page (`NOISE1`, `NOISE2`, `GRIT`, `COLOR`) ; quatre lignes de réglages, libellés sans
+le numéro de la voie (`PROG`, pas `1 PROG`, nom gardé pour la sonde) ; dessous, le spectre de la voie de la page
+(vingt barres d'une demi-octave, 25 Hz à 18 kHz, 2 dB par pixel) et son histogramme couché (24 niveaux de −1 à +1).
 
 ## Lots
 
@@ -38,6 +39,7 @@ barres d'une demi-octave, 25 Hz à 18 kHz, 2 dB par pixel) et son histogramme co
 | 20c | générateur et `apps/sound.rs` ; `EntropicApp` (`AppId` 11, `SOUND`), réglages, ports, assignations, illustration (`view.rs`) ; registre, `fresh` ; tests unitaires et `mock_engine` |
 | 20d | scénarios `entropic`, `entropic_colors` et leurs écrans ; scénarios qui parcourent le menu jusqu'à `SEQUENCE` décalés d'une ligne ; bancs `voice/entropic_*` |
 | 20e | docs (`README.md`, guide `apps/entropic/README.md`, `code-map.md`, `TESTING.md` 9.3p, `CHANGELOG.md`) ; `cargo xtask size` |
+| 20g | la voie au titre, libellés sans son numéro ; capture du bruit rose dans le guide (`pink.png`) |
 | 20f | essai sur le module (TESTING 9.3p) : `voice` et `audio` avec une puis quatre instances, `update`, écoute |
 
 ## Vérification
