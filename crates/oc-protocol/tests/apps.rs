@@ -1,7 +1,7 @@
 //! The applets reached through the probe (journal/D-043): listed,
 //! described, set and asked through the model the panel uses.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

@@ -47,7 +47,13 @@ use super::{
 /// ```
 ///
 /// Nor can one be multiplied (`AGENTS.md`): never `Clone`, `Copy` or
-/// `Default`, each of which would hand out a second token.
+/// `Default`, each of which would hand out a second token. Rustdoc does not
+/// check a `compile_fail` test's error code, so this one, which compiles,
+/// keeps the three below from passing on a path that no longer exists:
+///
+/// ```
+/// let _ = core::any::type_name::<oc_core::apps::fresh::Blank>();
+/// ```
 ///
 /// ```compile_fail,E0277
 /// fn clone_of<T: Clone>() {}

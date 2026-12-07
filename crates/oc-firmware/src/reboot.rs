@@ -26,7 +26,7 @@
 //! One of the modules allowed `unsafe` (AGENTS.md): reading a fuse
 //! register and the breakpoint instruction, which no crate wraps.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "a fuse read and the hand-over to the bootloader (journal/D-029)"
 )]

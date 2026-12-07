@@ -7,11 +7,8 @@
 //! dramatically more expensive. Text and shape drawing, against
 //! `embedded-graphics`, have their own bench: `benches/graphics.rs`.
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "a test's panic is its failure report, helpers included"
-)]
-#![allow(
+#![expect(clippy::unwrap_used, reason = "a bench's panic is its failure report")]
+#![expect(
     missing_docs,
     reason = "criterion's macros generate the entry point, without a doc"
 )]

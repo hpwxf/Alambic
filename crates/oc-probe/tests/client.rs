@@ -2,7 +2,7 @@
 //! in-memory port over a mock engine: the whole protocol, both sides, with
 //! no hardware.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

@@ -2,7 +2,7 @@
 //! down and put back whole, kept in a store over a NOR flash, and the page's
 //! requests served as every backend serves them.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

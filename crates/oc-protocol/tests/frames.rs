@@ -1,7 +1,7 @@
 //! Messages survive encoding, framing and decoding, and a damaged stream
 //! costs one frame, never the session.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

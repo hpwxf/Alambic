@@ -8,9 +8,8 @@
 //! job to enforce; this module only knows how to advance and draw one frame
 //! of the animation.
 
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     reason = "screen dimensions and the elapsed-time counter are all small, non-negative values well inside `u32`'s range by construction (the animation cannot run longer than `DURATION_MICROS`, and the screen is 128x64), so the casts below are proven safe rather than accidental narrowing"
 )]
 

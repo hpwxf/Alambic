@@ -5,7 +5,7 @@
 //! configured — and assert the crate's own promise: none of it panics, and
 //! every getter falls back to a harmless, documented default.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

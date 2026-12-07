@@ -22,6 +22,7 @@ use crate::gfx::{self, Ink};
 pub const TOP: i32 = 5 * ROW_HEIGHT;
 
 /// Bins of the histogram: one a row of pixels of the picture.
+// Twenty-four: even, so that 0 V falls between the two middle bins.
 pub const BINS: usize = (HEIGHT_I32 - TOP) as usize;
 
 /// The left of the spectrum's first bar.

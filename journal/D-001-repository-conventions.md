@@ -6,7 +6,7 @@
 | **Date** | 2026-12-07 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): with the plan it slims |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): with the plan it slims; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)) |
 
 ## 1. Context
 

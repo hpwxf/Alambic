@@ -26,7 +26,7 @@
 //! out (CCM, ADC1, `ADC_ETC`, XBAR1), at boot, before any interrupt runs
 //! (AGENTS.md: a module of its own, a `SAFETY:` comment on every block).
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "register blocks the BSP does not hand out, taken at boot (journal/D-055)"
 )]

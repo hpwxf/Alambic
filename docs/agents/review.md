@@ -9,6 +9,9 @@ lot (journal/D-001, R6). Self-contained: read this, then the inputs, nothing els
 * The lot's row in the step plan (`docs/plan/etape-N-*.md`, in French): its content and "Fait quand".
 * `AGENTS.md`, and the journal entries the diff cites.
 
+Work outside a step has no row: its specification is the journal entries and revisions it adds, and its review is
+recorded in its last commit's message (`AGENTS.md`).
+
 ## What to check
 
 Skip what the tools already check: formatting, the lints, `pin_rule`, `unsafe_rule`, the image gate. `cargo xtask

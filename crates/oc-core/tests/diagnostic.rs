@@ -3,7 +3,7 @@
 //! These run the exact code the firmware runs; only the platform backend is
 //! replaced by the deterministic mocks from [`oc_core::testing`].
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

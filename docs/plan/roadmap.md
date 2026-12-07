@@ -32,4 +32,4 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Panique persistante : garder le message d'un crash à travers un redémarrage, préparé, non décidé (D-018, [issue #64](https://github.com/hpwxf/Alambic/issues/64))
 * Distribution du plugin Rack (D-022) ?
 * Remplacer les alias faibles (`type MilliVolts = i32`, `MilliHertz`, `TriggerHistory`) par des types à part ?
-  `AGENTS.md` les garde pour l'instant ; une note locale de l'utilisateur (`REVIEW.md`, non suivie) le demande.
+  `AGENTS.md` les garde pour l'instant.

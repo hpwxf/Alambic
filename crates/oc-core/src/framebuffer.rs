@@ -10,7 +10,7 @@
 // Pixel coordinates come from `embedded-graphics` as `i32` and are bounds
 // checked against the screen before any cast, so the sign and width lints only
 // fire on conversions that have already been proven safe.
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
     clippy::cast_sign_loss,

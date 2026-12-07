@@ -1,6 +1,5 @@
-#![allow(
+#![expect(
     clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
     reason = "measurements in `f64`, signals in `f32`"
 )]
 

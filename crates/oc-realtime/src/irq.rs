@@ -8,7 +8,7 @@
 //! and nothing but the loop's short critical sections and the boot ROM's
 //! flash calls can delay them.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "the DAC's DMA, its ring and the interrupt handlers (journal/D-033)"
 )]

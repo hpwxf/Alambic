@@ -1,7 +1,7 @@
 //! `RECORDER` (journal/D-062): what a take records, how it plays back, the
 //! arena's lease, the overview and the range.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

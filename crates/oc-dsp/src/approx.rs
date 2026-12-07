@@ -39,7 +39,7 @@ pub fn exp2(x: f32) -> f32 {
     } else {
         truncated
     };
-    #[expect(clippy::cast_precision_loss, reason = "the same")]
+    #[expect(clippy::cast_precision_loss, reason = "a small integer: exact")]
     let fraction = x - whole as f32;
     let [c0, c1, c2, c3, c4, c5] = EXP2;
     let mantissa =
@@ -102,7 +102,10 @@ pub const fn tan(x: f32) -> f32 {
 #[inline]
 #[must_use]
 pub fn tanh(x: f32) -> f32 {
-    #[expect(clippy::manual_clamp, reason = "as in `exp2`")]
+    #[expect(
+        clippy::manual_clamp,
+        reason = "`max` then `min`, not `clamp`: two instructions on the core, and a NaN comes out held rather than propagated"
+    )]
     let x = x.max(-3.0).min(3.0);
     let square = x * x;
     x * (27.0 + square) / (27.0 + 9.0 * square)

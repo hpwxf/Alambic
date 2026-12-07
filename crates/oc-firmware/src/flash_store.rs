@@ -25,7 +25,7 @@
 //! Erasing a sector blocks for tens of milliseconds. It only happens on an
 //! explicit save from the settings screen or the patch page.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "calls into the boot ROM's flash driver through the function pointers it publishes (journal/D-028)"
 )]

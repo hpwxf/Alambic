@@ -67,6 +67,7 @@ impl Random {
     /// A level in `-2^15..2^15`, for the pink rows.
     #[inline]
     fn row(&mut self) -> i16 {
+        // Its top sixteen bits, read as a signed level.
         let level = (self.word() >> 16) as u16;
         level.cast_signed()
     }
@@ -131,11 +132,17 @@ impl ColourState {
     fn next(&mut self, random: &mut Random, c: &Colour) -> f32 {
         let white = random.shaped(c.dist);
         let pink = self.pink(random);
-        #[expect(clippy::manual_clamp, reason = "held at full scale, as the pink")]
+        #[expect(
+            clippy::manual_clamp,
+            reason = "held at full scale by `max` then `min`: two instructions, no flags moved (journal/D-039)"
+        )]
         let brown = (self.brown * c.leak + white * c.gain).max(-1.0).min(1.0);
         self.brown = brown;
         let [last_pink, last_white] = self.previous;
-        #[expect(clippy::manual_clamp, reason = "as the pink")]
+        #[expect(
+            clippy::manual_clamp,
+            reason = "held at full scale by `max` then `min`: two instructions, no flags moved (journal/D-039)"
+        )]
         let blue = ((pink - last_pink) * 2.0).max(-1.0).min(1.0);
         let violet = (white - last_white) * 0.5;
         self.previous = [pink, white];
@@ -226,6 +233,7 @@ impl ClockState {
                 if advance(&mut self.phase, step.min(HALF_TURN - 1)) {
                     // A quarter of the spread at most each period.
                     let stride = random.white() * clock.amount * 0.5;
+                    // Two instructions, no flags moved (journal/D-039).
                     let walk = (self.level + stride).max(-clock.amount).min(clock.amount);
                     self.level = walk;
                 }

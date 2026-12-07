@@ -38,6 +38,7 @@ pub const SET_NOTE: u8 = 60;
 
 /// The signal that sweeps the note from C1 to C8 when it follows its input,
 /// at one volt per octave, [`SET_NOTE`] at 0 V.
+// `From` is not `const`.
 pub const NOTE_SWEEP: (MilliVolts, MilliVolts) = (
     (LOWEST_NOTE as MilliVolts - SET_NOTE as MilliVolts) * 1_000 / 12,
     (HIGHEST_NOTE as MilliVolts - SET_NOTE as MilliVolts) * 1_000 / 12,
@@ -45,6 +46,7 @@ pub const NOTE_SWEEP: (MilliVolts, MilliVolts) = (
 
 /// `NOTE`, a MIDI number from C1 to C8, read as a note's name, that takes
 /// an input.
+// `From` is not `const`.
 pub const NOTE_SPEC: ParamSpec = ParamSpec::number(
     "NOTE",
     (LOWEST_NOTE as i32, HIGHEST_NOTE as i32),

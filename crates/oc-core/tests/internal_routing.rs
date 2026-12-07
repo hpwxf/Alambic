@@ -2,7 +2,7 @@
 //! playing the notes of `MELODY` without a cable, assigned in the submenu
 //! as a CV jack would be, and the ports that are not offered.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

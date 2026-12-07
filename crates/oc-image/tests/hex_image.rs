@@ -5,7 +5,7 @@
 //! the real firmware's HEX, when `cargo xtask hex` has left it behind, and
 //! compares it with the layout of its ELF.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

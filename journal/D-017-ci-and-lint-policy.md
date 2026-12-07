@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-07 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-07 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)) |
 | **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034) |
 
 ## 1. Context
@@ -77,6 +77,7 @@ Needs that appeared later:
 * `cargo clippy --all-targets --all-features -- -D warnings` on the host;
 * `cargo clippy` for `oc-firmware`, `oc-board` and `oc-realtime` on `thumbv7em-none-eabihf`, `-D warnings`
   ([R4](#r4));
+* `cargo clippy` for `oc-websim` on `wasm32-unknown-unknown`, `-D warnings` (D-064, [R6](#r6));
 * `cargo test --all-features` on Linux; on macOS only when run by hand, "macos" ticked ([R3](#r3));
 * the firmware image: `cargo xtask build`, `size`, `hex`, then `flash --dry-run` (D-016), the HEX uploaded as an
   artefact ([R1](#r1));
@@ -93,7 +94,8 @@ tools (D-031, [R4](#r4)).
 `unreachable_pub`, `rust_2018_idioms`, `clippy::allow_attributes`, `allow_attributes_without_reason`,
 `undocumented_unsafe_blocks` and `unwrap_used` (allowed in tests by `clippy.toml`), all as warnings ([R7](#r7)). Only
 `module_name_repetitions` is allowed workspace-wide; any other lint is silenced on the narrowest item with
-`#[expect(lint, reason = "…")]`, or an inner `#![allow(lint, reason = "…")]` where an expectation cannot hold.
+`#[expect(lint, reason = "…")]` (inner, `#![expect]`, for a module or a test crate), or an inner
+`#![allow(lint, reason = "…")]` where an expectation cannot hold ([R9](#r9)).
 `xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)). Two more rules are checked
 rather than written: `compile_fail` doctests keep `Blank` from being `Clone`, `Copy` or `Default` (D-057), and
 `cargo xtask build` refuses a `RUSTFLAGS` set in the environment (D-004) ([R8](#r8)).
@@ -233,3 +235,19 @@ These changes came with other entries and were not recorded here.
   `Clone`: the doctest failed).
 * `cargo xtask build`, which `size`, `hex` and `flash` go through, refuses to start when `RUSTFLAGS` or
   `CARGO_ENCODED_RUSTFLAGS` is set.
+
+<a id="r9"></a>
+
+### R9 — 2026-12-07: what the review of R6 to R8 found
+
+* `cargo xtask build` refused only a non-empty `RUSTFLAGS`; cargo applies an empty one too. It now refuses either
+  variable set at all, and `xtask/tests/rustflags.rs` runs the real binary to check it.
+* The `compile_fail` doctests on `Blank` would pass on a path that no longer exists, rustdoc not checking their error
+  code; a doctest that compiles now names the path.
+* Five more inner `#![allow]` were not needed: three silenced nothing (`similar_names` in `oc-image`, a lint each in
+  `splash.rs` and the entropic tests), two held as expectations. Every inner silencing is now `#![expect]` but the
+  test module several files share. Notes lost with the 16 stale attributes of [R7](#r7) are back as comments.
+* `xtask/tests/ci_steps.rs` compared the commands as a set across jobs: deleting the Linux tests would have passed,
+  the macOS job supplying them. Each step must now run unconditionally, no step may `continue-on-error` or set
+  `RUSTFLAGS`, and `AGENTS.md`'s list must keep the order. `unsafe_rule.rs` reads every file git tracks and ignores
+  string contents.

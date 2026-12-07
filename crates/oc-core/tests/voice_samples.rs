@@ -14,7 +14,7 @@
 //! out on purpose: D-044 starts a generator afresh when the kind changes,
 //! where the voice of D-033 kept the bank's phases across.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

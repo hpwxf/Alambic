@@ -94,8 +94,7 @@ cargo bench --no-run
   diff against its row of the step plan and this file, following
   `docs/agents/review.md`, whose hardware part applies to any lot touching
   `oc-board`, an `unsafe` module, the flash layout, the audio interrupt or
-  the memory budget: a new session of any agent given that brief (in Claude
-  Code, a subagent; not `/code-review`, which follows its own recipe), or a
+  the memory budget: a new session of any agent given that brief, or a
   person. Each finding is fixed in the lot or recorded as a reserve in the
   step's progress file, whose lot entry says who reviewed and what came of
   it. Work outside a step records its review in its last commit's message
@@ -286,7 +285,8 @@ Details per crate: `docs/agents/code-map.md`.
   methods apply direction and pad configuration; a new pin goes in the table
   *and* in a group. Enforced by `xtask/tests/pin_rule.rs` (journal/D-007).
 * **`unsafe` is confined to five modules**, each with a module-level
-  `#![allow(unsafe_code)]` and a `SAFETY:` comment on every block:
+  `#![expect(unsafe_code, reason = "…")]` and a `SAFETY:` comment on every
+  block:
   `oc-firmware`'s `flash_store.rs` (boot ROM flash driver, journal/D-028),
   `reboot.rs` (fuse read and hand-over to the bootloader, journal/D-029),
   `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
@@ -344,9 +344,10 @@ Details per crate: `docs/agents/code-map.md`.
 * `clippy::module_name_repetitions` is allowed workspace-wide; anything else
   is silenced on the narrowest item with `#[expect(lint, reason = "…")]`: an
   expectation that no longer holds fails, an `allow` would outlive its cause.
-  An inner `#![allow(lint, reason = "…")]` only where an expectation cannot
-  hold (a module shared by several test files, the `unsafe` modules, the
-  helpers of integration tests). Do not blanket-allow a pedantic lint to make
+  A module-wide or crate-wide silencing is an inner `#![expect(lint, reason
+  = "…")]` too (the `unsafe` modules, the helpers of integration tests); an
+  inner `#![allow(lint, reason = "…")]` only where an expectation cannot hold
+  (`tests/common/mod.rs`, which each test file uses in part). Do not blanket-allow a pedantic lint to make
   a function pass; prefer restructuring (see the history of `validate_image`
   in `crates/oc-image/src/validate.rs`).
 * No `unwrap` outside tests: a panic on the module stops it. `expect("…")`

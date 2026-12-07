@@ -84,6 +84,8 @@ impl ColumnFont {
     /// If `columns` does not hold whole glyphs or `replacement` is outside
     /// them; at compile time for the constants of [`fonts`].
     #[must_use]
+    // `From` is not callable in a `const fn`; every cast widens a `u8`, or a
+    // character code below the table's few hundred bytes.
     pub const fn new(
         size: (u8, u8),
         spacing: u8,

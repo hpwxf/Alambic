@@ -1,6 +1,6 @@
 //! The module's side of a session, served from a mock engine.
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

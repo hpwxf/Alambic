@@ -2,7 +2,7 @@
 //! `CLOCK`, `LOOP` on `RESET`, `GATE` on `GATE`, the two updated in the
 //! order of that link (journal/D-048, revision of 2026-12-05).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]

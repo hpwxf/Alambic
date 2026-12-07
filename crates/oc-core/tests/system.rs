@@ -1,7 +1,7 @@
 //! Behavioural tests for the system settings screen, driven through
 //! `Engine::tick` (journal/D-026).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]
