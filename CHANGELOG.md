@@ -5,27 +5,36 @@ plugin, which Rack 2 requires to have major version 2, ships as
 `2.<minor>.<patch>` of the same release (checked by `xtask/tests/versions.rs`).
 Architectural decisions behind each change are in `journal/` (French).
 
-## Unreleased
-
-### Changed
-
-- **Freeze** (journal/D-049): a long press of the right encoder lets the
-  panel edit a copy of the shown app while it plays on, its title bar in
-  inverse video; the release of the next long press publishes every value,
-  CV input and `MELODY` step at once. A short right click now acts on its
-  release. In the simulator, `Y` holds the right encoder.
-- `RATCHET`'s title bar: the `1 A B` lights give way to a mark right of the
-  tempo, a disc while the clock is high, a ring while it is low; its clock
-  may come from any input now (journal/D-048).
-- Slots count from 1 to 4 everywhere, as the module names another app's
-  port (`1:NOTE`): the browser page's buttons, and the probe's `@N`
-  (`@1` is the first slot; it was `@0`). The protocol still counts from 0.
-- Each row of the routing page starts with a pictogram of what its port
-  carries (journal/D-046): a sine for a sound, a staircase for a CV, a
-  pulse for a trigger.
+## 0.8.0 — 2026-12-07 (Rack plugin 2.8.0)
 
 ### Added
 
+- **`ACIDITY`** (journal/D-051): a TB-303-style voice in the `SOUND`
+  column: a PolyBLEP saw or pulse through a diode ladder filter, its
+  envelope, a VCA, accent, slide (by `SLIDE` or legato) and `DRIVE`; `OUT`
+  and `ENV` ports, `GATE` and `STRIKE` inputs apart, `VCA DECAY` up to
+  `HOLD`, the VCA held open when nothing can strike; its envelope traced on
+  screen.
+- **`NOTES` and `RHYTHM`** (journal/D-058): `MELODY`'s pitches and its
+  rhythm as two applets linked by internal routing. `RHYTHM` puts out
+  `TRIG`, `GATE`, `ACCENT` and `LOOP`, its durations contrasted in octaves
+  down to `1/64T`, a duration of its own per step, its groups and `SKEW`
+  drawn, the clock's tempo in its title; `NOTES` plays the pitches on its
+  clock. `MELODY` stays, to compare.
+- **Patches on the module** (journal/D-060): eight patches in flash, keyed
+  by name, on the `PATCHES` page (`LOAD`, `SAVE`, `DEL`, `RENAME`, a
+  `SURE?` before anything lost); the last one loaded or saved comes back
+  at power-up; `PATCH RESET` empties every slot.
+- **The global page** (journal/D-054), on a long press of `down`:
+  `PATCH SAVE/LOAD`, `PATCH RESET`, `SETUP`, `CALIBRATE` and `EXIT`; the
+  left switch acts where the left encoder picks a line.
+- A **trigger delay** in `SETUP` (journal/D-053, D-055): a CV read on a
+  trigger waits 0 to 31 ms, on every trigger input, jack or internal.
+- **Right encoder acceleration** (journal/D-059) on long numeric settings,
+  `ENC ACCEL` in `SETUP`.
+- **A user guide per applet** (journal/D-063), `README.md` in each
+  `apps/<name>/` directory, and the shared glossary `docs/GLOSSARY.md`;
+  the journal is in English.
 - **The simulator in a browser, with sound** (journal/D-064): `cargo xtask
   web` also builds `dist/web/sim/`, published at `/sim/` beside the module
   tool. The firmware runs in the page and its four outputs play through the
@@ -100,6 +109,28 @@ Architectural decisions behind each change are in `journal/` (French).
 
 ### Changed
 
+- Every slot starts empty (`-`, first in the app menu) until a patch is
+  loaded or saved (journal/D-060, D-054): the module no longer starts on
+  `DIAGNOSTIC`.
+- The CV inputs are converted continuously in hardware (PIT, XBAR,
+  `ADC_ETC`, journal/D-055); the loop reads them without waiting.
+- CV assignments live in one pool the host keeps, 24 entries shared by
+  every slot (journal/D-056); a full pool refuses another.
+  Probe protocol 14 (13: the CV conversions' age in `cargo probe stats`).
+- **Freeze** (journal/D-049): a long press of the right encoder lets the
+  panel edit a copy of the shown app while it plays on, its title bar in
+  inverse video; the release of the next long press publishes every value,
+  CV input and `MELODY` step at once. A short right click now acts on its
+  release. In the simulator, `Y` holds the right encoder.
+- `RATCHET`'s title bar: the `1 A B` lights give way to a mark right of the
+  tempo, a disc while the clock is high, a ring while it is low; its clock
+  may come from any input now (journal/D-048).
+- Slots count from 1 to 4 everywhere, as the module names another app's
+  port (`1:NOTE`): the browser page's buttons, and the probe's `@N`
+  (`@1` is the first slot; it was `@0`). The protocol still counts from 0.
+- Each row of the routing page starts with a pictogram of what its port
+  carries (journal/D-046): a sine for a sound, a staircase for a CV, a
+  pulse for a trigger.
 - On the routing page, the right encoder stops at the ends instead of
   wrapping round, and an output's `OFF` comes first, before `A`
   (journal/D-046, revision of 2026-11-27): a quick turn down lands on
@@ -138,6 +169,10 @@ Architectural decisions behind each change are in `journal/` (French).
 - The simulator's TUI and `cargo sim -- replay` no longer panic once an
   applet has replaced `DIAGNOSTIC` in its slot: they read its counters,
   mode and offset only while it runs, and show dashes otherwise.
+- The probe never drops a reply and paces its port to the loop
+  (journal/D-029): a busy module no longer desynchronises the browser
+  tool or `cargo probe`, and a failed request brings the session back in
+  step.
 
 ## 0.7.0 — 2026-11-25 (Rack plugin 2.7.0)
 

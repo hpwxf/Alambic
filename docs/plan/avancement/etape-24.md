@@ -67,9 +67,12 @@
 * Essai dans Chrome : `sim/?demo=acid-jam`, *Power on: Acid jam* : `ACIDITY` au focus, `NOTE =4:NOTE`, A en S&H,
   B joue ses notes (−1,8 à +0,7 V, muet entre deux gates de 50 ms), console sans erreur.
 
+## Essai par l'utilisateur (2026-12-07)
+
+* Chrome et Safari : tout bon. Fusionnée (PR #69), publiée en 0.8.0.
+
 ## Reste
 
-* Écoute par l'utilisateur (l'outil ne l'entend pas).
-* Firefox et Safari non essayés.
+* Firefox non essayé.
 * Export / import des fichiers relus par `cargo sim run --settings … --patches …` : même format d'image que le
   terminal par construction (`MemoryFlash`), non essayé à la main.
