@@ -15,6 +15,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
+use crate::demos::{self, DEMOS_DIR};
 use crate::web::{Stamp, WEB_DIR, WEB_TARGET, copy_static, stamp_files};
 use crate::{cargo, paths};
 
@@ -87,11 +88,15 @@ pub(crate) fn build(web_out: &Path) -> Result<()> {
     let out = web_out.join(SIM_DIR);
     fs::create_dir_all(&out).with_context(|| format!("cannot create {}", out.display()))?;
     copy_static(&root.join(WEB_DIR).join(SIM_DIR), &out)?;
+    let demos = demos::build(
+        &root.join(WEB_DIR).join(SIM_DIR).join(DEMOS_DIR),
+        &out.join(DEMOS_DIR),
+    )?;
     let target = out.join(SIM_WASM);
     fs::write(&target, &wasm).with_context(|| format!("cannot write {}", target.display()))?;
     stamp_files(&out, &FINGERPRINTED, &STAMPED)?;
     println!(
-        "simulator: {} ({} KiB module)",
+        "simulator: {} ({} KiB module, {demos} demo(s))",
         out.display(),
         wasm.len().div_ceil(1024)
     );

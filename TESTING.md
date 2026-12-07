@@ -263,6 +263,11 @@ console free of errors; `m` opens the menu; launch `TONE` (left encoder to
 (triangle); the four scopes show the four shapes. Grabbing an encoder's cap
 without moving presses nothing. *long* on `DOWN` opens `GLOBAL`; save a patch, reload the page, power on: the patch is listed.
 A clock on TR1 lights its LED on every beat; an LFO on CV1 moves its reading.
+Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
+`ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
+on A; reload: the patches kept before the demo are still listed.
+`cargo test -p xtask` builds every demo through the probe server over the
+simulator and checks it comes back from its image.
 
 **Proves:** the simulator runs and plays in a browser, its inputs, outputs
 and storage work end to end.

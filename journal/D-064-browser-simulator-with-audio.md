@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-06 (initial decision, [R0](#r0)) |
+| **Date** | 2026-12-07 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
+| **Status** | adopted, revised |
 | **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI) |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
@@ -44,6 +44,13 @@ through the computer's speakers. It must:
 * `oc_core::testing` directly, the simulator's behaviour written again;
 * `oc-vcv-ffi` compiled to WebAssembly.
 
+**How a patch played on a module becomes a demo of the page:**
+
+* **built with the page**: the patch file of `cargo probe save` loaded through the module's own server over a
+  `Simulator`, saved as a patches image the page boots with;
+* the patch file loaded in the browser, `oc-probe`'s client and a TOML reader compiled into the module;
+* the module's patches image, read from its flash.
+
 **How a CV output reaches the speakers:**
 
 * **a monitor**: each output sent to the left, the right, both or neither channel, its constant part removed by a
@@ -81,6 +88,13 @@ The page is `web/sim/`. `cargo xtask web` builds it into `dist/web/sim/` with th
 The settings and the patches live in `localStorage` as flash images. They are exported and imported as the files of
 `cargo sim run --settings` and `--patches`.
 
+The page offers **demos**: patches captured on a module by `cargo probe save` (`web/sim/demos/<id>.toml`), listed
+with the inputs and the routes they need (`web/sim/demos/index.json`). `cargo xtask web` loads each through the
+module's probe server (`oc_protocol::server`) over a `Simulator`, as `cargo probe load` does on the module, refuses
+one it does not load whole, saves it in the first patch slot, and checks that a simulator started on the image saves
+the same patch. *Play the demo*, or the address `sim/?demo=<id>`, boots the module on that image with the demo's
+inputs set; the demo's patches stay in the session and never replace those the browser keeps.
+
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
 ## 4. Why
@@ -96,6 +110,10 @@ The settings and the patches live in `localStorage` as flash images. They are ex
   scenarios, the settings and patch flash are the simulator's behaviour. Writing them again would give two
   simulators that can disagree. Rather than `oc-vcv-ffi`: its ABI takes pointers that must be dereferenced, and
   Rack's host has neither the simulator's presses nor its scenarios.
+* **Demos built with the page**: the patch goes through the same server and the same client as on the module, so
+  the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
+  module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the
+  patch playing, and would need a new probe request.
 * **A monitor rather than raw outputs**: a CV output carries a constant level, a pitch or a held voltage, which
   would push the speakers and click on every change. Four outputs do not fit two channels without a choice of where
   each goes.
@@ -117,3 +135,12 @@ The settings and the patches live in `localStorage` as flash images. They are ex
 * `oc-websim` over `oc-sim`'s `Simulator`, the terminal interface behind the feature `tui`; the engine in an
   `AudioWorklet`, an import-free module, a raw ABI; generators of the inputs and a monitor of the outputs; the page in
   `web/sim/`, published with the probe; settings and patches in `localStorage`.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-07: demos built from a module's patch
+
+* The page offers demos: a patch captured with `cargo probe save`, loaded by `cargo xtask web` through the probe
+  server over the simulator, saved as a patches image and checked; *Play the demo* or `sim/?demo=<id>` boots on it,
+  the trigger inputs and routes the demo needs set. The first one is the patch on the module on 2026-12-07, TR1's
+  jack replaced by the page's clock.

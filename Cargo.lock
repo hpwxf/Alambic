@@ -4460,8 +4460,11 @@ dependencies = [
  "clap",
  "gimli",
  "object",
+ "oc-core",
  "oc-image",
  "oc-probe",
+ "oc-protocol",
+ "oc-sim",
 ]
 
 [[package]]

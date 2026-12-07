@@ -52,6 +52,18 @@
   de chaque tick (`Simulator::run_tick`), le coût restant la durée affichée du tick. Écrans de référence dépendant du
   temps régénérés ; `ratchet_tempo` à 250 ticks d'écart (240 BPM), `ratchet` capturé 250 ms après le trigger.
 
+## Démo (2026-12-07, D-064 R1)
+
+* Patch en cours sur le module (firmware `342698e`) lu par `cargo probe save` : `ENTROPIC` (S&H sur A, `RANDOM` sur
+  D), `ACIDITY` (B, `ENV` sur C, `NOTE` ← `4:NOTE`, `RESO` ← `1:RANDOM`), `RHYTHM`, `NOTES`, tous sur TR1 ; versé dans
+  `web/sim/demos/acid-jam.toml`, TR1 remplacé dans la page par son horloge (120 BPM, 10 %), A et B dans les deux
+  haut-parleurs.
+* `cargo xtask web` le charge par le serveur de la sonde sur un `Simulator` (rien d'ignoré), l'enregistre dans le
+  premier emplacement, vérifie qu'un simulateur démarré sur l'image ressauve le même patch, écrit
+  `demos/acid-jam.patches`.
+* Essai dans Chrome : `sim/?demo=acid-jam`, *Power on: Acid jam* : `ACIDITY` au focus, `NOTE =4:NOTE`, A en S&H,
+  B joue ses notes (−1,8 à +0,7 V, muet entre deux gates de 50 ms), console sans erreur.
+
 ## Reste
 
 * Écoute par l'utilisateur (l'outil ne l'entend pas).

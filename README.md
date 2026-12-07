@@ -627,6 +627,12 @@ start audio only after a click.
   *Load* takes them back.
 * **Record a session**: every gesture and input change, generators
   included, downloaded as a scenario that `cargo sim replay` plays.
+* **Demos**: *Play the demo* starts the module on a patch captured on a real
+  one, its inputs set (TR1 on the page's clock); the address
+  `sim/?demo=acid-jam` makes *Power on* start it. A demo's patches stay for
+  the session; *Download patches* keeps them. A new demo is the module's
+  patch saved with `cargo probe save web/sim/demos/<id>.toml` and an entry
+  in `web/sim/demos/index.json`.
 
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.

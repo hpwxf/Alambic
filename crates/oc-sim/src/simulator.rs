@@ -663,6 +663,14 @@ impl Simulator {
         self.engine.request_patch(request);
     }
 
+    /// The engine itself, for a host tool that drives it as a backend
+    /// does: the probe's server over this simulator, which turns a patch
+    /// file into the browser page's demos (`cargo xtask web`,
+    /// journal/D-064).
+    pub const fn engine_mut(&mut self) -> &mut BareMockEngine {
+        &mut self.engine
+    }
+
     /// The kind of applet with the focus: the screen and the panel.
     #[must_use]
     pub fn current_app(&self) -> AppId {

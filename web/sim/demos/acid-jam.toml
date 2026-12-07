@@ -1,0 +1,138 @@
+format = 1
+focus = 2
+
+[[slot]]
+slot = 1
+app = "ENTROPIC"
+
+[slot.outputs]
+OUT = "A"
+RANDOM = "D"
+
+[slot.inputs]
+TRIG = "TR1"
+
+[slot.params]
+ALGO = "S&H"
+CRUSH = "6"
+CUTOFF = "9.00"
+DECAY = "10.00"
+DENSITY = "7.00"
+DIST = "0.0"
+FILTER = "OFF"
+FORMULA = "1"
+FREQ = "4.00"
+LEVEL = "1.500"
+LOOP = "0.00"
+RATE = "10.00"
+RESO = "20.0"
+"RND RATE" = "5.40"
+SHAPE = "50.0"
+SLOPE = "0.0"
+SUSTAIN = "50.0"
+WIDTH = "30.0"
+
+[[slot]]
+slot = 2
+app = "ACIDITY"
+
+[slot.outputs]
+ENV = "C"
+OUT = "B"
+
+[slot.inputs]
+ACC = "TR2"
+GATE = "TR1"
+SLIDE = "TR3"
+STRIKE = "TR1"
+
+[slot.params]
+ACCENT = "50.0"
+CUTOFF = "56.0"
+DECAY = "400"
+DRIVE = "0.0"
+"ENV MOD" = "50.0"
+LEGATO = "OFF"
+LEVEL = "1.500"
+NOTE = "C2"
+RESO = "79.0"
+SHAPE = "0.0"
+SLIDE = "60"
+"VCA DECAY" = "2500"
+WIDTH = "50.0"
+
+[slot.assigns.NOTE]
+input = "4:NOTE"
+scale = "x1.00"
+shift = "+0.00V"
+min = "-10.0"
+max = "+10.0"
+effect = "ADD"
+
+[slot.assigns.RESO]
+input = "1:RANDOM"
+scale = "x1.00"
+shift = "+0.00V"
+min = "-10.0"
+max = "+10.0"
+effect = "ADD"
+
+[[slot]]
+slot = 3
+app = "RHYTHM"
+
+[slot.outputs]
+ACCENT = "OFF"
+GATE = "OFF"
+LOOP = "OFF"
+TRIG = "OFF"
+
+[slot.inputs]
+CLOCK = "TR1"
+RESET = "TR2"
+
+[slot.params]
+CHANGE = "0"
+DENSITY = "88"
+GATE = "68"
+GRID = "1/64"
+GROUP = "4"
+LEGATO = "37"
+LENGTH = "8"
+SKEW = "-100"
+VARIATION = "100"
+
+[slot.state]
+hex = "6c01bf28de5e6c97ae4cdda166f9404cfe3fe22a06447e64507f1fa124161fbb01d0a1bc6d86de5c4313a093dc2b76d9449cf04969bb928ac7fb089ca30de576aad0329e59c3105c04ccb09f36a66a87544abf76fe933b3bba585a148a366d0a0000000000600000000000000000000000000000000000000000000000000000"
+
+[[slot]]
+slot = 4
+app = "NOTES"
+
+[slot.outputs]
+CH1 = "OFF"
+CH2 = "OFF"
+GATE = "OFF"
+NOTE = "OFF"
+
+[slot.inputs]
+CLOCK = "TR1"
+GATE = "OFF"
+RESET = "TR2"
+
+[slot.params]
+BIAS = "0"
+CENTER = "0"
+CHANGE = "0"
+CHORD = "TRIAD"
+INVERT = "0"
+JUMP = "OFF"
+LENGTH = "8"
+OCTAVE = "-1"
+ROOT = "C"
+SCALE = "MAJOR"
+SPREAD = "24"
+TRANSPOSE = "0"
+
+[slot.state]
+hex = "d5ea02aab503aa75a7910180a003aa3580a001dfa602ce36bbcd01df3cf3f601a88d03bdcb03d0d703cefc03e5fa019aa703ffbc02febb01fd28bf9201af830393f601aae003e4d501c729eeae02ebd401bebe02d8a602fff402"

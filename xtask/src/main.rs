@@ -9,6 +9,7 @@
 //! Run it through the workspace alias: `cargo xtask <command>`.
 
 mod cargo;
+mod demos;
 mod flash;
 mod llvm;
 mod paths;

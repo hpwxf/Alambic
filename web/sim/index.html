@@ -24,6 +24,11 @@
       <label class="volume">Volume <input id="gain" type="range" min="0" max="2000" step="10" value="500"></label>
       <span id="status" class="status">off</span>
     </div>
+    <div id="demos" class="row" hidden>
+      <label>Demo <select id="demo-list"></select></label>
+      <button id="demo">Play the demo</button>
+      <span id="demo-about" class="hint"></span>
+    </div>
     <p class="hint">Sound needs a click first: browsers start audio only after a gesture. Start low on
       the volume: an oscillator at full level is loud.</p>
 

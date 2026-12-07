@@ -39,6 +39,13 @@ let context = null;
 let node = null;
 let running = false;
 let recording = false;
+/**
+ * The demo playing, `{ entry, patches }`, or null. Its patches stay in this
+ * session: they never replace the ones this browser keeps.
+ */
+let demo = null;
+/** The demos the page offers, from `demos/index.json`. */
+let demos = [];
 /** What `images` replies are for: a download. */
 let pendingDownload = null;
 
@@ -116,7 +123,7 @@ async function powerOn() {
   $("power").disabled = true;
   $("status").textContent = "starting…";
   try {
-    context = new AudioContext({ latencyHint: "interactive" });
+    context = context || new AudioContext({ latencyHint: "interactive" });
     const [wasm] = await Promise.all([
       fetch(new URL("./oc_websim.wasm", import.meta.url)).then((response) => {
         if (!response.ok) throw new Error(`the module did not load (${response.status})`);
@@ -142,7 +149,8 @@ async function powerOn() {
 
 /** Starts a fresh module, with the images this browser keeps. */
 function boot() {
-  send({ op: "boot", settings: storedImage("settings"), patches: storedImage("patches") });
+  const patches = demo ? demo.patches.slice(0) : storedImage("patches");
+  send({ op: "boot", settings: storedImage("settings"), patches });
 }
 
 /** Sends every control's state: after each boot. */
@@ -202,7 +210,10 @@ function receive(message) {
     case "view":
       drawView(message);
       if (message.settings) storeImage("settings", message.settings);
-      if (message.patches) storeImage("patches", message.patches);
+      if (message.patches) {
+        if (demo) demo.patches = message.patches.buffer;
+        else storeImage("patches", message.patches);
+      }
       if (message.note) $("note").textContent = new TextDecoder().decode(message.note);
       break;
     case "images":
@@ -219,6 +230,7 @@ function receive(message) {
       if (message.result === -1) {
         showBanner(problem);
       } else {
+        if (message.kind === "patches") leaveDemo();
         storeImage(message.kind, message.bytes);
         $("note").textContent = `${message.kind} loaded`;
         if (problem) showBanner(problem);
@@ -373,6 +385,7 @@ function number(value, attributes, onChange) {
 
 function buildOutputs() {
   const list = $("output-list");
+  list.replaceChildren();
   for (let i = 0; i < 4; i++) {
     const route = select(ROUTES, config.routes[i], (value) => {
       config.routes[i] = value;
@@ -389,6 +402,9 @@ function buildOutputs() {
       element("canvas", { id: `scope-${i}`, width: 384, height: 72, class: "scope" }),
     ]));
   }
+}
+
+function wireScopeWindow() {
   const windowBox = $("scope-window");
   windowBox.value = String(config.scopeWindow);
   windowBox.addEventListener("change", () => {
@@ -400,6 +416,7 @@ function buildOutputs() {
 
 function buildTriggers() {
   const list = $("trigger-list");
+  list.replaceChildren();
   for (let i = 0; i < 4; i++) {
     const trigger = config.triggers[i];
     const pulse = element("button", { text: "pulse", class: "small" });
@@ -644,6 +661,79 @@ function buildKeyTable() {
   ])));
 }
 
+// ---------------------------------------------------------------- demos
+
+/** The demo `?demo=` names, if the page offers it. */
+function requestedDemo() {
+  const id = new URLSearchParams(location.search).get("demo");
+  return demos.find((entry) => entry.id === id) || null;
+}
+
+/** Lists the demos; a page built without them simply offers none. */
+async function loadDemos() {
+  try {
+    const response = await fetch("demos/index.json", { cache: "no-cache" });
+    if (!response.ok) return;
+    demos = (await response.json()).demos || [];
+  } catch (_) {
+    return;
+  }
+  if (!demos.length) return;
+  const list = $("demo-list");
+  list.replaceChildren(...demos.map((entry) => element("option", { value: entry.id, text: entry.title })));
+  const wanted = requestedDemo();
+  if (wanted) {
+    list.value = wanted.id;
+    $("power").textContent = `Power on: ${wanted.title}`;
+  }
+  const about = () => {
+    const entry = demos.find((candidate) => candidate.id === list.value);
+    $("demo-about").textContent = entry ? entry.about : "";
+  };
+  list.addEventListener("change", about);
+  about();
+  $("demos").hidden = false;
+}
+
+/**
+ * Starts the demo chosen: its inputs and routes set, the module restarted on
+ * its patches, powered on first if need be.
+ */
+async function playDemo() {
+  const entry = demos.find((candidate) => candidate.id === $("demo-list").value);
+  if (!entry) return;
+  // Made within the click, before any wait: browsers start audio only
+  // during a gesture.
+  if (!context) context = new AudioContext({ latencyHint: "interactive" });
+  $("demo").disabled = true;
+  try {
+    const response = await fetch(`demos/${entry.id}.patches`, { cache: "no-cache" });
+    if (!response.ok) throw new Error(`its patches did not load (${response.status})`);
+    demo = { entry, patches: await response.arrayBuffer() };
+  } catch (error) {
+    showBanner(`The demo could not start: ${error.message}`);
+    $("demo").disabled = false;
+    return;
+  }
+  (entry.triggers || []).forEach((trigger, channel) => {
+    if (trigger) Object.assign(config.triggers[channel], trigger);
+  });
+  if (entry.routes) config.routes = [...entry.routes];
+  saveConfig();
+  buildTriggers();
+  buildOutputs();
+  $("note").textContent = `demo ${entry.title}: its patches stay in this session; `
+    + "Download patches keeps them";
+  $("demo").disabled = false;
+  if (node) boot();
+  else await powerOn();
+}
+
+/** Back to the patches this browser keeps, at the next boot. */
+function leaveDemo() {
+  demo = null;
+}
+
 // ---------------------------------------------------------------- page controls
 
 async function togglePause() {
@@ -675,6 +765,7 @@ function main() {
     showBanner("Open this page over https or from localhost: audio worklets need a secure context.");
   }
   buildOutputs();
+  wireScopeWindow();
   buildTriggers();
   buildCvs();
   buildKeyTable();
@@ -700,7 +791,9 @@ function main() {
     });
   }
 
-  $("power").addEventListener("click", powerOn);
+  $("power").addEventListener("click", () => (requestedDemo() ? playDemo() : powerOn()));
+  $("demo").addEventListener("click", playDemo);
+  loadDemos();
   $("pause").addEventListener("click", togglePause);
   $("restart").addEventListener("click", () => {
     if (running) send({ op: "reset" });
@@ -717,6 +810,7 @@ function main() {
   $("import-settings").addEventListener("change", (event) => readFile(event.target, "settings"));
   $("import-patches").addEventListener("change", (event) => readFile(event.target, "patches"));
   $("forget").addEventListener("click", () => {
+    leaveDemo();
     storeImage("settings", null);
     storeImage("patches", null);
     $("note").textContent = "settings and patches forgotten; the module starts afresh";

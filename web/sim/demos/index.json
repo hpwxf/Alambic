@@ -1,0 +1,16 @@
+{
+  "demos": [
+    {
+      "id": "acid-jam",
+      "title": "Acid jam",
+      "about": "A patch captured on the module: NOTES plays a line into ACIDITY (B), RHYTHM and NOTES follow the clock, ENTROPIC's sample-and-hold noise (A) strikes on it and shakes ACIDITY's resonance. TR1 is the page's clock.",
+      "triggers": [
+        { "mode": "clock", "bpm": 120, "width": 10 },
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" }
+      ],
+      "routes": [3, 3, 0, 0]
+    }
+  ]
+}
