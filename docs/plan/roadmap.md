@@ -1,6 +1,7 @@
 # Feuille de route
 
-Ce qui vient après les étapes de `PLAN.md` : les étapes pressenties et les questions ouvertes. Les étapes passées sont
+Ce qui vient après les étapes de `PLAN.md` : les étapes pressenties, les réserves encore ouvertes et les questions
+ouvertes. Les étapes passées sont
 dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 
 ## Étapes suivantes (non planifiées)
@@ -12,6 +13,15 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 | ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) et l'encodeur droit tient le freeze (D-049) : à traiter plus tard, d'une autre manière | D-047, D-049, D-054 |
 | ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : freeze de toutes les instances ; forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; d'autres générateurs de rythme (style Multi Repetitor : plusieurs voies, motif euclidien) ; ITCM (bancs FlexRAM) | D-038, D-049, D-050, D-058 |
 
+## Réserves ouvertes
+
+Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réserve sort d'ici quand un lot la traite.
+
+* Le module VCV Rack se charge dans Rack mais n'y a pas été vérifié systématiquement, ni écouté.
+* Pas de test de fumée sous Renode (D-012).
+* Sur le module, la mise à jour simultanée du DAC8565 n'est pas vérifiée ; les entrées lisent à 20 mV près seulement
+  (un gain commun aux quatre entrées).
+
 ## Questions ouvertes
 
 * Économies d'ITCM si la place manque : les ajouts esthétiques des écrans et leur coût mesuré, du plus gros au plus petit
@@ -21,3 +31,5 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 * `overflow-checks` en release au-delà des applets de diagnostic ? (D-018)
 * Panique persistante : garder le message d'un crash à travers un redémarrage, préparé, non décidé (D-018, [issue #64](https://github.com/hpwxf/Alambic/issues/64))
 * Distribution du plugin Rack (D-022) ?
+* Remplacer les alias faibles (`type MilliVolts = i32`, `MilliHertz`, `TriggerHistory`) par des types à part ?
+  `AGENTS.md` les garde pour l'instant ; une note locale de l'utilisateur (`REVIEW.md`, non suivie) le demande.

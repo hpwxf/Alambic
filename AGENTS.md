@@ -27,6 +27,14 @@ tool file (journal/D-001).
 
 ## Working rules
 
+* **This file holds rules and routes, never state** (journal/D-001, R7): no
+  step number, no "not yet", no list of what works so far. State is
+  `PLAN.md`'s and the progress files'; a sentence here that the next lot
+  would make false belongs there.
+* **Never assume what is not verified.** What is not checked yet, on the
+  module or in Rack, is listed in `docs/plan/roadmap.md` ("Réserves
+  ouvertes") and, for the verification side, in `TESTING.md` ("What is not
+  tested yet"): read them before relying on a path.
 * **Read `PLAN.md` first**, then only what the current lot needs:
   `docs/plan/roadmap.md`, `docs/plan/avancement/etape-N.md`. Keep
   `PLAN.md` slim (journal/D-001): one short line per step, and for a step
@@ -356,14 +364,3 @@ Details per crate: `docs/agents/code-map.md`.
 * let-else and inline format arguments (`format!("{x}")`) are the norm.
 * `cargo fmt --all -- --check` must pass; `rustfmt.toml` only pins the
   edition.
-
-## Not done yet
-
-Do not assume these work; the reserves of each step in `PLAN.md` are the full
-list, and `TESTING.md` ("What is not tested yet") the verification side.
-
-* The VCV Rack module loads in Rack but has not been checked systematically
-  there, nor listened to.
-* No Renode smoke test (journal/D-012).
-* On the module, the DAC8565 simultaneous update is not checked; the inputs
-  read within about 20 mV only (one gain shared by the four inputs).

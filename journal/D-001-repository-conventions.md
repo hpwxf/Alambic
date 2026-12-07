@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-07 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): with the plan it slims |
@@ -110,6 +110,8 @@ Needs that appeared later:
 
 * `AGENTS.md` is the **single source of truth** for every agent (Claude Code, Junie, …).
 * `CLAUDE.md` is not tracked by git: a local file that imports `AGENTS.md` and adds Claude Code notes only.
+* `AGENTS.md` holds rules and routes, never state ([R7](#r7)): what is not verified yet is a reserve in
+  `docs/plan/roadmap.md`, which `AGENTS.md` sends to.
 * `AGENTS.md` keeps what every task needs: where to read, working rules, common commands, rules easy to break,
   style ([R2](#r2)).
 * The detail per domain lives in English appendices that `AGENTS.md` routes: `docs/agents/firmware.md`,
@@ -166,6 +168,8 @@ ADR revised in the same commit.
   the current code reads fields 1 to 5 only.
 * **A slim `PLAN.md`** ([R5](#r5)). It is read first, every session; whatever it copies from the journal or the
   progress files costs context and must be kept in step by hand, which had already drifted.
+* **No state in `AGENTS.md`** ([R7](#r7)). Its "Not done yet" section said the full list was in `PLAN.md`'s reserves,
+  which `PLAN.md` no longer kept after [R5](#r5): state copied into a rules file goes stale unseen.
 * **Tests written first rather than criteria reported** ([R6](#r6)). A report holds for the session that wrote it;
   a test holds for every later change. On the module, where a test cannot reach, a named Level 9 step with its
   expected value is the next best thing: it can be replayed.
@@ -269,3 +273,13 @@ ADR revised in the same commit.
   Findings are fixed or recorded as reserves; outside a step, the review goes in the last commit's message.
 * Parallel lines are recorded on `master` (`PLAN.md`, "En cours"); `master` has priority; journal numbers are settled
   on landing. Taken from the conventions of the sibling repository `home3d`, written there on 2026-12-07.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-07: no state in `AGENTS.md`
+
+* The "Not done yet" section of `AGENTS.md` moves to `docs/plan/roadmap.md` ("Réserves ouvertes"); `AGENTS.md` keeps
+  the rule (never assume what is not verified) and where to read the list. Its claim that `PLAN.md` held every step's
+  reserves had been false since [R5](#r5).
+* The out-of-step progress files stay: their measurements and reserves are cited by D-038, D-040, D-055 to D-057,
+  `TESTING.md` and the code. Work outside a step now records its review in its commit messages ([R6](#r6)).
