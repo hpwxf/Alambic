@@ -56,8 +56,11 @@
 
 * Patch en cours sur le module (firmware `342698e`) lu par `cargo probe save` : `ENTROPIC` (S&H sur A, `RANDOM` sur
   D), `ACIDITY` (B, `ENV` sur C, `NOTE` ← `4:NOTE`, `RESO` ← `1:RANDOM`), `RHYTHM`, `NOTES`, tous sur TR1 ; versé dans
-  `web/sim/demos/acid-jam.toml`, TR1 remplacé dans la page par son horloge (120 BPM, 10 %), A et B dans les deux
-  haut-parleurs.
+  `web/sim/demos/acid-jam.toml`, TR1 remplacé dans la page par son horloge (240 BPM, 80 %, réglés par
+  l'utilisateur), B seul dans les deux haut-parleurs ; `ENTROPIC` passé de `S&H` à `COLOR` (`ALGO`) par l'utilisateur.
+* Deux démos de plus : `tone` (`TONE` seul en 1, sinus à gauche, triangle à droite) et `empty` (aucun emplacement
+  occupé : le module neuf, sans toucher aux patchs gardés par le navigateur). Toutes remettent les TR à la main
+  qu'elles n'horlogent pas.
 * `cargo xtask web` le charge par le serveur de la sonde sur un `Simulator` (rien d'ignoré), l'enregistre dans le
   premier emplacement, vérifie qu'un simulateur démarré sur l'image ressauve le même patch, écrit
   `demos/acid-jam.patches`.

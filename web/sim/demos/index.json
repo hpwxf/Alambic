@@ -3,14 +3,38 @@
     {
       "id": "acid-jam",
       "title": "Acid jam",
-      "about": "A patch captured on the module: NOTES plays a line into ACIDITY (B), RHYTHM and NOTES follow the clock, ENTROPIC's sample-and-hold noise (A) strikes on it and shakes ACIDITY's resonance. TR1 is the page's clock.",
+      "about": "A patch captured on the module: NOTES plays a line into ACIDITY (B), RHYTHM and NOTES follow the clock, ENTROPIC's COLOR noise (A, off the speakers) strikes on it and shakes ACIDITY's resonance through its RANDOM port. TR1 is the page's clock.",
       "triggers": [
-        { "mode": "clock", "bpm": 120, "width": 10 },
+        { "mode": "clock", "bpm": 240, "width": 80 },
         { "mode": "hand" },
         { "mode": "hand" },
         { "mode": "hand" }
       ],
-      "routes": [3, 3, 0, 0]
+      "routes": [0, 3, 0, 0]
+    },
+    {
+      "id": "tone",
+      "title": "Tone",
+      "about": "TONE alone in the first slot, at A4: a sine on A (left speaker), a triangle on B (right), a saw on C and a square on D, which stay off the speakers.",
+      "triggers": [
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" }
+      ],
+      "routes": [1, 2, 0, 0]
+    },
+    {
+      "id": "empty",
+      "title": "Empty",
+      "about": "Every slot empty, as a module that has saved nothing: open the app menu (menu, or up and down together) and build your own patch.",
+      "triggers": [
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" }
+      ],
+      "routes": [1, 2, 0, 0]
     }
   ]
 }

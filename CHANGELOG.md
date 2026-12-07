@@ -33,7 +33,8 @@ Architectural decisions behind each change are in `journal/` (French).
   hand or clock, CV inputs by slider or LFO, the terminal simulator's keys,
   settings and patches kept in the browser and exchanged as the `--settings`
   and `--patches` files, and sessions recorded as scenarios; demos built
-  from a patch captured on the module (*Play the demo*, `sim/?demo=acid-jam`).
+  from patch files: *Acid jam*, captured on the module, *Tone* and *Empty*
+  (*Play the demo*, `sim/?demo=<id>`).
   `oc-sim`'s terminal interface moves behind its default `tui` feature.
 - **`ENTROPIC`** (journal/D-061): a noise in the manner of a noise plethora,
   in the `SOUND` column: one of seventeen algorithms (ten programs of

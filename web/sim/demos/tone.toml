@@ -1,0 +1,16 @@
+format = 1
+focus = 1
+
+[[slot]]
+slot = 1
+app = "TONE"
+
+[slot.outputs]
+SAW = "C"
+SIN = "A"
+SQR = "D"
+TRI = "B"
+
+[slot.params]
+LEVEL = "1.000"
+NOTE = "A4"
