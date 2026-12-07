@@ -157,7 +157,6 @@ impl Setting {
     /// How an input moves it, `NOTE` aside (its pitch is
     /// [`frequency_from`]'s); `None` for `LEGATO`.
     // Every bound here is in the thousands at most; `From` is not `const`.
-    #[allow(clippy::cast_possible_wrap)]
     const fn rate(self) -> Option<Rate> {
         let rate = match self {
             Self::Note | Self::Legato => return None,
@@ -205,7 +204,6 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
 /// per [`Setting`]. Amounts are in thousandths, read as percent with one
 /// decimal; the cutoff too, on its course in octaves; times in
 /// milliseconds; the level in millivolts, read as volts.
-#[allow(clippy::cast_possible_wrap)]
 // Every bound here is in the thousands at most.
 pub const PARAM_SPECS: [ParamSpec; 13] = [
     NOTE_SPEC,

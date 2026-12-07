@@ -13,11 +13,9 @@
 //! integration tests can build synthetic ELFs in memory and assert on every
 //! rejection without touching the filesystem or a device.
 
-// The ELF header field names (`e_type`, `e_version`, `e_shoff`, `e_shentsize`, ...)
-// are the canonical ones from the ELF specification. Renaming them to satisfy the
-// similarity heuristic would make this module harder to check against the spec,
-// which is the only thing that makes it reviewable.
-#![allow(clippy::similar_names)]
+// The ELF header field names (`e_type`, `e_version`, `e_shoff`, `e_shentsize`,
+// ...) are the canonical ones from the ELF specification: keep them, even if a
+// similarity lint complains, so that this module reads against the spec.
 
 use std::fmt::{Display, Formatter, Write as _};
 use std::ops::Range;

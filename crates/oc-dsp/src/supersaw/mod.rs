@@ -156,8 +156,7 @@ const PHASES: [u32; VOICES] = {
     let mut phases = [0; VOICES];
     let mut index = 0;
     while index < VOICES {
-        #[allow(clippy::cast_possible_truncation)]
-        // `index < VOICES`.
+        #[expect(clippy::cast_possible_truncation, reason = "`index < VOICES`")]
         let turn = (index as u32).wrapping_mul(0x9E37_79B9);
         phases[index] = turn;
         index += 1;

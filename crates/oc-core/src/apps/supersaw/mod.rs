@@ -85,7 +85,6 @@ pub const OBSERVABLES: [ParamSpec; 6] = [
 ];
 
 /// An amount played, in thousandths.
-#[allow(clippy::cast_possible_wrap)]
 // A thousand at most.
 const fn played_spec(name: &'static str) -> ParamSpec {
     ParamSpec::number(name, (0, FULL as i32), 1, 1, Unit::Percent)

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): with the plan it slims |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)) |
 
 ## 1. Context
 
@@ -25,7 +25,7 @@ September) that shared no context. Continuity rested on four unrelated supports:
 None of them answered "why this choice, against what, and what would call it into question". The sibling
 repositories `make_sound` (D-001) and `slidekit` (D-002, D-016) had already paid for that question.
 
-Two needs appeared later:
+Needs that appeared later:
 
 * `AGENTS.md` grew to 446 lines, loaded in every agent session ([R2](#r2)).
 * The journal's entries became long to read, for a person and for a model's context, because each revision was
@@ -33,6 +33,11 @@ Two needs appeared later:
 * `PLAN.md` grew back to 51 KB, read first in every session: two fifths a table of the decisions taken that copied
   the journal's index, a quarter step summaries that copied the progress files, and the tables of steps in progress
   kept every lot done ([R5](#r5)).
+* A lot's acceptance was prose that the agent who wrote the code checked and reported; nothing replayed it, and no
+  one else read the lot before it closed, though a lot may drive a pin, write the flash or run in the audio
+  interrupt ([R6](#r6)).
+* Several lines of work run at once, on branches, in worktrees and on GitHub's pull requests; journal numbers were
+  taken at writing time on each, with nothing to coordinate them ([R6](#r6)).
 
 ## 2. Options considered
 
@@ -68,6 +73,22 @@ Two needs appeared later:
 * French, like the other working documents;
 * English, like the code and `AGENTS.md` ([R3](#r3)).
 
+**How a lot proves it is done** ([R6](#r6)):
+
+* its author checks the criteria and reports them with the commands' output;
+* each criterion a test can express becomes a test written before the code; the others name their check, a step
+  of `TESTING.md`'s Level 9 for the module.
+
+**Who reads a lot before it closes** ([R6](#r6)):
+
+* its author, then the user at the end of the step;
+* someone with no part in it (a fresh agent session or a person), with a written brief that has a hardware part.
+
+**Parallel lines** ([R6](#r6)):
+
+* coordinated by conversation, journal numbers taken when written;
+* recorded on `master` (`PLAN.md`, "En cours"), `master` first, journal numbers settled on landing.
+
 ## 3. Decision
 
 **Option C**, with the following conventions.
@@ -89,6 +110,8 @@ Two needs appeared later:
 
 * `AGENTS.md` is the **single source of truth** for every agent (Claude Code, Junie, …).
 * `CLAUDE.md` is not tracked by git: a local file that imports `AGENTS.md` and adds Claude Code notes only.
+* `AGENTS.md` holds rules and routes, never state ([R7](#r7)): what is not verified yet is a reserve in
+  `docs/plan/roadmap.md`, which `AGENTS.md` sends to.
 * `AGENTS.md` keeps what every task needs: where to read, working rules, common commands, rules easy to break,
   style ([R2](#r2)).
 * The detail per domain lives in English appendices that `AGENTS.md` routes: `docs/agents/firmware.md`,
@@ -111,8 +134,23 @@ decision must be **tracked by git**.
 * French: `PLAN.md`, `docs/plan/`, `docs/hardware.md`;
 * the entries written in French before 2026-12-06 were all moved to English on 2026-12-06 ([R4](#r4)).
 
-**Definition of done:** the CI commands pass locally — **exactly what CI replays** (D-017). Any difference between
-the local command and the CI command is a defect.
+**Acceptance and review** ([R6](#r6)): each lot of a step plan says, per criterion, the test that checks it or the
+check that stands in, a step of `TESTING.md`'s Level 9 on the module with the value to expect; the tests come
+first and are seen failing. Before a lot closes, someone with no part in it reviews its diff with the brief of
+`docs/agents/review.md`, whose hardware part applies to any lot touching `oc-board`, an `unsafe` module, the flash
+layout, the audio interrupt or the memory budget. Findings are fixed, or recorded as reserves in the step's progress
+file; work outside a step records its review in its last commit's message (and its pull request), and a reserve
+still open goes in `docs/plan/roadmap.md`.
+
+**Parallel lines** ([R6](#r6)): a line is a branch from `master`, wherever it is worked (a worktree, another
+machine, a pull request). Opening, pausing or closing one is recorded on `master` in `PLAN.md`, section "En cours",
+with the areas it rewrites, by whoever works on `master`. `master` has priority: a line rebases onto it (onto
+`origin/master` when worked elsewhere) before landing and adopts its rules. A journal number is final on landing; a
+line whose number `master` took renumbers its entry.
+
+**Definition of done:** the lot's acceptance tests pass, it has been reviewed ([R6](#r6)), and the CI commands pass
+locally — **exactly what CI replays** (D-017). Any difference between the local command and the CI command is a
+defect.
 
 **Recorded deviations:** when the implementation contradicts a plan or a decision, the plan is corrected and the
 ADR revised in the same commit.
@@ -130,6 +168,18 @@ ADR revised in the same commit.
   the current code reads fields 1 to 5 only.
 * **A slim `PLAN.md`** ([R5](#r5)). It is read first, every session; whatever it copies from the journal or the
   progress files costs context and must be kept in step by hand, which had already drifted.
+* **No state in `AGENTS.md`** ([R7](#r7)). Its "Not done yet" section said the full list was in `PLAN.md`'s reserves,
+  which `PLAN.md` no longer kept after [R5](#r5): state copied into a rules file goes stale unseen.
+* **Tests written first rather than criteria reported** ([R6](#r6)). A report holds for the session that wrote it;
+  a test holds for every later change. On the module, where a test cannot reach, a named Level 9 step with its
+  expected value is the next best thing: it can be replayed.
+* **A fresh reviewer rather than the author alone** ([R6](#r6)). The author reads what it meant to write. A wrong
+  pin direction can damage the module, a write past the reserved flash can brick it, an interrupt that runs late
+  clicks; a second reading with a brief that names them is cheap next to that.
+* **Lines recorded on `master`, numbers on landing, rather than coordination by conversation** ([R6](#r6)). A
+  session on another branch or another machine sees neither the conversation nor another session's memory; it sees
+  `master`. Reserving numbers would need a commit on `master` per entry; renumbering on rebase costs the line that
+  lands second, which already pays the merge.
 * **The journal in English** ([R3](#r3)). The journal is read mostly next to the code and `AGENTS.md`, which are in
   English. English also costs a model fewer tokens than French for the same content.
 
@@ -142,6 +192,8 @@ ADR revised in the same commit.
 * An agent breaking a rule that now lives only in an appendix: move it back into `AGENTS.md`.
 * An appendix that drifts from the code: reduce it to references to the module docs.
 * A consolidated text that drifts from what its revisions say: write revisions as full sections again.
+* Reviews that find nothing over several lots, or acceptance tests rewritten by most later lots: narrow the brief,
+  or test the criterion rather than the code ([R6](#r6)).
 * `PLAN.md` growing past about 15 KB again, or a session that needed a decision `PLAN.md` no longer names: look at
   what it copies again, or give it back a short list of pointers to the journal.
 
@@ -211,3 +263,23 @@ ADR revised in the same commit.
   "Open points" of its ADR): they described an intent the ADRs' revisions, the guides and the progress files had
   overtaken (`MELODY`'s plan still had `PROB`, `RANGE`, `REPEAT`). The measurements and reserves only they held
   moved to the progress files; the step 7 report moved to `avancement/`; `roadmap.md` keeps only what is to come. The persistent-panic note, prepared but not decided, became issue #64.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-07: acceptance tests, fresh reviews, parallel lines
+
+* Each lot's acceptance names its test, or its Level 9 step; the tests are written first and seen failing.
+* Before a lot closes, someone with no part in it reviews it with `docs/agents/review.md`, which has a hardware part.
+  Findings are fixed or recorded as reserves; outside a step, the review goes in the last commit's message.
+* Parallel lines are recorded on `master` (`PLAN.md`, "En cours"); `master` has priority; journal numbers are settled
+  on landing. Taken from the conventions of the sibling repository `home3d`, written there on 2026-12-07.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-07: no state in `AGENTS.md`
+
+* The "Not done yet" section of `AGENTS.md` moves to `docs/plan/roadmap.md` ("Réserves ouvertes"); `AGENTS.md` keeps
+  the rule (never assume what is not verified) and where to read the list. Its claim that `PLAN.md` held every step's
+  reserves had been false since [R5](#r5).
+* The out-of-step progress files stay: their measurements and reserves are cited by D-038, D-040, D-055 to D-057,
+  `TESTING.md` and the code. Work outside a step now records its review in its commit messages ([R6](#r6)).

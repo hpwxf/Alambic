@@ -4,6 +4,11 @@
 //! side. New variants of `Request`, `Reply` and `Error` therefore go last;
 //! these ranks never move (`oc-protocol`'s `lib.rs`).
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_protocol::{Error, Reply, Request};
 
 fn bytes<T: serde::Serialize>(value: &T) -> Vec<u8> {

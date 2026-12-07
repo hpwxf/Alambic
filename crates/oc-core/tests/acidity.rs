@@ -2,6 +2,11 @@
 //! struck by `TR1`, and `MELODY` playing it without a cable, its `LEGATO`
 //! sliding as the TB-303's held gate does.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::acidity::dsp::Acidity;
 use oc_core::apps::acidity::{AcidityApp, Setting};
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};

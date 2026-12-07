@@ -18,7 +18,7 @@
 //! A panic traps: the worklet catches the trap, reads the message
 //! ([`oc_sim_panic`]), and starts a new instance.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "`#[unsafe(no_mangle)]` on the exports, which the page calls by name; \
               no other unsafe operation"

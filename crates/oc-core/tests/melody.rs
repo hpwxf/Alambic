@@ -2,6 +2,11 @@
 //! outputs for the clocks and resets it receives, and what the panel does to
 //! its settings and its steps.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::melody::scale::{Chord, Pitch, Scale, chord};
 use oc_core::apps::melody::{GATE_MV, MelodyApp, Setting, UNKNOWN_GATE_MICROS};
 use oc_core::apps::{App, AppId};

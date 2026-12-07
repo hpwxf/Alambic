@@ -17,8 +17,10 @@ use oc_protocol::{
 };
 
 /// The index of `NOTHING`, what an empty slot runs (journal/D-046).
-// The apps fit a byte: the protocol names them by one.
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the apps fit a byte: the protocol names them by one"
+)]
 const NOTHING: u8 = oc_core::apps::AppId::Nothing.index() as u8;
 
 /// What went wrong talking to the module.

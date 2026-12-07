@@ -101,7 +101,7 @@ impl Phase {
     }
 
     /// The position as a fraction of the cycle, in `[0, 1)`.
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "a waveform's position needs no more than f32's 24 bits"
     )]
@@ -128,7 +128,7 @@ struct Noise(u32);
 
 impl Noise {
     /// The next number, as a fraction in `[-1, 1]`.
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "a random level needs no more than f32's 24 bits"
     )]
@@ -185,7 +185,7 @@ impl CvInput {
         if self.phase.advance(increment(lfo.millihertz)) {
             self.held = self.noise.next_unit();
         }
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             reason = "an amplitude of a few volts, in millivolts, is exact in f32 \

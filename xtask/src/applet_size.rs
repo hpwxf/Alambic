@@ -325,7 +325,10 @@ pub fn format_breakdown(breakdown: &Breakdown) -> String {
 }
 
 /// `bytes` in KiB, for display.
-#[allow(clippy::cast_precision_loss)] // A firmware's size fits an f64's mantissa many times over.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a firmware's size fits an f64's mantissa many times over"
+)]
 fn kib(bytes: u64) -> f64 {
     bytes as f64 / 1024.0
 }

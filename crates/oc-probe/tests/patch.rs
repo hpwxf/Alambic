@@ -2,6 +2,11 @@
 //! mock engine: saved, written as TOML, read back, the module changed, the
 //! file loaded, and the module saved again as it was.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use std::io::{self, Read, Write};
 
 use oc_core::testing::{MockEngine, mock_engine};

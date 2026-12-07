@@ -25,9 +25,10 @@
 //! Erasing a sector blocks for tens of milliseconds. It only happens on an
 //! explicit save from the settings screen or the patch page.
 
-// The one module of this crate that needs `unsafe`: calls into the boot ROM
-// through function pointers it publishes. Every block states its invariant.
-#![allow(unsafe_code)]
+#![expect(
+    unsafe_code,
+    reason = "calls into the boot ROM's flash driver through the function pointers it publishes (journal/D-028)"
+)]
 
 use core::ffi::c_void;
 use core::future::{Future, ready};
@@ -239,7 +240,7 @@ impl RomFlash {
         if length > u32::MAX as usize {
             return Err(FlashError::OutOfBounds);
         }
-        #[allow(clippy::cast_possible_truncation)] // checked just above
+        #[expect(clippy::cast_possible_truncation, reason = "checked just above")]
         let Some(end) = offset.checked_add(length as u32) else {
             return Err(FlashError::OutOfBounds);
         };

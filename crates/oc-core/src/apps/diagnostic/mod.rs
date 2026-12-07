@@ -106,8 +106,11 @@ impl OutputMode {
 
 /// What the diagnostic applet is set by (journal/D-043): the output mode,
 /// the offset in millivolts, read as volts, and the channel it drives.
-#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
-// Four channels.
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_possible_truncation,
+    reason = "four channels"
+)]
 pub const PARAM_SPECS: [ParamSpec; 3] = [
     ParamSpec::choice("MODE", &["OFFS", "RAMP", "ZERO"]),
     ParamSpec::number(

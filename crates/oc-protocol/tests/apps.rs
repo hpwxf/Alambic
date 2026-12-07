@@ -1,6 +1,11 @@
 //! The applets reached through the probe (journal/D-043): listed,
 //! described, set and asked through the model the panel uses.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::{AppId, Instance, MAX_INSTANCES};
 use oc_core::testing::{MockEngine, mock_engine};

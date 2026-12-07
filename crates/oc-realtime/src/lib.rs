@@ -142,8 +142,6 @@ const CYCLES_PER_MICRO: u32 = CORE_CLOCK_HZ / 1_000_000;
 /// first [`Publisher::publish`]. Not inlined: the state it builds (≈ 2 KiB)
 /// would stay in the start-up's frame, the deepest path of the stack
 /// (journal/D-038).
-#[allow(clippy::too_many_arguments)]
-// The hardware the path takes over, each once, at start-up.
 #[inline(never)]
 pub fn start(
     mut spi: Lpspi,

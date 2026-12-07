@@ -1,5 +1,7 @@
-// Measurements in `f64`, signals in `f32`.
-#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+#![expect(
+    clippy::cast_precision_loss,
+    reason = "measurements in `f64`, signals in `f32`"
+)]
 
 extern crate std;
 

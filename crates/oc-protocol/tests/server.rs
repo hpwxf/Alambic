@@ -1,5 +1,10 @@
 //! The module's side of a session, served from a mock engine.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::MAX_INSTANCES;
 use oc_core::platform::{CV_CHANNELS, CvChannel, Display as _, TriggerChannel};
 use oc_core::profile::Stage;

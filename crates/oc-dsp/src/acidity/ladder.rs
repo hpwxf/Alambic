@@ -151,7 +151,7 @@ mod tests {
         let mut ladder = Ladder::NEW;
         let mut phase = 0u32;
         for index in 0..200_000u32 {
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(clippy::cast_precision_loss, reason = "below 20 000: exact in `f32`")]
             let hertz = 20.0 + (index % 20_000) as f32;
             phase = phase.wrapping_add(10_000_000);
             let input = if phase < 1 << 31 { 1.0 } else { -1.0 };

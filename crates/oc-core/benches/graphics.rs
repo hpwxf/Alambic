@@ -12,6 +12,11 @@
 //! Host numbers: the ratio is what matters, the module's own costs come from
 //! its profile (`cargo probe stats`).
 
+#![expect(
+    missing_docs,
+    reason = "criterion's macros generate the entry point, without a doc"
+)]
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use embedded_graphics::Drawable as _;
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle, ascii};

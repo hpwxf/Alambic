@@ -62,8 +62,11 @@ const PAGE_ROWS: usize = 4;
 const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
 
 /// Top of the overview, a pixel under the last setting.
-// Two rows; `From` is not `const`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "two rows; `From` is not `const`"
+)]
 const OVERVIEW_TOP: i32 = (PAGE_ROWS as i32 + 1) * ROW_HEIGHT + 1;
 
 /// Pixels between the title and the transport's symbol.
@@ -204,8 +207,11 @@ pub const FIELDS: [Setting; 10] = [
 
 /// What `RECORDER` is set by (journal/D-043), in the order of
 /// [`Setting::ALL`].
-// `MAX_VOICES` is 2; `From` is not `const`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "`MAX_VOICES` is 2; `From` is not `const`"
+)]
 pub const PARAM_SPECS: [ParamSpec; 9] = [
     ParamSpec::choice("MODE", &MODE_NAMES),
     ParamSpec::number("VOICES", (1, MAX_VOICES as i32), 1, 0, Unit::None),
@@ -252,8 +258,10 @@ pub struct Settings {
 impl Settings {
     /// The settings at start: two levels at 1 kHz, played as recorded, in
     /// a loop.
-    // `MAX_VOICES` is 2; `From` is not `const`.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`MAX_VOICES` is 2; `From` is not `const`"
+    )]
     pub const DEFAULT: Self = Self {
         append: false,
         voices: MAX_VOICES as u8,

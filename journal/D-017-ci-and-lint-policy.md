@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-07 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)) |
 | **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034) |
 
 ## 1. Context
@@ -21,6 +21,11 @@ Needs that appeared later:
 * A floating `stable` toolchain, with `-D warnings` and `pedantic`, made CI irreproducible over time; the declared
   MSRV was tested nowhere ([R2](#r2)).
 * macOS runners are slow and billed at a much higher rate ([R3](#r3)).
+* The two lists drifted apart again after [R5](#r5): CI gained a `clippy` run for `oc-websim` on wasm32 (D-064) that
+  `AGENTS.md` does not list. Kept equal by hand, they part at each change of the workflow ([R6](#r6)).
+* Rules of `AGENTS.md` that a lint can check were prose: a one-line justification on every `#[allow]` (84 of 145
+  had none), a `SAFETY:` comment on every `unsafe` block, a doc on every `pub` item, `unsafe` in five modules. And
+  nothing said that a panic on the module stops it ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -36,6 +41,23 @@ Needs that appeared later:
 * the floating `stable` channel;
 * a pinned version, as `make_sound`'s D-016 (Rust 1.98.1), and a dedicated MSRV job;
 * a pinned version that is also the declared MSRV.
+
+**Keeping the local and CI commands equal** ([R6](#r6)):
+
+* by hand, a reviewer comparing `AGENTS.md` with the workflow ([R1](#r1), [R5](#r5));
+* one list in `xtask`, run by `cargo xtask ci`, and a test that fails when the workflow or `AGENTS.md` lists another
+  command.
+
+**Silencing a lint** ([R7](#r7)):
+
+* `#[allow]` with a justification in a comment, checked on review;
+* `#[expect(lint, reason = "…")]`, required by `clippy::allow_attributes` and `allow_attributes_without_reason`, so
+  that a silencing that no longer applies fails.
+
+**`unwrap` and the module** ([R7](#r7)):
+
+* allowed, a panic being caught by the panic handler (D-018);
+* `clippy::unwrap_used` outside tests, `expect` stating its invariant where a failure is a bug.
 
 **The macOS tests** ([R3](#r3)):
 
@@ -55,6 +77,7 @@ Needs that appeared later:
 * `cargo clippy --all-targets --all-features -- -D warnings` on the host;
 * `cargo clippy` for `oc-firmware`, `oc-board` and `oc-realtime` on `thumbv7em-none-eabihf`, `-D warnings`
   ([R4](#r4));
+* `cargo clippy` for `oc-websim` on `wasm32-unknown-unknown`, `-D warnings` (D-064, [R6](#r6));
 * `cargo test --all-features` on Linux; on macOS only when run by hand, "macos" ticked ([R3](#r3));
 * the firmware image: `cargo xtask build`, `size`, `hex`, then `flash --dry-run` (D-016), the HEX uploaded as an
   artefact ([R1](#r1));
@@ -67,11 +90,19 @@ holds for local development and CI, and it is the declared minimum. Raising it i
 change, and the new lints are fixed. The toolchain also carries the `wasm32-unknown-unknown` target for the browser
 tools (D-031, [R4](#r4)).
 
-**Workspace lints** (root `Cargo.toml`): `clippy::pedantic`, `missing_debug_implementations`, `unreachable_pub`,
-`rust_2018_idioms`, all as warnings. Only `module_name_repetitions` is allowed workspace-wide; any other `#[allow]`
-is local and justified in one line.
+**Workspace lints** (root `Cargo.toml`): `clippy::pedantic`, `missing_debug_implementations`, `missing_docs`,
+`unreachable_pub`, `rust_2018_idioms`, `clippy::allow_attributes`, `allow_attributes_without_reason`,
+`undocumented_unsafe_blocks` and `unwrap_used` (allowed in tests by `clippy.toml`), all as warnings ([R7](#r7)). Only
+`module_name_repetitions` is allowed workspace-wide; any other lint is silenced on the narrowest item with
+`#[expect(lint, reason = "…")]` (inner, `#![expect]`, for a module or a test crate), or an inner
+`#![allow(lint, reason = "…")]` where an expectation cannot hold ([R9](#r9)).
+`xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)). Two more rules are checked
+rather than written: `compile_fail` doctests keep `Blank` from being `Clone`, `Copy` or `Default` (D-057), and
+`cargo xtask build` refuses a `RUSTFLAGS` set in the environment (D-004) ([R8](#r8)).
 
-**The local definition of done** is the CI commands, listed in `AGENTS.md` (D-001, [R1](#r1)).
+**The local definition of done** is the CI commands (D-001, [R1](#r1)), kept in one list, `xtask::ci::STEPS`, which
+`cargo xtask ci` runs in order and `AGENTS.md` copies. `xtask/tests/ci_steps.rs` fails when a `run:` of
+`.github/workflows/ci.yml` or a line of `AGENTS.md`'s list is not in it, or the reverse ([R6](#r6)).
 
 The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 
@@ -87,6 +118,15 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
   Local development, on macOS, and a manual run before a release cover it.
 * **Braille references rather than a CI without `--all-features`** ([R1](#r1)). CI must keep compiling every feature
   (D-013).
+* **One list checked by a test rather than two lists kept equal by hand** ([R6](#r6)). By hand, they drifted twice
+  in three weeks ([R4](#r4), and the wasm32 run after [R5](#r5)); a test fails at the change that parts them.
+* **`#[expect]` rather than `#[allow]`** ([R7](#r7)). An `allow` outlives the code it excused: the switch found 16
+  of 145 silencing nothing any more.
+* **`unwrap_used` outside tests rather than `unwrap` allowed** ([R7](#r7)). A panic on the module stops the sound and
+  the panel until a reset; the libraries and the firmware had no `unwrap` left outside tests, so the lint costs
+  nothing today and keeps it so.
+* **A test listing the `unsafe` files rather than the compiler alone** ([R7](#r7)). `deny(unsafe_code)` is lifted by
+  any module's `#![allow]`; the list makes a new one visible in the diff of a test.
 * **Warnings denied per invocation rather than through `RUSTFLAGS`.** The variable replaces the target's flags from
   `.cargo/config.toml` and drops `-Tt4link.x` (D-004).
 * **The plugin out of CI.** Its SDK is not fetched automatically.
@@ -95,6 +135,9 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 
 * A regression specific to macOS (paths, `make` and the SDK, the sysroot's `llvm-tools`) found late: what the macOS
   job on demand gives up ([R3](#r3)).
+
+* `cargo xtask ci` taking long enough locally that it is skipped before a push: split it into a fast and a full
+  list, both checked the same way ([R6](#r6)).
 
 ## Open points (review of 2026-11-16)
 
@@ -161,3 +204,50 @@ These changes came with other entries and were not recorded here.
 
 * `AGENTS.md`'s definition of done gains `cargo xtask hex`, `cargo xtask flash --dry-run` and `cargo bench --no-run`,
   the three commands [R4](#r4) found CI running and it did not: the two lists are the same again.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-07: one list of commands, checked against the workflow
+
+* The wasm32 `clippy` run of `oc-websim`, in CI since D-064, was missing from `AGENTS.md`'s definition of done: the
+  drift [R5](#r5) had closed, open again.
+* The commands now live once, in `xtask::ci::STEPS`; `cargo xtask ci` runs them in order, and
+  `xtask/tests/ci_steps.rs` compares them with the workflow's `run:` lines and with `AGENTS.md`'s list.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-07: lints for the rules in prose
+
+* `missing_docs`, `clippy::allow_attributes`, `allow_attributes_without_reason`, `undocumented_unsafe_blocks` and
+  `unwrap_used` (allowed in tests) join the workspace lints.
+* The 145 `#[allow]` become `#[expect(…, reason)]`: 61 took their reason from a comment beside them, 79 from a comment
+  below or from the code, and 16 were silencing nothing and went, three of them keeping their design note as a
+  comment (`large_enum_variant`, D-044, D-046). The inner `#![allow]` gained their reasons.
+* The lints found a doc comment split by a constant inserted into it (`oc-board`'s `DAC_SPI_HZ`), and a `SAFETY:`
+  comment one line too far from its block (`oc-vcv-ffi`).
+* `xtask/tests/unsafe_rule.rs` lists the eight files allowed the `unsafe` keyword.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-07: two more rules checked
+
+* Three `compile_fail` doctests on `Blank` fail when it becomes `Clone`, `Copy` or `Default` (checked by deriving
+  `Clone`: the doctest failed).
+* `cargo xtask build`, which `size`, `hex` and `flash` go through, refuses to start when `RUSTFLAGS` or
+  `CARGO_ENCODED_RUSTFLAGS` is set.
+
+<a id="r9"></a>
+
+### R9 — 2026-12-07: what the review of R6 to R8 found
+
+* `cargo xtask build` refused only a non-empty `RUSTFLAGS`; cargo applies an empty one too. It now refuses either
+  variable set at all, and `xtask/tests/rustflags.rs` runs the real binary to check it.
+* The `compile_fail` doctests on `Blank` would pass on a path that no longer exists, rustdoc not checking their error
+  code; a doctest that compiles now names the path.
+* Five more inner `#![allow]` were not needed: three silenced nothing (`similar_names` in `oc-image`, a lint each in
+  `splash.rs` and the entropic tests), two held as expectations. Every inner silencing is now `#![expect]` but the
+  test module several files share. Notes lost with the 16 stale attributes of [R7](#r7) are back as comments.
+* `xtask/tests/ci_steps.rs` compared the commands as a set across jobs: deleting the Linux tests would have passed,
+  the macOS job supplying them. Each step must now run unconditionally, no step may `continue-on-error` or set
+  `RUSTFLAGS`, and `AGENTS.md`'s list must keep the order. `unsafe_rule.rs` reads every file git tracks and ignores
+  string contents.

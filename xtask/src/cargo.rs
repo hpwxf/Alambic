@@ -12,12 +12,30 @@ use crate::{FIRMWARE_PACKAGE, FIRMWARE_TARGET, Profile, paths};
 /// can select `oc-firmware` flags such as `ssd1306` / `ssd1309` without leaving
 /// the xtask gate.
 pub(crate) fn build_firmware(profile: Profile, features: &[String]) -> Result<()> {
+    // Set at all, even empty: cargo then uses it in place of the target's flags.
+    refuse_rustflags(
+        std::env::var_os("RUSTFLAGS").is_some()
+            || std::env::var_os("CARGO_ENCODED_RUSTFLAGS").is_some(),
+    )?;
     let mut command = Command::new(cargo_binary());
     command
         .current_dir(paths::workspace_root())
         .args(firmware_build_args(profile, features));
 
     run(command)
+}
+
+/// Fails when the environment sets `RUSTFLAGS`, even empty: the variable replaces the
+/// target's flags from `.cargo/config.toml` and drops `-Tt4link.x`, so the
+/// image would link without its memory map (journal/D-004).
+fn refuse_rustflags(set: bool) -> Result<()> {
+    if set {
+        bail!(
+            "RUSTFLAGS is set in the environment: it would drop the firmware's linker script \
+             (journal/D-004); unset it and deny warnings per invocation instead"
+        );
+    }
+    Ok(())
 }
 
 /// Arguments passed to a nested `cargo` for an `oc-firmware` cross-build.
@@ -77,6 +95,12 @@ fn render(command: &Command) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rustflags_in_the_environment_stop_the_build() {
+        assert!(refuse_rustflags(true).is_err());
+        assert!(refuse_rustflags(false).is_ok());
+    }
 
     #[test]
     fn release_build_without_features_matches_cargo_defaults() {

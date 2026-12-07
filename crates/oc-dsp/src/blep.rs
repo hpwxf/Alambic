@@ -158,19 +158,22 @@ pub(crate) fn below(low: f32, high: f32) -> bool {
 /// A phase or a step, a turn being `2^32`, as a fraction of a turn.
 #[inline]
 pub(crate) const fn turns(phase: u32) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
-    // A fraction of a turn needs 24 bits, not 32.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a fraction of a turn needs 24 bits, not 32"
+    )]
     let phase = phase as f32;
     phase / 4_294_967_296.0
 }
 
 /// `value` with `bits` fractional bits.
 pub(crate) fn fraction(value: i64, bits: u32) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
-    // Gains, normalisers and levels, all far below `2^24` in their unit.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "gains, normalisers and levels, all far below `2^24` in their unit"
+    )]
     let value = value as f32;
-    #[allow(clippy::cast_precision_loss)]
-    // A power of two, exact in `f32`.
+    #[expect(clippy::cast_precision_loss, reason = "a power of two, exact in `f32`")]
     let unit = (1u64 << bits) as f32;
     value / unit
 }
@@ -181,8 +184,10 @@ pub(crate) fn fraction(value: i64, bits: u32) -> f32 {
 /// floating-point comparison is left (journal/D-039).
 #[inline]
 pub(crate) fn millivolts(level: f32) -> MilliVolts {
-    #[allow(clippy::cast_possible_truncation)]
-    // Saturates at the `i32` range, far beyond the outputs'.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "saturates at the `i32` range, far beyond the outputs'"
+    )]
     let rounded = (level + 0.5f32.copysign(level)) as MilliVolts;
     rounded.clamp(OUT_MIN_MV, OUT_MAX_MV)
 }

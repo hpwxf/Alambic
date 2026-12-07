@@ -1,0 +1,2 @@
+# Tests may unwrap: a panic is the failure report (journal/D-017).
+allow-unwrap-in-tests = true

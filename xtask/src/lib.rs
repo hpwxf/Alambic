@@ -9,6 +9,7 @@
 //! rejection messages straightforward to assert on.
 
 pub mod applet_size;
+pub mod ci;
 pub mod size_check;
 pub mod stack_check;
 

@@ -55,8 +55,11 @@ impl Random {
     /// A level in `-1..1`.
     #[inline]
     fn white(&mut self) -> f32 {
-        #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
-        // Read as a signed fraction of full scale.
+        #[expect(
+            clippy::cast_possible_wrap,
+            clippy::cast_precision_loss,
+            reason = "read as a signed fraction of full scale"
+        )]
         let level = self.word() as i32 as f32;
         level * WORD
     }
@@ -64,7 +67,6 @@ impl Random {
     /// A level in `-2^15..2^15`, for the pink rows.
     #[inline]
     fn row(&mut self) -> i16 {
-        #[allow(clippy::cast_possible_truncation)]
         // Its top sixteen bits, read as a signed level.
         let level = (self.word() >> 16) as u16;
         level.cast_signed()
@@ -80,8 +82,10 @@ impl Random {
         let mut shaped = uniform * level;
         if gaussian.to_bits() != 0 {
             let sum = level + self.white() + self.white() + self.white();
-            #[allow(clippy::manual_clamp)]
-            // Two instructions, no flags moved (journal/D-039).
+            #[expect(
+                clippy::manual_clamp,
+                reason = "two instructions, no flags moved (journal/D-039)"
+            )]
             let normal = (sum * 0.5).max(-1.0).min(1.0);
             shaped += gaussian * normal;
         }
@@ -128,13 +132,17 @@ impl ColourState {
     fn next(&mut self, random: &mut Random, c: &Colour) -> f32 {
         let white = random.shaped(c.dist);
         let pink = self.pink(random);
-        // Held at full scale, as the pink.
-        #[allow(clippy::manual_clamp)]
+        #[expect(
+            clippy::manual_clamp,
+            reason = "held at full scale by `max` then `min`: two instructions, no flags moved (journal/D-039)"
+        )]
         let brown = (self.brown * c.leak + white * c.gain).max(-1.0).min(1.0);
         self.brown = brown;
         let [last_pink, last_white] = self.previous;
-        #[allow(clippy::manual_clamp)]
-        // As the pink.
+        #[expect(
+            clippy::manual_clamp,
+            reason = "held at full scale by `max` then `min`: two instructions, no flags moved (journal/D-039)"
+        )]
         let blue = ((pink - last_pink) * 2.0).max(-1.0).min(1.0);
         let violet = (white - last_white) * 0.5;
         self.previous = [pink, white];
@@ -163,12 +171,15 @@ impl ColourState {
             *slot = fresh;
         }
         let white = random.row();
-        #[allow(clippy::cast_precision_loss)]
-        // Thirteen rows of sixteen bits: within 2^20.
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "thirteen rows of sixteen bits: within 2^20"
+        )]
         let sum = (self.row_sum + i32::from(white)) as f32;
-        // `max` then `min`: two instructions, no flags moved
-        // (journal/D-039); rare peaks only.
-        #[allow(clippy::manual_clamp)]
+        #[expect(
+            clippy::manual_clamp,
+            reason = "`max` then `min`: two instructions, no flags moved (journal/D-039); rare peaks only"
+        )]
         let pink = (sum * PINK_SCALE).max(-1.0).min(1.0);
         pink
     }
@@ -210,17 +221,18 @@ impl ClockState {
                 self.level
             }
             Kind::Walk(clock) => {
-                #[allow(clippy::cast_precision_loss)]
-                // A step needs 24 bits, not 32.
+                #[expect(clippy::cast_precision_loss, reason = "a step needs 24 bits, not 32")]
                 let step = clock.step as f32 * (1.0 + self.level);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // At least a quarter of the step, below a turn, saturating.
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "at least a quarter of the step, below a turn, saturating"
+                )]
                 let step = step as u32;
                 let before = self.phase;
                 if advance(&mut self.phase, step.min(HALF_TURN - 1)) {
                     // A quarter of the spread at most each period.
                     let stride = random.white() * clock.amount * 0.5;
-                    #[allow(clippy::manual_clamp)]
                     // Two instructions, no flags moved (journal/D-039).
                     let walk = (self.level + stride).max(-clock.amount).min(clock.amount);
                     self.level = walk;
@@ -276,8 +288,7 @@ impl ClockState {
                 if advance(&mut self.phase, byte.step) {
                     self.count = self.count.wrapping_add(1);
                     let value = bytebeat(byte.formula, self.count) & 0xFF;
-                    #[allow(clippy::cast_precision_loss)]
-                    // A byte.
+                    #[expect(clippy::cast_precision_loss, reason = "a byte")]
                     let value = value as f32 / 127.5 - 1.0;
                     self.level = value;
                 }
@@ -437,8 +448,10 @@ impl Source {
                 *level += (random.white() - *level) * band.coefficient;
                 let carrier = sine(*phase);
                 *phase = phase.wrapping_add(band.step);
-                #[allow(clippy::manual_clamp)]
-                // Two instructions, no flags moved (journal/D-039).
+                #[expect(
+                    clippy::manual_clamp,
+                    reason = "two instructions, no flags moved (journal/D-039)"
+                )]
                 let band = (*level * carrier * band.gain).max(-1.0).min(1.0);
                 band
             }
@@ -454,8 +467,10 @@ impl Source {
                     *state = [2.0 * band - ic1, 2.0 * low - ic2];
                     sum += band;
                 }
-                // The bands at unit peak (`k v1`), brought to full scale.
-                #[allow(clippy::manual_clamp)]
+                #[expect(
+                    clippy::manual_clamp,
+                    reason = "the bands at unit peak (`k v1`), brought to full scale"
+                )]
                 let metal = (sum * metal.damping * metal.gain).max(-1.0).min(1.0);
                 metal
             }
@@ -494,8 +509,10 @@ fn oscillators(phases: &mut [u32; OSCILLATORS], kind: &Kind) -> f32 {
             let mut rank = 0.0;
             for &phase in &before[1..] {
                 rank += 1.0;
-                #[allow(clippy::manual_clamp)]
-                // Two instructions, no flags moved (journal/D-039).
+                #[expect(
+                    clippy::manual_clamp,
+                    reason = "two instructions, no flags moved (journal/D-039)"
+                )]
                 let weight = (primes.six_shape - rank).max(0.0).min(1.0);
                 sum += square(phase) * weight;
             }
@@ -518,11 +535,15 @@ fn oscillators(phases: &mut [u32; OSCILLATORS], kind: &Kind) -> f32 {
             let [carrier, modulator] = [phases[0], phases[1]];
             phases[0] = carrier.wrapping_add(fm.carrier);
             phases[1] = modulator.wrapping_add(fm.modulator);
-            // The offset in turns, through `2^30` so that nearly two turns
-            // either way fit an `i32`; a phase wraps by design.
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the offset in turns, through `2^30` so that nearly two turns either way fit an `i32`; a phase wraps by design"
+            )]
             let offset = (fm.index * sine(modulator) * 1_073_741_824.0) as i32;
-            #[allow(clippy::cast_sign_loss)]
+            #[expect(
+                clippy::cast_sign_loss,
+                reason = "the offset's bits, used as a phase: it wraps by design"
+            )]
             let offset = (offset as u32) << 2;
             sine(carrier.wrapping_add(offset))
         }
@@ -574,8 +595,11 @@ fn square(phase: u32) -> f32 {
 /// minus full scale, rising again to 0.
 #[inline]
 fn saw(phase: u32) -> f32 {
-    #[allow(clippy::cast_possible_wrap, clippy::cast_precision_loss)]
-    // Read as a signed fraction of the turn.
+    #[expect(
+        clippy::cast_possible_wrap,
+        clippy::cast_precision_loss,
+        reason = "read as a signed fraction of the turn"
+    )]
     let level = phase as i32 as f32;
     level * WORD
 }

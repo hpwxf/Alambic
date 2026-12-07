@@ -327,9 +327,10 @@ impl ParamKind {
 /// added before `Done` and `Error`, which moved them: the refusal read right
 /// only between neighbouring versions. From protocol 10 on these ranks never
 /// move.
-// No heap to box the profile into, and a reply only lives while it is
-// encoded or matched, so the size of the largest variant costs nothing.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "no heap to box the profile into, and a reply only lives while it is encoded or matched, so the size of the largest variant costs nothing"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Reply<'a> {
     /// Answer to [`Request::Hello`].

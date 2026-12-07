@@ -153,15 +153,14 @@ pub unsafe extern "C" fn oc_engine_free(engine: *mut OcEngine) {
     if engine.is_null() {
         return;
     }
-    // SAFETY: forwarded from this function's own safety contract: `engine`
-    // is non-null (checked above) and, per the caller's obligation, points
-    // to a live `OcEngine` not yet freed.
-    //
     // `AssertUnwindSafe` is warranted here: a panic mid-drop cannot corrupt
     // memory (there is no `unsafe` left to run after it), it can only leak,
     // which is an acceptable outcome for a boundary that must never unwind
     // into C++.
     let _ = catch_unwind(AssertUnwindSafe(move || {
+        // SAFETY: forwarded from this function's own safety contract:
+        // `engine` is non-null (checked above) and, per the caller's
+        // obligation, points to a live `OcEngine` not yet freed.
         drop(unsafe { Box::from_raw(engine) });
     }));
 }

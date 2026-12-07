@@ -1,8 +1,10 @@
 # Plan : `Alambic`, firmware Rust pour Ornament & Crime (Teensy 4.0)
 
-> Plan destiné à être exécuté étape par étape (une session par lot, relecture entre les étapes).
-> **Règle pour l'exécutant** : ne jamais passer à l'étape suivante tant que tous les critères d'acceptation de
-> l'étape en cours ne sont pas satisfaits ET rapportés avec la sortie des commandes.
+> Plan exécuté étape par étape, un commit par lot ; chaque lot part de ses tests d'acceptation et est relu par un
+> contexte neuf avant d'être clos, et l'utilisateur relit entre les étapes (`AGENTS.md`). **Règle pour l'exécutant** :
+> ne jamais passer à l'étape suivante tant que tous les critères d'acceptation de l'étape en cours ne tiennent pas :
+> leur test passe, ou leur vérification (niveau 9 de `TESTING.md` sur le module) est consignée dans le fichier
+> d'avancement.
 
 ## Carte des documents
 
@@ -58,6 +60,14 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **22** — journal en anglais, guides des applets (2026-12-06) | ✅ ADR au nouveau format, un guide par applet | [etape-22](docs/plan/avancement/etape-22.md) |
 | **23** — `NOTES` et `RHYTHM` (2026-12-05 → 12-06) | ✅ `MELODY` en deux applets liées, les trois gardées | [etape-23](docs/plan/avancement/etape-23.md) |
 | **24** — simulateur dans le navigateur, avec le son (2026-12-06 →) | ⏳ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/`, démos ; **0.8.0** (avec les étapes 14 à 23) | [etape-24](docs/plan/avancement/etape-24.md) |
+
+## En cours
+
+Lignes parallèles (`AGENTS.md`, « Parallel work ») : une ligne par branche ouverte, retirée quand elle atterrit ou
+est abandonnée. Seul celui qui travaille sur `master` la tient à jour.
+
+| Branche | Travail | Zones réécrites | État |
+|---|---|---|---|
 
 ## Lots en attente
 

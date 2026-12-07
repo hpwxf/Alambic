@@ -23,10 +23,13 @@
 //! checked is the outcome, on a TLM module (`22fb58a`): a flash goes
 //! through without PROGRAM.
 //!
-//! The only `unsafe` besides `flash_store.rs` (AGENTS.md): reading a fuse
+//! One of the modules allowed `unsafe` (AGENTS.md): reading a fuse
 //! register and the breakpoint instruction, which no crate wraps.
 
-#![allow(unsafe_code)]
+#![expect(
+    unsafe_code,
+    reason = "a fuse read and the hand-over to the bootloader (journal/D-029)"
+)]
 
 use teensy4_bsp::ral;
 

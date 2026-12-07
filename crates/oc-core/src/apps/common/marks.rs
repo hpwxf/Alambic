@@ -19,8 +19,11 @@ pub const MARKS: usize = 7;
 
 /// The width the bars spread over: three pixels between two when evenly
 /// spaced over it.
-// `MARKS` is 7.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "`MARKS` is 7"
+)]
 pub const WIDTH: i32 = 3 * (MARKS as i32 - 1) + 1;
 
 /// The column halfway across.
@@ -79,8 +82,11 @@ pub fn spread(permille: i32) -> [i32; MARKS] {
 }
 
 /// The marks' last rank, `MARKS - 1`.
-// `MARKS` is 7.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "`MARKS` is 7"
+)]
 const LAST: i32 = MARKS as i32 - 1;
 
 /// Columns evenly spaced over a window half the width, its middle

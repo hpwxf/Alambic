@@ -38,7 +38,6 @@ pub const SET_NOTE: u8 = 60;
 
 /// The signal that sweeps the note from C1 to C8 when it follows its input,
 /// at one volt per octave, [`SET_NOTE`] at 0 V.
-#[allow(clippy::cast_lossless)]
 // `From` is not `const`.
 pub const NOTE_SWEEP: (MilliVolts, MilliVolts) = (
     (LOWEST_NOTE as MilliVolts - SET_NOTE as MilliVolts) * 1_000 / 12,
@@ -47,7 +46,6 @@ pub const NOTE_SWEEP: (MilliVolts, MilliVolts) = (
 
 /// `NOTE`, a MIDI number from C1 to C8, read as a note's name, that takes
 /// an input.
-#[allow(clippy::cast_lossless)]
 // `From` is not `const`.
 pub const NOTE_SPEC: ParamSpec = ParamSpec::number(
     "NOTE",
@@ -235,8 +233,11 @@ impl PitchColumns {
     /// from it and from each other: for a `const` assertion beside the
     /// applet's layout.
     #[must_use]
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-    // A note and its cents are a handful of characters.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "a note and its cents are a handful of characters"
+    )]
     pub const fn fit_after(self, used: i32) -> bool {
         let advance = FONT_5X8.advance();
         let note_left = self.note_right - NOTE_CHARS as i32 * advance;
@@ -248,8 +249,11 @@ impl PitchColumns {
 /// The first pixel right of `line` drawn from `left` in the title's font:
 /// where the title row's text ends, for [`PitchColumns::fit_after`].
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-// A title is a handful of characters.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a title is a handful of characters"
+)]
 pub const fn text_end(left: i32, line: &str) -> i32 {
     left + line.len() as i32 * FONT_5X8.advance()
 }

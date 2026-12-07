@@ -208,8 +208,10 @@ pub const DIVISION_NAMES: [&str; DIVISIONS.len()] = [
 /// What `RATCHET` is set by (journal/D-043), in the order of the screen.
 /// `GATE` and `DIVISION` are the other faces of `COUNT` and `FIRST`: a count
 /// past the last is a gate, and `FIRST` with `SYNC ON` a division.
-#[allow(clippy::cast_possible_wrap)]
-// Every bound here is in the thousands at most.
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "every bound here is in the thousands at most"
+)]
 pub const PARAM_SPECS: [ParamSpec; 9] = [
     ParamSpec::number("COUNT", (1, MAX_REPEATS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::toggle("GATE"),

@@ -7,6 +7,12 @@
 //! dramatically more expensive. Text and shape drawing, against
 //! `embedded-graphics`, have their own bench: `benches/graphics.rs`.
 
+#![expect(clippy::unwrap_used, reason = "a bench's panic is its failure report")]
+#![expect(
+    missing_docs,
+    reason = "criterion's macros generate the entry point, without a doc"
+)]
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 

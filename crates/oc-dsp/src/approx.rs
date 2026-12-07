@@ -26,28 +26,28 @@ const EXP2: [f32; 6] = [
 #[inline]
 #[must_use]
 pub fn exp2(x: f32) -> f32 {
-    // `max` then `min`, not `clamp`: two instructions on the core, and a
-    // NaN comes out held at the bottom rather than propagated.
-    #[allow(clippy::manual_clamp)]
+    #[expect(
+        clippy::manual_clamp,
+        reason = "`max` then `min`, not `clamp`: two instructions on the core, and a NaN comes out held at the bottom rather than propagated"
+    )]
     let x = x.max(-126.0).min(127.0);
-    #[allow(clippy::cast_possible_truncation)]
-    // Within -126 and 127.
+    #[expect(clippy::cast_possible_truncation, reason = "within -126 and 127")]
     let truncated = x as i32;
-    #[allow(clippy::cast_precision_loss)]
-    // Small integers: exact.
+    #[expect(clippy::cast_precision_loss, reason = "small integers: exact")]
     let whole = if truncated as f32 > x {
         truncated - 1
     } else {
         truncated
     };
-    #[allow(clippy::cast_precision_loss)]
-    // The same.
+    #[expect(clippy::cast_precision_loss, reason = "a small integer: exact")]
     let fraction = x - whole as f32;
     let [c0, c1, c2, c3, c4, c5] = EXP2;
     let mantissa =
         c0 + fraction * (c1 + fraction * (c2 + fraction * (c3 + fraction * (c4 + fraction * c5))));
-    #[allow(clippy::cast_sign_loss)]
-    // From 1 to 254: the exponent field of `2^whole`, with its bias.
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "from 1 to 254: the exponent field of `2^whole`, with its bias"
+    )]
     let field = (whole + 127) as u32;
     f32::from_bits(field << 23) * mantissa
 }
@@ -63,8 +63,7 @@ pub fn log2(x: f32) -> f32 {
         return -127.0;
     }
     let bits = x.to_bits();
-    #[allow(clippy::cast_possible_wrap)]
-    // Eight bits.
+    #[expect(clippy::cast_possible_wrap, reason = "eight bits")]
     let mut exponent = ((bits >> 23) & 0xFF) as i32 - 127;
     let mut mantissa = f32::from_bits((bits & 0x007F_FFFF) | 0x3F80_0000);
     if mantissa > core::f32::consts::SQRT_2 {
@@ -75,8 +74,7 @@ pub fn log2(x: f32) -> f32 {
     let square = t * t;
     let series =
         t * (1.0 + square * (1.0 / 3.0 + square * (0.2 + square * (1.0 / 7.0 + square / 9.0))));
-    #[allow(clippy::cast_precision_loss)]
-    // Within a few hundred.
+    #[expect(clippy::cast_precision_loss, reason = "within a few hundred")]
     let exponent = exponent as f32;
     exponent + 2.0 * core::f32::consts::LOG2_E * series
 }
@@ -104,8 +102,10 @@ pub const fn tan(x: f32) -> f32 {
 #[inline]
 #[must_use]
 pub fn tanh(x: f32) -> f32 {
-    // As in `exp2`.
-    #[allow(clippy::manual_clamp)]
+    #[expect(
+        clippy::manual_clamp,
+        reason = "`max` then `min`, not `clamp`: two instructions on the core, and a NaN comes out held rather than propagated"
+    )]
     let x = x.max(-3.0).min(3.0);
     let square = x * x;
     x * (27.0 + square) / (27.0 + 9.0 * square)
@@ -128,8 +128,10 @@ const SINE: [f32; 4] = [
 #[must_use]
 pub fn sine(phase: u32) -> f32 {
     const QUARTER: i32 = 1 << 30;
-    #[allow(clippy::cast_possible_wrap)]
-    // Read as a signed fraction of a turn: `-1/2` to `1/2`.
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "read as a signed fraction of a turn: `-1/2` to `1/2`"
+    )]
     let signed = phase as i32;
     // `sin(1/2 - t) = sin(t)`, and `sin(-1/2 - t)` too: past a quarter turn
     // either way, its mirror, which `i32::MIN - t` is once it wraps.
@@ -138,8 +140,10 @@ pub fn sine(phase: u32) -> f32 {
     } else {
         signed
     };
-    #[allow(clippy::cast_precision_loss)]
-    // A quarter turn is one: 24 bits of it are plenty.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a quarter turn is one: 24 bits of it are plenty"
+    )]
     let x = folded as f32 / 1_073_741_824.0;
     let square = x * x;
     let [c1, c3, c5, c7] = SINE;
@@ -147,8 +151,10 @@ pub fn sine(phase: u32) -> f32 {
 }
 
 #[cfg(test)]
-// Values in `f64`, tried in `f32`.
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "values in `f64`, tried in `f32`"
+)]
 mod tests {
     extern crate std;
 
@@ -172,7 +178,10 @@ mod tests {
     fn log2_is_within_its_bound_and_undone_by_exp2() {
         for step in 1..=10_000 {
             let x = f64::from(step) * 0.731;
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a test input rounded to `f32` on purpose: the function under test takes `f32`"
+            )]
             let single = x as f32;
             let error = (f64::from(log2(single)) - f64::from(single).log2()).abs();
             assert!(error < 2e-6, "log2 {x}");
@@ -189,7 +198,10 @@ mod tests {
     fn exp2_is_within_its_bound_over_the_pitches() {
         for step in -4_000..=4_000 {
             let x = f64::from(step) / 125.0;
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a test input rounded to `f32` on purpose: the function under test takes `f32`"
+            )]
             let approximation = f64::from(exp2(x as f32));
             let exact = 2f64.powf(f64::from(x as f32));
             let error = (approximation / exact - 1.0).abs();
@@ -201,7 +213,10 @@ mod tests {
     fn exp2_is_exact_enough_on_whole_octaves_and_holds_its_ends() {
         for octave in -20..=31 {
             let exact = 2f64.powi(octave);
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a small integer: exact in `f32`"
+            )]
             let value = f64::from(exp2(octave as f32));
             assert!((value / exact - 1.0).abs() < 4e-7, "2^{octave}");
         }
@@ -214,7 +229,10 @@ mod tests {
     fn tan_is_within_its_bound_up_to_the_highest_cutoff() {
         for step in 0..=1_320 {
             let x = f64::from(step) / 1_000.0;
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a test input rounded to `f32` on purpose: the function under test takes `f32`"
+            )]
             let approximation = f64::from(tan(x as f32));
             let exact = f64::from(x as f32).tan();
             if step > 0 {
@@ -227,10 +245,16 @@ mod tests {
     fn tanh_is_close_odd_bounded_and_flat_at_its_ends() {
         for step in -6_000..=6_000 {
             let x = f64::from(step) / 1_000.0;
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a test input rounded to `f32` on purpose: the function under test takes `f32`"
+            )]
             let value = tanh(x as f32);
             assert!((f64::from(value) - x.tanh()).abs() < 0.025, "tanh {x}");
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a test input rounded to `f32` on purpose: the function under test takes `f32`"
+            )]
             let opposite = tanh(-x as f32);
             assert_eq!(value, -opposite);
             assert!(value.abs() <= 1.0 + 1e-6, "bounded: {value}");

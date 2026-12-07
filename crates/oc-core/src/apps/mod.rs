@@ -204,8 +204,10 @@ impl InputPort {
     /// that rank at first, low when routed nowhere.
     #[must_use]
     pub const fn new(name: &'static str, kind: InputKind, lane: usize) -> Self {
-        // A lane is below `CV_CHANNELS`, far below `u8::MAX`.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a lane is below `CV_CHANNELS`, far below `u8::MAX`"
+        )]
         let jack = lane as u8;
         Self {
             name,
@@ -961,7 +963,6 @@ impl Category {
 /// pool stores, the size of the largest (journal/D-046).
 // No heap to box the larger applets into: the size of the largest is the
 // cost of a slot, a few hundred bytes.
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum Instance {
     /// See [`AppId::Diagnostic`].

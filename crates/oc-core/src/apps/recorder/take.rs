@@ -46,8 +46,10 @@ impl Position {
     /// The frame it is in.
     #[must_use]
     pub const fn frame(self) -> u32 {
-        // A position never goes past a frame count, a `u32`.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a position never goes past a frame count, a `u32`"
+        )]
         let frame = (self.0 >> FRACTION_BITS) as u32;
         frame
     }
@@ -55,8 +57,7 @@ impl Position {
     /// How far into its frame, out of `1 << FRACTION_BITS`.
     #[must_use]
     pub const fn fraction(self) -> i64 {
-        // Below `1 << 16`.
-        #[allow(clippy::cast_possible_wrap)]
+        #[expect(clippy::cast_possible_wrap, reason = "below `1 << 16`")]
         let fraction = (self.0 & ((1 << FRACTION_BITS) - 1)) as i64;
         fraction
     }
@@ -149,8 +150,10 @@ pub struct Take {
 
 impl Take {
     /// Nothing recorded.
-    // `MAX_VOICES` is 2; `From` is not `const`.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`MAX_VOICES` is 2; `From` is not `const`"
+    )]
     pub const EMPTY: Self = Self {
         voices: MAX_VOICES as u8,
         rate: Rate::Khz1,
@@ -246,8 +249,7 @@ impl Take {
         }
         let there = self.level(words, self.next(frame, looping), voice);
         let moved = ((i64::from(there) - i64::from(here)) * position.fraction()) >> FRACTION_BITS;
-        // Between two `i16` levels.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(clippy::cast_possible_truncation, reason = "between two `i16` levels")]
         let level = here + moved as MilliVolts;
         level
     }

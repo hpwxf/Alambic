@@ -63,8 +63,7 @@ const BANK: [Band; BANDS] = bank();
 
 /// Computes [`BANK`] at compile time.
 const fn bank() -> [Band; BANDS] {
-    #[allow(clippy::cast_precision_loss)]
-    // 48 000: exact.
+    #[expect(clippy::cast_precision_loss, reason = "48 000: exact")]
     let rate = PREVIEW_RATE_HZ as f32;
     let mut bands = [Band {
         a: [0.0; 3],
@@ -94,8 +93,7 @@ const fn bank() -> [Band; BANDS] {
 /// The centre of band `index`, in hertz.
 #[must_use]
 pub fn band_hz(index: usize) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
-    // Below twenty.
+    #[expect(clippy::cast_precision_loss, reason = "below twenty")]
     let half_octaves = index as f32;
     f32::from(LOWEST_BAND_HZ) * crate::approx::exp2(half_octaves * 0.5)
 }
@@ -133,11 +131,13 @@ impl<const BINS: usize> Analysis<BINS> {
             let out = BAND_DAMPING * level;
             *power += band.smoothing * (out * out - *power);
         }
-        #[allow(clippy::cast_precision_loss)]
-        // A few dozen.
+        #[expect(clippy::cast_precision_loss, reason = "a few dozen")]
         let bins = BINS as f32;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        // Saturating: below the bottom is the first bin.
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "saturating: below the bottom is the first bin"
+        )]
         let bin = ((sample * 0.5 + 0.5) * bins) as usize;
         if let Some(count) = self.bins.get_mut(bin.min(BINS.saturating_sub(1))) {
             *count = count.saturating_add(HISTOGRAM_UNIT);

@@ -140,8 +140,7 @@ impl Scale {
     /// Notes per octave.
     #[must_use]
     pub const fn notes_per_octave(self) -> i32 {
-        // At most twelve.
-        #[allow(clippy::cast_possible_wrap)]
+        #[expect(clippy::cast_possible_wrap, reason = "at most twelve")]
         let count = self.mask().count_ones() as i32;
         count
     }
@@ -179,8 +178,7 @@ impl Scale {
         let class = note.rem_euclid(12);
         // The pitch classes of the scale below this one.
         let below = (self.mask() & ((1 << class) - 1)).count_ones();
-        // At most eleven.
-        #[allow(clippy::cast_possible_wrap)]
+        #[expect(clippy::cast_possible_wrap, reason = "at most eleven")]
         let below = below as i32;
         octave * self.notes_per_octave() + below
     }
@@ -218,13 +216,18 @@ impl Scale {
         let one = 1_i64 << 16;
         if self.quantises() {
             let semitones = (pitch + one / 2).div_euclid(one);
-            // A window is a few octaves wide.
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a window is a few octaves wide"
+            )]
             let semitones = semitones as i32;
             Pitch::semitones(self.quantize(semitones))
         } else {
             let cents = (pitch * Pitch::SEMITONE as i64 + one / 2).div_euclid(one);
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a pitch a few octaves from its root: a few thousand cents"
+            )]
             let cents = cents as i32;
             Pitch { cents }
         }

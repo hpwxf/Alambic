@@ -302,8 +302,7 @@ impl Coefficients {
     /// What `params` decide at `rate_hz` (at least one).
     #[must_use]
     pub fn new(params: &Acidity, rate_hz: u32) -> Self {
-        #[allow(clippy::cast_precision_loss)]
-        // A rate in hertz, below `2^24`.
+        #[expect(clippy::cast_precision_loss, reason = "a rate in hertz, below `2^24`")]
         let rate = rate_hz.max(1) as f32;
         let target_step = phase_step(params.frequency, rate_hz);
         let target = if target_step == 0 {

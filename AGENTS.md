@@ -20,12 +20,21 @@ tool file (journal/D-001).
 | What each crate does, which file holds what | `docs/agents/code-map.md` |
 | Host tools: flashing variants, probe, browser, VCV Rack, release, benchmarks | `docs/agents/tools.md` |
 | Test protocol per level, the hardware checklist | `TESTING.md` |
+| Reviewing a lot before it closes | `docs/agents/review.md` |
 | Memory map, boot sections, reserved flash | `crates/oc-firmware/MEMORY.md` |
 | The hardware: principles, data sheets, this module's measurements (French) | `docs/hardware.md` |
 | User-facing usage | `README.md` |
 
 ## Working rules
 
+* **This file holds rules and routes, never state** (journal/D-001, R7): no
+  step number, no "not yet", no list of what works so far. State is
+  `PLAN.md`'s and the progress files'; a sentence here that the next lot
+  would make false belongs there.
+* **Never assume what is not verified.** What is not checked yet, on the
+  module or in Rack, is listed in `docs/plan/roadmap.md` ("Réserves
+  ouvertes") and, for the verification side, in `TESTING.md` ("What is not
+  tested yet"): read them before relying on a path.
 * **Read `PLAN.md` first**, then only what the current lot needs:
   `docs/plan/roadmap.md`, `docs/plan/avancement/etape-N.md`. Keep
   `PLAN.md` slim (journal/D-001): one short line per step, and for a step
@@ -53,18 +62,44 @@ tool file (journal/D-001).
   from `docs/GLOSSARY.md` (journal/D-001, D-063).
 * **Measurements** go in `docs/plan/avancement/`, not in this file or its
   annexes.
-* **Definition of done**: a lot is done only when the CI commands pass
-  locally (journal/D-001, D-017):
+* **A lot starts from its acceptance tests** (journal/D-001, R6). In the
+  step plan, each lot's "Fait quand" says how each criterion is checked: by
+  a test, named, or, for what only the module can show, by a step of
+  `TESTING.md`'s Level 9 with the value to expect. The tests come first in
+  the lot's commit: written, run once to see them fail for the reason the
+  lot addresses, then made to pass by the code.
+* **Definition of done**: a lot is done only when its acceptance tests pass,
+  it has been reviewed (below), and the CI commands pass locally
+  (journal/D-001, D-017):
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo clippy -p oc-firmware -p oc-board -p oc-realtime --target thumbv7em-none-eabihf -- -D warnings
+cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
+cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
 cargo test --all-features
-cargo xtask build && cargo xtask size && cargo xtask hex
+cargo xtask build
+cargo xtask size
+cargo xtask hex
 cargo xtask flash --dry-run
 cargo bench --no-run
 ```
+
+  `cargo xtask ci` runs exactly these, in order, from one list
+  (`xtask/src/ci.rs`); `.github/workflows/ci.yml` replays them, and
+  `xtask/tests/ci_steps.rs` fails when the workflow, this list or `ci.rs`
+  differ: a change to one changes all three (journal/D-017).
+* **A lot is reviewed by a fresh context before it closes** (journal/D-001,
+  R6). Once the commands pass, someone with no part in the lot reviews its
+  diff against its row of the step plan and this file, following
+  `docs/agents/review.md`, whose hardware part applies to any lot touching
+  `oc-board`, an `unsafe` module, the flash layout, the audio interrupt or
+  the memory budget: a new session of any agent given that brief, or a
+  person. Each finding is fixed in the lot or recorded as a reserve in the
+  step's progress file, whose lot entry says who reviewed and what came of
+  it. Work outside a step records its review in its last commit's message
+  (and its pull request); a reserve still open also goes in
+  `docs/plan/roadmap.md` until treated.
 
 * **`[skip ci]` is for documentation-only commits**, and never at the head
   of a push to a pull request's branch: GitHub skips the whole push, every
@@ -73,9 +108,38 @@ cargo bench --no-run
   code, or end the push on a commit that runs CI; never quote the marker in
   a message ("the skip marker").
 
+## Parallel work
+
+Several agents, or people, may work at once, each on its own branch
+(journal/D-001, R6). Where a branch is worked does not matter to these
+rules: a worktree, another machine, a pull request.
+
+* **A parallel line** is a branch from `master`. On this machine it gets its
+  own worktree (`git worktree add ../Alambic-<name> -b <name> master`).
+* **Opening, pausing or closing a line is recorded on `master`**, in
+  `PLAN.md`, section "En cours": the branch, the work, the areas it rewrites
+  (crates, files), its state. Whoever works on `master` records it (the user,
+  or the session working there); a line never writes on `master`, and asks
+  there for its row to change. A session on a line reads that table first,
+  from `master` (`git show master:PLAN.md`; `origin/master` after a fetch
+  when worked elsewhere): its own `PLAN.md` is the line's.
+* **`master` has priority.** A line rebases onto `master` (or
+  `origin/master`) before landing, never the reverse; it resolves the
+  conflicts, adopts the rules `master` gained meanwhile, and replays `cargo
+  xtask ci` on its rebased tip.
+* **Journal numbers are settled on landing.** A line takes the next free
+  number on `master`; if `master` took it meanwhile, the line renumbers on
+  rebase: the file, the index row, every `journal/D-NNN` reference, and the
+  messages of its commits not yet pushed.
+* **Two lines avoid rewriting the same area.** When they must, the table
+  says so; the line that lands second pays the merge.
+* **Decisions shared between agents go in the repository**, never only in
+  one tool's memory or a local file (journal/D-001).
+
 ## Commands
 
 ```sh
+cargo xtask ci                              # the definition of done, as CI runs it; stops at the first failure
 cargo test                                  # host crates only (oc-firmware excluded, see below)
 cargo test -p oc-core some_test_name        # one crate, one test
 
@@ -144,8 +208,8 @@ Details per crate: `docs/agents/code-map.md`.
   under an `UnstartedIn` guard whose `drop` starts it (in place,
   `Instance::restart`): an applet built at run time and moved puts a
   temporary of every applet on the stack. Never make `Blank` `Clone`,
-  `Copy` or `Default`, nor return one; `mem::forget` is denied in `oc-core`
-  (journal/D-057).
+  `Copy` or `Default`, nor return one (`compile_fail` doctests on `Blank`
+  check all three); `mem::forget` is denied in `oc-core` (journal/D-057).
 * **Each applet is a directory**, `oc_core::apps::<name>/`, with `mod.rs` and
   its user guide `README.md` (sections and their order in journal/D-063,
   terms in `docs/GLOSSARY.md`); a change of an applet's behaviour updates
@@ -221,13 +285,19 @@ Details per crate: `docs/agents/code-map.md`.
   methods apply direction and pad configuration; a new pin goes in the table
   *and* in a group. Enforced by `xtask/tests/pin_rule.rs` (journal/D-007).
 * **`unsafe` is confined to five modules**, each with a module-level
-  `#![allow(unsafe_code)]` and a `SAFETY:` comment on every block:
+  `#![expect(unsafe_code, reason = "…")]` and a `SAFETY:` comment on every
+  block:
   `oc-firmware`'s `flash_store.rs` (boot ROM flash driver, journal/D-028),
   `reboot.rs` (fuse read and hand-over to the bootloader, journal/D-029),
   `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
   journal/D-055) and `arena.rs` (the arena's `static` in OCRAM made a
   slice, journal/D-062), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
-  the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any new `unsafe` goes in a module of its own, the same way.
+  the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any
+  new `unsafe` goes in a module of its own, the same way. Enforced:
+  `clippy::undocumented_unsafe_blocks` wants the `SAFETY:` comments, and
+  `xtask/tests/unsafe_rule.rs` lists every file allowed the keyword (these
+  five, `oc-vcv-ffi`'s C ABI and `oc-websim`'s exports): a new one fails
+  until it is listed there and here, with its journal entry.
 * **The firmware drives no UART**: every LPUART on pins 0–23 collides with
   the panel (`crates/oc-firmware/src/main.rs`). Diagnostics use USB CDC (a
   text log port and a binary probe port) and the boot LED (journal/D-011).
@@ -246,7 +316,8 @@ Details per crate: `docs/agents/code-map.md`.
   `oc-core` or `oc-firmware`.
 * **`oc-firmware`, `oc-board` and `oc-realtime` are outside
   `default-members`** (they build for the target only), and **`RUSTFLAGS` must
-  never be set in the environment** (it drops `-Tt4link.x`). There is no
+  never be set in the environment** (it drops `-Tt4link.x`; `cargo xtask
+  build` refuses to start when it is). There is no
   `memory.x` and no `flip-link`, on purpose (`docs/agents/firmware.md`).
 
 ### Tests
@@ -264,15 +335,26 @@ Details per crate: `docs/agents/code-map.md`.
   `[workspace.package] rust-version`), so every CI job tests it
   (journal/D-017).
 * Workspace lints in the root `Cargo.toml`: `clippy::pedantic`,
-  `missing_debug_implementations`, `unreachable_pub`, `rust_2018_idioms`
-  (warn). Clippy runs with `-D warnings` on the host *and* for `oc-firmware`
-  on its target, separately because of `default-members`.
+  `missing_debug_implementations`, `missing_docs`, `unreachable_pub`,
+  `rust_2018_idioms`, `clippy::allow_attributes(_without_reason)`,
+  `clippy::undocumented_unsafe_blocks`, `clippy::unwrap_used` (allowed in
+  tests by `clippy.toml`), all as warnings. Clippy runs with `-D warnings` on
+  the host, for the firmware crates on their target and for `oc-websim` on
+  wasm32 (journal/D-017).
 * `clippy::module_name_repetitions` is allowed workspace-wide; anything else
-  gets a narrowly scoped `#[allow]` with a one-line justification. Do not
-  blanket-allow a pedantic lint to make a function pass; prefer restructuring
-  (see the history of `validate_image` in `crates/oc-image/src/validate.rs`).
+  is silenced on the narrowest item with `#[expect(lint, reason = "…")]`: an
+  expectation that no longer holds fails, an `allow` would outlive its cause.
+  A module-wide or crate-wide silencing is an inner `#![expect(lint, reason
+  = "…")]` too (the `unsafe` modules, the helpers of integration tests); an
+  inner `#![allow(lint, reason = "…")]` only where an expectation cannot hold
+  (`tests/common/mod.rs`, which each test file uses in part). Do not blanket-allow a pedantic lint to make
+  a function pass; prefer restructuring (see the history of `validate_image`
+  in `crates/oc-image/src/validate.rs`).
+* No `unwrap` outside tests: a panic on the module stops it. `expect("…")`
+  only where a failure would be a bug, its message stating the invariant.
 * Doc comments explain **why**, not what; British-leaning English, full
-  sentences, no emoji. Every `pub` / `pub(crate)` item needs one.
+  sentences, no emoji. Every `pub` / `pub(crate)` item needs one
+  (`missing_docs` checks the `pub` ones).
 * **Prefer real types to aliases of primitives**: a value with a meaning
   of its own (a span, an index, a unit) gets a named struct or a newtype
   with named fields and the few methods it needs, not `type X = (usize,
@@ -283,14 +365,3 @@ Details per crate: `docs/agents/code-map.md`.
 * let-else and inline format arguments (`format!("{x}")`) are the norm.
 * `cargo fmt --all -- --check` must pass; `rustfmt.toml` only pins the
   edition.
-
-## Not done yet
-
-Do not assume these work; the reserves of each step in `PLAN.md` are the full
-list, and `TESTING.md` ("What is not tested yet") the verification side.
-
-* The VCV Rack module loads in Rack but has not been checked systematically
-  there, nor listened to.
-* No Renode smoke test (journal/D-012).
-* On the module, the DAC8565 simultaneous update is not checked; the inputs
-  read within about 20 mV only (one gain shared by the four inputs).

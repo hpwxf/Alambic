@@ -24,10 +24,11 @@
 // conversion lints have nothing to offer here beyond noise at each call site.
 // The only `usize` casts are table indices below `OUTPUT_POINTS` (11), which
 // cannot wrap.
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
+    clippy::cast_possible_wrap,
+    reason = "the only `usize` casts are table indices below `OUTPUT_POINTS` (11)"
 )]
 
 use serde::{Deserialize, Serialize};

@@ -57,8 +57,11 @@ impl LaneVoice {
         if scale.to_bits() == 0 {
             return filtered;
         }
-        // Truncated toward zero, saturating: `scale` levels either way.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            reason = "truncated toward zero, saturating: `scale` levels either way"
+        )]
         let crushed = (filtered * scale) as i32 as f32;
         crushed * inverse
     }

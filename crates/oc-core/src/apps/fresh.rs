@@ -45,6 +45,30 @@ use super::{
 /// use oc_core::apps::melody::MelodyApp;
 /// let _ = MelodyApp::blank(oc_core::apps::fresh::Blank(()));
 /// ```
+///
+/// Nor can one be multiplied (`AGENTS.md`): never `Clone`, `Copy` or
+/// `Default`, each of which would hand out a second token. Rustdoc does not
+/// check a `compile_fail` test's error code, so this one, which compiles,
+/// keeps the three below from passing on a path that no longer exists:
+///
+/// ```
+/// let _ = core::any::type_name::<oc_core::apps::fresh::Blank>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn clone_of<T: Clone>() {}
+/// clone_of::<oc_core::apps::fresh::Blank>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn copy_of<T: Copy>() {}
+/// copy_of::<oc_core::apps::fresh::Blank>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn default_of<T: Default>() {}
+/// default_of::<oc_core::apps::fresh::Blank>();
+/// ```
 #[derive(Debug)]
 pub struct Blank(());
 

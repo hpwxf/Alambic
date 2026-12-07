@@ -203,8 +203,11 @@ impl Setting {
     }
 
     /// How an input moves it: `MELODY`'s rates.
-    // Every bound here is below a hundred; `From` is not `const`.
-    #[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_wrap,
+        clippy::cast_possible_truncation,
+        reason = "every bound here is below a hundred; `From` is not `const`"
+    )]
     const fn rate(self) -> Option<Rate> {
         let rate = match self {
             // Four steps a volt.
@@ -385,8 +388,11 @@ impl Settings {
 }
 
 /// What `NOTES` is set by (journal/D-043), in the order of the parameters.
-// Every bound here is below a hundred; `From` is not `const`.
-#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_possible_truncation,
+    reason = "every bound here is below a hundred; `From` is not `const`"
+)]
 pub const PARAM_SPECS: [ParamSpec; 12] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
@@ -425,8 +431,11 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
 
 /// What `NOTES` can be read for: the step playing (from 1) and the note
 /// `NOTE` carries.
-// `MAX_STEPS` is 32; `From` is not `const`.
-#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_possible_truncation,
+    reason = "`MAX_STEPS` is 32; `From` is not `const`"
+)]
 pub const OBSERVABLES: [ParamSpec; 2] = [
     ParamSpec::number("STEP", (1, MAX_STEPS as i32), 1, 0, Unit::None),
     ParamSpec::number("NOTE", (0, 127), 1, 0, Unit::Note),
@@ -878,7 +887,10 @@ impl NotesApp {
 
     /// Draws `setting`'s value ending at `right` on the row from `top`, in a
     /// lit box when `boxed`: its width, for the field left of it.
-    #[allow(clippy::too_many_arguments)] // A field's place, look and the inputs it shows.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a field's place, look and the inputs it shows"
+    )]
     fn draw_field(
         &self,
         frame: &mut FrameBuffer,

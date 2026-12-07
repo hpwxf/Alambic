@@ -19,8 +19,7 @@ use super::pattern::MAX_STEPS;
 use crate::fixed::{ONE, exp2, log2};
 
 /// The longest group, in steps: a whole loop.
-// `MAX_STEPS` is 32.
-#[allow(clippy::cast_possible_truncation)]
+#[expect(clippy::cast_possible_truncation, reason = "`MAX_STEPS` is 32")]
 pub const MAX_GROUP: u8 = MAX_STEPS as u8;
 
 /// A step's weight halfway between the lightest and the heaviest a draw
@@ -130,9 +129,10 @@ impl Grid {
     #[must_use]
     pub const fn ticks(self) -> u16 {
         let (units, per) = self.per_period();
-        // A 48th of a period over the units of a period: whole for every
-        // grid, at most 96.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a 48th of a period over the units of a period: whole for every grid, at most 96"
+        )]
         let ticks = (TICKS_PER_PERIOD as u32 * per / units) as u16;
         ticks
     }

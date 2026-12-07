@@ -23,7 +23,6 @@ pub const TOP: i32 = 5 * ROW_HEIGHT;
 
 /// Bins of the histogram: one a row of pixels of the picture.
 // Twenty-four: even, so that 0 V falls between the two middle bins.
-#[allow(clippy::cast_sign_loss)]
 pub const BINS: usize = (HEIGHT_I32 - TOP) as usize;
 
 /// The left of the spectrum's first bar.
@@ -44,8 +43,11 @@ const TOP_DB: f32 = -6.0;
 const DB_PER_PIXEL: f32 = 2.0;
 
 /// The histogram's axis, right of the spectrum.
-// Twenty bars of four pixels, then a gap.
-#[allow(clippy::cast_possible_wrap, clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_possible_truncation,
+    reason = "twenty bars of four pixels, then a gap"
+)]
 const AXIS: i32 = SPECTRUM_LEFT + BANDS as i32 * BAR_PITCH + 3;
 
 /// The longest bar of the histogram, right of its axis.
@@ -70,8 +72,10 @@ impl<'a> View<'a> {
     pub fn heights(&self) -> [i32; BANDS] {
         core::array::from_fn(|band| {
             let above = (self.analysis.level_db(band) - TOP_DB) / DB_PER_PIXEL;
-            #[allow(clippy::cast_possible_truncation)]
-            // Saturating, and held right after.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "saturating, and held right after"
+            )]
             let pixels = BAR_HEIGHT + above as i32;
             pixels.clamp(1, BAR_HEIGHT)
         })

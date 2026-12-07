@@ -4,6 +4,11 @@
 //! one optional test compares the real firmware's layout with the HEX file
 //! `llvm-objcopy` made from it, when both happen to be present.
 
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use std::path::PathBuf;
 
 use oc_image::flash::{ERASED, Format, flash_image};
