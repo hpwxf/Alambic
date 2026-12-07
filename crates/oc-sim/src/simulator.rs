@@ -47,11 +47,13 @@ pub const PRESS_TICKS: u32 = 6;
 /// should step this many ticks rather than guess.
 pub const SETTLE_TICKS: u32 = PRESS_TICKS + (DEFAULT_STABLE_SAMPLES as u32) + 1;
 
-/// Microseconds of virtual time the module is assumed to spend per tick.
+/// Microseconds of virtual time each reading of the clock costs, so the
+/// tick the engine measures has a duration.
 ///
 /// The host runs orders of magnitude faster than a Cortex-M7, so charging a
 /// fixed, plausible cost keeps the on-screen cycle time meaningful instead of
-/// showing the host's numbers.
+/// showing the host's numbers. It is spent inside a tick only: each tick
+/// starts a virtual millisecond after the previous one (`run_tick`).
 const TICK_COST_MICROS: u64 = 120;
 
 /// A module running entirely in memory.
@@ -508,7 +510,12 @@ impl Simulator {
     /// One tick, the outputs played once if `play` (the terminal), then the
     /// patch and settings requests served and the momentary presses aged.
     fn run_tick(&mut self, play: bool) -> TickReport {
-        self.engine.clock().advance(TICK_MICROS);
+        // Set, not advanced: the clock's read cost (`TICK_COST_MICROS`)
+        // lands inside the tick, as its duration, and never pushes the next
+        // tick later; a tick is exactly a virtual millisecond (journal/D-013),
+        // the same time the inputs and the presses are counted in.
+        let start = self.tick.wrapping_add(1).wrapping_mul(TICK_MICROS);
+        self.engine.clock().set(start);
         let report = self.engine.tick_with(&mut self.arena);
         if play {
             let levels = self.player.play(self.engine.patch());
@@ -777,6 +784,25 @@ mod tests {
         simulator.skip_splash();
         simulator.select_app(oc_core::apps::AppId::Diagnostic);
         simulator
+    }
+
+    /// The clock's read cost lies inside each tick: an applet counts a
+    /// virtual millisecond a tick, the time the inputs come in, so a clock
+    /// every 500 ticks reads as 120 BPM, not 97.
+    #[test]
+    fn a_tick_is_exactly_a_virtual_millisecond() {
+        let mut simulator = diagnostic();
+        simulator.step_many(10);
+        let report = *simulator.last_report().expect("ten ticks ran");
+        assert_eq!(report.elapsed_micros, 1_000);
+        assert!(report.duration_micros > 0, "the cycle time is still shown");
+        simulator.reset();
+        simulator.skip_splash();
+        simulator.step_many(3);
+        assert_eq!(
+            simulator.last_report().map(|report| report.elapsed_micros),
+            Some(1_000)
+        );
     }
 
     #[test]

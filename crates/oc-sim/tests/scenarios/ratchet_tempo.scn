@@ -1,11 +1,10 @@
 # oc-sim scenario v1
 # RATCHET against TR1's rate (journal/D-032): launched as in ratchet.scn,
-# then three triggers 200 ticks apart: 248 ms on the simulator's clock, which
-# charges each tick its two clock reads, so the title shows 242 BPM. The
+# then three triggers 250 ticks apart, 250 ms, so the title shows 240 BPM. The
 # default burst has four even repeats, 100 ms apart: on the timeline the last
 # two, at 300 and 400 ms, fall past the dotted line where the next trigger is
 # due, and are drawn short: the restart would cut them.
-ticks 700
+ticks 800
 20  button up down
 60  button down down
 70  button up up
@@ -20,7 +19,7 @@ ticks 700
 166 button right up
 200 trigger 1 high
 202 trigger 1 low
-400 trigger 1 high
-402 trigger 1 low
-600 trigger 1 high
-602 trigger 1 low
+450 trigger 1 high
+452 trigger 1 low
+700 trigger 1 high
+702 trigger 1 low

@@ -3,7 +3,7 @@
 # three times to RATCHET, launch it, then send one 2 ms trigger on TR1. The
 # snapshot is taken during the burst: the trigger light 1 is off, the
 # settings show their defaults (4 repeats, 100 ms, shape 0.0, 100 %).
-ticks 400
+ticks 450
 20  button up down
 60  button down down
 70  button up up

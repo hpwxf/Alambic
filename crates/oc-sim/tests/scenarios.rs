@@ -458,8 +458,8 @@ fn melody_free_shows_no_root_and_the_cents() {
 fn ratchet_bursts_a_trigger_onto_b() {
     let mut simulator = replay("ratchet");
     assert_eq!(simulator.current_app(), AppId::Ratchet);
-    // 200 ms after the trigger: the initial trigger and two repeats sent
-    // (100 ms, then about 84 ms), the burst still running.
+    // 250 ms after the trigger: the initial trigger and two repeats sent,
+    // 100 ms apart, the burst still running.
     assert_eq!(simulator.app::<RatchetApp>().repeats_sent(), Some(2));
     assert_screen_matches(&mut simulator, "ratchet");
 }
@@ -467,7 +467,7 @@ fn ratchet_bursts_a_trigger_onto_b() {
 #[test]
 fn ratchet_marks_where_the_next_trigger_is_due() {
     let mut simulator = replay("ratchet_tempo");
-    assert_eq!(simulator.app::<RatchetApp>().bpm(), Some(242));
+    assert_eq!(simulator.app::<RatchetApp>().bpm(), Some(240));
     assert_screen_matches(&mut simulator, "ratchet_tempo");
 }
 

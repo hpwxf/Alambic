@@ -46,6 +46,11 @@
 * *push*, `UP` et `DOWN` gagnent une moitié *long* : un appui long, tenu `LONG_PRESS_TICKS` + `SETTLE_TICKS` ticks,
   compté par le simulateur (`WebSim::long_press`, `oc_sim_long_press`) et non par un minuteur de la page. Essai
   dans Chrome : *long* sur `DOWN` ouvre `GLOBAL` ; console sans erreur.
+* Horloge à 120 BPM sur TR1 : `RHYTHM` affichait 97 BPM (Rack : 120). Cause dans `oc-sim`, pas dans la page : le
+  coût de 120 µs imputé à chacune des deux lectures d'horloge d'un tick repoussait le suivant, soit 1 240 µs par tick
+  pour les applets contre 1 000 pour les entrées (97 ≈ 120 / 1,24). L'horloge est désormais posée à `n` ms au début
+  de chaque tick (`Simulator::run_tick`), le coût restant la durée affichée du tick. Écrans de référence dépendant du
+  temps régénérés ; `ratchet_tempo` à 250 ticks d'écart (240 BPM), `ratchet` capturé 250 ms après le trigger.
 
 ## Reste
 
