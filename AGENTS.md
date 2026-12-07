@@ -83,6 +83,7 @@ cargo run -p oc-sim                         # native simulator (ratatui TUI)
 cargo run -p oc-sim -- run --record bug.scn # record a simulator scenario
 cargo run -p oc-sim -- replay bug.scn       # replay one headless
 UPDATE_SCREENS=1 cargo test -p oc-sim --test scenarios   # regen golden .screen snapshots after an intentional render change
+cargo xtask web                             # browser probe, and the browser simulator with sound in dist/web/sim/
 UPDATE_FONTS=1 cargo test -p oc-core --test fonts         # regen the text font tables from embedded-graphics
 
 cargo xtask build                           # cross-compile the firmware (release)
@@ -109,7 +110,7 @@ picked from a front-panel menu; the list is `AppId` in
 | `oc-core` (all behaviour), `oc-dsp` (the applets' signal processing, compiled for speed), `oc-drivers` (peripheral protocols), `oc-protocol` (probe messages), `oc-halfkay` (bootloader reports) | yes | `forbid(unsafe_code)` |
 | `oc-firmware` (wiring, the loop, USB, settings) | yes (bin) | `deny(unsafe_code)`, four exceptions (below) |
 | `oc-board` (the pinout, clocks and timings), `oc-realtime` (the audio interrupt, the DAC by DMA, the screen between bursts) | yes | `deny(unsafe_code)`; `oc-realtime` one exception (below) |
-| `oc-sim`, `oc-probe`, `oc-image`, `oc-web`, `oc-vcv-ffi`, `oc-buildinfo`, `xtask` | no | ordinary (`oc-vcv-ffi`: defensive C ABI) |
+| `oc-sim`, `oc-websim`, `oc-probe`, `oc-image`, `oc-web`, `oc-vcv-ffi`, `oc-buildinfo`, `xtask` | no | ordinary (`oc-vcv-ffi`: defensive C ABI; `oc-websim`: `deny(unsafe_code)`, the exports' `no_mangle` in `abi.rs` only) |
 
 Details per crate: `docs/agents/code-map.md`.
 
@@ -238,7 +239,8 @@ Details per crate: `docs/agents/code-map.md`.
   default**; a crate goes to `3` only with its reason written next to it in
   the root `Cargo.toml` (journal/D-038): today `oc-dsp` (the coefficients
   prepared per change, the per-sample blocks), `oc-realtime` (the audio
-  interrupt and the per-sample path it instantiates) and `oc-vcv-ffi`; the
+  interrupt and the per-sample path it instantiates), `oc-vcv-ffi` and
+  `oc-websim` (the browser's audio callback, journal/D-064); the
   firmware binary itself is at `s`. Speed-critical computation goes in
   `oc-dsp`, or in `oc-realtime` for what the interrupt does, never in
   `oc-core` or `oc-firmware`.

@@ -17,6 +17,12 @@ gimli.workspace = true
 object.workspace = true
 # The 134-baud restart into the bootloader before a flash (`flash.rs`).
 oc-probe = { workspace = true, features = ["cli"] }
+# The browser simulator's demos (`demos.rs`, journal/D-064): a patch file
+# loaded through the module's own server, over the simulator, saved as a
+# patches image.
+oc-core.workspace = true
+oc-protocol.workspace = true
+oc-sim.workspace = true
 
 [lints]
 workspace = true

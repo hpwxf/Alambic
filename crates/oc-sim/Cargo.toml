@@ -9,19 +9,32 @@ repository.workspace = true
 authors.workspace = true
 
 [features]
-default = []
+# The terminal interface, its command line and the reference screens. Without
+# it the crate is the simulator alone, which builds for
+# `wasm32-unknown-unknown`: the browser simulator wraps it (journal/D-064).
+default = ["tui"]
+tui = ["dep:clap", "dep:ratatui"]
 # Use Unicode octant glyphs for the module screen instead of classic braille.
 # Same 2x4 resolution, but denser and more regularly spaced, so terminals no
 # longer show horizontal banding between rows. Needs a font that covers the
 # Symbols for Legacy Computing Supplement (U+1CD00..); without it the screen
 # shows replacement characters.
-octant = []
+octant = ["tui"]
 
 [dependencies]
 anyhow.workspace = true
-clap = { workspace = true, features = ["derive"] }
+clap = { workspace = true, features = ["derive"], optional = true }
 oc-core.workspace = true
-ratatui.workspace = true
+ratatui = { workspace = true, optional = true }
+
+[[bin]]
+name = "oc-sim"
+path = "src/main.rs"
+required-features = ["tui"]
+
+[[test]]
+name = "scenarios"
+required-features = ["tui"]
 
 # Computes the build identifier shown on the splash screen (journal/D-025).
 [build-dependencies]

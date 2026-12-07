@@ -1,0 +1,236 @@
+:root {
+  --bg: #f7f7f5;
+  --fg: #1d1d1f;
+  --muted: #66666b;
+  --panel: #ffffff;
+  --line: #d9d9dc;
+  --accent: #2b6cb0;
+  --warn-bg: #fff4d6;
+  --warn-fg: #6b4e00;
+  --metal: #c9ccd2;
+  --metal-dark: #8c9099;
+  --led: #ff5a4a;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #18181a;
+    --fg: #e8e8ea;
+    --muted: #9a9aa0;
+    --panel: #222225;
+    --line: #38383c;
+    --accent: #7fb2ec;
+    --warn-bg: #3a3014;
+    --warn-fg: #f2d68a;
+    --metal: #5b5f68;
+    --metal-dark: #3a3d44;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header, main { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 24px; }
+main { padding-bottom: 32px; }
+h1 { margin: 0 0 4px; font-size: 1.6rem; }
+h3 { margin: 0 0 8px; font-size: 1rem; }
+a { color: var(--accent); }
+.sub, .hint { color: var(--muted); margin: 4px 0 8px; }
+.hint { font-size: 0.88rem; }
+.status { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.banner {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.layout > .panel { margin: 0; }
+.layout + .layout { margin-top: 12px; }
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+button, .file {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+}
+button:disabled, .file:has(input:disabled) { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.small { padding: 2px 8px; font-size: 0.85rem; }
+.file input { display: none; }
+
+input[type="number"].short { width: 5.5em; }
+select, input[type="number"] { font: inherit; }
+.volume { display: inline-flex; align-items: center; gap: 6px; }
+
+/* The faceplate. */
+.faceplate { text-align: center; }
+#screen {
+  width: 100%;
+  max-width: 512px;
+  aspect-ratio: 2 / 1;
+  image-rendering: pixelated;
+  border: 6px solid #0b0b0d;
+  border-radius: 4px;
+  background: #06080c;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 28px;
+  margin: 16px 0 8px;
+}
+
+.encoder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+}
+.encoder .cap {
+  touch-action: none;
+  cursor: ns-resize;
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--metal), var(--metal-dark));
+  border: 2px solid var(--line);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.3);
+}
+.encoder .mark {
+  position: absolute;
+  inset: 0;
+  transition: transform 60ms linear;
+}
+.encoder .mark::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 4px;
+  height: 18px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--fg);
+}
+.encoder.held .cap { box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.5); transform: scale(0.97); }
+.encoder .label { font-size: 0.8rem; color: var(--muted); }
+
+.buttons { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+/* A button and its `long` half, joined. */
+.split { display: inline-flex; }
+.split button { touch-action: none; user-select: none; }
+.split button:first-child { border-radius: 6px 0 0 6px; }
+.split .long {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.panel-button { width: 76px; }
+.split.held .panel-button, .encoder.held .push { background: var(--accent); color: #fff; }
+
+/* Outputs. */
+.output { margin-bottom: 10px; }
+.output-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.output-head select { margin-left: auto; }
+.level { font-variant-numeric: tabular-nums; min-width: 5.5em; }
+.range { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.scope {
+  display: block;
+  width: 100%;
+  height: 72px;
+  border-radius: 4px;
+  background: #0b0d12;
+}
+
+/* Inputs. */
+.input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.input-row:last-child { border-bottom: none; }
+.input-row strong { min-width: 2.6em; }
+.input-row .hand, .input-row .lfo, .input-row .clock {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.input-row [hidden] { display: none; }
+.input-row input[type="range"] { width: 160px; }
+.led {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.led.on { background: var(--led); box-shadow: 0 0 6px var(--led); }
+
+/* Keyboard help and developer notes. */
+.keys table { border-collapse: collapse; }
+.keys td { padding: 2px 12px 2px 0; }
+kbd {
+  display: inline-block;
+  min-width: 1.8em;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  text-align: center;
+  font: 0.85rem ui-monospace, monospace;
+}
+details.dev { margin: 12px 0; color: var(--muted); font-size: 0.88rem; }
+details summary { cursor: pointer; }
+code { font: 0.88em ui-monospace, monospace; }

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-013 |
-| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `84f9d86` (simulator), `384cb2b` (octant glyphs), `baf70c7` (screens regenerated), `d97db13` (AZERTY / QWERTY, button counters), `a839a03` (`m` key, `SETTLE_TICKS`); revisions: `f862a9e` ([R1](#r1)), `c339f5c` ([R2](#r2)) |
@@ -58,6 +58,9 @@ Needs that appeared later:
 
 * The interface is a ratatui terminal interface, with the `crossterm` backend only. The screen is drawn in 2×4 glyphs:
   braille by default, octants with the `octant` feature.
+* The interface, the `oc-sim` command and the reference screens come with the feature `tui`, on by default. Without
+  it the crate is the simulator alone (`Simulator`, scenarios, clock), which builds for WebAssembly: the browser
+  simulator wraps it (D-064, [R3](#r3)).
 * The simulator drives the host backend of `oc_core::testing`, the one the core's own tests use; it writes none of
   its own.
 * The virtual clock advances by exactly one tick period (1 ms). The speed policy (paused, real time, faster by a
@@ -71,7 +74,8 @@ Needs that appeared later:
   feature ([R1](#r1)).
 * The keyboard switches between AZERTY and QWERTY, shows a help panel, and the `m` key plays the menu chord.
 * The simulator calls `Engine::tick` once per tick, and plays the voice once per tick through a `Player`, at the
-  tick rate: it makes no sound ([R2](#r2)).
+  tick rate: it makes no sound ([R2](#r2)). `Simulator::advance` runs a tick that plays nothing, for a host that
+  plays at its own rate, and the flash images may be kept by such a host rather than in a file ([R3](#r3)).
 
 ## 4. Why
 
@@ -136,3 +140,14 @@ The signal of R0 was answered without a revision here.
   simulator plays it once per tick, after `Engine::tick`, through `oc_core::playback::Player`.
 * The simulator has also gained what other decisions added to every backend: flash images for the settings and the
   patches (`run --settings`, `--patches`; D-028, D-060), and the arena lent at each tick (D-062).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-06: the terminal interface behind a feature (step 24)
+
+* The browser simulator (D-064) wraps `Simulator` rather than write the simulator's behaviour again; ratatui does
+  not build for WebAssembly.
+* The terminal interface, the command and the reference screens move behind the feature `tui`, on by default:
+  `cargo run -p oc-sim` and the scenario tests are unchanged.
+* `Simulator` gains `advance` (a tick that plays nothing), `patch` and `set_played`, and flash images kept by the
+  host (`keep_settings_image`, `keep_patches_image`, `take_unsaved`) beside the files.

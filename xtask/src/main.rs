@@ -9,11 +9,13 @@
 //! Run it through the workspace alias: `cargo xtask <command>`.
 
 mod cargo;
+mod demos;
 mod flash;
 mod llvm;
 mod paths;
 mod vcv;
 mod web;
+mod websim;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
@@ -54,7 +56,8 @@ enum Command {
         #[command(subcommand)]
         action: VcvAction,
     },
-    /// Build the browser probe and flasher into `dist/web/`.
+    /// Build the browser probe and flasher into `dist/web/`, and the
+    /// browser simulator into `dist/web/sim/`.
     Web,
 }
 

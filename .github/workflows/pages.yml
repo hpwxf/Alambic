@@ -58,7 +58,7 @@ jobs:
           fi
 
       - name: Test the WebAssembly core on the host
-        run: cargo test -p oc-web --locked
+        run: cargo test -p oc-web -p oc-websim --locked
 
       - name: Build dist/web
         run: cargo xtask web

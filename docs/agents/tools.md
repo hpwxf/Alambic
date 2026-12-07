@@ -28,8 +28,11 @@ cargo xtask vcv build --rack-dir <path>
 cargo xtask vcv install --rack-dir <path>     # build + drop into the Rack user plugin folder
 cargo xtask vcv clean                         # wipe plugin + oc-vcv-ffi build artefacts
 
-# Browser probe and flasher into dist/web/ (needs the wasm-bindgen CLI at the pinned version, journal/D-031)
+# Browser probe and flasher into dist/web/ (needs the wasm-bindgen CLI at the pinned version, journal/D-031),
+# and the browser simulator into dist/web/sim/ (journal/D-064)
 cargo xtask web
+python3 -m http.server -d dist/web 8000       # http://localhost:8000/sim/ for the simulator
+cargo probe save web/sim/demos/<id>.toml       # a demo of the simulator's page: the module's patch, plus its entry in index.json
 
 # Measurements on the host
 cargo run -p oc-core --example aliasing --release   # SUPERSAW's folding by FFT, C2-C8 (add a dir for WAVs)
@@ -54,6 +57,23 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
 * **`oc-probe`'s command line** (`serialport`, `clap`, `png`, the `port`
   module) sits behind its default `cli` feature; the client and the text
   rendering must build without it, `oc-web` depends on them that way.
+* **The browser simulator's module imports nothing** (journal/D-064): the
+  audio worklet instantiates it with an empty import object, and has no
+  `TextDecoder` for `wasm-bindgen`'s glue. `cargo xtask web` refuses a module
+  with an import; a dependency that needs one (`getrandom`, `web-sys`, a
+  clock) does not belong in `oc-websim`. Its exports (`abi.rs`) take and
+  return integers and addresses only, and `web/sim/worklet.js` mirrors them
+  (`STATUS_LEN`, the layouts); change both together.
+* **A simulator demo is built, not stored** (journal/D-064): `web/sim/demos/`
+  holds the patch file and the page's entry; `cargo xtask web`
+  (`xtask/src/demos.rs`) loads it through the probe server over the
+  simulator and writes the patches image, and fails on a patch it cannot
+  load whole or that does not come back from the image. Never commit a
+  `.patches` image.
+* **`oc-sim`'s terminal interface stays behind its `tui` feature**: the
+  simulator itself (`Simulator`, scenarios, clock) must build for
+  `wasm32-unknown-unknown` without it (CI runs clippy on `oc-websim` for that
+  target).
 * **Restarting into the bootloader never depends on the probe protocol**:
   `cargo xtask flash` and, past a version refusal, `cargo probe reboot` set
   a module port to 134 baud, which every firmware since lot 3b3 honours

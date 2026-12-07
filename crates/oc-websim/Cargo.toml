@@ -1,0 +1,28 @@
+[package]
+name = "oc-websim"
+description = "The simulator in a browser, heard through Web Audio: a WebAssembly module with a raw ABI for an AudioWorklet (journal/D-064)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+# `cdylib` is the `.wasm` module `cargo xtask web` copies next to the page;
+# `rlib` lets the host tests link the same code.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+oc-core.workspace = true
+# The simulator alone, without its terminal interface: ratatui does not build
+# for `wasm32-unknown-unknown`.
+oc-sim.workspace = true
+
+# Computes the build identifier shown on the splash screen (journal/D-025).
+[build-dependencies]
+oc-buildinfo.workspace = true
+
+[lints]
+workspace = true

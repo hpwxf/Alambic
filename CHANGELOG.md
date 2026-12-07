@@ -26,6 +26,16 @@ Architectural decisions behind each change are in `journal/` (French).
 
 ### Added
 
+- **The simulator in a browser, with sound** (journal/D-064): `cargo xtask
+  web` also builds `dist/web/sim/`, published at `/sim/` beside the module
+  tool. The firmware runs in the page and its four outputs play through the
+  speakers, each routed left, right, both or off; scopes, trigger inputs by
+  hand or clock, CV inputs by slider or LFO, the terminal simulator's keys,
+  settings and patches kept in the browser and exchanged as the `--settings`
+  and `--patches` files, and sessions recorded as scenarios; demos built
+  from patch files: *Acid jam*, captured on the module, *Tone* and *Empty*
+  (*Play the demo*, `sim/?demo=<id>`).
+  `oc-sim`'s terminal interface moves behind its default `tui` feature.
 - **`ENTROPIC`** (journal/D-061): a noise in the manner of a noise plethora,
   in the `SOUND` column: one of seventeen algorithms (ten programs of
   oscillators, registers and draws, a grit, a coloured noise whose slope
@@ -118,6 +128,13 @@ Architectural decisions behind each change are in `journal/` (French).
 
 ### Fixed
 
+- The simulator's time: a tick lasted 1.24 virtual milliseconds for its
+  applets (the cost charged to each of its two clock reads pushed the next
+  tick later) while the inputs came once a millisecond, so a clock at
+  120 BPM read as 97 in `RHYTHM` and `RATCHET`, and every duration an
+  applet measured was off by as much. Each tick now starts exactly a
+  millisecond after the previous one (journal/D-013), in the terminal and
+  the browser alike; VCV Rack and the module were not affected.
 - The simulator's TUI and `cargo sim -- replay` no longer panic once an
   applet has replaced `DIAGNOSTIC` in its slot: they read its counters,
   mode and offset only while it runs, and show dashes otherwise.

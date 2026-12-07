@@ -8,6 +8,7 @@
 //! What this module adds on top is the parts a human or a scenario needs:
 //! momentary presses that survive debouncing, a tick counter, and replay.
 
+use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,7 @@ use oc_core::patch::{self, PatchBuffers, PatchStore};
 use oc_core::platform::{
     BUTTONS, Button, CV_CHANNELS, CvChannel, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
-use oc_core::playback::Player;
+use oc_core::playback::{Patch, Player};
 use oc_core::settings::{LoadOutcome, SettingsStore};
 use oc_core::testing::{
     BareMockEngine, MEMORY_FLASH_BYTES, MemoryFlash, PATCH_MEMORY_FLASH_BYTES, PatchMemoryFlash,
@@ -46,11 +47,13 @@ pub const PRESS_TICKS: u32 = 6;
 /// should step this many ticks rather than guess.
 pub const SETTLE_TICKS: u32 = PRESS_TICKS + (DEFAULT_STABLE_SAMPLES as u32) + 1;
 
-/// Microseconds of virtual time the module is assumed to spend per tick.
+/// Microseconds of virtual time each reading of the clock costs, so the
+/// tick the engine measures has a duration.
 ///
 /// The host runs orders of magnitude faster than a Cortex-M7, so charging a
 /// fixed, plausible cost keeps the on-screen cycle time meaningful instead of
-/// showing the host's numbers.
+/// showing the host's numbers. It is spent inside a tick only: each tick
+/// starts a virtual millisecond after the previous one (`run_tick`).
 const TICK_COST_MICROS: u64 = 120;
 
 /// A module running entirely in memory.
@@ -65,28 +68,106 @@ pub struct Simulator {
     trigger_hold: [u32; TRIGGER_CHANNELS],
     recording: Option<Scenario>,
     last_report: Option<TickReport>,
-    settings: Option<SettingsFile>,
+    settings: Option<KeptSettings>,
     settings_note: Option<String>,
     /// The module's patches (journal/D-060): in memory, so that the patch
     /// page works in every session and scenario, and mirrored to a file
-    /// once one is attached ([`Self::attach_patches`]).
+    /// once one is attached ([`Self::attach_patches`]) or kept by the host
+    /// ([`Self::keep_patches_image`]).
     patches: Box<PatchStore<PatchMemoryFlash, Box<PatchBuffers>>>,
     /// Where the patches are mirrored, if anywhere.
-    patches_path: Option<PathBuf>,
+    patches_keeper: Option<Keeper>,
+    /// The images changed since the host last asked ([`Self::take_unsaved`]).
+    unsaved: Unsaved,
     /// The arena lent to the applets on every tick (journal/D-062), as
     /// large as the module's.
     arena: Box<[i16]>,
 }
 
-/// The settings flash of a simulated module, mirrored to a file.
+/// The settings flash of a simulated module, and where it is mirrored.
 ///
-/// The file is a raw image of the flash the settings store manages, so the
+/// The mirror is a raw image of the flash the settings store manages, so the
 /// simulator exercises the same store, format and wear levelling as the
 /// module (journal/D-028).
 #[derive(Debug)]
-struct SettingsFile {
-    path: PathBuf,
+struct KeptSettings {
+    keeper: Keeper,
     store: SettingsStore<MemoryFlash>,
+}
+
+/// Where a flash image goes when it changes.
+#[derive(Debug)]
+enum Keeper {
+    /// A file the simulator writes itself: the terminal's `--settings` and
+    /// `--patches`.
+    File(PathBuf),
+    /// The host wrapping the simulator, which reads the image back once
+    /// [`Simulator::take_unsaved`] says it changed: the browser's storage
+    /// (journal/D-064).
+    Host,
+}
+
+impl Keeper {
+    /// Where the image went, for a note.
+    fn place(&self) -> String {
+        match self {
+            Self::File(path) => path.display().to_string(),
+            Self::Host => "the host's storage".to_owned(),
+        }
+    }
+}
+
+/// Which flash images changed since the host last read them, for a host
+/// that keeps them itself ([`Simulator::keep_settings_image`],
+/// [`Simulator::keep_patches_image`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Unsaved {
+    /// The settings were saved: [`Simulator::settings_image`] changed.
+    pub settings: bool,
+    /// A patch was saved, renamed or deleted: [`Simulator::patches_image`]
+    /// changed.
+    pub patches: bool,
+}
+
+/// A flash image refused for its size: a file of something else, or of
+/// another version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrongSize {
+    /// The size of the flash the image must fill, in bytes.
+    pub expected: usize,
+    /// The size of the image offered.
+    pub actual: usize,
+}
+
+impl fmt::Display for WrongSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes, not {}", self.actual, self.expected)
+    }
+}
+
+impl std::error::Error for WrongSize {}
+
+/// The flash an image fills, erased when there is none.
+fn flash_of<const BYTES: usize>(
+    image: Option<&[u8]>,
+) -> Result<oc_core::testing::MemoryFlashOf<BYTES>, WrongSize> {
+    let Some(bytes) = image else {
+        return Ok(oc_core::testing::MemoryFlashOf::erased());
+    };
+    let image = <[u8; BYTES]>::try_from(bytes).map_err(|_| WrongSize {
+        expected: BYTES,
+        actual: bytes.len(),
+    })?;
+    Ok(oc_core::testing::MemoryFlashOf::from_image(image))
+}
+
+/// The bytes of a file, `None` when there is no such file yet.
+fn read_image(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 impl Simulator {
@@ -108,7 +189,8 @@ impl Simulator {
             settings: None,
             settings_note: None,
             patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
-            patches_path: None,
+            patches_keeper: None,
+            unsaved: Unsaved::default(),
             arena: vec![0; ARENA_WORDS].into_boxed_slice(),
         }
     }
@@ -125,26 +207,38 @@ impl Simulator {
     /// Fails if the file exists but cannot be read, or is not a flash image
     /// of the expected size.
     pub fn attach_patches(&mut self, path: &Path) -> io::Result<Started> {
-        let flash = match std::fs::read(path) {
-            Ok(bytes) => {
-                let image: [u8; PATCH_MEMORY_FLASH_BYTES] =
-                    bytes.try_into().map_err(|bytes: Vec<u8>| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!(
-                                "{} is {} bytes, not a {PATCH_MEMORY_FLASH_BYTES}-byte patch image",
-                                path.display(),
-                                bytes.len()
-                            ),
-                        )
-                    })?;
-                PatchMemoryFlash::from_image(image)
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => PatchMemoryFlash::erased(),
-            Err(error) => return Err(error),
-        };
+        let image = read_image(path)?;
+        self.keep_patches(image.as_deref(), Keeper::File(path.to_path_buf()))
+            .map_err(|size| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "{} is {} bytes, not a {}-byte patch image",
+                        path.display(),
+                        size.actual,
+                        size.expected
+                    ),
+                )
+            })
+    }
+
+    /// Keeps the module's patches in a flash image the host stores, as
+    /// [`Self::attach_patches`] keeps them in a file: `None` is a module
+    /// with no patch yet. The host reads the image back
+    /// ([`Self::patches_image`]) once [`Self::take_unsaved`] says it
+    /// changed (journal/D-064).
+    ///
+    /// # Errors
+    ///
+    /// Refuses an image of the wrong size, leaving the patches as they were.
+    pub fn keep_patches_image(&mut self, image: Option<&[u8]>) -> Result<Started, WrongSize> {
+        self.keep_patches(image, Keeper::Host)
+    }
+
+    fn keep_patches(&mut self, image: Option<&[u8]>, keeper: Keeper) -> Result<Started, WrongSize> {
+        let flash: PatchMemoryFlash = flash_of(image)?;
         *self.patches = PatchStore::new(flash, Box::default());
-        self.patches_path = Some(path.to_path_buf());
+        self.patches_keeper = Some(keeper);
         Ok(patch::start(&mut self.engine, &mut self.patches))
     }
 
@@ -159,32 +253,70 @@ impl Simulator {
     /// Fails if the file exists but cannot be read, or is not a flash image
     /// of the expected size.
     pub fn attach_settings(&mut self, path: &Path) -> io::Result<LoadOutcome> {
-        let flash = match std::fs::read(path) {
-            Ok(bytes) => {
-                let image: [u8; MEMORY_FLASH_BYTES] =
-                    bytes.try_into().map_err(|bytes: Vec<u8>| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!(
-                                "{} is {} bytes, not a {MEMORY_FLASH_BYTES}-byte settings image",
-                                path.display(),
-                                bytes.len()
-                            ),
-                        )
-                    })?;
-                MemoryFlash::from_image(image)
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => MemoryFlash::erased(),
-            Err(error) => return Err(error),
-        };
+        let image = read_image(path)?;
+        self.keep_settings(image.as_deref(), Keeper::File(path.to_path_buf()))
+            .map_err(|size| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "{} is {} bytes, not a {}-byte settings image",
+                        path.display(),
+                        size.actual,
+                        size.expected
+                    ),
+                )
+            })
+    }
+
+    /// Keeps the module's settings in a flash image the host stores, as
+    /// [`Self::attach_settings`] keeps them in a file, and applies the ones
+    /// it holds: `None` is a module never set up. The host reads the image
+    /// back ([`Self::settings_image`]) once [`Self::take_unsaved`] says it
+    /// changed (journal/D-064).
+    ///
+    /// # Errors
+    ///
+    /// Refuses an image of the wrong size, leaving the settings as they were.
+    pub fn keep_settings_image(&mut self, image: Option<&[u8]>) -> Result<LoadOutcome, WrongSize> {
+        self.keep_settings(image, Keeper::Host)
+    }
+
+    fn keep_settings(
+        &mut self,
+        image: Option<&[u8]>,
+        keeper: Keeper,
+    ) -> Result<LoadOutcome, WrongSize> {
+        let flash: MemoryFlash = flash_of(image)?;
         let mut store = SettingsStore::new(flash);
         let (settings, outcome) = store.load_or_default();
         self.engine.apply_settings(settings);
-        self.settings = Some(SettingsFile {
-            path: path.to_path_buf(),
-            store,
-        });
+        self.settings = Some(KeptSettings { keeper, store });
         Ok(outcome)
+    }
+
+    /// The settings flash, as the host keeps it; `None` until
+    /// [`Self::keep_settings_image`] or [`Self::attach_settings`].
+    pub fn settings_image(&mut self) -> Option<&[u8; MEMORY_FLASH_BYTES]> {
+        self.settings
+            .as_mut()
+            .map(|kept| kept.store.flash().as_bytes())
+    }
+
+    /// The patch flash, as the host keeps it.
+    pub fn patches_image(&mut self) -> &[u8; PATCH_MEMORY_FLASH_BYTES] {
+        self.patches.flash().as_bytes()
+    }
+
+    /// Which images changed since the last call, for a host that keeps them
+    /// itself.
+    pub const fn take_unsaved(&mut self) -> Unsaved {
+        core::mem::replace(
+            &mut self.unsaved,
+            Unsaved {
+                settings: false,
+                patches: false,
+            },
+        )
     }
 
     /// Whether the calibration wizard currently owns the panel.
@@ -219,13 +351,19 @@ impl Simulator {
     ///
     /// Fails if the store rejects the save or the file cannot be written.
     pub fn save_settings(&mut self) -> io::Result<()> {
-        let Some(file) = &mut self.settings else {
+        let Some(kept) = &mut self.settings else {
             return Ok(());
         };
-        file.store
+        kept.store
             .save(self.engine.settings())
             .map_err(|error| io::Error::other(format!("settings store: {error:?}")))?;
-        std::fs::write(&file.path, file.store.flash().as_bytes())
+        match &kept.keeper {
+            Keeper::File(path) => std::fs::write(path, kept.store.flash().as_bytes()),
+            Keeper::Host => {
+                self.unsaved.settings = true;
+                Ok(())
+            }
+        }
     }
 
     /// Shows the build identifier under the version on the splash screen.
@@ -346,38 +484,73 @@ impl Simulator {
 
     /// Runs one tick, then plays one sample of the outputs it published.
     pub fn step(&mut self) -> TickReport {
-        self.engine.clock().advance(TICK_MICROS);
+        self.run_tick(true)
+    }
+
+    /// Runs one tick and plays nothing: for a host that plays the outputs
+    /// at its own rate, from [`Self::patch`], and reports them through
+    /// [`Self::set_played`] (journal/D-040, D-064).
+    pub fn advance(&mut self) -> TickReport {
+        self.run_tick(false)
+    }
+
+    /// What the outputs carry since the last tick, for a host playing them
+    /// itself ([`Self::advance`]).
+    #[must_use]
+    pub const fn patch(&self) -> &Patch {
+        self.engine.patch()
+    }
+
+    /// The levels a host playing the outputs itself played, for the next
+    /// tick to report.
+    pub const fn set_played(&mut self, levels: [MilliVolts; CV_CHANNELS]) {
+        self.engine.set_played(levels);
+    }
+
+    /// One tick, the outputs played once if `play` (the terminal), then the
+    /// patch and settings requests served and the momentary presses aged.
+    fn run_tick(&mut self, play: bool) -> TickReport {
+        // Set, not advanced: the clock's read cost (`TICK_COST_MICROS`)
+        // lands inside the tick, as its duration, and never pushes the next
+        // tick later; a tick is exactly a virtual millisecond (journal/D-013),
+        // the same time the inputs and the presses are counted in.
+        let start = self.tick.wrapping_add(1).wrapping_mul(TICK_MICROS);
+        self.engine.clock().set(start);
         let report = self.engine.tick_with(&mut self.arena);
-        let levels = self.player.play(self.engine.patch());
-        self.engine.write_outputs(&levels);
+        if play {
+            let levels = self.player.play(self.engine.patch());
+            self.engine.write_outputs(&levels);
+        }
         if let Some(outcome) = patch::serve(&mut self.engine, Some(&mut *self.patches)) {
-            let note = match &self.patches_path {
+            let note = match &self.patches_keeper {
                 None => format!("patch: {outcome:?}, kept for this session (no --patches file)"),
-                Some(path) => match std::fs::write(path, self.patches.flash().as_bytes()) {
-                    Ok(()) => format!("patch: {outcome:?}, {} written", path.display()),
-                    Err(error) => format!(
-                        "patch: {outcome:?}, {} NOT written: {error}",
-                        path.display()
-                    ),
-                },
+                Some(Keeper::File(path)) => {
+                    match std::fs::write(path, self.patches.flash().as_bytes()) {
+                        Ok(()) => format!("patch: {outcome:?}, {} written", path.display()),
+                        Err(error) => format!(
+                            "patch: {outcome:?}, {} NOT written: {error}",
+                            path.display()
+                        ),
+                    }
+                }
+                Some(Keeper::Host) => {
+                    self.unsaved.patches = true;
+                    format!("patch: {outcome:?}, kept by the host")
+                }
             };
             self.settings_note = Some(note);
         }
         if self.engine.take_save_request() {
-            let saved = self.save_settings();
-            let path = self
-                .settings
-                .as_ref()
-                .map(|file| file.path.display().to_string());
-            let (outcome, note) = match (path, saved) {
-                (None, _) => (
+            let place = self.settings.as_ref().map(|kept| kept.keeper.place());
+            let (outcome, note) = match place {
+                None => (
                     SaveOutcome::SessionOnly,
                     "settings kept for this session (no --settings file)".to_owned(),
                 ),
-                (Some(path), Ok(())) => (SaveOutcome::Stored, format!("settings saved to {path}")),
-                (Some(_), Err(error)) => {
-                    (SaveOutcome::Failed, format!("settings NOT saved: {error}"))
-                }
+                Some(place) => match self.save_settings() {
+                    Ok(()) => (SaveOutcome::Stored, format!("settings saved to {place}")),
+                    Err(error) => (SaveOutcome::Failed, format!("settings NOT saved: {error}")),
+                },
             };
             self.engine.report_save(outcome);
             self.settings_note = Some(note);
@@ -482,6 +655,20 @@ impl Simulator {
     #[must_use]
     pub fn find_app<T: App>(&self) -> Option<&T> {
         self.engine.apps().find::<T>()
+    }
+
+    /// Asks the patch store for `request`, as the patch page would; served
+    /// at the next tick.
+    pub const fn request_patch(&mut self, request: oc_core::patch::PatchRequest) {
+        self.engine.request_patch(request);
+    }
+
+    /// The engine itself, for a host tool that drives it as a backend
+    /// does: the probe's server over this simulator, which turns a patch
+    /// file into the browser page's demos (`cargo xtask web`,
+    /// journal/D-064).
+    pub const fn engine_mut(&mut self) -> &mut BareMockEngine {
+        &mut self.engine
     }
 
     /// The kind of applet with the focus: the screen and the panel.
@@ -605,6 +792,25 @@ mod tests {
         simulator.skip_splash();
         simulator.select_app(oc_core::apps::AppId::Diagnostic);
         simulator
+    }
+
+    /// The clock's read cost lies inside each tick: an applet counts a
+    /// virtual millisecond a tick, the time the inputs come in, so a clock
+    /// every 500 ticks reads as 120 BPM, not 97.
+    #[test]
+    fn a_tick_is_exactly_a_virtual_millisecond() {
+        let mut simulator = diagnostic();
+        simulator.step_many(10);
+        let report = *simulator.last_report().expect("ten ticks ran");
+        assert_eq!(report.elapsed_micros, 1_000);
+        assert!(report.duration_micros > 0, "the cycle time is still shown");
+        simulator.reset();
+        simulator.skip_splash();
+        simulator.step_many(3);
+        assert_eq!(
+            simulator.last_report().map(|report| report.elapsed_micros),
+            Some(1_000)
+        );
     }
 
     #[test]
