@@ -1,6 +1,11 @@
 //! `RECORDER` (journal/D-062): what a take records, how it plays back, the
 //! arena's lease, the overview and the range.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::param::ParamValue;
 use oc_core::apps::recorder::take::{COLUMNS, Kind, MAX_VOICES, OVERVIEW_WORDS, overview};
 use oc_core::apps::recorder::{RecorderApp, Refusal, Setting, Transport};

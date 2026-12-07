@@ -1068,8 +1068,10 @@ fn format_region(region: std::ops::Range<u32>) -> String {
 
 /// Human-readable measured size: bytes, with KiB to one decimal alongside.
 fn format_bytes(bytes: u64) -> String {
-    // Display only: a size in this crate stays far below f64's exact range.
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "display only: a size in this crate stays far below f64's exact range"
+    )]
     let kib = bytes as f64 / 1024.0;
     format!("{bytes} bytes ({kib:.1} KiB)")
 }

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-07 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
@@ -23,6 +23,9 @@ Needs that appeared later:
 * macOS runners are slow and billed at a much higher rate ([R3](#r3)).
 * The two lists drifted apart again after [R5](#r5): CI gained a `clippy` run for `oc-websim` on wasm32 (D-064) that
   `AGENTS.md` does not list. Kept equal by hand, they part at each change of the workflow ([R6](#r6)).
+* Rules of `AGENTS.md` that a lint can check were prose: a one-line justification on every `#[allow]` (84 of 145
+  had none), a `SAFETY:` comment on every `unsafe` block, a doc on every `pub` item, `unsafe` in five modules. And
+  nothing said that a panic on the module stops it ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -44,6 +47,17 @@ Needs that appeared later:
 * by hand, a reviewer comparing `AGENTS.md` with the workflow ([R1](#r1), [R5](#r5));
 * one list in `xtask`, run by `cargo xtask ci`, and a test that fails when the workflow or `AGENTS.md` lists another
   command.
+
+**Silencing a lint** ([R7](#r7)):
+
+* `#[allow]` with a justification in a comment, checked on review;
+* `#[expect(lint, reason = "…")]`, required by `clippy::allow_attributes` and `allow_attributes_without_reason`, so
+  that a silencing that no longer applies fails.
+
+**`unwrap` and the module** ([R7](#r7)):
+
+* allowed, a panic being caught by the panic handler (D-018);
+* `clippy::unwrap_used` outside tests, `expect` stating its invariant where a failure is a bug.
 
 **The macOS tests** ([R3](#r3)):
 
@@ -75,9 +89,12 @@ holds for local development and CI, and it is the declared minimum. Raising it i
 change, and the new lints are fixed. The toolchain also carries the `wasm32-unknown-unknown` target for the browser
 tools (D-031, [R4](#r4)).
 
-**Workspace lints** (root `Cargo.toml`): `clippy::pedantic`, `missing_debug_implementations`, `unreachable_pub`,
-`rust_2018_idioms`, all as warnings. Only `module_name_repetitions` is allowed workspace-wide; any other `#[allow]`
-is local and justified in one line.
+**Workspace lints** (root `Cargo.toml`): `clippy::pedantic`, `missing_debug_implementations`, `missing_docs`,
+`unreachable_pub`, `rust_2018_idioms`, `clippy::allow_attributes`, `allow_attributes_without_reason`,
+`undocumented_unsafe_blocks` and `unwrap_used` (allowed in tests by `clippy.toml`), all as warnings ([R7](#r7)). Only
+`module_name_repetitions` is allowed workspace-wide; any other lint is silenced on the narrowest item with
+`#[expect(lint, reason = "…")]`, or an inner `#![allow(lint, reason = "…")]` where an expectation cannot hold.
+`xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)).
 
 **The local definition of done** is the CI commands (D-001, [R1](#r1)), kept in one list, `xtask::ci::STEPS`, which
 `cargo xtask ci` runs in order and `AGENTS.md` copies. `xtask/tests/ci_steps.rs` fails when a `run:` of
@@ -99,6 +116,13 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
   (D-013).
 * **One list checked by a test rather than two lists kept equal by hand** ([R6](#r6)). By hand, they drifted twice
   in three weeks ([R4](#r4), and the wasm32 run after [R5](#r5)); a test fails at the change that parts them.
+* **`#[expect]` rather than `#[allow]`** ([R7](#r7)). An `allow` outlives the code it excused: the switch found 16
+  of 145 silencing nothing any more.
+* **`unwrap_used` outside tests rather than `unwrap` allowed** ([R7](#r7)). A panic on the module stops the sound and
+  the panel until a reset; the libraries and the firmware had no `unwrap` left outside tests, so the lint costs
+  nothing today and keeps it so.
+* **A test listing the `unsafe` files rather than the compiler alone** ([R7](#r7)). `deny(unsafe_code)` is lifted by
+  any module's `#![allow]`; the list makes a new one visible in the diff of a test.
 * **Warnings denied per invocation rather than through `RUSTFLAGS`.** The variable replaces the target's flags from
   `.cargo/config.toml` and drops `-Tt4link.x` (D-004).
 * **The plugin out of CI.** Its SDK is not fetched automatically.
@@ -185,3 +209,16 @@ These changes came with other entries and were not recorded here.
   drift [R5](#r5) had closed, open again.
 * The commands now live once, in `xtask::ci::STEPS`; `cargo xtask ci` runs them in order, and
   `xtask/tests/ci_steps.rs` compares them with the workflow's `run:` lines and with `AGENTS.md`'s list.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-07: lints for the rules in prose
+
+* `missing_docs`, `clippy::allow_attributes`, `allow_attributes_without_reason`, `undocumented_unsafe_blocks` and
+  `unwrap_used` (allowed in tests) join the workspace lints.
+* The 145 `#[allow]` become `#[expect(…, reason)]`: 61 took their reason from a comment beside them, 79 from a comment
+  below or from the code, and 16 were silencing nothing and went, three of them keeping their design note as a
+  comment (`large_enum_variant`, D-044, D-046). The inner `#![allow]` gained their reasons.
+* The lints found a doc comment split by a constant inserted into it (`oc-board`'s `DAC_SPI_HZ`), and a `SAFETY:`
+  comment one line too far from its block (`oc-vcv-ffi`).
+* `xtask/tests/unsafe_rule.rs` lists the eight files allowed the `unsafe` keyword.

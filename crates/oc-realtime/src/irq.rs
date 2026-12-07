@@ -8,7 +8,10 @@
 //! and nothing but the loop's short critical sections and the boot ROM's
 //! flash calls can delay them.
 
-#![allow(unsafe_code)]
+#![allow(
+    unsafe_code,
+    reason = "the DAC's DMA, its ring and the interrupt handlers (journal/D-033)"
+)]
 
 use core::cell::UnsafeCell;
 
@@ -74,8 +77,10 @@ pub(crate) fn write_slot(slot: usize, words: &[u32; SLOT_WORDS]) {
 /// enables it. `tdr` is LPSPI4's transmit data register; `TCR` is the word
 /// before it.
 pub(crate) fn start_dma(channel: &mut Channel, tdr: *const u32) {
-    // A slot, 32 bytes: the cast cannot truncate.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a slot, 32 bytes: the cast cannot truncate"
+    )]
     const SLOT_BYTES: u32 = (SLOT_WORDS * 4) as u32;
     let tcr = tdr.wrapping_sub(1);
     channel.reset();

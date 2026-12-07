@@ -49,7 +49,7 @@ impl PatchSlot {
         let mut all = [Self(0); PATCH_SLOTS];
         let mut index = 0;
         while index < PATCH_SLOTS {
-            #[allow(clippy::cast_possible_truncation)] // PATCH_SLOTS is 8
+            #[expect(clippy::cast_possible_truncation, reason = "PATCH_SLOTS is 8")]
             {
                 all[index] = Self(index as u8);
             }

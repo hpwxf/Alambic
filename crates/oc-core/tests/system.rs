@@ -1,6 +1,11 @@
 //! Behavioural tests for the system settings screen, driven through
 //! `Engine::tick` (journal/D-026).
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::AppId;
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::buttons::LONG_PRESS_TICKS;

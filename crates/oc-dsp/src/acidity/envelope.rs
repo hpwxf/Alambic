@@ -44,8 +44,7 @@ impl EnvelopeCoefficients {
     /// accent and the resonance, which slows the sweep.
     #[must_use]
     pub fn new(params: &Acidity, rate_hz: u32) -> Self {
-        #[allow(clippy::cast_precision_loss)]
-        // A rate in hertz, below `2^24`.
+        #[expect(clippy::cast_precision_loss, reason = "a rate in hertz, below `2^24`")]
         let rate = rate_hz.max(1) as f32;
         let amount = |value: u16| fraction(i64::from(value.min(FULL)), 0) / f32::from(FULL);
         let decay_s = seconds(params.decay_ms.clamp(SHORTEST_DECAY_MS, LONGEST_DECAY_MS));

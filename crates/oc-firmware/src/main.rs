@@ -157,10 +157,10 @@ const AUDIO_REPORT_TICK: u64 = 3_000;
 /// bootloader, so the host sees the reply and the last log lines.
 const RESTART_DRAIN_MS: u32 = 50;
 
-// Wiring is one linear sequence of pin moves into concrete driver types;
-// factoring it out only invents type parameters and does not shrink the
-// real complexity, so the length lint is waived for this function alone.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "wiring is one linear sequence of pin moves into concrete driver types; factoring it out only invents type parameters and does not shrink the real complexity, so the length lint is waived for this function alone"
+)]
 // Not inlined: the start-up's temporaries (the board's resources, the USB
 // device and the settings store as they are built, buffers of the OLED and
 // the audio path, about 4 KiB) live on its frame and are gone before the

@@ -51,8 +51,11 @@ impl Pictogram {
     /// How many rows it has.
     #[must_use]
     pub const fn height(&self) -> i32 {
-        // A handful of rows.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_possible_wrap,
+            reason = "a handful of rows"
+        )]
         let height = self.rows.len() as i32;
         height
     }

@@ -60,7 +60,11 @@ impl SvfCoefficients {
     /// tests check its response by.
     #[cfg(test)]
     pub(crate) fn gain_at(&self, hertz: f32, rate_hz: u32) -> f32 {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a test frequency, positive and a few kilohertz at most, in millihertz"
+        )]
         let step = crate::phase_step((hertz * 1_000.0) as u32, rate_hz);
         let (mut state, mut phase) = (FilterState::NEW, 0u32);
         let (mut power_in, mut power_out) = (0.0f32, 0.0f32);

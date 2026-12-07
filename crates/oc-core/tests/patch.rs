@@ -2,6 +2,11 @@
 //! down and put back whole, kept in a store over a NOR flash, and the page's
 //! requests served as every backend serves them.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::param::{Kind, ParamValue};
 use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use oc_core::buttons::LONG_PRESS_TICKS;

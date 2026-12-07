@@ -13,7 +13,10 @@
 //! turned into a slice, which no safe wrapper does without placing its own
 //! state in the same uninitialised section.
 
-#![allow(unsafe_code)]
+#![allow(
+    unsafe_code,
+    reason = "the arena's `static` in OCRAM made a slice (journal/D-062)"
+)]
 
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};

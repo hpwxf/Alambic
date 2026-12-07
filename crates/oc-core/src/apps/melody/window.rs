@@ -110,7 +110,7 @@ impl Window {
                 i32::from(self.spread.min(MAX_SPREAD)) * 1_000 / i32::from(MAX_SPREAD),
             ),
             Part::Center => marks::shift(percent(self.center) * 10),
-            #[allow(clippy::cast_possible_truncation)] // `BIAS_OCTAVES` is 2.
+            #[expect(clippy::cast_possible_truncation, reason = "`BIAS_OCTAVES` is 2")]
             Part::Bias => marks::crowd(-(BIAS_OCTAVES as i32) * percent(self.bias) * 10),
         }
     }

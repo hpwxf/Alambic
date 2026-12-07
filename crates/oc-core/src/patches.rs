@@ -317,7 +317,11 @@ impl NameEditor {
 }
 
 /// Where the edited name starts: centred on the screen.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // NAME_LEN is 10
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "NAME_LEN is 10"
+)]
 const NAME_LEFT: i32 = (WIDTH_I32 - NAME_LEN as i32 * FONT_5X8.advance()) / 2;
 
 /// Where each of the editor's actions starts, spread over the bottom row.

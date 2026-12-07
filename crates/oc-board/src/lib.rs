@@ -99,11 +99,11 @@ use teensy4_bsp::pins::t40::{
 /// 5.5 V, and 25 MHz from 2.7 to 3.6 V (SBAS411C, timing note 3); on the O&C
 /// schematic it runs from the 3.3 V analog rail. From LPSPI4's 132 MHz the
 /// nearest allowed rate is 22 MHz (journal/D-033).
+pub const DAC_SPI_HZ: u32 = 22_000_000;
+
 /// Core clock of the i.MX RT1062 as the board support package configures
 /// it: what the cycle counter counts.
 pub const CORE_CLOCK_HZ: u32 = 600_000_000;
-
-pub const DAC_SPI_HZ: u32 = 22_000_000;
 
 /// SPI clock for the OLED, in hertz.
 ///
@@ -200,8 +200,10 @@ const OLED_CHUNK_BUDGET_NS: u64 = 8_000;
 /// `OLED_CHUNK_BUDGET_NS` at its clock, in whole FIFO words of four bytes,
 /// and at most 14 words so that the chunk and its command fit LPSPI4's
 /// 16-word transmit FIFO.
-#[allow(clippy::cast_possible_truncation)]
-// A few dozen bytes at most, by the clamp.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a few dozen bytes at most, by the clamp"
+)]
 pub const OLED_CHUNK_BYTES: usize = {
     let bytes = OLED_CHUNK_BUDGET_NS * OLED_SPI_HZ as u64 / 8_000_000_000;
     let words = bytes / 4;
@@ -217,8 +219,7 @@ pub const OLED_CHUNK_BYTES: usize = {
 
 /// How long a chunk of [`OLED_CHUNK_BYTES`] keeps the bus, rounded up, in
 /// microseconds, with a microsecond for the frame's own delays.
-#[allow(clippy::cast_possible_truncation)]
-// A few microseconds.
+#[expect(clippy::cast_possible_truncation, reason = "a few microseconds")]
 pub const OLED_CHUNK_MICROS: u32 =
     ((OLED_CHUNK_BYTES as u64 * 8 * 1_000_000).div_ceil(OLED_SPI_HZ as u64) + 1) as u32;
 

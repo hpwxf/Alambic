@@ -2,6 +2,11 @@
 //! playing the notes of `MELODY` without a cable, assigned in the submenu
 //! as a CV jack would be, and the ports that are not offered.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::AppId;
 use oc_core::apps::common::note::frequency_from;
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};

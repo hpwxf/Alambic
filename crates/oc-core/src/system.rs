@@ -132,8 +132,11 @@ fn warning_sign(frame: &mut FrameBuffer, left: i32, top: i32) {
 
 /// Every label ends left of the value column, with a blank column at least:
 /// a longer label is a compile error rather than one running into its value.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-// A label is a handful of ASCII characters, so its length fits an `i32`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a label is a handful of ASCII characters, so its length fits an `i32`"
+)]
 const _: () = {
     let mut index = 0;
     while index < Line::ALL.len() {
@@ -198,8 +201,10 @@ impl SystemScreen {
         } else {
             micros
         };
-        // Within `u16` by the bound above.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "within `u16` by the bound above"
+        )]
         let step = micros as u16;
         self.delay_step_micros = step;
     }

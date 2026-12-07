@@ -119,7 +119,7 @@ impl Monitor {
     pub fn mix(&mut self, levels: [MilliVolts; CV_CHANNELS]) -> [f32; 2] {
         let mut channels = [0.0_f32; 2];
         for ((level, blocker), route) in levels.iter().zip(&mut self.blockers).zip(self.routes) {
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "an output's level, a few volts in millivolts, is exact in f32"
             )]
@@ -135,7 +135,7 @@ impl Monitor {
 }
 
 /// The filter's pole at `rate_hz`.
-#[allow(clippy::cast_precision_loss, reason = "an audio rate is exact in f32")]
+#[expect(clippy::cast_precision_loss, reason = "an audio rate is exact in f32")]
 fn pole(rate_hz: u32) -> f32 {
     (-core::f32::consts::TAU * BLOCK_HERTZ / rate_hz.max(1) as f32).exp()
 }

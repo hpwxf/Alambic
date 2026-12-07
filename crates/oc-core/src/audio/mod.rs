@@ -610,8 +610,10 @@ impl<G: Generator, const N: usize> Player<G, N> {
 /// and held within what the outputs can produce.
 pub(crate) fn scale(value: i32, amplitude: MilliVolts) -> MilliVolts {
     let level = (i64::from(value) * i64::from(amplitude) + i64::from(ONE / 2)) >> 15;
-    #[allow(clippy::cast_possible_truncation)]
-    // Clamped to the output range, a few volts.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to the output range, a few volts"
+    )]
     let level = level.clamp(i64::from(CV_OUT_MIN_MV), i64::from(CV_OUT_MAX_MV)) as MilliVolts;
     level
 }

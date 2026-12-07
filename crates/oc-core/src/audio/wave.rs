@@ -26,9 +26,11 @@ const HALF_PI: i64 = 1_686_629_713;
 
 /// The quarter table, from a Taylor series up to `x^13` in 2.30 fixed point:
 /// its error at `pi / 2` is below `1e-9`, far under the table's last place.
-#[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-// Every entry is at most `ONE`, so it fits an `i32`; the index stays below
-// `QUARTER_POINTS`, so it fits an `i64`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "every entry is at most `ONE`, so it fits an `i32`; the index stays below `QUARTER_POINTS`, so it fits an `i64`"
+)]
 const fn quarter_table() -> [i32; QUARTER_POINTS] {
     let mut table = [0; QUARTER_POINTS];
     let mut index = 0;
@@ -125,8 +127,10 @@ pub fn sine(phase: u32) -> i32 {
     let high = i64::from(QUARTER[(index + 1).min(QUARTER_POINTS - 1)]);
     let half = 1 << (fraction_bits - 1);
     let value = low + (((high - low) * fraction + half) >> fraction_bits);
-    #[allow(clippy::cast_possible_truncation)]
-    // Between two table entries, so within `-ONE..=ONE`.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "between two table entries, so within `-ONE..=ONE`"
+    )]
     let value = value as i32;
     if quadrant < 2 { value } else { -value }
 }

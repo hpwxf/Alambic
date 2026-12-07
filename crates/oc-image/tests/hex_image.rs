@@ -5,6 +5,11 @@
 //! the real firmware's HEX, when `cargo xtask hex` has left it behind, and
 //! compares it with the layout of its ELF.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use std::fmt::Write as _;
 use std::path::PathBuf;
 

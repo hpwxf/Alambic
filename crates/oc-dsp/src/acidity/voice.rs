@@ -123,8 +123,11 @@ impl AcidityVoice {
             if self.offset.abs() < SNAP_OCTAVES {
                 self.take_target();
             } else {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // Below half a turn, and saturating.
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "below half a turn, and saturating"
+                )]
                 let step = exp2(self.target + self.offset + 32.0) as u32;
                 self.saw.set_step(Step::new(step));
             }

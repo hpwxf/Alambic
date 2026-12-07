@@ -88,8 +88,10 @@ pub fn exp2(y: i64) -> i64 {
 /// instruction. Otherwise it falls back to the `u64` division.
 #[must_use]
 pub fn div_wide(numerator: u64, divisor: u32) -> u64 {
-    #[allow(clippy::cast_possible_truncation)]
-    // The two halves of a 64-bit word.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the two halves of a 64-bit word"
+    )]
     let (high, low) = ((numerator >> 32) as u32, numerator as u32);
     if high >= divisor {
         return numerator / u64::from(divisor);
@@ -105,8 +107,10 @@ pub fn div_wide(numerator: u64, divisor: u32) -> u64 {
     };
     let low = low << shift;
     let first = quotient_digit(top, low >> 16, divisor);
-    #[allow(clippy::cast_possible_truncation)]
-    // What remains is below the divisor, so within 32 bits.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "what remains is below the divisor, so within 32 bits"
+    )]
     let rest = ((u64::from(top) << 16 | u64::from(low >> 16))
         - u64::from(first) * u64::from(divisor)) as u32;
     let second = quotient_digit(rest, low & 0xFFFF, divisor);

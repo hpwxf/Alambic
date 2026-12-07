@@ -27,8 +27,7 @@ pub struct Owner(u8);
 
 impl Owner {
     /// The changes the panel makes during a freeze (journal/D-049).
-    // `MAX_INSTANCES` is 4.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(clippy::cast_possible_truncation, reason = "`MAX_INSTANCES` is 4")]
     pub const EDITED: Self = Self(MAX_INSTANCES as u8);
 
     /// The instance in slot `slot` of the host, `None` past the last.
@@ -41,8 +40,7 @@ impl Owner {
     #[must_use]
     pub const fn instance_const(slot: usize) -> Option<Self> {
         if slot < MAX_INSTANCES {
-            // Below `MAX_INSTANCES`, 4.
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(clippy::cast_possible_truncation, reason = "below `MAX_INSTANCES`, 4")]
             Some(Self(slot as u8))
         } else {
             None

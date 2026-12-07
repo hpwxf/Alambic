@@ -236,7 +236,12 @@ Details per crate: `docs/agents/code-map.md`.
   `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
   journal/D-055) and `arena.rs` (the arena's `static` in OCRAM made a
   slice, journal/D-062), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
-  the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any new `unsafe` goes in a module of its own, the same way.
+  the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any
+  new `unsafe` goes in a module of its own, the same way. Enforced:
+  `clippy::undocumented_unsafe_blocks` wants the `SAFETY:` comments, and
+  `xtask/tests/unsafe_rule.rs` lists every file allowed the keyword (these
+  five, `oc-vcv-ffi`'s C ABI and `oc-websim`'s exports): a new one fails
+  until it is listed there and here, with its journal entry.
 * **The firmware drives no UART**: every LPUART on pins 0–23 collides with
   the panel (`crates/oc-firmware/src/main.rs`). Diagnostics use USB CDC (a
   text log port and a binary probe port) and the boot LED (journal/D-011).
@@ -273,15 +278,25 @@ Details per crate: `docs/agents/code-map.md`.
   `[workspace.package] rust-version`), so every CI job tests it
   (journal/D-017).
 * Workspace lints in the root `Cargo.toml`: `clippy::pedantic`,
-  `missing_debug_implementations`, `unreachable_pub`, `rust_2018_idioms`
-  (warn). Clippy runs with `-D warnings` on the host *and* for `oc-firmware`
-  on its target, separately because of `default-members`.
+  `missing_debug_implementations`, `missing_docs`, `unreachable_pub`,
+  `rust_2018_idioms`, `clippy::allow_attributes(_without_reason)`,
+  `clippy::undocumented_unsafe_blocks`, `clippy::unwrap_used` (allowed in
+  tests by `clippy.toml`), all as warnings. Clippy runs with `-D warnings` on
+  the host, for the firmware crates on their target and for `oc-websim` on
+  wasm32 (journal/D-017).
 * `clippy::module_name_repetitions` is allowed workspace-wide; anything else
-  gets a narrowly scoped `#[allow]` with a one-line justification. Do not
-  blanket-allow a pedantic lint to make a function pass; prefer restructuring
-  (see the history of `validate_image` in `crates/oc-image/src/validate.rs`).
+  is silenced on the narrowest item with `#[expect(lint, reason = "…")]`: an
+  expectation that no longer holds fails, an `allow` would outlive its cause.
+  An inner `#![allow(lint, reason = "…")]` only where an expectation cannot
+  hold (a module shared by several test files, the `unsafe` modules, the
+  helpers of integration tests). Do not blanket-allow a pedantic lint to make
+  a function pass; prefer restructuring (see the history of `validate_image`
+  in `crates/oc-image/src/validate.rs`).
+* No `unwrap` outside tests: a panic on the module stops it. `expect("…")`
+  only where a failure would be a bug, its message stating the invariant.
 * Doc comments explain **why**, not what; British-leaning English, full
-  sentences, no emoji. Every `pub` / `pub(crate)` item needs one.
+  sentences, no emoji. Every `pub` / `pub(crate)` item needs one
+  (`missing_docs` checks the `pub` ones).
 * **Prefer real types to aliases of primitives**: a value with a meaning
   of its own (a span, an index, a unit) gets a named struct or a newtype
   with named fields and the few methods it needs, not `type X = (usize,

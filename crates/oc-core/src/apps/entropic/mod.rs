@@ -189,8 +189,6 @@ impl Setting {
 
 /// How an input moves a frequency, a density, a cutoff, a time or a rate:
 /// one volt an octave, a hundredth of an octave its unit.
-// A hundred, a thousand: `From` is not `const`.
-#[allow(clippy::cast_lossless)]
 const OCTAVE_RATE: Rate = Rate::new((0, COURSE as i32), 0, (UNITS_PER_OCTAVE as i32, 1_000));
 
 /// The steepest slope either way, in tenths of a decibel per octave: brown
@@ -222,8 +220,6 @@ const CRUSH_RATE: Rate = Rate::new((0, MOST_CRUSH), 0, (3, 1_000));
 
 /// `RATE` and `DECAY` at the top of their course: no sample and hold, no
 /// envelope.
-// A thousand.
-#[allow(clippy::cast_lossless)]
 const TOP: i32 = COURSE as i32;
 
 /// `DECAY` at the bottom of its course, in microseconds: ten octaves up to
@@ -261,8 +257,6 @@ const FILTER_NAMES: [&str; Mode::ALL.len()] = [
 
 /// A frequency, a cutoff, a time or a rate named `name`, in hundredths of
 /// an octave, a detent a tenth of one, that takes an input.
-// A thousand at most.
-#[allow(clippy::cast_lossless)]
 const fn octaves(name: &'static str) -> ParamSpec {
     ParamSpec::number(name, (0, COURSE as i32), 10, 2, Unit::Octaves).assignable()
 }

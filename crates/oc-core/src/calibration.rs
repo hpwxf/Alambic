@@ -27,7 +27,8 @@
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_possible_wrap
+    clippy::cast_possible_wrap,
+    reason = "the only `usize` casts are table indices below `OUTPUT_POINTS` (11)"
 )]
 
 use serde::{Deserialize, Serialize};

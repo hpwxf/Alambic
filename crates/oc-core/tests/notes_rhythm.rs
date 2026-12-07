@@ -2,6 +2,11 @@
 //! `CLOCK`, `LOOP` on `RESET`, `GATE` on `GATE`, the two updated in the
 //! order of that link (journal/D-048, revision of 2026-12-05).
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::apps::melody::MelodyApp;
 use oc_core::apps::notes::NotesApp;
 use oc_core::apps::param::ParamValue;

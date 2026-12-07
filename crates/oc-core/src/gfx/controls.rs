@@ -234,9 +234,10 @@ pub fn scroll_bar(
 /// are on screen: the thumb's length is the share shown and its place the
 /// share above it, so that a window sliding one item at a time reads as
 /// such, not as a page. A window past the end is held at the last place.
-#[allow(clippy::too_many_arguments)]
-// A box and a window: grouping either into a struct for its only callers
-// would add a type without making a call any clearer.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a box and a window: grouping either into a struct for its only callers would add a type without making a call any clearer"
+)]
 pub fn scroll_window(
     frame: &mut FrameBuffer,
     x: i32,

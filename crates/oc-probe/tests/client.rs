@@ -2,6 +2,11 @@
 //! in-memory port over a mock engine: the whole protocol, both sides, with
 //! no hardware.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use std::io::{self, Read, Write};
 
 use oc_core::platform::{CvChannel, Display as _};

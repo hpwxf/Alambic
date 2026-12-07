@@ -346,8 +346,7 @@ impl Lane {
     pub fn coefficients(&self, rate_hz: u32) -> LaneCoefficients {
         let crush = if self.crush > 0 {
             let bits = 16 - i32::from(self.crush.min(15));
-            #[allow(clippy::cast_precision_loss)]
-            // A power of two, exact.
+            #[expect(clippy::cast_precision_loss, reason = "a power of two, exact")]
             let scale = (1u32 << (bits - 1)) as f32;
             [scale, 1.0 / scale]
         } else {
@@ -381,8 +380,7 @@ impl Lane {
                 let six_shape = shape * 6.0;
                 let mut total = 1.0;
                 for index in 1..OSCILLATORS {
-                    #[allow(clippy::cast_precision_loss)]
-                    // Below six.
+                    #[expect(clippy::cast_precision_loss, reason = "below six")]
                     let fade = (six_shape - index as f32).clamp(0.0, 1.0);
                     total += fade;
                 }
@@ -447,8 +445,11 @@ impl Lane {
                 amount: CHAOS_LOWEST + shape,
             }),
             Program::Velvet => {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // At least a sample, some thousands at most.
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "at least a sample, some thousands at most"
+                )]
                 let period = (rate / hertz(LOWEST_FREQUENCY_HZ, self.frequency)) as u32;
                 Kind::Velvet(kind::Velvet {
                     step: base,
@@ -456,8 +457,7 @@ impl Lane {
                 })
             }
             Program::Byte => {
-                #[allow(clippy::cast_possible_truncation)]
-                // Below `FORMULAS`.
+                #[expect(clippy::cast_possible_truncation, reason = "below `FORMULAS`")]
                 let formula = self.extra.min(u16::from(FORMULAS) - 1) as u8;
                 Kind::Byte(kind::Byte {
                     step: base,
@@ -477,8 +477,11 @@ impl Lane {
             exp2(-core::f32::consts::TAU * BROWN_CORNER_HZ / rate * core::f32::consts::LOG2_E);
         // The two named colours the slope lies between, and how far.
         let quarters = amount(self.shape) * 4.0;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        // From zero to four; the last quarter ends at violet.
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "from zero to four; the last quarter ends at violet"
+        )]
         let pair = (quarters as u8).min(3);
         kind::Colour {
             // Held at the frequency, above the cutoff's lowest, unless at
@@ -632,8 +635,7 @@ impl Coefficients {
     /// never per sample (journal/D-040).
     #[must_use]
     pub fn new(sound: &Entropic, rate_hz: u32) -> Self {
-        #[allow(clippy::cast_precision_loss)]
-        // Millivolts, a few thousand.
+        #[expect(clippy::cast_precision_loss, reason = "millivolts, a few thousand")]
         let amplitude = sound.amplitude as f32;
         let release = if sound.decay >= COURSE {
             1.0
@@ -673,8 +675,7 @@ fn amount(amount: u16) -> f32 {
 
 /// `rate_hz` in `f32`, at least one.
 fn rate_of(rate_hz: u32) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
-    // Some tens of thousands: exact.
+    #[expect(clippy::cast_precision_loss, reason = "some tens of thousands: exact")]
     let rate = rate_hz.max(1) as f32;
     rate
 }
@@ -688,19 +689,24 @@ pub(crate) fn hertz(lowest_hz: u16, position: u16) -> f32 {
 /// The phase step of the frequency `position` hundredths of an octave above
 /// `lowest_hz`, held below half a turn.
 fn step_of(lowest_hz: u16, position: u16, rate_hz: u32) -> u32 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    // At most 20.48 kHz: some twenty million millihertz, saturating anyway.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "at most 20.48 kHz: some twenty million millihertz, saturating anyway"
+    )]
     let millihertz = (hertz(lowest_hz, position) * 1_000.0) as u32;
     phase_step(millihertz, rate_hz)
 }
 
 /// `step` times `ratio`, held below half a turn.
 fn scaled(step: u32, ratio: f32) -> u32 {
-    #[allow(clippy::cast_precision_loss)]
-    // A step needs 24 bits, not 32.
+    #[expect(clippy::cast_precision_loss, reason = "a step needs 24 bits, not 32")]
     let step = step as f32 * ratio.max(0.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    // At least zero, and saturating.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "at least zero, and saturating"
+    )]
     let step = step as u32;
     step.min(HALF_TURN - 1)
 }

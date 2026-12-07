@@ -115,12 +115,24 @@ proptest = "1.7"
 missing_debug_implementations = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 unreachable_pub = "warn"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
+# Numeric casts are pervasive and deliberate in DSP/fixed-point code; pedantic
+# flags them, and each one that is not obvious is silenced where it stands,
+# with its reason.
 pedantic = { level = "warn", priority = -1 }
-# Numeric casts are pervasive and deliberate in DSP/fixed-point code; they are
-# reviewed case by case with explicit `#[allow]` where a cast is not obvious.
+# The only pedantic lint allowed workspace-wide (journal/D-017).
 module_name_repetitions = "allow"
+# A silenced lint says why, with `#[expect]`, so that a silencing that no
+# longer applies fails; an inner `#![allow]` only where an expectation cannot
+# hold (journal/D-017, R7).
+allow_attributes_without_reason = "warn"
+allow_attributes = "warn"
+# Every `unsafe` block states its invariant in a `SAFETY:` comment.
+undocumented_unsafe_blocks = "warn"
+# No `unwrap` outside tests (`clippy.toml`): a panic on the module stops it.
+unwrap_used = "warn"
 
 [profile.release]
 # `debug = 2` costs nothing in flash (debug info is not loaded onto the target)

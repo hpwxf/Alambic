@@ -13,7 +13,8 @@
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
-    clippy::cast_sign_loss
+    clippy::cast_sign_loss,
+    reason = "coordinates are checked against the screen before any cast"
 )]
 
 use crate::gfx::Ink;

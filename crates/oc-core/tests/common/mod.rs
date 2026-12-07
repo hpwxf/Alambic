@@ -3,7 +3,11 @@
 //! against. `oc-core` itself does not depend on `embedded-graphics`
 //! (journal/D-030).
 
-#![allow(dead_code, unreachable_pub)]
+#![allow(
+    dead_code,
+    unreachable_pub,
+    reason = "each test file uses part of this module: an expectation would fail in some of them"
+)]
 
 use std::convert::Infallible;
 

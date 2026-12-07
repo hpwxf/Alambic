@@ -47,7 +47,6 @@ pub enum SoundParams {
 // No heap to box the bank into, and the size of the largest kind is the
 // point (journal/D-044): what the interrupt copies, or keeps, is the
 // largest one, where the voice of D-033 held them all.
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SoundSetup {
     /// See [`SoundParams::Basic`].
@@ -64,7 +63,6 @@ pub enum SoundSetup {
 // No heap to box the bank into, and the size of the largest kind is the
 // point (journal/D-044): what the interrupt copies, or keeps, is the
 // largest one, where the voice of D-033 held them all.
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum SoundState {
     /// See [`SoundParams::Basic`].

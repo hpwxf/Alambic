@@ -5,6 +5,11 @@
 //! configured — and assert the crate's own promise: none of it panics, and
 //! every getter falls back to a harmless, documented default.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::framebuffer::LEN as FRAMEBUFFER_LEN;
 use oc_core::platform::{BUTTONS, CV_CHANNELS, ENCODERS, TRIGGER_CHANNELS};
 use oc_core::splash::DURATION_MICROS;

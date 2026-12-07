@@ -485,8 +485,10 @@ fn ideal(
     for index in 0..SETTLE + length {
         let mut sum = 0.0;
         for voice in 0..VOICES {
-            #[allow(clippy::cast_possible_truncation)]
-            // The phase wraps round a turn, as the bank's does.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the phase wraps round a turn, as the bank's does"
+            )]
             let phase = phases[voice].wrapping_add(steps[voice].wrapping_mul(index as u32));
             let angle = TAU * f64::from(phase) / turn;
             // A ramp less `s` of the same `w` back: towards a pulse.
@@ -688,14 +690,20 @@ fn fft(values: &mut [(f64, f64)]) {
 }
 
 /// `value` as a float, for indices and lengths far below `2^52`.
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "indices and lengths far below `2^52`"
+)]
 fn count(value: usize) -> f64 {
     value as f64
 }
 
 /// The nearest bin to a position in bins, never negative.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-// A position within the spectrum: positive and far below `usize::MAX`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a position within the spectrum: positive and far below `usize::MAX`"
+)]
 fn bin_of(position: f64) -> usize {
     position.round().max(0.0) as usize
 }
@@ -707,8 +715,10 @@ fn write_wav(path: &Path, samples: &[f64]) {
     let data: Vec<u8> = samples
         .iter()
         .flat_map(|&millivolts| {
-            #[allow(clippy::cast_possible_truncation)]
-            // A level within a few units of full scale fits a `f32`.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a level within a few units of full scale fits a `f32`"
+            )]
             let value = (millivolts / 10_000.0) as f32;
             value.to_le_bytes()
         })

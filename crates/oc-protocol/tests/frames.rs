@@ -1,6 +1,11 @@
 //! Messages survive encoding, framing and decoding, and a damaged stream
 //! costs one frame, never the session.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
 use oc_core::profile::Stage;
 use oc_protocol::{
     Error, FrameReader, MAX_FRAME, Profile, Reply, Request, Sample, VERSION, decode, encode,

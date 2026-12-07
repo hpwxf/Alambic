@@ -39,8 +39,7 @@ fn the_detune_table_follows_szabos_polynomial() {
     let mut worst = 0.0f64;
     for detune in 0..=FULL {
         let exact = detune_exact(f64::from(detune) / f64::from(FULL));
-        #[allow(clippy::cast_precision_loss)]
-        // A 16.16 value below two.
+        #[expect(clippy::cast_precision_loss, reason = "a 16.16 value below two")]
         let got = detune_curve(detune) as f64 / 65_536.0;
         worst = worst.max((got - exact).abs());
     }
@@ -55,8 +54,7 @@ fn the_mix_laws_follow_szabos() {
         let centre = -0.553_66 * x + 0.997_85;
         let side = -0.737_64 * x * x + 1.284_1 * x + 0.044_372;
         let (got_centre, got_side) = mix_gains(mix);
-        #[allow(clippy::cast_precision_loss)]
-        // 1.15 values.
+        #[expect(clippy::cast_precision_loss, reason = "1.15 values")]
         let (got_centre, got_side) = (got_centre as f64 / 32_768.0, got_side as f64 / 32_768.0);
         assert!((got_centre - centre).abs() < 1e-3, "{mix}: {got_centre}");
         assert!((got_side - side).abs() < 1e-3, "{mix}: {got_side}");
@@ -111,8 +109,7 @@ fn power(samples: &[f64], frequency: f64) -> f64 {
 /// sawtooth at `fundamental` hertz, through a Hann window.
 fn aliasing_db(samples: &[i32], fundamental: u32) -> f64 {
     let length = samples.len();
-    #[allow(clippy::cast_precision_loss)]
-    // A few thousand samples.
+    #[expect(clippy::cast_precision_loss, reason = "a few thousand samples")]
     let windowed: Vec<f64> = samples
         .iter()
         .enumerate()
@@ -176,8 +173,7 @@ fn the_high_pass_leaves_no_offset() {
     let mut voice = bank_voice(supersaw(110_000, 500, 500));
     let samples: Vec<i32> = (0..48_000).map(|_| voice.next_sample()[0]).collect();
     let tail = &samples[4_800..];
-    #[allow(clippy::cast_precision_loss)]
-    // Fewer than 2^24 samples.
+    #[expect(clippy::cast_precision_loss, reason = "fewer than 2^24 samples")]
     let mean = tail.iter().map(|&sample| f64::from(sample)).sum::<f64>() / tail.len() as f64;
     assert!(mean.abs() < 5.0, "mean {mean} mV");
 }

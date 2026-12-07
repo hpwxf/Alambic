@@ -280,7 +280,10 @@ impl Clock for VirtualClock {
 
     /// The virtual time itself, read without advancing it, so profiling a
     /// tick sees the read costs of [`Self::now_micros`] and changes nothing.
-    #[allow(clippy::cast_possible_truncation)] // a wrapping counter, by contract
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a wrapping counter, by contract"
+    )]
     fn fine_count(&self) -> u32 {
         self.now.get() as u32
     }
