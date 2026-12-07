@@ -12,6 +12,11 @@ here when an entry or a guide first needs it (journal/D-063).
 | lot | lot | a unit of work within a plan step (`4a`, `7c`) |
 | revision | révision | a dated change to an entry, `Rn` |
 | open point | point ouvert | a doubt found on review, not settled |
+| acceptance test | test d'acceptation | a test that checks one criterion of a lot, written before the code |
+| review | relecture, revue | a reading of a lot's diff by someone with no part in it, before it closes (`docs/agents/review.md`) |
+| reserve | réserve | a review finding or a check neither done nor dismissed: recorded, with its reason, until a later lot treats it |
+| parallel line | ligne parallèle | a branch from `master`, worked wherever, landing on `master` by rebase |
+| in flight | en cours | the parallel lines open, listed in `PLAN.md` |
 | progress file | fichier d'avancement | `docs/plan/avancement/etape-N.md` |
 | reference screen | écran de référence | a `.screen` snapshot of a simulator scenario (never "golden") |
 | consolidation | consolidation | rewriting an entry's text in force at its migration; its drift revisions say "recorded on consolidation" |

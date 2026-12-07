@@ -20,6 +20,7 @@ tool file (journal/D-001).
 | What each crate does, which file holds what | `docs/agents/code-map.md` |
 | Host tools: flashing variants, probe, browser, VCV Rack, release, benchmarks | `docs/agents/tools.md` |
 | Test protocol per level, the hardware checklist | `TESTING.md` |
+| Reviewing a lot before it closes | `docs/agents/review.md` |
 | Memory map, boot sections, reserved flash | `crates/oc-firmware/MEMORY.md` |
 | The hardware: principles, data sheets, this module's measurements (French) | `docs/hardware.md` |
 | User-facing usage | `README.md` |
@@ -53,8 +54,15 @@ tool file (journal/D-001).
   from `docs/GLOSSARY.md` (journal/D-001, D-063).
 * **Measurements** go in `docs/plan/avancement/`, not in this file or its
   annexes.
-* **Definition of done**: a lot is done only when the CI commands pass
-  locally (journal/D-001, D-017):
+* **A lot starts from its acceptance tests** (journal/D-001, R6). In the
+  step plan, each lot's "Fait quand" says how each criterion is checked: by
+  a test, named, or, for what only the module can show, by a step of
+  `TESTING.md`'s Level 9 with the value to expect. The tests come first in
+  the lot's commit: written, run once to see them fail for the reason the
+  lot addresses, then made to pass by the code.
+* **Definition of done**: a lot is done only when its acceptance tests pass,
+  it has been reviewed (below), and the CI commands pass locally
+  (journal/D-001, D-017):
 
 ```sh
 cargo fmt --all -- --check
@@ -73,6 +81,18 @@ cargo bench --no-run
   (`xtask/src/ci.rs`); `.github/workflows/ci.yml` replays them, and
   `xtask/tests/ci_steps.rs` fails when the workflow, this list or `ci.rs`
   differ: a change to one changes all three (journal/D-017).
+* **A lot is reviewed by a fresh context before it closes** (journal/D-001,
+  R6). Once the commands pass, someone with no part in the lot reviews its
+  diff against its row of the step plan and this file, following
+  `docs/agents/review.md`, whose hardware part applies to any lot touching
+  `oc-board`, an `unsafe` module, the flash layout, the audio interrupt or
+  the memory budget: a new session of any agent given that brief (in Claude
+  Code, a subagent; not `/code-review`, which follows its own recipe), or a
+  person. Each finding is fixed in the lot or recorded as a reserve in the
+  step's progress file, whose lot entry says who reviewed and what came of
+  it. Work outside a step records its review in its last commit's message
+  (and its pull request); a reserve still open also goes in
+  `docs/plan/roadmap.md` until treated.
 
 * **`[skip ci]` is for documentation-only commits**, and never at the head
   of a push to a pull request's branch: GitHub skips the whole push, every
@@ -80,6 +100,34 @@ cargo bench --no-run
   marker anywhere, its body too. Order the documentation commit before the
   code, or end the push on a commit that runs CI; never quote the marker in
   a message ("the skip marker").
+
+## Parallel work
+
+Several agents, or people, may work at once, each on its own branch
+(journal/D-001, R6). Where a branch is worked does not matter to these
+rules: a worktree, another machine, a pull request.
+
+* **A parallel line** is a branch from `master`. On this machine it gets its
+  own worktree (`git worktree add ../Alambic-<name> -b <name> master`).
+* **Opening, pausing or closing a line is recorded on `master`**, in
+  `PLAN.md`, section "En cours": the branch, the work, the areas it rewrites
+  (crates, files), its state. Whoever works on `master` records it (the user,
+  or the session working there); a line never writes on `master`, and asks
+  there for its row to change. A session on a line reads that table first,
+  from `master` (`git show master:PLAN.md`; `origin/master` after a fetch
+  when worked elsewhere): its own `PLAN.md` is the line's.
+* **`master` has priority.** A line rebases onto `master` (or
+  `origin/master`) before landing, never the reverse; it resolves the
+  conflicts, adopts the rules `master` gained meanwhile, and replays `cargo
+  xtask ci` on its rebased tip.
+* **Journal numbers are settled on landing.** A line takes the next free
+  number on `master`; if `master` took it meanwhile, the line renumbers on
+  rebase: the file, the index row, every `journal/D-NNN` reference, and the
+  messages of its commits not yet pushed.
+* **Two lines avoid rewriting the same area.** When they must, the table
+  says so; the line that lands second pays the merge.
+* **Decisions shared between agents go in the repository**, never only in
+  one tool's memory or a local file (journal/D-001).
 
 ## Commands
 
