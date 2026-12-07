@@ -59,12 +59,20 @@ tool file (journal/D-001).
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo clippy -p oc-firmware -p oc-board -p oc-realtime --target thumbv7em-none-eabihf -- -D warnings
+cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
+cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
 cargo test --all-features
-cargo xtask build && cargo xtask size && cargo xtask hex
+cargo xtask build
+cargo xtask size
+cargo xtask hex
 cargo xtask flash --dry-run
 cargo bench --no-run
 ```
+
+  `cargo xtask ci` runs exactly these, in order, from one list
+  (`xtask/src/ci.rs`); `.github/workflows/ci.yml` replays them, and
+  `xtask/tests/ci_steps.rs` fails when the workflow, this list or `ci.rs`
+  differ: a change to one changes all three (journal/D-017).
 
 * **`[skip ci]` is for documentation-only commits**, and never at the head
   of a push to a pull request's branch: GitHub skips the whole push, every
@@ -76,6 +84,7 @@ cargo bench --no-run
 ## Commands
 
 ```sh
+cargo xtask ci                              # the definition of done, as CI runs it; stops at the first failure
 cargo test                                  # host crates only (oc-firmware excluded, see below)
 cargo test -p oc-core some_test_name        # one crate, one test
 

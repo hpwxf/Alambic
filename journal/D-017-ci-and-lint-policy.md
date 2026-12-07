@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-07 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
@@ -21,6 +21,8 @@ Needs that appeared later:
 * A floating `stable` toolchain, with `-D warnings` and `pedantic`, made CI irreproducible over time; the declared
   MSRV was tested nowhere ([R2](#r2)).
 * macOS runners are slow and billed at a much higher rate ([R3](#r3)).
+* The two lists drifted apart again after [R5](#r5): CI gained a `clippy` run for `oc-websim` on wasm32 (D-064) that
+  `AGENTS.md` does not list. Kept equal by hand, they part at each change of the workflow ([R6](#r6)).
 
 ## 2. Options considered
 
@@ -36,6 +38,12 @@ Needs that appeared later:
 * the floating `stable` channel;
 * a pinned version, as `make_sound`'s D-016 (Rust 1.98.1), and a dedicated MSRV job;
 * a pinned version that is also the declared MSRV.
+
+**Keeping the local and CI commands equal** ([R6](#r6)):
+
+* by hand, a reviewer comparing `AGENTS.md` with the workflow ([R1](#r1), [R5](#r5));
+* one list in `xtask`, run by `cargo xtask ci`, and a test that fails when the workflow or `AGENTS.md` lists another
+  command.
 
 **The macOS tests** ([R3](#r3)):
 
@@ -71,7 +79,9 @@ tools (D-031, [R4](#r4)).
 `rust_2018_idioms`, all as warnings. Only `module_name_repetitions` is allowed workspace-wide; any other `#[allow]`
 is local and justified in one line.
 
-**The local definition of done** is the CI commands, listed in `AGENTS.md` (D-001, [R1](#r1)).
+**The local definition of done** is the CI commands (D-001, [R1](#r1)), kept in one list, `xtask::ci::STEPS`, which
+`cargo xtask ci` runs in order and `AGENTS.md` copies. `xtask/tests/ci_steps.rs` fails when a `run:` of
+`.github/workflows/ci.yml` or a line of `AGENTS.md`'s list is not in it, or the reverse ([R6](#r6)).
 
 The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 
@@ -87,6 +97,8 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
   Local development, on macOS, and a manual run before a release cover it.
 * **Braille references rather than a CI without `--all-features`** ([R1](#r1)). CI must keep compiling every feature
   (D-013).
+* **One list checked by a test rather than two lists kept equal by hand** ([R6](#r6)). By hand, they drifted twice
+  in three weeks ([R4](#r4), and the wasm32 run after [R5](#r5)); a test fails at the change that parts them.
 * **Warnings denied per invocation rather than through `RUSTFLAGS`.** The variable replaces the target's flags from
   `.cargo/config.toml` and drops `-Tt4link.x` (D-004).
 * **The plugin out of CI.** Its SDK is not fetched automatically.
@@ -95,6 +107,9 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 
 * A regression specific to macOS (paths, `make` and the SDK, the sysroot's `llvm-tools`) found late: what the macOS
   job on demand gives up ([R3](#r3)).
+
+* `cargo xtask ci` taking long enough locally that it is skipped before a push: split it into a fast and a full
+  list, both checked the same way ([R6](#r6)).
 
 ## Open points (review of 2026-11-16)
 
@@ -161,3 +176,12 @@ These changes came with other entries and were not recorded here.
 
 * `AGENTS.md`'s definition of done gains `cargo xtask hex`, `cargo xtask flash --dry-run` and `cargo bench --no-run`,
   the three commands [R4](#r4) found CI running and it did not: the two lists are the same again.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-07: one list of commands, checked against the workflow
+
+* The wasm32 `clippy` run of `oc-websim`, in CI since D-064, was missing from `AGENTS.md`'s definition of done: the
+  drift [R5](#r5) had closed, open again.
+* The commands now live once, in `xtask::ci::STEPS`; `cargo xtask ci` runs them in order, and
+  `xtask/tests/ci_steps.rs` compares them with the workflow's `run:` lines and with `AGENTS.md`'s list.

@@ -59,6 +59,9 @@ enum Command {
     /// Build the browser probe and flasher into `dist/web/`, and the
     /// browser simulator into `dist/web/sim/`.
     Web,
+    /// Run the commands of the definition of done, as CI does, stopping at
+    /// the first failure (journal/D-017).
+    Ci,
 }
 
 #[derive(Debug, Subcommand)]
@@ -138,8 +141,23 @@ fn main() -> Result<()> {
             VcvAction::Clean => vcv::clean()?,
         },
         Command::Web => web::build()?,
+        Command::Ci => ci()?,
     }
 
+    Ok(())
+}
+
+/// Runs every step of [`xtask::ci::STEPS`] from the workspace root, echoing
+/// each first, and stops at the first failure.
+fn ci() -> Result<()> {
+    for step in xtask::ci::STEPS {
+        eprintln!("==> {step}");
+        let mut command = std::process::Command::new(cargo::cargo_binary());
+        command
+            .current_dir(paths::workspace_root())
+            .args(xtask::ci::cargo_args(step));
+        cargo::run(command)?;
+    }
     Ok(())
 }
 

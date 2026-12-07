@@ -18,6 +18,9 @@ env:
   # would drop `-Tt4link.x` and break the firmware link. Warnings are denied
   # per invocation instead.
 
+# Every `run:` below is a step of `xtask::ci::STEPS` (`xtask/src/ci.rs`), the
+# list `cargo xtask ci` runs locally and `AGENTS.md` copies;
+# `xtask/tests/ci_steps.rs` fails when they differ (journal/D-017).
 jobs:
   format:
     name: rustfmt
