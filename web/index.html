@@ -14,6 +14,12 @@
       install a new firmware on it. Connect the module to this computer with a USB cable; use
       Chrome or Edge on a desktop computer. No module at hand? <a href="sim/">The simulator</a> runs the
       firmware in the page, with sound.</p>
+    <p class="banner"><strong>Before plugging the cable into a module the case powers:</strong>
+      on its Teensy, the USB's 5 V (<code>VUSB</code>) must be kept apart from the module's 5 V
+      (<code>VIN</code>), the pad under the Teensy cut or a diode between them. Otherwise the
+      computer's 5 V and the module's meet, which can damage the computer's USB port or the
+      module. Check your build first; the TLM Audio build this firmware is developed on works.
+      <a href="https://github.com/hpwxf/Alambic#hardware-safety">Why, and how to check</a>.</p>
     <p id="support" class="banner" hidden></p>
   </header>
 
@@ -191,9 +197,10 @@
         <progress id="flash-progress" value="0" max="1"></progress>
         <span id="flash-status" class="status"></span>
       </div>
-      <p class="hint">This cannot damage the module: the Teensy's installer lives on a separate
+      <p class="hint">No firmware can break the module: the Teensy's installer lives on a separate
         chip that a firmware cannot erase, and the PROGRAM button always brings it back. If an
-        install fails, press PROGRAM and try again.</p>
+        install fails, press PROGRAM and try again. The USB cable is another matter: see the
+        warning at the top of the page.</p>
       <details class="dev">
         <summary>For developers</summary>
         <p>The preferred file is the firmware <strong>ELF</strong>,

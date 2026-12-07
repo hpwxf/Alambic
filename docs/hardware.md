@@ -304,6 +304,18 @@ mineure par boucle majeure, `INTMAJOR` : chaque copie lève l'interruption qui c
 Le RT1062 a un contrôleur USB natif. [firmware] Un périphérique composite à deux ports série (CDC ACM) : le journal
 en texte, la sonde en binaire (`oc-protocol`) ; interrogé par la boucle à 1 kHz.
 
+**[principe] USB et alimentation du boîtier en même temps.** Le flash, la sonde et les outils du navigateur
+branchent l'USB sur un module que le boîtier alimente. Sur le Teensy, le 5 V de l'USB (`VUSB`) et l'entrée 5 V de la
+carte (`VIN`) sont reliés par une pastille au dos. Un module qui alimente `VIN` depuis le boîtier doit les séparer
+(pastille coupée, ou diode entre les deux) : sinon le 5 V de l'ordinateur et celui du module se rejoignent et l'un
+alimente l'autre à rebours, au risque du port USB de l'ordinateur ou du régulateur du module. À vérifier sur chaque
+montage avant le premier branchement : la pastille, ou, tout débranché, l'absence de liaison `VUSB`–`VIN` au
+multimètre.
+
+**[ce module]** Montage TLM Audio : USB et alimentation du boîtier ensemble fonctionnent (constaté par
+l'utilisateur ; le moyen, pastille coupée ou diode, n'est pas relevé). Une observation de ce montage, pas une
+garantie pour un autre.
+
 ---
 
 ## 5. Notions de signal

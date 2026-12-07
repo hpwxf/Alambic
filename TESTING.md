@@ -440,6 +440,11 @@ Record the results in the step's progress file, not here.
 
 ### 9.1 — First power-up, LED breadcrumbs, USB log, screen legibility
 
+0. **Before plugging USB into a module the case powers**, check its build:
+   the Teensy's `VUSB` and `VIN` kept apart (the pad on its underside cut,
+   or a diode), or the computer's 5 V and the module's meet (README,
+   *Hardware safety*; `docs/hardware.md` §4.6). Working on the TLM Audio
+   build this firmware is developed on; check any other.
 1. `cargo xtask flash --dry-run` first, read the printed facts, then
    `cargo xtask flash` for real. Keep the USB cable on the Teensy so the
    CDC log is available immediately after reset.

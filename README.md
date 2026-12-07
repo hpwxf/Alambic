@@ -7,6 +7,19 @@ approachable than the reference *Phazerville* firmware.
 The distinguishing goal is not musical richness but **verifiability**: the same
 behaviour runs on hardware, in a native simulator, and inside VCV Rack 2.
 
+**In a browser, nothing to install:**
+
+* **[The simulator, with sound](https://hpwxf.github.io/Alambic/sim/)**: the
+  firmware running in the page, its outputs on your speakers, with demos
+  ([*Acid jam*](https://hpwxf.github.io/Alambic/sim/?demo=acid-jam),
+  [*Tone*](https://hpwxf.github.io/Alambic/sim/?demo=tone)). No module needed.
+* **[The module tool](https://hpwxf.github.io/Alambic/)**: flashes a module
+  over USB and controls it from afar (screen, apps, settings, routing, CV
+  inputs), in Chrome or Edge. The firmware images are on the
+  [releases](https://github.com/hpwxf/Alambic/releases). Read
+  [Hardware safety](#hardware-safety) before plugging USB into a module
+  powered by the case.
+
 > Status: the cross-compilation chain, the shared core, the simulator, the
 > Teensy firmware, the safe flashing tool and the VCV Rack 2 module are in
 > place, with host tests throughout. On a real module (TLM build), the SH1106
@@ -43,98 +56,131 @@ for the hardware.
 
 ## Apps and the app menu
 
-The module has four slots, each running an app on its own outputs
-(journal/D-046), one of them on the screen and the panel at a time; a slot
-nobody uses runs `-`, which holds no output and says how to fill it. A
-short press of `up` or `down` moves to the slot on the left or right, empty
-ones too, from the last round to the first, on the routing page too. A
-long press of `up` (one second) opens the shown app's **routing page**, and
-closes it again; a long press of `down` opens the **global settings** page,
-and closes it again (journal/D-054): `PATCH SAVE/LOAD` opens the module's
-**patches** (below), `PATCH RESET` empties the patch playing, `SETUP` opens
-the system settings, `CALIBRATE` the calibration wizard and `EXIT` goes back
-to the app, each with a click of the left encoder, which picks the line;
-the apps play on behind it. Wherever the left encoder picks a line that has
-no value for the right encoder to choose, its click, not the right one's,
-does what the line says. A long press
-of the right encoder **freezes** the shown app (journal/D-049): its title
-bar turns to inverse video and it plays on as it was, while the panel goes
-through its settings, CV inputs and, for `MELODY`, `NOTES` and `RHYTHM`,
-its steps, unheard; `NOTES` and `RHYTHM` draw nothing at random meanwhile,
-playing on the steps they had drawn. The
-release of the next long press of the right encoder publishes every change
-at once. Meanwhile `up`, `down`, the menu and the routing page do nothing.
-A short click of the right encoder acts on its release, so that a long one
-never also opens a submenu; in `MELODY`'s step editor the long press still
-draws a new note, in `RHYTHM`'s a new beat. On the page, the left encoder
-picks a row, the right one turns it. An output (`A`, `B`, `SUB` for
-`SUPERSAW`) steps through `OFF` and the jacks `A` to `D`, skipping those
-another app holds; an input the app reads by itself (`RATCHET`'s `CLOCK`,
-`SCOPE`'s `IN`) steps through the four jacks of its kind, which apps may
-share, then the ports of the other apps that carry a level (`1:THRU`,
-journal/D-048), after `OFF`, which reads nothing (a `RESET` the patch does
-not need, leaving every `TR` jack to the others): `MELODY`'s `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of
-`TR1` on the same tick, a trigger input being high from 1 V. A trigger input
-may read something else at `OFF`, and the page says what: `OPEN` for one that
-then reads high (`ACIDITY`'s `GATE`; with `STRIKE` at `=GATE` too, nothing strikes and the VCA stays open), `=GATE` for one that
-follows another input's source (`ACIDITY`'s `STRIKE`, journal/D-046). The right encoder stops at the ends instead of wrapping round: a
-quick turn down lands on `OFF`, the first place, and one up on the last free
-jack. An app's CV inputs are set in their own submenu: one of the four
-jacks, or past `CV4` an output port of another app that carries a level
-(journal/D-048), read without a cable or a converter, routed to a jack or
-not. A jack modulates the setting (scale, shift, bounds, effect); a port is
-an assignment, strictly: the setting takes the value the port carries, as
-`SET` reads it, and its own value no longer shows. `SUPERSAW`'s `NOTE`
-assigned `1:NOTE` (slot 1, the port's name; `=1:NOTE` on its screen) plays
-`MELODY`'s pitches themselves, C4 at 0 V. A port that
-carries sound (`SUPERSAW`, `TONE`, `ACIDITY`) and the app's own are not offered; the
-apps are updated in the order of these links, so the level read is the
-one the other app publishes on the same tick; in a loop of links, one is
-cut and reads the tick before, a CV assignment before a clock or trigger
-input (journal/D-048, revision of 2026-12-05). Apps no longer use `up` and `down`
-themselves. A column of marks left of the title, as wide as a list's scroll
-bar, shows the slots on the app's screen and its routing page: a dot for
-each that runs an app, nothing for an empty one, the one shown across the
-column.
+The module runs **four slots**, each an app on its own outputs
+(journal/D-046). One slot at a time is on the screen and the panel; the
+others play on. An empty slot runs `-`: it holds no output and says how to
+fill one. At power-up the module reloads the last patch it loaded or
+saved; without one, every slot is empty (journal/D-060).
 
-**Holding `up` and `down` together** opens the app menu, in two columns,
-each with its scroll bar: on the left `-`, first, which empties the slot,
-then the categories (`TOOLS`: `DIAGNOSTIC`, `SCOPE`, `GFX DEMO`; `TRIGGERS`:
-`RATCHET`; `SOUND`: `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`; `SEQUENCE`: `MELODY`,
-`RHYTHM`, `NOTES`), the
-apps of the highlighted one on the right, nothing for `-`.
-The left encoder picks the category, the right one the app in it; `up`/`down`
-step to the previous or next app across the categories. The slots' marks stay left of the title, showing which
-slot the app picked will take. The right encoder
-press launches the highlighted app in the place of the one shown, which starts
-afresh, and holding both again closes the menu without changing anything.
-An app put in a slot takes the outputs no app uses, in order (`RATCHET`
-beside `SUPERSAW` gets D); `-` empties the slot shown
-and frees its outputs, which go to 0 V. The running
-app keeps tracking its inputs and driving its outputs while the menu is up, so
-opening it never interrupts a patch. In the simulator press `m`; in VCV Rack
-the chord is unreachable with a mouse, so right-click the module and choose
+### The panel
+
+| Gesture | What it does |
+|---|---|
+| `up` or `down`, short | shows the slot to the left or right, empty ones included, round from the last to the first (on the routing page too) |
+| `up` + `down` held together | opens or closes the **app menu** |
+| `up`, long (one second) | opens or closes the shown app's **routing page** |
+| `down`, long | opens or closes the **global page** |
+| right encoder, long | **freezes** the shown app, then publishes its changes |
+| right encoder, click | acts on its release, so that a long press never also opens a submenu |
+| left encoder | picks a line; where the line has no value for the right encoder, the left click does what it says |
+
+Apps do not use `up` and `down` themselves. Both fire on **release**, and not
+at all when the chord formed while they were down: otherwise the first of
+the two presses would act before the chord could be seen. In the simulator
+the chord is `m`; in VCV Rack, right-click the module and choose
 *Open/close app menu*.
+
+A column of marks left of the title, as wide as a scroll bar, shows the
+slots on an app's screen, its routing page and the app menu: a dot for each
+slot that runs an app, nothing for an empty one, a bar across the one shown.
+
+### The app menu
+
+Two columns, each with its scroll bar: on the left `-`, which empties the
+slot, then the categories; on the right, the apps of the highlighted one.
+
+| Category | Apps |
+|---|---|
+| `TOOLS` | `DIAGNOSTIC`, `SCOPE`, `GFX DEMO` |
+| `TRIGGERS` | `RATCHET` |
+| `SOUND` | `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC` |
+| `SEQUENCE` | `MELODY`, `RHYTHM`, `NOTES` |
+
+* The left encoder picks the category, the right one the app; `up` and
+  `down` step to the previous or next app across the categories.
+* A right click puts the highlighted app in the shown slot, started afresh;
+  the chord again closes the menu and changes nothing.
+* A new app takes the outputs no other app uses, in order (`RATCHET` beside
+  `SUPERSAW` gets D); `-` frees the slot's outputs, which go to 0 V.
+* Every app keeps reading its inputs and driving its outputs while the menu
+  is open: opening it never interrupts a patch.
+
+### The routing page
+
+The left encoder picks a row, the right one changes it, stopping at the ends
+instead of wrapping round: a quick turn down lands on `OFF`, one up on the
+last free jack.
+
+* **An output** (`A`, `B`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
+  the jacks `A` to `D`, skipping those another app holds.
+* **An input** the app reads by itself (`RATCHET`'s `CLOCK`, `SCOPE`'s `IN`)
+  reads `OFF`, one of the four jacks of its kind (apps may share a jack), or
+  the port of another app that carries a level, such as `1:THRU`
+  (journal/D-048). A trigger input is high from 1 V: `MELODY`'s
+  `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of `TR1` on the same tick.
+  `OFF` reads nothing, for a `RESET` the patch does not need.
+* **Some inputs read something at `OFF`**, and the page says what: `OPEN`
+  reads high (`ACIDITY`'s `GATE`), `=GATE` follows another input's source
+  (`ACIDITY`'s `STRIKE`). With both, nothing strikes and `ACIDITY`'s VCA stays
+  open.
+
+### The global page
+
+A long press of `down` (journal/D-054); the apps play on behind it. The left
+encoder picks a line, its click opens it:
+
+* `PATCH SAVE/LOAD`: the module's [patches](#patches);
+* `PATCH RESET`: empties the patch playing;
+* `SETUP`: the [system settings](#system-settings);
+* `CALIBRATE`: the [calibration wizard](#calibration-wizard);
+* `EXIT`: back to the app.
+
+### Freezing an app
+
+A long press of the right encoder **freezes** the shown app
+(journal/D-049): its title bar turns to inverse video and it plays on as it
+was, while the panel goes through its settings, its CV inputs and, for
+`MELODY`, `NOTES` and `RHYTHM`, its steps, unheard. `NOTES` and `RHYTHM`
+draw nothing at random meanwhile, playing on the steps they had drawn. The
+release of the next long press publishes every change at once. While frozen,
+`up`, `down`, the app menu and the routing page do nothing. In `MELODY`'s
+step editor the long press still draws a new note, in `RHYTHM`'s a new beat.
+
+### An app's CV inputs
+
+Each setting that takes an input has its own submenu (below, *Assigning an
+input*). It reads one of the four `CV` jacks or, past `CV4`, an output port
+of another app that carries a level (journal/D-048), read without a cable or
+a converter, whether that port goes to a jack or not.
+
+* **A jack modulates** the setting: scale, shift, bounds and effect.
+* **A port is an assignment**, strictly: the setting takes the value the
+  port carries, as `SET` reads it, and its own value no longer shows.
+  `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the port's name;
+  `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves, C4 at 0 V.
+* A port that carries sound (`SUPERSAW`, `TONE`, `ACIDITY`) and the app's
+  own ports are not offered.
+* Apps are updated in the order of these links, so the level read is the
+  one the other app publishes on the same tick. In a loop of links, one is
+  cut and reads the tick before, a CV assignment before a clock or trigger
+  input (journal/D-048, revision of 2026-12-05).
+
+### The apps
 
 | App          | What it does                                             |
 |--------------|----------------------------------------------------------|
-| `DIAGNOSTIC` | the I/O diagnostic screen, in the first slot when the module starts without a patch; a development tool, its guide: [`crates/oc-core/src/apps/diagnostic/README.md`](crates/oc-core/src/apps/diagnostic/README.md) |
+| `DIAGNOSTIC` | the I/O diagnostic screen; a development tool, its guide: [`crates/oc-core/src/apps/diagnostic/README.md`](crates/oc-core/src/apps/diagnostic/README.md) |
 | `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs; its guide: [`crates/oc-core/src/apps/scope/README.md`](crates/oc-core/src/apps/scope/README.md) |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
-| `TONE`       | a test tone at one pitch on the four outputs, a sine on A, a triangle on B, a sawtooth on C and a square on D (the last two alias, as a test tone may); the left encoder picks `NOTE` (C1 to C8, A4 = 440 Hz at start) or `LEVEL` (the peak level, 0 to 3 V around 0 V), the right one changes it, its click opens the setting's input submenu as in `SUPERSAW`; no input at start, so the tone stays clean; the pitch played is in the title row, as its nearest note and the cents off it, as in `SUPERSAW`. The module plays it at 47 619 Hz, the DAC written by DMA (journal/D-033), VCV Rack at its own sample rate; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
+| `TONE`       | a test tone at one pitch on the four outputs: a sine on A, a triangle on B, a sawtooth on C and a square on D; `NOTE` and `LEVEL`, the pitch played in the title as its nearest note and cents; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
-| `ACIDITY`       | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
+| `ACIDITY`    | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `ENTROPIC`   | a noise in the manner of a noise plethora: one of seventeen algorithms through a resonant filter, a trigger's envelope, a random CV beside it, its spectrum and the distribution of its levels drawn live (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
 | `RECORDER`   | records up to two CVs or gates, then plays them back, free or on a clock (below) |
 | `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle; a development tool, its guide: [`crates/oc-core/src/apps/gfx_demo/README.md`](crates/oc-core/src/apps/gfx_demo/README.md) |
-
-Because holding both buttons is a deliberate gesture, `up` and `down` fire
-their own action on **release**, and not at all when the chord formed while they
-were down. That is the only way the first of the two presses cannot act before
-the chord is even detectable.
 
 ### `RATCHET`
 
@@ -681,7 +727,9 @@ cargo probe load live.toml     # back onto the module, in place of everything; n
 `cargo probe` is an alias of `cargo run -q -p oc-probe --`. The tool finds the
 module's probe port by itself (`--port` to name it); it is the second of the
 module's two USB serial ports, the first being the text log. Closing the tool
-ends the session, which releases every held output.
+ends the session, which releases every held output. As for flashing, check
+the module's build before plugging USB into it while the case powers it
+([Hardware safety](#hardware-safety)).
 
 ### In the browser
 
@@ -752,6 +800,9 @@ cargo build -p oc-firmware --target thumbv7em-none-eabihf --release
 ```
 
 ## Flashing the module
+
+The module stays powered by the case while USB is plugged in: check its
+build first ([Hardware safety](#hardware-safety)).
 
 ```sh
 cargo xtask flash --dry-run    # validate everything, upload nothing
@@ -926,6 +977,19 @@ module nor prevent a later upload: pressing PROGRAM always restores bootloader
 mode. The residual risks are electrical (driving a pin that is wired as an
 input, out-of-range voltages) and are addressed by a single reviewed pinout
 table in `crates/oc-board/src/lib.rs`, not by the upload tool.
+
+**USB with the case powered.** Flashing, the probe and the browser tools use
+the USB port while the module sits powered in the case. On a Teensy, the
+USB's 5 V (`VUSB`) and the board's 5 V input (`VIN`) are joined by a pad on
+its underside. A module that feeds `VIN` from the case's supply must keep
+them apart, the pad cut or a diode between them; otherwise the computer's
+5 V and the module's meet, and one feeds the other, which can damage the
+computer's USB port or the module's regulator. **Check the build before
+plugging USB into a module powered by the case**: look at the pad, or, with
+everything unplugged, check with a multimeter that `VUSB` and `VIN` are not
+joined. On the module this firmware is developed on (TLM Audio build), USB
+and the case's power together work; that is one build, not a promise for
+another.
 
 ## Licence
 
