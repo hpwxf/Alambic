@@ -153,8 +153,8 @@ Details per crate: `docs/agents/code-map.md`.
   under an `UnstartedIn` guard whose `drop` starts it (in place,
   `Instance::restart`): an applet built at run time and moved puts a
   temporary of every applet on the stack. Never make `Blank` `Clone`,
-  `Copy` or `Default`, nor return one; `mem::forget` is denied in `oc-core`
-  (journal/D-057).
+  `Copy` or `Default`, nor return one (`compile_fail` doctests on `Blank`
+  check all three); `mem::forget` is denied in `oc-core` (journal/D-057).
 * **Each applet is a directory**, `oc_core::apps::<name>/`, with `mod.rs` and
   its user guide `README.md` (sections and their order in journal/D-063,
   terms in `docs/GLOSSARY.md`); a change of an applet's behaviour updates
@@ -260,7 +260,8 @@ Details per crate: `docs/agents/code-map.md`.
   `oc-core` or `oc-firmware`.
 * **`oc-firmware`, `oc-board` and `oc-realtime` are outside
   `default-members`** (they build for the target only), and **`RUSTFLAGS` must
-  never be set in the environment** (it drops `-Tt4link.x`). There is no
+  never be set in the environment** (it drops `-Tt4link.x`; `cargo xtask
+  build` refuses to start when it is). There is no
   `memory.x` and no `flip-link`, on purpose (`docs/agents/firmware.md`).
 
 ### Tests

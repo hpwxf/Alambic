@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-07 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)) |
@@ -94,7 +94,9 @@ tools (D-031, [R4](#r4)).
 `undocumented_unsafe_blocks` and `unwrap_used` (allowed in tests by `clippy.toml`), all as warnings ([R7](#r7)). Only
 `module_name_repetitions` is allowed workspace-wide; any other lint is silenced on the narrowest item with
 `#[expect(lint, reason = "…")]`, or an inner `#![allow(lint, reason = "…")]` where an expectation cannot hold.
-`xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)).
+`xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)). Two more rules are checked
+rather than written: `compile_fail` doctests keep `Blank` from being `Clone`, `Copy` or `Default` (D-057), and
+`cargo xtask build` refuses a `RUSTFLAGS` set in the environment (D-004) ([R8](#r8)).
 
 **The local definition of done** is the CI commands (D-001, [R1](#r1)), kept in one list, `xtask::ci::STEPS`, which
 `cargo xtask ci` runs in order and `AGENTS.md` copies. `xtask/tests/ci_steps.rs` fails when a `run:` of
@@ -222,3 +224,12 @@ These changes came with other entries and were not recorded here.
 * The lints found a doc comment split by a constant inserted into it (`oc-board`'s `DAC_SPI_HZ`), and a `SAFETY:`
   comment one line too far from its block (`oc-vcv-ffi`).
 * `xtask/tests/unsafe_rule.rs` lists the eight files allowed the `unsafe` keyword.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-07: two more rules checked
+
+* Three `compile_fail` doctests on `Blank` fail when it becomes `Clone`, `Copy` or `Default` (checked by deriving
+  `Clone`: the doctest failed).
+* `cargo xtask build`, which `size`, `hex` and `flash` go through, refuses to start when `RUSTFLAGS` or
+  `CARGO_ENCODED_RUSTFLAGS` is set.
