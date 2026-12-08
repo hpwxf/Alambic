@@ -769,6 +769,9 @@ new buttons then do nothing.
 
 The toolchain is pinned by `rust-toolchain.toml`; `rustup` installs everything
 on first build, including the `thumbv7em-none-eabihf` target and `llvm-tools`.
+Checking the dependencies against the RustSec advisories, which CI does on
+its own, needs `cargo install --locked cargo-deny@0.20.2` (`TESTING.md`,
+level 0b).
 
 ## Everyday commands
 
@@ -776,6 +779,8 @@ on first build, including the `thumbv7em-none-eabihf` target and `llvm-tools`.
 cargo test              # host crates only (see below)
 cargo clippy --all-targets --all-features -- -D warnings
 cargo run -p oc-sim     # simulator
+cargo xtask ci          # everything CI checks, in order
+cargo xtask deps        # dependencies: licences, sources, exceptions
 
 cargo xtask build       # cross-compile the firmware (release)
 cargo xtask size        # selective section table + layout checklist

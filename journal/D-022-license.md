@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-022 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-09 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `1524760` (`license = "MIT OR Apache-2.0"` in `[workspace.package]`), `40e8c3f` / `f12fd71` (`plugin.json`: `"license": "MIT"`) |
-| **Relations** | D-061 takes no code from a GPL-3 source because of it; the dependency policy left out of D-017 (`cargo deny`) |
+| **Relations** | D-061 takes no code from a GPL-3 source because of it; the dependencies' licences checked by D-065 |
 
 ## 1. Context
 
@@ -25,6 +25,8 @@ No `LICENSE-*` file exists in the repository.
 * **A** for every crate of the workspace (`[workspace.package]`); the root `README.md` says "Dual-licensed under MIT or
   Apache-2.0, at your option".
 * The Rack plugin's manifest (`plugin.json`) declares `MIT` alone.
+* The dependencies are held to it by D-065: `cargo xtask deps` allows permissive licences only, MPL-2.0 for two
+  host tools ([R2](#r2)).
 * D-061 applies it: no code of Befaco's Noise Plethora (GPL-3) is taken, only its organisation; the algorithms are
   written here ([R1](#r1)).
 
@@ -45,7 +47,6 @@ No `LICENSE-*` file exists in the repository.
 
 * The decision is implicit and to be confirmed. There are no `LICENSE-MIT` / `LICENSE-APACHE` files (`make_sound` has
   them), and `plugin.json` (`MIT`) contradicts the workspace (`MIT OR Apache-2.0`).
-* The dependencies' licences are not checked: there is no `cargo deny` (D-017).
 * The licence of the reference firmware that `oc-board` and `oc-drivers`' `dac8565.rs` derive from is to be noted in
   their provenance, even though only technical facts were taken ([R1](#r1)).
 
@@ -67,3 +68,11 @@ No `LICENSE-*` file exists in the repository.
 * D-061 applied the second signal of field 5 without crossing it: `ENTROPIC` is organised after Befaco's Noise
   Plethora, whose code is GPL-3, and takes none of it (2026-12-06). Field 3 now says so.
 * The three open points are unchanged: no licence file, `plugin.json` still `MIT`, no `cargo deny`.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-09: the dependencies' licences checked (D-065)
+
+* `cargo xtask deps`, a step of the definition of done, checks every package built against an allow-list of
+  permissive licences, MPL-2.0 allowed for `cbindgen` and `serialport` alone. The open point on the dependencies'
+  licences is closed; the other two stand.

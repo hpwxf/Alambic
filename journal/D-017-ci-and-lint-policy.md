@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-07 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-09 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)) |
-| **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commit of D-065 ([R10](#r10)) |
+| **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034); the dependency policy of D-065 |
 
 ## 1. Context
 
@@ -74,6 +74,8 @@ Needs that appeared later:
 **B**, in `.github/workflows/ci.yml`:
 
 * `rustfmt --check`;
+* the dependency policy, `cargo xtask deps` (D-065, [R10](#r10)); the RustSec advisories run in a workflow of
+  their own, `advisories.yml`, outside this list;
 * `cargo clippy --all-targets --all-features -- -D warnings` on the host;
 * `cargo clippy` for `oc-firmware`, `oc-board` and `oc-realtime` on `thumbv7em-none-eabihf`, `-D warnings`
   ([R4](#r4));
@@ -138,11 +140,6 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 
 * `cargo xtask ci` taking long enough locally that it is skipped before a push: split it into a fast and a full
   list, both checked the same way ([R6](#r6)).
-
-## Open points (review of 2026-11-16)
-
-* No dependency policy (`cargo deny`: licences, sources, security advisories), unlike `make_sound`'s D-008 and
-  D-016. Linked to D-022.
 
 ## Revisions
 
@@ -251,3 +248,12 @@ These changes came with other entries and were not recorded here.
   the macOS job supplying them. Each step must now run unconditionally, no step may `continue-on-error` or set
   `RUSTFLAGS`, and `AGENTS.md`'s list must keep the order. `unsafe_rule.rs` reads every file git tracks and ignores
   string contents.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-09: the dependency policy (D-065)
+
+* `cargo xtask deps` joins the list, second after `rustfmt`: licences, sources, path dependencies and the dated
+  exceptions of `deny.toml`, from the workspace alone. The RustSec advisories, which depend on the day's database,
+  run in `advisories.yml`, outside the list and the definition of done.
+* This closes the open point of the review of 2026-11-16 (no dependency policy).

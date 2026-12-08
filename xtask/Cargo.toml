@@ -15,6 +15,10 @@ anyhow.workspace = true
 clap.workspace = true
 gimli.workspace = true
 object.workspace = true
+# The dependency policy (`deps.rs`, journal/D-065): `cargo metadata`'s JSON,
+# `Cargo.lock` and `deny.toml`.
+serde_json.workspace = true
+toml.workspace = true
 # The 134-baud restart into the bootloader before a flash (`flash.rs`).
 oc-probe = { workspace = true, features = ["cli"] }
 # The browser simulator's demos (`demos.rs`, journal/D-064): a patch file

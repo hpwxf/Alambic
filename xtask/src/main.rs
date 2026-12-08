@@ -17,7 +17,7 @@ mod vcv;
 mod web;
 mod websim;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::flash::FlashArgs;
@@ -62,6 +62,10 @@ enum Command {
     /// Run the commands of the definition of done, as CI does, stopping at
     /// the first failure (journal/D-017).
     Ci,
+    /// Check the dependencies' licences and sources, path dependencies and
+    /// the exceptions of `deny.toml` (journal/D-065); the advisories are
+    /// `cargo deny check advisories`.
+    Deps,
 }
 
 #[derive(Debug, Subcommand)]
@@ -142,6 +146,7 @@ fn main() -> Result<()> {
         },
         Command::Web => web::build()?,
         Command::Ci => ci()?,
+        Command::Deps => deps()?,
     }
 
     Ok(())
@@ -159,6 +164,53 @@ fn ci() -> Result<()> {
         cargo::run(command)?;
     }
     Ok(())
+}
+
+/// Gathers what the dependency policy reads and checks it (journal/D-065):
+/// every breach is printed before the step fails; duplicates are only shown.
+fn deps() -> Result<()> {
+    let root = paths::workspace_root();
+    let tree = cargo::output(&[
+        "tree",
+        "--workspace",
+        "--all-features",
+        "--target",
+        "all",
+        "--edges",
+        "normal,build,dev",
+        "--prefix",
+        "none",
+        "--format",
+        "{p}\t{l}",
+        "--locked",
+    ])?;
+    let metadata = cargo::output(&["metadata", "--no-deps", "--format-version", "1", "--locked"])?;
+    let read = |name: &str| {
+        std::fs::read_to_string(root.join(name)).with_context(|| format!("cannot read {name}"))
+    };
+    let lock = read("Cargo.lock")?;
+    let deny = read("deny.toml")?;
+    let report = xtask::deps::check(&xtask::deps::Inputs {
+        tree: &tree,
+        metadata: &metadata,
+        lock: &lock,
+        deny: &deny,
+        today: xtask::deps::Date::today()?,
+    })?;
+    for warning in &report.warnings {
+        eprintln!("    note: {warning}");
+    }
+    if report.breaches.is_empty() {
+        eprintln!("==> deps: licences, sources, path dependencies and exceptions: ok");
+        return Ok(());
+    }
+    for breach in &report.breaches {
+        eprintln!("    {breach}");
+    }
+    anyhow::bail!(
+        "{} breach(es) of the dependency policy (journal/D-065)",
+        report.breaches.len()
+    )
 }
 
 /// Cross-compiles the firmware and returns the resulting artifact paths.

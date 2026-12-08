@@ -74,6 +74,7 @@ tool file (journal/D-001).
 
 ```sh
 cargo fmt --all -- --check
+cargo xtask deps
 cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
 cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
@@ -140,6 +141,8 @@ rules: a worktree, another machine, a pull request.
 
 ```sh
 cargo xtask ci                              # the definition of done, as CI runs it; stops at the first failure
+cargo xtask deps                            # licences, sources, path dependencies, deny.toml's exception dates
+cargo deny check advisories                 # RustSec advisories (needs cargo-deny 0.20.2 and the network)
 cargo test                                  # host crates only (oc-firmware excluded, see below)
 cargo test -p oc-core some_test_name        # one crate, one test
 
@@ -362,6 +365,16 @@ Details per crate: `docs/agents/code-map.md`.
   Aliases stay for generic instantiations (`playback::Patch`) and trait
   associated types; the older `MilliVolts`, `MilliHertz` and
   `TriggerHistory` aliases stay as they are.
+* **Dependencies** (journal/D-065): `cargo xtask deps`, a step of the
+  definition of done, fails on a licence outside its allow-list
+  (`xtask/src/deps.rs`), a source other than crates.io, a crate that could
+  be published with a path dependency without a version, or an exception of
+  `deny.toml` past its `[revisit YYYY-MM-DD]`. RustSec advisories are
+  `cargo deny check advisories`, in a workflow of their own
+  (`.github/workflows/advisories.yml`), outside the definition of done. An
+  advisory is fixed by updating the lock when a fixed version is compatible;
+  an exception only after reading whether anything reaches the functions it
+  names, and with a revisit date.
 * let-else and inline format arguments (`format!("{x}")`) are the norm.
 * `cargo fmt --all -- --check` must pass; `rustfmt.toml` only pins the
   edition.

@@ -34,6 +34,11 @@ cargo xtask web
 python3 -m http.server -d dist/web 8000       # http://localhost:8000/sim/ for the simulator
 cargo probe save web/sim/demos/<id>.toml       # a demo of the simulator's page: the module's patch, plus its entry in index.json
 
+# Dependency policy (journal/D-065, TESTING.md level 0b)
+cargo xtask deps                              # licences, sources, path dependencies, deny.toml's exception dates
+cargo install --locked cargo-deny@0.20.2      # once: the version advisories.yml pins
+cargo deny check advisories                   # RustSec advisories, fetched from the network
+
 # Measurements on the host
 cargo run -p oc-core --example aliasing --release   # SUPERSAW's folding by FFT, C2-C8 (add a dir for WAVs)
 cargo bench                                         # criterion; HTML report in target/criterion/report/index.html

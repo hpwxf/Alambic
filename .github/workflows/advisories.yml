@@ -1,0 +1,34 @@
+name: Advisories
+
+# RustSec advisories over Cargo.lock (journal/D-065): vulnerabilities, unsound
+# and unmaintained crates, yanked versions. Outside `ci.yml` and the
+# definition of done: the database changes from day to day, so a new advisory
+# is news rather than a breach of the change at hand. The weekly run sees it
+# with no change at all. Exceptions are in `deny.toml`, each with its revisit
+# date, which `cargo xtask deps` checks.
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  schedule:
+    # Mondays, 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  advisories:
+    name: cargo deny (advisories)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The version is pinned so that CI and a local run (TESTING.md) read
+      # `deny.toml` the same way.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
+      - name: Check advisories
+        run: cargo deny check advisories
