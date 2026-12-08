@@ -11,7 +11,7 @@ the reserves of `PLAN.md`.
 | # | Level | Command | Runs on |
 |---|-------|---------|---------|
 | 0 | Static checks | `cargo fmt --all -- --check` / `cargo clippy --all-targets --all-features -- -D warnings` | host |
-| 0b | Dependency policy | `cargo xtask deps`; advisories: `cargo deny check advisories` | host (advisories: network) |
+| 0b | Dependency policy | `cargo xtask deps`; by day: `cargo xtask deps --dates`, `cargo deny check advisories` | host (advisories: network) |
 | 1 | `oc-core` unit & property tests | `cargo test -p oc-core` | host |
 | 2 | `oc-drivers` protocol tests | `cargo test -p oc-drivers` | host |
 | — | VCV Rack ABI robustness | `cargo test -p oc-vcv-ffi` | host |
@@ -51,6 +51,7 @@ lints are checked separately because `oc-firmware` is excluded from
 
 ```sh
 cargo xtask deps                  # a step of the definition of done
+cargo xtask deps --dates          # on demand; CI runs it in advisories.yml
 cargo deny check advisories       # on demand; CI runs it in advisories.yml
 ```
 
@@ -61,13 +62,22 @@ packages actually built and their licences), `cargo metadata`,
 
 * a licence expression no allowed licence satisfies (the list and the
   per-crate MPL-2.0 exceptions are in `xtask/src/deps.rs`), or none;
-* a package from elsewhere than crates.io (another registry, git);
+* a package from elsewhere than crates.io (another registry, git, a path
+  outside the workspace);
 * a workspace crate that could be published while it depends on a path
-  crate without a version: mark it `publish = false`;
+  crate without a version, dev-dependencies aside: mark it
+  `publish = false`;
 * an exception of `deny.toml` whose reason does not end with
-  `[revisit YYYY-MM-DD]`, or whose date is past.
+  `[revisit YYYY-MM-DD]`, or a list of exceptions that is not a list.
 
-Crates built in several versions are listed as notes, not failures.
+Crates built in several versions are listed as notes, not failures. It
+reads nothing that changes with the day, so an old commit replays the
+same (`git bisect`).
+
+`cargo xtask deps --dates` compares the exceptions' revisit dates with
+today, in UTC: it fails on a date past, or more than a year ahead. CI runs
+it beside the advisories, for the same reason: its result changes with
+the day.
 
 `cargo deny check advisories` checks RustSec: vulnerabilities, unsound and
 unmaintained crates, yanked versions, over the targets of `deny.toml`. It
@@ -83,12 +93,13 @@ runs it on push, on pull requests and every Monday
    reaches them (`cargo tree -i <crate>@<version> --target all`, then the
    dependents' sources).
 3. If nothing does, add an exception to `deny.toml` with the reason and a
-   revisit date, three months ahead by default; if something does, the
-   dependency must change.
+   revisit date, three months ahead by default and never more than a year;
+   if something does, the dependency must change.
 
 **Proves:** every package built is under an allowed licence and comes from
-crates.io; each exception was justified and is still within its date; on
-the day it runs, no known advisory hits the graph unexcused.
+crates.io; each exception was justified and, on the day `--dates` runs,
+is within its date; on the day the advisories run, no known advisory hits
+the graph unexcused.
 **Does not prove:** that a dependency is free of defects nobody has
 reported, nor that a licence declared in a manifest is the one its files
 carry.

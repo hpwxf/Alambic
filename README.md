@@ -779,7 +779,7 @@ level 0b).
 cargo test              # host crates only (see below)
 cargo clippy --all-targets --all-features -- -D warnings
 cargo run -p oc-sim     # simulator
-cargo xtask ci          # everything CI checks, in order
+cargo xtask ci          # the definition of done, as CI runs it, in order
 cargo xtask deps        # dependencies: licences, sources, exceptions
 
 cargo xtask build       # cross-compile the firmware (release)

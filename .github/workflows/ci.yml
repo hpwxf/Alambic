@@ -30,8 +30,9 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-  # Licences, sources, path dependencies and the dated exceptions of
-  # `deny.toml` (journal/D-065); the advisories are `advisories.yml`'s.
+  # Licences, sources, path dependencies and the form of `deny.toml`'s
+  # exceptions (journal/D-065); the advisories and the exceptions' dates,
+  # which depend on the day, are `advisories.yml`'s.
   dependencies:
     name: dependency policy
     runs-on: ubuntu-latest

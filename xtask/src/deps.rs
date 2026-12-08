@@ -3,7 +3,9 @@
 //!
 //! Each check is a pure function over the text a tool printed or a file holds, tested below; `cargo xtask deps`
 //! only gathers that text (`cargo tree`, `cargo metadata`, `Cargo.lock`, `deny.toml`) and reports every breach
-//! before failing. The `RustSec` advisories are not here: they need a database fetched from the network, and run in
+//! before failing. [`check`] depends on the workspace alone, so it gives the same result on every day and every
+//! commit replayed; [`check_dates`] compares the exceptions' revisit dates with today, and runs beside the
+//! advisories (`cargo xtask deps --dates`), which depend on the day too. The `RustSec` advisories are not here: they need a database fetched from the network, and run in
 //! their own workflow through `cargo deny check advisories`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,8 +67,6 @@ pub struct Inputs<'a> {
     pub lock: &'a str,
     /// The text of `deny.toml`.
     pub deny: &'a str,
-    /// The day the exceptions are checked against.
-    pub today: Date,
 }
 
 /// The outcome of [`check`]: breaches fail the step, warnings are only printed.
@@ -78,16 +78,19 @@ pub struct Report {
     pub warnings: Vec<String>,
 }
 
-/// Runs every check over `inputs`.
+/// Runs every check that depends on the workspace alone over `inputs`.
 ///
 /// # Errors
 /// When an input cannot be read as what it should be (JSON, TOML, the tree's lines): a malformed input must fail
 /// rather than pass.
 pub fn check(inputs: &Inputs<'_>) -> Result<Report> {
     let mut breaches = licence_breaches(inputs.tree)?;
-    breaches.extend(source_breaches(inputs.lock)?);
+    breaches.extend(source_breaches(
+        inputs.lock,
+        &workspace_members(inputs.metadata)?,
+    )?);
     breaches.extend(wildcard_breaches(inputs.metadata)?);
-    breaches.extend(exception_breaches(inputs.deny, inputs.today)?);
+    breaches.extend(exception_breaches(inputs.deny)?);
     Ok(Report {
         breaches,
         warnings: duplicates(inputs.tree)?,
@@ -277,8 +280,9 @@ impl<'a, F: Fn(&str) -> bool> Parser<'a, F> {
     }
 }
 
-/// Every package of `Cargo.lock` that comes from elsewhere than crates.io: another registry, or git.
-fn source_breaches(lock: &str) -> Result<Vec<String>> {
+/// Every package of `Cargo.lock` that comes from elsewhere than crates.io: another registry, git, or a path outside
+/// the workspace (a package with no source that is not one of `members`).
+fn source_breaches(lock: &str, members: &BTreeSet<String>) -> Result<Vec<String>> {
     let lock: toml::Table = toml::from_str(lock).context("Cargo.lock is not TOML")?;
     let Some(packages) = lock.get("package").and_then(toml::Value::as_array) else {
         bail!("Cargo.lock lists no package");
@@ -286,31 +290,54 @@ fn source_breaches(lock: &str) -> Result<Vec<String>> {
     let mut breaches = Vec::new();
     for package in packages {
         let text = |key: &str| package.get(key).and_then(toml::Value::as_str);
-        // A workspace crate has no source.
-        let Some(source) = text("source") else {
-            continue;
-        };
-        if source != CRATES_IO {
-            breaches.push(format!(
-                "{} {} comes from {source}, not crates.io (journal/D-065)",
-                text("name").unwrap_or("?"),
-                text("version").unwrap_or("?"),
-            ));
+        let name = text("name").unwrap_or("?");
+        let version = text("version").unwrap_or("?");
+        match text("source") {
+            // A path dependency has no source, whether a workspace crate or not.
+            None if members.contains(name) => {}
+            None => breaches.push(format!(
+                "{name} {version} has no source and is not a workspace crate: a path dependency outside the \
+                 workspace (journal/D-065)"
+            )),
+            Some(CRATES_IO) => {}
+            Some(source) => breaches.push(format!(
+                "{name} {version} comes from {source}, not crates.io (journal/D-065)"
+            )),
         }
     }
     Ok(breaches)
 }
 
-/// Every workspace crate that could be published while it depends on a path crate without a version: crates.io
-/// would refuse it, and the dependency is a wildcard.
-fn wildcard_breaches(metadata: &str) -> Result<Vec<String>> {
-    let metadata: serde_json::Value =
+/// The packages of `cargo metadata --no-deps`, as JSON values.
+fn metadata_packages(metadata: &str) -> Result<Vec<serde_json::Value>> {
+    let mut metadata: serde_json::Value =
         serde_json::from_str(metadata).context("cargo metadata did not print JSON")?;
-    let Some(packages) = metadata["packages"].as_array() else {
+    let serde_json::Value::Array(packages) = metadata["packages"].take() else {
         bail!("cargo metadata lists no package");
     };
+    Ok(packages)
+}
+
+/// The names of the workspace's crates, as `cargo metadata --no-deps` lists them.
+fn workspace_members(metadata: &str) -> Result<BTreeSet<String>> {
+    metadata_packages(metadata)?
+        .iter()
+        .map(|package| {
+            package["name"]
+                .as_str()
+                .map(str::to_owned)
+                .context("cargo metadata lists a package without a name")
+        })
+        .collect()
+}
+
+/// Every workspace crate that could be published while it depends on a path crate without a version: crates.io
+/// would refuse it, and the dependency is a wildcard. Dev-dependencies are left out: `cargo publish` drops those
+/// without a version.
+fn wildcard_breaches(metadata: &str) -> Result<Vec<String>> {
+    let packages = metadata_packages(metadata)?;
     let mut breaches = Vec::new();
-    for package in packages {
+    for package in &packages {
         let name = package["name"].as_str().unwrap_or("?");
         // `publish = false` reads as an empty list of registries; absent, as null.
         let unpublished = package["publish"].as_array().is_some_and(Vec::is_empty);
@@ -321,7 +348,8 @@ fn wildcard_breaches(metadata: &str) -> Result<Vec<String>> {
             bail!("cargo metadata gives {name} no dependency list");
         };
         for dependency in dependencies {
-            if dependency["path"].is_string() && dependency["req"].as_str() == Some("*") {
+            let dev = dependency["kind"].as_str() == Some("dev");
+            if !dev && dependency["path"].is_string() && dependency["req"].as_str() == Some("*") {
                 breaches.push(format!(
                     "{name} may be published but depends on {} by path without a version: mark it \
                      `publish = false` (journal/D-065)",
@@ -333,36 +361,83 @@ fn wildcard_breaches(metadata: &str) -> Result<Vec<String>> {
     Ok(breaches)
 }
 
-/// Every exception of `deny.toml`'s `[advisories] ignore` whose reason does not end with `[revisit YYYY-MM-DD]`,
-/// or whose date is past.
-fn exception_breaches(deny: &str, today: Date) -> Result<Vec<String>> {
+/// An exception of `deny.toml`'s `[advisories] ignore`: what it names, and the date its reason ends with.
+struct Exception {
+    named: String,
+    revisit: Option<Date>,
+}
+
+/// The exceptions of `deny.toml`, none if it has no `[advisories] ignore`.
+fn exceptions(deny: &str) -> Result<Vec<Exception>> {
     let deny: toml::Table = toml::from_str(deny).context("deny.toml is not TOML")?;
-    let ignore = deny
-        .get("advisories")
-        .and_then(|advisories| advisories.get("ignore"))
-        .and_then(toml::Value::as_array);
+    let Some(advisories) = deny.get("advisories") else {
+        return Ok(Vec::new());
+    };
+    let Some(advisories) = advisories.as_table() else {
+        bail!("deny.toml: `advisories` is not a table");
+    };
+    let Some(ignore) = advisories.get("ignore") else {
+        return Ok(Vec::new());
+    };
+    let Some(ignore) = ignore.as_array() else {
+        bail!("deny.toml: `[advisories] ignore` is not a list");
+    };
+    Ok(ignore
+        .iter()
+        .map(|entry| Exception {
+            named: entry
+                .get("id")
+                .or_else(|| entry.get("crate"))
+                .and_then(toml::Value::as_str)
+                .or_else(|| entry.as_str())
+                .unwrap_or("?")
+                .to_owned(),
+            revisit: entry
+                .get("reason")
+                .and_then(toml::Value::as_str)
+                .and_then(revisit_date),
+        })
+        .collect())
+}
+
+/// Every exception whose reason does not end with a well-formed `[revisit YYYY-MM-DD]`, whatever the day.
+fn exception_breaches(deny: &str) -> Result<Vec<String>> {
+    Ok(exceptions(deny)?
+        .into_iter()
+        .filter(|exception| exception.revisit.is_none())
+        .map(|exception| {
+            format!(
+                "deny.toml: the exception {} does not end its reason with `[revisit YYYY-MM-DD]` \
+                 (journal/D-065)",
+                exception.named
+            )
+        })
+        .collect())
+}
+
+/// Every exception whose revisit date is past, or more than a year after `today` (a date that far would never be
+/// reached in practice). Exceptions without a date are [`check`]'s.
+///
+/// # Errors
+/// When `deny` is not TOML, or its exceptions are not a list.
+pub fn check_dates(deny: &str, today: Date) -> Result<Vec<String>> {
+    let horizon = Date {
+        year: today.year.saturating_add(1),
+        ..today
+    };
     let mut breaches = Vec::new();
-    for entry in ignore.into_iter().flatten() {
-        let named = entry
-            .get("id")
-            .or_else(|| entry.get("crate"))
-            .and_then(toml::Value::as_str)
-            .or_else(|| entry.as_str())
-            .unwrap_or("?");
-        let reason = entry
-            .get("reason")
-            .and_then(toml::Value::as_str)
-            .unwrap_or("");
-        match revisit_date(reason) {
-            None => breaches.push(format!(
-                "deny.toml: the exception {named} does not end its reason with `[revisit YYYY-MM-DD]` \
-                 (journal/D-065)"
-            )),
+    for exception in exceptions(deny)? {
+        let named = &exception.named;
+        match exception.revisit {
             Some(date) if date < today => breaches.push(format!(
                 "deny.toml: the exception {named} was to be revisited on {date}: read the advisory again, then \
                  remove the exception or give it a new date (journal/D-065)"
             )),
-            Some(_) => {}
+            Some(date) if date > horizon => breaches.push(format!(
+                "deny.toml: the exception {named} is to be revisited on {date}, more than a year ahead: give it a \
+                 nearer date (journal/D-065)"
+            )),
+            _ => {}
         }
     }
     Ok(breaches)
@@ -422,7 +497,10 @@ impl Date {
         else {
             return None;
         };
-        if year.len() != 4 || month.len() != 2 || day.len() != 2 {
+        let digits = |part: &str, count: usize| {
+            part.len() == count && part.bytes().all(|byte| byte.is_ascii_digit())
+        };
+        if !(digits(year, 4) && digits(month, 2) && digits(day, 2)) {
             return None;
         }
         let date = Self {
@@ -435,12 +513,12 @@ impl Date {
         .then_some(date)
     }
 
-    /// The day `days` after 1970-01-01 (Howard Hinnant's `civil_from_days`).
+    /// The day `days` after 1970-01-01 (Howard Hinnant's `civil_from_days`); `None` past the year 65535.
     ///
     /// # Panics
-    /// Never for a day between 1970 and 65535; beyond, the year does not fit.
+    /// Never: the arithmetic always gives a month of 1 to 12 and a day of 1 to 31.
     #[must_use]
-    pub fn from_unix_days(days: u32) -> Self {
+    pub fn from_unix_days(days: u32) -> Option<Self> {
         let z = i64::from(days) + 719_468;
         let era = z.div_euclid(146_097);
         let day_of_era = z.rem_euclid(146_097);
@@ -455,11 +533,11 @@ impl Date {
             shifted_month - 9
         };
         let year = year_of_era + era * 400 + i64::from(month <= 2);
-        Self {
-            year: u16::try_from(year).expect("a year after 1970 fits in u16 until 65535"),
+        Some(Self {
+            year: u16::try_from(year).ok()?,
             month: u8::try_from(month).expect("a month is 1 to 12"),
             day: u8::try_from(day).expect("a day is 1 to 31"),
-        }
+        })
     }
 
     /// Today, in UTC, from the system clock.
@@ -471,8 +549,10 @@ impl Date {
             .duration_since(UNIX_EPOCH)
             .context("the system clock reads before 1970")?
             .as_secs();
-        let days = u32::try_from(seconds / 86_400).context("the system clock is too far ahead")?;
-        Ok(Self::from_unix_days(days))
+        u32::try_from(seconds / 86_400)
+            .ok()
+            .and_then(Self::from_unix_days)
+            .context("the system clock reads after the year 65535")
     }
 }
 
@@ -593,7 +673,7 @@ nameless v1.0.0\t
     }
 
     #[test]
-    fn only_crates_io_is_an_allowed_source() {
+    fn only_crates_io_and_the_workspace_are_allowed_sources() {
         let lock = format!(
             r#"
 version = 4
@@ -616,28 +696,48 @@ source = "git+https://example.org/forked#abc"
 name = "elsewhere"
 version = "2.0.0"
 source = "registry+https://example.org/index"
+
+[[package]]
+name = "beside"
+version = "0.3.0"
 "#
         );
-        let breaches = source_breaches(&lock).unwrap();
-        assert_eq!(breaches.len(), 2, "{breaches:#?}");
+        let members = BTreeSet::from(["oc-core".to_owned()]);
+        let breaches = source_breaches(&lock, &members).unwrap();
+        assert_eq!(breaches.len(), 3, "{breaches:#?}");
         assert!(breaches[0].starts_with("forked 0.1.0 comes from git+"));
         assert!(breaches[1].starts_with("elsewhere 2.0.0 comes from registry+https://example.org"));
+        assert!(breaches[2].starts_with("beside 0.3.0 has no source and is not a workspace crate"));
+    }
+
+    const METADATA: &str = r#"{"packages": [
+        {"name": "unpublished", "publish": [],
+         "dependencies": [{"name": "oc-buildinfo", "req": "*", "path": "/work/crates/oc-buildinfo", "kind": null}]},
+        {"name": "versioned", "publish": null,
+         "dependencies": [{"name": "oc-core", "req": "^0.8.0", "path": "/work/crates/oc-core", "kind": null},
+                          {"name": "serde", "req": "^1.0", "path": null, "kind": null},
+                          {"name": "oc-sim", "req": "*", "path": "/work/crates/oc-sim", "kind": "dev"}]},
+        {"name": "oc-sim", "publish": null,
+         "dependencies": [{"name": "oc-buildinfo", "req": "*", "path": "/work/crates/oc-buildinfo", "kind": "build"}]}
+    ]}"#;
+
+    #[test]
+    fn a_path_dependency_without_a_version_needs_publish_false_unless_dev_only() {
+        let breaches = wildcard_breaches(METADATA).unwrap();
+        assert_eq!(breaches.len(), 1, "{breaches:#?}");
+        assert!(breaches[0].starts_with("oc-sim may be published but depends on oc-buildinfo"));
     }
 
     #[test]
-    fn a_path_dependency_without_a_version_needs_publish_false() {
-        let metadata = r#"{"packages": [
-            {"name": "unpublished", "publish": [],
-             "dependencies": [{"name": "oc-buildinfo", "req": "*", "path": "/work/crates/oc-buildinfo"}]},
-            {"name": "versioned", "publish": null,
-             "dependencies": [{"name": "oc-core", "req": "^0.8.0", "path": "/work/crates/oc-core"},
-                              {"name": "serde", "req": "^1.0", "path": null}]},
-            {"name": "oc-sim", "publish": null,
-             "dependencies": [{"name": "oc-buildinfo", "req": "*", "path": "/work/crates/oc-buildinfo"}]}
-        ]}"#;
-        let breaches = wildcard_breaches(metadata).unwrap();
-        assert_eq!(breaches.len(), 1, "{breaches:#?}");
-        assert!(breaches[0].starts_with("oc-sim may be published but depends on oc-buildinfo"));
+    fn the_workspace_members_are_the_crates_metadata_lists() {
+        assert_eq!(
+            workspace_members(METADATA).unwrap(),
+            BTreeSet::from([
+                "oc-sim".to_owned(),
+                "unpublished".to_owned(),
+                "versioned".to_owned()
+            ])
+        );
     }
 
     const DENY: &str = r#"
@@ -648,39 +748,64 @@ ignore = [
     { id = "RUSTSEC-2026-0575", reason = "no date" },
     "RUSTSEC-2026-0576",
     { crate = "pin-project-lite@0.2.17", reason = "yanked [revisit 2026-13-01]" },
+    { id = "RUSTSEC-2026-0577", reason = "far ahead [revisit 2099-01-01]" },
 ]
 "#;
 
     #[test]
-    fn every_exception_carries_a_revisit_date_not_yet_past() {
-        let breaches = exception_breaches(DENY, date("2026-12-09")).unwrap();
-        assert_eq!(breaches.len(), 4, "{breaches:#?}");
-        assert!(breaches[0].contains("RUSTSEC-2026-0574 was to be revisited on 2026-12-01"));
-        assert!(breaches[1].contains("RUSTSEC-2026-0575 does not end its reason"));
-        assert!(breaches[2].contains("RUSTSEC-2026-0576 does not end its reason"));
-        assert!(breaches[3].contains("pin-project-lite@0.2.17 does not end its reason"));
+    fn every_exception_carries_a_well_formed_revisit_date_whatever_the_day() {
+        let breaches = exception_breaches(DENY).unwrap();
+        assert_eq!(breaches.len(), 3, "{breaches:#?}");
+        assert!(breaches[0].contains("RUSTSEC-2026-0575 does not end its reason"));
+        assert!(breaches[1].contains("RUSTSEC-2026-0576 does not end its reason"));
+        assert!(breaches[2].contains("pin-project-lite@0.2.17 does not end its reason"));
     }
 
     #[test]
-    fn an_exception_holds_on_its_revisit_day() {
+    fn dates_past_or_more_than_a_year_ahead_fail_the_dated_check() {
+        let breaches = check_dates(DENY, date("2026-12-09")).unwrap();
+        assert_eq!(breaches.len(), 2, "{breaches:#?}");
+        assert!(breaches[0].contains("RUSTSEC-2026-0574 was to be revisited on 2026-12-01"));
+        assert!(breaches[1].contains("RUSTSEC-2026-0577 is to be revisited on 2099-01-01"));
+    }
+
+    #[test]
+    fn an_exception_holds_from_a_year_ahead_to_its_revisit_day() {
         let deny = r#"[advisories]
 ignore = [{ id = "RUSTSEC-2026-0110", reason = "x [revisit 2027-03-09]" }]"#;
-        assert_eq!(
-            exception_breaches(deny, date("2027-03-09")).unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            exception_breaches(deny, date("2027-03-10")).unwrap().len(),
-            1
-        );
+        for today in ["2026-03-09", "2027-03-09"] {
+            assert_eq!(
+                check_dates(deny, date(today)).unwrap(),
+                Vec::<String>::new(),
+                "{today}"
+            );
+        }
+        for today in ["2026-03-08", "2027-03-10"] {
+            assert_eq!(check_dates(deny, date(today)).unwrap().len(), 1, "{today}");
+        }
     }
 
     #[test]
     fn no_exception_is_no_breach() {
         assert_eq!(
-            exception_breaches("[graph]\n", date("2026-12-09")).unwrap(),
+            exception_breaches("[graph]\n").unwrap(),
             Vec::<String>::new()
         );
+        assert_eq!(
+            check_dates("[advisories]\nyanked = \"deny\"\n", date("2026-12-09")).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_malformed_exception_list_is_an_error_not_a_pass() {
+        for deny in [
+            "[advisories]\nignore = { id = \"RUSTSEC-2026-0110\" }\n",
+            "advisories = 3\n",
+        ] {
+            assert!(exception_breaches(deny).is_err(), "{deny}");
+            assert!(check_dates(deny, date("2026-12-09")).is_err(), "{deny}");
+        }
     }
 
     #[test]
@@ -701,6 +826,8 @@ ignore = [{ id = "RUSTSEC-2026-0110", reason = "x [revisit 2027-03-09]" }]"#;
             "2027-1-01",
             "27-01-01",
             "2027-01-01-01",
+            "2027-+3-09",
+            "+027-03-09",
             "today",
         ] {
             assert_eq!(Date::parse(wrong), None, "{wrong}");
@@ -709,21 +836,22 @@ ignore = [{ id = "RUSTSEC-2026-0110", reason = "x [revisit 2027-03-09]" }]"#;
 
     #[test]
     fn unix_days_map_to_the_calendar() {
-        assert_eq!(Date::from_unix_days(0), date("1970-01-01"));
-        assert_eq!(Date::from_unix_days(11_016), date("2000-02-29"));
-        assert_eq!(Date::from_unix_days(20_796), date("2026-12-09"));
+        assert_eq!(Date::from_unix_days(0), Some(date("1970-01-01")));
+        assert_eq!(Date::from_unix_days(11_016), Some(date("2000-02-29")));
+        assert_eq!(Date::from_unix_days(20_796), Some(date("2026-12-09")));
+        assert_eq!(Date::from_unix_days(u32::MAX), None);
     }
 
     #[test]
     fn check_gathers_breaches_and_warnings() {
         let report = check(&Inputs {
             tree: TREE,
-            metadata: r#"{"packages": []}"#,
-            lock: "version = 4\n[[package]]\nname = \"oc-core\"\nversion = \"0.8.0\"\n",
+            metadata: METADATA,
+            lock: "version = 4\n[[package]]\nname = \"oc-sim\"\nversion = \"0.8.0\"\n",
             deny: DENY,
-            today: date("2026-12-09"),
         })
         .unwrap();
+        // Two licences, one wildcard, three exceptions; no date checked.
         assert_eq!(report.breaches.len(), 6, "{:#?}", report.breaches);
         assert_eq!(report.warnings.len(), 1);
     }

@@ -26,8 +26,10 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 # An exception names an advisory (`id`) or a yanked version (`crate`). Its
-# reason ends with `[revisit YYYY-MM-DD]`: `cargo xtask deps` fails once the
-# date is past, so the exception is read again rather than forgotten.
+# reason ends with `[revisit YYYY-MM-DD]`, at most a year ahead: `cargo xtask
+# deps` fails without it, and `cargo xtask deps --dates` (advisories.yml)
+# once the date is past, so the exception is read again rather than
+# forgotten.
 ignore = [
     # `cortex-m` 0.7 needs `bare-metal` 0.2, and no `cortex-m` release drops it.
     { id = "RUSTSEC-2026-0110", reason = "bare-metal is deprecated, not unsound; cortex-m 0.7 has no release without it [revisit 2027-03-09]" },

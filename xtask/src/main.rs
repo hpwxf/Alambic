@@ -65,7 +65,13 @@ enum Command {
     /// Check the dependencies' licences and sources, path dependencies and
     /// the exceptions of `deny.toml` (journal/D-065); the advisories are
     /// `cargo deny check advisories`.
-    Deps,
+    Deps {
+        /// Check instead the exceptions' revisit dates against today: run
+        /// beside the advisories, never in the definition of done, which
+        /// must give the same result on any day.
+        #[arg(long)]
+        dates: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -146,7 +152,8 @@ fn main() -> Result<()> {
         },
         Command::Web => web::build()?,
         Command::Ci => ci()?,
-        Command::Deps => deps()?,
+        Command::Deps { dates: false } => deps()?,
+        Command::Deps { dates: true } => deps_dates()?,
     }
 
     Ok(())
@@ -195,7 +202,6 @@ fn deps() -> Result<()> {
         metadata: &metadata,
         lock: &lock,
         deny: &deny,
-        today: xtask::deps::Date::today()?,
     })?;
     for warning in &report.warnings {
         eprintln!("    note: {warning}");
@@ -211,6 +217,24 @@ fn deps() -> Result<()> {
         "{} breach(es) of the dependency policy (journal/D-065)",
         report.breaches.len()
     )
+}
+
+/// Checks the revisit dates of `deny.toml`'s exceptions against today
+/// (journal/D-065): past, or more than a year ahead.
+fn deps_dates() -> Result<()> {
+    let name = "deny.toml";
+    let deny = std::fs::read_to_string(paths::workspace_root().join(name))
+        .with_context(|| format!("cannot read {name}"))?;
+    let today = xtask::deps::Date::today()?;
+    let breaches = xtask::deps::check_dates(&deny, today)?;
+    if breaches.is_empty() {
+        eprintln!("==> deps: revisit dates of the exceptions, on {today}: ok");
+        return Ok(());
+    }
+    for breach in &breaches {
+        eprintln!("    {breach}");
+    }
+    anyhow::bail!("{} exception(s) to revisit (journal/D-065)", breaches.len())
 }
 
 /// Cross-compiles the firmware and returns the resulting artifact paths.

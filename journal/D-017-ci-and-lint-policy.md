@@ -6,7 +6,7 @@
 | **Date** | 2026-12-09 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commit of D-065 ([R10](#r10)) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)) |
 | **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034); the dependency policy of D-065 |
 
 ## 1. Context
@@ -74,8 +74,8 @@ Needs that appeared later:
 **B**, in `.github/workflows/ci.yml`:
 
 * `rustfmt --check`;
-* the dependency policy, `cargo xtask deps` (D-065, [R10](#r10)); the RustSec advisories run in a workflow of
-  their own, `advisories.yml`, outside this list;
+* the dependency policy, `cargo xtask deps` (D-065, [R10](#r10)); what depends on the day (the RustSec advisories,
+  the exceptions' revisit dates) runs in a workflow of its own, `advisories.yml`, outside this list;
 * `cargo clippy --all-targets --all-features -- -D warnings` on the host;
 * `cargo clippy` for `oc-firmware`, `oc-board` and `oc-realtime` on `thumbv7em-none-eabihf`, `-D warnings`
   ([R4](#r4));
@@ -253,7 +253,8 @@ These changes came with other entries and were not recorded here.
 
 ### R10 — 2026-12-09: the dependency policy (D-065)
 
-* `cargo xtask deps` joins the list, second after `rustfmt`: licences, sources, path dependencies and the dated
-  exceptions of `deny.toml`, from the workspace alone. The RustSec advisories, which depend on the day's database,
-  run in `advisories.yml`, outside the list and the definition of done.
+* `cargo xtask deps` joins the list, second after `rustfmt`: licences, sources, path dependencies and the form of
+  `deny.toml`'s exceptions, from the workspace alone. What depends on the day, the RustSec advisories and the
+  exceptions' revisit dates (`cargo xtask deps --dates`), runs in `advisories.yml`, outside the list and the
+  definition of done, so that a commit replays the same on any day.
 * This closes the open point of the review of 2026-11-16 (no dependency policy).

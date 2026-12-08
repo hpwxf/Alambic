@@ -6,7 +6,7 @@
 | **Date** | 2026-12-09 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`license = "MIT OR Apache-2.0"` in `[workspace.package]`), `40e8c3f` / `f12fd71` (`plugin.json`: `"license": "MIT"`) |
+| **Commits** | `1524760` (`license = "MIT OR Apache-2.0"` in `[workspace.package]`), `40e8c3f` / `f12fd71` (`plugin.json`: `"license": "MIT"`); revision: the commits of D-065 ([R2](#r2)) |
 | **Relations** | D-061 takes no code from a GPL-3 source because of it; the dependencies' licences checked by D-065 |
 
 ## 1. Context

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-065 |
-| **Date** | 2026-12-09 ([R0](#r0)) |
+| **Date** | 2026-12-09 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | the commit that adds this entry (`xtask/src/deps.rs`, `deny.toml`, `advisories.yml`, the lock updated) |
+| **Status** | adopted, revised |
+| **Commits** | `7a7a0cb` (this entry, `xtask/src/deps.rs`, `deny.toml`, `advisories.yml`, the lock updated), and the fixes of its review after it |
 | **Relations** | closes the open point of D-017 (no dependency policy, its [R10](D-017-ci-and-lint-policy.md#r10)) and that of D-022 on the dependencies' licences (its [R2](D-022-license.md#r2)); a step of the single list of commands of D-017 (`xtask::ci::STEPS`); follows `make_sound`'s D-008 (licence) and D-016 (CI), and `home3d`'s D-006 (a rule a tool can check is checked by a tool, an `xtask` step rather than an installed tool) |
 
 ## 1. Context
@@ -73,6 +73,13 @@ yanked version by its crate, each with an optional `reason`).
 * a review date written in `reason` (`[revisit YYYY-MM-DD]`), checked by a tool;
 * no date; exceptions reviewed when the lock changes.
 
+**Where the dates are checked**, if they are:
+
+* in `cargo xtask deps`, so in the definition of done: an exception come due fails every pull request, and an old
+  commit no longer replays (`git bisect`);
+* beside the advisories, in their workflow: the definition of done stays the same on any day; it checks only that
+  each exception carries a date.
+
 **What fixes an advisory**:
 
 * the lock updated, when a fixed version is compatible;
@@ -86,14 +93,21 @@ yanked version by its crate, each with an optional `reason`).
   * the licence expression of every package `cargo tree --workspace --all-features --target all --edges
     normal,build,dev` lists, against an allow-list of permissive licences, MPL-2.0 for `cbindgen` and `serialport`
     only;
-  * every package of `Cargo.lock` comes from crates.io;
-  * a workspace crate that depends on a path crate without a version is `publish = false` (`cargo metadata
-    --no-deps`);
-  * every exception of `deny.toml` ends its reason with `[revisit YYYY-MM-DD]`, and the date is not past;
+  * every package of `Cargo.lock` comes from crates.io, or is a workspace crate (`cargo metadata --no-deps`): a path
+    dependency outside the workspace fails;
+  * a workspace crate that depends on a path crate without a version, dev-dependencies aside (`cargo publish`
+    drops them), is `publish = false`;
+  * every exception of `deny.toml` ends its reason with a well-formed `[revisit YYYY-MM-DD]`, and the exceptions
+    are a list;
   * crates built in several versions are printed as notes, not failed.
-* **Advisories**: `cargo deny check advisories`, cargo-deny 0.20.2, in `.github/workflows/advisories.yml`: on push to
-  `master`, on pull requests, every Monday. `deny.toml` holds `[graph]` (the five targets built) and `[advisories]`:
-  `yanked = "deny"`, `unsound = "all"`, the exceptions. Locally on demand (`TESTING.md`, level 0b).
+
+  It reads nothing that changes with the day.
+* **What depends on the day**, in `.github/workflows/advisories.yml` (on push to `master`, on pull requests, every
+  Monday), locally on demand (`TESTING.md`, level 0b):
+  * the advisories, `cargo deny check advisories`, cargo-deny 0.20.2; `deny.toml` holds `[graph]` (the five targets
+    built) and `[advisories]`: `yanked = "deny"`, `unmaintained = "all"`, `unsound = "all"`, the exceptions;
+  * the exceptions' revisit dates, `cargo xtask deps --dates`: a date past fails, and so does a date more than a
+    year ahead.
 * **Fixes**: the lock updated first (`serde_json`, `pin-project-lite`, `lru`, `rustix`, then `serde`);
   `publish = false` on `oc-sim` and `oc-vcv-ffi`; exceptions, revisited on 2027-03-09, for `bare-metal` and the nine
   `heapless` advisories: `postcard`, `usb-device` and `faster-hex` use `heapless::Vec` and `heapless::String` alone,
@@ -106,6 +120,12 @@ yanked version by its crate, each with an optional `reason`).
 * C rather than B (`home3d`'s D-006): a step of the definition of done needs no tool to install and gives the same
   result on every machine and every day; the toolchain's own commands give licences and sources, so only the
   advisories need cargo-deny.
+* The revisit dates beside the advisories rather than in `cargo xtask deps`: in the definition of done, an
+  exception come due would fail every pull request until `master` changes, and a commit replayed later (`git
+  bisect`) would fail for a reason it does not hold. Beside the advisories, a date come due is news like a new
+  advisory, and the definition of done still checks that every exception has a date.
+* A date at most a year ahead rather than any date: a date never reached would make the exception permanent, the
+  signal of field 5.
 * `cargo tree` rather than `cargo metadata` for the licences: `cargo metadata` would fail on crates that are never
   built. `--target all` rather than the five targets: stricter, and one call.
 * `cargo deny` rather than `cargo audit` for the advisories: it knows the targets, so it ignores what only another
@@ -115,8 +135,7 @@ yanked version by its crate, each with an optional `reason`).
   workflow apart from `ci.yml` runs weekly without replaying the whole CI.
 * `unsound = "all"` rather than the default: every crate of the firmware's graph that carries an advisory is
   transitive (`heapless` through `postcard` and `usb-device`), so the default would report none of them.
-* An expired exception fails `cargo xtask deps` rather than warns: the date is ours, written in advance, so the
-  failure is foreseen, unlike a new advisory; a warning is read by nobody.
+* An exception come due fails rather than warns: a warning is read by nobody.
 * The lock updated rather than an exception, wherever a compatible version is fixed: an exception keeps the defect.
 * Duplicates reported rather than failed: most come from the embedded HAL (`embedded-hal` 0.2 and 1.0) and from
   `gix`, out of the project's hands.
@@ -139,3 +158,16 @@ yanked version by its crate, each with an optional `reason`).
 * Licences, sources, path dependencies and dated exceptions by `cargo xtask deps`, a step of the definition of done;
   RustSec advisories by `cargo deny` in a workflow of their own, unsound ones across the whole graph. The lock
   updated, two crates marked `publish = false`, exceptions for `bare-metal` and `heapless`.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-09: the review's fixes
+
+* The exceptions' dates leave `cargo xtask deps` for `cargo xtask deps --dates`, beside the advisories: checked in the
+  definition of done, a date come due would have failed every pull request and every commit replayed later. The
+  definition of done keeps the check that each exception has a date; `--dates` also refuses a date more than a year
+  ahead.
+* A package of the lock without a source that is not a workspace crate (a path outside the workspace) now fails; it
+  passed as a workspace crate.
+* Dev-dependencies left out of the path rule (`cargo publish` drops them); a list of exceptions that is not a list
+  fails rather than passes; a date with a sign no longer reads.
