@@ -454,8 +454,8 @@ fn dist_moves_the_levels_from_uniform_through_gaussian_to_binary() {
     let (uniform, _) = with(0);
     let (gaussian, _) = with(500);
     let (_, binary) = with(FULL);
-    // A quarter of a uniform's levels lie within 0.25; a third of a
-    // Gaussian's of the same deviation.
+    // A quarter of a uniform's levels lie within 0.25; three fifths of a
+    // Gaussian's, half as wide.
     assert!(gaussian > uniform * 6 / 5, "{uniform} {gaussian}");
     assert!(binary > RATE as usize * 9 / 10, "{binary}");
 }
@@ -554,4 +554,70 @@ fn a_decay_turned_back_off_opens_the_level_without_a_trigger() {
     sound.decay = COURSE;
     voice.apply(&Coefficients::new(&sound, RATE));
     assert!(peak(&mut voice, 480) > 500);
+}
+
+/// Rising and falling edges in `played`.
+fn transitions(played: &[f32]) -> usize {
+    played
+        .windows(2)
+        .filter(|pair| pair[0].to_bits() != pair[1].to_bits())
+        .count()
+}
+
+#[test]
+fn a_walk_moves_at_its_rate_whatever_byte_left() {
+    // 10 Hz · 2^6 = 640 Hz, wandering as far as it can.
+    let walk = lane(Program::Walk, 600, FULL).coefficients(RATE);
+    let fresh = transitions(&samples(&lane(Program::Walk, 600, FULL), RATE as usize));
+    // `BYTE`'s first formula starts at its lowest level, minus full scale,
+    // which the clocked programs' shared state keeps across the change.
+    let byte = lane(Program::Byte, 1_000, 0).coefficients(RATE);
+    let mut voice = LaneVoice::new(0x1234_5678);
+    voice.apply(&byte);
+    for _ in 0..10 {
+        voice.next(&byte);
+    }
+    voice.apply(&walk);
+    let played: Vec<f32> = (0..RATE).map(|_| voice.next(&walk)).collect();
+    let after = transitions(&played);
+    assert!(after * 10 > fresh * 9, "{after} after BYTE, {fresh} fresh");
+}
+
+#[test]
+fn a_gaussian_draw_is_never_clipped() {
+    let gaussian = Lane {
+        extra: FULL / 2,
+        ..colour(WHITE)
+    };
+    let played = samples(&gaussian, RATE as usize);
+    let ends = played.iter().filter(|value| value.abs() >= 1.0).count();
+    // Fewer than one in ten thousand at full scale.
+    assert!(ends * 10_000 < played.len(), "{ends} of {}", played.len());
+}
+
+#[test]
+fn chaos_never_settles_on_a_cycle() {
+    // A step each sample, `r` from 3.7 to 4, where the map is chaotic: in
+    // `f32` it would fall into a cycle of a few thousand steps.
+    for shape in [700, 800, 900, FULL] {
+        let mut coefficients = lane(Program::Chaos, 1_000, shape).coefficients(RATE);
+        if let super::kind::Kind::Chaos(clock) = &mut coefficients.kind {
+            clock.step = u32::MAX;
+        }
+        let mut voice = LaneVoice::new(0x1234_5678);
+        voice.apply(&coefficients);
+        let played: Vec<u32> = (0..200_000)
+            .map(|_| voice.next(&coefficients).to_bits())
+            .collect();
+        // The last thousand steps never played within 50 000 steps before.
+        let window = 1_024;
+        let last = &played[played.len() - window..];
+        let start = played.len() - window;
+        let repeat = (start - 50_000..start).rfind(|&from| &played[from..from + window] == last);
+        assert_eq!(
+            repeat.map(|from| start - from),
+            None,
+            "a cycle of so many steps, shape {shape}"
+        );
+    }
 }
