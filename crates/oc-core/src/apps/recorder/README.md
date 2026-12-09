@@ -20,7 +20,7 @@ patch keeps the settings, not the take nor its range.
 | `IN1` (input) | `CV1` | voice 1, recorded |
 | `IN2` (input) | `CV2` | voice 2, recorded with `VOICES 2` |
 | `A` | A | voice 1 |
-| `B` | B | voice 2 |
+| `B` | B | voice 2; 0 V with one voice |
 
 C and D stay free for another app. The jacks are the defaults; the routing
 page moves each port as for any app (README, *Apps and the app menu*): `REC`
@@ -40,8 +40,8 @@ outputs can be read the same way.
   short trigger is kept even at `100HZ`.
 
 **Recording** writes a frame of every voice at `RATE`. While it records,
-the outputs carry what the inputs read. `MODE` decides where a recording
-goes:
+the outputs carry what the voices recorded read; with one voice, B stays
+at 0 V, as it does in playback. `MODE` decides where a recording goes:
 
 * `OVERWRITE` starts a new take, with the voices, rate and kinds set now;
   the range becomes the whole take;

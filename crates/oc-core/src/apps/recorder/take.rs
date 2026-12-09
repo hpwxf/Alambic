@@ -63,6 +63,52 @@ impl Position {
     }
 }
 
+/// The playback's speed against the recording, as a fraction: a ratio,
+/// times the recorded clock's period over the current one with
+/// `SPEED CLOCK`. Each term is a `u8` times a `u32`, below 2^40, which
+/// bounds the step's arithmetic for any input (issue #76).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Speed {
+    multiplier: u64,
+    divisor: u64,
+}
+
+impl Speed {
+    /// The ratio `(multiplier, divisor)`, times `recorded / now` when both
+    /// periods, in microseconds, are known.
+    #[must_use]
+    pub fn new((multiplier, divisor): (u8, u8), periods: Option<(u32, u32)>) -> Self {
+        let (recorded, now) = periods.unwrap_or((1, 1));
+        Self {
+            multiplier: u64::from(multiplier) * u64::from(recorded),
+            divisor: u64::from(divisor.max(1)) * u64::from(now.max(1)),
+        }
+    }
+
+    /// The playback's step for `elapsed` microseconds at `rate`, in 16.16
+    /// frames; `carry` keeps what is left below the last bit for the next
+    /// step, so that the playhead does not drift behind the rate.
+    ///
+    /// Computed in `u128`: a tick of 1 s (the longest the engine reports) at
+    /// 1 kHz, `X4` and a recorded period of 2 s make 2^53 before the 16
+    /// bits of fraction, past a `u64` after them; any input stays below
+    /// 2^99. The divisor stays below 2^60, so the carry fits its `u64`; only
+    /// a step past a `u64`, out of reach of any tempo, saturates, as the
+    /// playhead does.
+    pub fn step(self, elapsed: u32, rate: Rate, carry: &mut u64) -> u64 {
+        let frames = u128::from(elapsed) * u128::from(rate.hertz()) * u128::from(self.multiplier);
+        let divisor = u128::from(self.divisor) * 1_000_000;
+        let total = (frames << FRACTION_BITS) + u128::from(*carry);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a remainder below the divisor, under 2^60"
+        )]
+        let remainder = (total % divisor) as u64;
+        *carry = remainder;
+        u64::try_from(total / divisor).unwrap_or(u64::MAX)
+    }
+}
+
 /// How often a frame is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rate {
