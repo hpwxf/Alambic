@@ -225,8 +225,8 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if let Command::Ports = cli.command {
         let candidates = port::candidates()?;
-        for path in &candidates.ours {
-            println!("{path}");
+        for port in &candidates.ours {
+            println!("{}", port.path);
         }
         for path in &candidates.unidentified {
             eprintln!(

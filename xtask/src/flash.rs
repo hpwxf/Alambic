@@ -43,7 +43,7 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
     };
 
     println!("firmware: {}", artifact.elf.display());
-    let hex = write_gated_hex(&artifact)?;
+    let gated = write_gated_hex(&artifact)?;
 
     let loader = teensy_loader_cli_path();
     let loader_display = loader.as_ref().map_or_else(
@@ -61,8 +61,8 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
             oc_probe::port::RESTART_BAUD
         );
         println!(
-            "dry-run: would invoke `{loader_display} --mcu=TEENSY40 -w -v {}`",
-            hex.display()
+            "dry-run: would invoke `{loader_display} --mcu=TEENSY40 -w -v <a private copy of {}>`",
+            gated.path.display()
         );
         if loader.is_none() {
             eprintln!(
@@ -83,8 +83,42 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
 
     confirm_flash(args.yes)?;
 
+    // The loader reads its file by path after the confirmation; a private
+    // copy of the bytes the gate checked keeps a concurrent `hex`, `flash`
+    // or `ci` rewriting `dist/` from changing what it writes.
+    let private = private_copy(&gated.bytes)?;
     restart_into_loader(args.port.as_deref());
-    invoke_loader(&loader, &hex)
+    let result = invoke_loader(&loader, &private);
+    if let Err(error) = std::fs::remove_file(&private) {
+        eprintln!("warning: cannot remove {}: {error}", private.display());
+    }
+    result
+}
+
+/// The HEX the gate passed: where it was written, and the bytes checked.
+pub(crate) struct GatedHex {
+    /// `dist/oc-firmware.hex` or its variant's name.
+    pub(crate) path: PathBuf,
+    /// The file's bytes as the gate read them.
+    pub(crate) bytes: Vec<u8>,
+}
+
+/// Writes `bytes` to a new file of this process in the temporary directory,
+/// refusing one that already exists.
+fn private_copy(bytes: &[u8]) -> Result<PathBuf> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let path = std::env::temp_dir().join(format!("oc-firmware-{}-{nanos}.hex", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .with_context(|| format!("cannot create {}", path.display()))?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .with_context(|| format!("cannot write {}", path.display()))?;
+    Ok(path)
 }
 
 /// Writes the HEX of `artifact` under `dist/` and runs the whole gate on
@@ -93,8 +127,19 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
 /// read back, found to hold the same bytes (`oc_image::flash::elf_and_hex`).
 /// `cargo xtask hex` and `cargo xtask flash` both go through here, so the
 /// HEX CI publishes and the one the loader writes passed the same checks.
-/// A HEX the gate refuses is removed, so `dist/` never holds one.
-pub(crate) fn write_gated_hex(artifact: &FirmwareArtifact) -> Result<PathBuf> {
+/// The HEX of an earlier build is removed first and a HEX the gate refuses
+/// after, so `dist/` never holds one that did not pass for this ELF.
+pub(crate) fn write_gated_hex(artifact: &FirmwareArtifact) -> Result<GatedHex> {
+    let hex = artifact.hex_path();
+    match std::fs::remove_file(&hex) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("cannot remove the earlier {}", hex.display()));
+        }
+    }
+
     if let Err(rejection) = validate::validate_target_path(&artifact.elf) {
         print_rejections(std::slice::from_ref(&rejection));
         bail!("pre-flash validation failed");
@@ -113,7 +158,6 @@ pub(crate) fn write_gated_hex(artifact: &FirmwareArtifact) -> Result<PathBuf> {
         }
     };
 
-    let hex = artifact.hex_path();
     llvm::objcopy_ihex(&artifact.elf, &hex)?;
     let hex_bytes =
         std::fs::read(&hex).with_context(|| format!("cannot read {}", hex.display()))?;
@@ -136,7 +180,10 @@ pub(crate) fn write_gated_hex(artifact: &FirmwareArtifact) -> Result<PathBuf> {
         checked.hex.sha256_hex(),
         checked.hex.bytes().len()
     );
-    Ok(hex)
+    Ok(GatedHex {
+        path: hex,
+        bytes: hex_bytes,
+    })
 }
 
 /// Prints every rejection clearly to stderr.

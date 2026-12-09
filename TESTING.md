@@ -394,8 +394,12 @@ compared where both exist, by Levels 7 and 8, not here: `cargo test` runs
 before the firmware is built.
 `cargo test -p oc-probe` also checks which serial ports the tools open
 without being told (`tests/port.rs`): only those with the module's USB
-identifiers; a port the host lists without them only when named with
-`--port`.
+identifiers, and only while they belong to one device (those identifiers
+are shared with other Rust Teensy 4 firmwares); a port the host lists
+without them only when named with `--port`. `cargo test -p xtask` pins
+`cargo xtask hex` and `cargo xtask flash` to that gate (`tests/hex_gate.rs`):
+both write the HEX through it, and the loader gets a private copy of the
+bytes it checked.
 `cargo test -p oc-halfkay` checks the bootloader reports cut from it, and
 `cargo test -p oc-web` the browser core (journal/D-031).
 
@@ -668,7 +672,11 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    running. `cargo probe reboot` against a firmware of another protocol
    says so, then restarts it at 134 baud. With another Teensyduino board
    plugged in beside it, that board keeps running (its port has other USB
-   identifiers and is never opened). In the browser tool (9.1c), with a
+   identifiers and is never opened). With a second module, or another Rust
+   Teensy 4 firmware logging over USB (`imxrt-log`, which shows the
+   module's identifiers `5824:27dd`), plugged in beside it, `cargo xtask
+   flash` restarts neither and asks for `--port`; with `--port` naming the
+   module's port, only the module restarts. In the browser tool (9.1c), with a
    firmware of another protocol on the module: *Connect* says so ("the module
    speaks protocol N"), then *Install* restarts it at 134 baud and installs.
 
@@ -1512,6 +1520,12 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   check it by hand after a change to the firmware's boot or to
   `stress.rs`:
   `cargo clippy -p oc-firmware --target thumbv7em-none-eabihf --features settings-stress -- -D warnings`.
+* **Choosing the module's port on Windows.** `serialport` 4.10.1 reports a
+  port without USB identifiers there for a COM port known only from the
+  registry and for a composite device's interface (`MI_xx`) whose parent
+  hardware ID it cannot read. The module is composite, so on Windows
+  `cargo xtask flash` and `cargo probe` may not recognise it and need
+  `--port` (journal/D-016). Not tried on Windows.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;

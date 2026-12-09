@@ -818,10 +818,14 @@ cargo xtask flash --yes        # no confirmation prompt (for CI)
 ```
 
 To restart the module into its bootloader, the command opens only the
-serial ports that carry the module's USB identifiers: at that line rate any
-Teensyduino board would restart too, and the loader would write into it.
-Where the host lists ports without their identifiers (FreeBSD, a platform
-UART on Linux), name the module's with `--port`, or press PROGRAM.
+serial ports that carry the module's USB identifiers, and only while they
+belong to one device: at that line rate any Teensyduino board would restart
+too, and the loader would write into it, and the module's identifiers are
+shared with other Rust Teensy 4 firmwares. When no port of the module is
+found, it may be unplugged or already in its bootloader: press PROGRAM.
+Name the module's port with `--port` only when it is there but not
+recognised (a host that lists ports without USB identifiers, such as
+FreeBSD) or when several devices show its identifiers.
 
 The upload itself is delegated to `teensy_loader_cli` (`brew install
 teensy_loader_cli` on macOS), which speaks the proven HalfKay HID protocol.

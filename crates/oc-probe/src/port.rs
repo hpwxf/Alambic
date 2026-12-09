@@ -55,7 +55,7 @@ pub fn open(path: &str) -> anyhow::Result<(Session, ModuleInfo)> {
 /// # Errors
 ///
 /// When the host cannot list its ports, or, `path` left out, lists only
-/// ports it cannot identify ([`Unidentified`]).
+/// ports it cannot identify ([`Refused`]).
 pub fn restart_into_loader(path: Option<&str>) -> anyhow::Result<Vec<String>> {
     let paths = match path {
         Some(path) => vec![path.to_owned()],
@@ -86,7 +86,7 @@ pub struct Listed {
 }
 
 /// What the host says a serial port is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     /// A USB port, with the identifiers its device declares.
     Usb {
@@ -94,6 +94,9 @@ pub enum Kind {
         vid: u16,
         /// The product identifier.
         pid: u16,
+        /// The device's serial number, when it declares one and the host
+        /// reports it: what tells two devices of one pair apart.
+        serial: Option<String>,
     },
     /// A port the host lists without saying on which bus it is.
     Unidentified,
@@ -103,10 +106,11 @@ pub enum Kind {
 
 impl From<serialport::SerialPortInfo> for Listed {
     fn from(port: serialport::SerialPortInfo) -> Self {
-        let kind = match &port.port_type {
+        let kind = match port.port_type {
             SerialPortType::UsbPort(usb) => Kind::Usb {
                 vid: usb.vid,
                 pid: usb.pid,
+                serial: usb.serial_number,
             },
             SerialPortType::Unknown => Kind::Unidentified,
             SerialPortType::PciPort | SerialPortType::BluetoothPort => Kind::Other,
@@ -118,11 +122,23 @@ impl From<serialport::SerialPortInfo> for Listed {
     }
 }
 
+/// The serial ports one module shows: the text log and the probe.
+const PORTS_PER_MODULE: usize = 2;
+
+/// A port with the module's USB identifiers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ours {
+    /// Where to open it.
+    pub path: String,
+    /// Its device's serial number, if known.
+    pub serial: Option<String>,
+}
+
 /// The host's serial ports sorted for the choice of the module's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Candidates {
     /// The ports with the module's USB identifiers.
-    pub ours: Vec<String>,
+    pub ours: Vec<Ours>,
     /// The ports the host cannot identify.
     pub unidentified: Vec<String>,
 }
@@ -139,8 +155,11 @@ impl Candidates {
                 continue;
             }
             match port.kind {
-                Kind::Usb { vid, pid } if vid == VID && pid == PID => {
-                    candidates.ours.push(port.path);
+                Kind::Usb { vid, pid, serial } if vid == VID && pid == PID => {
+                    candidates.ours.push(Ours {
+                        path: port.path,
+                        serial,
+                    });
                 }
                 Kind::Unidentified => candidates.unidentified.push(port.path),
                 Kind::Usb { .. } | Kind::Other => {}
@@ -154,40 +173,86 @@ impl Candidates {
     /// it at [`RESTART_BAUD`] restarts any Teensyduino board into its
     /// bootloader, where the loader would then write this firmware.
     ///
+    /// The module's identifiers are not this project's alone ([`VID`]), so
+    /// they are trusted for one device only: two devices showing them, told
+    /// apart by their serial numbers or, without them, by more ports than
+    /// one module has, are refused too.
+    ///
     /// # Errors
     ///
-    /// When no port is the module's but some cannot be identified: the
-    /// module may be one of them, and only the user can say which.
-    pub fn to_open(self) -> Result<Vec<String>, Unidentified> {
+    /// When no port is the module's but some cannot be identified, or when
+    /// the module's identifiers are on more than one device: only the user
+    /// can say which port is meant.
+    pub fn to_open(self) -> Result<Vec<String>, Refused> {
         if self.ours.is_empty() && !self.unidentified.is_empty() {
-            return Err(Unidentified {
+            return Err(Refused::Unidentified {
                 paths: self.unidentified,
             });
         }
-        Ok(self.ours)
+        let several = match self
+            .ours
+            .iter()
+            .map(|port| port.serial.as_deref())
+            .collect::<Option<Vec<_>>>()
+        {
+            Some(mut serials) => {
+                serials.sort_unstable();
+                serials.dedup();
+                serials.len() > 1
+            }
+            None => self.ours.len() > PORTS_PER_MODULE,
+        };
+        let paths = self.ours.into_iter().map(|port| port.path).collect();
+        if several {
+            return Err(Refused::SeveralDevices { paths });
+        }
+        Ok(paths)
     }
 }
 
-/// No port identifies itself as the module's, and some the host cannot
-/// identify might be: opening one could restart another board.
+/// Why no port is opened without being named: opening the wrong one could
+/// restart another board into its bootloader.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unidentified {
-    /// The ports the host cannot identify.
-    pub paths: Vec<String>,
+pub enum Refused {
+    /// No port has the module's identifiers, and some the host lists carry
+    /// none: on Linux, platform UARTs (`ttyS*`); elsewhere, possibly the
+    /// module.
+    Unidentified {
+        /// The ports without USB identifiers.
+        paths: Vec<String>,
+    },
+    /// The module's identifiers are on more than one device: they are not
+    /// this project's alone ([`VID`]).
+    SeveralDevices {
+        /// The ports with the module's identifiers.
+        paths: Vec<String>,
+    },
 }
 
-impl std::fmt::Display for Unidentified {
+impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "no serial port identifies itself as the module's (USB {VID:04x}:{PID:04x}), and the host \
-             cannot tell what {} are: name the module's port with `--port`",
-            self.paths.join(", ")
-        )
+        match self {
+            Self::Unidentified { paths } => write!(
+                f,
+                "no port of the module found (USB {VID:04x}:{PID:04x}): it may be unplugged, \
+                 already in its bootloader, or running a firmware with other identifiers; \
+                 press PROGRAM. {} carry no USB identifiers and are left alone; name the \
+                 module's port with `--port` only if it is one of them",
+                paths.join(", ")
+            ),
+            Self::SeveralDevices { paths } => write!(
+                f,
+                "the module's USB identifiers ({VID:04x}:{PID:04x}) are on more than one device \
+                 ({}): another module, or another Rust firmware logging over USB or built from \
+                 the embedded USB crates' examples, which use the same pair; name the \
+                 module's port with `--port`",
+                paths.join(", ")
+            ),
+        }
     }
 }
 
-impl std::error::Error for Unidentified {}
+impl std::error::Error for Refused {}
 
 /// The host's serial ports, sorted for the choice of the module's.
 ///
@@ -206,7 +271,7 @@ pub fn candidates() -> anyhow::Result<Candidates> {
 /// # Errors
 ///
 /// When no port answers, with what each one said, or, `path` left out, when
-/// the host lists only ports it cannot identify ([`Unidentified`]).
+/// the host lists only ports it cannot identify ([`Refused`]).
 pub fn find(path: Option<&str>) -> anyhow::Result<(String, Session, ModuleInfo)> {
     if let Some(path) = path {
         let (session, info) = open(path)?;

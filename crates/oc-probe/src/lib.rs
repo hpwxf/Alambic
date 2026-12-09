@@ -17,7 +17,13 @@ pub mod patch;
 pub mod port;
 pub mod render;
 
-/// The module's USB identifiers (the pid.codes test pair its firmware uses).
+/// The module's USB identifiers: the pair of the Rust embedded USB crates'
+/// examples and of `imxrt-log`'s USB logger (`usb-device`, `imxrt-usbd`,
+/// `imxrt-hal`, `teensy4-bsp`); `0x5824` looks like obdev's shared vendor
+/// `0x16C0` (5824 in decimal) written as hex. Nothing allocates them to this
+/// project: another module, or any Rust Teensy 4 firmware logging over USB
+/// or built from those examples, shows the same, so `port` trusts them for
+/// one device only.
 pub const VID: u16 = 0x5824;
 /// See [`VID`].
 pub const PID: u16 = 0x27dd;

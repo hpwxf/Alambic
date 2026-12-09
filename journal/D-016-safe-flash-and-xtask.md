@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-016 |
-| **Date** | 2026-12-09 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-09 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`xtask build`, `size`, `hex`), `ec140ed` (`xtask flash`, `validate.rs`), `6f81467` (layout checks), `2deca8a` (features relayed); revisions: `ec140ed` ([R1](#r1)), `86e80dd` ([R2](#r2)), `fb6f3a1`, `63a6608`, `1438b5c`, `6e02676` ([R3](#r3)), and the fix of issue #82 ([R4](#r4)) |
+| **Commits** | `1524760` (`xtask build`, `size`, `hex`), `ec140ed` (`xtask flash`, `validate.rs`), `6f81467` (layout checks), `2deca8a` (features relayed); revisions: `ec140ed` ([R1](#r1)), `86e80dd` ([R2](#r2)), `fb6f3a1`, `63a6608`, `1438b5c`, `6e02676` ([R3](#r3)), and the fix of issue #82 ([R4](#r4)) with its review ([R5](#r5)) |
 | **Relations** | HalfKay in ROM (D-007); the layout checklist of D-004; the CI of D-017; the reserved flash of D-028 and D-060; the 134-baud restart of D-029; the gate shared with the browser flasher of D-031; the release images of D-034 |
 
 ## 1. Context
@@ -57,7 +57,13 @@ Needs that appeared later:
 **Which ports the restart opens** ([R4](#r4)):
 
 * every port that may be the module's, a port the host lists without USB identifiers included;
-* only the ports with the module's USB identifiers, or the one the user names (`--port`).
+* only the ports with the module's USB identifiers, or the one the user names (`--port`);
+* those ports only while they belong to one device: the pair is not this project's alone ([R5](#r5)).
+
+**What the loader reads** ([R5](#r5)):
+
+* `dist/oc-firmware.hex`, by path, after the confirmation;
+* a private copy of the bytes the gate checked.
 
 ## 3. Decision
 
@@ -83,13 +89,16 @@ same gate.
 **Flashing** (`xtask/src/flash.rs`):
 
 * `flash` always builds from the sources, then runs the whole gate on the ELF and the HEX it writes; the loader is
-  **never** run on a rejected image. `hex` runs the same gate; a HEX it refuses is removed from `dist/` ([R4](#r4)).
+  **never** run on a rejected image. `hex` runs the same gate; the HEX of an earlier build is removed first, and a HEX
+  the gate refuses after ([R4](#r4), [R5](#r5)).
 * It prints the image's facts and the SHA-256 of the ELF and of the HEX.
 * It asks for confirmation, and refuses without a terminal unless `--yes`; `--dry-run` stops before any upload.
 * It asks a running module to restart into its bootloader by setting its serial ports to 134 baud
   (`oc_probe::port`, D-029, [R3](#r3)); otherwise the operator is told to press PROGRAM. It opens only the ports with
-  the module's USB identifiers, or the one named with `--port` ([R4](#r4)).
-* It hands the HEX to `teensy_loader_cli`.
+  the module's USB identifiers, or the one named with `--port` ([R4](#r4)); when those identifiers are on more than
+  one device, told apart by serial number or, without one, by more than the module's two ports, it opens none and
+  asks for `--port` ([R5](#r5)).
+* It hands `teensy_loader_cli` a private copy of the HEX bytes the gate checked ([R5](#r5)).
 * There is **no USB detection**: the tool never says a device was found.
 
 CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)), which compares its ELF and HEX ([R4](#r4)).
@@ -119,6 +128,11 @@ CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)), which compa
 * **Only identified ports rather than every candidate** ([R4](#r4)). 134 baud restarts any Teensyduino board into
   HalfKay, and `teensy_loader_cli -w` would then write this firmware into it. A port the host lists without USB
   identifiers may be another board's; only the user can say it is the module's.
+* **One device with the module's identifiers rather than any number** ([R5](#r5)). `0x5824:0x27dd` is the pair of the
+  Rust embedded USB crates' examples and of `imxrt-log`'s logger, not allocated to this project: a second module, or
+  another Rust Teensy 4 firmware, shows it too, and the loader would write whichever enters HalfKay first.
+* **A private copy for the loader rather than `dist/`'s file** ([R5](#r5)). The loader reads its file after the
+  confirmation; a concurrent `hex`, `flash` or `ci` can rewrite `dist/` in between.
 
 ## 5. What would change our mind
 
@@ -126,6 +140,9 @@ CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)), which compa
   as the browser has.
 * Flashing from the command line an image built elsewhere (a CI or release artefact): `cargo xtask flash` always
   rebuilds, so the image it flashes is not the one CI produced. The browser flasher takes such an image (D-031).
+* Two devices with the module's USB identifiers on one host being common (several modules on a bench, other Rust
+  Teensy 4 firmwares): refusing without `--port` would become a burden, and the module would need identifiers of its
+  own, or a serial number that tells modules apart ([R5](#r5)).
 
 ## Revisions
 
@@ -185,3 +202,16 @@ These changes came with other entries, or with none, and were not recorded here.
   reads those identifiers from `/sys/class/tty` on Linux, so a USB port there has them; ports without them are
   platform UARTs (Linux), every port on FreeBSD and illumos, and a device Windows cannot describe. Such a port is
   now opened only when named with `--port`, new on `flash`; listed alone, they are refused with a request for it.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-09: the review's fixes (issue #82)
+
+* `0x5824:0x27dd` is not the pid.codes test pair, as the code said: it is the pair of `usb-device`'s, `imxrt-usbd`'s,
+  `imxrt-hal`'s and `teensy4-bsp`'s examples and of `imxrt-log`'s USB logger. The restart opens the module's ports
+  only while they belong to one device; otherwise it asks for `--port`. The firmware declares no serial number, so
+  in practice more than two ports with the pair are refused.
+* The refusal for ports without identifiers says first that no port of the module was found (unplugged, already in
+  its bootloader, another firmware; press PROGRAM): on Linux those ports are platform UARTs, not the module.
+* The loader gets a private copy of the bytes the gate checked; `write_gated_hex` removes an earlier HEX before
+  anything, so a refused ELF no longer leaves one; `xtask/tests/hex_gate.rs` pins both commands to it.

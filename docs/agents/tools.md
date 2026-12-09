@@ -65,7 +65,8 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   HEX they write (`oc_image::flash::elf_and_hex`, through
   `xtask/src/flash.rs`'s `write_gated_hex`): the ELF laid out as flash
   contents, the HEX read back, the same bytes in both; a refused HEX is
-  removed. A check on the real firmware belongs there, not in a test that
+  removed, an earlier one first; the loader gets a private copy of the
+  bytes checked (`xtask/tests/hex_gate.rs`). A check on the real firmware belongs there, not in a test that
   skips when the artifacts are missing: `cargo test` runs before the
   firmware is built.
 * **`oc-probe`'s command line** (`serialport`, `clap`, `png`, the `port`
@@ -93,7 +94,9 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   a module port to 134 baud, which every firmware since lot 3b3 honours
   (`oc_probe::port::restart_into_loader`). That rate restarts any
   Teensyduino board too, so no tool opens a port it has not identified as
-  the module's by its USB identifiers unless the user names it (`--port`;
+  the module's by its USB identifiers, nor one of several devices showing
+  them (the pair is shared with other Rust Teensy 4 firmwares), unless the
+  user names it (`--port`;
   `oc_probe::port::Candidates::to_open`, tested in
   `crates/oc-probe/tests/port.rs`). The probe messages a tool of any
   version needs (`Hello`, the version refusal, `RebootToLoader`) keep their
