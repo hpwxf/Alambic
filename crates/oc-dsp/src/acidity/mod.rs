@@ -108,8 +108,11 @@ const AMP_RELEASE_S: f32 = 0.002;
 /// circuit that smooths the accents, so that close accents climb.
 const SWEEP_S: (f32, f32) = (0.005, 0.095);
 
-/// The drive's gain into the saturation at a full [`Acidity::drive`], from one
-/// at its lowest.
+/// The drive's gain into the saturation at a full [`Acidity::drive`], from
+/// zero at its lowest: `tanh(g x) / tanh(g)` tends to `x` as `g` tends to
+/// zero, so that the level leaves the dry one without a step as `DRIVE`
+/// leaves 0 % (a gain starting at one gave the first thousandth 1.3 times
+/// the dry level's slope, a click under a CV crossing it).
 const MAX_DRIVE: f32 = 8.0;
 
 /// The DC blocker's corner, in hertz: what a pulse narrower than a square
@@ -320,8 +323,7 @@ impl Coefficients {
         let feedback = MAX_FEEDBACK * resonance;
         let slide_s = seconds(params.slide_ms.clamp(SHORTEST_SLIDE_MS, LONGEST_SLIDE_MS));
         let accent = amount(params.accent);
-        let drive = amount(params.drive);
-        let drive_gain = 1.0 + (MAX_DRIVE - 1.0) * drive;
+        let drive_gain = MAX_DRIVE * amount(params.drive);
         Self {
             target,
             target_step,
@@ -355,8 +357,12 @@ impl Coefficients {
             vca_open: params.vca_open,
             release: keep(AMP_RELEASE_S, rate),
             accent_gain: accent,
-            drive: if params.drive == 0 { 0.0 } else { drive_gain },
-            drive_norm: 1.0 / tanh(drive_gain),
+            drive: drive_gain,
+            drive_norm: if params.drive == 0 {
+                1.0
+            } else {
+                1.0 / tanh(drive_gain)
+            },
             dc: 1.0 / (1.0 + core::f32::consts::TAU * DC_HZ / rate),
             amplitude: millivolts_f32(params.amplitude),
             note: params.note,

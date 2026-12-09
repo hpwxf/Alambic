@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-051 |
-| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-09 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)) |
+| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)), and the fix of issue #80 ([R8](#r8)) |
 | **Relations** | the third generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet of D-043; ports routed by D-046 and D-048 (`GATE` and `STRIKE`: D-046, revision of 2026-12-04); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); `SHAPE` and `WIDTH` shared in `apps::common` (D-052); `MELODY` (D-047) and `RHYTHM` (D-058) as internal sequencers |
 
 ## 1. Context
@@ -30,7 +30,8 @@ Needs that appeared since:
 * `TR1` held two roles, the strike and the gate, which a drone or a plucked sound needs apart ([R4](#r4));
 * the applet's state was the largest, and set the size of every `Instance` built on the stack ([R5](#r5));
 * `GATE` at `OPEN` with nothing to strike fell silent after `VCA DECAY`, contrary to "the VCA stays open"; `HOLD`
-  kept it sounding only when set before `GATE` went to `OFF` ([R7](#r7)).
+  kept it sounding only when set before `GATE` went to `OFF` ([R7](#r7));
+* the level jumped by 1.7 dB as `DRIVE` left 0 %, a click when a CV swept it across ([R8](#r8)).
 
 ## 2. Options considered
 
@@ -110,6 +111,13 @@ Needs that appeared since:
 **Setting the inactive `VCA DECAY`** ([R7](#r7)): refused everywhere; **refused on the panel, accepted by the probe
 and a patch**.
 
+**`DRIVE` near 0 %** ([R8](#r8)):
+
+* the saturation's gain from one, skipped at 0 %: a step out of 0 %;
+* a crossfade of the dry and the saturated level over the first part of the course;
+* the small-signal gain normalised, `tanh(g x) / g`: a full `DRIVE` eight times quieter;
+* **the saturation's gain from zero**, `tanh(g x) / tanh(g)` tending to the dry level.
+
 **What the trace keeps** ([R5](#r5)): the whole `Coefficients` and `Acidity`; **only what the envelope depends on**.
 
 ## 3. Decision
@@ -132,7 +140,8 @@ envelopes again when `strike` differs from its own: one comparison, no division.
   sweep (an RC on the accented envelope, slower as the resonance rises), together `FilterEnvelope`;
 * the VCA envelope: 1 ms attack, a fall over `VCA DECAY` while the gate is held ([R4](#r4)), an 8 ms release when it
   drops; held at 1 when nothing can strike ([R7](#r7));
-* `DRIVE` by a normalised `tanh`, skipped at 0 %;
+* `DRIVE` by a normalised `tanh`, `tanh(g x) / tanh(g)`, its gain `g` from zero at 0 % to eight at 100 %, so that
+  the level leaves the dry one without a step ([R8](#r8)); skipped at 0 %;
 * no `libm`: `oc_dsp::approx` gives `exp2` (degree-5 polynomial, relative error 1e-7), `tan` (Padé [5/4], 8e-6 up to
   0.42·fs) and a bounded rational `tanh` (C¹).
 
@@ -232,6 +241,10 @@ The settings, their ranges, the screen and the probe's names are in the guide,
 * **The panel refused, the probe and a patch accepted** ([R7](#r7)). An inactive setting keeps its value and can still
   be set, as `RATCHET`'s and `ENTROPIC`'s. A patch whose settings are loaded after its routing would otherwise lose
   its `VCA DECAY`.
+* **The saturation's gain from zero rather than the other options** ([R8](#r8)). From one, the first thousandth
+  gave a small signal 1.3 times the dry level's slope. A crossfade costs a product per sample, and a second law to
+  tune, for the continuity a gain from zero gives with the per-sample path unchanged. `tanh(g x) / g` takes the peak
+  of a full `DRIVE` to an eighth of `LEVEL`, against the guide's "its peak kept at `LEVEL`".
 * **Only the envelope's coefficients in the trace rather than full copies** ([R5](#r5)). `ACIDITY`'s state (768 B)
   was the largest and set the size of `Instance`, which `AppHost::select_at` builds on the stack.
 
@@ -352,3 +365,18 @@ The settings, their ranges, the screen and the probe's names are in the guide,
 * When neither `GATE` nor `STRIKE` has a source, the VCA rises to 1 and stays there; `VCA DECAY` is inactive, shown
   `OPEN`, fixed on the panel, still set by the probe and a patch, its value kept.
 * The other six combinations are unchanged.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-09: no step in the level as `DRIVE` leaves 0 % (issue #80)
+
+* At 0 % the saturation was skipped; from one thousandth, `tanh(g x) / tanh(g)` with `g` from one, a small-signal
+  gain of about 1.3. Measured by the probe (A2, `CUTOFF` 50 %): a peak of 472 mV at 0, 571, 572 and 582 mV at 1, 2
+  and 10 thousandths, +1.7 dB; a click when a CV swept `DRIVE` across 0.
+* `g` now goes from zero at 0 % to eight at 100 %, against one to eight before: the top of the course is unchanged,
+  the bottom tends to the dry level. Peaks in the voice's tests (A2, `CUTOFF` 50 %, `RESO` 30 %, `LEVEL` 1 V): 791,
+  791, 791 and 792 mV at 0, 1, 2 and 10 thousandths, against 791, 862, 863 and 869 before; the RMS at 50 % from 768
+  to 735 mV, at 100 % unchanged (878 mV).
+* Below about 50 %, a resonant or accented signal peaks above `LEVEL`, as at 0 %; before, from one thousandth on,
+  the saturation cut it to 1.3 times `LEVEL` at most.
+* The per-sample path is unchanged: one `tanh`, no division.

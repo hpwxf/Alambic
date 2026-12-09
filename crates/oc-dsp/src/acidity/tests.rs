@@ -293,3 +293,67 @@ fn a_first_note_does_not_slide_from_rest() {
     let voice = voice_with(&first);
     assert_eq!(voice.pitch(), Coefficients::new(&first, RATE).target);
 }
+
+#[test]
+fn the_level_has_no_step_as_the_drive_leaves_zero() {
+    // The issue's measurement (#80): A2, the cutoff half way.
+    let held = struck(sound(), true);
+    let level = |drive: u16| {
+        let mut params = held;
+        params.drive = drive;
+        peak(&mut voice_with(&params), samples(50))
+    };
+    let dry = level(0);
+    let mut previous = dry;
+    for drive in [1, 2, 10] {
+        let driven = level(drive);
+        assert!(
+            driven >= previous && driven - dry <= dry / 100,
+            "{driven} mV at {drive} thousandths, {previous} below, {dry} dry"
+        );
+        previous = driven;
+    }
+}
+
+#[test]
+fn a_drive_leaving_zero_mid_note_does_not_click() {
+    // A1 through the lowest cutoff, nothing lifting it: close to a sine,
+    // whose own steps are small beside a step in the gain.
+    let mut held = struck(sound(), true);
+    held.frequency = 55_000;
+    held.cutoff = 0;
+    held.resonance = 0;
+    held.env_mod = 0;
+    held.amplitude = 3_000;
+    let mut voice = voice_with(&held);
+    let mut last = 0;
+    let mut steepest = 0;
+    for _ in 0..samples(50) {
+        let out = voice.next_frame().out;
+        steepest = steepest.max((out - last).abs());
+        last = out;
+    }
+    let loud = peak(&mut voice_with(&held), samples(50));
+    // Near a crest, where a step in the gain shows most.
+    while last.abs() < loud * 9 / 10 {
+        let out = voice.next_frame().out;
+        steepest = steepest.max((out - last).abs());
+        last = out;
+    }
+    let mut driven = held;
+    driven.drive = 1;
+    voice.apply(&Coefficients::new(&driven, RATE));
+    let jump = (0..samples(1))
+        .map(|_| {
+            let out = voice.next_frame().out;
+            let jump = (out - last).abs();
+            last = out;
+            jump
+        })
+        .max()
+        .unwrap_or(0);
+    assert!(
+        jump <= steepest,
+        "{jump} mV in a sample after the change, {steepest} mV the steepest before"
+    );
+}

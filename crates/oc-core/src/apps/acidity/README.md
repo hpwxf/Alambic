@@ -77,7 +77,7 @@ four, and `VCA DECAY` alone on a fourth.
 | 2 | `DECAY` | 200–2000 ms | 400 ms | the time the filter envelope takes to fall to a tenth; an accented note always takes 200 ms |
 | 3 | `ACCENT` | 0–100 % | 50 % | what an accented note adds: up to three octaves of cutoff through the accent sweep, up to twice the level |
 | 3 | `SLIDE` | 10–200 ms | 60 ms | the time a slide takes to come within about 5 % of its note |
-| 3 | `DRIVE` | 0–100 % | 0 % | the saturation of the output, its peak kept at `LEVEL` |
+| 3 | `DRIVE` | 0–100 % | 0 % | the saturation of the output, from none at 0 %, without a jump in level as it leaves 0 %; a full wave's peak stays at `LEVEL`, and from about 50 % a resonant or accented one goes no higher |
 | 3 | `LEGATO` | `ON` / `OFF` | `ON` | whether a held gate slides |
 | 4 | `VCA DECAY` | 0.1–3 s, `HOLD` | 3 s | the time the VCA takes to fall to a tenth while the gate is held, the TB-303's at 3 s; `HOLD` keeps it open, as the Devil Fish's infinite sustain. Shown `OPEN` and left alone when nothing can strike (the drone above) |
 
