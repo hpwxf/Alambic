@@ -8,20 +8,20 @@
 //! calibration and the system settings are never part of it.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 use std::io::{Read, Write};
 
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
 use oc_core::modulation::{Assign, AssignLine};
-use oc_protocol::{InputSource, Target};
+use oc_protocol::{Error, InputSource, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{
     INPUT_FIELDS, PortNames, edit_text, find_app, input_source_text, parse_input_field,
     parse_input_source, parse_output, parse_value, source_text,
 };
-use crate::client::{AppEntry, Client, InstanceEntry};
+use crate::client::{AppEntry, Client, InstanceEntry, ProbeError, SpecEntry};
 
 /// The version of the file's layout, raised on a change a reader of the
 /// last one would misread.
@@ -125,7 +125,8 @@ impl Patch {
     ///
     /// # Errors
     ///
-    /// What does not read as a patch, or a layout this tool does not know.
+    /// What does not read as a patch, a layout this tool does not know, or
+    /// a slot named twice: which of the two the file meant cannot be told.
     #[cfg(feature = "cli")]
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
@@ -135,7 +136,63 @@ impl Patch {
                 patch.format
             ));
         }
+        patch.check()?;
         Ok(patch)
+    }
+
+    /// Whether the module could take the patch as it is meant.
+    ///
+    /// # Errors
+    ///
+    /// A slot named twice: which of the two entries is meant cannot be
+    /// told, and loading both would give the first's settings to the
+    /// second's applet.
+    pub fn check(&self) -> Result<(), String> {
+        let twice = self.slots.iter().enumerate().find_map(|(at, slot)| {
+            self.slots[..at]
+                .iter()
+                .any(|earlier| earlier.slot == slot.slot)
+                .then_some(slot.slot)
+        });
+        match twice {
+            Some(slot) => Err(format!("slot {slot} is named twice")),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Why a patch did not load.
+#[derive(Debug)]
+pub enum LoadError {
+    /// The patch itself, [`Patch::check`]: nothing was sent.
+    Patch(String),
+    /// The port failed or did not answer, or the module refused something
+    /// other than a value: going on, a late reply would be taken for the
+    /// next request's.
+    Probe(crate::client::ProbeError),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Patch(why) => f.write_str(why),
+            Self::Probe(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Patch(_) => None,
+            Self::Probe(error) => Some(error),
+        }
+    }
+}
+
+impl From<ProbeError> for LoadError {
+    fn from(error: ProbeError) -> Self {
+        Self::Probe(error)
     }
 }
 
@@ -303,22 +360,31 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
 /// Writes `patch` onto the module, in place of everything that runs: each
 /// slot's applet, every output cut then routed, the settings twice round,
 /// then the inputs and the CV inputs once every applet is there, the
-/// applets' own state, the focus last. What the file names and the module
-/// does not know (a setting since removed) is passed over and said in the
-/// list returned.
+/// applets' own state, the focus last.
+///
+/// Passed over and said in the list returned, the rest loaded: a slot
+/// outside 1 to 4; an applet, a port or a setting the module does not know
+/// (a setting since removed); a text that does not read as its value; a
+/// value, route, input, CV input or state the module refuses
+/// ([`oc_protocol::Error::Refused`]), a value only if refused in the second
+/// round too.
 ///
 /// # Errors
 ///
-/// What the module or the port refused, or the file names no such applet.
+/// [`LoadError::Patch`] for a slot named twice, before anything is sent;
+/// [`LoadError::Probe`] when the port fails or does not answer, or the
+/// module refuses anything else (no empty slot's applet in its list
+/// included): the load stops there, the module part loaded.
 pub fn load<T: Read + Write>(
     client: &mut Client<T>,
     patch: &Patch,
-) -> crate::client::Result<Vec<String>> {
+) -> Result<Vec<String>, LoadError> {
+    patch.check().map_err(LoadError::Patch)?;
     let mut skipped = Vec::new();
     let apps = client.apps()?;
     let nothing = find_app(&apps, AppId::Nothing.name())
         .map(|app| app.index)
-        .ok_or(crate::client::ProbeError::Unexpected(
+        .ok_or(ProbeError::Unexpected(
             "an empty slot's applet in the app list",
         ))?;
     // Every slot emptied first, so that the applets below take no output
@@ -379,7 +445,8 @@ fn load_slot<T: Read + Write>(
         };
         match parse_output(jack) {
             Ok(output) => {
-                if let Err(error) = client.set_route(position, port_index(port), output) {
+                if let Some(error) = refusal(client.set_route(position, port_index(port), output))?
+                {
                     skip(format!("{name} -> {jack}: {error}"));
                 }
             }
@@ -398,27 +465,15 @@ fn load_slot<T: Read + Write>(
         let trigger = description.inputs[port].trigger;
         match parse_input_source(text, trigger, ports) {
             Ok(source) => {
-                if let Err(error) = client.set_input(position, port_index(port), source) {
+                if let Some(error) = refusal(client.set_input(position, port_index(port), source))?
+                {
                     skip(format!("{name} <- {text}: {error}"));
                 }
             }
             Err(error) => skip(error),
         }
     }
-    // Twice round: a setting may bound another set before it.
-    for _ in 0..2 {
-        for spec in &description.params {
-            let Some(text) = slot.params.get(&spec.name) else {
-                continue;
-            };
-            match parse_value(spec, text) {
-                Ok(value) => {
-                    let _ = client.set_param(target, spec.index, value);
-                }
-                Err(error) => skip(error),
-            }
-        }
-    }
+    load_params(client, target, &description.params, &slot.params, &mut skip)?;
     for name in slot.params.keys() {
         if !description.params.iter().any(|spec| &spec.name == name) {
             skip(format!("no setting {name}"));
@@ -430,7 +485,7 @@ fn load_slot<T: Read + Write>(
         if spec.assignable
             && !slot.assigns.contains_key(&spec.name)
             && spec.input.is_some_and(|input| input.assign != Assign::NONE)
-            && let Err(error) = client.set_assign(target, spec.index, Assign::NONE)
+            && let Some(error) = refusal(client.set_assign(target, spec.index, Assign::NONE))?
         {
             skip(format!("{}'s input: {error}", spec.name));
         }
@@ -442,7 +497,7 @@ fn load_slot<T: Read + Write>(
         };
         match assign_from(fields, ports) {
             Ok(assign) => {
-                if let Err(error) = client.set_assign(target, spec.index, assign) {
+                if let Some(error) = refusal(client.set_assign(target, spec.index, assign))? {
                     skip(format!("{name}'s input: {error}"));
                 }
             }
@@ -452,7 +507,7 @@ fn load_slot<T: Read + Write>(
     if let Some(state) = &slot.state {
         match state_bytes(state) {
             Ok(bytes) => {
-                if let Err(error) = client.set_state(target, &bytes) {
+                if let Some(error) = refusal(client.set_state(target, &bytes))? {
                     skip(format!("state: {error}"));
                 }
             }
@@ -460,6 +515,53 @@ fn load_slot<T: Read + Write>(
         }
     }
     Ok(())
+}
+
+/// One slot's settings, twice round: a setting may bound another set before
+/// it, so the first round lets the applet refuse a value and the second
+/// says it skipped; anything but a refusal ends the load ([`refusal`]).
+fn load_params<T: Read + Write>(
+    client: &mut Client<T>,
+    target: Target,
+    specs: &[SpecEntry],
+    values: &BTreeMap<String, String>,
+    skip: &mut impl FnMut(String),
+) -> crate::client::Result<()> {
+    for last in [false, true] {
+        for spec in specs {
+            let Some(text) = values.get(&spec.name) else {
+                continue;
+            };
+            let value = match parse_value(spec, text) {
+                Ok(value) => value,
+                Err(error) => {
+                    if last {
+                        skip(error);
+                    }
+                    continue;
+                }
+            };
+            if let Some(error) = refusal(client.set_param(target, spec.index, value))?
+                && last
+            {
+                skip(format!("{} = {text}: {error}", spec.name));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The module's refusal of what a request sets, which the load reports and
+/// passes over; `None` when it took it. Any other error is returned: a
+/// port that fails or a reply that does not come ends the load, as the
+/// late reply would be taken for the next request's, and a state cut
+/// midway left half assembled.
+fn refusal<V>(outcome: crate::client::Result<V>) -> crate::client::Result<Option<ProbeError>> {
+    match outcome {
+        Ok(_) => Ok(None),
+        Err(error @ ProbeError::Refused(Error::Refused(_))) => Ok(Some(error)),
+        Err(error) => Err(error),
+    }
 }
 
 /// A CV input from its fields: the shaping first, then the input, since a

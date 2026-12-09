@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-09 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75) |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -17,6 +17,9 @@ routes, settings, assignments) from one power-up to the next.
 
 The probe already read almost everything: the apps per slot, their output and input routes, each parameter's value,
 each assignable parameter's input. It lacked what is not a parameter: `MELODY`'s steps (their places and rhythms).
+
+A file saved did not always load back as it was ([R3](#r3)): which errors of the module or the port a load passes
+over, and which end it, had to be settled, and a file could name a slot twice.
 
 ## 2. Options considered
 
@@ -36,6 +39,14 @@ each assignable parameter's input. It lacked what is not a parameter: `MELODY`'s
 
 * replace the four slots;
 * merge the file's slots with what is running.
+
+**What the module refuses, or a port that fails, while loading** ([R3](#r3)):
+
+* every error reported in the list of what was skipped, the load going on;
+* a value, a route, an input, an assignment or a state the module refuses reported and skipped, anything else
+  ending the load.
+
+**A slot named twice** ([R3](#r3)): one of the two entries kept; the patch refused.
 
 **An app's own state:**
 
@@ -78,7 +89,18 @@ server assembles and has the app read on the last one. New variants go last (sta
 5. the own state;
 6. the focus last.
 
-An unknown name (a setting removed since) is reported and skipped, the rest loaded.
+What is skipped, reported in a list, the rest loaded ([R3](#r3)):
+
+* a slot outside 1 to 4, an app, a port or a setting the module does not know (a setting removed since);
+* a text that does not read as its value;
+* a value, a route, an input, an assignment or a state the module refuses; a value refused in the first of the two
+  rounds is set again in the second, and reported only if refused there too.
+
+What ends the load, as an error ([R3](#r3)):
+
+* a patch naming a slot twice, refused before the module is touched, and by `Patch::from_toml` on reading;
+* the port failing or not answering in time;
+* any other refusal of the module.
 
 **On the module** ([R1](#r1)): the same content, loaded in the same order (`AppHost::restore`), is kept in the flash
 by D-060 as a `postcard` value stream; the TOML file stays the exchange with the host. The two formats are not
@@ -94,6 +116,12 @@ converted into each other.
   generic channel; the probe's path, already tested, serves the rest.
 * **Pieces of 32 bytes rather than a free-length slice.** The requests carry no free-length slice.
 * **Replacing the slots rather than merging.** Not recorded at the time.
+* **A refusal skipped, a failing port ending the load, rather than every error skipped** ([R3](#r3)). A refusal
+  concerns one setting, and the module answered it. A timeout leaves a reply that may come late, which the next
+  request would take as its own, every answer after it mis-paired; a state cut by a failure is left half
+  assembled on the module.
+* **A slot named twice refused rather than one of the two kept** ([R3](#r3)). Which one the file meant cannot be
+  told; loading both applied the first's settings to the second's app.
 
 ## 5. What would change our mind
 
@@ -128,3 +156,15 @@ patch saved on the module itself, a standing reserve, with the same content seri
 * D-054 (2026-12-04) renamed the empty slot `NOTHING` to `-`. The file names an absent slot's app as `-`
   (`AppId::Nothing.name()`).
 * Since D-058, `NOTES` and `RHYTHM` keep their steps in their own state too, written in hexadecimal.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-09: refusals skipped, a failing port ends the load, a slot named twice refused
+
+* Issue #75: the loading dropped every error of its settings, a timeout included, so that a setting the module
+  refused in the second round was not reported and a late reply was taken by the next request; routes, inputs,
+  assignments and the state reported a port failure as a skip and went on.
+* A refusal of the module is now reported and skipped, the rest of the file loaded; a port that fails or does not
+  answer, or any other refusal, ends the load.
+* Two `[[slot]]` entries with the same `slot` both loaded, the first's settings applied to the second's app. Such a
+  patch is now refused, read from a file or not.

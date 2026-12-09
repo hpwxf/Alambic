@@ -10,20 +10,69 @@
 use std::io::{self, Read, Write};
 
 use oc_core::testing::{MockEngine, mock_engine};
-use oc_probe::apps::{PortNames, find_app, parse_input_field};
-use oc_probe::client::Client;
-use oc_probe::patch::{self, Patch, StatePatch};
+use oc_probe::apps::{PortNames, edit_text, find_app, parse_input_field, parse_value};
+use oc_probe::client::{Client, ProbeError};
+use oc_probe::patch::{self, LoadError, Patch, StatePatch};
 use oc_protocol::server::{Identity, Server};
-use oc_protocol::{Assign, InputSource, Target};
+use oc_protocol::{Assign, InputSource, ParamKind, ParamValue, Request, Target, decode};
+
+/// How the cable fails one request.
+#[derive(Clone, Copy, Debug)]
+enum Failure {
+    /// The port fails as the request is written.
+    Unplugged,
+    /// The request is lost: no answer comes.
+    Silent,
+    /// The module answers, but only after the host has given up waiting:
+    /// the reply is there for the next read.
+    Late,
+}
+
+/// The requests a failure may hit, by their kind.
+#[derive(Clone, Copy)]
+struct Kind {
+    name: &'static str,
+    of: fn(&Request) -> bool,
+}
+
+/// A failure, and the request it hits: the first one of its kind.
+#[derive(Clone, Copy)]
+struct Fault {
+    failure: Failure,
+    kind: Kind,
+}
 
 /// The module end of the cable, as in `tests/client.rs`.
 struct Loopback {
     server: Server,
     engine: MockEngine,
+    /// The failure still to come; every other request goes through.
+    fault: Option<Fault>,
+    /// A reply held back past one read, [`Failure::Late`].
+    late: bool,
 }
 
 impl Write for Loopback {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        // The client writes one whole frame at a time, its zero last.
+        let mut frame = bytes.strip_suffix(&[0]).unwrap_or(bytes).to_vec();
+        let hit = decode::<Request>(&mut frame)
+            .is_ok_and(|request| self.fault.is_some_and(|fault| (fault.kind.of)(&request)));
+        match self.fault.filter(|_| hit).map(|fault| fault.failure) {
+            Some(Failure::Unplugged) => {
+                self.fault = None;
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            Some(Failure::Silent) => {
+                self.fault = None;
+                return Ok(bytes.len());
+            }
+            Some(Failure::Late) => {
+                self.fault = None;
+                self.late = true;
+            }
+            None => {}
+        }
         self.server.receive(bytes, &mut self.engine);
         Ok(bytes.len())
     }
@@ -35,6 +84,9 @@ impl Write for Loopback {
 
 impl Read for Loopback {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if std::mem::take(&mut self.late) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         for _ in 0..1_000 {
             let waiting = self.server.outgoing().peek(out.len());
             if !waiting.is_empty() {
@@ -62,6 +114,8 @@ fn session() -> Client<Loopback> {
             can_reboot: false,
         }),
         engine: mock_engine(0),
+        fault: None,
+        late: false,
     });
     client.hello().unwrap();
     client
@@ -204,6 +258,154 @@ fn what_the_module_does_not_know_is_passed_over() {
 #[test]
 fn a_file_of_another_layout_is_refused() {
     assert!(Patch::from_toml("format = 2\nfocus = 1\n").is_err());
+}
+
+#[test]
+fn every_choice_edited_reads_back_as_itself() {
+    // `save` writes a choice by `edit_text`; `load` and `cargo probe set`
+    // read it by `parse_value`: `C#` must not come back as `C`.
+    let mut client = session();
+    let mut checked = 0;
+    for app in client.apps().unwrap() {
+        let description = client.describe(app.index).unwrap();
+        for spec in &description.params {
+            let ParamKind::Choice { count } = spec.kind else {
+                continue;
+            };
+            for index in 0..count {
+                let value = ParamValue::Choice(index);
+                let text = edit_text(spec, value);
+                assert_eq!(
+                    parse_value(spec, &text),
+                    Ok(value),
+                    "{} {} {text}",
+                    app.name,
+                    spec.name
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "no choice met");
+}
+
+#[test]
+fn a_sharp_root_comes_back_through_a_patch() {
+    let mut client = session();
+    let melody = app(&mut client, "melody");
+    client.select_app(melody, Some(0)).unwrap();
+    let mut saved = patch::save(&mut client).unwrap();
+    saved.slots[0]
+        .params
+        .insert("ROOT".to_owned(), "C#".to_owned());
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(
+        patch::save(&mut client).unwrap().slots[0].params["ROOT"],
+        "C#"
+    );
+}
+
+#[test]
+fn a_setting_the_module_refuses_is_said_skipped() {
+    let mut client = patched();
+    let mut saved = patch::save(&mut client).unwrap();
+    // Past `MELODY`'s 32 steps: refused both rounds.
+    saved.slots[0]
+        .params
+        .insert("LENGTH".to_owned(), "99".to_owned());
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    assert_eq!(
+        skipped
+            .iter()
+            .filter(|line| line.contains("LENGTH"))
+            .count(),
+        1,
+        "said once: {skipped:?}"
+    );
+}
+
+/// The requests `load_slot` sends, each failed on its first: a route's
+/// first that is not a cut, the cuts being sent before.
+const LOADED: [Kind; 5] = [
+    Kind {
+        name: "SetParam",
+        of: |request| matches!(request, Request::SetParam { .. }),
+    },
+    Kind {
+        name: "SetRoute",
+        of: |request| {
+            matches!(
+                request,
+                Request::SetRoute {
+                    output: Some(_),
+                    ..
+                }
+            )
+        },
+    },
+    Kind {
+        name: "SetInput",
+        of: |request| matches!(request, Request::SetInput { .. }),
+    },
+    Kind {
+        name: "SetAssign",
+        of: |request| matches!(request, Request::SetAssign { .. }),
+    },
+    Kind {
+        name: "SetState",
+        of: |request| matches!(request, Request::SetState { .. }),
+    },
+];
+
+#[test]
+fn a_port_failing_while_a_patch_loads_fails_the_load() {
+    let cases = LOADED.iter().flat_map(|&kind| {
+        [Failure::Unplugged, Failure::Silent, Failure::Late].map(|failure| Fault { failure, kind })
+    });
+    let mut wrong = Vec::new();
+    for fault in cases {
+        let name = fault.kind.name;
+        let mut client = patched();
+        let saved = patch::save(&mut client).unwrap();
+        let mut port = client.into_inner();
+        port.fault = Some(fault);
+        let mut client = Client::new(port);
+        // A late reply taken for the next request's would mis-pair every
+        // answer after it: the load stops at the timeout instead.
+        let outcome = patch::load(&mut client, &saved);
+        let stopped = match fault.failure {
+            Failure::Unplugged => matches!(outcome, Err(LoadError::Probe(ProbeError::Io(_)))),
+            Failure::Silent | Failure::Late => {
+                matches!(outcome, Err(LoadError::Probe(ProbeError::Timeout)))
+            }
+        };
+        if !stopped {
+            wrong.push(format!("{name} {:?}: {outcome:?}", fault.failure));
+        }
+        assert!(client.into_inner().fault.is_none(), "{name} never sent");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_file_naming_a_slot_twice_is_refused() {
+    let text = "format = 1\nfocus = 1\n\n\
+                [[slot]]\nslot = 2\napp = \"MELODY\"\n\n\
+                [[slot]]\nslot = 2\napp = \"RATCHET\"\n";
+    let error = Patch::from_toml(text).unwrap_err();
+    assert!(error.contains("slot 2"), "{error}");
+
+    // Built otherwise, refused the same way, before the module is touched.
+    let mut client = patched();
+    let mut saved = patch::save(&mut client).unwrap();
+    let mut twice = saved.slots[1].clone();
+    twice.slot = saved.slots[0].slot;
+    saved.slots.push(twice);
+    let before = patch::save(&mut client).unwrap();
+    let error = patch::load(&mut client, &saved).unwrap_err().to_string();
+    assert!(error.contains("slot 1 is named twice"), "{error}");
+    assert_eq!(patch::save(&mut client).unwrap(), before, "nothing loaded");
 }
 
 #[test]
