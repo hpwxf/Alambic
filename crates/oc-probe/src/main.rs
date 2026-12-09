@@ -224,8 +224,14 @@ struct SweepArgs {
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if let Command::Ports = cli.command {
-        for path in port::candidates()? {
+        let candidates = port::candidates()?;
+        for path in &candidates.ours {
             println!("{path}");
+        }
+        for path in &candidates.unidentified {
+            eprintln!(
+                "{path}: unidentified (no USB identifiers); name it with `--port` if it is the module's"
+            );
         }
         return Ok(());
     }

@@ -14,6 +14,7 @@ cargo xtask flash --features oled-spi-8mhz    # OLED at 8 MHz, DAC at 22 MHz (TE
 cargo xtask flash --features settings-stress  # test firmware: 300 settings saves at power-up (TESTING.md 9.5c), never for a module in use
 cargo xtask flash --dry-run                   # validate only, upload nothing
 cargo xtask flash                             # validate, show SHA-256 digest, confirm, upload
+cargo xtask flash --port /dev/cuaU0           # restart the module on that port: where the host lists it without USB identifiers
 
 # Live probe of a running module (journal/D-029)
 cargo probe stats                             # also stream, out, screen, reboot
@@ -60,6 +61,13 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   `xtask/tests/validate_image.rs` builds synthetic ELF buffers in memory and
   needs no firmware build. The gate lives in `oc-image` so the browser
   flasher runs the same one: keep that crate free of OS dependencies.
+  `cargo xtask hex` and `cargo xtask flash` both run the whole of it on the
+  HEX they write (`oc_image::flash::elf_and_hex`, through
+  `xtask/src/flash.rs`'s `write_gated_hex`): the ELF laid out as flash
+  contents, the HEX read back, the same bytes in both; a refused HEX is
+  removed. A check on the real firmware belongs there, not in a test that
+  skips when the artifacts are missing: `cargo test` runs before the
+  firmware is built.
 * **`oc-probe`'s command line** (`serialport`, `clap`, `png`, the `port`
   module) sits behind its default `cli` feature; the client and the text
   rendering must build without it, `oc-web` depends on them that way.
@@ -83,7 +91,11 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
 * **Restarting into the bootloader never depends on the probe protocol**:
   `cargo xtask flash` and, past a version refusal, `cargo probe reboot` set
   a module port to 134 baud, which every firmware since lot 3b3 honours
-  (`oc_probe::port::restart_into_loader`). The probe messages a tool of any
+  (`oc_probe::port::restart_into_loader`). That rate restarts any
+  Teensyduino board too, so no tool opens a port it has not identified as
+  the module's by its USB identifiers unless the user names it (`--port`;
+  `oc_probe::port::Candidates::to_open`, tested in
+  `crates/oc-probe/tests/port.rs`). The probe messages a tool of any
   version needs (`Hello`, the version refusal, `RebootToLoader`) keep their
   rank: new variants of `Request`, `Reply` and `Error` go last
   (`crates/oc-protocol/tests/stable.rs`).

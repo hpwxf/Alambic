@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-016 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-09 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`xtask build`, `size`, `hex`), `ec140ed` (`xtask flash`, `validate.rs`), `6f81467` (layout checks), `2deca8a` (features relayed); revisions: `ec140ed` ([R1](#r1)), `86e80dd` ([R2](#r2)), `fb6f3a1`, `63a6608`, `1438b5c`, `6e02676` ([R3](#r3)) |
+| **Commits** | `1524760` (`xtask build`, `size`, `hex`), `ec140ed` (`xtask flash`, `validate.rs`), `6f81467` (layout checks), `2deca8a` (features relayed); revisions: `ec140ed` ([R1](#r1)), `86e80dd` ([R2](#r2)), `fb6f3a1`, `63a6608`, `1438b5c`, `6e02676` ([R3](#r3)), and the fix of issue #82 ([R4](#r4)) |
 | **Relations** | HalfKay in ROM (D-007); the layout checklist of D-004; the CI of D-017; the reserved flash of D-028 and D-060; the 134-baud restart of D-029; the gate shared with the browser flasher of D-031; the release images of D-034 |
 
 ## 1. Context
@@ -20,6 +20,9 @@ Needs that appeared later:
 * A regression of the FCB or the vector table would only show at flash time ([R2](#r2)).
 * The browser flasher needed the same checks; the settings and patches took the top of the flash; a module could be
   restarted into its bootloader over USB ([R3](#r3)).
+* The command line ran only part of the gate the browser runs: ELFs it passed had a segment the HEX would write
+  outside the flash or over the FCB; the HEX `cargo xtask hex` published was not checked at all; the restart could
+  open ports that were not the module's ([R4](#r4)).
 
 ## 2. Options considered
 
@@ -38,10 +41,23 @@ Needs that appeared later:
 * no detection, a standing warning that points to the PROGRAM button;
 * ask a running module to restart into its bootloader, at 134 baud on its serial ports, then wait for HalfKay.
 
-**Where the real image is validated** ([R2](#r2)):
+**Where the real image is validated** ([R2](#r2), [R4](#r4)):
 
 * at flash time only;
-* also in CI, with `cargo xtask flash --dry-run`.
+* also in CI, with `cargo xtask flash --dry-run`;
+* in a test that compares the real ELF and HEX when both are present: `cargo test` runs before the firmware is
+  built, in CI as in `cargo xtask ci`, so it is always skipped there.
+
+**What the command line checks before the loader** ([R4](#r4)):
+
+* the ELF alone (`validate_image`), then the HEX `objcopy` made from it, written unchecked;
+* the whole gate the browser runs: the ELF laid out as flash contents (`flash_image`), the HEX read back with its own
+  checks (`hex_image`), and the two found to hold the same bytes.
+
+**Which ports the restart opens** ([R4](#r4)):
+
+* every port that may be the module's, a port the host lists without USB identifiers included;
+* only the ports with the module's USB identifiers, or the one the user names (`--port`).
 
 ## 3. Decision
 
@@ -49,28 +65,34 @@ Needs that appeared later:
 the browser tools (D-031). `--features` (the OLED variants) reaches every subcommand, so a variant goes through the
 same gate.
 
-**The gate** (`oc_image::validate`, reached as `xtask::validate`, [R3](#r3)):
+**The gate** (`oc_image::validate`, reached as `xtask::validate`, [R3](#r3); the whole of it is
+`oc_image::flash::elf_and_hex`, [R4](#r4)):
 
 * every rejection is reported at once;
 * ELF class, endianness, `EM_ARM`, ARM ABI;
 * loadable size under 1,984 KiB, and no loaded segment reaching the reserved top 64 KiB of the flash
   (`0x601F_0000`.., D-028, D-060, [R3](#r3));
 * the FlexSPI Configuration Block segment, the coverage of the segments, the vector table and the reset vector, the
-  target.
+  target;
+* the ELF laid out as flash contents: every segment with bytes inside the file and inside the application flash, none
+  overlapping another ([R4](#r4));
+* the HEX made from it read back (records, boot header) and found to hold the same bytes ([R4](#r4)).
 
 `cargo xtask size` adds a layout checklist (D-004, D-038).
 
 **Flashing** (`xtask/src/flash.rs`):
 
-* `flash` always builds from the sources, then runs the gate; the loader is **never** run on a rejected image.
+* `flash` always builds from the sources, then runs the whole gate on the ELF and the HEX it writes; the loader is
+  **never** run on a rejected image. `hex` runs the same gate; a HEX it refuses is removed from `dist/` ([R4](#r4)).
 * It prints the image's facts and the SHA-256 of the ELF and of the HEX.
 * It asks for confirmation, and refuses without a terminal unless `--yes`; `--dry-run` stops before any upload.
 * It asks a running module to restart into its bootloader by setting its serial ports to 134 baud
-  (`oc_probe::port`, D-029, [R3](#r3)); otherwise the operator is told to press PROGRAM.
+  (`oc_probe::port`, D-029, [R3](#r3)); otherwise the operator is told to press PROGRAM. It opens only the ports with
+  the module's USB identifiers, or the one named with `--port` ([R4](#r4)).
 * It hands the HEX to `teensy_loader_cli`.
 * There is **no USB detection**: the tool never says a device was found.
 
-CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)).
+CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)), which compares its ELF and HEX ([R4](#r4)).
 
 ## 4. Why
 
@@ -88,6 +110,15 @@ CI runs `cargo xtask flash --dry-run` on the real image ([R2](#r2)).
 * **The gate in CI too** ([R2](#r2)). It needs neither a module nor the loader. A regression of the FCB or of the
   vector table shows at the push, not at flash time.
 * **The gate in `oc-image`** ([R3](#r3)). The browser flasher runs the very same checks.
+* **The whole gate on the HEX written rather than the ELF alone** ([R4](#r4)). The loader writes the HEX: a segment
+  the ELF places at its run address, or `objcopy` dropping or moving bytes, shows only once the ELF is laid out and
+  compared with the HEX. Checking the ELF alone let through images the browser refuses.
+* **The real ELF and HEX compared by the commands rather than by a test** ([R4](#r4)). A test that skips without the
+  artefacts never runs in CI, where `cargo test` comes before the build; `hex` and `flash --dry-run` come after it,
+  and compare the files they have just written, never stale ones.
+* **Only identified ports rather than every candidate** ([R4](#r4)). 134 baud restarts any Teensyduino board into
+  HalfKay, and `teensy_loader_cli -w` would then write this firmware into it. A port the host lists without USB
+  identifiers may be another board's; only the user can say it is the module's.
 
 ## 5. What would change our mind
 
@@ -138,3 +169,19 @@ These changes came with other entries, or with none, and were not recorded here.
   flash` sets the module's serial ports to 134 baud before the loader. `warn_about_device()` is gone; the messages
   say what was tried, never that a device was found.
 * **`cargo xtask web`** (D-031) builds the browser tools.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-09: the whole gate on the command line (issue #82)
+
+* The deep review of 2026-12-09 found that `cargo xtask flash` (and `--dry-run`) ran only `validate_image`, never
+  the layout of `flash_image` nor the HEX's checks, and that `cargo xtask hex` ran none. Synthetic ELFs that
+  `validate_image` passes and the browser refuses: a second segment loading at `0x0000_1000` (ITCM), one over the FCB
+  at `0x6000_0004`, one from `0x5FFF_FFF0` into the flash, one whose bytes lie past the end of the file.
+* Now both commands write the HEX and run `oc_image::flash::elf_and_hex` on it and the ELF; a refused HEX is removed.
+  The optional tests comparing the real ELF and HEX (`real_firmware_matches_its_hex_when_present`,
+  `real_firmware_hex_reads_as_its_elf_when_present`) are gone: CI always skipped them.
+* The restart opened every port the host listed without USB identifiers. `serialport` 4.10.1 without `libudev`
+  reads those identifiers from `/sys/class/tty` on Linux, so a USB port there has them; ports without them are
+  platform UARTs (Linux), every port on FreeBSD and illumos, and a device Windows cannot describe. Such a port is
+  now opened only when named with `--port`, new on `flash`; listed alone, they are refused with a request for it.

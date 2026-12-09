@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-029 |
-| **Date** | 2026-12-06 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-09 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`), the inbox `ec3ca82`; [R9](#r9): see that revision |
+| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`), the inbox `ec3ca82`; [R9](#r9): see that revision; [R10](#r10): the fix of issue #82 |
 | **Relations** | revises D-002 (one more capability on `Clock`), D-003 (two more crates), D-011 (two CDC ports, no `imxrt-log`); serves D-023 (lot 3b's measurement); touches D-016 (restart into the bootloader without the button); the client reused in the browser by D-031; the audio interrupt's stages from D-033; requests added by D-043, D-045, D-046, D-050 and later |
 
 ## 1. Context
@@ -30,7 +30,8 @@ Needs that appeared later:
 
 * the first lines of the log, written at boot, never reached the host ([R5](#r5));
 * the periodic log lines repeated what the probe gives ([R6](#r6));
-* a browser on macOS lost the end of any burst longer than about 900 bytes ([R9](#r9)).
+* a browser on macOS lost the end of any burst longer than about 900 bytes ([R9](#r9));
+* a port the host lists without USB identifiers could be another board's, which 134 baud restarts ([R10](#r10)).
 
 ## 2. Options considered
 
@@ -129,11 +130,14 @@ crates.
 
 **Host tool** (`oc-probe`, [R3](#r3)):
 
-* a `Client` generic over `Read + Write`, which finds the probe port by sending a hello to each candidate;
+* a `Client` generic over `Read + Write`, which finds the probe port by sending a hello to each candidate: a port
+  with the module's USB identifiers, never one the host lists without them unless the user names it (`--port`,
+  [R10](#r10));
 * the measurements of the hardware checklist as pure functions (`oc_probe::measure`, [R4](#r4));
 * the command line, behind its `cli` feature ([R7](#r7)), with the alias `cargo probe`; its commands are listed in
   `docs/agents/tools.md` and by `cargo probe --help`;
-* `serialport` without `libudev`.
+* `serialport` without `libudev`, which reads the USB identifiers from `/sys/class/tty` on Linux instead
+  ([R10](#r10)).
 
 ## 4. Why
 
@@ -335,3 +339,15 @@ Drifts between the text and the code, found when the entry moved to English:
   slowly, which makes R8's room for the replies more needed, not less.
 * The browser page also comes back in step after a request that failed (D-031): the next request sends a hello
   first and drops every answer before its reply.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-09: only identified ports opened (issue #82)
+
+* The deep review of 2026-12-09 found that every port listed without USB identifiers was a candidate, so `cargo
+  xtask flash` and `cargo probe reboot` could set another Teensyduino board to 134 baud and put it in HalfKay. R3's
+  premise that Linux without `libudev` lists no identifiers does not hold for `serialport` 4.10.1: it reads them from
+  `/sys/class/tty` (`posix/enumerate.rs`, `read_usb_port_info`); ports without them are platform UARTs on Linux,
+  every port on FreeBSD and illumos, and a device Windows cannot describe.
+* Now `oc_probe::port::Candidates` sorts the ports, and `to_open` returns the module's only; with none of them and
+  some unidentified, it refuses and asks for `--port`. Tested as a pure function (`crates/oc-probe/tests/port.rs`).

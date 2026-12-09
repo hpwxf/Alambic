@@ -786,7 +786,7 @@ cargo xtask deps        # dependencies: licences, sources, exceptions
 
 cargo xtask build       # cross-compile the firmware (release)
 cargo xtask size        # selective section table + layout checklist
-cargo xtask hex         # dist/oc-firmware.hex
+cargo xtask hex         # dist/oc-firmware.hex, through the pre-flash gate
 
 # OLED controller override (stock O&C is SH1106):
 cargo xtask build --features ssd1306
@@ -817,6 +817,12 @@ cargo xtask flash              # validate, show the digest, ask, restart the mod
 cargo xtask flash --yes        # no confirmation prompt (for CI)
 ```
 
+To restart the module into its bootloader, the command opens only the
+serial ports that carry the module's USB identifiers: at that line rate any
+Teensyduino board would restart too, and the loader would write into it.
+Where the host lists ports without their identifiers (FreeBSD, a platform
+UART on Linux), name the module's with `--port`, or press PROGRAM.
+
 The upload itself is delegated to `teensy_loader_cli` (`brew install
 teensy_loader_cli` on macOS), which speaks the proven HalfKay HID protocol.
 What `xtask` adds is the validation that tool lacks; if any check fails it
@@ -846,7 +852,10 @@ Loader application and `teensy_loader_cli`. Use it to install without this
 repository's tooling, or to hand a firmware to someone who uses PJRC's
 loader; CI uploads it as a build artefact. `cargo xtask flash` writes the
 same HEX itself before invoking the loader, so running `cargo xtask hex`
-first is never needed.
+first is never needed. Both commands run the whole gate on the HEX they
+write: the ELF's checks, then the HEX's own (below), then that the two
+describe the same flash contents byte for byte; a HEX that fails is
+removed from `dist/`.
 
 The checks above need the ELF: a HEX holds only addresses and bytes, so
 neither the architecture, nor the target, nor the vector table can be
@@ -857,8 +866,8 @@ inside the application flash and none written twice, and the boot header
 the boot ROM reads (FlexSPI Configuration Block, Image Vector Table, boot
 data), which every Teensy 4.0 firmware carries (journal/D-031). The flash
 contents the page derives from the ELF and from its HEX are the same, byte
-for byte (`real_firmware_matches_its_hex_when_present`,
-`real_firmware_hex_reads_as_its_elf_when_present`, `TESTING.md`).
+for byte: `cargo xtask hex` and `cargo xtask flash --dry-run` check it on
+every build, CI's included (`TESTING.md`, Level 8).
 
 ## Memory layout and boot
 

@@ -380,16 +380,22 @@ Level 7 (`cargo xtask size`).
 
 `cargo test -p oc-image` checks the layout of the flash contents an image
 describes (segments at their load address, erased gaps, refusal of a
-segment outside the flash or overlapping another) and, when `cargo xtask hex`
-has left a firmware ELF and a HEX no older than it,
-`real_firmware_matches_its_hex_when_present` checks they hold the same bytes:
-what the browser flasher writes is what `teensy_loader_cli` writes. Its
-`hex_image` tests read synthetic Intel HEX files (gaps, CRLF, record types,
-refusal of a bad checksum, a missing end record, data outside the flash or
-written twice) and check the boot header (FCB, IVT, boot data, a
-Teensyduino-style header accepted), and
-`real_firmware_hex_reads_as_its_elf_when_present` reads the real HEX into the
-same flash contents as its ELF.
+segment outside the flash or overlapping another) and `elf_and_hex`, the
+gate `cargo xtask hex` and `cargo xtask flash` run on the real firmware:
+synthetic ELFs that `validate_image` alone lets through and the whole gate
+refuses (a segment loading at its ITCM address `0x0000_1000`, one over the
+FCB, one starting below the flash, one whose bytes lie past the end of the
+file), and a HEX that differs from its ELF, is shorter, or fails its own
+checks. Its `hex_image` tests read synthetic Intel HEX files (gaps, CRLF,
+record types, refusal of a bad checksum, a missing end record, data outside
+the flash or written twice) and check the boot header (FCB, IVT, boot data,
+a Teensyduino-style header accepted). The real firmware's ELF and HEX are
+compared where both exist, by Levels 7 and 8, not here: `cargo test` runs
+before the firmware is built.
+`cargo test -p oc-probe` also checks which serial ports the tools open
+without being told (`tests/port.rs`): only those with the module's USB
+identifiers; a port the host lists without them only when named with
+`--port`.
 `cargo test -p oc-halfkay` checks the bootloader reports cut from it, and
 `cargo test -p oc-web` the browser core (journal/D-031).
 
@@ -405,7 +411,7 @@ eventually, a Renode smoke test — see *What is not tested yet*) does that.
 ```sh
 cargo xtask build     # cross-compile for thumbv7em-none-eabihf
 cargo xtask size      # selective llvm-size table + layout checklist
-cargo xtask hex       # dist/oc-firmware.hex
+cargo xtask hex       # dist/oc-firmware.hex, through the whole pre-flash gate
 
 # Optional OLED controller override (stock O&C is SH1106, the default):
 cargo xtask build --features ssd1306
@@ -453,9 +459,12 @@ cargo xtask build
 cargo xtask flash --dry-run
 ```
 
-Runs every validation from Level 6 against the actual built ELF and prints
-what it would do, without invoking `teensy_loader_cli`. Read the printed
-facts:
+Runs every validation from Level 6 against the actual built ELF and the HEX
+it writes (`oc_image::flash::elf_and_hex`: the ELF through the whole gate,
+the HEX through its own checks, both found to hold the same flash contents;
+a refused HEX is removed from `dist/`), and prints what it would do, without
+invoking `teensy_loader_cli`. `cargo xtask hex` runs the same gate. Read the
+printed facts:
 
 ```text
 loadable size: 36400 bytes
@@ -657,7 +666,9 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    to restart into its bootloader (134 baud) and the upload goes through
    with no PROGRAM press, whatever the probe protocol of the firmware
    running. `cargo probe reboot` against a firmware of another protocol
-   says so, then restarts it at 134 baud. In the browser tool (9.1c), with a
+   says so, then restarts it at 134 baud. With another Teensyduino board
+   plugged in beside it, that board keeps running (its port has other USB
+   identifiers and is never opened). In the browser tool (9.1c), with a
    firmware of another protocol on the module: *Connect* says so ("the module
    speaks protocol N"), then *Install* restarts it at 134 baud and installs.
 

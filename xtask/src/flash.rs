@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::paths::FirmwareArtifact;
 use crate::{BuildArgs, cargo, llvm};
+use oc_image::flash::elf_and_hex;
 use xtask::validate::{self, ImageFacts, Rejection};
 
 /// CLI arguments for `cargo xtask flash`.
@@ -26,6 +27,12 @@ pub(crate) struct FlashArgs {
     /// Run every check and print the planned loader invocation without flashing.
     #[arg(long)]
     pub(crate) dry_run: bool,
+
+    /// The module's serial port to restart into its bootloader; by default
+    /// the ports with its USB identifiers. Needed only where the host lists
+    /// ports without them: those are never opened unless named.
+    #[arg(long)]
+    pub(crate) port: Option<String>,
 }
 
 /// Builds, validates and (unless `--dry-run`) flashes the firmware.
@@ -36,37 +43,7 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
     };
 
     println!("firmware: {}", artifact.elf.display());
-
-    if let Err(rejection) = validate::validate_target_path(&artifact.elf) {
-        print_rejections(std::slice::from_ref(&rejection));
-        bail!("pre-flash validation failed");
-    }
-
-    let bytes = std::fs::read(&artifact.elf)
-        .with_context(|| format!("cannot read {}", artifact.elf.display()))?;
-
-    let facts = match validate::validate_image(&bytes) {
-        Ok(facts) => facts,
-        Err(rejections) => {
-            print_rejections(&rejections);
-            bail!("pre-flash validation failed");
-        }
-    };
-
-    print_facts(&artifact.elf, &facts);
-
-    let hex = artifact.hex_path();
-    llvm::objcopy_ihex(&artifact.elf, &hex)?;
-    println!("hex: {}", hex.display());
-
-    let hex_bytes =
-        std::fs::read(&hex).with_context(|| format!("cannot read {}", hex.display()))?;
-    let hex_digest = validate::sha256_digest(&hex_bytes);
-    println!(
-        "hex size: {} bytes\nhex sha256: {}",
-        hex_bytes.len(),
-        validate::hex_encode(&hex_digest)
-    );
+    let hex = write_gated_hex(&artifact)?;
 
     let loader = teensy_loader_cli_path();
     let loader_display = loader.as_ref().map_or_else(
@@ -76,7 +53,11 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
 
     if args.dry_run {
         println!(
-            "dry-run: would set the module's ports to {} baud, its restart into the bootloader",
+            "dry-run: would set {} to {} baud, its restart into the bootloader",
+            args.port.as_deref().map_or_else(
+                || "the module's ports".to_owned(),
+                |port| format!("`{port}`")
+            ),
             oc_probe::port::RESTART_BAUD
         );
         println!(
@@ -102,8 +83,60 @@ pub(crate) fn flash(args: &FlashArgs) -> Result<()> {
 
     confirm_flash(args.yes)?;
 
-    restart_into_loader();
+    restart_into_loader(args.port.as_deref());
     invoke_loader(&loader, &hex)
+}
+
+/// Writes the HEX of `artifact` under `dist/` and runs the whole gate on
+/// it, the same one the browser flasher runs: the ELF through
+/// `validate_image`, then the ELF laid out as flash contents and the HEX
+/// read back, found to hold the same bytes (`oc_image::flash::elf_and_hex`).
+/// `cargo xtask hex` and `cargo xtask flash` both go through here, so the
+/// HEX CI publishes and the one the loader writes passed the same checks.
+/// A HEX the gate refuses is removed, so `dist/` never holds one.
+pub(crate) fn write_gated_hex(artifact: &FirmwareArtifact) -> Result<PathBuf> {
+    if let Err(rejection) = validate::validate_target_path(&artifact.elf) {
+        print_rejections(std::slice::from_ref(&rejection));
+        bail!("pre-flash validation failed");
+    }
+
+    let bytes = std::fs::read(&artifact.elf)
+        .with_context(|| format!("cannot read {}", artifact.elf.display()))?;
+
+    // The ELF alone first: its facts are printed, and a refused ELF never
+    // reaches `objcopy`.
+    let facts = match validate::validate_image(&bytes) {
+        Ok(facts) => facts,
+        Err(rejections) => {
+            print_rejections(&rejections);
+            bail!("pre-flash validation failed");
+        }
+    };
+
+    let hex = artifact.hex_path();
+    llvm::objcopy_ihex(&artifact.elf, &hex)?;
+    let hex_bytes =
+        std::fs::read(&hex).with_context(|| format!("cannot read {}", hex.display()))?;
+
+    let checked = match elf_and_hex(&bytes, &hex_bytes) {
+        Ok(checked) => checked,
+        Err(rejections) => {
+            print_rejections(&rejections);
+            std::fs::remove_file(&hex)
+                .with_context(|| format!("cannot remove the refused {}", hex.display()))?;
+            bail!("pre-flash validation failed; {} removed", hex.display());
+        }
+    };
+
+    print_facts(&artifact.elf, &facts);
+    println!("hex: {}", hex.display());
+    println!(
+        "hex size: {} bytes\nhex sha256: {}\nflash contents: {} bytes, the same from the ELF and from the HEX",
+        hex_bytes.len(),
+        checked.hex.sha256_hex(),
+        checked.hex.bytes().len()
+    );
+    Ok(hex)
 }
 
 /// Prints every rejection clearly to stderr.
@@ -140,9 +173,11 @@ fn print_facts(elf: &Path, facts: &ImageFacts) {
 /// protocol; otherwise, or should it not restart, the loader waits for the
 /// PROGRAM button. Without a USB/HID dependency nothing here can tell that a
 /// Teensy is listening, so the operator is told what was tried, never that a
-/// device was found.
-fn restart_into_loader() {
-    match oc_probe::port::restart_into_loader(None) {
+/// device was found. Only `port`, or the ports with the module's USB
+/// identifiers, are opened: at that rate any Teensyduino board would restart
+/// into the bootloader the loader then writes to.
+fn restart_into_loader(port: Option<&str>) {
+    match oc_probe::port::restart_into_loader(port) {
         Ok(set) if !set.is_empty() => eprintln!(
             "asked the module to restart into its bootloader ({} at {} baud); \
              press PROGRAM if the upload does not start",
@@ -154,7 +189,7 @@ fn restart_into_loader() {
              so `HalfKay` is listening before upload"
         ),
         Err(error) => eprintln!(
-            "warning: cannot list the serial ports ({error:#}): press the PROGRAM button \
+            "warning: no port set ({error:#}): press the PROGRAM button \
              on the board so `HalfKay` is listening before upload"
         ),
     }

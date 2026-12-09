@@ -1,18 +1,20 @@
 //! The flash contents laid out from an ELF's loadable segments.
 //!
-//! Synthetic images are built in memory, as in `xtask/tests/validate_image.rs`;
-//! one optional test compares the real firmware's layout with the HEX file
-//! `llvm-objcopy` made from it, when both happen to be present.
+//! Synthetic images are built in memory, as in `xtask/tests/validate_image.rs`,
+//! with the HEX file `llvm-objcopy -O ihex` would make from them: each
+//! loadable segment's bytes at its load address. `elf_and_hex` is what
+//! `cargo xtask hex` and `cargo xtask flash` run on the real firmware.
 
 #![expect(
     clippy::unwrap_used,
     reason = "a test's panic is its failure report, helpers included"
 )]
 
-use std::path::PathBuf;
+mod common;
 
-use oc_image::flash::{ERASED, Format, flash_image};
-use oc_image::validate::{FCB_TAG, FLEXSPI_BASE, RESERVED_FLASH_START};
+use common::{boot_flash, data_records, record};
+use oc_image::flash::{ERASED, Format, elf_and_hex, flash_image};
+use oc_image::validate::{FCB_TAG, FLEXSPI_BASE, RESERVED_FLASH_START, Rejection, validate_image};
 
 const PT_LOAD: u32 = 1;
 const ELF_HEADER: usize = 52;
@@ -142,56 +144,139 @@ fn the_gate_still_runs_first() {
     );
 }
 
-/// The real firmware laid out here byte for byte as `llvm-objcopy -O ihex`
-/// lays it out, when `cargo xtask hex` has left both files behind.
-#[test]
-fn real_firmware_matches_its_hex_when_present() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let elf = root.join("target/thumbv7em-none-eabihf/release/oc-firmware");
-    let hex = root.join("dist/oc-firmware.hex");
-    let (Ok(elf_bytes), Ok(hex_text)) = (std::fs::read(&elf), std::fs::read_to_string(&hex)) else {
-        eprintln!("skipped: no firmware ELF and HEX (run `cargo xtask hex`)");
-        return;
-    };
-    let elf_age = std::fs::metadata(&elf).and_then(|meta| meta.modified());
-    let hex_age = std::fs::metadata(&hex).and_then(|meta| meta.modified());
-    if let (Ok(elf_age), Ok(hex_age)) = (elf_age, hex_age)
-        && hex_age < elf_age
-    {
-        eprintln!("skipped: the HEX is older than the ELF (run `cargo xtask hex`)");
-        return;
+/// The HEX file `llvm-objcopy -O ihex` makes from `loads`: the bytes of
+/// each segment that has any, at its load address.
+fn objcopy(loads: &[Load]) -> String {
+    let mut file = String::new();
+    for segment in loads.iter().filter(|segment| !segment.data.is_empty()) {
+        file += &data_records(segment.paddr, &segment.data);
     }
-
-    let image = flash_image(&elf_bytes).expect("the real firmware passes the gate");
-    let mut from_hex = vec![ERASED; image.bytes().len()];
-    let mut written = 0_usize;
-    let mut base = 0_u32;
-    for line in hex_text.lines() {
-        let record = decode_hex_record(line);
-        let (count, address, kind) = (
-            record[0],
-            u16::from_be_bytes([record[1], record[2]]),
-            record[3],
-        );
-        let data = &record[4..4 + usize::from(count)];
-        match kind {
-            0 => {
-                let at = (base + u32::from(address) - FLEXSPI_BASE) as usize;
-                from_hex[at..at + data.len()].copy_from_slice(data);
-                written = written.max(at + data.len());
-            }
-            4 => base = u32::from(u16::from_be_bytes([data[0], data[1]])) << 16,
-            _ => {}
-        }
-    }
-    assert_eq!(written, image.bytes().len(), "same extent as the HEX");
-    assert!(from_hex == image.bytes(), "same bytes as the HEX");
+    file + &record(0x01, 0, &[])
 }
 
-fn decode_hex_record(line: &str) -> Vec<u8> {
-    let digits = line.trim().trim_start_matches(':');
-    (0..digits.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).expect("hex digits"))
-        .collect()
+/// Flash contents the boot ROM would start: FCB, IVT, boot data and a
+/// vector table.
+fn bootable() -> Vec<u8> {
+    boot_flash(0x40, FLEXSPI_BASE + 0x2000, 0x2010)
+}
+
+fn messages(rejections: &[Rejection]) -> String {
+    rejections
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What [`elf_and_hex`] says of the ELF holding `loads` and its HEX, after
+/// checking that the gate of `validate_image` alone lets the ELF through:
+/// the cases below are those only the whole gate catches.
+fn refused_past_the_gate(elf_bytes: &[u8], hex: &str) -> String {
+    if let Err(rejections) = validate_image(elf_bytes) {
+        panic!(
+            "validate_image already refuses it: {}",
+            messages(&rejections)
+        );
+    }
+    messages(&elf_and_hex(elf_bytes, hex.as_bytes()).expect_err("the whole gate refuses it"))
+}
+
+#[test]
+fn an_elf_and_its_hex_that_agree_pass() {
+    let loads = [load(FLEXSPI_BASE, &bootable())];
+    let checked = elf_and_hex(&elf(&loads), objcopy(&loads).as_bytes()).expect("a valid pair");
+    assert_eq!(checked.elf.format, Format::Elf);
+    assert_eq!(checked.hex.format, Format::Hex);
+    assert_eq!(checked.elf.bytes(), bootable().as_slice());
+    assert_eq!(checked.hex.bytes(), checked.elf.bytes());
+}
+
+#[test]
+fn a_hex_holding_other_bytes_than_its_elf_is_refused() {
+    let loads = [load(FLEXSPI_BASE, &bootable())];
+    let mut other = bootable();
+    other[0x2008] ^= 0xFF;
+    let message = refused_past_the_gate(&elf(&loads), &objcopy(&[load(FLEXSPI_BASE, &other)]));
+    assert!(
+        message.contains("differ") && message.contains("0x60002008"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_hex_shorter_than_its_elf_is_refused() {
+    let loads = [
+        load(FLEXSPI_BASE, &bootable()),
+        load(FLEXSPI_BASE + 0x3000, &[0xAB; 4]),
+    ];
+    let message = refused_past_the_gate(&elf(&loads), &objcopy(&loads[..1]));
+    assert!(message.contains("differ"), "{message}");
+}
+
+#[test]
+fn a_hex_failing_its_own_checks_is_refused_and_named() {
+    let loads = [load(FLEXSPI_BASE, &bootable())];
+    let truncated = data_records(FLEXSPI_BASE, &bootable());
+    let message = refused_past_the_gate(&elf(&loads), &truncated);
+    assert!(
+        message.contains("HEX") && message.contains("no end record"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_segment_loading_in_itcm_is_refused() {
+    // Code that runs from ITCM keeps its load address in flash; one at its
+    // run address would have the loader write the IVT's page.
+    let loads = [
+        load(FLEXSPI_BASE, &bootable()),
+        load(0x0000_1000, &[1, 2, 3, 4]),
+    ];
+    let message = refused_past_the_gate(&elf(&loads), &objcopy(&loads));
+    assert!(
+        message.contains("loads at 0x00001000, outside the application flash"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_segment_over_the_fcb_is_refused() {
+    let loads = [
+        load(FLEXSPI_BASE, &bootable()),
+        load(FLEXSPI_BASE + 4, &[0; 4]),
+    ];
+    let message = refused_past_the_gate(&elf(&loads), &objcopy(&loads));
+    assert!(
+        message.contains("overlap in flash at 0x60000004"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_segment_starting_below_the_flash_is_refused() {
+    let loads = [
+        load(FLEXSPI_BASE, &bootable()),
+        load(FLEXSPI_BASE - 0x10, &[0; 0x14]),
+    ];
+    let message = refused_past_the_gate(&elf(&loads), &objcopy(&loads));
+    assert!(
+        message.contains("loads at 0x5ffffff0, outside the application flash"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_segment_past_the_end_of_the_file_is_refused() {
+    let loads = [
+        load(FLEXSPI_BASE, &bootable()),
+        load(FLEXSPI_BASE + 0x3000, &[0xAB; 4]),
+    ];
+    let mut bytes = elf(&loads);
+    // The second program header's `p_filesz`, past the file's last byte.
+    put32(&mut bytes, ELF_HEADER + PROGRAM_HEADER + 16, 0x100);
+    let message = refused_past_the_gate(&bytes, &objcopy(&loads));
+    assert!(
+        message.contains("extends past the end of the file"),
+        "{message}"
+    );
 }
