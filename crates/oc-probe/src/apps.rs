@@ -305,10 +305,30 @@ pub fn parse_value(spec: &SpecEntry, text: &str) -> Result<ParamValue, String> {
             .map(ParamValue::Number)
             .ok_or_else(|| format!("{}: a number with at most {decimals} decimal(s)", spec.name)),
         ParamKind::Choice { .. } => {
-            let query = folded(text);
+            // Folding drops `#`, so `C#` folded is `C`: the name as written
+            // comes first, then its case ignored, then folded only when
+            // that names a single choice.
+            let folded_only = || {
+                let query = folded(text);
+                let mut matches = spec
+                    .choices
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, name)| folded(name) == query);
+                match (matches.next(), matches.next()) {
+                    (Some((index, _)), None) => Some(index),
+                    _ => None,
+                }
+            };
             spec.choices
                 .iter()
-                .position(|name| folded(name) == query)
+                .position(|name| name == text)
+                .or_else(|| {
+                    spec.choices
+                        .iter()
+                        .position(|name| name.eq_ignore_ascii_case(text))
+                })
+                .or_else(folded_only)
                 .or_else(|| text.parse::<usize>().ok())
                 .and_then(|index| u8::try_from(index).ok())
                 .map(ParamValue::Choice)
@@ -770,6 +790,21 @@ mod tests {
         let sync = spec("SYNC", ParamKind::Toggle, &[]);
         assert_eq!(parse_value(&sync, "On"), Ok(ParamValue::Toggle(true)));
         assert_eq!(value_text(&sync, ParamValue::Toggle(false)), "OFF");
+    }
+
+    #[test]
+    fn a_sharp_root_is_not_read_as_its_natural() {
+        let names = [
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+        ];
+        let root = spec("ROOT", ParamKind::Choice { count: 12 }, &names);
+        assert_eq!(parse_value(&root, "C#"), Ok(ParamValue::Choice(1)));
+        assert_eq!(parse_value(&root, "a#"), Ok(ParamValue::Choice(10)));
+        assert_eq!(parse_value(&root, "c"), Ok(ParamValue::Choice(0)));
+        // `c1` is both names folded: refused rather than guessed.
+        let close = spec("CLOSE", ParamKind::Choice { count: 2 }, &["C-1", "C+1"]);
+        assert!(parse_value(&close, "c1").is_err());
+        assert_eq!(parse_value(&close, "c+1"), Ok(ParamValue::Choice(1)));
     }
 
     #[test]

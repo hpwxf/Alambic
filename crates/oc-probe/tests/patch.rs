@@ -10,20 +10,40 @@
 use std::io::{self, Read, Write};
 
 use oc_core::testing::{MockEngine, mock_engine};
-use oc_probe::apps::{PortNames, find_app, parse_input_field};
-use oc_probe::client::Client;
+use oc_probe::apps::{PortNames, edit_text, find_app, parse_input_field, parse_value};
+use oc_probe::client::{Client, ProbeError};
 use oc_probe::patch::{self, Patch, StatePatch};
 use oc_protocol::server::{Identity, Server};
-use oc_protocol::{Assign, InputSource, Target};
+use oc_protocol::{Assign, InputSource, ParamKind, ParamValue, Request, Target, decode};
+
+/// How the cable fails a setting written, once [`Loopback::fault`] is set.
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    /// The port fails as the request is written.
+    Unplugged,
+    /// The request is lost: no answer comes.
+    Silent,
+}
 
 /// The module end of the cable, as in `tests/client.rs`.
 struct Loopback {
     server: Server,
     engine: MockEngine,
+    /// What happens to each `SetParam` from now on; every other request
+    /// goes through.
+    fault: Option<Fault>,
 }
 
 impl Write for Loopback {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        // The client writes one whole frame at a time, its zero last.
+        let mut frame = bytes.strip_suffix(&[0]).unwrap_or(bytes).to_vec();
+        let set_param = matches!(decode(&mut frame), Ok(Request::SetParam { .. }));
+        match self.fault.filter(|_| set_param) {
+            Some(Fault::Unplugged) => return Err(io::ErrorKind::BrokenPipe.into()),
+            Some(Fault::Silent) => return Ok(bytes.len()),
+            None => {}
+        }
         self.server.receive(bytes, &mut self.engine);
         Ok(bytes.len())
     }
@@ -62,6 +82,7 @@ fn session() -> Client<Loopback> {
             can_reboot: false,
         }),
         engine: mock_engine(0),
+        fault: None,
     });
     client.hello().unwrap();
     client
@@ -204,6 +225,112 @@ fn what_the_module_does_not_know_is_passed_over() {
 #[test]
 fn a_file_of_another_layout_is_refused() {
     assert!(Patch::from_toml("format = 2\nfocus = 1\n").is_err());
+}
+
+#[test]
+fn every_choice_edited_reads_back_as_itself() {
+    // `save` writes a choice by `edit_text`; `load` and `cargo probe set`
+    // read it by `parse_value`: `C#` must not come back as `C`.
+    let mut client = session();
+    let mut checked = 0;
+    for app in client.apps().unwrap() {
+        let description = client.describe(app.index).unwrap();
+        for spec in &description.params {
+            let ParamKind::Choice { count } = spec.kind else {
+                continue;
+            };
+            for index in 0..count {
+                let value = ParamValue::Choice(index);
+                let text = edit_text(spec, value);
+                assert_eq!(
+                    parse_value(spec, &text),
+                    Ok(value),
+                    "{} {} {text}",
+                    app.name,
+                    spec.name
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "no choice met");
+}
+
+#[test]
+fn a_sharp_root_comes_back_through_a_patch() {
+    let mut client = session();
+    let melody = app(&mut client, "melody");
+    client.select_app(melody, Some(0)).unwrap();
+    let mut saved = patch::save(&mut client).unwrap();
+    saved.slots[0]
+        .params
+        .insert("ROOT".to_owned(), "C#".to_owned());
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(
+        patch::save(&mut client).unwrap().slots[0].params["ROOT"],
+        "C#"
+    );
+}
+
+#[test]
+fn a_setting_the_module_refuses_is_said_skipped() {
+    let mut client = patched();
+    let mut saved = patch::save(&mut client).unwrap();
+    // Past `MELODY`'s 32 steps: refused both rounds.
+    saved.slots[0]
+        .params
+        .insert("LENGTH".to_owned(), "99".to_owned());
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    assert!(
+        skipped.iter().any(|line| line.contains("LENGTH")),
+        "{skipped:?}"
+    );
+}
+
+#[test]
+fn a_port_failing_while_settings_load_fails_the_load() {
+    for fault in [Fault::Unplugged, Fault::Silent] {
+        let mut client = patched();
+        let saved = patch::save(&mut client).unwrap();
+        let mut port = client.into_inner();
+        port.fault = Some(fault);
+        let mut client = Client::new(port);
+        let outcome = patch::load(&mut client, &saved);
+        assert!(
+            match fault {
+                Fault::Unplugged => matches!(outcome, Err(ProbeError::Io(_))),
+                Fault::Silent => matches!(outcome, Err(ProbeError::Timeout)),
+            },
+            "{fault:?}: {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn a_file_naming_a_slot_twice_is_refused() {
+    let text = "format = 1\nfocus = 1\n\n\
+                [[slot]]\nslot = 2\napp = \"MELODY\"\n\n\
+                [[slot]]\nslot = 2\napp = \"RATCHET\"\n";
+    let error = Patch::from_toml(text).unwrap_err();
+    assert!(error.contains("slot 2"), "{error}");
+
+    // Built otherwise, the second is passed over.
+    let mut client = patched();
+    let mut saved = patch::save(&mut client).unwrap();
+    let mut twice = saved.slots[1].clone();
+    twice.slot = saved.slots[0].slot;
+    saved.slots.push(twice);
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    assert!(
+        skipped.iter().any(|line| line.contains("named twice")),
+        "{skipped:?}"
+    );
+    assert_eq!(
+        patch::save(&mut client).unwrap().slots[0].app,
+        "MELODY",
+        "the first kept"
+    );
 }
 
 #[test]

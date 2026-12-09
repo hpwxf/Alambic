@@ -14,14 +14,14 @@ use std::io::{Read, Write};
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
 use oc_core::modulation::{Assign, AssignLine};
-use oc_protocol::{InputSource, Target};
+use oc_protocol::{Error, InputSource, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{
     INPUT_FIELDS, PortNames, edit_text, find_app, input_source_text, parse_input_field,
     parse_input_source, parse_output, parse_value, source_text,
 };
-use crate::client::{AppEntry, Client, InstanceEntry};
+use crate::client::{AppEntry, Client, InstanceEntry, ProbeError, SpecEntry};
 
 /// The version of the file's layout, raised on a change a reader of the
 /// last one would misread.
@@ -125,7 +125,8 @@ impl Patch {
     ///
     /// # Errors
     ///
-    /// What does not read as a patch, or a layout this tool does not know.
+    /// What does not read as a patch, a layout this tool does not know, or
+    /// a slot named twice: which of the two the file meant cannot be told.
     #[cfg(feature = "cli")]
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
@@ -134,6 +135,14 @@ impl Patch {
                 "format {} is not this tool's ({FORMAT})",
                 patch.format
             ));
+        }
+        if let Some(slot) = patch.slots.iter().enumerate().find_map(|(at, slot)| {
+            patch.slots[..at]
+                .iter()
+                .any(|earlier| earlier.slot == slot.slot)
+                .then_some(slot.slot)
+        }) {
+            return Err(format!("slot {slot} is named twice"));
         }
         Ok(patch)
     }
@@ -304,12 +313,13 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
 /// slot's applet, every output cut then routed, the settings twice round,
 /// then the inputs and the CV inputs once every applet is there, the
 /// applets' own state, the focus last. What the file names and the module
-/// does not know (a setting since removed) is passed over and said in the
-/// list returned.
+/// does not know (a setting since removed) or refuses (a value out of its
+/// range) is passed over and said in the list returned.
 ///
 /// # Errors
 ///
-/// What the module or the port refused, or the file names no such applet.
+/// What the port failed or did not answer, what the module refused other
+/// than a value, or no empty slot's applet in its list.
 pub fn load<T: Read + Write>(
     client: &mut Client<T>,
     patch: &Patch,
@@ -332,6 +342,12 @@ pub fn load<T: Read + Write>(
             skipped.push(format!("slot {}: there are slots 1 to {SLOTS}", slot.slot));
             continue;
         };
+        // A patch not read from a file may still name a slot twice: the
+        // second would take the first's settings, so only the first loads.
+        if placed.iter().any(|&(at, _)| at == position) {
+            skipped.push(format!("slot {}: named twice, the first kept", slot.slot));
+            continue;
+        }
         let Some(app) = find_app(&apps, &slot.app) else {
             skipped.push(format!("slot {}: no applet {}", slot.slot, slot.app));
             continue;
@@ -405,20 +421,7 @@ fn load_slot<T: Read + Write>(
             Err(error) => skip(error),
         }
     }
-    // Twice round: a setting may bound another set before it.
-    for _ in 0..2 {
-        for spec in &description.params {
-            let Some(text) = slot.params.get(&spec.name) else {
-                continue;
-            };
-            match parse_value(spec, text) {
-                Ok(value) => {
-                    let _ = client.set_param(target, spec.index, value);
-                }
-                Err(error) => skip(error),
-            }
-        }
-    }
+    load_params(client, target, &description.params, &slot.params, &mut skip)?;
     for name in slot.params.keys() {
         if !description.params.iter().any(|spec| &spec.name == name) {
             skip(format!("no setting {name}"));
@@ -457,6 +460,46 @@ fn load_slot<T: Read + Write>(
                 }
             }
             Err(error) => skip(error),
+        }
+    }
+    Ok(())
+}
+
+/// One slot's settings, twice round: a setting may bound another set before
+/// it, so the first round lets the applet refuse a value and the second
+/// says it skipped. A port that fails or a reply that does not come ends
+/// the load: going on, the late reply would be taken for the next
+/// request's.
+fn load_params<T: Read + Write>(
+    client: &mut Client<T>,
+    target: Target,
+    specs: &[SpecEntry],
+    values: &BTreeMap<String, String>,
+    skip: &mut impl FnMut(String),
+) -> crate::client::Result<()> {
+    for last in [false, true] {
+        for spec in specs {
+            let Some(text) = values.get(&spec.name) else {
+                continue;
+            };
+            let value = match parse_value(spec, text) {
+                Ok(value) => value,
+                Err(error) => {
+                    if last {
+                        skip(error);
+                    }
+                    continue;
+                }
+            };
+            match client.set_param(target, spec.index, value) {
+                Ok(_) => {}
+                Err(error @ ProbeError::Refused(Error::Refused(_))) => {
+                    if last {
+                        skip(format!("{} = {text}: {error}", spec.name));
+                    }
+                }
+                Err(error) => return Err(error),
+            }
         }
     }
     Ok(())
