@@ -72,7 +72,8 @@ packages actually built and their licences), `cargo metadata`,
 
 Crates built in several versions are listed as notes, not failures. It
 reads nothing that changes with the day, so an old commit replays the
-same (`git bisect`).
+same (`git bisect`). It asks cargo for plain text, whatever colour the
+environment forces (`xtask/tests/deps_colour.rs`).
 
 `cargo xtask deps --dates` compares the exceptions' revisit dates with
 today, in UTC: it fails on a date past, or more than a year ahead. CI runs

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-065 |
-| **Date** | 2026-12-09 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-09 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `7a7a0cb` (this entry, `xtask/src/deps.rs`, `deny.toml`, `advisories.yml`, the lock updated), and the fixes of its review after it |
+| **Commits** | `7a7a0cb` (this entry, `xtask/src/deps.rs`, `deny.toml`, `advisories.yml`, the lock updated), `6d2c4de` ([R1](#r1)), and the fix of [R2](#r2) |
 | **Relations** | closes the open point of D-017 (no dependency policy, its [R10](D-017-ci-and-lint-policy.md#r10)) and that of D-022 on the dependencies' licences (its [R2](D-022-license.md#r2)); a step of the single list of commands of D-017 (`xtask::ci::STEPS`); follows `make_sound`'s D-008 (licence) and D-016 (CI), and `home3d`'s D-006 (a rule a tool can check is checked by a tool, an `xtask` step rather than an installed tool) |
 
 ## 1. Context
@@ -171,3 +171,13 @@ yanked version by its crate, each with an optional `reason`).
   passed as a workspace crate.
 * Dev-dependencies left out of the path rule (`cargo publish` drops them); a list of exceptions that is not a list
   fails rather than passes; a date with a sign no longer reads.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-09: `cargo tree` read without colour
+
+* On its first CI run, `cargo xtask deps` failed on 121 packages: `ci.yml` sets `CARGO_TERM_COLOR=always`, and cargo
+  then colours `cargo tree`'s `(*)` marker even into a pipe. The parser refused the escape codes, so the failure was
+  loud rather than a pass. The command now asks cargo for plain text (`CARGO_TERM_COLOR=never`, which also overrides
+  `CLICOLOR_FORCE` and a `[term] color` in a cargo configuration), and `xtask/tests/deps_colour.rs` runs the real
+  binary with each of the two variables forcing colour.
