@@ -68,6 +68,31 @@ pub(crate) fn cargo_binary() -> String {
     std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned())
 }
 
+/// Runs `cargo` with `args` from the workspace root and returns what it
+/// printed, failing if it exits non-zero (its error output is shown).
+///
+/// The text is asked for without colour: `CARGO_TERM_COLOR=always`, which CI
+/// sets, `CLICOLOR_FORCE=1` or a `[term] color` in a cargo configuration
+/// colour `cargo tree`'s output even into a pipe, and a caller parses it;
+/// `CARGO_TERM_COLOR=never` overrides all three (journal/D-065, R2).
+pub(crate) fn output(args: &[&str]) -> Result<String> {
+    let mut command = Command::new(cargo_binary());
+    command
+        .current_dir(paths::workspace_root())
+        .args(args)
+        .env("CARGO_TERM_COLOR", "never")
+        .stderr(std::process::Stdio::inherit());
+    let rendered = render(&command);
+    let output = command
+        .output()
+        .with_context(|| format!("cannot run `{rendered}`"))?;
+    if !output.status.success() {
+        bail!("`{rendered}` failed with {}", output.status);
+    }
+    String::from_utf8(output.stdout)
+        .with_context(|| format!("`{rendered}` printed something other than UTF-8"))
+}
+
 /// Runs `command`, failing if it cannot be spawned or exits non-zero.
 pub(crate) fn run(mut command: Command) -> Result<()> {
     let rendered = render(&command);

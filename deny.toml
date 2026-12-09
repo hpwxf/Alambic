@@ -1,0 +1,50 @@
+# RustSec advisories for the dependency graph (journal/D-065). Run with
+# `cargo deny check advisories`: it reads Cargo.lock, compiles nothing, and
+# fetches the advisory database. CI runs it in its own workflow
+# (.github/workflows/advisories.yml). Licences, sources and path dependencies
+# are `cargo xtask deps`'s, a step of the definition of done.
+
+[graph]
+# Every platform something is built for: the CI host, the development and
+# VCV Rack hosts, the firmware and the browser tools. Dependencies that only
+# other targets compile are left out.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "thumbv7em-none-eabihf",
+    "wasm32-unknown-unknown",
+]
+all-features = true
+
+[advisories]
+# Vulnerabilities always fail. Unsound and unmaintained crates fail wherever
+# they sit in the graph: cargo-deny's default for `unsound` ("workspace")
+# says nothing about a transitive crate, and the firmware's are all
+# transitive. A yanked version fails too.
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+# An exception names an advisory (`id`) or a yanked version (`crate`). Its
+# reason ends with `[revisit YYYY-MM-DD]`, at most a year ahead: `cargo xtask
+# deps` fails without it, and `cargo xtask deps --dates` (advisories.yml)
+# once the date is past, so the exception is read again rather than
+# forgotten.
+ignore = [
+    # `cortex-m` 0.7 needs `bare-metal` 0.2, and no `cortex-m` release drops it.
+    { id = "RUSTSEC-2026-0110", reason = "bare-metal is deprecated, not unsound; cortex-m 0.7 has no release without it [revisit 2027-03-09]" },
+    # heapless 0.7 (postcard 1.1) and 0.8 (usb-device 0.3, faster-hex 0.10):
+    # fixed from 0.9.4 only, which none of them accepts. All three use
+    # `heapless::Vec` and `heapless::String` alone, of `u8` or of
+    # `StringDescriptors` (references and a `Copy` language id), none with a
+    # `Drop` that can panic.
+    { id = "RUSTSEC-2026-0574", reason = "SortedLinkedList::FindMutView::pop: no dependent uses SortedLinkedList [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0575", reason = "spsc::Queue::peek: no dependent uses spsc [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0576", reason = "IndexMap::truncate: no dependent uses IndexMap [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0577", reason = "a panicking Drop in Vec::IntoIter and others: the elements used (u8, StringDescriptors) have no Drop [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0578", reason = "SortedLinkedList::zeroize: no dependent uses SortedLinkedList [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0579", reason = "Deque::try_from: no dependent uses Deque [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0580", reason = "the pools' treiber stack: no dependent uses a pool [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0581", reason = "Deque::make_contiguous: no dependent uses Deque [revisit 2027-03-09]" },
+    { id = "RUSTSEC-2026-0582", reason = "IndexMap::insert: no dependent uses IndexMap [revisit 2027-03-09]" },
+]

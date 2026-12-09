@@ -24,7 +24,7 @@ rationale behind each crate is in the journal entry cited.
 | `crates/oc-vcv-ffi` | `staticlib` / `rlib` exposing a defensive C ABI over `oc-core` (`oc_engine_*`): every function tolerates a null pointer or an out-of-range index and never lets a panic unwind (`catch_unwind`). |
 | `vcv/OrnamentCrimeAlambic` | The Rack SDK plugin shim (C++): ports, a widget reading the ABI's framebuffer, no behaviour. Built by `cargo xtask vcv`. |
 | `crates/oc-buildinfo` | Build-script helper of `oc-firmware`, `oc-sim`, `oc-vcv-ffi`: `OC_BUILD_ID`, the short commit hash (`-dirty` if tracked files differ), through `vergen-gix` plus its own `rerun-if-changed`; handed to `Engine::set_build_id`, never computed in `oc-core` (journal/D-025). |
-| `xtask` | The only supported build / flash / VCV / web entry point: cross-compilation, size report and layout checklist, HEX packaging, the pre-flash gate, `vcv` (`xtask/src/vcv.rs`), `web` (`xtask/src/web.rs`). |
+| `xtask` | The only supported build / flash / VCV / web entry point: cross-compilation, size report and layout checklist, HEX packaging, the pre-flash gate, `vcv` (`xtask/src/vcv.rs`), `web` (`xtask/src/web.rs`), `deps` (the dependency policy, `xtask/src/deps.rs`, journal/D-065). |
 
 ## Where things live
 
@@ -81,6 +81,7 @@ rationale behind each crate is in the journal entry cited.
 | Pre-flash validation | `crates/oc-image/src/validate.rs` |
 | Flash contents from an ELF or a HEX; HalfKay reports | `crates/oc-image/src/flash.rs` (`hex.rs`, `boot.rs`); `crates/oc-halfkay/src/lib.rs` |
 | Flash orchestration (confirm, invoke loader) | `xtask/src/flash.rs` |
+| The dependency policy: licences, sources, exceptions and their dates; RustSec advisories | `xtask/src/deps.rs` (test of the real command: `xtask/tests/deps_colour.rs`), `deny.toml`, `.github/workflows/advisories.yml` (journal/D-065) |
 | The browser probe and flasher | `crates/oc-web/src/lib.rs`, `web/`, `xtask/src/web.rs` |
 | The browser simulator: ticks among samples, buttons held by the hand, generators, monitor, exports | `crates/oc-websim/src/sim.rs`, `inputs.rs`, `monitor.rs`, `abi.rs`; `web/sim/worklet.js`, `web/sim/sim.js`; `xtask/src/websim.rs` |
 | The C ABI linked into VCV Rack | `crates/oc-vcv-ffi/src/lib.rs` |

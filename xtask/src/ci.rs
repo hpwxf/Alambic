@@ -5,6 +5,7 @@
 /// Each command as a contributor would type it, cheapest first: `cargo xtask ci` stops at the first failure.
 pub const STEPS: &[&str] = &[
     "cargo fmt --all -- --check",
+    "cargo xtask deps",
     "cargo clippy --all-targets --all-features -- -D warnings",
     "cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings",
     "cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings",

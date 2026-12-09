@@ -30,6 +30,18 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+  # Licences, sources, path dependencies and the form of `deny.toml`'s
+  # exceptions (journal/D-065); the advisories and the exceptions' dates,
+  # which depend on the day, are `advisories.yml`'s.
+  dependencies:
+    name: dependency policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Licences, sources and exceptions
+        run: cargo xtask deps
+
   lint:
     name: clippy
     runs-on: ubuntu-latest

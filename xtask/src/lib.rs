@@ -10,6 +10,7 @@
 
 pub mod applet_size;
 pub mod ci;
+pub mod deps;
 pub mod size_check;
 pub mod stack_check;
 

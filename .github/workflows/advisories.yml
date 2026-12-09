@@ -1,0 +1,46 @@
+name: Advisories
+
+# What depends on the day rather than on the code (journal/D-065): the RustSec
+# advisories over Cargo.lock (vulnerabilities, unsound and unmaintained crates,
+# yanked versions) and the revisit dates of `deny.toml`'s exceptions. Outside
+# `ci.yml` and the definition of done, which give the same result on any day:
+# a new advisory, or an exception come due, is news rather than a breach of
+# the change at hand. The weekly run sees it with no change at all.
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  schedule:
+    # Mondays, 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  advisories:
+    name: cargo deny (advisories)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The version is pinned so that CI and a local run (TESTING.md) read
+      # `deny.toml` the same way.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
+      - name: Check advisories
+        run: cargo deny check advisories
+
+  exception-dates:
+    name: exception revisit dates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Revisit dates, past or more than a year ahead
+        run: cargo xtask deps --dates
