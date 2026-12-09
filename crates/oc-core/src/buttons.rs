@@ -114,7 +114,7 @@ pub struct ButtonReader {
     held_ticks: [u32; BUTTONS],
     /// Whether each button's long press fired since it went down.
     long_fired: [bool; BUTTONS],
-    /// Whether each button's press was taken by something else (the menu
+    /// Whether each button's press was taken by something else (the page
     /// it closed), so its long press and its tap fire nothing.
     swallowed: [bool; BUTTONS],
 }
@@ -135,8 +135,9 @@ impl ButtonReader {
 
     /// Gives every button held now to whatever acted on it: until released,
     /// none fires a long press, a tap or, for `up` and `down`, its action.
-    /// The engine calls it when the menu closes on a click, so the click
-    /// that launched an applet does not also reach it.
+    /// The engine calls it when one of its pages closes on a click, so the
+    /// click that launched an applet from the menu, or closed any other
+    /// page, does not also reach the applet shown after it.
     pub fn swallow(&mut self) {
         for (index, debouncer) in self.debouncers.iter().enumerate() {
             if debouncer.state() {

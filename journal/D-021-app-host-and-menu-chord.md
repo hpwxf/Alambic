@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-021 |
-| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-09 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)) |
-| **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the freeze of D-049 blocks the menu; the debounce of D-019; the Rack menu item of D-015 |
+| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)) |
+| **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the freeze of D-049 blocks the menu; the debounce of D-019; the Rack menu item of D-015; the pages that hand the panel back as the menu does: `SETUP` and the calibration wizard (D-026, D-027), the patch page (D-060) |
 
 ## 1. Context
 
@@ -57,6 +57,12 @@ Needs that appeared since:
 
 **Which click launches** ([R2](#r2)): either encoder's, or the right one's only.
 
+**Which closings swallow the click** ([R5](#r5), [R6](#r6)):
+
+* the menu's alone, each other page leaving its click to the applet shown after it;
+* every page's, and every other hand-over of the panel to the applet with a button still held: a host launching an
+  applet over the menu, the end of the boot splash.
+
 ## 3. Decision
 
 **Applets** ([R1](#r1)):
@@ -80,7 +86,10 @@ Needs that appeared since:
   wrap. `up` / `down` step to the previous or next entry across categories. **Only the right click launches.**
 * The slots' marks stay at the top left, as on an applet's screen, so the menu shows which slot it will replace.
 * The click that closes the menu is swallowed: it does not also reach the applet, and its release is not a tap
-  ([R1](#r1)).
+  ([R1](#r1)). So is the click that closes any other page of the engine for the applet: `SAVE` or `EXIT` of
+  `SETUP`, the wizard's last step, `EXIT` of the global page, a patch loaded from the patch page ([R5](#r5)). A
+  button held when a host launches an applet over the menu, or when the boot splash ends, is swallowed too
+  ([R6](#r6)).
 
 **Buttons** ([R1](#r1)):
 
@@ -101,6 +110,9 @@ The simulator presses both buttons in one tick (key `m`); VCV Rack's context men
 * **The chord rather than a long press on one button.** Not recorded at the time.
 * **Encoder switches on press.** They take no part in the chord: there is nothing to arbitrate, and no reason to make
   them feel sluggish.
+* **Every page swallows the click that closes it, rather than the menu alone** ([R5](#r5), [R6](#r6)). The pages act on the
+  press; an applet reads the release as a tap. Without it, the applet shown after the page took the release for its
+  own click: `RATCHET` opened its CV submenu by itself.
 * **An overlay rather than a full screen.** Opening the menu never interrupts a patch.
 * **Slots that all run rather than resident applets** ([R1](#r1)). Several applets play at once (D-046). The state of
   an applet across a glance elsewhere comes back through the saved patch, not through residence.
@@ -188,3 +200,24 @@ Drifts between the text and the code, each caused by another decision:
 * **The signal "split the applet contract into signal and UI parts with D-023"** is obsolete: D-023 took option C+,
   with no signal-rate interrupt, and the audio path split the applets differently, their parameters published to a
   voice per slot (D-033, D-044).
+
+<a id="r5"></a>
+
+### R5 — 2026-12-09: every page swallows the click that closes it (issue #78)
+
+* The rule of [R1](#r1) held for the pages that close within a tick, but not for two of them. The calibration wizard
+  was not counted among the pages that hold the panel, so the click on its last step reached the applet on release.
+  A patch loaded from the patch page closes it between two ticks (`Engine::report_patch`), where nothing swallowed
+  the click.
+* The wizard now counts among those pages, and `report_patch` swallows the click itself. A test per page that closes
+  on a click (`crates/oc-core/tests/page_close.rs`) drives it as the backends do: the request served after the tick,
+  the switch released on a later one.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-09: review of the fix of issue #78
+
+* Two more hand-overs found a button held and gave its release to the applet. A host launching an applet over the open
+  menu (`Engine::select_app`, the probe's `SelectApp`) closes it between two ticks, as a patch load does. The boot
+  splash hands the panel over whatever is held when it ends. Both now swallow it, each with its test in
+  `crates/oc-core/tests/page_close.rs`.

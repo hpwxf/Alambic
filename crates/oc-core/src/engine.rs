@@ -348,6 +348,9 @@ where
             self.record_since(Stage::Tick, tick_mark);
             if self.splash.is_done() {
                 self.screen = self.after_boot();
+                // A button still held was pressed over the splash: its
+                // release is not the next screen's (journal/D-021).
+                self.buttons.swallow();
                 // The splash redraws on every tick; the profile describes
                 // the module running, from here on. The period too: the
                 // next one must not span this long splash tick.
@@ -369,9 +372,10 @@ where
         self.measure_pace(&mut snapshot);
         let panel_was_taken = self.panel_taken();
         self.route_panel(&snapshot, wired);
-        // The click that closed the menu launched the applet, or opened the
-        // settings, and the press that closed the routing page was its: it
-        // is not also the applet's, nor is its release a tap.
+        // The click that closed the menu launched the applet, the click on
+        // the settings' `SAVE` or the wizard's last step was theirs, and the
+        // press that closed the routing page was its: it is not also the
+        // applet's, nor is its release a tap (journal/D-021).
         if panel_was_taken && !self.panel_taken() {
             snapshot.silence_controls();
             self.buttons.swallow();
@@ -758,13 +762,19 @@ where
         }
     }
 
-    /// Whether a page of the engine has the panel while the applets play on
-    /// behind it: the menu, the routing page, the global page or the
-    /// settings screen.
+    /// Whether a page of the engine has the panel: the menu, the routing
+    /// page, the global page, the patch page or the settings screen, with
+    /// the applets playing on behind them, or the calibration wizard, which
+    /// pauses them. Leaving one for the applet swallows the click that left.
     const fn panel_taken(&self) -> bool {
         matches!(
             self.screen,
-            Screen::Menu | Screen::Routing | Screen::Global | Screen::Patches | Screen::System
+            Screen::Menu
+                | Screen::Routing
+                | Screen::Global
+                | Screen::Patches
+                | Screen::System
+                | Screen::Calibration
         )
     }
 
@@ -1093,10 +1103,15 @@ where
     /// Puts `id` in the place of the applet with the focus, as launching it
     /// from the app menu does: an open menu closes on it. The system screen,
     /// the calibration wizard and the boot splash stay up, and leave to it.
+    ///
+    /// A host calls it between two ticks, as [`Self::report_patch`] is
+    /// called: a button held on the menu then is swallowed here, or its
+    /// release would reach the applet (journal/D-021).
     pub fn select_app(&mut self, id: AppId) {
         self.apps.select(id);
         if matches!(self.screen, Screen::Menu) {
             self.screen = Screen::App;
+            self.buttons.swallow();
         }
     }
 
@@ -1200,10 +1215,16 @@ where
 
     /// Shows how a request of the patch page went; a patch loaded from the
     /// page takes the screen back to the applet with the focus.
+    ///
+    /// The backend reports between two ticks, so the next one sees the
+    /// applet's screen already and would not know the page closed: the
+    /// click that loaded is swallowed here, or its release would reach the
+    /// applet as a tap (journal/D-021).
     pub fn report_patch(&mut self, outcome: PatchOutcome) {
         self.toast = Some(Toast::new(Notice::Patch(outcome)));
         if outcome.loaded() && self.screen == Screen::Patches {
             self.screen = Screen::App;
+            self.buttons.swallow();
         }
     }
 
