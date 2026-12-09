@@ -8,7 +8,7 @@
 //! calibration and the system settings are never part of it.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 use std::io::{Read, Write};
 
 use oc_core::apps::AppId;
@@ -136,15 +136,63 @@ impl Patch {
                 patch.format
             ));
         }
-        if let Some(slot) = patch.slots.iter().enumerate().find_map(|(at, slot)| {
-            patch.slots[..at]
+        patch.check()?;
+        Ok(patch)
+    }
+
+    /// Whether the module could take the patch as it is meant.
+    ///
+    /// # Errors
+    ///
+    /// A slot named twice: which of the two entries is meant cannot be
+    /// told, and loading both would give the first's settings to the
+    /// second's applet.
+    pub fn check(&self) -> Result<(), String> {
+        let twice = self.slots.iter().enumerate().find_map(|(at, slot)| {
+            self.slots[..at]
                 .iter()
                 .any(|earlier| earlier.slot == slot.slot)
                 .then_some(slot.slot)
-        }) {
-            return Err(format!("slot {slot} is named twice"));
+        });
+        match twice {
+            Some(slot) => Err(format!("slot {slot} is named twice")),
+            None => Ok(()),
         }
-        Ok(patch)
+    }
+}
+
+/// Why a patch did not load.
+#[derive(Debug)]
+pub enum LoadError {
+    /// The patch itself, [`Patch::check`]: nothing was sent.
+    Patch(String),
+    /// The port failed or did not answer, or the module refused something
+    /// other than a value: going on, a late reply would be taken for the
+    /// next request's.
+    Probe(crate::client::ProbeError),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Patch(why) => f.write_str(why),
+            Self::Probe(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Patch(_) => None,
+            Self::Probe(error) => Some(error),
+        }
+    }
+}
+
+impl From<ProbeError> for LoadError {
+    fn from(error: ProbeError) -> Self {
+        Self::Probe(error)
     }
 }
 
@@ -312,23 +360,31 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
 /// Writes `patch` onto the module, in place of everything that runs: each
 /// slot's applet, every output cut then routed, the settings twice round,
 /// then the inputs and the CV inputs once every applet is there, the
-/// applets' own state, the focus last. What the file names and the module
-/// does not know (a setting since removed) or refuses (a value out of its
-/// range) is passed over and said in the list returned.
+/// applets' own state, the focus last.
+///
+/// Passed over and said in the list returned, the rest loaded: a slot
+/// outside 1 to 4; an applet, a port or a setting the module does not know
+/// (a setting since removed); a text that does not read as its value; a
+/// value, route, input, CV input or state the module refuses
+/// ([`oc_protocol::Error::Refused`]), a value only if refused in the second
+/// round too.
 ///
 /// # Errors
 ///
-/// What the port failed or did not answer, what the module refused other
-/// than a value, or no empty slot's applet in its list.
+/// [`LoadError::Patch`] for a slot named twice, before anything is sent;
+/// [`LoadError::Probe`] when the port fails or does not answer, or the
+/// module refuses anything else (no empty slot's applet in its list
+/// included): the load stops there, the module part loaded.
 pub fn load<T: Read + Write>(
     client: &mut Client<T>,
     patch: &Patch,
-) -> crate::client::Result<Vec<String>> {
+) -> Result<Vec<String>, LoadError> {
+    patch.check().map_err(LoadError::Patch)?;
     let mut skipped = Vec::new();
     let apps = client.apps()?;
     let nothing = find_app(&apps, AppId::Nothing.name())
         .map(|app| app.index)
-        .ok_or(crate::client::ProbeError::Unexpected(
+        .ok_or(ProbeError::Unexpected(
             "an empty slot's applet in the app list",
         ))?;
     // Every slot emptied first, so that the applets below take no output
@@ -342,12 +398,6 @@ pub fn load<T: Read + Write>(
             skipped.push(format!("slot {}: there are slots 1 to {SLOTS}", slot.slot));
             continue;
         };
-        // A patch not read from a file may still name a slot twice: the
-        // second would take the first's settings, so only the first loads.
-        if placed.iter().any(|&(at, _)| at == position) {
-            skipped.push(format!("slot {}: named twice, the first kept", slot.slot));
-            continue;
-        }
         let Some(app) = find_app(&apps, &slot.app) else {
             skipped.push(format!("slot {}: no applet {}", slot.slot, slot.app));
             continue;
@@ -395,7 +445,8 @@ fn load_slot<T: Read + Write>(
         };
         match parse_output(jack) {
             Ok(output) => {
-                if let Err(error) = client.set_route(position, port_index(port), output) {
+                if let Some(error) = refusal(client.set_route(position, port_index(port), output))?
+                {
                     skip(format!("{name} -> {jack}: {error}"));
                 }
             }
@@ -414,7 +465,8 @@ fn load_slot<T: Read + Write>(
         let trigger = description.inputs[port].trigger;
         match parse_input_source(text, trigger, ports) {
             Ok(source) => {
-                if let Err(error) = client.set_input(position, port_index(port), source) {
+                if let Some(error) = refusal(client.set_input(position, port_index(port), source))?
+                {
                     skip(format!("{name} <- {text}: {error}"));
                 }
             }
@@ -433,7 +485,7 @@ fn load_slot<T: Read + Write>(
         if spec.assignable
             && !slot.assigns.contains_key(&spec.name)
             && spec.input.is_some_and(|input| input.assign != Assign::NONE)
-            && let Err(error) = client.set_assign(target, spec.index, Assign::NONE)
+            && let Some(error) = refusal(client.set_assign(target, spec.index, Assign::NONE))?
         {
             skip(format!("{}'s input: {error}", spec.name));
         }
@@ -445,7 +497,7 @@ fn load_slot<T: Read + Write>(
         };
         match assign_from(fields, ports) {
             Ok(assign) => {
-                if let Err(error) = client.set_assign(target, spec.index, assign) {
+                if let Some(error) = refusal(client.set_assign(target, spec.index, assign))? {
                     skip(format!("{name}'s input: {error}"));
                 }
             }
@@ -455,7 +507,7 @@ fn load_slot<T: Read + Write>(
     if let Some(state) = &slot.state {
         match state_bytes(state) {
             Ok(bytes) => {
-                if let Err(error) = client.set_state(target, &bytes) {
+                if let Some(error) = refusal(client.set_state(target, &bytes))? {
                     skip(format!("state: {error}"));
                 }
             }
@@ -467,9 +519,7 @@ fn load_slot<T: Read + Write>(
 
 /// One slot's settings, twice round: a setting may bound another set before
 /// it, so the first round lets the applet refuse a value and the second
-/// says it skipped. A port that fails or a reply that does not come ends
-/// the load: going on, the late reply would be taken for the next
-/// request's.
+/// says it skipped; anything but a refusal ends the load ([`refusal`]).
 fn load_params<T: Read + Write>(
     client: &mut Client<T>,
     target: Target,
@@ -491,18 +541,27 @@ fn load_params<T: Read + Write>(
                     continue;
                 }
             };
-            match client.set_param(target, spec.index, value) {
-                Ok(_) => {}
-                Err(error @ ProbeError::Refused(Error::Refused(_))) => {
-                    if last {
-                        skip(format!("{} = {text}: {error}", spec.name));
-                    }
-                }
-                Err(error) => return Err(error),
+            if let Some(error) = refusal(client.set_param(target, spec.index, value))?
+                && last
+            {
+                skip(format!("{} = {text}: {error}", spec.name));
             }
         }
     }
     Ok(())
+}
+
+/// The module's refusal of what a request sets, which the load reports and
+/// passes over; `None` when it took it. Any other error is returned: a
+/// port that fails or a reply that does not come ends the load, as the
+/// late reply would be taken for the next request's, and a state cut
+/// midway left half assembled.
+fn refusal<V>(outcome: crate::client::Result<V>) -> crate::client::Result<Option<ProbeError>> {
+    match outcome {
+        Ok(_) => Ok(None),
+        Err(error @ ProbeError::Refused(Error::Refused(_))) => Ok(Some(error)),
+        Err(error) => Err(error),
+    }
 }
 
 /// A CV input from its fields: the shaping first, then the input, since a
