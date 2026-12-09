@@ -13,6 +13,10 @@
 //! and the chord leaves every page with `up` and `down`, which it takes
 //! whole. A patch reset closes the global page on a click too, but on empty
 //! slots, with no applet to reach.
+//!
+//! Two hand-overs come from no click but find one held all the same: a host
+//! (the probe) launching an applet over the open menu, and the boot splash
+//! ending. The button held then is not the applet's either.
 
 #![expect(
     clippy::unwrap_used,
@@ -28,8 +32,9 @@ use oc_core::patch::{
     PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot, PatchStore, serve,
 };
 use oc_core::platform::Button;
+use oc_core::splash::DURATION_MICROS;
 use oc_core::system::Line;
-use oc_core::testing::{MockEngine, PatchMemoryFlash, mock_engine};
+use oc_core::testing::{MockEngine, PatchMemoryFlash, mock_engine, mock_engine_at_boot};
 use oc_core::wizard::Step;
 
 type Store = PatchStore<PatchMemoryFlash, Box<PatchBuffers>>;
@@ -187,6 +192,58 @@ fn the_click_on_the_wizard_s_finish_stays_the_wizard_s() {
         }
         click(&mut engine, Button::RightEncoder, None);
         assert!(!engine.calibration_is_open(), "keep {keep}: closed");
+        ratchet_untouched(&engine);
+    }
+}
+
+#[test]
+fn a_button_held_when_a_host_launches_over_the_menu_stays_the_menu_s() {
+    // `up` acts on its release, the left switch's release is DIAGNOSTIC's
+    // tap: neither may act once the menu has gone.
+    for button in [Button::Up, Button::LeftEncoder] {
+        let mut engine = running(AppId::Diagnostic);
+        let mode = engine.app::<DiagnosticApp>().mode();
+        let focus = engine.apps().focus();
+        for down in [true, false] {
+            engine.parts_mut().3.hold(Button::Up, down);
+            engine.parts_mut().3.hold(Button::Down, down);
+            run_ticks(&mut engine, CLICK_TICKS, None);
+        }
+        assert!(engine.menu_is_open());
+
+        engine.parts_mut().3.hold(button, true);
+        run_ticks(&mut engine, CLICK_TICKS, None);
+        // As the probe's server does, between two ticks.
+        engine.select_app(AppId::Diagnostic);
+        assert!(!engine.menu_is_open());
+        engine.parts_mut().3.hold(button, false);
+        run_ticks(&mut engine, CLICK_TICKS, None);
+
+        assert_eq!(engine.apps().focus(), focus, "{button:?} moved the focus");
+        assert_eq!(
+            engine.app::<DiagnosticApp>().mode(),
+            mode,
+            "{button:?} changed the applet's mode"
+        );
+    }
+}
+
+#[test]
+fn a_button_held_as_the_splash_ends_is_not_the_applet_s() {
+    let splash_ticks = usize::try_from(DURATION_MICROS / 1_000).unwrap();
+    for button in [Button::Up, Button::RightEncoder] {
+        let mut engine = mock_engine_at_boot(0);
+        engine.select_app(AppId::Ratchet);
+        let focus = engine.apps().focus();
+        run_ticks(&mut engine, splash_ticks - 100, None);
+        engine.parts_mut().3.hold(button, true);
+        run_ticks(&mut engine, 200, None);
+        assert!(!engine.calibration_is_open() && !engine.system_is_open());
+        assert_eq!(engine.current_app(), AppId::Ratchet, "past the splash");
+        engine.parts_mut().3.hold(button, false);
+        run_ticks(&mut engine, CLICK_TICKS, None);
+
+        assert_eq!(engine.apps().focus(), focus, "{button:?} moved the focus");
         ratchet_untouched(&engine);
     }
 }

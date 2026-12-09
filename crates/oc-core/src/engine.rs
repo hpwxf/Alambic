@@ -348,6 +348,9 @@ where
             self.record_since(Stage::Tick, tick_mark);
             if self.splash.is_done() {
                 self.screen = self.after_boot();
+                // A button still held was pressed over the splash: its
+                // release is not the next screen's (journal/D-021).
+                self.buttons.swallow();
                 // The splash redraws on every tick; the profile describes
                 // the module running, from here on. The period too: the
                 // next one must not span this long splash tick.
@@ -1100,10 +1103,15 @@ where
     /// Puts `id` in the place of the applet with the focus, as launching it
     /// from the app menu does: an open menu closes on it. The system screen,
     /// the calibration wizard and the boot splash stay up, and leave to it.
+    ///
+    /// A host calls it between two ticks, as [`Self::report_patch`] is
+    /// called: a button held on the menu then is swallowed here, or its
+    /// release would reach the applet (journal/D-021).
     pub fn select_app(&mut self, id: AppId) {
         self.apps.select(id);
         if matches!(self.screen, Screen::Menu) {
             self.screen = Screen::App;
+            self.buttons.swallow();
         }
     }
 
