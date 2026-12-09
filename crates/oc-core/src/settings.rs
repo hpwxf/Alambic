@@ -130,6 +130,24 @@ impl Settings {
     pub fn acceleration(&self) -> u8 {
         self.encoder_acceleration.min(MAX_ACCELERATION)
     }
+
+    /// These settings as read back from a flash or a Rack patch: a
+    /// calibration no module has ([`Calibration::is_plausible`]) replaced
+    /// by the factory one, as on a module never calibrated, the screen,
+    /// the encoders and the trigger delay kept (journal/D-006). `true`
+    /// when it was replaced.
+    #[must_use]
+    pub fn with_plausible_calibration(self) -> (Self, bool) {
+        if self.calibration.is_plausible() {
+            (self, false)
+        } else {
+            let settings = Self {
+                calibration: Calibration::FACTORY,
+                ..self
+            };
+            (settings, true)
+        }
+    }
 }
 
 impl Default for Settings {
@@ -152,15 +170,16 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
 }
 
 /// Decodes settings written by [`encode`]; `None` for anything else,
-/// including settings in an older format, and a calibration no module has
-/// ([`Calibration::is_plausible`]): the caller keeps its own then.
+/// including settings in an older format. A calibration no module has
+/// ([`Calibration::is_plausible`]) comes back as the factory one, the rest
+/// of the record kept ([`Settings::with_plausible_calibration`]).
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
     if format == FORMAT {
-        postcard::from_bytes(body)
+        postcard::from_bytes::<Settings>(body)
             .ok()
-            .filter(|settings: &Settings| settings.calibration.is_plausible())
+            .map(|settings| settings.with_plausible_calibration().0)
     } else {
         None
     }
@@ -176,8 +195,7 @@ pub enum StoreError {
     /// The settings flash is full; it should have been reclaimed, so this is
     /// a bug in the sizing.
     Full,
-    /// The stored record could not be decoded as [`Settings`], or holds a
-    /// calibration no module has ([`Calibration::is_plausible`]).
+    /// The stored record could not be decoded as [`Settings`].
     Format,
     /// The storage crate reported an internal inconsistency.
     Internal,
@@ -200,6 +218,10 @@ impl<E> From<sequential_storage::Error<E>> for StoreError {
 pub enum LoadOutcome {
     /// Settings were found and decoded.
     Loaded,
+    /// Settings were found and decoded, but their calibration is one no
+    /// module has ([`Calibration::is_plausible`]): the factory one in its
+    /// place, the rest as stored.
+    FactoryCalibration,
     /// Nothing stored yet (or only an older format): defaults in use.
     Empty,
     /// The store failed; defaults in use, and the reason.
@@ -235,28 +257,29 @@ impl<F: NorFlash> SettingsStore<F> {
     }
 
     /// The most recently saved settings, `None` if there are none in the
-    /// current [`FORMAT`].
+    /// current [`FORMAT`], as stored: [`Self::load_or_default`] checks
+    /// their calibration.
     ///
     /// # Errors
     ///
     /// Returns an error if the flash fails or holds data the store cannot
-    /// make sense of, a calibration no module has included
-    /// ([`StoreError::Format`]).
+    /// make sense of.
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
         let fetched =
             embassy_futures::block_on(self.map.fetch_item::<Settings>(&mut self.buffer, &FORMAT))?;
-        match fetched {
-            Some(settings) if !settings.calibration.is_plausible() => Err(StoreError::Format),
-            fetched => Ok(fetched),
-        }
+        Ok(fetched)
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
-    /// went wrong: a module must always start, and the outcome says why it
-    /// may have started unconfigured.
+    /// went wrong, and to the factory calibration alone for one no module
+    /// has ([`Settings::with_plausible_calibration`]): a module must always
+    /// start, and the outcome says why it may have started unconfigured.
     pub fn load_or_default(&mut self) -> (Settings, LoadOutcome) {
         match self.load() {
-            Ok(Some(settings)) => (settings, LoadOutcome::Loaded),
+            Ok(Some(settings)) => match settings.with_plausible_calibration() {
+                (settings, false) => (settings, LoadOutcome::Loaded),
+                (settings, true) => (settings, LoadOutcome::FactoryCalibration),
+            },
             Ok(None) => (Settings::DEFAULT, LoadOutcome::Empty),
             Err(error) => (Settings::DEFAULT, LoadOutcome::Failed(error)),
         }
@@ -375,12 +398,25 @@ mod tests {
         ]
     }
 
+    /// `settings`, its calibration the factory's.
+    fn with_factory_calibration(settings: Settings) -> Settings {
+        Settings {
+            calibration: Calibration::FACTORY,
+            ..settings
+        }
+    }
+
     #[test]
-    fn a_calibration_no_module_has_is_not_decoded() {
+    fn a_calibration_no_module_has_is_decoded_as_the_factory_one() {
         let mut buffer = [0; ENCODED_MAX];
-        for (index, settings) in implausible().into_iter().enumerate() {
+        for (index, mut settings) in implausible().into_iter().enumerate() {
+            settings.display.contrast = 0x10;
             let used = encode(&settings, &mut buffer).unwrap();
-            assert_eq!(decode(&buffer[..used]), None, "calibration {index}");
+            assert_eq!(
+                decode(&buffer[..used]),
+                Some(with_factory_calibration(settings)),
+                "calibration {index}: the rest of the record kept"
+            );
         }
         // Points clamped flat at an end of the DAC's range are a module's.
         let clamped =
@@ -390,13 +426,19 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_calibration_no_module_has_falls_back_to_the_defaults() {
-        for settings in implausible() {
+    fn a_stored_calibration_no_module_has_loads_as_the_factory_one() {
+        for mut settings in implausible() {
+            settings.display.contrast = 0x10;
+            settings.encoder_reversed = [true, false];
             let mut store = SettingsStore::new(MemoryFlash::erased());
             store.save(&settings).unwrap();
-            let (loaded, outcome) = store.load_or_default();
-            assert_eq!(loaded, Settings::DEFAULT);
-            assert!(matches!(outcome, LoadOutcome::Failed(_)), "{outcome:?}");
+            assert_eq!(
+                store.load_or_default(),
+                (
+                    with_factory_calibration(settings),
+                    LoadOutcome::FactoryCalibration
+                )
+            );
         }
     }
 

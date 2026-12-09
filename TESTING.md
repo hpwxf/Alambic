@@ -1442,6 +1442,14 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   measured and the voice heard. The browser page's routing pictograms are
   unchecked. The other sections have been, on the TLM module; their results
   are in the progress files of their steps.
+* **What the module does with records it did not write** (issue #77): a
+  patch slot shown `????` (journal/D-060), a stored calibration replaced
+  by the factory one, the wizard's `REFUSED: CHECK DAC` (journal/D-006).
+  This firmware writes neither such a patch nor such a calibration, so no
+  Level 9 step makes one; the host tests (`oc-core`'s `patches`, `settings`,
+  `wizard` and `tests/patch.rs`) are the only check. The wizard's refusal
+  could be reached on the module by turning a −3 V point past the +5 V
+  one, which nobody has done.
 
 ## Continuous integration
 

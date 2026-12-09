@@ -23,9 +23,9 @@ use crate::buttons::{ButtonEvents, ButtonReader};
 use crate::calibration::{CvInputCalibration, CvOutputCalibration};
 use crate::engine::{Engine, TICK_RATE_HZ, TickReport};
 use crate::framebuffer::FrameBuffer;
-use crate::modulation::Assign;
 use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
+use crate::modulation::{Assign, Source};
 use crate::platform::{
     AnalogIn, AnalogOut, BUTTONS, Button, CV_CHANNELS, Clock, ControlEvents, Controls, CvChannel,
     DigitalIn, Display, ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
@@ -736,7 +736,9 @@ impl<A: App> Standalone<A> {
     }
 
     /// Gives parameter `index` the input `assign`, as
-    /// [`AppHost::set_assign`](crate::apps::AppHost::set_assign) would.
+    /// [`AppHost::set_assign`](crate::apps::AppHost::set_assign) would,
+    /// but for the instance's own slot, which an applet outside a host has
+    /// not: a port in any slot is taken.
     ///
     /// # Errors
     ///
@@ -744,6 +746,11 @@ impl<A: App> Standalone<A> {
     pub fn set_assign(&mut self, index: usize, assign: Assign) -> Result<Assign, Refused> {
         let slot = slot_of(self.app.param_specs(), index).ok_or(Refused::NoSuch)?;
         let assign = assign.check()?;
+        if let Some(Source::Lane { slot, port }) = assign.input
+            && Source::lane(usize::from(slot), usize::from(port)).is_none()
+        {
+            return Err(Refused::NoSuch);
+        }
         self.pool
             .set(STANDALONE, slot, assign)
             .map_err(|_| Refused::Full)?;

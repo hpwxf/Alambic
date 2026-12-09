@@ -728,3 +728,30 @@ fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
     assert_eq!(restored.skipped, 1, "counted, as a value refused");
     assert_ne!(other.apps().assign(2, note).unwrap().input, own.input);
 }
+
+#[test]
+fn an_assignment_on_a_port_that_reads_0_v_comes_back_as_it_was() {
+    // `SUPERSAW`'s `NOTE` reads `NOTES`' first port; `NOTES` then goes. The
+    // assignment stays and reads 0 V (journal/D-048), and a patch saved
+    // so keeps it whole.
+    let mut engine = rich_engine();
+    let note = engine
+        .apps()
+        .at(2)
+        .unwrap()
+        .param_specs()
+        .iter()
+        .position(|spec| spec.name == "NOTE")
+        .unwrap();
+    assert!(engine.select_app_at(1, AppId::Nothing));
+    let live = engine.apps().assign(2, note).unwrap();
+    assert_eq!(live.input, Source::lane(1, 0), "it stays as it is");
+    let before = all_kept(engine.apps());
+    let bytes = capture(&engine, "GONE");
+
+    let mut other = mock_engine(0);
+    let restored = other.restore_patch(&bytes).unwrap();
+    assert_eq!(restored.skipped, 0, "loaded whole");
+    assert_eq!(other.apps().assign(2, note), Some(live));
+    assert_eq!(all_kept(other.apps()), before);
+}

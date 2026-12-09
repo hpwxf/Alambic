@@ -301,12 +301,14 @@ impl Calibration {
 
     /// Whether a module could have it: every input slope negative, every
     /// output table falling from its first point to its last, never
-    /// rising between two (journal/D-006). Points may tie where the
-    /// wizard's straight line is clamped at an end of the DAC's range.
+    /// rising between two (journal/D-006). Two points may tie anywhere:
+    /// the wizard's straight line gives one code to two where it is
+    /// clamped at an end of the DAC's range, or, rounded, where it is
+    /// nearly flat, and a point moved by hand may meet its neighbour.
     /// Checked on what is read back (`settings::decode`,
-    /// `SettingsStore::load`), which a flash or a Rack patch hands over: a
-    /// positive or zero slope, or a rising table, is a hardware-modelling
-    /// bug, not a calibration.
+    /// `SettingsStore::load`), which a flash or a Rack patch hands over,
+    /// and before the wizard saves: a positive or zero slope, or a rising
+    /// table, is a hardware-modelling bug, not a calibration.
     #[must_use]
     pub const fn is_plausible(&self) -> bool {
         let mut channel = 0;

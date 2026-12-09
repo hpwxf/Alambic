@@ -684,21 +684,32 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_this_firmware_cannot_read_is_drawn_apart_from_an_empty_one() {
-        let draw = |content| {
-            let mut page = PatchPage::new();
-            let mut directory = PatchDirectory::EMPTY;
-            directory.set(PatchSlot::ALL[1], content);
-            page.set_directory(directory);
-            let mut frame = FrameBuffer::new();
-            page.render(&mut frame);
-            frame
-        };
-        assert_ne!(
-            draw(SlotContent::Unreadable),
-            draw(SlotContent::Empty),
-            "`????`, not `----`"
+    fn a_slot_this_firmware_cannot_read_is_drawn_as_question_marks() {
+        use crate::framebuffer::{ROW_HEIGHT, WIDTH_I32};
+        use crate::gfx::Point;
+        use crate::text::fonts::FONT_5X8;
+        use crate::text::{self, TextStyle};
+
+        let mut page = PatchPage::new();
+        let mut directory = PatchDirectory::EMPTY;
+        directory.set(PatchSlot::ALL[1], SlotContent::Unreadable);
+        page.set_directory(directory);
+        let mut frame = FrameBuffer::new();
+        page.render(&mut frame);
+        // Slot 2 on the third row, not picked: lit text on a dark line.
+        let top = 2 * ROW_HEIGHT;
+        let mut expected = FrameBuffer::new();
+        text::draw(
+            &mut expected,
+            "????",
+            Point::new(super::NAME_COLUMN, top),
+            TextStyle::lit(&FONT_5X8).proportional(),
         );
+        for y in top..top + ROW_HEIGHT {
+            for x in super::NAME_COLUMN..WIDTH_I32 / 2 {
+                assert_eq!(frame.pixel(x, y), expected.pixel(x, y), "({x}, {y})");
+            }
+        }
     }
 
     #[test]

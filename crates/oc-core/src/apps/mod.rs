@@ -1396,18 +1396,21 @@ impl AppHost {
     }
 
     /// Gives parameter `index` of the instance at `position` the input
-    /// `assign`, as the submenu could have: what it applied. A port is
-    /// taken only where the submenu offers it ([`Bus::offers`]), as
-    /// [`Self::set_input`] takes one: another would read 0 V unnoticed,
-    /// where a patch's restore should count it as passed over.
+    /// `assign`, as the submenu could have: what it applied. A port no
+    /// submenu could ever offer is refused, so that a patch's restore
+    /// counts it as passed over: the instance's own, or one past the last
+    /// slot or the last lane ([`Source::lane`]). One the submenu offered
+    /// once and no longer does (a port that carries sound, past the
+    /// applet's last, of an empty slot) is taken, and reads 0 V until a
+    /// level is there, as an assignment left by its port stays
+    /// (journal/D-048).
     ///
     /// # Errors
     ///
     /// [`Refused::NoSuch`] for no such instance, a parameter that takes no
-    /// input, or a port it may not read: its own, one that carries sound,
-    /// one past the last; [`Refused::OutOfRange`] for a value the submenu
-    /// stops short of ([`Assign::check`]), [`Refused::Full`] for an
-    /// assignment the pool has no room for.
+    /// input, or a port no submenu could offer; [`Refused::OutOfRange`] for
+    /// a value the submenu stops short of ([`Assign::check`]),
+    /// [`Refused::Full`] for an assignment the pool has no room for.
     pub fn set_assign(
         &mut self,
         position: usize,
@@ -1418,12 +1421,11 @@ impl AppHost {
         let slot = slot_of(app.param_specs(), index).ok_or(Refused::NoSuch)?;
         let owner = Owner::instance(position).ok_or(Refused::NoSuch)?;
         let assign = assign.check()?;
-        if let Some(Source::Lane { slot, port }) = assign.input
-            && !self
-                .bus(Some(position))
-                .offers(usize::from(slot), usize::from(port))
-        {
-            return Err(Refused::NoSuch);
+        if let Some(Source::Lane { slot, port }) = assign.input {
+            let (slot, port) = (usize::from(slot), usize::from(port));
+            if slot == position || Source::lane(slot, port).is_none() {
+                return Err(Refused::NoSuch);
+            }
         }
         self.assigns
             .set(owner, slot, assign)
@@ -1842,7 +1844,7 @@ mod tests {
     }
 
     #[test]
-    fn an_input_the_submenu_does_not_offer_is_refused() {
+    fn an_input_no_submenu_could_offer_is_refused() {
         use crate::modulation::{Assign, Source};
         let mut host = AppHost::new();
         assert!(host.select_at(0, AppId::Supersaw));
@@ -1861,13 +1863,21 @@ mod tests {
             ..Assign::NONE
         };
         let supersaw = assignable(&host, 0);
-        assert!(
-            host.set_assign(0, supersaw, reading(1, 0)).is_ok(),
-            "MELODY's NOTE"
-        );
+        // What the submenu offered once, or a port that has gone since:
+        // kept, reading 0 V until a level is there (journal/D-048).
         for (slot, port, why) in [
+            (1, 0, "MELODY's NOTE"),
             (2, 0, "TONE's port carries sound"),
-            (1, 4, "past MELODY's last port"),
+            (3, 0, "an empty slot"),
+        ] {
+            assert_eq!(
+                host.set_assign(0, supersaw, reading(slot, port)),
+                Ok(reading(slot, port)),
+                "{why}"
+            );
+        }
+        for (slot, port, why) in [
+            (1, 4, "past the last port any instance has"),
             (4, 0, "past the last slot"),
             (u8::MAX, u8::MAX, "far past"),
         ] {
@@ -1885,7 +1895,7 @@ mod tests {
         );
         assert_eq!(
             host.assign(0, supersaw).unwrap().input,
-            Some(Source::Lane { slot: 1, port: 0 }),
+            Some(Source::Lane { slot: 3, port: 0 }),
             "a refusal changes nothing"
         );
     }

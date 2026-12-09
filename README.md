@@ -408,7 +408,7 @@ does it (a `????` slot offers `SAVE` and `DEL` alone):
 | Action   | What it does |
 |----------|--------------|
 | `LOAD`   | puts the slot's patch in the place of the one playing, and goes back to the app |
-| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty one, keeping the name on another; over a patch, `????` included, it asks `SURE?` first, and a second click writes |
+| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty or a `????` slot, keeping the name of a patch it replaces; over either it asks `SURE?` first, and a second click writes |
 | `DEL`    | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
 
