@@ -334,8 +334,12 @@ fn a_drive_leaving_zero_mid_note_does_not_click() {
         last = out;
     }
     let loud = peak(&mut voice_with(&held), samples(50));
-    // Near a crest, where a step in the gain shows most.
+    // Near a crest, where a step in the gain shows most: within a period
+    // of A1 (18 ms), or the test fails rather than hangs.
+    let mut waited = 0;
     while last.abs() < loud * 9 / 10 {
+        assert!(waited < samples(20), "no crest within 20 ms");
+        waited += 1;
         let out = voice.next_frame().out;
         steepest = steepest.max((out - last).abs());
         last = out;

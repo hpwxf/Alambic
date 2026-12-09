@@ -244,7 +244,7 @@ The settings, their ranges, the screen and the probe's names are in the guide,
 * **The saturation's gain from zero rather than the other options** ([R8](#r8)). From one, the first thousandth
   gave a small signal 1.3 times the dry level's slope. A crossfade costs a product per sample, and a second law to
   tune, for the continuity a gain from zero gives with the per-sample path unchanged. `tanh(g x) / g` takes the peak
-  of a full `DRIVE` to an eighth of `LEVEL`, against the guide's "its peak kept at `LEVEL`".
+  of a full `DRIVE` to an eighth of `LEVEL`, against the guide's "a full wave's peak stays at `LEVEL`".
 * **Only the envelope's coefficients in the trace rather than full copies** ([R5](#r5)). `ACIDITY`'s state (768 B)
   was the largest and set the size of `Instance`, which `AppHost::select_at` builds on the stack.
 
@@ -377,6 +377,11 @@ The settings, their ranges, the screen and the probe's names are in the guide,
   the bottom tends to the dry level. Peaks in the voice's tests (A2, `CUTOFF` 50 %, `RESO` 30 %, `LEVEL` 1 V): 791,
   791, 791 and 792 mV at 0, 1, 2 and 10 thousandths, against 791, 862, 863 and 869 before; the RMS at 50 % from 768
   to 735 mV, at 100 % unchanged (878 mV).
-* Below about 50 %, a resonant or accented signal peaks above `LEVEL`, as at 0 %; before, from one thousandth on,
-  the saturation cut it to 1.3 times `LEVEL` at most.
+* Below about 35 %, a resonant or accented signal peaks above `LEVEL`, as at 0 %; from 37.5 % (`g` = 3, where
+  `approx::tanh` clamps) its peak is `LEVEL` exactly, within 0.3 % from 30 %. Before, from one thousandth on, the
+  saturation cut it to 1.3 times `LEVEL` at most: with `RESO`, `ACCENT` and `ENV MOD` full on an accented note, a
+  peak of 1737 mV at 0, 1235 mV at one thousandth before, 1737 mV now.
+* A saved patch sounds different at a low or middle `DRIVE`: less saturated, `g` at 10 % going from 1.7 to 0.8. The
+  plain A2 above peaks at 840 mV at 10 % (934 before), 925 mV at 20 % (980 before); from about 40 % the peak is the
+  same within 0.3 %.
 * The per-sample path is unchanged: one `tanh`, no division.
