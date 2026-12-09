@@ -614,6 +614,9 @@ pub trait App: Any {
     /// never heard (journal/D-046). Every output by default, each a level.
     /// A [`PortSignal::Cv`] port publishes a level whether or not its route
     /// sends it anywhere: another instance may read it (journal/D-048).
+    /// At most [`CV_CHANNELS`](crate::platform::CV_CHANNELS) ports, one per
+    /// lane: a port past them is neither heard nor offered to another
+    /// instance (`no_applet_has_more_output_ports_than_lanes` checks it).
     fn output_ports(&self) -> &'static [Port] {
         &PORTS_A_TO_D
     }
@@ -1886,6 +1889,16 @@ mod tests {
                 "{} would overflow a menu row",
                 id.name()
             );
+        }
+    }
+
+    #[test]
+    fn no_applet_has_more_output_ports_than_lanes() {
+        // Port `i` publishes lane `i`, and the bus keeps `CV_CHANNELS`
+        // lanes per slot: a port past them would publish nothing.
+        for id in AppId::ALL {
+            let ports = Instance::new(id).app().output_ports().len();
+            assert!(ports <= CV_CHANNELS, "{}: {ports}", id.name());
         }
     }
 

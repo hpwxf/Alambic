@@ -300,7 +300,10 @@ impl Profile {
         if self.expected_period_micros > 0 {
             let micros = fine / self.fine_per_micro;
             let deviation = micros.abs_diff(self.expected_period_micros);
-            self.jitter[jitter_bucket(deviation)] += 1;
+            // Saturates as `Stat::record` does: a module left running for
+            // weeks must not stop on an overflow (journal/D-018).
+            let bucket = &mut self.jitter[jitter_bucket(deviation)];
+            *bucket = bucket.saturating_add(1);
         }
     }
 
@@ -312,7 +315,8 @@ impl Profile {
 
     /// How far each period was from the expected one: bucket 0 counts the
     /// periods within a microsecond, bucket `k` those `2^(k-1)` to `2^k`
-    /// microseconds off, early or late; the last bucket takes the rest.
+    /// microseconds off, early or late; the last bucket takes the rest. A
+    /// bucket stops at `u32::MAX` rather than wrapping.
     #[must_use]
     pub const fn jitter(&self) -> &[u32; JITTER_BUCKETS] {
         &self.jitter
@@ -408,6 +412,18 @@ mod tests {
         assert_eq!(profile.jitter()[2], 1, "3 us late");
         assert_eq!(profile.jitter()[4], 1, "10 us early");
         assert_eq!(profile.period().max(), Some(600 * 1_003));
+    }
+
+    #[test]
+    fn a_full_jitter_bucket_saturates_instead_of_overflowing() {
+        // 2^32 periods in one bucket is about 50 days at 1 kHz; the module
+        // must keep counting, not stop on an overflow (journal/D-018).
+        let mut profile = Profile::new(600);
+        profile.set_expected_period_micros(1_000);
+        profile.jitter[0] = u32::MAX;
+        profile.record_period(600 * 1_000);
+        assert_eq!(profile.jitter()[0], u32::MAX);
+        assert_eq!(profile.period().count(), 1);
     }
 
     #[test]
