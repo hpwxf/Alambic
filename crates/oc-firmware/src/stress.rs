@@ -31,7 +31,7 @@ use oc_core::gfx::Point;
 use oc_core::platform::Display;
 use oc_core::settings::{Settings, SettingsStore};
 use oc_core::text::{self, TextStyle, fonts::FONT_5X8};
-use oc_drivers::wait::Wait;
+use oc_drivers::wait::{Reading, Runs, Ticks, Wait};
 
 use cortex_m::peripheral::DWT;
 
@@ -130,15 +130,13 @@ const SHOW_MICROS: u32 = 50_000;
 /// meanwhile. The previous batch's frame went out before its saves, so the
 /// next frame done is this one.
 pub(crate) fn show_progress(poll: &mut impl FnMut()) {
-    let _ = Wait::new(
-        oc_realtime::totals().frames,
-        DWT::cycle_count(),
-        1,
-        SHOW_MICROS * crate::CYCLES_PER_MICRO,
-    )
-    .run(|| {
+    let now = || Reading {
+        counter: oc_realtime::totals().frames,
+        clock: DWT::cycle_count(),
+    };
+    let _ = Wait::new(now(), Runs(1), Ticks(SHOW_MICROS * crate::CYCLES_PER_MICRO)).run(|| {
         poll();
-        (oc_realtime::totals().frames, DWT::cycle_count())
+        now()
     });
 }
 

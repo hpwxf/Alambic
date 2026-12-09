@@ -154,7 +154,7 @@ const AUDIO_CHECK_MICROS: u32 = 50_000;
 /// did since: the splash is over and frames go out by then.
 const AUDIO_REPORT_TICK: u64 = 3_000;
 
-/// Core cycles in a microsecond, to time the start-up's flash reads.
+/// Core cycles in a microsecond, to time the start-up's loads.
 const CYCLES_PER_MICRO: u32 = board::CORE_CLOCK_HZ / 1_000_000;
 
 /// How long the USB keeps being served before a restart into the
@@ -347,23 +347,25 @@ fn boot() -> Running {
     // erasing and writing for tens of milliseconds. With the DMA live, its
     // bursts would stall LPSPI4 and leave the ring out of step for the
     // session (journal/D-033, issue #81). The DAC is not written yet: the
-    // outputs stay as the start-up left them a few milliseconds longer.
+    // outputs hold what the start-up left them (the DAC's power-on value)
+    // that much longer, a few milliseconds, tens after a repair.
+    //
+    // The time logged is both loads whole: the ROM's `init`, the reads, a
+    // repair if any, and applying what was read, with its two log lines.
     let since = cortex_m::peripheral::DWT::cycle_count();
     let (mut settings_store, patch_flash) = settings_in_static(engine);
-    usb.poll();
 
     // ---- the last patch loaded or saved, from the flash (journal/D-060) ----
     let mut patch_store = patch_flash.map(|flash| patches_in_static(engine, flash));
+    let loaded_micros =
+        cortex_m::peripheral::DWT::cycle_count().wrapping_sub(since) / CYCLES_PER_MICRO;
     let erases = settings_store
         .as_mut()
         .map_or(0, |store| store.flash().erase_count())
         + patch_store
             .as_mut()
             .map_or(0, |store| store.flash().erase_count());
-    log::info!(
-        "flash read in {} us, {erases} sector erases",
-        cortex_m::peripheral::DWT::cycle_count().wrapping_sub(since) / CYCLES_PER_MICRO
-    );
+    log::info!("settings and patch loaded in {loaded_micros} us, {erases} sector erases");
     usb.poll();
 
     // ---- audio interrupt: the bus, the DAC and the screen from here on ----
@@ -715,15 +717,17 @@ fn serve_flash(
 
 /// Puts the outputs at rest and pauses the DAC's DMA before a flash
 /// operation ([`realtime::Publisher::rest_outputs`]); says so on the log
-/// when the audio interrupt did not run to confirm 0 V reached the DAC.
-/// The DMA is paused either way: no flash operation runs with it live.
+/// when the audio interrupt did not run to confirm 0 V reached the DAC,
+/// which may then hold the last level sent. The DMA is paused either way:
+/// no flash operation runs with it live.
 fn rest_outputs(
     publisher: &mut realtime::Publisher,
     calibration: &[oc_core::calibration::CvOutputCalibration; CV_CHANNELS],
 ) {
     if publisher.rest_outputs(calibration) == Outcome::TimedOut {
         log::warn!(
-            "outputs paused without the audio interrupt for {} us: 0 V not confirmed at the DAC",
+            "outputs paused without the audio interrupt for {} us: 0 V not confirmed, \
+             the outputs may hold the last level sent; the ring holds 0 V for the resume",
             realtime::WAIT_BUDGET_MICROS
         );
     }

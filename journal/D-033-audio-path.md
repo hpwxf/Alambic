@@ -121,9 +121,10 @@ it in chunks between DAC bursts. `set_contrast` goes the same way.
 * At start-up, the settings and the last patch are read before `realtime::start` ([R13](#r13)).
 * In the loop, before a flash operation, the loop puts the outputs at rest and stops the DMA (`rest_outputs`); after,
   `resume_outputs` restarts it.
-* Both wait for the interrupt's periods for at most a millisecond (`WAIT_BUDGET_MICROS`, `oc_drivers::wait`). If they
-  do not come, `rest_outputs` stops the DMA all the same and the log says that 0 V was not confirmed at the DAC; the
-  flash operation goes ahead ([R13](#r13)).
+* `rest_outputs` and `resume_outputs` wait for the interrupt's periods for at most a millisecond
+  (`WAIT_BUDGET_MICROS`, `oc_drivers::wait`). If they do not come, `rest_outputs` stops the DMA all the same, fills
+  the ring with 0 V so that the resume plays rest rather than the last slots again, and the log says that 0 V was not
+  confirmed: the DAC may hold the last level sent. The flash operation goes ahead ([R13](#r13)).
 * The `settings-stress` test firmware rests the outputs during each batch of its saves ([R13](#r13)).
 * Before handing over to the bootloader, `realtime::stop`.
 
@@ -165,8 +166,10 @@ play; no anti-aliasing. Its settings and inputs are in its guide, `crates/oc-cor
   milliseconds with the interrupts masked.
 * **The flash read before the audio path starts rather than after it, the outputs at rest** ([R13](#r13)). A read
   can erase: `sequential-storage` repairs a save cut by a power loss as it reads. Before `realtime::start` no DMA
-  runs, and nothing depends on the interrupt confirming a rest. The cost: the outputs, not written yet, stay as the
-  start-up left them a few milliseconds longer.
+  runs, and nothing depends on the interrupt confirming a rest. The cost: until the first DAC write, the outputs
+  hold the DAC's power-on value, a few milliseconds longer than before, tens after a repair. That value is not
+  measured: by the boot's own comment it is zero scale, about +6 V after the inverting stage, and the USB wait
+  (about 1 s) already held it before (`TESTING.md` 9.5d).
 * **A bounded wait, the DMA stopped all the same, rather than an unbounded one or a flash operation given up**
   ([R13](#r13)). Unbounded, a stopped interrupt hangs the loop, USB included, at the first save. With the DMA
   stopped, the flash is safe to write; only the 0 V at the DAC is unconfirmed, which the log says. Giving up would
@@ -327,11 +330,13 @@ with no bound. Found by the review of 2026-12-09; not seen on the module.
   `imxrt-hal` 0.6 leaves LPSPI4's `CFGR1.NOSTALL` at 0: once the receive FIFO is full (four bursts, about 84 µs),
   the transfers stall, the ring runs ahead of the bursts counted, and the slot the interrupt writes is off for the
   session. The engine, the settings and the last patch now come before `realtime::start`; the boot log gives the
-  time the reads took and the sectors they erased (`flash read in … us, n sector erases`).
+  time both loads took and the sectors they erased (`settings and patch loaded in … us, n sector erases`).
 * **The rest's wait.** `rest_outputs` waited for five periods with no bound: an interrupt stopped by a DMA error,
   which the boot survives, would hang the loop at the first save. The wait is bounded by a millisecond on the cycle
-  counter, as `resume_outputs`' was, through `oc_drivers::wait::Wait`, tested on the host; on timeout the DMA is
-  stopped all the same and the log says so.
+  counter, as `resume_outputs`' was, through `oc_drivers::wait::Wait`, tested on the host. On timeout the DMA is
+  stopped all the same and the ring filled with 0 V: an interrupt that died with the DMA running would otherwise
+  leave the last eight slots to replay as a loop at the resume. The log says the outputs may hold the last level
+  sent.
 * **`settings-stress`.** Its 300 saves ran after `realtime::start` without a rest: an erase during a screen chunk
   left the OLED selected while DAC bursts passed. Each batch of ten saves now runs at rest; the path runs between
   two batches until the progress frame is out (at most 50 ms).

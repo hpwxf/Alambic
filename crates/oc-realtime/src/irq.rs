@@ -39,8 +39,10 @@ pub(crate) const SLOTS: usize = 8;
 #[repr(C, align(256))]
 struct Ring(UnsafeCell<[u32; SLOTS * SLOT_WORDS]>);
 
-// SAFETY: the CPU side is only the audio interrupt (and `start` before the
-// DMA runs), one context; the DMA reads whole words.
+// SAFETY: the CPU side is the audio interrupt, or the loop while the
+// interrupt cannot run and the DMA reads no slot (`start` before the DMA
+// runs; `rest_outputs`, the DMA paused, inside a critical section): one
+// context at a time. The DMA reads whole words.
 unsafe impl Sync for Ring {}
 
 static RING: Ring = Ring(UnsafeCell::new([0; SLOTS * SLOT_WORDS]));
@@ -53,14 +55,19 @@ const _: () = assert!(
 /// The source modulo for the ring: its size is 2^8 bytes.
 const RING_MODULO: u8 = 8;
 
-/// Writes `slot` of the ring. The caller writes slots the DMA will not read
-/// before the next interrupt (`dac` keeps two ahead).
+/// Writes `slot` of the ring. The audio interrupt writes slots the DMA will
+/// not read before its next run (`dac` keeps two ahead); the loop writes
+/// any slot, but only before the DMA and the interrupt start, or with the
+/// DMA paused inside a critical section.
 pub(crate) fn write_slot(slot: usize, words: &[u32; SLOT_WORDS]) {
     let base = (slot % SLOTS) * SLOT_WORDS;
     for (offset, &word) in words.iter().enumerate() {
-        // SAFETY: the index is within the ring; the only CPU writer is the
-        // audio interrupt (one context); the DMA reads another slot, and
-        // word-sized volatile stores are what it reads.
+        // SAFETY: the index is within the ring; the CPU writers are the
+        // audio interrupt and the loop, never at once (see `write_slot`);
+        // the DMA reads another slot or none, and word-sized volatile
+        // stores are what it reads. A minor loop still finishing as the DMA
+        // is paused reads old or new words, each a whole command or a whole
+        // DAC word in its place.
         unsafe {
             RING.0
                 .get()

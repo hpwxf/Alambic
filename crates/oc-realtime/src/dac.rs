@@ -13,7 +13,7 @@ use oc_core::platform::{AnalogOut, CV_CHANNELS, CvChannel, MilliVolts};
 use oc_core::playback::{Changes, Follower, Patch, Voices};
 use oc_core::profile::Stat;
 use oc_drivers::dac8565::channel_word;
-use oc_drivers::wait::{Outcome, Wait};
+use oc_drivers::wait::{Outcome, Reading, Runs, Ticks, Wait};
 
 use super::irq::{SLOT_WORDS, SLOTS};
 use super::{Bus, MAILBOX, STATE, periods};
@@ -77,6 +77,16 @@ pub(super) struct Audio {
     completed: usize,
 }
 
+/// Writes 0 V, by `calibration`, in every slot of the ring. Only while
+/// the DMA reads none of them and the interrupt cannot run: before both
+/// start, or with the DMA paused inside a critical section.
+fn fill_ring(calibration: &[CvOutputCalibration; CV_CHANNELS]) {
+    let rest = slot_words(&core::array::from_fn(|index| calibration[index].to_code(0)));
+    for slot in 0..SLOTS {
+        super::irq::write_slot(slot, &rest);
+    }
+}
+
 /// The ring slot for `codes`.
 fn slot_words(codes: &[u16; CV_CHANNELS]) -> [u32; SLOT_WORDS] {
     let mut words = [0; SLOT_WORDS];
@@ -93,10 +103,7 @@ impl Audio {
     /// and programs the DMA to `tdr`, LPSPI4's transmit data register; the
     /// trigger waits for [`Self::enable_trigger`].
     pub(super) fn start(mut pit: Pit, mut dma: Channel, tdr: *const u32) -> Self {
-        let rest = slot_words(&[CvOutputCalibration::FACTORY.to_code(0); CV_CHANNELS]);
-        for slot in 0..SLOTS {
-            super::irq::write_slot(slot, &rest);
-        }
+        fill_ring(&[CvOutputCalibration::FACTORY; CV_CHANNELS]);
         pit.disable(DAC_TIMER);
         pit.set_load_timer_value(DAC_TIMER, board::AUDIO_PERIOD_COUNTS);
         pit.clear_elapsed(DAC_TIMER);
@@ -205,9 +212,12 @@ impl Publisher {
     /// [`WAIT_BUDGET_MICROS`] on the cycle counter: an interrupt that stopped
     /// (a DMA error, which the boot survives) would otherwise hang the loop,
     /// USB included. The DMA is paused either way, so that no flash
-    /// operation runs with it live; [`Outcome::TimedOut`] says that 0 V was
-    /// not seen to reach the DAC. Nothing to wait for while the path is not
-    /// running: [`Outcome::Counted`].
+    /// operation runs with it live. [`Outcome::TimedOut`] says that 0 V was
+    /// not seen to reach the DAC, which may hold the last level sent; the
+    /// ring is then filled with 0 V, so that whatever [`resume_outputs`]
+    /// plays before the interrupt writes again is at rest, not the last
+    /// slots replayed. Nothing to wait for while the path is not running:
+    /// [`Outcome::Counted`].
     #[must_use]
     pub fn rest_outputs(&mut self, calibration: &[CvOutputCalibration; CV_CHANNELS]) -> Outcome {
         hand_over(Some(&Changes::SILENCE), calibration);
@@ -223,6 +233,9 @@ impl Publisher {
         critical_section::with(|cs| {
             if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
                 state.audio.dma.disable();
+                if outcome == Outcome::TimedOut {
+                    fill_ring(calibration);
+                }
             }
         });
         outcome
@@ -296,13 +309,16 @@ pub const WAIT_BUDGET_MICROS: u32 = 1_000;
 /// Waits for `count` runs of the period interrupt, at most
 /// [`WAIT_BUDGET_MICROS`].
 fn wait_periods(count: u32) -> Outcome {
+    let now = || Reading {
+        counter: periods(),
+        clock: DWT::cycle_count(),
+    };
     Wait::new(
-        periods(),
-        DWT::cycle_count(),
-        count,
-        WAIT_BUDGET_MICROS * super::CYCLES_PER_MICRO,
+        now(),
+        Runs(count),
+        Ticks(WAIT_BUDGET_MICROS * super::CYCLES_PER_MICRO),
     )
-    .run(|| (periods(), DWT::cycle_count()))
+    .run(now)
 }
 
 /// The engine's outputs on the module, never written: the audio interrupt
