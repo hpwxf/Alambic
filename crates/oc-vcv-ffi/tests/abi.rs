@@ -10,13 +10,16 @@
     reason = "a test's panic is its failure report, helpers included"
 )]
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use oc_core::framebuffer::LEN as FRAMEBUFFER_LEN;
 use oc_core::platform::{BUTTONS, CV_CHANNELS, ENCODERS, TRIGGER_CHANNELS};
+use oc_core::settings::{self, Settings};
 use oc_core::splash::DURATION_MICROS;
 use oc_core::testing::adc_reading;
 use oc_vcv_ffi::{
     OcEngine, oc_engine_audio, oc_engine_button, oc_engine_buttons, oc_engine_cv_channels,
-    oc_engine_cv_out, oc_engine_encoder, oc_engine_encoders, oc_engine_framebuffer,
+    oc_engine_cv_out, oc_engine_encoder, oc_engine_encoders, oc_engine_framebuffer_copy,
     oc_engine_framebuffer_len, oc_engine_free, oc_engine_new, oc_engine_patches_load,
     oc_engine_patches_max_len, oc_engine_patches_save, oc_engine_set_cv_in, oc_engine_set_trigger,
     oc_engine_settings_load, oc_engine_settings_max_len, oc_engine_settings_save, oc_engine_tick,
@@ -32,6 +35,16 @@ fn skip_boot(engine: *mut OcEngine) {
         // SAFETY: `engine` is live for the duration of the calling test.
         unsafe { oc_engine_tick(engine, (step + 1) * 1_000) };
     }
+}
+
+/// The frame `engine` shows, copied out.
+fn frame_of(engine: *mut OcEngine) -> Vec<u8> {
+    let mut frame = vec![0; oc_engine_framebuffer_len()];
+    // SAFETY: `engine` is live for the duration of the calling test; `frame`
+    // is a whole vector.
+    let len = unsafe { oc_engine_framebuffer_copy(engine, frame.as_mut_ptr(), frame.len()) };
+    assert_eq!(len, FRAMEBUFFER_LEN);
+    frame
 }
 
 /// Every function that takes an `engine` pointer must survive a null one.
@@ -55,7 +68,12 @@ fn null_engine_pointers_are_safe_everywhere() {
         oc_engine_free(null_mut);
 
         assert_eq!(oc_engine_cv_out(null_const, 0), 0);
-        assert!(oc_engine_framebuffer(null_const).is_null());
+        let mut frame = vec![0xAA; oc_engine_framebuffer_len()];
+        assert_eq!(
+            oc_engine_framebuffer_copy(null_const, frame.as_mut_ptr(), frame.len()),
+            0
+        );
+        assert!(frame.iter().all(|&byte| byte == 0xAA), "nothing written");
     }
 }
 
@@ -100,12 +118,19 @@ fn ticking_a_freshly_created_engine_is_harmless() {
             assert_eq!(oc_engine_cv_out(engine, channel), 0);
         }
 
-        let frame = oc_engine_framebuffer(engine);
-        assert!(!frame.is_null());
-        // Reading every advertised byte must not fault, even though nothing
-        // was configured before the tick above.
-        let bytes = std::slice::from_raw_parts(frame, oc_engine_framebuffer_len());
-        assert_eq!(bytes.len(), FRAMEBUFFER_LEN);
+        // Copying every advertised byte must work, even though nothing was
+        // configured before the tick above; a buffer too short gets none.
+        let mut frame = vec![0; oc_engine_framebuffer_len()];
+        let len = oc_engine_framebuffer_copy(engine, frame.as_mut_ptr(), frame.len());
+        assert_eq!(len, FRAMEBUFFER_LEN);
+        assert_eq!(
+            oc_engine_framebuffer_copy(engine, frame.as_mut_ptr(), FRAMEBUFFER_LEN - 1),
+            0
+        );
+        assert_eq!(
+            oc_engine_framebuffer_copy(engine, std::ptr::null_mut(), FRAMEBUFFER_LEN),
+            0
+        );
 
         oc_engine_free(engine);
     }
@@ -127,11 +152,7 @@ fn two_engines_are_independent() {
 
     // SAFETY: both pointers are live for the duration of this test.
     unsafe {
-        let same = |first, second| {
-            let len = oc_engine_framebuffer_len();
-            std::slice::from_raw_parts(oc_engine_framebuffer(first), len)
-                == std::slice::from_raw_parts(oc_engine_framebuffer(second), len)
-        };
+        let same = |first, second| frame_of(first) == frame_of(second);
         assert!(same(first, second), "two fresh engines show the same");
 
         // The first alone opens its app menu (`up` + `down` held); the
@@ -264,6 +285,93 @@ fn bank_of(app: oc_core::apps::AppId) -> Vec<u8> {
     let len = store.export(&mut bank).unwrap();
     bank.truncate(len);
     bank
+}
+
+/// Rack calls `dataToJson` and the screen's `draw` on its UI thread while
+/// `process()` ticks the same engine on the audio thread: Rack's
+/// `Engine::toJson` and `Engine::stepBlock` both only share-lock, so they run
+/// at once (journal/D-015, R4). The engine must be shareable between
+/// threads, which the compiler checks; and while one thread ticks and
+/// switches the settings back and forth, what the other reads must be one
+/// of the two settings whole, never a mix, with no deadlock or panic.
+#[test]
+fn the_ui_thread_reads_whole_exports_while_the_audio_thread_ticks() {
+    fn shareable<T: Send + Sync>() {}
+    shareable::<OcEngine>();
+
+    // Two settings that differ in every field but the screen's.
+    let encoded = |settings: &Settings| {
+        let mut bytes = vec![0; oc_engine_settings_max_len()];
+        let len = settings::encode(settings, &mut bytes).unwrap();
+        bytes.truncate(len);
+        bytes
+    };
+    let mut other = Settings::DEFAULT;
+    other.calibration.inputs[0].zero_code += 7;
+    other.encoder_reversed = [true; ENCODERS];
+    other.trigger_delay_micros = 1_000;
+    other.encoder_acceleration = 0;
+    let both = [encoded(&Settings::DEFAULT), encoded(&other)];
+    assert_ne!(both[0], both[1]);
+
+    let bank = bank_of(oc_core::apps::AppId::Tone);
+    let engine = oc_engine_new();
+    // SAFETY: `engine` is live until freed below; `bank` is a whole vector.
+    unsafe { assert!(oc_engine_patches_load(engine, bank.as_ptr(), bank.len())) };
+    skip_boot(engine);
+
+    // SAFETY: `engine` is live until freed below, after both threads joined.
+    let shared: &OcEngine = unsafe { &*engine };
+    let ticking = AtomicBool::new(true);
+    let mut rounds = 0_u32;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let engine = std::ptr::from_ref(shared).cast_mut();
+            let start = u64::from(DURATION_MICROS) * 2;
+            for tick in 0..2_000 {
+                // SAFETY: `engine` is live for the whole scope.
+                unsafe {
+                    let settings = &both[usize::try_from(tick % 2).unwrap()];
+                    assert!(oc_engine_settings_load(
+                        engine,
+                        settings.as_ptr(),
+                        settings.len()
+                    ));
+                    oc_engine_set_cv_in(engine, 0, i32::try_from(tick % 5_000).unwrap());
+                    oc_engine_tick(engine, start + tick * 1_000);
+                    for _ in 0..48 {
+                        oc_engine_audio(engine, 48_000);
+                    }
+                }
+            }
+            ticking.store(false, Ordering::Release);
+        });
+        scope.spawn(|| {
+            let engine = std::ptr::from_ref(shared).cast_mut();
+            let mut patches = vec![0; oc_engine_patches_max_len()];
+            let mut again = vec![0; oc_engine_settings_max_len()];
+            let mut frame = vec![0; oc_engine_framebuffer_len()];
+            // Reads for as long as the audio thread ticks, so the two overlap.
+            while ticking.load(Ordering::Acquire) || rounds < 200 {
+                rounds += 1;
+                // SAFETY: `engine` is live for the whole scope; the buffers
+                // are whole vectors.
+                unsafe {
+                    let len = oc_engine_patches_save(engine, patches.as_mut_ptr(), patches.len());
+                    assert_eq!(&patches[..len], bank.as_slice(), "the patches, whole");
+                    let len = oc_engine_settings_save(engine, again.as_mut_ptr(), again.len());
+                    assert!(both.contains(&again[..len].to_vec()), "one settings, whole");
+                    let len = oc_engine_framebuffer_copy(engine, frame.as_mut_ptr(), frame.len());
+                    assert_eq!(len, FRAMEBUFFER_LEN, "a whole frame");
+                }
+            }
+        });
+    });
+    assert!(rounds >= 200);
+
+    // SAFETY: `engine` was returned by `oc_engine_new`, both threads are
+    // done with it, and it is freed exactly once, here.
+    unsafe { oc_engine_free(engine) };
 }
 
 /// The patches go out with Rack's patch and come back, the last one loaded.

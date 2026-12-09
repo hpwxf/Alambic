@@ -14,29 +14,41 @@
 //! runs inside VCV Rack, with only the ABI translation below being specific
 //! to this crate.
 //!
+//! # Threads
+//!
+//! Rack calls a module from more than one thread at once: `process()` on its
+//! audio thread, `dataToJson` and the widgets' `draw` on its UI thread, and
+//! Rack's own engine only share-locks for both (`Engine::stepBlock`,
+//! `Engine::toJson`). Every function below may therefore be called from any
+//! thread, concurrently with any other on the same engine, except
+//! [`oc_engine_free`]: [`OcEngine`] holds its state behind a lock that each
+//! call takes for its whole duration, so two calls never see the engine at
+//! the same time, and what one returns (a patch export, a frame) is whole
+//! (journal/D-015, R4). Nothing is handed out that outlives a call: the
+//! framebuffer is copied into the caller's buffer
+//! ([`oc_engine_framebuffer_copy`]), never lent.
+//!
 //! # Safety
 //!
 //! Every `unsafe` block below is isolated to a single raw-pointer
 //! dereference and carries a `# Safety` comment stating the invariant the
 //! caller (the C++ plugin) must uphold: that a non-null pointer was
 //! previously returned by [`oc_engine_new`] and has not already been passed
-//! to [`oc_engine_free`]. The settings and patch functions also turn a
-//! caller-provided byte buffer into a slice, under the same kind of contract
-//! (pointer valid for the stated length). No other part of this crate uses `unsafe`.
+//! to [`oc_engine_free`]. The settings, patch and framebuffer functions also
+//! turn a caller-provided byte buffer into a slice, under the same kind of
+//! contract (pointer valid for the stated length). No other part of this
+//! crate uses `unsafe`.
 //!
-//! Because [`OcEngine`] wraps a [`VirtualClock`], which uses a [`Cell`] for
-//! interior mutability, the compiler cannot prove a `&mut OcEngine` is safe
-//! to keep using after a caught panic, so every closure that reaches one is
-//! wrapped in [`AssertUnwindSafe`]. This is a deliberate, narrow assertion:
-//! a panic there can only leave that one engine's state stale (never
-//! memory-unsafe, since all field access stays within Rust's borrow rules),
-//! which is an acceptable outcome for a boundary that must never unwind into
-//! C++.
-//!
-//! [`Cell`]: std::cell::Cell
+//! A panic caught while a call holds the lock leaves that one engine's state
+//! as the panic left it, never memory-unsafe since all field access stays
+//! within Rust's borrow rules: the lock is then taken despite its poisoning,
+//! and every closure that reaches the state is wrapped in
+//! [`AssertUnwindSafe`]. This is a deliberate, narrow assertion, an
+//! acceptable outcome for a boundary that must never unwind into C++.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::{Mutex, PoisonError};
 
 use oc_core::Engine;
 use oc_core::arena::ARENA_WORDS;
@@ -67,11 +79,20 @@ type HostEngine =
 ///
 /// Its layout is not part of the ABI; C++ only ever holds a pointer to it,
 /// obtained from [`oc_engine_new`] and released through [`oc_engine_free`].
-/// The last CV outputs played and the last tick's framebuffer are cached
-/// here so the getter functions can take a `const` pointer instead of
-/// needing to re-borrow the engine mutably.
+/// Its state sits behind a lock, so that Rack's audio and UI threads may
+/// call into it at once (see the crate's "Threads").
 #[derive(Debug)]
 pub struct OcEngine {
+    host: Mutex<Host>,
+}
+
+/// Everything an [`OcEngine`] keeps, reached only under its lock.
+///
+/// The last CV outputs played and the last tick's framebuffer are cached
+/// here so a getter returns what the audio thread last produced, whichever
+/// thread asks.
+#[derive(Debug)]
+struct Host {
     engine: HostEngine,
     cv_out: [MilliVolts; CV_CHANNELS],
     framebuffer: [u8; FRAMEBUFFER_LEN],
@@ -111,6 +132,33 @@ fn new_host_engine() -> HostEngine {
     )
 }
 
+/// Runs `work` on `engine`'s state, under its lock and inside
+/// [`catch_unwind`]; `fallback` for a null `engine` or a caught panic.
+///
+/// The one way every exported function reaches the state, so that none can
+/// forget the lock (see the crate's "Threads"). A lock poisoned by an
+/// earlier caught panic is taken all the same, as the crate's "Safety" says.
+///
+/// # Safety
+///
+/// `engine`, if non-null, must point to a live [`OcEngine`].
+unsafe fn with_host<R>(
+    engine: *const OcEngine,
+    fallback: R,
+    work: impl FnOnce(&mut Host) -> R,
+) -> R {
+    catch_unwind(AssertUnwindSafe(move || {
+        // SAFETY: forwarded from this function's own safety contract; a
+        // shared reference suffices, the lock gives the exclusive one.
+        let engine = unsafe { engine.as_ref() }?;
+        let mut host = engine.host.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(work(&mut host))
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(fallback)
+}
+
 /// Creates a new engine instance.
 ///
 /// Returns a null pointer if construction panics. That should never happen —
@@ -123,31 +171,36 @@ fn new_host_engine() -> HostEngine {
 #[unsafe(no_mangle)]
 pub extern "C" fn oc_engine_new() -> *mut OcEngine {
     let built = catch_unwind(move || OcEngine {
-        engine: {
-            let mut engine = new_host_engine();
-            // Shown under the version on the splash (journal/D-025).
-            engine.set_build_id(env!("OC_BUILD_ID"));
-            engine
-        },
-        cv_out: [0; CV_CHANNELS],
-        framebuffer: [0; FRAMEBUFFER_LEN],
-        trigger_levels: [false; TRIGGER_CHANNELS],
-        trigger_seen: [false; TRIGGER_CHANNELS],
-        player: Player::new(DEFAULT_SAMPLE_RATE_HZ),
-        patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
-        arena: vec![0; ARENA_WORDS].into_boxed_slice(),
+        host: Mutex::new(Host {
+            engine: {
+                let mut engine = new_host_engine();
+                // Shown under the version on the splash (journal/D-025).
+                engine.set_build_id(env!("OC_BUILD_ID"));
+                engine
+            },
+            cv_out: [0; CV_CHANNELS],
+            framebuffer: [0; FRAMEBUFFER_LEN],
+            trigger_levels: [false; TRIGGER_CHANNELS],
+            trigger_seen: [false; TRIGGER_CHANNELS],
+            player: Player::new(DEFAULT_SAMPLE_RATE_HZ),
+            patches: Box::new(PatchStore::new(PatchMemoryFlash::erased(), Box::default())),
+            arena: vec![0; ARENA_WORDS].into_boxed_slice(),
+        }),
     });
     built.map_or(ptr::null_mut(), |engine| Box::into_raw(Box::new(engine)))
 }
 
 /// Destroys an engine created by [`oc_engine_new`].
 ///
-/// A null `engine` is a no-op.
+/// A null `engine` is a no-op. The one function that must not run
+/// concurrently with any other on the same engine: no call may be running
+/// or follow (Rack frees a module only once its engine no longer calls it).
 ///
 /// # Safety
 ///
 /// `engine`, if non-null, must be a pointer previously returned by
-/// [`oc_engine_new`] that has not already been freed.
+/// [`oc_engine_new`] that has not already been freed, with no other call
+/// on it running or to come.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_free(engine: *mut OcEngine) {
     if engine.is_null() {
@@ -160,7 +213,8 @@ pub unsafe extern "C" fn oc_engine_free(engine: *mut OcEngine) {
     let _ = catch_unwind(AssertUnwindSafe(move || {
         // SAFETY: forwarded from this function's own safety contract:
         // `engine` is non-null (checked above) and, per the caller's
-        // obligation, points to a live `OcEngine` not yet freed.
+        // obligation, points to a live `OcEngine` not yet freed, that no
+        // other call uses any more.
         drop(unsafe { Box::from_raw(engine) });
     }));
 }
@@ -175,17 +229,16 @@ pub unsafe extern "C" fn oc_engine_free(engine: *mut OcEngine) {
 /// `engine`, if non-null, must point to a live [`OcEngine`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_set_cv_in(engine: *mut OcEngine, channel: u8, millivolts: i32) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        let Some(channel) = CvChannel::from_index(usize::from(channel)) else {
-            return;
-        };
-        let (analog_in, ..) = engine.engine.parts_mut();
-        analog_in.levels[channel.index()] = millivolts;
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            let Some(channel) = CvChannel::from_index(usize::from(channel)) else {
+                return;
+            };
+            let (analog_in, ..) = host.engine.parts_mut();
+            analog_in.levels[channel.index()] = millivolts;
+        });
+    }
 }
 
 /// Sets one trigger input's raw level for the next call to
@@ -199,21 +252,20 @@ pub unsafe extern "C" fn oc_engine_set_cv_in(engine: *mut OcEngine, channel: u8,
 /// `engine`, if non-null, must point to a live [`OcEngine`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_set_trigger(engine: *mut OcEngine, channel: u8, high: bool) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        let Some(channel) = TriggerChannel::from_index(usize::from(channel)) else {
-            return;
-        };
-        let index = channel.index();
-        engine.trigger_levels[index] = high;
-        engine.trigger_seen[index] |= high;
-        let seen = engine.trigger_seen[index];
-        let (_, _, digital_in, ..) = engine.engine.parts_mut();
-        digital_in.set(channel, seen);
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            let Some(channel) = TriggerChannel::from_index(usize::from(channel)) else {
+                return;
+            };
+            let index = channel.index();
+            host.trigger_levels[index] = high;
+            host.trigger_seen[index] |= high;
+            let seen = host.trigger_seen[index];
+            let (_, _, digital_in, ..) = host.engine.parts_mut();
+            digital_in.set(channel, seen);
+        });
+    }
 }
 
 /// Reports encoder movement and the state of its push switch.
@@ -239,21 +291,20 @@ pub unsafe extern "C" fn oc_engine_encoder(
     delta: i8,
     pressed: bool,
 ) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        let index = usize::from(index);
-        if index >= ENCODERS {
-            return;
-        }
-        let (_, _, _, controls, _) = engine.engine.parts_mut();
-        controls.turn(index, delta);
-        if let Some(button) = Button::from_index(index) {
-            controls.hold(button, pressed);
-        }
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            let index = usize::from(index);
+            if index >= ENCODERS {
+                return;
+            }
+            let (_, _, _, controls, _) = host.engine.parts_mut();
+            controls.turn(index, delta);
+            if let Some(button) = Button::from_index(index) {
+                controls.hold(button, pressed);
+            }
+        });
+    }
 }
 
 /// Sets the state of one push button.
@@ -271,17 +322,16 @@ pub unsafe extern "C" fn oc_engine_encoder(
 /// `engine`, if non-null, must point to a live [`OcEngine`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_button(engine: *mut OcEngine, index: u8, pressed: bool) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        let Some(button) = Button::from_index(usize::from(index)) else {
-            return;
-        };
-        let (_, _, _, controls, _) = engine.engine.parts_mut();
-        controls.hold(button, pressed);
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            let Some(button) = Button::from_index(usize::from(index)) else {
+                return;
+            };
+            let (_, _, _, controls, _) = host.engine.parts_mut();
+            controls.hold(button, pressed);
+        });
+    }
 }
 
 /// Restarts the engine as if freshly powered on: every slot is emptied and
@@ -302,21 +352,20 @@ pub unsafe extern "C" fn oc_engine_button(engine: *mut OcEngine, index: u8, pres
 /// `engine`, if non-null, must point to a live [`OcEngine`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_reset(engine: *mut OcEngine) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        engine.engine.reset();
-        engine.cv_out = [0; CV_CHANNELS];
-        engine.framebuffer = [0; FRAMEBUFFER_LEN];
-        engine.trigger_seen = engine.trigger_levels;
-        engine.player = Player::new(engine.player.rate_hz());
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            host.engine.reset();
+            host.cv_out = [0; CV_CHANNELS];
+            host.framebuffer = [0; FRAMEBUFFER_LEN];
+            host.trigger_seen = host.trigger_levels;
+            host.player = Player::new(host.player.rate_hz());
+        });
+    }
 }
 
 /// Runs one complete tick at the given timestamp and caches its rendered
-/// framebuffer for [`oc_engine_framebuffer`]. It plays no output:
+/// framebuffer for [`oc_engine_framebuffer_copy`]. It plays no output:
 /// [`oc_engine_audio`] does, at Rack's rate (journal/D-040).
 ///
 /// `now_micros` must be monotonically non-decreasing across calls for a
@@ -332,32 +381,31 @@ pub unsafe extern "C" fn oc_engine_reset(engine: *mut OcEngine) {
 /// `engine`, if non-null, must point to a live [`OcEngine`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_tick(engine: *mut OcEngine, now_micros: u64) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        engine.engine.clock().set(now_micros);
-        engine.engine.tick_with(&mut engine.arena);
-        // Rack has no flash: the settings in force go out with the patch the
-        // next time Rack saves it (`oc_engine_settings_save` from
-        // `dataToJson`), so a SAVE on the settings screen needs nothing more.
-        if engine.engine.take_save_request() {
-            engine
-                .engine
-                .report_save(oc_core::toast::SaveOutcome::WithDocument);
-        }
-        // The patches are kept in memory, and in Rack's patch from there
-        // (`oc_engine_patches_save`).
-        let _ = patch::serve(&mut engine.engine, Some(&mut *engine.patches));
-        engine.framebuffer = *engine.engine.frame().as_bytes();
-        // The next tick starts from the level as it stands.
-        engine.trigger_seen = engine.trigger_levels;
-        let (_, _, digital_in, ..) = engine.engine.parts_mut();
-        for channel in TriggerChannel::ALL {
-            digital_in.set(channel, engine.trigger_levels[channel.index()]);
-        }
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            host.engine.clock().set(now_micros);
+            host.engine.tick_with(&mut host.arena);
+            // Rack has no flash: the settings in force go out with the patch
+            // the next time Rack saves it (`oc_engine_settings_save` from
+            // `dataToJson`), so a SAVE on the settings screen needs nothing
+            // more.
+            if host.engine.take_save_request() {
+                host.engine
+                    .report_save(oc_core::toast::SaveOutcome::WithDocument);
+            }
+            // The patches are kept in memory, and in Rack's patch from there
+            // (`oc_engine_patches_save`).
+            let _ = patch::serve(&mut host.engine, Some(&mut *host.patches));
+            host.framebuffer = *host.engine.frame().as_bytes();
+            // The next tick starts from the level as it stands.
+            host.trigger_seen = host.trigger_levels;
+            let (_, _, digital_in, ..) = host.engine.parts_mut();
+            for channel in TriggerChannel::ALL {
+                digital_in.set(channel, host.trigger_levels[channel.index()]);
+            }
+        });
+    }
 }
 
 /// Plays one sample of every output at `sample_rate_hz` from the
@@ -377,18 +425,17 @@ pub unsafe extern "C" fn oc_engine_tick(engine: *mut OcEngine, now_micros: u64) 
 /// `engine`, if non-null, must point to a live [`OcEngine`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_audio(engine: *mut OcEngine, sample_rate_hz: u32) {
-    let _ = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return;
-        };
-        if engine.player.rate_hz() != sample_rate_hz.max(1) {
-            engine.player.set_rate(sample_rate_hz);
-        }
-        // Rack reads millivolts: the engine's outputs need no codes.
-        engine.cv_out = engine.player.play(engine.engine.patch());
-        engine.engine.set_played(engine.cv_out);
-    }));
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, (), |host| {
+            if host.player.rate_hz() != sample_rate_hz.max(1) {
+                host.player.set_rate(sample_rate_hz);
+            }
+            // Rack reads millivolts: the engine's outputs need no codes.
+            host.cv_out = host.player.play(host.engine.patch());
+            host.engine.set_played(host.cv_out);
+        });
+    }
 }
 
 /// Reads the CV output level played by the most recent [`oc_engine_audio`].
@@ -402,42 +449,54 @@ pub unsafe extern "C" fn oc_engine_audio(engine: *mut OcEngine, sample_rate_hz: 
 #[must_use]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn oc_engine_cv_out(engine: *const OcEngine, channel: u8) -> i32 {
-    catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_ref(engine) }) else {
-            return 0;
-        };
-        let Some(channel) = CvChannel::from_index(usize::from(channel)) else {
-            return 0;
-        };
-        engine.cv_out[channel.index()]
-    }))
-    .unwrap_or(0)
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, 0, |host| {
+            CvChannel::from_index(usize::from(channel))
+                .map_or(0, |channel| host.cv_out[channel.index()])
+        })
+    }
 }
 
-/// Returns a pointer to the 128x64 1bpp framebuffer rendered by the most
-/// recent [`oc_engine_tick`], in the same SSD1306/SSD1309 page layout
-/// documented on [`oc_core::framebuffer::FrameBuffer`].
+/// Copies the 128x64 1bpp framebuffer rendered by the most recent
+/// [`oc_engine_tick`] into `buffer`, in the same SSD1306/SSD1309 page
+/// layout documented on [`oc_core::framebuffer::FrameBuffer`], and returns
+/// the number of bytes written.
 ///
-/// The pointer stays valid until the next call to [`oc_engine_tick`] or
-/// [`oc_engine_free`] on the same engine, whichever comes first; the plugin
-/// must copy it out (or finish drawing) before ticking again. A null
-/// `engine` returns a null pointer.
+/// A copy rather than a pointer into the engine: the UI thread draws it
+/// while the audio thread ticks, and a pointer would be read while the next
+/// tick rewrites it (see the crate's "Threads"). Returns `0`, writing
+/// nothing, for a null `engine` or `buffer`, or a buffer shorter than
+/// [`oc_engine_framebuffer_len`] bytes.
 ///
 /// # Safety
 ///
-/// `engine`, if non-null, must point to a live [`OcEngine`].
+/// `engine`, if non-null, must point to a live [`OcEngine`]; `buffer`, if
+/// non-null, must be valid for writes of `capacity` bytes.
 #[must_use]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn oc_engine_framebuffer(engine: *const OcEngine) -> *const u8 {
-    let read = catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        unsafe { as_ref(engine) }.map(|engine| engine.framebuffer.as_ptr())
-    }));
-    read.ok().flatten().unwrap_or(ptr::null())
+pub unsafe extern "C" fn oc_engine_framebuffer_copy(
+    engine: *const OcEngine,
+    buffer: *mut u8,
+    capacity: usize,
+) -> usize {
+    if buffer.is_null() || capacity < FRAMEBUFFER_LEN {
+        return 0;
+    }
+    // SAFETY: `buffer` is non-null and, per the contract, valid for writes
+    // of `capacity` bytes, at least the frame's (both checked above), for the
+    // duration of this call.
+    let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, FRAMEBUFFER_LEN) };
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, 0, |host| {
+            buffer.copy_from_slice(&host.framebuffer);
+            FRAMEBUFFER_LEN
+        })
+    }
 }
 
-/// Length in bytes of the buffer returned by [`oc_engine_framebuffer`].
+/// Length in bytes of the frame [`oc_engine_framebuffer_copy`] writes.
 ///
 /// A plain function rather than a `#define`, so the plugin never hard-codes
 /// `1024` and cannot silently fall out of sync with [`oc_core::framebuffer`].
@@ -474,20 +533,18 @@ pub unsafe extern "C" fn oc_engine_settings_save(
     buffer: *mut u8,
     capacity: usize,
 ) -> usize {
-    catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_ref(engine) }) else {
-            return 0;
-        };
-        if buffer.is_null() {
-            return 0;
-        }
-        // SAFETY: `buffer` is non-null and, per the contract, valid for
-        // writes of `capacity` bytes for the duration of this call.
-        let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, capacity) };
-        settings::encode(engine.engine.settings(), buffer).unwrap_or(0)
-    }))
-    .unwrap_or(0)
+    if buffer.is_null() {
+        return 0;
+    }
+    // SAFETY: `buffer` is non-null and, per the contract, valid for writes
+    // of `capacity` bytes for the duration of this call.
+    let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, capacity) };
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, 0, |host| {
+            settings::encode(host.engine.settings(), buffer).unwrap_or(0)
+        })
+    }
 }
 
 /// Applies settings previously produced by [`oc_engine_settings_save`]
@@ -509,24 +566,22 @@ pub unsafe extern "C" fn oc_engine_settings_load(
     bytes: *const u8,
     len: usize,
 ) -> bool {
-    catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return false;
-        };
-        if bytes.is_null() {
-            return false;
-        }
-        // SAFETY: `bytes` is non-null and, per the contract, valid for reads
-        // of `len` bytes for the duration of this call.
-        let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
-        let Some(settings) = settings::decode(bytes) else {
-            return false;
-        };
-        engine.engine.apply_settings(settings);
-        true
-    }))
-    .unwrap_or(false)
+    if bytes.is_null() {
+        return false;
+    }
+    // SAFETY: `bytes` is non-null and, per the contract, valid for reads of
+    // `len` bytes for the duration of this call.
+    let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, false, |host| {
+            let Some(settings) = settings::decode(bytes) else {
+                return false;
+            };
+            host.engine.apply_settings(settings);
+            true
+        })
+    }
 }
 
 /// Upper bound, in bytes, on what [`oc_engine_patches_save`] writes: the
@@ -555,20 +610,14 @@ pub unsafe extern "C" fn oc_engine_patches_save(
     buffer: *mut u8,
     capacity: usize,
 ) -> usize {
-    catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return 0;
-        };
-        if buffer.is_null() {
-            return 0;
-        }
-        // SAFETY: `buffer` is non-null and, per the contract, valid for
-        // writes of `capacity` bytes for the duration of this call.
-        let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, capacity) };
-        engine.patches.export(buffer).unwrap_or(0)
-    }))
-    .unwrap_or(0)
+    if buffer.is_null() {
+        return 0;
+    }
+    // SAFETY: `buffer` is non-null and, per the contract, valid for writes
+    // of `capacity` bytes for the duration of this call.
+    let buffer = unsafe { std::slice::from_raw_parts_mut(buffer, capacity) };
+    // SAFETY: see the function's own safety contract.
+    unsafe { with_host(engine, 0, |host| host.patches.export(buffer).unwrap_or(0)) }
 }
 
 /// Puts back the patches [`oc_engine_patches_save`] wrote (`dataFromJson`),
@@ -588,22 +637,20 @@ pub unsafe extern "C" fn oc_engine_patches_load(
     bytes: *const u8,
     len: usize,
 ) -> bool {
-    catch_unwind(AssertUnwindSafe(move || {
-        // SAFETY: see the function's own safety contract.
-        let Some(engine) = (unsafe { as_mut(engine) }) else {
-            return false;
-        };
-        if bytes.is_null() {
-            return false;
-        }
-        // SAFETY: `bytes` is non-null and, per the contract, valid for reads
-        // of `len` bytes for the duration of this call.
-        let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
-        let read = engine.patches.import(bytes).unwrap_or(false);
-        let _ = patch::start(&mut engine.engine, &mut engine.patches);
-        read
-    }))
-    .unwrap_or(false)
+    if bytes.is_null() {
+        return false;
+    }
+    // SAFETY: `bytes` is non-null and, per the contract, valid for reads of
+    // `len` bytes for the duration of this call.
+    let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
+    // SAFETY: see the function's own safety contract.
+    unsafe {
+        with_host(engine, false, |host| {
+            let read = host.patches.import(bytes).unwrap_or(false);
+            let _ = patch::start(&mut host.engine, &mut host.patches);
+            read
+        })
+    }
 }
 
 /// Number of CV channels, in and out.
@@ -642,35 +689,6 @@ fn truncate_count(count: usize) -> u8 {
     u8::try_from(count).expect("channel counts fit in a u8")
 }
 
-/// Borrows `engine` mutably, or returns `None` for a null pointer.
-///
-/// # Safety
-///
-/// `engine`, if non-null, must point to a live [`OcEngine`] with no other
-/// live borrow.
-unsafe fn as_mut<'a>(engine: *mut OcEngine) -> Option<&'a mut OcEngine> {
-    if engine.is_null() {
-        None
-    } else {
-        // SAFETY: forwarded from this function's own safety contract.
-        Some(unsafe { &mut *engine })
-    }
-}
-
-/// Borrows `engine` immutably, or returns `None` for a null pointer.
-///
-/// # Safety
-///
-/// `engine`, if non-null, must point to a live [`OcEngine`].
-unsafe fn as_ref<'a>(engine: *const OcEngine) -> Option<&'a OcEngine> {
-    if engine.is_null() {
-        None
-    } else {
-        // SAFETY: forwarded from this function's own safety contract.
-        Some(unsafe { &*engine })
-    }
-}
-
 /// Human-readable identification of the core engine behind this ABI, as a
 /// Rust string slice.
 ///
@@ -685,9 +703,9 @@ pub fn core_banner() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        OcEngine, as_mut, oc_engine_audio, oc_engine_button, oc_engine_buttons,
+        Host, OcEngine, oc_engine_audio, oc_engine_button, oc_engine_buttons,
         oc_engine_cv_channels, oc_engine_cv_out, oc_engine_encoder, oc_engine_encoders,
-        oc_engine_framebuffer, oc_engine_framebuffer_len, oc_engine_free, oc_engine_new,
+        oc_engine_framebuffer_copy, oc_engine_framebuffer_len, oc_engine_free, oc_engine_new,
         oc_engine_reset, oc_engine_set_cv_in, oc_engine_set_trigger, oc_engine_tick,
         oc_engine_trigger_channels,
     };
@@ -696,9 +714,13 @@ mod tests {
     use oc_core::platform::{BUTTONS, CV_CHANNELS, ENCODERS, TRIGGER_CHANNELS, TriggerChannel};
     use oc_core::splash::DURATION_MICROS;
 
-    /// Ticks `engine` comfortably past the end of the boot splash screen, so
-    /// a test can exercise steady-state applet behaviour on the very next
-    /// tick instead of waiting out the real animation.
+    /// Runs `work` on `engine`'s state, as the exported functions do.
+    fn host<R>(engine: *mut OcEngine, work: impl FnOnce(&mut Host) -> R) -> R {
+        // SAFETY: `engine` is live for the duration of the calling test.
+        unsafe { super::with_host(engine, None, |host| Some(work(host))) }
+            .expect("a live engine runs the work")
+    }
+
     /// Runs `engine` past its boot splash screen and puts the diagnostic
     /// applet these tests drive in its first slot: the module itself starts
     /// with every slot empty (journal/D-060, revision of 2026-12-06).
@@ -708,9 +730,9 @@ mod tests {
             // SAFETY: `engine` is live for the duration of the calling test.
             unsafe { oc_engine_tick(engine, (step + 1) * 1_000) };
         }
-        // SAFETY: `engine` is live for the duration of the calling test.
-        let engine = unsafe { as_mut(engine) }.unwrap();
-        engine.engine.select_app(oc_core::apps::AppId::Diagnostic);
+        host(engine, |host| {
+            host.engine.select_app(oc_core::apps::AppId::Diagnostic);
+        });
     }
 
     #[test]
@@ -732,18 +754,17 @@ mod tests {
         let engine = oc_engine_new();
         assert!(!engine.is_null());
 
-        // SAFETY: `engine` was just returned by `oc_engine_new` and is not
-        // shared.
-        assert!(unsafe { as_mut(engine) }.is_some());
-
         for channel in 0..u8::try_from(CV_CHANNELS).unwrap() {
             // SAFETY: `engine` is live for the duration of this test.
             assert_eq!(unsafe { oc_engine_cv_out(engine, channel) }, 0);
         }
 
-        // SAFETY: `engine` is live for the duration of this test.
-        let frame = unsafe { oc_engine_framebuffer(engine) };
-        assert!(!frame.is_null());
+        let mut frame = [0xFF; LEN];
+        // SAFETY: `engine` is live for the duration of this test; `frame` is
+        // as long as stated.
+        let len = unsafe { oc_engine_framebuffer_copy(engine, frame.as_mut_ptr(), LEN) };
+        assert_eq!(len, LEN);
+        assert!(frame.iter().all(|&byte| byte == 0), "a dark screen");
 
         // SAFETY: `engine` was returned by `oc_engine_new` and is freed
         // exactly once, here.
@@ -836,11 +857,11 @@ mod tests {
                 oc_engine_set_trigger(engine, 1, true);
                 oc_engine_tick(engine, now);
             }
-            let count = as_mut(engine)
-                .unwrap()
-                .engine
-                .app::<DiagnosticApp>()
-                .trigger_count(TriggerChannel::Two);
+            let count = host(engine, |host| {
+                host.engine
+                    .app::<DiagnosticApp>()
+                    .trigger_count(TriggerChannel::Two)
+            });
             assert_eq!(count, 2);
             oc_engine_free(engine);
         }
