@@ -71,7 +71,7 @@ use oc_core::profile::{Stage, Stat};
 use oc_drivers::ssd130x::Controller;
 
 use self::dac::{Audio, DacMail};
-pub use self::dac::{MutedOutputs, Publisher, played, resume_outputs};
+pub use self::dac::{MutedOutputs, Publisher, WAIT_BUDGET_MICROS, played, resume_outputs};
 pub use self::screen::MailboxDisplay;
 use self::screen::{Screen, ScreenMail};
 use oc_board::{self as board, BusClocks, CORE_CLOCK_HZ};

@@ -543,10 +543,12 @@ Record the results in the step's progress file, not here.
    spi ok
    dac reset released
    oled init ok (…)   # or: oled init failed: Bus|Pin
-   panel ok; entering 1 kHz loop
+   panel ok
    settings: Loaded            # or Empty, Failed(…); a warning if the flash is unavailable
    patch 3 loaded              # the patch loaded or saved last; or: patch: none to load
-   boot done; this log now shows events only, live data: cargo probe (stats, stream, inputs)
+   flash read in N us, 0 sector erases   # before the audio path starts (9.5d)
+   audio at 47619 Hz, DAC by DMA, …      # the audio path's boot check
+   boot done, entering 1 kHz loop; this log now shows events only, live data: cargo probe (stats, stream, inputs)
    ```
 
    After that the log only carries events: a settings save
@@ -1385,7 +1387,8 @@ write or an erase: neither is practical by hand. A test firmware does both.
 2. `cargo xtask flash --features settings-stress`. At power-up it saves the
    settings 300 times, alternating them with the contrast one step off, reads
    each save back, and shows progress (`STRESS OK 120/300 9 ERASES`). The
-   last save restores the settings as they were.
+   last save restores the settings as they were. Each batch of ten saves
+   runs with the outputs at rest (9.5d, point 3).
 3. The result stays on screen for 3 s, then `SETTINGS SAVED` (or
    `SAVE FAILED!`) shows over the splash, and the USB log, read from the
    boot, ends the run with `STRESS OK 300/300 n ERASES`. Pass: `OK`,
@@ -1399,6 +1402,42 @@ write or an erase: neither is practical by hand. A test firmware does both.
    rewrites the sectors at every power-up. The module must start with the
    calibration of step 1 (`settings: Loaded` in the boot log; the contrast may be one step
    off if the last cut landed between two saves).
+
+### 9.5d — Flash work beside the audio path (journal/D-033, issue #81)
+
+Every call to the boot ROM's flash driver masks the interrupts, reads
+included, and a read that finds a save cut by a power loss repairs it,
+erasing. The start-up reads the flash before the audio path starts; a save
+rests the outputs and pauses the DAC's DMA first, its wait bounded by a
+millisecond (`oc_drivers::wait`, tested on the host). What only the module
+shows:
+
+1. Normal firmware, a normal start-up: the boot log prints
+   `flash read in N us, 0 sector erases` **before** the `audio at 47619 Hz`
+   line. Expect N of a few milliseconds (record it in the progress file);
+   the audio line then reads about 47 619 interrupts and as many DAC
+   bursts a second, `DMA error false`.
+2. A save cut by a power loss: flash the `settings-stress` firmware (9.5c),
+   cut the power while it counts, power up again. The boot log prints
+   `flash read in N us, n sector erases` before the audio line, with `n` 1
+   or more when the cut fell inside an erase or a migration (repeat the cut
+   until it does) and N then tens of milliseconds; the audio line still
+   reads as many bursts as interrupts, about 47 619 a second, and
+   `DMA error false`.
+3. During the stress run, a scope on A to D: the outputs sit at 0 V (the
+   calibrated zero, within a few millivolts), with no step towards ±6 V at
+   any batch of saves; the screen shows each progress line clean, no stray
+   pixels (an OLED selected while a DAC burst passes takes its words as
+   pixels).
+4. After step 2's cut, reflash the normal firmware (the settings sectors
+   are kept) and start it: `settings: Loaded` (or `Empty` after a cut that
+   lost the only save). `TONE` on A, a square at a low pitch, the scope on
+   A: press `SAVE` on the settings screen. The square stops at 0 V within
+   about 0.1 ms (five periods), stays flat for the save (no level held off
+   zero, no fragment of the waveform), then plays on; `cargo probe stats`
+   afterwards shows `audio_period` at 21 µs as before the save.
+5. Throughout, the log never prints `outputs paused without the audio
+   interrupt`: on a healthy module the interrupt always confirms the rest.
 
 ### 9.6 — Sign-off
 
@@ -1435,7 +1474,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor has 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost

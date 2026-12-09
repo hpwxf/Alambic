@@ -13,6 +13,7 @@ use oc_core::platform::{AnalogOut, CV_CHANNELS, CvChannel, MilliVolts};
 use oc_core::playback::{Changes, Follower, Patch, Voices};
 use oc_core::profile::Stat;
 use oc_drivers::dac8565::channel_word;
+use oc_drivers::wait::{Outcome, Wait};
 
 use super::irq::{SLOT_WORDS, SLOTS};
 use super::{Bus, MAILBOX, STATE, periods};
@@ -199,25 +200,32 @@ impl Publisher {
     /// interrupts (journal/D-033), and the bursts would pile up in the FIFO.
     /// [`resume_outputs`] restarts it; the next [`Self::publish`] brings the
     /// parameters back.
-    pub fn rest_outputs(&mut self, calibration: &[CvOutputCalibration; CV_CHANNELS]) {
+    ///
+    /// The wait counts the interrupt's periods, bounded by
+    /// [`WAIT_BUDGET_MICROS`] on the cycle counter: an interrupt that stopped
+    /// (a DMA error, which the boot survives) would otherwise hang the loop,
+    /// USB included. The DMA is paused either way, so that no flash
+    /// operation runs with it live; [`Outcome::TimedOut`] says that 0 V was
+    /// not seen to reach the DAC. Nothing to wait for while the path is not
+    /// running: [`Outcome::Counted`].
+    #[must_use]
+    pub fn rest_outputs(&mut self, calibration: &[CvOutputCalibration; CV_CHANNELS]) -> Outcome {
         hand_over(Some(&Changes::SILENCE), calibration);
         self.follower.forget();
         self.calibration = Some(*calibration);
         let running = critical_section::with(|cs| STATE.borrow_ref(cs).is_some());
         if !running {
-            return;
+            return Outcome::Counted;
         }
         // Taken in one period, written two slots ahead, sent two later: five
         // periods leave one to spare.
-        let start = periods();
-        while periods().wrapping_sub(start) < 5 {
-            cortex_m::asm::nop();
-        }
+        let outcome = wait_periods(5);
         critical_section::with(|cs| {
             if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
                 state.audio.dma.disable();
             }
         });
+        outcome
     }
 }
 
@@ -271,19 +279,30 @@ pub fn resume_outputs() {
     if !running {
         return;
     }
-    // Three periods, or a millisecond if the interrupt does not run.
-    let start = super::periods();
-    let since = DWT::cycle_count();
-    while super::periods().wrapping_sub(start) < 3
-        && DWT::cycle_count().wrapping_sub(since) < super::CYCLES_PER_MICRO * 1_000
-    {
-        cortex_m::asm::nop();
-    }
+    // Three periods, or the budget if the interrupt does not run: the phase
+    // is forgotten all the same, and learnt again whenever it runs.
+    let _ = wait_periods(3);
     critical_section::with(|cs| {
         if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
             state.timing.forget();
         }
     });
+}
+
+/// How long the loop waits for the interrupt's periods around a flash
+/// operation, at most: about 47 periods, where 3 or 5 are asked for.
+pub const WAIT_BUDGET_MICROS: u32 = 1_000;
+
+/// Waits for `count` runs of the period interrupt, at most
+/// [`WAIT_BUDGET_MICROS`].
+fn wait_periods(count: u32) -> Outcome {
+    Wait::new(
+        periods(),
+        DWT::cycle_count(),
+        count,
+        WAIT_BUDGET_MICROS * super::CYCLES_PER_MICRO,
+    )
+    .run(|| (periods(), DWT::cycle_count()))
 }
 
 /// The engine's outputs on the module, never written: the audio interrupt

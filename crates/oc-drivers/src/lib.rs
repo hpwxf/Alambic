@@ -28,6 +28,7 @@ pub mod panel;
 pub mod shared_bus;
 pub mod ssd130x;
 pub mod triggers;
+pub mod wait;
 
 pub use dac8565::{Dac8565, Dac8565Error, UpdateMode};
 pub use panel::{EncoderPins, Panel};

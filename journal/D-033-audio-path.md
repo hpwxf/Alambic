@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-033 |
-| **Date** | 2026-12-06 (last revision, [R12](#r12)) |
+| **Date** | 2026-12-09 (last revision, [R13](#r13)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and plan in one commit; implementation in the lots of step 7 (plan: `git show bbc914f:docs/plan/etape-7-chemin-audio.md`); [R7](#r7) to [R11](#r11) with D-040, D-044, D-038; [R12](#r12) recorded on consolidation |
+| **Commits** | ADR and plan in one commit; implementation in the lots of step 7 (plan: `git show bbc914f:docs/plan/etape-7-chemin-audio.md`); [R7](#r7) to [R11](#r11) with D-040, D-044, D-038; [R12](#r12) recorded on consolidation; [R13](#r13) with its code (issue #81) |
 | **Relations** | implements option B of D-023 (leads of 2026-11-17); revises D-008 (an interrupt beside the loop), D-010 (hardware chip select, a clock per peripheral, the bus owned by the interrupt) and D-009 (the screen sent in chunks); keeps D-005 (millivolts at the edges) and D-027 (conversion by the calibration); D-042 sets the coupling of computation and DMA; D-040 prepares the voice in the loop; D-044 the generators; D-046 a voice per instance; D-038 the `oc-realtime` crate at `opt-level = 3` |
 
 ## 1. Context
@@ -37,7 +37,8 @@ Needs and findings that appeared since:
 * the interrupt waiting for the DAC cost 60 % of the processor and left about ±3 µs of jitter on the write instant
   ([R3](#r3)): the DAC moves to DMA ([R4](#r4), [R5](#r5));
 * recomputing the voice in the interrupt cost up to 11 µs of 21 when a CV moves ([R7](#r7));
-* the real-time path deserved a crate of its own, compiled for speed ([R10](#r10), [R11](#r11)).
+* the real-time path deserved a crate of its own, compiled for speed ([R10](#r10), [R11](#r11));
+* the start-up read the flash with the DMA live, and the wait before a save had no bound ([R13](#r13)).
 
 ## 2. Options considered
 
@@ -69,6 +70,12 @@ DMA's end-of-copy interrupt.
 
 **Audio computation:** one engine called by both contexts; a control / signal split, the loop passing parameters to a
 voice the interrupt runs.
+
+**The flash at start-up** ([R13](#r13)): read before the audio path starts; read after it, the outputs at rest
+meanwhile.
+
+**A wait for periods that do not come** ([R13](#r13)): unbounded; bounded, the DMA stopped and the flash written all
+the same; bounded, the flash operation given up.
 
 ## 3. Decision
 
@@ -109,8 +116,16 @@ voice the interrupt runs.
 **The screen:** the loop draws, then hands the frame over (`MailboxDisplay`, the last one wins); the interrupt sends
 it in chunks between DAC bursts. `set_contrast` goes the same way.
 
-**Saving to flash:** the boot ROM masks the interrupts. Before, the loop puts the outputs at rest and stops the DMA
-(`rest_outputs`); after, `resume_outputs` restarts it. Before handing over to the bootloader, `realtime::stop`.
+**Saving to flash:** every call to the boot ROM masks the interrupts, its `init` and reads included.
+
+* At start-up, the settings and the last patch are read before `realtime::start` ([R13](#r13)).
+* In the loop, before a flash operation, the loop puts the outputs at rest and stops the DMA (`rest_outputs`); after,
+  `resume_outputs` restarts it.
+* Both wait for the interrupt's periods for at most a millisecond (`WAIT_BUDGET_MICROS`, `oc_drivers::wait`). If they
+  do not come, `rest_outputs` stops the DMA all the same and the log says that 0 V was not confirmed at the DAC; the
+  flash operation goes ahead ([R13](#r13)).
+* The `settings-stress` test firmware rests the outputs during each batch of its saves ([R13](#r13)).
+* Before handing over to the bootloader, `realtime::stop`.
 
 **Measuring:** the profile (D-029) counts `audio` (the interrupt's duration), `audio_period` and `frame`, shown by
 `cargo probe stats`.
@@ -148,6 +163,14 @@ play; no anti-aliasing. Its settings and inputs are in its guide, `crates/oc-cor
   path: the interrupt only copies.
 * **Outputs at rest while the flash is written rather than frozen on a sample.** An erase takes tens of
   milliseconds with the interrupts masked.
+* **The flash read before the audio path starts rather than after it, the outputs at rest** ([R13](#r13)). A read
+  can erase: `sequential-storage` repairs a save cut by a power loss as it reads. Before `realtime::start` no DMA
+  runs, and nothing depends on the interrupt confirming a rest. The cost: the outputs, not written yet, stay as the
+  start-up left them a few milliseconds longer.
+* **A bounded wait, the DMA stopped all the same, rather than an unbounded one or a flash operation given up**
+  ([R13](#r13)). Unbounded, a stopped interrupt hangs the loop, USB included, at the first save. With the DMA
+  stopped, the flash is safe to write; only the 0 V at the DAC is unconfirmed, which the log says. Giving up would
+  lose the user's save for that.
 * **A crate of its own rather than a module of `oc-firmware`** ([R11](#r11)). The per-sample path compiles at
   `opt-level = 3` while the firmware stays at `s` (D-038).
 
@@ -160,6 +183,8 @@ play; no anti-aliasing. Its settings and inputs are in its guide, `crates/oc-cor
 * A need to read the CVs at the audio rate: the ADC by DMA (D-023, D-055).
 * A DMAMUX that stops triggering (the boot log counts the bursts), or an OLED chip select released too late (the
   screen disturbed in `TONE`): back to the interrupt-driven DAC of lot 7c (`69e9099`).
+* `outputs paused without the audio interrupt` in the log: the interrupt stopped; the boot check's DMA error says
+  why.
 
 ## Revisions
 
@@ -287,3 +312,26 @@ After noise heard even on the sine (an unplugged input reads a few millivolts), 
   reports what the interrupt played (`played`). [R1](#r1)'s engine voice is gone.
 * Since D-046, a `Voice` and a `Setup` per instance slot; the loop hands on the patch and the changed setups.
 * The pitch helpers [R9](#r9) put in `apps/tone.rs` live in `apps::common::note` since D-052.
+
+<a id="r13"></a>
+
+### R13 — 2026-12-09: the flash read before the audio path, a bounded rest (issue #81)
+
+Three paths ran the boot ROM's flash driver, which masks the interrupts, with the DAC's DMA live or behind a wait
+with no bound. Found by the review of 2026-12-09; not seen on the module.
+
+* **Start-up.** `RomFlash::new` (the ROM's `init`) and the settings and patch loads ran after `realtime::start`.
+  `sequential-storage` 8.0.2's `fetch_item` repairs a corrupted item before reading it again (`run_with_auto_repair!`
+  → `try_repair` → `try_general_repair`, which erases a page whose state reads corrupted; an interrupted migration
+  is redone, erase and writes): after a save cut by a power loss, the next start-up erased with the DMA live.
+  `imxrt-hal` 0.6 leaves LPSPI4's `CFGR1.NOSTALL` at 0: once the receive FIFO is full (four bursts, about 84 µs),
+  the transfers stall, the ring runs ahead of the bursts counted, and the slot the interrupt writes is off for the
+  session. The engine, the settings and the last patch now come before `realtime::start`; the boot log gives the
+  time the reads took and the sectors they erased (`flash read in … us, n sector erases`).
+* **The rest's wait.** `rest_outputs` waited for five periods with no bound: an interrupt stopped by a DMA error,
+  which the boot survives, would hang the loop at the first save. The wait is bounded by a millisecond on the cycle
+  counter, as `resume_outputs`' was, through `oc_drivers::wait::Wait`, tested on the host; on timeout the DMA is
+  stopped all the same and the log says so.
+* **`settings-stress`.** Its 300 saves ran after `realtime::start` without a rest: an erase during a screen chunk
+  left the OLED selected while DAC bursts passed. Each batch of ten saves now runs at rest; the path runs between
+  two batches until the progress frame is out (at most 50 ms).
