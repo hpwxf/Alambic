@@ -7,8 +7,8 @@
 //! the level a slot already updated publishes on this tick, and the last
 //! tick's of the others: a cycle is cut there (journal/D-048, revision of
 //! 2026-12-05, [`super::order`]). Only a port that carries a level
-//! ([`PortSignal::Cv`]) is offered; an audio port, a port past the last, or
-//! the reader's own reads 0 V.
+//! ([`PortSignal::Cv`]) is offered; an audio port, a port past the last or
+//! past the [`CV_CHANNELS`] lanes, or the reader's own reads 0 V.
 
 use super::{MAX_INSTANCES, Port, PortSignal};
 use crate::modulation::Source;
@@ -45,11 +45,14 @@ impl Bus {
         Self { levels, ports, own }
     }
 
-    /// Whether port `port` of slot `slot` can be read: it carries a level
-    /// and belongs to another instance than the reader.
+    /// Whether port `port` of slot `slot` can be read: it carries a level,
+    /// has a lane to publish it on, and belongs to another instance than the
+    /// reader. A port past the lanes is refused here, so an assignment
+    /// cannot take one only to read 0 V from it.
     #[must_use]
     pub fn offers(&self, slot: usize, port: usize) -> bool {
-        self.own != Some(slot)
+        port < CV_CHANNELS
+            && self.own != Some(slot)
             && self
                 .port(slot, port)
                 .is_some_and(|port| port.signal == PortSignal::Cv)
@@ -139,6 +142,7 @@ mod tests {
         ];
         let bus = Bus::new([[1; 4]; MAX_INSTANCES], [&FIVE; MAX_INSTANCES], None);
         assert_eq!(bus.level(0, 3), 1);
+        assert!(!bus.offers(0, 4), "no lane, nothing offered");
         assert_eq!(bus.level(0, 4), 0);
     }
 

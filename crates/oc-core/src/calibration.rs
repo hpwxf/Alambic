@@ -456,6 +456,22 @@ mod tests {
     }
 
     #[test]
+    fn an_extreme_zero_converts_to_the_level_it_means() {
+        // A wrapped subtraction would also stay within the bounds; the level
+        // is what tells: 2^31 nV above, and 2^31 - 4_096 nV below, the zero.
+        let low = CvInputCalibration {
+            zero_code: i32::MIN,
+            nanovolts_per_code: 1,
+        };
+        assert_eq!(low.to_millivolts(0), 2_147);
+        let high = CvInputCalibration {
+            zero_code: i32::MAX,
+            nanovolts_per_code: 1,
+        };
+        assert_eq!(high.to_millivolts(4_095), -2_147);
+    }
+
+    #[test]
     fn any_output_calibration_converts_without_panicking() {
         const ENDS: [u16; 5] = [0, 1, 40_984, u16::MAX - 1, u16::MAX];
         let check = |calibration: CvOutputCalibration| {

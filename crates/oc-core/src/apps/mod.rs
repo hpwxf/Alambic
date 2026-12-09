@@ -614,6 +614,9 @@ pub trait App: Any {
     /// never heard (journal/D-046). Every output by default, each a level.
     /// A [`PortSignal::Cv`] port publishes a level whether or not its route
     /// sends it anywhere: another instance may read it (journal/D-048).
+    /// At most [`CV_CHANNELS`](crate::platform::CV_CHANNELS) ports, one per
+    /// lane: a port past them is neither heard nor offered to another
+    /// instance (`no_applet_has_more_output_ports_than_lanes` checks it).
     fn output_ports(&self) -> &'static [Port] {
         &PORTS_A_TO_D
     }
