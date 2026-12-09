@@ -187,7 +187,9 @@ play; no anti-aliasing. Its settings and inputs are in its guide, `crates/oc-cor
 * A DMAMUX that stops triggering (the boot log counts the bursts), or an OLED chip select released too late (the
   screen disturbed in `TONE`): back to the interrupt-driven DAC of lot 7c (`69e9099`).
 * `outputs paused without the audio interrupt` in the log: the interrupt stopped; the boot check's DMA error says
-  why.
+  why. If it stopped with the DMA running, the resume is not clean ([R13](#r13), reserve): stale bursts left in
+  LPSPI4's transmit FIFO go out first, and the ring's position stays off for the session; a module that shows it
+  needs the FIFOs flushed and `dma_next` re-derived from the DMA's source address at the resume.
 
 ## Revisions
 
@@ -335,8 +337,14 @@ with no bound. Found by the review of 2026-12-09; not seen on the module.
   which the boot survives, would hang the loop at the first save. The wait is bounded by a millisecond on the cycle
   counter, as `resume_outputs`' was, through `oc_drivers::wait::Wait`, tested on the host. On timeout the DMA is
   stopped all the same and the ring filled with 0 V: an interrupt that died with the DMA running would otherwise
-  leave the last eight slots to replay as a loop at the resume. The log says the outputs may hold the last level
-  sent.
+  leave the last eight slots to replay as a loop at the resume. Before filling, the loop waits a few microseconds
+  for the channel's minor loop to end (`ACTIVE`); each word is written whole, so a slot read as it changes is still a
+  valid burst. The log says the outputs may hold the last level sent.
+  Reserve: an interrupt that died with the DMA running leaves LPSPI4 stalled (`NOSTALL = 0`), up to two stale bursts
+  in its transmit FIFO, which go out at the resume before the 0 V slots, and `dma_next` off from the DMA's source
+  address for the session (`completed` lost the stalled bursts: 1 to 8 periods of latency). Flushing the FIFOs
+  mid-frame and re-deriving the position from `SADDR` touch the DMA's `unsafe` and cannot be tried here: left for
+  a module that shows the case, which the log names (`docs/plan/roadmap.md`).
 * **`settings-stress`.** Its 300 saves ran after `realtime::start` without a rest: an erase during a screen chunk
   left the OLED selected while DAC bursts passed. Each batch of ten saves now runs at rest; the path runs between
   two batches until the progress frame is out (at most 50 ms).

@@ -77,9 +77,12 @@ pub(super) struct Audio {
     completed: usize,
 }
 
-/// Writes 0 V, by `calibration`, in every slot of the ring. Only while
-/// the DMA reads none of them and the interrupt cannot run: before both
-/// start, or with the DMA paused inside a critical section.
+/// Writes 0 V, by `calibration`, in every slot of the ring, while the
+/// interrupt cannot run: before the DMA and the interrupt start
+/// ([`Audio::start`]: the DMA reads no slot), or inside a critical section
+/// with the DMA's requests stopped ([`Publisher::rest_outputs`]: the DMA
+/// reads no slot once [`settle_dma`] saw its channel idle; otherwise a
+/// minor loop may still read, word by word, see `irq::write_slot`).
 fn fill_ring(calibration: &[CvOutputCalibration; CV_CHANNELS]) {
     let rest = slot_words(&core::array::from_fn(|index| calibration[index].to_code(0)));
     for slot in 0..SLOTS {
@@ -234,6 +237,9 @@ impl Publisher {
             if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
                 state.audio.dma.disable();
                 if outcome == Outcome::TimedOut {
+                    // Filled even if the channel does not go idle in
+                    // time: each word is written whole (`irq::write_slot`).
+                    let _ = settle_dma(&state.audio.dma);
                     fill_ring(calibration);
                 }
             }
@@ -300,6 +306,32 @@ pub fn resume_outputs() {
             state.timing.forget();
         }
     });
+}
+
+/// How long [`settle_dma`] waits for a minor loop to finish, at most: one
+/// copies a slot, eight words, in well under a microsecond.
+const SETTLE_MICROS: u32 = 5;
+
+/// Once `dma`'s requests are stopped (`disable` writes `CERQ` alone), waits
+/// for a minor loop already running, or started before the store reached
+/// the controller, to finish: the barrier completes the store, then the
+/// channel's `ACTIVE` flag is read until clear, at most [`SETTLE_MICROS`].
+/// [`Outcome::Counted`] when the channel was seen idle.
+fn settle_dma(dma: &Channel) -> Outcome {
+    cortex_m::asm::dsb();
+    let now = || Reading {
+        counter: u32::from(!dma.is_active()),
+        clock: DWT::cycle_count(),
+    };
+    Wait::new(
+        Reading {
+            counter: 0,
+            clock: DWT::cycle_count(),
+        },
+        Runs(1),
+        Ticks(SETTLE_MICROS * super::CYCLES_PER_MICRO),
+    )
+    .run(now)
 }
 
 /// How long the loop waits for the interrupt's periods around a flash

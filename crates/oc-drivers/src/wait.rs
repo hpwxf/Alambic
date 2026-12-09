@@ -39,7 +39,18 @@ pub struct Ticks(pub u32);
 /// clock has run a number of [`Ticks`]: both measured from the reading it
 /// was started with.
 ///
-/// The count and the budget cannot be swapped:
+/// The count, then the budget:
+///
+/// ```
+/// use oc_drivers::wait::{Reading, Runs, Ticks, Wait};
+///
+/// let start = Reading { counter: 0, clock: 0 };
+/// let _ = Wait::new(start, Runs(5), Ticks(1_000));
+/// ```
+///
+/// and they cannot be swapped, the one difference from the example above
+/// (stable rustdoc does not check the error code; this one is a type
+/// mismatch):
 ///
 /// ```compile_fail,E0308
 /// use oc_drivers::wait::{Reading, Runs, Ticks, Wait};

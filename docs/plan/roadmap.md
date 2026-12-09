@@ -21,6 +21,14 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Pas de test de fumée sous Renode (D-012).
 * Sur le module, la mise à jour simultanée du DAC8565 n'est pas vérifiée ; les entrées lisent à 20 mV près seulement
   (un gain commun aux quatre entrées).
+* Chemin audio après une attente de repos dépassée (D-033 R13, issue #81) : si l'interruption s'est arrêtée alors que
+  le DMA tournait, LPSPI4 se bloque (`CFGR1.NOSTALL = 0`) avec jusqu'à deux salves anciennes dans sa FIFO d'émission,
+  qui sortent à la reprise avant les emplacements à 0 V ; et `resume_outputs` ne recale pas `dma_next` sur l'adresse
+  source du DMA (`SADDR`) : `count_bursts` le refait depuis `completed`, qui a perdu les salves bloquées, donc
+  l'écart (1 à 8 périodes de latence) reste pour la session. Non corrigé : vider les FIFO au milieu d'une trame
+  et recaler `completed` touche l'`unsafe` du DMA sans pouvoir l'essayer sur le module ; le cas suppose une
+  interruption morte, que le journal signale (`outputs paused without the audio interrupt`, erreur DMA au
+  démarrage).
 
 ## Questions ouvertes
 
