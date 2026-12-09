@@ -4,11 +4,13 @@
 //! The left encoder picks a slot, or `EXIT` below them, stopping at the
 //! ends; the right one picks what to do with it, shown at the right of its
 //! line: `LOAD` first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty
-//! slot. Its click does it; `EXIT`, which has nothing to choose, is clicked
-//! by the left switch alone. `DEL`, and a `SAVE` that writes over a patch, ask
-//! first: the click turns the action into `SURE?`, a second click does it,
-//! a turn of either encoder thinks better of it. The page only asks; the
-//! backend, which owns the store, does it ([`crate::patch::serve`]).
+//! slot, `SAVE` and `DEL` on one whose patch this firmware cannot read
+//! (`????`, another format's). Its click does it; `EXIT`, which has nothing
+//! to choose, is clicked by the left switch alone. `DEL`, and a `SAVE` into
+//! a slot that is not empty, ask first: the click turns the action into
+//! `SURE?`, a second click does it, a turn of either encoder thinks better
+//! of it. The page only asks; the backend, which owns the store, does it
+//! ([`crate::patch::serve`]).
 //!
 //! `RENAME` opens a name editor ([`NameEditor`]): the left encoder walks the
 //! letters of the name, the place after the last, then `RENAME`, `CANCEL`
@@ -24,6 +26,7 @@ use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, s
 use crate::gfx::{self, Ink, Point, dotted_hline};
 use crate::patch::{
     NAME_LEN, NAME_SYMBOLS, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot,
+    SlotContent,
 };
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
@@ -61,6 +64,10 @@ impl PatchAction {
 
     /// What an empty slot offers.
     const ON_EMPTY: [Self; 1] = [Self::Save];
+
+    /// What a slot offers whose record this firmware cannot read: nothing
+    /// to load or rename, only to write over or empty, both asking first.
+    const ON_UNREADABLE: [Self; 2] = [Self::Save, Self::Delete];
 
     /// How the line names it.
     const fn label(self) -> &'static str {
@@ -402,9 +409,10 @@ impl PatchPage {
 
     /// What the slot picked offers.
     fn actions(&self) -> &'static [PatchAction] {
-        match self.slot().and_then(|slot| self.directory.name(slot)) {
-            Some(_) => &PatchAction::ON_PATCH,
-            None => &PatchAction::ON_EMPTY,
+        match self.slot().map(|slot| self.directory.content(slot)) {
+            Some(SlotContent::Patch(_)) => &PatchAction::ON_PATCH,
+            Some(SlotContent::Unreadable) => &PatchAction::ON_UNREADABLE,
+            Some(SlotContent::Empty) | None => &PatchAction::ON_EMPTY,
         }
     }
 
@@ -441,11 +449,13 @@ impl PatchPage {
         if !right {
             return None;
         }
-        let held = self.directory.name(slot);
+        let content = self.directory.content(slot);
+        let held = content.name();
         let action = self.action()?;
         let asks_first = match action {
             PatchAction::Delete => true,
-            PatchAction::Save => held.is_some(),
+            // Whatever the slot holds, read or not, is lost to a save.
+            PatchAction::Save => content != SlotContent::Empty,
             PatchAction::Load | PatchAction::Rename => false,
         };
         if asks_first && !self.armed {
@@ -544,9 +554,10 @@ const NAME_COLUMN: i32 = TEXT_INSET + 2 * FONT_5X8.advance();
 const _: () = assert!(PATCH_SLOTS < 10, "a slot's number is one digit");
 
 /// Draws a line, `top` its top row: `1 NAME`, `2 ----` for an empty slot,
-/// `EXIT`. The number keeps its cell, so the names line up after it, each
-/// proportional ([`TextStyle::proportional`]): a name that starts with `T`
-/// starts where one that starts with `P` does.
+/// `3 ????` for one this firmware cannot read, `EXIT`. The number keeps its
+/// cell, so the names line up after it, each proportional
+/// ([`TextStyle::proportional`]): a name that starts with `T` starts where
+/// one that starts with `P` does.
 fn draw_line(
     frame: &mut FrameBuffer,
     top: i32,
@@ -568,8 +579,12 @@ fn draw_line(
     let mut number = TextBuf::<4>::new();
     let _ = write!(number, "{}", slot.number());
     text::draw(frame, number.as_str(), Point::new(TEXT_INSET, top), style);
-    let name = directory.name(slot);
-    let shown = name.as_ref().map_or("----", PatchName::as_str);
+    let content = directory.content(slot);
+    let shown = match &content {
+        SlotContent::Patch(name) => name.as_str(),
+        SlotContent::Empty => "----",
+        SlotContent::Unreadable => "????",
+    };
     text::draw(
         frame,
         shown,
@@ -583,7 +598,9 @@ mod tests {
     use super::{NameAction, NameFocus, PatchAction, PatchPage, PatchPageOutcome};
     use crate::buttons::ButtonEvents;
     use crate::framebuffer::FrameBuffer;
-    use crate::patch::{NAME_LEN, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot};
+    use crate::patch::{
+        NAME_LEN, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot, SlotContent,
+    };
     use crate::platform::Button;
 
     fn click() -> ButtonEvents {
@@ -602,7 +619,10 @@ mod tests {
     fn page_with_patch_in(slot: usize) -> PatchPage {
         let mut page = PatchPage::new();
         let mut directory = PatchDirectory::EMPTY;
-        directory.set(PatchSlot::ALL[slot], Some(PatchName::from_text("KEPT")));
+        directory.set(
+            PatchSlot::ALL[slot],
+            SlotContent::Patch(PatchName::from_text("KEPT")),
+        );
         page.set_directory(directory);
         page
     }
@@ -634,6 +654,50 @@ mod tests {
                 PatchSlot::ALL[0],
                 PatchName::from_text("KEPT")
             )))
+        );
+    }
+
+    #[test]
+    fn a_slot_this_firmware_cannot_read_offers_save_and_del_both_asking() {
+        let mut page = PatchPage::new();
+        let mut directory = PatchDirectory::EMPTY;
+        directory.set(PatchSlot::ALL[0], SlotContent::Unreadable);
+        page.set_directory(directory);
+        assert_eq!(page.action(), Some(PatchAction::Save), "nothing to load");
+        assert_eq!(page.update(&click(), [0, 0]), None, "SURE?");
+        assert_eq!(
+            page.update(&click(), [0, 0]),
+            Some(PatchPageOutcome::Request(PatchRequest::Save(
+                PatchSlot::ALL[0],
+                PatchName::from_text("PATCH 1")
+            )))
+        );
+        page.update(&still(), [0, 5]);
+        assert_eq!(page.action(), Some(PatchAction::Delete), "the last");
+        assert_eq!(page.update(&click(), [0, 0]), None, "SURE?");
+        assert_eq!(
+            page.update(&click(), [0, 0]),
+            Some(PatchPageOutcome::Request(PatchRequest::Delete(
+                PatchSlot::ALL[0]
+            )))
+        );
+    }
+
+    #[test]
+    fn a_slot_this_firmware_cannot_read_is_drawn_apart_from_an_empty_one() {
+        let draw = |content| {
+            let mut page = PatchPage::new();
+            let mut directory = PatchDirectory::EMPTY;
+            directory.set(PatchSlot::ALL[1], content);
+            page.set_directory(directory);
+            let mut frame = FrameBuffer::new();
+            page.render(&mut frame);
+            frame
+        };
+        assert_ne!(
+            draw(SlotContent::Unreadable),
+            draw(SlotContent::Empty),
+            "`????`, not `----`"
         );
     }
 
@@ -693,7 +757,10 @@ mod tests {
     fn editing(name: &str) -> PatchPage {
         let mut page = PatchPage::new();
         let mut directory = PatchDirectory::EMPTY;
-        directory.set(PatchSlot::ALL[0], Some(PatchName::from_text(name)));
+        directory.set(
+            PatchSlot::ALL[0],
+            SlotContent::Patch(PatchName::from_text(name)),
+        );
         page.set_directory(directory);
         page.update(&still(), [0, 3]);
         assert_eq!(page.action(), Some(PatchAction::Rename));
@@ -829,8 +896,14 @@ mod tests {
 
         let mut page = PatchPage::new();
         let mut directory = PatchDirectory::EMPTY;
-        directory.set(PatchSlot::ALL[1], Some(PatchName::from_text("TAPE")));
-        directory.set(PatchSlot::ALL[2], Some(PatchName::from_text("PAD")));
+        directory.set(
+            PatchSlot::ALL[1],
+            SlotContent::Patch(PatchName::from_text("TAPE")),
+        );
+        directory.set(
+            PatchSlot::ALL[2],
+            SlotContent::Patch(PatchName::from_text("PAD")),
+        );
         page.set_directory(directory);
         let mut frame = FrameBuffer::new();
         page.render(&mut frame);

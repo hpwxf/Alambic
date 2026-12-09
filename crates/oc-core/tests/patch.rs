@@ -620,3 +620,111 @@ fn patch_reset_empties_the_module_but_keeps_the_stored_patches() {
         "the flash untouched"
     );
 }
+
+/// A bank as [`PatchStore::export`] writes it, holding `record` in the first
+/// slot alone, none last loaded.
+fn bank_of(record: &[u8]) -> Vec<u8> {
+    let mut bank = vec![0xFF];
+    bank.extend_from_slice(&u16::try_from(record.len()).unwrap().to_le_bytes());
+    bank.extend_from_slice(record);
+    for _ in 1..PATCH_SLOTS {
+        bank.extend_from_slice(&[0, 0]);
+    }
+    bank
+}
+
+#[test]
+fn a_bank_whose_patch_names_do_not_read_is_refused() {
+    // The format, then a name 11 symbols long in a room of 10: renaming it
+    // and taking a letter off would index past its last place.
+    let mut record = vec![oc_core::patch::FORMAT, 11];
+    record.extend_from_slice(b"ABCDEFGHIJ");
+    let mut store = store();
+    assert_eq!(store.import(&bank_of(&record)), Ok(false));
+    assert_eq!(store.load(PatchSlot::ALL[0]).unwrap(), None, "nothing kept");
+
+    // A patch of another format is not this firmware's to judge: kept.
+    let foreign = [oc_core::patch::FORMAT + 1, 0xAB, 0xCD];
+    assert_eq!(store.import(&bank_of(&foreign)), Ok(true));
+    assert_eq!(
+        store.load(PatchSlot::ALL[0]).unwrap(),
+        Some(&foreign[..]),
+        "kept as it came"
+    );
+}
+
+#[test]
+fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
+    let mut store = store();
+    let slot = PatchSlot::ALL[0];
+    // A later firmware's patch, of a format this one does not read.
+    let foreign = [oc_core::patch::FORMAT + 1, 1, 2, 3];
+    store
+        .save_with(slot, |out| {
+            out[..foreign.len()].copy_from_slice(&foreign);
+            Ok(foreign.len())
+        })
+        .unwrap();
+    let mut engine = mock_engine(0);
+    assert_eq!(start(&mut engine, &mut store), Started::Fresh);
+    long_press(&mut engine, Button::Down);
+    left_click(&mut engine);
+    assert!(engine.patches_is_open());
+    assert_eq!(engine.patch_page().slot(), Some(slot));
+
+    click(&mut engine);
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        None,
+        "SURE? first: the slot is not empty"
+    );
+    assert_eq!(store.load(slot).unwrap(), Some(&foreign[..]), "untouched");
+    click(&mut engine);
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Saved)
+    );
+    assert_eq!(
+        engine.patch_directory().name(slot),
+        Some(PatchName::default_for(slot))
+    );
+}
+
+#[test]
+fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
+    let engine = rich_engine();
+    let note = engine
+        .apps()
+        .at(2)
+        .unwrap()
+        .param_specs()
+        .iter()
+        .position(|spec| spec.name == "NOTE")
+        .unwrap();
+    let from_notes = engine.apps().assign(2, note).unwrap();
+    assert_eq!(from_notes.input, Source::lane(1, 0));
+    let mut bytes = capture(&engine, "OWN");
+    // `SUPERSAW`'s `NOTE` read from its own first port, in the bytes: an
+    // input the submenu never offers, which would read 0 V.
+    let mut buffer = [0_u8; 32];
+    let was = postcard::to_slice(&from_notes, &mut buffer)
+        .unwrap()
+        .to_vec();
+    let own = Assign {
+        input: Source::lane(2, 0),
+        ..from_notes
+    };
+    let mut buffer = [0_u8; 32];
+    let now = postcard::to_slice(&own, &mut buffer).unwrap().to_vec();
+    assert_eq!(was.len(), now.len());
+    let at = bytes
+        .windows(was.len())
+        .position(|window| window == was)
+        .unwrap();
+    bytes[at..at + now.len()].copy_from_slice(&now);
+
+    let mut other = mock_engine(0);
+    let restored = other.restore_patch(&bytes).unwrap();
+    assert_eq!(restored.skipped, 1, "counted, as a value refused");
+    assert_ne!(other.apps().assign(2, note).unwrap().input, own.input);
+}

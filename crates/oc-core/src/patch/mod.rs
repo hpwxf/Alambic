@@ -103,11 +103,56 @@ impl NameKey {
     }
 }
 
-/// A patch's name: up to [`NAME_LEN`] of the [`NAME_SYMBOLS`].
+/// A patch's name: up to [`NAME_LEN`] of the [`NAME_SYMBOLS`], spaces
+/// after them.
+///
+/// Read back only as one this firmware could have written
+/// ([`StoredName`]): the bytes come from a flash, a Rack patch or a file,
+/// and a length past [`NAME_LEN`] would make [`Self::pop`] index past the
+/// last place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "StoredName")]
 pub struct PatchName {
     len: u8,
     bytes: [u8; NAME_LEN],
+}
+
+/// A name as the stream holds it, checked before it becomes a
+/// [`PatchName`]: the same fields, in the same order.
+#[derive(Deserialize)]
+struct StoredName {
+    len: u8,
+    bytes: [u8; NAME_LEN],
+}
+
+/// A stored name no [`PatchName`] could have written: too long, a byte
+/// outside [`NAME_SYMBOLS`], or one past its end that is no space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BadName;
+
+impl core::fmt::Display for BadName {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("not a patch name")
+    }
+}
+
+impl TryFrom<StoredName> for PatchName {
+    type Error = BadName;
+
+    fn try_from(stored: StoredName) -> Result<Self, BadName> {
+        let len = usize::from(stored.len);
+        let (name, rest) = stored.bytes.split_at_checked(len).ok_or(BadName)?;
+        let spelt = name.iter().all(|byte| NAME_SYMBOLS.contains(byte));
+        let blank_after = rest.iter().all(|&byte| byte == b' ');
+        if spelt && blank_after {
+            Ok(Self {
+                len: stored.len,
+                bytes: stored.bytes,
+            })
+        } else {
+            Err(BadName)
+        }
+    }
 }
 
 impl PatchName {
@@ -213,28 +258,67 @@ impl PatchName {
     }
 }
 
-/// Each slot's name, `None` for an empty one: what the page lists, read
-/// from the store when the module starts and kept up to date after.
+/// What a slot holds, as the page lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotContent {
+    /// Nothing: never saved, or deleted.
+    Empty,
+    /// A patch this firmware reads, under its name.
+    Patch(PatchName),
+    /// A record this firmware does not read: of another [`FORMAT`] (a
+    /// later firmware's), or damaged. Not empty for all that: a `SAVE`
+    /// asks before it writes over it (journal/D-060).
+    Unreadable,
+}
+
+impl SlotContent {
+    /// What `record`, a slot's bytes as the store hands them, holds.
+    #[must_use]
+    pub fn of(record: Option<&[u8]>) -> Self {
+        match record {
+            None | Some([]) => Self::Empty,
+            Some(bytes) => name_of(bytes).map_or(Self::Unreadable, Self::Patch),
+        }
+    }
+
+    /// The patch's name, `None` for no patch this firmware reads.
+    #[must_use]
+    pub const fn name(self) -> Option<PatchName> {
+        match self {
+            Self::Patch(name) => Some(name),
+            Self::Empty | Self::Unreadable => None,
+        }
+    }
+}
+
+/// What each slot holds: what the page lists, read from the store when the
+/// module starts and kept up to date after.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PatchDirectory {
-    names: [Option<PatchName>; PATCH_SLOTS],
+    slots: [SlotContent; PATCH_SLOTS],
 }
 
 impl PatchDirectory {
     /// Every slot empty.
     pub const EMPTY: Self = Self {
-        names: [None; PATCH_SLOTS],
+        slots: [SlotContent::Empty; PATCH_SLOTS],
     };
 
-    /// The name of the patch in `slot`, `None` for none.
+    /// What `slot` holds.
     #[must_use]
-    pub const fn name(&self, slot: PatchSlot) -> Option<PatchName> {
-        self.names[slot.index()]
+    pub const fn content(&self, slot: PatchSlot) -> SlotContent {
+        self.slots[slot.index()]
     }
 
-    /// Records the patch in `slot` as named `name`, or gone.
-    pub const fn set(&mut self, slot: PatchSlot, name: Option<PatchName>) {
-        self.names[slot.index()] = name;
+    /// The name of the patch in `slot`, `None` for none this firmware reads.
+    #[must_use]
+    pub const fn name(&self, slot: PatchSlot) -> Option<PatchName> {
+        self.content(slot).name()
+    }
+
+    /// Records what `slot` now holds.
+    pub const fn set(&mut self, slot: PatchSlot, content: SlotContent) {
+        self.slots[slot.index()] = content;
     }
 }
 
@@ -515,5 +599,30 @@ mod tests {
         assert_eq!(name_of(&bytes).unwrap().as_str(), "NEW ONE");
         bytes[0] = super::FORMAT + 1;
         assert_eq!(name_of(&bytes), None, "another format");
+    }
+
+    /// A name as the stream holds it: the format, its length, its ten
+    /// places.
+    fn named(len: u8, places: &[u8; NAME_LEN]) -> [u8; 2 + NAME_LEN] {
+        let mut bytes = [0; 2 + NAME_LEN];
+        bytes[0] = super::FORMAT;
+        bytes[1] = len;
+        bytes[2..].copy_from_slice(places);
+        bytes
+    }
+
+    #[test]
+    fn a_name_this_firmware_could_not_have_written_does_not_read() {
+        assert_eq!(
+            name_of(&named(10, b"ABCDEFGHIJ")).unwrap().as_str(),
+            "ABCDEFGHIJ",
+            "a full name reads"
+        );
+        // Longer than its room: `pop` would index past the last place.
+        assert_eq!(name_of(&named(11, b"ABCDEFGHIJ")), None);
+        assert_eq!(name_of(&named(u8::MAX, b"ABCDEFGHIJ")), None);
+        assert_eq!(name_of(&named(3, b"ABc       ")), None, "not a symbol");
+        assert_eq!(name_of(&named(3, b"ABC\xFF      ")), None, "not a symbol");
+        assert_eq!(name_of(&named(3, b"ABCDEFGHIJ")), None, "past its end");
     }
 }

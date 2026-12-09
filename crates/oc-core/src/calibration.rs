@@ -298,6 +298,37 @@ impl Calibration {
         inputs: [CvInputCalibration::FACTORY; CV_CHANNELS],
         outputs: [CvOutputCalibration::FACTORY; CV_CHANNELS],
     };
+
+    /// Whether a module could have it: every input slope negative, every
+    /// output table falling from its first point to its last, never
+    /// rising between two (journal/D-006). Points may tie where the
+    /// wizard's straight line is clamped at an end of the DAC's range.
+    /// Checked on what is read back (`settings::decode`,
+    /// `SettingsStore::load`), which a flash or a Rack patch hands over: a
+    /// positive or zero slope, or a rising table, is a hardware-modelling
+    /// bug, not a calibration.
+    #[must_use]
+    pub const fn is_plausible(&self) -> bool {
+        let mut channel = 0;
+        while channel < CV_CHANNELS {
+            if self.inputs[channel].nanovolts_per_code >= 0 {
+                return false;
+            }
+            let codes = self.outputs[channel].codes;
+            if codes[0] <= codes[OUTPUT_POINTS - 1] {
+                return false;
+            }
+            let mut index = 0;
+            while index + 1 < OUTPUT_POINTS {
+                if codes[index] < codes[index + 1] {
+                    return false;
+                }
+                index += 1;
+            }
+            channel += 1;
+        }
+        true
+    }
 }
 
 impl Default for Calibration {

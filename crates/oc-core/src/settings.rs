@@ -152,12 +152,15 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
 }
 
 /// Decodes settings written by [`encode`]; `None` for anything else,
-/// including settings in an older format.
+/// including settings in an older format, and a calibration no module has
+/// ([`Calibration::is_plausible`]): the caller keeps its own then.
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
     if format == FORMAT {
-        postcard::from_bytes(body).ok()
+        postcard::from_bytes(body)
+            .ok()
+            .filter(|settings: &Settings| settings.calibration.is_plausible())
     } else {
         None
     }
@@ -173,7 +176,8 @@ pub enum StoreError {
     /// The settings flash is full; it should have been reclaimed, so this is
     /// a bug in the sizing.
     Full,
-    /// The stored record could not be decoded as [`Settings`].
+    /// The stored record could not be decoded as [`Settings`], or holds a
+    /// calibration no module has ([`Calibration::is_plausible`]).
     Format,
     /// The storage crate reported an internal inconsistency.
     Internal,
@@ -236,11 +240,15 @@ impl<F: NorFlash> SettingsStore<F> {
     /// # Errors
     ///
     /// Returns an error if the flash fails or holds data the store cannot
-    /// make sense of.
+    /// make sense of, a calibration no module has included
+    /// ([`StoreError::Format`]).
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
         let fetched =
             embassy_futures::block_on(self.map.fetch_item::<Settings>(&mut self.buffer, &FORMAT))?;
-        Ok(fetched)
+        match fetched {
+            Some(settings) if !settings.calibration.is_plausible() => Err(StoreError::Format),
+            fetched => Ok(fetched),
+        }
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -281,17 +289,21 @@ mod tests {
     use crate::testing::MemoryFlash;
 
     /// Settings with every field away from its default, and as wide as the
-    /// encoding can make them.
+    /// encoding can make them, the calibration still one a module could
+    /// have: inverting, so a slope as negative as it goes and a table
+    /// falling from the top code.
     fn unusual() -> Settings {
+        let mut falling = [u16::MAX; 11];
+        for (code, step) in falling.iter_mut().zip(0..) {
+            *code -= step;
+        }
         Settings {
             calibration: Calibration {
                 inputs: [CvInputCalibration {
                     zero_code: i32::MIN,
-                    nanovolts_per_code: i32::MAX,
+                    nanovolts_per_code: i32::MIN,
                 }; 4],
-                outputs: [CvOutputCalibration {
-                    codes: [u16::MAX; 11],
-                }; 4],
+                outputs: [CvOutputCalibration { codes: falling }; 4],
             },
             display: DisplaySettings {
                 contrast: 0x10,
@@ -342,6 +354,50 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(store.load(), Ok(None), "the defaults, not a misreading");
+    }
+
+    /// The default settings, their calibration changed by `change`.
+    fn calibrated(change: impl FnOnce(&mut Calibration)) -> Settings {
+        let mut settings = Settings::DEFAULT;
+        change(&mut settings.calibration);
+        settings
+    }
+
+    /// Calibrations no module has: both stages invert, and a slope of
+    /// zero reads every level as 0 V.
+    fn implausible() -> [Settings; 5] {
+        [
+            calibrated(|c| c.inputs[1].nanovolts_per_code = 2_441_406),
+            calibrated(|c| c.inputs[2].nanovolts_per_code = 0),
+            calibrated(|c| c.outputs[3] = CvOutputCalibration::linear(40_000, 6_553_000)),
+            calibrated(|c| c.outputs[0].codes = [30_000; 11]),
+            calibrated(|c| c.outputs[1].codes.swap(4, 5)),
+        ]
+    }
+
+    #[test]
+    fn a_calibration_no_module_has_is_not_decoded() {
+        let mut buffer = [0; ENCODED_MAX];
+        for (index, settings) in implausible().into_iter().enumerate() {
+            let used = encode(&settings, &mut buffer).unwrap();
+            assert_eq!(decode(&buffer[..used]), None, "calibration {index}");
+        }
+        // Points clamped flat at an end of the DAC's range are a module's.
+        let clamped =
+            calibrated(|c| c.outputs[2] = CvOutputCalibration::linear(30_000, -6_000_000));
+        let used = encode(&clamped, &mut buffer).unwrap();
+        assert_eq!(decode(&buffer[..used]), Some(clamped));
+    }
+
+    #[test]
+    fn a_stored_calibration_no_module_has_falls_back_to_the_defaults() {
+        for settings in implausible() {
+            let mut store = SettingsStore::new(MemoryFlash::erased());
+            store.save(&settings).unwrap();
+            let (loaded, outcome) = store.load_or_default();
+            assert_eq!(loaded, Settings::DEFAULT);
+            assert!(matches!(outcome, LoadOutcome::Failed(_)), "{outcome:?}");
+        }
     }
 
     #[test]

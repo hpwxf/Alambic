@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-006 |
-| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-09 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `555f492` (`calibration.rs`), `ec140ed` (constants and assertions in `board.rs`); revisions: see [R1](#r1) and [R2](#r2) |
+| **Commits** | `555f492` (`calibration.rs`), `ec140ed` (constants and assertions in `board.rs`); revisions: see [R1](#r1) and [R2](#r2); [R3](#r3): branch `state-validation` (issue #77) |
 | **Relations** | revised by D-027 (the model, its values, the wizard, in `oc-core`); persisted by D-028; the millivolt of D-005 |
 
 ## 1. Context
@@ -16,7 +16,9 @@ Both analog stages of the module invert: the reference firmware computes `offset
 how to express the inversion, and with which values to start before the module is measured.
 
 Since then, the calibration is measured on the module by a wizard and kept in flash, and its model is the reference
-firmware's ([R1](#r1)).
+firmware's ([R1](#r1)). What is read back from that flash, or from a Rack patch, was installed unchecked: a positive
+slope or a rising table, which the compile-time checks refuse for the factory values, reached the conversion
+([R3](#r3)).
 
 ## 2. Options considered
 
@@ -33,6 +35,12 @@ firmware's ([R1](#r1)).
   adjustable nor persisted;
 * the reference firmware's model, measured by a wizard and persisted: D-027.
 
+**A calibration read back that no module has** ([R3](#r3)):
+
+* installed as it is;
+* corrected (the slope's sign turned, the table sorted);
+* **the record refused, the module keeping its defaults**.
+
 ## 3. Decision
 
 **B**:
@@ -44,6 +52,10 @@ firmware's ([R1](#r1)).
 * `Calibration::FACTORY`, in `oc_core::calibration`, holds the reference's defaults for every backend. A `const`
   block refuses at compile time a positive input slope, an output table that does not decrease, an input range
   without 0 V, and 0 V codes other than the reference's ([R2](#r2)).
+* A calibration read back (`settings::decode`, `SettingsStore::load`) must pass `Calibration::is_plausible`: every
+  input slope negative, every output table falling from its first point to its last and never rising between two,
+  ties allowed where the wizard's line is clamped at an end of the DAC's range. Otherwise the record is refused, as
+  one that does not decode is, and the module keeps its defaults ([R3](#r3)).
 * The model, the factory values, the wizard that measures a module and the persistence are D-027's and D-028's
   ([R1](#r1)).
 
@@ -55,6 +67,9 @@ firmware's ([R1](#r1)).
 * **Resolution below the code.** Truncation error stays under one converter step.
 * **Compile-time assertions.** A positive slope there is a hardware-modelling bug, and it would reach every backend;
   it must not build.
+* **A calibration read back refused rather than installed or corrected** ([R3](#r3)). Installed, a positive or zero
+  slope reads every input wrong or as 0 V, silently. Corrected, it would guess at values nobody measured; the
+  defaults are at least the reference's, and the wizard measures again.
 
 ## 5. What would change our mind
 
@@ -62,6 +77,8 @@ firmware's ([R1](#r1)).
   do for the inputs either, and they would need a table like the outputs'.
 * The four inputs of one module diverging in gain beyond tolerance: a gain per channel. Today the inputs share one
   gain, measured on CV1 (D-027).
+* A module whose stage does not invert, or a wizard that can draw a rising table: `Calibration::is_plausible` would
+  refuse a calibration that module holds ([R3](#r3)).
 
 ## Revisions
 
@@ -106,3 +123,12 @@ Signals of R0 made obsolete: "a non-linearity measured at level 9: a table by se
   R1 still said the constants of `board.rs` were the factory values.
 * The compile-time assertions moved with it, and check the inversion as a negative input slope and a decreasing
   output table.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-09: a calibration read back is checked (issue #77)
+
+* `Calibration::is_plausible` holds what the compile-time checks hold for the factory values, at run time, for a
+  calibration read from the flash or a Rack patch: negative slopes, tables falling, ties allowed where clamped.
+* `settings::decode` refuses a record that fails it, and `SettingsStore::load` reports `StoreError::Format`: the
+  module starts on its defaults, as for a record that does not decode.
