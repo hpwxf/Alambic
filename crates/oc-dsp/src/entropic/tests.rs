@@ -454,8 +454,8 @@ fn dist_moves_the_levels_from_uniform_through_gaussian_to_binary() {
     let (uniform, _) = with(0);
     let (gaussian, _) = with(500);
     let (_, binary) = with(FULL);
-    // A quarter of a uniform's levels lie within 0.25; three fifths of a
-    // Gaussian's, half as wide.
+    // A quarter of a uniform's levels lie within 0.25; about half of a
+    // Gaussian's, three fifths as wide.
     assert!(gaussian > uniform * 6 / 5, "{uniform} {gaussian}");
     assert!(binary > RATE as usize * 9 / 10, "{binary}");
 }
@@ -584,15 +584,34 @@ fn a_walk_moves_at_its_rate_whatever_byte_left() {
 }
 
 #[test]
-fn a_gaussian_draw_is_never_clipped() {
+fn a_gaussian_draw_is_rarely_clipped() {
     let gaussian = Lane {
         extra: FULL / 2,
         ..colour(WHITE)
     };
-    let played = samples(&gaussian, RATE as usize);
+    let played = samples(&gaussian, 10 * RATE as usize);
     let ends = played.iter().filter(|value| value.abs() >= 1.0).count();
-    // Fewer than one in ten thousand at full scale.
-    assert!(ends * 10_000 < played.len(), "{ends} of {}", played.len());
+    // About one in a thousand at full scale: between one in two thousand
+    // and three in a thousand.
+    assert!(
+        (played.len() / 2_000..played.len() * 3 / 1_000).contains(&ends),
+        "{ends} of {}",
+        played.len()
+    );
+    assert!(played.iter().all(|value| value.abs() <= 1.0));
+}
+
+#[test]
+fn a_gaussian_draw_sits_four_decibels_under_a_uniform_one() {
+    let with = |extra: u16| {
+        rms(&Lane {
+            extra,
+            ..colour(WHITE)
+        })
+    };
+    let (uniform, gaussian) = (with(0), with(FULL / 2));
+    let below = 20.0 * (gaussian / uniform).log10();
+    assert!((below + 4.4).abs() < 0.5, "{below:.2} dB");
 }
 
 #[test]

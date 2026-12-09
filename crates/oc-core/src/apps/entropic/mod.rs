@@ -423,6 +423,10 @@ impl Random {
     fn follow(&mut self, millihertz: u32, elapsed_micros: u32) {
         const CYCLE: u64 = 1_000_000_000;
         self.phase += u64::from(millihertz) * u64::from(elapsed_micros);
+        // Most ticks complete no cycle: no 64-bit division then.
+        if self.phase < CYCLE {
+            return;
+        }
         let cycles = self.phase / CYCLE;
         self.phase %= CYCLE;
         for _ in 0..cycles.min(Self::MOST_DRAWS) {

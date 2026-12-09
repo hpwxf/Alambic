@@ -493,3 +493,18 @@ fn random_draws_the_same_levels_whatever_the_tick_length() {
         assert_eq!(short.random(), long.random(), "after {round} long ticks");
     }
 }
+
+#[test]
+fn a_stalled_tick_draws_random_at_most_its_bound() {
+    // 51.2 Hz for ten seconds: 512 cycles, of which the bound draws.
+    let mut stalled = super::Random::NEW;
+    stalled.follow(51_200, 10_000_000);
+    let mut bounded = super::Random::NEW;
+    for _ in 0..super::Random::MOST_DRAWS {
+        bounded.draw();
+    }
+    assert_eq!(
+        (stalled.state, stalled.level, stalled.phase),
+        (bounded.state, bounded.level, 0)
+    );
+}
