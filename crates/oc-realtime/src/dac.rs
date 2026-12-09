@@ -13,6 +13,7 @@ use oc_core::platform::{AnalogOut, CV_CHANNELS, CvChannel, MilliVolts};
 use oc_core::playback::{Changes, Follower, Patch, Voices};
 use oc_core::profile::Stat;
 use oc_drivers::dac8565::channel_word;
+use oc_drivers::wait::{Outcome, Reading, Runs, Ticks, Wait};
 
 use super::irq::{SLOT_WORDS, SLOTS};
 use super::{Bus, MAILBOX, STATE, periods};
@@ -76,6 +77,19 @@ pub(super) struct Audio {
     completed: usize,
 }
 
+/// Writes 0 V, by `calibration`, in every slot of the ring, while the
+/// interrupt cannot run: before the DMA and the interrupt start
+/// ([`Audio::start`]: the DMA reads no slot), or inside a critical section
+/// with the DMA's requests stopped ([`Publisher::rest_outputs`]: the DMA
+/// reads no slot once [`settle_dma`] saw its channel idle; otherwise a
+/// minor loop may still read, word by word, see `irq::write_slot`).
+fn fill_ring(calibration: &[CvOutputCalibration; CV_CHANNELS]) {
+    let rest = slot_words(&core::array::from_fn(|index| calibration[index].to_code(0)));
+    for slot in 0..SLOTS {
+        super::irq::write_slot(slot, &rest);
+    }
+}
+
 /// The ring slot for `codes`.
 fn slot_words(codes: &[u16; CV_CHANNELS]) -> [u32; SLOT_WORDS] {
     let mut words = [0; SLOT_WORDS];
@@ -92,10 +106,7 @@ impl Audio {
     /// and programs the DMA to `tdr`, LPSPI4's transmit data register; the
     /// trigger waits for [`Self::enable_trigger`].
     pub(super) fn start(mut pit: Pit, mut dma: Channel, tdr: *const u32) -> Self {
-        let rest = slot_words(&[CvOutputCalibration::FACTORY.to_code(0); CV_CHANNELS]);
-        for slot in 0..SLOTS {
-            super::irq::write_slot(slot, &rest);
-        }
+        fill_ring(&[CvOutputCalibration::FACTORY; CV_CHANNELS]);
         pit.disable(DAC_TIMER);
         pit.set_load_timer_value(DAC_TIMER, board::AUDIO_PERIOD_COUNTS);
         pit.clear_elapsed(DAC_TIMER);
@@ -199,25 +210,41 @@ impl Publisher {
     /// interrupts (journal/D-033), and the bursts would pile up in the FIFO.
     /// [`resume_outputs`] restarts it; the next [`Self::publish`] brings the
     /// parameters back.
-    pub fn rest_outputs(&mut self, calibration: &[CvOutputCalibration; CV_CHANNELS]) {
+    ///
+    /// The wait counts the interrupt's periods, bounded by
+    /// [`WAIT_BUDGET_MICROS`] on the cycle counter: an interrupt that stopped
+    /// (a DMA error, which the boot survives) would otherwise hang the loop,
+    /// USB included. The DMA is paused either way, so that no flash
+    /// operation runs with it live. [`Outcome::TimedOut`] says that 0 V was
+    /// not seen to reach the DAC, which may hold the last level sent; the
+    /// ring is then filled with 0 V, so that whatever [`resume_outputs`]
+    /// plays before the interrupt writes again is at rest, not the last
+    /// slots replayed. Nothing to wait for while the path is not running:
+    /// [`Outcome::Counted`].
+    #[must_use]
+    pub fn rest_outputs(&mut self, calibration: &[CvOutputCalibration; CV_CHANNELS]) -> Outcome {
         hand_over(Some(&Changes::SILENCE), calibration);
         self.follower.forget();
         self.calibration = Some(*calibration);
         let running = critical_section::with(|cs| STATE.borrow_ref(cs).is_some());
         if !running {
-            return;
+            return Outcome::Counted;
         }
         // Taken in one period, written two slots ahead, sent two later: five
         // periods leave one to spare.
-        let start = periods();
-        while periods().wrapping_sub(start) < 5 {
-            cortex_m::asm::nop();
-        }
+        let outcome = wait_periods(5);
         critical_section::with(|cs| {
             if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
                 state.audio.dma.disable();
+                if outcome == Outcome::TimedOut {
+                    // Filled even if the channel does not go idle in
+                    // time: each word is written whole (`irq::write_slot`).
+                    let _ = settle_dma(&state.audio.dma);
+                    fill_ring(calibration);
+                }
             }
         });
+        outcome
     }
 }
 
@@ -271,19 +298,59 @@ pub fn resume_outputs() {
     if !running {
         return;
     }
-    // Three periods, or a millisecond if the interrupt does not run.
-    let start = super::periods();
-    let since = DWT::cycle_count();
-    while super::periods().wrapping_sub(start) < 3
-        && DWT::cycle_count().wrapping_sub(since) < super::CYCLES_PER_MICRO * 1_000
-    {
-        cortex_m::asm::nop();
-    }
+    // Three periods, or the budget if the interrupt does not run: the phase
+    // is forgotten all the same, and learnt again whenever it runs.
+    let _ = wait_periods(3);
     critical_section::with(|cs| {
         if let Some(state) = STATE.borrow_ref_mut(cs).as_mut() {
             state.timing.forget();
         }
     });
+}
+
+/// How long [`settle_dma`] waits for a minor loop to finish, at most: one
+/// copies a slot, eight words, in well under a microsecond.
+const SETTLE_MICROS: u32 = 5;
+
+/// Once `dma`'s requests are stopped (`disable` writes `CERQ` alone), waits
+/// for a minor loop already running, or started before the store reached
+/// the controller, to finish: the barrier completes the store, then the
+/// channel's `ACTIVE` flag is read until clear, at most [`SETTLE_MICROS`].
+/// [`Outcome::Counted`] when the channel was seen idle.
+fn settle_dma(dma: &Channel) -> Outcome {
+    cortex_m::asm::dsb();
+    let now = || Reading {
+        counter: u32::from(!dma.is_active()),
+        clock: DWT::cycle_count(),
+    };
+    Wait::new(
+        Reading {
+            counter: 0,
+            clock: DWT::cycle_count(),
+        },
+        Runs(1),
+        Ticks(SETTLE_MICROS * super::CYCLES_PER_MICRO),
+    )
+    .run(now)
+}
+
+/// How long the loop waits for the interrupt's periods around a flash
+/// operation, at most: about 47 periods, where 3 or 5 are asked for.
+pub const WAIT_BUDGET_MICROS: u32 = 1_000;
+
+/// Waits for `count` runs of the period interrupt, at most
+/// [`WAIT_BUDGET_MICROS`].
+fn wait_periods(count: u32) -> Outcome {
+    let now = || Reading {
+        counter: periods(),
+        clock: DWT::cycle_count(),
+    };
+    Wait::new(
+        now(),
+        Runs(count),
+        Ticks(WAIT_BUDGET_MICROS * super::CYCLES_PER_MICRO),
+    )
+    .run(now)
 }
 
 /// The engine's outputs on the module, never written: the audio interrupt

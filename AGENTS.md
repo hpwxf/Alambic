@@ -175,7 +175,7 @@ picked from a front-panel menu; the list is `AppId` in
 
 | Crate | `no_std` | `unsafe` |
 |---|---|---|
-| `oc-core` (all behaviour), `oc-dsp` (the applets' signal processing, compiled for speed), `oc-drivers` (peripheral protocols), `oc-protocol` (probe messages), `oc-halfkay` (bootloader reports) | yes | `forbid(unsafe_code)` |
+| `oc-core` (all behaviour), `oc-dsp` (the applets' signal processing, compiled for speed), `oc-drivers` (peripheral protocols, and the real-time path's host-tested helpers), `oc-protocol` (probe messages), `oc-halfkay` (bootloader reports) | yes | `forbid(unsafe_code)` |
 | `oc-firmware` (wiring, the loop, USB, settings) | yes (bin) | `deny(unsafe_code)`, four exceptions (below) |
 | `oc-board` (the pinout, clocks and timings), `oc-realtime` (the audio interrupt, the DAC by DMA, the screen between bursts) | yes | `deny(unsafe_code)`; `oc-realtime` one exception (below) |
 | `oc-sim`, `oc-websim`, `oc-probe`, `oc-image`, `oc-web`, `oc-vcv-ffi`, `oc-buildinfo`, `xtask` | no | ordinary (`oc-vcv-ffi`: defensive C ABI; `oc-websim`: `deny(unsafe_code)`, the exports' `no_mangle` in `abi.rs` only) |

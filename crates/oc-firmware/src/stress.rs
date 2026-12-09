@@ -17,6 +17,12 @@
 //! Progress shows on screen; the result is drawn at the end, written to the
 //! USB log (read from the boot, it waits for a terminal), and shown as the
 //! save confirmation.
+//!
+//! The audio path runs by then, since it sends the screen: each batch of
+//! saves runs with the outputs at rest and the DAC's DMA paused, as a save
+//! from the settings screen does (journal/D-033), and the path runs between
+//! two batches, long enough for the progress to reach the screen
+//! ([`show_progress`]).
 
 use core::fmt::Write as _;
 
@@ -25,6 +31,9 @@ use oc_core::gfx::Point;
 use oc_core::platform::Display;
 use oc_core::settings::{Settings, SettingsStore};
 use oc_core::text::{self, TextStyle, fonts::FONT_5X8};
+use oc_drivers::wait::{Reading, Runs, Ticks, Wait};
+
+use cortex_m::peripheral::DWT;
 
 use crate::flash_store::RomFlash;
 
@@ -64,12 +73,14 @@ impl Report {
 }
 
 /// Runs the stress test on `store`, starting from `original`, the settings
-/// it holds; `poll` keeps the USB log alive.
+/// it holds; `between` runs after each batch of saves and the progress
+/// drawn: it resumes the outputs, keeps the USB log alive and lets the
+/// screen show the progress, then puts the outputs at rest again.
 pub(crate) fn run(
     store: &mut SettingsStore<RomFlash>,
     original: Settings,
     display: &mut impl Display,
-    poll: &mut impl FnMut(),
+    between: &mut impl FnMut(),
 ) -> Report {
     let mut tweaked = original;
     tweaked.display.contrast ^= 1;
@@ -100,14 +111,33 @@ pub(crate) fn run(
             report.erases = store.flash().erase_count() - erases_before;
             show(display, &report.line());
             log::info!("{}", report.line().as_str());
-            poll();
+            between();
         }
     }
     report.erases = store.flash().erase_count() - erases_before;
     show(display, &report.line());
     log::info!("{}", report.line().as_str());
-    poll();
+    between();
     report
+}
+
+/// How long the audio path runs between two batches at most, for the
+/// progress to reach the screen: a frame takes a few milliseconds.
+const SHOW_MICROS: u32 = 50_000;
+
+/// Lets the audio path, resumed, send the frame [`show`] presented: waits
+/// for one whole frame to go out, at most [`SHOW_MICROS`], calling `poll`
+/// meanwhile. The previous batch's frame went out before its saves, so the
+/// next frame done is this one.
+pub(crate) fn show_progress(poll: &mut impl FnMut()) {
+    let now = || Reading {
+        counter: oc_realtime::totals().frames,
+        clock: DWT::cycle_count(),
+    };
+    let _ = Wait::new(now(), Runs(1), Ticks(SHOW_MICROS * crate::CYCLES_PER_MICRO)).run(|| {
+        poll();
+        now()
+    });
 }
 
 /// Draws one line on an otherwise blank screen.
