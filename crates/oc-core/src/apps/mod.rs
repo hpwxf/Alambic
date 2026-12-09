@@ -1890,6 +1890,16 @@ mod tests {
     }
 
     #[test]
+    fn no_applet_has_more_output_ports_than_lanes() {
+        // Port `i` publishes lane `i`, and the bus keeps `CV_CHANNELS`
+        // lanes per slot: a port past them would publish nothing.
+        for id in AppId::ALL {
+            let ports = Instance::new(id).app().output_ports().len();
+            assert!(ports <= CV_CHANNELS, "{}: {ports}", id.name());
+        }
+    }
+
+    #[test]
     fn every_instance_is_the_applet_that_names_it() {
         for id in AppId::ALL {
             let instance = Instance::new(id);

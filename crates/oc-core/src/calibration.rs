@@ -109,7 +109,10 @@ impl CvInputCalibration {
     #[must_use]
     pub const fn to_millivolts(self, code: u16) -> MilliVolts {
         let code = clamp_i32(code as i32, 0, ADC_CODE_MAX);
-        let nanovolts = (code - self.zero_code) as i64 * self.nanovolts_per_code as i64;
+        // Widened before subtracting: a settings record may hold any
+        // `zero_code`, and `i32` cannot hold `4095 - i32::MIN`. In `i64` the
+        // product stays below 2^63 for every `i32` pair.
+        let nanovolts = (code as i64 - self.zero_code as i64) * self.nanovolts_per_code as i64;
         let millivolts = div_round_nearest(nanovolts, 1_000_000);
         clamp_i64(millivolts, -CV_LIMIT_MV as i64, CV_LIMIT_MV as i64) as MilliVolts
     }
@@ -410,6 +413,82 @@ mod tests {
             nanovolts_per_code: i32::MAX,
         };
         assert_eq!(wild.to_millivolts(4_095), CV_LIMIT_MV);
+    }
+
+    /// Values at and near the ends of `i32`, and a few ordinary ones: what
+    /// a settings record from a patch file may hold.
+    const EXTREMES: [i32; 9] = [
+        i32::MIN,
+        i32::MIN + 1,
+        -1_000_000,
+        -1,
+        0,
+        1,
+        2_730,
+        i32::MAX - 1,
+        i32::MAX,
+    ];
+
+    #[test]
+    fn any_input_calibration_converts_without_panicking() {
+        let codes = [0, 1, 2_730, 4_095, 4_096, u16::MAX];
+        let levels = [i32::MIN, -CV_LIMIT_MV, -1, 0, 1, CV_LIMIT_MV, i32::MAX];
+        for zero_code in EXTREMES {
+            for nanovolts_per_code in EXTREMES {
+                let calibration = CvInputCalibration {
+                    zero_code,
+                    nanovolts_per_code,
+                };
+                for code in codes {
+                    let millivolts = calibration.to_millivolts(code);
+                    assert!(
+                        millivolts.abs() <= CV_LIMIT_MV,
+                        "{calibration:?}: code {code} -> {millivolts} mV"
+                    );
+                }
+                for millivolts in levels {
+                    let code = calibration.to_code(millivolts);
+                    assert!(i32::from(code) <= ADC_CODE_MAX, "{calibration:?}");
+                }
+                assert!(calibration.step_millivolts() > 0, "{calibration:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn any_output_calibration_converts_without_panicking() {
+        const ENDS: [u16; 5] = [0, 1, 40_984, u16::MAX - 1, u16::MAX];
+        let check = |calibration: CvOutputCalibration| {
+            for millivolts in EXTREMES {
+                let code = calibration.to_code(millivolts);
+                assert!(i32::from(code) <= DAC_CODE_MAX, "{calibration:?}");
+            }
+            for code in ENDS {
+                let millivolts = calibration.to_millivolts(code);
+                assert!(
+                    (CV_OUT_MIN_MV..=CV_OUT_MAX_MV).contains(&millivolts),
+                    "{calibration:?}: code {code} -> {millivolts} mV"
+                );
+            }
+            assert!(calibration.step_millivolts() > 0, "{calibration:?}");
+        };
+        check(CV_OUT);
+        for zero_code in EXTREMES {
+            for millicodes_per_volt in EXTREMES {
+                check(CvOutputCalibration::linear(zero_code, millicodes_per_volt));
+            }
+        }
+        for low in ENDS {
+            for high in ENDS {
+                let mut codes = [low; OUTPUT_POINTS];
+                codes[OUTPUT_POINTS - 1] = high;
+                check(CvOutputCalibration { codes });
+                for code in codes.iter_mut().skip(1).step_by(2) {
+                    *code = high;
+                }
+                check(CvOutputCalibration { codes });
+            }
+        }
     }
 
     #[test]

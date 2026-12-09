@@ -56,14 +56,18 @@ impl Bus {
     }
 
     /// The level port `port` of slot `slot` published, 0 V for one it does
-    /// not offer.
+    /// not offer or past the [`CV_CHANNELS`] lanes a slot publishes: a port
+    /// list longer than the lanes must not stop the module.
     #[must_use]
     pub fn level(&self, slot: usize, port: usize) -> MilliVolts {
-        if self.offers(slot, port) {
-            self.levels[slot][port]
-        } else {
-            0
+        if !self.offers(slot, port) {
+            return 0;
         }
+        self.levels
+            .get(slot)
+            .and_then(|lanes| lanes.get(port))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Port `port` of slot `slot`, offered or not, if there is one.
@@ -121,6 +125,21 @@ mod tests {
         assert_eq!(bus.level(0, 9), 0, "past the last port");
         assert_eq!(bus.level(3, 0), 0, "an empty slot");
         assert_eq!(Bus::EMPTY.level(0, 0), 0);
+    }
+
+    #[test]
+    fn a_port_past_the_published_lanes_reads_nothing() {
+        // More ports than lanes: the fifth has no level to read.
+        const FIVE: [Port; 5] = [
+            Port::cv("A"),
+            Port::cv("B"),
+            Port::cv("C"),
+            Port::cv("D"),
+            Port::cv("E"),
+        ];
+        let bus = Bus::new([[1; 4]; MAX_INSTANCES], [&FIVE; MAX_INSTANCES], None);
+        assert_eq!(bus.level(0, 3), 1);
+        assert_eq!(bus.level(0, 4), 0);
     }
 
     #[test]
