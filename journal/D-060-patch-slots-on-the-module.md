@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-09 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`) |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)) |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -23,7 +23,9 @@ Needs that appeared since:
 
 * putting the module back as it starts without a patch, without a power cycle ([R1](#r1));
 * knowing how a patch is found in flash, and what that costs, which the decision left implicit ([R2](#r2));
-* `SAVE` offered first on a slot holding a patch, where loading it is the usual wish ([R4](#r4)).
+* `SAVE` offered first on a slot holding a patch, where loading it is the usual wish ([R4](#r4));
+* a slot holding a record this firmware does not read (another `FORMAT`, a name it could not have written), which
+  the page showed empty and `SAVE` overwrote without asking ([R6](#r6)).
 
 ## 2. Options considered
 
@@ -42,6 +44,12 @@ Needs that appeared since:
 * **a sequence of small `postcard` values**, written and read one at a time.
 
 **Confirmation:** `DELETE` and a `SAVE` over an occupied slot at once; **a second click**.
+
+**A slot whose record does not read** ([R6](#r6)): shown empty, `SAVE` writing over it at once; **shown apart
+(`????`), `SAVE` and `DEL` offered, both asking first**.
+
+**A bank from Rack whose patch of this format has a name that does not read** ([R6](#r6)): imported as it is;
+**refused whole, as a bank cut short is**.
 
 **Power-up:** the startup applet of `SETUP` (D-026); **the last patch loaded or saved**.
 
@@ -87,7 +95,8 @@ is ever on the stack. A format byte comes first.
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots and `EXIT`; the chosen
 line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
 ([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
-cancelling. `EXIT` and the name editor's actions (`RENAME`, `CANCEL`, `DEL`) take the left encoder's click, a slot's
+cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another `FORMAT`, or a name
+it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). `EXIT` and the name editor's actions (`RENAME`, `CANCEL`, `DEL`) take the left encoder's click, a slot's
 action and a letter the right one's (D-054, revision of 2026-12-06). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
 **`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
@@ -107,7 +116,11 @@ carries out the request and reports, for the three backends.
   request is served the outputs rest (`serve_flash`);
 * the simulator: a file (`run --patches`);
 * Rack: a compact bank in the module's JSON (`PatchStore::export` / `import`: the last slot, then each patch preceded
-  by its length), reloaded with the last patch when Rack opens its patch.
+  by its length), reloaded with the last patch when Rack opens its patch. `import` refuses a bank holding a patch of
+  this `FORMAT` whose name does not read, and keeps one of another format as it is ([R6](#r6)).
+
+**Names read back** ([R6](#r6)): a `PatchName` decodes only as one this firmware could have written: at most
+`NAME_LEN` symbols of `NAME_SYMBOLS`, spaces after them.
 
 The page's controls and the name editor are in the main `README.md` and in `crates/oc-core/src/patches.rs`.
 
@@ -123,6 +136,12 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
   recycle.
 * **A second click rather than an immediate `DEL` or overwrite.** Chosen at review; the reason is not recorded.
+* **An unreadable slot shown apart and asked for rather than shown empty** ([R6](#r6)). Shown empty, it is written
+  over without a word: a patch saved by a later firmware, after a downgrade, or the first patch of a new `FORMAT`,
+  would be lost to a click.
+* **A bank with a name that does not read refused rather than imported** ([R6](#r6)). A length past `NAME_LEN`
+  made `PatchName::pop` index past its last place: the panic of the name editor's `DEL`. A bank this firmware
+  wrote never holds one, so it is not one of its banks. A patch of another format is not this firmware's to judge.
 * **`LOAD` first rather than `SAVE` on a slot holding a patch** ([R4](#r4)). Loading is what a full slot is most
   often picked for; `SAVE` over it asks `SURE?` anyway.
 * **The last patch at power-up rather than `SETUP`'s startup applet.** The module gives back what was left on it.
@@ -211,3 +230,14 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * `AppHost::new` is `AppHost::EMPTY`; `Engine::apply_settings` no longer chooses an applet.
 * The tests that drive `DIAGNOSTIC` put it in the first slot themselves (`oc_core::testing::mock_engine`, the
   simulator's scenarios and the Rack tests); the scenarios and their reference screens are unchanged.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-09: records that do not read (issue #77)
+
+* A stored name is checked as it is read: at most `NAME_LEN` symbols of `NAME_SYMBOLS`, spaces after them. Bytes
+  `[FORMAT, 11, "ABCDEFGHIJ"]`, through a Rack patch or a damaged record, made the name editor's `DEL` panic.
+* `PatchStore::import` refuses a bank holding a patch of this `FORMAT` whose name does not read; one of another
+  format is kept.
+* The directory tells an empty slot from one whose record does not read (`SlotContent`). The page shows it `????`,
+  offers `SAVE` and `DEL`, and asks `SURE?` before either; it showed `----` and saved over it at once.

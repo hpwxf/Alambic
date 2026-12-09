@@ -398,15 +398,17 @@ The module keeps eight patches of its own (journal/D-060): what each slot
 runs, where its outputs go, what its inputs read, every setting, every CV
 assignment and an applet's own state (`MELODY`'s, `NOTES`' and `RHYTHM`'s
 steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
-them: `1 NAME`, or `2 ----` for an empty slot, then `EXIT`. The left encoder
-picks a line, and its click on `EXIT` goes back to the global page; on a
-slot the right encoder picks what to do with it, shown at the right of the
-line, `LOAD` first on a slot holding a patch, and its click does it:
+them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
+firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.
+The left encoder picks a line, and its click on `EXIT` goes back to the
+global page; on a slot the right encoder picks what to do with it, shown at
+the right of the line, `LOAD` first on a slot holding a patch, and its click
+does it (a `????` slot offers `SAVE` and `DEL` alone):
 
 | Action   | What it does |
 |----------|--------------|
 | `LOAD`   | puts the slot's patch in the place of the one playing, and goes back to the app |
-| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty one, keeping the name on another; over a patch it asks `SURE?` first, and a second click writes |
+| `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty or a `????` slot, keeping the name of a patch it replaces; over either it asks `SURE?` first, and a second click writes |
 | `DEL`    | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
 

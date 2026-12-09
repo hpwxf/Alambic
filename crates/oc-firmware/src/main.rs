@@ -699,7 +699,7 @@ fn settings_in_static(
             let (settings, outcome) = store.load_or_default();
             log::info!("settings: {outcome:?}");
             engine.apply_settings(match outcome {
-                LoadOutcome::Loaded => settings,
+                LoadOutcome::Loaded | LoadOutcome::FactoryCalibration => settings,
                 LoadOutcome::Empty | LoadOutcome::Failed(_) => module_defaults(),
             });
             (Some(store), Some(patches))

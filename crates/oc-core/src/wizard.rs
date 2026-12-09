@@ -27,7 +27,8 @@
 //! captures on an ADC step. The wizard drives the outputs itself; the engine
 //! runs with its draft, so a DAC code takes effect on the jack immediately.
 //! A capture outside a plausible window around the factory values is refused
-//! with a message rather than stored.
+//! with a message rather than stored, and so is `YES` on a table that does
+//! not fall: the store would not read it back (journal/D-006).
 
 use core::fmt::Write as _;
 
@@ -147,6 +148,10 @@ enum Notice {
     GainOutOfRange,
     /// The +3 V reading is needed before a gain can be computed, or the reverse.
     GainIncomplete,
+    /// `YES` refused: an output's table does not fall from −3 V to +7 V, a
+    /// calibration no module has, which the store would not read back
+    /// ([`Calibration::is_plausible`]).
+    TableRefused,
 }
 
 /// Running average of the raw ADC codes, in blocks of [`AVERAGE_TICKS`].
@@ -301,11 +306,15 @@ impl CalibrationWizard {
                     self.keep = !self.keep;
                 }
                 if press {
-                    return Some(if self.keep {
-                        WizardOutcome::Save(self.draft)
-                    } else {
-                        WizardOutcome::Discard(self.original)
-                    });
+                    if !self.keep {
+                        return Some(WizardOutcome::Discard(self.original));
+                    }
+                    // Saved, it would be used until the module is switched
+                    // off, then replaced by the factory calibration.
+                    if self.draft.calibration.is_plausible() {
+                        return Some(WizardOutcome::Save(self.draft));
+                    }
+                    self.notice = Notice::TableRefused;
                 }
             }
             Step::AdcZero | Step::AdcLow | Step::AdcHigh => {}
@@ -490,6 +499,7 @@ impl CalibrationWizard {
             Notice::ZeroOutOfRange => "REFUSED: UNPLUG CV IN",
             Notice::GainOutOfRange => "REFUSED: CHECK PATCH",
             Notice::GainIncomplete => "NOW THE OTHER LEVEL",
+            Notice::TableRefused => "REFUSED: CHECK DAC",
         });
 
         for (row, line) in lines.iter().enumerate() {
@@ -619,6 +629,40 @@ mod tests {
             let expected = low + (high - low) * i32::try_from(index).unwrap() / 8;
             assert!((i32::from(code) - expected).abs() <= 1, "point {index}");
         }
+    }
+
+    #[test]
+    fn a_table_that_does_not_fall_is_not_saved() {
+        let mut wizard = opened();
+        next(&mut wizard);
+        assert_eq!(wizard.step(), Step::DacLow(0));
+        // Coarse, then the −3 V code turned down past the +5 V one: the
+        // table drawn through them rises.
+        wizard.update(&press(Button::RightEncoder), [0, 0], [0; CV_CHANNELS]);
+        for _ in 0..4 {
+            wizard.update(&ButtonEvents::default(), [0, 127], [0; CV_CHANNELS]);
+        }
+        next(&mut wizard);
+        next(&mut wizard);
+        let table = wizard.draft().calibration.outputs[0].codes;
+        assert!(table[LOW_POINT] < table[HIGH_POINT], "{table:?}");
+        while wizard.step() != Step::Finish {
+            next(&mut wizard);
+        }
+        assert_eq!(
+            wizard.update(&press(Button::RightEncoder), [0, 0], [0; CV_CHANNELS]),
+            None,
+            "YES refused: it would not read back"
+        );
+        let mut frame = FrameBuffer::new();
+        wizard.render(&mut frame);
+        assert_eq!(wizard.notice, super::Notice::TableRefused);
+        wizard.update(&ButtonEvents::default(), [0, 1], [0; CV_CHANNELS]);
+        assert_eq!(
+            wizard.update(&press(Button::RightEncoder), [0, 0], [0; CV_CHANNELS]),
+            Some(WizardOutcome::Discard(Settings::DEFAULT)),
+            "NO still leaves"
+        );
     }
 
     #[test]

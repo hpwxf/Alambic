@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-006 |
-| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-09 (bis) (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `555f492` (`calibration.rs`), `ec140ed` (constants and assertions in `board.rs`); revisions: see [R1](#r1) and [R2](#r2) |
+| **Commits** | `555f492` (`calibration.rs`), `ec140ed` (constants and assertions in `board.rs`); revisions: see [R1](#r1) and [R2](#r2); `969b724` ([R3](#r3)), and the fix of [R4](#r4) |
 | **Relations** | revised by D-027 (the model, its values, the wizard, in `oc-core`); persisted by D-028; the millivolt of D-005 |
 
 ## 1. Context
@@ -16,7 +16,10 @@ Both analog stages of the module invert: the reference firmware computes `offset
 how to express the inversion, and with which values to start before the module is measured.
 
 Since then, the calibration is measured on the module by a wizard and kept in flash, and its model is the reference
-firmware's ([R1](#r1)).
+firmware's ([R1](#r1)). What is read back from that flash, or from a Rack patch, was installed unchecked: a positive
+slope or a rising table, which the compile-time checks refuse for the factory values, reached the conversion
+([R3](#r3)). Refusing the whole record lost the screen, encoder and trigger settings with it, and the wizard could
+still save a table that does not fall ([R4](#r4)).
 
 ## 2. Options considered
 
@@ -33,6 +36,16 @@ firmware's ([R1](#r1)).
   adjustable nor persisted;
 * the reference firmware's model, measured by a wizard and persisted: D-027.
 
+**A calibration read back that no module has** ([R3](#r3)):
+
+* installed as it is;
+* corrected (the slope's sign turned, the table sorted);
+* the record refused, the module keeping its defaults ([R3](#r3));
+* **the calibration alone replaced by the factory one, the rest of the record kept** ([R4](#r4)).
+
+**A table the wizard draws that no module has** ([R4](#r4)): saved, then replaced at the next power-up; **`YES`
+refused at its last step, with a message**.
+
 ## 3. Decision
 
 **B**:
@@ -44,6 +57,14 @@ firmware's ([R1](#r1)).
 * `Calibration::FACTORY`, in `oc_core::calibration`, holds the reference's defaults for every backend. A `const`
   block refuses at compile time a positive input slope, an output table that does not decrease, an input range
   without 0 V, and 0 V codes other than the reference's ([R2](#r2)).
+* A calibration read back (`settings::decode`, `SettingsStore::load_or_default`) must pass
+  `Calibration::is_plausible`: every input slope negative, every output table falling from its first point to its
+  last and never rising between two. Two points may tie anywhere: the wizard's line gives one code to two where it is
+  clamped at an end of the DAC's range or, rounded, nearly flat ([R3](#r3), [R4](#r4)).
+* A calibration that fails it is replaced by `Calibration::FACTORY`, the rest of the record kept; the store reports
+  it (`LoadOutcome::FactoryCalibration`, in the module's log) ([R4](#r4)).
+* The wizard refuses `YES` at its last step on a calibration that fails it (`REFUSED: CHECK DAC`); `NO` still
+  leaves ([R4](#r4)).
 * The model, the factory values, the wizard that measures a module and the persistence are D-027's and D-028's
   ([R1](#r1)).
 
@@ -55,6 +76,15 @@ firmware's ([R1](#r1)).
 * **Resolution below the code.** Truncation error stays under one converter step.
 * **Compile-time assertions.** A positive slope there is a hardware-modelling bug, and it would reach every backend;
   it must not build.
+* **A calibration read back replaced rather than installed or corrected** ([R3](#r3)). Installed, a positive or zero
+  slope reads every input wrong or as 0 V, silently. Corrected, it would guess at values nobody measured; the
+  factory values are at least the reference's, and the wizard measures again.
+* **The calibration alone replaced rather than the whole record refused** ([R4](#r4)). The screen's contrast and
+  turn, the encoders' directions and acceleration and the trigger delay owe nothing to the calibration; refusing
+  them with it resets a module's set-up for no reason.
+* **`YES` refused by the wizard rather than a table saved and replaced later** ([R4](#r4)). Saved, the table is used
+  until the module is switched off, then silently replaced by the factory one; refused, the user sees it at once and
+  can go back to the DAC steps.
 
 ## 5. What would change our mind
 
@@ -62,6 +92,10 @@ firmware's ([R1](#r1)).
   do for the inputs either, and they would need a table like the outputs'.
 * The four inputs of one module diverging in gain beyond tolerance: a gain per channel. Today the inputs share one
   gain, measured on CV1 (D-027).
+* A module whose stage does not invert: `Calibration::is_plausible` would refuse the calibration it holds
+  ([R3](#r3)).
+* Users meeting `REFUSED: CHECK DAC` on a module whose meter says the table is right: the predicate, or the
+  wizard's steps, are wrong for that module ([R4](#r4)).
 
 ## Revisions
 
@@ -106,3 +140,24 @@ Signals of R0 made obsolete: "a non-linearity measured at level 9: a table by se
   R1 still said the constants of `board.rs` were the factory values.
 * The compile-time assertions moved with it, and check the inversion as a negative input slope and a decreasing
   output table.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-09: a calibration read back is checked (issue #77)
+
+* `Calibration::is_plausible` holds what the compile-time checks hold for the factory values, at run time, for a
+  calibration read from the flash or a Rack patch: negative slopes, tables falling, ties allowed where clamped.
+* `settings::decode` refuses a record that fails it, and `SettingsStore::load` reports `StoreError::Format`: the
+  module starts on its defaults, as for a record that does not decode.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-09 (bis): review fixes of R3
+
+* An implausible calibration no longer costs the whole record: `decode` and `load_or_default` put the factory
+  calibration in its place and keep the rest; `load_or_default` says so (`LoadOutcome::FactoryCalibration`). R3
+  refused the record, and the module started on its defaults.
+* The wizard refuses `YES` on a table that does not fall: its −3 V point can be turned past its +5 V one, which R3's
+  field 5 listed as a signal; the signal was already true.
+* The text said ties were allowed "where clamped"; the predicate allows them anywhere, which a rounded, nearly flat
+  line also needs. The text now says so.

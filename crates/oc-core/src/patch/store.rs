@@ -29,8 +29,8 @@ use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage};
 
 use super::{
-    Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest, PatchSlot,
-    name_of, rename_in,
+    FORMAT, Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest,
+    PatchSlot, SlotContent, name_of, rename_in,
 };
 use crate::engine::Engine;
 use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display};
@@ -120,8 +120,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
         }
     }
 
-    /// Each slot's name, `None` for an empty slot or one this firmware
-    /// cannot read.
+    /// What each slot holds.
     ///
     /// # Errors
     ///
@@ -129,7 +128,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     pub fn directory(&mut self) -> Result<PatchDirectory, StoreError> {
         let mut directory = PatchDirectory::EMPTY;
         for slot in PatchSlot::ALL {
-            directory.set(slot, self.load(slot)?.and_then(name_of));
+            directory.set(slot, SlotContent::of(self.load(slot)?));
         }
         Ok(directory)
     }
@@ -270,7 +269,10 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     }
 
     /// Replaces every patch by those [`Self::export`] wrote: `false`, and
-    /// the store then empty, for bytes it did not write.
+    /// the store then empty, for bytes it did not write. A patch of this
+    /// [`FORMAT`] must have a name that reads, or the bank is not one this
+    /// firmware wrote; a patch of another format is kept as it is, for the
+    /// firmware that wrote it, and listed as unreadable.
     ///
     /// # Errors
     ///
@@ -289,6 +291,9 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
                 return self.clear_after_import();
             }
             let (patch, after) = after.split_at(len);
+            if patch.first() == Some(&FORMAT) && name_of(patch).is_none() {
+                return self.clear_after_import();
+            }
             if !patch.is_empty() {
                 self.buffers.record[..len].copy_from_slice(patch);
                 self.save_with(slot, |_| Ok(len))?;
@@ -357,7 +362,7 @@ where
         PatchRequest::Save(slot, name) => {
             match store.save_with(slot, |out| engine.apps().capture(&name, out)) {
                 Ok(()) => {
-                    directory.set(slot, Some(name));
+                    directory.set(slot, SlotContent::Patch(name));
                     // Where the module starts is worth less than the patch
                     // itself, which is stored: a failure here is not told.
                     let _ = store.set_last(Some(slot));
@@ -375,7 +380,7 @@ where
         }
         PatchRequest::Delete(slot) => match store.delete(slot) {
             Ok(()) => {
-                directory.set(slot, None);
+                directory.set(slot, SlotContent::Empty);
                 if store.last().ok().flatten() == Some(slot) {
                     let _ = store.set_last(None);
                 }
@@ -385,7 +390,7 @@ where
         },
         PatchRequest::Rename(slot, name) => match store.rename(slot, &name) {
             Ok(true) => {
-                directory.set(slot, Some(name));
+                directory.set(slot, SlotContent::Patch(name));
                 PatchOutcome::Renamed
             }
             Ok(false) => PatchOutcome::Unreadable,

@@ -190,7 +190,7 @@ function sendTrigger(channel) {
 }
 
 const KEEP_VERDICT = {
-  settings: { 0: null, 1: null, 2: "the settings kept here were unreadable: defaults apply", [-1]: "that file is not a settings image" },
+  settings: { 0: null, 1: null, 2: "the settings kept here were unreadable: defaults apply", 3: "the calibration kept here was implausible: the factory one applies", [-1]: "that file is not a settings image" },
   patches: { 0: null, 1: null, 2: "the patches kept here were unreadable", [-1]: "that file is not a patches image" },
 };
 

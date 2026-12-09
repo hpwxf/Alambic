@@ -288,7 +288,8 @@ fn inbox(len: u32) -> Option<Vec<u8>> {
 
 /// Keeps the settings in the flash image of the inbox's first `len` bytes
 /// (none when `len` is zero), and applies them. Returns 0 loaded, 1 empty
-/// (the defaults), 2 unreadable (the defaults), -1 an image of the wrong
+/// (the defaults), 2 unreadable (the defaults), 3 loaded with the factory
+/// calibration in place of one no module has, -1 an image of the wrong
 /// size (nothing changed), -2 no module.
 #[unsafe(no_mangle)]
 pub extern "C" fn oc_sim_keep_settings(len: u32) -> i32 {
@@ -298,6 +299,7 @@ pub extern "C" fn oc_sim_keep_settings(len: u32) -> i32 {
             Ok(LoadOutcome::Loaded) => 0,
             Ok(LoadOutcome::Empty) => 1,
             Ok(LoadOutcome::Failed(_)) => 2,
+            Ok(LoadOutcome::FactoryCalibration) => 3,
             Err(_) => -1,
         }
     })
