@@ -1,3 +1,5 @@
+#include <array>
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -40,10 +42,11 @@ constexpr double kTickIntervalMicros = 1000.0;
 constexpr float kDetentsPerUnit = 40.f;
 
 // Framebuffer geometry, mirrored from `oc_core::framebuffer` (128x64, 1bpp,
-// 8-row pages) purely to know how to unpack the bytes `oc_engine_framebuffer`
-// returns; no pixel decisions are made here, only byte-to-bit unpacking.
+// 8-row pages) purely to know how to unpack the bytes
+// `oc_engine_framebuffer_copy` writes; no pixel decisions are made here, only byte-to-bit unpacking.
 constexpr int kScreenWidth = 128;
 constexpr int kScreenHeight = 64;
+constexpr size_t kFrameBytes = kScreenWidth * kScreenHeight / 8;
 
 } // namespace
 
@@ -102,11 +105,14 @@ struct Alambic : Module {
     // way to press both from the panel. This counter is the module's stand-in
     // for that gesture. It must outlast the core's debounce window (three
     // ticks) with room to spare, hence ten.
-    int chordTicks = 0;
+    //
+    // Atomic: the context menu sets it on Rack's UI thread while process()
+    // counts it down on the audio thread (journal/D-015, R4).
+    std::atomic<int> chordTicks{0};
     static constexpr int kChordHoldTicks = 10;
 
     // Requests the app-menu chord on the next few ticks.
-    void requestAppMenu() { chordTicks = kChordHoldTicks; }
+    void requestAppMenu() { chordTicks.store(kChordHoldTicks, std::memory_order_relaxed); }
 
     Alambic() {
         // A mismatch here would mean this widget's port/param layout no
@@ -116,6 +122,7 @@ struct Alambic : Module {
         assert(oc_engine_trigger_channels() == kTriggerChannels);
         assert(oc_engine_encoders() == kEncoders);
         assert(oc_engine_buttons() == kButtons);
+        assert(oc_engine_framebuffer_len() == kFrameBytes);
 
         config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         // Infinite bounds make the knobs endless (see `kDetentsPerUnit`).
@@ -177,6 +184,11 @@ struct Alambic : Module {
     // also loads the one last loaded or saved, as the module does at
     // power-up. "Initialize" (onReset) keeps both, as a power cycle keeps the
     // module's.
+    //
+    // Rack calls dataToJson on its UI thread while process() may be ticking
+    // the engine on the audio thread (dataFromJson runs with Rack's engine
+    // locked exclusively): the ABI serialises the calls itself, so what is
+    // saved is whole (journal/D-015, R4).
     json_t *dataToJson() override {
         json_t *root = json_object();
         std::vector<uint8_t> bytes(oc_engine_settings_max_len());
@@ -255,7 +267,7 @@ struct Alambic : Module {
         // is counted down in the tick loop below, not here: process() runs at
         // the host's sample rate, tens of times faster than the engine's 1 kHz,
         // so counting here would expire the hold before a single tick saw it.
-        const bool chord = chordTicks > 0;
+        const bool chord = chordTicks.load(std::memory_order_relaxed) > 0;
         oc_engine_button(engine, 2, params[UP_PARAM].getValue() > 0.5f || chord);
         oc_engine_button(engine, 3, params[DOWN_PARAM].getValue() > 0.5f || chord);
 
@@ -264,8 +276,10 @@ struct Alambic : Module {
             microsAccumulator -= kTickIntervalMicros;
             totalMicros += static_cast<uint64_t>(kTickIntervalMicros);
             oc_engine_tick(engine, totalMicros);
-            if (chordTicks > 0) {
-                --chordTicks;
+            // A request made in between restarts the count; losing one of
+            // its ten ticks to this decrement is harmless.
+            if (chordTicks.load(std::memory_order_relaxed) > 0) {
+                chordTicks.fetch_sub(1, std::memory_order_relaxed);
             }
         }
 
@@ -301,8 +315,10 @@ struct AlambicScreen : TransparentWidget {
         if (!module || !module->engine) {
             return;
         }
-        const uint8_t *frame = oc_engine_framebuffer(module->engine);
-        if (!frame) {
+        // A copy, not a pointer into the engine: the audio thread may be
+        // ticking it right now (journal/D-015, R4).
+        std::array<uint8_t, kFrameBytes> frame;
+        if (oc_engine_framebuffer_copy(module->engine, frame.data(), frame.size()) != frame.size()) {
             return;
         }
 
