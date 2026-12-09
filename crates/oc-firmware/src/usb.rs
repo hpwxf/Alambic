@@ -33,7 +33,9 @@ use oc_core::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display
 use oc_protocol::queue::ByteQueue;
 use oc_protocol::server::Server;
 
-/// The identifiers the previous backend used: the pid.codes test pair.
+/// The identifiers the previous backend used, the pair `imxrt-usbd`'s
+/// documentation uses (`oc_probe::VID` says what they are): not allocated to
+/// this project, so the host tools trust them for one device only.
 const VID_PID: UsbVidPid = UsbVidPid(0x5824, 0x27dd);
 
 /// High-speed bulk packets.

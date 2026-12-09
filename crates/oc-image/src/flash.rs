@@ -1,11 +1,12 @@
 //! The flash contents a validated image describes.
 //!
 //! `cargo xtask flash` hands `teensy_loader_cli` a HEX file that `llvm-objcopy`
-//! derives from the ELF's loadable segments; the browser flasher has neither
+//! derives from the ELF's loadable segments, after [`elf_and_hex`] has found
+//! that HEX to hold what the ELF lays out; the browser flasher has neither
 //! tool, so it takes the same segments from the ELF itself. Keeping the ELF as
 //! the input means the whole gate of [`validate_image`] still runs before a
-//! single byte is written (journal/D-031). A HEX file is accepted too, with
-//! the reduced checks [`crate::hex`] and [`crate::boot`] can make.
+//! single byte is written (journal/D-016, D-031). A HEX file is accepted too,
+//! with the reduced checks [`crate::hex`] and [`crate::boot`] can make.
 
 use crate::boot::check_boot_header;
 use crate::hex::{is_hex, read_hex};
@@ -129,6 +130,68 @@ pub fn flash_image(elf: &[u8]) -> Result<FlashImage, Vec<Rejection>> {
         warnings: facts.warnings,
         bytes,
     })
+}
+
+/// An ELF and the Intel HEX file made from it, each through its own checks,
+/// found to describe the same flash contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElfAndHex {
+    /// The ELF, through the whole gate.
+    pub elf: FlashImage,
+    /// The HEX, through its records and boot header checks.
+    pub hex: FlashImage,
+}
+
+/// Checks an ELF through the whole gate ([`flash_image`]) and the HEX file
+/// made from it through its own checks ([`hex_image`]), then that both
+/// describe the same flash contents.
+///
+/// The loader writes the HEX, not the ELF: the HEX's own checks see only
+/// records and a boot header, and the ELF's only the ELF, so a fault of the
+/// tool between them (a segment placed at its run address, a section left
+/// out) shows only in the comparison. This is the gate every path that
+/// writes or publishes a HEX runs (journal/D-016).
+///
+/// # Errors
+///
+/// Every rejection of either file, the HEX's marked as such; then, for two
+/// files that pass, the first address where their contents differ.
+pub fn elf_and_hex(elf: &[u8], hex: &[u8]) -> Result<ElfAndHex, Vec<Rejection>> {
+    let from_elf = flash_image(elf);
+    let from_hex = hex_image(hex).map_err(|rejections| {
+        rejections
+            .into_iter()
+            .map(|rejection| Rejection::new(format!("the HEX file: {rejection}")))
+            .collect::<Vec<_>>()
+    });
+    let (elf, hex) = match (from_elf, from_hex) {
+        (Ok(elf), Ok(hex)) => (elf, hex),
+        (from_elf, from_hex) => {
+            let mut rejections = from_elf.err().unwrap_or_default();
+            rejections.extend(from_hex.err().unwrap_or_default());
+            return Err(rejections);
+        }
+    };
+    if let Some(offset) = first_difference(elf.bytes(), hex.bytes()) {
+        let address = u64::from(FLEXSPI_BASE) + offset as u64;
+        return Err(vec![Rejection::new(format!(
+            "the HEX file and the ELF describe flash contents that differ from {address:#010x} \
+             (the ELF's end at {:#010x}, the HEX's at {:#010x}): the HEX was not made from this ELF, \
+             or the tool that made it dropped or moved bytes",
+            u64::from(FLEXSPI_BASE) + elf.bytes().len() as u64,
+            u64::from(FLEXSPI_BASE) + hex.bytes().len() as u64,
+        ))]);
+    }
+    Ok(ElfAndHex { elf, hex })
+}
+
+/// The offset of the first byte where `a` and `b` differ, a byte present in
+/// one only included.
+fn first_difference(a: &[u8], b: &[u8]) -> Option<usize> {
+    a.iter()
+        .zip(b)
+        .position(|(x, y)| x != y)
+        .or_else(|| (a.len() != b.len()).then(|| a.len().min(b.len())))
 }
 
 /// One segment's bytes and where they go, as an offset into the flash.

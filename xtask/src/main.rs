@@ -47,7 +47,7 @@ enum Command {
     Build(BuildArgs),
     /// Report runtime section placement and run the layout checklist.
     Size(BuildArgs),
-    /// Produce the Intel HEX image under `dist/`.
+    /// Produce the Intel HEX image under `dist/`, through the pre-flash gate.
     Hex(BuildArgs),
     /// Validate and flash the firmware to a Teensy 4.0.
     Flash(FlashArgs),
@@ -140,9 +140,7 @@ fn main() -> Result<()> {
         }
         Command::Hex(args) => {
             let artifact = build_firmware(&args)?;
-            let hex = artifact.hex_path();
-            llvm::objcopy_ihex(&artifact.elf, &hex)?;
-            println!("hex: {}", hex.display());
+            flash::write_gated_hex(&artifact)?;
         }
         Command::Flash(args) => flash::flash(&args)?,
         Command::Vcv { action } => match action {
