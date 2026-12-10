@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-09 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75) |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83) |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -78,7 +78,8 @@ an own state per app. Commands `cargo probe save` and `cargo probe load`; the fi
 
 **Protocol 12**: `Request::GetState { app, offset }` answers `Reply::State` (the total and at most 64 bytes from
 `offset`); `Request::SetState { app, offset, length, bytes, last }` sends a piece of at most 32 bytes, which the
-server assembles and has the app read on the last one. New variants go last (stable ranks).
+server assembles and has the app read on the last one; a piece that does not follow the one before, or names another
+target than the first piece, is refused and starts nothing ([R4](#r4)). New variants go last (stable ranks).
 
 **Loading:**
 
@@ -168,3 +169,12 @@ patch saved on the module itself, a standing reserve, with the same content seri
   answer, or any other refusal, ends the load.
 * Two `[[slot]]` entries with the same `slot` both loaded, the first's settings applied to the second's app. Such a
   patch is now refused, read from a file or not.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-10: a state's pieces tied to their target (issue #83)
+
+* Pieces begun for one app and ended for another loaded the first's bytes into the second, which accepted them
+  when both ran the same app. The server keeps the target of the first piece and refuses a piece for another one
+  (`OutOfRange`); a session that ends forgets a state half sent. Detail in D-029
+  ([R12](D-029-live-probe.md#r12)).

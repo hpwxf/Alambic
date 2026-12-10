@@ -680,3 +680,54 @@ fn an_input_reads_only_a_level_port_of_another_instance() {
         "MELODY's four ports carry levels"
     );
 }
+
+#[test]
+fn a_state_s_pieces_reach_only_the_applet_they_began_for() {
+    use oc_core::apps::STATE_MAX;
+    use oc_protocol::STATE_CHUNK;
+
+    // Two MELODY instances, made to differ: pieces begun for the first and
+    // ended for the second must not load the first's bytes into the second
+    // (issue #83).
+    let (mut server, mut engine) = opened();
+    assert!(engine.select_app_at(0, AppId::Melody));
+    assert!(engine.select_app_at(1, AppId::Melody));
+    engine.apps_mut().act(0, 0).unwrap();
+    let state = |engine: &MockEngine, position: usize| {
+        let mut buffer = [0; STATE_MAX];
+        let len = engine
+            .apps()
+            .at(position)
+            .unwrap()
+            .save_state(&mut buffer)
+            .unwrap();
+        buffer[..len].to_vec()
+    };
+    let first = state(&engine, 0);
+    let second = state(&engine, 1);
+    assert_ne!(first, second, "REROLL drew another sequence");
+    assert!(first.len() > STATE_CHUNK, "more than one piece");
+
+    let pieces: Vec<&[u8]> = first.chunks(STATE_CHUNK).collect();
+    let mut answers = Vec::new();
+    for (index, piece) in pieces.iter().enumerate() {
+        let mut bytes = [0; STATE_CHUNK];
+        bytes[..piece.len()].copy_from_slice(piece);
+        let request = Request::SetState {
+            app: Target::Instance(u8::from(index != 0)),
+            offset: u16::try_from(index * STATE_CHUNK).unwrap(),
+            length: u8::try_from(piece.len()).unwrap(),
+            bytes,
+            last: index + 1 == pieces.len(),
+        };
+        answers.push(ask(&mut server, &mut engine, &request));
+    }
+    assert_eq!(answers[0], Reply::Done);
+    assert_eq!(
+        answers[1],
+        Reply::Error(Error::Refused(Refused::OutOfRange)),
+        "a piece for another applet does not follow"
+    );
+    assert_eq!(state(&engine, 1), second, "the second keeps its own");
+    assert_eq!(state(&engine, 0), first);
+}

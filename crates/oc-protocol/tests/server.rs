@@ -121,6 +121,51 @@ fn another_version_is_refused() {
 }
 
 #[test]
+fn a_hello_of_another_version_ends_an_open_session() {
+    // Another host took the port: its requests must not be served in a
+    // layout it does not speak, nor the first host's outputs stay forced
+    // (issue #83).
+    let (mut server, mut engine) = opened();
+    send(
+        &mut server,
+        &mut engine,
+        &[
+            Request::ForceOutput {
+                channel: 0,
+                millivolts: Some(-500),
+            },
+            Request::Stream { every_ticks: 1 },
+        ],
+    );
+    let _ = frames(&mut server);
+    send(
+        &mut server,
+        &mut engine,
+        &[
+            Request::Hello {
+                protocol: VERSION + 1,
+            },
+            Request::GetProfile,
+        ],
+    );
+    let mut replies = frames(&mut server);
+    assert_eq!(replies.len(), 2);
+    assert_eq!(
+        decode::<Reply<'_>>(&mut replies[0]),
+        Ok(Reply::Error(Error::Version(VERSION)))
+    );
+    assert_eq!(
+        decode::<Reply<'_>>(&mut replies[1]),
+        Ok(Reply::Error(Error::NoSession))
+    );
+    assert!(!server.in_session());
+    assert_eq!(engine.forced_outputs(), &[None; CV_CHANNELS]);
+    let report = engine.tick();
+    server.after_tick(&report, &mut engine);
+    assert_eq!(frames(&mut server), Vec::<Vec<u8>>::new(), "no sample");
+}
+
+#[test]
 fn the_profile_comes_from_the_engine_and_can_be_cleared() {
     let (mut server, mut engine) = opened();
     engine.tick();

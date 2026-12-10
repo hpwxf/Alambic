@@ -4,6 +4,13 @@
 //! Requests are answered in order; samples arrive on their own while a
 //! stream is on, so waiting for an answer sets the samples it meets aside
 //! for [`Client::next_sample`].
+//!
+//! Answers carry no request number: they are matched by their order. A
+//! request left without its whole answer (a timeout, a port failure, an
+//! answer of another shape) leaves the session out of step, and the next
+//! request first sends a `Hello` and drops everything up to its answer, the
+//! late answers included (issue #83): the module never drops a reply, so
+//! they all come, and come before it.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -276,6 +283,14 @@ pub struct Client<T> {
     reader: FrameReader,
     received: VecDeque<u8>,
     samples: VecDeque<Sample>,
+    /// Whether a request was left without its whole answer: what comes
+    /// next may be the rest of it, so the next request resynchronises
+    /// first ([`Self::resync`]).
+    stale: bool,
+    /// The `Hello`s sent whose answer has not been read yet: a resync waits
+    /// for them all, its own last, so that a late answer to a timed out
+    /// `Hello` is not taken for its own.
+    owed_hellos: usize,
 }
 
 impl<T: Read + Write> Client<T> {
@@ -286,6 +301,8 @@ impl<T: Read + Write> Client<T> {
             reader: FrameReader::new(),
             received: VecDeque::new(),
             samples: VecDeque::new(),
+            stale: false,
+            owed_hellos: 0,
         }
     }
 
@@ -302,7 +319,7 @@ impl<T: Read + Write> Client<T> {
     pub fn hello(&mut self) -> Result<ModuleInfo> {
         match self.ask(&Request::Hello { protocol: VERSION })? {
             Answer::Hello(info) => Ok(info),
-            _ => Err(ProbeError::Unexpected("hello")),
+            _ => Err(self.unexpected("hello")),
         }
     }
 
@@ -314,7 +331,7 @@ impl<T: Read + Write> Client<T> {
     pub fn profile(&mut self) -> Result<Profile> {
         match self.ask(&Request::GetProfile)? {
             Answer::Profile(profile) => Ok(*profile),
-            _ => Err(ProbeError::Unexpected("profile")),
+            _ => Err(self.unexpected("profile")),
         }
     }
 
@@ -390,7 +407,7 @@ impl<T: Read + Write> Client<T> {
                     let start = usize::from(page) * page_bytes;
                     screen[start..start + page_bytes].copy_from_slice(&bytes);
                 }
-                _ => return Err(ProbeError::Unexpected("the next screen page")),
+                _ => return Err(self.unexpected("the next screen page")),
             }
         }
         Ok(screen)
@@ -417,7 +434,7 @@ impl<T: Read + Write> Client<T> {
             match self.next_answer()? {
                 Answer::App(app) => apps.push(app),
                 Answer::Done => return Ok(apps),
-                _ => return Err(ProbeError::Unexpected("an applet")),
+                _ => return Err(self.unexpected("an applet")),
             }
         }
     }
@@ -437,11 +454,11 @@ impl<T: Read + Write> Client<T> {
                 Answer::Spec(group, spec) => description.add_spec(group, spec),
                 Answer::ChoiceName { group, index, name } => description
                     .add_choice_name(group, index, name)
-                    .map_err(ProbeError::Unexpected)?,
+                    .map_err(|wanted| self.unexpected(wanted))?,
                 Answer::Action(name) => description.actions.push(name),
                 Answer::Input(index, input) => description
                     .add_input(index, input)
-                    .map_err(ProbeError::Unexpected)?,
+                    .map_err(|wanted| self.unexpected(wanted))?,
                 Answer::Port {
                     output: true,
                     name,
@@ -455,7 +472,7 @@ impl<T: Read + Write> Client<T> {
                     ..
                 } => description.inputs.push(InputPortEntry { name, trigger }),
                 Answer::Done => return Ok(description),
-                _ => return Err(ProbeError::Unexpected("a description")),
+                _ => return Err(self.unexpected("a description")),
             }
         }
     }
@@ -471,7 +488,7 @@ impl<T: Read + Write> Client<T> {
             param,
         })? {
             Answer::Value(value) => Ok(value),
-            _ => Err(ProbeError::Unexpected("a value")),
+            _ => Err(self.unexpected("a value")),
         }
     }
 
@@ -493,7 +510,7 @@ impl<T: Read + Write> Client<T> {
             value,
         })? {
             Answer::Value(value) => Ok(value),
-            _ => Err(ProbeError::Unexpected("a value")),
+            _ => Err(self.unexpected("a value")),
         }
     }
 
@@ -508,7 +525,7 @@ impl<T: Read + Write> Client<T> {
             index,
         })? {
             Answer::Observed(value) => Ok(value),
-            _ => Err(ProbeError::Unexpected("an observed value")),
+            _ => Err(self.unexpected("an observed value")),
         }
     }
 
@@ -545,7 +562,7 @@ impl<T: Read + Write> Client<T> {
             param,
         })? {
             Answer::Input(_, input) => Ok(input),
-            _ => Err(ProbeError::Unexpected("an input")),
+            _ => Err(self.unexpected("an input")),
         }
     }
 
@@ -570,7 +587,7 @@ impl<T: Read + Write> Client<T> {
                     if usize::from(at) != state.len()
                         || (bytes.is_empty() && state.len() < usize::from(total))
                     {
-                        return Err(ProbeError::Unexpected("the rest of a state"));
+                        return Err(self.unexpected("the rest of a state"));
                     }
                     state.extend_from_slice(&bytes);
                     if state.len() >= usize::from(total) {
@@ -581,7 +598,7 @@ impl<T: Read + Write> Client<T> {
                     return Ok(None);
                 }
                 Err(error) => return Err(error),
-                Ok(_) => return Err(ProbeError::Unexpected("a state")),
+                Ok(_) => return Err(self.unexpected("a state")),
             }
         }
     }
@@ -615,7 +632,7 @@ impl<T: Read + Write> Client<T> {
             };
             match self.ask(&request)? {
                 Answer::Done => {}
-                _ => return Err(ProbeError::Unexpected("done")),
+                _ => return Err(self.unexpected("done")),
             }
         }
         Ok(())
@@ -639,7 +656,7 @@ impl<T: Read + Write> Client<T> {
             assign,
         })? {
             Answer::Input(_, input) => Ok(input),
-            _ => Err(ProbeError::Unexpected("an input")),
+            _ => Err(self.unexpected("an input")),
         }
     }
 
@@ -655,7 +672,7 @@ impl<T: Read + Write> Client<T> {
             match self.next_answer()? {
                 Answer::Instance(instance) => instances.push(instance),
                 Answer::Done => return Ok(instances),
-                _ => return Err(ProbeError::Unexpected("an instance")),
+                _ => return Err(self.unexpected("an instance")),
             }
         }
     }
@@ -741,14 +758,14 @@ impl<T: Read + Write> Client<T> {
     fn instance_answer(&mut self, request: &Request) -> Result<InstanceEntry> {
         match self.ask(request)? {
             Answer::Instance(instance) => Ok(instance),
-            _ => Err(ProbeError::Unexpected("an instance")),
+            _ => Err(self.unexpected("an instance")),
         }
     }
 
     fn done(&mut self, request: &Request) -> Result<()> {
         match self.ask(request)? {
             Answer::Done => Ok(()),
-            _ => Err(ProbeError::Unexpected("done")),
+            _ => Err(self.unexpected("done")),
         }
     }
 
@@ -757,20 +774,68 @@ impl<T: Read + Write> Client<T> {
         self.next_answer()
     }
 
+    /// Sends a request, once the session is in step again if a request
+    /// before it was left without its whole answer.
     fn send(&mut self, request: &Request) -> Result<()> {
+        if self.stale {
+            self.resync()?;
+        }
+        self.write(request)
+    }
+
+    fn write(&mut self, request: &Request) -> Result<()> {
         let mut buffer = [0; MAX_FRAME];
         let frame = encode(request, &mut buffer).map_err(ProbeError::Refused)?;
-        self.port.write_all(frame)?;
-        self.port.flush()?;
+        let written = self.port.write_all(frame);
+        // Only a whole frame is answered: a `Hello` cut short is not owed.
+        if written.is_ok() && matches!(request, Request::Hello { .. }) {
+            self.owed_hellos += 1;
+        }
+        written.and_then(|()| self.port.flush()).map_err(|error| {
+            // Part of the request may have gone: its answer may come.
+            self.stale = true;
+            error.into()
+        })
+    }
+
+    /// Brings the session back in step: sends a `Hello` and drops every
+    /// answer up to the last `Hello` owed, its own. The module answers in
+    /// order and drops no reply, so whatever a request left behind comes
+    /// before it. A timeout here leaves the session out of step, and the
+    /// next request tries again, still owed the answers not come yet.
+    fn resync(&mut self) -> Result<()> {
+        self.write(&Request::Hello { protocol: VERSION })?;
+        while self.owed_hellos > 0 {
+            match self.next_message() {
+                Ok(_) | Err(ProbeError::Refused(_) | ProbeError::Unexpected(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        self.stale = false;
         Ok(())
     }
 
+    /// The error for an answer of another shape than the request calls
+    /// for: the rest of it, or of the answer it belongs to, may follow.
+    fn unexpected(&mut self, wanted: &'static str) -> ProbeError {
+        self.stale = true;
+        ProbeError::Unexpected(wanted)
+    }
+
     /// The next answer that is not a sample; samples met on the way are
-    /// set aside. A refusal is returned as an error.
+    /// set aside. A refusal is returned as an error; any other error leaves
+    /// the request without its whole answer.
     fn next_answer(&mut self) -> Result<Answer> {
         loop {
-            if let Some(answer) = self.next_message()? {
-                return Ok(answer);
+            match self.next_message() {
+                Ok(Some(answer)) => return Ok(answer),
+                Ok(None) => {}
+                Err(error) => {
+                    if !matches!(error, ProbeError::Refused(_)) {
+                        self.stale = true;
+                    }
+                    return Err(error);
+                }
             }
         }
     }
@@ -790,17 +855,26 @@ impl<T: Read + Write> Client<T> {
             }
             Reply::Hello {
                 firmware, build, ..
-            } => Answer::Hello(ModuleInfo {
-                firmware: firmware.to_owned(),
-                build: build.to_owned(),
-            }),
+            } => {
+                self.owed_hellos = self.owed_hellos.saturating_sub(1);
+                Answer::Hello(ModuleInfo {
+                    firmware: firmware.to_owned(),
+                    build: build.to_owned(),
+                })
+            }
             Reply::Profile(profile) => Answer::Profile(Box::new(profile)),
             Reply::ScreenPage { page, bytes } => Answer::ScreenPage {
                 page,
                 bytes: bytes.to_vec(),
             },
             Reply::Done => Answer::Done,
-            Reply::Error(error) => return Err(ProbeError::Refused(error)),
+            Reply::Error(error) => {
+                if matches!(error, Error::Version(_)) {
+                    // A `Hello`'s answer too.
+                    self.owed_hellos = self.owed_hellos.saturating_sub(1);
+                }
+                return Err(ProbeError::Refused(error));
+            }
             Reply::App {
                 app, name, running, ..
             } => Answer::App(AppEntry {
@@ -860,7 +934,11 @@ impl<T: Read + Write> Client<T> {
                 match self.reader.push(byte) {
                     None => {}
                     Some(Ok(frame)) => return Ok(frame.to_vec()),
-                    Some(Err(error)) => return Err(ProbeError::Refused(error)),
+                    Some(Err(error)) => {
+                        // A frame lost: what it belonged to is not whole.
+                        self.stale = true;
+                        return Err(ProbeError::Refused(error));
+                    }
                 }
             }
             let mut chunk = [0; 512];
