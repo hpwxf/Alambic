@@ -828,10 +828,20 @@ mod tests {
     #[test]
     fn a_trigger_pulse_is_observed_after_a_tick() {
         let engine = oc_engine_new();
+        skip_boot(engine);
+        let now = (u64::from(DURATION_MICROS / 1_000) + 3) * 1_000;
         // SAFETY: `engine` is live for the duration of this test.
         unsafe {
+            // Channel 0 is `TR1`: `a_pulse_between_two_ticks_is_counted_once`
+            // reaches `TR2` alone.
             oc_engine_set_trigger(engine, 0, true);
-            oc_engine_tick(engine, 1_000);
+            oc_engine_tick(engine, now);
+            let count = host(engine, |host| {
+                host.engine
+                    .app::<DiagnosticApp>()
+                    .trigger_count(TriggerChannel::One)
+            });
+            assert_eq!(count, 1);
             oc_engine_free(engine);
         }
     }

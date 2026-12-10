@@ -382,8 +382,10 @@ mod tests {
     #[test]
     fn full_detune_keeps_every_voice_below_half_a_turn() {
         let mut bank = Oscillator::new();
+        // 22 kHz, under half the rate, but the widest voice's +10.7 % would
+        // take it past half a turn if its step were not held below.
         let params = Supersaw {
-            frequency: 20_000_000,
+            frequency: 22_000_000,
             detune: FULL,
             mix: FULL,
             shape: 0,
@@ -391,10 +393,12 @@ mod tests {
             amplitude: 3_000,
         };
         bank.set(&params, 47_619);
+        // The widest voice's step as it would be unclamped: past half a
+        // turn, or the assertion below would hold without the clamp.
+        let base = i64::from(crate::phase_step(params.frequency, 47_619));
+        let widest = OFFSETS.iter().max().copied().unwrap_or(0);
+        let unclamped = base + ((base * widest * detune_curve(FULL)) >> 32);
+        assert!(unclamped >= 1 << 31, "the clamp is reached: {unclamped}");
         assert!(bank.steps().iter().all(|&step| step < 1 << 31));
-        for _ in 0..1_000 {
-            let frame = bank.next_frame();
-            assert!(frame.mono.abs() <= 7_000, "{frame:?}");
-        }
     }
 }

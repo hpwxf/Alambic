@@ -1140,8 +1140,35 @@ const fn pulse_for(interval: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_BURST, DIVISION_NAMES, DIVISIONS, RatchetApp, Setting};
+    use super::{DEFAULT_BURST, DIVISION_NAMES, DIVISIONS, PARAM_SPECS, RatchetApp, Setting};
     use crate::fmt::TextBuf;
+    use crate::modulation::slots::slot_of;
+
+    #[test]
+    fn a_settings_slot_is_its_rank_among_the_assignable_parameters() {
+        // `GATE` and `DIVISION` are parameters without a setting of their
+        // own, so a setting finds its parameter by name, not by position.
+        for setting in Setting::ALL {
+            let index = PARAM_SPECS
+                .iter()
+                .position(|spec| spec.name == setting.label())
+                .expect("every setting is a parameter of its name");
+            assert_eq!(
+                setting.input_slot(),
+                slot_of(&PARAM_SPECS, index),
+                "{setting:?}: the host and the probe name it by that rank"
+            );
+        }
+        let assignable = PARAM_SPECS.iter().filter(|spec| spec.assignable).count();
+        let slots = Setting::ALL
+            .iter()
+            .filter_map(|setting| setting.input_slot())
+            .count();
+        assert_eq!(
+            slots, assignable,
+            "every assignable parameter has a setting"
+        );
+    }
 
     #[test]
     fn the_division_names_are_the_screens() {
