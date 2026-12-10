@@ -15,12 +15,15 @@ impl Dist {
     pub(crate) const UNIFORM: Self = Self([1.0, 0.0, 0.0]);
 }
 
-/// `PRIMES`: the steps, six times the shape (each next square fades in over
-/// a sixth of it), and the gain that brings the sum back to full scale.
+/// `PRIMES`: the steps, the weights of the squares after the first (each
+/// fades in over a sixth of the shape), and the gain that brings the sum
+/// back to full scale. The weights are prepared here, not per sample: they
+/// depend on the shape alone, and holding them within `0..=1` per sample
+/// took fifteen floating-point comparisons (issue #104).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Primes {
     pub(crate) steps: [u32; OSCILLATORS],
-    pub(crate) six_shape: f32,
+    pub(crate) weights: [f32; OSCILLATORS - 1],
     pub(crate) gain: f32,
 }
 

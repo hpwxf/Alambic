@@ -22,7 +22,7 @@
 
 use super::kind::{Colour, Dist, Kind};
 use super::{FORMULAS, HALF_TURN, LaneCoefficients, OSCILLATORS};
-use crate::approx::sine;
+use crate::approx::{between_zero_and_one, hold, sine};
 
 /// Rows of the pink noise: its slope holds over as many octaves below the
 /// rate, down to about 12 Hz at 48 kHz.
@@ -174,18 +174,12 @@ impl ColourState {
     fn next(&mut self, random: &mut Random, c: &Colour) -> f32 {
         let white = random.shaped(c.dist);
         let pink = self.pink(random);
-        #[expect(
-            clippy::manual_clamp,
-            reason = "held at full scale by `max` then `min`: two instructions, no flags moved (journal/D-039)"
-        )]
-        let brown = (self.brown * c.leak + white * c.gain).max(-1.0).min(1.0);
+        // Held at full scale in integers, no floating-point comparison
+        // (journal/D-061).
+        let brown = hold(self.brown * c.leak + white * c.gain, -1.0, 1.0);
         self.brown = brown;
         let [last_pink, last_white] = self.previous;
-        #[expect(
-            clippy::manual_clamp,
-            reason = "held at full scale by `max` then `min`: two instructions, no flags moved (journal/D-039)"
-        )]
-        let blue = ((pink - last_pink) * 2.0).max(-1.0).min(1.0);
+        let blue = hold((pink - last_pink) * 2.0, -1.0, 1.0);
         let violet = (white - last_white) * 0.5;
         self.previous = [pink, white];
         let colours = [brown, pink, white, blue, violet];
@@ -218,12 +212,8 @@ impl ColourState {
             reason = "thirteen rows of sixteen bits: within 2^20"
         )]
         let sum = (self.row_sum + i32::from(white)) as f32;
-        #[expect(
-            clippy::manual_clamp,
-            reason = "`max` then `min`: two instructions, no flags moved (journal/D-039); rare peaks only"
-        )]
-        let pink = (sum * PINK_SCALE).max(-1.0).min(1.0);
-        pink
+        // Held at full scale: rare peaks only.
+        hold(sum * PINK_SCALE, -1.0, 1.0)
     }
 }
 
@@ -278,9 +268,8 @@ impl ClockState {
                 if advance(&mut self.phase, step.min(HALF_TURN - 1)) {
                     // A quarter of the spread at most each period.
                     let stride = random.white() * clock.amount * 0.5;
-                    // Two instructions, no flags moved (journal/D-039).
-                    let walk = (self.level + stride).max(-clock.amount).min(clock.amount);
-                    self.level = walk;
+                    // Held to the spread, at least zero as `hold` wants.
+                    self.level = hold(self.level + stride, -clock.amount, clock.amount);
                 }
                 square(before)
             }
@@ -305,8 +294,9 @@ impl ClockState {
                     let x = self.target;
                     let next = clock.amount * x * (1.0 - x);
                     // Out of the open interval, the map dies at zero or
-                    // escapes: started again near the middle. Once a step.
-                    let mut next = if next > 0.0 && next < 1.0 {
+                    // escapes: started again near the middle. Once a step,
+                    // decided on its bits (journal/D-061).
+                    let mut next = if between_zero_and_one(next) {
                         next
                     } else {
                         0.5 + 0.25 * random.white()
@@ -517,12 +507,7 @@ impl Source {
                 *level += (random.white() - *level) * band.coefficient;
                 let carrier = sine(*phase);
                 *phase = phase.wrapping_add(band.step);
-                #[expect(
-                    clippy::manual_clamp,
-                    reason = "two instructions, no flags moved (journal/D-039)"
-                )]
-                let band = (*level * carrier * band.gain).max(-1.0).min(1.0);
-                band
+                hold(*level * carrier * band.gain, -1.0, 1.0)
             }
             (State::Metal(states), Kind::Metal(metal)) => {
                 let white = random.white();
@@ -536,12 +521,8 @@ impl Source {
                     *state = [2.0 * band - ic1, 2.0 * low - ic2];
                     sum += band;
                 }
-                #[expect(
-                    clippy::manual_clamp,
-                    reason = "the bands at unit peak (`k v1`), brought to full scale"
-                )]
-                let metal = (sum * metal.damping * metal.gain).max(-1.0).min(1.0);
-                metal
+                // The bands at unit peak (`k v1`), brought to full scale.
+                hold(sum * metal.damping * metal.gain, -1.0, 1.0)
             }
             (state, kind) => {
                 *state = State::of(kind);
@@ -572,17 +553,10 @@ fn oscillators(phases: &mut [u32; OSCILLATORS], kind: &Kind) -> f32 {
         }
         Kind::Primes(primes) => {
             let before = advance_all(phases, &primes.steps);
-            // The first at full weight, each next faded in by its share of
-            // the shape: `min(max(6 shape - i, 0), 1)`.
+            // The first at full weight, each next by its fade, prepared
+            // with the coefficients.
             let mut sum = square(before[0]);
-            let mut rank = 0.0;
-            for &phase in &before[1..] {
-                rank += 1.0;
-                #[expect(
-                    clippy::manual_clamp,
-                    reason = "two instructions, no flags moved (journal/D-039)"
-                )]
-                let weight = (primes.six_shape - rank).max(0.0).min(1.0);
+            for (&phase, &weight) in before[1..].iter().zip(&primes.weights) {
                 sum += square(phase) * weight;
             }
             sum * primes.gain

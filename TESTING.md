@@ -218,8 +218,8 @@ cargo bench -p oc-core
 idle and busy), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
 (`RATCHET`'s screen with and without the submenu), `menu/render`, `conversions/` (an ADC
 code to millivolts and millivolts to a DAC code), and `voice/`: one sample of
-each generator (`TONE`, `SUPERSAW` routed or not, `ACIDITY`, `ENTROPIC`)
-turned into DAC codes, what the audio interrupt computes each period
+each generator (`TONE`, `SUPERSAW` routed or not, `ACIDITY`, `ENTROPIC`'s
+`METAL`, `COLOR` and `PRIMES`) turned into DAC codes, what the audio interrupt computes each period
 (journal/D-033), with the cost of a generator's setup on a change.
 `crates/oc-core/benches/graphics.rs`
 compares `oc_core::text` and `oc_core::gfx` with `embedded-graphics`, each
@@ -1202,7 +1202,10 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
    (four slots, each on its own jack); a slide under way (`SLIDE` high) on
    top. The target is under 2.5 µs per voice, and the interrupt well under
    half its 21 µs period with four (journal/D-051). Read `publish` too: a
-   setup per tick while a CV moves a setting.
+   setup per tick while a CV moves a setting. The levels held on their bits
+   (issue #104, journal/D-039 R7): the same reading with the image built
+   from the fix's parent commit, the same patch; `voice` no higher than
+   there, both figures written in `docs/plan/avancement/etape-18.md`.
 2. By ear: no sound without a gate; a struck note decays as `DECAY` says,
    faster when accented; `ACCENT` 100 % with accents close together: the
    sweep climbs. `RESO` from 0 to 100 %: the bass thins, the peak sharpens,
@@ -1288,7 +1291,12 @@ a scope.
    under the moving CV (a setup per tick); `update` (the picture's own copy
    and its analysis, 32 samples a tick). Target: `voice` under 1 µs per
    instance, the interrupt well under half its 21 µs period with four.
-   `OUT` routed to `OFF` must lower `voice`.
+   `OUT` routed to `OFF` must lower `voice`. The levels held on their bits
+   (issue #104, journal/D-061 R7): `voice` with `COLOR` at `SLOPE` 0 and
+   with `PRIMES` at `SHAPE` 50 %, then the same with the image built from
+   the fix's parent commit; `voice` no higher than there, lower for
+   `PRIMES` (fifteen comparisons a sample gone), the figures written in
+   `docs/plan/avancement/etape-20.md`.
 2. By ear, each algorithm of the bank, `SHAPE` swept from 0 to 100 %:
    `CLUSTER` and `SAWS` from a tone to a beating cloud, `PRIMES` thickening,
    `RING` and `XMOD` metallic, `FM` brightening, `S&H` from steps to glides,

@@ -145,7 +145,11 @@ for any block that runs per sample in the audio interrupt.
   `VMINNM`): every `f32` comparison is a `vcmp`, a transfer of the FPU's
   flags (`vmrs`, which stalls) and a branch. Decide in integers when the
   data is (phases); compare `to_bits()` when both values are at least zero
-  (same order); or write the arithmetic so that it needs no test. Removing
+  (same order); or write the arithmetic so that it needs no test. `max`
+  and `min` of `f32` are comparisons too, a `max` then a `min` three
+  `vcmp` / `vmrs` pairs: bound an `f32` level with `oc_dsp::approx::hold`,
+  on its bits, or in the `Setup` when the parameters alone decide it
+  (journal/D-039, R7). Removing
   the bank's phase comparisons took `voice` from 1.56 to 1.18 µs at
   `SHAPE` 25 % (lot 9i). To hold a level, round by adding a signed half
   (`copysign`), convert (saturating), then clamp the integer: 1.15 to

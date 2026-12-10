@@ -422,6 +422,25 @@ fn entropic_voice(criterion: &mut Criterion) {
             black_box(samples.map(|level| output.to_code(level)))
         });
     });
+    // The programs whose levels are held or weighed every sample: the
+    // colour's five noises, three of them held at full scale, and the
+    // primes' five faded squares.
+    for (name, program) in [
+        ("entropic_color_sample_to_codes", Program::Color),
+        ("entropic_primes_sample_to_codes", Program::Primes),
+    ] {
+        let mut voice = Voice::new(48_000);
+        voice.set_params(&Params::entropic(Entropic {
+            lane: Some(lane(program, Mode::BandPass)),
+            ..sound
+        }));
+        group.bench_function(name, |bencher| {
+            bencher.iter(|| {
+                let samples = voice.next_sample();
+                black_box(samples.map(|level| output.to_code(level)))
+            });
+        });
+    }
     let params = Params::entropic(sound);
     group.bench_function("entropic_setup", |bencher| {
         bencher.iter(|| black_box(Setup::new(black_box(&params), 47_619)));

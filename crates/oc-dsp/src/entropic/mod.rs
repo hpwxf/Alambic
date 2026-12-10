@@ -378,15 +378,17 @@ impl Lane {
                 // The first always plays; each next fades in over a sixth
                 // of the shape, the sum brought back to full scale.
                 let six_shape = shape * 6.0;
+                let mut weights = [0.0; OSCILLATORS - 1];
                 let mut total = 1.0;
-                for index in 1..OSCILLATORS {
+                for (rank, weight) in (1..).zip(&mut weights) {
                     #[expect(clippy::cast_precision_loss, reason = "below six")]
-                    let fade = (six_shape - index as f32).clamp(0.0, 1.0);
+                    let fade = (six_shape - rank as f32).clamp(0.0, 1.0);
+                    *weight = fade;
                     total += fade;
                 }
                 Kind::Primes(kind::Primes {
                     steps: PRIMES.map(|ratio| scaled(base, ratio)),
-                    six_shape,
+                    weights,
                     gain: 1.0 / total,
                 })
             }

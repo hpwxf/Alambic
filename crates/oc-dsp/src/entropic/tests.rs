@@ -640,3 +640,58 @@ fn chaos_never_settles_on_a_cycle() {
         );
     }
 }
+
+/// `word` folded into `hash`, a 64-bit FNV-1a: what the pinned samples
+/// are compared by.
+fn fnv(hash: u64, word: u32) -> u64 {
+    word.to_le_bytes().iter().fold(hash, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// The sum of every program's first samples, each one's bits, over a grid
+/// of its frequency, shape and third setting: a change of how a sample is
+/// held or weighed (issue #104) must not change one bit of it. Taken
+/// before that change.
+#[test]
+fn every_program_plays_the_same_samples() {
+    const EXPECTED: [u64; 17] = [
+        0xc313_0b0f_ade6_120f, // CLUSTER
+        0xbd7c_41bc_6d2e_31b8, // SAWS
+        0x5352_9531_9f57_8cb1, // PRIMES
+        0xc1ca_5818_1f61_d1a5, // RING
+        0x28cc_e8ce_4c67_eba5, // XMOD
+        0x895b_9d99_f96e_5652, // FM
+        0x6b4f_0297_b0fa_1847, // S&H
+        0xf7bb_5ec2_c626_2da5, // WALK
+        0x8056_a22c_fddc_c225, // LFSR
+        0x378d_5acf_990e_6919, // DUST
+        0x1a1d_c7d4_5167_d392, // GRIT
+        0xa255_f73a_5e9f_287b, // COLOR
+        0xb2e8_828f_1bf3_ab68, // BAND
+        0x502c_352b_d7eb_58e8, // METAL
+        0xe25d_9d15_f708_464a, // CHAOS
+        0xcb53_bee7_d828_4838, // VELVET
+        0x661a_7e31_062a_f0d8, // BYTE
+    ];
+    let mut sums = [0u64; 17];
+    for (sum, program) in sums.iter_mut().zip(every_program()) {
+        let mut hash = 0xcbf2_9ce4_8422_2325;
+        for frequency in [400, 700, 1_000] {
+            // The named colours' slopes, a spread of any other shape.
+            for shape in [BROWN, PINK, WHITE, BLUE, VIOLET] {
+                for extra in [0, 500, FULL] {
+                    let setting = Lane {
+                        extra,
+                        ..lane(program, frequency, shape)
+                    };
+                    for value in samples(&setting, 4_096) {
+                        hash = fnv(hash, value.to_bits());
+                    }
+                }
+            }
+        }
+        *sum = hash;
+    }
+    assert_eq!(sums, EXPECTED, "{sums:#018x?}");
+}

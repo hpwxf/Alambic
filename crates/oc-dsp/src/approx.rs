@@ -5,8 +5,56 @@
 //! an approximation in `f32` checked against `std` on the host, accurate far
 //! beyond what an output in millivolts can show.
 //!
-//! Comparisons are left to `max` and `min`, which the Cortex-M7 does in one
-//! instruction each without moving the FPU's flags (journal/D-039).
+//! What runs per sample here (`exp2`, `tanh`, `sine`) makes no
+//! floating-point comparison (journal/D-039): the target's `FPv4` unit has no
+//! `VMAXNM` or `VMINNM`, so a `max` then a `min` of `f32` take three `vcmp`
+//! and three `vmrs` of the unit's flags with constant bounds, six with
+//! bounds known at run time. A level is held within its bounds
+//! by [`hold`], on its bits, in integers.
+
+/// An `f32`'s sign bit.
+const SIGN: u32 = 1 << 31;
+
+/// `x.max(low).min(high)`, `low` negative or minus zero and `high` at
+/// least zero, a NaN held at `low` as `max` holds it, but decided in
+/// integers: an `f32`'s magnitude, its bits without the sign, orders as
+/// the value does, so the magnitude is bounded by the limit on its side
+/// and the sign put back. The same bits as `max` then `min`, but for a
+/// zero against a zero limit, which they may give either sign. On the
+/// target, a `max` then a `min` of `f32` are three `vcmp` and three `vmrs`
+/// with constant bounds, six otherwise (`FPv4` has no `VMAXNM`); this is
+/// integer work only.
+#[inline]
+#[must_use]
+pub(crate) fn hold(x: f32, low: f32, high: f32) -> f32 {
+    debug_assert!(low.to_bits() >= SIGN, "`low` negative or minus zero");
+    debug_assert!(high.to_bits() < SIGN, "`high` at least zero");
+    let bits = x.to_bits();
+    let magnitude = bits & !SIGN;
+    // A NaN's magnitude is above infinity's: on `low`'s side, whatever its
+    // sign, where `max` puts it; its magnitude is then above the limit.
+    let sign = if magnitude > f32::INFINITY.to_bits() {
+        SIGN
+    } else {
+        bits & SIGN
+    };
+    let limit = if sign == 0 {
+        high.to_bits()
+    } else {
+        low.to_bits() & !SIGN
+    };
+    f32::from_bits(sign | magnitude.min(limit))
+}
+
+/// Whether `x` lies strictly between zero and one, `x > 0.0 && x < 1.0`,
+/// decided in integers: the bits of the values within, less one, lie below
+/// one's less one, where zero's wrap to the top and a negative's, a NaN's,
+/// one's and above's stay above.
+#[inline]
+#[must_use]
+pub(crate) const fn between_zero_and_one(x: f32) -> bool {
+    x.to_bits().wrapping_sub(1) < 1.0f32.to_bits() - 1
+}
 
 /// The polynomial of degree 5 through the Chebyshev nodes of `2^f` on
 /// `[0, 1)`: within `1.1e-7` of it relatively, about `2e-4` cent.
@@ -26,19 +74,17 @@ const EXP2: [f32; 6] = [
 #[inline]
 #[must_use]
 pub fn exp2(x: f32) -> f32 {
-    #[expect(
-        clippy::manual_clamp,
-        reason = "`max` then `min`, not `clamp`: two instructions on the core, and a NaN comes out held at the bottom rather than propagated"
-    )]
-    let x = x.max(-126.0).min(127.0);
+    // A NaN comes out held at the bottom rather than propagated.
+    let x = hold(x, -126.0, 127.0);
     #[expect(clippy::cast_possible_truncation, reason = "within -126 and 127")]
     let truncated = x as i32;
-    #[expect(clippy::cast_precision_loss, reason = "small integers: exact")]
-    let whole = if truncated as f32 > x {
-        truncated - 1
-    } else {
-        truncated
-    };
+    // The floor: one less where the truncation went up, a negative `x`
+    // with a fraction. `x` minus its truncation is exact (Sterbenz), so its
+    // sign is that of the comparison, read in its bits: negative and not
+    // zero.
+    #[expect(clippy::cast_precision_loss, reason = "a small integer: exact")]
+    let above = (x - truncated as f32).to_bits() > SIGN;
+    let whole = truncated - i32::from(above);
     #[expect(clippy::cast_precision_loss, reason = "a small integer: exact")]
     let fraction = x - whole as f32;
     let [c0, c1, c2, c3, c4, c5] = EXP2;
@@ -102,11 +148,8 @@ pub const fn tan(x: f32) -> f32 {
 #[inline]
 #[must_use]
 pub fn tanh(x: f32) -> f32 {
-    #[expect(
-        clippy::manual_clamp,
-        reason = "`max` then `min`, not `clamp`: two instructions on the core, and a NaN comes out held rather than propagated"
-    )]
-    let x = x.max(-3.0).min(3.0);
+    // A NaN comes out held rather than propagated.
+    let x = hold(x, -3.0, 3.0);
     let square = x * x;
     x * (27.0 + square) / (27.0 + 9.0 * square)
 }
@@ -158,7 +201,117 @@ pub fn sine(phase: u32) -> f32 {
 mod tests {
     extern crate std;
 
-    use super::{exp2, log2, sine, tan, tanh};
+    use super::{SIGN, between_zero_and_one, exp2, hold, log2, sine, tan, tanh};
+
+    /// Every `f32` a stride of the bit patterns reaches, and the values
+    /// around `limits`: zeros, infinities, NaNs, the smallest and largest,
+    /// each limit and its two neighbours.
+    fn values(limits: &[f32]) -> impl Iterator<Item = f32> {
+        let special = [
+            0.0,
+            1.0,
+            f32::INFINITY,
+            f32::NAN,
+            f32::MIN_POSITIVE,
+            f32::from_bits(1),
+            f32::MAX,
+        ];
+        let around = special
+            .into_iter()
+            .chain(limits.iter().copied())
+            .flat_map(|value| {
+                let bits = value.abs().to_bits();
+                [bits.wrapping_sub(1), bits, bits + 1]
+            })
+            .flat_map(|bits| [bits, bits | SIGN]);
+        (0..=u32::MAX)
+            .step_by(65_537)
+            .chain(around)
+            .map(f32::from_bits)
+    }
+
+    #[test]
+    fn hold_is_max_then_min_to_the_bit() {
+        for (low, high) in [
+            (-1.0, 1.0),
+            (-126.0, 127.0),
+            (-3.0, 3.0),
+            (-0.5, 0.25),
+            (-1e-40, f32::MIN_POSITIVE),
+            (-0.0, 0.0),
+            (-0.0, 2.0),
+        ] {
+            for x in values(&[low, high]) {
+                let held = hold(x, low, high);
+                let reference = x.max(low).min(high);
+                // `max` and `min` may give a zero against a zero either sign,
+                // whatever brought the value to that zero (a NaN held at
+                // `low`, then `min` against `high`): x86 and aarch64 differ.
+                let either = reference == 0.0 && (low == 0.0 || high == 0.0);
+                if either {
+                    assert_eq!(held, reference, "{x:?} in {low}..={high}");
+                } else {
+                    assert_eq!(
+                        held.to_bits(),
+                        reference.to_bits(),
+                        "{x:?} in {low}..={high}: {held:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn between_zero_and_one_is_the_comparison() {
+        for x in values(&[1.0, 0.5]) {
+            assert_eq!(between_zero_and_one(x), x > 0.0 && x < 1.0, "{x:?}");
+        }
+    }
+
+    /// `exp2` as it was, held by `max` and `min` and floored by a
+    /// comparison: what the integer forms must give to the bit.
+    fn exp2_compared(x: f32) -> f32 {
+        #[expect(
+            clippy::manual_clamp,
+            reason = "the former form, `max` then `min`, which holds a NaN where `clamp` propagates it"
+        )]
+        let x = x.max(-126.0).min(127.0);
+        let truncated = x as i32;
+        #[expect(clippy::cast_precision_loss, reason = "small integers: exact")]
+        let whole = if truncated as f32 > x {
+            truncated - 1
+        } else {
+            truncated
+        };
+        #[expect(clippy::cast_precision_loss, reason = "a small integer: exact")]
+        let fraction = x - whole as f32;
+        let [c0, c1, c2, c3, c4, c5] = super::EXP2;
+        let mantissa = c0
+            + fraction * (c1 + fraction * (c2 + fraction * (c3 + fraction * (c4 + fraction * c5))));
+        #[expect(clippy::cast_sign_loss, reason = "from 1 to 254")]
+        let field = (whole + 127) as u32;
+        f32::from_bits(field << 23) * mantissa
+    }
+
+    #[test]
+    fn exp2_and_tanh_give_what_their_comparisons_gave() {
+        let pitches = (-130_000..=130_000).map(|step| {
+            #[expect(clippy::cast_precision_loss, reason = "exact below 2^24")]
+            let x = step as f32 / 1_000.0;
+            x
+        });
+        for x in values(&[126.0, 127.0, 3.0, 0.5]).chain(pitches) {
+            assert_eq!(exp2(x).to_bits(), exp2_compared(x).to_bits(), "2^{x:?}");
+            #[expect(
+                clippy::manual_clamp,
+                reason = "the former form, `max` then `min`, which holds a NaN where `clamp` propagates it"
+            )]
+            let held = x.max(-3.0).min(3.0);
+            let square = held * held;
+            let reference = held * (27.0 + square) / (27.0 + 9.0 * square);
+            assert_eq!(tanh(x).to_bits(), reference.to_bits(), "tanh {x:?}");
+        }
+    }
 
     #[test]
     fn sine_is_within_its_bound_round_the_turn() {

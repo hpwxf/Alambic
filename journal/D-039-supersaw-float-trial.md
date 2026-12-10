@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-039 |
-| **Date** | 2026-12-06 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-10 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `287e0f3` (ADR and code, lot 9a); `2895915` ([R1](#r1)); `14aad64` ([R2](#r2)); `6b1b25d` ([R3](#r3)); `db252e8` ([R4](#r4)); `a9cdd4d` ([R5](#r5)) |
+| **Commits** | `287e0f3` (ADR and code, lot 9a); `2895915` ([R1](#r1)); `14aad64` ([R2](#r2)); `6b1b25d` ([R3](#r3)); `db252e8` ([R4](#r4)); `a9cdd4d` ([R5](#r5)); issue #104 ([R7](#r7)) |
 | **Relations** | revises D-005 (floating point inside DSP blocks, millivolts at their edges; revisions of 2026-11-19 and 2026-11-21); revises D-037 (its integer bank replaced, D-037 [R7](D-037-supersaw-applet.md#r7)); measured by D-029 (the `audio` and `voice` profiles of D-033's interrupt); its setup prepared by D-040; code budget of D-038; the DSP in `oc-dsp` since D-044 ([R6](#r6)) |
 
 ## 1. Context
@@ -56,6 +56,11 @@ of the Supersaw beside the integer one, both in the applet, to compare on the mo
 * in `f32` (`vcmp`, `vmrs`, a branch each);
 * **in integers**: phases by their bits or as integers, levels rounded and bounded without a floating-point test.
 
+**How a later block holds a level within its bounds** ([R7](#r7)):
+
+* `max` then `min` of `f32`;
+* **on the level's bits, in integers** (`oc_dsp::approx::hold`).
+
 **Letting the compiler use the Cortex-M7's unit fully** ([R2](#r2)):
 
 * `-C target-cpu=cortex-m7`, which gives FPv5's branch-free selections;
@@ -83,7 +88,8 @@ of the Supersaw beside the integer one, both in the applet, to compare on the mo
 * The target stays the generic `thumbv7em-none-eabihf`.
 * **Later DSP blocks are written in `f32`**, accumulators in integers, millivolts at their edges (D-005); the rules
   are in `docs/agents/firmware.md`, "DSP in `f32`". `ACIDITY` (D-051) and `ENTROPIC` (D-061) follow them
-  ([R6](#r6)).
+  ([R6](#r6)), a level held within its bounds on its bits by `oc_dsp::approx::hold`, never by `max` and `min`
+  ([R7](#r7)).
 
 ## 4. Why
 
@@ -97,6 +103,11 @@ of the Supersaw beside the integer one, both in the applet, to compare on the mo
   unit's flags (`vmrs`) and a branch; the pulse's second sawtooth added three per voice. For values at least zero, the
   order of the IEEE bits is that of the values. The `vcmp` / `vmrs` pairs of `next_sample` went from 79 to 13, `voice`
   from 1.56 to 1.18 µs at `SHAPE` 25 %.
+* **A level held on its bits rather than by `max` and `min`** ([R7](#r7)). The generic target's FPv4 unit has no
+  `VMAXNM` / `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves with constant
+  bounds (six with bounds known only at run time, each checked for NaN), not "two instructions" as `ACIDITY`'s and
+  `ENTROPIC`'s lint expectations said. An `f32`'s magnitude orders as its bits do, so the bound is an integer `min` and
+  the sign put back, to the same bits, NaN included.
 * **The generic target rather than `-C target-cpu=cortex-m7`** ([R2](#r2)). The image it produced held no
   floating-point instruction any more (`.text` +11 KiB), and it is a toolchain change (D-004).
 * **F2 rather than F1** ([R3](#r3)). An `f32` phase near the end of its turn keeps 24 bits, and the sum drifts: the
@@ -116,6 +127,10 @@ of the Supersaw beside the integer one, both in the applet, to compare on the mo
   the parent of `db252e8`.
 * A DSP block that costs more in `f32` than in integers in the interrupt on the module: keep integers for that block,
   as R0's field 5 said for the Supersaw.
+* `voice` on the module higher with the levels held on their bits than with `max` and `min` (the host already goes that
+  way, where `fmaxnm` is one instruction): the comparisons back, where they cost less ([R7](#r7)).
+* A move to `-C target-cpu=cortex-m7`, whose `VMAXNM` / `VMINNM` make `max` and `min` one instruction each: `hold` no
+  longer needed ([R7](#r7)).
 
 ## Revisions
 
@@ -206,3 +221,21 @@ Drifts between the text and the code, found on consolidation:
 * The integer phase, its reading as a fraction of a turn and the `f32` edge helpers (`millivolts`, the comparison by
   bits) are in `oc_dsp::blep`, shared with `ACIDITY` (D-051).
 * The rule "later DSP in `f32`" is applied by `ACIDITY` (D-051) and `ENTROPIC` (D-061).
+
+<a id="r7"></a>
+
+### R7 — 2026-12-10: levels held on their bits (issue #104)
+
+* `ACIDITY` and `ENTROPIC` held their levels by `x.max(lo).min(hi)` under lint expectations saying "two instructions, no
+  flags moved"; `oc_dsp::approx` said the same of `exp2` and `tanh`. On `thumbv7em-none-eabihf` each hold was up to
+  three `vcmp` + `vmrs`: the audio interrupt held 54 pairs, 17 of them `ACIDITY`'s (`exp2`'s hold and floor, `tanh`'s
+  hold, the cutoff's ceiling, the slide's snap), against the rule of field 3.
+* Now: `oc_dsp::approx::hold` bounds the magnitude on the bits; `exp2`'s floor reads the sign of `x` minus its
+  truncation, exact; the ceiling and the snap compare non-negative values by their bits (`blep::below`'s rule).
+  `ENTROPIC`'s part is in D-061 [R7](D-061-entropic-noise-applet.md#r7). No pair left in the interrupt.
+* Same samples to the bit: `the_voice_plays_the_same_samples` pins `ACIDITY` through the drive, the resonance, the
+  ceiling and a slide, taken before the change; `exp2` and `tanh` are checked against their former forms over a stride
+  of every `f32`. On the module (TLM, `7c606aa` against `cad5100`), `ACIDITY`'s `voice` 1.20 → 1.11 µs, four
+  instances 4.14 → 3.83 µs: lower, where the host went the other way.
+* Field 5 gains two signals: `voice` on the module higher than with `max` and `min`, and a move to
+  `-C target-cpu=cortex-m7`.

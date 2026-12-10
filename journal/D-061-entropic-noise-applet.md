@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-061 |
-| **Date** | 2026-12-06 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-10 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day |
+| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day; [R7](#r7) issue #104 |
 | **Relations** | the fourth generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, `RANDOM` read by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); takes `approx` and the `strike` counter from D-051 |
 
 ## 1. Context
@@ -37,7 +37,9 @@ Needs that appeared the same day:
 * more algorithms, an envelope, a crush, a loop, a distribution, a held random level to modulate another applet
   ([R4](#r4));
 * the applet's state was the sum of every algorithm's fields, not the worst case ([R5](#r5));
-* on the module, an external ramp on `CV2`, assigned by default to `FREQ`, pulsed the pitch ([R6](#r6)).
+* on the module, an external ramp on `CV2`, assigned by default to `FREQ`, pulsed the pitch ([R6](#r6));
+* the levels held per sample by `max` and `min` were floating-point comparisons on the target, against this field 3
+  ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -75,6 +77,9 @@ focus.
   ([R1](#r1));
 * **assignable, none at start** ([R6](#r6)).
 
+**Holding a level per sample** ([R7](#r7)): `max` then `min`; on its bits, in integers; the bound prepared in the
+setup where it depends on the parameters alone.
+
 **Illustration:** the spectrum computed analytically (filter response, assumed source slope); a copy of the voice
 played by the applet and measured (a filter bank, a histogram); a time trace.
 
@@ -87,8 +92,10 @@ Usage details (algorithms, settings, ranges, pages, screen) are in the applet's 
 routed nowhere is `None`, neither prepared nor rendered.
 
 **The DSP** in `oc_dsp::entropic`, in `f32` with integer accumulators: phases, shift registers, counters and
-xorshift32 in integers; levels, filters and mixing in `f32`. Coefficients prepared in `Setup::new`; per sample,
-neither division nor floating-point comparison. Programs are deterministic (a fixed seed).
+xorshift32 in integers; levels, filters and mixing in `f32`. Coefficients prepared in `Setup::new`, `PRIMES`'s fades
+included ([R7](#r7)); per sample, neither division nor floating-point comparison: a level is held at full scale on
+its bits (`oc_dsp::approx::hold`), `CHAOS`'s escape decided on its bits ([R7](#r7)). Programs are deterministic (a
+fixed seed).
 
 **One voice** ([R2](#r2)): port `OUT` (an audio port, A at start), and `RANDOM` (a CV port, B at start), a level
 drawn from 0 to 5 V at `RND RATE` or on each `TRIG` edge, held between ([R4](#r4)). Input `TRIG`.
@@ -137,6 +144,10 @@ instance analyses its voice, off screen too.
   the slope blends the two named ones around it: an approximate slope, no click when it moves, a few additions.
 * **`RANDOM` rather than reading `OUT`** ([R4](#r4)). An audio port has no held level to publish (its samples are
   rendered in the interrupt); `RANDOM` has. `Params::held_level` gives the held level of any voice that has one.
+* **Levels held on their bits rather than by `max` and `min`** ([R7](#r7)). The target's FPv4 unit has no `VMAXNM` /
+  `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves with constant bounds, six
+  with `WALK`'s, `PRIMES`'s five fades fifteen of each. On the bits the same values come out, NaN included, by integer
+  work only; the fades depend on the shape alone, so the setup computes them.
 * **Names not assignable.** A program jumping under a noisy CV would be nothing musical.
 * **Enums rather than flat structures** ([R5](#r5)). The worst case rather than the sum: `EntropicVoice` 316 → 196
   bytes, the applet's state 776 → 656 bytes, identical output.
@@ -158,6 +169,8 @@ instance analyses its voice, off screen too.
   stack, or smaller per-voice coefficients.
 * Annoying aliasing at high frequency (`CLUSTER`, `SAWS`, `RING`, `XMOD` are not band-limited, as on the original):
   `oc_dsp::blep`'s PolyBLEP on the squares and saws.
+* `voice` on the module higher with the levels held on their bits than with `max` and `min`: the comparisons back
+  ([R7](#r7); D-039 field 5).
 
 ## Revisions
 
@@ -224,3 +237,22 @@ settings in four pages, the probe's names without a number; CV1 on `CUTOFF`, CV2
 On the module, `CLUSTER` pulsed with `TRIG`, `LOOP` and `DECAY` at `OFF`: an external ramp on CV2, assigned by default
 to `FREQ`, dropped the pitch three octaves each cycle; in Rack CV2 was unplugged. CV1 on `CUTOFF` is withdrawn for the
 same reason. An instance already in place, or a saved patch, keeps what it had.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-10: no floating-point comparison per sample, as field 3 says (issue #104)
+
+* The holds of `COLOR` (brown, blue, pink), `BAND`, `METAL` and `WALK` were `x.max(lo).min(hi)` under a lint expectation
+  (a comment for `WALK`) saying "two instructions, no flags moved". On `thumbv7em-none-eabihf` (FPv4, no `VMAXNM` /
+  `VMINNM`) each was two or three `vcmp` + `vmrs` (six for `WALK`, its bounds known at run time); `PRIMES` held its five
+  fades the same way per sample, and `CHAOS` tested its escape by two comparisons. Field 3 promised none.
+* Now: `oc_dsp::approx::hold` bounds a level's magnitude on its bits; `PRIMES`'s fades are computed in
+  `Lane::coefficients` and kept in `Kind::Primes` (48 bytes, under `METAL`'s 56: the coefficients keep their size);
+  `CHAOS`'s escape is `approx::between_zero_and_one`, on the bits.
+* Same samples to the bit: `every_program_plays_the_same_samples` pins every program over a grid of settings, taken
+  before the change; `hold` and `between_zero_and_one` are checked against the comparisons over a stride of every
+  `f32` and the values around their limits.
+* The firmware's audio interrupt (`DMA0_DMA16`) held 37 `vcmp` / `vmrs` pairs from `ENTROPIC`, the applet's
+  analysis (`EntropicApp::update`) 25; none left. On the module (TLM, `7c606aa` against `cad5100`), `voice`:
+  `PRIMES` 0.60 → 0.40 µs, `COLOR` 0.60 → 0.52, `METAL` 0.58 → 0.54, `BAND` 0.47 → 0.41; the others within 0.02 µs.
+* Field 5 gains a signal: `voice` on the module higher than with `max` and `min`.
