@@ -380,3 +380,63 @@ fn a_drive_leaving_zero_mid_note_does_not_click() {
         "{jump} mV in a sample after the change, {steepest} mV the steepest before"
     );
 }
+
+/// A 64-bit FNV-1a of `words`: what the pinned samples are compared by.
+fn fnv(hash: u64, word: u32) -> u64 {
+    word.to_le_bytes().iter().fold(hash, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// The sum of the voice's outputs, pitch and envelope over notes that
+/// reach every bound the voice holds a level to: the drive and the ladder's
+/// `tanh` past its knee, the cutoff at its ceiling, a slide to its snap. A
+/// change of how a level is held (issue #104) must not change one bit of
+/// it. Taken before that change.
+#[test]
+fn the_voice_plays_the_same_samples() {
+    let quiet = struck(sound(), true);
+    let loud = Acidity {
+        cutoff: FULL,
+        resonance: FULL,
+        env_mod: FULL,
+        accent: FULL,
+        drive: FULL,
+        amplitude: 5_000,
+        note: Note {
+            accented: true,
+            ..quiet.note
+        },
+        ..quiet
+    };
+    let mut half = loud;
+    half.drive = 500;
+    half.cutoff = 0;
+    let mut slide = Acidity {
+        frequency: 440_000,
+        ..quiet
+    };
+    slide.note.glide = true;
+    let mut down = Acidity {
+        frequency: 27_500,
+        ..loud
+    };
+    down.note.glide = true;
+    let mut hash = 0xcbf2_9ce4_8422_2325;
+    let mut voice = AcidityVoice::new();
+    for scene in [quiet, loud, half, slide, down, struck(loud, false)] {
+        voice.apply(&Coefficients::new(&scene, RATE));
+        for _ in 0..samples(150) {
+            let frame = voice.next_frame();
+            for word in [
+                frame.out.cast_unsigned(),
+                frame.env.cast_unsigned(),
+                voice.pitch().to_bits(),
+                voice.filter_envelope().to_bits(),
+            ] {
+                hash = fnv(hash, word);
+            }
+        }
+    }
+    assert_eq!(hash, 0x55e0_b482_72ed_3fbb, "{hash:#018x}");
+}

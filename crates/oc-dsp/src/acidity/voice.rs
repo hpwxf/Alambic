@@ -5,7 +5,7 @@
 use super::envelope::FilterEnvelope;
 use super::ladder::Ladder;
 use super::{Coefficients, Frame, MAX_RATIO};
-use crate::approx::{exp2, tan, tanh};
+use crate::approx::{exp2, hold, tan, tanh};
 use crate::blep::{Saw, Step, below, millivolts};
 
 /// How close a slide must come to its pitch, in octaves, before it takes
@@ -120,7 +120,9 @@ impl AcidityVoice {
     pub fn next_frame(&mut self) -> Frame {
         if self.sliding {
             self.offset *= self.coefficients.glide;
-            if self.offset.abs() < SNAP_OCTAVES {
+            // Compared on the bits, both at least zero: no floating-point
+            // comparison per sample (journal/D-039).
+            if below(self.offset.abs(), SNAP_OCTAVES) {
                 self.take_target();
             } else {
                 #[expect(
@@ -157,7 +159,7 @@ impl AcidityVoice {
         // The cutoff, in octaves of the rate, then the stages' gain for a
         // peak there: `tan(pi f / fs) / sqrt 2` (the peak sits at `√2 ωc`).
         let octaves = c.cutoff + c.env_octaves * filter + c.accent_octaves * sweep;
-        let ratio = exp2(octaves).min(MAX_RATIO);
+        let ratio = hold(exp2(octaves), -0.0, MAX_RATIO);
         let g = tan(core::f32::consts::PI * ratio) * core::f32::consts::FRAC_1_SQRT_2;
         let filtered = self.ladder.next(input, g, c.feedback);
 
