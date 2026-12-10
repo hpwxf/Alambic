@@ -7,12 +7,15 @@
 //! entry in `AGENTS.md` ("`unsafe` is confined to …") and its journal entry.
 //! Comments are ignored: prose may name the rule. So are string and character
 //! literals, read by a lexer that knows all of them (`tests/common/mod.rs`):
-//! `if c == '"' { unsafe { … } }` is caught. This file, whose own tests spell
-//! the keyword, is left out.
+//! `if c == '"' { unsafe { … } }` is caught. This file is read like any
+//! other: its own tests spell the keyword in literals only.
 //!
-//! The check is textual: `unsafe` brought by an external macro, or by a file
-//! `include!`d from build output, is beyond it; the compiler's
-//! `deny(unsafe_code)` still sees those.
+//! The check is textual and reads the `.rs` files git knows. Beyond it, and
+//! so the review's: `unsafe` in the expansion of another crate's macro
+//! (which `deny(unsafe_code)` does not see either), and code `include!`d
+//! from a file that is not `.rs` or from build output. None is used today;
+//! the firmware's crates refuse `include!` and `#[path]` outright
+//! (`pin_rule.rs`).
 
 #![expect(
     clippy::unwrap_used,
@@ -157,7 +160,6 @@ fn unsafe_stays_in_the_listed_files() {
     let root = workspace();
     let found: BTreeSet<String> = sources()
         .into_iter()
-        .filter(|file| file != "xtask/tests/unsafe_rule.rs")
         .filter(|file| uses_unsafe(&fs::read_to_string(root.join(file)).unwrap()))
         .collect();
     let allowed: BTreeSet<String> = ALLOWED.iter().map(ToString::to_string).collect();

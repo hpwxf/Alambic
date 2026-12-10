@@ -286,4 +286,5 @@ These changes came with other entries and were not recorded here.
   comments nested to any depth. `applet_guides.rs` uses it to find where a type is defined (D-063).
 * Checked by tests on snippets, each seen failing against the former reading first: `if c == '"' { unsafe { … } }`,
   a raw string holding `"`, `unsafe` after a nested block comment.
+* `unsafe_rule.rs` no longer leaves itself out: its own cases spell the keyword in literals only.
 * No dependency added: `syn` was weighed and not taken (field 4).

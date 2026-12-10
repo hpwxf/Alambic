@@ -11,8 +11,13 @@
 //! its module is the directory under `apps/` whose code defines that type,
 //! read by the lexer of `tests/common/mod.rs`. Looking for `impl App for`
 //! lines instead missed `impl super::App for` and `impl<'a> App for`
-//! (issue #95); an applet reaches the menu only through `AppId`, so none
-//! escapes this list.
+//! (issue #95). Two applets may not share a directory: each has its own
+//! guide.
+//!
+//! An `AppId` variant left out of `AppId::ALL` would escape the test; the
+//! menu lists only `ALL` too, so such an applet could not be chosen
+//! (a reserve, `docs/plan/roadmap.md`: no stable way to list an enum's
+//! variants without a list).
 
 mod common;
 
@@ -134,11 +139,12 @@ fn the_type_and_its_definition_are_read_from_code() {
     assert!(!defines("impl App for ToneApp {}", "ToneApp"));
 }
 
-#[test]
-fn every_applet_is_a_directory_with_its_guide() {
-    let root = apps_dir();
+/// What breaks the layout rule among `applets`, whose directories are
+/// under `root`.
+fn layout_faults(applets: Vec<Applet>, root: &Path) -> Vec<String> {
     let mut faults = Vec::new();
-    for Applet { id, name, files } in applets() {
+    let mut owners: Vec<(String, AppId)> = Vec::new();
+    for Applet { id, name, files } in applets {
         let [file] = files.as_slice() else {
             faults.push(format!(
                 "`{name}`, the type of `AppId::{id:?}`, is defined in {} files under {APPS}, \
@@ -162,6 +168,13 @@ fn every_applet_is_a_directory_with_its_guide() {
             ));
             continue;
         }
+        if let Some((_, other)) = owners.iter().find(|(owner, _)| *owner == module) {
+            faults.push(format!(
+                "`AppId::{id:?}` and `AppId::{other:?}` share `{module}/`: give each its directory"
+            ));
+            continue;
+        }
+        owners.push((module.clone(), id));
         let dir = root.join(&module);
         if !dir.join("mod.rs").is_file() {
             faults.push(format!("`{module}/` has no `mod.rs`"));
@@ -172,6 +185,30 @@ fn every_applet_is_a_directory_with_its_guide() {
             ));
         }
     }
+    faults
+}
+
+#[test]
+fn two_applets_may_not_share_a_directory() {
+    let applet = |id, name: &str, file: &str| Applet {
+        id,
+        name: name.to_owned(),
+        files: vec![PathBuf::from(file)],
+    };
+    let faults = layout_faults(
+        vec![
+            applet(AppId::Melody, "MelodyApp", "melody/mod.rs"),
+            applet(AppId::Rhythm, "RhythmApp", "melody/rhythm.rs"),
+        ],
+        &apps_dir(),
+    );
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(faults[0].contains("share `melody/`"), "{faults:?}");
+}
+
+#[test]
+fn every_applet_is_a_directory_with_its_guide() {
+    let faults = layout_faults(applets(), &apps_dir());
     assert!(
         faults.is_empty(),
         "applet layout rule broken:\n{}",
