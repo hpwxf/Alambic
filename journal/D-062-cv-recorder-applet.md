@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-062 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-10 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `recorder`: the entry `224f54e`, then the code `94de2a2`; revision: `1c174cd`, `bf843f8`, `44ef1e8` ([R1](#r1)) |
+| **Commits** | branch `recorder`: the entry `224f54e`, then the code `94de2a2`; revision: `1c174cd`, `bf843f8`, `44ef1e8` ([R1](#r1)), and the fix of issue #76, `9148114` and its review ([R2](#r2)) |
 | **Relations** | carries out the arena of D-038 (option I, a single lease; its revision of 2026-12-06); resident applets of D-021; the `App` trait of D-043; routed input ports of D-046; the patch of D-050 and D-060 (the take stays out of it); the shared tempo (`oc_core::tempo`) of D-032 and D-058; editing with the left encoder as `RHYTHM` (D-058) |
 
 ## 1. Context
@@ -87,7 +87,8 @@ trigger read on an internal port (D-048), and played back as 0 or 5 V.
 * `OVERWRITE` fixes `VOICES`, `RATE` and the voices' kinds, and clears the range; `APPEND` goes on at the end with
   those of the take;
 * a full arena stops the recording (`FULL`);
-* while recording, the outputs follow the inputs;
+* while recording, the outputs carry what the voices recorded read, a `GATE` voice as 0 or 5 V; an output past the
+  take's voices stays at 0 V, as in playback ([R2](#r2));
 * `CLOCK`'s period at the end of the recording is kept with it.
 
 **Transport.** A rising `REC` records, a falling one stops. `PLAY` high plays, low pauses. `RESET` takes the
@@ -97,7 +98,8 @@ starts or stops; the probe has the actions `REC`, `PLAY`, `STOP`. The last event
 **Playback:**
 
 * a position in frames, in 16.16 fixed point; its increment in integers from the elapsed time, `RATE` and the speed
-  factor;
+  factor, computed in 128 bits, what is left below the last bit carried to the next step at that step's speed
+  ([R2](#r2));
 * `SPEED` is `CLOCK` or a ratio (`/4` … `X4`); with `CLOCK`, the factor is the recorded period over the current
   one, times `RATIO` (the same table), `RATIO` alone while either is missing;
 * `SAMPLE FREE` interpolates the CV voices linearly; `SAMPLE CLOCK` holds them from one edge of `CLOCK` to the next;
@@ -202,3 +204,16 @@ The settings, the screen and the probe's names are in the guide,
 * The title keeps `RECORDER`, the state a symbol after it; what prevents recording replaces the time at the right.
 * While editing, the right encoder's click plays or stops, to hear the range without leaving editing.
 * `ENTROPIC` (D-061) merged first: `AppId::Recorder` takes index 12, and its section of `TESTING.md` becomes 9.3q.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-10: the playhead's step, the outputs while recording (issue #76)
+
+* The step's product (elapsed time, rate, ratio, recorded period) wrapped once shifted by the 16 bits of fraction: a
+  1 kHz take, a 1.9 s clock, `RATIO X4` and a 40 ms tick moved 11 frames instead of 160. It is computed in 128 bits,
+  exact for any input; the ratio's terms are 8 bits, so the remainder carried stays within 64. The cost measured at
+  review: inlined, about 1 000 to 2 000 cycles a tick while playing.
+* At review, the remainder carried was found reused at a new speed as it was: from `RATIO /4` against a 2 s clock to
+  `X4`, the next tick jumped about 121 frames. It is brought to the new speed's scale.
+* With `VOICES 1`, output B carried `IN2` while recording, and nothing in playback. It stays at 0 V in both; a take
+  appended to keeps its own voice count.

@@ -7,7 +7,9 @@
 )]
 
 use oc_core::apps::param::ParamValue;
-use oc_core::apps::recorder::take::{COLUMNS, Kind, MAX_VOICES, OVERVIEW_WORDS, overview};
+use oc_core::apps::recorder::take::{
+    COLUMNS, Carry, Kind, MAX_VOICES, OVERVIEW_WORDS, Position, Rate, Speed, overview,
+};
 use oc_core::apps::recorder::{RecorderApp, Refusal, Setting, Transport};
 use oc_core::apps::{App, AppHost, AppId, InputSnapshot};
 use oc_core::arena::{ARENA_WORDS, Memory};
@@ -58,6 +60,22 @@ impl Rig {
         self.tick_input(&input)
     }
 
+    /// A tick of `elapsed` microseconds: the outputs.
+    fn tick_for(
+        &mut self,
+        elapsed: u32,
+        cv: [MilliVolts; 4],
+        triggers: [bool; 4],
+    ) -> [MilliVolts; 4] {
+        let input = InputSnapshot {
+            cv,
+            triggers,
+            elapsed_micros: elapsed,
+            ..InputSnapshot::default()
+        };
+        self.tick_input(&input)
+    }
+
     fn tick_input(&mut self, input: &InputSnapshot) -> [MilliVolts; 4] {
         self.app
             .update_with_memory(input, Memory::Granted(&mut self.words));
@@ -102,6 +120,29 @@ fn while_recording_the_outputs_follow_the_inputs() {
     rig.act(REC);
     assert_eq!(rig.tick([1, 2, 3, 4]), [1, 2, 0, 0], "two voices");
     assert_eq!(rig.app.transport(), Transport::Recording);
+}
+
+#[test]
+fn with_one_voice_b_stays_silent_while_recording_as_in_playback() {
+    let mut rig = Rig::arena();
+    rig.set(Setting::Voices, ParamValue::Number(1));
+    rig.act(REC);
+    assert_eq!(rig.tick([1, 2, 3, 4]), [1, 0, 0, 0], "recording");
+    rig.act(PLAY);
+    assert_eq!(rig.tick([1, 2, 3, 4]), [1, 0, 0, 0], "playing");
+}
+
+#[test]
+fn appending_to_a_take_of_one_voice_keeps_b_silent() {
+    let mut rig = Rig::arena();
+    rig.set(Setting::Voices, ParamValue::Number(1));
+    rig.record([1, 2]);
+    // The take's voices win over the settings' while appending.
+    rig.set(Setting::Voices, ParamValue::Number(2));
+    rig.set(Setting::Mode, ParamValue::Choice(1));
+    rig.act(REC);
+    assert_eq!(rig.tick([3, 4, 5, 6]), [3, 0, 0, 0]);
+    assert_eq!(rig.app.take().voices, 1);
 }
 
 #[test]
@@ -260,6 +301,99 @@ fn speed_clock_follows_the_tempo_against_the_one_recorded() {
         played.push(rig.tick_with([0; 4], [tick % 4 == 0, false, false, false])[0]);
     }
     assert_eq!(played, [0, 20, 40, 60]);
+}
+
+#[test]
+fn a_long_tick_against_a_slow_clock_moves_the_playhead_by_all_its_frames() {
+    // Issue #76: a 1 kHz take recorded against a clock every 1.9 s, played
+    // with `SPEED CLOCK` at `RATIO X4` under the same clock: a 40 ms tick
+    // moves 160 frames (it moved 11 once the 16.16 product wrapped).
+    let mut rig = Rig::arena();
+    rig.act(REC);
+    // Ticks of 100 ms, a clock edge every 19 of them.
+    for tick in 0..39 {
+        rig.tick_for(100_000, [0; 4], [tick % 19 == 0, false, false, false]);
+    }
+    rig.act(STOP);
+    rig.tick_for(1_000, [0; 4], [false; 4]);
+    assert_eq!(rig.app.take().frames, 3_900);
+    assert_eq!(rig.app.take().period_micros, Some(1_900_000));
+    rig.set(Setting::Speed, ParamValue::Choice(0)); // CLOCK
+    rig.set(Setting::Ratio, ParamValue::Choice(10)); // X4
+    rig.act(PLAY);
+    rig.tick_for(40_000, [0; 4], [false; 4]);
+    assert_eq!(rig.app.position(), Position::at(160));
+    rig.tick_for(40_000, [0; 4], [false; 4]);
+    assert_eq!(rig.app.position(), Position::at(320));
+}
+
+#[test]
+fn the_playback_step_is_exact_at_every_extreme() {
+    // (elapsed, rate, ratio, (recorded, now) periods): the issue's case, the
+    // largest reachable inputs (a tick of 1 s, `MAX_REPORTED_DURATION_MICROS`;
+    // a period of 2 s, `tempo::MAX_PERIOD_MICROS`; 1 kHz; `X4`), the
+    // fastest and slowest clocks, a ratio that leaves a remainder, and every
+    // `u32` at its largest.
+    let cases = [
+        (40_000, Rate::Khz1, (4, 1), Some((1_900_000, 1_900_000))),
+        (1_000_000, Rate::Khz1, (4, 1), Some((2_000_000, 2_000_000))),
+        (1_000_000, Rate::Khz1, (4, 1), Some((2_000_000, 1))),
+        (1_000_000, Rate::Hz100, (1, 4), Some((1, 2_000_000))),
+        (1_000_000, Rate::Khz1, (4, 1), None),
+        (1_000, Rate::Hz250, (2, 3), Some((7, 3))),
+        (u32::MAX, Rate::Khz1, (4, 1), Some((u32::MAX, u32::MAX))),
+    ];
+    for (elapsed, rate, (multiplier, divisor), periods) in cases {
+        let speed = Speed::new((multiplier, divisor), periods);
+        let (recorded, now) = periods.unwrap_or((1, 1));
+        let per_tick = (u128::from(elapsed)
+            * u128::from(rate.hertz())
+            * u128::from(multiplier)
+            * u128::from(recorded))
+            << 16;
+        let per_second = u128::from(divisor) * u128::from(now) * 1_000_000;
+        let mut carry = Carry::ZERO;
+        let mut position = 0_u128;
+        for ticks in 1..=5 {
+            position += u128::from(speed.step(elapsed, rate, &mut carry));
+            let exact = ticks * per_tick / per_second;
+            assert_eq!(
+                position, exact,
+                "{elapsed} {rate:?} {multiplier}/{divisor} {periods:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_step_past_a_u64_saturates() {
+    // Out of reach of any tempo: `X255`, every period and tick at its
+    // largest against a clock of 1 µs.
+    let mut carry = Carry::ZERO;
+    let step = Speed::new((255, 1), Some((u32::MAX, 1))).step(u32::MAX, Rate::Khz1, &mut carry);
+    assert_eq!(step, u64::MAX);
+    let total = (u128::from(u32::MAX) * 1_000 * 255 * u128::from(u32::MAX)) << 16;
+    assert_eq!(
+        u128::from(carry.remainder()),
+        total % 1_000_000,
+        "the carry stays exact"
+    );
+}
+
+#[test]
+fn a_change_of_speed_carries_less_than_a_fraction_bit() {
+    // A remainder left against a large divisor (`SPEED CLOCK`, `RATIO /4`,
+    // a 2 s clock) was once added as it was to the next speed's: at `X4`,
+    // the next tick jumped about 121 frames.
+    let slow = Speed::new((1, 4), Some((2_000_000, 2_000_000)));
+    let fast = Speed::new((4, 1), None);
+    let mut carry = Carry::ZERO;
+    // 13 µs at a quarter speed: 212.992 bits of a frame's 16-bit fraction.
+    assert_eq!(slow.step(13, Rate::Khz1, &mut carry), 212);
+    assert_eq!(carry.remainder(), 7_936_000_000_000, "0.992 out of 8e12");
+    // 1 ms at four times: 4 frames, the 0.992 carried over at its scale.
+    assert_eq!(fast.step(1_000, Rate::Khz1, &mut carry), 4 << 16);
+    assert_eq!(carry.remainder(), 992_000, "0.992 out of 1e6");
 }
 
 #[test]

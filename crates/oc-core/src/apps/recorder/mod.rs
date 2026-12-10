@@ -28,8 +28,8 @@ pub mod take;
 use core::fmt::Write as _;
 
 use self::take::{
-    COLUMNS, COLUMNS_U32, Kind, MAX_VOICES, Position, Rate, Rebuild, Take, add_to_overview,
-    clear_overview, column, overview,
+    COLUMNS, COLUMNS_U32, Carry, Kind, MAX_VOICES, Position, Rate, Rebuild, Speed, Take,
+    add_to_overview, clear_overview, column, overview,
 };
 use crate::acceleration::Turn;
 use crate::apps::common::steps::{HIGH_MV, wrapped};
@@ -65,7 +65,7 @@ const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
-    reason = "two rows; `From` is not `const`"
+    reason = "four rows; `From` is not `const`"
 )]
 const OVERVIEW_TOP: i32 = (PAGE_ROWS as i32 + 1) * ROW_HEIGHT + 1;
 
@@ -81,7 +81,7 @@ fn text_width(text: &str) -> i32 {
 const VALUE_RIGHT: i32 = WIDTH_I32 - 3;
 
 /// The speed ratios, playback to recording: (multiplier, divisor).
-pub const RATIOS: [(u32, u32); 11] = [
+pub const RATIOS: [(u8, u8); 11] = [
     (1, 4),
     (1, 3),
     (1, 2),
@@ -189,9 +189,9 @@ impl Setting {
     }
 }
 
-/// The fields in the order the left encoder walks them, two a page: the
-/// action, how a take records, how it plays, what each voice carries,
-/// four a page.
+/// The fields in the order the left encoder walks them, [`PAGE_ROWS`] a
+/// page: the action, how a take records, how it plays, what each voice
+/// carries.
 pub const FIELDS: [Setting; 10] = [
     Setting::Transport,
     Setting::Mode,
@@ -340,7 +340,7 @@ pub struct RecorderApp {
     ended: bool,
     /// What the last steps of the playback left below a 16.16 frame, so
     /// that the playhead does not drift behind the rate.
-    carry: u64,
+    carry: Carry,
     overview: Overview,
     /// Time since the last frame written.
     since_frame: u32,
@@ -383,7 +383,7 @@ impl RecorderApp {
                 refusal: None,
                 position: Position(0),
                 ended: false,
-                carry: 0,
+                carry: Carry::ZERO,
                 overview: Overview {
                     scale: 1,
                     rebuild: None,
@@ -529,9 +529,14 @@ impl RecorderApp {
             self.held = core::array::from_fn(|voice| self.level_now(words, voice));
         }
         self.outputs = match self.transport {
-            Transport::Recording => {
-                core::array::from_fn(|voice| levels.get(voice).copied().unwrap_or(0))
-            }
+            // The voices the take records, the others silent as in playback.
+            Transport::Recording => core::array::from_fn(|voice| {
+                if voice < self.take.voice_count() {
+                    levels[voice]
+                } else {
+                    0
+                }
+            }),
             Transport::Playing => self.played(words),
             // Held where it stopped, the gates shut.
             Transport::Stopped => core::array::from_fn(|voice| {
@@ -585,7 +590,7 @@ impl RecorderApp {
     fn rewind(&mut self) {
         self.position = Position::at(self.take.start);
         self.ended = false;
-        self.carry = 0;
+        self.carry = Carry::ZERO;
     }
 
     /// Does what was asked of the transport.
@@ -728,23 +733,14 @@ impl RecorderApp {
     /// The playback's step for `elapsed`, in 16.16 frames: the take's rate
     /// times the speed, what is left below the last bit carried to the next.
     fn step(&mut self, elapsed: u32) -> u64 {
-        let (multiplier, divisor) = match self.settings.speed {
-            0 => RATIOS[usize::from(self.settings.ratio)],
-            speed => RATIOS[usize::from(speed - 1)],
+        let (ratio, periods) = match self.settings.speed {
+            0 => (
+                RATIOS[usize::from(self.settings.ratio)],
+                self.take.period_micros.zip(self.tempo.period_micros()),
+            ),
+            speed => (RATIOS[usize::from(speed - 1)], None),
         };
-        let (mut multiplier, mut divisor) = (u64::from(multiplier), u64::from(divisor));
-        if self.settings.speed == 0
-            && let (Some(recorded), Some(now)) =
-                (self.take.period_micros, self.tempo.period_micros())
-        {
-            multiplier *= u64::from(recorded);
-            divisor *= u64::from(now.max(1));
-        }
-        let frames = u64::from(elapsed) * u64::from(self.take.rate.hertz()) * multiplier;
-        let divisor = divisor * 1_000_000;
-        let total = (frames << take::FRACTION_BITS) + self.carry;
-        self.carry = total % divisor;
-        total / divisor
+        Speed::new(ratio, periods).step(elapsed, self.take.rate, &mut self.carry)
     }
 
     /// Moves the playback on by `elapsed`.
