@@ -118,6 +118,11 @@ fn another_version_is_refused() {
         Ok(Reply::Error(Error::Version(VERSION)))
     );
     assert!(!server.in_session());
+    // No session, but a host heard: the backend closes when it leaves, so
+    // that the next host does not read this one's refusal as its own.
+    assert!(server.needs_close());
+    server.close(&mut engine);
+    assert!(!server.needs_close());
 }
 
 #[test]
@@ -135,30 +140,30 @@ fn a_hello_of_another_version_ends_an_open_session() {
                 millivolts: Some(-500),
             },
             Request::Stream { every_ticks: 1 },
-        ],
-    );
-    let _ = frames(&mut server);
-    send(
-        &mut server,
-        &mut engine,
-        &[
+            // The first host's replies are still queued when it comes.
             Request::Hello {
                 protocol: VERSION + 1,
             },
             Request::GetProfile,
         ],
     );
-    let mut replies = frames(&mut server);
-    assert_eq!(replies.len(), 2);
+    let mut queued = frames(&mut server);
+    let replies: Vec<Reply<'_>> = queued
+        .iter_mut()
+        .map(|frame| decode(frame).unwrap())
+        .collect();
     assert_eq!(
-        decode::<Reply<'_>>(&mut replies[0]),
-        Ok(Reply::Error(Error::Version(VERSION)))
-    );
-    assert_eq!(
-        decode::<Reply<'_>>(&mut replies[1]),
-        Ok(Reply::Error(Error::NoSession))
+        replies,
+        [
+            Reply::Done,
+            Reply::Done,
+            Reply::Error(Error::Version(VERSION)),
+            Reply::Error(Error::NoSession),
+        ],
+        "the replies queued before stay, in order"
     );
     assert!(!server.in_session());
+    assert!(server.needs_close(), "its replies are left for close");
     assert_eq!(engine.forced_outputs(), &[None; CV_CHANNELS]);
     let report = engine.tick();
     server.after_tick(&report, &mut engine);

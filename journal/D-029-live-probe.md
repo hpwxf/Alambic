@@ -93,6 +93,18 @@ does harm; the probe's search follows the same rule.
 * a budget of bytes per loop period;
 * a reply cut into pieces the host asks for one by one (a screen page per request).
 
+**What a hello of another version does to an open session** ([R12](#r12)):
+
+* nothing but its refusal, the session left open;
+* the session closed as when the host leaves, the replies queued dropped;
+* the session ended, the replies queued kept.
+
+**How the host tool comes back in step after a request left without its whole answer** ([R12](#r12)):
+
+* draining the port for a while;
+* a request number carried by every message;
+* a hello, every answer dropped up to its own.
+
 ## 3. Decision
 
 **T1**, `postcard` + COBS, `usb-device` + `usbd-serial`, DWT `CYCCNT`, the probe **always built**, in two new
@@ -119,7 +131,9 @@ crates.
   the largest answer (`REPLY_ROOM`); a stream sample, which may be lost, is queued only if it leaves that room; the
   firmware reads a USB packet only when the inbox can keep it, which holds the host back;
 * a hello of another protocol version is refused and ends a session already open, as closing does but keeping the
-  replies queued ([R12](#r12)); a state sent in pieces (D-050) is kept for the target its first piece named only.
+  replies queued ([R12](#r12)); a state sent in pieces (D-050) is kept for the target its first piece named only;
+* a backend closes the session when the host leaves if `Server::needs_close`: a session open, or a host heard since
+  the last close ([R12](#r12)), so that a refused hello's replies are not read by the next host.
 
 **Firmware** ([R2](#r2), [R5](#r5), [R6](#r6)):
 
@@ -139,8 +153,8 @@ crates.
 * a `Client` generic over `Read + Write`, which finds the probe port by sending a hello to each candidate: a port
   with the module's USB identifiers on a single device, never one the host lists without them unless the user names
   it (`--port`, [R10](#r10), [R11](#r11); why: D-016, field 4); a request left without its whole answer (a timeout, a
-  port failure, an answer of another shape) makes the next one send a hello first and drop every answer up to it, the
-  late ones included, as the browser page does ([R9](#r9), [R12](#r12));
+  port failure, an answer of another shape) makes the next one send a frame delimiter and a hello first and drop every
+  answer up to the hello's, the late ones included, as the browser page does ([R9](#r9), [R12](#r12));
 * the measurements of the hardware checklist as pure functions (`oc_probe::measure`, [R4](#r4));
 * the command line, behind its `cli` feature ([R7](#r7)), with the alias `cargo probe`; its commands are listed in
   `docs/agents/tools.md` and by `cargo probe --help`;
@@ -178,10 +192,14 @@ crates.
 * **256 bytes a period rather than 512 or 1,024** ([R9](#r9)). Bytes leave in packets of at most 512: 1,024 would
   send two back to back, above the 931 bytes a browser was seen to get of a burst; 512 would cross that ceiling as
   soon as the reader missed one period; 256 leaves three. A margin, not a measured maximum.
+* **The session ended, the replies queued kept, rather than left open or closed** ([R12](#r12)). Left open, the new
+  host's requests were served in a layout it does not speak and the first host's outputs stayed forced. Closed, the
+  queues dropped would take replies already owed to requests sent before the hello, which the host matches by order.
 * **The host back in step by a hello rather than by draining the port** ([R12](#r12)). A drain waits a whole
   timeout and still misses a reply later than it; the module drops no reply and answers in order, so every late
-  answer comes before the hello's. Answers carry no request number, which would change every message for this one
-  case.
+  answer comes before the hello's.
+* **A hello rather than a request number in every message** ([R12](#r12)). A number would change every message and
+  the protocol's version for a case a hello already settles.
 
 ## 5. What would change our mind
 
@@ -390,3 +408,10 @@ Drifts between the text and the code, found when the entry moved to English:
   first: a hello, and every answer dropped up to the last hello owed, so that the late answer of a hello that timed
   out is not taken for the new one's (`a_late_answer_is_not_taken_for_the_next_one`,
   `a_late_hello_is_not_taken_for_the_next_answer`). Why a hello rather than draining: field 4.
+* From the review of the fix: a request cut by a failed write has no frame end, so the resync's hello became its
+  rest, was lost, and the count of hellos owed never came back to zero; the merged frame could even decode as a
+  request. A lone frame delimiter now goes before the resync's hello
+  (`a_request_cut_short_neither_swallows_the_resync_nor_acts`). The firmware closed on the host leaving only while
+  in session, so a refused hello's replies waited for the next host: it now asks `Server::needs_close`
+  (`another_version_is_refused`). A session ending forgets a state half sent
+  (`a_state_half_sent_is_forgotten_when_its_session_ends`).

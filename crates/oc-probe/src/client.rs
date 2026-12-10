@@ -803,7 +803,13 @@ impl<T: Read + Write> Client<T> {
     /// order and drops no reply, so whatever a request left behind comes
     /// before it. A timeout here leaves the session out of step, and the
     /// next request tries again, still owed the answers not come yet.
+    ///
+    /// A lone frame delimiter goes first: a request cut by a failed write
+    /// ends there, refused as garbled, rather than swallow the `Hello` into
+    /// one frame that might decode as a request and would leave its
+    /// answer owed for ever. The module skips an empty frame.
     fn resync(&mut self) -> Result<()> {
+        self.port.write_all(&[0]).and_then(|()| self.port.flush())?;
         self.write(&Request::Hello { protocol: VERSION })?;
         while self.owed_hellos > 0 {
             match self.next_message() {

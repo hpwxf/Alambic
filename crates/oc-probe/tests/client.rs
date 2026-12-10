@@ -28,6 +28,11 @@ struct Loopback {
     /// would: what the server queued waits for a later read. Shared, so a
     /// test sets it while the client holds the port.
     late_reads: Rc<Cell<usize>>,
+    /// Writes cut short: half the frame reaches the module, then the port
+    /// fails.
+    cut_writes: Rc<Cell<usize>>,
+    /// Whether the write after a cut one fails.
+    failing: bool,
 }
 
 impl Loopback {
@@ -40,12 +45,24 @@ impl Loopback {
             }),
             engine: mock_engine(0),
             late_reads: Rc::default(),
+            cut_writes: Rc::default(),
+            failing: false,
         }
     }
 }
 
 impl Write for Loopback {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if core::mem::take(&mut self.failing) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let bytes = if self.cut_writes.get() > 0 {
+            self.cut_writes.set(self.cut_writes.get() - 1);
+            self.failing = true;
+            &bytes[..bytes.len() / 2]
+        } else {
+            bytes
+        };
         self.server.receive(bytes, &mut self.engine);
         Ok(bytes.len())
     }
@@ -358,4 +375,27 @@ fn a_late_hello_is_not_taken_for_the_next_answer() {
     // Both hellos' answers are behind: the next request gets its own.
     client.clear_profile().unwrap();
     client.force_output(CvChannel::One, Some(1)).unwrap();
+}
+
+#[test]
+fn a_request_cut_short_neither_swallows_the_resync_nor_acts() {
+    // A frame cut by a failed write has no end: the resync's hello must
+    // not be read as its rest (issue #83, review).
+    let loopback = Loopback::new(true);
+    let cut_writes = Rc::clone(&loopback.cut_writes);
+    let mut client = Client::new(loopback);
+    client.hello().unwrap();
+    cut_writes.set(1);
+    assert!(matches!(
+        client.force_output(CvChannel::One, Some(1_000)),
+        Err(ProbeError::Timeout)
+    ));
+    for _ in 0..3 {
+        client.clear_profile().unwrap();
+    }
+    assert_eq!(
+        client.into_inner().engine.forced_outputs()[0],
+        None,
+        "the cut request did nothing"
+    );
 }

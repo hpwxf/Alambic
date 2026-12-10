@@ -80,6 +80,9 @@ pub struct Server {
     inbox: ByteQueue<INBOX_BYTES>,
     outgoing: ByteQueue<OUTGOING_BYTES>,
     session: bool,
+    /// Whether a host sent anything since the last [`Server::close`]: a
+    /// hello refused leaves no session but bytes on both sides.
+    heard: bool,
     stream_every: u16,
     since_sample: u16,
     reboot_requested: bool,
@@ -101,6 +104,7 @@ impl Server {
             inbox: ByteQueue::new(),
             outgoing: ByteQueue::new(),
             session: false,
+            heard: false,
             stream_every: 0,
             since_sample: 0,
             reboot_requested: false,
@@ -120,6 +124,15 @@ impl Server {
     #[must_use]
     pub const fn in_session(&self) -> bool {
         self.session
+    }
+
+    /// Whether [`Self::close`] has anything to do: a session open, or a
+    /// host heard since, whose bytes and replies would otherwise wait for
+    /// the next host, a hello refused included. A backend closes on the
+    /// host leaving only then, so that an idle port costs nothing.
+    #[must_use]
+    pub const fn needs_close(&self) -> bool {
+        self.session || self.heard
     }
 
     /// The bytes waiting for the host.
@@ -153,6 +166,7 @@ impl Server {
         K: Clock,
         S: Display,
     {
+        self.heard |= !bytes.is_empty();
         let _ = self.inbox.push(bytes);
         self.serve_waiting(engine);
     }
@@ -229,6 +243,7 @@ impl Server {
         S: Display,
     {
         self.end_session(engine);
+        self.heard = false;
         self.reader = FrameReader::new();
         self.inbox.clear();
         self.outgoing.clear();

@@ -54,6 +54,11 @@ over, and which end it, had to be settled, and a file could name a slot twice.
 * an opaque state the app serialises itself (`postcard`), exchanged in pieces, which the host tool, sharing
   `oc-core`, can read back for the apps it knows.
 
+**A piece for another target than the pieces before it** ([R4](#r4)):
+
+* the pieces before forgotten and the assembly started again from it;
+* the piece refused, nothing started.
+
 ## 3. Decision
 
 Everything, steps included; TOML by names; the four slots replaced, never the calibration nor the system settings;
@@ -116,6 +121,8 @@ converted into each other.
 * **An opaque own state rather than hidden parameters.** The state stays the app's business and goes through a
   generic channel; the probe's path, already tested, serves the rest.
 * **Pieces of 32 bytes rather than a free-length slice.** The requests carry no free-length slice.
+* **A piece for another target refused rather than starting the assembly again** ([R4](#r4)). A piece past offset
+  0 cannot start a state; started again, it would be assembled after nothing and read as a whole.
 * **Replacing the slots rather than merging.** Not recorded at the time.
 * **A refusal skipped, a failing port ending the load, rather than every error skipped** ([R3](#r3)). A refusal
   concerns one setting, and the module answered it. A timeout leaves a reply that may come late, which the next
