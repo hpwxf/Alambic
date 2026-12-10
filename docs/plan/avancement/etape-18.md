@@ -141,5 +141,5 @@ référence inchangé. Non essayé sur le module.
 comparait son écart en `f32` : 17 paires `vcmp` / `vmrs` par échantillon dans l'interruption, aucune après
 (`oc_dsp::approx::hold`, plancher d'`exp2` et `blep::below` sur les bits). Échantillons identiques au bit
 (`the_voice_plays_the_same_samples`). Sur l'hôte (aarch64) : 64,4 → 76,9 ns, en glissement 66,2 → 80,9 ns, `Setup`
-44,8 → 56,6 ns ; `.text` d'`ACIDITY` 7 262 → 7 242 o. Le détail et la réserve (`voice` sur le module, `TESTING.md`
-9.3m point 1) sont dans `etape-20.md`.
+44,8 → 56,6 ns ; `.text` d'`ACIDITY` 7 262 → 7 242 o. Sur le module (`TESTING.md` 9.3m point 1), `voice` 1,20 →
+1,11 µs, quatre instances 4,14 → 3,83 µs ; le détail est dans `etape-20.md`.

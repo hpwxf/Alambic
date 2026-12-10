@@ -32,10 +32,6 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
-* Niveaux bornés sur leurs bits (issue #104, D-039 R7, D-061 R7) : les 54 paires `vcmp` / `vmrs` ont quitté
-  l'interruption audio, mais seul l'hôte est mesuré, et il ralentit (`fmaxnm` y est une instruction) ; `voice` sur le
-  module reste à lire contre l'image d'avant (`TESTING.md`, 9.3m et 9.3p ; mesures dans
-  `docs/plan/avancement/etape-20.md`).
 
 ## Questions ouvertes
 

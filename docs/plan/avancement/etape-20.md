@@ -89,5 +89,23 @@ comparaisons par bits de D-039), les deux binaires alternés trois fois, meilleu
 
 Revue : un agent neuf (Claude Code, `docs/agents/review.md`).
 
-Réserve : `voice` sur le module, contre l'image d'avant (`TESTING.md`, 9.3p point 1 ; 9.3m point 1 pour `ACIDITY`) ;
-attendu au plus égal, plus bas pour `PRIMES`.
+Sur le module (TLM, 2026-12-10, `TESTING.md` 9.3p point 1 et 9.3m point 1) : l'image de la correction (`7c606aa`)
+contre celle de son parent (`cad5100`), même module, une instance dans le slot 1, `cargo probe stats --fresh` sur
+6 s par cas (10 s pour `ACIDITY`), `voice` moyen en µs. Le filtre (`OFF` ou `LP`) ne change rien : ses trois poids
+sont calculés sans branche.
+
+| | avant | après |
+|---|---|---|
+| `PRIMES` | 0,60 | 0,40 |
+| `COLOR` (`SLOPE` 0) | 0,60 | 0,52 |
+| `METAL` | 0,58 | 0,54 |
+| `BAND` | 0,47 | 0,41 |
+| `CLUSTER` | 0,41 | 0,39 |
+| `WALK` | 0,37 | 0,36 |
+| `CHAOS` | 0,36 | 0,34 |
+| `GRIT` | 0,35 | 0,35 |
+| `ACIDITY`, une instance (`RESO` 90 %, `DRIVE` 50 %) | 1,20 | 1,11 |
+| `ACIDITY`, quatre instances | 4,14 | 3,83 |
+
+Plus bas partout où une borne a quitté l'échantillon, au plus égal ailleurs ; l'interruption entière (`audio`) avec
+quatre `ACIDITY` passe de 6,35 à 6,06 µs. L'hôte allait en sens inverse, comme pour D-039 R2.

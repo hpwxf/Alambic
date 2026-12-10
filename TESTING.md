@@ -1570,9 +1570,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost
-  measured and the voice heard. The comparison of `voice` with the image
-  before issue #104 (the levels held on their bits), in 9.3m point 1 and
-  9.3p point 1, has not been run. The browser page's routing pictograms are
+  measured and the voice heard. The browser page's routing pictograms are
   unchecked. The other sections have been, on the TLM module; their results
   are in the progress files of their steps.
 * **What the module does with records it did not write** (issue #77): a

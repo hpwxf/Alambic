@@ -235,6 +235,7 @@ Drifts between the text and the code, found on consolidation:
   `ENTROPIC`'s part is in D-061 [R7](D-061-entropic-noise-applet.md#r7). No pair left in the interrupt.
 * Same samples to the bit: `the_voice_plays_the_same_samples` pins `ACIDITY` through the drive, the resonance, the
   ceiling and a slide, taken before the change; `exp2` and `tanh` are checked against their former forms over a stride
-  of every `f32`. The cost on the module is not measured yet (`TESTING.md`, 9.3m and 9.3p).
+  of every `f32`. On the module (TLM, `7c606aa` against `cad5100`), `ACIDITY`'s `voice` 1.20 → 1.11 µs, four
+  instances 4.14 → 3.83 µs: lower, where the host went the other way.
 * Field 5 gains two signals: `voice` on the module higher than with `max` and `min`, and a move to
   `-C target-cpu=cortex-m7`.

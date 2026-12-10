@@ -253,5 +253,6 @@ same reason. An instance already in place, or a saved patch, keeps what it had.
   before the change; `hold` and `between_zero_and_one` are checked against the comparisons over a stride of every
   `f32` and the values around their limits.
 * The firmware's audio interrupt (`DMA0_DMA16`) held 37 `vcmp` / `vmrs` pairs from `ENTROPIC`, the applet's
-  analysis (`EntropicApp::update`) 25; none left. The cost on the module is not measured yet (`TESTING.md`, 9.3p).
+  analysis (`EntropicApp::update`) 25; none left. On the module (TLM, `7c606aa` against `cad5100`), `voice`:
+  `PRIMES` 0.60 → 0.40 µs, `COLOR` 0.60 → 0.52, `METAL` 0.58 → 0.54, `BAND` 0.47 → 0.41; the others within 0.02 µs.
 * Field 5 gains a signal: `voice` on the module higher than with `max` and `min`.

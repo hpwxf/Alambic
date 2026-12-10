@@ -49,7 +49,7 @@ done
 for slot in $(seq 1 "$instances"); do
   probe set "@$slot" reso "${RESO:-90}" >/dev/null
   probe set "@$slot" drive "${DRIVE:-50}" >/dev/null
-  probe set "@$slot" wave 50 >/dev/null
+  probe set "@$slot" shape 50 >/dev/null
   probe set "@$slot" slide "${SLIDE_MS:-60}" >/dev/null
   probe set "@$slot" legato "${LEGATO:-on}" >/dev/null
 done
