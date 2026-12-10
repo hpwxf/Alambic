@@ -80,13 +80,18 @@ pub struct Server {
     inbox: ByteQueue<INBOX_BYTES>,
     outgoing: ByteQueue<OUTGOING_BYTES>,
     session: bool,
+    /// Whether a host sent anything since the last [`Server::close`]: a
+    /// hello refused leaves no session but bytes on both sides.
+    heard: bool,
     stream_every: u16,
     since_sample: u16,
     reboot_requested: bool,
     /// An applet's own state as [`Request::SetState`] pieces bring it
-    /// (journal/D-050), and how much of it came.
+    /// (journal/D-050), how much of it came, and for which applet: a piece
+    /// for another one does not follow.
     state: [u8; STATE_MAX],
     state_len: usize,
+    state_target: Option<Target>,
 }
 
 impl Server {
@@ -99,11 +104,13 @@ impl Server {
             inbox: ByteQueue::new(),
             outgoing: ByteQueue::new(),
             session: false,
+            heard: false,
             stream_every: 0,
             since_sample: 0,
             reboot_requested: false,
             state: [0; STATE_MAX],
             state_len: 0,
+            state_target: None,
         }
     }
 
@@ -117,6 +124,15 @@ impl Server {
     #[must_use]
     pub const fn in_session(&self) -> bool {
         self.session
+    }
+
+    /// Whether [`Self::close`] has anything to do: a session open, or a
+    /// host heard since, whose bytes and replies would otherwise wait for
+    /// the next host, a hello refused included. A backend closes on the
+    /// host leaving only then, so that an idle port costs nothing.
+    #[must_use]
+    pub const fn needs_close(&self) -> bool {
+        self.session || self.heard
     }
 
     /// The bytes waiting for the host.
@@ -150,6 +166,7 @@ impl Server {
         K: Clock,
         S: Display,
     {
+        self.heard |= !bytes.is_empty();
         let _ = self.inbox.push(bytes);
         self.serve_waiting(engine);
     }
@@ -225,6 +242,25 @@ impl Server {
         K: Clock,
         S: Display,
     {
+        self.end_session(engine);
+        self.heard = false;
+        self.reader = FrameReader::new();
+        self.inbox.clear();
+        self.outgoing.clear();
+    }
+
+    /// What the session held ends with it: the stream stops, every forced
+    /// output is released and a state half brought is forgotten. The bytes
+    /// queued either way are the caller's to keep or drop.
+    fn end_session<A, O, D, C, K, S>(&mut self, engine: &mut Engine<A, O, D, C, K, S>)
+    where
+        A: AnalogIn,
+        O: AnalogOut,
+        D: DigitalIn,
+        C: Controls,
+        K: Clock,
+        S: Display,
+    {
         if self.session {
             for channel in CvChannel::ALL {
                 engine.force_output(channel, None);
@@ -232,9 +268,8 @@ impl Server {
         }
         self.session = false;
         self.stream_every = 0;
-        self.reader = FrameReader::new();
-        self.inbox.clear();
-        self.outgoing.clear();
+        self.state_len = 0;
+        self.state_target = None;
     }
 
     fn serve<A, O, D, C, K, S>(&mut self, request: Request, engine: &mut Engine<A, O, D, C, K, S>)
@@ -255,6 +290,10 @@ impl Server {
                     build: self.identity.build,
                 });
             } else {
+                // Another host, or another version of it, took the port: an
+                // open session ends rather than serve it in a layout it does
+                // not speak. The replies queued before stay, in order.
+                self.end_session(engine);
                 self.send(&Reply::Error(Error::Version(VERSION)));
             }
             return;
@@ -654,8 +693,9 @@ impl Server {
 
     /// Keeps a piece of an applet's own state, and on the last one reads the
     /// whole back into `target` (journal/D-050). A piece that does not
-    /// follow the last one, or overflows [`STATE_MAX`], is refused and
-    /// starts nothing.
+    /// follow the last one, for the same target, or overflows
+    /// [`STATE_MAX`], is refused and starts nothing: pieces begun for one
+    /// applet never end in another's.
     fn take_state(
         &mut self,
         apps: &mut AppHost,
@@ -667,10 +707,12 @@ impl Server {
         let start = usize::from(offset);
         if start == 0 {
             self.state_len = 0;
+            self.state_target = Some(target);
         }
         let end = start + piece.len();
-        if start != self.state_len || end > STATE_MAX {
+        if start != self.state_len || self.state_target != Some(target) || end > STATE_MAX {
             self.state_len = 0;
+            self.state_target = None;
             return Reply::Error(Error::Refused(Refused::OutOfRange));
         }
         self.state[start..end].copy_from_slice(piece);
@@ -679,6 +721,7 @@ impl Server {
             return Reply::Done;
         }
         let len = core::mem::take(&mut self.state_len);
+        self.state_target = None;
         let state = &self.state[..len];
         match write_target(apps, target) {
             Some(app) => match app.load_state(state) {

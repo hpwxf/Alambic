@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-029 |
-| **Date** | 2026-12-09 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-10 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`), the inbox `ec3ca82`; [R9](#r9): see that revision; [R10](#r10), [R11](#r11): the fix of issue #82 and its review |
+| **Commits** | `706410a` (this entry, proposed); `1a7d0c6` (3b1, profiling), `5528472` (3b2, protocol), `18a6cb4` → `22fb58a` (3b3, firmware), `d5365bb` (3b4, host tool), `1c11495` → `6f51553` (3b5, measurements, adopted); revisions: see [R1](#r1) to [R7](#r7); [R8](#r8): the entry `de94f20`, the code `fd605d7` (branch `module-feedback`), the inbox `ec3ca82`; [R9](#r9): see that revision; [R10](#r10), [R11](#r11): the fix of issue #82 and its review; [R12](#r12): the fix of issue #83 (branch `probe-session`) |
 | **Relations** | revises D-002 (one more capability on `Clock`), D-003 (two more crates), D-011 (two CDC ports, no `imxrt-log`); serves D-023 (lot 3b's measurement); touches D-016 (restart into the bootloader without the button); the client reused in the browser by D-031; the audio interrupt's stages from D-033; requests added by D-043, D-045, D-046, D-050 and later |
 
 ## 1. Context
@@ -93,6 +93,18 @@ does harm; the probe's search follows the same rule.
 * a budget of bytes per loop period;
 * a reply cut into pieces the host asks for one by one (a screen page per request).
 
+**What a hello of another version does to an open session** ([R12](#r12)):
+
+* nothing but its refusal, the session left open;
+* the session closed as when the host leaves, the replies queued dropped;
+* the session ended, the replies queued kept.
+
+**How the host tool comes back in step after a request left without its whole answer** ([R12](#r12)):
+
+* draining the port for a while;
+* a request number carried by every message;
+* a hello, every answer dropped up to its own.
+
 ## 3. Decision
 
 **T1**, `postcard` + COBS, `usb-device` + `usbd-serial`, DWT `CYCCNT`, the probe **always built**, in two new
@@ -117,7 +129,11 @@ crates.
   applets' model), so the three backends could serve it and it is tested once;
 * a reply is never dropped ([R8](#r8)): a request waits in the server's inbox until the outgoing queue has room for
   the largest answer (`REPLY_ROOM`); a stream sample, which may be lost, is queued only if it leaves that room; the
-  firmware reads a USB packet only when the inbox can keep it, which holds the host back.
+  firmware reads a USB packet only when the inbox can keep it, which holds the host back;
+* a hello of another protocol version is refused and ends a session already open, as closing does but keeping the
+  replies queued ([R12](#r12)); a state sent in pieces (D-050) is kept for the target its first piece named only;
+* a backend closes the session when the host leaves if `Server::needs_close`: a session open, or a host heard since
+  the last close ([R12](#r12)), so that a refused hello's replies are not read by the next host.
 
 **Firmware** ([R2](#r2), [R5](#r5), [R6](#r6)):
 
@@ -136,7 +152,9 @@ crates.
 
 * a `Client` generic over `Read + Write`, which finds the probe port by sending a hello to each candidate: a port
   with the module's USB identifiers on a single device, never one the host lists without them unless the user names
-  it (`--port`, [R10](#r10), [R11](#r11); why: D-016, field 4);
+  it (`--port`, [R10](#r10), [R11](#r11); why: D-016, field 4); a request left without its whole answer (a timeout, a
+  port failure, an answer of another shape) makes the next one send a frame delimiter and a hello first and drop every
+  answer up to the hello's, the late ones included, as the browser page does ([R9](#r9), [R12](#r12));
 * the measurements of the hardware checklist as pure functions (`oc_probe::measure`, [R4](#r4));
 * the command line, behind its `cli` feature ([R7](#r7)), with the alias `cargo probe`; its commands are listed in
   `docs/agents/tools.md` and by `cargo probe --help`;
@@ -174,6 +192,14 @@ crates.
 * **256 bytes a period rather than 512 or 1,024** ([R9](#r9)). Bytes leave in packets of at most 512: 1,024 would
   send two back to back, above the 931 bytes a browser was seen to get of a burst; 512 would cross that ceiling as
   soon as the reader missed one period; 256 leaves three. A margin, not a measured maximum.
+* **The session ended, the replies queued kept, rather than left open or closed** ([R12](#r12)). Left open, the new
+  host's requests were served in a layout it does not speak and the first host's outputs stayed forced. Closed, the
+  queues dropped would take replies already owed to requests sent before the hello, which the host matches by order.
+* **The host back in step by a hello rather than by draining the port** ([R12](#r12)). A drain waits a whole
+  timeout and still misses a reply later than it; the module drops no reply and answers in order, so every late
+  answer comes before the hello's.
+* **A hello rather than a request number in every message** ([R12](#r12)). A number would change every message and
+  the protocol's version for a case a hello already settles.
 
 ## 5. What would change our mind
 
@@ -364,3 +390,28 @@ Drifts between the text and the code, found when the entry moved to English:
   examples or logging through `imxrt-log`. `Candidates::to_open` now also refuses, asking for `--port`, when the pair
   is on more than one device (serial numbers, or more ports than the module's two); the choice and its reason are
   D-016's ([R5](D-016-safe-flash-and-xtask.md#r5)).
+
+<a id="r12"></a>
+
+### R12 — 2026-12-10: a session ended by another version, the host back in step (issue #83)
+
+* The deep review of 2026-12-09 found three gaps. A hello of another version during an open session was refused
+  but left the session open: that host's next requests were served in a layout it does not speak, and the first
+  host's forced outputs stayed. It now ends the session as `Server::close` does (stream stopped, outputs released, a
+  state half sent forgotten), keeping the replies already queued so that they stay in order
+  (`a_hello_of_another_version_ends_an_open_session`).
+* `SetState` pieces begun for one applet and ended for another loaded the first's bytes into the second, which
+  accepted them when both ran the same applet. The server now keeps the target of the first piece; a piece for
+  another is refused (`OutOfRange`) and starts nothing (`a_state_s_pieces_reach_only_the_applet_they_began_for`).
+* `oc-probe`'s `Client` had no way back after a timeout: the late reply answered the next request, a value of
+  another parameter read as this one's. A request left without its whole answer now makes the next one resynchronise
+  first: a hello, and every answer dropped up to the last hello owed, so that the late answer of a hello that timed
+  out is not taken for the new one's (`a_late_answer_is_not_taken_for_the_next_one`,
+  `a_late_hello_is_not_taken_for_the_next_answer`). Why a hello rather than draining: field 4.
+* From the review of the fix: a request cut by a failed write has no frame end, so the resync's hello became its
+  rest, was lost, and the count of hellos owed never came back to zero; the merged frame could even decode as a
+  request. A lone frame delimiter now goes before the resync's hello
+  (`a_request_cut_short_neither_swallows_the_resync_nor_acts`). The firmware closed on the host leaving only while
+  in session, so a refused hello's replies waited for the next host: it now asks `Server::needs_close`
+  (`another_version_is_refused`). A session ending forgets a state half sent
+  (`a_state_half_sent_is_forgotten_when_its_session_ends`).

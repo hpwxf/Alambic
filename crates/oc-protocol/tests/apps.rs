@@ -680,3 +680,113 @@ fn an_input_reads_only_a_level_port_of_another_instance() {
         "MELODY's four ports carry levels"
     );
 }
+
+#[test]
+fn a_state_s_pieces_reach_only_the_applet_they_began_for() {
+    use oc_core::apps::STATE_MAX;
+    use oc_protocol::STATE_CHUNK;
+
+    // Two MELODY instances, made to differ: pieces begun for the first and
+    // ended for the second must not load the first's bytes into the second
+    // (issue #83).
+    let (mut server, mut engine) = opened();
+    assert!(engine.select_app_at(0, AppId::Melody));
+    assert!(engine.select_app_at(1, AppId::Melody));
+    engine.apps_mut().act(0, 0).unwrap();
+    let state = |engine: &MockEngine, position: usize| {
+        let mut buffer = [0; STATE_MAX];
+        let len = engine
+            .apps()
+            .at(position)
+            .unwrap()
+            .save_state(&mut buffer)
+            .unwrap();
+        buffer[..len].to_vec()
+    };
+    let first = state(&engine, 0);
+    let second = state(&engine, 1);
+    assert_ne!(first, second, "REROLL drew another sequence");
+    assert!(first.len() > STATE_CHUNK, "more than one piece");
+
+    let pieces: Vec<&[u8]> = first.chunks(STATE_CHUNK).collect();
+    let mut answers = Vec::new();
+    for (index, piece) in pieces.iter().enumerate() {
+        let mut bytes = [0; STATE_CHUNK];
+        bytes[..piece.len()].copy_from_slice(piece);
+        let request = Request::SetState {
+            app: Target::Instance(u8::from(index != 0)),
+            offset: u16::try_from(index * STATE_CHUNK).unwrap(),
+            length: u8::try_from(piece.len()).unwrap(),
+            bytes,
+            last: index + 1 == pieces.len(),
+        };
+        answers.push(ask(&mut server, &mut engine, &request));
+    }
+    assert_eq!(answers[0], Reply::Done);
+    assert_eq!(
+        answers[1],
+        Reply::Error(Error::Refused(Refused::OutOfRange)),
+        "a piece for another applet does not follow"
+    );
+    assert_eq!(state(&engine, 1), second, "the second keeps its own");
+    assert_eq!(state(&engine, 0), first);
+}
+
+#[test]
+fn a_state_half_sent_is_forgotten_when_its_session_ends() {
+    use oc_core::apps::STATE_MAX;
+    use oc_protocol::STATE_CHUNK;
+
+    // The rest of a state sent in another session must not complete the
+    // first part (issue #83, review).
+    let (mut server, mut engine) = opened();
+    assert!(engine.select_app_at(0, AppId::Melody));
+    let mut buffer = [0; STATE_MAX];
+    let len = engine
+        .apps()
+        .at(0)
+        .unwrap()
+        .save_state(&mut buffer)
+        .unwrap();
+    assert!(len > STATE_CHUNK, "more than one piece");
+    let piece = |offset: usize, last: bool| {
+        let end = (offset + STATE_CHUNK).min(len);
+        let mut bytes = [0; STATE_CHUNK];
+        bytes[..end - offset].copy_from_slice(&buffer[offset..end]);
+        Request::SetState {
+            app: Target::Instance(0),
+            offset: u16::try_from(offset).unwrap(),
+            length: u8::try_from(end - offset).unwrap(),
+            bytes,
+            last,
+        }
+    };
+    let hello = |protocol| Request::Hello { protocol };
+    for end_session in [
+        &[hello(VERSION + 1), hello(VERSION)][..],
+        &[], // closed by the backend
+    ] {
+        assert_eq!(ask(&mut server, &mut engine, &piece(0, false)), Reply::Done);
+        if end_session.is_empty() {
+            server.close(&mut engine);
+            replies(&mut server, &mut engine, &hello(VERSION));
+        } else {
+            for request in end_session {
+                replies(&mut server, &mut engine, request);
+            }
+        }
+        // The rest, whole: without the reset, the state would load.
+        let rest: Vec<Reply<'_>> = (STATE_CHUNK..len)
+            .step_by(STATE_CHUNK)
+            .map(|offset| {
+                let last = offset + STATE_CHUNK >= len;
+                ask(&mut server, &mut engine, &piece(offset, last))
+            })
+            .collect();
+        assert!(
+            rest.iter()
+                .all(|reply| *reply == Reply::Error(Error::Refused(Refused::OutOfRange))),
+            "{rest:?}"
+        );
+    }
+}

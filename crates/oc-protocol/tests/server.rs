@@ -118,6 +118,56 @@ fn another_version_is_refused() {
         Ok(Reply::Error(Error::Version(VERSION)))
     );
     assert!(!server.in_session());
+    // No session, but a host heard: the backend closes when it leaves, so
+    // that the next host does not read this one's refusal as its own.
+    assert!(server.needs_close());
+    server.close(&mut engine);
+    assert!(!server.needs_close());
+}
+
+#[test]
+fn a_hello_of_another_version_ends_an_open_session() {
+    // Another host took the port: its requests must not be served in a
+    // layout it does not speak, nor the first host's outputs stay forced
+    // (issue #83).
+    let (mut server, mut engine) = opened();
+    send(
+        &mut server,
+        &mut engine,
+        &[
+            Request::ForceOutput {
+                channel: 0,
+                millivolts: Some(-500),
+            },
+            Request::Stream { every_ticks: 1 },
+            // The first host's replies are still queued when it comes.
+            Request::Hello {
+                protocol: VERSION + 1,
+            },
+            Request::GetProfile,
+        ],
+    );
+    let mut queued = frames(&mut server);
+    let replies: Vec<Reply<'_>> = queued
+        .iter_mut()
+        .map(|frame| decode(frame).unwrap())
+        .collect();
+    assert_eq!(
+        replies,
+        [
+            Reply::Done,
+            Reply::Done,
+            Reply::Error(Error::Version(VERSION)),
+            Reply::Error(Error::NoSession),
+        ],
+        "the replies queued before stay, in order"
+    );
+    assert!(!server.in_session());
+    assert!(server.needs_close(), "its replies are left for close");
+    assert_eq!(engine.forced_outputs(), &[None; CV_CHANNELS]);
+    let report = engine.tick();
+    server.after_tick(&report, &mut engine);
+    assert_eq!(frames(&mut server), Vec::<Vec<u8>>::new(), "no sample");
 }
 
 #[test]

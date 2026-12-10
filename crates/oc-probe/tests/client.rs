@@ -7,7 +7,9 @@
     reason = "a test's panic is its failure report, helpers included"
 )]
 
+use std::cell::Cell;
 use std::io::{self, Read, Write};
+use std::rc::Rc;
 
 use oc_core::platform::{CvChannel, Display as _};
 use oc_core::profile::Stage;
@@ -22,6 +24,15 @@ use oc_protocol::server::{Identity, Server};
 struct Loopback {
     server: Server,
     engine: MockEngine,
+    /// Reads that time out before any byte comes back, as a slow module's
+    /// would: what the server queued waits for a later read. Shared, so a
+    /// test sets it while the client holds the port.
+    late_reads: Rc<Cell<usize>>,
+    /// Writes cut short: half the frame reaches the module, then the port
+    /// fails.
+    cut_writes: Rc<Cell<usize>>,
+    /// Whether the write after a cut one fails.
+    failing: bool,
 }
 
 impl Loopback {
@@ -33,12 +44,25 @@ impl Loopback {
                 can_reboot,
             }),
             engine: mock_engine(0),
+            late_reads: Rc::default(),
+            cut_writes: Rc::default(),
+            failing: false,
         }
     }
 }
 
 impl Write for Loopback {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if core::mem::take(&mut self.failing) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let bytes = if self.cut_writes.get() > 0 {
+            self.cut_writes.set(self.cut_writes.get() - 1);
+            self.failing = true;
+            &bytes[..bytes.len() / 2]
+        } else {
+            bytes
+        };
         self.server.receive(bytes, &mut self.engine);
         Ok(bytes.len())
     }
@@ -50,6 +74,10 @@ impl Write for Loopback {
 
 impl Read for Loopback {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.late_reads.get() > 0 {
+            self.late_reads.set(self.late_reads.get() - 1);
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         for _ in 0..1_000 {
             let waiting = self.server.outgoing().peek(out.len());
             if !waiting.is_empty() {
@@ -296,4 +324,78 @@ fn an_applet_selected_from_afar_runs() {
         client.describe(99),
         Err(ProbeError::Refused(Error::NoSuchApp))
     ));
+}
+
+#[test]
+fn a_late_answer_is_not_taken_for_the_next_one() {
+    use oc_protocol::{ParamValue, Target};
+
+    // Replies are matched by their order: one that comes after its request
+    // timed out must not answer the next request (issue #83).
+    let loopback = Loopback::new(true);
+    let late_reads = Rc::clone(&loopback.late_reads);
+    let mut client = Client::new(loopback);
+    client.hello().unwrap();
+    let list = client.apps().unwrap();
+    let ratchet = oc_probe::apps::find_app(&list, "ratchet").unwrap().index;
+    client.select_app(ratchet, None).unwrap();
+    let description = client.describe(ratchet).unwrap();
+    let shape = oc_probe::apps::find_spec(&description.params, "shape")
+        .unwrap()
+        .index;
+    let count = oc_probe::apps::find_spec(&description.params, "count")
+        .unwrap()
+        .index;
+    client
+        .set_param(ratchet, shape, ParamValue::Number(-15))
+        .unwrap();
+    let wanted = client.get_param(ratchet, count).unwrap();
+    assert_ne!(wanted, ParamValue::Number(-15), "the two values differ");
+
+    late_reads.set(1);
+    assert!(matches!(
+        client.get_param(ratchet, shape),
+        Err(ProbeError::Timeout)
+    ));
+    assert_eq!(
+        client.get_param(Target::App(ratchet), count).unwrap(),
+        wanted,
+        "COUNT's own value, not SHAPE's late one"
+    );
+    client.clear_profile().unwrap();
+}
+
+#[test]
+fn a_late_hello_is_not_taken_for_the_next_answer() {
+    let loopback = Loopback::new(true);
+    loopback.late_reads.set(1);
+    let mut client = Client::new(loopback);
+    assert!(matches!(client.hello(), Err(ProbeError::Timeout)));
+    client.hello().unwrap();
+    // Both hellos' answers are behind: the next request gets its own.
+    client.clear_profile().unwrap();
+    client.force_output(CvChannel::One, Some(1)).unwrap();
+}
+
+#[test]
+fn a_request_cut_short_neither_swallows_the_resync_nor_acts() {
+    // A frame cut by a failed write has no end: the resync's hello must
+    // not be read as its rest (issue #83, review).
+    let loopback = Loopback::new(true);
+    let cut_writes = Rc::clone(&loopback.cut_writes);
+    let mut client = Client::new(loopback);
+    client.hello().unwrap();
+    cut_writes.set(1);
+    assert!(matches!(
+        client.force_output(CvChannel::One, Some(1_000)),
+        Err(ProbeError::Timeout)
+    ));
+    for _ in 0..3 {
+        client.clear_profile().unwrap();
+    }
+    assert_eq!(
+        client.into_inner().engine.forced_outputs()[0],
+        None,
+        "the cut request did nothing"
+    );
 }

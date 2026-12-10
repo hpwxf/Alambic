@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-09 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75) |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83) |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -54,6 +54,11 @@ over, and which end it, had to be settled, and a file could name a slot twice.
 * an opaque state the app serialises itself (`postcard`), exchanged in pieces, which the host tool, sharing
   `oc-core`, can read back for the apps it knows.
 
+**A piece for another target than the pieces before it** ([R4](#r4)):
+
+* the pieces before forgotten and the assembly started again from it;
+* the piece refused, nothing started.
+
 ## 3. Decision
 
 Everything, steps included; TOML by names; the four slots replaced, never the calibration nor the system settings;
@@ -78,7 +83,8 @@ an own state per app. Commands `cargo probe save` and `cargo probe load`; the fi
 
 **Protocol 12**: `Request::GetState { app, offset }` answers `Reply::State` (the total and at most 64 bytes from
 `offset`); `Request::SetState { app, offset, length, bytes, last }` sends a piece of at most 32 bytes, which the
-server assembles and has the app read on the last one. New variants go last (stable ranks).
+server assembles and has the app read on the last one; a piece that does not follow the one before, or names another
+target than the first piece, is refused and starts nothing ([R4](#r4)). New variants go last (stable ranks).
 
 **Loading:**
 
@@ -115,6 +121,8 @@ converted into each other.
 * **An opaque own state rather than hidden parameters.** The state stays the app's business and goes through a
   generic channel; the probe's path, already tested, serves the rest.
 * **Pieces of 32 bytes rather than a free-length slice.** The requests carry no free-length slice.
+* **A piece for another target refused rather than starting the assembly again** ([R4](#r4)). A piece past offset
+  0 cannot start a state; started again, it would be assembled after nothing and read as a whole.
 * **Replacing the slots rather than merging.** Not recorded at the time.
 * **A refusal skipped, a failing port ending the load, rather than every error skipped** ([R3](#r3)). A refusal
   concerns one setting, and the module answered it. A timeout leaves a reply that may come late, which the next
@@ -168,3 +176,12 @@ patch saved on the module itself, a standing reserve, with the same content seri
   answer, or any other refusal, ends the load.
 * Two `[[slot]]` entries with the same `slot` both loaded, the first's settings applied to the second's app. Such a
   patch is now refused, read from a file or not.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-10: a state's pieces tied to their target (issue #83)
+
+* Pieces begun for one app and ended for another loaded the first's bytes into the second, which accepted them
+  when both ran the same app. The server keeps the target of the first piece and refuses a piece for another one
+  (`OutOfRange`); a session that ends forgets a state half sent. Detail in D-029
+  ([R12](D-029-live-probe.md#r12)).

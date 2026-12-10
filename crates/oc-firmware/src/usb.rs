@@ -191,7 +191,8 @@ impl Usb {
         S: Display,
     {
         if !self.configured || !self.probe.dtr() {
-            if server.in_session() {
+            // A hello refused leaves no session, but its replies wait.
+            if server.needs_close() {
                 server.close(engine);
             }
             return;
