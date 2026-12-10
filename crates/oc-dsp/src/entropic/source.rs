@@ -3,8 +3,12 @@
 //!
 //! A lane's running state is a variant per family of programs, as its
 //! coefficients are ([`super::kind`]): the room of the largest, not of all
-//! of them together. A change of program starts its state afresh; a
-//! change of parameters keeps it, so a moving control never clicks.
+//! of them together. A change of family starts its state afresh; a change
+//! of program within a family, or of parameters, keeps it, so a moving
+//! control never clicks. What a program inherits is brought within its own
+//! bounds as its coefficients are applied: a `WALK` takes the level a
+//! `BYTE` left as how far it has wandered, held to its spread, never as a
+//! pitch it cannot leave.
 //!
 //! The pink noise is Voss-McCartney's: random rows, each renewed half as
 //! often as the one before, summed with a white sample, which gives three
@@ -35,6 +39,34 @@ const SIXTH: f32 = 1.0 / 6.0;
 
 /// One over `2^31`: a word read as a signed fraction of full scale.
 const WORD: f32 = 1.0 / 2_147_483_648.0;
+
+/// Where the sum of four uniform quarter-words (each `-2^29..2^29`, the
+/// sum `-2^31..2^31`) reaches full scale: ten thirds of `2^29`, rounded to
+/// a value `f32` holds exactly. A Gaussian of 0.35 of full scale, about
+/// 4.4 dB under a uniform draw, full scale at 2.9 deviations: about one
+/// draw in a thousand (`2 (1/3)^4 / 24`) is held there. Twice as wide, as
+/// loud as a uniform, a twelfth would be: two spikes on the histogram.
+/// Twice as narrow, never held, but 6 dB quieter: this lies between, the
+/// user's choice.
+const GAUSS_LIMIT: i32 = 1_789_569_664;
+
+/// What brings the four quarter-words' sum to full scale at
+/// [`GAUSS_LIMIT`]: three tenths of a uniform word's `2^29`.
+const GAUSS_SCALE: f32 = 0.3 / 536_870_912.0;
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "exact: a multiple of 128 below 2^31"
+)]
+const _: () = assert!(GAUSS_LIMIT as f32 * GAUSS_SCALE <= 1.0, "within full scale");
+
+/// Steps of `CHAOS` between two nudges of its last bits: far shorter than
+/// the cycles `f32` falls into, a power of two so that the count is masked.
+const CHAOS_NUDGE: u32 = 256;
+
+/// The `r` where the logistic map's period doubling ends and chaos begins
+/// (Feigenbaum's point): below it, its cycles are its own, never nudged.
+const CHAOS_ONSET: f32 = 3.569_946;
 
 /// The random state: a 32-bit xorshift, never zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,20 +105,30 @@ impl Random {
     }
 
     /// A draw shaped by the distribution: a uniform level, a Gaussian one
-    /// (four uniforms summed, near one at three deviations) or a binary one
-    /// (its sign), mixed as `dist` weighs them.
+    /// or a binary one (its sign), mixed as `dist` weighs them.
+    ///
+    /// The Gaussian is four uniforms summed, in integers, held at
+    /// [`GAUSS_LIMIT`] and brought to full scale there: see that constant
+    /// for its spread and how rarely it is held.
     #[inline]
     fn shaped(&mut self, dist: Dist) -> f32 {
         let [uniform, gaussian, binary] = dist.0;
-        let level = self.white();
+        let word = self.word();
+        #[expect(
+            clippy::cast_possible_wrap,
+            clippy::cast_precision_loss,
+            reason = "read as a signed fraction of full scale"
+        )]
+        let level = word as i32 as f32 * WORD;
         let mut shaped = uniform * level;
         if gaussian.to_bits() != 0 {
-            let sum = level + self.white() + self.white() + self.white();
-            #[expect(
-                clippy::manual_clamp,
-                reason = "two instructions, no flags moved (journal/D-039)"
-            )]
-            let normal = (sum * 0.5).max(-1.0).min(1.0);
+            // A quarter of each word, so that four sum within an `i32`.
+            let quarter = |word: u32| word.cast_signed() >> 2;
+            let sum =
+                quarter(word) + quarter(self.word()) + quarter(self.word()) + quarter(self.word());
+            // Held in integers: no floating-point comparison (journal/D-061).
+            #[expect(clippy::cast_precision_loss, reason = "a level: 24 bits are plenty")]
+            let normal = sum.clamp(-GAUSS_LIMIT, GAUSS_LIMIT) as f32 * GAUSS_SCALE;
             shaped += gaussian * normal;
         }
         if binary.to_bits() != 0 {
@@ -187,9 +229,11 @@ impl ColourState {
 
 /// A clocked program's running state: its clock's phase, a level, where it
 /// heads, and a count. `S&H` uses the level and where it heads, `DUST` the
-/// level, `CHAOS` the map's `x` where it heads, `WALK` the level as how
-/// far it has wandered, `BYTE` the level and its counter, `VELVET` the
-/// count of samples before its impulse, `LFSR` its register as the count.
+/// level, `CHAOS` the map's `x` where it heads and its steps as the count,
+/// `WALK` the level as how far it has wandered, `BYTE` the level and its
+/// counter, `VELVET` the count of samples before its impulse, `LFSR` its
+/// register as the count. The programs share it: `Source::apply` brings
+/// what one left within the next one's bounds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct ClockState {
     phase: u32,
@@ -221,6 +265,7 @@ impl ClockState {
                 self.level
             }
             Kind::Walk(clock) => {
+                // Within the spread: `Source::apply` holds it there.
                 #[expect(clippy::cast_precision_loss, reason = "a step needs 24 bits, not 32")]
                 let step = clock.step as f32 * (1.0 + self.level);
                 #[expect(
@@ -261,11 +306,26 @@ impl ClockState {
                     let next = clock.amount * x * (1.0 - x);
                     // Out of the open interval, the map dies at zero or
                     // escapes: started again near the middle. Once a step.
-                    self.target = if next > 0.0 && next < 1.0 {
+                    let mut next = if next > 0.0 && next < 1.0 {
                         next
                     } else {
                         0.5 + 0.25 * random.white()
                     };
+                    // In `f32` the chaotic map falls into cycles of a few
+                    // thousand steps, heard as a pattern repeating several
+                    // times a second: its last bits drawn again every
+                    // `CHAOS_NUDGE` steps, a millionth at most, keep it off
+                    // them. Below `CHAOS_ONSET` the cycles are the map's
+                    // own, left alone; `r` is positive, so its bits
+                    // compare as it does, with no floating-point flags.
+                    // The exponent is kept: still within `0..1`.
+                    self.count = self.count.wrapping_add(1);
+                    if self.count.is_multiple_of(CHAOS_NUDGE)
+                        && clock.amount.to_bits() > CHAOS_ONSET.to_bits()
+                    {
+                        next = f32::from_bits(next.to_bits() ^ (random.word() >> 28 | 1));
+                    }
+                    self.target = next;
                 }
                 self.target * 2.0 - 1.0
             }
@@ -399,18 +459,27 @@ impl Source {
     }
 
     /// Takes new coefficients: the same family keeps its state, phases,
-    /// draws and memories (only a shift register longer than its new length
-    /// is cut to it); another starts afresh.
+    /// draws and memories, each brought within the new program's bounds
+    /// here rather than per sample: a shift register longer than its new
+    /// length is cut to it, and a `WALK`'s level held to its spread
+    /// (`BYTE`'s minus full scale would stop its clock, a level beyond a
+    /// narrower spread stretch its period); another family starts afresh.
     pub fn apply(&mut self, coefficients: &LaneCoefficients) {
         if !self.state.fits(&coefficients.kind) {
             self.state = State::of(&coefficients.kind);
         }
-        if let (Kind::Lfsr(register), State::Clocked(clock)) = (&coefficients.kind, &mut self.state)
-        {
-            clock.count &= u32::from(register.mask);
-            if clock.count == 0 {
-                clock.count = 1;
+        let State::Clocked(state) = &mut self.state else {
+            return;
+        };
+        match &coefficients.kind {
+            Kind::Lfsr(register) => {
+                state.count &= u32::from(register.mask);
+                if state.count == 0 {
+                    state.count = 1;
+                }
             }
+            Kind::Walk(clock) => state.level = state.level.clamp(-clock.amount, clock.amount),
+            _ => {}
         }
     }
 

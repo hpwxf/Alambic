@@ -64,7 +64,7 @@ the filter, once on, nearly open with a little resonance.
 | `COLOR` | `SLOPE`, `RATE`, `DIST` | a coloured noise (below) |
 | `BAND` | `FREQ`, `WIDTH`: from a whistle to a hiss | a band of noise around `FREQ`: a low-passed white noise multiplying a sine; at one volt per octave, a noise that plays notes |
 | `METAL` | `FREQ`, `SHAPE`: spreads the partials from a cluster to the TR-808's cymbal ratios; `SUSTAIN`: how long they ring | white noise through six resonators at inharmonic ratios: cymbals, bells, metal |
-| `CHAOS` | `FREQ`, `SHAPE`: the map's `r`, 3 to 4 | the logistic map `x <- r x (1 - x)` stepped at `FREQ`: two levels, four, eight, then chaos as `SHAPE` rises |
+| `CHAOS` | `FREQ`, `SHAPE`: the map's `r`, 3 to 4 | the logistic map `x <- r x (1 - x)` stepped at `FREQ`: two levels, four, eight, then chaos as `SHAPE` rises; past 3.57, the rounding loops a computed map falls into are broken, while the map's own periodic windows remain (three levels near 3.83) |
 | `VELVET` | `DENSITY` | one impulse of random sign per period of a grid at `DENSITY`, somewhere in it: a sparse noise that sounds smooth (as in reverberators) |
 | `BYTE` | `FREQ`: the counter's clock; `FORMULA`: 1 to 8 | a bytebeat: classic formulas of a counter (`t*(t>>5\|t>>8)`…), their low byte the level; a clock near 8 kHz plays them as written |
 
@@ -87,10 +87,16 @@ original: high up they alias, which is part of the sound.
 
 ### `DIST`
 
-The distribution of `GRIT`'s and `COLOR`'s levels: `UNIFORM` at 0 (every
-level alike), `GAUSS` at 50 % (four draws summed: most levels near 0 V,
-a bell on the histogram, same loudness), `BINARY` at 100 % (only the two
-ends: a hard, buzzing noise), blended in between.
+The distribution of the random draws `GRIT` plays and `COLOR`'s white is
+made of: `UNIFORM` at 0 (every level alike), `GAUSS` at 50 % (four draws
+summed: most levels near 0 V, a bell on the histogram, a softer noise
+about 4 dB under the uniform one; about one level in a thousand reaches
+full scale and is held there), `BINARY` at 100 % (only the two ends: a
+hard, buzzing noise), blended in between. In `COLOR`, the white, the
+brown (the white integrated) and the violet (its differences) follow
+`DIST`; the pink and the blue are made of other draws and keep their
+spread whatever it is, and a slope between two named colours changes only
+by its share of white, brown or violet.
 
 ## Filter and crush
 

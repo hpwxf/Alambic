@@ -393,6 +393,10 @@ struct Random {
 }
 
 impl Random {
+    /// The draws a tick makes at most: a bound on the time `follow` takes,
+    /// whatever a tick lasted.
+    const MOST_DRAWS: u64 = 64;
+
     /// Nothing drawn yet: 0 V.
     const NEW: Self = Self {
         state: 0x6A09_E667,
@@ -412,12 +416,20 @@ impl Random {
     }
 
     /// Lets `elapsed_micros` pass at `millihertz`, drawing as many times as
-    /// the cycles it completes.
+    /// the cycles it completes: the levels are the same whatever a
+    /// backend's tick, up to [`Self::MOST_DRAWS`] cycles a tick (a second
+    /// and more at the fastest rate), beyond which a stalled tick skips
+    /// the rest.
     fn follow(&mut self, millihertz: u32, elapsed_micros: u32) {
         const CYCLE: u64 = 1_000_000_000;
         self.phase += u64::from(millihertz) * u64::from(elapsed_micros);
-        if self.phase >= CYCLE {
-            self.phase %= CYCLE;
+        // Most ticks complete no cycle: no 64-bit division then.
+        if self.phase < CYCLE {
+            return;
+        }
+        let cycles = self.phase / CYCLE;
+        self.phase %= CYCLE;
+        for _ in 0..cycles.min(Self::MOST_DRAWS) {
             self.draw();
         }
     }

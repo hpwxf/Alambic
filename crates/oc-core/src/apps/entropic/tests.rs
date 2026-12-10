@@ -467,3 +467,44 @@ fn it_renders_every_page_of_every_algorithm() {
         }
     }
 }
+
+#[test]
+fn random_draws_the_same_levels_whatever_the_tick_length() {
+    // 0.05 Hz · 2^10 = 51 Hz: a draw every 20 ms, several in a long tick.
+    let fastest = |app: &mut Standalone<EntropicApp>| {
+        assert!(
+            app.set(Setting::RandomRate as usize, ParamValue::Number(1_000))
+                .is_ok()
+        );
+    };
+    let mut short = Standalone::new(EntropicApp::new());
+    let mut long = Standalone::new(EntropicApp::new());
+    fastest(&mut short);
+    fastest(&mut long);
+    let long_tick = InputSnapshot {
+        elapsed_micros: 50_000,
+        ..InputSnapshot::default()
+    };
+    for round in 0..40 {
+        for _ in 0..50 {
+            short.update(&tick(false));
+        }
+        long.update(&long_tick);
+        assert_eq!(short.random(), long.random(), "after {round} long ticks");
+    }
+}
+
+#[test]
+fn a_stalled_tick_draws_random_at_most_its_bound() {
+    // 51.2 Hz for ten seconds: 512 cycles, of which the bound draws.
+    let mut stalled = super::Random::NEW;
+    stalled.follow(51_200, 10_000_000);
+    let mut bounded = super::Random::NEW;
+    for _ in 0..super::Random::MOST_DRAWS {
+        bounded.draw();
+    }
+    assert_eq!(
+        (stalled.state, stalled.level, stalled.phase),
+        (bounded.state, bounded.level, 0)
+    );
+}
