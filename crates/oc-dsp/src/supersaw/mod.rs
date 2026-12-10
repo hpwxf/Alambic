@@ -393,6 +393,12 @@ mod tests {
             amplitude: 3_000,
         };
         bank.set(&params, 47_619);
+        // The widest voice's step as it would be unclamped: past half a
+        // turn, or the assertion below would hold without the clamp.
+        let base = i64::from(crate::phase_step(params.frequency, 47_619));
+        let widest = OFFSETS.iter().max().copied().unwrap_or(0);
+        let unclamped = base + ((base * widest * detune_curve(FULL)) >> 32);
+        assert!(unclamped >= 1 << 31, "the clamp is reached: {unclamped}");
         assert!(bank.steps().iter().all(|&step| step < 1 << 31));
     }
 }

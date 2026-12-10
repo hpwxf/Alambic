@@ -254,7 +254,8 @@ fn a_slide_released_halfway_takes_the_note_at_once() {
 fn it_stays_bounded_at_full_resonance_drive_and_accent() {
     // The level sits below both rails (-3 V, +6 V), which would hold any
     // sample: what is bounded here is the voice, not the conversion. At a
-    // full drive, `tanh(g x) / tanh(g)` holds the level within one, so the
+    // full drive, `tanh(g x) / tanh(g)` holds the level within one (the
+    // gain, 8, is past 3, where `approx::tanh` is exactly one), so the
     // output within the level whatever the ladder and the accent do before
     // it. That alone would hide a ladder gone to infinity or NaN, which
     // leaves the saturation pinned at its end: the release after shows the
