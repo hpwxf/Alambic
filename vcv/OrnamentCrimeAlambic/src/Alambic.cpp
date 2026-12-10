@@ -126,12 +126,14 @@ struct Alambic : Module {
 
         config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         // Infinite bounds make the knobs endless (see `kDetentsPerUnit`).
-        configParam(LEFT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Left encoder (channel select)");
-        configParam(RIGHT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Right encoder (offset)");
-        configButton(LEFT_BUTTON_PARAM, "Left encoder switch (reset trigger counters)");
-        configButton(RIGHT_BUTTON_PARAM, "Right encoder switch (zero the offset)");
-        configButton(UP_PARAM, "Up (next output mode)");
-        configButton(DOWN_PARAM, "Down (previous output mode)");
+        // What each control is on every screen, not what one applet makes
+        // of it: the applet shown decides the rest (README, "The panel").
+        configParam(LEFT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Left encoder (picks a line)");
+        configParam(RIGHT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Right encoder (changes the value)");
+        configButton(LEFT_BUTTON_PARAM, "Left encoder switch");
+        configButton(RIGHT_BUTTON_PARAM, "Right encoder switch (long press: freeze)");
+        configButton(UP_PARAM, "Up (slot to the left; long press: routing page)");
+        configButton(DOWN_PARAM, "Down (slot to the right; long press: global page)");
 
         configInput(CV1_INPUT, "CV 1");
         configInput(CV2_INPUT, "CV 2");

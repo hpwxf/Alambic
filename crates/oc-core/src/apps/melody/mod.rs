@@ -19,10 +19,12 @@
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the whole
-//! sequence on `REROLL`. The left switch enters the sequence at the bottom of
-//! the screen: there the left encoder picks a step, the right one moves its
-//! note through the scale, the right switch redraws that step, and the left
-//! switch leaves. `up` and `down` stay the panel's (journal/D-046).
+//! sequence on `REROLL` (its rhythm alone on `R REROLL`). The left switch
+//! enters the sequence at the bottom of the screen: there the left encoder
+//! picks a step, the right one moves its note through the scale, a short
+//! click on the right switch toggles that step's gate and a long press draws
+//! it a new note, and the left switch leaves. `up` and `down` stay the
+//! panel's (journal/D-046).
 
 pub mod scale;
 pub mod sequence;

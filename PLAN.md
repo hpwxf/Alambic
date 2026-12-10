@@ -53,7 +53,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **15** — routage interne (2026-11-27 → 12-07) | ✅ sorties CV d'une app en entrée d'une autre, protocole 11, sonde fiabilisée | [etape-15](docs/plan/avancement/etape-15.md) |
 | **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long | [etape-16](docs/plan/avancement/etape-16.md) |
 | **17** — patch dans un fichier (2026-11-27 → 12-06) | ✅ `cargo probe save` / `load`, TOML lisible par noms | [etape-17](docs/plan/avancement/etape-17.md) |
-| **18** — `ACID` (2026-12-03) | ✅ voix façon TB-303, diode ladder ZDF | [etape-18](docs/plan/avancement/etape-18.md) |
+| **18** — `ACIDITY` (2026-12-03) | ✅ voix façon TB-303, diode ladder ZDF | [etape-18](docs/plan/avancement/etape-18.md) |
 | **19** — patchs sur le module (2026-12-05 → 12-06) | ✅ huit patchs en flash, `PATCH RESET`, `CALIBRATE` dans `GLOBAL`, `-` par défaut | [etape-19](docs/plan/avancement/etape-19.md) |
 | **20** — `ENTROPIC` (2026-12-06) | ✅ bruits filtrés à la Noise Plethora | [etape-20](docs/plan/avancement/etape-20.md) |
 | **21** — `RECORDER` (2026-12-06) | ✅ enregistreur de CV, arena de 256 Kio en OCRAM | [etape-21](docs/plan/avancement/etape-21.md) |

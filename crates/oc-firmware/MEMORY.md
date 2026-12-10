@@ -42,7 +42,7 @@ OCRAM for the heap and uninitialised data.
 | `.data`/`.bss`  | above         | DTCM   | 256 KiB | mutable statics                              |
 | `.rodata`       | `0x2020_0000` | OCRAM  | —       | constants                                    |
 | `.uninit`       | after `.rodata` | OCRAM | 256 KiB | the applets' arena (`arena.rs`, journal/D-062), zeroed once by the firmware |
-| `.heap`         | `0x2020_0000` | OCRAM  | 16 KiB  | heap (currently unused, no allocator)        |
+| `.heap`         | after `.uninit` | OCRAM | 16 KiB  | heap (currently unused, no allocator)        |
 
 Total flash budget is **1984 KiB**, the size of the Teensy 4.0 application
 partition; `cargo xtask flash` refuses images that exceed it, and any loadable
@@ -89,7 +89,8 @@ The property is checked automatically by `cargo xtask size` (checklist item
 before `.vector_table`, with no overlap.
 
 Stack size is 16 KiB and can be overridden at build time through the
-`TEENSY4_STACK_SIZE` environment variable honoured by the BSP build script.
+`TEENSY4_STACK_SIZE` environment variable, which this crate's `build.rs`
+honours (`stack_size_env_override`).
 
 Faulting on overflow is not the same as fitting: the main loop and every
 interrupt share this one stack, and nothing else watches how deep it gets.

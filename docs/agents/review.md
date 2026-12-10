@@ -41,7 +41,9 @@ For a lot touching `oc-board`, an `unsafe` module, the flash layout, the audio i
 * **`unsafe`**: each block's `SAFETY:` comment states an invariant that holds at that line, not a hope; nothing
   outside the module relies on more than it guarantees.
 * **Flash**: nothing reaches the top 64 KiB from `0x601F_0000` but the settings and patches sectors, and never the
-  last sector (`crates/oc-firmware/MEMORY.md`, journal/D-060). A write past it can brick the module.
+  last sector (`crates/oc-firmware/MEMORY.md`, journal/D-060). A write past the settings and patches sectors
+  cannot brick the module (the HalfKay bootloader, on a chip of its own, always flashes it again), but it destroys
+  Teensyduino's restore program in the last sector, the image the 15-second press on PROGRAM writes back.
 * **The audio interrupt**: no allocation, no lock it can wait on, no work proportional to anything but a sample;
   its cost measured against its period (`docs/agents/firmware.md`), the figure in the progress file.
 * **Memory and stack**: the arena not exceeded; `cargo xtask size` and the stack estimate read before and after,

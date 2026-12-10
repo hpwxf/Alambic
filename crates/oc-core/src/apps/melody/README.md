@@ -106,8 +106,8 @@ How a new step is drawn depends on `JUMP`:
   walk compare nearest notes: two pitches a few cents apart are one note.
 
 `REROLL` draws the whole sequence anew by the same rule, all 32 steps, so a
-loop lengthened later also has fresh notes. In the editor, the right click
-redraws one step.
+loop lengthened later also has fresh notes. In the editor, a long press on
+the right encoder redraws one step (see "Editing the steps").
 
 The draws come from one random generator that always starts from the same
 seed: the same patch played the same way replays the same melody on the

@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-027 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR in the initial commit; implemented in lots 4a (conversion) and 4d (calibration wizard) of step 4; [R3](#r3) recorded on consolidation |
-| **Relations** | **revises** D-006 (outputs: affine ⇒ a table per octave; constants neither adjustable nor persisted ⇒ measured and persisted) and D-002 (`AnalogIn` / `AnalogOut` traits); serves D-026; relies on D-028; its entry moved by D-054 |
+| **Commits** | ADR in the initial commit; implemented in lots 4a (conversion) and 4d (calibration wizard) of step 4; [R3](#r3) recorded on consolidation, [R4](#r4) on review |
+| **Relations** | **revises** D-006 (outputs: affine ⇒ a table per octave; constants neither adjustable nor persisted ⇒ measured and persisted) and D-002 (`AnalogIn` / `AnalogOut` traits); serves D-026; relies on D-028; its entry moved by D-054; Rack's and the browser's outputs, played in millivolts, follow D-040 and D-064 ([R4](#r4)) |
 
 ## 1. Context
 
@@ -19,6 +19,9 @@ Before this decision, the backends converted between codes and millivolts themse
 
 A calibration procedure must read raw codes and impose output codes. It must also replace the constants at run
 time. Under D-002, it therefore lives in `oc-core`.
+
+Since D-040 and D-064, VCV Rack and the browser simulator play the voices' millivolts at their own rate, without
+going through DAC codes ([R4](#r4)).
 
 Constraint: no exotic scheme. Following Phazerville keeps the module familiar to its users.
 
@@ -79,7 +82,7 @@ points** ([R2](#r2)).
 
 **Model:**
 
-* Outputs: a table of 11 points per octave and per channel, with linear interpolation. D-006's affine model becomes
+* Outputs: a table of 11 points per channel, one per octave, with linear interpolation. D-006's affine model becomes
   a special case of it.
 * Inputs: an affine model. Each input has its own zero. The four inputs share one slope.
 
@@ -88,9 +91,12 @@ points** ([R2](#r2)).
 * `Calibration::FACTORY` (in `oc_core::calibration`) holds Phazerville's defaults.
 * Input: zero at code 2730, 10 V over 4096 codes, negative slope.
 * Output: `kCalibrationDefaults` offset by `DAC_OFFSET`, then inverted. 0 V is at code 40 984.
-* The simulator and Rack convert with it (the mocks of `oc_core::testing`).
-* At factory calibration, the three backends therefore read and produce the same codes.
-* `board.rs` holds no calibration constant any more.
+* The simulators and Rack make their input codes with it (the mocks of `oc_core::testing`). At factory
+  calibration, the four backends therefore read the same codes.
+* Outputs ([R4](#r4)): the firmware and the terminal simulator write codes through the engine's calibration; VCV
+  Rack and the browser simulator play `Player`'s millivolts directly (D-040, D-064). A trim of the outputs in the
+  wizard therefore moves the module's and the terminal simulator's outputs, not Rack's nor the browser's.
+* `oc-board` (formerly `board.rs`) holds no calibration constant any more.
 
 **Procedure** ([R2](#r2)): `oc_core::wizard::CalibrationWizard` follows Phazerville's order: "Start fresh?", a
 low point (−3 V, table point 0) and a high point (+5 V, point 8) for each DAC from A to D, the input zero, the input
@@ -177,3 +183,13 @@ interpolation, octave-by-octave fine-tuning, "Start fresh?" at the start, "Save 
   draft of `SETUP` with it. Aborting restores the settings in force.
 * The text in force had kept "from `SETUP`"; this revision records the change.
 * Field 3 keeps the choices only; the steps and controls move to the root `README.md` and `wizard.rs`.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-10: outputs played in millivolts in Rack and the browser (recorded on review)
+
+* Field 3 said the three backends read and produce the same codes. Since D-040, Rack plays `Player`'s millivolts at
+  its own rate and writes no DAC code; the browser simulator (D-064) does the same. The inputs still go through
+  codes on every backend; the outputs go through the calibration on the module and in the terminal simulator only.
+* `board.rs` became the `oc-board` crate (D-007); field 3 names it.
+* Found by the code review of 2026-12-09 (issue #89).
