@@ -92,6 +92,8 @@ button, .file {
   cursor: pointer;
 }
 button:disabled, .file:has(input:disabled) { opacity: 0.5; cursor: default; }
+/* The module stopped: its panel takes no gesture until it is restarted. */
+.faceplate.stopped .controls { opacity: 0.5; pointer-events: none; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.small { padding: 2px 8px; font-size: 0.85rem; }
 .file input { display: none; }
