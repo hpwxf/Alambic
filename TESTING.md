@@ -4,7 +4,7 @@ This document maps every verification level to a command, what to look at,
 and what it does (or does not) prove. It describes procedures, not results:
 what a run on the module measured goes in the step's progress file
 (`docs/plan/avancement/etape-N.md`, French), and what is still unverified in
-the reserves of `PLAN.md`.
+the reserves of `docs/plan/roadmap.md`.
 
 ## Quick reference
 
@@ -1588,8 +1588,9 @@ and expensive),
 plus the `.hex` SHA-256 in the log), with the resulting `.hex` uploaded as a
 build artefact, and `cargo bench --no-run` to catch
 benchmark compilation rot without paying for timing runs on shared runners.
-CI covers Levels 0, 0b (its `cargo xtask deps` part), 1, 2, 4, 6, 7 and 8, plus the VCV Rack ABI robustness tests
-(`oc-vcv-ffi` is a default workspace member); Levels 3 (bench timings), 5
-and 9, and the C++ plugin build against a real Rack SDK, are manual by
+CI covers Levels 0, 0b (its `cargo xtask deps` part), 1, 2, 4, 6, 7 and 8,
+plus the VCV Rack ABI robustness tests
+(`oc-vcv-ffi` is a default workspace member); Levels 3 (bench timings), 5,
+5b and 9, and the C++ plugin build against a real Rack SDK, are manual by
 nature — the last needs a downloaded SDK CI does not provision — and are
 not, and should not be, run unattended.

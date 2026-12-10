@@ -122,11 +122,14 @@ gain on CV1 at +1 V then +3 V by loopback, "Save values?". The steps and control
 * **Phazerville rather than Squares-and-Circles.** A familiar scheme makes the module approachable for its users.
   Squares-and-Circles calibrates the inputs better, but is less known. It remains the way out if the input gains
   diverge (§ 5).
-* **A rather than B.** A single conversion, in the core, is tested once. It cannot diverge between backends. B
-  changed less code, but each backend would have carried its own conversion and a state driven by the core. A's
-  price, three backends to adapt, is paid once.
+* **A rather than B.** A single conversion, in the core, is tested once. Wherever a backend converts, it is this
+  one, so it cannot diverge between backends; Rack and the browser simulator do not convert their outputs at all
+  ([R4](#r4)). B changed less code, but each backend would have carried its own conversion and a state driven by the
+  core. A's price, three backends to adapt, was paid once.
 * **A shared factory calibration rather than one per backend** ([R1](#r1)). It is truer to D-002. An "ideal"
-  converter would make the simulator diverge from the module precisely where calibration acts.
+  converter would make the simulator diverge from the module precisely where calibration acts. On the outputs, Rack
+  and the browser simulator accept that divergence since D-040 and D-064: they play the voices at their own rate, in
+  millivolts ([R4](#r4)); the terminal simulator keeps the module's path.
 * **Two points rather than octave-by-octave fine-tuning** ([R2](#r2)). The procedure stays short. The 11-point
   table keeps fine-tuning possible later, without changing the model.
 * **32 ticks ignored before averaging** ([R2](#r2)). The outputs only take their new level on the next tick.
@@ -139,6 +142,8 @@ gain on CV1 at +1 V then +3 V by loopback, "Save values?". The steps and control
 * Input noise that prevents a stable zero. We would lengthen the average.
 * A measurable cost of the conversion in `oc-core` at D-023's rate. We would precompute.
 * Outputs clearly non-linear between −3 V and +5 V. We would add octave-by-octave fine-tuning to the wizard.
+* A need to hear a calibration's effect in Rack or the browser simulator. Their outputs would go through codes again
+  ([R4](#r4)).
 
 ## Revisions
 
@@ -191,5 +196,6 @@ interpolation, octave-by-octave fine-tuning, "Start fresh?" at the start, "Save 
 * Field 3 said the three backends read and produce the same codes. Since D-040, Rack plays `Player`'s millivolts at
   its own rate and writes no DAC code; the browser simulator (D-064) does the same. The inputs still go through
   codes on every backend; the outputs go through the calibration on the module and in the terminal simulator only.
+  Fields 1, 3, 4 and 5 and the header say so.
 * `board.rs` became the `oc-board` crate (D-007); field 3 names it.
 * Found by the code review of 2026-12-09 (issue #89).
