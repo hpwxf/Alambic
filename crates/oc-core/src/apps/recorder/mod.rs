@@ -28,8 +28,8 @@ pub mod take;
 use core::fmt::Write as _;
 
 use self::take::{
-    COLUMNS, COLUMNS_U32, Kind, MAX_VOICES, Position, Rate, Rebuild, Speed, Take, add_to_overview,
-    clear_overview, column, overview,
+    COLUMNS, COLUMNS_U32, Carry, Kind, MAX_VOICES, Position, Rate, Rebuild, Speed, Take,
+    add_to_overview, clear_overview, column, overview,
 };
 use crate::acceleration::Turn;
 use crate::apps::common::steps::{HIGH_MV, wrapped};
@@ -340,7 +340,7 @@ pub struct RecorderApp {
     ended: bool,
     /// What the last steps of the playback left below a 16.16 frame, so
     /// that the playhead does not drift behind the rate.
-    carry: u64,
+    carry: Carry,
     overview: Overview,
     /// Time since the last frame written.
     since_frame: u32,
@@ -383,7 +383,7 @@ impl RecorderApp {
                 refusal: None,
                 position: Position(0),
                 ended: false,
-                carry: 0,
+                carry: Carry::ZERO,
                 overview: Overview {
                     scale: 1,
                     rebuild: None,
@@ -590,7 +590,7 @@ impl RecorderApp {
     fn rewind(&mut self) {
         self.position = Position::at(self.take.start);
         self.ended = false;
-        self.carry = 0;
+        self.carry = Carry::ZERO;
     }
 
     /// Does what was asked of the transport.

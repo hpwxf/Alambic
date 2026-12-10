@@ -8,7 +8,7 @@
 
 use oc_core::apps::param::ParamValue;
 use oc_core::apps::recorder::take::{
-    COLUMNS, Kind, MAX_VOICES, OVERVIEW_WORDS, Position, Rate, Speed, overview,
+    COLUMNS, Carry, Kind, MAX_VOICES, OVERVIEW_WORDS, Position, Rate, Speed, overview,
 };
 use oc_core::apps::recorder::{RecorderApp, Refusal, Setting, Transport};
 use oc_core::apps::{App, AppHost, AppId, InputSnapshot};
@@ -130,6 +130,19 @@ fn with_one_voice_b_stays_silent_while_recording_as_in_playback() {
     assert_eq!(rig.tick([1, 2, 3, 4]), [1, 0, 0, 0], "recording");
     rig.act(PLAY);
     assert_eq!(rig.tick([1, 2, 3, 4]), [1, 0, 0, 0], "playing");
+}
+
+#[test]
+fn appending_to_a_take_of_one_voice_keeps_b_silent() {
+    let mut rig = Rig::arena();
+    rig.set(Setting::Voices, ParamValue::Number(1));
+    rig.record([1, 2]);
+    // The take's voices win over the settings' while appending.
+    rig.set(Setting::Voices, ParamValue::Number(2));
+    rig.set(Setting::Mode, ParamValue::Choice(1));
+    rig.act(REC);
+    assert_eq!(rig.tick([3, 4, 5, 6]), [3, 0, 0, 0]);
+    assert_eq!(rig.app.take().voices, 1);
 }
 
 #[test]
@@ -339,7 +352,7 @@ fn the_playback_step_is_exact_at_every_extreme() {
             * u128::from(recorded))
             << 16;
         let per_second = u128::from(divisor) * u128::from(now) * 1_000_000;
-        let mut carry = 0;
+        let mut carry = Carry::ZERO;
         let mut position = 0_u128;
         for ticks in 1..=5 {
             position += u128::from(speed.step(elapsed, rate, &mut carry));
@@ -350,6 +363,37 @@ fn the_playback_step_is_exact_at_every_extreme() {
             );
         }
     }
+}
+
+#[test]
+fn a_step_past_a_u64_saturates() {
+    // Out of reach of any tempo: `X255`, every period and tick at its
+    // largest against a clock of 1 µs.
+    let mut carry = Carry::ZERO;
+    let step = Speed::new((255, 1), Some((u32::MAX, 1))).step(u32::MAX, Rate::Khz1, &mut carry);
+    assert_eq!(step, u64::MAX);
+    let total = (u128::from(u32::MAX) * 1_000 * 255 * u128::from(u32::MAX)) << 16;
+    assert_eq!(
+        u128::from(carry.remainder()),
+        total % 1_000_000,
+        "the carry stays exact"
+    );
+}
+
+#[test]
+fn a_change_of_speed_carries_less_than_a_fraction_bit() {
+    // A remainder left against a large divisor (`SPEED CLOCK`, `RATIO /4`,
+    // a 2 s clock) was once added as it was to the next speed's: at `X4`,
+    // the next tick jumped about 121 frames.
+    let slow = Speed::new((1, 4), Some((2_000_000, 2_000_000)));
+    let fast = Speed::new((4, 1), None);
+    let mut carry = Carry::ZERO;
+    // 13 µs at a quarter speed: 212.992 bits of a frame's 16-bit fraction.
+    assert_eq!(slow.step(13, Rate::Khz1, &mut carry), 212);
+    assert_eq!(carry.remainder(), 7_936_000_000_000, "0.992 out of 8e12");
+    // 1 ms at four times: 4 frames, the 0.992 carried over at its scale.
+    assert_eq!(fast.step(1_000, Rate::Khz1, &mut carry), 4 << 16);
+    assert_eq!(carry.remainder(), 992_000, "0.992 out of 1e6");
 }
 
 #[test]
