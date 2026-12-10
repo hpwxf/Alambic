@@ -82,6 +82,7 @@ rationale behind each crate is in the journal entry cited.
 | Pre-flash validation | `crates/oc-image/src/validate.rs` |
 | Flash contents from an ELF or a HEX; HalfKay reports | `crates/oc-image/src/flash.rs` (`hex.rs`, `boot.rs`); `crates/oc-halfkay/src/lib.rs` |
 | Flash orchestration (the gated HEX of `hex` and `flash`, confirm, invoke loader) | `xtask/src/flash.rs` |
+| The rule tests (`unsafe` files, pins, applet guides) and the lexer they read code with | `xtask/tests/unsafe_rule.rs`, `pin_rule.rs`, `applet_guides.rs`; `xtask/tests/common/mod.rs` (journal/D-017) |
 | The dependency policy: licences, sources, exceptions and their dates; RustSec advisories | `xtask/src/deps.rs` (test of the real command: `xtask/tests/deps_colour.rs`), `deny.toml`, `.github/workflows/advisories.yml` (journal/D-065) |
 | The browser probe and flasher | `crates/oc-web/src/lib.rs`, `web/`, `xtask/src/web.rs` |
 | The browser simulator: ticks among samples, buttons held by the hand, generators, monitor, exports | `crates/oc-websim/src/sim.rs`, `inputs.rs`, `monitor.rs`, `abi.rs`; `web/sim/worklet.js`, `web/sim/sim.js`; `xtask/src/websim.rs` |

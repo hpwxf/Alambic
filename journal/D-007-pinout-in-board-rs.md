@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-007 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `ec140ed` (table and constants), `a8f3560` (pad configuration: 22 kΩ pull-up and hysteresis); revisions: see [R1](#r1) to [R3](#r3) |
+| **Commits** | `ec140ed` (table and constants), `a8f3560` (pad configuration: 22 kΩ pull-up and hysteresis); revisions: see [R1](#r1) to [R4](#r4) |
 | **Relations** | the crate split of D-003; `oc-board` made a crate by D-038; the DAC's chip select given to LPSPI4 by D-033; the calibration constants moved out by D-027 (D-006) |
 
 ## 1. Context
@@ -17,7 +17,8 @@ an input (an analog CV input, for instance). The exact pinout of the TLM Audio b
 derived.
 
 Since then, the real-time path became a crate of its own, which reads the board's facts as the firmware does
-([R2](#r2)).
+([R2](#r2)). The test looked for pin tokens only: a GPIO line by its offset in a port (`without_pin(port, 3)`), or
+the IOMUXC and GPIO registers, drive a pad without naming a pin (issue #95, [R4](#r4)).
 
 ## 2. Options considered
 
@@ -51,7 +52,13 @@ Since then, the real-time path became a crate of its own, which reads the board'
 * ADC channels are resolved from the pad types (`imxrt-iomuxc`) and copied into `CV_ADC_CHANNELS` only for a
   consistency assertion. The order `CV1..CV4` (pins 19, 18, 20, 17) is not the pins' order, and the table says so.
 * `xtask/tests/pin_rule.rs` fails if a source of `oc-firmware`, `oc-board` or `oc-realtime` other than the table's
-  file names a BSP pin token (`P13`, `p13`) outside a comment. It runs on the host, in `cargo test` and in CI.
+  file reaches a pad in its code (comments and literals aside, D-017): a BSP pin token (`P13`, `p13`); a pad by its
+  chip name (`GPIO_B0_03`, `gpio_b0`, `into_pads`); the IOMUXC or GPIO registers, by instance, module, register
+  (`GDIR`, `SW_MUX_CTL_PAD_*`) or address; `without_pin` with an offset other than a port offset the table's file
+  declares (`board::LED_GPIO2_OFFSET`); a module named `board` that is not `oc-board`; `include!` and `#[path]`
+  ([R4](#r4)). What it cannot see is the review's: an address not written as one literal (it needs `unsafe`,
+  D-003), the `ral` modules under an alias, a pad driven inside another crate's function or macro. It runs on the
+  host, in `cargo test` and in CI.
 * `oc-board` also holds the board's other facts: clocks, the shared bus's timings, the real-time path's budgets
   ([R3](#r3)).
 
@@ -73,6 +80,8 @@ Since then, the real-time path became a crate of its own, which reads the board'
 * A second board (Teensy 4.1): the table would become a trait or one module per board.
 * A pinout error found on a module: a cross-check between the comment table and `split`, which the test does not
   cover today.
+* A pad driven outside the table by a route the test does not see: a check on the image (the symbols that write the
+  IOMUXC and GPIO blocks) rather than on the sources ([R4](#r4)).
 
 ## Revisions
 
@@ -124,3 +133,20 @@ Changes made elsewhere and not recorded here at the time:
   only the reset as a GPIO.
 * **The board's other facts** (D-033, D-038): clocks, the shared bus's timings and the real-time path's budgets
   live in `oc-board` beside the pinout.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-10: pads reached without a pin name (issue #95)
+
+* The test looked for `P13` and `p13` only, a line at a time cut at `//`. `gpio::Output::without_pin(port, 3)`, or
+  a write to `GDIR` or to an IOMUXC register, drove a pad without either.
+* It now reads code through the lexer of D-017 ([R11](D-017-ci-and-lint-policy.md#r11)) and also refuses the pads'
+  chip names, the IOMUXC and GPIO register blocks (instances, `ral` modules, the registers that set a pad's function
+  or direction, addresses in those blocks) and `without_pin` unless its offset is `board::NAME`, `NAME` a
+  `const <SIGNAL>_GPIO<N>_OFFSET` of the table's file. `boot_led.rs`, whose offset is `board::LED_GPIO2_OFFSET`,
+  passes.
+* So that `board::` means `oc-board`, a module named `board` is refused unless it binds `oc-board` (`oc_board as
+  board`, `oc_board::{self as board}`, `crate::board`); `include!` and `#[path]`, which would bring code from a file
+  the test does not read, are refused in the three crates.
+* Each new form is a case of the test's own, seen failing against the former check first; the review found the
+  local `mod board`, the board's other constants, `ral::{gpio}` and `include!`, closed in the same lot.
