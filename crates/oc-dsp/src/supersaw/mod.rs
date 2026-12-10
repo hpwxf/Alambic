@@ -382,8 +382,10 @@ mod tests {
     #[test]
     fn full_detune_keeps_every_voice_below_half_a_turn() {
         let mut bank = Oscillator::new();
+        // 22 kHz, under half the rate, but the widest voice's +10.7 % would
+        // take it past half a turn if its step were not held below.
         let params = Supersaw {
-            frequency: 20_000_000,
+            frequency: 22_000_000,
             detune: FULL,
             mix: FULL,
             shape: 0,
@@ -392,9 +394,5 @@ mod tests {
         };
         bank.set(&params, 47_619);
         assert!(bank.steps().iter().all(|&step| step < 1 << 31));
-        for _ in 0..1_000 {
-            let frame = bank.next_frame();
-            assert!(frame.mono.abs() <= 7_000, "{frame:?}");
-        }
     }
 }

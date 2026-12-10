@@ -252,24 +252,42 @@ fn a_slide_released_halfway_takes_the_note_at_once() {
 
 #[test]
 fn it_stays_bounded_at_full_resonance_drive_and_accent() {
+    // The level sits below both rails (-3 V, +6 V), which would hold any
+    // sample: what is bounded here is the voice, not the conversion. At a
+    // full drive, `tanh(g x) / tanh(g)` holds the level within one, so the
+    // output within the level whatever the ladder and the accent do before
+    // it. That alone would hide a ladder gone to infinity or NaN, which
+    // leaves the saturation pinned at its end: the release after shows the
+    // ladder's state stayed finite.
+    const LEVEL: i32 = 2_000;
     let mut params = struck(sound(), true);
     params.resonance = FULL;
     params.drive = FULL;
     params.accent = FULL;
     params.env_mod = FULL;
     params.cutoff = FULL;
-    params.amplitude = 3_000;
+    params.amplitude = LEVEL;
     params.note.accented = true;
     let mut voice = voice_with(&params);
+    let mut loudest = 0;
     for index in 0..samples(10_000) {
         if index % samples(125) == 0 {
             params = struck(params, true);
-            params.frequency = [55_000, 110_000, 880_000, 2_000_000][index % 4];
+            params.frequency = [55_000, 110_000, 880_000, 2_000_000][(index / samples(125)) % 4];
             voice.apply(&Coefficients::new(&params, RATE));
         }
-        let frame = voice.next_frame();
-        assert!(frame.out.abs() <= 3_000 * 2, "{} at {index}", frame.out);
+        let out = voice.next_frame().out;
+        assert!(out.abs() <= LEVEL, "{out} at {index}");
+        loudest = loudest.max(out.abs());
     }
+    assert!(loudest > LEVEL / 2, "it sounds: {loudest} mV");
+    params.note.gate = false;
+    voice.apply(&Coefficients::new(&params, RATE));
+    let _ = peak(&mut voice, samples(30));
+    assert!(
+        peak(&mut voice, samples(20)) <= 1,
+        "silent 30 ms after the gate"
+    );
 }
 
 #[test]
