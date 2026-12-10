@@ -244,8 +244,10 @@ mod tests {
             for x in values(&[low, high]) {
                 let held = hold(x, low, high);
                 let reference = x.max(low).min(high);
-                // `max` and `min` may give a zero against a zero either sign.
-                let either = x == 0.0 && (low == 0.0 || high == 0.0);
+                // `max` and `min` may give a zero against a zero either sign,
+                // whatever brought the value to that zero (a NaN held at
+                // `low`, then `min` against `high`): x86 and aarch64 differ.
+                let either = reference == 0.0 && (low == 0.0 || high == 0.0);
                 if either {
                     assert_eq!(held, reference, "{x:?} in {low}..={high}");
                 } else {
