@@ -279,6 +279,11 @@ cargo run -p oc-sim -- run --record bug.scn   # interact, then quit
 cargo run -p oc-sim -- replay bug.scn         # headless replay, prints final state
 ```
 
+A recording opens on the input levels in force and replays from a module
+freshly powered on: an applet chosen or a patch loaded before it is not in
+the file (journal/D-013, R4). Start recording first, or press `o` (restart)
+once it runs.
+
 **Proves:** the engine's behaviour and rendering are correct and
 bit-for-bit deterministic for a known input sequence.
 **Does not prove:** anything about the TUI's own input handling (Level 5) or
@@ -320,7 +325,9 @@ screen equal to the terminal simulator's at the same tick; a click shorter
 than the debounce still pressing, a long hold lasting, a *long* press past
 the long-press threshold doing what a click does not; the generators and
 the monitor; the flash images kept by the host surviving a restart; a whole
-session through the exported functions.
+session through the exported functions; a recording started after a level
+was set replaying the outputs the page played; the CV range, a render's
+frame count and the inbox's cap as the module exports them.
 
 By hand, in the browser: *Power on*, the splash then the empty slot `-`, the
 console free of errors; `m` opens the menu; launch `TONE` (left encoder to
@@ -328,6 +335,10 @@ console free of errors; `m` opens the menu; launch `TONE` (left encoder to
 (triangle); the four scopes show the four shapes. Grabbing an encoder's cap
 without moving presses nothing. *long* on `DOWN` opens `GLOBAL`; save a patch, reload the page, power on: the patch is listed.
 A clock on TR1 lights its LED on every beat; an LFO on CV1 moves its reading.
+CV1's slider at either end reads the range the hint gives (−3.33 V and
++6.67 V). *Record*, then *Forget them*: `session.scn`
+downloads and the button reads *Record* again. Hold `↑`, switch to another
+window, come back: `UP` is no longer held.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.

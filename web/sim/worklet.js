@@ -23,6 +23,8 @@ class AlambicProcessor extends AudioWorkletProcessor {
     /** The compiled module, instantiated again at each boot. */
     this.module = WebAssembly.compile(options.processorOptions.wasm);
     this.exports = null;
+    /** Between a boot and its instance: gestures wait in `queue`. */
+    this.booting = false;
     this.queue = [];
     this.scopeWindow = 480;
     this.sinceView = 0;
@@ -34,18 +36,22 @@ class AlambicProcessor extends AudioWorkletProcessor {
       this.boot(message);
     } else if (this.exports) {
       this.guard(() => this.apply(message));
-    } else {
+    } else if (this.booting) {
       this.queue.push(message);
     }
+    // Otherwise the module stopped: the gesture is dropped, never replayed
+    // into the instance the user's Restart boots.
   }
 
   /** Starts a fresh module, with the flash images the page keeps. */
   async boot({ settings, patches }) {
     this.exports = null;
+    this.booting = true;
     try {
       const instance = await WebAssembly.instantiate(await this.module, {});
       const x = instance.exports;
       const rate = x.oc_sim_start(Math.round(sampleRate));
+      const cvRange = { min: x.oc_sim_cv_min(), max: x.oc_sim_cv_max() };
       this.exports = x;
       const kept = {
         settings: this.keep("settings", settings),
@@ -53,8 +59,9 @@ class AlambicProcessor extends AudioWorkletProcessor {
       };
       const queued = this.queue;
       this.queue = [];
+      this.booting = false;
       for (const message of queued) this.apply(message);
-      this.port.postMessage({ type: "ready", rate, kept });
+      this.port.postMessage({ type: "ready", rate, kept, cvRange });
     } catch (error) {
       this.fail(error);
     }
@@ -65,8 +72,10 @@ class AlambicProcessor extends AudioWorkletProcessor {
     const x = this.exports;
     const len = bytes ? bytes.byteLength : 0;
     if (len) {
+      // Null for a file larger than any image: nothing is written, and the
+      // module refuses the size below.
       const at = x.oc_sim_inbox(len);
-      new Uint8Array(x.memory.buffer, at, len).set(new Uint8Array(bytes));
+      if (at) new Uint8Array(x.memory.buffer, at, len).set(new Uint8Array(bytes));
     }
     return kind === "settings" ? x.oc_sim_keep_settings(len) : x.oc_sim_keep_patches(len);
   }
@@ -74,7 +83,8 @@ class AlambicProcessor extends AudioWorkletProcessor {
   /** The `len` bytes of the module's outbox, copied out. */
   outbox(len) {
     const x = this.exports;
-    return new Uint8Array(x.memory.buffer, x.oc_sim_outbox(), len).slice();
+    const at = x.oc_sim_outbox();
+    return new Uint8Array(x.memory.buffer, at, len).slice();
   }
 
   apply(message) {
@@ -142,6 +152,8 @@ class AlambicProcessor extends AudioWorkletProcessor {
       }
     }
     this.exports = null;
+    this.booting = false;
+    this.queue = [];
     this.port.postMessage({ type: "crash", error: String(error), panic });
   }
 
@@ -157,12 +169,22 @@ class AlambicProcessor extends AudioWorkletProcessor {
     }
     this.guard(() => {
       const x = this.exports;
-      const at = x.oc_sim_render(frames);
-      const samples = new Float32Array(x.memory.buffer, at, 2 * frames);
-      for (let i = 0; i < frames; i++) {
-        left[i] = samples[2 * i];
-        right[i] = samples[2 * i + 1];
+      // A render gives at most the module's own limit: a longer block is
+      // rendered in parts, each read only as far as it goes.
+      let done = 0;
+      while (done < frames) {
+        const at = x.oc_sim_render(frames - done);
+        const count = x.oc_sim_rendered();
+        if (!count) break;
+        const samples = new Float32Array(x.memory.buffer, at, 2 * count);
+        for (let i = 0; i < count; i++) {
+          left[done + i] = samples[2 * i];
+          right[done + i] = samples[2 * i + 1];
+        }
+        done += count;
       }
+      left.fill(0, done);
+      right.fill(0, done);
       this.sinceView += frames;
       if (this.sinceView >= sampleRate / VIEWS_PER_SECOND) {
         this.sinceView = 0;
@@ -175,9 +197,14 @@ class AlambicProcessor extends AudioWorkletProcessor {
   /** The screen, the levels, the scopes and any image or note to keep. */
   sendView() {
     const x = this.exports;
-    const pixels = new Uint8Array(x.memory.buffer, x.oc_sim_pixels(), PIXELS).slice();
-    const status = new Int32Array(x.memory.buffer, x.oc_sim_status(), STATUS_LEN).slice();
-    const scope = new Int16Array(x.memory.buffer, x.oc_sim_scope(this.scopeWindow), SCOPE_LEN).slice();
+    // Each export called before `memory.buffer` is read: a call that grew
+    // the memory would detach a view taken before it.
+    const pixelsAt = x.oc_sim_pixels();
+    const pixels = new Uint8Array(x.memory.buffer, pixelsAt, PIXELS).slice();
+    const statusAt = x.oc_sim_status();
+    const status = new Int32Array(x.memory.buffer, statusAt, STATUS_LEN).slice();
+    const scopeAt = x.oc_sim_scope(this.scopeWindow);
+    const scope = new Int16Array(x.memory.buffer, scopeAt, SCOPE_LEN).slice();
     const view = { type: "view", pixels, status, scope };
     const unsaved = x.oc_sim_take_unsaved();
     if (unsaved & 1) view.settings = this.outbox(x.oc_sim_settings_image());

@@ -13,10 +13,12 @@
 //! one [`WebSim`] in a thread-local cell, which every export borrows. The
 //! `no_mangle` attribute is the only `unsafe` of the crate, hence the
 //! module-level allowance below. A call before [`oc_sim_start`] does nothing
-//! and returns zero or null.
+//! and returns zero or null, but for the constants ([`oc_sim_cv_min`],
+//! [`oc_sim_cv_max`]).
 //!
 //! A panic traps: the worklet catches the trap, reads the message
-//! ([`oc_sim_panic`]), and starts a new instance.
+//! ([`oc_sim_panic`]), and drops the instance; it drops the gestures sent
+//! until the page boots a new one, which only the user's *Restart* does.
 
 #![expect(
     unsafe_code,
@@ -28,13 +30,24 @@ use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::ptr;
 
+use oc_core::calibration::{CV_IN_MAX_MV, CV_IN_MIN_MV};
 use oc_core::patch::store::Started;
-use oc_core::platform::{BUTTONS, CV_CHANNELS, TRIGGER_CHANNELS};
+use oc_core::platform::{BUTTONS, CV_CHANNELS, MilliVolts, TRIGGER_CHANNELS};
 use oc_core::settings::LoadOutcome;
+use oc_core::testing::{MEMORY_FLASH_BYTES, PATCH_MEMORY_FLASH_BYTES};
 
 use crate::inputs::{Clock, CvSource, Lfo, Shape, TriggerSource};
 use crate::monitor::Route;
 use crate::sim::WebSim;
+
+/// The most bytes [`oc_sim_inbox`] makes room for: the largest flash image
+/// the page can hand over. A larger file is none of them, and making room
+/// for it first could run the module out of memory.
+pub const INBOX_MAX: usize = if MEMORY_FLASH_BYTES > PATCH_MEMORY_FLASH_BYTES {
+    MEMORY_FLASH_BYTES
+} else {
+    PATCH_MEMORY_FLASH_BYTES
+};
 
 /// The length of [`oc_sim_status`]'s block, in `i32`.
 ///
@@ -91,12 +104,38 @@ pub extern "C" fn oc_sim_start(rate_hz: u32) -> u32 {
     rate
 }
 
-/// Renders `frames` samples (at most [`crate::sim::MAX_FRAMES`]) and returns
-/// where they lie: `2 × frames` `f32`, left and right interleaved.
+/// Renders `frames` samples, at most [`crate::sim::MAX_FRAMES`], and
+/// returns where they lie: left and right interleaved, `2 ×`
+/// [`oc_sim_rendered`] `f32`.
 #[must_use]
 #[unsafe(no_mangle)]
 pub extern "C" fn oc_sim_render(frames: u32) -> *const f32 {
     with_sim(ptr::null(), |sim| sim.render(index(frames)).as_ptr())
+}
+
+/// How many frames the last [`oc_sim_render`] gave: fewer than asked when
+/// asked more than [`crate::sim::MAX_FRAMES`], so the worklet renders a
+/// longer block in parts rather than read past the samples.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_rendered() -> u32 {
+    with_sim(0, |sim| u32::try_from(sim.rendered()).unwrap_or(0))
+}
+
+/// The lowest level a CV input reads, in millivolts: the page's sliders
+/// reach it, rather than copy a value that drifts from the core's.
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_cv_min() -> MilliVolts {
+    CV_IN_MIN_MV
+}
+
+/// The highest level a CV input reads, in millivolts; see
+/// [`oc_sim_cv_min`].
+#[must_use]
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_cv_max() -> MilliVolts {
+    CV_IN_MAX_MV
 }
 
 /// Presses (`down` non-zero) or releases button `index`: 0 the left
@@ -270,13 +309,20 @@ pub extern "C" fn oc_sim_scope(window: u32) -> *const i16 {
     with_sim(ptr::null(), |sim| sim.scope(index(window)).as_ptr())
 }
 
-/// Makes room for `len` bytes the page writes next, and returns where.
+/// Makes room for `len` bytes the page writes next, and returns where;
+/// null, the inbox emptied, for more than [`INBOX_MAX`]: the page then
+/// writes nothing, and the function it calls next refuses the size.
 #[must_use]
 #[unsafe(no_mangle)]
 pub extern "C" fn oc_sim_inbox(len: u32) -> *mut u8 {
     INBOX.with_borrow_mut(|inbox| {
         inbox.clear();
-        inbox.resize(index(len), 0);
+        let len = index(len);
+        if len > INBOX_MAX {
+            *inbox = Vec::new();
+            return ptr::null_mut();
+        }
+        inbox.resize(len, 0);
         inbox.as_mut_ptr()
     })
 }
@@ -395,6 +441,7 @@ pub extern "C" fn oc_sim_outbox() -> *const u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::MAX_FRAMES;
 
     /// The bytes the outbox holds, as the page reads them.
     fn outbox(len: u32) -> Vec<u8> {
@@ -408,6 +455,48 @@ mod tests {
         assert!(oc_sim_pixels().is_null());
         assert_eq!(oc_sim_keep_settings(0), -2);
         oc_sim_button(2, 1);
+    }
+
+    /// The page takes the inputs' range from the module: the core's, the
+    /// rails a hand level reaches (issue #85).
+    #[test]
+    fn the_cv_range_is_the_cores() {
+        use oc_core::calibration::{CV_IN_MAX_MV, CV_IN_MIN_MV};
+
+        assert_eq!(oc_sim_cv_min(), CV_IN_MIN_MV);
+        assert_eq!(oc_sim_cv_max(), CV_IN_MAX_MV);
+        assert_eq!(oc_sim_start(48_000), 48_000);
+        oc_sim_cv_hand(0, oc_sim_cv_min());
+        oc_sim_cv_hand(1, oc_sim_cv_max());
+        let _ = oc_sim_render(128);
+        let _ = oc_sim_status();
+        let status = STATUS.with_borrow(|block| *block);
+        assert_eq!(status[4..6], [CV_IN_MIN_MV, CV_IN_MAX_MV]);
+    }
+
+    /// A block longer than one render gives says how much it gave, so the
+    /// worklet never reads past it (issue #85).
+    #[test]
+    fn a_render_says_how_many_frames_it_gave() {
+        assert_eq!(oc_sim_start(48_000), 48_000);
+        let too_many = u32::try_from(MAX_FRAMES).unwrap() + 1;
+        assert!(!oc_sim_render(too_many).is_null());
+        assert_eq!(oc_sim_rendered(), too_many - 1);
+        let _ = oc_sim_render(128);
+        assert_eq!(oc_sim_rendered(), 128);
+    }
+
+    /// No image is larger than [`INBOX_MAX`]: a larger import is refused
+    /// before any room is made for it (issue #85).
+    #[test]
+    fn an_inbox_larger_than_any_image_is_refused() {
+        assert_eq!(oc_sim_start(48_000), 48_000);
+        let largest = u32::try_from(INBOX_MAX).unwrap();
+        assert!(!oc_sim_inbox(largest).is_null());
+        assert!(oc_sim_inbox(largest + 1).is_null());
+        assert!(INBOX.with_borrow(Vec::is_empty));
+        assert_eq!(oc_sim_keep_patches(largest + 1), -1);
+        assert_eq!(oc_sim_keep_settings(largest + 1), -1);
     }
 
     #[test]

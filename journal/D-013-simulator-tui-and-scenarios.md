@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-013 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
 | **Commits** | `84f9d86` (simulator), `384cb2b` (octant glyphs), `baf70c7` (screens regenerated), `d97db13` (AZERTY / QWERTY, button counters), `a839a03` (`m` key, `SETTLE_TICKS`); revisions: `f862a9e` ([R1](#r1)), `c339f5c` ([R2](#r2)) |
@@ -68,6 +68,10 @@ Needs that appeared later:
 * A scenario is a text file, one input event per line, prefixed by its tick (`crates/oc-sim/src/scenario.rs`). It is
   recorded with `run --record` and replayed without a terminal with `replay`. The app menu's button chord is two
   `button` events at the same tick.
+* A scenario holds inputs only, and replays from a module freshly powered on. A recording therefore opens on the
+  inputs in force: each CV level, trigger and button not at rest is stated at its first tick
+  (`Simulator::start_recording`). What is not an input stays out: the applets chosen, the settings changed and the
+  flash images loaded before it ([R4](#r4)).
 * Each scenario has a reference screen, regenerated with `UPDATE_SCREENS=1`, never edited by hand. A test checks
   that every scenario file has its test and its reference screen.
 * Reference screens are always rendered in braille, whatever the features; the interface follows the `octant`
@@ -151,3 +155,17 @@ The signal of R0 was answered without a revision here.
   `cargo run -p oc-sim` and the scenario tests are unchanged.
 * `Simulator` gains `advance` (a tick that plays nothing), `patch` and `set_played`, and flash images kept by the
   host (`keep_settings_image`, `keep_patches_image`, `take_unsaved`) beside the files.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-10: a recording opens on the inputs in force (issue #84)
+
+* The review of 2026-12-09 found that a recording started after a level was set did not replay what was heard: CV2
+  at 2 V, a second run, a second recorded gave a scenario of `ticks 2000` alone; the page played `[0, 2000, 0, 0]`,
+  the replay `[0, 0, 0, 0]`.
+* `start_recording` now states, at the recording's first tick, each CV level, trigger and button not at rest. A
+  module at rest states nothing, so a recording from the start (`run --record`) is unchanged.
+* What is not an input is not in a scenario: the applets chosen, the settings changed, the patches or settings
+  loaded before the recording, and the `--settings` and `--patches` files. The browser page and `run --help` say so.
+  Carrying them would make a scenario a snapshot of the module, a format of its own; not needed while a recording can
+  start with a restart, which is an event.

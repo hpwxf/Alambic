@@ -78,7 +78,16 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   with an import; a dependency that needs one (`getrandom`, `web-sys`, a
   clock) does not belong in `oc-websim`. Its exports (`abi.rs`) take and
   return integers and addresses only, and `web/sim/worklet.js` mirrors them
-  (`STATUS_LEN`, the layouts); change both together.
+  (`STATUS_LEN`, the layouts); change both together. A value of the core
+  the page needs is exported, never copied into JavaScript (the CV range,
+  `oc_sim_cv_min` / `oc_sim_cv_max`); the worklet calls an export before
+  it reads `memory.buffer`, and reads a render only as far as
+  `oc_sim_rendered` says. After a trap it drops the instance and every
+  gesture until the user's *Restart* boots a new one.
+* **A scenario holds inputs only** (journal/D-013, R4): a recording opens
+  on the input levels in force, and replays from a module freshly powered
+  on; the applets chosen, the settings and the patches before it are not
+  in it, nor the `--settings` and `--patches` files.
 * **A simulator demo is built, not stored** (journal/D-064): `web/sim/demos/`
   holds the patch file and the page's entry; `cargo xtask web`
   (`xtask/src/demos.rs`) loads it through the probe server over the

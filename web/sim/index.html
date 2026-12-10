@@ -99,7 +99,8 @@
       <section class="panel" aria-label="CV inputs">
         <h3>CV inputs</h3>
         <div id="cv-list"></div>
-        <p class="hint">The module reads about −3.3 V to +6.6 V. An LFO swings its amplitude around its
+        <p class="hint">The module reads <span id="cv-range">the range it gives once powered on</span>;
+          a level outside it reads as the nearest end. An LFO swings its amplitude around its
           offset.</p>
       </section>
     </div>
@@ -126,7 +127,13 @@
         <span id="record-status" class="status"></span>
       </div>
       <p class="hint">Records every gesture and input change, generators included, into a scenario
-        file the terminal simulator replays: <code>cargo sim replay session.scn</code>.</p>
+        file the terminal simulator replays: <code>cargo sim replay session.scn</code>. The levels
+        of the inputs when you start are written first. A replay starts from a module freshly
+        powered on, with no settings or patches kept: what is not an input is not in the file, so
+        neither the applets chosen, the settings changed or the patches loaded before you start,
+        nor the settings and patches this browser keeps. For a faithful replay, start recording,
+        then <em>Restart the module</em>: the restart is in the file, and the replay starts from
+        it with empty slots, as the page does; only the settings this browser keeps still differ.</p>
     </section>
 
     <details class="panel keys">

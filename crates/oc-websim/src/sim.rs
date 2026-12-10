@@ -132,6 +132,12 @@ impl WebSim {
         &self.samples
     }
 
+    /// How many frames the last [`Self::render`] gave.
+    #[must_use]
+    pub const fn rendered(&self) -> usize {
+        self.samples.len() / 2
+    }
+
     /// One tick: the generators' levels applied, the engine run, the
     /// presses aged.
     fn tick(&mut self) {
@@ -574,6 +580,34 @@ mod tests {
         );
         sim.gate(0, true);
         assert!(sim.triggers_in()[0]);
+    }
+
+    /// Issue #84's session: CV2 at 2 V, a second run, a second recorded.
+    /// The scenario, read back as the terminal reads the file, must replay
+    /// to the outputs the page played, on a module holding the same applet
+    /// (the applets chosen are not inputs, and stay out of a recording).
+    #[test]
+    fn a_recording_replays_what_was_heard() {
+        use oc_sim::scenario::Scenario;
+
+        let mut web = WebSim::new(48_000);
+        let mut terminal = Simulator::new();
+        for sim in [web.simulator(), &mut terminal] {
+            sim.skip_splash();
+            sim.select_app(AppId::Diagnostic);
+        }
+        web.set_cv(1, CvSource::Hand(2_000));
+        run(&mut web, 1_000);
+        web.start_recording();
+        run(&mut web, 1_000);
+        let text = web.stop_recording().unwrap().to_string();
+        let scenario: Scenario = text.parse().unwrap();
+
+        terminal.replay(&scenario);
+
+        assert_eq!(terminal.tick_count(), web.ticks());
+        assert_eq!(web.played()[1], 2_000, "the session heard CV2");
+        assert_eq!(terminal.cv_out(), web.played(), "{text}");
     }
 
     #[test]

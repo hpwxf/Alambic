@@ -11,9 +11,11 @@ const STORE = {
   config: "alambic.sim.config",
 };
 
-/** The module's CV input range, in millivolts (TLM T4 board). */
-const CV_MIN = -3300;
-const CV_MAX = 6600;
+/**
+ * The module's CV input range, in millivolts, `{ min, max }`: given by the
+ * module when it starts (`oc_sim_cv_min`, `oc_sim_cv_max`), null before.
+ */
+let cvRange = null;
 
 /** Scope colours by output, on a dark background. */
 const TRACE = ["#7fd1ff", "#ffb86b", "#9be38f", "#e59bff"];
@@ -38,6 +40,8 @@ let config = loadConfig();
 let context = null;
 let node = null;
 let running = false;
+/** The module crashed: gestures are dropped until a boot. */
+let stopped = false;
 let recording = false;
 /**
  * The demo playing, `{ entry, patches }`, or null. Its patches stay in this
@@ -116,7 +120,8 @@ function download(name, bytes, type = "application/octet-stream") {
 // ---------------------------------------------------------------- worklet
 
 function send(message) {
-  if (node) node.port.postMessage(message);
+  if (!node || (stopped && message.op !== "boot")) return;
+  node.port.postMessage(message);
 }
 
 async function powerOn() {
@@ -149,8 +154,29 @@ async function powerOn() {
 
 /** Starts a fresh module, with the images this browser keeps. */
 function boot() {
+  if (recording) {
+    // The new module starts at rest: the session recorded so far is
+    // downloaded first, while the old one still holds it.
+    if (running) send({ op: "record", on: false });
+    setRecording(false, running ? "the module restarted: the session so far was downloaded"
+      : "the module stopped: the recording was lost");
+  }
+  stopped = false;
+  setPanel(true);
   const patches = demo ? demo.patches.slice(0) : storedImage("patches");
   send({ op: "boot", settings: storedImage("settings"), patches });
+}
+
+/** The record button and its status, recording or not. */
+function setRecording(on, note = "") {
+  recording = on;
+  $("record").textContent = on ? "Stop and download" : "Record";
+  $("record-status").textContent = on ? "recording…" : note;
+}
+
+/** The faceplate usable, or greyed while the module is stopped. */
+function setPanel(on) {
+  document.querySelector(".faceplate").classList.toggle("stopped", !on);
 }
 
 /** Sends every control's state: after each boot. */
@@ -198,6 +224,9 @@ function receive(message) {
   switch (message.type) {
     case "ready":
       running = true;
+      // A new module records nothing, whatever the page was doing.
+      if (recording) setRecording(false);
+      setCvRange(message.cvRange);
       hideBanner();
       for (const kind of ["settings", "patches"]) {
         const problem = KEEP_VERDICT[kind][message.kept[kind]];
@@ -239,9 +268,14 @@ function receive(message) {
     }
     case "scenario":
       if (message.bytes.length) download("session.scn", message.bytes, "text/plain");
+      else $("record-status").textContent = "the module was not recording: nothing to download";
       break;
     case "crash": {
       running = false;
+      stopped = true;
+      releaseAll();
+      setPanel(false);
+      if (recording) setRecording(false, "the module stopped: the recording was lost");
       setRunningControls(false);
       $("restart").disabled = false;
       const panic = new TextDecoder().decode(message.panic);
@@ -455,14 +489,47 @@ function buildTriggers() {
   }
 }
 
+/** A level kept within the module's range, once the module gave it. */
+function clampCv(millivolts) {
+  return cvRange ? Math.min(cvRange.max, Math.max(cvRange.min, millivolts)) : millivolts;
+}
+
+/**
+ * Takes the CV range the module gives: the sliders reach its rails, and the
+ * levels kept outside it are brought back in.
+ */
+function setCvRange(range) {
+  cvRange = range;
+  $("cv-range").textContent = `${volts(range.min)} to ${volts(range.max)}`;
+  cvControls.forEach(({ slider, typed }, i) => {
+    const cv = config.cv[i];
+    slider.min = range.min;
+    slider.max = range.max;
+    slider.disabled = false;
+    if (cv.millivolts !== clampCv(cv.millivolts)) {
+      cv.millivolts = clampCv(cv.millivolts);
+      saveConfig();
+      sendCv(i);
+    }
+    slider.value = cv.millivolts;
+    typed.value = (cv.millivolts / 1000).toFixed(2);
+  });
+}
+
+/** Each CV input's hand controls, `{ slider, typed }`, by channel. */
+const cvControls = [];
+
 function buildCvs() {
   const list = $("cv-list");
   for (let i = 0; i < 4; i++) {
     const cv = config.cv[i];
-    const slider = element("input", { type: "range", min: CV_MIN, max: CV_MAX, step: 10 });
+    // Disabled until the module gives its range: a slider's default range
+    // would set levels the module does not read.
+    const slider = element("input", { type: "range", step: 1, disabled: "" });
     slider.value = cv.millivolts;
     const typed = number((cv.millivolts / 1000).toFixed(2), { step: 0.01, class: "short" }, (value) => {
-      cv.millivolts = Math.round(Math.min(CV_MAX, Math.max(CV_MIN, value * 1000)));
+      cv.millivolts = Math.round(clampCv(value * 1000));
+      typed.value = (cv.millivolts / 1000).toFixed(2);
       slider.value = cv.millivolts;
       saveConfig();
       sendCv(i);
@@ -480,6 +547,7 @@ function buildCvs() {
       saveConfig();
       sendCv(i);
     });
+    cvControls[i] = { slider, typed };
     const hand = element("span", { class: "hand" }, [slider, typed, " V"]);
     const field = (key, attributes) => number(cv[key], { class: "short", ...attributes }, (value) => {
       cv[key] = value;
@@ -563,6 +631,17 @@ function wireEncoder(encoder) {
   knob.addEventListener("pointercancel", release);
 }
 
+/**
+ * What lets go of every held button: run when the window loses the focus,
+ * whose key-up or pointer-up the page then never sees, and when the module
+ * stops.
+ */
+const releasers = [];
+
+function releaseAll() {
+  for (const release of releasers) release();
+}
+
 /** A panel button: down while the pointer holds it, however long. */
 function wireButton(button) {
   const index = Number(button.dataset.button);
@@ -579,6 +658,8 @@ function wireButton(button) {
   };
   button.addEventListener("pointerup", release);
   button.addEventListener("pointercancel", release);
+  button.addEventListener("lostpointercapture", release);
+  releasers.push(release);
 }
 
 /**
@@ -622,6 +703,13 @@ function swapForLayout(key) {
 
 const gates = [false, false, false, false];
 
+/** The buttons held by a key, by index. */
+const keysHeld = new Set();
+releasers.push(() => {
+  for (const index of keysHeld) send({ op: "button", index, down: false });
+  keysHeld.clear();
+});
+
 function onKey(event, down) {
   if (event.target.closest("input, select, textarea") || event.metaKey || event.ctrlKey || event.altKey) return;
   const typed = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -629,7 +717,10 @@ function onKey(event, down) {
   if (!key || !running && !key.pause) return;
   event.preventDefault();
   if (key.hold !== undefined) {
-    if (!event.repeat) send({ op: "button", index: key.hold, down });
+    if (event.repeat || down === keysHeld.has(key.hold)) return;
+    if (down) keysHeld.add(key.hold);
+    else keysHeld.delete(key.hold);
+    send({ op: "button", index: key.hold, down });
     return;
   }
   if (!down) return;
@@ -817,14 +908,13 @@ function main() {
     boot();
   });
   $("record").addEventListener("click", () => {
-    recording = !recording;
+    setRecording(!recording);
     send({ op: "record", on: recording });
-    $("record").textContent = recording ? "Stop and download" : "Record";
-    $("record-status").textContent = recording ? "recording…" : "";
   });
 
   window.addEventListener("keydown", (event) => onKey(event, true));
   window.addEventListener("keyup", (event) => onKey(event, false));
+  window.addEventListener("blur", releaseAll);
 }
 
 main();

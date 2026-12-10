@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-07 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-10 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI) |
@@ -80,9 +80,16 @@ times a second, the screen's pixels, the levels, the scopes and the images to ke
 
 The module **imports nothing**. The worklet instantiates it from the bytes the page fetched. `abi.rs` exports
 functions over integers. Its state is a single global the exports borrow; it dereferences no pointer received from
-JavaScript. JavaScript reads and writes buffers whose address the module returns. The only `unsafe` is the
+JavaScript. JavaScript reads and writes buffers whose address the module returns; it calls the export before it
+reads `memory.buffer`, since a call may grow the memory. What the page needs of the core comes from the module,
+never copied into JavaScript: the CV inputs' range (`oc_sim_cv_min`, `oc_sim_cv_max`). A render gives at most
+`MAX_FRAMES` frames and says how many (`oc_sim_rendered`); the worklet renders a longer block in parts. The inbox
+makes room for no more than the largest flash image ([R2](#r2)). The only `unsafe` is the
 `#[unsafe(no_mangle)]` attribute, confined to `abi.rs` under `#![allow(unsafe_code)]`; the crate denies it
 elsewhere. `cargo xtask web` checks that the module imports nothing.
+
+A panic traps. The worklet drops the instance and the gestures queued for it, and drops those sent until a boot; the
+page greys the panel and offers *Restart*, which boots a new instance ([R2](#r2)).
 
 The page is `web/sim/`. `cargo xtask web` builds it into `dist/web/sim/` with the probe, and Pages publishes it there.
 The settings and the patches live in `localStorage` as flash images. They are exported and imported as the files of
@@ -144,3 +151,21 @@ inputs set; the demo's patches stay in the session and never replace those the b
   server over the simulator, saved as a patches image and checked; *Play the demo* or `sim/?demo=<id>` boots on it,
   the trigger inputs and routes the demo needs set. The first one is the patch on the module on 2026-12-07, TR1's
   jack replaced by the page's clock.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-10: the input range from the module, a sturdier worklet (issues #84, #85)
+
+* The page copied the CV input range (−3.3 V to +6.6 V) where the core reads −3 333 mV to +6 665 mV: the sliders
+  never reached the rails. The module exports the core's range (`oc_sim_cv_min`, `oc_sim_cv_max`); the sliders take
+  it when the module starts.
+* `oc_sim_render` caps at `MAX_FRAMES` while the worklet read as many frames as it asked: `oc_sim_rendered` says how
+  many were given, and the worklet renders a longer block in parts.
+* `oc_sim_inbox` made room for any length the page passed: it returns null above the largest flash image, the page
+  writes nothing, and the import is refused for its size.
+* After a trap the worklet queued every gesture and replayed them into the next instance; the text said it started a
+  new instance by itself, where the user's *Restart* does. The queue is dropped on a trap and gestures dropped until a
+  boot; the page greys the panel.
+* The page's recording flag outlived a new instance: a boot while recording downloads the session so far when the
+  module still runs, and says it was lost after a crash; `ready` resets the button.
+* Buttons held by a key or the pointer are released when the window loses the focus.

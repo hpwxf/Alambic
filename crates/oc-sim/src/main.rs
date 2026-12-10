@@ -22,7 +22,10 @@ struct Cli {
 enum Command {
     /// Open the interactive terminal interface (the default).
     Run {
-        /// Record every input and write the scenario here on exit.
+        /// Record every input and write the scenario here on exit. The
+        /// scenario holds inputs only: `replay` starts without the
+        /// `--settings` and `--patches` files, and so without the patch
+        /// loaded at start.
         #[arg(long, value_name = "FILE")]
         record: Option<PathBuf>,
         /// Keep the module's settings (calibration, preferences) in this

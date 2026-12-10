@@ -404,9 +404,47 @@ impl Simulator {
         self.apply(Event::Reset);
     }
 
-    /// Starts recording every applied event into a fresh scenario.
+    /// Starts recording every applied event into a fresh scenario, which
+    /// opens on the inputs in force: each CV level, trigger and button not
+    /// at rest is stated at the first tick.
+    ///
+    /// A scenario replays from a module freshly powered on (`cargo sim
+    /// replay`), every input at rest; without these events, a level set
+    /// before the recording would be heard in the session and not in the
+    /// replay (issue #84). What is not an input stays out: the applets
+    /// chosen, the settings changed and the flash images loaded before the
+    /// recording.
     pub fn start_recording(&mut self) {
-        self.recording = Some(Scenario::new(self.tick));
+        let mut scenario = Scenario::new(self.tick);
+        for channel in CvChannel::ALL {
+            let millivolts = self.cv_in(channel);
+            if millivolts != 0 {
+                scenario.push(
+                    self.tick,
+                    Event::Cv {
+                        channel: channel.index(),
+                        millivolts,
+                    },
+                );
+            }
+        }
+        for channel in TriggerChannel::ALL {
+            if self.trigger_in(channel) {
+                scenario.push(
+                    self.tick,
+                    Event::Trigger {
+                        channel: channel.index(),
+                        high: true,
+                    },
+                );
+            }
+        }
+        for button in Button::ALL {
+            if self.button_held(button) {
+                scenario.push(self.tick, Event::Button { button, down: true });
+            }
+        }
+        self.recording = Some(scenario);
     }
 
     /// Stops recording and returns what was captured.
@@ -1022,6 +1060,52 @@ ticks 40
             )),
             "and so must its release: {recorded}"
         );
+    }
+
+    /// A scenario replays from a module freshly powered on: the levels set
+    /// before the recording started must be in it, or the replay hears
+    /// nothing where the session heard them (issue #84).
+    #[test]
+    fn a_recording_starts_from_the_inputs_in_force() {
+        let mut original = diagnostic();
+        original.apply(Event::Cv {
+            channel: 1,
+            millivolts: 2_000,
+        });
+        original.apply(Event::Trigger {
+            channel: 2,
+            high: true,
+        });
+        original.apply(Event::Button {
+            button: Button::LeftEncoder,
+            down: true,
+        });
+        original.step_many(1_000);
+        original.start_recording();
+        original.step_many(1_000);
+        let scenario = original.stop_recording().unwrap();
+
+        let mut replayed = diagnostic();
+        replayed.replay(&scenario);
+
+        assert_eq!(replayed.tick_count(), original.tick_count());
+        let cv2 = CvChannel::from_index(1).unwrap();
+        assert_eq!(replayed.cv_in(cv2), 2_000, "{scenario}");
+        assert!(replayed.trigger_in(TriggerChannel::from_index(2).unwrap()));
+        assert!(replayed.button_held(Button::LeftEncoder));
+        assert_eq!(original.cv_out()[1], 2_000, "CV2 reaches B");
+        assert_eq!(replayed.cv_out(), original.cv_out(), "{scenario}");
+    }
+
+    /// A module at rest has nothing to state: a recording made from the
+    /// start, as `run --record` makes it, holds only what was done.
+    #[test]
+    fn a_recording_from_rest_states_no_level() {
+        let mut simulator = Simulator::new();
+        simulator.start_recording();
+        simulator.step_many(10);
+        let scenario = simulator.stop_recording().unwrap();
+        assert!(scenario.events.is_empty(), "{scenario}");
     }
 
     #[test]
