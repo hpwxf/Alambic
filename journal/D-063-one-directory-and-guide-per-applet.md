@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-063 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-10 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | this entry with the move of the single-file applets, the glossary and the presence test; the guides in later commits; [R1](#r1) with the last guides |
+| **Commits** | this entry with the move of the single-file applets, the glossary and the presence test; the guides in later commits; [R1](#r1) with the last guides; [R2](#r2) with issue #95 |
 | **Relations** | applies D-001 (an ADR gives the choices, the guide the usage, [R3](D-001-repository-conventions.md#r3)); the applets of D-043; the size attribution of D-052 unchanged |
 
 ## 1. Context
@@ -28,6 +28,9 @@ details to the applet's guide. A missing or stale guide therefore leaves those d
 
 The journal's glossary, then `journal/GLOSSARY.md`, fixes terms that the guides use too: jack, port, slot, freeze.
 
+The test found an applet by a line starting `impl App for`: `impl super::App for X` or `impl<'a> App for X` escaped
+it, and its floor of thirteen applets would not have noticed one missing (issue #95, [R2](#r2)).
+
 ## 2. Options considered
 
 **Layout:**
@@ -46,6 +49,12 @@ The journal's glossary, then `journal/GLOSSARY.md`, fixes terms that the guides 
 * a rule in `AGENTS.md` only;
 * the rule, and a test that every applet has a guide;
 * the rule, and a test that a guide's settings table matches the applet's parameters.
+
+**How the test finds the applets** ([R2](#r2)):
+
+* the modules with a line starting `impl App for`, the definition `cargo xtask size` uses (D-052);
+* every `AppId` of `AppId::ALL`, its type the one `Instance::new` builds, its module the directory that defines
+  that type.
 
 **The empty applet `-` (`nothing`):**
 
@@ -96,7 +105,9 @@ to use the applet, and points to the entry. Neither copies the other.
 
 * A change of an applet's behaviour updates its guide in the same commit (`AGENTS.md`).
 * A test, `xtask/tests/applet_guides.rs`, checks that every applet module is a directory with a `README.md`,
-  without exception ([R1](#r1)).
+  without exception ([R1](#r1)). The applets are those of `AppId::ALL`; each one's module is the directory under
+  `apps/` whose code defines the type `Instance::new` builds for it, named by the instance's `Debug` text
+  ([R2](#r2)).
 
 **The glossary** moves to `docs/GLOSSARY.md`, shared by the journal and the guides.
 
@@ -107,6 +118,9 @@ to use the applet, and points to the entry. Neither copies the other.
 * **The guide next to the code rather than in `docs/` or the root `README.md`.** It sits in the change that alters
   the behaviour, where a review sees it. The root `README.md` already links each guide.
 * **A presence test rather than a rule alone.** A rule alone did not prevent the gap of seven guides.
+* **The applets from `AppId::ALL` rather than from `impl App for` lines** ([R2](#r2)). An applet reaches the menu
+  only through `AppId`, so none escapes the list, however its `impl` is written; reading the type from the
+  instance's `Debug` text needs no API added to `oc-core` for the test.
 * **No test of the settings table.** Parsing Markdown against `PARAM_SPECS` would make every wording change a test
   failure. The presence test and the same-commit rule are tried first.
 * **`-` held to the rule.** One exception would be the first of many; its guide costs a few lines.
@@ -138,3 +152,13 @@ test (`xtask/tests/applet_guides.rs`) lands with its list of seven applets witho
 * `DIAGNOSTIC` and `GFX DEMO` get one too, marked as development tools that may be removed; exempting them was
   considered and rejected.
 * The test's list of applets without a guide, now empty, is removed: the test admits no exception.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-10: the applets from `AppId::ALL` (issue #95)
+
+* The test looked for lines starting `impl App for`; `impl super::App for X` and `impl<'a> App for X` escaped it.
+* It now takes every `AppId` of `AppId::ALL`, the type `Instance::new` builds for it (from the instance's `Debug`
+  text), and the directory whose code defines that type (the lexer of D-017,
+  [R11](D-017-ci-and-lint-policy.md#r11)). The floor of thirteen applets goes: the list is the image's.
+* `cargo xtask size` keeps its own definition of an applet's module (D-052).

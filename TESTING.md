@@ -385,13 +385,14 @@ build the firmware first just to run this suite.
 
 `xtask/tests/pin_rule.rs` also runs here: it scans every source of
 `oc-firmware`, `oc-board` and `oc-realtime` except `crates/oc-board/src/lib.rs`
-and fails if one names a BSP pin
-token (`P13`, `p13`) outside a comment, which keeps the pin-naming safety rule
-of `AGENTS.md` true (journal/D-007).
+and fails if one reaches a pad in its code (comments and literals aside): a
+BSP pin token (`P13`, `p13`), a pad's chip name, the IOMUXC or GPIO registers,
+or `without_pin` with an offset that is not a `board::` constant, which keeps
+the pin-naming safety rule of `AGENTS.md` true (journal/D-007).
 
-`xtask/tests/applet_guides.rs` runs here too: every module of `oc_core::apps`
-that implements `App` must be a directory with `mod.rs` and a user guide
-`README.md`, without exception (journal/D-063).
+`xtask/tests/applet_guides.rs` runs here too: the applet of every `AppId` of
+`AppId::ALL` must be a directory of `oc_core::apps` with `mod.rs` and a user
+guide `README.md`, without exception (journal/D-063).
 
 The same `cargo test -p xtask` invocation also runs the unit tests for
 `xtask::size_check` (parser + layout checklist over fixture `llvm-size` text).

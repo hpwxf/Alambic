@@ -5,8 +5,10 @@
 //! `#![expect(unsafe_code)]`. This test lists the files whose code uses the
 //! keyword and fails when the list changes, so that a new one comes with its
 //! entry in `AGENTS.md` ("`unsafe` is confined to …") and its journal entry.
-//! Comments are ignored: prose may name the rule. This file, whose own tests
-//! spell the keyword, is left out.
+//! Comments are ignored: prose may name the rule. So are string and character
+//! literals, read by a lexer that knows all of them (`tests/common/mod.rs`):
+//! `if c == '"' { unsafe { … } }` is caught. This file, whose own tests spell
+//! the keyword, is left out.
 //!
 //! The check is textual: `unsafe` brought by an external macro, or by a file
 //! `include!`d from build output, is beyond it; the compiler's
@@ -21,6 +23,10 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+mod common;
+
+use common::Kind;
 
 /// Every file allowed to use `unsafe`, from the workspace's root, with why.
 const ALLOWED: &[&str] = &[
@@ -69,42 +75,13 @@ fn sources() -> Vec<String> {
         .collect()
 }
 
-/// The code of `line`: string literals emptied, then cut at a `//` comment,
-/// so that neither `"http://…"` nor prose hides or fakes the keyword.
-fn code_of(line: &str) -> String {
-    let mut code = String::new();
-    let mut chars = line.chars().peekable();
-    let mut in_string = false;
-    while let Some(character) = chars.next() {
-        if in_string {
-            match character {
-                '\\' => {
-                    chars.next();
-                }
-                '"' => {
-                    in_string = false;
-                    code.push('"');
-                }
-                _ => {}
-            }
-        } else if character == '"' {
-            in_string = true;
-            code.push('"');
-        } else if character == '/' && chars.peek() == Some(&'/') {
-            break;
-        } else {
-            code.push(character);
-        }
-    }
-    code
-}
-
-/// Whether the code (not the comments, nor the strings) of `line` uses the
-/// `unsafe` keyword; `unsafe_code`, the lint's name, is not the keyword.
-fn uses_unsafe(line: &str) -> bool {
-    code_of(line)
-        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
-        .any(|token| token == "unsafe")
+/// Whether the code of `source` (not its comments, strings or character
+/// literals) uses the `unsafe` keyword; `unsafe_code`, the lint's name, is
+/// not the keyword, nor is the raw identifier `r#unsafe`.
+fn uses_unsafe(source: &str) -> bool {
+    common::tokens(source)
+        .iter()
+        .any(|token| token.is_ident("unsafe"))
 }
 
 #[test]
@@ -118,17 +95,70 @@ fn the_matcher_reads_code_not_comments() {
 }
 
 #[test]
+fn the_matcher_lexes_literals_and_nested_comments() {
+    assert!(uses_unsafe(r#"if c == '"' { unsafe { read(p) } }"#));
+    assert!(uses_unsafe(r##"let s = r#"a " b"#; unsafe { read(p) }"##));
+    assert!(uses_unsafe("/* a /* b */ c */ unsafe { read(p) }"));
+    assert!(!uses_unsafe("/* a /* b */ unsafe */ let x = 1;"));
+    assert!(!uses_unsafe("let s = \"one\nunsafe two\";"));
+    assert!(uses_unsafe(r"let q = '\''; unsafe { read(p) }"));
+    assert!(uses_unsafe(r"let q = '\\'; unsafe { read(p) }"));
+    assert!(uses_unsafe(r"let q = '\u{22}'; unsafe { read(p) }"));
+    assert!(uses_unsafe(r#"let q = b'"'; unsafe { read(p) }"#));
+    assert!(uses_unsafe(r#"let s = b"\""; unsafe { read(p) }"#));
+    assert!(uses_unsafe(r##"let s = br#"""#; unsafe { read(p) }"##));
+    assert!(uses_unsafe(r##"let s = cr#"""#; unsafe { read(p) }"##));
+    assert!(uses_unsafe(
+        r###"let s = r##"a "# b"##; unsafe { read(p) }"###
+    ));
+    assert!(!uses_unsafe(r###"let s = r##"a "# unsafe"##;"###));
+    assert!(!uses_unsafe(r#"let s = r"unsafe";"#));
+    // A lifetime or a label is not a character literal: what follows is code.
+    assert!(uses_unsafe(
+        r"fn f<'a>(x: &'a str) -> &'a str { unsafe { g(x) } }"
+    ));
+    assert!(uses_unsafe(
+        "'outer: loop { unsafe { read(p) }; break 'outer; }"
+    ));
+    assert!(uses_unsafe(
+        r#"fn f<'a, 'b>(c: char) { if c == '"' { unsafe { g() } } }"#
+    ));
+    // A raw identifier is not the keyword; `r` alone is an identifier.
+    assert!(!uses_unsafe("let r#unsafe = 1;"));
+    assert!(uses_unsafe("let r = 1; unsafe { read(p) }"));
+    // Doc comments are comments, of both kinds.
+    assert!(!uses_unsafe(
+        "/// unsafe\n//! unsafe\n/** unsafe */ fn f() {}"
+    ));
+}
+
+#[test]
+fn the_lexer_keeps_lines_and_empties_literals() {
+    let seen: Vec<(Kind, String, usize)> =
+        common::tokens("a /* one\n two */ b \"x\ny\" c\n'z' 'life d")
+            .into_iter()
+            .map(|token| (token.kind, token.text, token.line))
+            .collect();
+    let expected = [
+        (Kind::Ident, "a", 1),
+        (Kind::Ident, "b", 2),
+        (Kind::Literal, "", 2),
+        (Kind::Ident, "c", 3),
+        (Kind::Literal, "", 4),
+        (Kind::Lifetime, "'life", 4),
+        (Kind::Ident, "d", 4),
+    ]
+    .map(|(kind, text, line)| (kind, text.to_owned(), line));
+    assert_eq!(seen, expected);
+}
+
+#[test]
 fn unsafe_stays_in_the_listed_files() {
     let root = workspace();
     let found: BTreeSet<String> = sources()
         .into_iter()
         .filter(|file| file != "xtask/tests/unsafe_rule.rs")
-        .filter(|file| {
-            fs::read_to_string(root.join(file))
-                .unwrap()
-                .lines()
-                .any(uses_unsafe)
-        })
+        .filter(|file| uses_unsafe(&fs::read_to_string(root.join(file)).unwrap()))
         .collect();
     let allowed: BTreeSet<String> = ALLOWED.iter().map(ToString::to_string).collect();
     assert_eq!(
