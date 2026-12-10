@@ -17,8 +17,8 @@ cargo xtask flash                             # validate, show SHA-256 digest, c
 cargo xtask flash --port /dev/cuaU0           # restart the module on that port: where the host lists it without USB identifiers
 
 # Live probe of a running module (journal/D-029)
-cargo probe stats                             # also stream, out, screen, reboot
-cargo probe app ratchet                       # the applets' model (D-043): also apps, get, set, act, select, assign (D-045)
+cargo probe stats                             # also ports, info, stream, out, inputs, triggers, sweep, screen, reboot
+cargo probe app ratchet                       # the applets' model (D-043): also apps, get, set, act, select, assign (D-045), instances, add, remove, focus, route (D-046)
 cargo probe save live.toml                    # the patch to a TOML file, `load` puts it back (D-050)
 scripts/profile-supersaw.sh 10 label         # SUPERSAW's profile through the probe (CV assigned by it)
 INSTANCES=4 DETUNE_INPUT=cv1 scripts/profile-supersaw.sh 10 label   # four at once, one output each, all on CV1
@@ -113,9 +113,12 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   rank: new variants of `Request`, `Reply` and `Error` go last
   (`crates/oc-protocol/tests/stable.rs`).
 * **The HalfKay bootloader cannot be erased** by application firmware
-  (separate chip, ROM); pressing PROGRAM always restores it. The flash
-  validations save time and catch wrong-architecture images; they do not
-  prevent bricking, which is not a real risk here.
+  (separate chip, ROM); pressing PROGRAM always restores it, so bricking is
+  not a real risk here. The flash validations save time and catch
+  wrong-architecture images; what they do protect is the top 64 KiB of the
+  flash (`crates/oc-firmware/MEMORY.md`): an image reaching it would lose
+  the settings and the patches, and in the last sector Teensyduino's
+  restore program, the image the 15-second press on PROGRAM writes back.
 * **Benchmarks are a regression guard, not a hardware measurement**
   (`TESTING.md`, Level 3); the hardware measurement is the engine's own
   profile (`docs/agents/firmware.md`, "Measuring costs").

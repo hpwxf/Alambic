@@ -15,7 +15,7 @@ correspondante quand le contexte ne suffit pas à le dire :
 |---|---|---|---|
 | **[principe]** | fonctionnement général, vrai pour toute machine de ce genre | un cours, un livre | non |
 | **[spécifié]** | comportement promis par un composant | fiche technique, manuel de référence (*RM*) du fabricant, cité | seulement d'une révision de puce à l'autre |
-| **[ce module]** | l'assemblage concret : quelle broche va où, quels composants, et ce qu'on a mesuré sur l'exemplaire TLM Audio O_C T4 de l'utilisateur | le schéma, `board.rs`, les mesures datées | d'un module à l'autre (autre carte, autre nappe, autre écran) |
+| **[ce module]** | l'assemblage concret : quelle broche va où, quels composants, et ce qu'on a mesuré sur l'exemplaire TLM Audio O_C T4 de l'utilisateur | le schéma, `crates/oc-board/src/lib.rs`, les mesures datées | d'un module à l'autre (autre carte, autre nappe, autre écran) |
 | **[firmware]** | un choix fait dans le code d'Alambic | le code, `journal/` | à chaque décision |
 
 Deux règles en découlent :
@@ -157,7 +157,8 @@ Conséquences :
 * **[spécifié, ARM]** `dsb` (*Data Synchronization Barrier*) attend que les écritures en cours soient terminées vu du
   cœur ; relire le registre attend en plus que l'écriture ait atteint le périphérique.
 * **[ce module]** Le CS de l'OLED (GPIO2) et les mots du DAC (LPSPI4) passent par des chemins différents.
-  **[firmware]** Après chaque changement du CS de l'OLED : `dsb` puis relecture de la broche (`audio.rs`, `settle`).
+  **[firmware]** Après chaque changement du CS de l'OLED : `dsb` puis relecture de la broche
+  (`crates/oc-realtime/src/screen.rs`, `settle`).
 
 ---
 
@@ -177,8 +178,9 @@ interne la tire à l'état haut quand rien ne la tire vers la masse (un bouton o
 signal lent ou bruité ne fasse changer l'état plusieurs fois. Le détecteur de front d'un port GPIO peut mémoriser
 qu'un front a eu lieu entre deux lectures.
 
-[ce module] Les boutons et encodeurs mettent la broche à la masse : sans pull-up, rien ne marche (`board.rs`,
-`DIGITAL_INPUT_CONFIG`). Les triggers passent par des transistors inverseurs : un gate au jack lit une broche basse.
+[ce module] Les boutons et encodeurs mettent la broche à la masse : sans pull-up, rien ne marche
+(`crates/oc-board/src/lib.rs`, `DIGITAL_INPUT_CONFIG`). Les triggers passent par des transistors inverseurs : un gate
+au jack lit une broche basse.
 
 ---
 
@@ -415,7 +417,7 @@ inverseurs et pull-up (actifs à l'état bas). Détails et mesures : `plan/avanc
 
 Hors du périmètre de ce document : les deux contextes (boucle à 1 kHz, chemin audio), l'écran par tronçons et la
 mesure des coûts sont dans `agents/firmware.md` ; le déroulé d'une période dans la documentation de
-`crates/oc-firmware/src/audio.rs` ; le couplage du calcul et du DMA dans D-042 ; le récit des essais dans
+`crates/oc-realtime/src/lib.rs` ; le couplage du calcul et du DMA dans D-042 ; le récit des essais dans
 `plan/avancement/rapport-etape-7-chemin-audio.md`.
 
 ---

@@ -806,7 +806,9 @@ fn adopt_edits(live: &mut dyn App, edited: &dyn App) {
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
 )]
 pub enum AppId {
-    /// The I/O diagnostic screen the module boots into.
+    /// The I/O diagnostic screen: every input shown, every output driven
+    /// in a known way. The module does not start on it: without a patch,
+    /// every slot is empty (journal/D-060).
     #[default]
     Diagnostic,
     /// A scrolling view of `CV1`, buffered to every output.
@@ -838,7 +840,7 @@ pub enum AppId {
     /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
     /// tick its note changes (journal/D-058).
     Notes,
-    /// A noise in the manner of a noise plethora: one of sixteen algorithms
+    /// A noise in the manner of a noise plethora: one of seventeen algorithms
     /// through a resonant filter (journal/D-061).
     Entropic,
     /// Up to two CVs or gates recorded into the arena and played back,
@@ -847,7 +849,8 @@ pub enum AppId {
 }
 
 impl AppId {
-    /// Every app, in the order the menu lists them.
+    /// Every app, in the order of their indices, the probe's numbering; the
+    /// menu groups them by [`Category`], each column in this order.
     pub const ALL: [Self; 13] = [
         Self::Diagnostic,
         Self::Scope,

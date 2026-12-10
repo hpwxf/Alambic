@@ -29,6 +29,9 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   et recaler `completed` touche l'`unsafe` du DMA sans pouvoir l'essayer sur le module ; le cas suppose une
   interruption morte, que le journal signale (`outputs paused without the audio interrupt`, erreur DMA au
   démarrage).
+* Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
+  indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
+  aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
 
 ## Questions ouvertes
 

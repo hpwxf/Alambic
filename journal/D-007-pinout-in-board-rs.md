@@ -47,7 +47,7 @@ Since then, the real-time path became a crate of its own, which reads the board'
   `triggers`, `spi`, `dac`, `oled`, `panel`, `led_sck`) with private fields. Only each group's `claim` method turns
   it into peripherals, in the direction and pad configuration the table states. Unused pins stay in `Pins` and are
   dropped.
-* The panel's digital inputs get a 22 kΩ pull-up and hysteresis (`DIGITAL_INPUT_CONFIG`, private to the file).
+* The panel's digital inputs get a 22 kΩ pull-up and hysteresis (`DIGITAL_INPUT_CONFIG`, applied only by the table's file).
 * ADC channels are resolved from the pad types (`imxrt-iomuxc`) and copied into `CV_ADC_CHANNELS` only for a
   consistency assertion. The order `CV1..CV4` (pins 19, 18, 20, 17) is not the pins' order, and the table says so.
 * `xtask/tests/pin_rule.rs` fails if a source of `oc-firmware`, `oc-board` or `oc-realtime` other than the table's

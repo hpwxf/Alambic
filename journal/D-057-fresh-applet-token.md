@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-057 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `stack-in-place` (PR #50, issue #38): this entry with the code it describes, `a129c6e`; revisions: see [R1](#r1) to [R3](#r3) |
-| **Relations** | refines D-043's `App` trait; the stack budget of D-038; relies on D-056 (smaller applet states); `oc-core` without `unsafe` (D-002) |
+| **Commits** | branch `stack-in-place` (PR #50, issue #38): this entry with the code it describes, `a129c6e`; revisions: see [R1](#r1) to [R4](#r4) |
+| **Relations** | refines D-043's `App` trait; the stack budget of D-038; relies on D-056 (smaller applet states); `oc-core` without `unsafe` (D-002); `Blank`'s traits checked under D-017 ([R4](#r4)) |
 
 ## 1. Context
 
@@ -93,8 +93,10 @@ and its `start` does nothing.
 * the literal `Self { .. }` in the body of each applet's `blank`, which Rust cannot forbid to the module that defines
   the type.
 
-Three `compile_fail` doctests check that no token can be made outside `fresh`, that no applet's `blank` can be called
-there, and that an `Unstarted`'s applet cannot be taken without starting it.
+Six `compile_fail` doctests on `fresh.rs` check that no token can be made outside `fresh`, that no applet's `blank`
+can be called there, that an `Unstarted`'s applet cannot be taken without starting it, and that `Blank` is neither
+`Clone`, `Copy` nor `Default` ([R4](#r4)); a doctest that compiles names `Blank` by the same path, so that the
+last three cannot pass on a path that no longer exists.
 
 ## 4. Why
 
@@ -169,3 +171,12 @@ stack, wrote the tag, then copied padding and payload from the stack. Each arm o
 constant of the whole `Instance`, as `Instance::NOTHING` already was; `Sound::apply` does the same. Measured:
 `Instance::restart` 188 → 16 bytes of frame, `Sound::apply` 208 → 32, the deepest interrupt 656 → 480 bytes
 (`docs/plan/avancement/pile-38.md`).
+
+<a id="r4"></a>
+
+### R4 — 2026-12-10: `Blank`'s traits checked (recorded on review)
+
+* Made on 2026-12-07 (`5093f31`, D-017) without a revision of this entry: field 5's warning that `Blank` must
+  never become `Clone`, `Copy` or `Default` became three more `compile_fail` doctests, six in all, with a doctest
+  that compiles to keep them from passing on a wrong path.
+* Found by the code review of 2026-12-09 (issue #89).

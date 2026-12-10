@@ -126,12 +126,14 @@ struct Alambic : Module {
 
         config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         // Infinite bounds make the knobs endless (see `kDetentsPerUnit`).
-        configParam(LEFT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Left encoder (channel select)");
-        configParam(RIGHT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Right encoder (offset)");
-        configButton(LEFT_BUTTON_PARAM, "Left encoder switch (reset trigger counters)");
-        configButton(RIGHT_BUTTON_PARAM, "Right encoder switch (zero the offset)");
-        configButton(UP_PARAM, "Up (next output mode)");
-        configButton(DOWN_PARAM, "Down (previous output mode)");
+        // The tooltips name the panel's controls only: what each one does
+        // depends on the screen and the applet shown (README, "The panel").
+        configParam(LEFT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Left encoder");
+        configParam(RIGHT_ENCODER_PARAM, -INFINITY, INFINITY, 0.f, "Right encoder");
+        configButton(LEFT_BUTTON_PARAM, "Left encoder switch");
+        configButton(RIGHT_BUTTON_PARAM, "Right encoder switch");
+        configButton(UP_PARAM, "Up");
+        configButton(DOWN_PARAM, "Down");
 
         configInput(CV1_INPUT, "CV 1");
         configInput(CV2_INPUT, "CV 2");

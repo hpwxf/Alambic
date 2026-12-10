@@ -206,8 +206,9 @@ impl Publisher {
     }
 
     /// Puts every output at 0 V, waits until the DAC has it, then pauses the
-    /// DMA: before a flash operation, during which the boot ROM masks the
-    /// interrupts (journal/D-033), and the bursts would pile up in the FIFO.
+    /// DMA: before a flash operation, during which the firmware's
+    /// `flash_store` masks the interrupts around each boot ROM call
+    /// (journal/D-033), and the bursts would pile up in the FIFO.
     /// [`resume_outputs`] restarts it; the next [`Self::publish`] brings the
     /// parameters back.
     ///

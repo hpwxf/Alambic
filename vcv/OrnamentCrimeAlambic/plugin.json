@@ -16,7 +16,7 @@
     {
       "slug": "Alambic",
       "name": "Alambic",
-      "description": "Ornament & Crime firmware core (Alambic) as a Rack module: app menu, diagnostic and scope applets",
+      "description": "Ornament & Crime firmware core (Alambic) as a Rack module: four slots, each running an applet picked from the app menu (sequencers, a CV recorder, oscillators, noise, trigger and test tools)",
       "tags": [
         "Utility",
         "Dual/Multi"

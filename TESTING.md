@@ -4,13 +4,13 @@ This document maps every verification level to a command, what to look at,
 and what it does (or does not) prove. It describes procedures, not results:
 what a run on the module measured goes in the step's progress file
 (`docs/plan/avancement/etape-N.md`, French), and what is still unverified in
-the reserves of `PLAN.md`.
+the reserves of `docs/plan/roadmap.md`.
 
 ## Quick reference
 
 | # | Level | Command | Runs on |
 |---|-------|---------|---------|
-| 0 | Static checks | `cargo fmt --all -- --check` / `cargo clippy --all-targets --all-features -- -D warnings` | host |
+| 0 | Static checks | `cargo fmt --all -- --check` / `cargo clippy` on the host, the firmware crates (ARM) and `oc-websim` (wasm32), commands below | host |
 | 0b | Dependency policy | `cargo xtask deps`; by day: `cargo xtask deps --dates`, `cargo deny check advisories` | host (advisories: network) |
 | 1 | `oc-core` unit & property tests | `cargo test -p oc-core` | host |
 | 2 | `oc-drivers` protocol tests | `cargo test -p oc-drivers` | host |
@@ -36,13 +36,17 @@ and the OLED controller (`crates/oc-board/src/lib.rs`).
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
+cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
 ```
 
 The workspace enables `clippy::pedantic`, `missing_debug_implementations`,
 `unreachable_pub` and `rust_2018_idioms` (`Cargo.toml`, `[workspace.lints]`).
 Nothing else in this document is meaningful if this step fails: the firmware
-lints are checked separately because `oc-firmware` is excluded from
-`default-members` (see `AGENTS.md`) and would otherwise be silently skipped.
+lints are checked separately because `oc-firmware`, `oc-board` and
+`oc-realtime` are excluded from `default-members` (see `AGENTS.md`) and would
+otherwise be silently skipped; `oc-websim` is checked again for wasm32, the
+target the browser runs, where `oc-sim` builds without its `tui` feature
+(journal/D-064).
 
 **Proves:** the code compiles cleanly and follows the project's style.
 **Does not prove:** anything about runtime behaviour.
@@ -144,10 +148,11 @@ Covers, from `crates/oc-core/tests/`:
   publishing the levels it writes (journal/D-033).
 
 Plus the in-file unit tests of every module, notably `buttons.rs` (debouncing
-and chord arbitration), `menu.rs`, `apps.rs` and `scope.rs`.
+and chord arbitration), `menu.rs`, `apps/mod.rs` and `apps/scope/mod.rs`.
 
-**Proves:** the behaviour that all three backends (firmware, simulator, VCV)
-share is correct, independently of any register or OS.
+**Proves:** the behaviour that all four backends (firmware, terminal and
+browser simulators, VCV) share is correct, independently of any register or
+OS.
 **Does not prove:** anything that depends on real timing, real voltages, or a
 real display controller.
 
@@ -209,12 +214,14 @@ see *What is not tested yet*.
 cargo bench -p oc-core
 ```
 
-`crates/oc-core/benches/engine.rs` benchmarks `engine/tick_idle`,
-`engine/tick_busy`, `applet/update`, `applet/render`, `menu/render`,
-`conversions/adc_code_to_millivolts`,
-`conversions/millivolts_to_dac_code` and `voice/tone_sample_to_codes` (one
-sample of `TONE`'s four waveforms turned into DAC codes: what the audio
-interrupt computes each period, journal/D-033). `crates/oc-core/benches/graphics.rs`
+`crates/oc-core/benches/engine.rs` benchmarks, by group: `engine/` (a tick
+idle and busy), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
+(`RATCHET`'s screen with and without the submenu), `menu/render`, `conversions/` (an ADC
+code to millivolts and millivolts to a DAC code), and `voice/`: one sample of
+each generator (`TONE`, `SUPERSAW` routed or not, `ACIDITY`, `ENTROPIC`)
+turned into DAC codes, what the audio interrupt computes each period
+(journal/D-033), with the cost of a generator's setup on a change.
+`crates/oc-core/benches/graphics.rs`
 compares `oc_core::text` and `oc_core::gfx` with `embedded-graphics`, each
 comparison a group of two (`<name>/embedded_graphics`, `<name>/oc_core`),
 and times each page of the graphics demonstration (`gfx_demo/<page>`).
@@ -224,7 +231,7 @@ Criterion writes an HTML report to `target/criterion/report/index.html`
 not that number, but a sudden change in relative cost is a real regression
 signal. As found during Step 2, rendering costs roughly three orders of
 magnitude more than the state update, which is why the firmware redraws the
-screen only every `RENDER_INTERVAL_TICKS` ticks (`board.rs`) while still
+screen only every `RENDER_INTERVAL_TICKS` ticks (`crates/oc-board/src/lib.rs`) while still
 writing CV outputs every tick.
 
 ```sh
@@ -617,7 +624,7 @@ Record the results in the step's progress file, not here.
    ```
 
    If a non-default controller makes the screen legible, update
-   `board.rs`'s `OLED_CONTROLLER` default (or the crate default features) so
+   `OLED_CONTROLLER`'s default in `crates/oc-board/src/lib.rs` (or the crate default features) so
    the normal `cargo xtask flash` path stays authoritative again; if still blank with `oled init ok` on USB, suspect wiring
    (`OLED_CS`/`OLED_DC`/`OLED_RST` on pins 8/6/7) or panel power before the
    controller choice. If USB never appears and the LED never flashes, the
@@ -784,7 +791,7 @@ For each of the four front-panel CV jacks in turn:
    factory calibration.
 6. Confirm channel order: `CV1`, `CV2`, `CV3`, `CV4` on screen must correspond
    to the jacks in the same visual order as silkscreened on the panel. The
-   pinout comment in `board.rs` calls out that the pins are *not* in that
+   pinout comment in `crates/oc-board/src/lib.rs` calls out that the pins are *not* in that
    order internally — this step is what would catch a channel-swap bug that
    no host test can see.
 
@@ -1570,8 +1577,10 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs, on every push and pull request: `rustfmt`
-check, `clippy` on host crates and separately on `oc-firmware` for
-`thumbv7em-none-eabihf`, `cargo test --all-features` on Ubuntu (macOS only
+check, the dependency policy (`cargo xtask deps`), `clippy` on host crates,
+separately on `oc-firmware`, `oc-board` and `oc-realtime` for
+`thumbv7em-none-eabihf` and on `oc-websim` for `wasm32-unknown-unknown`,
+`cargo test --all-features` on Ubuntu (macOS only
 on demand: *Run workflow* with "macos" ticked, because its runners are slow
 and expensive),
 `cargo xtask build && cargo xtask size && cargo xtask hex`, then
@@ -1579,8 +1588,9 @@ and expensive),
 plus the `.hex` SHA-256 in the log), with the resulting `.hex` uploaded as a
 build artefact, and `cargo bench --no-run` to catch
 benchmark compilation rot without paying for timing runs on shared runners.
-CI covers Levels 0, 1, 2, 4, 6, 7 and 8, plus the VCV Rack ABI robustness tests
-(`oc-vcv-ffi` is a default workspace member); Levels 3 (bench timings), 5
-and 9, and the C++ plugin build against a real Rack SDK, are manual by
+CI covers Levels 0, 0b (its `cargo xtask deps` part), 1, 2, 4, 6, 7 and 8,
+plus the VCV Rack ABI robustness tests
+(`oc-vcv-ffi` is a default workspace member); Levels 3 (bench timings), 5,
+5b and 9, and the C++ plugin build against a real Rack SDK, are manual by
 nature — the last needs a downloaded SDK CI does not provision — and are
 not, and should not be, run unattended.

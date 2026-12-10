@@ -30,12 +30,14 @@
 //!
 //! # Unsafe code
 //!
-//! `deny(unsafe_code)` holds everywhere but three modules, each with its own
-//! `allow` and a `SAFETY:` comment on every block: [`flash_store`] (the boot
+//! `deny(unsafe_code)` holds everywhere but four modules, each with its own
+//! `expect` and a `SAFETY:` comment on every block: [`flash_store`] (the boot
 //! ROM's flash driver), [`reboot`] (a fuse read and the breakpoint that
-//! hands over to the bootloader) and `realtime::irq` (the DMA's ring and
-//! programming, the interrupts' handlers and NVIC lines). Other register access is confined to
-//! `teensy4-bsp` and `imxrt-hal`.
+//! hands over to the bootloader), [`adc_chain`] (the CV inputs converted by
+//! PIT, XBAR and `ADC_ETC`) and [`arena`] (the arena's `static` in OCRAM
+//! made a slice). The DMA's ring and programming, the interrupts' handlers
+//! and NVIC lines are `oc-realtime`'s `irq`, that crate's one exception.
+//! Other register access is confined to `teensy4-bsp` and `imxrt-hal`.
 //!
 //! # The audio interrupt
 //!

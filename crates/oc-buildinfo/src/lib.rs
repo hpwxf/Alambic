@@ -1,8 +1,8 @@
 //! Computes the build identifier shown under the version on every backend's
 //! splash screen (journal/D-025).
 //!
-//! Used only from the build scripts of the three end crates (`oc-firmware`,
-//! `oc-sim`, `oc-vcv-ffi`): each calls [`emit`], which sets the
+//! Used only from the build scripts of the four end crates (`oc-firmware`,
+//! `oc-sim`, `oc-vcv-ffi`, `oc-websim`): each calls [`emit`], which sets the
 //! `OC_BUILD_ID` compile-time environment variable to the short commit hash,
 //! suffixed `-dirty` when a tracked file differs from that commit. Outside a
 //! git checkout the identifier is empty and the splash shows the version
@@ -102,8 +102,9 @@ fn workspace_root() -> Option<PathBuf> {
 /// Only paths that hold sources are listed, never a directory a build writes
 /// into (`target/`, the plugin's `build/`, or the C header that `cargo xtask
 /// vcv` copies next to the C++ sources), or every build would retrigger the
-/// next one. Documentation edits are not watched here: they show as `-dirty`
-/// from the next `git add` ([`watch_index`]).
+/// next one. Documentation edits are not watched here, nor the browser pages
+/// under `web/`: they show as `-dirty` from the next `git add`
+/// ([`watch_index`]).
 fn watch_sources(root: &Path) {
     let mut paths = vec![
         root.join("Cargo.toml"),
