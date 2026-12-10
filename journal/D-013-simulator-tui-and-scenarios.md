@@ -6,7 +6,7 @@
 | **Date** | 2026-12-10 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `84f9d86` (simulator), `384cb2b` (octant glyphs), `baf70c7` (screens regenerated), `d97db13` (AZERTY / QWERTY, button counters), `a839a03` (`m` key, `SETTLE_TICKS`); revisions: `f862a9e` ([R1](#r1)), `c339f5c` ([R2](#r2)) |
+| **Commits** | `84f9d86` (simulator), `384cb2b` (octant glyphs), `baf70c7` (screens regenerated), `d97db13` (AZERTY / QWERTY, button counters), `a839a03` (`m` key, `SETTLE_TICKS`); revisions: `f862a9e` ([R1](#r1)), `c339f5c` ([R2](#r2)), `ba2a895` ([R4](#r4)) |
 | **Relations** | the harness chosen by D-012; the host backend of D-002 and D-014; the CI of D-017; the cadence of D-023 and the voice of D-033 and D-040 |
 
 ## 1. Context
@@ -20,6 +20,8 @@ Needs that appeared later:
 * CI runs `cargo test --all-features`; with the `octant` feature, the reference screens no longer matched
   ([R1](#r1)).
 * The audio path (D-023, D-033) left the engine's outputs to a voice that each backend plays ([R2](#r2)).
+* A recording started once the module ran did not replay what was heard: the levels set before it were not in the
+  scenario ([R4](#r4)).
 
 ## 2. Options considered
 
@@ -47,6 +49,12 @@ Needs that appeared later:
 * always braille, whatever the features;
 * CI testing without `--all-features`.
 
+**What a recording holds** ([R4](#r4)):
+
+* the events applied while it runs, nothing else;
+* **the inputs in force when it starts, then the events**;
+* a snapshot of the module (applets, settings, flash images) and the events.
+
 **Two cadences** (D-023, [R2](#r2)):
 
 * keep calling `tick()` once per tick, the behaviour composed;
@@ -70,8 +78,9 @@ Needs that appeared later:
   `button` events at the same tick.
 * A scenario holds inputs only, and replays from a module freshly powered on. A recording therefore opens on the
   inputs in force: each CV level, trigger and button not at rest is stated at its first tick
-  (`Simulator::start_recording`). What is not an input stays out: the applets chosen, the settings changed and the
-  flash images loaded before it ([R4](#r4)).
+  (`Simulator::start_recording`); a button or trigger held then replays as pressed or raised at that tick. What is
+  not an input stays out: the applets chosen, the settings changed and the flash images loaded before it
+  ([R4](#r4)).
 * Each scenario has a reference screen, regenerated with `UPDATE_SCREENS=1`, never edited by hand. A test checks
   that every scenario file has its test and its reference screen.
 * Reference screens are always rendered in braille, whatever the features; the interface follows the `octant`
@@ -94,6 +103,10 @@ Needs that appeared later:
   hand, and reviewed in a diff.
 * **Braille references rather than a CI without `--all-features`** ([R1](#r1)). A test against a reference must not
   depend on a presentation feature, and CI must keep compiling every feature (D-017).
+* **The inputs in force rather than the events alone, or a snapshot** ([R4](#r4)). A scenario replays from a module
+  freshly powered on, every input at rest: without them a level set before the recording is heard in the session and
+  not in the replay. A snapshot would make a scenario a format of the module's state, to keep in step with it; a
+  recording can instead start with a restart, which is an event.
 * **One `tick()` and the voice once per tick rather than two cadences** ([R2](#r2)). The simulator makes no sound;
   the levels it shows need no more.
 
@@ -164,7 +177,9 @@ The signal of R0 was answered without a revision here.
   at 2 V, a second run, a second recorded gave a scenario of `ticks 2000` alone; the page played `[0, 2000, 0, 0]`,
   the replay `[0, 0, 0, 0]`.
 * `start_recording` now states, at the recording's first tick, each CV level, trigger and button not at rest. A
-  module at rest states nothing, so a recording from the start (`run --record`) is unchanged.
+  module at rest states nothing, so a recording from the start (`run --record`) is unchanged. A button or trigger
+  held then replays as pressed or raised at that tick: a press begun before the recording is shorter in the replay,
+  and a long press may replay as a short one.
 * What is not an input is not in a scenario: the applets chosen, the settings changed, the patches or settings
   loaded before the recording, and the `--settings` and `--patches` files. The browser page and `run --help` say so.
   Carrying them would make a scenario a snapshot of the module, a format of its own; not needed while a recording can

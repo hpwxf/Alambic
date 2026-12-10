@@ -85,8 +85,9 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   `oc_sim_rendered` says. After a trap it drops the instance and every
   gesture until the user's *Restart* boots a new one.
 * **A scenario holds inputs only** (journal/D-013, R4): a recording opens
-  on the input levels in force, and replays from a module freshly powered
-  on; the applets chosen, the settings and the patches before it are not
+  on the input levels in force (a button or trigger held then replays as
+  pressed at that tick), and replays from a module freshly powered on; the
+  applets chosen, the settings and the patches before it are not
   in it, nor the `--settings` and `--patches` files.
 * **A simulator demo is built, not stored** (journal/D-064): `web/sim/demos/`
   holds the patch file and the page's entry; `cargo xtask web`

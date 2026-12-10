@@ -6,7 +6,7 @@
 | **Date** | 2026-12-10 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI) |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)) |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -24,6 +24,9 @@ through the computer's speakers. It must:
 * keep the settings and the patches across reloads, and exchange them as the terminal simulator's files;
 * be published with the probe and flasher (D-034).
 
+The review of 2026-12-09 found the page copying a value of the core, the CV input range, with wrong values, and the
+worklet replaying gestures into the instance after a crash ([R2](#r2)).
+
 ## 2. Options considered
 
 **Where the engine runs:**
@@ -37,6 +40,11 @@ through the computer's speakers. It must:
 
 * **a raw ABI**: exported functions over integers, buffers whose address the module gives, no import;
 * the `wasm-bindgen` glue, as `oc-web` (D-031).
+
+**Where the page takes the core's values from** ([R2](#r2)):
+
+* constants copied into JavaScript;
+* **exports of the module**.
 
 **What the browser host reuses:**
 
@@ -117,6 +125,8 @@ inputs set; the demo's patches stay in the session and never replace those the b
   scenarios, the settings and patch flash are the simulator's behaviour. Writing them again would give two
   simulators that can disagree. Rather than `oc-vcv-ffi`: its ABI takes pointers that must be dereferenced, and
   Rack's host has neither the simulator's presses nor its scenarios.
+* **Exports rather than constants in JavaScript** ([R2](#r2)): a copy drifts from the core unseen (the range was
+  −3.3 V to +6.6 V where the core reads −3 333 to +6 665 mV); an export is the core's value, tested once.
 * **Demos built with the page**: the patch goes through the same server and the same client as on the module, so
   the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
   module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the

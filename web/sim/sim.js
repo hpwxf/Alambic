@@ -161,6 +161,9 @@ function boot() {
     setRecording(false, running ? "the module restarted: the session so far was downloaded"
       : "the module stopped: the recording was lost");
   }
+  // No recording can start before the new module is ready: a `record`
+  // queued for it would record while the button, reset at `ready`, said not.
+  $("record").disabled = true;
   stopped = false;
   setPanel(true);
   const patches = demo ? demo.patches.slice(0) : storedImage("patches");
@@ -224,6 +227,10 @@ function receive(message) {
   switch (message.type) {
     case "ready":
       running = true;
+      // A crash of the previous instance may arrive after this boot was
+      // sent: the new one takes gestures all the same.
+      stopped = false;
+      setPanel(true);
       // A new module records nothing, whatever the page was doing.
       if (recording) setRecording(false);
       setCvRange(message.cvRange);

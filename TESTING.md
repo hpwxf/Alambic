@@ -338,7 +338,9 @@ A clock on TR1 lights its LED on every beat; an LFO on CV1 moves its reading.
 CV1's slider at either end reads the range the hint gives (−3.33 V and
 +6.67 V). *Record*, then *Forget them*: `session.scn`
 downloads and the button reads *Record* again. Hold `↑`, switch to another
-window, come back: `UP` is no longer held.
+window, come back: `UP` is no longer held. *Load patches…* with a file larger
+than 64 KiB (any photo): the banner says it is not a patches image, and the
+module runs on.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.
@@ -1537,6 +1539,14 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   hardware ID it cannot read. The module is composite, so on Windows
   `cargo xtask flash` and `cargo probe` may not recognise it and need
   `--port` (journal/D-016). Not tried on Windows.
+* **The browser simulator's worklet paths no gesture reaches**
+  (journal/D-064, R2): the gestures dropped after a trap and the greyed
+  panel (a trap needs a panic, which no gesture is known to cause), a
+  block longer than `MAX_FRAMES` rendered in parts (browsers render 128
+  frames a quantum), and the exports called before `memory.buffer` is read
+  (no export grows the memory today). The repository has no JavaScript
+  test harness; they were checked by reading, and the exports they rely on
+  by `oc-websim`'s tests.
 * **Parts of Level 9.** The DAC8565's simultaneous update has no step yet;
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
