@@ -104,9 +104,10 @@ of the Supersaw beside the integer one, both in the applet, to compare on the mo
   order of the IEEE bits is that of the values. The `vcmp` / `vmrs` pairs of `next_sample` went from 79 to 13, `voice`
   from 1.56 to 1.18 µs at `SHAPE` 25 %.
 * **A level held on its bits rather than by `max` and `min`** ([R7](#r7)). The generic target's FPv4 unit has no
-  `VMAXNM` / `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves, not "two
-  instructions" as `ACIDITY`'s and `ENTROPIC`'s lint expectations said. An `f32`'s magnitude orders as its bits do,
-  so the bound is an integer `min` and the sign put back, to the same bits, NaN included.
+  `VMAXNM` / `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves with constant
+  bounds (six with bounds known only at run time, each checked for NaN), not "two instructions" as `ACIDITY`'s and
+  `ENTROPIC`'s lint expectations said. An `f32`'s magnitude orders as its bits do, so the bound is an integer `min` and
+  the sign put back, to the same bits, NaN included.
 * **The generic target rather than `-C target-cpu=cortex-m7`** ([R2](#r2)). The image it produced held no
   floating-point instruction any more (`.text` +11 KiB), and it is a toolchain change (D-004).
 * **F2 rather than F1** ([R3](#r3)). An `f32` phase near the end of its turn keeps 24 bits, and the sum drifts: the
@@ -126,6 +127,10 @@ of the Supersaw beside the integer one, both in the applet, to compare on the mo
   the parent of `db252e8`.
 * A DSP block that costs more in `f32` than in integers in the interrupt on the module: keep integers for that block,
   as R0's field 5 said for the Supersaw.
+* `voice` on the module higher with the levels held on their bits than with `max` and `min` (the host already goes that
+  way, where `fmaxnm` is one instruction): the comparisons back, where they cost less ([R7](#r7)).
+* A move to `-C target-cpu=cortex-m7`, whose `VMAXNM` / `VMINNM` make `max` and `min` one instruction each: `hold` no
+  longer needed ([R7](#r7)).
 
 ## Revisions
 
@@ -231,3 +236,5 @@ Drifts between the text and the code, found on consolidation:
 * Same samples to the bit: `the_voice_plays_the_same_samples` pins `ACIDITY` through the drive, the resonance, the
   ceiling and a slide, taken before the change; `exp2` and `tanh` are checked against their former forms over a stride
   of every `f32`. The cost on the module is not measured yet (`TESTING.md`, 9.3m and 9.3p).
+* Field 5 gains two signals: `voice` on the module higher than with `max` and `min`, and a move to
+  `-C target-cpu=cortex-m7`.

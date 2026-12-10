@@ -144,10 +144,10 @@ instance analyses its voice, off screen too.
   the slope blends the two named ones around it: an approximate slope, no click when it moves, a few additions.
 * **`RANDOM` rather than reading `OUT`** ([R4](#r4)). An audio port has no held level to publish (its samples are
   rendered in the interrupt); `RANDOM` has. `Params::held_level` gives the held level of any voice that has one.
-* **Levels held on their bits rather than by `max` and `min`** ([R7](#r7)). The target's FPv4 unit has no
-  `VMAXNM` / `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves, `PRIMES`'s
-  five fades fifteen of each. On the bits the same values come out, NaN included, by integer work only; the fades
-  depend on the shape alone, so the setup computes them.
+* **Levels held on their bits rather than by `max` and `min`** ([R7](#r7)). The target's FPv4 unit has no `VMAXNM` /
+  `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves with constant bounds, six
+  with `WALK`'s, `PRIMES`'s five fades fifteen of each. On the bits the same values come out, NaN included, by integer
+  work only; the fades depend on the shape alone, so the setup computes them.
 * **Names not assignable.** A program jumping under a noisy CV would be nothing musical.
 * **Enums rather than flat structures** ([R5](#r5)). The worst case rather than the sum: `EntropicVoice` 316 → 196
   bytes, the applet's state 776 → 656 bytes, identical output.
@@ -169,6 +169,8 @@ instance analyses its voice, off screen too.
   stack, or smaller per-voice coefficients.
 * Annoying aliasing at high frequency (`CLUSTER`, `SAWS`, `RING`, `XMOD` are not band-limited, as on the original):
   `oc_dsp::blep`'s PolyBLEP on the squares and saws.
+* `voice` on the module higher with the levels held on their bits than with `max` and `min`: the comparisons back
+  ([R7](#r7); D-039 field 5).
 
 ## Revisions
 
@@ -242,8 +244,8 @@ same reason. An instance already in place, or a saved patch, keeps what it had.
 
 * The holds of `COLOR` (brown, blue, pink), `BAND`, `METAL` and `WALK` were `x.max(lo).min(hi)` under a lint expectation
   (a comment for `WALK`) saying "two instructions, no flags moved". On `thumbv7em-none-eabihf` (FPv4, no `VMAXNM` /
-  `VMINNM`) each was two or three `vcmp` + `vmrs`; `PRIMES` held its five fades the same way per sample, and `CHAOS`
-  tested its escape by two comparisons. Field 3 promised none.
+  `VMINNM`) each was two or three `vcmp` + `vmrs` (six for `WALK`, its bounds known at run time); `PRIMES` held its five
+  fades the same way per sample, and `CHAOS` tested its escape by two comparisons. Field 3 promised none.
 * Now: `oc_dsp::approx::hold` bounds a level's magnitude on its bits; `PRIMES`'s fades are computed in
   `Lane::coefficients` and kept in `Kind::Primes` (48 bytes, under `METAL`'s 56: the coefficients keep their size);
   `CHAOS`'s escape is `approx::between_zero_and_one`, on the bits.
@@ -252,3 +254,4 @@ same reason. An instance already in place, or a saved patch, keeps what it had.
   `f32` and the values around their limits.
 * The firmware's audio interrupt (`DMA0_DMA16`) held 37 `vcmp` / `vmrs` pairs from `ENTROPIC`, the applet's
   analysis (`EntropicApp::update`) 25; none left. The cost on the module is not measured yet (`TESTING.md`, 9.3p).
+* Field 5 gains a signal: `voice` on the module higher than with `max` and `min`.

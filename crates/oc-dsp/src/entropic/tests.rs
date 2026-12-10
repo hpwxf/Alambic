@@ -641,7 +641,8 @@ fn chaos_never_settles_on_a_cycle() {
     }
 }
 
-/// A 64-bit FNV-1a of `words`: what the pinned samples are compared by.
+/// `word` folded into `hash`, a 64-bit FNV-1a: what the pinned samples
+/// are compared by.
 fn fnv(hash: u64, word: u32) -> u64 {
     word.to_le_bytes().iter().fold(hash, |hash, &byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)

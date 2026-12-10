@@ -8,7 +8,8 @@
 //! What runs per sample here (`exp2`, `tanh`, `sine`) makes no
 //! floating-point comparison (journal/D-039): the target's `FPv4` unit has no
 //! `VMAXNM` or `VMINNM`, so a `max` then a `min` of `f32` take three `vcmp`
-//! and three `vmrs` of the unit's flags. A level is held within its bounds
+//! and three `vmrs` of the unit's flags with constant bounds, six with
+//! bounds known at run time. A level is held within its bounds
 //! by [`hold`], on its bits, in integers.
 
 /// An `f32`'s sign bit.
@@ -21,7 +22,8 @@ const SIGN: u32 = 1 << 31;
 /// and the sign put back. The same bits as `max` then `min`, but for a
 /// zero against a zero limit, which they may give either sign. On the
 /// target, a `max` then a `min` of `f32` are three `vcmp` and three `vmrs`
-/// (`FPv4` has no `VMAXNM`); this is integer work only.
+/// with constant bounds, six otherwise (`FPv4` has no `VMAXNM`); this is
+/// integer work only.
 #[inline]
 #[must_use]
 pub(crate) fn hold(x: f32, low: f32, high: f32) -> f32 {

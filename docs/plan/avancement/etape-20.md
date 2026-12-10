@@ -62,3 +62,32 @@ Sur le module : essai concluant (utilisateur, 2026-12-06), sans relevé de `carg
 * Rack : C++ non recompilé ici, `ENTROPIC` non écouté.
 * L'analyse de l'illustration reste dans chaque instance (environ 500 o) : la partager par l'hôte est écarté, l'image
   d'une instance devant survivre au changement de focus.
+
+## Suite hors étape : niveaux bornés sur leurs bits (2026-12-10, issue #104, D-039 R7, D-061 R7)
+
+Les bornes par `max` puis `min` d'`f32` étaient des comparaisons sur la cible (FPv4, sans `VMAXNM`) : elles passent
+par `oc_dsp::approx::hold`, sur les bits ; les fondus de `PRIMES` sont préparés avec les coefficients ; la sortie de
+`CHAOS` et le plancher d'`exp2` se décident sur les bits. Échantillons identiques au bit
+(`every_program_plays_the_same_samples`, `the_voice_plays_the_same_samples`, pris avant le changement).
+
+Paires `vcmp` / `vmrs` du firmware lié (attribuées par `llvm-symbolizer --inlining`) :
+
+| | avant | après |
+|---|---|---|
+| interruption audio (`DMA0_DMA16`), dont `ENTROPIC` / `ACIDITY` | 54 (37 / 17) | 0 |
+| `EntropicApp::update` (l'illustration, 32 échantillons par tick) | 25 | 0 |
+| `Generator::setup` | 21 | 2 |
+| instructions de `DMA0_DMA16` | 3 610 | 3 543 |
+
+`cargo xtask size` : `.text` 252 908 → 252 036 o (−872), `ENTROPIC` 16 636 → 16 388 o estimés, `ACIDITY` 7 262 →
+7 242 ; état (608 o) et pile estimée (4 200 o libres) inchangés.
+
+Bancs sur l'hôte (aarch64, où `fmaxnm` est une instruction : la forme sur les bits y coûte plus, comme les
+comparaisons par bits de D-039), les deux binaires alternés trois fois, meilleure médiane : `METAL` 32,2 → 34,3 ns,
+`COLOR` 27,6 → 29,6 ns, `PRIMES` 30,2 → 30,3 ns ; `ACIDITY` 64,4 → 76,9 ns, en glissement 66,2 → 80,9 ns, son `Setup`
+44,8 → 56,6 ns.
+
+Revue : un agent neuf (Claude Code, `docs/agents/review.md`).
+
+Réserve : `voice` sur le module, contre l'image d'avant (`TESTING.md`, 9.3p point 1 ; 9.3m point 1 pour `ACIDITY`) ;
+attendu au plus égal, plus bas pour `PRIMES`.

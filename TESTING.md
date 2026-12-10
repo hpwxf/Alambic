@@ -1205,7 +1205,7 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
    setup per tick while a CV moves a setting. The levels held on their bits
    (issue #104, journal/D-039 R7): the same reading with the image built
    from the fix's parent commit, the same patch; `voice` no higher than
-   there, both figures written in `docs/plan/avancement/`.
+   there, both figures written in `docs/plan/avancement/etape-18.md`.
 2. By ear: no sound without a gate; a struck note decays as `DECAY` says,
    faster when accented; `ACCENT` 100 % with accents close together: the
    sweep climbs. `RESO` from 0 to 100 %: the bass thins, the peak sharpens,
@@ -1296,7 +1296,7 @@ a scope.
    with `PRIMES` at `SHAPE` 50 %, then the same with the image built from
    the fix's parent commit; `voice` no higher than there, lower for
    `PRIMES` (fifteen comparisons a sample gone), the figures written in
-   `docs/plan/avancement/`.
+   `docs/plan/avancement/etape-20.md`.
 2. By ear, each algorithm of the bank, `SHAPE` swept from 0 to 100 %:
    `CLUSTER` and `SAWS` from a tone to a beating cloud, `PRIMES` thickening,
    `RING` and `XMOD` metallic, `FM` brightening, `S&H` from steps to glides,
@@ -1570,7 +1570,9 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost
-  measured and the voice heard. The browser page's routing pictograms are
+  measured and the voice heard. The comparison of `voice` with the image
+  before issue #104 (the levels held on their bits), in 9.3m point 1 and
+  9.3p point 1, has not been run. The browser page's routing pictograms are
   unchecked. The other sections have been, on the TLM module; their results
   are in the progress files of their steps.
 * **What the module does with records it did not write** (issue #77): a

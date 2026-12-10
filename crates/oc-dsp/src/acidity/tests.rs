@@ -381,7 +381,8 @@ fn a_drive_leaving_zero_mid_note_does_not_click() {
     );
 }
 
-/// A 64-bit FNV-1a of `words`: what the pinned samples are compared by.
+/// `word` folded into `hash`, a 64-bit FNV-1a: what the pinned samples
+/// are compared by.
 fn fnv(hash: u64, word: u32) -> u64 {
     word.to_le_bytes().iter().fold(hash, |hash, &byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
@@ -390,9 +391,11 @@ fn fnv(hash: u64, word: u32) -> u64 {
 
 /// The sum of the voice's outputs, pitch and envelope over notes that
 /// reach every bound the voice holds a level to: the drive and the ladder's
-/// `tanh` past its knee, the cutoff at its ceiling, a slide to its snap. A
-/// change of how a level is held (issue #104) must not change one bit of
-/// it. Taken before that change.
+/// `tanh` past its knee, the cutoff at its ceiling, slides up and down to
+/// their snap (400 ms a scene: the slide's 60 ms reach it, which 150 ms did
+/// not). A change of how a level is held (issue #104) must not change one
+/// bit of it. Taken before that change, the snap's removal checked to
+/// change it.
 #[test]
 fn the_voice_plays_the_same_samples() {
     let quiet = struck(sound(), true);
@@ -426,7 +429,7 @@ fn the_voice_plays_the_same_samples() {
     let mut voice = AcidityVoice::new();
     for scene in [quiet, loud, half, slide, down, struck(loud, false)] {
         voice.apply(&Coefficients::new(&scene, RATE));
-        for _ in 0..samples(150) {
+        for _ in 0..samples(400) {
             let frame = voice.next_frame();
             for word in [
                 frame.out.cast_unsigned(),
@@ -438,5 +441,5 @@ fn the_voice_plays_the_same_samples() {
             }
         }
     }
-    assert_eq!(hash, 0x55e0_b482_72ed_3fbb, "{hash:#018x}");
+    assert_eq!(hash, 0x6d2e_3984_bdb8_1723, "{hash:#018x}");
 }
