@@ -80,9 +80,8 @@ Lots 24a–24e faits, essayés par l'utilisateur dans Chrome et Safari, tout bon
 
 Branche `contour-applet` (PR #116). Plan : [etape-25-contour.md](docs/plan/etape-25-contour.md).
 
-Lots 25a–25d faits ([etape-25.md](docs/plan/avancement/etape-25.md)). Reste :
+Lots 25a–25e faits ([etape-25.md](docs/plan/avancement/etape-25.md)). Reste :
 
-* **25e** : revue en contexte neuf (`docs/agents/review.md`, partie matérielle incluse pour D-038 R15) et corrections ;
 * **25f** : essai sur le module (`TESTING.md` 9.3r) et clôture de l'étape.
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

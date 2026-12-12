@@ -1365,7 +1365,9 @@ or voltmeter, a gate/clock source on `TR1`.
 2. `MODE`, `SYNC` and `RETRIG`:
    * `MODE GATE`: `ADSR` holds `SUSTAIN` while `TR1` is high and releases on
      the falling edge; `DADSR` dropped during `DELAY` cancels silently with no
-     `EOC`. Holding the left encoder triggers manually without a cable.
+     `EOC`. `AD` with `ATTACK` at 50 ms, fed 5 ms triggers from a sequencer,
+     still reaches `+5 V` on A. Holding the left encoder triggers manually
+     without a cable, once per press.
    * `MODE TRIG`, `SYNC OFF`: a brief trigger on `TR1` generates a gate of
      length `SPAN`.
    * `MODE TRIG`, `SYNC ON`: feed a clock into `CLOCK` (e.g. `TR2`), then set
@@ -1382,11 +1384,14 @@ or voltmeter, a gate/clock source on `TR1`.
 4. Two-quadrant CV VCA (`MOD`): patch a bipolar LFO into `CV1`, route `IN` to
    `CV1`, observe C (`MOD`) on a scope — the LFO keeps its sign and its
    amplitude follows `ENV`; setting `IN` to `OFF` returns `MOD` to `0 V`.
+   With `IN` at `OFF`, assign `LEVEL` to `CV1` (`SET`) and patch a voltage
+   into `CV1`: the peak of A follows it, as with the same assignment on
+   `CV2`.
 5. `VACTROL` under `GATE`: hold a long gate on `TR1` and evaluate the held
    excitation and dual-time-constant decay (`DECAY` + `RING`) musically on the
    module; record whether purely percussive triggering would feel better
    (D-new-contour-envelope-applet § 5).
-6. Cost and FlexRAM 10 / 6 (D-038 R15): `cargo probe stats --fresh 6` with one
+6. Cost and FlexRAM 10 / 6 (D-038 R-new-contour): `cargo probe stats --fresh 6` with one
    `CONTOUR`, then four active instances simultaneously; loop `update` +
    `render` stay well under 1 ms, and `audio` stays at its 21 µs period with no
    clicks or DMA errors.

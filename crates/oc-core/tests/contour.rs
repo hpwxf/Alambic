@@ -273,7 +273,7 @@ fn clock_port_overrides_gate_for_synced_span() {
 #[test]
 fn all_nine_models_render_distinct_silhouettes_and_expose_observables() {
     let mut engine = contour_engine();
-    let mut frames = Vec::new();
+    let mut shapes = Vec::new();
     for (index, model) in Model::ALL.iter().enumerate() {
         {
             let app = engine.apps_mut().at_mut(0).unwrap();
@@ -288,15 +288,51 @@ fn all_nine_models_render_distinct_silhouettes_and_expose_observables() {
         assert!(engine.apps().observe(0, 0).is_some());
         assert!(engine.apps().observe(0, 1).is_some());
         assert!(engine.apps().observe(0, 2).is_some());
-        frames.push(engine.frame().clone());
+        shapes.push(engine.app::<ContourApp>().silhouette().heights);
     }
-    // Every model's screen differs from ADSR's.
-    for i in 1..frames.len() {
-        assert_ne!(
-            frames[i],
-            frames[0],
-            "model {:?} screen should differ from ADSR",
-            Model::ALL[i]
-        );
+    // The curve itself, not the `MODEL` row's text, tells every model from
+    // every other.
+    for (i, shape) in shapes.iter().enumerate() {
+        for (j, other) in shapes.iter().enumerate().skip(i + 1) {
+            assert_ne!(
+                shape,
+                other,
+                "{:?} and {:?} draw the same silhouette",
+                Model::ALL[i],
+                Model::ALL[j]
+            );
+        }
     }
+}
+
+/// `ENV` once `LEVEL` is assigned (`SET`) to `jack` at +2 V, `IN` left at
+/// its starting `OFF`, the gate held on a default `ADSR`.
+fn level_assigned_to(jack: CvChannel) -> i32 {
+    let mut engine = contour_engine();
+    let assign = Assign {
+        input: Some(Source::Jack(jack)),
+        effect: Effect::Set,
+        ..Assign::NONE
+    };
+    engine
+        .apps_mut()
+        .set_assign(0, Setting::Level as usize, assign)
+        .expect("LEVEL takes a CV input and the pool has room");
+    {
+        let (analog_in, _, triggers, _, _) = engine.parts_mut();
+        analog_in.patch(jack, 2_000);
+        triggers.set(TriggerChannel::One, true);
+    }
+    run_ms(&mut engine, 50);
+    engine.app::<ContourApp>().outputs().env_mv
+}
+
+#[test]
+fn an_assignment_reads_its_jack_whatever_the_in_port_is_routed_to() {
+    // An assignment names the jack it reads, not the applet's input map
+    // (journal/D-046): `IN`, plugged into nothing, must not mask `CV1`.
+    let on_cv1 = level_assigned_to(CvChannel::One);
+    let on_cv2 = level_assigned_to(CvChannel::Two);
+    assert!(on_cv2 > 0, "LEVEL on CV2 at 2 V moves ENV, got {on_cv2} mV");
+    assert_eq!(on_cv1, on_cv2, "CV1 and CV2 read alike");
 }

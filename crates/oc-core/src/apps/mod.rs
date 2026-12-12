@@ -624,8 +624,8 @@ pub trait App: Any {
     }
 
     /// The inputs it reads by itself, which its routing page can plug into
-    /// other jacks: none by default. An applet whose inputs go through CV
-    /// assignments declares none, for an assignment names the jack it reads.
+    /// other jacks: none by default. Its CV assignments do not go through
+    /// them: an assignment names the jack it reads (journal/D-046).
     fn input_ports(&self) -> &'static [InputPort] {
         &[]
     }
@@ -1608,13 +1608,16 @@ impl AppHost {
                 quiet
             };
             seen.bus = Bus::new(*levels, outputs, Some(index));
+            // An assignment names the jack it reads, not the input map
+            // (journal/D-046): the pool reads the jacks as they come.
+            let jacks = seen;
             if slot.inputs != InputRoute::IDENTITY {
                 seen = slot.inputs.apply(&seen);
             }
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
             app.hold_draws(frozen);
-            let assigned = &mut pool.read_view(owner_at(index), &seen);
+            let assigned = &mut pool.read_view(owner_at(index), &jacks);
             let params = if app.uses_memory() {
                 let granted = *lease.get_or_insert(index) == index;
                 let lent = if granted {
@@ -1635,7 +1638,7 @@ impl AppHost {
                 let edited_seen = edited_input(&input, &seen, index == focused);
                 copy.app_mut().update(
                     &edited_seen,
-                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &edited_seen),
+                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &jacks),
                 );
             }
         }

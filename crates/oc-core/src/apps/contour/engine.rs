@@ -660,26 +660,20 @@ impl Contour {
                 self.raw = 0.0;
             }
             Phase::Attack => {
-                if config.trig_mode == TrigMode::Gate && !gate {
-                    self.start = self.raw;
+                let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
+                self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
+                if self.elapsed_us >= dur {
+                    self.raw = 1.0;
+                    self.start = 1.0;
                     self.elapsed_us = 0;
-                    self.phase = Phase::Decay;
-                } else {
-                    let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
-                    self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
-                    if self.elapsed_us >= dur {
-                        self.raw = 1.0;
-                        self.start = 1.0;
-                        self.elapsed_us = 0;
-                        if config.hold_us > 0 || gate {
-                            self.phase = Phase::Hold;
-                        } else {
-                            self.phase = Phase::Decay;
-                        }
+                    if config.hold_us > 0 || gate {
+                        self.phase = Phase::Hold;
                     } else {
-                        let u = progress(self.elapsed_us, dur);
-                        self.raw = lerp(self.start, 1.0, bend(u, config.curve));
+                        self.phase = Phase::Decay;
                     }
+                } else {
+                    let u = progress(self.elapsed_us, dur);
+                    self.raw = lerp(self.start, 1.0, bend(u, config.curve));
                 }
             }
             Phase::Hold => {
@@ -788,22 +782,16 @@ impl Contour {
                 self.raw = 1.0;
             }
             Phase::Attack => {
-                if config.trig_mode == TrigMode::Gate && !gate {
-                    self.start = self.raw;
+                let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
+                self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
+                if self.elapsed_us >= dur {
+                    self.raw = floor;
+                    self.start = floor;
                     self.elapsed_us = 0;
-                    self.phase = Phase::Release;
+                    self.phase = if gate { Phase::Sustain } else { Phase::Release };
                 } else {
-                    let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
-                    self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
-                    if self.elapsed_us >= dur {
-                        self.raw = floor;
-                        self.start = floor;
-                        self.elapsed_us = 0;
-                        self.phase = if gate { Phase::Sustain } else { Phase::Release };
-                    } else {
-                        let u = progress(self.elapsed_us, dur);
-                        self.raw = lerp(self.start, floor, bend(u, config.curve));
-                    }
+                    let u = progress(self.elapsed_us, dur);
+                    self.raw = lerp(self.start, floor, bend(u, config.curve));
                 }
             }
             Phase::Sustain => {
@@ -853,7 +841,15 @@ impl Contour {
             } else {
                 let u = progress(self.elapsed_us, dur);
                 let peak = Config::bounce_peak(self.step_index, total);
-                self.raw = peak * bounce_arch(u, config.curve);
+                let arch = peak * bounce_arch(u, config.curve);
+                // A retrigger under `CONT` starts where the previous cycle
+                // was: the first arch falls from there until it overtakes
+                // it, so the level never jumps (`start` is 0 otherwise).
+                self.raw = if self.step_index == 0 {
+                    arch.max(self.start * (1.0 - u))
+                } else {
+                    arch
+                };
                 self.level = clamp01(self.raw);
                 return;
             }
@@ -922,41 +918,29 @@ impl Contour {
                 self.raw = 0.0;
             }
             Phase::Attack => {
-                if config.trig_mode == TrigMode::Gate && !gate {
-                    self.start = self.raw;
+                let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
+                self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
+                if self.elapsed_us >= dur {
+                    self.raw = peak1;
+                    self.start = peak1;
                     self.elapsed_us = 0;
-                    self.phase = Phase::Decay;
+                    self.phase = Phase::Stage2;
                 } else {
-                    let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
-                    self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
-                    if self.elapsed_us >= dur {
-                        self.raw = peak1;
-                        self.start = peak1;
-                        self.elapsed_us = 0;
-                        self.phase = Phase::Stage2;
-                    } else {
-                        let u = progress(self.elapsed_us, dur);
-                        self.raw = lerp(self.start, peak1, bend(u, config.curve));
-                    }
+                    let u = progress(self.elapsed_us, dur);
+                    self.raw = lerp(self.start, peak1, bend(u, config.curve));
                 }
             }
             Phase::Stage2 => {
-                if config.trig_mode == TrigMode::Gate && !gate {
-                    self.start = self.raw;
+                let dur = config.time2_us.clamp(MIN_TIME_US, MAX_TIME_US);
+                self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
+                if self.elapsed_us >= dur {
+                    self.raw = 1.0;
+                    self.start = 1.0;
                     self.elapsed_us = 0;
-                    self.phase = Phase::Decay;
+                    self.phase = if gate { Phase::Sustain } else { Phase::Decay };
                 } else {
-                    let dur = config.time2_us.clamp(MIN_TIME_US, MAX_TIME_US);
-                    self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
-                    if self.elapsed_us >= dur {
-                        self.raw = 1.0;
-                        self.start = 1.0;
-                        self.elapsed_us = 0;
-                        self.phase = if gate { Phase::Sustain } else { Phase::Decay };
-                    } else {
-                        let u = progress(self.elapsed_us, dur);
-                        self.raw = lerp(self.start, 1.0, bend(u, config.curve));
-                    }
+                    let u = progress(self.elapsed_us, dur);
+                    self.raw = lerp(self.start, 1.0, bend(u, config.curve));
                 }
             }
             Phase::Sustain => {
@@ -1405,6 +1389,80 @@ mod tests {
         let done = run_ms(&mut env, &cfg, false, 0, 21);
         assert_eq!(done.env_mv, 0);
         assert_eq!(env.phase(), Phase::Idle);
+    }
+
+    /// The extreme `ENV` reaches over `ms` ticks: the highest, or the lowest
+    /// for `DUCK`, which dips from its rest.
+    fn extreme_ms(env: &mut Contour, cfg: &Config, gate: bool, ms: u32) -> i32 {
+        let dips = cfg.model.rests_high();
+        let mut extreme = if dips { i32::MAX } else { i32::MIN };
+        for _ in 0..ms {
+            let env_mv = env.step(cfg, gate, 0, 1_000).env_mv;
+            extreme = if dips {
+                extreme.min(env_mv)
+            } else {
+                extreme.max(env_mv)
+            };
+        }
+        extreme
+    }
+
+    #[test]
+    fn a_short_gate_lets_the_attack_complete() {
+        // A 5 ms trigger from a sequencer or a kick, in the default `MODE
+        // GATE`: the gate only lengthens the hold, it never cuts the attack
+        // short (what VACTROL already did).
+        for (model, full) in [
+            (Model::Ad, 5_000),
+            (Model::Step, 5_000),
+            (Model::Duck, 1_000),
+            (Model::Double, 5_000),
+        ] {
+            let mut env = Contour::new();
+            let cfg = Config {
+                model,
+                attack_us: 50_000,
+                time2_us: 20_000,
+                decay_us: 50_000,
+                release_us: 50_000,
+                curve: 0,
+                ..Config::default()
+            };
+            let during_gate = extreme_ms(&mut env, &cfg, true, 5);
+            let after = extreme_ms(&mut env, &cfg, false, 100);
+            let reached = if model.rests_high() {
+                during_gate.min(after)
+            } else {
+                during_gate.max(after)
+            };
+            assert_eq!(reached, full, "{model:?} reaches its full attack");
+        }
+    }
+
+    #[test]
+    fn a_continued_retrigger_on_bounce_starts_from_the_current_level() {
+        // `RETRIG CONT` promises no click: the first arch rises from where
+        // the previous one was, not from 0 V.
+        let mut env = Contour::new();
+        let cfg = Config {
+            model: Model::Bounce,
+            decay_us: 400_000,
+            count: 4,
+            curve: 0,
+            ..Config::default()
+        };
+        let mut before = env.step(&cfg, true, 0, 1_000).env_mv;
+        let mut ticks = 0;
+        while before < 2_000 && ticks < 400 {
+            before = env.step(&cfg, false, 0, 1_000).env_mv;
+            ticks += 1;
+        }
+        assert!(before >= 2_000, "the first arch rises past 2 V");
+        let after = env.step(&cfg, true, 0, 1_000).env_mv;
+        assert!(
+            (after - before).abs() <= 100,
+            "retriggered at {before} mV, jumped to {after} mV"
+        );
     }
 
     #[test]

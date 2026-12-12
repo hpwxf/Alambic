@@ -693,8 +693,8 @@ impl ContourApp {
         self.assign_menu.read(input, assigned);
 
         let [gate_in, clock_in, ..] = input.triggers;
-        let manual_gate =
-            !self.assign_menu.is_open() && input.controls.button_down[Button::LeftEncoder.index()];
+        // The debounced level: a contact's bounce must not retrigger.
+        let manual_gate = !self.assign_menu.is_open() && input.buttons.held(Button::LeftEncoder);
         let gate_high = gate_in || manual_gate;
         self.gate_high = gate_high;
 
@@ -1220,6 +1220,7 @@ impl Default for ContourApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buttons::ButtonReader;
     use crate::modulation::slots::slot_of;
     use crate::testing::Standalone;
 
@@ -1236,19 +1237,38 @@ mod tests {
         assert_eq!(total, crate::modulation::pool::MAX_SLOTS);
     }
 
-    #[test]
-    fn manual_left_encoder_triggers_envelope() {
-        let mut app = Standalone::new(ContourApp::new());
+    /// Ticks `app` once per raw level of the left encoder's switch in
+    /// `presses`, through the debouncer the engine runs.
+    fn press_left(app: &mut Standalone<ContourApp>, presses: &[bool]) {
+        let mut reader = ButtonReader::new();
         let mut input = InputSnapshot {
             elapsed_micros: 1_000,
             ..InputSnapshot::default()
         };
-        input.controls.button_down[Button::LeftEncoder.index()] = true;
-        for _ in 0..15 {
+        for &down in presses {
+            input.controls.button_down[Button::LeftEncoder.index()] = down;
+            input.buttons = reader.update(&input.controls);
             app.update(&input);
         }
+    }
+
+    #[test]
+    fn manual_left_encoder_triggers_envelope() {
+        let mut app = Standalone::new(ContourApp::new());
+        press_left(&mut app, &[true; 15]);
         assert!(app.outputs().env_mv > 4_000);
         assert_ne!(app.phase(), Phase::Idle);
+    }
+
+    #[test]
+    fn a_contact_bounce_fires_no_manual_gate() {
+        let mut app = Standalone::new(ContourApp::new());
+        let mut presses = [false; 20];
+        presses[0] = true;
+        presses[2] = true;
+        press_left(&mut app, &presses);
+        assert_eq!(app.phase(), Phase::Idle);
+        assert_eq!(app.outputs().env_mv, 0);
     }
 
     #[test]

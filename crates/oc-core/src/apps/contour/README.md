@@ -42,9 +42,9 @@ accelerate with turn speed (journal/D-059).
 | 2 | remaining model settings (if any), `CURVE` (`-100 %` log to `+100 %` exp), `LEVEL` (`0.0` to `5.0 V`) |
 | 3 | `MODE` (`GATE` / `TRIG`), `SYNC` (`OFF` / `ON`), `SPAN` (`1 ms`–`10 s` or clock ratio), `RETRIG` (`CONT` / `RESET` / `LOCK`) |
 
-Each model keeps its settings when switching away and back. Settings inactive
-for the chosen model (or `SPAN` vs `DIV` under `SYNC`) remain stored and
-show inactive in the probe.
+The settings are shared between the models: `ATTACK` set on `ADSR` is also
+`CYCLE`'s attack. Settings inactive for the chosen model (or `SPAN` vs `DIV`
+under `SYNC`) remain stored and show inactive in the probe.
 
 At start: `ADSR` (`10 ms` attack, `200 ms` decay, `60 %` sustain, `300 ms`
 release), `+40 %` exponential curve, `5.0 V` level, `GATE` mode, `SYNC OFF`,
@@ -68,7 +68,10 @@ release), `+40 %` exponential curve, `5.0 V` level, `GATE` mode, `SYNC OFF`,
 
 * **`MODE`**: `GATE` follows the high/low duration of `GATE`; `TRIG`
   reacts to rising edges only and generates an internal gate of duration
-  `SPAN`.
+  `SPAN`. In `GATE` mode, `ADSR` and `DADSR` release as soon as the gate
+  drops; `AD`, `STEP`, `DUCK`, `DOUBLE` and `VACTROL` always complete their
+  attack, a short trigger included, and a longer gate holds them at their
+  peak.
 * **`SYNC`** and **`SPAN`**: with `SYNC OFF`, `SPAN` is set in milliseconds
   (`1 ms` to `10 s`); with `SYNC ON`, `SPAN` picks a clock ratio (`/16` to
   `X8`, default `/2`) of the period measured on `CLOCK` (or on `GATE` when

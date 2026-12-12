@@ -10,30 +10,58 @@
 | 25a | ADR D-new-contour-envelope-applet (`journal/D-new-contour-envelope-applet.md`), index `journal/README.md`, plan `etape-25-contour.md`, `PLAN.md` | ✅ |
 | 25b | `oc_core::apps::contour::{engine, preview}` : 9 modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`), courbe continue `CURVE`, `MODE` `GATE`/`TRIG`, `RETRIG` `CONT`/`RESET`/`LOCK`, sorties `ENV`/`INV`/`MOD`/`EOC`, silhouette compressée en racine carrée et mise en évidence du segment ; 15 tests unitaires | ✅ |
 | 25c | `ContourApp` (`mod.rs`, `view.rs`, `README.md`), catégorie `Category::Modulation` et `AppId::Contour` (index 13), 3 pages fixes / 16 paramètres CV, `CLOCK` avec repli sur `GATE` via `Tempo`, déclenchement manuel sur clic gauche, observables sonde (`ENV NOW`, `MOD NOW`, `PHASE`) ; 3 tests `Standalone`, 5 tests d'intégration (`tests/contour.rs`), scénarios `contour` et `contour_bounce` (+ mise à jour `app_menu_open`, `internal_clock`, `internal_routing`, `internal_routing_closed`), `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3r | ✅ |
-| 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R15 de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
+| 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R-new-contour de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
+| 25e | Revue en contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`, partie matérielle incluse) et corrections, ci-dessous | ✅ |
 
-## Empreinte (`cargo xtask size`, 2026-12-12, branche `contour-applet`)
+## Empreinte (`cargo xtask size`, 2026-12-13, branche `contour-applet`)
 
 Sur `master` après PR #115, l'ajout de `CONTOUR` dépassait l'ITCM 8 / 8 (256 Kio) de 9 556 o alors que la DTCM
-n'utilisait que 64,5 Kio. Après passage de `FLEXRAM_BANKS` à 10 ITCM / 6 DTCM (D-038 R15, `__flexram_config
-0xfffffaaa`) :
+n'utilisait que 64,5 Kio. Rebasé sur `master` après D-038 R15 (le formatage des flottants de `core` retiré, environ
+13 Kio d'ITCM rendus), `CONTOUR` lie en 8 / 8 mais n'y laisse que 3 500 o libres, sous l'avertissement de 16 Kio de
+`text-itcm`. Après passage de `FLEXRAM_BANKS` à 10 ITCM / 6 DTCM (D-038 R-new-contour, renumérotée au rebase,
+`__flexram_config 0xfffffaaa`) :
 
 | | Valeur |
 |---|---|
 | `CONTOUR`, code estimé par ses symboles | 18 962 o (18,5 Kio), 41 fonctions |
 | `CONTOUR`, état | 268 o (`Instance` inchangé à 608 o, `ENTROPIC` le plus gros) |
-| `.text` (ITCM, 320 Kio) | 0x42554 (271 700 o, 265,3 Kio) ; 55 980 o (54,7 Kio) libres |
+| `.text` (ITCM, 320 Kio) | avant le rebase : 0x42554 (271 700 o, 265,3 Kio), 55 980 o (54,7 Kio) libres ; rebasé sur D-038 R15, revue (25e) incluse : 0x3f29c (258 716 o, 252,7 Kio), 68 964 o (67,3 Kio) libres, `CONTOUR` 18 946 o |
 | DTCM (192 Kio) | 66 056 o (64,5 Kio) utilisés ; 127,5 Kio libres |
 | pile estimée | ≈ 12 184 o / 16 384 o (4 200 o libres) ; interruption audio inchangée à 520 o |
 | taille flash chargeable (`xtask flash --dry-run`) | 363 772 o |
 
+## Revue (25e)
+
+Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au lot), sur `7f29202`, `86c857a` et
+`cd43b37`. Constats et suites :
+
+* **assignation sur `CV1` sans effet** (bloquant) : l'hôte lisait la réserve d'assignations sur l'entrée déjà passée
+  par la route de l'instance, où le port `IN` (à `OFF`) remplaçait `CV1`. Le pool lit désormais les jacks avant la
+  route, comme D-046 le prévoyait (`AppHost::update_with_memory`) ; test
+  `an_assignment_reads_its_jack_whatever_the_in_port_is_routed_to` ;
+* **attaque coupée par une gate courte** en `MODE GATE` (`AD`, `STEP`, `DUCK`, `DOUBLE` : 945 mV au lieu de 5 V pour
+  50 ms d'attaque et 5 ms de gate) : l'attaque va désormais au bout, la gate ne fait que prolonger le maintien, comme
+  `VACTROL` ; test `a_short_gate_lets_the_attack_complete`, guide mis à jour ;
+* **gate manuelle lue sur l'état brut du bouton** : lue sur l'état anti-rebond (`buttons.held`) ; test
+  `a_contact_bounce_fires_no_manual_gate` ;
+* **guide et plan faux** sur les réglages par modèle : ils sont communs aux modèles (D-new-contour-envelope-applet), corrigé ;
+* **`RETRIG CONT` sur `BOUNCE`** repartait de 0 V : la première arche part du niveau courant ; test
+  `a_continued_retrigger_on_bounce_starts_from_the_current_level` ;
+* **test des silhouettes sans portée** (l'écran différait par le texte de `MODEL`) : il compare désormais les courbes
+  deux à deux ;
+* **D-038 R-new-contour** (R15 avant le rebase) : champ 4 mis à jour, options écartées ajoutées ; mesures versées dans `budget-memoire.md` ;
+* **historique** : `7f29202` seul ne liait pas le firmware (l'ITCM 8 / 8 débordait), R-new-contour ne venant qu'après. Ordre
+  gardé, choix de l'auteur : ce commit montre pourquoi la part d'ITCM devait grandir. Après le rebase sur D-038 R15,
+  il lie, avec l'avertissement `text-itcm` (3 500 o libres) ;
+* **suivi** : la ligne de la branche dans la table « En cours » de `PLAN.md` se tient sur `master`.
+
 ## Tests
 
-* `crates/oc-core/src/apps/contour/` : 18 tests unitaires (12 moteur `engine.rs`, 3 aperçu `preview.rs`, 3 `Standalone`
-  `mod.rs`).
-* `crates/oc-core/tests/contour.rs` : 5 tests d'intégration (sorties `ENV`/`INV`/`MOD`/`EOC` et VCA CV deux quadrants
+* `crates/oc-core/src/apps/contour/` : 21 tests unitaires (14 moteur `engine.rs`, 3 aperçu `preview.rs`, 4 `Standalone`
+  `mod.rs`), dont 3 ajoutés par la revue (25e).
+* `crates/oc-core/tests/contour.rs` : 6 tests d'intégration (assignation sur `CV1` quelle que soit la route de `IN`, sorties `ENV`/`INV`/`MOD`/`EOC` et VCA CV deux quadrants
   signé, VCA audio interne `1:ENV` → `SUPERSAW:LEVEL`, chaînage `1:EOC` → `2:GATE`, `CLOCK` prioritaire sur `GATE` pour
-  `SYNC ON`, silhouettes distinctes et observables des 9 modèles).
+  `SYNC ON`, courbes distinctes deux à deux et observables des 9 modèles).
 * `crates/oc-sim/tests/scenarios/` : `contour.scn` et `contour_bounce.scn` (42 scénarios au total), plus adaptation des
   scénarios de navigation arrière dans le menu (`internal_clock`, `internal_routing`, `internal_routing_closed`) et
   `app_menu_open.screen`.
@@ -42,14 +70,18 @@ n'utilisait que 64,5 Kio. Après passage de `FLEXRAM_BANKS` à 10 ITCM / 6 DTCM 
 
 ## Reste
 
-* **25e** : revue en contexte neuf (`docs/agents/review.md`, y compris la partie matérielle pour D-038 R15) et
-  corrections éventuelles.
 * **25f** : essai matériel sur le module (`TESTING.md` 9.3r : les 9 modèles, `GATE`/`TRIG`/`SYNC`/`RETRIG`, `VACTROL`
   maintenu sous `GATE`, VCA interne et chaînage `EOC`, `MOD` bipolaire, `cargo probe stats`) puis clôture de l'étape 25.
 
 ## Réserves
 
-* Non encore relu par un contexte neuf ni essayé sur le module (`TESTING.md` 9.3r).
+* Non encore essayé sur le module (`TESTING.md` 9.3r).
+* Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
+  taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
+* Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
+  types nommés ; `LOCK` en `MODE GATE` ignore une gate legato appuyée pendant le release (documenté) ; le champ 3 de
+  D-new-contour-envelope-applet porte des détails d'usage (pages, écran) qui relèvent du guide ; `CONTOUR` est l'applet la plus lourde en
+  `.text` (18 962 o, devant `ENTROPIC` 16 220 o).
 * Comportement de `VACTROL` maintenu sous `GATE` à confirmer à l'essai sur le module (D-new-contour-envelope-applet § 5).
 * Enveloppe calculée à 1 kHz : absence de bruit de pas sur des attaques/déclins très courts (< 5 ms) routés en VCA
   interne à vérifier à l'oreille sur le module.

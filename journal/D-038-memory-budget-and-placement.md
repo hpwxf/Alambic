@@ -127,8 +127,8 @@ the processor touches it, no DMA. A future capture becomes a part of it.
 
 ## 4. Why
 
-* **B rather than C** ([R11](#r11)). All code stays in zero-wait memory, at no cost in time; the DTCM used only
-  60.5 KiB. C brings cache misses into the interrupt and constraints on the flash save.
+* **B rather than C** ([R11](#r11), [R-new-contour](#r-new-contour)). All code stays in zero-wait memory, at no cost in time; the DTCM
+  used only 60.5 KiB at R11, 64.5 KiB at R-new-contour. C brings cache misses into the interrupt and constraints on the flash save.
 * **A first, B when needed, rather than B at once** (R0). Each change of layout had a cost (a `build.rs` to maintain,
   or cache misses) that no need justified yet.
 * **The runtime in `oc-firmware` ahead of B** ([R3](#r3)). So that the day B comes, the split costs one constant.
@@ -321,5 +321,9 @@ lease while it stays in its slot. Test feature **F** was never made.
 Adding `CONTOUR` (D-new-contour-envelope-applet, 18 962 B in `.text`) on top of `master` after [R15](#r15) left 3 500 B of 8 / 8 ITCM
 free, under `text-itcm`'s 16 KiB, which asks for more FlexRAM banks; before R15 it overflowed by 9 556 B. DTCM used
 only 64.5 KiB. Staying on option **B**, `FLEXRAM_BANKS` moves to 10 ITCM / 6 DTCM (320 + 192 KiB,
-`__flexram_config 0xfffffaaa`). After: 54.7 KiB of ITCM free; DTCM 64.5 of 192 KiB (127.5 KiB free); stack estimate
+`__flexram_config 0xfffffaaa`). After: `.text` 258 716 B, 67.3 KiB of ITCM free; DTCM 64.5 of 192 KiB (127.5 KiB free); stack estimate
 12 184 / 16 384 B (4 200 B free).
+
+Rejected: trimming `CONTOUR`'s code, which would have to lose about 12.6 KiB of its 18.5 KiB to stay over the 16 KiB
+warning; 9 / 7, which leaves 35.4 KiB of ITCM free, room for one more applet of `CONTOUR`'s size before the warning
+again, while the DTCM, at 64.5 KiB used, keeps three times that in 192 KiB.
