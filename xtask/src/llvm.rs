@@ -10,7 +10,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use crate::{cargo, paths};
-use xtask::{applet_size, size_check, stack_check};
+use xtask::{applet_size, size_check, stack_check, symbol_check};
 
 /// Stable `llvm-size` flags: long option names, `SysV` table, hex radix.
 ///
@@ -49,7 +49,8 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
 
     let flexram = flexram_split(elf)?;
     let mut report = size_check::check_layout(&sections, &flexram);
-    let stack = stack_estimate(elf)?;
+    let disassembly = objdump(elf, &["--disassemble", "--demangle", "--no-show-raw-insn"])?;
+    let stack = stack_estimate(elf, &disassembly)?;
     if let Some(stack_size) = sections
         .iter()
         .find(|section| section.name == ".stack")
@@ -59,6 +60,11 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
             .items
             .push(stack_check::check_stack(&stack, stack_size));
     }
+    let symbols = functions(elf)?;
+    report.items.push(symbol_check::check_float_formatting(
+        &symbols,
+        &symbol_check::formatter_references(&disassembly),
+    ));
     println!("{}", size_check::format_checklist(&report));
     println!();
     println!(
@@ -79,7 +85,10 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
     }
 
     println!();
-    println!("{}", applet_size::format_breakdown(&applet_breakdown(elf)?));
+    println!(
+        "{}",
+        applet_size::format_breakdown(&applet_breakdown(elf, &symbols)?)
+    );
 
     if report.failed() {
         let failed = report
@@ -94,19 +103,19 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The main stack's deepest use in `elf`, from its disassembly and its
+/// The main stack's deepest use in `elf`, from its `disassembly` and its
 /// vector table (see `xtask::stack_check`).
-fn stack_estimate(elf: &Path) -> Result<stack_check::StackEstimate> {
-    let disassembly = objdump(elf, &["--disassemble", "--demangle", "--no-show-raw-insn"])?;
+fn stack_estimate(elf: &Path, disassembly: &str) -> Result<stack_check::StackEstimate> {
     let vectors = objdump(elf, &["--full-contents", "--section=.vector_table"])?;
-    let graph = stack_check::parse_disassembly(&disassembly);
+    let graph = stack_check::parse_disassembly(disassembly);
     let vectors = stack_check::parse_vector_table(&vectors).map_err(anyhow::Error::msg)?;
     stack_check::estimate(&graph, &vectors).map_err(anyhow::Error::msg)
 }
 
-/// Each applet's share of the code in `elf`, from its symbols (see
-/// `xtask::applet_size`).
-fn applet_breakdown(elf: &Path) -> Result<applet_size::Breakdown> {
+/// The functions of `elf`, with their sizes, from `llvm-nm`: what the
+/// applets' shares and the float-formatting check read
+/// (`xtask::applet_size`, `xtask::symbol_check`).
+fn functions(elf: &Path) -> Result<Vec<applet_size::Symbol>> {
     let output = Command::new(tool("llvm-nm")?)
         .args(["--print-size", "--demangle", "--defined-only", "-t", "d"])
         .arg(elf)
@@ -117,7 +126,13 @@ fn applet_breakdown(elf: &Path) -> Result<applet_size::Breakdown> {
         bail!("llvm-nm failed with {}: {}", output.status, stderr.trim());
     }
     let text = String::from_utf8(output.stdout).context("llvm-nm wrote non-UTF-8 output")?;
-    let mut breakdown = applet_size::attribute(&applet_size::parse_nm(&text));
+    Ok(applet_size::parse_nm(&text))
+}
+
+/// Each applet's share of the code in `elf`, from its `symbols` (see
+/// `xtask::applet_size`).
+fn applet_breakdown(elf: &Path, symbols: &[applet_size::Symbol]) -> Result<applet_size::Breakdown> {
+    let mut breakdown = applet_size::attribute(symbols);
     (breakdown.states, breakdown.instance) =
         applet_size::states(&type_sizes(elf)?, &breakdown.applets);
     Ok(breakdown)

@@ -3,8 +3,8 @@
 //! The CLI binary is the user-facing entry point; this crate exists so that
 //! integration tests can exercise the pre-flash image gate, the
 //! `llvm-size` layout checklist, the stack estimate over `llvm-objdump`
-//! text and the applets' share of the code over `llvm-nm` text without
-//! spawning the full command line.
+//! text, the applets' share of the code over `llvm-nm` text and the
+//! float-formatting check over both without spawning the full command line.
 //! Keeping validation pure over bytes (or captured tool text) makes the
 //! rejection messages straightforward to assert on.
 
@@ -13,6 +13,7 @@ pub mod ci;
 pub mod deps;
 pub mod size_check;
 pub mod stack_check;
+pub mod symbol_check;
 
 // The gate moved to `oc-image` so the browser flasher runs the very same
 // checks (journal/D-031); `xtask::validate` stays its path for the CLI and

@@ -193,14 +193,14 @@ pub fn parse_disassembly(text: &str) -> CallGraph {
 }
 
 /// `ADDR <name>:`, the line that opens a function.
-fn function_header(line: &str) -> Option<(u64, &str)> {
+pub(crate) fn function_header(line: &str) -> Option<(u64, &str)> {
     let (address, rest) = line.split_once(' ')?;
     let name = rest.strip_prefix('<')?.strip_suffix(">:")?;
     Some((u64::from_str_radix(address, 16).ok()?, name))
 }
 
 /// `   1b1c:  sub.w  sp, sp, #0x1020`: the mnemonic and its operands.
-fn instruction(line: &str) -> Option<(&str, &str)> {
+pub(crate) fn instruction(line: &str) -> Option<(&str, &str)> {
     let (address, rest) = line.split_once(':')?;
     if address.trim().is_empty() || !address.trim().chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -275,7 +275,7 @@ fn sp_subtraction(operands: &str) -> Option<u64> {
 }
 
 /// `0x1020` or `96`.
-fn immediate(text: &str) -> Option<u64> {
+pub(crate) fn immediate(text: &str) -> Option<u64> {
     let text = text.trim().trim_end_matches([']', '!']);
     match text.strip_prefix("0x") {
         Some(hex) => u64::from_str_radix(hex, 16).ok(),
@@ -297,7 +297,7 @@ fn is_indirect_call(mnemonic: &str, operands: &str) -> bool {
 }
 
 /// The address of `0x13744 <name>` at the start of a branch's operands.
-fn branch_target(operands: &str) -> Option<u64> {
+pub(crate) fn branch_target(operands: &str) -> Option<u64> {
     let token = operands.split_whitespace().next()?;
     u64::from_str_radix(token.strip_prefix("0x")?, 16).ok()
 }
