@@ -99,6 +99,7 @@ slot, then the categories; on the right, the apps of the highlighted one.
 | `TRIGGERS` | `RATCHET` |
 | `SOUND` | `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC` |
 | `SEQUENCE` | `MELODY`, `RHYTHM`, `NOTES`, `RECORDER` |
+| `MODULATION` | `CONTOUR` |
 
 * The left encoder picks the category, the right one the app; `up` and
   `down` step to the previous or next app across the categories.
@@ -184,6 +185,7 @@ a converter, whether that port goes to a jack or not.
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
 | `RECORDER`   | records up to two CVs or gates, then plays them back, free or on a clock (below) |
+| `CONTOUR`    | a multi-model envelope generator (nine models) and two-quadrant CV modulator with a live silhouette on screen (below) |
 | `GFX DEMO`   | the graphics primitives on five pages (fonts, knobs, curves, sequencer, meters); left encoder turns the pages, its click moves to the next knob, right encoder the value; outputs A–D carry the simulated LFO, gate, knob and needle; a development tool, its guide: [`crates/oc-core/src/apps/gfx_demo/README.md`](crates/oc-core/src/apps/gfx_demo/README.md) |
 
 ### `RATCHET`
@@ -337,9 +339,29 @@ Only one `RECORDER` can hold a take: a second one reads `MEM BUSY`. How it
 records and plays, every setting:
 [`crates/oc-core/src/apps/recorder/README.md`](crates/oc-core/src/apps/recorder/README.md).
 
+### `CONTOUR`
+
+A multi-model envelope generator and two-quadrant CV modulator in the
+`MODULATION` category (journal/D-new-contour-envelope-applet). The first page selects one of nine
+models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
+`DOUBLE`) and its main settings; the second holds any remaining model settings,
+continuous `CURVE` (−100 % logarithmic to +100 % exponential) and `LEVEL` (0 to
+5.0 V); the third sets `MODE` (`GATE` or `TRIG`), `SYNC` (`OFF` or `ON` on
+`CLOCK`, falling back to `GATE`'s cadence), `SPAN` (1 ms to 10 s, or a clock
+ratio `/16` to `X8`), and `RETRIG` (`CONT`, `RESET`, `LOCK`). Holding the left
+encoder triggers manually without a cable. All four outputs are control
+voltages, internally routable to any other slot: `ENV` (A), `INV` (B,
+`LEVEL - ENV`), `MOD` (C, `IN × ENV / 5 V`, preserving `IN`'s sign), and `EOC`
+(D, 5 ms / +5 V pulse at end of cycle). Below the settings, the full silhouette
+of the active model is drawn with the selected setting's segment highlighted, a
+live playhead, and `GATE`/`ENV`/`EOC` indicators.
+
+Every model, setting, CV input and probe observable:
+[`crates/oc-core/src/apps/contour/README.md`](crates/oc-core/src/apps/contour/README.md).
+
 ### Assigning an input
 
-In `RATCHET`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `RHYTHM` and `NOTES`, a click on the right encoder opens, over the main
+In `RATCHET`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows
