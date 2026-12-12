@@ -103,6 +103,12 @@ it already, this file only points to it.
   DAC bits.
 * Every access to the PIT waits on its 1 MHz domain for microseconds: never
   read it per period.
+* `cargo xtask size` fails (`float-formatting`) when the image holds
+  `core`'s formatting of floats, about 11 KiB of ITCM, and names the
+  function that uses it. It comes in by a panic message that formats an
+  `f32`, `f32::clamp`'s with bounds known only at run time most often:
+  bound with `oc_dsp::approx::hold`, and never format an `f32` in a
+  message the firmware builds (journal/D-038).
 * `cargo xtask size` ends with each applet's share of `.text`, estimated
   from the image's symbols (`xtask::applet_size`): the functions named in
   `oc_core::apps::<applet>` or `oc_dsp::<applet>`, which `dyn App` keeps
