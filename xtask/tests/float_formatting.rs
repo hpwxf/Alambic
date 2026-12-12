@@ -130,3 +130,37 @@ fn a_reference_through_data_only_says_so() {
         item.detail
     );
 }
+
+/// `f32::clamp` kept out of line: the address is loaded in `core`, the
+/// workspace only calls `clamp`; a `core` function no one outside calls
+/// is named itself.
+const CLAMP_OUT_OF_LINE: &str = "\
+00014c2c <<f32 as core::fmt::Debug>::fmt>:
+   14c2c:      \tpush\t{r7, lr}
+
+00020000 <core::f32::<impl f32>::clamp>:
+   20000:      \tmovw\tr0, #0x4c2d
+   20004:      \tmovt\tr0, #0x1
+   20008:      \tbl\t0x11c20 <core::panicking::panic_fmt>
+
+00020100 <core::option::expect_failed_with_f32>:
+   20100:      \tmovw\tr1, #0x4c2d
+   20104:      \tmovt\tr1, #0x1
+
+00034124 <<oc_dsp::entropic::source::Source>::apply>:
+   34124:      \tpush\t{r4, r5, r6, r7, lr}
+   34128:      \tbl\t0x20000 <core::f32::<impl f32>::clamp>
+";
+
+#[test]
+fn a_caller_through_core_is_named_with_the_core_function() {
+    let found = formatter_references(CLAMP_OUT_OF_LINE);
+    let named: Vec<String> = found.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        named,
+        [
+            "<oc_dsp::entropic::source::Source>::apply (<f32 as core::fmt::Debug>::fmt via core::f32::<impl f32>::clamp)",
+            "core::option::expect_failed_with_f32 (<f32 as core::fmt::Debug>::fmt)",
+        ]
+    );
+}

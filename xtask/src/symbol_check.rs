@@ -13,12 +13,17 @@
 //! it puts its address in a `fmt::Arguments`, which the code builds in two
 //! halves (`movw` then `movt` into one register, the Thumb bit set). So the
 //! callers are read from `llvm-objdump`'s text, the same as `stack_check`'s
-//! (`--disassemble --demangle --no-show-raw-insn`): the functions outside
-//! `core` that load the address of an `<f32 as core::fmt::…>::fmt` (or
-//! `f64`'s) or call it. An address read from a literal pool or a table in
-//! data is not seen; the row then says that no caller was found.
+//! (`--disassemble --demangle --no-show-raw-insn`): the functions that load
+//! the address of an `<f32 as core::fmt::…>::fmt` (or `f64`'s) or call it.
+//! When that function is `core`'s own, a generic such as `f32::clamp` kept
+//! out of line, the functions outside `core` that call it are named through
+//! it, one level up; a `core` function no one outside calls is named
+//! itself. An address read from a literal pool, from data or through a
+//! vtable (`&dyn Debug`, a derived `Debug` holding an `f32`) is not seen;
+//! the row then says that no caller was found.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::{Display, Formatter};
 
 use crate::applet_size::Symbol;
 use crate::size_check::{CheckItem, CheckStatus};
@@ -36,40 +41,66 @@ const NAMED: usize = 3;
 /// implementations of `core::fmt`'s traits for `f32` and `f64`.
 const FORMATTERS: [&str; 2] = ["<f32 as core::fmt::", "<f64 as core::fmt::"];
 
-/// What the names of `core`'s functions begin with, which use the
-/// formatters among themselves and are not the cause.
+/// What the names of `core`'s functions begin with: a reference from one of
+/// them is followed one level up, to the callers outside `core`.
 const CORE: [&str; 2] = ["core::", "<core::"];
 
-/// A function outside `core` that uses a float formatter.
+/// A function that uses a float formatter.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FormatterReference {
-    /// The function that loads the formatter's address or calls it.
+    /// The function that loads the formatter's address or calls it, or
+    /// that calls the `core` function that does.
     pub caller: String,
     /// The formatter, `<f32 as core::fmt::Debug>::fmt` for instance.
     pub formatter: String,
+    /// The `core` function between them, if any: `f32::clamp` kept out of
+    /// line, for instance.
+    pub through: Option<String>,
 }
 
-/// The functions outside `core` that load the address of a float formatter
-/// or call it, from `llvm-objdump --disassemble --demangle
-/// --no-show-raw-insn` output (see the module's documentation), sorted.
-#[must_use]
-pub fn formatter_references(disassembly: &str) -> Vec<FormatterReference> {
-    let formatters: BTreeMap<u64, &str> = disassembly
-        .lines()
-        .filter_map(function_header)
-        .filter(|(_, name)| FORMATTERS.iter().any(|prefix| name.starts_with(prefix)))
-        .collect();
-    let mut found = BTreeSet::new();
-    let mut caller: Option<&str> = None;
+impl Display for FormatterReference {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({}", self.caller, self.formatter)?;
+        if let Some(through) = &self.through {
+            write!(f, " via {through}")?;
+        }
+        write!(f, ")")
+    }
+}
+
+/// One function of the disassembly and the addresses it references: those
+/// it calls or tail-calls, and those it builds by a `movw` / `movt` pair.
+#[derive(Debug)]
+struct Referrer<'a> {
+    /// Its demangled name.
+    name: &'a str,
+    /// The addresses it references, the Thumb bit cleared.
+    targets: BTreeSet<u64>,
+}
+
+/// Every function of `disassembly` by its start address, with what it
+/// references.
+fn referrers(disassembly: &str) -> BTreeMap<u64, Referrer<'_>> {
+    let mut functions = BTreeMap::new();
+    let mut current: Option<(u64, Referrer<'_>)> = None;
     // The low half each register was last given by a `movw`.
     let mut low_halves: BTreeMap<&str, u64> = BTreeMap::new();
     for line in disassembly.lines() {
-        if let Some((_, name)) = function_header(line) {
-            caller = (!CORE.iter().any(|prefix| name.starts_with(prefix))).then_some(name);
+        if let Some((address, name)) = function_header(line) {
+            if let Some((start, function)) = current.take() {
+                functions.insert(start, function);
+            }
+            current = Some((
+                address,
+                Referrer {
+                    name,
+                    targets: BTreeSet::new(),
+                },
+            ));
             low_halves.clear();
             continue;
         }
-        let Some(name) = caller else {
+        let Some((_, function)) = current.as_mut() else {
             continue;
         };
         let Some((mnemonic, operands)) = instruction(line) else {
@@ -102,10 +133,74 @@ pub fn formatter_references(disassembly: &str) -> Vec<FormatterReference> {
             }
             _ => continue,
         };
-        if let Some(formatter) = formatters.get(&target) {
+        function.targets.insert(target);
+    }
+    if let Some((start, function)) = current {
+        functions.insert(start, function);
+    }
+    functions
+}
+
+/// Whether `name` is part of the formatting itself, whose references among
+/// its own functions are not a cause.
+fn is_formatting(name: &str) -> bool {
+    FORMATTERS.iter().any(|prefix| name.starts_with(prefix))
+        || FLOAT_FORMATTING.iter().any(|mark| name.contains(mark))
+}
+
+/// The functions that use a float formatter, from `llvm-objdump
+/// --disassemble --demangle --no-show-raw-insn` output (see the module's
+/// documentation), sorted.
+#[must_use]
+pub fn formatter_references(disassembly: &str) -> Vec<FormatterReference> {
+    let functions = referrers(disassembly);
+    let formatters: BTreeMap<u64, &str> = functions
+        .iter()
+        .filter(|(_, function)| {
+            FORMATTERS
+                .iter()
+                .any(|prefix| function.name.starts_with(prefix))
+        })
+        .map(|(&address, function)| (address, function.name))
+        .collect();
+    let is_core = |name: &str| CORE.iter().any(|prefix| name.starts_with(prefix));
+    let mut found = BTreeSet::new();
+    // The `core` functions that reference a formatter, by address.
+    let mut core_users: BTreeMap<u64, (&str, &str)> = BTreeMap::new();
+    for (&address, function) in &functions {
+        if is_formatting(function.name) {
+            continue;
+        }
+        for formatter in function.targets.iter().filter_map(|t| formatters.get(t)) {
+            if is_core(function.name) {
+                core_users.insert(address, (function.name, formatter));
+            } else {
+                found.insert(FormatterReference {
+                    caller: function.name.to_owned(),
+                    formatter: (*formatter).to_owned(),
+                    through: None,
+                });
+            }
+        }
+    }
+    for (address, (core_function, formatter)) in &core_users {
+        let mut called = false;
+        for function in functions.values() {
+            if is_core(function.name) || !function.targets.contains(address) {
+                continue;
+            }
+            called = true;
             found.insert(FormatterReference {
-                caller: name.to_owned(),
+                caller: function.name.to_owned(),
                 formatter: (*formatter).to_owned(),
+                through: Some((*core_function).to_owned()),
+            });
+        }
+        if !called {
+            found.insert(FormatterReference {
+                caller: (*core_function).to_owned(),
+                formatter: (*formatter).to_owned(),
+                through: None,
             });
         }
     }
@@ -142,11 +237,11 @@ pub fn check_float_formatting(symbols: &[Symbol], references: &[FormatterReferen
         .collect::<Vec<_>>()
         .join(", ");
     let callers = if references.is_empty() {
-        "no caller found in the code (an address read from data)".to_owned()
+        "no caller found in the code (an address read from data or a vtable)".to_owned()
     } else {
         let callers = references
             .iter()
-            .map(|reference| format!("{} ({})", reference.caller, reference.formatter))
+            .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(", ");
         format!("used by {callers}")

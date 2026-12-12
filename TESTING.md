@@ -466,7 +466,11 @@ invariant is broken. The checks include, among others:
 * `.text` inside the ITCM banks, with a **warning** under 16 KiB free
   (journal/D-038: time to give ITCM more banks); `.data`/`.bss` in DTCM above
   the vector table, and every DTCM section within the DTCM banks;
-* `.rodata`/`.heap` in OCRAM when present.
+* `.rodata`/`.heap` in OCRAM when present;
+* `stack-depth`: the deepest main path plus every handler, against `.stack`
+  (`xtask::stack_check`);
+* `float-formatting`: no float formatting from `core` in the image, the
+  function that brings it named (`xtask::symbol_check`, journal/D-038).
 
 The pure parser/checklist logic lives in `xtask::size_check` and is covered by
 `cargo test -p xtask` with fixture text (no firmware build required).

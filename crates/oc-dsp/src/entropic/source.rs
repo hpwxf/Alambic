@@ -470,7 +470,8 @@ impl Source {
             }
             // `hold`, never `f32::clamp`: its assertion formats both bounds,
             // which links `core`'s float formatting, 11 KiB of ITCM, and
-            // can panic in the audio interrupt (journal/D-038).
+            // would stop the module from the audio interrupt were the bounds
+            // ever crossed (journal/D-038).
             Kind::Walk(clock) => state.level = hold(state.level, -clock.amount, clock.amount),
             _ => {}
         }

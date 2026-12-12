@@ -299,12 +299,16 @@ lease while it stays in its slot. Test feature **F** was never made.
   `text-itcm`'s 16 KiB. About 11 KiB of it was `core`'s float formatting (`float_to_decimal_common_exact`, Dragon4,
   Grisu, their tables), linked by one `f32::clamp` in `ENTROPIC`'s `Source::apply` (the review fix of issue #79): its
   bounds are known only at run time, so its `min > max` assertion stays, and its message formats both with `Debug`.
-  The panic is never meant to run; its formatting is in the image all the same, and the assertion could stop the module
-  from the audio interrupt.
-* The level is now held by `oc_dsp::approx::hold` (D-039 field 3): free ITCM back to 22.6 KiB, `.rodata` −3 272 B;
+  The panic cannot run today (`amount` lies in `0..=0.75`, never NaN); its formatting is in the image all the same, and
+  the assertion would stop the module from the audio interrupt were the bounds ever crossed.
+* The level is now held by `oc_dsp::approx::hold` (D-039 field 3): against `27801c7`, `.text` −13 056 B, free ITCM back to
+  22.6 KiB, `.rodata` −3 272 B;
   `a_walk_moves_at_its_rate_whatever_byte_left` still pins issue #79.
 * The byte count alone did not say what grew, and only crossing 16 KiB showed it. Nothing on the module prints a
   float, so `float-formatting` fails on any of it. A panic message does not call the formatter but stores its address
   in a `fmt::Arguments`, built by a `movw` / `movt` pair: the check reads those pairs, and direct calls, from the
-  disassembly `stack-depth` already reads, and names the caller. An address read from a literal pool or from data
-  is not seen; the row then says no caller was found, and still fails.
+  disassembly `stack-depth` already reads, and names the caller; a `core` function between them (`f32::clamp` kept out
+  of line) is followed one level up to its callers outside `core`. An address read from a literal pool, from data or
+  through a vtable is not seen; the row then says no caller was found, and still fails.
+* Reviewed by a fresh context (2026-12-13): the `core` function between caller and formatter followed, the figures and
+  the risk stated as measured, `TESTING.md`'s Level 7 list completed.
