@@ -29,17 +29,18 @@ FlexRAM bank split and section placement below come from `build.rs`
 and `imxrt-rt`, not from that page alone.
 
 FlexRAM on the i.MX RT1062 is 512 KiB of configurable banks. `build.rs` splits
-it as 8 banks ITCM / 8 banks DTCM / 0 banks OCRAM (the BSP's 6 / 10 until the
-module's patches outgrew it, journal/D-038), and uses the dedicated 512 KiB
-OCRAM for the heap and uninitialised data.
+it as 10 banks ITCM / 6 banks DTCM / 0 banks OCRAM (the BSP's 6 / 10 until the
+module's patches outgrew it, then 8 / 8 until `CONTOUR` left it under its
+16 KiB of free ITCM, journal/D-038), and uses the dedicated 512 KiB OCRAM for the heap and
+uninitialised data.
 
 | Section         | Address       | Memory | Size    | Contents                                     |
 |-----------------|---------------|--------|---------|----------------------------------------------|
 | `.boot`         | `0x6000_0000` | FlexSPI flash | 8 KiB   | FCB (`FCFB` magic), IVT, boot data     |
-| `.text`         | `0x0000_0000` | ITCM   | 256 KiB | code, executed at zero wait state            |
+| `.text`         | `0x0000_0000` | ITCM   | 320 KiB | code, executed at zero wait state            |
 | `.stack`        | `0x2000_0000` | DTCM   | 16 KiB  | main stack, **lowest** DTCM addresses        |
 | `.vector_table` | `0x2000_4000` | DTCM   | 1 KiB   | relocated interrupt vector table             |
-| `.data`/`.bss`  | above         | DTCM   | 256 KiB | mutable statics                              |
+| `.data`/`.bss`  | above         | DTCM   | 192 KiB | mutable statics                              |
 | `.rodata`       | `0x2020_0000` | OCRAM  | —       | constants                                    |
 | `.uninit`       | after `.rodata` | OCRAM | 256 KiB | the applets' arena (`arena.rs`, journal/D-062), zeroed once by the firmware |
 | `.heap`         | after `.uninit` | OCRAM | 16 KiB  | heap (currently unused, no allocator)        |
