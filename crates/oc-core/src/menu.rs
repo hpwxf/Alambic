@@ -424,7 +424,7 @@ mod tests {
             MenuEntry::App(AppId::Diagnostic),
             "the boot app first of the apps"
         );
-        assert_eq!(ORDER.last(), Some(&MenuEntry::App(AppId::Recorder)));
+        assert_eq!(ORDER.last(), Some(&MenuEntry::App(AppId::Contour)));
     }
 
     #[test]
@@ -455,7 +455,7 @@ mod tests {
         let count = i32::try_from(ORDER.len()).unwrap();
 
         menu.move_by(-1);
-        assert_eq!(menu.selected(), MenuEntry::App(AppId::Recorder), "the last");
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Contour), "the last");
         menu.move_by(1);
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing), "`-` first");
         menu.move_by(count * 3);
@@ -479,10 +479,14 @@ mod tests {
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Melody));
 
         menu.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(menu.category(), Category::Modulation);
+        assert_eq!(menu.selected(), MenuEntry::App(AppId::Contour));
+
+        menu.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(menu.category(), Category::Empty, "it wraps to `-`");
         assert_eq!(menu.selected(), MenuEntry::App(AppId::Nothing));
         menu.update(&ButtonEvents::default(), [-1, 0]);
-        assert_eq!(menu.category(), Category::Sequence, "both ways");
+        assert_eq!(menu.category(), Category::Modulation, "both ways");
     }
 
     #[test]

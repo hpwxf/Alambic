@@ -1,0 +1,17 @@
+# oc-sim scenario v1
+# The CONTOUR applet (journal/D-new-contour-envelope-applet): open the app menu, jump four categories
+# down from TOOLS to MODULATION (CONTOUR), launch it, move the selection to
+# DECAY (two detents), raise TR1 to hold the gate and let the envelope reach
+# sustain. The snapshot shows page 1 with DECAY highlighted both in the list
+# and along the ADSR silhouette, the live playhead on the sustain plateau, and
+# the GATE lamp and ENV bargraph lit on the right.
+ticks 450
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90  encoder 1 +4
+110 button right down
+116 button right up
+150 encoder 1 +2
+200 trigger 1 high

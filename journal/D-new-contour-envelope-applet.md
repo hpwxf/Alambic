@@ -1,0 +1,150 @@
+# D-new-contour-envelope-applet — The `CONTOUR` applet: multi-model envelope generator and CV modulator
+
+| | |
+|---|---|
+| **Identifier** | D-new-contour-envelope-applet |
+| **Date** | 2026-12-12 |
+| **Author** | Pascal Havé |
+| **Status** | adopted |
+| **Commits** | ADR, applet `oc_core::apps::contour` (`engine`, `preview`, `view`), guide, integration tests and scenarios |
+| **Relations** | an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, all four CV ports readable by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); control-rate curves via `oc_dsp::approx` in `oc-core` at `opt-level = "s"` to preserve ITCM (D-005, D-038, D-039); tempo tracking shared via `oc_core::tempo::Tempo` (D-032); user guide per D-063 |
+
+## 1. Context
+
+The module had oscillators (`TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`), sequencers (`MELODY`, `RHYTHM`, `NOTES`), a
+trigger burst generator (`RATCHET`) and a CV recorder (`RECORDER`), but no standalone envelope generator. `ACIDITY`
+and `ENTROPIC` each embed a single fixed decay envelope, which cannot shape another slot's `LEVEL`, `CUTOFF` or
+`SHAPE`, nor drive an external VCA with arbitrary contours.
+
+The request (2026-12-12): an envelope generator applet that also multiplies an incoming CV when desired, with:
+
+* a selector of distinct envelope models (in the manner of `ENTROPIC`'s `ALGO`), each keeping its own parameters;
+* reaction to a classic `GATE` input as well as a `TRIG` mode with an adjustable effect duration, optionally synced to
+  a clock;
+* a graphical view in the lower band of the OLED showing the envelope's full shape and live progress.
+
+Because the control loop samples `CV1`–`CV4` at 1 kHz (D-008, D-055), the hardware cannot act as an external audio
+VCA; instead, routing `ENV` internally onto another slot's `LEVEL` provides a click-free internal audio VCA (D-048),
+while multiplying a CV input provides a two-quadrant CV VCA (`MOD`).
+
+## 2. Options considered
+
+**Identity and menu placement:**
+
+* a VCA-named applet (`VALVE`) placed in `TOOLS` or `TRIGGERS`;
+* an envelope-first applet named **`CONTOUR`** opening a new **`MODULATION`** category in the app menu (alongside
+  future LFOs or slew limiters).
+
+**Channels per instance:**
+
+* dual independent envelopes in one applet;
+* **one envelope per instance** with four complementary CV output ports (`ENV`, `INV`, `MOD`, `EOC`); running two
+  envelopes uses two of the four host slots (D-046), each free to pick its own model and chain through `EOC` → `GATE`
+  (D-048).
+
+**Signal path and computation:**
+
+* audio-rate generator (a fifth variant of `Sound`, D-044);
+* **control-rate envelope at 1 kHz** publishing four `PortSignal::Cv` levels through `BasicParams::levels`, with the
+  envelope state machine, curve shaping and preview sampling in `oc_core::apps::contour::{engine, preview}` (compiled
+  at `opt-level = "s"` like the other 1 kHz applets, using `oc_dsp::approx::{exp2, log2}` for `f32` curves with integer
+  boundaries, D-038, D-039). Placing it in `oc-dsp` (`opt-level = 3`) unrolled the 30 Hz preview loops and overflowed
+  ITCM.
+
+**Models:**
+
+* `ADSR` and `AD` only;
+* **nine models** covering classic, percussive, organic, sidechain, rhythmic and multi-stage shapes: `ADSR`, `AD`,
+  `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`.
+
+**Output level ceiling:**
+
+* 3.0 V (`common::level`, matched to bipolar audio outputs);
+* **5.0 V** (`0..=5_000 mV`), matching Eurorack envelopes and the 0–5 V sweep of internal CV modulation (`LEVEL_RATE`,
+  `amount::RATE`).
+
+**`VACTROL` under `GATE`:**
+
+* always percussive, ignoring gate hold;
+* **maintains excitation while the gate is held**, then decays through its dual time constants (`DECAY` + `RING`).
+
+**Clock source for synced `TRIG` duration (`SYNC ON`):**
+
+* `GATE` rate only;
+* **dedicated `CLOCK` trigger input port** (`OFF` by default), falling back to `GATE`'s rate when `CLOCK` is `OFF`.
+
+**CV assignment slots:**
+
+* separate slots per model (exceeding `modulation::pool::MAX_SLOTS`, 16);
+* **shared settings across models** (`ATTACK`, `DECAY`, `HOLD`, `COUNT`, etc.), keeping assignable parameters to
+  exactly 16 slots and leaving no assignment active at start (as in `ENTROPIC`, D-061 R6).
+
+## 3. Decision
+
+Usage details (models, settings, pages, screen, probe) live in the applet's guide,
+`crates/oc-core/src/apps/contour/README.md`. This field keeps the architectural choices.
+
+**Name and category:** `AppId::Contour` (`"CONTOUR"`), the first applet in a new `Category::Modulation`
+(`"MODULATION"`) category of the app menu.
+
+**Control-rate CV applet with four ports:** `CONTOUR` runs in the 1 kHz control loop and publishes four
+`PortSignal::Cv` ports through `BasicParams::levels` (no new variant of `Sound`, zero audio-interrupt cost):
+
+* `ENV` (A): main envelope, `0` to `LEVEL` (`0..=5.0 V`, default `5.0 V`);
+* `INV` (B): inverted envelope, `LEVEL - ENV`;
+* `MOD` (C): two-quadrant CV VCA, `IN × env_norm × (LEVEL / 5 V)`, clamped to `[CV_OUT_MIN_MV, CV_OUT_MAX_MV]`, `0 V`
+  when `IN` is `OFF`;
+* `EOC` (D): 5 ms, +5 V trigger pulse emitted when a cycle returns to rest.
+
+**Three input ports:** `GATE` (`TR1` at start, `Rest::Low`), `CLOCK` (`OFF` at start, `Rest::Low`) and `IN` (`OFF` at
+start). When `CLOCK` is routed it feeds `Tempo`; when `CLOCK` is `OFF`, `GATE` feeds `Tempo` instead.
+
+**Engine in `oc_core::apps::contour::engine`:** nine models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
+`DOUBLE`), a unified continuous `CURVE` (`-100 %` logarithmic to `+100 %` exponential via `oc_dsp::approx::exp2`), `MODE`
+(`GATE` or `TRIG` with a synthetic gate of length `SPAN`, free in ms or synced to `Tempo` via `SYNC` and `DIV`),
+and `RETRIG` (`CONT` from the current level, `RESET` from zero, `LOCK` ignoring retriggers until `EOC`).
+
+**Pagination and CV pool:** three fixed pages of up to four rows (page 1: `MODEL` and its first three settings; page 2:
+any remaining model settings, `CURVE`, `LEVEL`; page 3: `MODE`, `SYNC`, `SPAN`, `RETRIG`). Exactly 16 assignable
+parameters (`MAX_SLOTS`), none assigned at start. A left-encoder press fires a manual trigger/gate.
+
+**Screen picture:** the bottom `128 × 24 px` band draws the complete theoretical silhouette of the active model (with
+square-root time compression so short attacks stay visible beside long releases), bolds and underlines the segment of
+the selected setting, overlays a live playhead while running, and shows compact `GATE`, `ENV` bar and `EOC` indicators
+at the right edge.
+
+## 4. Why
+
+* **`CONTOUR` in `MODULATION` rather than `VALVE` in `TOOLS`:** the applet is an envelope generator first and a CV
+  modulator second; `MODULATION` cleanly separates envelopes, LFOs and shapers from sequencers and diagnostic tools.
+* **One envelope per instance rather than dual:** keeps all 128 × 64 pixels readable, fits inside `MAX_SLOTS = 16`, and
+  lets users combine two different models across two slots with direct `1:EOC` → `2:GATE` chaining (D-048).
+* **Control-rate `BasicParams::levels` rather than an audio generator:** `PortSignal::Cv` makes all four ports
+  internally routable to every other slot (audio ports cannot be read internally, D-048) and adds zero stack or CPU
+  cost to the 47.6 kHz audio interrupt.
+* **Engine and preview in `oc-core` (`-Os`) rather than `oc-dsp` (`-O3`):** `CONTOUR` runs once per millisecond (and
+  its preview at 30 Hz), not at 47.6 kHz; keeping it in `oc-core` avoids aggressive loop unrolling in ITCM (D-038)
+  while reusing `oc_dsp::approx` for `f32` curves.
+* **5.0 V ceiling rather than 3.0 V:** matches Eurorack envelope standards and sweeps 100 % of `LEVEL` and amount
+  parameters over internal routing without requiring gain scaling in the submenu.
+* **Dedicated `CLOCK` input with `GATE` fallback rather than `GATE` alone:** supports independent clock and gate
+  triggers without forcing users to waste a second input when `GATE` is already clocked.
+* **No default CV assignments rather than pre-wired `CV1`–`CV4`:** avoids stray modulation from cables patched for
+  other slots (D-061 R6).
+
+## 5. What would change our mind
+
+* **Audible stepping on fast audio-rate VCA modulation:** if 1 kHz envelope steps on `SUPERSAW:LEVEL` or `TONE:LEVEL`
+  produce audible zipper noise on fast plucks (`ATTACK` / `DECAY` < 5 ms), per-sample level smoothing in `oc-dsp` or
+  audio-rate rendering would be considered.
+* **`VACTROL` under `GATE` on the module:** if trials on hardware feel better with purely percussive triggering
+  regardless of `GATE` length, `VACTROL` can be revised to ignore gate hold.
+* **Self-patching demand:** if users want a single `CONTOUR` instance to feed `1:EOC` back into its own `GATE` or
+  `1:ENV` into its own `DECAY`, D-048 can be revised separately to allow one-tick-delayed self-routing.
+
+## Revisions
+
+<a id="r0"></a>
+### R0 (2026-12-12)
+
+Initial decision, adopted with the implementation of `CONTOUR`.

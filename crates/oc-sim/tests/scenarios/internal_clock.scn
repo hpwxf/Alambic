@@ -26,7 +26,7 @@ ticks 2100
 340 button down down
 350 button up up
 350 button down up
-380 encoder 1 -1
+380 encoder 1 -2
 400 button right down
 406 button right up
 450 button up down

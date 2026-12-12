@@ -7,6 +7,7 @@
 //! text: the applets do not implement `PartialEq`.
 
 use oc_core::apps::acidity::AcidityApp;
+use oc_core::apps::contour::ContourApp;
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::apps::entropic::EntropicApp;
 use oc_core::apps::gfx_demo::GfxDemoApp;
@@ -38,6 +39,7 @@ fn by_value(id: AppId) -> Instance {
         AppId::Notes => Instance::Notes(NotesApp::new()),
         AppId::Entropic => Instance::Entropic(EntropicApp::new()),
         AppId::Recorder => Instance::Recorder(RecorderApp::new()),
+        AppId::Contour => Instance::Contour(ContourApp::new()),
     }
 }
 

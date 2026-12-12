@@ -27,6 +27,7 @@
 pub mod acidity;
 pub mod bus;
 pub mod common;
+pub mod contour;
 pub mod diagnostic;
 pub mod entropic;
 pub mod fresh;
@@ -52,6 +53,7 @@ use serde::{Deserialize, Serialize};
 use crate::acceleration::{Gain, Turn};
 use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
+use crate::apps::contour::ContourApp;
 use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::entropic::EntropicApp;
 use crate::apps::gfx_demo::GfxDemoApp;
@@ -846,12 +848,15 @@ pub enum AppId {
     /// Up to two CVs or gates recorded into the arena and played back,
     /// free or on a clock (journal/D-062).
     Recorder,
+    /// Multi-model envelope generator and two-quadrant CV modulator
+    /// (journal/D-new-contour-envelope-applet).
+    Contour,
 }
 
 impl AppId {
     /// Every app, in the order of their indices, the probe's numbering; the
     /// menu groups them by [`Category`], each column in this order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -865,6 +870,7 @@ impl AppId {
         Self::Notes,
         Self::Entropic,
         Self::Recorder,
+        Self::Contour,
     ];
 
     /// Zero-based index of this app.
@@ -900,6 +906,7 @@ impl AppId {
             Self::Notes => "NOTES",
             Self::Entropic => "ENTROPIC",
             Self::Recorder => "RECORDER",
+            Self::Contour => "CONTOUR",
         }
     }
 
@@ -911,6 +918,7 @@ impl AppId {
             Self::Ratchet => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
             Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
+            Self::Contour => Category::Modulation,
             Self::Nothing => Category::Empty,
         }
     }
@@ -934,16 +942,19 @@ pub enum Category {
     Sound,
     /// Applets that play notes in turn on a clock.
     Sequence,
+    /// Envelopes, LFOs and CV shapers (journal/D-new-contour-envelope-applet).
+    Modulation,
 }
 
 impl Category {
     /// Every category, in the order the menu lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Empty,
         Self::Tools,
         Self::Triggers,
         Self::Sound,
         Self::Sequence,
+        Self::Modulation,
     ];
 
     /// Zero-based index of this category.
@@ -960,6 +971,7 @@ impl Category {
             Self::Triggers => "TRIGGERS",
             Self::Sound => "SOUND",
             Self::Sequence => "SEQUENCE",
+            Self::Modulation => "MODULATION",
             Self::Empty => "-",
         }
     }
@@ -997,6 +1009,8 @@ pub enum Instance {
     Entropic(EntropicApp),
     /// See [`AppId::Recorder`].
     Recorder(RecorderApp),
+    /// See [`AppId::Contour`].
+    Contour(ContourApp),
 }
 
 impl Instance {
@@ -1019,6 +1033,7 @@ impl Instance {
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
+            Self::Contour(app) => app,
         }
     }
 
@@ -1039,6 +1054,7 @@ impl Instance {
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
+            Self::Contour(app) => app,
         }
     }
 }
