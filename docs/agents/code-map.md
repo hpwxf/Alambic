@@ -24,7 +24,7 @@ rationale behind each crate is in the journal entry cited.
 | `crates/oc-vcv-ffi` | `staticlib` / `rlib` exposing a defensive C ABI over `oc-core` (`oc_engine_*`): every function tolerates a null pointer or an out-of-range index and never lets a panic unwind (`catch_unwind`). |
 | `vcv/OrnamentCrimeAlambic` | The Rack SDK plugin shim (C++): ports, a widget reading the ABI's framebuffer, no behaviour. Built by `cargo xtask vcv`. |
 | `crates/oc-buildinfo` | Build-script helper of `oc-firmware`, `oc-sim`, `oc-vcv-ffi`: `OC_BUILD_ID`, the short commit hash (`-dirty` if tracked files differ), through `vergen-gix` plus its own `rerun-if-changed`; handed to `Engine::set_build_id`, never computed in `oc-core` (journal/D-025). |
-| `xtask` | The only supported build / flash / VCV / web entry point: cross-compilation, size report and layout checklist, HEX packaging, the pre-flash gate, `vcv` (`xtask/src/vcv.rs`), `web` (`xtask/src/web.rs`), `deps` (the dependency policy, `xtask/src/deps.rs`, journal/D-065). |
+| `xtask` | The only supported build / flash / VCV / web entry point: cross-compilation, size report and layout checklist, HEX packaging, the pre-flash gate, `vcv` (`xtask/src/vcv.rs`), `web` (`xtask/src/web.rs`), `deps` (the dependency policy, `xtask/src/deps.rs`, journal/D-065), `adr check` and `adr land` (`xtask/src/adr.rs`: the journal's numbers and a line's provisional identifiers; `xtask/src/repo.rs`: what git says, the files to commit, unpushed messages, the branch targeted; journal/D-001). |
 
 ## Where things live
 

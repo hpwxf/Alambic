@@ -16,7 +16,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | review | relecture, revue | a reading of a lot's diff by someone with no part in it, before it closes (`docs/agents/review.md`) |
 | reserve | réserve | a review finding or a check neither done nor dismissed: recorded, with its reason, until a later lot treats it |
 | parallel line | ligne parallèle | a branch from `master`, worked wherever, landing on `master` by rebase |
-| in flight | en cours | the parallel lines open, listed in `PLAN.md` |
+| provisional identifier | identifiant provisoire | a journal entry's or revision's name on a line (`D-new-<slug>`, `R-new-<word>`), numbered when the line lands |
 | progress file | fichier d'avancement | `docs/plan/avancement/etape-N.md` |
 | reference screen | écran de référence | a `.screen` snapshot of a simulator scenario (never "golden") |
 | consolidation | consolidation | rewriting an entry's text in force at its migration; its drift revisions say "recorded on consolidation" |

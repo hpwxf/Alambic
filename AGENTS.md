@@ -52,7 +52,9 @@ tool file (journal/D-001).
   an architectural change without its entry; if the implementation diverges
   from a recorded decision, *revise* that entry (status `adopted, revised`,
   a dated `Rn` under `## Revisions`, fields 1–5 updated to the text in force;
-  format in `journal/README.md`) rather than opening a new one. Numbers are never reassigned.
+  format in `journal/README.md`) rather than opening a new one. A line names
+  its new entries and revisions provisionally, numbered when it lands (see
+  "Parallel work"); a number on `master` is final and never reassigned.
   Keep the index in `journal/README.md` current: it is the one list of the
   decisions in force. An assistant plan that carries an architectural decision
   must be tracked by git.
@@ -75,6 +77,7 @@ tool file (journal/D-001).
 ```sh
 cargo fmt --all -- --check
 cargo xtask deps
+cargo xtask adr check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo clippy --package oc-firmware --package oc-board --package oc-realtime --target thumbv7em-none-eabihf -- -D warnings
 cargo clippy --package oc-websim --target wasm32-unknown-unknown -- -D warnings
@@ -117,23 +120,41 @@ rules: a worktree, another machine, a pull request.
 
 * **A parallel line** is a branch from `master`. On this machine it gets its
   own worktree (`git worktree add ../Alambic-<name> -b <name> master`).
-* **Opening, pausing or closing a line is recorded on `master`**, in
-  `PLAN.md`, section "En cours": the branch, the work, the areas it rewrites
-  (crates, files), its state. Whoever works on `master` records it (the user,
-  or the session working there); a line never writes on `master`, and asks
-  there for its row to change. A session on a line reads that table first,
-  from `master` (`git show master:PLAN.md`; `origin/master` after a fetch
-  when worked elsewhere): its own `PLAN.md` is the line's.
+* **Lines are not recorded on `master`** (journal/D-001). What is open is
+  read from the repository itself: the branches (`git branch -r`), the pull
+  requests (`gh pr list`), what a line rewrites (`git diff --stat
+  master...<branch>`). A line that wants to be seen pushes its branch, when
+  the user asks; it opens its pull request only once numbered (below), since
+  CI refuses provisional identifiers bound for `master`. A session on a line
+  reads `master`'s rules from `master` (`git show master:AGENTS.md`;
+  `origin/master` after a fetch when worked elsewhere): its own `PLAN.md` is
+  the line's.
 * **`master` has priority.** A line rebases onto `master` (or
   `origin/master`) before landing, never the reverse; it resolves the
   conflicts, adopts the rules `master` gained meanwhile, and replays `cargo
   xtask ci` on its rebased tip.
-* **Journal numbers are settled on landing.** A line takes the next free
-  number on `master`; if `master` took it meanwhile, the line renumbers on
-  rebase: the file, the index row, every `journal/D-NNN` reference, and the
-  messages of its commits not yet pushed.
-* **Two lines avoid rewriting the same area.** When they must, the table
-  says so; the line that lands second pays the merge.
+* **Journal identifiers are provisional on a line, numbered when it lands**
+  (journal/D-001, D-017; grammar in `journal/README.md`):
+  * a new entry is `journal/D-new-<slug>.md`, cited `D-new-<slug>` (its
+    index row too); a new revision of an entry already on `master` is
+    `R-new-<word>`, its anchor `r-new-<word>`, the word unique in the tree;
+    a slug or a word is lowercase ASCII letters, digits and `-`; a new
+    entry's own revisions are `R1`, `R2`… as usual;
+  * they are cited anywhere in the tree, never in a commit message, which is
+    not rewritten: a message names the entry in words;
+  * once rebased, the line runs `cargo xtask adr land` as its last change: it
+    numbers the entries after `master`'s last, in the order of the index, and
+    each new revision after its entry's last; renames the files; rewrites
+    every citation; prints the numbers, for the pull request. The numbering
+    stays a change of its own: if `master` takes a number before the line
+    lands, the line drops that change, rebases, and runs `adr land` again;
+  * `cargo xtask adr check` refuses a gap or a repeat among numbered entries
+    or an entry's revisions, a provisional identifier outside the grammar or
+    that names nothing, and any provisional identifier bound for `master` (a
+    pull request into it, a push to it, the branch `master` checked out).
+* **Two lines avoid rewriting the same area.** Before starting, a session
+  looks at what the open lines rewrite (above); when two must, the line that
+  lands second pays the merge.
 * **Decisions shared between agents go in the repository**, never only in
   one tool's memory or a local file (journal/D-001).
 
@@ -142,6 +163,8 @@ rules: a worktree, another machine, a pull request.
 ```sh
 cargo xtask ci                              # the definition of done, as CI runs it; stops at the first failure
 cargo xtask deps                            # licences, sources, path dependencies, deny.toml's exceptions dated
+cargo xtask adr check                       # the journal's numbers and a line's provisional identifiers
+cargo xtask adr land                        # numbers a line's provisional identifiers: its last change before landing
 cargo xtask deps --dates                    # the exceptions' revisit dates against today
 cargo deny check advisories                 # RustSec advisories (needs cargo-deny 0.20.2 and the network)
 cargo test                                  # host crates only (oc-firmware excluded, see below)

@@ -41,6 +41,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Licences, sources and exceptions
         run: cargo xtask deps
+      # The journal's numbers; a pull request into `master` carries no
+      # provisional identifier (journal/D-001).
+      - name: Journal
+        run: cargo xtask adr check
 
   lint:
     name: clippy

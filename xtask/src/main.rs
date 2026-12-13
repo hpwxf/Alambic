@@ -8,11 +8,13 @@
 //!
 //! Run it through the workspace alias: `cargo xtask <command>`.
 
+mod adr;
 mod cargo;
 mod demos;
 mod flash;
 mod llvm;
 mod paths;
+mod repo;
 mod vcv;
 mod web;
 mod websim;
@@ -72,6 +74,25 @@ enum Command {
         #[arg(long)]
         dates: bool,
     },
+    /// The journal's numbers, and the provisional ADR identifiers of a
+    /// parallel line (journal/D-001, D-017).
+    Adr {
+        #[command(subcommand)]
+        action: AdrAction,
+    },
+}
+
+/// What `cargo xtask adr` does.
+#[derive(Debug, Subcommand)]
+pub(crate) enum AdrAction {
+    /// Check the journal: numbers and revision anchors without gap or
+    /// repeat, provisional identifiers (`D-new-…`, `R-new-…`) within their
+    /// grammar and naming something, none bound for `master` nor cited in a
+    /// commit message not yet pushed.
+    Check,
+    /// Number a line's provisional identifiers, once rebased on `master`:
+    /// its last change before landing.
+    Land,
 }
 
 #[derive(Debug, Subcommand)]
@@ -152,6 +173,12 @@ fn main() -> Result<()> {
         Command::Ci => ci()?,
         Command::Deps { dates: false } => deps()?,
         Command::Deps { dates: true } => deps_dates()?,
+        Command::Adr {
+            action: AdrAction::Check,
+        } => adr::check(paths::workspace_root())?,
+        Command::Adr {
+            action: AdrAction::Land,
+        } => adr::land(paths::workspace_root())?,
     }
 
     Ok(())
