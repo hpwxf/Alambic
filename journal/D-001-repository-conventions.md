@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-07 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-13 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)) |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R8](#r8): the change adding `cargo xtask adr` |
 
 ## 1. Context
 
@@ -38,6 +38,9 @@ Needs that appeared later:
   interrupt ([R6](#r6)).
 * Several lines of work run at once, on branches, in worktrees and on GitHub's pull requests; journal numbers were
   taken at writing time on each, with nothing to coordinate them ([R6](#r6)).
+* The record of lines on `master` stayed empty while lines were open, and renumbering on rebase was done by hand:
+  `CONTOUR`'s revision of D-038 had to become R16 when `master` took R15, its citations found one by one in eleven
+  files ([R8](#r8)).
 
 ## 2. Options considered
 
@@ -87,7 +90,16 @@ Needs that appeared later:
 **Parallel lines** ([R6](#r6)):
 
 * coordinated by conversation, journal numbers taken when written;
-* recorded on `master` (`PLAN.md`, "En cours"), `master` first, journal numbers settled on landing.
+* recorded on `master` (`PLAN.md`, "En cours"), `master` first;
+* read from the repository itself (branches, pull requests, diffs), `master` first ([R8](#r8)).
+
+**Naming entries written on parallel lines** ([R8](#r8)):
+
+* the next number on `master`, renumbered by hand on rebase when another line took it;
+* a number reserved on `master` in advance;
+* dates or slugs in place of numbers;
+* a provisional identifier on the line, numbered by a tool when the line lands (the sibling repository `home3d`'s
+  `cargo xtask adr`).
 
 ## 3. Decision
 
@@ -139,14 +151,17 @@ check that stands in, a step of `TESTING.md`'s Level 9 on the module with the va
 first and are seen failing. Before a lot closes, someone with no part in it reviews its diff with the brief of
 `docs/agents/review.md`, whose hardware part applies to any lot touching `oc-board`, an `unsafe` module, the flash
 layout, the audio interrupt or the memory budget. Findings are fixed, or recorded as reserves in the step's progress
-file; work outside a step records its review in its last commit's message (and its pull request), and a reserve
+file; work outside a step records its review in its last commit's message before the journal's numbering, and in
+its pull request ([R8](#r8)), and a reserve
 still open goes in `docs/plan/roadmap.md`.
 
-**Parallel lines** ([R6](#r6)): a line is a branch from `master`, wherever it is worked (a worktree, another
-machine, a pull request). Opening, pausing or closing one is recorded on `master` in `PLAN.md`, section "En cours",
-with the areas it rewrites, by whoever works on `master`. `master` has priority: a line rebases onto it (onto
-`origin/master` when worked elsewhere) before landing and adopts its rules. A journal number is final on landing; a
-line whose number `master` took renumbers its entry.
+**Parallel lines** ([R6](#r6), [R8](#r8)): a line is a branch from `master`, wherever it is
+worked (a worktree, another machine, a pull request). Open lines are read from the repository (branches, pull
+requests, diffs). `master` has priority: a
+line rebases onto it (onto `origin/master` when worked elsewhere) before landing and adopts its rules. On a line, a
+new entry is `D-new-<slug>` and a new revision of an entry on `master` is `R-new-<word>`, unique in the tree; once
+rebased, the line runs `cargo xtask adr land`, which numbers them after `master`'s and rewrites every citation, and
+`cargo xtask adr check`, a step of the definition of done (D-017), refuses them bound for `master`.
 
 **Definition of done:** the lot's acceptance tests pass, it has been reviewed ([R6](#r6)), and the CI commands pass
 locally — **exactly what CI replays** (D-017). Any difference between the local command and the CI command is a
@@ -176,10 +191,18 @@ ADR revised in the same commit.
 * **A fresh reviewer rather than the author alone** ([R6](#r6)). The author reads what it meant to write. A wrong
   pin direction can damage the module, a write past the reserved flash can brick it, an interrupt that runs late
   clicks; a second reading with a brief that names them is cheap next to that.
-* **Lines recorded on `master`, numbers on landing, rather than coordination by conversation** ([R6](#r6)). A
-  session on another branch or another machine sees neither the conversation nor another session's memory; it sees
-  `master`. Reserving numbers would need a commit on `master` per entry; renumbering on rebase costs the line that
-  lands second, which already pays the merge.
+* **Lines read from the repository rather than coordinated by conversation** ([R6](#r6),
+  [R8](#r8)). A session on another branch or another machine sees neither the conversation nor
+  another session's memory; it sees the repository.
+* **Read from branches and pull requests rather than recorded on `master`** ([R8](#r8)). A record
+  kept by hand is stale as soon as a line lives elsewhere (the table stayed empty while lines were open), costs a
+  commit on `master` per line opened or closed, and makes an experimental line announce itself; branches, pull
+  requests and diffs are always current.
+* **Provisional identifiers numbered on landing rather than numbers taken early** ([R8](#r8)). A
+  number taken on a line collides with another line's, for entries and for revisions of one entry alike;
+  renumbering by hand misses citations, and an abandoned line leaves a gap. A token unique in the tree is renumbered
+  by plain substitution, once, by the line that lands. Reserving numbers would need a commit on `master` per entry;
+  dates or slugs would need no step, but lose the short identifiers the code and documents cite.
 * **The journal in English** ([R3](#r3)). The journal is read mostly next to the code and `AGENTS.md`, which are in
   English. English also costs a model fewer tokens than French for the same content.
 
@@ -194,6 +217,8 @@ ADR revised in the same commit.
 * A consolidated text that drifts from what its revisions say: write revisions as full sections again.
 * Reviews that find nothing over several lots, or acceptance tests rewritten by most later lots: narrow the brief,
   or test the criterion rather than the code ([R6](#r6)).
+* Two lines rewriting the same area unawares, more than once: record the lines again, as draft pull requests at
+  least ([R8](#r8)).
 * `PLAN.md` growing past about 15 KB again, or a session that needed a decision `PLAN.md` no longer names: look at
   what it copies again, or give it back a short list of pointers to the journal.
 
@@ -283,3 +308,18 @@ ADR revised in the same commit.
   reserves had been false since [R5](#r5).
 * The out-of-step progress files stay: their measurements and reserves are cited by D-038, D-040, D-055 to D-057,
   `TESTING.md` and the code. Work outside a step now records its review in its commit messages ([R6](#r6)).
+
+<a id="r8"></a>
+
+### R8 — 2026-12-13: lines read from the repository, entries numbered on landing
+
+* The "En cours" table on `master` is dropped: it stayed empty while lines were open, and made an experimental line
+  announce itself. Open lines are read from branches, pull requests and diffs.
+* A line names its new entries `D-new-<slug>` and its new revisions of entries on `master` `R-new-<word>`;
+  `cargo xtask adr land` numbers them once the line is rebased, and rewrites every citation. `cargo xtask adr check`
+  joins the definition of done (D-017). Taken from the sibling repository `slidekit`, where it was written and
+  reviewed on 2026-12-08: `xtask/src/repo.rs` as is, `xtask/src/adr.rs` but for its journal references and the
+  path of `workspace_root`. `home3d`'s copy adds support for `jj`, which this repository does not use.
+* The numbering is the line's last change, so a review outside a step goes in the commit before it, and in the pull
+  request.
+* Prompted by `CONTOUR`'s line, whose revision of D-038 had to be renumbered by hand when `master` took its number.

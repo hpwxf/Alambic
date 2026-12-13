@@ -14,8 +14,8 @@ recorded in its last commit's message (`AGENTS.md`).
 
 ## What to check
 
-Skip what the tools already check: formatting, the lints, `pin_rule`, `unsafe_rule`, the image gate. `cargo xtask
-ci` has passed.
+Skip what the tools already check: formatting, the lints, `pin_rule`, `unsafe_rule`, the image gate, the
+journal's numbers (`cargo xtask adr check`). `cargo xtask ci` has passed.
 
 1. **The lot does what its row says, and no more.** Every criterion has its test, or its Level 9 step in
    `TESTING.md` with the value to expect. Each test would fail without the change: it asserts the behaviour, not

@@ -61,14 +61,6 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **23** — `NOTES` et `RHYTHM` (2026-12-05 → 12-06) | ✅ `MELODY` en deux applets liées, les trois gardées | [etape-23](docs/plan/avancement/etape-23.md) |
 | **24** — simulateur dans le navigateur, avec le son (2026-12-06 →) | ⏳ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/`, démos ; **0.8.0** (avec les étapes 14 à 23) | [etape-24](docs/plan/avancement/etape-24.md) |
 
-## En cours
-
-Lignes parallèles (`AGENTS.md`, « Parallel work ») : une ligne par branche ouverte, retirée quand elle atterrit ou
-est abandonnée. Seul celui qui travaille sur `master` la tient à jour.
-
-| Branche | Travail | Zones réécrites | État |
-|---|---|---|---|
-
 ## Lots en attente
 
 Seuls les lots pas encore faits ; les autres sont dans le fichier d'avancement de leur étape.
