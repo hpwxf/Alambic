@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-018 |
-| **Date** | 2026-12-13 (last revision, [R-new-silent-panic](#r-new-silent-panic)) |
+| **Date** | 2026-12-13 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`[profile.release]`), `ec140ed` (`teensy4-panic`), `3f50a42` (`teensy4-panic` 0.3 and `log`); revisions: see [R1](#r1); the panic's message no longer formatted, refused by `cargo xtask size` ([R-new-silent-panic](#r-new-silent-panic)) |
+| **Commits** | `1524760` (`[profile.release]`), `ec140ed` (`teensy4-panic`), `3f50a42` (`teensy4-panic` 0.3 and `log`); revisions: see [R1](#r1); the panic's message no longer formatted, refused by `cargo xtask size` ([R2](#r2)) |
 | **Relations** | the optimisation level per crate is D-038's (revision of 2026-11-26); the USB log, D-029 (revision of 2026-11-17); a panic in the audio interrupt, D-033; a panic caught in VCV Rack, D-015; `cargo xtask size`'s rows, D-038 |
 
 ## 1. Context
@@ -19,7 +19,7 @@ Two needs appeared later:
 * the optimisation level became a question of memory, the ITCM the code runs from, settled by D-038 ([R1](#r1));
 * the audio interrupt (D-033) is a second context in which a panic can happen;
 * what the panic handler keeps in the image: formatting a message that never leaves the module costs memory and
-  writes the build machine's paths into every image ([R-new-silent-panic](#r-new-silent-panic)).
+  writes the build machine's paths into every image ([R2](#r2)).
 
 ## 2. Options considered
 
@@ -37,7 +37,7 @@ Two needs appeared later:
 * fat LTO and a single codegen unit, or Cargo's defaults;
 * `debug = 2`, or no debug information.
 
-**What the panic handler does with the message** ([R-new-silent-panic](#r-new-silent-panic)):
+**What the panic handler does with the message** ([R2](#r2)):
 
 * **L** — format it into the USB log's queue (`teensy4-panic`'s `log` feature), then blink the SOS;
 * **S** — blink the SOS only, the message left unread;
@@ -50,9 +50,9 @@ Two needs appeared later:
 * `overflow-checks = true` in `[profile.release]`. The profile is shared by the whole workspace: the firmware, `xtask`
   and VCV Rack's `staticlib` alike.
 * A panic runs `teensy4-panic` without its `log` feature: the LED blinks an SOS forever, and the message is not
-  formatted (**S**, [R-new-silent-panic](#r-new-silent-panic)).
+  formatted (**S**, [R2](#r2)).
 * `cargo xtask size` refuses an image whose panic handler formats its message (`panic-formatting`) or that holds a
-  path of the build machine (`host-paths`), in `xtask::panic_check` ([R-new-silent-panic](#r-new-silent-panic)).
+  path of the build machine (`host-paths`), in `xtask::panic_check` ([R2](#r2)).
 * `lto = "fat"`, `codegen-units = 1`.
 * `debug = 2`: it costs nothing in flash and `cargo xtask size` needs it.
 * The optimisation level is D-038's: `"s"` by default, `3` only for a crate whose reason is written next to it in the
@@ -69,7 +69,7 @@ Two needs appeared later:
   reads it.
 * **Fat LTO and one codegen unit.** Not recorded at the time.
 * **The optimisation level.** See D-038, revision of 2026-11-26 ([R1](#r1)).
-* **S rather than L** ([R-new-silent-panic](#r-new-silent-panic)). Nothing serves the USB after a panic, so L's
+* **S rather than L** ([R2](#r2)). Nothing serves the USB after a panic, so L's
   message never left the module ([R1](#r1)); formatting it kept every panic site's text, its `Location` and `core`'s
   `Debug` code in the image, about 12.6 KiB of ITCM and 20.6 KiB of constants, with the absolute paths of the
   dependencies' sources on the machine that built it.
@@ -127,9 +127,9 @@ Two drifts between the text and the code, each caused by another decision:
 The signal "a panic in an ISR (D-023)" now reads "a panic in the audio interrupt (D-033)": the interrupt exists since
 the audio path. An open point is added on what the outputs do after a panic, since the DAC is fed by DMA.
 
-<a id="r-new-silent-panic"></a>
+<a id="r2"></a>
 
-### R-new-silent-panic — 2026-12-13: the panic's message no longer formatted
+### R2 — 2026-12-13: the panic's message no longer formatted
 
 * A review of the image's symbols and strings found the panic machinery formatted for nothing: `teensy4-panic`'s `log`
   feature formats `PanicInfo` into the USB log's queue, which nothing sends after a panic ([R1](#r1)). It kept
