@@ -350,6 +350,32 @@ fn entropic_draws_a_flat_pink_noise() {
 }
 
 #[test]
+fn contour_draws_its_adsr_silhouette_and_playhead() {
+    use oc_core::apps::contour::{ContourApp, Model, Phase, Setting};
+    let mut simulator = replay("contour");
+    assert_eq!(simulator.current_app(), AppId::Contour);
+    let contour = simulator.app::<ContourApp>();
+    assert_eq!(contour.model(), Model::Adsr);
+    assert_eq!(contour.selected(), Setting::Decay);
+    assert_eq!(contour.phase(), Phase::Sustain);
+    assert_eq!(contour.outputs().env_mv, 3_000, "60 % of 5.0 V");
+    assert_screen_matches(&mut simulator, "contour");
+}
+
+#[test]
+fn contour_draws_its_bounce_model() {
+    use oc_core::apps::contour::{ContourApp, Model, Phase, Setting};
+    let mut simulator = replay("contour_bounce");
+    assert_eq!(simulator.current_app(), AppId::Contour);
+    let contour = simulator.app::<ContourApp>();
+    assert_eq!(contour.model(), Model::Bounce);
+    assert_eq!(contour.selected(), Setting::Count);
+    assert_eq!(contour.value(Setting::Count), 6);
+    assert_eq!(contour.phase(), Phase::Bounce);
+    assert_screen_matches(&mut simulator, "contour_bounce");
+}
+
+#[test]
 fn melody_plays_its_sixth_step_of_sixteen() {
     let mut simulator = replay("melody");
     assert_eq!(simulator.current_app(), AppId::Melody);
@@ -759,6 +785,8 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "patch_page",
         "patch_rename",
         "recorder",
+        "contour",
+        "contour_bounce",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

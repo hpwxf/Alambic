@@ -13,15 +13,15 @@ use imxrt_rt::{Family, FlexRamBanks, Memory, RuntimeBuilder};
 /// top (settings, patches, restore program; see `MEMORY.md`).
 const FLASH_SIZE: usize = 1984 * 1024;
 
-/// The 16 banks of 32 KiB, halved since the module's patches outgrew the
-/// BSP's 6 / 10 (journal/D-038, revision of 2026-12-05): 256 KiB of ITCM for
-/// code, 256 KiB of DTCM for the
-/// stack, the vectors, `.data` and `.bss` (the DMA ring among them, which must
-/// stay in DTCM, journal/D-033). The dedicated OCRAM is not part of it.
+/// The 16 banks of 32 KiB, split 10 / 6 since `CONTOUR` left 8 / 8 under
+/// its 16 KiB of free ITCM (journal/D-038, R16): 320 KiB of ITCM for code, 192 KiB of
+/// DTCM for the stack, the vectors, `.data` and `.bss` (the DMA ring among
+/// them, which must stay in DTCM, journal/D-033). The dedicated OCRAM is not
+/// part of it.
 const FLEXRAM_BANKS: FlexRamBanks = FlexRamBanks {
     ocram: 0,
-    itcm: 8,
-    dtcm: 8,
+    itcm: 10,
+    dtcm: 6,
 };
 
 fn main() {

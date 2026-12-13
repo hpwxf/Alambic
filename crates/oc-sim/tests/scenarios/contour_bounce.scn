@@ -1,0 +1,18 @@
+# oc-sim scenario v1
+# CONTOUR in BOUNCE mode (journal/D-066): launch CONTOUR from MODULATION, pick
+# BOUNCE (five detents on MODEL), move to COUNT (three detents) and raise it
+# to 6 bounces, then fire a short trigger on TR1 so the playhead catches the
+# second bounce on the silhouette.
+ticks 300
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90  encoder 1 +4
+110 button right down
+116 button right up
+140 encoder 2 +5
+160 encoder 1 +3
+170 encoder 2 +2
+200 trigger 1 high
+205 trigger 1 low

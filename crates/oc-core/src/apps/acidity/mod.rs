@@ -48,7 +48,7 @@ use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{
-    App, AppId, InputKind, InputPort, InputSnapshot, InputSource, Port, Rest, TickContext,
+    App, AppId, InputKind, InputPort, InputSnapshot, InputSource, Port, Rest, Sourced, TickContext,
 };
 use crate::audio::MilliHertz;
 use crate::fixed;
@@ -59,7 +59,7 @@ use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate, Source};
-use crate::platform::{Button, CvChannel, MilliVolts, TRIGGER_CHANNELS};
+use crate::platform::{Button, CvChannel, MilliVolts};
 use crate::text::fonts::{FONT_4X6, FONT_5X8};
 use crate::text::{self, Alignment, TextStyle};
 
@@ -848,8 +848,8 @@ impl App for AcidityApp {
         AppId::Acidity
     }
 
-    fn set_sourced(&mut self, sourced: [bool; TRIGGER_CHANNELS]) {
-        self.strikes = sourced[STRIKE_LANE];
+    fn set_sourced(&mut self, sourced: Sourced) {
+        self.strikes = sourced.triggers[STRIKE_LANE];
     }
 
     fn param_specs(&self) -> &'static [ParamSpec] {

@@ -27,6 +27,7 @@
 pub mod acidity;
 pub mod bus;
 pub mod common;
+pub mod contour;
 pub mod diagnostic;
 pub mod entropic;
 pub mod fresh;
@@ -52,6 +53,7 @@ use serde::{Deserialize, Serialize};
 use crate::acceleration::{Gain, Turn};
 use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
+use crate::apps::contour::ContourApp;
 use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::entropic::EntropicApp;
 use crate::apps::gfx_demo::GfxDemoApp;
@@ -327,6 +329,17 @@ fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay:
     }
 }
 
+/// Which of an instance's input lanes read something
+/// ([`InputRoute::sourced`]): a lane that reads nothing stays at its rest
+/// for good, which an applet may take as a mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sourced {
+    /// The CV lanes; one that reads nothing reads 0 V.
+    pub cv: [bool; CV_CHANNELS],
+    /// The trigger lanes, one routed nowhere sourced by the lane it follows.
+    pub triggers: [bool; TRIGGER_CHANNELS],
+}
+
 /// What each lane of an instance's [`InputSnapshot`] reads: a jack, every
 /// lane its own unless a port says otherwise (journal/D-046), a port of
 /// another instance (journal/D-048), or nothing; and what each trigger lane
@@ -432,18 +445,22 @@ impl InputRoute {
         }
     }
 
-    /// Which trigger lanes read something: a jack or a port, or, routed
-    /// nowhere, the source of the lane they follow. A lane that reads
-    /// nothing only ever reads its rest, which no edge will ever leave.
+    /// Which lanes read something: a jack or a port, or, for a trigger
+    /// lane routed nowhere, the source of the lane it follows. A trigger
+    /// lane that reads nothing only ever reads its rest, which no edge will
+    /// ever leave; a CV lane that reads nothing reads 0 V.
     #[must_use]
-    pub fn sourced(&self) -> [bool; TRIGGER_CHANNELS] {
-        core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
-            (InputSource::Off, Rest::Follows(other)) => self
-                .triggers
-                .get(usize::from(other))
-                .is_some_and(|followed| *followed != InputSource::Off),
-            (source, _) => source != InputSource::Off,
-        })
+    pub fn sourced(&self) -> Sourced {
+        Sourced {
+            cv: self.cv.map(|source| source != InputSource::Off),
+            triggers: core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
+                (InputSource::Off, Rest::Follows(other)) => self
+                    .triggers
+                    .get(usize::from(other))
+                    .is_some_and(|followed| *followed != InputSource::Off),
+                (source, _) => source != InputSource::Off,
+            }),
+        }
     }
 
     /// The slots whose ports its lanes read, one per lane that reads one:
@@ -622,8 +639,8 @@ pub trait App: Any {
     }
 
     /// The inputs it reads by itself, which its routing page can plug into
-    /// other jacks: none by default. An applet whose inputs go through CV
-    /// assignments declares none, for an assignment names the jack it reads.
+    /// other jacks: none by default. Its CV assignments do not go through
+    /// them: an assignment names the jack it reads (journal/D-046).
     fn input_ports(&self) -> &'static [InputPort] {
         &[]
     }
@@ -634,12 +651,13 @@ pub trait App: Any {
     /// nothing (journal/D-046).
     fn set_routed(&mut self, _routed: [bool; CV_CHANNELS]) {}
 
-    /// Which of its trigger lanes read something now
+    /// Which of its input lanes read something now
     /// ([`InputRoute::sourced`]), told whenever its input map changes: a
     /// lane that reads nothing stays at its rest for good, which an applet
     /// may take as a mode (`ACIDITY`'s VCA held open when nothing can
-    /// strike, journal/D-051). Ignored by default.
-    fn set_sourced(&mut self, _sourced: [bool; TRIGGER_CHANNELS]) {}
+    /// strike, journal/D-051; `CONTOUR`'s `MOD` carrying its gate when `IN`
+    /// reads nothing). Ignored by default.
+    fn set_sourced(&mut self, _sourced: Sourced) {}
 
     /// The parameters it is set by, in a fixed order: an index into this
     /// list names one in [`get`](Self::get) and [`set`](Self::set)
@@ -846,12 +864,15 @@ pub enum AppId {
     /// Up to two CVs or gates recorded into the arena and played back,
     /// free or on a clock (journal/D-062).
     Recorder,
+    /// Multi-model envelope generator and two-quadrant CV modulator
+    /// (journal/D-066).
+    Contour,
 }
 
 impl AppId {
     /// Every app, in the order of their indices, the probe's numbering; the
     /// menu groups them by [`Category`], each column in this order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -865,6 +886,7 @@ impl AppId {
         Self::Notes,
         Self::Entropic,
         Self::Recorder,
+        Self::Contour,
     ];
 
     /// Zero-based index of this app.
@@ -900,6 +922,7 @@ impl AppId {
             Self::Notes => "NOTES",
             Self::Entropic => "ENTROPIC",
             Self::Recorder => "RECORDER",
+            Self::Contour => "CONTOUR",
         }
     }
 
@@ -911,6 +934,7 @@ impl AppId {
             Self::Ratchet => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
             Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
+            Self::Contour => Category::Modulation,
             Self::Nothing => Category::Empty,
         }
     }
@@ -934,16 +958,19 @@ pub enum Category {
     Sound,
     /// Applets that play notes in turn on a clock.
     Sequence,
+    /// Envelopes, LFOs and CV shapers (journal/D-066).
+    Modulation,
 }
 
 impl Category {
     /// Every category, in the order the menu lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Empty,
         Self::Tools,
         Self::Triggers,
         Self::Sound,
         Self::Sequence,
+        Self::Modulation,
     ];
 
     /// Zero-based index of this category.
@@ -960,6 +987,7 @@ impl Category {
             Self::Triggers => "TRIGGERS",
             Self::Sound => "SOUND",
             Self::Sequence => "SEQUENCE",
+            Self::Modulation => "MODULATION",
             Self::Empty => "-",
         }
     }
@@ -997,6 +1025,8 @@ pub enum Instance {
     Entropic(EntropicApp),
     /// See [`AppId::Recorder`].
     Recorder(RecorderApp),
+    /// See [`AppId::Contour`].
+    Contour(ContourApp),
 }
 
 impl Instance {
@@ -1019,6 +1049,7 @@ impl Instance {
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
+            Self::Contour(app) => app,
         }
     }
 
@@ -1039,6 +1070,7 @@ impl Instance {
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
+            Self::Contour(app) => app,
         }
     }
 }
@@ -1070,7 +1102,7 @@ impl Slot {
         self.instance.app_mut().set_routed(routed);
     }
 
-    /// Tells the applet which of its trigger lanes its input map plugs.
+    /// Tells the applet which of its lanes, CV and trigger, its input map plugs.
     fn tell_inputs(&mut self) {
         let sourced = self.inputs.sourced();
         self.instance.app_mut().set_sourced(sourced);
@@ -1592,13 +1624,16 @@ impl AppHost {
                 quiet
             };
             seen.bus = Bus::new(*levels, outputs, Some(index));
+            // An assignment names the jack it reads, not the input map
+            // (journal/D-046): the pool reads the jacks as they come.
+            let jacks = seen;
             if slot.inputs != InputRoute::IDENTITY {
                 seen = slot.inputs.apply(&seen);
             }
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
             app.hold_draws(frozen);
-            let assigned = &mut pool.read_view(owner_at(index), &seen);
+            let assigned = &mut pool.read_view(owner_at(index), &jacks);
             let params = if app.uses_memory() {
                 let granted = *lease.get_or_insert(index) == index;
                 let lent = if granted {
@@ -1619,7 +1654,7 @@ impl AppHost {
                 let edited_seen = edited_input(&input, &seen, index == focused);
                 copy.app_mut().update(
                     &edited_seen,
-                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &edited_seen),
+                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &jacks),
                 );
             }
         }
@@ -1816,15 +1851,19 @@ mod tests {
             InputPort::new("RESET", InputKind::Trigger, 1).reading(InputSource::Off),
         ];
         let mut route = InputRoute::for_ports(&ports);
-        assert_eq!(route.sourced(), [true, false, true, true], "STRIKE on TR1");
+        assert_eq!(
+            route.sourced().triggers,
+            [true, false, true, true],
+            "STRIKE on TR1"
+        );
         route.set(InputKind::Trigger, 0, InputSource::Off);
         assert_eq!(
-            route.sourced(),
+            route.sourced().triggers,
             [false, false, true, false],
             "GATE reads nothing, and STRIKE follows it"
         );
         route.set(InputKind::Trigger, 3, InputSource::Jack(2));
-        assert_eq!(route.sourced(), [false, false, true, true]);
+        assert_eq!(route.sourced().triggers, [false, false, true, true]);
     }
 
     #[test]

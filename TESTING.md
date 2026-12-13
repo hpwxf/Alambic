@@ -1350,6 +1350,60 @@ a scope.
 8. A 30-second take at 1 kHz: `cargo probe stats` shows no tick longer than
    without it, rendering included, as the overview is rebuilt after `STOP`.
 
+### 9.3r — Contour (journal/D-066)
+
+`CONTOUR` from the app menu (`MODULATION`), A (`ENV`) and B (`INV`) into a scope
+or voltmeter, a gate/clock source on `TR1`.
+
+1. Models and screen: step `MODEL` through all nine (`ADSR`, `AD`, `DADSR`,
+   `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`); the lower
+   `128 × 24` band draws each silhouette cleanly, thickens and underlines the
+   segment of the selected setting, moves the playhead while running, and shows
+   the `GATE`, `ENV` and `EOC` indicators at the right. Beside `SHAPE`, the
+   small attack sags at `-100%`, is straight at `LIN`, bulges at `+100%`, and
+   follows an input assigned to it. At default `LEVEL`
+   `5.0 V`, `ENV` reaches `+5 V` and `INV` reads `LEVEL - ENV` (`+5 V` at rest,
+   `0 V` at peak).
+2. `MODE`, `TIME` and `RETRIG`:
+   * `MODE GATE`: `ADSR` holds `SUSTAIN` while `TR1` is high and releases on
+     the falling edge; `DADSR` dropped during `DELAY` cancels silently with no
+     `EOC`. `AD` with `ATTACK` at 50 ms, fed 5 ms triggers from a sequencer,
+     still reaches `+5 V` on A. Holding the left encoder triggers manually
+     without a cable, once per press. The row under `MODE` reads `-`, and
+     neither it nor `TIME` moves when turned.
+   * `MODE SPAN`: a brief trigger on `TR1` generates a gate of length `SPAN`.
+   * `MODE SYNC`: feed a clock into `CLOCK` (e.g. `TR2`), then set `CLOCK`
+     back to `OFF` so it follows `GATE`'s cadence; the title bar shows the
+     tempo in BPM and the row shows the clock ratio `DIV`.
+   * `TIME REL` under `MODE SYNC`, `DIV /1`, `ATTACK` at `50%`: the attack
+     lasts half a clock period on a scope, and follows when the clock speeds
+     up or slows down; back to `TIME ABS`, it reads milliseconds again.
+   * `RETRIG`: `CONT` restarts from the current level with no jump; `RESET`
+     returns to rest first; `OFF` ignores rising edges until `EOC` fires.
+3. Internal audio VCA and chaining (D-048):
+   * Put `SUPERSAW` or `TONE` in slot 2 and assign its `LEVEL` to `1:ENV`
+     (`SET`); listen to its output across short (`< 5 ms`) and long
+     `ATTACK`/`DECAY` times and note any audible stepping at 1 kHz.
+   * Put a second `CONTOUR` in slot 2 with `GATE <- 1:EOC`: the second envelope
+     starts on the same tick the first finishes.
+4. Two-quadrant CV VCA (`MOD`): patch a bipolar LFO into `CV1`, route `IN` to
+   `CV1`, observe C (`MOD`) on a scope — the LFO keeps its sign and its
+   amplitude follows `ENV`; setting `IN` to `OFF` turns `MOD` into the gate
+   played: under `MODE SPAN` with `SPAN` near 200 ms, a short pulse on `TR1`
+   gives C a +5 V gate of about 200 ms on the scope, closing while `ENV`'s
+   release goes on.
+   With `IN` at `OFF`, assign `LEVEL` to `CV1` (`SET`) and patch a voltage
+   into `CV1`: the peak of A follows it, as with the same assignment on
+   `CV2`.
+5. `VACTROL` under `GATE`: hold a long gate on `TR1` and evaluate the held
+   excitation and dual-time-constant decay (`DECAY` + `RING`) musically on the
+   module; record whether purely percussive triggering would feel better
+   (D-066 § 5).
+6. Cost and FlexRAM 10 / 6 (D-038 R16): `cargo probe stats --fresh 6` with one
+   `CONTOUR`, then four active instances simultaneously; loop `update` +
+   `render` stay well under 1 ms, and `audio` stays at its 21 µs period with no
+   clicks or DMA errors.
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then
@@ -1570,7 +1624,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module, nor has 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor have 9.3r (journal/D-066) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost

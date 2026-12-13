@@ -3,7 +3,7 @@
 use super::dsp::{FULL, HIGHEST_CUTOFF_HZ, LOWEST_CUTOFF_HZ, SQUARE_WIDTH};
 use super::{AcidityApp, DEFAULT_NOTE, PAGE_ROWS, SETTLE_MICROS, Setting, cutoff_hertz, sweep};
 use crate::apps::param::ParamValue;
-use crate::apps::{App, InputSnapshot, TickContext};
+use crate::apps::{App, InputSnapshot, Sourced, TickContext};
 use crate::framebuffer::FrameBuffer;
 use crate::testing::Standalone;
 
@@ -183,7 +183,10 @@ fn with_nothing_to_strike_vca_decay_shows_open_and_the_panel_leaves_it() {
     assert_eq!(app.selected(), Setting::VcaDecay);
     assert_eq!(app.value_text(Setting::VcaDecay, 3_000).as_str(), "3.0 S");
     // `STRIKE` reads nothing, so neither does `GATE`.
-    app.set_sourced([false, true, true, false]);
+    app.set_sourced(Sourced {
+        triggers: [false, true, true, false],
+        ..Sourced::default()
+    });
     assert!(!app.param_active(index) && app.param_active(Setting::Decay as usize));
     assert_eq!(app.value_text(Setting::VcaDecay, 3_000).as_str(), "OPEN");
     app.update(&turn(0, -5));
@@ -194,7 +197,10 @@ fn with_nothing_to_strike_vca_decay_shows_open_and_the_panel_leaves_it() {
         app.set(index, ParamValue::Number(1_000)),
         Ok(ParamValue::Number(1_000))
     );
-    app.set_sourced([true, true, true, true]);
+    app.set_sourced(Sourced {
+        triggers: [true; 4],
+        ..Sourced::default()
+    });
     assert!(app.param_active(index));
     assert!(!app.acidity(&app.assigned()).vca_open);
     app.update(&turn(0, -5));

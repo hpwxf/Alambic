@@ -6,8 +6,8 @@
 /// Intervals averaged.
 const INTERVALS: usize = 4;
 
-/// Longest interval still taken as a tempo: past it, the rate is unknown
-/// until two new edges come.
+/// Longest interval still taken as a tempo by default: past it, the rate is
+/// unknown until two new edges come.
 pub const MAX_PERIOD_MICROS: u32 = 2_000_000;
 
 /// The mean period of the last edges.
@@ -20,27 +20,37 @@ pub struct Tempo {
     next: usize,
     /// Time since the last edge, `None` before the first.
     since_micros: Option<u32>,
+    /// Longest interval still taken as a tempo.
+    max_period_micros: u32,
 }
 
 impl Tempo {
-    /// No edge seen.
+    /// No edge seen, a rate taken up to [`MAX_PERIOD_MICROS`].
     #[must_use]
     pub const fn new() -> Self {
+        Self::with_max_period(MAX_PERIOD_MICROS)
+    }
+
+    /// No edge seen, a rate taken up to `max_period_micros` between edges:
+    /// `CONTOUR` follows a clock as slow as its longest span (journal/D-066).
+    #[must_use]
+    pub const fn with_max_period(max_period_micros: u32) -> Self {
         Self {
             intervals: [0; INTERVALS],
             held: 0,
             next: 0,
             since_micros: None,
+            max_period_micros,
         }
     }
 
-    /// Lets `elapsed` microseconds pass; past [`MAX_PERIOD_MICROS`] without
-    /// an edge, the rate is forgotten.
+    /// Lets `elapsed` microseconds pass; past the longest period without an
+    /// edge, the rate is forgotten.
     pub fn advance(&mut self, elapsed: u32) {
         if let Some(since) = self.since_micros {
             let since = since.saturating_add(elapsed);
-            if since > MAX_PERIOD_MICROS {
-                *self = Self::new();
+            if since > self.max_period_micros {
+                *self = Self::with_max_period(self.max_period_micros);
             } else {
                 self.since_micros = Some(since);
             }

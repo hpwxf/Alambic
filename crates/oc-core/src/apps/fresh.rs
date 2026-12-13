@@ -24,8 +24,9 @@
 //! [`Instance::NOTHING`]: none returns or stores one.
 
 use super::{
-    AcidityApp, App, AppId, DiagnosticApp, EntropicApp, GfxDemoApp, Instance, MelodyApp, NotesApp,
-    NothingApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp, ToneApp,
+    AcidityApp, App, AppId, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp, Instance,
+    MelodyApp, NotesApp, NothingApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp,
+    ToneApp,
 };
 
 /// The right to make an applet not yet started (`blank`,
@@ -156,6 +157,9 @@ fn write_blank(instance: &mut Instance, id: AppId) -> UnstartedIn<'_> {
         }
         AppId::Recorder => {
             *instance = const { Instance::Recorder(RecorderApp::blank(Blank(())).0) };
+        }
+        AppId::Contour => {
+            *instance = const { Instance::Contour(ContourApp::blank(Blank(())).0) };
         }
     }
     UnstartedIn(instance)

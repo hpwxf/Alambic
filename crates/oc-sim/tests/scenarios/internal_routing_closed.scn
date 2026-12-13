@@ -32,7 +32,7 @@ ticks 1120
 460 button down down
 470 button up up
 470 button down up
-500 encoder 1 -2
+500 encoder 1 -3
 510 encoder 2 +1
 530 button right down
 536 button right up
