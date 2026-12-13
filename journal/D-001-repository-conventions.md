@@ -317,9 +317,9 @@ ADR revised in the same commit.
   announce itself. Open lines are read from branches, pull requests and diffs.
 * A line names its new entries `D-new-<slug>` and its new revisions of entries on `master` `R-new-<word>`;
   `cargo xtask adr land` numbers them once the line is rebased, and rewrites every citation. `cargo xtask adr check`
-  joins the definition of done (D-017). Taken from the sibling repository `home3d` (`xtask/src/adr.rs`,
-  `xtask/src/repo.rs`), where it was written on 2026-12-08; its support for `jj` is kept, inert without a `.jj/`
-  directory, so that the two copies stay the same.
+  joins the definition of done (D-017). Taken from the sibling repository `slidekit`, where it was written and
+  reviewed on 2026-12-08: `xtask/src/repo.rs` as is, `xtask/src/adr.rs` but for its journal references and the
+  path of `workspace_root`. `home3d`'s copy adds support for `jj`, which this repository does not use.
 * The numbering is the line's last change, so a review outside a step goes in the commit before it, and in the pull
   request.
 * Prompted by `CONTOUR`'s line, whose revision of D-038 had to be renumbered by hand when `master` took its number.
