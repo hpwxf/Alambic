@@ -1359,7 +1359,9 @@ or voltmeter, a gate/clock source on `TR1`.
    `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`); the lower
    `128 × 24` band draws each silhouette cleanly, thickens and underlines the
    segment of the selected setting, moves the playhead while running, and shows
-   the `GATE`, `ENV` and `EOC` indicators at the right. At default `LEVEL`
+   the `GATE`, `ENV` and `EOC` indicators at the right. Beside `SHAPE`, the
+   small attack sags at `-100%`, is straight at `LIN`, bulges at `+100%`, and
+   follows an input assigned to it. At default `LEVEL`
    `5.0 V`, `ENV` reaches `+5 V` and `INV` reads `LEVEL - ENV` (`+5 V` at rest,
    `0 V` at peak).
 2. `MODE`, `SYNC` and `RETRIG`:

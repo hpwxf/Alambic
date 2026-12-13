@@ -39,7 +39,7 @@ accelerate with turn speed (journal/D-059).
 | Page | Settings |
 |---|---|
 | 1 | `MODEL`, then its first three settings |
-| 2 | remaining model settings (if any), `CURVE` (`-100 %` log to `+100 %` exp), `LEVEL` (`0.0` to `5.0 V`) |
+| 2 | remaining model settings (if any), `SHAPE` (`-100 %` log to `+100 %` exp, a small attack beside it bent as it is played), `LEVEL` (`0.0` to `5.0 V`) |
 | 3 | `MODE` (`GATE` / `TRIG`), `SYNC` (`OFF` / `ON`), `SPAN` (`1 ms`–`10 s` or clock ratio), `RETRIG` (`CONT` / `RESET` / `LOCK`) |
 
 The settings are shared between the models: `ATTACK` set on `ADSR` is also
@@ -91,7 +91,7 @@ A click on the right encoder opens the selected setting's input submenu
 * amounts (`SUSTAIN`, `STRIKE`, `RING`, `DEPTH`, `GRAVITY`, `PEAK 1`):
   20 % per volt (`0`–`5 V`);
 * `COUNT`: ~3 steps per volt (`0`–`5 V`);
-* `CURVE`: 40 % per volt (`-2.5` to `+2.5 V`);
+* `SHAPE`: 40 % per volt (`-2.5` to `+2.5 V`);
 * `LEVEL`: 1 V/V (`0`–`5 V`).
 
 Choices (`MODEL`, `MODE`, `SYNC`, `RETRIG`, `DIV`) take no CV input.
@@ -115,7 +115,7 @@ Below the four settings rows (`y = 40..64`), `CONTOUR` draws:
 ## Through the probe
 
 Parameters use their screen names: times in octaves above 1 ms to the
-hundredth, amounts and `CURVE` in percent, `LEVEL` in volts, `COUNT` as an
+hundredth, amounts and `SHAPE` in percent, `LEVEL` in volts, `COUNT` as an
 integer (`17` = `INF`), choices by name (`DIV` active when `SYNC` is
 `ON`). Live observables: `ENV NOW` (V), `MOD NOW` (V) and `PHASE` (`IDLE`,
 `DELAY`, `ATTACK`, `HOLD`, `DECAY`, `SUSTAIN`, `RELEASE`, `STAGE2`, `BOUNCE`,

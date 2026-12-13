@@ -33,7 +33,7 @@ pub enum Highlight {
     Release,
     /// Second stage of `DOUBLE` (`PEAK 1` / `TIME 2`).
     Stage2,
-    /// Whole curve (`CURVE`, `LEVEL`, `GRAVITY`, `COUNT`, `RING`, `DEPTH`).
+    /// Whole curve (`SHAPE`, `LEVEL`, `GRAVITY`, `COUNT`, `RING`, `DEPTH`).
     All,
 }
 

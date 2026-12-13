@@ -345,7 +345,7 @@ A multi-model envelope generator and two-quadrant CV modulator in the
 `MODULATION` category (journal/D-new-contour-envelope-applet). The first page selects one of nine
 models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
 `DOUBLE`) and its main settings; the second holds any remaining model settings,
-continuous `CURVE` (−100 % logarithmic to +100 % exponential) and `LEVEL` (0 to
+continuous `SHAPE` (−100 % logarithmic to +100 % exponential) and `LEVEL` (0 to
 5.0 V); the third sets `MODE` (`GATE` or `TRIG`), `SYNC` (`OFF` or `ON` on
 `CLOCK`, falling back to `GATE`'s cadence), `SPAN` (1 ms to 10 s, or a clock
 ratio `/16` to `X8`), and `RETRIG` (`CONT`, `RESET`, `LOCK`). Holding the left

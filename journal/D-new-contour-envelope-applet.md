@@ -100,12 +100,13 @@ Usage details (models, settings, pages, screen, probe) live in the applet's guid
 start). When `CLOCK` is routed it feeds `Tempo`; when `CLOCK` is `OFF`, `GATE` feeds `Tempo` instead.
 
 **Engine in `oc_core::apps::contour::engine`:** nine models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
-`DOUBLE`), a unified continuous `CURVE` (`-100 %` logarithmic to `+100 %` exponential via `oc_dsp::approx::exp2`), `MODE`
+`DOUBLE`), a unified continuous `SHAPE` (`-100 %` logarithmic to `+100 %` exponential via `oc_dsp::approx::exp2`, a
+small attack bent by it drawn beside its value), `MODE`
 (`GATE` or `TRIG` with a synthetic gate of length `SPAN`, free in ms or synced to `Tempo` via `SYNC` and `DIV`),
 and `RETRIG` (`CONT` from the current level, `RESET` from zero, `LOCK` ignoring retriggers until `EOC`).
 
 **Pagination and CV pool:** three fixed pages of up to four rows (page 1: `MODEL` and its first three settings; page 2:
-any remaining model settings, `CURVE`, `LEVEL`; page 3: `MODE`, `SYNC`, `SPAN`, `RETRIG`). Exactly 16 assignable
+any remaining model settings, `SHAPE`, `LEVEL`; page 3: `MODE`, `SYNC`, `SPAN`, `RETRIG`). Exactly 16 assignable
 parameters (`MAX_SLOTS`), none assigned at start. A left-encoder press fires a manual trigger/gate.
 
 **Screen picture:** the bottom `128 × 24 px` band draws the complete theoretical silhouette of the active model (with
@@ -117,6 +118,9 @@ at the right edge.
 
 * **`CONTOUR` in `MODULATION` rather than `VALVE` in `TOOLS`:** the applet is an envelope generator first and a CV
   modulator second; `MODULATION` cleanly separates envelopes, LFOs and shapers from sequencers and diagnostic tools.
+* **`SHAPE` rather than `CURVE`:** `RATCHET` already names its signed curve `SHAPE`, and it is the usual name of an
+  envelope's curve; each applet keeps its own meaning for it (`SUPERSAW`'s is a waveform), none is shared (D-052).
+  Beside it, the attack the engine plays (`bend`), as `SUPERSAW` draws its waveform beside its own `SHAPE`.
 * **One envelope per instance rather than dual:** keeps all 128 × 64 pixels readable, fits inside `MAX_SLOTS = 16`, and
   lets users combine two different models across two slots with direct `1:EOC` → `2:GATE` chaining (D-048).
 * **Control-rate `BasicParams::levels` rather than an audio generator:** `PortSignal::Cv` makes all four ports

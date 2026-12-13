@@ -48,7 +48,7 @@ fn env_inv_mod_and_eoc_outputs_and_two_quadrant_vca() {
             .unwrap();
         app.set(Setting::Release as usize, ParamValue::Number(330))
             .unwrap();
-        app.set(Setting::Curve as usize, ParamValue::Number(0))
+        app.set(Setting::Shape as usize, ParamValue::Number(0))
             .unwrap();
     }
 

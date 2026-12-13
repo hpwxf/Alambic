@@ -8,7 +8,7 @@
 | Lot | Contenu | État |
 |---|---|---|
 | 25a | ADR D-new-contour-envelope-applet (`journal/D-new-contour-envelope-applet.md`), index `journal/README.md`, plan `etape-25-contour.md`, `PLAN.md` | ✅ |
-| 25b | `oc_core::apps::contour::{engine, preview}` : 9 modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`), courbe continue `CURVE`, `MODE` `GATE`/`TRIG`, `RETRIG` `CONT`/`RESET`/`LOCK`, sorties `ENV`/`INV`/`MOD`/`EOC`, silhouette compressée en racine carrée et mise en évidence du segment ; 15 tests unitaires | ✅ |
+| 25b | `oc_core::apps::contour::{engine, preview}` : 9 modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`), courbe continue `SHAPE`, `MODE` `GATE`/`TRIG`, `RETRIG` `CONT`/`RESET`/`LOCK`, sorties `ENV`/`INV`/`MOD`/`EOC`, silhouette compressée en racine carrée et mise en évidence du segment ; 15 tests unitaires | ✅ |
 | 25c | `ContourApp` (`mod.rs`, `view.rs`, `README.md`), catégorie `Category::Modulation` et `AppId::Contour` (index 13), 3 pages fixes / 16 paramètres CV, `CLOCK` avec repli sur `GATE` via `Tempo`, déclenchement manuel sur clic gauche, observables sonde (`ENV NOW`, `MOD NOW`, `PHASE`) ; 3 tests `Standalone`, 5 tests d'intégration (`tests/contour.rs`), scénarios `contour` et `contour_bounce` (+ mise à jour `app_menu_open`, `internal_clock`, `internal_routing`, `internal_routing_closed`), `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3r | ✅ |
 | 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R-new-contour de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
 | 25e | Revue en contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`, partie matérielle incluse) et corrections, ci-dessous | ✅ |
@@ -29,6 +29,14 @@ n'utilisait que 64,5 Kio. Rebasé sur `master` après D-038 R15 (le formatage de
 | DTCM (192 Kio) | 66 056 o (64,5 Kio) utilisés ; 127,5 Kio libres |
 | pile estimée | ≈ 12 184 o / 16 384 o (4 200 o libres) ; interruption audio inchangée à 520 o |
 | taille flash chargeable (`xtask flash --dry-run`) | 363 772 o |
+
+## Après la revue : `SHAPE` et son symbole
+
+`CURVE` devient `SHAPE`, le nom que `RATCHET` donne déjà à sa courbe signée et le nom usuel de la courbe d'une
+enveloppe. À côté de sa valeur, une petite attaque courbée comme le moteur la joue (`view::shape_icon`, `bend`),
+comme `SUPERSAW` dessine sa forme d'onde à côté de son `SHAPE`. Tests : `it_rises_from_the_bottom_left_to_the_top_right_within_its_row`,
+`it_bulges_up_when_exponential_and_sags_when_logarithmic` (`view.rs`), `shape_shows_its_curve_between_its_label_and_its_value`
+(`mod.rs`). Aucun écran de référence ne montre la page 2 : rien à régénérer. Sur le module : `TESTING.md` 9.3r, point 1.
 
 ## Revue (25e)
 
@@ -76,6 +84,7 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 ## Réserves
 
 * Non encore essayé sur le module (`TESTING.md` 9.3r).
+* `SHAPE` et son symbole, venus après la revue (25e), n'ont pas été relus par un contexte neuf.
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des

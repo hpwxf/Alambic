@@ -727,7 +727,7 @@ impl Contour {
                     self.phase = if gate { Phase::Sustain } else { Phase::Decay };
                 } else {
                     let u = progress(self.elapsed_us, dur);
-                    // Vactrol LED charge is naturally brisk; CURVE biases around +50 %.
+                    // Vactrol LED charge is naturally brisk; SHAPE biases around +50 %.
                     let effective_curve = (config.curve / 2 + 50).clamp(-100, 100);
                     self.raw = lerp(self.start, 1.0, bend(u, effective_curve));
                 }

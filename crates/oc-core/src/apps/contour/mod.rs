@@ -13,7 +13,7 @@
 //! end-of-cycle trigger).
 //!
 //! Three fixed pages of at most four rows: the model and its first settings on
-//! page 1, the remaining model settings plus `CURVE` and `LEVEL` on page 2,
+//! page 1, the remaining model settings plus `SHAPE` and `LEVEL` on page 2,
 //! and triggering (`MODE`, `SYNC`, `SPAN`, `RETRIG`) on page 3. Under the
 //! settings, the bottom `128 × 24` pixels show the envelope's full silhouette,
 //! highlight the selected segment, and track the live playhead alongside
@@ -36,6 +36,7 @@ use self::preview::{Highlight, Silhouette, sample};
 use crate::acceleration::Turn;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_STEP_MV, level_text};
+use crate::apps::common::note::text_end;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -167,7 +168,7 @@ pub enum Setting {
     /// Second stage duration of `DOUBLE` (`1 ms` – `10 s`).
     Time2,
     /// Segment curve (`-100 %` log to `+100 %` exp).
-    Curve,
+    Shape,
     /// Peak output level (`0.0` – `5.0 V`).
     Level,
     /// `GATE` or `TRIG`.
@@ -199,7 +200,7 @@ impl Setting {
         Self::Count,
         Self::Peak1,
         Self::Time2,
-        Self::Curve,
+        Self::Shape,
         Self::Level,
         Self::TrigMode,
         Self::Sync,
@@ -234,7 +235,7 @@ impl Setting {
             Self::Count => 10,
             Self::Peak1 => 11,
             Self::Time2 => 12,
-            Self::Curve => 13,
+            Self::Shape => 13,
             Self::Level => 14,
             Self::Span => 15,
         };
@@ -259,7 +260,7 @@ impl Setting {
             | Self::Gravity
             | Self::Peak1 => Some(amount::RATE),
             Self::Count => Some(COUNT_RATE),
-            Self::Curve => Some(CURVE_RATE),
+            Self::Shape => Some(SHAPE_RATE),
             Self::Level => Some(ENV_LEVEL_RATE),
         }
     }
@@ -286,7 +287,7 @@ impl Setting {
             Self::Sustain | Self::Span => Highlight::Sustain,
             Self::Release => Highlight::Release,
             Self::Peak1 | Self::Time2 => Highlight::Stage2,
-            Self::Curve | Self::Level | Self::Ring | Self::Depth | Self::Gravity | Self::Count => {
+            Self::Shape | Self::Level | Self::Ring | Self::Depth | Self::Gravity | Self::Count => {
                 Highlight::All
             }
             Self::Model | Self::TrigMode | Self::Sync | Self::Retrig | Self::Division => {
@@ -303,7 +304,7 @@ const TIME_RATE: Rate = Rate::new((0, TIME_COURSE), 0, (UNITS_PER_OCTAVE, 1_000)
 const COUNT_RATE: Rate = Rate::new((1, MAX_COUNT), 1, (16, 5_000));
 
 /// Curve modulation: 40 % per volt (`-2.5 V` = `-100 %`, `+2.5 V` = `+100 %`).
-const CURVE_RATE: Rate = Rate::new((-MAX_CURVE, MAX_CURVE), 0, (40, 1_000));
+const SHAPE_RATE: Rate = Rate::new((-MAX_CURVE, MAX_CURVE), 0, (40, 1_000));
 
 /// Envelope peak level modulation: 1 V/V across `0..=5.0 V`.
 const ENV_LEVEL_RATE: Rate = Rate::new((0, FULL_SCALE_MV), 0, (1, 1));
@@ -330,7 +331,7 @@ pub const PARAM_SPECS: [ParamSpec; 21] = [
     ParamSpec::number("COUNT", (1, MAX_COUNT), 1, 0, Unit::None).assignable(),
     amount::spec("PEAK 1"),
     time_spec("TIME 2"),
-    ParamSpec::number("CURVE", (-MAX_CURVE, MAX_CURVE), 5, 0, Unit::Percent).assignable(),
+    ParamSpec::number("SHAPE", (-MAX_CURVE, MAX_CURVE), 5, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEVEL", (0, FULL_SCALE_MV), LEVEL_STEP_MV, 3, Unit::Volts).assignable(),
     ParamSpec::choice("MODE", &TRIG_MODE_NAMES),
     ParamSpec::choice("SYNC", &SYNC_NAMES),
@@ -364,7 +365,7 @@ const DEFAULTS: [i32; 21] = [
     4,     // COUNT: 4
     450,   // PEAK 1: 45 %
     750,   // TIME 2: ~180 ms
-    40,    // CURVE: +40 %
+    40,    // SHAPE: +40 %
     5_000, // LEVEL: 5.0 V
     0,     // TRIG MODE: GATE
     0,     // SYNC: OFF
@@ -429,17 +430,17 @@ const DOUBLE_P1: [Setting; 4] = [
     Setting::Time2,
 ];
 
-/// Page 2 rows per model: remaining model settings plus `CURVE` and `LEVEL`.
-const ADSR_P2: [Setting; 3] = [Setting::Release, Setting::Curve, Setting::Level];
-const COMMON_P2: [Setting; 2] = [Setting::Curve, Setting::Level];
+/// Page 2 rows per model: remaining model settings plus `SHAPE` and `LEVEL`.
+const ADSR_P2: [Setting; 3] = [Setting::Release, Setting::Shape, Setting::Level];
+const COMMON_P2: [Setting; 2] = [Setting::Shape, Setting::Level];
 const DADSR_P2: [Setting; 4] = [
     Setting::Sustain,
     Setting::Release,
-    Setting::Curve,
+    Setting::Shape,
     Setting::Level,
 ];
-const STEP_P2: [Setting; 3] = [Setting::Count, Setting::Curve, Setting::Level];
-const DOUBLE_P2: [Setting; 3] = [Setting::Decay, Setting::Curve, Setting::Level];
+const STEP_P2: [Setting; 3] = [Setting::Count, Setting::Shape, Setting::Level];
+const DOUBLE_P2: [Setting; 3] = [Setting::Decay, Setting::Shape, Setting::Level];
 
 /// Page 3 rows: common triggering controls.
 const TRIG_P3: [Setting; 4] = [
@@ -460,6 +461,23 @@ const VALUE_RIGHT: i32 = 98;
 
 /// Left edge of the tempo readout in the title bar when `SYNC` is `ON`.
 const RATE_LEFT: i32 = 52;
+
+/// The widest value `SHAPE` shows.
+const SHAPE_WIDEST: &str = "-100%";
+
+/// Left edge of the curve drawn beside `SHAPE`: centred between where its
+/// label ends and where its widest value begins, fixed whatever the value.
+const SHAPE_ICON_LEFT: i32 = {
+    let label_end = text_end(LIST_LEFT + 1, "SHAPE");
+    let value_left = VALUE_RIGHT - text_end(0, SHAPE_WIDEST) + 1;
+    (label_end + value_left - view::SHAPE_ICON_WIDTH) / 2
+};
+
+// The curve clears its label and the widest value by a pixel at least.
+const _: () = assert!(
+    text_end(LIST_LEFT + 1, "SHAPE") < SHAPE_ICON_LEFT
+        && SHAPE_ICON_LEFT + view::SHAPE_ICON_WIDTH < VALUE_RIGHT - text_end(0, SHAPE_WIDEST)
+);
 
 /// Four CV output ports: all readable by internal routing (journal/D-048).
 const PORTS: [Port; 4] = [
@@ -754,7 +772,7 @@ impl ContourApp {
             peak1: amount(Setting::Peak1),
             time2_us: time(Setting::Time2),
             curve: i16::try_from(
-                self.played(Setting::Curve, assigned)
+                self.played(Setting::Shape, assigned)
                     .clamp(-MAX_CURVE, MAX_CURVE),
             )
             .unwrap_or(0),
@@ -939,6 +957,18 @@ impl ContourApp {
             if let Some(slot) = setting.input_slot() {
                 assigned.draw_input(frame, slot, last - 1, top, lit);
             }
+            if setting == Setting::Shape {
+                // The curve played, its input included, as the engine bends it.
+                let shape = self
+                    .played(Setting::Shape, assigned)
+                    .clamp(-MAX_CURVE, MAX_CURVE);
+                view::shape_icon(
+                    frame,
+                    SHAPE_ICON_LEFT,
+                    top,
+                    i16::try_from(shape).unwrap_or(0),
+                );
+            }
             if setting == self.selected {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
             }
@@ -1001,7 +1031,7 @@ impl ContourApp {
                     let _ = write!(line, "{clamped}");
                 }
             }
-            Setting::Curve => write_curve(&mut line, value),
+            Setting::Shape => write_shape(&mut line, value),
             Setting::Level => return level_text(value),
             _ => write_percent(&mut line, value),
         }
@@ -1023,7 +1053,7 @@ impl ContourApp {
         let param = Param {
             name: setting.label(),
             now: now.as_str(),
-            zero_permille: if setting == Setting::Curve { 500 } else { 0 },
+            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
             panel_permille: permille(self.value(setting)),
             now_permille: permille(played),
         };
@@ -1088,8 +1118,8 @@ fn write_time<const N: usize>(line: &mut TextBuf<N>, micros: u32) {
     };
 }
 
-/// Formats `CURVE` (`-100..=+100`): `LIN` at 0, signed percent otherwise.
-fn write_curve<const N: usize>(line: &mut TextBuf<N>, curve: i32) {
+/// Formats `SHAPE` (`-100..=+100`): `LIN` at 0, signed percent otherwise.
+fn write_shape<const N: usize>(line: &mut TextBuf<N>, curve: i32) {
     let curve = curve.clamp(-MAX_CURVE, MAX_CURVE);
     let _ = match curve.cmp(&0) {
         core::cmp::Ordering::Equal => write!(line, "LIN"),
@@ -1250,6 +1280,30 @@ mod tests {
             input.buttons = reader.update(&input.controls);
             app.update(&input);
         }
+    }
+
+    #[test]
+    fn shape_shows_its_curve_between_its_label_and_its_value() {
+        let mut app = Standalone::new(ContourApp::new());
+        app.selected = Setting::Shape;
+        let row = (1..)
+            .zip(app.rows(app.page()))
+            .find_map(|(row, &setting)| (setting == Setting::Shape).then_some(row))
+            .expect("SHAPE is on its page");
+        let top = row * ROW_HEIGHT;
+        let mut frame = FrameBuffer::new();
+        app.render(&mut frame, &crate::apps::TickContext::default());
+        let columns = SHAPE_ICON_LEFT..SHAPE_ICON_LEFT + view::SHAPE_ICON_WIDTH;
+        // The row is highlighted (inverted): the icon shows as unlit pixels.
+        let drawn = columns
+            .clone()
+            .filter(|&x| (top..top + ROW_HEIGHT - 1).any(|y| !frame.pixel(x, y)))
+            .count();
+        assert_eq!(
+            usize::try_from(view::SHAPE_ICON_WIDTH).unwrap(),
+            drawn,
+            "every column of the icon is drawn"
+        );
     }
 
     #[test]
