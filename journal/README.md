@@ -100,7 +100,7 @@ If the implementation makes a recorded decision deviate, the entry is **revised*
 status `adopted, revised`, a dated `Rn` subsection under `## Revisions`, the text in force (fields 1 to 5) and the
 header date updated in the same commit. Numbers are never reassigned.
 
-Numbers are given on landing (D-001, R-new-lines). On a parallel line, a new entry is `D-new-<slug>.md`, its
+Numbers are given on landing (D-001, R8). On a parallel line, a new entry is `D-new-<slug>.md`, its
 identifier `D-new-<slug>`; a new revision of an entry already on `master` is `R-new-<word>`, anchored
 `<a id="r-new-<word>"></a>`, the word unique in the tree; a slug or a word is lowercase ASCII letters, digits and
 `-`. A commit message never cites one: it is not rewritten, so it names the entry in words. `cargo xtask adr land`

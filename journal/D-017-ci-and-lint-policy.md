@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-13 (last revision, [R-new-adr](#r-new-adr)) |
+| **Date** | 2026-12-13 (last revision, [R11](#r11)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)), the change adding `cargo xtask adr` ([R-new-adr](#r-new-adr)) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)), the change adding `cargo xtask adr` ([R11](#r11)) |
 | **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034); the dependency policy of D-065 |
 
 ## 1. Context
@@ -76,7 +76,7 @@ Needs that appeared later:
 * `rustfmt --check`;
 * the dependency policy, `cargo xtask deps` (D-065, [R10](#r10)); what depends on the day (the RustSec advisories,
   the exceptions' revisit dates) runs in a workflow of its own, `advisories.yml`, outside this list;
-* the journal, `cargo xtask adr check` (D-001, [R-new-adr](#r-new-adr)): numbers and revision anchors without gap or
+* the journal, `cargo xtask adr check` (D-001, [R11](#r11)): numbers and revision anchors without gap or
   repeat, provisional identifiers within their grammar and naming something, none bound for `master` nor cited in a
   commit message not yet pushed;
 * `cargo clippy --all-targets --all-features -- -D warnings` on the host;
@@ -262,9 +262,9 @@ These changes came with other entries and were not recorded here.
   definition of done, so that a commit replays the same on any day.
 * This closes the open point of the review of 2026-11-16 (no dependency policy).
 
-<a id="r-new-adr"></a>
+<a id="r11"></a>
 
-### R-new-adr — 2026-12-13: the journal checked (D-001)
+### R11 — 2026-12-13: the journal checked (D-001)
 
 * `cargo xtask adr check` joins the list, third, after `cargo xtask deps`: the journal's numbers, and the provisional
   identifiers a parallel line writes (D-001). It reads the files git would commit, the

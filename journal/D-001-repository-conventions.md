@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-001 |
-| **Date** | 2026-12-13 (last revision, [R-new-lines](#r-new-lines)) |
+| **Date** | 2026-12-13 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R-new-lines](#r-new-lines): the change adding `cargo xtask adr` |
+| **Commits** | the commit opening the journal (D-001 to D-023); revisions: see [R1](#r1) to [R3](#r3); [R5](#r5): `c58d36c` (entry), `17a1a20` (`PLAN.md` slimmed), `6b190f6` (plans of finished steps removed), PR #65; `4469ca9` ([R6](#r6)), `543460b` ([R7](#r7)); [R8](#r8): the change adding `cargo xtask adr` |
 
 ## 1. Context
 
@@ -40,7 +40,7 @@ Needs that appeared later:
   taken at writing time on each, with nothing to coordinate them ([R6](#r6)).
 * The record of lines on `master` stayed empty while lines were open, and renumbering on rebase was done by hand:
   `CONTOUR`'s revision of D-038 had to become R16 when `master` took R15, its citations found one by one in eleven
-  files ([R-new-lines](#r-new-lines)).
+  files ([R8](#r8)).
 
 ## 2. Options considered
 
@@ -91,9 +91,9 @@ Needs that appeared later:
 
 * coordinated by conversation, journal numbers taken when written;
 * recorded on `master` (`PLAN.md`, "En cours"), `master` first;
-* read from the repository itself (branches, pull requests, diffs), `master` first ([R-new-lines](#r-new-lines)).
+* read from the repository itself (branches, pull requests, diffs), `master` first ([R8](#r8)).
 
-**Naming entries written on parallel lines** ([R-new-lines](#r-new-lines)):
+**Naming entries written on parallel lines** ([R8](#r8)):
 
 * the next number on `master`, renumbered by hand on rebase when another line took it;
 * a number reserved on `master` in advance;
@@ -152,10 +152,10 @@ first and are seen failing. Before a lot closes, someone with no part in it revi
 `docs/agents/review.md`, whose hardware part applies to any lot touching `oc-board`, an `unsafe` module, the flash
 layout, the audio interrupt or the memory budget. Findings are fixed, or recorded as reserves in the step's progress
 file; work outside a step records its review in its last commit's message before the journal's numbering, and in
-its pull request ([R-new-lines](#r-new-lines)), and a reserve
+its pull request ([R8](#r8)), and a reserve
 still open goes in `docs/plan/roadmap.md`.
 
-**Parallel lines** ([R6](#r6), [R-new-lines](#r-new-lines)): a line is a branch from `master`, wherever it is
+**Parallel lines** ([R6](#r6), [R8](#r8)): a line is a branch from `master`, wherever it is
 worked (a worktree, another machine, a pull request). Open lines are read from the repository (branches, pull
 requests, diffs). `master` has priority: a
 line rebases onto it (onto `origin/master` when worked elsewhere) before landing and adopts its rules. On a line, a
@@ -192,13 +192,13 @@ ADR revised in the same commit.
   pin direction can damage the module, a write past the reserved flash can brick it, an interrupt that runs late
   clicks; a second reading with a brief that names them is cheap next to that.
 * **Lines read from the repository rather than coordinated by conversation** ([R6](#r6),
-  [R-new-lines](#r-new-lines)). A session on another branch or another machine sees neither the conversation nor
+  [R8](#r8)). A session on another branch or another machine sees neither the conversation nor
   another session's memory; it sees the repository.
-* **Read from branches and pull requests rather than recorded on `master`** ([R-new-lines](#r-new-lines)). A record
+* **Read from branches and pull requests rather than recorded on `master`** ([R8](#r8)). A record
   kept by hand is stale as soon as a line lives elsewhere (the table stayed empty while lines were open), costs a
   commit on `master` per line opened or closed, and makes an experimental line announce itself; branches, pull
   requests and diffs are always current.
-* **Provisional identifiers numbered on landing rather than numbers taken early** ([R-new-lines](#r-new-lines)). A
+* **Provisional identifiers numbered on landing rather than numbers taken early** ([R8](#r8)). A
   number taken on a line collides with another line's, for entries and for revisions of one entry alike;
   renumbering by hand misses citations, and an abandoned line leaves a gap. A token unique in the tree is renumbered
   by plain substitution, once, by the line that lands. Reserving numbers would need a commit on `master` per entry;
@@ -218,7 +218,7 @@ ADR revised in the same commit.
 * Reviews that find nothing over several lots, or acceptance tests rewritten by most later lots: narrow the brief,
   or test the criterion rather than the code ([R6](#r6)).
 * Two lines rewriting the same area unawares, more than once: record the lines again, as draft pull requests at
-  least ([R-new-lines](#r-new-lines)).
+  least ([R8](#r8)).
 * `PLAN.md` growing past about 15 KB again, or a session that needed a decision `PLAN.md` no longer names: look at
   what it copies again, or give it back a short list of pointers to the journal.
 
@@ -309,9 +309,9 @@ ADR revised in the same commit.
 * The out-of-step progress files stay: their measurements and reserves are cited by D-038, D-040, D-055 to D-057,
   `TESTING.md` and the code. Work outside a step now records its review in its commit messages ([R6](#r6)).
 
-<a id="r-new-lines"></a>
+<a id="r8"></a>
 
-### R-new-lines — 2026-12-13: lines read from the repository, entries numbered on landing
+### R8 — 2026-12-13: lines read from the repository, entries numbered on landing
 
 * The "En cours" table on `master` is dropped: it stayed empty while lines were open, and made an experimental line
   announce itself. Open lines are read from branches, pull requests and diffs.
