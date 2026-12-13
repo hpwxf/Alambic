@@ -151,12 +151,13 @@ check that stands in, a step of `TESTING.md`'s Level 9 on the module with the va
 first and are seen failing. Before a lot closes, someone with no part in it reviews its diff with the brief of
 `docs/agents/review.md`, whose hardware part applies to any lot touching `oc-board`, an `unsafe` module, the flash
 layout, the audio interrupt or the memory budget. Findings are fixed, or recorded as reserves in the step's progress
-file; work outside a step records its review in its last commit's message (and its pull request), and a reserve
+file; work outside a step records its review in its last commit's message before the journal's numbering, and in
+its pull request ([R-new-lines](#r-new-lines)), and a reserve
 still open goes in `docs/plan/roadmap.md`.
 
 **Parallel lines** ([R6](#r6), [R-new-lines](#r-new-lines)): a line is a branch from `master`, wherever it is
 worked (a worktree, another machine, a pull request). Open lines are read from the repository (branches, pull
-requests, diffs); `PLAN.md` on `master` says only which branch carries a step in progress. `master` has priority: a
+requests, diffs). `master` has priority: a
 line rebases onto it (onto `origin/master` when worked elsewhere) before landing and adopts its rules. On a line, a
 new entry is `D-new-<slug>` and a new revision of an entry on `master` is `R-new-<word>`, unique in the tree; once
 rebased, the line runs `cargo xtask adr land`, which numbers them after `master`'s and rewrites every citation, and
@@ -317,5 +318,8 @@ ADR revised in the same commit.
 * A line names its new entries `D-new-<slug>` and its new revisions of entries on `master` `R-new-<word>`;
   `cargo xtask adr land` numbers them once the line is rebased, and rewrites every citation. `cargo xtask adr check`
   joins the definition of done (D-017). Taken from the sibling repository `home3d` (`xtask/src/adr.rs`,
-  `xtask/src/repo.rs`), where it was written on 2026-12-08.
+  `xtask/src/repo.rs`), where it was written on 2026-12-08; its support for `jj` is kept, inert without a `.jj/`
+  directory, so that the two copies stay the same.
+* The numbering is the line's last change, so a review outside a step goes in the commit before it, and in the pull
+  request.
 * Prompted by `CONTOUR`'s line, whose revision of D-038 had to be renumbered by hand when `master` took its number.

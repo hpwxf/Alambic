@@ -41,9 +41,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Licences, sources and exceptions
         run: cargo xtask deps
-      # The journal's numbers; a pull request into `master` carries no
-      # provisional identifier (journal/D-001).
-      - name: Journal
+
+  # The journal's numbers; a pull request into `master` carries no
+  # provisional identifier (journal/D-001).
+  journal:
+    name: journal
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Numbers and provisional identifiers
         run: cargo xtask adr check
 
   lint:

@@ -266,7 +266,7 @@ These changes came with other entries and were not recorded here.
 
 ### R-new-adr — 2026-12-13: the journal checked (D-001)
 
-* `cargo xtask adr check` joins the list, third after `cargo xtask deps`: the journal's numbers, and the provisional
+* `cargo xtask adr check` joins the list, third, after `cargo xtask deps`: the journal's numbers, and the provisional
   identifiers a parallel line writes (D-001). It reads the files git would commit, the
   branch targeted and the messages not yet pushed, so it is a command rather than a test; the part that reads only
   the files also runs as a test on the tree (`cargo test`).

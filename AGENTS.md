@@ -102,7 +102,8 @@ cargo bench --no-run
   person. Each finding is fixed in the lot or recorded as a reserve in the
   step's progress file, whose lot entry says who reviewed and what came of
   it. Work outside a step records its review in its last commit's message
-  (and its pull request); a reserve still open also goes in
+  before the journal's numbering (below), and in its pull request; a
+  reserve still open also goes in
   `docs/plan/roadmap.md` until treated.
 
 * **`[skip ci]` is for documentation-only commits**, and never at the head
@@ -147,7 +148,9 @@ rules: a worktree, another machine, a pull request.
     each new revision after its entry's last; renames the files; rewrites
     every citation; prints the numbers, for the pull request. The numbering
     stays a change of its own: if `master` takes a number before the line
-    lands, the line drops that change, rebases, and runs `adr land` again;
+    lands, the line drops that change, rebases, and runs `adr land` again.
+    It heads the push and touches only documents, yet never carries the
+    skip marker: CI must run on the code it carries;
   * `cargo xtask adr check` refuses a gap or a repeat among numbered entries
     or an entry's revisions, a provisional identifier outside the grammar or
     that names nothing, and any provisional identifier bound for `master` (a
