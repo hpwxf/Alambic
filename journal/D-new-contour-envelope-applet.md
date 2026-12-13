@@ -123,8 +123,15 @@ or `REL`, under `SPAN` and `SYNC` only) and `RETRIG` (`CONT` from the current le
 **Relative times:** a time setting keeps one value, in hundredths of an octave (`0..=1_330`, the unit the probe and
 the CV inputs use, 1 V/oct). `TIME ABS` reads it as `1 ms × 2^(v/100)` (1 ms to 10 s), `TIME REL` as
 `SPAN × 2^((v − 1_000)/100)` (about 0.1 % to 985 % of `SPAN`, 100 % where `ABS` reads about 1 s), clamped to 1 ms –
-10 s. `ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD` and `SURGE` follow it; `SPAN` is the reference, and `STRIKE` an
+10 s; the screen shows the fraction played, after the clamp, the value kept as set. `ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD` and `SURGE` follow it; `SPAN` is the reference, and `STRIKE` an
 amount. Under `GATE`, `TIME` and the length row are inactive: kept, unchanged by the panel, reported inactive.
+
+**Clock under `SYNC`:** `Tempo` (`oc_core::tempo`) is measured under every `MODE`, from edges up to 10 s apart for
+`CONTOUR` (`Tempo::with_max_period`, its longest span; 2 s for the other applets). Until it has a rate, `SYNC` plays as
+`GATE`: no division, no hidden `SPAN`, times absolute.
+
+**`DADSR` and `RETRIG CONT`:** a retrigger on a running `DADSR` does not wait its delay again: past it, the attack
+goes on from the level reached; within it, the delay counts on from the first trigger. `RESET` waits it again.
 
 **Pagination and CV pool:** three fixed pages of up to four rows (page 1: `MODEL` and its first three settings; page 2:
 any remaining model settings, `SHAPE`, `LEVEL`; page 3: `MODE`, `SPAN` (or `DIV`), `TIME`, `RETRIG`). Exactly 16 assignable
@@ -160,6 +167,13 @@ at the right edge.
   unit changing setting by setting would make each one's value ambiguous to the probe and its CV input, and an
   envelope mixing both has little use. Keeping each value in octaves, relative to 1 ms or to `SPAN`, leaves the
   probe, the CV rate and the patch files unchanged.
+* **`SYNC` as `GATE` until the clock is measured rather than the free `SPAN`:** the row shows `DIV`, and a length
+  taken from a hidden `SPAN` matched neither; the first notes before the lock are as long as their gate, which shows.
+  The 10 s window lets a clock as slow as a bar at 6 BPM lock, the longest span.
+* **A shown fraction after the clamp rather than bounded ranges:** the bounds of a relative time depend on `SPAN`, which
+  the encoder, a CV and the clock move; a range following it would overwrite the value set or leave it outside.
+* **`CONT` skipping `DADSR`'s delay rather than waiting it again:** triggers closer than `DELAY` never opened the
+  envelope, and its gate on `MOD` dropped at each retrigger.
 * **The gate on `MOD` when `IN` reads nothing rather than a fifth port or a choice for `EOC`:** an instance publishes
   four lanes at most (`Bus`), all four in use; widening the bus for every applet, or a setting sharing `EOC` with the
   gate (one page more, a port named by neither), costs more than reusing a product that is 0 V with nothing to

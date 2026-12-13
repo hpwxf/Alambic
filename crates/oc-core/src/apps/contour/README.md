@@ -80,8 +80,11 @@ span, `TIME ABS`, `CONT` retrigger.
   * `SPAN`: a rising edge opens a gate of `SPAN`, `1 ms` to `10 s`;
   * `SYNC`: a rising edge opens a gate of a clock ratio `DIV` (`/16` to `X8`,
     default `/2`) of the period measured on `CLOCK` (or on `GATE` when `CLOCK`
-    is `OFF`), the free `SPAN` until two clock edges are seen; once locked,
-    the title bar shows the tempo in BPM.
+    is `OFF`); once locked, the title bar shows the tempo in BPM. The period
+    is measured under every `MODE`, from edges up to `10 s` apart (6 BPM):
+    set `MODE GATE` while the clock runs, and `SYNC` is locked at once. Until
+    two edges give the rate, or after `10 s` without one, `SYNC` plays as
+    `GATE` (and `TIME REL` as `ABS`), the row still showing `DIV`.
 
   Under `MODE GATE`, `ADSR` and `DADSR` release as soon as the gate
   drops; `AD`, `STEP`, `DUCK`, `DOUBLE` and `VACTROL` always complete their
@@ -91,11 +94,17 @@ span, `TIME ABS`, `CONT` retrigger.
   `RELEASE`, `DELAY`, `HOLD` and `SURGE` in milliseconds; `REL` as fractions of
   the length the mode sets, shown in percent (`100%` where `ABS` reads about
   `1 S`, about `0.1%` to `985%`): the whole envelope then stretches with
-  `SPAN`, or with the clock under `SYNC`. A CV input still moves a time by
-  octaves, 1 V doubling it.
+  `SPAN`, or with the clock under `SYNC`. A time plays within `1 ms` to
+  `10 s` whatever the fraction, and the percentage shown is the one played:
+  `ATTACK` at `1.0%` of a `5 ms` `SPAN` plays `1 ms` and shows `20%`. A CV
+  input still moves a time by octaves, 1 V doubling it.
 * **`RETRIG`**: `CONT` restarts from the current level without clicks; `RESET`
   jumps back to the resting level before starting; `OFF` ignores new rising
-  edges until the current cycle completes and emits `EOC`.
+  edges until the current cycle completes and emits `EOC`. Under `CONT`,
+  `DADSR` does not wait its `DELAY` again: past it, the attack goes on at
+  once (the gate on `MOD` stays high); within it, the delay counts on from
+  the first trigger, so triggers closer than `DELAY` still open it. `RESET`
+  waits it again.
 
 ## CV inputs
 
@@ -103,7 +112,9 @@ A click on the right encoder opens the selected setting's input submenu
 (journal/D-036). All 16 numeric parameters take a CV input:
 
 * times (`ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD`, `SURGE`, `SPAN`):
-  1 V/oct;
+  1 V/oct; the `SPAN` row's input moves what the row shows, the span under
+  `MODE SPAN`, the synced span under `SYNC` (the probe then lists `SPAN`
+  inactive: its value does not play, its input does);
 * amounts (`SUSTAIN`, `STRIKE`, `RING`, `DEPTH`, `GRAVITY`, `BREAK`):
   20 % per volt (`0`–`5 V`);
 * `COUNT`: ~3 steps per volt (`0`–`5 V`);

@@ -574,7 +574,7 @@ impl ContourApp {
                 values: DEFAULTS,
                 assign_menu: AssignMenu::new(),
                 contour: Contour::new(),
-                tempo: Tempo::new(),
+                tempo: Tempo::with_max_period(MAX_TIME_US),
                 sourced: Sourced {
                     cv: [false; CV_CHANNELS],
                     triggers: [false; TRIGGER_CHANNELS],
@@ -655,11 +655,23 @@ impl ContourApp {
         self.value(Setting::Mode) != MODE_GATE
     }
 
-    /// Whether times are fractions of `SPAN`: `TIME REL` under a triggered
-    /// mode.
+    /// Whether a trigger opens a gate of its own length now: under `MODE
+    /// SPAN`, or under `SYNC` once the clock's rate is measured. Until then
+    /// `SYNC` plays as `GATE`, with neither `DIV` nor a hidden `SPAN`.
     #[must_use]
-    pub const fn relative(&self) -> bool {
-        self.triggered() && self.value(Setting::Time) != 0
+    pub fn spanned(&self) -> bool {
+        match self.value(Setting::Mode) {
+            MODE_GATE => false,
+            MODE_SYNC => self.tempo.period_micros().is_some(),
+            _ => true,
+        }
+    }
+
+    /// Whether times are fractions of `SPAN`: `TIME REL` while a trigger
+    /// opens a gate of its own length ([`Self::spanned`]).
+    #[must_use]
+    pub fn relative(&self) -> bool {
+        self.spanned() && self.value(Setting::Time) != 0
     }
 
     /// Active phase of the running envelope.
@@ -830,7 +842,7 @@ impl ContourApp {
             level_mv: self
                 .played(Setting::Level, assigned)
                 .clamp(0, FULL_SCALE_MV),
-            trig_mode: if self.triggered() {
+            trig_mode: if self.spanned() {
                 TrigMode::Trig
             } else {
                 TrigMode::Gate
@@ -1061,7 +1073,7 @@ impl ContourApp {
     /// [`Self::relative`] as a percentage of `SPAN`.
     fn write_duration<const N: usize>(&self, line: &mut TextBuf<N>, position: i32) {
         if self.relative() {
-            write_fraction(line, position);
+            write_fraction(line, position, self.last_config.span_us);
         } else {
             write_time(line, time_micros(position));
         }
@@ -1201,15 +1213,14 @@ pub fn relative_micros(position: i32, span_us: u32) -> u32 {
         .unwrap_or(MAX_TIME_US)
 }
 
-/// Formats the fraction of `SPAN` at `position` under `TIME REL`: tenths of
-/// a percent below 10 % (`4.5%`), whole percents above (`50%`).
-fn write_fraction<const N: usize>(line: &mut TextBuf<N>, position: i32) {
-    let octaves = i64::from(position.clamp(0, TIME_COURSE) - RELATIVE_UNITY)
-        * i64::from(fixed::ONE)
-        / i64::from(UNITS_PER_OCTAVE);
+/// Formats the fraction of `span_us` that `position` plays under `TIME REL`,
+/// after the 1 ms – 10 s bounds: tenths of a percent below 10 % (`4.5%`),
+/// whole percents above (`50%`).
+fn write_fraction<const N: usize>(line: &mut TextBuf<N>, position: i32, span_us: u32) {
+    let span_us = span_us.max(1);
+    let played = relative_micros(position, span_us);
     // Thousandths of `SPAN`, rounded.
-    let permille =
-        (1_000 * fixed::exp2(octaves) + i64::from(fixed::ONE) / 2) / i64::from(fixed::ONE);
+    let permille = (u64::from(played) * 1_000 + u64::from(span_us) / 2) / u64::from(span_us);
     let _ = if permille < 100 {
         write!(line, "{}.{}%", permille / 10, permille % 10)
     } else {
@@ -1264,7 +1275,10 @@ impl App for ContourApp {
         match setting {
             Setting::Span => mode != MODE_GATE && mode != MODE_SYNC,
             Setting::Division => mode == MODE_SYNC,
-            Setting::Time => mode != MODE_GATE,
+            // The row's CV input moves the face shown: the span under `SPAN`,
+            // the synced span (by octaves) under `SYNC`, whose `SPAN` value
+            // does not play.
+            Setting::Time => self.spanned(),
             _ => self.shown().position(setting).is_some(),
         }
     }
@@ -1535,9 +1549,9 @@ mod tests {
                 .ends_with("MS")
         );
 
-        // SYNC: a division of the clock.
+        // SYNC: a division of the clock; `TIME` waits for its rate.
         choose(&mut app, Setting::Mode, 2);
-        assert!(active(&app, Setting::Division) && active(&app, Setting::Time));
+        assert!(active(&app, Setting::Division) && !active(&app, Setting::Time));
         assert!(!active(&app, Setting::Span));
         assert_eq!(
             app.value_text(Setting::Span, app.value(Setting::Span))
@@ -1600,6 +1614,73 @@ mod tests {
             "100 % of a 100 ms period, got {} us",
             config.attack_us
         );
+    }
+
+    /// `app` after `ticks` of 1 ms with a rising edge on `GATE` every
+    /// `every` ticks, from the first.
+    fn clocked(app: &mut Standalone<ContourApp>, every: u32, ticks: u32) {
+        let mut input = InputSnapshot {
+            elapsed_micros: 1_000,
+            ..InputSnapshot::default()
+        };
+        for tick in 0..ticks {
+            input.triggers[0] = tick % every == 0;
+            app.update(&input);
+        }
+    }
+
+    #[test]
+    fn sync_plays_as_gate_until_the_clock_is_measured() {
+        let mut app = Standalone::new(ContourApp::new());
+        choose(&mut app, Setting::Mode, 2);
+        choose(&mut app, Setting::Time, 1);
+        // One edge: no rate yet, neither `DIV` nor the free `SPAN`.
+        clocked(&mut app, 1_000, 1);
+        let config = app.config(&app.assigned());
+        assert_eq!(config.trig_mode, TrigMode::Gate);
+        assert!(!app.relative(), "times absolute until it locks");
+        assert_eq!(config.attack_us, time_micros(app.value(Setting::Attack)));
+        assert!(!active(&app, Setting::Time));
+        assert_eq!(
+            app.value_text(Setting::Span, app.value(Setting::Span))
+                .as_str(),
+            "/2",
+            "the row still shows the division, ready"
+        );
+        // The rate measured, whatever the mode was meanwhile.
+        clocked(&mut app, 100, 201);
+        assert_eq!(app.config(&app.assigned()).trig_mode, TrigMode::Trig);
+        assert!(app.relative() && active(&app, Setting::Time));
+    }
+
+    #[test]
+    fn the_tempo_is_measured_under_gate_too_and_up_to_10_s() {
+        let mut app = Standalone::new(ContourApp::new());
+        // Edges 5 s apart (12 BPM), `MODE GATE` meanwhile.
+        clocked(&mut app, 5_000, 10_001);
+        assert_eq!(app.tempo().period_micros(), Some(5_000_000));
+        choose(&mut app, Setting::Mode, 2);
+        choose(&mut app, Setting::Division, 7);
+        let config = app.config(&app.assigned());
+        assert_eq!(config.trig_mode, TrigMode::Trig);
+        assert_eq!(config.span_us, 5_000_000, "/1 of 5 s");
+    }
+
+    #[test]
+    fn a_relative_time_shows_what_plays_within_the_bounds() {
+        let mut app = Standalone::new(ContourApp::new());
+        choose(&mut app, Setting::Mode, 1);
+        choose(&mut app, Setting::Time, 1);
+        // SPAN about 5 ms: `ATTACK` 330 is 1 % of it, but plays 1 ms.
+        number(&mut app, Setting::Span, 232);
+        number(&mut app, Setting::Attack, 330);
+        clocked(&mut app, 1_000, 1);
+        assert_eq!(app.config(&app.assigned()).attack_us, 1_000);
+        assert_eq!(app.value_text(Setting::Attack, 330).as_str(), "20%");
+        // Within the bounds, the fraction itself.
+        number(&mut app, Setting::Span, 1_000);
+        clocked(&mut app, 1_000, 1);
+        assert_eq!(app.value_text(Setting::Attack, 900).as_str(), "50%");
     }
 
     #[test]

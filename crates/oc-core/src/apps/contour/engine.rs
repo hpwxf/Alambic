@@ -522,6 +522,7 @@ impl Contour {
 
     /// Starts (or retriggers) a cycle for `config.model`.
     fn trigger(&mut self, config: &Config) {
+        let (was, waited_us) = (self.phase, self.elapsed_us);
         let rest = if config.model.rests_high() { 1.0 } else { 0.0 };
         if config.retrig == Retrig::Reset {
             self.raw = rest;
@@ -546,6 +547,17 @@ impl Contour {
             Model::Cycle => Phase::Cycle,
             _ => Phase::Attack,
         };
+        // `CONT` on a running `DADSR` does not wait its delay again: past
+        // it, the attack goes on from the level reached; within it, the
+        // delay counts on from the first trigger, so that triggers closer
+        // than `DELAY` still open the envelope.
+        if self.phase == Phase::Delay && config.retrig == Retrig::Continue {
+            match was {
+                Phase::Idle => {}
+                Phase::Delay => self.elapsed_us = waited_us,
+                _ => self.phase = Phase::Attack,
+            }
+        }
     }
 
     /// Marks the cycle complete and starts a fresh `EOC` pulse.
@@ -1281,6 +1293,45 @@ mod tests {
             ..span
         };
         assert_eq!(gate_ticks(&duck, 1, 100), (Some(0), Some(19)));
+    }
+
+    #[test]
+    fn a_continued_retrigger_on_dadsr_does_not_wait_its_delay_again() {
+        let cfg = Config {
+            model: Model::Dadsr,
+            delay_us: 20_000,
+            trig_mode: TrigMode::Trig,
+            span_us: 100_000,
+            ..Config::default()
+        };
+        // Past its delay, `CONT` goes on from the attack, its gate held.
+        let mut env = Contour::new();
+        env.step(&cfg, true, 0, 1_000);
+        run_ms(&mut env, &cfg, false, 0, 40);
+        assert_ne!(env.phase(), Phase::Delay);
+        let out = env.step(&cfg, true, 0, 1_000);
+        assert_eq!(env.phase(), Phase::Attack);
+        assert_eq!(out.gate_mv, FULL_SCALE_MV);
+        // Triggers closer than the delay: it still opens, counted from the first.
+        let mut env = Contour::new();
+        let mut opened = None;
+        for tick in 0..30 {
+            env.step(&cfg, tick % 5 == 0, 0, 1_000);
+            if env.phase() != Phase::Delay {
+                opened.get_or_insert(tick);
+            }
+        }
+        assert!(matches!(opened, Some(19..=21)), "opened at {opened:?}");
+        // `RESET` starts it all again, the delay too.
+        let reset = Config {
+            retrig: Retrig::Reset,
+            ..cfg
+        };
+        let mut env = Contour::new();
+        env.step(&reset, true, 0, 1_000);
+        run_ms(&mut env, &reset, false, 0, 40);
+        env.step(&reset, true, 0, 1_000);
+        assert_eq!(env.phase(), Phase::Delay);
     }
 
     #[test]
