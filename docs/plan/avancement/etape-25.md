@@ -1,7 +1,18 @@
-# Avancement — étape 25 : applet `CONTOUR` (D-new-contour-envelope-applet)
+# Avancement — étape 25 : applet `CONTOUR` (D-new-contour-envelope-applet, terminée le 2026-12-13)
 
-Étape en cours (branche `contour-applet`, PR #116). Plan :
-[etape-25-contour.md](../etape-25-contour.md).
+Branche `contour-applet` (PR #116). Plan, retiré à la clôture : `git show dc6203b:docs/plan/etape-25-contour.md`.
+
+## Bilan
+
+**25** — `CONTOUR` (2026-12-12 → 12-13) : ✅ générateur d'enveloppes multi-modèles et modulateur CV, première applet de
+la catégorie `MODULATION`. Neuf modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
+`DOUBLE`), `SHAPE` continu dessiné à côté de sa valeur, `MODE` `GATE` / `SPAN` / `SYNC` (horloge sur `CLOCK` ou
+`GATE`, mesurée jusqu'à 10 s, `SYNC` joué comme `GATE` tant qu'elle n'est pas calée), temps `ABS` ou `REL` (fractions
+de la durée du mode), `RETRIG` `CONT` / `RESET` / `OFF`. Quatre sorties CV lisibles par les autres emplacements :
+`ENV`, `INV`, `MOD` (VCA CV deux quadrants, ou le gate joué quand `IN` ne lit rien : un trig → gate) et `EOC`.
+L'hôte lit les assignations sur les jacks avant la route de l'instance (D-046) et dit aux applets leurs voies CV
+branchées (`Sourced`). FlexRAM passée à 10 / 6 (D-038 R-new-contour). Deux revues en contexte neuf, essai sur le module
+bon.
 
 ## Fait
 
@@ -12,6 +23,7 @@
 | 25c | `ContourApp` (`mod.rs`, `view.rs`, `README.md`), catégorie `Category::Modulation` et `AppId::Contour` (index 13), 3 pages fixes / 16 paramètres CV, `CLOCK` avec repli sur `GATE` via `Tempo`, déclenchement manuel sur clic gauche, observables sonde (`ENV NOW`, `MOD NOW`, `PHASE`) ; 3 tests `Standalone`, 5 tests d'intégration (`tests/contour.rs`), scénarios `contour` et `contour_bounce` (+ mise à jour `app_menu_open`, `internal_clock`, `internal_routing`, `internal_routing_closed`), `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3r | ✅ |
 | 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R-new-contour de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
 | 25e | Revue en contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`, partie matérielle incluse) et corrections, ci-dessous | ✅ |
+| 25f | Essai sur le module (`TESTING.md` 9.3r), bon (2026-12-13, par l'utilisateur) ; seconde revue en contexte neuf des changements venus après 25e, et ses suites, ci-dessous ; clôture | ✅ |
 
 ## Empreinte (`cargo xtask size`, 2026-12-13, branche `contour-applet`)
 
@@ -59,6 +71,30 @@ jacks est perdu, qu'une seconde instance rend. `App::set_sourced` dit désormais
 `the_gate_output_is_the_gate_played` (`engine.rs`), `mod_carries_the_gate_played_while_in_reads_nothing`
 (`tests/contour.rs`). Sur le module : `TESTING.md` 9.3r, point 4.
 
+## Seconde revue (après 25e)
+
+Relue le 2026-12-13 par un contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`), sur `3225641..26ba4e6`
+(`SHAPE`, `BREAK` / `SURGE`, `MODE` à trois états, `TIME ABS` / `REL`, `RETRIG OFF`, le gate sur `MOD`, `Sourced`,
+numérotation). Rien de bloquant. Constats et suites :
+
+* **`README.md` racine** : `LOCK` et `MOD` sans le gate ; corrigé ;
+* **`SYNC` sans tempo** : `Tempo` oubliait le rythme après 2 s sans front (30 BPM) et `SYNC` jouait alors le `SPAN`
+  libre, caché derrière `DIV`. `CONTOUR` mesure désormais jusqu'à 10 s (`Tempo::with_max_period`), sous tout `MODE`
+  (passer en `SYNC` horloge lancée le trouve calé), et joue comme `GATE` tant qu'il n'a pas de rythme ; tests
+  `sync_plays_as_gate_until_the_clock_is_measured`, `the_tempo_is_measured_under_gate_too_and_up_to_10_s` ;
+* **pourcentage `REL` affiché avant la borne 1 ms – 10 s** : l'écran montre la fraction jouée, la valeur réglée
+  gardée (borner la plage selon `SPAN`, qui bouge, l'écraserait) ; test
+  `a_relative_time_shows_what_plays_within_the_bounds` ;
+* **`SPAN` inactif pour la sonde sous `SYNC` alors que son entrée CV agit** : voulu, l'entrée de la ligne agit sur la
+  face montrée ; écrit dans le guide et à `param_active` ;
+* **premier cas de `relative_times_are_fractions_of_span` sans portée** (à `SPAN` 1 s, `ABS` et `REL` lisent pareil) :
+  il part de 256 ms ;
+* **test des valeurs par défaut partiel** : il nomme les 21 ;
+* **noms d'avant** (test du retrigger, `code-map.md`, doc de `tell_inputs`, nombres de tests) : corrigés ;
+* **`DADSR` redéclenché sous `SPAN` / `SYNC`** : chaque front relançait `DELAY`, le gate sur `MOD` retombait et des
+  triggers plus serrés que `DELAY` n'ouvraient jamais l'enveloppe. Sous `CONT`, elle n'attend plus son délai une
+  seconde fois ; `RESET` l'attend ; test `a_continued_retrigger_on_dadsr_does_not_wait_its_delay_again`.
+
 ## Revue (25e)
 
 Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au lot), sur `7f29202`, `86c857a` et
@@ -86,8 +122,8 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 
 ## Tests
 
-* `crates/oc-core/src/apps/contour/` : 29 tests unitaires (15 moteur `engine.rs`, 3 aperçu `preview.rs`, 2 symbole
-  `view.rs`, 9 `Standalone` `mod.rs`), dont 3 ajoutés par la revue (25e).
+* `crates/oc-core/src/apps/contour/` : 33 tests unitaires (16 moteur `engine.rs`, 3 aperçu `preview.rs`, 2 symbole
+  `view.rs`, 12 `Standalone` `mod.rs`), dont 3 ajoutés par la revue (25e) et 4 par la seconde.
 * `crates/oc-core/tests/contour.rs` : 7 tests d'intégration (assignation sur `CV1` quelle que soit la route de `IN`, sorties `ENV`/`INV`/`MOD`/`EOC` et VCA CV deux quadrants
   signé, VCA audio interne `1:ENV` → `SUPERSAW:LEVEL`, chaînage `1:EOC` → `2:GATE`, `CLOCK` prioritaire sur `GATE` sous
   `MODE SYNC`, courbes distinctes deux à deux et observables des 9 modèles, le gate sur `MOD` quand `IN` ne lit rien).
@@ -97,23 +133,14 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 * `cargo xtask ci` : passe intégralement (`fmt`, `deps`, `clippy` hôte / ARM / wasm32, tous les tests dont
   `xtask/tests/applet_guides.rs`, `build`, `size`, `hex`, `flash --dry-run`, `bench --no-run`).
 
-## Reste
-
-* **25f** : essai matériel sur le module (`TESTING.md` 9.3r : les 9 modèles, `GATE`/`TRIG`/`SYNC`/`RETRIG`, `VACTROL`
-  maintenu sous `GATE`, VCA interne et chaînage `EOC`, `MOD` bipolaire, `cargo probe stats`) puis clôture de l'étape 25.
-
 ## Réserves
 
-* Non encore essayé sur le module (`TESTING.md` 9.3r).
-* `SHAPE` et son symbole, `BREAK` / `SURGE`, `RETRIG OFF` (ex-`LOCK`), le gate sur `MOD`, `MODE` à trois états et `TIME ABS` / `REL`, venus après la revue (25e),
-  n'ont pas été relus par un contexte neuf.
+* Les suites de la seconde revue (`SYNC` joué comme `GATE` sans tempo, mesure jusqu'à 10 s, pourcentage affiché après
+  la borne, `DADSR` sous `CONT`) sont venues après l'essai sur le module.
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
   types nommés ; `RETRIG OFF` en `MODE GATE` ignore une gate legato appuyée pendant le release (documenté) ; le champ 3 de
   D-new-contour-envelope-applet porte des détails d'usage (pages, écran) qui relèvent du guide ; `CONTOUR` est l'applet la plus lourde en
   `.text` (18 962 o, devant `ENTROPIC` 16 220 o).
-* Comportement de `VACTROL` maintenu sous `GATE` à confirmer à l'essai sur le module (D-new-contour-envelope-applet § 5).
-* Enveloppe calculée à 1 kHz : absence de bruit de pas sur des attaques/déclins très courts (< 5 ms) routés en VCA
-  interne à vérifier à l'oreille sur le module.
 * Rack : non recompilé ni écouté ici.

@@ -29,9 +29,10 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   et recaler `completed` touche l'`unsafe` du DMA sans pouvoir l'essayer sur le module ; le cas suppose une
   interruption morte, que le journal signale (`outputs paused without the audio interrupt`, erreur DMA au
   démarrage).
-* `CONTOUR` (D-new-contour-envelope-applet, étape 25) : pas encore essayé sur le module (`TESTING.md` 9.3r, lot 25f) ;
-  les changements venus après sa revue (`SHAPE` et son symbole, `BREAK` / `SURGE`, `RETRIG OFF`, `MODE` à trois états,
-  `TIME ABS` / `REL`, le gate sur `MOD`) n'ont pas été relus par un contexte neuf (`docs/plan/avancement/etape-25.md`).
+* `CONTOUR` (D-new-contour-envelope-applet, étape 25) : les suites de sa seconde revue (`SYNC` joué comme `GATE` sans
+  tempo, mesure jusqu'à 10 s, pourcentage affiché après la borne, `DADSR` sous `CONT`) ne sont pas essayées sur le
+  module ; la pression qui ferme une autre page pourrait ouvrir une gate manuelle (plausible, non confirmé) ; Rack
+  non écouté (`docs/plan/avancement/etape-25.md`).
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
