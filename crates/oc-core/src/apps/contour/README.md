@@ -1,8 +1,9 @@
 # `CONTOUR`
 
 A multi-model envelope generator and two-quadrant CV modulator (journal/D-new-contour-envelope-applet):
-nine distinct envelope models, reactive to a classic `GATE` or a `TRIG` with a
-free or clock-synced duration `SPAN`, four internally routable CV ports, and a
+nine distinct envelope models, held by a classic `GATE` or triggered for a
+free or clock-synced length `SPAN`, times absolute or relative to that length,
+four internally routable CV ports, and a
 live silhouette on screen. It lives in the `MODULATION` column of the app menu.
 
 ## Patching
@@ -14,7 +15,7 @@ live silhouette on screen. It lives in the `MODULATION` column of the app menu.
 | `MOD` | C | two-quadrant CV VCA, `IN × ENV / 5 V` (0 V when `IN` is `OFF`) |
 | `EOC` | D | end-of-cycle trigger: +5 V for 5 ms when a cycle returns to rest |
 | `GATE` | `TR1` | triggers and/or holds the envelope according to `MODE` |
-| `CLOCK` | `OFF` | clock source for `SYNC ON`; when `OFF`, `GATE`'s rate is measured instead |
+| `CLOCK` | `OFF` | clock source for `MODE SYNC`; when `OFF`, `GATE`'s rate is measured instead |
 | `IN` | `OFF` | CV signal scaled by the envelope onto `MOD` |
 
 All four outputs are control voltages (`PortSignal::Cv`), so any other slot can
@@ -27,7 +28,7 @@ read them without a cable (journal/D-048):
 * patch a bipolar LFO or `NOTES`/`RECORDER` CV into `IN` to dose its amplitude
   on `MOD` while keeping its sign.
 
-Holding the left encoder switch fires a manual gate (or trigger in `TRIG` mode)
+Holding the left encoder switch fires a manual gate (or a trigger under `MODE SPAN` or `SYNC`)
 for auditioning without a cable.
 
 ## Settings
@@ -40,21 +41,21 @@ accelerate with turn speed (journal/D-059).
 |---|---|
 | 1 | `MODEL`, then its first three settings |
 | 2 | remaining model settings (if any), `SHAPE` (`-100 %` log to `+100 %` exp, a small attack beside it bent as it is played), `LEVEL` (`0.0` to `5.0 V`) |
-| 3 | `MODE` (`GATE` / `TRIG`), `SYNC` (`OFF` / `ON`), `SPAN` (`1 ms`–`10 s` or clock ratio), `RETRIG` (`CONT` / `RESET` / `LOCK`) |
+| 3 | `MODE` (`GATE` / `SPAN` / `SYNC`), `SPAN` (`-`, `1 ms`–`10 s` or a clock ratio), `TIME` (`ABS` / `REL`), `RETRIG` (`CONT` / `RESET` / `LOCK`) |
 
 The settings are shared between the models: `ATTACK` set on `ADSR` is also
-`CYCLE`'s attack. Settings inactive for the chosen model (or `SPAN` vs `DIV`
-under `SYNC`) remain stored and show inactive in the probe.
+`CYCLE`'s attack. Settings inactive for the chosen model or mode remain
+stored and show inactive in the probe.
 
 At start: `ADSR` (`10 ms` attack, `200 ms` decay, `60 %` sustain, `300 ms`
-release), `+40 %` exponential curve, `5.0 V` level, `GATE` mode, `SYNC OFF`,
-`200 ms` span, `CONT` retrigger.
+release), `+40 %` exponential curve, `5.0 V` level, `MODE GATE`, `200 ms`
+span, `TIME ABS`, `CONT` retrigger.
 
 ## Models
 
 | `MODEL` | Own settings | Behaviour |
 |---|---|---|
-| `ADSR` | `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` | classic four-stage envelope; holds `SUSTAIN` while `GATE` (or `SPAN` in `TRIG` mode) is active |
+| `ADSR` | `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` | classic four-stage envelope; holds `SUSTAIN` while `GATE` (or `SPAN` under `MODE SPAN` or `SYNC`) is active |
 | `AD` | `ATTACK`, `HOLD`, `DECAY` | percussive Attack–Hold–Decay; in `GATE` mode holds at the peak while high (ASR) |
 | `DADSR` | `DELAY`, `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` | waits `DELAY` before Attack; in `GATE` mode a gate dropped during `DELAY` cancels silently with no `EOC` |
 | `VACTROL` | `STRIKE`, `DECAY`, `RING` | nonlinear Buchla-style strike (`1 ms`–`40 ms`) and dual-time-constant decay (fast drop + lingering organic tail); holds excitation while `GATE` is active |
@@ -66,17 +67,25 @@ release), `+40 %` exponential curve, `5.0 V` level, `GATE` mode, `SYNC OFF`,
 
 ## Triggering, sync and retrigger
 
-* **`MODE`**: `GATE` follows the high/low duration of `GATE`; `TRIG`
-  reacts to rising edges only and generates an internal gate of duration
-  `SPAN`. In `GATE` mode, `ADSR` and `DADSR` release as soon as the gate
+* **`MODE`**, three ways to set how long the envelope is held:
+  * `GATE`: as long as `GATE` stays high; the row below reads `-`, and
+    `TIME` does nothing;
+  * `SPAN`: a rising edge opens a gate of `SPAN`, `1 ms` to `10 s`;
+  * `SYNC`: a rising edge opens a gate of a clock ratio `DIV` (`/16` to `X8`,
+    default `/2`) of the period measured on `CLOCK` (or on `GATE` when `CLOCK`
+    is `OFF`), the free `SPAN` until two clock edges are seen; once locked,
+    the title bar shows the tempo in BPM.
+
+  Under `MODE GATE`, `ADSR` and `DADSR` release as soon as the gate
   drops; `AD`, `STEP`, `DUCK`, `DOUBLE` and `VACTROL` always complete their
   attack, a short trigger included, and a longer gate holds them at their
   peak.
-* **`SYNC`** and **`SPAN`**: with `SYNC OFF`, `SPAN` is set in milliseconds
-  (`1 ms` to `10 s`); with `SYNC ON`, `SPAN` picks a clock ratio (`/16` to
-  `X8`, default `/2`) of the period measured on `CLOCK` (or on `GATE` when
-  `CLOCK` is `OFF`), falling back to the free `SPAN` until two clock edges are
-  seen. When locked, the title bar shows the tempo in BPM.
+* **`TIME`**, under `MODE SPAN` or `SYNC`: `ABS` reads `ATTACK`, `DECAY`,
+  `RELEASE`, `DELAY`, `HOLD` and `SURGE` in milliseconds; `REL` as fractions of
+  the length the mode sets, shown in percent (`100%` where `ABS` reads about
+  `1 S`, about `0.1%` to `985%`): the whole envelope then stretches with
+  `SPAN`, or with the clock under `SYNC`. A CV input still moves a time by
+  octaves, 1 V doubling it.
 * **`RETRIG`**: `CONT` restarts from the current level without clicks; `RESET`
   jumps back to the resting level before starting; `LOCK` ignores new rising
   edges until the current cycle completes and emits `EOC`.
@@ -94,7 +103,7 @@ A click on the right encoder opens the selected setting's input submenu
 * `SHAPE`: 40 % per volt (`-2.5` to `+2.5 V`);
 * `LEVEL`: 1 V/V (`0`–`5 V`).
 
-Choices (`MODEL`, `MODE`, `SYNC`, `RETRIG`, `DIV`) take no CV input.
+Choices (`MODEL`, `MODE`, `TIME`, `RETRIG`, `DIV`) take no CV input.
 No CV input is assigned at start.
 
 ## The screen
@@ -114,10 +123,10 @@ Below the four settings rows (`y = 40..64`), `CONTOUR` draws:
 
 ## Through the probe
 
-Parameters use their screen names: times in octaves above 1 ms to the
-hundredth, amounts and `SHAPE` in percent, `LEVEL` in volts, `COUNT` as an
-integer (`17` = `INF`), choices by name (`DIV` active when `SYNC` is
-`ON`). Live observables: `ENV NOW` (V), `MOD NOW` (V) and `PHASE` (`IDLE`,
+Parameters use their screen names: times in octaves above 1 ms (under `TIME
+REL`, above about 1/1024 of `SPAN`) to the hundredth, amounts and `SHAPE` in percent, `LEVEL` in volts, `COUNT` as an
+integer (`17` = `INF`), choices by name (`SPAN` active under `MODE SPAN`,
+`DIV` under `SYNC`, `TIME` under both). Live observables: `ENV NOW` (V), `MOD NOW` (V) and `PHASE` (`IDLE`,
 `DELAY`, `ATTACK`, `HOLD`, `DECAY`, `SUSTAIN`, `RELEASE`, `SURGE`, `BOUNCE`,
 `CYCLE`).
 

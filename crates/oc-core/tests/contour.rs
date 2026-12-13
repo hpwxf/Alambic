@@ -170,8 +170,8 @@ fn chaining_two_contours_via_eoc_to_gate_works_without_cables() {
             .unwrap();
         app0.set(Setting::Decay as usize, ParamValue::Number(330))
             .unwrap();
-        app0.set(Setting::TrigMode as usize, ParamValue::Choice(1))
-            .unwrap(); // TRIG
+        app0.set(Setting::Mode as usize, ParamValue::Choice(1))
+            .unwrap(); // SPAN
         app0.set(Setting::Span as usize, ParamValue::Number(0))
             .unwrap();
     }
@@ -184,8 +184,8 @@ fn chaining_two_contours_via_eoc_to_gate_works_without_cables() {
             .unwrap();
         app1.set(Setting::Decay as usize, ParamValue::Number(600))
             .unwrap();
-        app1.set(Setting::TrigMode as usize, ParamValue::Choice(1))
-            .unwrap();
+        app1.set(Setting::Mode as usize, ParamValue::Choice(1))
+            .unwrap(); // SPAN
         app1.set(Setting::Span as usize, ParamValue::Number(0))
             .unwrap();
     }
@@ -233,10 +233,8 @@ fn clock_port_overrides_gate_for_synced_span() {
         .unwrap();
     {
         let app = engine.apps_mut().at_mut(0).unwrap();
-        app.set(Setting::TrigMode as usize, ParamValue::Choice(1))
-            .unwrap(); // TRIG
-        app.set(Setting::Sync as usize, ParamValue::Choice(1))
-            .unwrap(); // ON
+        app.set(Setting::Mode as usize, ParamValue::Choice(2))
+            .unwrap(); // SYNC
         app.set(Setting::Division as usize, ParamValue::Choice(7))
             .unwrap(); // /1 = full clock period
         app.set(Setting::Attack as usize, ParamValue::Number(0))

@@ -68,10 +68,22 @@ while multiplying a CV input provides a two-quadrant CV VCA (`MOD`).
 * always percussive, ignoring gate hold;
 * **maintains excitation while the gate is held**, then decays through its dual time constants (`DECAY` + `RING`).
 
-**Clock source for synced `TRIG` duration (`SYNC ON`):**
+**Clock source for a length synced to a clock (`MODE SYNC`):**
 
 * `GATE` rate only;
 * **dedicated `CLOCK` trigger input port** (`OFF` by default), falling back to `GATE`'s rate when `CLOCK` is `OFF`.
+
+**How the duration of a triggered envelope is set:**
+
+* `MODE` (`GATE` / `TRIG`) and a separate `SYNC` (`OFF` / `ON`), the latter meaningless under `GATE`;
+* **`MODE` with three states**, `GATE`, `SPAN` (a triggered gate of a free length) and `SYNC` (a triggered gate of a
+  division of the clock), the row below it showing the length, the division or nothing.
+
+**Envelope times under a triggered mode:**
+
+* absolute only (milliseconds);
+* absolute or relative per time setting, switched by a press of the left encoder;
+* **one choice for the whole envelope, `TIME ABS` / `TIME REL`**, relative times read as a fraction of `SPAN`.
 
 **CV assignment slots:**
 
@@ -101,12 +113,18 @@ start). When `CLOCK` is routed it feeds `Tempo`; when `CLOCK` is `OFF`, `GATE` f
 
 **Engine in `oc_core::apps::contour::engine`:** nine models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
 `DOUBLE`), a unified continuous `SHAPE` (`-100 %` logarithmic to `+100 %` exponential via `oc_dsp::approx::exp2`, a
-small attack bent by it drawn beside its value), `MODE`
-(`GATE` or `TRIG` with a synthetic gate of length `SPAN`, free in ms or synced to `Tempo` via `SYNC` and `DIV`),
-and `RETRIG` (`CONT` from the current level, `RESET` from zero, `LOCK` ignoring retriggers until `EOC`).
+small attack bent by it drawn beside its value), `MODE` (`GATE`, the gate's own length; `SPAN`, a triggered gate
+of length `SPAN` in milliseconds; `SYNC`, a triggered gate of a division `DIV` of `Tempo`'s period), `TIME` (`ABS`
+or `REL`, under `SPAN` and `SYNC` only) and `RETRIG` (`CONT` from the current level, `RESET` from zero, `LOCK` ignoring retriggers until `EOC`).
+
+**Relative times:** a time setting keeps one value, in hundredths of an octave (`0..=1_330`, the unit the probe and
+the CV inputs use, 1 V/oct). `TIME ABS` reads it as `1 ms × 2^(v/100)` (1 ms to 10 s), `TIME REL` as
+`SPAN × 2^((v − 1_000)/100)` (about 0.1 % to 985 % of `SPAN`, 100 % where `ABS` reads about 1 s), clamped to 1 ms –
+10 s. `ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD` and `SURGE` follow it; `SPAN` is the reference, and `STRIKE` an
+amount. Under `GATE`, `TIME` and the length row are inactive: kept, unchanged by the panel, reported inactive.
 
 **Pagination and CV pool:** three fixed pages of up to four rows (page 1: `MODEL` and its first three settings; page 2:
-any remaining model settings, `SHAPE`, `LEVEL`; page 3: `MODE`, `SYNC`, `SPAN`, `RETRIG`). Exactly 16 assignable
+any remaining model settings, `SHAPE`, `LEVEL`; page 3: `MODE`, `SPAN` (or `DIV`), `TIME`, `RETRIG`). Exactly 16 assignable
 parameters (`MAX_SLOTS`), none assigned at start. A left-encoder press fires a manual trigger/gate.
 
 **Screen picture:** the bottom `128 × 24 px` band draws the complete theoretical silhouette of the active model (with
@@ -133,6 +151,12 @@ at the right edge.
   parameters over internal routing without requiring gain scaling in the submenu.
 * **Dedicated `CLOCK` input with `GATE` fallback rather than `GATE` alone:** supports independent clock and gate
   triggers without forcing users to waste a second input when `GATE` is already clocked.
+* **`MODE` with three states rather than `MODE` and `SYNC`:** `SYNC` had no effect under `GATE` and nothing on the
+  screen said so; one choice names the three ways the length is set, and the row below always shows the one in use.
+* **One `TIME` choice rather than a switch per setting:** the left encoder's press already fires the manual gate; a
+  unit changing setting by setting would make each one's value ambiguous to the probe and its CV input, and an
+  envelope mixing both has little use. Keeping each value in octaves, relative to 1 ms or to `SPAN`, leaves the
+  probe, the CV rate and the patch files unchanged.
 * **No default CV assignments rather than pre-wired `CV1`–`CV4`:** avoids stray modulation from cables patched for
   other slots (D-061 R6).
 
@@ -143,6 +167,7 @@ at the right edge.
   audio-rate rendering would be considered.
 * **`VACTROL` under `GATE` on the module:** if trials on hardware feel better with purely percussive triggering
   regardless of `GATE` length, `VACTROL` can be revised to ignore gate hold.
+* **Relative times wanted under `GATE`:** relative to the last measured gate, a note late; not done.
 * **Self-patching demand:** if users want a single `CONTOUR` instance to feed `1:EOC` back into its own `GATE` or
   `1:ENV` into its own `DECAY`, D-048 can be revised separately to allow one-tick-delayed self-routing.
 

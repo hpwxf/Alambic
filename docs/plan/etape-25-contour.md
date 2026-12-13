@@ -13,7 +13,7 @@ l'enveloppe.
 **Ports.** Trois entrées et quatre sorties `PortSignal::Cv`, toutes lisibles en routage interne (D-048) :
 
 * entrées : `GATE` (`TR1` par défaut, `Rest::Low`), `CLOCK` (`OFF` par défaut, `Rest::Low` ; source d'horloge pour
-  `SYNC ON`, avec repli automatique sur la cadence de `GATE` quand `CLOCK` est `OFF`), `IN` (`OFF` par défaut, signal
+  `MODE SYNC`, avec repli automatique sur la cadence de `GATE` quand `CLOCK` est `OFF`), `IN` (`OFF` par défaut, signal
   CV modulé sur `MOD`) ;
 * sorties : `ENV` (`A`, `0` à `LEVEL`, `5,0 V` par défaut), `INV` (`B`, `LEVEL - ENV`), `MOD` (`C`, VCA CV deux
   quadrants `IN × env_norm × (LEVEL / 5 V)`, `0 V` si `IN` est `OFF`), `EOC` (`D`, impulsion trigger `+5 V` de `5 ms`
@@ -37,13 +37,13 @@ l'enveloppe.
 
 * Trois pages fixes de quatre lignes au plus : page 1 (`MODEL` + 3 premiers réglages), page 2 (réglages restants du
   modèle, `SHAPE` de −100 % logarithmique à +100 % exponentiel, une petite attaque ainsi courbée dessinée à côté, `LEVEL` de `0,0` à `5,0 V`), page 3 (`MODE` `GATE` /
-  `TRIG`, `SYNC` `OFF` / `ON`, `SPAN` `1 ms`–`10 s` ou ratio `/16`–`X8` sur `Tempo`, `RETRIG` `CONT` / `RESET` /
-  `LOCK`).
+  `SPAN` / `SYNC`, la ligne `SPAN` qui montre `-`, `1 ms`–`10 s` ou un ratio `/16`–`X8` sur `Tempo` selon le mode,
+  `TIME` `ABS` / `REL` (durées en fraction de `SPAN` sous `SPAN` et `SYNC`), `RETRIG` `CONT` / `RESET` / `LOCK`).
 * Les seize paramètres numériques sont assignables par CV (`MAX_SLOTS = 16`), aucun actif au démarrage.
-* Maintenir le bouton de l'encodeur gauche déclenche un gate (ou trigger en mode `TRIG`) à la main.
-* Sonde : paramètres par nom d'écran (`DIV` actif sous `SYNC ON`) et trois observables (`ENV NOW`, `MOD NOW`, `PHASE`).
+* Maintenir le bouton de l'encodeur gauche déclenche un gate (ou un trigger sous `MODE SPAN` ou `SYNC`) à la main.
+* Sonde : paramètres par nom d'écran (`SPAN` actif sous `MODE SPAN`, `DIV` sous `SYNC`, `TIME` sous les deux) et trois observables (`ENV NOW`, `MOD NOW`, `PHASE`).
 
-**Écran.** Barre de titre (`CONTOUR`, + tempo en BPM quand `SYNC ON` est accroché), quatre lignes de réglages
+**Écran.** Barre de titre (`CONTOUR`, + tempo en BPM sous `MODE SYNC` une fois accroché), quatre lignes de réglages
 (`y = 8..40`), puis bande graphique `128 × 24 px` (`y = 40..64`) : silhouette complète du modèle (compression
 temporelle en racine carrée), segment du réglage sélectionné épaissi et souligné, curseur vivant (`playhead`) et
 témoins compacts `GATE` / bargraphe `ENV` / `EOC` à droite.

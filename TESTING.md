@@ -1364,17 +1364,20 @@ or voltmeter, a gate/clock source on `TR1`.
    follows an input assigned to it. At default `LEVEL`
    `5.0 V`, `ENV` reaches `+5 V` and `INV` reads `LEVEL - ENV` (`+5 V` at rest,
    `0 V` at peak).
-2. `MODE`, `SYNC` and `RETRIG`:
+2. `MODE`, `TIME` and `RETRIG`:
    * `MODE GATE`: `ADSR` holds `SUSTAIN` while `TR1` is high and releases on
      the falling edge; `DADSR` dropped during `DELAY` cancels silently with no
      `EOC`. `AD` with `ATTACK` at 50 ms, fed 5 ms triggers from a sequencer,
      still reaches `+5 V` on A. Holding the left encoder triggers manually
-     without a cable, once per press.
-   * `MODE TRIG`, `SYNC OFF`: a brief trigger on `TR1` generates a gate of
-     length `SPAN`.
-   * `MODE TRIG`, `SYNC ON`: feed a clock into `CLOCK` (e.g. `TR2`), then set
-     `CLOCK` back to `OFF` so it follows `GATE`'s cadence; the title bar shows
-     the tempo in BPM and `SPAN` scales with the chosen clock ratio.
+     without a cable, once per press. The row under `MODE` reads `-`, and
+     neither it nor `TIME` moves when turned.
+   * `MODE SPAN`: a brief trigger on `TR1` generates a gate of length `SPAN`.
+   * `MODE SYNC`: feed a clock into `CLOCK` (e.g. `TR2`), then set `CLOCK`
+     back to `OFF` so it follows `GATE`'s cadence; the title bar shows the
+     tempo in BPM and the row shows the clock ratio `DIV`.
+   * `TIME REL` under `MODE SYNC`, `DIV /1`, `ATTACK` at `50%`: the attack
+     lasts half a clock period on a scope, and follows when the clock speeds
+     up or slows down; back to `TIME ABS`, it reads milliseconds again.
    * `RETRIG`: `CONT` restarts from the current level with no jump; `RESET`
      returns to rest first; `LOCK` ignores rising edges until `EOC` fires.
 3. Internal audio VCA and chaining (D-048):

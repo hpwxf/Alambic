@@ -2,10 +2,11 @@
 //! and two-quadrant CV modulator.
 //!
 //! Nine envelope models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`,
-//! `CYCLE`, `STEP`, `DOUBLE`), driven by `GATE` directly (`MODE = GATE`)
-//! or by rising edges with a configurable duration `SPAN` (`MODE = TRIG`),
-//! free in milliseconds or synced to a clock (`CLOCK`, falling back to `GATE`
-//! when `CLOCK` is `OFF`).
+//! `CYCLE`, `STEP`, `DOUBLE`), held by `GATE` (`MODE GATE`) or triggered by
+//! its rising edges for a length free in milliseconds (`MODE SPAN`) or a
+//! division of a clock (`MODE SYNC`: `CLOCK`, falling back to `GATE` when
+//! `CLOCK` is `OFF`); under both, times are absolute or fractions of that
+//! length (`TIME ABS` / `REL`).
 //!
 //! Four CV outputs (`PortSignal::Cv`, all readable by internal routing,
 //! journal/D-048): `ENV` (0 to `LEVEL`, up to 5 V), `INV` (`LEVEL - ENV`),
@@ -14,7 +15,7 @@
 //!
 //! Three fixed pages of at most four rows: the model and its first settings on
 //! page 1, the remaining model settings plus `SHAPE` and `LEVEL` on page 2,
-//! and triggering (`MODE`, `SYNC`, `SPAN`, `RETRIG`) on page 3. Under the
+//! and triggering (`MODE`, `SPAN` or `DIV`, `TIME`, `RETRIG`) on page 3. Under the
 //! settings, the bottom `128 × 24` pixels show the envelope's full silhouette,
 //! highlight the selected segment, and track the live playhead alongside
 //! `GATE`, `ENV` and `EOC` indicators.
@@ -71,7 +72,7 @@ pub const MAX_CURVE: i32 = 100;
 /// Maximum count setting (`1..=16`, `17` = `INF` for `CYCLE`).
 pub const MAX_COUNT: i32 = COUNT_INF as i32;
 
-/// Clock divisions for `SPAN` when `SYNC` is `ON`, shortest first: `(multiplier, divisor)`.
+/// Clock divisions for `SPAN` under `MODE SYNC`, shortest first: `(multiplier, divisor)`.
 pub const DIVISIONS: [(u32, u32); 12] = [
     (1, 16),
     (1, 8),
@@ -108,12 +109,22 @@ const MODEL_NAMES: [&str; Model::ALL.len()] = [
     Model::ALL[8].name(),
 ];
 
-/// Trigger mode names.
-const TRIG_MODE_NAMES: [&str; TrigMode::ALL.len()] =
-    [TrigMode::ALL[0].name(), TrigMode::ALL[1].name()];
+/// `MODE` names: the gate's own length, a triggered gate of a free length
+/// (`SPAN`), or of a division of the clock (`SYNC`).
+const MODE_NAMES: [&str; 3] = ["GATE", "SPAN", "SYNC"];
 
-/// Sync toggle names.
-const SYNC_NAMES: [&str; 2] = ["OFF", "ON"];
+/// `MODE` under which the gate sets the length.
+const MODE_GATE: i32 = 0;
+
+/// `MODE` under which the length is a division of the clock.
+const MODE_SYNC: i32 = 2;
+
+/// `TIME` names: times in milliseconds, or fractions of `SPAN`.
+const TIME_NAMES: [&str; 2] = ["ABS", "REL"];
+
+/// Time position read as 100 % of `SPAN` under `TIME REL` (about 1 s under
+/// `TIME ABS`).
+const RELATIVE_UNITY: i32 = 1_000;
 
 /// Retrigger mode names.
 const RETRIG_NAMES: [&str; Retrig::ALL.len()] = [
@@ -171,15 +182,16 @@ pub enum Setting {
     Shape,
     /// Peak output level (`0.0` – `5.0 V`).
     Level,
-    /// `GATE` or `TRIG`.
-    TrigMode,
-    /// Whether `SPAN` follows the measured clock period.
-    Sync,
-    /// Synthetic gate duration in `TRIG` mode (`1 ms` – `10 s` when free).
+    /// How the length is set: `GATE`, `SPAN` or `SYNC`.
+    Mode,
+    /// Triggered gate duration under `MODE SPAN` (`1 ms` – `10 s`).
     Span,
+    /// Times in milliseconds (`ABS`) or as fractions of `SPAN` (`REL`),
+    /// under `MODE SPAN` and `SYNC`.
+    Time,
     /// Retrigger behaviour (`CONT`, `RESET`, `LOCK`).
     Retrig,
-    /// Clock division for `SPAN` when `SYNC` is `ON`.
+    /// Clock division for `SPAN` under `MODE SYNC`.
     Division,
 }
 
@@ -202,9 +214,9 @@ impl Setting {
         Self::Surge,
         Self::Shape,
         Self::Level,
-        Self::TrigMode,
-        Self::Sync,
+        Self::Mode,
         Self::Span,
+        Self::Time,
         Self::Retrig,
         Self::Division,
     ];
@@ -219,7 +231,7 @@ impl Setting {
     /// `None` for non-assignable choices.
     const fn input_slot(self) -> Option<usize> {
         let slot = match self {
-            Self::Model | Self::TrigMode | Self::Sync | Self::Retrig | Self::Division => {
+            Self::Model | Self::Mode | Self::Time | Self::Retrig | Self::Division => {
                 return None;
             }
             Self::Attack => 0,
@@ -245,7 +257,7 @@ impl Setting {
     /// How a CV input scales this setting; `None` for choices.
     const fn rate(self) -> Option<Rate> {
         match self {
-            Self::Model | Self::TrigMode | Self::Sync | Self::Retrig | Self::Division => None,
+            Self::Model | Self::Mode | Self::Time | Self::Retrig | Self::Division => None,
             Self::Attack
             | Self::Decay
             | Self::Release
@@ -269,8 +281,8 @@ impl Setting {
     const fn names(self) -> Option<&'static [&'static str]> {
         match self {
             Self::Model => Some(&MODEL_NAMES),
-            Self::TrigMode => Some(&TRIG_MODE_NAMES),
-            Self::Sync => Some(&SYNC_NAMES),
+            Self::Mode => Some(&MODE_NAMES),
+            Self::Time => Some(&TIME_NAMES),
             Self::Retrig => Some(&RETRIG_NAMES),
             Self::Division => Some(&DIVISION_NAMES),
             _ => None,
@@ -290,7 +302,7 @@ impl Setting {
             Self::Shape | Self::Level | Self::Ring | Self::Depth | Self::Gravity | Self::Count => {
                 Highlight::All
             }
-            Self::Model | Self::TrigMode | Self::Sync | Self::Retrig | Self::Division => {
+            Self::Model | Self::Mode | Self::Time | Self::Retrig | Self::Division => {
                 Highlight::None
             }
         }
@@ -333,9 +345,9 @@ pub const PARAM_SPECS: [ParamSpec; 21] = [
     time_spec("SURGE"),
     ParamSpec::number("SHAPE", (-MAX_CURVE, MAX_CURVE), 5, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEVEL", (0, FULL_SCALE_MV), LEVEL_STEP_MV, 3, Unit::Volts).assignable(),
-    ParamSpec::choice("MODE", &TRIG_MODE_NAMES),
-    ParamSpec::choice("SYNC", &SYNC_NAMES),
+    ParamSpec::choice("MODE", &MODE_NAMES),
     time_spec("SPAN"),
+    ParamSpec::choice("TIME", &TIME_NAMES),
     ParamSpec::choice("RETRIG", &RETRIG_NAMES),
     ParamSpec::choice("DIV", &DIVISION_NAMES),
 ];
@@ -348,7 +360,7 @@ pub const OBSERVABLES: [ParamSpec; 3] = [
 ];
 
 /// Default panel values at start: ADSR (`10 ms` / `200 ms` / `60 %` / `300 ms`),
-/// slight exponential curve (`+40 %`), `5.0 V`, `GATE`, `SYNC OFF`, `200 ms` span,
+/// slight exponential curve (`+40 %`), `5.0 V`, `MODE GATE`, `200 ms` span, `TIME ABS`,
 /// `CONT` retrigger, `/2` division.
 const DEFAULTS: [i32; 21] = [
     0,     // MODEL: ADSR
@@ -367,9 +379,9 @@ const DEFAULTS: [i32; 21] = [
     750,   // SURGE: ~180 ms
     40,    // SHAPE: +40 %
     5_000, // LEVEL: 5.0 V
-    0,     // TRIG MODE: GATE
-    0,     // SYNC: OFF
+    0,     // MODE: GATE
     760,   // SPAN: ~200 ms
+    0,     // TIME: ABS
     0,     // RETRIG: CONT
     DEFAULT_DIVISION,
 ];
@@ -443,12 +455,7 @@ const STEP_P2: [Setting; 3] = [Setting::Count, Setting::Shape, Setting::Level];
 const DOUBLE_P2: [Setting; 3] = [Setting::Decay, Setting::Shape, Setting::Level];
 
 /// Page 3 rows: common triggering controls.
-const TRIG_P3: [Setting; 4] = [
-    Setting::TrigMode,
-    Setting::Sync,
-    Setting::Span,
-    Setting::Retrig,
-];
+const TRIG_P3: [Setting; 4] = [Setting::Mode, Setting::Span, Setting::Time, Setting::Retrig];
 
 /// Pages of settings.
 const PAGES: usize = 3;
@@ -459,7 +466,7 @@ pub const PAGE_ROWS: usize = 4;
 /// Right edge of a setting's value, left of the input assignment column.
 const VALUE_RIGHT: i32 = 98;
 
-/// Left edge of the tempo readout in the title bar when `SYNC` is `ON`.
+/// Left edge of the tempo readout in the title bar under `MODE SYNC`.
 const RATE_LEFT: i32 = 52;
 
 /// The widest value `SHAPE` shows.
@@ -623,10 +630,24 @@ impl ContourApp {
         self.values[setting as usize]
     }
 
-    /// Whether `SYNC` is `ON`.
+    /// Whether `MODE` is `SYNC`: `SPAN` a division of the clock.
     #[must_use]
     pub const fn synced(&self) -> bool {
-        self.value(Setting::Sync) != 0
+        self.value(Setting::Mode) == MODE_SYNC
+    }
+
+    /// Whether a trigger opens a gate of its own length (`MODE SPAN` or
+    /// `SYNC`), rather than the gate setting it.
+    #[must_use]
+    pub const fn triggered(&self) -> bool {
+        self.value(Setting::Mode) != MODE_GATE
+    }
+
+    /// Whether times are fractions of `SPAN`: `TIME REL` under a triggered
+    /// mode.
+    #[must_use]
+    pub const fn relative(&self) -> bool {
+        self.triggered() && self.value(Setting::Time) != 0
     }
 
     /// Active phase of the running envelope.
@@ -751,10 +772,23 @@ impl ContourApp {
         let model = self.model();
         let amount =
             |setting| u16::try_from(self.played(setting, assigned).clamp(0, 1_000)).unwrap_or(0);
-        let time = |setting| time_micros(self.played(setting, assigned));
-        let optional_time = |setting| optional_time_micros(self.played(setting, assigned));
-
         let span_us = self.effective_span_us(assigned);
+        let relative = self.relative();
+        let time = |setting| {
+            let position = self.played(setting, assigned);
+            if relative {
+                relative_micros(position, span_us)
+            } else {
+                time_micros(position)
+            }
+        };
+        let optional_time = |setting| {
+            if self.played(setting, assigned) <= 0 {
+                0
+            } else {
+                time(setting)
+            }
+        };
 
         Config {
             model,
@@ -779,9 +813,11 @@ impl ContourApp {
             level_mv: self
                 .played(Setting::Level, assigned)
                 .clamp(0, FULL_SCALE_MV),
-            trig_mode: usize::try_from(self.value(Setting::TrigMode))
-                .ok()
-                .map_or(TrigMode::Gate, TrigMode::from_index),
+            trig_mode: if self.triggered() {
+                TrigMode::Trig
+            } else {
+                TrigMode::Gate
+            },
             span_us,
             retrig: usize::try_from(self.value(Setting::Retrig))
                 .ok()
@@ -790,7 +826,7 @@ impl ContourApp {
     }
 
     /// Effective `SPAN` duration in microseconds: synced division of `Tempo`
-    /// when `SYNC` is `ON` and a clock is measured, otherwise the free `SPAN`
+    /// under `MODE SYNC` once a clock is measured, otherwise the free `SPAN`
     /// time; a CV assigned to `SPAN` still modulates either.
     fn effective_span_us(&self, assigned: &Assignments<'_>) -> u32 {
         let base_pos = if self.synced()
@@ -854,6 +890,10 @@ impl ContourApp {
         }
 
         let setting = self.selected;
+        // An inactive row keeps its value until its mode brings it back.
+        if !self.panel_active(setting) {
+            return;
+        }
         if setting == Setting::Span && self.synced() {
             let detents = i32::from(input.controls.delta(1));
             let last = i32::try_from(DIVISIONS.len() - 1).unwrap_or(0);
@@ -869,6 +909,15 @@ impl ContourApp {
             if !turn.is_still() {
                 self.change(setting, turn);
             }
+        }
+    }
+
+    /// Whether the panel edits `setting` now: `SPAN`'s row under `MODE GATE`,
+    /// and `TIME` there too, show what they would set and keep it.
+    fn panel_active(&self, setting: Setting) -> bool {
+        match setting {
+            Setting::Span | Setting::Time => self.triggered(),
+            _ => true,
         }
     }
 
@@ -947,9 +996,12 @@ impl ContourApp {
                 Point::new(LIST_LEFT + 1, top),
                 lit.proportional(),
             );
-            if !self
-                .assign(setting, assigned)
-                .is_some_and(|assign| assign.sets())
+            // A setting that follows its input shows its input instead; an
+            // inactive one says so, whatever its input.
+            if !self.panel_active(setting)
+                || !self
+                    .assign(setting, assigned)
+                    .is_some_and(|assign| assign.sets())
             {
                 let value = self.value_text(setting, self.value(setting));
                 text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
@@ -988,9 +1040,24 @@ impl ContourApp {
         }
     }
 
+    /// Writes the time at `position`: in milliseconds, or under
+    /// [`Self::relative`] as a percentage of `SPAN`.
+    fn write_duration<const N: usize>(&self, line: &mut TextBuf<N>, position: i32) {
+        if self.relative() {
+            write_fraction(line, position);
+        } else {
+            write_time(line, time_micros(position));
+        }
+    }
+
     /// Formats `value` of `setting` for the main screen or submenu.
     fn value_text(&self, setting: Setting, value: i32) -> TextBuf<16> {
         let mut line = TextBuf::<16>::new();
+        if setting == Setting::Span && !self.triggered() {
+            // Under `MODE GATE` the gate sets the length.
+            let _ = write!(line, "-");
+            return line;
+        }
         if setting == Setting::Span && self.synced() {
             let index = usize::try_from(self.value(Setting::Division))
                 .unwrap_or(0)
@@ -1008,18 +1075,15 @@ impl ContourApp {
             return line;
         }
         match setting {
-            Setting::Attack
-            | Setting::Decay
-            | Setting::Release
-            | Setting::Surge
-            | Setting::Span => {
-                write_time(&mut line, time_micros(value));
+            Setting::Span => write_time(&mut line, time_micros(value)),
+            Setting::Attack | Setting::Decay | Setting::Release | Setting::Surge => {
+                self.write_duration(&mut line, value);
             }
             Setting::Delay | Setting::Hold => {
                 if value <= 0 {
                     let _ = write!(line, "OFF");
                 } else {
-                    write_time(&mut line, time_micros(value));
+                    self.write_duration(&mut line, value);
                 }
             }
             Setting::Count => {
@@ -1107,6 +1171,35 @@ fn micros_to_position(micros: u32) -> i32 {
     i32::try_from(pos.clamp(0, i64::from(TIME_COURSE))).unwrap_or(0)
 }
 
+/// The time at `position` under `TIME REL`: `span_us × 2^((position −
+/// RELATIVE_UNITY) / 100)`, 1 V/oct as under `TIME ABS`, clamped to 1 ms –
+/// 10 s.
+#[must_use]
+pub fn relative_micros(position: i32, span_us: u32) -> u32 {
+    let octaves = i64::from(position.clamp(0, TIME_COURSE) - RELATIVE_UNITY)
+        * i64::from(fixed::ONE)
+        / i64::from(UNITS_PER_OCTAVE);
+    let micros = i64::from(span_us) * fixed::exp2(octaves) / i64::from(fixed::ONE);
+    u32::try_from(micros.clamp(i64::from(MIN_TIME_US), i64::from(MAX_TIME_US)))
+        .unwrap_or(MAX_TIME_US)
+}
+
+/// Formats the fraction of `SPAN` at `position` under `TIME REL`: tenths of
+/// a percent below 10 % (`4.5%`), whole percents above (`50%`).
+fn write_fraction<const N: usize>(line: &mut TextBuf<N>, position: i32) {
+    let octaves = i64::from(position.clamp(0, TIME_COURSE) - RELATIVE_UNITY)
+        * i64::from(fixed::ONE)
+        / i64::from(UNITS_PER_OCTAVE);
+    // Thousandths of `SPAN`, rounded.
+    let permille =
+        (1_000 * fixed::exp2(octaves) + i64::from(fixed::ONE) / 2) / i64::from(fixed::ONE);
+    let _ = if permille < 100 {
+        write!(line, "{}.{}%", permille / 10, permille % 10)
+    } else {
+        write!(line, "{}%", (permille + 5) / 10)
+    };
+}
+
 /// Formats a time in microseconds as `10MS` or `1.2S`.
 fn write_time<const N: usize>(line: &mut TextBuf<N>, micros: u32) {
     let millis = (micros + 500) / 1_000;
@@ -1150,9 +1243,11 @@ impl App for ContourApp {
         let Some(&setting) = Setting::ALL.get(index) else {
             return false;
         };
+        let mode = self.value(Setting::Mode);
         match setting {
-            Setting::Span => !self.synced(),
-            Setting::Division => self.synced(),
+            Setting::Span => mode != MODE_GATE && mode != MODE_SYNC,
+            Setting::Division => mode == MODE_SYNC,
+            Setting::Time => mode != MODE_GATE,
             _ => self.shown().position(setting).is_some(),
         }
     }
@@ -1325,12 +1420,145 @@ mod tests {
         assert_eq!(app.outputs().env_mv, 0);
     }
 
+    /// `app` with `setting` set to the choice `index`.
+    fn choose(app: &mut Standalone<ContourApp>, setting: Setting, index: u8) {
+        app.set(setting as usize, ParamValue::Choice(index))
+            .expect("a choice in range");
+    }
+
+    /// `app` with `setting` set to the number `value`.
+    fn number(app: &mut Standalone<ContourApp>, setting: Setting, value: i32) {
+        app.set(setting as usize, ParamValue::Number(value))
+            .expect("a value in range");
+    }
+
+    /// Whether `setting` acts now, as the probe asks.
+    fn active(app: &Standalone<ContourApp>, setting: Setting) -> bool {
+        app.param_active(setting as usize)
+    }
+
+    #[test]
+    fn it_starts_in_mode_gate_with_absolute_times_and_a_200_ms_span() {
+        // Each default stands at its setting's rank in `DEFAULTS`.
+        let app = ContourApp::new();
+        assert_eq!(app.value(Setting::Mode), MODE_GATE);
+        assert_eq!(app.value(Setting::Time), 0, "TIME ABS");
+        assert!(!app.relative());
+        assert_eq!(app.value(Setting::Retrig), 0, "RETRIG CONT");
+        assert_eq!(app.value(Setting::Division), DEFAULT_DIVISION);
+        assert_eq!(
+            time_micros(app.value(Setting::Span)) / 1_000,
+            194,
+            "about 200 ms"
+        );
+    }
+
+    #[test]
+    fn mode_has_three_states_and_the_row_below_shows_the_one_in_use() {
+        let mut app = Standalone::new(ContourApp::new());
+        // GATE: the gate sets the length; nothing below acts.
+        assert_eq!(
+            app.value_text(Setting::Span, app.value(Setting::Span))
+                .as_str(),
+            "-"
+        );
+        for setting in [Setting::Span, Setting::Division, Setting::Time] {
+            assert!(!active(&app, setting), "{setting:?} inactive under GATE");
+        }
+        // The panel leaves the inactive row alone.
+        app.selected = Setting::Span;
+        let before = (app.value(Setting::Span), app.value(Setting::Division));
+        let mut input = InputSnapshot {
+            elapsed_micros: 1_000,
+            ..InputSnapshot::default()
+        };
+        input.controls.encoder_delta = [0, 3];
+        app.update(&input);
+        assert_eq!(
+            (app.value(Setting::Span), app.value(Setting::Division)),
+            before
+        );
+
+        // SPAN: a free length in milliseconds.
+        choose(&mut app, Setting::Mode, 1);
+        assert!(active(&app, Setting::Span) && active(&app, Setting::Time));
+        assert!(!active(&app, Setting::Division));
+        assert!(
+            app.value_text(Setting::Span, app.value(Setting::Span))
+                .as_str()
+                .ends_with("MS")
+        );
+
+        // SYNC: a division of the clock.
+        choose(&mut app, Setting::Mode, 2);
+        assert!(active(&app, Setting::Division) && active(&app, Setting::Time));
+        assert!(!active(&app, Setting::Span));
+        assert_eq!(
+            app.value_text(Setting::Span, app.value(Setting::Span))
+                .as_str(),
+            "/2"
+        );
+    }
+
+    #[test]
+    fn relative_times_are_fractions_of_span() {
+        let mut app = Standalone::new(ContourApp::new());
+        choose(&mut app, Setting::Mode, 1);
+        number(&mut app, Setting::Span, 1_000);
+        number(&mut app, Setting::Attack, 900);
+        let absolute = app.config(&app.assigned());
+        assert_eq!(absolute.attack_us, time_micros(900), "ABS: 2^9 ms");
+
+        choose(&mut app, Setting::Time, 1);
+        assert!(app.value_text(Setting::Attack, 900).as_str().ends_with('%'));
+        let relative = app.config(&app.assigned());
+        let half = relative.span_us / 2;
+        assert!(
+            relative.attack_us.abs_diff(half) <= half / 100,
+            "REL: 900 is half of SPAN ({} us), got {} us",
+            relative.span_us,
+            relative.attack_us
+        );
+        // Halve SPAN: the attack follows.
+        number(&mut app, Setting::Span, 900);
+        let shorter = app.config(&app.assigned());
+        assert!(shorter.attack_us.abs_diff(relative.attack_us / 2) <= relative.attack_us / 100);
+
+        // Under GATE, TIME is inactive: times are absolute again.
+        choose(&mut app, Setting::Mode, 0);
+        assert_eq!(app.config(&app.assigned()).attack_us, time_micros(900));
+    }
+
+    #[test]
+    fn under_sync_relative_times_follow_the_clock() {
+        let mut app = Standalone::new(ContourApp::new());
+        choose(&mut app, Setting::Mode, 2);
+        choose(&mut app, Setting::Time, 1);
+        // `/1`: SPAN is one clock period.
+        choose(&mut app, Setting::Division, 7);
+        number(&mut app, Setting::Attack, 1_000);
+        let mut input = InputSnapshot {
+            elapsed_micros: 1_000,
+            ..InputSnapshot::default()
+        };
+        for tick in 0..201 {
+            input.triggers[0] = tick % 100 == 0;
+            app.update(&input);
+        }
+        let config = app.config(&app.assigned());
+        assert_eq!(config.span_us, 100_000);
+        assert!(
+            config.attack_us.abs_diff(100_000) <= 1_000,
+            "100 % of a 100 ms period, got {} us",
+            config.attack_us
+        );
+    }
+
     #[test]
     fn synced_span_follows_clock_period_and_falls_back_to_gate() {
         let mut app = Standalone::new(ContourApp::new());
-        app.set(Setting::TrigMode as usize, ParamValue::Choice(1))
-            .unwrap();
-        app.set(Setting::Sync as usize, ParamValue::Choice(1))
+        // `MODE SYNC`.
+        app.set(Setting::Mode as usize, ParamValue::Choice(2))
             .unwrap();
         // Division `/2` (index 4) on a 100 ms clock => 50 ms span.
         app.set(Setting::Division as usize, ParamValue::Choice(4))

@@ -96,7 +96,7 @@ fn visual_weight(micros: u32) -> f32 {
 }
 
 /// Visual weight of a sustain plateau: a fixed fraction of the active stages
-/// in `GATE` mode, or `SPAN` in `TRIG` mode.
+/// under `MODE GATE`, or `SPAN` under `MODE SPAN` or `SYNC`.
 fn sustain_weight(config: &Config, other_weight: f32) -> f32 {
     match config.trig_mode {
         TrigMode::Gate => (other_weight * 0.28).max(4.0),

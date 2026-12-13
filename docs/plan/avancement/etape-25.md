@@ -38,6 +38,18 @@ comme `SUPERSAW` dessine sa forme d'onde à côté de son `SHAPE`. Tests : `it_r
 `it_bulges_up_when_exponential_and_sags_when_logarithmic` (`view.rs`), `shape_shows_its_curve_between_its_label_and_its_value`
 (`mod.rs`). Aucun écran de référence ne montre la page 2 : rien à régénérer. Sur le module : `TESTING.md` 9.3r, point 1.
 
+## Après la revue : `MODE` à trois états et `TIME ABS` / `REL`
+
+`MODE` passe à `GATE` / `SPAN` / `SYNC` et remplace le couple `MODE` + `SYNC`, dont `SYNC` ne faisait rien sous
+`GATE` sans que l'écran le dise. La ligne `SPAN` montre `-` sous `GATE`, une durée sous `SPAN`, un ratio `DIV` sous
+`SYNC` ; sous `GATE`, elle et `TIME` gardent leur valeur et la sonde les dit inactives. `TIME REL`, sous `SPAN` et
+`SYNC`, lit `ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD` et `SURGE` en fraction de la durée du mode
+(`SPAN × 2^((v − 1000)/100)`, 100 % là où `ABS` lit environ 1 s) : l'enveloppe suit l'horloge. La valeur reste en
+octaves, donc la sonde, les entrées CV et les fichiers de patch ne changent pas (D-066). `PEAK 1` et `TIME 2` sont
+devenus `BREAK` et `SURGE`. Tests : `it_starts_in_mode_gate_with_absolute_times_and_a_200_ms_span`,
+`mode_has_three_states_and_the_row_below_shows_the_one_in_use`, `relative_times_are_fractions_of_span`,
+`under_sync_relative_times_follow_the_clock` (`mod.rs`). Sur le module : `TESTING.md` 9.3r, point 2.
+
 ## Revue (25e)
 
 Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au lot), sur `7f29202`, `86c857a` et
@@ -68,8 +80,8 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 * `crates/oc-core/src/apps/contour/` : 21 tests unitaires (14 moteur `engine.rs`, 3 aperçu `preview.rs`, 4 `Standalone`
   `mod.rs`), dont 3 ajoutés par la revue (25e).
 * `crates/oc-core/tests/contour.rs` : 6 tests d'intégration (assignation sur `CV1` quelle que soit la route de `IN`, sorties `ENV`/`INV`/`MOD`/`EOC` et VCA CV deux quadrants
-  signé, VCA audio interne `1:ENV` → `SUPERSAW:LEVEL`, chaînage `1:EOC` → `2:GATE`, `CLOCK` prioritaire sur `GATE` pour
-  `SYNC ON`, courbes distinctes deux à deux et observables des 9 modèles).
+  signé, VCA audio interne `1:ENV` → `SUPERSAW:LEVEL`, chaînage `1:EOC` → `2:GATE`, `CLOCK` prioritaire sur `GATE` sous
+  `MODE SYNC`, courbes distinctes deux à deux et observables des 9 modèles).
 * `crates/oc-sim/tests/scenarios/` : `contour.scn` et `contour_bounce.scn` (42 scénarios au total), plus adaptation des
   scénarios de navigation arrière dans le menu (`internal_clock`, `internal_routing`, `internal_routing_closed`) et
   `app_menu_open.screen`.
@@ -84,7 +96,8 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 ## Réserves
 
 * Non encore essayé sur le module (`TESTING.md` 9.3r).
-* `SHAPE` et son symbole, venus après la revue (25e), n'ont pas été relus par un contexte neuf.
+* `SHAPE` et son symbole, `BREAK` / `SURGE`, `MODE` à trois états et `TIME ABS` / `REL`, venus après la revue (25e),
+  n'ont pas été relus par un contexte neuf.
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
