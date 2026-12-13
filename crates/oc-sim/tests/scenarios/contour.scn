@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# The CONTOUR applet (journal/D-new-contour-envelope-applet): open the app menu, jump four categories
+# The CONTOUR applet (journal/D-066): open the app menu, jump four categories
 # down from TOOLS to MODULATION (CONTOUR), launch it, move the selection to
 # DECAY (two detents), raise TR1 to hold the gate and let the envelope reach
 # sustain. The snapshot shows page 1 with DECAY highlighted both in the list

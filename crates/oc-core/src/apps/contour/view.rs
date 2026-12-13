@@ -1,4 +1,4 @@
-//! The envelope picture under `CONTOUR`'s settings (journal/D-new-contour-envelope-applet).
+//! The envelope picture under `CONTOUR`'s settings (journal/D-066).
 //!
 //! Draws the full theoretical silhouette of the active model in the bottom
 //! `128 × 24` pixels, thickens and underlines the segment of the selected

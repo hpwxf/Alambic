@@ -1,4 +1,4 @@
-//! Integration tests for the `CONTOUR` applet (journal/D-new-contour-envelope-applet) driven through
+//! Integration tests for the `CONTOUR` applet (journal/D-066) driven through
 //! `Engine::tick`, including internal routing (D-048), cascading `EOC -> GATE`,
 //! clock-synced `TRIG` spans, two-quadrant `MOD` CV modulation, and the probe
 //! parameter / observable model.

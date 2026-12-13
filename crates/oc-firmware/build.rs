@@ -14,7 +14,7 @@ use imxrt_rt::{Family, FlexRamBanks, Memory, RuntimeBuilder};
 const FLASH_SIZE: usize = 1984 * 1024;
 
 /// The 16 banks of 32 KiB, split 10 / 6 since `CONTOUR` left 8 / 8 under
-/// its 16 KiB of free ITCM (journal/D-038, R-new-contour): 320 KiB of ITCM for code, 192 KiB of
+/// its 16 KiB of free ITCM (journal/D-038, R16): 320 KiB of ITCM for code, 192 KiB of
 /// DTCM for the stack, the vectors, `.data` and `.bss` (the DMA ring among
 /// them, which must stay in DTCM, journal/D-033). The dedicated OCRAM is not
 /// part of it.

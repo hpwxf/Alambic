@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# CONTOUR in BOUNCE mode (journal/D-new-contour-envelope-applet): launch CONTOUR from MODULATION, pick
+# CONTOUR in BOUNCE mode (journal/D-066): launch CONTOUR from MODULATION, pick
 # BOUNCE (five detents on MODEL), move to COUNT (three detents) and raise it
 # to 6 bounces, then fire a short trigger on TR1 so the playhead catches the
 # second bounce on the silhouette.

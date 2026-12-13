@@ -24,7 +24,7 @@ qui démarre mal ; ce qui manquait, c'était le préavis, que `xtask size` donne
 
 Rythme constaté : `.text` 138,5 Kio le 2026-11-18, 160 Kio le 2026-11-22.
 
-Partage 10 / 6 (D-038 R-new-contour, étape 25, 2026-12-13) : `CONTOUR` (18 962 o de code) dépassait l'ITCM 8 / 8 de 9 556 o ;
+Partage 10 / 6 (D-038 R16, étape 25, 2026-12-13) : `CONTOUR` (18 962 o de code) dépassait l'ITCM 8 / 8 de 9 556 o ;
 après R15 (22,6 Kio libres sur `master`), il y laisse 3 500 o, sous l'avertissement de 16 Kio. Après `FLEXRAM_BANKS` à 10 / 6 (`__flexram_config 0xfffffaaa`) :
 `.text` 258 716 o (252,7 Kio) sur 320 Kio, 67,3 Kio libres ; DTCM 64,5 Kio sur 192 Kio ; pile estimée 12 184 o sur
 16 384 o. Détail : [etape-25.md](etape-25.md).

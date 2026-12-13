@@ -1,5 +1,5 @@
 //! Theoretical silhouette, highlighted segment and live playhead sampling
-//! for `CONTOUR`'s screen picture (journal/D-new-contour-envelope-applet).
+//! for `CONTOUR`'s screen picture (journal/D-066).
 //!
 //! Uses square-root time compression (`exp2(0.5 * log2(t))`) so that a 5 ms
 //! attack stays visible beside a 2 s release, while computing the live

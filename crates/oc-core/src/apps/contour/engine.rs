@@ -1,5 +1,5 @@
 //! Multi-model envelope generator and two-quadrant CV modulator
-//! (`CONTOUR`, journal/D-new-contour-envelope-applet).
+//! (`CONTOUR`, journal/D-066).
 //!
 //! Runs at the control loop's rate (typically 1 kHz, variable `elapsed_us`),
 //! computes its curves in `f32` via [`oc_dsp::approx`] without `std`, and
@@ -12,7 +12,7 @@ use crate::calibration::{CV_OUT_MAX_MV as OUT_MAX_MV, CV_OUT_MIN_MV as OUT_MIN_M
 use crate::platform::MilliVolts;
 
 /// Full-scale envelope ceiling, in millivolts: 5 V, matching Eurorack
-/// envelopes and the 0–5 V internal modulation sweep (journal/D-new-contour-envelope-applet).
+/// envelopes and the 0–5 V internal modulation sweep (journal/D-066).
 pub const FULL_SCALE_MV: MilliVolts = 5_000;
 
 /// Duration of the end-of-cycle (`EOC`) trigger pulse, in microseconds.

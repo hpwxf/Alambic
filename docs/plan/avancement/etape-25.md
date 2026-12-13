@@ -1,4 +1,4 @@
-# Avancement — étape 25 : applet `CONTOUR` (D-new-contour-envelope-applet, terminée le 2026-12-13)
+# Avancement — étape 25 : applet `CONTOUR` (D-066, terminée le 2026-12-13)
 
 Branche `contour-applet` (PR #116). Plan, retiré à la clôture : `git show dc6203b:docs/plan/etape-25-contour.md`.
 
@@ -11,17 +11,17 @@ la catégorie `MODULATION`. Neuf modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DU
 de la durée du mode), `RETRIG` `CONT` / `RESET` / `OFF`. Quatre sorties CV lisibles par les autres emplacements :
 `ENV`, `INV`, `MOD` (VCA CV deux quadrants, ou le gate joué quand `IN` ne lit rien : un trig → gate) et `EOC`.
 L'hôte lit les assignations sur les jacks avant la route de l'instance (D-046) et dit aux applets leurs voies CV
-branchées (`Sourced`). FlexRAM passée à 10 / 6 (D-038 R-new-contour). Deux revues en contexte neuf, essai sur le module
+branchées (`Sourced`). FlexRAM passée à 10 / 6 (D-038 R16). Deux revues en contexte neuf, essai sur le module
 bon.
 
 ## Fait
 
 | Lot | Contenu | État |
 |---|---|---|
-| 25a | ADR D-new-contour-envelope-applet (`journal/D-new-contour-envelope-applet.md`), index `journal/README.md`, plan `etape-25-contour.md`, `PLAN.md` | ✅ |
+| 25a | ADR D-066 (`journal/D-066-contour-envelope-applet.md`), index `journal/README.md`, plan `etape-25-contour.md`, `PLAN.md` | ✅ |
 | 25b | `oc_core::apps::contour::{engine, preview}` : 9 modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`), courbe continue `SHAPE`, `MODE` `GATE`/`TRIG` (devenu `GATE`/`SPAN`/`SYNC`), `RETRIG` `CONT`/`RESET`/`OFF`, sorties `ENV`/`INV`/`MOD`/`EOC`, silhouette compressée en racine carrée et mise en évidence du segment ; 15 tests unitaires | ✅ |
 | 25c | `ContourApp` (`mod.rs`, `view.rs`, `README.md`), catégorie `Category::Modulation` et `AppId::Contour` (index 13), 3 pages fixes / 16 paramètres CV, `CLOCK` avec repli sur `GATE` via `Tempo`, déclenchement manuel sur clic gauche, observables sonde (`ENV NOW`, `MOD NOW`, `PHASE`) ; 3 tests `Standalone`, 5 tests d'intégration (`tests/contour.rs`), scénarios `contour` et `contour_bounce` (+ mise à jour `app_menu_open`, `internal_clock`, `internal_routing`, `internal_routing_closed`), `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3r | ✅ |
-| 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R-new-contour de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
+| 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R16 de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
 | 25e | Revue en contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`, partie matérielle incluse) et corrections, ci-dessous | ✅ |
 | 25f | Essai sur le module (`TESTING.md` 9.3r), bon (2026-12-13, par l'utilisateur), puis encore bon avec les suites de la seconde revue ; seconde revue en contexte neuf des changements venus après 25e, et ses suites, ci-dessous ; clôture | ✅ |
 
@@ -30,7 +30,7 @@ bon.
 Sur `master` après PR #115, l'ajout de `CONTOUR` dépassait l'ITCM 8 / 8 (256 Kio) de 9 556 o alors que la DTCM
 n'utilisait que 64,5 Kio. Rebasé sur `master` après D-038 R15 (le formatage des flottants de `core` retiré, environ
 13 Kio d'ITCM rendus), `CONTOUR` lie en 8 / 8 mais n'y laisse que 3 500 o libres, sous l'avertissement de 16 Kio de
-`text-itcm`. Après passage de `FLEXRAM_BANKS` à 10 ITCM / 6 DTCM (D-038 R-new-contour, renumérotée au rebase,
+`text-itcm`. Après passage de `FLEXRAM_BANKS` à 10 ITCM / 6 DTCM (D-038 R16, renumérotée au rebase,
 `__flexram_config 0xfffffaaa`) :
 
 | | Valeur |
@@ -57,7 +57,7 @@ comme `SUPERSAW` dessine sa forme d'onde à côté de son `SHAPE`. Tests : `it_r
 `SYNC` ; sous `GATE`, elle et `TIME` gardent leur valeur et la sonde les dit inactives. `TIME REL`, sous `SPAN` et
 `SYNC`, lit `ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD` et `SURGE` en fraction de la durée du mode
 (`SPAN × 2^((v − 1000)/100)`, 100 % là où `ABS` lit environ 1 s) : l'enveloppe suit l'horloge. La valeur reste en
-octaves, donc la sonde, les entrées CV et les fichiers de patch ne changent pas (D-new-contour-envelope-applet). `PEAK 1` et `TIME 2` sont
+octaves, donc la sonde, les entrées CV et les fichiers de patch ne changent pas (D-066). `PEAK 1` et `TIME 2` sont
 devenus `BREAK` et `SURGE`. Tests : `it_starts_in_mode_gate_with_absolute_times_and_a_200_ms_span`,
 `mode_has_three_states_and_the_row_below_shows_the_one_in_use`, `relative_times_are_fractions_of_span`,
 `under_sync_relative_times_follow_the_clock` (`mod.rs`). Sur le module : `TESTING.md` 9.3r, point 2.
@@ -109,13 +109,13 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
   `VACTROL` ; test `a_short_gate_lets_the_attack_complete`, guide mis à jour ;
 * **gate manuelle lue sur l'état brut du bouton** : lue sur l'état anti-rebond (`buttons.held`) ; test
   `a_contact_bounce_fires_no_manual_gate` ;
-* **guide et plan faux** sur les réglages par modèle : ils sont communs aux modèles (D-new-contour-envelope-applet), corrigé ;
+* **guide et plan faux** sur les réglages par modèle : ils sont communs aux modèles (D-066), corrigé ;
 * **`RETRIG CONT` sur `BOUNCE`** repartait de 0 V : la première arche part du niveau courant ; test
   `a_continued_retrigger_on_bounce_starts_from_the_current_level` ;
 * **test des silhouettes sans portée** (l'écran différait par le texte de `MODEL`) : il compare désormais les courbes
   deux à deux ;
-* **D-038 R-new-contour** (R15 avant le rebase) : champ 4 mis à jour, options écartées ajoutées ; mesures versées dans `budget-memoire.md` ;
-* **historique** : `7f29202` seul ne liait pas le firmware (l'ITCM 8 / 8 débordait), R-new-contour ne venant qu'après. Ordre
+* **D-038 R16** (R15 avant le rebase) : champ 4 mis à jour, options écartées ajoutées ; mesures versées dans `budget-memoire.md` ;
+* **historique** : `7f29202` seul ne liait pas le firmware (l'ITCM 8 / 8 débordait), R16 ne venant qu'après. Ordre
   gardé, choix de l'auteur : ce commit montre pourquoi la part d'ITCM devait grandir. Après le rebase sur D-038 R15,
   il lie, avec l'avertissement `text-itcm` (3 500 o libres) ;
 * **suivi** : la branche n'était pas inscrite dans la table « En cours » de `PLAN.md` sur `master` ; sans objet depuis D-001 R8, qui a retiré cette table (les lignes se lisent dans les branches et les PR).
@@ -139,6 +139,6 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
   types nommés ; `RETRIG OFF` en `MODE GATE` ignore une gate legato appuyée pendant le release (documenté) ; le champ 3 de
-  D-new-contour-envelope-applet porte des détails d'usage (pages, écran) qui relèvent du guide ; `CONTOUR` est l'applet la plus lourde en
+  D-066 porte des détails d'usage (pages, écran) qui relèvent du guide ; `CONTOUR` est l'applet la plus lourde en
   `.text` (18 962 o, devant `ENTROPIC` 16 220 o).
 * Rack : non recompilé ni écouté ici.

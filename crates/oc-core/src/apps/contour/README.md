@@ -1,6 +1,6 @@
 # `CONTOUR`
 
-A multi-model envelope generator and two-quadrant CV modulator (journal/D-new-contour-envelope-applet):
+A multi-model envelope generator and two-quadrant CV modulator (journal/D-066):
 nine distinct envelope models, held by a classic `GATE` or triggered for a
 free or clock-synced length `SPAN`, times absolute or relative to that length,
 four internally routable CV ports, and a

@@ -865,7 +865,7 @@ pub enum AppId {
     /// free or on a clock (journal/D-062).
     Recorder,
     /// Multi-model envelope generator and two-quadrant CV modulator
-    /// (journal/D-new-contour-envelope-applet).
+    /// (journal/D-066).
     Contour,
 }
 
@@ -958,7 +958,7 @@ pub enum Category {
     Sound,
     /// Applets that play notes in turn on a clock.
     Sequence,
-    /// Envelopes, LFOs and CV shapers (journal/D-new-contour-envelope-applet).
+    /// Envelopes, LFOs and CV shapers (journal/D-066).
     Modulation,
 }
 

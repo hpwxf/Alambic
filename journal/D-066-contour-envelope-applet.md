@@ -1,8 +1,8 @@
-# D-new-contour-envelope-applet — The `CONTOUR` applet: multi-model envelope generator and CV modulator
+# D-066 — The `CONTOUR` applet: multi-model envelope generator and CV modulator
 
 | | |
 |---|---|
-| **Identifier** | D-new-contour-envelope-applet |
+| **Identifier** | D-066 |
 | **Date** | 2026-12-12 |
 | **Author** | Pascal Havé |
 | **Status** | adopted |

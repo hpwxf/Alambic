@@ -1,4 +1,4 @@
-//! The `CONTOUR` applet (journal/D-new-contour-envelope-applet): a multi-model envelope generator
+//! The `CONTOUR` applet (journal/D-066): a multi-model envelope generator
 //! and two-quadrant CV modulator.
 //!
 //! Nine envelope models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`,
@@ -326,7 +326,7 @@ const fn time_spec(name: &'static str) -> ParamSpec {
     ParamSpec::number(name, (0, TIME_COURSE), 10, 2, Unit::Octaves).assignable()
 }
 
-/// Parameter model of `CONTOUR` (journal/D-043, D-new-contour-envelope-applet): 16 assignable numbers
+/// Parameter model of `CONTOUR` (journal/D-043, D-066): 16 assignable numbers
 /// (matching `modulation::pool::MAX_SLOTS`) plus 5 choices.
 pub const PARAM_SPECS: [ParamSpec; 21] = [
     ParamSpec::choice("MODEL", &MODEL_NAMES),

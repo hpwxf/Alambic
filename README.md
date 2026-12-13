@@ -342,7 +342,7 @@ records and plays, every setting:
 ### `CONTOUR`
 
 A multi-model envelope generator and two-quadrant CV modulator in the
-`MODULATION` category (journal/D-new-contour-envelope-applet). The first page selects one of nine
+`MODULATION` category (journal/D-066). The first page selects one of nine
 models (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`,
 `DOUBLE`) and its main settings; the second holds any remaining model settings,
 continuous `SHAPE` (−100 % logarithmic to +100 % exponential) and `LEVEL` (0 to
