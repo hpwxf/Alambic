@@ -23,7 +23,7 @@ bon.
 | 25c | `ContourApp` (`mod.rs`, `view.rs`, `README.md`), catégorie `Category::Modulation` et `AppId::Contour` (index 13), 3 pages fixes / 16 paramètres CV, `CLOCK` avec repli sur `GATE` via `Tempo`, déclenchement manuel sur clic gauche, observables sonde (`ENV NOW`, `MOD NOW`, `PHASE`) ; 3 tests `Standalone`, 5 tests d'intégration (`tests/contour.rs`), scénarios `contour` et `contour_bounce` (+ mise à jour `app_menu_open`, `internal_clock`, `internal_routing`, `internal_routing_closed`), `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3r | ✅ |
 | 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R-new-contour de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
 | 25e | Revue en contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`, partie matérielle incluse) et corrections, ci-dessous | ✅ |
-| 25f | Essai sur le module (`TESTING.md` 9.3r), bon (2026-12-13, par l'utilisateur) ; seconde revue en contexte neuf des changements venus après 25e, et ses suites, ci-dessous ; clôture | ✅ |
+| 25f | Essai sur le module (`TESTING.md` 9.3r), bon (2026-12-13, par l'utilisateur), puis encore bon avec les suites de la seconde revue ; seconde revue en contexte neuf des changements venus après 25e, et ses suites, ci-dessous ; clôture | ✅ |
 
 ## Empreinte (`cargo xtask size`, 2026-12-13, branche `contour-applet`)
 
@@ -135,8 +135,6 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 
 ## Réserves
 
-* Les suites de la seconde revue (`SYNC` joué comme `GATE` sans tempo, mesure jusqu'à 10 s, pourcentage affiché après
-  la borne, `DADSR` sous `CONT`) sont venues après l'essai sur le module.
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
