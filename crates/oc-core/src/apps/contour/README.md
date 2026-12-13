@@ -41,7 +41,7 @@ accelerate with turn speed (journal/D-059).
 |---|---|
 | 1 | `MODEL`, then its first three settings |
 | 2 | remaining model settings (if any), `SHAPE` (`-100 %` log to `+100 %` exp, a small attack beside it bent as it is played), `LEVEL` (`0.0` to `5.0 V`) |
-| 3 | `MODE` (`GATE` / `SPAN` / `SYNC`), `SPAN` (`-`, `1 ms`–`10 s` or a clock ratio), `TIME` (`ABS` / `REL`), `RETRIG` (`CONT` / `RESET` / `LOCK`) |
+| 3 | `MODE` (`GATE` / `SPAN` / `SYNC`), `SPAN` (`-`, `1 ms`–`10 s` or a clock ratio), `TIME` (`ABS` / `REL`), `RETRIG` (`CONT` / `RESET` / `OFF`) |
 
 The settings are shared between the models: `ATTACK` set on `ADSR` is also
 `CYCLE`'s attack. Settings inactive for the chosen model or mode remain
@@ -87,7 +87,7 @@ span, `TIME ABS`, `CONT` retrigger.
   `SPAN`, or with the clock under `SYNC`. A CV input still moves a time by
   octaves, 1 V doubling it.
 * **`RETRIG`**: `CONT` restarts from the current level without clicks; `RESET`
-  jumps back to the resting level before starting; `LOCK` ignores new rising
+  jumps back to the resting level before starting; `OFF` ignores new rising
   edges until the current cycle completes and emits `EOC`.
 
 ## CV inputs

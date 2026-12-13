@@ -115,7 +115,7 @@ start). When `CLOCK` is routed it feeds `Tempo`; when `CLOCK` is `OFF`, `GATE` f
 `DOUBLE`), a unified continuous `SHAPE` (`-100 %` logarithmic to `+100 %` exponential via `oc_dsp::approx::exp2`, a
 small attack bent by it drawn beside its value), `MODE` (`GATE`, the gate's own length; `SPAN`, a triggered gate
 of length `SPAN` in milliseconds; `SYNC`, a triggered gate of a division `DIV` of `Tempo`'s period), `TIME` (`ABS`
-or `REL`, under `SPAN` and `SYNC` only) and `RETRIG` (`CONT` from the current level, `RESET` from zero, `LOCK` ignoring retriggers until `EOC`).
+or `REL`, under `SPAN` and `SYNC` only) and `RETRIG` (`CONT` from the current level, `RESET` from zero, `OFF` ignoring retriggers until `EOC`).
 
 **Relative times:** a time setting keeps one value, in hundredths of an octave (`0..=1_330`, the unit the probe and
 the CV inputs use, 1 V/oct). `TIME ABS` reads it as `1 ms × 2^(v/100)` (1 ms to 10 s), `TIME REL` as

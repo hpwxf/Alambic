@@ -8,7 +8,7 @@
 | Lot | Contenu | État |
 |---|---|---|
 | 25a | ADR D-new-contour-envelope-applet (`journal/D-new-contour-envelope-applet.md`), index `journal/README.md`, plan `etape-25-contour.md`, `PLAN.md` | ✅ |
-| 25b | `oc_core::apps::contour::{engine, preview}` : 9 modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`), courbe continue `SHAPE`, `MODE` `GATE`/`TRIG`, `RETRIG` `CONT`/`RESET`/`LOCK`, sorties `ENV`/`INV`/`MOD`/`EOC`, silhouette compressée en racine carrée et mise en évidence du segment ; 15 tests unitaires | ✅ |
+| 25b | `oc_core::apps::contour::{engine, preview}` : 9 modèles (`ADSR`, `AD`, `DADSR`, `VACTROL`, `DUCK`, `BOUNCE`, `CYCLE`, `STEP`, `DOUBLE`), courbe continue `SHAPE`, `MODE` `GATE`/`TRIG`, `RETRIG` `CONT`/`RESET`/`OFF`, sorties `ENV`/`INV`/`MOD`/`EOC`, silhouette compressée en racine carrée et mise en évidence du segment ; 15 tests unitaires | ✅ |
 | 25c | `ContourApp` (`mod.rs`, `view.rs`, `README.md`), catégorie `Category::Modulation` et `AppId::Contour` (index 13), 3 pages fixes / 16 paramètres CV, `CLOCK` avec repli sur `GATE` via `Tempo`, déclenchement manuel sur clic gauche, observables sonde (`ENV NOW`, `MOD NOW`, `PHASE`) ; 3 tests `Standalone`, 5 tests d'intégration (`tests/contour.rs`), scénarios `contour` et `contour_bounce` (+ mise à jour `app_menu_open`, `internal_clock`, `internal_routing`, `internal_routing_closed`), `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3r | ✅ |
 | 25d | Partage FlexRAM 10 / 6 (320 Kio ITCM / 192 Kio DTCM) dans `crates/oc-firmware/build.rs`, `crates/oc-firmware/MEMORY.md`, révision R-new-contour de D-038 et `journal/README.md` ; `cargo xtask ci` passe sans avertissement | ✅ |
 | 25e | Revue en contexte neuf (sous-agent Claude Code, brief `docs/agents/review.md`, partie matérielle incluse) et corrections, ci-dessous | ✅ |
@@ -96,12 +96,12 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 ## Réserves
 
 * Non encore essayé sur le module (`TESTING.md` 9.3r).
-* `SHAPE` et son symbole, `BREAK` / `SURGE`, `MODE` à trois états et `TIME ABS` / `REL`, venus après la revue (25e),
+* `SHAPE` et son symbole, `BREAK` / `SURGE`, `RETRIG OFF` (ex-`LOCK`), `MODE` à trois états et `TIME ABS` / `REL`, venus après la revue (25e),
   n'ont pas été relus par un contexte neuf.
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
-  types nommés ; `LOCK` en `MODE GATE` ignore une gate legato appuyée pendant le release (documenté) ; le champ 3 de
+  types nommés ; `RETRIG OFF` en `MODE GATE` ignore une gate legato appuyée pendant le release (documenté) ; le champ 3 de
   D-new-contour-envelope-applet porte des détails d'usage (pages, écran) qui relèvent du guide ; `CONTOUR` est l'applet la plus lourde en
   `.text` (18 962 o, devant `ENTROPIC` 16 220 o).
 * Comportement de `VACTROL` maintenu sous `GATE` à confirmer à l'essai sur le module (D-new-contour-envelope-applet § 5).

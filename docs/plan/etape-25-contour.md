@@ -38,7 +38,7 @@ l'enveloppe.
 * Trois pages fixes de quatre lignes au plus : page 1 (`MODEL` + 3 premiers réglages), page 2 (réglages restants du
   modèle, `SHAPE` de −100 % logarithmique à +100 % exponentiel, une petite attaque ainsi courbée dessinée à côté, `LEVEL` de `0,0` à `5,0 V`), page 3 (`MODE` `GATE` /
   `SPAN` / `SYNC`, la ligne `SPAN` qui montre `-`, `1 ms`–`10 s` ou un ratio `/16`–`X8` sur `Tempo` selon le mode,
-  `TIME` `ABS` / `REL` (durées en fraction de `SPAN` sous `SPAN` et `SYNC`), `RETRIG` `CONT` / `RESET` / `LOCK`).
+  `TIME` `ABS` / `REL` (durées en fraction de `SPAN` sous `SPAN` et `SYNC`), `RETRIG` `CONT` / `RESET` / `OFF`).
 * Les seize paramètres numériques sont assignables par CV (`MAX_SLOTS = 16`), aucun actif au démarrage.
 * Maintenir le bouton de l'encodeur gauche déclenche un gate (ou un trigger sous `MODE SPAN` ou `SYNC`) à la main.
 * Sonde : paramètres par nom d'écran (`SPAN` actif sous `MODE SPAN`, `DIV` sous `SYNC`, `TIME` sous les deux) et trois observables (`ENV NOW`, `MOD NOW`, `PHASE`).

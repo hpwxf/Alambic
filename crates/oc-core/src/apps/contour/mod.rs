@@ -189,7 +189,7 @@ pub enum Setting {
     /// Times in milliseconds (`ABS`) or as fractions of `SPAN` (`REL`),
     /// under `MODE SPAN` and `SYNC`.
     Time,
-    /// Retrigger behaviour (`CONT`, `RESET`, `LOCK`).
+    /// Retrigger behaviour (`CONT`, `RESET`, `OFF`).
     Retrig,
     /// Clock division for `SPAN` under `MODE SYNC`.
     Division,

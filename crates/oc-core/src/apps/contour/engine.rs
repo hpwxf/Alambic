@@ -144,12 +144,12 @@ pub enum Retrig {
     /// Resets the envelope to its resting level and restarts from the beginning.
     Reset,
     /// Ignores new rising edges until the running cycle finishes.
-    Lock,
+    Off,
 }
 
 impl Retrig {
     /// All retrigger modes in choice order.
-    pub const ALL: [Self; 3] = [Self::Continue, Self::Reset, Self::Lock];
+    pub const ALL: [Self; 3] = [Self::Continue, Self::Reset, Self::Off];
 
     /// Screen label.
     #[must_use]
@@ -157,7 +157,7 @@ impl Retrig {
         match self {
             Self::Continue => "CONT",
             Self::Reset => "RESET",
-            Self::Lock => "LOCK",
+            Self::Off => "OFF",
         }
     }
 
@@ -166,7 +166,7 @@ impl Retrig {
     pub const fn from_index(index: usize) -> Self {
         match index {
             1 => Self::Reset,
-            2 => Self::Lock,
+            2 => Self::Off,
             _ => Self::Continue,
         }
     }
@@ -464,8 +464,8 @@ impl Contour {
 
         // Handle rising edge according to RETRIG.
         if rising {
-            let locked = config.retrig == Retrig::Lock && self.phase != Phase::Idle;
-            if !locked {
+            let ignored = config.retrig == Retrig::Off && self.phase != Phase::Idle;
+            if !ignored {
                 self.trigger(config);
             }
         }
@@ -1211,16 +1211,16 @@ mod tests {
         let re = env.step(&reset_cfg, true, 0, 1_000);
         assert!(re.env_mv < 1_000, "reset retrig starts from 0");
 
-        // Lock: ignores retrigger while decaying.
-        let lock_cfg = Config {
-            retrig: Retrig::Lock,
+        // Off: ignores retrigger while decaying.
+        let off_cfg = Config {
+            retrig: Retrig::Off,
             ..base
         };
         let mut env = Contour::new();
-        run_ms(&mut env, &lock_cfg, true, 0, 10);
-        run_ms(&mut env, &lock_cfg, false, 0, 50);
+        run_ms(&mut env, &off_cfg, true, 0, 10);
+        run_ms(&mut env, &off_cfg, false, 0, 50);
         assert_eq!(env.phase(), Phase::Decay);
-        env.step(&lock_cfg, true, 0, 1_000);
+        env.step(&off_cfg, true, 0, 1_000);
         assert_eq!(env.phase(), Phase::Decay);
     }
 

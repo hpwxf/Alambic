@@ -1379,7 +1379,7 @@ or voltmeter, a gate/clock source on `TR1`.
      lasts half a clock period on a scope, and follows when the clock speeds
      up or slows down; back to `TIME ABS`, it reads milliseconds again.
    * `RETRIG`: `CONT` restarts from the current level with no jump; `RESET`
-     returns to rest first; `LOCK` ignores rising edges until `EOC` fires.
+     returns to rest first; `OFF` ignores rising edges until `EOC` fires.
 3. Internal audio VCA and chaining (D-048):
    * Put `SUPERSAW` or `TONE` in slot 2 and assign its `LEVEL` to `1:ENV`
      (`SET`); listen to its output across short (`< 5 ms`) and long
