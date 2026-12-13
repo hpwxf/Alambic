@@ -53,7 +53,7 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 * **historique** : `7f29202` seul ne liait pas le firmware (l'ITCM 8 / 8 débordait), R-new-contour ne venant qu'après. Ordre
   gardé, choix de l'auteur : ce commit montre pourquoi la part d'ITCM devait grandir. Après le rebase sur D-038 R15,
   il lie, avec l'avertissement `text-itcm` (3 500 o libres) ;
-* **suivi** : la ligne de la branche dans la table « En cours » de `PLAN.md` se tient sur `master`.
+* **suivi** : la branche n'était pas inscrite dans la table « En cours » de `PLAN.md` sur `master` ; sans objet depuis D-001 R8, qui a retiré cette table (les lignes se lisent dans les branches et les PR).
 
 ## Tests
 
