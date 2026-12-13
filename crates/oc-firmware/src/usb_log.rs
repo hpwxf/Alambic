@@ -59,7 +59,8 @@ pub(crate) fn init() {
     }
 }
 
-/// Runs `f` on the queue, with interrupts off: the panic handler logs too.
+/// Runs `f` on the queue, in the critical section its `Mutex` asks for: any
+/// context may log.
 pub(crate) fn with_queue<R>(f: impl FnOnce(&mut ByteQueue<LOG_BYTES>) -> R) -> R {
     interrupt::free(|cs| f(&mut QUEUE.borrow(cs).borrow_mut()))
 }

@@ -25,9 +25,11 @@ imxrt-rt = { version = "0.1", features = ["device"] }
 # interrupt vector table that `#[interrupt]` handlers land in. The chip
 # feature comes from the BSP, the version is the one it depends on.
 imxrt-ral = { version = "0.6", features = ["rt"] }
-# `log` forwards the panic message through the `log` facade before the SOS
-# blink; useful once the USB CDC backend below is up.
-teensy4-panic = { version = "0.3", features = ["log"] }
+# The SOS alone, without the `log` feature: nothing serves the USB after a
+# panic, so a formatted message would never leave the module, and formatting
+# it keeps every panic's text, location (a path of the build machine) and
+# `Debug` code in the image; `cargo xtask size` refuses it (journal/D-018).
+teensy4-panic = "0.3"
 # `critical-section-single-core` provides the critical-section impl that
 # `imxrt-log` needs on a bare-metal single-core target.
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
