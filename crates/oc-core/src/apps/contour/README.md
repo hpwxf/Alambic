@@ -62,7 +62,7 @@ release), `+40 %` exponential curve, `5.0 V` level, `GATE` mode, `SYNC OFF`,
 | `BOUNCE` | `DECAY`, `GRAVITY`, `COUNT` | `1`–`16` decreasing parabolic arches; `GRAVITY` `50 %` is even, higher accelerates like a falling ball, lower decelerates |
 | `CYCLE` | `ATTACK`, `DECAY`, `COUNT` | `1`–`16` repeating Attack–Decay cycles, or `INF` looping while `GATE` / `SPAN` is active before finishing the current cycle |
 | `STEP` | `ATTACK`, `HOLD`, `DECAY`, `COUNT` | Attack–Hold–Decay quantised onto `2`–`16` discrete voltage steps |
-| `DOUBLE` | `ATTACK`, `PEAK 1`, `TIME 2`, `DECAY` | dual-peak contour moving to `PEAK 1` over `ATTACK`, then to `100 %` over `TIME 2`, holding while active, then falling over `DECAY` |
+| `DOUBLE` | `ATTACK`, `BREAK`, `SURGE`, `DECAY` | a rise that breaks off at `BREAK` after `ATTACK`, then surges on to `100 %` over `SURGE`, holds while active, then falls over `DECAY` |
 
 ## Triggering, sync and retrigger
 
@@ -86,9 +86,9 @@ release), `+40 %` exponential curve, `5.0 V` level, `GATE` mode, `SYNC OFF`,
 A click on the right encoder opens the selected setting's input submenu
 (journal/D-036). All 16 numeric parameters take a CV input:
 
-* times (`ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD`, `TIME 2`, `SPAN`):
+* times (`ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD`, `SURGE`, `SPAN`):
   1 V/oct;
-* amounts (`SUSTAIN`, `STRIKE`, `RING`, `DEPTH`, `GRAVITY`, `PEAK 1`):
+* amounts (`SUSTAIN`, `STRIKE`, `RING`, `DEPTH`, `GRAVITY`, `BREAK`):
   20 % per volt (`0`–`5 V`);
 * `COUNT`: ~3 steps per volt (`0`–`5 V`);
 * `SHAPE`: 40 % per volt (`-2.5` to `+2.5 V`);
@@ -105,7 +105,7 @@ Below the four settings rows (`y = 40..64`), `CONTOUR` draws:
   using square-root time compression so short attacks stay visible beside long
   releases;
 * **a thickened and underlined segment** matching the currently selected
-  setting (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, `DELAY`, `HOLD`, `TIME 2`,
+  setting (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, `DELAY`, `HOLD`, `SURGE`,
   etc.);
 * **a live playhead** (vertical dotted guide and bead on the curve) tracking
   the running phase in real time;
@@ -118,7 +118,7 @@ Parameters use their screen names: times in octaves above 1 ms to the
 hundredth, amounts and `SHAPE` in percent, `LEVEL` in volts, `COUNT` as an
 integer (`17` = `INF`), choices by name (`DIV` active when `SYNC` is
 `ON`). Live observables: `ENV NOW` (V), `MOD NOW` (V) and `PHASE` (`IDLE`,
-`DELAY`, `ATTACK`, `HOLD`, `DECAY`, `SUSTAIN`, `RELEASE`, `STAGE2`, `BOUNCE`,
+`DELAY`, `ATTACK`, `HOLD`, `DECAY`, `SUSTAIN`, `RELEASE`, `SURGE`, `BOUNCE`,
 `CYCLE`).
 
 ```sh

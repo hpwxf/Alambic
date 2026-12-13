@@ -56,7 +56,7 @@ pub enum Model {
     Cycle,
     /// Quantised staircase Attack/Hold/Decay envelope.
     Step,
-    /// Dual-peak contour (`Attack -> Peak 1 -> Time 2 -> Peak 2 -> Decay`).
+    /// Dual-peak contour (`Attack -> Break -> Surge -> 100 % -> Decay`).
     Double,
 }
 
@@ -189,8 +189,8 @@ pub enum Phase {
     Sustain,
     /// Returning to rest after gate release.
     Release,
-    /// Second stage of `DOUBLE` (`PEAK 1 -> 100 %`).
-    Stage2,
+    /// Second stage of `DOUBLE` (`BREAK -> 100 %`).
+    Surge,
     /// Playing a bounce arch (`BOUNCE`).
     Bounce,
     /// Playing a repeating cycle (`CYCLE`).
@@ -209,7 +209,7 @@ impl Phase {
             Self::Decay => "DECAY",
             Self::Sustain => "SUSTAIN",
             Self::Release => "RELEASE",
-            Self::Stage2 => "STAGE2",
+            Self::Surge => "SURGE",
             Self::Bounce => "BOUNCE",
             Self::Cycle => "CYCLE",
         }
@@ -243,10 +243,10 @@ pub struct Config {
     pub gravity: u16,
     /// Count of bounces (`1..=16`), cycles (`1..=16` or [`COUNT_INF`]), or steps (`2..=16`).
     pub count: u8,
-    /// First peak level of `DOUBLE`, in thousandths (`0..=1_000`).
-    pub peak1: u16,
-    /// Second stage duration of `DOUBLE`, in microseconds.
-    pub time2_us: u32,
+    /// `BREAK`: the level where `DOUBLE`'s attack stops, in thousandths (`0..=1_000`).
+    pub break_level: u16,
+    /// `SURGE`: `DOUBLE`'s second rise, from `BREAK` to full, in microseconds.
+    pub surge_us: u32,
     /// Segment curve, in percent (`-100` log to `+100` exp, `0` linear).
     pub curve: i16,
     /// Peak output level, in millivolts (`0..=5_000`).
@@ -274,8 +274,8 @@ impl Default for Config {
             depth: 800,
             gravity: 750,
             count: 4,
-            peak1: 450,
-            time2_us: 180_000,
+            break_level: 450,
+            surge_us: 180_000,
             curve: 40,
             level_mv: FULL_SCALE_MV,
             trig_mode: TrigMode::Gate,
@@ -910,9 +910,9 @@ impl Contour {
         self.level = clamp01(self.raw);
     }
 
-    /// `DOUBLE`: `Attack -> Peak 1 -> Time 2 -> 100 % -> (Sustain if gate) -> Decay`.
+    /// `DOUBLE`: `Attack -> Break -> Surge -> 100 % -> (Sustain if gate) -> Decay`.
     fn step_double(&mut self, config: &Config, gate: bool, dt_us: u32) {
-        let peak1 = permille_to_f32(config.peak1);
+        let break_level = permille_to_f32(config.break_level);
         match self.phase {
             Phase::Idle => {
                 self.raw = 0.0;
@@ -921,17 +921,17 @@ impl Contour {
                 let dur = config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US);
                 self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
                 if self.elapsed_us >= dur {
-                    self.raw = peak1;
-                    self.start = peak1;
+                    self.raw = break_level;
+                    self.start = break_level;
                     self.elapsed_us = 0;
-                    self.phase = Phase::Stage2;
+                    self.phase = Phase::Surge;
                 } else {
                     let u = progress(self.elapsed_us, dur);
-                    self.raw = lerp(self.start, peak1, bend(u, config.curve));
+                    self.raw = lerp(self.start, break_level, bend(u, config.curve));
                 }
             }
-            Phase::Stage2 => {
-                let dur = config.time2_us.clamp(MIN_TIME_US, MAX_TIME_US);
+            Phase::Surge => {
+                let dur = config.surge_us.clamp(MIN_TIME_US, MAX_TIME_US);
                 self.elapsed_us = self.elapsed_us.saturating_add(dt_us);
                 if self.elapsed_us >= dur {
                     self.raw = 1.0;
@@ -1367,24 +1367,24 @@ mod tests {
     }
 
     #[test]
-    fn double_reaches_peak1_then_peak2_then_decays() {
+    fn double_reaches_its_break_then_surges_then_decays() {
         let mut env = Contour::new();
         let cfg = Config {
             model: Model::Double,
             attack_us: 20_000,
-            peak1: 400,
-            time2_us: 20_000,
+            break_level: 400,
+            surge_us: 20_000,
             decay_us: 20_000,
             curve: 0,
             trig_mode: TrigMode::Trig,
             span_us: 1_000,
             ..Config::default()
         };
-        let at_peak1 = run_ms(&mut env, &cfg, true, 0, 20);
-        assert_eq!(at_peak1.env_mv, 2_000);
-        assert_eq!(env.phase(), Phase::Stage2);
-        let at_peak2 = run_ms(&mut env, &cfg, false, 0, 20);
-        assert_eq!(at_peak2.env_mv, 5_000);
+        let at_break = run_ms(&mut env, &cfg, true, 0, 20);
+        assert_eq!(at_break.env_mv, 2_000);
+        assert_eq!(env.phase(), Phase::Surge);
+        let at_full = run_ms(&mut env, &cfg, false, 0, 20);
+        assert_eq!(at_full.env_mv, 5_000);
         assert_eq!(env.phase(), Phase::Decay);
         let done = run_ms(&mut env, &cfg, false, 0, 21);
         assert_eq!(done.env_mv, 0);
@@ -1422,7 +1422,7 @@ mod tests {
             let cfg = Config {
                 model,
                 attack_us: 50_000,
-                time2_us: 20_000,
+                surge_us: 20_000,
                 decay_us: 50_000,
                 release_us: 50_000,
                 curve: 0,

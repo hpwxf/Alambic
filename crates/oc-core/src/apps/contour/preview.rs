@@ -31,8 +31,8 @@ pub enum Highlight {
     Sustain,
     /// Release / recovery stage (`ADSR`, `DADSR`, `DUCK`).
     Release,
-    /// Second stage of `DOUBLE` (`PEAK 1` / `TIME 2`).
-    Stage2,
+    /// Second stage of `DOUBLE` (`BREAK` / `SURGE`).
+    Surge,
     /// Whole curve (`SHAPE`, `LEVEL`, `GRAVITY`, `COUNT`, `RING`, `DEPTH`).
     All,
 }
@@ -346,7 +346,7 @@ fn fill_double_layout(
     highlight: Highlight,
 ) {
     let w1 = visual_weight(config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US));
-    let w2 = visual_weight(config.time2_us.clamp(MIN_TIME_US, MAX_TIME_US));
+    let w2 = visual_weight(config.surge_us.clamp(MIN_TIME_US, MAX_TIME_US));
     let w4 = visual_weight(config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US));
     let w3 = if config.trig_mode == TrigMode::Gate {
         (w1 + w2 + w4) * 0.16
@@ -361,7 +361,7 @@ fn fill_double_layout(
     layout.sustain_end = (w3 > 0.0).then_some(t3);
     layout.hi = match highlight {
         Highlight::Attack => Some((0.0, t1)),
-        Highlight::Stage2 => Some((t1, t2)),
+        Highlight::Surge => Some((t1, t2)),
         Highlight::Decay => Some((t3, 1.0)),
         Highlight::All => Some((0.0, 1.0)),
         _ => None,
@@ -372,10 +372,10 @@ fn fill_double_layout(
             t1,
             stage_frac(env.stage_elapsed_us(), config.attack_us),
         )),
-        Phase::Stage2 => Some(lerp(
+        Phase::Surge => Some(lerp(
             t1,
             t2,
-            stage_frac(env.stage_elapsed_us(), config.time2_us),
+            stage_frac(env.stage_elapsed_us(), config.surge_us),
         )),
         Phase::Sustain => Some(f32::midpoint(t2, t3)),
         Phase::Decay => Some(lerp(
@@ -543,11 +543,11 @@ fn eval_at(config: &Config, layout: &Layout, x: f32) -> f32 {
             }
         }
         Model::Double => {
-            let peak1 = permille_to_f32(config.peak1);
+            let break_level = permille_to_f32(config.break_level);
             if x < t1 {
-                lerp(0.0, peak1, seg_bend(x, 0.0, t1, config.curve))
+                lerp(0.0, break_level, seg_bend(x, 0.0, t1, config.curve))
             } else if x < t2 {
-                lerp(peak1, 1.0, seg_bend(x, t1, t2, config.curve))
+                lerp(break_level, 1.0, seg_bend(x, t1, t2, config.curve))
             } else if x < t3 {
                 1.0
             } else {

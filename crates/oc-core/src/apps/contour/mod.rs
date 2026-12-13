@@ -131,7 +131,7 @@ const PHASE_NAMES: [&str; 10] = [
     Phase::Decay.name(),
     Phase::Sustain.name(),
     Phase::Release.name(),
-    Phase::Stage2.name(),
+    Phase::Surge.name(),
     Phase::Bounce.name(),
     Phase::Cycle.name(),
 ];
@@ -163,10 +163,10 @@ pub enum Setting {
     Gravity,
     /// Bounce / cycle / step count (`1..=16`, `17` = `INF` on `CYCLE`).
     Count,
-    /// First peak level of `DOUBLE` (`0` – `100 %`).
-    Peak1,
-    /// Second stage duration of `DOUBLE` (`1 ms` – `10 s`).
-    Time2,
+    /// Level where `DOUBLE`'s attack breaks off (`0` – `100 %`).
+    Break,
+    /// `DOUBLE`'s second rise, from `BREAK` to full (`1 ms` – `10 s`).
+    Surge,
     /// Segment curve (`-100 %` log to `+100 %` exp).
     Shape,
     /// Peak output level (`0.0` – `5.0 V`).
@@ -198,8 +198,8 @@ impl Setting {
         Self::Depth,
         Self::Gravity,
         Self::Count,
-        Self::Peak1,
-        Self::Time2,
+        Self::Break,
+        Self::Surge,
         Self::Shape,
         Self::Level,
         Self::TrigMode,
@@ -233,8 +233,8 @@ impl Setting {
             Self::Depth => 8,
             Self::Gravity => 9,
             Self::Count => 10,
-            Self::Peak1 => 11,
-            Self::Time2 => 12,
+            Self::Break => 11,
+            Self::Surge => 12,
             Self::Shape => 13,
             Self::Level => 14,
             Self::Span => 15,
@@ -251,14 +251,14 @@ impl Setting {
             | Self::Release
             | Self::Delay
             | Self::Hold
-            | Self::Time2
+            | Self::Surge
             | Self::Span => Some(TIME_RATE),
             Self::Sustain
             | Self::Strike
             | Self::Ring
             | Self::Depth
             | Self::Gravity
-            | Self::Peak1 => Some(amount::RATE),
+            | Self::Break => Some(amount::RATE),
             Self::Count => Some(COUNT_RATE),
             Self::Shape => Some(SHAPE_RATE),
             Self::Level => Some(ENV_LEVEL_RATE),
@@ -286,7 +286,7 @@ impl Setting {
             Self::Decay => Highlight::Decay,
             Self::Sustain | Self::Span => Highlight::Sustain,
             Self::Release => Highlight::Release,
-            Self::Peak1 | Self::Time2 => Highlight::Stage2,
+            Self::Break | Self::Surge => Highlight::Surge,
             Self::Shape | Self::Level | Self::Ring | Self::Depth | Self::Gravity | Self::Count => {
                 Highlight::All
             }
@@ -329,8 +329,8 @@ pub const PARAM_SPECS: [ParamSpec; 21] = [
     amount::spec("DEPTH"),
     amount::spec("GRAVITY"),
     ParamSpec::number("COUNT", (1, MAX_COUNT), 1, 0, Unit::None).assignable(),
-    amount::spec("PEAK 1"),
-    time_spec("TIME 2"),
+    amount::spec("BREAK"),
+    time_spec("SURGE"),
     ParamSpec::number("SHAPE", (-MAX_CURVE, MAX_CURVE), 5, 0, Unit::Percent).assignable(),
     ParamSpec::number("LEVEL", (0, FULL_SCALE_MV), LEVEL_STEP_MV, 3, Unit::Volts).assignable(),
     ParamSpec::choice("MODE", &TRIG_MODE_NAMES),
@@ -363,8 +363,8 @@ const DEFAULTS: [i32; 21] = [
     800,   // DEPTH: 80 %
     750,   // GRAVITY: 75 %
     4,     // COUNT: 4
-    450,   // PEAK 1: 45 %
-    750,   // TIME 2: ~180 ms
+    450,   // BREAK: 45 %
+    750,   // SURGE: ~180 ms
     40,    // SHAPE: +40 %
     5_000, // LEVEL: 5.0 V
     0,     // TRIG MODE: GATE
@@ -426,8 +426,8 @@ const STEP_P1: [Setting; 4] = [
 const DOUBLE_P1: [Setting; 4] = [
     Setting::Model,
     Setting::Attack,
-    Setting::Peak1,
-    Setting::Time2,
+    Setting::Break,
+    Setting::Surge,
 ];
 
 /// Page 2 rows per model: remaining model settings plus `SHAPE` and `LEVEL`.
@@ -582,8 +582,8 @@ impl ContourApp {
                     depth: 800,
                     gravity: 750,
                     count: 4,
-                    peak1: 450,
-                    time2_us: 180_000,
+                    break_level: 450,
+                    surge_us: 180_000,
                     curve: 40,
                     level_mv: FULL_SCALE_MV,
                     trig_mode: TrigMode::Gate,
@@ -769,8 +769,8 @@ impl ContourApp {
             depth: amount(Setting::Depth),
             gravity: amount(Setting::Gravity),
             count: u8::try_from(self.played(Setting::Count, assigned)).unwrap_or(4),
-            peak1: amount(Setting::Peak1),
-            time2_us: time(Setting::Time2),
+            break_level: amount(Setting::Break),
+            surge_us: time(Setting::Surge),
             curve: i16::try_from(
                 self.played(Setting::Shape, assigned)
                     .clamp(-MAX_CURVE, MAX_CURVE),
@@ -1011,7 +1011,7 @@ impl ContourApp {
             Setting::Attack
             | Setting::Decay
             | Setting::Release
-            | Setting::Time2
+            | Setting::Surge
             | Setting::Span => {
                 write_time(&mut line, time_micros(value));
             }
@@ -1206,7 +1206,7 @@ impl App for ContourApp {
                     Phase::Decay => 4,
                     Phase::Sustain => 5,
                     Phase::Release => 6,
-                    Phase::Stage2 => 7,
+                    Phase::Surge => 7,
                     Phase::Bounce => 8,
                     Phase::Cycle => 9,
                 };
