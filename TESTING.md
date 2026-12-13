@@ -470,7 +470,10 @@ invariant is broken. The checks include, among others:
 * `stack-depth`: the deepest main path plus every handler, against `.stack`
   (`xtask::stack_check`);
 * `float-formatting`: no float formatting from `core` in the image, the
-  function that brings it named (`xtask::symbol_check`, journal/D-038).
+  function that brings it named (`xtask::symbol_check`, journal/D-038);
+* `panic-formatting`: the panic handler does not format its message, and
+  `host-paths`: no path of the build machine (home, workspace, toolchain) in
+  the loaded sections (`xtask::panic_check`, journal/D-018).
 
 The pure parser/checklist logic lives in `xtask::size_check` and is covered by
 `cargo test -p xtask` with fixture text (no firmware build required).
@@ -556,8 +559,9 @@ Record the results in the step's progress file, not here.
    - **2 flashes** — ADC inputs mapped
    - **3 flashes** — triggers mapped; SPI is about to claim pin 13
    - **9 flashes (Morse SOS), pause, repeat** — Rust panic (`teensy4-panic`),
-     not a boot stage. Open the USB serial port if it was already up, or
-     bisect which `expect`/`panic!` fires.
+     not a boot stage. The panic's message is not kept (journal/D-018):
+     the USB log's last lines, if a terminal had the port open, say how far
+     the module got; then bisect which `expect`/`panic!` fires.
    After stage 3 the LED pad becomes SPI SCK and must not be read as a
    status light anymore.
 3. **USB CDC log.** On the host (macOS example):
@@ -599,9 +603,8 @@ Record the results in the step's progress file, not here.
    bootloader, and the `settings-stress` lines (9.5c). Nothing is printed
    periodically: whether the loop runs, its profile and the inputs come from
    the probe (9.1b: `cargo probe info`, `stats`, `stream`, `inputs`). A
-   panic still writes its message to the log, but nothing sends it any more
-   once the panic handler blinks the SOS (journal/D-029;
-   issue #64).
+   panic writes nothing to the log: the handler only blinks the SOS
+   (journal/D-018; issue #64).
 4. Power the module (Eurorack rail or USB). Expect the OLED to first show the
    boot splash screen for about 1.5 seconds: the name and version
    (`O&C Alambic vX.Y.Z`) centred on screen and, under it, the build

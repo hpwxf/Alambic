@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-018 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-13 (last revision, [R-new-silent-panic](#r-new-silent-panic)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`[profile.release]`), `ec140ed` (`teensy4-panic`), `3f50a42` (`teensy4-panic` 0.3 and `log`); revisions: see [R1](#r1) |
-| **Relations** | the optimisation level per crate is D-038's (revision of 2026-11-26); the USB log, D-029 (revision of 2026-11-17); a panic in the audio interrupt, D-033; a panic caught in VCV Rack, D-015 |
+| **Commits** | `1524760` (`[profile.release]`), `ec140ed` (`teensy4-panic`), `3f50a42` (`teensy4-panic` 0.3 and `log`); revisions: see [R1](#r1); the panic's message no longer formatted, refused by `cargo xtask size` ([R-new-silent-panic](#r-new-silent-panic)) |
+| **Relations** | the optimisation level per crate is D-038's (revision of 2026-11-26); the USB log, D-029 (revision of 2026-11-17); a panic in the audio interrupt, D-033; a panic caught in VCV Rack, D-015; `cargo xtask size`'s rows, D-038 |
 
 ## 1. Context
 
@@ -17,7 +17,9 @@ does on an arithmetic error, and the profile it is built with (size, speed, debu
 Two needs appeared later:
 
 * the optimisation level became a question of memory, the ITCM the code runs from, settled by D-038 ([R1](#r1));
-* the audio interrupt (D-033) is a second context in which a panic can happen.
+* the audio interrupt (D-033) is a second context in which a panic can happen;
+* what the panic handler keeps in the image: formatting a message that never leaves the module costs memory and
+  writes the build machine's paths into every image ([R-new-silent-panic](#r-new-silent-panic)).
 
 ## 2. Options considered
 
@@ -35,14 +37,22 @@ Two needs appeared later:
 * fat LTO and a single codegen unit, or Cargo's defaults;
 * `debug = 2`, or no debug information.
 
+**What the panic handler does with the message** ([R-new-silent-panic](#r-new-silent-panic)):
+
+* **L** — format it into the USB log's queue (`teensy4-panic`'s `log` feature), then blink the SOS;
+* **S** — blink the SOS only, the message left unread;
+* **P** — keep it across a reboot and send it at the next start (issue #64).
+
 ## 3. Decision
 
 **B**, with this profile:
 
 * `overflow-checks = true` in `[profile.release]`. The profile is shared by the whole workspace: the firmware, `xtask`
   and VCV Rack's `staticlib` alike.
-* A panic runs `teensy4-panic` with its `log` feature: the message goes into the USB log's queue, then the LED blinks
-  an SOS forever. Nothing serves the USB after a panic, so the message never leaves the module ([R1](#r1)).
+* A panic runs `teensy4-panic` without its `log` feature: the LED blinks an SOS forever, and the message is not
+  formatted (**S**, [R-new-silent-panic](#r-new-silent-panic)).
+* `cargo xtask size` refuses an image whose panic handler formats its message (`panic-formatting`) or that holds a
+  path of the build machine (`host-paths`), in `xtask::panic_check` ([R-new-silent-panic](#r-new-silent-panic)).
 * `lto = "fat"`, `codegen-units = 1`.
 * `debug = 2`: it costs nothing in flash and `cargo xtask size` needs it.
 * The optimisation level is D-038's: `"s"` by default, `3` only for a crate whose reason is written next to it in the
@@ -59,6 +69,15 @@ Two needs appeared later:
   reads it.
 * **Fat LTO and one codegen unit.** Not recorded at the time.
 * **The optimisation level.** See D-038, revision of 2026-11-26 ([R1](#r1)).
+* **S rather than L** ([R-new-silent-panic](#r-new-silent-panic)). Nothing serves the USB after a panic, so L's
+  message never left the module ([R1](#r1)); formatting it kept every panic site's text, its `Location` and `core`'s
+  `Debug` code in the image, about 12.6 KiB of ITCM and 20.6 KiB of constants, with the absolute paths of the
+  dependencies' sources on the machine that built it.
+* **S rather than P, for now.** P needs a record that survives the reset, a crash-loop guard and a reading at start-up;
+  it is prepared, not decided (issue #64). It would format the message again, and revise this entry and the
+  `panic-formatting` row first.
+* **Two rows rather than one.** `panic-formatting` names the cause; `host-paths` names the symptom whatever brings it
+  in, and its prefixes are the build machine's own directories (home, workspace, toolchain), not a guessed list.
 
 ## 5. What would change our mind
 
@@ -67,7 +86,7 @@ Two needs appeared later:
   `RATCHET` (2026-11-17); see the open points.
 * A panic in the audio interrupt (D-033): the SOS stops the loop too, so the screen says nothing.
 * A panic on the module that cannot be diagnosed without its message: keep the message across a reboot, as prepared in
-  issue #64, recorded as a revision of this entry before any code.
+  issue #64 (P), recorded as a revision of this entry before any code; the SOS alone gives no file, line or text.
 
 ## Open points (review of 2026-11-16)
 
@@ -107,3 +126,30 @@ Two drifts between the text and the code, each caused by another decision:
 
 The signal "a panic in an ISR (D-023)" now reads "a panic in the audio interrupt (D-033)": the interrupt exists since
 the audio path. An open point is added on what the outputs do after a panic, since the DAC is fed by DMA.
+
+<a id="r-new-silent-panic"></a>
+
+### R-new-silent-panic — 2026-12-13: the panic's message no longer formatted
+
+* A review of the image's symbols and strings found the panic machinery formatted for nothing: `teensy4-panic`'s `log`
+  feature formats `PanicInfo` into the USB log's queue, which nothing sends after a panic ([R1](#r1)). It kept
+  `<&PanicInfo as Display>::fmt`, `core::fmt`'s `Debug` builders, the `Debug` of every error passed to `expect`
+  (`PinPortIncompatibleError`, `UsbError`, `sequential-storage`'s `PageState`), every panic message, and every panic
+  site's `Location`: 109 source paths, 35 of them absolute under the builder's home directory (Cargo's registry,
+  rustup's toolchain). It also kept `i32::clamp` out of line with its `min > max` message, from `NOTES`' choice list.
+* The feature is dropped (option S). Against `master` (`9c5bcee`): `.text` 259 848 → 246 920 B (−12 928), `.rodata`
+  69 660 → 48 576 B (−21 084), free ITCM 66.2 → 78.9 KiB; stack estimate unchanged (main 11 424 B, interrupt 520 B).
+  A panic still stops the module with the SOS; the USB log's messages are unchanged.
+* `cargo xtask size` gains two rows (`xtask::panic_check`): `panic-formatting` fails when `PanicInfo` or its message
+  has a formatter in the image; `host-paths` fails when the loaded sections hold the workspace's path, the sysroot's,
+  the home directory's (`HOME`, `USERPROFILE`, `CARGO_HOME`) or `/rustc/`. Run on `master`'s image, both fail; on this
+  one, both pass.
+* A panic's message no longer brings `core`'s float formatting either (D-038's `float-formatting`): an `f32` put in a
+  `panic!` message for the trial left that row passing and `.text` +40 B.
+* The SOS itself is unchanged (`teensy4_panic::sos`, the feature only logged before it). No panic can be triggered on
+  demand on the module; TESTING.md 9.1's SOS reading is the check when one happens.
+* Reviewed by a fresh context (2026-12-13): nothing blocking; the path cut at its `.rs`, a prefix inside a path found,
+  prefixes under 3 bytes ignored and a formatted `Location` refused, each pinned by a test; `float-formatting`'s stated
+  cause corrected.
+* L and P are now listed in field 2; P stays issue #64's.
+

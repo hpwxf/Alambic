@@ -105,10 +105,17 @@ it already, this file only points to it.
   read it per period.
 * `cargo xtask size` fails (`float-formatting`) when the image holds
   `core`'s formatting of floats, about 11 KiB of ITCM, and names the
-  function that uses it. It comes in by a panic message that formats an
-  `f32`, `f32::clamp`'s with bounds known only at run time most often:
-  bound with `oc_dsp::approx::hold`, and never format an `f32` in a
-  message the firmware builds (journal/D-038).
+  function that uses it. Since the panic handler no longer formats its
+  message (journal/D-018), a panic's `f32` no longer brings it: only an
+  `f32` the firmware formats itself does, in a log line or for the
+  probe. Never format one; bound with `oc_dsp::approx::hold` where an
+  `f32::clamp` would panic (journal/D-038).
+* A panic blinks the SOS and its message is never formatted: nothing
+  would send it. `cargo xtask size` fails (`panic-formatting`) when the
+  panic handler formats `PanicInfo`, which keeps every panic's text,
+  location and `Debug` code, about 12 KiB of ITCM; and (`host-paths`) when
+  the image holds a path of the build machine. Never re-enable
+  `teensy4-panic`'s `log` feature (journal/D-018).
 * `cargo xtask size` ends with each applet's share of `.text`, estimated
   from the image's symbols (`xtask::applet_size`): the functions named in
   `oc_core::apps::<applet>` or `oc_dsp::<applet>`, which `dyn App` keeps

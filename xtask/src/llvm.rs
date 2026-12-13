@@ -10,7 +10,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use crate::{cargo, paths};
-use xtask::{applet_size, size_check, stack_check, symbol_check};
+use xtask::{applet_size, panic_check, size_check, stack_check, symbol_check};
 
 /// Stable `llvm-size` flags: long option names, `SysV` table, hex radix.
 ///
@@ -65,6 +65,10 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
         &symbols,
         &symbol_check::formatter_references(&disassembly),
     ));
+    report
+        .items
+        .push(panic_check::check_panic_formatting(&symbols));
+    report.items.push(host_paths(elf)?);
     println!("{}", size_check::format_checklist(&report));
     println!();
     println!(
@@ -127,6 +131,48 @@ fn functions(elf: &Path) -> Result<Vec<applet_size::Symbol>> {
     }
     let text = String::from_utf8(output.stdout).context("llvm-nm wrote non-UTF-8 output")?;
     Ok(applet_size::parse_nm(&text))
+}
+
+/// The `host-paths` row for `elf`: the bytes of the sections it loads,
+/// searched for the build machine's directories (`xtask::panic_check`).
+fn host_paths(elf: &Path) -> Result<size_check::CheckItem> {
+    use object::{Object as _, ObjectSection as _, SectionFlags};
+
+    let data = std::fs::read(elf).with_context(|| format!("cannot read {}", elf.display()))?;
+    let file = object::File::parse(&*data)
+        .with_context(|| format!("cannot parse {} as an object file", elf.display()))?;
+    let mut sections = Vec::new();
+    for section in file.sections() {
+        let SectionFlags::Elf { sh_flags, .. } = section.flags() else {
+            continue;
+        };
+        if sh_flags.0 & object::elf::SHF_ALLOC.0 == 0 {
+            continue;
+        }
+        // A `NOBITS` section (`.bss`, `.uninit`) has no bytes to read.
+        let bytes = section
+            .data()
+            .with_context(|| format!("cannot read a section of {}", elf.display()))?;
+        sections.push(panic_check::LoadedSection {
+            name: section.name().unwrap_or("?"),
+            bytes,
+        });
+    }
+    let mut prefixes = vec![
+        paths::workspace_root().display().to_string(),
+        sysroot()?.display().to_string(),
+        // Where a prebuilt `core` says its sources were.
+        "/rustc/".to_owned(),
+    ];
+    // The home directory holds Cargo's registry and rustup's toolchains,
+    // wherever the workspace is.
+    prefixes.extend(
+        ["HOME", "USERPROFILE", "CARGO_HOME"]
+            .into_iter()
+            .filter_map(|name| std::env::var(name).ok()),
+    );
+    let prefixes: Vec<&str> = prefixes.iter().map(String::as_str).collect();
+    Ok(panic_check::check_host_paths(&sections, &prefixes))
 }
 
 /// Each applet's share of the code in `elf`, from its `symbols` (see

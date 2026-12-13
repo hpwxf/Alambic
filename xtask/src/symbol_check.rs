@@ -3,11 +3,12 @@
 //!
 //! `core`'s formatting of floating-point numbers (Grisu, Dragon4, their
 //! tables) costs about 11 KiB of ITCM, and nothing on the module prints a
-//! float: it is reached only by accident, most often through the message of
-//! a panic that formats an `f32` (`f32::clamp`'s `min > max` assertion,
-//! whose bounds are not constants). The panic path is never meant to run,
-//! but its formatting is linked all the same; this check names it so that
-//! the byte count does not have to.
+//! float: it is reached only by accident. A panic's message once brought it
+//! (`f32::clamp`'s `min > max` assertion, whose bounds are not constants);
+//! since the panic handler no longer formats its message (journal/D-018),
+//! only an `f32` the firmware formats itself, in a log line or for the
+//! probe, does. This check names it so that the byte count does not have
+//! to.
 //!
 //! It also names who uses it. A panic message does not call the formatter:
 //! it puts its address in a `fmt::Arguments`, which the code builds in two
@@ -250,7 +251,7 @@ pub fn check_float_formatting(symbols: &[Symbol], references: &[FormatterReferen
         id: "float-formatting",
         status: CheckStatus::Fail,
         detail: format!(
-            "{} functions, {bytes} B of float formatting from `core` ({largest}); {callers}: an `f32` formatted, most often in a panic message such as `f32::clamp`'s; bound with `oc_dsp::approx::hold` (journal/D-038, D-039)",
+            "{} functions, {bytes} B of float formatting from `core` ({largest}); {callers}: an `f32` formatted by the firmware, in a log line or for the probe: never format one, and bound with `oc_dsp::approx::hold` where an `f32::clamp` would panic (journal/D-018, D-038, D-039)",
             found.len(),
         ),
     }
