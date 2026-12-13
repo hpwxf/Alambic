@@ -1388,7 +1388,10 @@ or voltmeter, a gate/clock source on `TR1`.
      starts on the same tick the first finishes.
 4. Two-quadrant CV VCA (`MOD`): patch a bipolar LFO into `CV1`, route `IN` to
    `CV1`, observe C (`MOD`) on a scope — the LFO keeps its sign and its
-   amplitude follows `ENV`; setting `IN` to `OFF` returns `MOD` to `0 V`.
+   amplitude follows `ENV`; setting `IN` to `OFF` turns `MOD` into the gate
+   played: under `MODE SPAN` with `SPAN` near 200 ms, a short pulse on `TR1`
+   gives C a +5 V gate of about 200 ms on the scope, closing while `ENV`'s
+   release goes on.
    With `IN` at `OFF`, assign `LEVEL` to `CV1` (`SET`) and patch a voltage
    into `CV1`: the peak of A follows it, as with the same assignment on
    `CV2`.

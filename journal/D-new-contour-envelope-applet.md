@@ -104,8 +104,11 @@ Usage details (models, settings, pages, screen, probe) live in the applet's guid
 
 * `ENV` (A): main envelope, `0` to `LEVEL` (`0..=5.0 V`, default `5.0 V`);
 * `INV` (B): inverted envelope, `LEVEL - ENV`;
-* `MOD` (C): two-quadrant CV VCA, `IN × env_norm × (LEVEL / 5 V)`, clamped to `[CV_OUT_MIN_MV, CV_OUT_MAX_MV]`, `0 V`
-  when `IN` is `OFF`;
+* `MOD` (C): two-quadrant CV VCA, `IN × env_norm × (LEVEL / 5 V)`, clamped to `[CV_OUT_MIN_MV, CV_OUT_MAX_MV]`; when
+  `IN` reads nothing (routed `OFF`), the gate played instead, `0` or `+5 V`: the gate in under `MODE GATE`, the span a
+  trigger opens under `SPAN` and `SYNC`, from the attack on (after `DADSR`'s `DELAY`). A product with nothing is a
+  constant 0 V, so the gate costs no capability; the applet learns it from `App::set_sourced`, which tells CV lanes as
+  well as trigger lanes (`Sourced`);
 * `EOC` (D): 5 ms, +5 V trigger pulse emitted when a cycle returns to rest.
 
 **Three input ports:** `GATE` (`TR1` at start, `Rest::Low`), `CLOCK` (`OFF` at start, `Rest::Low`) and `IN` (`OFF` at
@@ -157,6 +160,13 @@ at the right edge.
   unit changing setting by setting would make each one's value ambiguous to the probe and its CV input, and an
   envelope mixing both has little use. Keeping each value in octaves, relative to 1 ms or to `SPAN`, leaves the
   probe, the CV rate and the patch files unchanged.
+* **The gate on `MOD` when `IN` reads nothing rather than a fifth port or a choice for `EOC`:** an instance publishes
+  four lanes at most (`Bus`), all four in use; widening the bus for every applet, or a setting sharing `EOC` with the
+  gate (one page more, a port named by neither), costs more than reusing a product that is 0 V with nothing to
+  multiply. What is lost is `IN × ENV` and the gate at once on jacks under `SPAN` or `SYNC`; a second `CONTOUR` on the
+  same `GATE`, `IN` at `OFF`, gives the gate (the same one under `SYNC`; under `SPAN`, its own `SPAN` set alike). Inside
+  the module `IN × ENV` is an assignment's `MUL` on `ENV` anyway. The gate rather than `ENV > 0`: a release outlasts
+  the span, and `DUCK` never rests at zero.
 * **No default CV assignments rather than pre-wired `CV1`–`CV4`:** avoids stray modulation from cables patched for
   other slots (D-061 R6).
 
@@ -167,6 +177,7 @@ at the right edge.
   audio-rate rendering would be considered.
 * **`VACTROL` under `GATE` on the module:** if trials on hardware feel better with purely percussive triggering
   regardless of `GATE` length, `VACTROL` can be revised to ignore gate hold.
+* **`IN × ENV` and the gate wanted at once on jacks:** a fifth lane per instance, a revision of D-046.
 * **Relative times wanted under `GATE`:** relative to the last measured gate, a note late; not done.
 * **Self-patching demand:** if users want a single `CONTOUR` instance to feed `1:EOC` back into its own `GATE` or
   `1:ENV` into its own `DECAY`, D-048 can be revised separately to allow one-tick-delayed self-routing.

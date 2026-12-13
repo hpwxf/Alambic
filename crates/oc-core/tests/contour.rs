@@ -334,3 +334,48 @@ fn an_assignment_reads_its_jack_whatever_the_in_port_is_routed_to() {
     assert!(on_cv2 > 0, "LEVEL on CV2 at 2 V moves ENV, got {on_cv2} mV");
     assert_eq!(on_cv1, on_cv2, "CV1 and CV2 read alike");
 }
+
+#[test]
+fn mod_carries_the_gate_played_while_in_reads_nothing() {
+    let mut engine = contour_engine();
+    // `MODE SPAN`, a span of about 20 ms (100ths of an octave above 1 ms),
+    // a long release that outlasts it.
+    {
+        let app = engine.apps_mut().at_mut(0).unwrap();
+        app.set(Setting::Mode as usize, ParamValue::Choice(1))
+            .unwrap();
+        app.set(Setting::Span as usize, ParamValue::Number(432))
+            .unwrap();
+        app.set(Setting::Release as usize, ParamValue::Number(900))
+            .unwrap();
+    }
+    let pulse = |engine: &mut MockEngine| {
+        engine.parts_mut().2.set(TriggerChannel::One, true);
+        tick(engine);
+        engine.parts_mut().2.set(TriggerChannel::One, false);
+    };
+
+    // `IN` reads nothing at start: `MOD` is the span's gate, at +5 V.
+    pulse(&mut engine);
+    assert_eq!(engine.app::<ContourApp>().outputs().mod_mv, 5_000);
+    run_ms(&mut engine, 15);
+    assert_eq!(engine.app::<ContourApp>().outputs().mod_mv, 5_000);
+    run_ms(&mut engine, 10);
+    let out = engine.app::<ContourApp>().outputs();
+    assert_eq!(out.mod_mv, 0, "the gate closes with the span");
+    assert!(out.env_mv > 0, "while the release goes on");
+
+    // `IN` on a jack: `MOD` is `IN x ENV` again, 0 V for 0 V in.
+    engine
+        .apps_mut()
+        .set_input(0, 2, InputSource::Jack(0))
+        .unwrap();
+    pulse(&mut engine);
+    run_ms(&mut engine, 5);
+    assert_eq!(engine.app::<ContourApp>().outputs().mod_mv, 0);
+
+    // `IN` back to nothing: the gate again.
+    engine.apps_mut().set_input(0, 2, InputSource::Off).unwrap();
+    tick(&mut engine);
+    assert_eq!(engine.app::<ContourApp>().outputs().mod_mv, 5_000);
+}

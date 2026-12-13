@@ -12,11 +12,11 @@ live silhouette on screen. It lives in the `MODULATION` column of the app menu.
 |---|---|---|
 | `ENV` | A | main envelope, `0` to `LEVEL` (`5.0 V` at start) |
 | `INV` | B | inverted envelope, `LEVEL - ENV` |
-| `MOD` | C | two-quadrant CV VCA, `IN × ENV / 5 V` (0 V when `IN` is `OFF`) |
+| `MOD` | C | two-quadrant CV VCA, `IN × ENV / 5 V`; when `IN` is `OFF`, the gate played at +5 V (below) |
 | `EOC` | D | end-of-cycle trigger: +5 V for 5 ms when a cycle returns to rest |
 | `GATE` | `TR1` | triggers and/or holds the envelope according to `MODE` |
 | `CLOCK` | `OFF` | clock source for `MODE SYNC`; when `OFF`, `GATE`'s rate is measured instead |
-| `IN` | `OFF` | CV signal scaled by the envelope onto `MOD` |
+| `IN` | `OFF` | CV signal scaled by the envelope onto `MOD`; at `OFF`, `MOD` carries the gate |
 
 All four outputs are control voltages (`PortSignal::Cv`), so any other slot can
 read them without a cable (journal/D-048):
@@ -26,7 +26,14 @@ read them without a cable (journal/D-048):
 * route `1:EOC` to a second `CONTOUR` slot's `GATE` input to chain multi-stage
   envelopes in cascade;
 * patch a bipolar LFO or `NOTES`/`RECORDER` CV into `IN` to dose its amplitude
-  on `MOD` while keeping its sign.
+  on `MOD` while keeping its sign;
+* leave `IN` at `OFF` to take the gate played from `MOD`: +5 V while the
+  envelope is held, the gate in under `MODE GATE`, the span a trigger opens
+  under `SPAN` or `SYNC` (a trigger-to-gate converter, its length set by
+  `SPAN` or locked to the clock by `DIV`), from the attack on for `DADSR`
+  (after `DELAY`). It closes with the span, whatever the release or a
+  `DUCK` does after it. Only the routing counts: `IN` on an unplugged jack
+  reads 0 V, and `MOD` is then 0 V.
 
 Holding the left encoder switch fires a manual gate (or a trigger under `MODE SPAN` or `SYNC`)
 for auditioning without a cable.

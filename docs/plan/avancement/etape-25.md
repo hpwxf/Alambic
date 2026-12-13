@@ -45,10 +45,19 @@ comme `SUPERSAW` dessine sa forme d'onde à côté de son `SHAPE`. Tests : `it_r
 `SYNC` ; sous `GATE`, elle et `TIME` gardent leur valeur et la sonde les dit inactives. `TIME REL`, sous `SPAN` et
 `SYNC`, lit `ATTACK`, `DECAY`, `RELEASE`, `DELAY`, `HOLD` et `SURGE` en fraction de la durée du mode
 (`SPAN × 2^((v − 1000)/100)`, 100 % là où `ABS` lit environ 1 s) : l'enveloppe suit l'horloge. La valeur reste en
-octaves, donc la sonde, les entrées CV et les fichiers de patch ne changent pas (D-066). `PEAK 1` et `TIME 2` sont
+octaves, donc la sonde, les entrées CV et les fichiers de patch ne changent pas (D-new-contour-envelope-applet). `PEAK 1` et `TIME 2` sont
 devenus `BREAK` et `SURGE`. Tests : `it_starts_in_mode_gate_with_absolute_times_and_a_200_ms_span`,
 `mode_has_three_states_and_the_row_below_shows_the_one_in_use`, `relative_times_are_fractions_of_span`,
 `under_sync_relative_times_follow_the_clock` (`mod.rs`). Sur le module : `TESTING.md` 9.3r, point 2.
+
+## Après la revue : le gate sur `MOD`
+
+Quand `IN` ne lit rien (routé à `OFF`), `MOD` porte le gate joué à +5 V au lieu d'un `0 V` constant : l'entrée `GATE`
+sous `MODE GATE`, la durée ouverte par un trigger sous `SPAN` et `SYNC` (un trig → gate), à partir de l'attaque pour
+`DADSR`. Une instance n'a que quatre voies et les quatre servent ; seul `IN × ENV` en même temps que le gate sur des
+jacks est perdu, qu'une seconde instance rend. `App::set_sourced` dit désormais aussi les voies CV (`Sourced`). Tests :
+`the_gate_output_is_the_gate_played` (`engine.rs`), `mod_carries_the_gate_played_while_in_reads_nothing`
+(`tests/contour.rs`). Sur le module : `TESTING.md` 9.3r, point 4.
 
 ## Revue (25e)
 
@@ -96,7 +105,7 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 ## Réserves
 
 * Non encore essayé sur le module (`TESTING.md` 9.3r).
-* `SHAPE` et son symbole, `BREAK` / `SURGE`, `RETRIG OFF` (ex-`LOCK`), `MODE` à trois états et `TIME ABS` / `REL`, venus après la revue (25e),
+* `SHAPE` et son symbole, `BREAK` / `SURGE`, `RETRIG OFF` (ex-`LOCK`), le gate sur `MOD`, `MODE` à trois états et `TIME ABS` / `REL`, venus après la revue (25e),
   n'ont pas été relus par un contexte neuf.
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
   taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.

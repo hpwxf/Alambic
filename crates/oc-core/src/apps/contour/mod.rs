@@ -42,7 +42,7 @@ use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{
-    App, AppId, InputKind, InputPort, InputSnapshot, InputSource, Port, TickContext,
+    App, AppId, InputKind, InputPort, InputSnapshot, InputSource, Port, Sourced, TickContext,
 };
 use crate::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 use crate::fixed;
@@ -53,7 +53,7 @@ use crate::gfx::{Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate};
-use crate::platform::{Button, MilliVolts, TRIGGER_CHANNELS};
+use crate::platform::{Button, CV_CHANNELS, MilliVolts, TRIGGER_CHANNELS};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
@@ -494,11 +494,17 @@ const PORTS: [Port; 4] = [
     Port::cv("EOC"),
 ];
 
+/// The trigger lane `CLOCK` reads.
+const CLOCK_LANE: usize = 1;
+
+/// The CV lane `IN` reads.
+const IN_LANE: usize = 0;
+
 /// Three input ports: `GATE` on `TR1`, `CLOCK` and `IN` `OFF` at start.
 const INPUTS: [InputPort; 3] = [
     InputPort::new("GATE", InputKind::Trigger, 0),
-    InputPort::new("CLOCK", InputKind::Trigger, 1).reading(InputSource::Off),
-    InputPort::new("IN", InputKind::Cv, 0).reading(InputSource::Off),
+    InputPort::new("CLOCK", InputKind::Trigger, CLOCK_LANE).reading(InputSource::Off),
+    InputPort::new("IN", InputKind::Cv, IN_LANE).reading(InputSource::Off),
 ];
 
 /// Settings currently shown across the three pages, kept without heap allocation.
@@ -539,8 +545,10 @@ pub struct ContourApp {
     assign_menu: AssignMenu,
     contour: Contour,
     tempo: Tempo,
-    /// Whether `CLOCK` (trigger lane 1) is routed to a source; otherwise `GATE` drives `Tempo`.
-    clock_sourced: bool,
+    /// Which input lanes read something: unless `CLOCK` (trigger lane 1)
+    /// does, `GATE` drives `Tempo`; unless `IN` (CV lane 0) does, `MOD`
+    /// carries the gate played.
+    sourced: Sourced,
     /// Previous level of the active clock source for rising-edge detection.
     prev_clock: bool,
     /// Last effective `GATE` level (input or manual left-encoder press), for the screen lamp.
@@ -567,7 +575,10 @@ impl ContourApp {
                 assign_menu: AssignMenu::new(),
                 contour: Contour::new(),
                 tempo: Tempo::new(),
-                clock_sourced: false,
+                sourced: Sourced {
+                    cv: [false; CV_CHANNELS],
+                    triggers: [false; TRIGGER_CHANNELS],
+                },
                 prev_clock: false,
                 gate_high: false,
                 outputs: Outputs {
@@ -575,6 +586,7 @@ impl ContourApp {
                     inv_mv: FULL_SCALE_MV,
                     mod_mv: 0,
                     eoc_mv: 0,
+                    gate_mv: 0,
                 },
                 last_config: Config {
                     model: Model::Adsr,
@@ -738,7 +750,7 @@ impl ContourApp {
         self.gate_high = gate_high;
 
         // Track tempo from `CLOCK` when routed, falling back to `GATE`.
-        let clock_signal = if self.clock_sourced {
+        let clock_signal = if self.sourced.triggers[CLOCK_LANE] {
             clock_in
         } else {
             gate_in
@@ -752,10 +764,15 @@ impl ContourApp {
 
         let config = self.config(assigned);
         self.last_config = config;
-        let mod_in_mv = input.cv[0];
-        let outputs = self
+        let mod_in_mv = input.cv[IN_LANE];
+        let mut outputs = self
             .contour
             .step(&config, gate_high, mod_in_mv, input.elapsed_micros);
+        // `IN` reading nothing would make `MOD` a constant 0 V: it carries
+        // the gate played instead, a trigger made a gate under `SPAN` or `SYNC`.
+        if !self.sourced.cv[IN_LANE] {
+            outputs.mod_mv = outputs.gate_mv;
+        }
         self.outputs = outputs;
 
         Params::levels([
@@ -1323,8 +1340,8 @@ impl App for ContourApp {
         &INPUTS
     }
 
-    fn set_sourced(&mut self, sourced: [bool; TRIGGER_CHANNELS]) {
-        self.clock_sourced = sourced[1];
+    fn set_sourced(&mut self, sourced: Sourced) {
+        self.sourced = sourced;
     }
 
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {

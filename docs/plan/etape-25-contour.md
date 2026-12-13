@@ -16,7 +16,7 @@ l'enveloppe.
   `MODE SYNC`, avec repli automatique sur la cadence de `GATE` quand `CLOCK` est `OFF`), `IN` (`OFF` par défaut, signal
   CV modulé sur `MOD`) ;
 * sorties : `ENV` (`A`, `0` à `LEVEL`, `5,0 V` par défaut), `INV` (`B`, `LEVEL - ENV`), `MOD` (`C`, VCA CV deux
-  quadrants `IN × env_norm × (LEVEL / 5 V)`, `0 V` si `IN` est `OFF`), `EOC` (`D`, impulsion trigger `+5 V` de `5 ms`
+  quadrants `IN × env_norm × (LEVEL / 5 V)` ; si `IN` est `OFF`, le gate joué à `+5 V`), `EOC` (`D`, impulsion trigger `+5 V` de `5 ms`
   en fin de cycle).
 
 **Neuf modèles (`MODEL`).** Les réglages sont communs aux modèles (`ATTACK` réglé sur `ADSR` vaut aussi pour `CYCLE`, D-new-contour-envelope-applet) :

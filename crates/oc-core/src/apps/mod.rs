@@ -329,6 +329,17 @@ fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay:
     }
 }
 
+/// Which of an instance's input lanes read something
+/// ([`InputRoute::sourced`]): a lane that reads nothing stays at its rest
+/// for good, which an applet may take as a mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sourced {
+    /// The CV lanes; one that reads nothing reads 0 V.
+    pub cv: [bool; CV_CHANNELS],
+    /// The trigger lanes, one routed nowhere sourced by the lane it follows.
+    pub triggers: [bool; TRIGGER_CHANNELS],
+}
+
 /// What each lane of an instance's [`InputSnapshot`] reads: a jack, every
 /// lane its own unless a port says otherwise (journal/D-046), a port of
 /// another instance (journal/D-048), or nothing; and what each trigger lane
@@ -434,18 +445,22 @@ impl InputRoute {
         }
     }
 
-    /// Which trigger lanes read something: a jack or a port, or, routed
-    /// nowhere, the source of the lane they follow. A lane that reads
-    /// nothing only ever reads its rest, which no edge will ever leave.
+    /// Which lanes read something: a jack or a port, or, for a trigger
+    /// lane routed nowhere, the source of the lane it follows. A trigger
+    /// lane that reads nothing only ever reads its rest, which no edge will
+    /// ever leave; a CV lane that reads nothing reads 0 V.
     #[must_use]
-    pub fn sourced(&self) -> [bool; TRIGGER_CHANNELS] {
-        core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
-            (InputSource::Off, Rest::Follows(other)) => self
-                .triggers
-                .get(usize::from(other))
-                .is_some_and(|followed| *followed != InputSource::Off),
-            (source, _) => source != InputSource::Off,
-        })
+    pub fn sourced(&self) -> Sourced {
+        Sourced {
+            cv: self.cv.map(|source| source != InputSource::Off),
+            triggers: core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
+                (InputSource::Off, Rest::Follows(other)) => self
+                    .triggers
+                    .get(usize::from(other))
+                    .is_some_and(|followed| *followed != InputSource::Off),
+                (source, _) => source != InputSource::Off,
+            }),
+        }
     }
 
     /// The slots whose ports its lanes read, one per lane that reads one:
@@ -636,12 +651,13 @@ pub trait App: Any {
     /// nothing (journal/D-046).
     fn set_routed(&mut self, _routed: [bool; CV_CHANNELS]) {}
 
-    /// Which of its trigger lanes read something now
+    /// Which of its input lanes read something now
     /// ([`InputRoute::sourced`]), told whenever its input map changes: a
     /// lane that reads nothing stays at its rest for good, which an applet
     /// may take as a mode (`ACIDITY`'s VCA held open when nothing can
-    /// strike, journal/D-051). Ignored by default.
-    fn set_sourced(&mut self, _sourced: [bool; TRIGGER_CHANNELS]) {}
+    /// strike, journal/D-051; `CONTOUR`'s `MOD` carrying its gate when `IN`
+    /// reads nothing). Ignored by default.
+    fn set_sourced(&mut self, _sourced: Sourced) {}
 
     /// The parameters it is set by, in a fixed order: an index into this
     /// list names one in [`get`](Self::get) and [`set`](Self::set)
@@ -1835,15 +1851,19 @@ mod tests {
             InputPort::new("RESET", InputKind::Trigger, 1).reading(InputSource::Off),
         ];
         let mut route = InputRoute::for_ports(&ports);
-        assert_eq!(route.sourced(), [true, false, true, true], "STRIKE on TR1");
+        assert_eq!(
+            route.sourced().triggers,
+            [true, false, true, true],
+            "STRIKE on TR1"
+        );
         route.set(InputKind::Trigger, 0, InputSource::Off);
         assert_eq!(
-            route.sourced(),
+            route.sourced().triggers,
             [false, false, true, false],
             "GATE reads nothing, and STRIKE follows it"
         );
         route.set(InputKind::Trigger, 3, InputSource::Jack(2));
-        assert_eq!(route.sourced(), [false, false, true, true]);
+        assert_eq!(route.sourced().triggers, [false, false, true, true]);
     }
 
     #[test]

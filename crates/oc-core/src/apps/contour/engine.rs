@@ -355,6 +355,9 @@ pub struct Outputs {
     pub mod_mv: MilliVolts,
     /// End-of-cycle pulse (`0` or `5_000 mV`).
     pub eoc_mv: MilliVolts,
+    /// The gate played (`0` or `5_000 mV`): the gate in under `MODE GATE`,
+    /// the span opened by a trigger otherwise, from the attack on.
+    pub gate_mv: MilliVolts,
 }
 
 /// Stateful envelope generator engine.
@@ -496,7 +499,9 @@ impl Contour {
             Model::Double => self.step_double(config, effective_gate, elapsed_us),
         }
 
-        self.outputs(config.level_mv, mod_in_mv)
+        // `DADSR` plays nothing yet while it waits out `DELAY`.
+        let gate_played = effective_gate && self.phase != Phase::Delay;
+        self.outputs(config.level_mv, mod_in_mv, gate_played)
     }
 
     /// Resets state cleanly when switching to another model.
@@ -969,8 +974,8 @@ impl Contour {
         self.level = clamp01(self.raw);
     }
 
-    /// Converts normalised level to the four CV output ports in millivolts.
-    fn outputs(&self, level_mv: MilliVolts, mod_in_mv: MilliVolts) -> Outputs {
+    /// Converts normalised level to the CV levels in millivolts.
+    fn outputs(&self, level_mv: MilliVolts, mod_in_mv: MilliVolts, gate: bool) -> Outputs {
         let ceiling = level_mv.clamp(0, FULL_SCALE_MV);
         #[expect(
             clippy::cast_precision_loss,
@@ -994,6 +999,7 @@ impl Contour {
             inv_mv,
             mod_mv,
             eoc_mv,
+            gate_mv: if gate { FULL_SCALE_MV } else { 0 },
         }
     }
 }
@@ -1222,6 +1228,59 @@ mod tests {
         assert_eq!(env.phase(), Phase::Decay);
         env.step(&off_cfg, true, 0, 1_000);
         assert_eq!(env.phase(), Phase::Decay);
+    }
+
+    /// The ticks, out of `ticks` of 1 ms with a gate high on the first
+    /// `held`, during which the gate output is high.
+    fn gate_ticks(cfg: &Config, held: u32, ticks: u32) -> (Option<u32>, Option<u32>) {
+        let mut env = Contour::new();
+        let (mut first, mut last) = (None, None);
+        for tick in 0..ticks {
+            let out = env.step(cfg, tick < held, 0, 1_000);
+            assert!(out.gate_mv == 0 || out.gate_mv == FULL_SCALE_MV);
+            if out.gate_mv == FULL_SCALE_MV {
+                first.get_or_insert(tick);
+                last = Some(tick);
+            }
+        }
+        (first, last)
+    }
+
+    #[test]
+    fn the_gate_output_is_the_gate_played() {
+        let gate = Config {
+            release_us: 50_000,
+            ..Config::default()
+        };
+        // `MODE GATE`: the gate in, whatever the release does after it.
+        assert_eq!(gate_ticks(&gate, 10, 100), (Some(0), Some(9)));
+        // `SPAN` or `SYNC`: a pulse of one tick opens a gate of the span.
+        let span = Config {
+            trig_mode: TrigMode::Trig,
+            span_us: 20_000,
+            ..gate
+        };
+        assert_eq!(gate_ticks(&span, 1, 100), (Some(0), Some(19)));
+        // `DADSR`: it opens once `DELAY` is over, with the attack.
+        let delayed = Config {
+            model: Model::Dadsr,
+            delay_us: 5_000,
+            ..span
+        };
+        let (first, last) = gate_ticks(&delayed, 1, 100);
+        assert!(
+            matches!(first, Some(4..=5)),
+            "after the 5 ms delay: {first:?}"
+        );
+        // The span counts from the tick after the delay's last, within one.
+        let held = last.zip(first).map(|(l, f)| l - f + 1);
+        assert!(matches!(held, Some(20 | 21)), "the span: {held:?}");
+        // `DUCK` never rests at zero; its gate still closes with the span.
+        let duck = Config {
+            model: Model::Duck,
+            ..span
+        };
+        assert_eq!(gate_ticks(&duck, 1, 100), (Some(0), Some(19)));
     }
 
     #[test]
