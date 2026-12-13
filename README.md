@@ -349,10 +349,11 @@ continuous `SHAPE` (−100 % logarithmic to +100 % exponential) and `LEVEL` (0 t
 5.0 V); the third sets `MODE` (`GATE`, a free `SPAN`, or `SYNC` on
 `CLOCK`, falling back to `GATE`'s cadence), `SPAN` (1 ms to 10 s, or a clock
 ratio `/16` to `X8`), `TIME` (`ABS`, or `REL`: the times as fractions of that
-length, the envelope following the clock) and `RETRIG` (`CONT`, `RESET`, `LOCK`). Holding the left
+length, the envelope following the clock) and `RETRIG` (`CONT`, `RESET`, `OFF`). Holding the left
 encoder triggers manually without a cable. All four outputs are control
 voltages, internally routable to any other slot: `ENV` (A), `INV` (B,
-`LEVEL - ENV`), `MOD` (C, `IN × ENV / 5 V`, preserving `IN`'s sign), and `EOC`
+`LEVEL - ENV`), `MOD` (C, `IN × ENV / 5 V`, preserving `IN`'s sign; with `IN`
+at `OFF`, the gate played at +5 V, a trigger-to-gate under `SPAN` or `SYNC`), and `EOC`
 (D, 5 ms / +5 V pulse at end of cycle). Below the settings, the full silhouette
 of the active model is drawn with the selected setting's segment highlighted, a
 live playhead, and `GATE`/`ENV`/`EOC` indicators.

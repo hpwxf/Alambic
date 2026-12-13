@@ -1185,7 +1185,7 @@ mod tests {
     }
 
     #[test]
-    fn retrig_modes_continue_reset_and_lock() {
+    fn retrig_modes_continue_reset_and_off() {
         let base = Config {
             model: Model::Ad,
             attack_us: 10_000,

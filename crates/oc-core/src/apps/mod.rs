@@ -1102,7 +1102,7 @@ impl Slot {
         self.instance.app_mut().set_routed(routed);
     }
 
-    /// Tells the applet which of its trigger lanes its input map plugs.
+    /// Tells the applet which of its lanes, CV and trigger, its input map plugs.
     fn tell_inputs(&mut self) {
         let sourced = self.inputs.sourced();
         self.instance.app_mut().set_sourced(sourced);

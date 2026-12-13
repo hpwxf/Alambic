@@ -1456,8 +1456,37 @@ mod tests {
 
     #[test]
     fn it_starts_in_mode_gate_with_absolute_times_and_a_200_ms_span() {
-        // Each default stands at its setting's rank in `DEFAULTS`.
+        // Each default stands at its setting's rank in `DEFAULTS`: named
+        // here setting by setting, so that a value moved to another rank
+        // fails (the guide's "At start").
         let app = ContourApp::new();
+        let expected = [
+            (Setting::Model, 0),
+            (Setting::Attack, 330),
+            (Setting::Decay, 760),
+            (Setting::Sustain, 600),
+            (Setting::Release, 820),
+            (Setting::Delay, 560),
+            (Setting::Hold, 0),
+            (Setting::Strike, 700),
+            (Setting::Ring, 600),
+            (Setting::Depth, 800),
+            (Setting::Gravity, 750),
+            (Setting::Count, 4),
+            (Setting::Break, 450),
+            (Setting::Surge, 750),
+            (Setting::Shape, 40),
+            (Setting::Level, 5_000),
+            (Setting::Mode, MODE_GATE),
+            (Setting::Span, 760),
+            (Setting::Time, 0),
+            (Setting::Retrig, 0),
+            (Setting::Division, DEFAULT_DIVISION),
+        ];
+        assert_eq!(expected.len(), Setting::ALL.len());
+        for (setting, value) in expected {
+            assert_eq!(app.value(setting), value, "{}", setting.label());
+        }
         assert_eq!(app.value(Setting::Mode), MODE_GATE);
         assert_eq!(app.value(Setting::Time), 0, "TIME ABS");
         assert!(!app.relative());
@@ -1521,7 +1550,8 @@ mod tests {
     fn relative_times_are_fractions_of_span() {
         let mut app = Standalone::new(ContourApp::new());
         choose(&mut app, Setting::Mode, 1);
-        number(&mut app, Setting::Span, 1_000);
+        // SPAN 2^8 ms: away from 1 s, where `ABS` and `REL` read alike.
+        number(&mut app, Setting::Span, 800);
         number(&mut app, Setting::Attack, 900);
         let absolute = app.config(&app.assigned());
         assert_eq!(absolute.attack_us, time_micros(900), "ABS: 2^9 ms");
@@ -1536,8 +1566,9 @@ mod tests {
             relative.span_us,
             relative.attack_us
         );
+        assert!(relative.attack_us < absolute.attack_us / 3);
         // Halve SPAN: the attack follows.
-        number(&mut app, Setting::Span, 900);
+        number(&mut app, Setting::Span, 700);
         let shorter = app.config(&app.assigned());
         assert!(shorter.attack_us.abs_diff(relative.attack_us / 2) <= relative.attack_us / 100);
 
