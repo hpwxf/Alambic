@@ -116,6 +116,19 @@ it already, this file only points to it.
   location and `Debug` code, about 12 KiB of ITCM; and (`host-paths`) when
   the image holds a path of the build machine. Never re-enable
   `teensy4-panic`'s `log` feature (journal/D-018).
+* The ITCM and the DTCM share the 16 banks: a DTCM a few bytes over a
+  bank costs the code a whole one. `cargo xtask size` says how many the
+  DTCM needs (`dtcm-banks`) and maps it: the stack, the vectors, every
+  static of 256 B or more, and the gaps alignment leaves (`imxrt-usbd`'s
+  endpoint state is 4 KiB-aligned). `build.rs` sorts `.bss`'s statics by
+  alignment in the script `imxrt-rt` generates, so that the endpoint state
+  comes first; `bss-order` fails on a large gap inside `.bss`, and the
+  build stops if the script's line changed (journal/D-004, D-038). The
+  caches are off: the OCRAM is slower than the DTCM. A static only the
+  loop touches, and seldom, may go to OCRAM, in `.uninit`, written once in
+  place (`arena.rs`: the arena, the patch buffers); never one the audio
+  interrupt or a DMA touches. Moving a value from the stack to a static
+  spends DTCM for stack margin: `.stack` stays 16 KiB (journal/D-038).
 * `cargo xtask size` ends with each applet's share of `.text`, estimated
   from the image's symbols (`xtask::applet_size`): the functions named in
   `oc_core::apps::<applet>` or `oc_dsp::<applet>`, which `dyn App` keeps

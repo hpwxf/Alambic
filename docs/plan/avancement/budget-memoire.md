@@ -328,3 +328,77 @@ Tailles (`cargo xtask size`), `origin/master` contre la branche : `.text` 167 08
 `.data` et `.bss` inchangés ; le code de chaque applet baisse (−372 à −516 o), celui partagé d'`oc-core` monte de
 2 070 o et celui du protocole de 742 o. Avec la réserve triée et l'index : `.text` 168 204 o (+1 116 o contre
 `origin/master`), pile au plus profond 10 384 o.
+
+## La DTCM cartographiée, les tampons des patchs en OCRAM (2026-12-14, D-038 R18, issue #121)
+
+Travail hors étape, sur la branche `flexram-dtcm`. L'ITCM et la DTCM se partagent les 16 bancs de la FlexRAM : un
+banc que la DTCM occupe, le code ne l'a pas.
+
+Avant (`master`, `237849c`) : DTCM 66 052 o, soit 516 o au-delà de deux bancs ; l'ITCM ne pouvait pas dépasser
+13 bancs. Dont 5 567 o de trous : 1 320 o entre la fin de `.data` et `.bss` (alignée sur 4 Kio), 4 084 o avant
+`usb::ENDPOINT_STATE` (`#[repr(align(4096))]` d'`imxrt-usbd`).
+
+`cargo xtask size` affiche maintenant `dtcm-banks` et la carte de la DTCM (`xtask::dtcm_map`) : la pile, les
+vecteurs, chaque `static` de 256 o ou plus dans l'ordre des adresses, les trous.
+
+`PATCH_BUFFERS` (7 200 o, 7 201 o avec le drapeau du `ConstStaticCell`) passe de `.bss` à `.uninit.patch_buffers` (OCRAM), écrit une fois en place depuis sa
+constante par `arena.rs`, comme l'arena :
+
+| | avant | après |
+|---|---|---|
+| DTCM | 66 052 o, 3 bancs (516 o au-delà de 2) | 57 860 o, 2 bancs (7 676 o libres dans le second) |
+| ITCM possible au plus | 13 bancs | 14 bancs |
+| trous de la DTCM | 5 567 o | 4 575 o |
+| `.uninit` (OCRAM) | 262 144 o | 269 344 o |
+| `.text` | 246 920 o | 246 944 o |
+| pile estimée | 12 184 / 16 384 o | inchangée ; cadre de `patches_in_static` 236 o, tampons mis à zéro en place |
+
+Le partage reste 10 / 6 : 78,8 Kio d'ITCM libres, aucun besoin d'un banc de plus.
+
+Sur le module (2026-12-14, même patch : `RECORDER`, `ACIDITY`, `NOTES`, `CONTOUR`) : démarrage et journal USB normaux,
+boucle et interruption audio inchangées (`tick` 67,0 µs, `update` 44,1, `audio` 4,00, comme `master` reflashé).
+Le chargement des réglages et du patch au démarrage passe de 16 291 µs à 18 548 µs, à chaque démarrage : les tampons
+sont lus en OCRAM sans cache. Copier la flash par mots plutôt que par octets n'y change rien (18 609 µs). Les caches
+sont éteints sur ce firmware : `SCB::icache_enabled()` et `dcache_enabled()` lus faux au démarrage, rien ne les
+allume (ni la ROM, ni `imxrt-rt`, ni `teensy4-bsp`).
+
+### `.bss` trié par alignement
+
+`build.rs` remplace `*(.bss .bss.*);` par `*(SORT_BY_ALIGNMENT(.bss .bss.*));` dans le `t4link.x` généré ; la
+compilation s'arrête si la ligne a changé, `cargo xtask size` échoue (`bss-order`) sur un trou de 256 o ou plus dans
+`.bss`.
+
+| | `.bss` dans l'ordre du lien | `.bss` trié | tout trié (`--sort-section=alignment`) |
+|---|---|---|---|
+| DTCM | 57 860 o | 54 608 o | 54 608 o |
+| libre dans le 2ᵉ banc | 7 676 o | 10 928 o | 10 928 o |
+| trous | 4 575 o | 1 323 o (avant `.bss`) | 1 323 o |
+| `.text` | 246 944 o | identique | +12 o |
+| `tick` / `update` sur le module | 67,0 / 44,1 µs | 66,0 / 43,6 µs | 67,8 / 45,1 µs |
+
+Aucun banc gagné ; la marge vaut pour toute statique, et la fin de la DTCM ne saute plus de 4 Kio quand une statique
+de `.bss` grossit. `.bss` reste aligné sur 4 Kio : si `.data` grossit de plus des 1 320 o laissés avant `.bss`, la
+fin avance encore de 4 Kio, ce que la carte montre. Le tri global réordonne aussi `.text` et coûte environ 1 µs à
+`update` : écarté. USB (cinq allers-retours `probe save` / `load`), journal et redémarrage vers le bootloader
+essayés avec les deux variantes.
+
+Non fait, raisons dans D-038 :
+
+* les statiques de l'USB en OCRAM (option C de l'issue) : `imxrt-usbd` 0.4.2 lit un paquet OUT
+  (`Endpoint::read`, `Buffer::volatile_read`), l'état d'un transfert et un paquet de setup sans invalider le cache ;
+* `ENGINE`, `PROBE`, `usb_log::QUEUE`, `SETTINGS`, `PATCHES` en OCRAM : tant que l'USB reste en DTCM (12 289 o
+  alignés sur 4 Kio), la DTCM reste au-dessus d'un banc (34 025 o sans aucun trou, ≈ 36,5 Kio alignée), aucun banc
+  gagné ;
+* les tampons sur la pile d'une opération de patch (option D) : l'OCRAM donne les mêmes octets sans toucher au
+  `PatchStore`.
+
+Sur le module : à faire (réserve dans `docs/plan/roadmap.md`) :
+(`TESTING.md` 9.3o, pas 2 à 6 : sauver, charger, renommer, effacer, recharger après une coupure), les tampons étant
+désormais derrière le cache de données.
+
+Relu par un contexte neuf (`docs/agents/review.md`, partie matériel comprise) : rien de bloquant. Corrigé : la
+vérification sur le module visait des chemins que le firmware n'emprunte pas (export, import, `cargo probe save`) ;
+les options A et D rejetées avec leur raison dans D-038 ; la borne de 34 025 o ; un test pour un alias et pour une
+statique hors de la DTCM, chacun vu échouer sans le code qu'il garde ; « on the boundary » pile sur un banc ; la carte
+et `dtcm-banks` comptent jusqu'à la même fin ; 7 200 o et non 7 201. Reste une hypothèse : le `clear_cache` de la
+ROM ne perd pas une écriture restée dans le cache, couverte par la réserve.

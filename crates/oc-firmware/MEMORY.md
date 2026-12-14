@@ -40,9 +40,9 @@ uninitialised data.
 | `.text`         | `0x0000_0000` | ITCM   | 320 KiB | code, executed at zero wait state            |
 | `.stack`        | `0x2000_0000` | DTCM   | 16 KiB  | main stack, **lowest** DTCM addresses        |
 | `.vector_table` | `0x2000_4000` | DTCM   | 1 KiB   | relocated interrupt vector table             |
-| `.data`/`.bss`  | above         | DTCM   | 192 KiB | mutable statics                              |
+| `.data`/`.bss`  | above         | DTCM   | 192 KiB | mutable statics, `.bss`'s sorted by alignment (`build.rs`); `cargo xtask size` maps them (journal/D-038) |
 | `.rodata`       | `0x2020_0000` | OCRAM  | —       | constants                                    |
-| `.uninit`       | after `.rodata` | OCRAM | 256 KiB | the applets' arena (`arena.rs`, journal/D-062), zeroed once by the firmware |
+| `.uninit`       | after `.rodata` | OCRAM | 263 KiB | the applets' arena (256 KiB, journal/D-062) and the patch buffers (journal/D-038), in `arena.rs`, each written once by the firmware |
 | `.heap`         | after `.uninit` | OCRAM | 16 KiB  | heap (currently unused, no allocator)        |
 
 Total flash budget is **1984 KiB**, the size of the Teensy 4.0 application

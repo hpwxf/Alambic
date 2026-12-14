@@ -1,5 +1,6 @@
 //! Sets `OC_BUILD_ID`, the build identifier shown under the version on the
-//! splash screen (journal/D-025), and generates the linker script `t4link.x`.
+//! splash screen (journal/D-025), and generates the linker script `t4link.x`,
+//! `.bss` sorted by alignment.
 //!
 //! The runtime used to be configured by `teensy4-bsp`'s `rt` feature, whose
 //! build script fixes the `FlexRAM` bank split. Configuring it here makes the
@@ -47,4 +48,42 @@ fn main() {
         .linker_script_name("t4link.x")
         .build()
         .expect("cannot generate the linker script t4link.x");
+
+    sort_bss_by_alignment();
+}
+
+/// The input sections `imxrt-rt` 0.1.8's script gathers into `.bss`, in
+/// the order the linker meets them.
+const BSS_INPUTS: &str = "*(.bss .bss.*);";
+
+/// The same, sorted by decreasing alignment (`SORT_BY_ALIGNMENT`, which
+/// LLD and GNU ld both read).
+const BSS_INPUTS_SORTED: &str = "*(SORT_BY_ALIGNMENT(.bss .bss.*));";
+
+/// Sorts `.bss`'s statics by decreasing alignment in the generated script
+/// (journal/D-038, D-004).
+///
+/// In link order, a 4 KiB-aligned static (`imxrt-usbd`'s endpoint state)
+/// left up to 4 KiB unused before it, and the DTCM's end jumped by 4 KiB
+/// whenever a static before it grew past the gap. Sorted, it comes first
+/// and the others follow it with a few bytes between them. LLD's
+/// `--sort-section=alignment` would sort every section, `.text` included,
+/// which cost the loop about 1 µs on the module; this sorts `.bss` alone.
+///
+/// The script is `imxrt-rt`'s, regenerated on every run of this script, so
+/// the edit applies each time. A version of `imxrt-rt` whose script no
+/// longer holds the pattern stops the build here; one that kept the pattern
+/// but placed `.bss` otherwise would fail `cargo xtask size` (`bss-order`).
+fn sort_bss_by_alignment() {
+    let out_dir = std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR for a build script");
+    let script = std::path::Path::new(&out_dir).join("t4link.x");
+    let text = std::fs::read_to_string(&script).expect("imxrt-rt has just written t4link.x");
+    assert_eq!(
+        text.matches(BSS_INPUTS).count(),
+        1,
+        "t4link.x no longer gathers .bss as `{BSS_INPUTS}`: imxrt-rt's script changed, \
+         see sort_bss_by_alignment in crates/oc-firmware/build.rs (journal/D-038)"
+    );
+    std::fs::write(&script, text.replacen(BSS_INPUTS, BSS_INPUTS_SORTED, 1))
+        .expect("t4link.x is writable in OUT_DIR");
 }

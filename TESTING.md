@@ -454,7 +454,10 @@ and `oc-drivers`, which is why Levels 1 and 2 exist.
 in DWARF and RAM reservations and is not flash size): it runs
 `llvm-size --format=sysv --radix=16`, prints only the runtime sections, and
 applies an automated layout checklist that **fails the command** if any hard
-invariant is broken. The checks include, among others:
+invariant is broken. Both read in address order: the sections sorted by
+address, the checks under a heading per memory (the `FlexRAM` split, ITCM,
+DTCM, OCRAM, the flash, then the image as a whole), sizes and budgets in
+decimal bytes, addresses in hexadecimal. The checks include, among others:
 
 * required sections present (`.boot`, `.stack`, `.vector_table`, `.text`);
 * `.boot` at FlexSPI base `0x6000_0000`;
@@ -466,6 +469,12 @@ invariant is broken. The checks include, among others:
 * `.text` inside the ITCM banks, with a **warning** under 16 KiB free
   (journal/D-038: time to give ITCM more banks); `.data`/`.bss` in DTCM above
   the vector table, and every DTCM section within the DTCM banks;
+* `dtcm-banks`: how many banks the DTCM needs and how far it is past the
+  boundary below, so how many the ITCM could have; the command then maps
+  the DTCM, its largest statics and the gaps alignment leaves
+  (`xtask::dtcm_map`, journal/D-038);
+* `bss-order`: no gap of 256 B or more inside `.bss`, whose statics the
+  linker script sorts by alignment (journal/D-004, D-038);
 * `.rodata`/`.heap` in OCRAM when present;
 * `stack-depth`: the deepest main path plus every handler, against `.stack`
   (`xtask::stack_check`);
@@ -475,7 +484,8 @@ invariant is broken. The checks include, among others:
   `host-paths`: no path of the build machine (home, workspace, toolchain) in
   the loaded sections (`xtask::panic_check`, journal/D-018).
 
-The pure parser/checklist logic lives in `xtask::size_check` and is covered by
+The pure parser/checklist logic lives in `xtask::size_check` (and
+`xtask::dtcm_map`) and is covered by
 `cargo test -p xtask` with fixture text (no firmware build required).
 
 **Proves:** the firmware links, the linker script still places sections where

@@ -321,7 +321,7 @@ Details per crate: `docs/agents/code-map.md`.
   `reboot.rs` (fuse read and hand-over to the bootloader, journal/D-029),
   `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
   journal/D-055) and `arena.rs` (the arena's `static` in OCRAM made a
-  slice, journal/D-062), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
+  slice, journal/D-062, and the patch buffers' beside it, journal/D-038), and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring,
   the interrupt handlers, journal/D-033); both crates deny it elsewhere. Any
   new `unsafe` goes in a module of its own, the same way. Enforced:
   `clippy::undocumented_unsafe_blocks` wants the `SAFETY:` comments, and

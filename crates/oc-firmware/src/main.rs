@@ -35,8 +35,9 @@
 //! ROM's flash driver), [`reboot`] (a fuse read and the breakpoint that
 //! hands over to the bootloader), [`adc_chain`] (the CV inputs converted by
 //! PIT, XBAR and `ADC_ETC`) and [`arena`] (the arena's `static` in OCRAM
-//! made a slice). The DMA's ring and programming, the interrupts' handlers
-//! and NVIC lines are `oc-realtime`'s `irq`, that crate's one exception.
+//! made a slice, and the patch buffers' beside it). The DMA's ring and
+//! programming, the interrupts' handlers and NVIC lines are `oc-realtime`'s
+//! `irq`, that crate's one exception.
 //! Other register access is confined to `teensy4-bsp` and `imxrt-hal`.
 //!
 //! # The audio interrupt
@@ -106,9 +107,10 @@ use crate::usb::Usb;
 /// and Linux; messages logged later in `main` still go out during the loop.
 const USB_ENUMERATION_WAIT_MS: u32 = 1_000;
 
-/// The probe's session. Its queues are a few KiB (≈ 4.5 KiB in all):
-/// built in place in a static, as [`ENGINE`] is, rather than on the 16 KiB
-/// stack (journal/D-038).
+/// The probe's session, its queues several KiB: built in place in a
+/// static, as [`ENGINE`] is, rather than on the 16 KiB stack; in the DTCM,
+/// whose map `cargo xtask size` prints with each static's size
+/// (journal/D-038).
 static PROBE: ConstStaticCell<Server> = ConstStaticCell::new(Server::new(Identity {
     firmware: env!("CARGO_PKG_VERSION"),
     build: env!("OC_BUILD_ID"),
@@ -125,10 +127,10 @@ type FirmwareEngine = Engine<
     realtime::MailboxDisplay,
 >;
 
-/// The engine: every applet, the framebuffer, the profile (≈ 3.5 KiB). In
-/// a static rather than on the 16 KiB stack, which the loop and every
-/// interrupt share and whose deepest path `cargo xtask size` watches
-/// (journal/D-038).
+/// The engine: every applet, the framebuffer, the profile (several KiB,
+/// `cargo xtask size` prints its size). In a static rather than on the
+/// 16 KiB stack, which the loop and every interrupt share and whose deepest
+/// path `cargo xtask size` watches (journal/D-038).
 static ENGINE: StaticCell<FirmwareEngine> = StaticCell::new();
 
 /// The settings store: the flash driver's configuration block, a page and
@@ -140,10 +142,6 @@ static SETTINGS: StaticCell<SettingsStore<RomFlash>> = StaticCell::new();
 /// The patch store (journal/D-060): its own copy of the driver's
 /// configuration block and the map, in a static for the same reason.
 static PATCHES: StaticCell<FirmwarePatchStore> = StaticCell::new();
-
-/// The patch store's buffers (≈ 7 KiB), a constant laid out in place: built
-/// at run time, they would cross the start-up's frame.
-static PATCH_BUFFERS: ConstStaticCell<PatchBuffers> = ConstStaticCell::new(PatchBuffers::new());
 
 /// The patch store over the module's flash and the static buffers.
 type FirmwarePatchStore = PatchStore<RomFlash, &'static mut PatchBuffers>;
@@ -646,7 +644,7 @@ fn record_since<A, O, D, C, S>(
 /// Builds the engine in [`ENGINE`], once, without its applet: the
 /// settings choose it, applied once the engine is in place
 /// ([`settings_in_static`]). Not inlined: built in [`boot`], the
-/// value would add its 4.5 KiB to the start-up's frame; and an applet
+/// value would add its size to the start-up's frame; and an applet
 /// chosen here would be built under it, on the deepest path of the stack
 /// (journal/D-038, revision of 2026-11-27).
 #[inline(never)]
@@ -774,7 +772,7 @@ fn patches_in_static(
     engine: &mut FirmwareEngine,
     flash: RomFlash,
 ) -> &'static mut FirmwarePatchStore {
-    let buffers = PATCH_BUFFERS.take();
+    let buffers = arena::patch_buffers().unwrap_or_else(|| panic!("patch buffers already taken"));
     let store = PATCHES.init_with(|| PatchStore::new(flash, buffers));
     match patch::start(engine, store) {
         Started::Fresh => log::info!("patch: none to load"),
