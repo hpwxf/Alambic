@@ -34,6 +34,10 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
   une applet prête (`MELODY` avec sa séquence). Trois doctests `compile_fail` le vérifient. Ni `unsafe` ni
   `MaybeUninit` : une union étiquetée écrite à la main aurait donné la même garantie au prix d'`unsafe` dans
   `oc-core`, contraire à D-002.
+
+  *Note du 2026-12-14* : le garde `UnstartedIn` et l'interdiction de `mem::forget` ont été retirés depuis ;
+  `write_fresh` écrit la constante et démarre l'applet dans un seul corps, sans rien rendre (journal/D-057,
+  [R-new-one-body](../../../journal/D-057-fresh-applet-token.md#r-new-one-body)). Firmware identique octet pour octet.
 * `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
   l'instance de l'emplacement et en remet les champs (`history`, entrées par port, route), `Slot::new` retiré ;
   `read_target` écrit `Instance::NOTHING` dans `fresh` puis appelle `restart`.

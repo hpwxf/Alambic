@@ -31,9 +31,6 @@
 
 #![no_std]
 #![forbid(unsafe_code)]
-// Forgetting `apps::fresh::UnstartedIn` would leave an applet unstarted
-// (journal/D-057).
-#![deny(clippy::mem_forget)]
 #![warn(missing_docs)]
 
 pub mod acceleration;
