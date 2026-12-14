@@ -1297,7 +1297,7 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    delete, save again in the same session. Every line reads what was last
    written: a stale cache line would show the old name or the old patch.
    Then power-cycle and load. Repeat with the settings (`SAVE` on the
-   settings screen, 9.5).
+   settings screen, 9.5). Step 10 does the same from the host.
 9. Listen while saving over a full bank (eight patches, many saves): the
    outputs rest at each save, the audio interrupt resumes after it
    (`cargo probe stats`: `audio` as before the bank split changed,

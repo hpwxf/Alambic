@@ -55,8 +55,8 @@ Mesures faites sur la variante d'essai (`9a5aaee-dirty` : même table, flash enc
 ## Réserves
 
 * Aucune écriture en flash essayée avec le cache actif : `TESTING.md` 9.3o pas 8 (sauver puis relire dans la même
-  session, renommer, effacer, puis après une coupure), 9.5 (réglages). Les commandes de la sonde ne déclenchent pas
-  d'écriture ; la sauvegarde et le chargement des patchs par l'USB les permettront.
+  session, renommer, effacer, puis après une coupure), 9.5 (réglages). `cargo probe slot check` et
+  `cargo probe settings-save` (D-060 R7, `TESTING.md` 9.3o pas 10) les font depuis l'hôte.
 * La panique persistante (issue #64) devra nettoyer son enregistrement du cache avant le redémarrage.
 
 ## Sources
