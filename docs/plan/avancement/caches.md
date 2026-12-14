@@ -1,7 +1,7 @@
 # Caches et MPU (avancement, 2026-12-14)
 
 Travail hors étape, sur la branche `caches-mpu`, partie de `flexram-dtcm` (à rebaser sur `master` quand celle-ci
-aura atterri). Décision : D-new-caches ; révisions de D-003 (un sixième module `unsafe`) et de D-038 (l'OCRAM en
+aura atterri). Décision : D-067 ; révisions de D-003 (un sixième module `unsafe`) et de D-038 (l'OCRAM en
 cache). Valeurs mesurées sur un module : indicatives.
 
 ## Le constat
@@ -46,7 +46,7 @@ interruptions audio, 47 619 par seconde).
 Relu par un contexte neuf (`docs/agents/review.md`, partie matériel comprise) : rien de bloquant. Suites : la flash
 rendue non exécutable (rien n'y tourne après `boot`, et cela empêche le cœur d'y lire des instructions par
 anticipation pendant une écriture de la ROM, D-028) ; les régions du MPU au-delà de la table désactivées ; la citation
-d'AN12042 §5 mot pour mot ; les options comparées au champ 2 de D-new-caches ; la liste « What is not tested yet » de
+d'AN12042 §5 mot pour mot ; les options comparées au champ 2 de D-067 ; la liste « What is not tested yet » de
 `TESTING.md`.
 
 Mesures faites sur la variante d'essai (`9a5aaee-dirty` : même table, flash encore exécutable, invalidation
@@ -92,4 +92,4 @@ Lues en entier : la note NXP AN12042 (*Using the i.MXRT L1 Cache*, rév. 1, 12/2
 carte par défaut §2.3, MPU §2.4, lectures anticipées §2.5 et §5, cohérence avec le DMA §4, flash après effacement ou
 programmation §6) ; les sources de Teensyduino telles que Phazerville les compile (`startup.c`, `eeprom.c`), de
 Phazerville et de Squares-and-Circles. Les pages d'Arm (manuel de référence du Cortex-M7, ARMv7-M, article sur les
-lectures hors région) n'ont pas pu être lues : citées par ces sources, pas vérifiées. Le détail est dans D-new-caches.
+lectures hors région) n'ont pas pu être lues : citées par ces sources, pas vérifiées. Le détail est dans D-067.

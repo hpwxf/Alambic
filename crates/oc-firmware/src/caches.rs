@@ -1,5 +1,5 @@
 //! The MPU's regions, then the instruction and data caches
-//! (journal/D-new-caches).
+//! (journal/D-067).
 //!
 //! Nothing turned the caches on before: neither the boot ROM, `imxrt-rt`,
 //! `teensy4-bsp` nor this firmware. With them on, the loop takes about a
@@ -13,7 +13,7 @@
 
 #![expect(
     unsafe_code,
-    reason = "the MPU's registers written before the caches are on (journal/D-new-caches)"
+    reason = "the MPU's registers written before the caches are on (journal/D-067)"
 )]
 
 use cortex_m::peripheral::{CPUID, MPU, SCB};

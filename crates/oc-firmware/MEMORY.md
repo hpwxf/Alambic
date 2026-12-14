@@ -76,7 +76,7 @@ than 16 KiB of ITCM is left. The flash *loadable* size is reported separately by
 ## The MPU and the caches
 
 `caches.rs` writes the MPU's regions at the start of `boot`, then turns on
-the instruction and data caches (journal/D-new-caches). The regions are
+the instruction and data caches (journal/D-067). The regions are
 `oc_drivers::mpu::REGIONS`, tested on the host; a higher number wins:
 
 | # | Region | Base | Size | Memory | Access |

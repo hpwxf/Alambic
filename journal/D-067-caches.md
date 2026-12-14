@@ -1,8 +1,8 @@
-# D-new-caches — The caches turned on, behind the MPU of Teensyduino
+# D-067 — The caches turned on, behind the MPU of Teensyduino
 
 | | |
 |---|---|
-| **Identifier** | D-new-caches |
+| **Identifier** | D-067 |
 | **Date** | 2026-12-14 |
 | **Author** | Pascal Havé |
 | **Status** | adopted |

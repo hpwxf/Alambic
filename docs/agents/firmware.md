@@ -116,7 +116,7 @@ it already, this file only points to it.
   location and `Debug` code, about 12 KiB of ITCM; and (`host-paths`) when
   the image holds a path of the build machine. Never re-enable
   `teensy4-panic`'s `log` feature (journal/D-018).
-* **The caches are on, behind the MPU** (`caches.rs`, journal/D-new-caches):
+* **The caches are on, behind the MPU** (`caches.rs`, journal/D-067):
   `oc_drivers::mpu::REGIONS` first, then both caches, at the start of
   `boot`. The loop runs about a fifth faster than with the caches off; the
   audio interrupt, in the DTCM, the same. A DMA buffer in the OCRAM would
@@ -132,7 +132,7 @@ it already, this file only points to it.
   alignment in the script `imxrt-rt` generates, so that the endpoint state
   comes first; `bss-order` fails on a large gap inside `.bss`, and the
   build stops if the script's line changed (journal/D-004, D-038). The
-  OCRAM is cached (journal/D-new-caches), the TCMs never. A static only
+  OCRAM is cached (journal/D-067), the TCMs never. A static only
   the loop touches, and seldom, may go to OCRAM, in `.uninit`, written
   once in place (`arena.rs`: the arena, the patch buffers); never one the
   audio interrupt or a DMA touches. Moving a value from the stack to a static

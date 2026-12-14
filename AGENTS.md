@@ -322,7 +322,7 @@ Details per crate: `docs/agents/code-map.md`.
   `adc_chain.rs` (the CV inputs converted by PIT, XBAR and `ADC_ETC`,
   journal/D-055), `arena.rs` (the arena's `static` in OCRAM made a slice,
   journal/D-062, and the patch buffers' beside it, journal/D-038) and
-  `caches.rs` (the MPU's regions before the caches, journal/D-new-caches),
+  `caches.rs` (the MPU's regions before the caches, journal/D-067),
   and `oc-realtime`'s `irq.rs` (the DAC's DMA, its ring, the interrupt
   handlers, journal/D-033); both crates deny it elsewhere. Any
   new `unsafe` goes in a module of its own, the same way. Enforced:
@@ -330,7 +330,7 @@ Details per crate: `docs/agents/code-map.md`.
   `xtask/tests/unsafe_rule.rs` lists every file allowed the keyword (these
   six, `oc-vcv-ffi`'s C ABI and `oc-websim`'s exports): a new one fails
   until it is listed there and here, with its journal entry.
-* **The data cache is on** (journal/D-new-caches): what a DMA reads or
+* **The data cache is on** (journal/D-067): what a DMA reads or
   writes stays in the DTCM, which the cache never holds (the DAC's ring,
   the USB's endpoints); never in the OCRAM without cleaning and
   invalidating around each transfer. The MPU's regions are

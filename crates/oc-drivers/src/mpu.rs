@@ -1,5 +1,5 @@
 //! The regions the Cortex-M7's MPU gives the i.MX RT1062's memories before
-//! the caches are turned on (journal/D-new-caches).
+//! the caches are turned on (journal/D-067).
 //!
 //! The data cache is safe only where nothing but the processor reads and
 //! writes the memory it holds: the DMA's buffers stay in the DTCM, which

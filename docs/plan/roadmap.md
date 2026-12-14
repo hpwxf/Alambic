@@ -35,7 +35,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
 
-* Caches et MPU (D-new-caches), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
+* Caches et MPU (D-067), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
   données essayées sur le module depuis la sonde seulement, pas par la page des patchs (`TESTING.md` 9.3o pas 8),
   ni écoutées pendant les écritures (pas 9) ; `docs/plan/avancement/caches.md`.
 

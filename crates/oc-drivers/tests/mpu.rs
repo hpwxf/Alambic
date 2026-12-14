@@ -1,5 +1,5 @@
 //! The MPU's regions and the attributes they give the module's memories
-//! (`oc_drivers::mpu`, journal/D-new-caches), checked on the host: the
+//! (`oc_drivers::mpu`, journal/D-067), checked on the host: the
 //! register words against Teensyduino's `configure_cache`, and the
 //! addresses the firmware touches against the region that holds them.
 

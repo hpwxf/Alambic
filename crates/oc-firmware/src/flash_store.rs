@@ -217,7 +217,7 @@ impl RomFlash {
     /// read cache so nothing stale survives a change, and drops the data
     /// cache's lines over what the call `changed` (offset and length from the
     /// `FlexSPI` base), as Teensyduino does after each write
-    /// (journal/D-new-caches): the ROM programs the flash by commands, behind
+    /// (journal/D-067): the ROM programs the flash by commands, behind
     /// the core's cache.
     ///
     /// The closure receives the configuration block; it is borrowed

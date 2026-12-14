@@ -203,7 +203,7 @@ fn boot() -> Running {
     cortex_m::peripheral::DWT::unlock();
     cortex.DWT.enable_cycle_counter();
     // The MPU, then the caches, before the USB, the DMA or anything that
-    // writes the OCRAM starts (journal/D-new-caches).
+    // writes the OCRAM starts (journal/D-067).
     let cached = caches::enable(&mut cortex.MPU, &mut cortex.SCB, &mut cortex.CPUID);
 
     // 1 flash: we reached `main`. The LED pad is still free for GPIO here.
