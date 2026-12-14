@@ -39,8 +39,9 @@ captured the screen and restarted into the bootloader; the last ran 300 s withou
 * by default the OCRAM and the `FlexSPI` window are Normal, cacheable, write-back, write-allocate; the TCMs are not
   cached (§2.3.2, table 2), so turning the data cache on with no MPU caches both (option B below);
 * the core reads ahead into Normal memory at any time, never into Device or Strongly-ordered memory, and fetches
-  instructions ahead never from an execute-never region; a read ahead on an invalid address raises a bus fault, so the
-  MPU must give every address a correct type, the unused space Device memory in NXP's example (§2.5, §5);
+  instructions ahead never from an execute-never region (§2.5); "if prefetching happens on invalid address, it will
+  generate bus fault", so the MPU must give every address a correct type, the unused space Device memory in NXP's
+  example (§5);
 * a buffer a DMA reads must be cleaned from the cache before the transfer, one it writes invalidated after, aligned on
   32 B; non-cacheable buffers are recommended (§4.1, §4.3, §6);
 * the cache is invalidated before it is turned on (§3.1, §6);
@@ -83,6 +84,9 @@ on reads outside any MPU region; their pages could not be fetched as text.
 * **C** — Teensyduino's MPU, then both caches; the flash's lines dropped after each change.
 * **D** — as C, the flash's window not cached.
 
+Within C: the space the module does not have as Device memory (AN12042's example) or as no access (Teensyduino's);
+the flash executable (Teensyduino's) or not; the table written in the firmware or kept as data in `oc-drivers`.
+
 ## 3. Decision
 
 **C.**
@@ -90,7 +94,7 @@ on reads outside any MPU region; their pages could not be fetched as text.
 * `oc_drivers::mpu::REGIONS`, in priority order: a background of 4 GiB with no access, the ITCM not cached and
   read-only, the boot ROM write-through and read-only, the DTCM not cached and not executable, the OCRAM (512 KiB)
   write-back write-allocate and not executable, the peripherals as devices, the flash (16 MiB) write-back
-  write-allocate and read-only. Teensyduino's table less its NULL and stack traps (`.text` starts at 0, the stack at
+  write-allocate, read-only and not executable. Teensyduino's table less its NULL and stack traps (`.text` starts at 0, the stack at
   the DTCM's base), `FlexSPI2` and SEMC (absent or unused here); the OCRAM at its own 512 KiB rather than 1 MiB.
 * `oc-firmware`'s `caches.rs`, a module allowed `unsafe` (D-003), writes the regions at the start of `boot`, turns
   the MPU on, then the instruction cache and the data cache (which `cortex-m` invalidates first). The boot log says
@@ -112,6 +116,10 @@ on reads outside any MPU region; their pages could not be fetched as text.
 * **C rather than D.** The firmware reads the flash through the ROM's `read`, not its window, so the window's cache
   hardly matters; but whether the ROM reads it through its window is not documented. Dropping the lines after a change
   makes the question moot, as AN12042 (§6) asks and Teensyduino does, at the cost of a few µs a page.
+* **The flash not executable rather than executable, as Teensyduino has it.** Nothing runs from it once `boot` has
+  started: `Reset` and `__pre_init` lie there, `main` never returns, Teensyduino runs its code from the flash, this
+  firmware from the ITCM. Execute-never keeps the core from fetching instructions ahead there (AN12042 §2.5) while
+  the ROM erases or programs it, which D-028 asks: nothing may read the flash meanwhile.
 * **The table in `oc-drivers` rather than in the firmware.** It is data, tested on the host: Teensyduino's words, the
   alignment of each region, the attributes at each address the firmware uses, the background everywhere else.
 

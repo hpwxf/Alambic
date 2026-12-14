@@ -6,7 +6,8 @@
 use oc_drivers::mpu::{Access, Memory, REGIONS, region_at};
 
 /// Each region's `RASR` word, as Teensyduino's macros build it for the same
-/// memory (`startup.c`, `configure_cache`), the OCRAM at its 512 KiB.
+/// memory (`startup.c`, `configure_cache`), the OCRAM at its 512 KiB, the
+/// flash not executable.
 #[test]
 fn the_words_are_teensyduinos() {
     let rasr: Vec<u32> = REGIONS.iter().map(oc_drivers::mpu::Region::rasr).collect();
@@ -19,7 +20,7 @@ fn the_words_are_teensyduinos() {
             0x1308_0025, // DTCM: not cached, read-write, XN, 512 KiB
             0x130B_0025, // OCRAM: write-back write-allocate, read-write, XN, 512 KiB
             0x1310_0033, // peripherals: device, read-write, XN, 64 MiB
-            0x070B_002F, // flash: write-back write-allocate, read-only, 16 MiB
+            0x170B_002F, // flash: as Teensyduino's, but XN: nothing runs from it here
         ]
     );
 }
@@ -87,8 +88,8 @@ fn the_firmwares_memories_get_their_attributes() {
     // The image and the reserved sectors, written only by the ROM.
     let flash = at(0x601F_0000);
     assert_eq!(
-        (flash.memory, flash.access),
-        (Memory::WriteBackAllocate, Access::ReadOnly)
+        (flash.memory, flash.access, flash.execute),
+        (Memory::WriteBackAllocate, Access::ReadOnly, false)
     );
 }
 

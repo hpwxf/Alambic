@@ -87,7 +87,7 @@ the instruction and data caches (journal/D-new-caches). The regions are
 | 3 | DTCM | `0x2000_0000` | 512 KiB | not cached | read-write, not executable |
 | 4 | OCRAM | `0x2020_0000` | 512 KiB | write-back, write-allocate | read-write, not executable |
 | 5 | peripherals | `0x4000_0000` | 64 MiB | device | read-write, not executable |
-| 6 | flash | `0x6000_0000` | 16 MiB | write-back, write-allocate | read-only |
+| 6 | flash | `0x6000_0000` | 16 MiB | write-back, write-allocate | read-only, not executable |
 
 The caches never hold the TCMs: the stack, `.data`, `.bss` and the code are
 unaffected. What a DMA touches stays in the DTCM. After each erase or

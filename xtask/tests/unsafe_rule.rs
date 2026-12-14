@@ -32,6 +32,7 @@ const ALLOWED: &[&str] = &[
     "crates/oc-firmware/src/adc_chain.rs",
     // The arena's `static` in OCRAM made a slice (journal/D-062).
     "crates/oc-firmware/src/arena.rs",
+    // The MPU's regions written before the caches (journal/D-new-caches).
     "crates/oc-firmware/src/caches.rs",
     // The DAC's DMA, its ring, the interrupt handlers (journal/D-033).
     "crates/oc-realtime/src/irq.rs",

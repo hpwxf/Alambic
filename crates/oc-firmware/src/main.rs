@@ -193,8 +193,8 @@ fn boot() -> Running {
 
     let mut delay = CycleDelay;
     // The core peripherals: the debug block and the cycle counter, for the
-    // profile (journal/D-029); the MPU and the caches. Nothing else takes
-    // them.
+    // profile (journal/D-029); the MPU and the caches. Only `flash_store.rs`
+    // steals the SCB, for its cache maintenance by address.
     let mut cortex =
         cortex_m::Peripherals::take().unwrap_or_else(|| panic!("core peripherals already taken"));
     // The cycle counter runs from here: the audio interrupt times itself and
@@ -202,8 +202,8 @@ fn boot() -> Running {
     cortex.DCB.enable_trace();
     cortex_m::peripheral::DWT::unlock();
     cortex.DWT.enable_cycle_counter();
-    // The MPU, then the caches, before anything reads the OCRAM
-    // (journal/D-new-caches).
+    // The MPU, then the caches, before the USB, the DMA or anything that
+    // writes the OCRAM starts (journal/D-new-caches).
     let cached = caches::enable(&mut cortex.MPU, &mut cortex.SCB, &mut cortex.CPUID);
 
     // 1 flash: we reached `main`. The LED pad is still free for GPIO here.

@@ -38,13 +38,19 @@ interruptions audio, 47 619 par seconde).
   commence à 0), son piège de pile (notre pile est en bas de la DTCM), `FlexSPI2` et SEMC (absents ou inutilisés),
   l'OCRAM à ses 512 Kio ; testée sur l'hôte (`crates/oc-drivers/tests/mpu.rs` : les mots de Teensyduino,
   l'alignement, les attributs à chaque adresse utilisée, le fond ailleurs).
-* `caches.rs`, sixième module `unsafe` d'`oc-firmware` : la table, le MPU, puis les deux caches, au début de `boot` ;
+* `caches.rs`, cinquième module `unsafe` d'`oc-firmware` (sixième en tout) : la table, le MPU, puis les deux caches, au début de `boot` ;
   ligne de journal `caches: MPU 7 regions (ctrl 0x1), icache true, dcache true`.
 * `flash_store.rs` : après chaque effacement de secteur et chaque page programmée, les lignes du cache de données sur
   la plage modifiée sont abandonnées, comme Teensyduino (`eeprom.c`).
 
-Mesures faites sur la variante d'essai (`9a5aaee-dirty` : même table, invalidation équivalente), laissée sur le
-module ; l'image finale de la ligne reste à flasher et à mesurer.
+Relu par un contexte neuf (`docs/agents/review.md`, partie matériel comprise) : rien de bloquant. Suites : la flash
+rendue non exécutable (rien n'y tourne après `boot`, et cela empêche le cœur d'y lire des instructions par
+anticipation pendant une écriture de la ROM, D-028) ; les régions du MPU au-delà de la table désactivées ; la citation
+d'AN12042 §5 mot pour mot ; les options comparées au champ 2 de D-new-caches ; la liste « What is not tested yet » de
+`TESTING.md`.
+
+Mesures faites sur la variante d'essai (`9a5aaee-dirty` : même table, flash encore exécutable, invalidation
+équivalente), laissée sur le module ; l'image finale de la ligne reste à flasher et à mesurer.
 
 ## Réserves
 

@@ -41,6 +41,7 @@ pub(crate) struct State {
 /// once, at the start of `boot`, before any access to the OCRAM that a stale
 /// line could serve.
 pub(crate) fn enable(mpu: &mut MPU, scb: &mut SCB, cpuid: &mut CPUID) -> State {
+    let implemented = (mpu._type.read() >> 8) & 0xFF;
     cortex_m::asm::dsb();
     // SAFETY: the MPU's registers, written with the core's other masters
     // idle (no DMA runs yet) and with no cached access to undo: the caches
@@ -54,6 +55,13 @@ pub(crate) fn enable(mpu: &mut MPU, scb: &mut SCB, cpuid: &mut CPUID) -> State {
         for (number, region) in (0_u32..).zip(REGIONS.iter()) {
             mpu.rbar.write(region.rbar(number));
             mpu.rasr.write(region.rasr());
+        }
+        // The regions past the table, of those the hardware has
+        // (`MPU_TYPE.DREGION`, 16 here), disabled whatever ran before left
+        // in them.
+        for number in (0_u32..implemented).skip(REGIONS.len()) {
+            mpu.rnr.write(number);
+            mpu.rasr.write(0);
         }
         mpu.ctrl.write(MPU_ENABLE);
     }

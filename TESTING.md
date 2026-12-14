@@ -1302,7 +1302,7 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    outputs rest at each save, the audio interrupt resumes after it
    (`cargo probe stats`: `audio` as before the bank split changed,
    journal/D-038, revision of 2026-12-05).
-9. From the host (journal/D-060, protocol 15), slot 8 empty:
+10. From the host (journal/D-060, protocol 15), slot 8 empty:
    `cargo probe slot check --rounds 20` prints `round n/20 ok` twenty
    times and `every step read back what it wrote`, the module playing
    afterwards what it played before; a slot holding a patch is refused
@@ -1613,8 +1613,13 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 
 ## What is not tested yet
 
+* **Flash writes with the data cache on** (journal/D-new-caches): 9.3o
+  step 8 (a patch saved, then read back in the same session, renamed,
+  deleted) and 9.5 (the settings) have not been run since the caches were
+  turned on; nor has the boot log's `caches:` line been checked on the
+  final image of that change, only on an experiment build.
 * **The patch slots and the settings save driven from the probe on the
-  module** (journal/D-060, protocol 15): 9.3o step 9 is tested on the host
+  module** (journal/D-060, protocol 15): 9.3o step 10 is tested on the host
   only (`crates/oc-protocol/tests/slots.rs`, `crates/oc-probe/tests/slots.rs`).
 * **The VCV Rack 2 module inside a running Rack instance, systematically.**
   The ABI is implemented and defensively tested (see *VCV Rack ABI

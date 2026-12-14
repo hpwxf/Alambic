@@ -17,7 +17,8 @@
 //! which Phazerville runs on this module, less what does not apply here:
 //! its NULL trap (`.text` starts at 0), its stack trap (the stack sits at
 //! the DTCM's base, below which an overflow faults already), `FlexSPI2` and
-//! SEMC (absent or unused on the Teensy 4.0); the OCRAM at its 512 KiB.
+//! SEMC (absent or unused on the Teensy 4.0); the OCRAM at its 512 KiB; the
+//! flash not executable.
 //!
 //! Only data here: `oc-firmware`'s `caches.rs` writes it to the registers.
 
@@ -167,11 +168,14 @@ pub const REGIONS: [Region; 7] = [
     },
     Region {
         name: "flash",
-        base: 0x6000_0000,
+        base: FLASH_WINDOW,
         size_log2: 24,
         memory: Memory::WriteBackAllocate,
         access: Access::ReadOnly,
-        execute: true,
+        // Teensyduino runs code from it; nothing does here once `boot` has
+        // started, and execute-never keeps the core from fetching ahead
+        // into it while the ROM erases or programs it (journal/D-028).
+        execute: false,
     },
 ];
 
