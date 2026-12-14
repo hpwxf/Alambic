@@ -329,7 +329,7 @@ Tailles (`cargo xtask size`), `origin/master` contre la branche : `.text` 167 08
 2 070 o et celui du protocole de 742 o. Avec la réserve triée et l'index : `.text` 168 204 o (+1 116 o contre
 `origin/master`), pile au plus profond 10 384 o.
 
-## La DTCM cartographiée, les tampons des patchs en OCRAM (2026-12-14, D-038 R-new-dtcm, issue #121)
+## La DTCM cartographiée, les tampons des patchs en OCRAM (2026-12-14, D-038 R18, issue #121)
 
 Travail hors étape, sur la branche `flexram-dtcm`. L'ITCM et la DTCM se partagent les 16 bancs de la FlexRAM : un
 banc que la DTCM occupe, le code ne l'a pas.

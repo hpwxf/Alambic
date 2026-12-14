@@ -35,7 +35,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
 
-* Tampons des patchs en OCRAM (D-038 R-new-dtcm, issue #121) : sauver, charger, renommer, effacer un patch et le
+* Tampons des patchs en OCRAM (D-038 R18, issue #121) : sauver, charger, renommer, effacer un patch et le
   recharger après une coupure (`TESTING.md` 9.3o, pas 2 à 6) pas encore essayés sur le module depuis que les tampons
   sont derrière le cache de données ; la sauvegarde puis la coupure vérifient aussi que le `clear_cache` de la ROM ne
   perd pas une écriture restée dans le cache
