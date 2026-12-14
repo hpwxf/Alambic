@@ -3,7 +3,7 @@
 À la demande de l'utilisateur : piloter depuis `cargo probe` les emplacements de patchs du module (sauver, charger,
 renommer, supprimer, lister) et la sauvegarde des réglages, pour automatiser les vérifications des écritures en flash
 sous le cache de données (D-067, PR #123 : `TESTING.md` 9.3o, 9.5b). Protocole 15 ; révision de D-060
-(`R-new-probe`). Branche `probe-slots`.
+(`R7`). Branche `probe-slots`.
 
 ## Fait
 

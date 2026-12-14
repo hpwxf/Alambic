@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-14 (last revision, [R-new-probe](#r-new-probe)) |
+| **Date** | 2026-12-14 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R-new-probe](#r-new-probe): branch `probe-slots` |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots` |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -27,7 +27,7 @@ Needs that appeared since:
 * a slot holding a record this firmware does not read (another `FORMAT`, a name it could not have written), which
   the page showed empty and `SAVE` overwrote without asking ([R6](#r6));
 * driving the slots and the settings save from the host, to automate the checks of flash writes with the data cache
-  on (D-067, `TESTING.md` 9.3o) ([R-new-probe](#r-new-probe)).
+  on (D-067, `TESTING.md` 9.3o) ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -64,7 +64,7 @@ Needs that appeared since:
 **`PATCH RESET`** ([R1](#r1)): **back to the power-up state without a patch, the flash untouched**; the same, also
 clearing the last patch loaded or saved.
 
-**From the host** ([R-new-probe](#r-new-probe)): the probe reads and writes the record itself, translated to TOML
+**From the host** ([R7](#r7)): the probe reads and writes the record itself, translated to TOML
 by the tool (field 5's anticipation); **the probe asks the engine as the page does, and its reply waits for the
 backend's outcome**.
 
@@ -112,7 +112,7 @@ patches and the last one loaded or saved stay, and a power cycle reloads it.
 **Requests:** the `Engine` asks (`take_patch_request`), the backend owns the store, and one function of `oc-core`
 carries out the request and reports, for the three backends.
 
-**From the host** ([R-new-probe](#r-new-probe)), protocol 15: `ListSlots` reads the engine's directory;
+**From the host** ([R7](#r7)), protocol 15: `ListSlots` reads the engine's directory;
 `SlotOp` (`Save`, `Load`, `Rename`, `Delete`, slots from 0) and `SaveSettings` leave their request with the engine
 (`request_patch_from_host`, `request_save_from_host`), which the backend serves between two ticks as the panel's.
 The engine keeps the outcome for the host (`take_host_outcome`) only for the host's own request; the server holds the
@@ -162,11 +162,11 @@ The page's controls and the name editor are in the main `README.md` and in `crat
   wrote never holds one, so it is not one of its banks. A patch of another format is not this firmware's to judge.
 * **`LOAD` first rather than `SAVE` on a slot holding a patch** ([R4](#r4)). Loading is what a full slot is most
   often picked for; `SAVE` over it asks `SURE?` anyway.
-* **The engine's request rather than the record over the wire** ([R-new-probe](#r-new-probe)). The firmware adds
+* **The engine's request rather than the record over the wire** ([R7](#r7)). The firmware adds
   a few arms to the server and three fields to the engine; no backend changes, every one already serves the
   engine's requests. The writes go through the path the panel uses, which is the one to check under the caches.
   The record's bytes stay on the module.
-* **The reply held back rather than `Done` at once and the host polling** ([R-new-probe](#r-new-probe)). The host
+* **The reply held back rather than `Done` at once and the host polling** ([R7](#r7)). The host
   learns how the write went, and a request sent behind it reads the store after it.
 * **The last patch at power-up rather than `SETUP`'s startup applet.** The module gives back what was left on it.
 * **Empty slots rather than `DIAGNOSTIC` without a patch** ([R5](#r5)). `DIAGNOSTIC` is a development tool
@@ -182,7 +182,7 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 
 * A patch that no longer fits a page (a larger own state, more applet slots): split the record per applet slot.
 * An audio dropout that bothers during a write (interrupts masked during the erase): a write split over several ticks.
-* A need to exchange these patches with the host, beyond driving the slots ([R-new-probe](#r-new-probe)): the probe
+* A need to exchange these patches with the host, beyond driving the slots ([R7](#r7)): the probe
   would read and write this same record, which the tool would translate to TOML.
 * A backend that serves the engine's requests later than its next pass, or never while a host waits: a timeout on
   the server's side rather than the tool's patience alone.
@@ -268,9 +268,9 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * The directory tells an empty slot from one whose record does not read (`SlotContent`). The page shows it `????`,
   offers `SAVE` and `DEL`, and asks `SURE?` before either; it showed `----` and saved over it at once.
 
-<a id="r-new-probe"></a>
+<a id="r7"></a>
 
-### R-new-probe — 2026-12-14: the slots and the settings save from the probe
+### R7 — 2026-12-14: the slots and the settings save from the probe
 
 * Protocol 15: `ListSlots`, `SlotOp` (`Save`, `Load`, `Rename`, `Delete`) and `SaveSettings`, answered `Slot`, and
   `Stored` once the backend has served the request; `Error::Busy` and `Error::NoSuchSlot`. Asked to automate the
