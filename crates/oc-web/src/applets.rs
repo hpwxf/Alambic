@@ -1029,6 +1029,7 @@ mod tests {
                     firmware: "0.6.0",
                     build: "abc1234",
                     can_reboot: false,
+                    can_store: false,
                 }),
                 engine: mock_engine(0),
                 reader: ProbeReader::new(),

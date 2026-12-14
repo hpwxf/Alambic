@@ -67,6 +67,9 @@ impl Read for Loopback {
             }
             let report = self.simulator.step();
             self.server.after_tick(&report, self.simulator.engine_mut());
+            // As the firmware's loop serves the port after the flash: a
+            // write the host waits for is answered once the step served it.
+            self.server.serve_waiting(self.simulator.engine_mut());
         }
         Err(io::ErrorKind::TimedOut.into())
     }
@@ -79,6 +82,8 @@ fn session(simulator: Simulator) -> Result<Client<Loopback>> {
             firmware: env!("CARGO_PKG_VERSION"),
             build: "demo",
             can_reboot: false,
+            // The simulator serves the flash requests between its ticks.
+            can_store: true,
         }),
         simulator,
     });

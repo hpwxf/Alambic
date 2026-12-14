@@ -1295,6 +1295,15 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    outputs rest at each save, the audio interrupt resumes after it
    (`cargo probe stats`: `audio` as before the bank split changed,
    journal/D-038, revision of 2026-12-05).
+9. From the host (journal/D-060, protocol 15), slot 8 empty:
+   `cargo probe slot check --rounds 20` prints `round n/20 ok` twenty
+   times and `every step read back what it wrote`, the module playing
+   afterwards what it played before; a slot holding a patch is refused
+   before anything is written. `cargo probe slot save 7 --name probe`,
+   `slots` (`7 PROBE`), `slot rename 7 other`, `slot load 7`,
+   `slot delete 7` each print their outcome, the screen showing the same
+   toast as the page. Then `cargo probe settings-save`: `settings: Settings(Stored)`,
+   `SETTINGS SAVED` on the screen; a power cycle keeps them (9.5b).
 
 ### 9.3p — Entropic (journal/D-061)
 
@@ -1597,6 +1606,9 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 
 ## What is not tested yet
 
+* **The patch slots and the settings save driven from the probe on the
+  module** (journal/D-060, protocol 15): 9.3o step 9 is tested on the host
+  only (`crates/oc-protocol/tests/slots.rs`, `crates/oc-probe/tests/slots.rs`).
 * **The VCV Rack 2 module inside a running Rack instance, systematically.**
   The ABI is implemented and defensively tested (see *VCV Rack ABI
   robustness* above), and the plugin builds against a real Rack SDK and loads

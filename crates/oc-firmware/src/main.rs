@@ -115,6 +115,8 @@ static PROBE: ConstStaticCell<Server> = ConstStaticCell::new(Server::new(Identit
     firmware: env!("CARGO_PKG_VERSION"),
     build: env!("OC_BUILD_ID"),
     can_reboot: false,
+    // `serve_flash` serves them between two ticks (journal/D-060).
+    can_store: true,
 }));
 
 /// The engine as this firmware composes it.

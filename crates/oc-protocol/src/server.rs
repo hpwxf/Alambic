@@ -22,9 +22,11 @@ use oc_core::apps::param::{Kind, ParamSpec, Refused};
 use oc_core::apps::{
     App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, PortSignal, STATE_MAX,
 };
+use oc_core::engine::Busy;
 use oc_core::modulation::Source;
 use oc_core::modulation::pool::Assignments;
 use oc_core::modulation::slots::slot_of;
+use oc_core::patch::{PatchRequest, PatchSlot};
 use oc_core::platform::{
     AnalogIn, AnalogOut, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display, MilliVolts,
     TriggerChannel,
@@ -33,7 +35,7 @@ use oc_core::platform::{
 use crate::queue::ByteQueue;
 use crate::{
     Assign, Error, FrameReader, Group, MAX_FRAME, ParamKind, Reply, Request, SCREEN_PAGES,
-    STATE_CHUNK, STATE_REPLY_CHUNK, Sample, Target, VERSION, decode, encode,
+    STATE_CHUNK, STATE_REPLY_CHUNK, Sample, SlotOp, Stored, Target, VERSION, decode, encode,
 };
 
 /// Room for the frames waiting to go out: a full screen capture (eight
@@ -69,6 +71,11 @@ pub struct Identity {
     pub build: &'static str,
     /// Whether [`Request::RebootToLoader`] can be carried out here.
     pub can_reboot: bool,
+    /// Whether the backend serves the engine's flash requests
+    /// ([`oc_core::patch::serve`], the settings save), which
+    /// [`Request::SlotOp`] and [`Request::SaveSettings`] wait for: a host
+    /// without would wait for ever.
+    pub can_store: bool,
 }
 
 /// A session with the host probe.
@@ -92,6 +99,19 @@ pub struct Server {
     state: [u8; STATE_MAX],
     state_len: usize,
     state_target: Option<Target>,
+    /// The write the host asked for that waits for the backend
+    /// (protocol 15): the requests behind it wait too, so that the
+    /// replies keep their order.
+    awaiting: Option<Write>,
+}
+
+/// A write to the flash the host waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Write {
+    /// One of the patch slots ([`Request::SlotOp`]).
+    Slot,
+    /// The settings ([`Request::SaveSettings`]).
+    Settings,
 }
 
 impl Server {
@@ -111,6 +131,7 @@ impl Server {
             state: [0; STATE_MAX],
             state_len: 0,
             state_target: None,
+            awaiting: None,
         }
     }
 
@@ -185,6 +206,20 @@ impl Server {
         S: Display,
     {
         while self.outgoing.free() >= REPLY_ROOM {
+            if self.awaiting.is_some() {
+                let Some(stored) = engine.take_host_outcome() else {
+                    return;
+                };
+                let matching = matches!(
+                    (self.awaiting, stored),
+                    (Some(Write::Slot), Stored::Patch(_))
+                        | (Some(Write::Settings), Stored::Settings(_))
+                );
+                debug_assert!(matching, "the engine kept the outcome of another write");
+                self.awaiting = None;
+                self.send(&Reply::Stored(stored));
+                continue;
+            }
             let Some(&byte) = self.inbox.peek(1).first() else {
                 return;
             };
@@ -266,10 +301,14 @@ impl Server {
                 engine.force_output(channel, None);
             }
         }
+        if self.awaiting.is_some() {
+            engine.forget_host_requests();
+        }
         self.session = false;
         self.stream_every = 0;
         self.state_len = 0;
         self.state_target = None;
+        self.awaiting = None;
     }
 
     fn serve<A, O, D, C, K, S>(&mut self, request: Request, engine: &mut Engine<A, O, D, C, K, S>)
@@ -354,8 +393,59 @@ impl Server {
                 Some(reply) => reply,
                 None => return,
             },
+            Request::ListSlots => {
+                let directory = engine.patch_directory();
+                for slot in PatchSlot::ALL {
+                    self.send(&Reply::Slot {
+                        slot: slot_number(slot),
+                        content: directory.content(slot),
+                    });
+                }
+                Reply::Done
+            }
+            Request::SlotOp(op) => {
+                match self.store(engine, Write::Slot, |engine| slot_op(engine, op)) {
+                    Some(reply) => reply,
+                    None => return,
+                }
+            }
+            Request::SaveSettings => match self.store(engine, Write::Settings, |engine| {
+                engine.request_save_from_host().map_err(|Busy| Error::Busy)
+            }) {
+                Some(reply) => reply,
+                None => return,
+            },
         };
         self.send(&reply);
+    }
+
+    /// Leaves a write with the engine through `ask` (protocol 15): `None`
+    /// once asked, the reply waiting for the backend to serve it
+    /// ([`Self::serve_waiting`]), or the refusal.
+    fn store<A, O, D, C, K, S>(
+        &mut self,
+        engine: &mut Engine<A, O, D, C, K, S>,
+        write: Write,
+        ask: impl FnOnce(&mut Engine<A, O, D, C, K, S>) -> Result<(), Error>,
+    ) -> Option<Reply<'static>>
+    where
+        A: AnalogIn,
+        O: AnalogOut,
+        D: DigitalIn,
+        C: Controls,
+        K: Clock,
+        S: Display,
+    {
+        if !self.identity.can_store {
+            return Some(Reply::Error(Error::Unsupported));
+        }
+        match ask(engine) {
+            Ok(()) => {
+                self.awaiting = Some(write);
+                None
+            }
+            Err(error) => Some(Reply::Error(error)),
+        }
     }
 
     /// Serves a request about the applets (journal/D-043): its reply, or
@@ -943,4 +1033,31 @@ where
         cv_out: report.cv_out,
         triggers,
     }
+}
+
+/// A slot's number as it travels.
+fn slot_number(slot: PatchSlot) -> u8 {
+    u8::try_from(slot.index()).expect("PATCH_SLOTS fits in a byte")
+}
+
+/// Leaves `op` with the engine for the backend.
+fn slot_op<A, O, D, C, K, S>(engine: &mut Engine<A, O, D, C, K, S>, op: SlotOp) -> Result<(), Error>
+where
+    A: AnalogIn,
+    O: AnalogOut,
+    D: DigitalIn,
+    C: Controls,
+    K: Clock,
+    S: Display,
+{
+    let slot = |number: u8| PatchSlot::new(usize::from(number)).ok_or(Error::NoSuchSlot);
+    let request = match op {
+        SlotOp::Save { slot: number, name } => PatchRequest::Save(slot(number)?, name),
+        SlotOp::Load { slot: number } => PatchRequest::Load(slot(number)?),
+        SlotOp::Rename { slot: number, name } => PatchRequest::Rename(slot(number)?, name),
+        SlotOp::Delete { slot: number } => PatchRequest::Delete(slot(number)?),
+    };
+    engine
+        .request_patch_from_host(request)
+        .map_err(|Busy| Error::Busy)
 }

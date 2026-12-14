@@ -492,3 +492,24 @@ fn the_trigger_delay_is_set_in_setup_and_saved_with_it() {
     engine.tick();
     assert_eq!(engine.apps().trigger_delay(), 4, "four ticks of 1 ms");
 }
+
+#[test]
+fn the_host_cannot_store_settings_still_drafted_on_the_panel() {
+    // A draft is what the engine runs with while the settings screen or
+    // the wizard is open: stored, a calibration half done, then discarded
+    // on the panel, would come back at the next power-up.
+    let mut engine = mock_engine(0);
+    open_setup(&mut engine);
+    assert_eq!(engine.request_save_from_host(), Err(oc_core::engine::Busy));
+    assert!(!engine.take_save_request());
+    chord(&mut engine);
+    assert!(!engine.system_is_open());
+
+    open_calibration(&mut engine);
+    assert_eq!(engine.request_save_from_host(), Err(oc_core::engine::Busy));
+    assert!(!engine.take_save_request());
+
+    let mut engine = mock_engine(0);
+    assert_eq!(engine.request_save_from_host(), Ok(()));
+    assert!(engine.take_save_request());
+}

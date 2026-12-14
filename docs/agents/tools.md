@@ -20,6 +20,7 @@ cargo xtask flash --port /dev/cuaU0           # restart the module on that port:
 cargo probe stats                             # also ports, info, stream, out, inputs, triggers, sweep, screen, reboot
 cargo probe app ratchet                       # the applets' model (D-043): also apps, get, set, act, select, assign (D-045), instances, add, remove, focus, route (D-046)
 cargo probe save live.toml                    # the patch to a TOML file, `load` puts it back (D-050)
+cargo probe slot check --rounds 20            # the module's own slots (D-060): save, list, load, compare, rename, delete an empty slot; also slots, slot save|load|rename|delete, settings-save
 scripts/profile-supersaw.sh 10 label         # SUPERSAW's profile through the probe (CV assigned by it)
 INSTANCES=4 DETUNE_INPUT=cv1 scripts/profile-supersaw.sh 10 label   # four at once, one output each, all on CV1
 INSTANCES=4 scripts/profile-acidity.sh 10 label   # ACIDITY's profile, one to four instances (RESO, DRIVE in the environment)

@@ -18,6 +18,7 @@ const IDENTITY: Identity = Identity {
     firmware: "0.3.0",
     build: "abc1234",
     can_reboot: true,
+    can_store: false,
 };
 
 fn send(server: &mut Server, engine: &mut MockEngine, requests: &[Request]) {

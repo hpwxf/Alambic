@@ -7,6 +7,8 @@
 //! [`crate::engine::Engine::report_patch`]), which shows the matching
 //! message for [`DURATION_MICROS`] on top of the screen in use.
 
+use serde::{Deserialize, Serialize};
+
 use crate::gfx::{self, Ink, Point};
 use crate::patch::PatchOutcome;
 
@@ -18,7 +20,7 @@ use crate::text::{self, Alignment, TextStyle};
 pub const DURATION_MICROS: u32 = 1_500_000;
 
 /// How a settings save went, as the backend reports it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SaveOutcome {
     /// Written to persistent storage (the module's flash, the simulator's
     /// file).

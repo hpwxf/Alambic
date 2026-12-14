@@ -20,8 +20,17 @@ use oc_core::framebuffer::LEN;
 use oc_core::platform::{CvChannel, MilliVolts};
 use oc_protocol::{
     Assign, Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind, ParamValue, Profile,
-    Reply, Request, SCREEN_PAGES, STATE_CHUNK, Sample, Target, VERSION, decode, encode,
+    Reply, Request, SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent, SlotOp, Stored, Target,
+    VERSION, decode, encode,
 };
+
+/// How many of the port's timeouts a write to the module's flash may take
+/// before its answer (journal/D-060): an erase takes tens of milliseconds,
+/// and a save may first move what a full sector holds, then erase. Ten of
+/// the serial port's 500 ms are far past either, far short of a user's
+/// patience. Counted rather than timed: the browser's tool shares this
+/// client, and has no clock there.
+pub const STORE_PATIENCE: u32 = 10;
 
 /// The index of `NOTHING`, what an empty slot runs (journal/D-046).
 #[expect(
@@ -274,6 +283,8 @@ enum Answer {
         offset: u16,
         bytes: Vec<u8>,
     },
+    Slot(u8, SlotContent),
+    Stored(Stored),
 }
 
 /// A session with one module.
@@ -660,6 +671,69 @@ impl<T: Read + Write> Client<T> {
         }
     }
 
+    /// What each of the module's patch slots holds, in their order
+    /// (journal/D-060).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`].
+    pub fn slots(&mut self) -> Result<Vec<SlotContent>> {
+        self.send(&Request::ListSlots)?;
+        let mut slots = Vec::new();
+        loop {
+            match self.next_answer()? {
+                Answer::Slot(slot, content) if usize::from(slot) == slots.len() => {
+                    slots.push(content);
+                }
+                Answer::Done => return Ok(slots),
+                _ => return Err(self.unexpected("a slot")),
+            }
+        }
+    }
+
+    /// Has the module write or read one of its patch slots, as its patch
+    /// page does, and waits for the outcome, up to [`STORE_PATIENCE`]
+    /// timeouts of the port.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`]; no such slot, a request of the panel waiting
+    /// ([`Error::Busy`]), or a module that stores nothing.
+    pub fn slot(&mut self, op: SlotOp) -> Result<Stored> {
+        self.stored(&Request::SlotOp(op))
+    }
+
+    /// Has the module store its settings, as `SAVE` on its settings screen
+    /// does, and waits for the outcome, as [`Self::slot`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::slot`].
+    pub fn save_settings(&mut self) -> Result<Stored> {
+        self.stored(&Request::SaveSettings)
+    }
+
+    /// Sends a write the module answers once its flash has done it: the
+    /// port's own timeout passes, maybe several times, before the answer.
+    fn stored(&mut self, request: &Request) -> Result<Stored> {
+        self.send(request)?;
+        let mut patience = STORE_PATIENCE;
+        loop {
+            match self.next_message() {
+                Ok(Some(Answer::Stored(stored))) => return Ok(stored),
+                Ok(Some(_)) => return Err(self.unexpected("a write's outcome")),
+                Ok(None) => {}
+                Err(ProbeError::Timeout) if patience > 1 => patience -= 1,
+                Err(error) => {
+                    if !matches!(error, ProbeError::Refused(_)) {
+                        self.stale = true;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+    }
+
     /// Every running instance, left to right (journal/D-046).
     ///
     /// # Errors
@@ -929,6 +1003,8 @@ impl<T: Read + Write> Client<T> {
             reply @ (Reply::Port { .. } | Reply::Instance { .. } | Reply::State { .. }) => {
                 instance_answer(&reply)
             }
+            Reply::Slot { slot, content } => Answer::Slot(slot, content),
+            Reply::Stored(stored) => Answer::Stored(stored),
         };
         Ok(Some(answer))
     }
