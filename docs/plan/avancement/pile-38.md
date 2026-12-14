@@ -37,7 +37,7 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
 
   *Note du 2026-12-14* : le garde `UnstartedIn` et l'interdiction de `mem::forget` ont été retirés depuis ;
   `write_fresh` écrit la constante par une fonction imbriquée, `write`, puis démarre l'applet, sans rien rendre
-  (journal/D-057, [R-new-one-body](../../../journal/D-057-fresh-applet-token.md#r-new-one-body)). Mesuré contre
+  (journal/D-057, [R5](../../../journal/D-057-fresh-applet-token.md#r5)). Mesuré contre
   `master` à `44887ac`, même `OC_BUILD_ID` des deux côtés :
   * `cargo xtask size` identique : pile ≈ 12192 o (main 11432, trois handlers 760), mêmes sections ;
   * mêmes instructions et mêmes tailles de tous les symboles (`llvm-objdump`, `llvm-nm`) ;

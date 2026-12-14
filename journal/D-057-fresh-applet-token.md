@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-057 |
-| **Date** | 2026-12-14 (last revision, [R-new-one-body](#r-new-one-body)) |
+| **Date** | 2026-12-14 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `stack-in-place` (PR #50, issue #38): this entry with the code it describes, `a129c6e`; revisions: see [R1](#r1) to [R4](#r4), and [R-new-one-body](#r-new-one-body) |
+| **Commits** | branch `stack-in-place` (PR #50, issue #38): this entry with the code it describes, `a129c6e`; revisions: see [R1](#r1) to [R4](#r4), and [R5](#r5) |
 | **Relations** | refines D-043's `App` trait; the stack budget of D-038; relies on D-056 (smaller applet states); `oc-core` without `unsafe` (D-002); `Blank`'s traits checked under D-017 ([R4](#r4)) |
 
 ## 1. Context
@@ -27,7 +27,7 @@ forgetting it. The requirement: an initialisation path safe by construction, ind
 Two gaps appeared later: inside `apps::fresh` a path could still forget `start` ([R1](#r1)), and `blank` still gave a
 bare applet ([R2](#r2)). A constant written per variant was not always fully in place ([R3](#r3)). The guard that
 closed the first gap in place could itself be forgotten, which took a lint and still left `ManuallyDrop` open
-([R-new-one-body](#r-new-one-body)).
+([R5](#r5)).
 
 ## 2. Options considered
 
@@ -46,11 +46,11 @@ closed the first gap in place could itself be forgotten, which took a lint and s
    applet's constant comes from `const fn blank(_: Blank)`, its start from `App::start(&mut self, _: &Blank)`:
    without a token, neither.
 
-**That `start` is called** ([R1](#r1), [R-new-one-body](#r-new-one-body)):
+**That `start` is called** ([R1](#r1), [R5](#r5)):
 
 * each path in `fresh` calls it, checked on review;
 * the constant leaves `fresh` only in a form that must be started: `Unstarted` by value, an `UnstartedIn` guard in
-  place that starts the applet on drop, and `mem::forget` denied (rejected in [R-new-one-body](#r-new-one-body));
+  place that starts the applet on drop, and `mem::forget` denied (rejected in [R5](#r5));
 * **by value, `Unstarted`; in place, nothing leaves**: one function writes the constant through a function nested
   in it, then starts the applet, and returns nothing, as `critical_section::with` acquires and releases around its
   closure: a `return` in the writing leaves the nested function only.
@@ -82,7 +82,7 @@ reach but through `Unstarted::start(self) -> A`. Forgetting `start` means having
 
 * `write_fresh(instance, id)` is the only function that writes a constant into an `Instance`. It writes it through
   `write`, a function nested in it that nothing else can call, then starts the applet there, and returns nothing: a
-  `return` in an arm of `write` comes back to the start ([R-new-one-body](#r-new-one-body)).
+  `return` in an arm of `write` comes back to the start ([R5](#r5)).
 * Each arm writes a constant of the whole `Instance`, tag included, copied straight from `.rodata` ([R3](#r3)).
 * `Instance::restart` is `write_fresh(self, id)`; `Instance::new` goes through it.
 
@@ -92,7 +92,7 @@ state and its `start` does nothing.
 **What remains possible**, each time explicit and visible on review:
 
 * a `return` added between the two lines of `write_fresh`'s own body, the call to `write` and the start, which the
-  compiler accepts, the function returning nothing ([R-new-one-body](#r-new-one-body));
+  compiler accepts, the function returning nothing ([R5](#r5));
 * an applet not started exists bare only inside `Unstarted::start`, inside `write_fresh` between its write and its
   start, in `Instance::NOTHING` and in the tests of `fresh`, all in `fresh.rs` ([R2](#r2));
 * the literal `Self { .. }` in the body of each applet's `blank`, which Rust cannot forbid to the module that defines
@@ -104,7 +104,7 @@ can be called there, that an `Unstarted`'s applet cannot be taken without starti
 last three cannot pass on a path that no longer exists. Two tests check the path in place: `tests/fresh.rs`
 compares each applet made by `Instance::restart` with the one its `new` makes, and a test in `fresh` checks that the
 applets whose start computes something differ from their constant once made, so that a start skipped fails
-([R-new-one-body](#r-new-one-body)).
+([R5](#r5)).
 
 ## 4. Why
 
@@ -117,17 +117,17 @@ applets whose start computes something differ from their constant once made, so 
 * **`Unstarted` rather than a call checked on review** ([R1](#r1)). The token says *who* may make and start an
   applet, not *that* `start` is called: a new path in `fresh` that forgot it compiled. By value a true typestate
   applies.
-* **In place, one function that hands nothing out rather than a guard** ([R-new-one-body](#r-new-one-body)). The
+* **In place, one function that hands nothing out rather than a guard** ([R5](#r5)). The
   guard was needed because the path in place handed out an applet not started; `write_fresh` hands out nothing, so
   there is nothing to forget, and `mem::forget`'s denial and the `ManuallyDrop` it did not cover go with the guard.
   The guard's return type made every exit of the writing start the applet; the nested `write` keeps that without a
   type, a `return` in it leaving it only. What stays open is two lines, seen on review, and the tests above fail
   when the start is skipped. Same code, sizes and stack as with the guard.
-* **A nested function rather than one body for the writing and the start** ([R-new-one-body](#r-new-one-body)).
+* **A nested function rather than one body for the writing and the start** ([R5](#r5)).
   In one body, an early `return` in an arm compiled and skipped the start; the review saw it, and a mutation
   confirmed it.
 * **A nested function rather than a proof type** (a `Started` value only the start makes, which `write_fresh` must
-  return) ([R-new-one-body](#r-new-one-body)). That would be a guard again, to cover two lines.
+  return) ([R5](#r5)). That would be a guard again, to cover two lines.
 * **`blank` returning `Unstarted` rather than a bare applet** ([R2](#r2)). Where a token existed, a bare applet could
   still be taken and used without being started.
 * **A whole-enum constant rather than a variant around a constant** ([R3](#r3)). For a variant whose payload sits
@@ -203,9 +203,9 @@ constant of the whole `Instance`, as `Instance::NOTHING` already was; `Sound::ap
   that compiles to keep them from passing on a wrong path.
 * Found by the code review of 2026-12-09 (issue #89).
 
-<a id="r-new-one-body"></a>
+<a id="r5"></a>
 
-### R-new-one-body — 2026-12-14: one function that hands nothing out, rather than a guard
+### R5 — 2026-12-14: one function that hands nothing out, rather than a guard
 
 * `write_blank(instance, id) -> UnstartedIn<'_>` becomes `write_fresh(instance, id)`, which writes the constant
   through `write`, a function nested in it, then starts the applet, and returns nothing: the pattern of
