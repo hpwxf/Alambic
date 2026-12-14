@@ -36,8 +36,15 @@ n'ôterait plus que l'`Option<Instance>` (280 o) du cadre de `send_state`, hors 
   `oc-core`, contraire à D-002.
 
   *Note du 2026-12-14* : le garde `UnstartedIn` et l'interdiction de `mem::forget` ont été retirés depuis ;
-  `write_fresh` écrit la constante et démarre l'applet dans un seul corps, sans rien rendre (journal/D-057,
-  [R-new-one-body](../../../journal/D-057-fresh-applet-token.md#r-new-one-body)). Firmware identique octet pour octet.
+  `write_fresh` écrit la constante par une fonction imbriquée, `write`, puis démarre l'applet, sans rien rendre
+  (journal/D-057, [R-new-one-body](../../../journal/D-057-fresh-applet-token.md#r-new-one-body)). Mesuré contre
+  `master` à `44887ac`, même `OC_BUILD_ID` des deux côtés :
+  * `cargo xtask size` identique : pile ≈ 12192 o (main 11432, trois handlers 760), mêmes sections ;
+  * mêmes instructions et mêmes tailles de tous les symboles (`llvm-objdump`, `llvm-nm`) ;
+  * `dist/oc-firmware.hex` diffère de 3137 octets, tous des adresses : les constantes anonymes d'`oc-core`
+    (les chaînes des libellés) sont renommées, donc rangées dans un autre ordre dans `.rodata` ; changent les
+    pointeurs vers elles, dans les tables de `.rodata` et les `movw` du `.text`. La première forme, écriture et
+    démarrage dans un seul corps, donnait un `.hex` identique.
 * `Instance::new` passe par `restart` sur `Instance::NOTHING` ; `AppHost::select_at` appelle `restart` sur
   l'instance de l'emplacement et en remet les champs (`history`, entrées par port, route), `Slot::new` retiré ;
   `read_target` écrit `Instance::NOTHING` dans `fresh` puis appelle `restart`.

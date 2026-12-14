@@ -235,12 +235,11 @@ Details per crate: `docs/agents/code-map.md`.
   nothing is computed (`MELODY` draws its sequence there). Only `fresh` can
   make a `Blank`, so only it holds an unstarted applet, and a constant
   leaves it only as `Unstarted` (by value, reached through `start`) or
-  started (in place, `Instance::restart`: `write_fresh` writes it and
-  starts it in one body, with one way out, and returns nothing; never add
-  an early `return` there): an applet built at run time and moved puts a
-  temporary of every applet on the stack. Never make `Blank` `Clone`,
-  `Copy` or `Default`, nor return one (`compile_fail` doctests on `Blank`
-  check all three) (journal/D-057).
+  started (in place, `Instance::restart`: `write_fresh` writes it through
+  a nested `write`, then starts it, and returns nothing): an applet built
+  at run time and moved puts a temporary of every applet on the stack.
+  Never make `Blank` `Clone`, `Copy` or `Default`, nor return one
+  (`compile_fail` doctests on `Blank` check all three; journal/D-057).
 * **Each applet is a directory**, `oc_core::apps::<name>/`, with `mod.rs` and
   its user guide `README.md` (sections and their order in journal/D-063,
   terms in `docs/GLOSSARY.md`); a change of an applet's behaviour updates

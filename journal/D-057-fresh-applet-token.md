@@ -51,9 +51,9 @@ closed the first gap in place could itself be forgotten, which took a lint and s
 * each path in `fresh` calls it, checked on review;
 * the constant leaves `fresh` only in a form that must be started: `Unstarted` by value, an `UnstartedIn` guard in
   place that starts the applet on drop, and `mem::forget` denied (rejected in [R-new-one-body](#r-new-one-body));
-* **by value, `Unstarted`; in place, nothing leaves**: one function writes the constant and starts the applet, in one
-  body with one way out, and returns nothing, as `critical_section::with` acquires and releases around its
-  closure.
+* **by value, `Unstarted`; in place, nothing leaves**: one function writes the constant through a function nested
+  in it, then starts the applet, and returns nothing, as `critical_section::with` acquires and releases around its
+  closure: a `return` in the writing leaves the nested function only.
 
 **What `blank` returns** ([R2](#r2)): a bare applet; **an `Unstarted<Self>`**.
 
@@ -80,20 +80,21 @@ reach but through `Unstarted::start(self) -> A`. Forgetting `start` means having
 
 **In place** (`Instance::restart`, the firmware's path):
 
-* `write_fresh(instance, id)` is the only function that writes a constant into an `Instance`. It writes it, then
-  starts the applet there, in one body with one way out, and returns nothing ([R-new-one-body](#r-new-one-body)).
+* `write_fresh(instance, id)` is the only function that writes a constant into an `Instance`. It writes it through
+  `write`, a function nested in it that nothing else can call, then starts the applet there, and returns nothing: a
+  `return` in an arm of `write` comes back to the start ([R-new-one-body](#r-new-one-body)).
 * Each arm writes a constant of the whole `Instance`, tag included, copied straight from `.rodata` ([R3](#r3)).
 * `Instance::restart` is `write_fresh(self, id)`; `Instance::new` goes through it.
 
-**`Instance::NOTHING`**, the constant of empty slots, is written in `fresh`, outside `write_fresh`: `NOTHING` has no state
-and its `start` does nothing.
+**`Instance::NOTHING`**, the constant of empty slots, is written in `fresh`, outside `write_fresh`: `NOTHING` has no
+state and its `start` does nothing.
 
 **What remains possible**, each time explicit and visible on review:
 
-* a `return` added to an arm of `write_fresh`, which would skip the start and which the compiler accepts, the
-  function returning nothing ([R-new-one-body](#r-new-one-body));
+* a `return` added between the two lines of `write_fresh`'s own body, the call to `write` and the start, which the
+  compiler accepts, the function returning nothing ([R-new-one-body](#r-new-one-body));
 * an applet not started exists bare only inside `Unstarted::start`, inside `write_fresh` between its write and its
-  start, and in `Instance::NOTHING`, all in `fresh.rs` ([R2](#r2));
+  start, in `Instance::NOTHING` and in the tests of `fresh`, all in `fresh.rs` ([R2](#r2));
 * the literal `Self { .. }` in the body of each applet's `blank`, which Rust cannot forbid to the module that defines
   the type.
 
@@ -116,12 +117,17 @@ applets whose start computes something differ from their constant once made, so 
 * **`Unstarted` rather than a call checked on review** ([R1](#r1)). The token says *who* may make and start an
   applet, not *that* `start` is called: a new path in `fresh` that forgot it compiled. By value a true typestate
   applies.
-* **In place, one function with one way out rather than a guard** ([R-new-one-body](#r-new-one-body)). The guard
-  was needed because the path in place handed out an applet not started; `write_fresh` hands out nothing, so there
-  is nothing to forget, and `mem::forget`'s denial and the `ManuallyDrop` it did not cover go with the guard. The
-  guard's return type made every exit of the writing function start the applet, which an early `return` in an arm
-  of `write_fresh` would not: that function is some thirty lines of a module reviewed whole, and the tests above
-  fail when the start is skipped. The firmware is the same, byte for byte.
+* **In place, one function that hands nothing out rather than a guard** ([R-new-one-body](#r-new-one-body)). The
+  guard was needed because the path in place handed out an applet not started; `write_fresh` hands out nothing, so
+  there is nothing to forget, and `mem::forget`'s denial and the `ManuallyDrop` it did not cover go with the guard.
+  The guard's return type made every exit of the writing start the applet; the nested `write` keeps that without a
+  type, a `return` in it leaving it only. What stays open is two lines, seen on review, and the tests above fail
+  when the start is skipped. Same code, sizes and stack as with the guard.
+* **A nested function rather than one body for the writing and the start** ([R-new-one-body](#r-new-one-body)).
+  In one body, an early `return` in an arm compiled and skipped the start; the review saw it, and a mutation
+  confirmed it.
+* **A nested function rather than a proof type** (a `Started` value only the start makes, which `write_fresh` must
+  return) ([R-new-one-body](#r-new-one-body)). That would be a guard again, to cover two lines.
 * **`blank` returning `Unstarted` rather than a bare applet** ([R2](#r2)). Where a token existed, a bare applet could
   still be taken and used without being started.
 * **A whole-enum constant rather than a variant around a constant** ([R3](#r3)). For a variant whose payload sits
@@ -136,6 +142,7 @@ applets whose start computes something differ from their constant once made, so 
   and the two-stage start would become unnecessary.
 * A path in place that must hand the applet on before it is started (a caller that works on it between the write
   and the start): a guard would return.
+* A lint that forbids a `return` in a function: it could close the two lines left to review.
 * A leaking token: a function returning one outside `fresh` would void the guarantee; `Blank` must never become
   `Clone`, `Copy` or `Default`.
 
@@ -198,22 +205,23 @@ constant of the whole `Instance`, as `Instance::NOTHING` already was; `Sound::ap
 
 <a id="r-new-one-body"></a>
 
-### R-new-one-body — 2026-12-14: one function, one way out, rather than a guard
+### R-new-one-body — 2026-12-14: one function that hands nothing out, rather than a guard
 
-* `write_blank(instance, id) -> UnstartedIn<'_>` becomes `write_fresh(instance, id)`, which writes the constant and
-  starts the applet in the same body, with one way out, and returns nothing: the pattern of
-  `critical_section::with`, which acquires and releases around its closure and hands its caller nothing to
-  release. `Instance::restart` is `write_fresh(self, id)`.
+* `write_blank(instance, id) -> UnstartedIn<'_>` becomes `write_fresh(instance, id)`, which writes the constant
+  through `write`, a function nested in it, then starts the applet, and returns nothing: the pattern of
+  `critical_section::with`, whose closure a `return` leaves without skipping the release. `Instance::restart` is
+  `write_fresh(self, id)`.
 * The guard existed because the path in place handed out an applet not started. Nothing is handed out now, so
   nothing can be forgotten: `UnstartedIn` and the denial of `clippy::mem_forget` in `oc-core` go, and with them the
   `ManuallyDrop` the lint did not cover.
-* Lost: the guard's return type made every exit of the writing function start the applet; an early `return` in an
-  arm of `write_fresh` now compiles. A writing path in `fresh` that bypassed the function was no more caught by the
-  guard than it is now. Covered by review and by two tests, each seen to fail with the start removed:
-  `tests/fresh.rs`, and a test in `fresh` that `MELODY`, `NOTES` and `RHYTHM`, whose start draws their steps, differ
+* The guard's return type made every exit of the writing start the applet. A first form wrote and started in one
+  body, where an early `return` in an arm compiled and skipped the start; the review of 2026-12-14 found it, and
+  the nested `write` closes it, checked by mutation. What stays open: a `return` between the two lines of
+  `write_fresh`'s body. A proof type that only the start makes was rejected as a guard again; no lint forbids a
+  `return`.
+* Two tests, each seen to fail with the start removed: `tests/fresh.rs` (each applet made in place against the one
+  made by value), and a test in `fresh` that `MELODY`, `NOTES` and `RHYTHM`, whose start draws their steps, differ
   from their constant once made, the other applets' start being empty.
-* Measured: at `v0.8.0`, the variants compared outside this repository (the slides' repository,
-  `code/measures/fresh-variants.md`) gave the same firmware byte for byte, the same stack and frames. Against
-  `master` at `44887ac`, with the same `OC_BUILD_ID`: `cargo xtask size` identical (stack about 12192 B, main
-  11432 B and three handlers 760 B), `dist/oc-firmware.hex` identical.
+* Measured against `master` (`docs/plan/avancement/pile-38.md`): same code, sizes, stack and frames; the image
+  differs only by the order of anonymous constants in `.rodata` and the addresses that point to them.
 * The six `compile_fail` doctests are unchanged: none named the guard.

@@ -13,15 +13,17 @@
 //! is kept by what a constant comes out as: an applet's `blank` gives an
 //! [`Unstarted`], whose applet is out of reach but through
 //! [`Unstarted::start`]; written in place, by `write_fresh`, which writes
-//! the constant and starts the applet in one body, with one way out, as
-//! `critical_section::with` acquires and releases around its closure:
-//! nothing not started is handed out, so nothing can be forgotten.
+//! the constant through a function nested in it, then starts the applet, and
+//! returns nothing, as `critical_section::with` acquires and releases
+//! around its closure: nothing not started is handed out, so nothing can
+//! be forgotten, and a `return` in the writing comes back to the start.
 //!
-//! An applet not started exists bare in two places only, both here: inside
-//! [`Unstarted::start`], and inside `write_fresh`, between its write and its
-//! start; and in [`Instance::NOTHING`], which has nothing to start. A token
-//! is made only by [`blank`], [`Unstarted::start`], `write_fresh` and
-//! [`Instance::NOTHING`]: none returns or stores one.
+//! An applet not started exists bare in these places only, all here:
+//! inside [`Unstarted::start`]; inside `write_fresh`, between its write and
+//! its start; in [`Instance::NOTHING`], which has nothing to start; and in
+//! this module's tests. A token is made only by [`blank`],
+//! [`Unstarted::start`], `write_fresh`, [`Instance::NOTHING`] and those
+//! tests: none returns or stores one.
 
 use super::{
     AcidityApp, App, AppId, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp, Instance,
@@ -111,45 +113,52 @@ pub fn blank<A: App>(make: impl FnOnce(Blank) -> Unstarted<A>) -> Unstarted<A> {
 
 /// Writes the constant of an applet of kind `id` over `instance`, then
 /// starts it there: the only place an applet's constant is written in
-/// place, and its one way out goes through the start.
-//
-// Each arm stores a constant straight into `instance`, arm by arm: a
-// `match` assigned whole, or a `const fn` called at run time, is built
-// aside first, and LLVM does not overlap the arms (issue #38). The constant
-// is the whole `Instance`, tag included: `Instance::Kind(const { .. })` is
-// assembled on the stack first when the applet sits behind padding (the
-// constant, then the tag, then a copy with the padding), where a
-// whole-enum constant is one copy from `.rodata`. Measurements:
-// docs/plan/avancement/pile-38.md.
+/// place. The writing is a function of its own, nested here so that
+/// nothing else can call it: a `return` in one of its arms leaves it, not
+/// this, so every way out goes through the start.
 fn write_fresh(instance: &mut Instance, id: AppId) {
-    match id {
-        AppId::Diagnostic => {
-            *instance = const { Instance::Diagnostic(DiagnosticApp::blank(Blank(())).0) };
-        }
-        AppId::Scope => *instance = const { Instance::Scope(ScopeApp::blank(Blank(())).0) },
-        AppId::Gfx => *instance = const { Instance::Gfx(GfxDemoApp::blank(Blank(())).0) },
-        AppId::Ratchet => *instance = const { Instance::Ratchet(RatchetApp::blank(Blank(())).0) },
-        AppId::Tone => *instance = const { Instance::Tone(ToneApp::blank(Blank(())).0) },
-        AppId::Supersaw => {
-            *instance = const { Instance::Supersaw(SupersawApp::blank(Blank(())).0) };
-        }
-        AppId::Nothing => *instance = Instance::NOTHING,
-        AppId::Melody => *instance = const { Instance::Melody(MelodyApp::blank(Blank(())).0) },
-        AppId::Acidity => {
-            *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
-        }
-        AppId::Rhythm => *instance = const { Instance::Rhythm(RhythmApp::blank(Blank(())).0) },
-        AppId::Notes => *instance = const { Instance::Notes(NotesApp::blank(Blank(())).0) },
-        AppId::Entropic => {
-            *instance = const { Instance::Entropic(EntropicApp::blank(Blank(())).0) };
-        }
-        AppId::Recorder => {
-            *instance = const { Instance::Recorder(RecorderApp::blank(Blank(())).0) };
-        }
-        AppId::Contour => {
-            *instance = const { Instance::Contour(ContourApp::blank(Blank(())).0) };
+    // Each arm stores a constant straight into `instance`, arm by arm: a
+    // `match` assigned whole, or a `const fn` called at run time, is built
+    // aside first, and LLVM does not overlap the arms (issue #38). The
+    // constant is the whole `Instance`, tag included:
+    // `Instance::Kind(const { .. })` is assembled on the stack first when
+    // the applet sits behind padding (the constant, then the tag, then a
+    // copy with the padding), where a whole-enum constant is one copy from
+    // `.rodata`. Measurements: docs/plan/avancement/pile-38.md.
+    fn write(instance: &mut Instance, id: AppId) {
+        match id {
+            AppId::Diagnostic => {
+                *instance = const { Instance::Diagnostic(DiagnosticApp::blank(Blank(())).0) };
+            }
+            AppId::Scope => *instance = const { Instance::Scope(ScopeApp::blank(Blank(())).0) },
+            AppId::Gfx => *instance = const { Instance::Gfx(GfxDemoApp::blank(Blank(())).0) },
+            AppId::Ratchet => {
+                *instance = const { Instance::Ratchet(RatchetApp::blank(Blank(())).0) };
+            }
+            AppId::Tone => *instance = const { Instance::Tone(ToneApp::blank(Blank(())).0) },
+            AppId::Supersaw => {
+                *instance = const { Instance::Supersaw(SupersawApp::blank(Blank(())).0) };
+            }
+            AppId::Nothing => *instance = Instance::NOTHING,
+            AppId::Melody => *instance = const { Instance::Melody(MelodyApp::blank(Blank(())).0) },
+            AppId::Acidity => {
+                *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
+            }
+            AppId::Rhythm => *instance = const { Instance::Rhythm(RhythmApp::blank(Blank(())).0) },
+            AppId::Notes => *instance = const { Instance::Notes(NotesApp::blank(Blank(())).0) },
+            AppId::Entropic => {
+                *instance = const { Instance::Entropic(EntropicApp::blank(Blank(())).0) };
+            }
+            AppId::Recorder => {
+                *instance = const { Instance::Recorder(RecorderApp::blank(Blank(())).0) };
+            }
+            AppId::Contour => {
+                *instance = const { Instance::Contour(ContourApp::blank(Blank(())).0) };
+            }
         }
     }
+
+    write(instance, id);
     instance.app_mut().start(&Blank(()));
 }
 
