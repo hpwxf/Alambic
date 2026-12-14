@@ -87,7 +87,7 @@ fn the_banks_row_says_how_far_the_dtcm_is_past_a_boundary() {
     let item = check_dtcm_banks(&master_sections(), &FlexRamSplit::from_config(SPLIT_10_6));
     assert_eq!(item.id, "dtcm-banks");
     assert_eq!(item.status, CheckStatus::Pass, "{}", item.detail);
-    for expected in ["66052 bytes", "3 of the 6 banks", "516 bytes over 2", "13"] {
+    for expected in ["66052 B", "3 of the 6 banks", "516 B over 2", "13"] {
         assert!(
             item.detail.contains(expected),
             "{expected:?} in {}",

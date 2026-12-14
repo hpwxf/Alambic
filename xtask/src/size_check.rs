@@ -330,7 +330,7 @@ pub fn parse_sysv(output: &str) -> Result<Vec<Section>, String> {
 #[must_use]
 pub fn check_layout(sections: &[Section], flexram: &FlexRamSplit) -> LayoutReport {
     let by_name = index_sections(sections);
-    let dtcm_budget = format_bytes_kib(flexram.dtcm_bytes());
+    let dtcm_budget = format_budget(flexram.dtcm_bytes());
     let mut items = Vec::new();
 
     check_flexram(flexram, &mut items);
@@ -350,7 +350,8 @@ pub fn check_layout(sections: &[Section], flexram: &FlexRamSplit) -> LayoutRepor
     LayoutReport { items }
 }
 
-/// Renders the selective footprint table (runtime sections only).
+/// Renders the selective footprint table (runtime sections only), in
+/// address order.
 ///
 /// The size is printed in hexadecimal, to compare with addresses and
 /// alignments, and in decimal bytes, to compare with budgets and with the
@@ -364,27 +365,121 @@ pub fn format_section_table(sections: &[Section]) -> String {
     ));
 
     let by_name = index_sections(sections);
-    for name in DISPLAY_SECTIONS {
-        if let Some(section) = by_name.get(name) {
-            lines.push(format!(
-                "{:<18} {:>10} {:>10} {:>12}",
-                section.name,
-                format_hex(section.size),
-                section.size,
-                format_hex(section.addr)
-            ));
-        }
+    let mut shown: Vec<&Section> = DISPLAY_SECTIONS
+        .iter()
+        .filter_map(|name| by_name.get(name).copied())
+        .collect();
+    // In the order the memory holds them, as the checklist.
+    shown.sort_by_key(|section| section.addr);
+    for section in shown {
+        lines.push(format!(
+            "{:<18} {:>10} {:>10} {:>12}",
+            section.name,
+            format_hex(section.size),
+            section.size,
+            format_hex(section.addr)
+        ));
     }
 
     lines.join("\n")
 }
 
-/// Renders the checklist block printed after the section table.
+/// What a checklist row is about: the bank split, then each memory in the
+/// order of its addresses (ITCM from `0x0`, DTCM, OCRAM, the flash), then
+/// the image as a whole. The checklist prints its rows under these, so that
+/// it reads in the order the memory is laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Area {
+    /// The split of the 16 `FlexRAM` banks between ITCM and DTCM.
+    FlexRam,
+    /// The code.
+    Itcm,
+    /// The stack, the vectors and the statics.
+    Dtcm,
+    /// The constants, the arena and the heap.
+    Ocram,
+    /// The boot header, in the `FlexSPI` flash.
+    Flash,
+    /// What the image holds, wherever it lies.
+    Image,
+}
+
+impl Area {
+    /// The heading printed above the area's rows: its address window.
+    #[must_use]
+    pub fn heading(self) -> String {
+        match self {
+            Self::FlexRam => format!(
+                "FlexRAM, {FLEXRAM_BANK_COUNT} banks of {} KiB shared by the ITCM and the DTCM:",
+                FLEXRAM_BANK_SIZE / 1024
+            ),
+            Self::Itcm => format!("ITCM {}, the code:", format_region(ITCM)),
+            Self::Dtcm => format!(
+                "DTCM {}, the stack, the vectors, the statics:",
+                format_region(DTCM)
+            ),
+            Self::Ocram => format!(
+                "OCRAM {}, {}, the constants, the arena, the heap:",
+                format_region(OCRAM),
+                format_budget(OCRAM_CAPACITY)
+            ),
+            Self::Flash => format!("flash {}, the boot header:", format_region(FLEXSPI)),
+            Self::Image => "the image as a whole:".to_owned(),
+        }
+    }
+}
+
+/// Every row the checklist can hold, by area and, within one, in the order
+/// of the addresses it is about. A row missing from here would be printed
+/// last, under [`Area::Image`]; a test keeps the list complete.
+pub const ROW_ORDER: [(&str, Area); 25] = [
+    ("flexram-banks", Area::FlexRam),
+    ("text-itcm", Area::Itcm),
+    ("stack-dtcm-base", Area::Dtcm),
+    ("stack-in-dtcm", Area::Dtcm),
+    ("stack-size", Area::Dtcm),
+    ("stack-depth", Area::Dtcm),
+    ("stack-below-vector-table", Area::Dtcm),
+    ("vector-table-dtcm", Area::Dtcm),
+    ("vector-table-size", Area::Dtcm),
+    ("data-dtcm", Area::Dtcm),
+    ("data-above-vector-table", Area::Dtcm),
+    ("bss-dtcm", Area::Dtcm),
+    ("dtcm-section", Area::Dtcm),
+    ("dtcm-budget", Area::Dtcm),
+    ("dtcm-banks", Area::Dtcm),
+    ("rodata-ocram", Area::Ocram),
+    ("uninit-ocram", Area::Ocram),
+    ("heap-ocram", Area::Ocram),
+    ("ocram-section", Area::Ocram),
+    ("boot-flexspi", Area::Flash),
+    ("boot-size", Area::Flash),
+    ("required-sections", Area::Image),
+    ("float-formatting", Area::Image),
+    ("panic-formatting", Area::Image),
+    ("host-paths", Area::Image),
+];
+
+/// Where the row `id` goes: its area and its rank in [`ROW_ORDER`].
+#[must_use]
+pub fn row_place(id: &str) -> (Area, usize) {
+    ROW_ORDER
+        .iter()
+        .position(|(row, _)| *row == id)
+        .map_or((Area::Image, ROW_ORDER.len()), |rank| {
+            (ROW_ORDER[rank].1, rank)
+        })
+}
+
+/// Renders the checklist block printed after the section table: the rows
+/// under their area's heading, in the order of [`ROW_ORDER`] whatever the
+/// order they were checked in.
 ///
 /// Columns are fixed-width so status / check id / detail line up for scanning:
 ///
 /// ```text
 /// status  check                       detail
+/// DTCM [0x20000000, 0x20080000), the stack, the vectors, the statics:
 /// pass    stack-below-vector-table    .stack [...] is strictly below ...
 /// ```
 #[must_use]
@@ -398,7 +493,11 @@ pub fn format_checklist(report: &LayoutReport) -> String {
         .unwrap_or(0)
         .max("check".len());
 
-    let mut lines = Vec::with_capacity(report.items.len() + 3);
+    let mut items: Vec<&CheckItem> = report.items.iter().collect();
+    // Stable: two rows of one id keep the order they were checked in.
+    items.sort_by_key(|item| row_place(item.id).1);
+
+    let mut lines = Vec::with_capacity(report.items.len() + 9);
     lines.push("layout checklist:".to_owned());
     lines.push(format!(
         "{:<status_w$}  {:<id_w$}  {}",
@@ -408,7 +507,13 @@ pub fn format_checklist(report: &LayoutReport) -> String {
         status_w = STATUS_WIDTH,
         id_w = id_width,
     ));
-    for item in &report.items {
+    let mut area = None;
+    for item in items {
+        let place = row_place(item.id).0;
+        if area != Some(place) {
+            lines.push(place.heading());
+            area = Some(place);
+        }
         lines.push(format!(
             "{:<status_w$}  {:<id_w$}  {}",
             item.status.label(),
@@ -475,16 +580,16 @@ fn check_boot(by_name: &BTreeMap<&str, &Section>, items: &mut Vec<CheckItem>) {
         return;
     };
 
-    let flash_budget = format_bytes_kib(TEENSY40_FLASH_CAPACITY);
+    let flash_budget = format_budget(TEENSY40_FLASH_CAPACITY);
     let flexspi = format_region(FLEXSPI);
     if boot.addr == u64::from(FLEXSPI_BASE) {
         items.push(CheckItem {
             id: "boot-flexspi",
             status: CheckStatus::Pass,
             detail: format!(
-                ".boot @ {} (FlexSPI base), size {}; window {flexspi}, app flash ≤ {flash_budget}",
+                ".boot @ {} (FlexSPI base), size {}; app flash ≤ {flash_budget}",
                 format_hex(boot.addr),
-                format_hex(boot.size),
+                format_size(boot.size),
             ),
         });
     } else {
@@ -509,10 +614,7 @@ fn check_boot(by_name: &BTreeMap<&str, &Section>, items: &mut Vec<CheckItem>) {
         items.push(CheckItem {
             id: "boot-size",
             status: CheckStatus::Pass,
-            detail: format!(
-                ".boot size {} (default 8 KiB; app flash partition ≤ {flash_budget})",
-                format_hex(boot.size)
-            ),
+            detail: format!(".boot size {} (the default)", format_size(boot.size)),
         });
     } else {
         items.push(CheckItem {
@@ -520,8 +622,8 @@ fn check_boot(by_name: &BTreeMap<&str, &Section>, items: &mut Vec<CheckItem>) {
             status: CheckStatus::Warn,
             detail: format!(
                 ".boot size {} (default is {}; app flash partition ≤ {flash_budget}; confirm imxrt-rt boot layout)",
-                format_hex(boot.size),
-                format_hex(DEFAULT_BOOT_SIZE)
+                format_size(boot.size),
+                format_size(DEFAULT_BOOT_SIZE)
             ),
         });
     }
@@ -531,12 +633,12 @@ fn check_boot(by_name: &BTreeMap<&str, &Section>, items: &mut Vec<CheckItem>) {
 fn check_flexram(flexram: &FlexRamSplit, items: &mut Vec<CheckItem>) {
     let banks = flexram.itcm + flexram.dtcm + flexram.ocram;
     let detail = format!(
-        "{FLEXRAM_CONFIG_SYMBOL} {:#010x}: ITCM {} × 32 KiB = {}, DTCM {} = {}, OCRAM {}",
+        "{FLEXRAM_CONFIG_SYMBOL} {:#010x}: ITCM {} banks = {}, DTCM {} = {}, OCRAM {}",
         flexram.config,
         flexram.itcm,
-        format_bytes_kib(flexram.itcm_bytes()),
+        format_budget(flexram.itcm_bytes()),
         flexram.dtcm,
-        format_bytes_kib(flexram.dtcm_bytes()),
+        format_budget(flexram.dtcm_bytes()),
         flexram.ocram,
     );
     let status = if banks == FLEXRAM_BANK_COUNT {
@@ -588,10 +690,8 @@ fn check_stack(stack: Option<&Section>, dtcm_budget: &str, items: &mut Vec<Check
             id: "stack-dtcm-base",
             status: CheckStatus::Pass,
             detail: format!(
-                ".stack @ {} (DTCM base {}), size {}; usable ≤ {dtcm_budget} shared",
+                ".stack @ {}, the DTCM's base: an overflow faults rather than writes over a static",
                 format_hex(stack.addr),
-                dtcm,
-                format_hex(stack.size),
             ),
         });
     } else {
@@ -617,10 +717,7 @@ fn check_stack(stack: Option<&Section>, dtcm_budget: &str, items: &mut Vec<Check
         items.push(CheckItem {
             id: "stack-size",
             status: CheckStatus::Pass,
-            detail: format!(
-                ".stack size {} (default 16 KiB; DTCM usable ≤ {dtcm_budget} shared)",
-                format_hex(stack.size)
-            ),
+            detail: format!(".stack size {} (the default)", format_size(stack.size)),
         });
     } else {
         items.push(CheckItem {
@@ -628,8 +725,8 @@ fn check_stack(stack: Option<&Section>, dtcm_budget: &str, items: &mut Vec<Check
             status: CheckStatus::Warn,
             detail: format!(
                 ".stack size {} (default is {}; DTCM usable ≤ {dtcm_budget} shared; TEENSY4_STACK_SIZE override?)",
-                format_hex(stack.size),
-                format_hex(DEFAULT_STACK_SIZE)
+                format_size(stack.size),
+                format_size(DEFAULT_STACK_SIZE)
             ),
         });
     }
@@ -640,7 +737,7 @@ fn check_stack(stack: Option<&Section>, dtcm_budget: &str, items: &mut Vec<Check
             id: "stack-in-dtcm",
             status: CheckStatus::Pass,
             detail: format!(
-                ".stack [{}, {}) inside DTCM {dtcm}; usable ≤ {dtcm_budget} shared",
+                ".stack [{}, {}) inside the DTCM",
                 format_hex(stack.addr),
                 format_hex(stack_end),
             ),
@@ -679,9 +776,9 @@ fn check_vector_table(
             id: "vector-table-dtcm",
             status: CheckStatus::Pass,
             detail: format!(
-                ".vector_table @ {}, size {} (DTCM {dtcm}; usable ≤ {dtcm_budget} shared)",
+                ".vector_table @ {}, size {}",
                 format_hex(vt.addr),
-                format_hex(vt.size),
+                format_size(vt.size),
             ),
         });
     } else {
@@ -700,8 +797,8 @@ fn check_vector_table(
             id: "vector-table-size",
             status: CheckStatus::Fail,
             detail: format!(
-                ".vector_table size {} is smaller than {MIN_VECTOR_TABLE_SIZE} bytes (SP + reset); DTCM usable ≤ {dtcm_budget}",
-                format_hex(vt.size)
+                ".vector_table size {} is smaller than {MIN_VECTOR_TABLE_SIZE} B (SP + reset); DTCM usable ≤ {dtcm_budget}",
+                format_size(vt.size)
             ),
         });
     } else {
@@ -709,8 +806,8 @@ fn check_vector_table(
             id: "vector-table-size",
             status: CheckStatus::Pass,
             detail: format!(
-                ".vector_table size {} (≥ {MIN_VECTOR_TABLE_SIZE} bytes; DTCM usable ≤ {dtcm_budget} shared)",
-                format_hex(vt.size)
+                ".vector_table size {} ≥ {MIN_VECTOR_TABLE_SIZE} B (SP + reset)",
+                format_size(vt.size)
             ),
         });
     }
@@ -789,7 +886,7 @@ fn check_text(
     };
 
     let itcm = format_region(ITCM);
-    let itcm_budget = format_bytes_kib(flexram.itcm_bytes());
+    let itcm_budget = format_budget(flexram.itcm_bytes());
     if text.size == 0 {
         items.push(CheckItem {
             id: "text-itcm",
@@ -808,7 +905,7 @@ fn check_text(
                 CheckStatus::Warn,
                 format!(
                     "; under {}: give ITCM more FlexRAM banks (journal/D-038)",
-                    format_bytes_kib(ITCM_WARN_FREE)
+                    format_budget(ITCM_WARN_FREE)
                 ),
             )
         } else {
@@ -818,9 +915,9 @@ fn check_text(
             id: "text-itcm",
             status,
             detail: format!(
-                ".text @ {}, size {} / ≤ {itcm_budget} usable (ITCM {itcm}), {} free{advice}",
+                ".text @ {}, size {} ≤ {itcm_budget} usable, {} free{advice}",
                 format_hex(text.addr),
-                format_hex(text.size),
+                format_size(text.size),
                 format_bytes(free),
             ),
         });
@@ -874,9 +971,9 @@ fn check_optional_dtcm(
             id,
             status: CheckStatus::Pass,
             detail: format!(
-                "{name} @ {}, size {} (DTCM {dtcm}; usable ≤ {dtcm_budget} shared)",
+                "{name} @ {}, size {}",
                 format_hex(section.addr),
-                format_hex(section.size),
+                format_size(section.size),
             ),
         });
     } else {
@@ -904,10 +1001,10 @@ fn check_dtcm_budget(
     let end = u64::from(DTCM.start) + used;
     let budget = flexram.dtcm_bytes();
     let detail = format!(
-        "DTCM sections end at {}: {} used of {}",
+        "DTCM sections end at {}: {} used ≤ {}",
         format_hex(end),
         format_bytes(used),
-        format_bytes_kib(budget),
+        format_budget(budget),
     );
     items.push(CheckItem {
         id: "dtcm-budget",
@@ -955,10 +1052,7 @@ pub fn check_dtcm_banks(sections: &[Section], flexram: &FlexRamSplit) -> CheckIt
     let past = if free == 0 {
         "on the boundary".to_owned()
     } else {
-        format!(
-            "{over} bytes over {}, {free} bytes free in the last",
-            needed - 1
-        )
+        format!("{over} B over {}, {free} B free in the last", needed - 1)
     };
     let given = u64::from(flexram.dtcm);
     let itcm = u64::from(FLEXRAM_BANK_COUNT) - needed;
@@ -970,7 +1064,7 @@ pub fn check_dtcm_banks(sections: &[Section], flexram: &FlexRamSplit) -> CheckIt
             CheckStatus::Fail
         },
         detail: format!(
-            "{used} bytes need {needed} of the {given} banks ({past}): \
+            "{used} B need {needed} of the {given} banks ({past}): \
              the ITCM could have {itcm} of {FLEXRAM_BANK_COUNT}"
         ),
     }
@@ -1027,7 +1121,7 @@ fn check_optional_ocram(
     };
 
     let ocram = format_region(OCRAM);
-    let ocram_budget = format_bytes_kib(OCRAM_CAPACITY);
+    let ocram_budget = format_budget(OCRAM_CAPACITY);
     let Some(section) = by_name.get(name).copied() else {
         // `.uninit` is frequently empty/absent; stay quiet unless present.
         if name == ".uninit" {
@@ -1053,9 +1147,9 @@ fn check_optional_ocram(
             id,
             status: CheckStatus::Pass,
             detail: format!(
-                "{name} @ {}, size {} / ≤ {ocram_budget} (OCRAM {ocram})",
+                "{name} @ {}, size {}",
                 format_hex(section.addr),
-                format_hex(section.size),
+                format_size(section.size),
             ),
         });
     } else if section.size == 0 && section.addr == 0 {
@@ -1127,15 +1221,21 @@ fn format_bytes(bytes: u64) -> String {
         reason = "display only: a size in this crate stays far below f64's exact range"
     )]
     let kib = bytes as f64 / 1024.0;
-    format!("{bytes} bytes ({kib:.1} KiB)")
+    format!("{bytes} B ({kib:.1} KiB)")
 }
 
-/// Human-readable size for Teensy budgets (always whole KiB in this crate).
-fn format_bytes_kib(bytes: u64) -> String {
+/// A size in decimal bytes, to read against a budget in the same unit.
+fn format_size(bytes: u64) -> String {
+    format!("{bytes} B")
+}
+
+/// A budget: decimal bytes, the size it is compared with being in bytes too,
+/// and the whole KiB it is usually named by.
+fn format_budget(bytes: u64) -> String {
     if bytes.is_multiple_of(1024) {
-        format!("{} KiB", bytes / 1024)
+        format!("{bytes} B ({} KiB)", bytes / 1024)
     } else {
-        format!("{bytes} bytes")
+        format_size(bytes)
     }
 }
 
@@ -1384,7 +1484,113 @@ section size addr
         assert!(text.contains("1984 KiB"), "{text}");
 
         // Size-vs-budget phrasing for the tightest code budget.
-        assert!(text.contains("size 0x6964 / ≤ 192 KiB usable"), "{text}");
+        assert!(
+            text.contains("size 26980 B ≤ 196608 B (192 KiB) usable"),
+            "{text}"
+        );
+    }
+
+    /// Sizes and budgets are read in decimal bytes; only addresses stay in
+    /// hexadecimal.
+    #[test]
+    fn checklist_sizes_are_decimal() {
+        let sections = parse_sysv(REALISTIC_SYSV_HEX).unwrap();
+        let text = format_checklist(&check_layout(&sections, &BSP_SPLIT));
+        assert!(!text.contains("size 0x"), "{text}");
+        assert!(text.contains(".stack size 16384 B"), "{text}");
+        assert!(
+            text.contains(".vector_table @ 0x20004000, size 696 B"),
+            "{text}"
+        );
+        assert!(text.contains(".heap @ 0x202004c4, size 16384 B"), "{text}");
+    }
+
+    /// The rows under their area, the areas in the order of the address
+    /// space, whatever the order the checks ran in.
+    #[test]
+    fn checklist_follows_the_memory_order() {
+        let sections = parse_sysv(REALISTIC_SYSV_HEX).unwrap();
+        let mut report = check_layout(&sections, &BSP_SPLIT);
+        // As `cargo xtask size` adds them, after the layout's own rows.
+        for id in ["stack-depth", "float-formatting", "host-paths"] {
+            report.items.push(CheckItem {
+                id,
+                status: CheckStatus::Pass,
+                detail: String::new(),
+            });
+        }
+        report.items.reverse();
+        let text = format_checklist(&report);
+        let at = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{needle} in {text}"))
+        };
+        let order = [
+            "FlexRAM,",
+            "flexram-banks",
+            "ITCM [0x0, 0x80000)",
+            "text-itcm",
+            "DTCM [0x20000000, 0x20080000)",
+            "stack-dtcm-base",
+            "stack-depth",
+            "vector-table-dtcm",
+            "data-dtcm",
+            "bss-dtcm",
+            "dtcm-banks",
+            "OCRAM [0x20200000, 0x20280000)",
+            "rodata-ocram",
+            "uninit-ocram",
+            "heap-ocram",
+            "flash [0x60000000, 0x68000000)",
+            "boot-flexspi",
+            "the image as a whole:",
+            "required-sections",
+            "host-paths",
+        ];
+        for pair in order.windows(2) {
+            assert!(
+                at(pair[0]) < at(pair[1]),
+                "{} before {}: {text}",
+                pair[0],
+                pair[1]
+            );
+        }
+        // Each heading once.
+        assert_eq!(text.matches("DTCM [0x20000000").count(), 1, "{text}");
+    }
+
+    /// Every row a check can make has its place, so that none drops to the
+    /// end unnoticed.
+    #[test]
+    fn every_row_has_its_place() {
+        let layouts = [
+            REALISTIC_SYSV_HEX.to_owned(),
+            "section size addr\n.boot 0x1000 0x60001000\n.stack 0x4000 0x20005000\n\
+             .vector_table 0x4 0x20004000\n.text 0 0\n.rodata 0x10 0x10\n\
+             .data 0x10 0x30000000\n.bss 0x10 0x30000000\n"
+                .to_owned(),
+        ];
+        let mut ids: Vec<&str> = layouts
+            .iter()
+            .flat_map(|layout| check_layout(&parse_sysv(layout).unwrap(), &BSP_SPLIT).items)
+            .map(|item| item.id)
+            .collect();
+        ids.extend([
+            "stack-depth",
+            "float-formatting",
+            "panic-formatting",
+            "host-paths",
+        ]);
+        for id in ids {
+            assert!(
+                row_place(id).1 < ROW_ORDER.len(),
+                "{id} missing from ROW_ORDER"
+            );
+        }
+        let mut names: Vec<&str> = ROW_ORDER.iter().map(|(id, _)| *id).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), ROW_ORDER.len(), "a row listed twice");
     }
 
     #[test]
@@ -1408,6 +1614,10 @@ section size addr
         for line in lines {
             if line.starts_with("result:") {
                 break;
+            }
+            // An area's heading.
+            if line.ends_with(':') {
+                continue;
             }
             saw_body = true;
             assert!(line.len() > detail_col, "{line}");

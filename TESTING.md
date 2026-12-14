@@ -454,7 +454,10 @@ and `oc-drivers`, which is why Levels 1 and 2 exist.
 in DWARF and RAM reservations and is not flash size): it runs
 `llvm-size --format=sysv --radix=16`, prints only the runtime sections, and
 applies an automated layout checklist that **fails the command** if any hard
-invariant is broken. The checks include, among others:
+invariant is broken. Both read in address order: the sections sorted by
+address, the checks under a heading per memory (the `FlexRAM` split, ITCM,
+DTCM, OCRAM, the flash, then the image as a whole), sizes and budgets in
+decimal bytes, addresses in hexadecimal. The checks include, among others:
 
 * required sections present (`.boot`, `.stack`, `.vector_table`, `.text`);
 * `.boot` at FlexSPI base `0x6000_0000`;
