@@ -377,7 +377,8 @@ compilation s'arrête si la ligne a changé, `cargo xtask size` échoue (`bss-or
 | `tick` / `update` sur le module | 67,0 / 44,1 µs | 66,0 / 43,6 µs | 67,8 / 45,1 µs |
 
 Aucun banc gagné ; la marge vaut pour toute statique, et la fin de la DTCM ne saute plus de 4 Kio quand une statique
-placée avant l'état des points d'accès USB grossit. Le tri global réordonne aussi `.text` et coûte environ 1 µs à
+de `.bss` grossit. `.bss` reste aligné sur 4 Kio : si `.data` grossit de plus des 1 320 o laissés avant `.bss`, la
+fin avance encore de 4 Kio, ce que la carte montre. Le tri global réordonne aussi `.text` et coûte environ 1 µs à
 `update` : écarté. USB (cinq allers-retours `probe save` / `load`), journal et redémarrage vers le bootloader
 essayés avec les deux variantes.
 

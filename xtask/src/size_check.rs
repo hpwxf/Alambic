@@ -1581,6 +1581,7 @@ section size addr
             "float-formatting",
             "panic-formatting",
             "host-paths",
+            "bss-order",
         ]);
         for id in ids {
             assert!(

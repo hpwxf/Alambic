@@ -238,3 +238,29 @@ fn bss_sorted_by_alignment_passes() {
     let item = check_bss_order(&sections, &dtcm_map(&sections, &parse_nm_data(&nm)));
     assert_eq!(item.status, CheckStatus::Pass, "{}", item.detail);
 }
+
+/// A gap that starts before `.bss` and runs into it: only its part inside
+/// `.bss` counts, here 512 B of symbol-less data at its start.
+#[test]
+fn a_gap_running_into_bss_counts_its_part_inside() {
+    let sections = vec![
+        section(".stack", 0x2000_0000, 0x4000),
+        section(".data", 0x2000_4000, 0x100),
+        section(".bss", 0x2000_5000, 0x1200),
+    ];
+    let nm = nm_line(0x2000_5200, 0x1000, 'b', "oc_firmware::ENGINE");
+    let item = check_bss_order(&sections, &dtcm_map(&sections, &parse_nm_data(&nm)));
+    assert_eq!(item.status, CheckStatus::Fail, "{}", item.detail);
+    assert!(
+        item.detail.contains("512 B before oc_firmware::ENGINE"),
+        "{}",
+        item.detail
+    );
+}
+
+#[test]
+fn an_image_without_bss_warns() {
+    let sections = vec![section(".stack", 0x2000_0000, 0x4000)];
+    let item = check_bss_order(&sections, &dtcm_map(&sections, &[]));
+    assert_eq!(item.status, CheckStatus::Warn, "{}", item.detail);
+}

@@ -209,22 +209,28 @@ pub fn dtcm_map(sections: &[Section], symbols: &[DataSymbol]) -> DtcmMap {
 /// them at most. A large gap inside `.bss` means the sort no longer
 /// applies, `imxrt-rt`'s script having changed under it, and the DTCM's end
 /// can then jump by up to 4 KiB at the next static that grows. The gap
-/// before `.bss`, which its own alignment leaves, is not `.bss`'s.
+/// before `.bss`, which its own alignment leaves, is not `.bss`'s: only the
+/// part of a gap that lies inside `.bss` counts. Warns when there is no
+/// `.bss` to check.
 #[must_use]
 pub fn check_bss_order(sections: &[Section], map: &DtcmMap) -> CheckItem {
     let Some(bss) = sections.iter().find(|section| section.name == ".bss") else {
         return CheckItem {
             id: "bss-order",
-            status: CheckStatus::Pass,
-            detail: "no .bss".to_owned(),
+            status: CheckStatus::Warn,
+            detail: "no .bss in the image: nothing checked".to_owned(),
         };
     };
+    let bss_end = bss.addr + bss.size;
     let inside: Vec<String> = map
         .gaps
         .iter()
-        .filter(|gap| gap.bytes >= NAMED_GAP)
-        .filter(|gap| gap.address >= bss.addr && gap.address < bss.addr + bss.size)
-        .map(|gap| format!("{} B before {}", gap.bytes, gap.before))
+        .filter_map(|gap| {
+            let start = gap.address.max(bss.addr);
+            let end = (gap.address + gap.bytes).min(bss_end);
+            let bytes = end.saturating_sub(start);
+            (bytes >= NAMED_GAP).then(|| format!("{bytes} B before {}", gap.before))
+        })
         .collect();
     if inside.is_empty() {
         CheckItem {
