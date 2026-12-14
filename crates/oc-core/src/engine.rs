@@ -25,6 +25,8 @@ use crate::gfx::controls::instance_marks;
 use crate::gfx::{self, Ink};
 use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
+use serde::{Deserialize, Serialize};
+
 use crate::patch::{Malformed, PatchDirectory, PatchOutcome, PatchRequest, Restored};
 use crate::patches::{PatchPage, PatchPageOutcome};
 use crate::platform::{
@@ -73,6 +75,20 @@ mod delay_tests {
 /// Ticks a second on every backend; the rate of a voice played once a tick,
 /// as the simulator's is.
 pub const TICK_RATE_HZ: u32 = 1_000;
+
+/// How a write the host asked for went (journal/D-028, D-060): what the
+/// probe answers once the backend has served it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stored {
+    /// A request of the patch slots.
+    Patch(PatchOutcome),
+    /// A save of the settings.
+    Settings(SaveOutcome),
+}
+
+/// A request of the host refused while one of the panel waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Busy;
 
 /// Outcome of one tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +174,14 @@ pub struct Engine<A, O, D, C, K, S> {
     /// What the patch page asked for; taken by the backend
     /// ([`crate::patch::serve`]).
     patch_request: Option<PatchRequest>,
+    /// Whether the patch request waiting is the host's, whose outcome it
+    /// waits for (journal/D-060).
+    host_patch: bool,
+    /// Whether a settings save waiting was asked by the host, which waits
+    /// for its outcome (journal/D-028).
+    host_save: bool,
+    /// How the host's last write went, until its probe session takes it.
+    host_outcome: Option<Stored>,
     /// The message drawn over the screen, such as a save's outcome.
     toast: Option<Toast>,
     /// Where the time of the ticks went (journal/D-029).
@@ -265,6 +289,9 @@ where
             applied_contrast: None,
             save_requested: false,
             patch_request: None,
+            host_patch: false,
+            host_save: false,
+            host_outcome: None,
             toast: None,
             profile,
             previous_fine: None,
@@ -824,7 +851,7 @@ where
             .patches
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)
         {
-            Some(PatchPageOutcome::Request(request)) => self.patch_request = Some(request),
+            Some(PatchPageOutcome::Request(request)) => self.request_patch(request),
             Some(PatchPageOutcome::Exit) => self.screen = Screen::Global,
             None => {}
         }
@@ -1181,6 +1208,49 @@ where
     /// backend saved, so only it can tell.
     pub const fn report_save(&mut self, outcome: SaveOutcome) {
         self.toast = Some(Toast::new(Notice::Settings(outcome)));
+        if core::mem::replace(&mut self.host_save, false) {
+            self.host_outcome = Some(Stored::Settings(outcome));
+        }
+    }
+
+    /// Asks the backend to store the settings, as `SAVE` on the settings
+    /// screen does, for the host: [`Self::take_host_outcome`] then says how
+    /// it went (journal/D-028).
+    pub const fn request_save_from_host(&mut self) {
+        self.save_requested = true;
+        self.host_save = true;
+    }
+
+    /// Asks the backend for `request`, as the patch page does, for the
+    /// host: [`Self::take_host_outcome`] then says how it went
+    /// (journal/D-060).
+    ///
+    /// # Errors
+    ///
+    /// [`Busy`] while a request of the panel waits: its outcome would be
+    /// taken for the host's.
+    pub const fn request_patch_from_host(&mut self, request: PatchRequest) -> Result<(), Busy> {
+        if self.patch_request.is_some() {
+            return Err(Busy);
+        }
+        self.patch_request = Some(request);
+        self.host_patch = true;
+        Ok(())
+    }
+
+    /// How the host's last request of [`Self::request_patch_from_host`] or
+    /// [`Self::request_save_from_host`] went, once the backend has served
+    /// it; taken once.
+    pub const fn take_host_outcome(&mut self) -> Option<Stored> {
+        self.host_outcome.take()
+    }
+
+    /// Forgets that the host waits: its session ended. A request already
+    /// asked is still served, as one of the panel's.
+    pub const fn forget_host_requests(&mut self) {
+        self.host_patch = false;
+        self.host_save = false;
+        self.host_outcome = None;
     }
 
     /// The message currently drawn over the screen, if any.
@@ -1208,9 +1278,14 @@ where
     }
 
     /// Asks for `request` as the patch page would: for a host's own UI and
-    /// for tests.
+    /// for tests. One waiting already, the host's in particular, keeps its
+    /// place and this one is dropped: the backend serves a request in the
+    /// loop's next pass, so only a click within that millisecond is lost,
+    /// and the host never hears the outcome of a request not its own.
     pub const fn request_patch(&mut self, request: PatchRequest) {
-        self.patch_request = Some(request);
+        if self.patch_request.is_none() {
+            self.patch_request = Some(request);
+        }
     }
 
     /// Shows how a request of the patch page went; a patch loaded from the
@@ -1222,6 +1297,9 @@ where
     /// applet as a tap (journal/D-021).
     pub fn report_patch(&mut self, outcome: PatchOutcome) {
         self.toast = Some(Toast::new(Notice::Patch(outcome)));
+        if core::mem::replace(&mut self.host_patch, false) {
+            self.host_outcome = Some(Stored::Patch(outcome));
+        }
         if outcome.loaded() && self.screen == Screen::Patches {
             self.screen = Screen::App;
             self.buttons.swallow();

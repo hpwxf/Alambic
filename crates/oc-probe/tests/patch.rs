@@ -112,6 +112,7 @@ fn session() -> Client<Loopback> {
             firmware: "0.7.0",
             build: "abc1234",
             can_reboot: false,
+            can_store: false,
         }),
         engine: mock_engine(0),
         fault: None,

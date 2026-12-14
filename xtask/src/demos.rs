@@ -79,6 +79,8 @@ fn session(simulator: Simulator) -> Result<Client<Loopback>> {
             firmware: env!("CARGO_PKG_VERSION"),
             build: "demo",
             can_reboot: false,
+            // The simulator serves the flash requests between its ticks.
+            can_store: true,
         }),
         simulator,
     });

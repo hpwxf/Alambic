@@ -42,6 +42,7 @@ impl Loopback {
                 firmware: "0.3.0",
                 build: "abc1234",
                 can_reboot,
+                can_store: false,
             }),
             engine: mock_engine(0),
             late_reads: Rc::default(),

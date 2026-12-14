@@ -19,6 +19,7 @@ const IDENTITY: Identity = Identity {
     firmware: "0.6.0",
     build: "abc1234",
     can_reboot: false,
+    can_store: false,
 };
 
 const RATCHET: u8 = AppId::Ratchet as u8;

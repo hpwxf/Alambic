@@ -258,8 +258,9 @@ impl PatchName {
     }
 }
 
-/// What a slot holds, as the page lists it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a slot holds, as the page lists it and the probe reads it
+/// (protocol 15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SlotContent {
     /// Nothing: never saved, or deleted.
     Empty,
@@ -341,8 +342,8 @@ pub enum PatchRequest {
     Rename(PatchSlot, PatchName),
 }
 
-/// How a request went, as a toast says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a request went, as a toast says it, and as the probe hears it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PatchOutcome {
     /// Written.
     Saved,

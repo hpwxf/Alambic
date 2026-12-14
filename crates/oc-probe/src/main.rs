@@ -9,12 +9,14 @@ use std::time::Duration;
 use anyhow::Context as _;
 use clap::{Args, Parser, Subcommand};
 
+use oc_core::patch::{PatchName, PatchOutcome, PatchSlot};
 use oc_core::platform::{CV_CHANNELS, CvChannel};
+use oc_core::toast::SaveOutcome;
 use oc_probe::client::ProbeError;
 use oc_probe::client::{AppDescription, AppEntry, InstanceEntry};
 use oc_probe::port::{self, Session};
-use oc_probe::{apps, measure, render};
-use oc_protocol::{Sample, Target};
+use oc_probe::{apps, measure, render, slots};
+use oc_protocol::{Sample, SlotOp, Stored, Target};
 
 /// Talks to a running Ornament & Crime module (Alambic firmware) over the
 /// second of its USB serial ports.
@@ -175,6 +177,59 @@ enum Command {
         /// The file to read.
         file: std::path::PathBuf,
     },
+    /// Lists the module's own patch slots, as its patch page does
+    /// (journal/D-060).
+    Slots,
+    /// Writes or reads one of the module's own patch slots, in its flash,
+    /// as its patch page does; the module rests its outputs meanwhile.
+    #[command(subcommand)]
+    Slot(SlotCommand),
+    /// Stores the module's settings in its flash, as `SAVE` on its settings
+    /// screen does (journal/D-028).
+    SettingsSave,
+}
+
+/// What `slot` does; slots are numbered 1 to 8, as on the panel.
+#[derive(Debug, Subcommand)]
+enum SlotCommand {
+    /// Saves the patch playing into a slot, over what it holds.
+    Save {
+        /// The slot.
+        slot: String,
+        /// The patch's name; `PATCH n` when left out, as on the panel.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Loads the patch in a slot in place of the one playing.
+    Load {
+        /// The slot.
+        slot: String,
+    },
+    /// Gives the patch in a slot a new name.
+    Rename {
+        /// The slot.
+        slot: String,
+        /// The new name.
+        name: String,
+    },
+    /// Empties a slot.
+    Delete {
+        /// The slot.
+        slot: String,
+    },
+    /// Saves, lists, loads, compares, renames and deletes an empty slot,
+    /// round after round, and stops at the first step that reads back
+    /// something else: flash writes and the caches checked from the host
+    /// (journal/D-067). The module ends with the patch it played; the
+    /// patch it loads at power-up is forgotten.
+    Check {
+        /// The slot, which must be empty.
+        #[arg(long, default_value = "8")]
+        slot: String,
+        /// How many rounds.
+        #[arg(long, default_value_t = 10)]
+        rounds: u32,
+    },
 }
 
 /// What `assign` reads or changes.
@@ -272,6 +327,9 @@ fn main() -> anyhow::Result<()> {
         Command::Route { instance, routes } => route(&mut session, &instance, &routes),
         Command::Save { file } => save_patch(&mut session, &file),
         Command::Load { file } => load_patch(&mut session, &file),
+        Command::Slots => print_slots(&mut session),
+        Command::Slot(command) => slot(&mut session, command),
+        Command::SettingsSave => settings_save(&mut session),
         Command::Apps => {
             for app in session.apps()? {
                 println!(
@@ -334,6 +392,69 @@ fn print_instances(session: &mut Session) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Does `command` on one of the module's patch slots (journal/D-060).
+fn slot(session: &mut Session, command: SlotCommand) -> anyhow::Result<()> {
+    let parse_slot = |text: &str| slots::parse_slot(text).map_err(anyhow::Error::msg);
+    let parse_name = |text: &str| slots::parse_name(text).map_err(anyhow::Error::msg);
+    let op = match command {
+        SlotCommand::Save { slot, name } => {
+            let slot = parse_slot(&slot)?;
+            let name = match name {
+                Some(name) => parse_name(&name)?,
+                None => PatchName::default_for(
+                    PatchSlot::new(usize::from(slot)).context("a slot parsed is a slot")?,
+                ),
+            };
+            SlotOp::Save { slot, name }
+        }
+        SlotCommand::Load { slot } => SlotOp::Load {
+            slot: parse_slot(&slot)?,
+        },
+        SlotCommand::Rename { slot, name } => SlotOp::Rename {
+            slot: parse_slot(&slot)?,
+            name: parse_name(&name)?,
+        },
+        SlotCommand::Delete { slot } => SlotOp::Delete {
+            slot: parse_slot(&slot)?,
+        },
+        SlotCommand::Check { slot, rounds } => {
+            slots::check(session, parse_slot(&slot)?, rounds, |round| {
+                eprintln!("round {round}/{rounds} ok");
+            })?;
+            eprintln!("{rounds} round(s), every step read back what it wrote");
+            return Ok(());
+        }
+    };
+    match session.slot(op)? {
+        Stored::Patch(outcome) => {
+            eprintln!("patch {}", outcome.word());
+            match outcome {
+                PatchOutcome::Failed | PatchOutcome::Unreadable => {
+                    anyhow::bail!("patch {}", outcome.word())
+                }
+                _ => Ok(()),
+            }
+        }
+        other @ Stored::Settings(_) => anyhow::bail!("unexpected outcome {other:?}"),
+    }
+}
+
+/// Lists the module's patch slots, from 1 (journal/D-060).
+fn print_slots(session: &mut Session) -> anyhow::Result<()> {
+    print!("{}", slots::listing(&session.slots()?));
+    Ok(())
+}
+
+/// Stores the module's settings (journal/D-028).
+fn settings_save(session: &mut Session) -> anyhow::Result<()> {
+    let stored = session.save_settings()?;
+    eprintln!("settings: {stored:?}");
+    match stored {
+        Stored::Settings(SaveOutcome::Stored) => Ok(()),
+        other => anyhow::bail!("settings not stored: {other:?}"),
+    }
 }
 
 /// Writes the module's patch to `file` (journal/D-050).

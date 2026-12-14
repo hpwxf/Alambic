@@ -752,6 +752,10 @@ cargo probe set @2 prob 50     # @N names the instance in slot N; a name, the fi
 cargo probe focus @2           # show it on the screen; `remove @2` empties the slot
 cargo probe save live.toml     # the whole patch to a file: applets, routes, settings, CV inputs, MELODY's steps
 cargo probe load live.toml     # back onto the module, in place of everything; never the calibration
+cargo probe slots              # the module's own patch slots, 1 to 8, as its patch page lists them
+cargo probe slot save 3 --name live  # the patch playing into slot 3, in the module's flash; also load, rename, delete
+cargo probe slot check         # save, load, compare, rename and delete slot 8, ten rounds: flash writes checked
+cargo probe settings-save      # store the settings, as SAVE on the settings screen
 ```
 
 `cargo probe` is an alias of `cargo run -q -p oc-probe --`. The tool finds the

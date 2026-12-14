@@ -40,7 +40,9 @@ use serde::{Deserialize, Serialize};
 pub use oc_core::apps::InputSource;
 use oc_core::apps::param::{Kind, ParamSpec, Unit};
 pub use oc_core::apps::param::{ParamValue, Refused};
+pub use oc_core::engine::Stored;
 pub use oc_core::modulation::{Assign, Effect};
+pub use oc_core::patch::{PatchName, SlotContent};
 use oc_core::platform::{CV_CHANNELS, MilliVolts};
 pub use oc_core::profile::Profile;
 
@@ -50,8 +52,9 @@ pub use oc_core::profile::Profile;
 /// state, read and written for a patch file (journal/D-050); 13 for the age
 /// of the CV conversions in the profile (journal/D-055); 14 for
 /// [`Refused::Full`], an assignment the host's pool has no room for
-/// (journal/D-056).
-pub const VERSION: u16 = 14;
+/// (journal/D-056); 15 for the module's patch slots and its settings
+/// stored at the host's request (journal/D-060, D-028).
+pub const VERSION: u16 = 15;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -253,6 +256,46 @@ pub enum Request {
         bytes: [u8; STATE_CHUNK],
         /// Whether it is the last piece.
         last: bool,
+    },
+    /// What each of the module's patch slots holds (protocol 15,
+    /// journal/D-060): one [`Reply::Slot`] each, then [`Reply::Done`].
+    ListSlots,
+    /// Writes or reads one of the module's patch slots, as the patch page
+    /// does (protocol 15): [`Reply::Stored`] once the module has done it,
+    /// between two ticks, the requests sent after it waiting meanwhile;
+    /// [`Error::Busy`] while one of the panel waits.
+    SlotOp(SlotOp),
+    /// Stores the settings, as `SAVE` on the settings screen does
+    /// (protocol 15, journal/D-028): [`Reply::Stored`] once done.
+    SaveSettings,
+}
+
+/// What [`Request::SlotOp`] does with a patch slot, numbered from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlotOp {
+    /// Writes the patch playing into the slot, under the name.
+    Save {
+        /// The slot.
+        slot: u8,
+        /// The patch's name.
+        name: PatchName,
+    },
+    /// Puts the patch in the slot in the place of the one playing.
+    Load {
+        /// The slot.
+        slot: u8,
+    },
+    /// Gives the patch in the slot a new name.
+    Rename {
+        /// The slot.
+        slot: u8,
+        /// The new name.
+        name: PatchName,
+    },
+    /// Empties the slot.
+    Delete {
+        /// The slot.
+        slot: u8,
     },
 }
 
@@ -481,6 +524,17 @@ pub enum Reply<'a> {
         /// [`STATE_REPLY_CHUNK`] bytes at most.
         bytes: &'a [u8],
     },
+    /// What a patch slot holds, answering [`Request::ListSlots`]
+    /// (protocol 15).
+    Slot {
+        /// The slot, numbered from 0.
+        slot: u8,
+        /// What it holds.
+        content: SlotContent,
+    },
+    /// How a write the host asked for went, answering [`Request::SlotOp`]
+    /// or [`Request::SaveSettings`] (protocol 15).
+    Stored(Stored),
 }
 
 /// The state of the module on one tick.
@@ -528,6 +582,11 @@ pub enum Error {
     NoSuchApp,
     /// The applet did not take the value or the action.
     Refused(Refused),
+    /// A request of the panel waits for the flash: the host's would take
+    /// its outcome (protocol 15).
+    Busy,
+    /// No patch slot with that number (protocol 15).
+    NoSuchSlot,
 }
 
 /// Encodes `message` as one frame, zero byte included, into `buffer`.

@@ -2,7 +2,8 @@
 //! of its two USB serial ports (journal/D-029).
 //!
 //! [`client`] speaks the protocol over any byte stream, [`apps`] reads and
-//! writes the applets' values as text, [`port`] finds and
+//! writes the applets' values as text, [`slots`] drives the module's own
+//! patch slots, [`port`] finds and
 //! opens the module's probe port, [`render`] turns what comes back into
 //! text or an image. The binary (`src/main.rs`) is the command line on top.
 //! [`port`], the PNG output and the binary need the `cli` feature (on by
@@ -16,6 +17,7 @@ pub mod patch;
 #[cfg(feature = "cli")]
 pub mod port;
 pub mod render;
+pub mod slots;
 
 /// The module's USB identifiers: the pair of the Rust embedded USB crates'
 /// examples and of `imxrt-log`'s USB logger (`usb-device`, `imxrt-usbd`,
