@@ -35,7 +35,7 @@ use oc_core::platform::{
 use crate::queue::ByteQueue;
 use crate::{
     Assign, Error, FrameReader, Group, MAX_FRAME, ParamKind, Reply, Request, SCREEN_PAGES,
-    STATE_CHUNK, STATE_REPLY_CHUNK, Sample, SlotOp, Target, VERSION, decode, encode,
+    STATE_CHUNK, STATE_REPLY_CHUNK, Sample, SlotOp, Stored, Target, VERSION, decode, encode,
 };
 
 /// Room for the frames waiting to go out: a full screen capture (eight
@@ -210,6 +210,12 @@ impl Server {
                 let Some(stored) = engine.take_host_outcome() else {
                     return;
                 };
+                let matching = matches!(
+                    (self.awaiting, stored),
+                    (Some(Write::Slot), Stored::Patch(_))
+                        | (Some(Write::Settings), Stored::Settings(_))
+                );
+                debug_assert!(matching, "the engine kept the outcome of another write");
                 self.awaiting = None;
                 self.send(&Reply::Stored(stored));
                 continue;
@@ -404,8 +410,7 @@ impl Server {
                 }
             }
             Request::SaveSettings => match self.store(engine, Write::Settings, |engine| {
-                engine.request_save_from_host();
-                Ok(())
+                engine.request_save_from_host().map_err(|Busy| Error::Busy)
             }) {
                 Some(reply) => reply,
                 None => return,

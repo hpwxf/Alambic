@@ -117,10 +117,12 @@ carries out the request and reports, for the three backends.
 (`request_patch_from_host`, `request_save_from_host`), which the backend serves between two ticks as the panel's.
 The engine keeps the outcome for the host (`take_host_outcome`) only for the host's own request; the server holds the
 reply, and the requests behind it, until then, so that the replies keep their order. A request of the panel
-waiting makes the host's `Busy`; one of the host's waiting keeps its place against a click (`request_patch` never
-overwrites). A server whose backend serves no flash (`Identity::can_store` false) refuses both at once. The
+waiting makes the host's `Busy`, as does a settings save while the settings screen or the calibration wizard is open:
+the engine runs with their draft, which the panel may still discard. One of the host's waiting keeps its place
+against a click (`request_patch` never overwrites). A server whose backend serves no flash (`Identity::can_store` false) refuses both at once. The
 tool: `cargo probe slots`, `slot save|load|rename|delete`, `settings-save`, and `slot check`, rounds of save, list,
-load and compare, rename and delete on an empty slot.
+load and compare, rename and delete on an empty slot; it puts back the patch playing and empties the slot when a
+step fails.
 
 **Power-up:** the last patch loaded or saved is reloaded; failing that, `AppHost::new`'s state: **every slot empty**
 (`-`), as after `PATCH RESET` and a host's reset (`Engine::reset`) ([R5](#r5)). `startup_app` leaves
@@ -275,8 +277,10 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   checks of flash writes under the data cache that D-067 left to the hand (`TESTING.md` 9.3o step 8, 9.5b).
 * The engine tells the host's request from the panel's: `request_patch_from_host`, `request_save_from_host`,
   `take_host_outcome`, `forget_host_requests` when the session ends. `request_patch`, and so a click on the page,
-  no longer overwrites a request waiting.
+  no longer overwrites a request waiting. A settings save is refused (`Busy`) while the settings screen or the
+  wizard holds a draft.
 * `Identity::can_store`: the firmware's and the simulator's servers wait for the outcome; the browser tool's test
   server, whose backend serves no flash, refuses.
 * `cargo probe slots`, `slot save|load|rename|delete|check`, `settings-save`. `slot check` refuses a slot that holds
-  something; it leaves the module playing what it played, the slot empty and no patch for power-up.
+  something; it leaves the module playing what it played, the slot empty and no patch for power-up, after a failed
+  step too as far as the module answers.

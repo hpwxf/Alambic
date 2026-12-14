@@ -67,6 +67,9 @@ impl Read for Loopback {
             }
             let report = self.simulator.step();
             self.server.after_tick(&report, self.simulator.engine_mut());
+            // As the firmware's loop serves the port after the flash: a
+            // write the host waits for is answered once the step served it.
+            self.server.serve_waiting(self.simulator.engine_mut());
         }
         Err(io::ErrorKind::TimedOut.into())
     }

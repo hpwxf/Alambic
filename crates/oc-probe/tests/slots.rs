@@ -29,9 +29,20 @@ struct Loopback {
     engine: MockEngine,
     patches: PatchStore<PatchMemoryFlash, Box<PatchBuffers>>,
     settings: SettingsStore<MemoryFlash>,
-    /// Whether the backend reports saves and renames it did not write: what
-    /// the host would read through a stale cache.
-    lying: bool,
+    /// What the backend reports without having done it.
+    lie: Lie,
+}
+
+/// A backend that answers for the flash without doing the work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lie {
+    /// Every request done.
+    None,
+    /// Saves and renames reported done, not written: what the host would
+    /// read through a stale cache.
+    Writes,
+    /// Loads reported unreadable, the patch saved there or not.
+    Loads,
 }
 
 impl Loopback {
@@ -44,20 +55,22 @@ impl Loopback {
             };
             self.engine.report_save(outcome);
         }
-        if self.lying {
-            match self.engine.take_patch_request() {
-                Some(PatchRequest::Save(..)) => self.engine.report_patch(PatchOutcome::Saved),
-                Some(PatchRequest::Rename(..)) => {
-                    self.engine.report_patch(PatchOutcome::Renamed);
-                }
-                Some(request) => {
-                    self.engine.request_patch(request);
-                    let _ = oc_core::patch::serve(&mut self.engine, Some(&mut self.patches));
-                }
-                None => {}
+        match (self.lie, self.engine.take_patch_request()) {
+            (_, None) => {}
+            (Lie::Writes, Some(PatchRequest::Save(..))) => {
+                self.engine.report_patch(PatchOutcome::Saved);
             }
-        } else {
-            let _ = oc_core::patch::serve(&mut self.engine, Some(&mut self.patches));
+            (Lie::Writes, Some(PatchRequest::Rename(..))) => {
+                self.engine.report_patch(PatchOutcome::Renamed);
+            }
+            (Lie::Loads, Some(PatchRequest::Load(..))) => {
+                self.engine.report_patch(PatchOutcome::Unreadable);
+            }
+            (_, Some(request)) => {
+                // Put back as it came, the host's still: served for real.
+                self.engine.request_patch_from_host(request).unwrap();
+                let _ = oc_core::patch::serve(&mut self.engine, Some(&mut self.patches));
+            }
         }
     }
 }
@@ -105,7 +118,7 @@ fn session() -> Client<Loopback> {
         engine: mock_engine(0),
         patches: PatchStore::new(PatchMemoryFlash::erased(), Box::default()),
         settings: SettingsStore::new(MemoryFlash::erased()),
-        lying: false,
+        lie: Lie::None,
     });
     client.hello().unwrap();
     client
@@ -228,11 +241,28 @@ fn the_check_refuses_a_slot_that_holds_a_patch() {
 #[test]
 fn the_check_fails_over_a_store_that_did_not_write() {
     let mut port = patched().into_inner();
-    port.lying = true;
+    port.lie = Lie::Writes;
     let mut client = Client::new(port);
     client.hello().unwrap();
     assert!(matches!(
         slots::check(&mut client, 1, 1, |_| {}),
         Err(CheckError::Mismatch { round: 1, .. })
     ));
+}
+
+#[test]
+fn a_check_that_fails_puts_back_the_patch_playing_and_empties_its_slot() {
+    let mut client = patched();
+    let before = oc_probe::patch::save(&mut client).unwrap();
+    let mut port = client.into_inner();
+    port.lie = Lie::Loads;
+    let mut client = Client::new(port);
+    client.hello().unwrap();
+    // The load fails once the module was emptied for it.
+    assert!(matches!(
+        slots::check(&mut client, 5, 1, |_| {}),
+        Err(CheckError::Mismatch { round: 1, .. })
+    ));
+    assert_eq!(oc_probe::patch::save(&mut client).unwrap(), before);
+    assert_eq!(client.slots().unwrap()[5], SlotContent::Empty);
 }

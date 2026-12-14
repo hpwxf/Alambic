@@ -86,7 +86,8 @@ pub enum Stored {
     Settings(SaveOutcome),
 }
 
-/// A request of the host refused while one of the panel waits.
+/// A request of the host refused while the panel holds what it would
+/// write: a request of the patch page waiting, or settings still drafted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Busy;
 
@@ -1216,9 +1217,19 @@ where
     /// Asks the backend to store the settings, as `SAVE` on the settings
     /// screen does, for the host: [`Self::take_host_outcome`] then says how
     /// it went (journal/D-028).
-    pub const fn request_save_from_host(&mut self) {
+    ///
+    /// # Errors
+    ///
+    /// [`Busy`] while the settings screen or the calibration wizard is
+    /// open: the engine runs with their draft, which a save would store
+    /// though the panel may still discard it.
+    pub const fn request_save_from_host(&mut self) -> Result<(), Busy> {
+        if self.reads_wired_encoders() {
+            return Err(Busy);
+        }
         self.save_requested = true;
         self.host_save = true;
+        Ok(())
     }
 
     /// Asks the backend for `request`, as the patch page does, for the

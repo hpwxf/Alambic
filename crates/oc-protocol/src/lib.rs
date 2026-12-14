@@ -266,7 +266,8 @@ pub enum Request {
     /// [`Error::Busy`] while one of the panel waits.
     SlotOp(SlotOp),
     /// Stores the settings, as `SAVE` on the settings screen does
-    /// (protocol 15, journal/D-028): [`Reply::Stored`] once done.
+    /// (protocol 15, journal/D-028): [`Reply::Stored`] once done;
+    /// [`Error::Busy`] while the settings screen or the wizard is open.
     SaveSettings,
 }
 
@@ -582,8 +583,9 @@ pub enum Error {
     NoSuchApp,
     /// The applet did not take the value or the action.
     Refused(Refused),
-    /// A request of the panel waits for the flash: the host's would take
-    /// its outcome (protocol 15).
+    /// The panel holds what the request would write: a request of the
+    /// patch page waits for the flash, or the settings screen or the
+    /// calibration wizard is open with a draft (protocol 15).
     Busy,
     /// No patch slot with that number (protocol 15).
     NoSuchSlot,

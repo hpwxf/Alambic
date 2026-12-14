@@ -120,9 +120,10 @@ impl From<LoadError> for CheckError {
 /// saves it there under a name of the round, reads the slots back, empties
 /// the module, loads the slot and compares the patch with the one saved,
 /// renames it, reads the slots back, deletes it and reads them back again.
-/// The module ends with the patch it played and the slot empty; the patch
-/// it loads at power-up is forgotten with the slot, as a delete on the page
-/// does. `done` hears each round finished.
+/// The module ends with the patch it played and the slot empty, a check
+/// that fails too as far as the module still answers; the patch it loads
+/// at power-up is forgotten with the slot, as a delete on the page does.
+/// `done` hears each round finished.
 ///
 /// # Errors
 ///
@@ -143,6 +144,27 @@ pub fn check<T: Read + Write>(
         None => return Err(ProbeError::Refused(oc_protocol::Error::NoSuchSlot).into()),
     }
     let playing = patch::save(client)?;
+    let outcome = rounds_on(client, slot, rounds, &playing, &mut done);
+    if outcome.is_err() {
+        // What failed may have left the module empty and the slot full:
+        // put back what played and empty the slot, as far as the module
+        // still answers, and report the first failure all the same.
+        let _ = patch::load(client, &playing);
+        let _ = client.slot(SlotOp::Delete { slot });
+    }
+    outcome
+}
+
+/// [`check`]'s rounds, `playing` being the patch to find again after each
+/// load.
+fn rounds_on<T: Read + Write>(
+    client: &mut Client<T>,
+    slot: u8,
+    rounds: u32,
+    playing: &Patch,
+    done: &mut impl FnMut(u32),
+) -> Result<(), CheckError> {
+    let at = usize::from(slot);
     let empty = Patch {
         format: patch::FORMAT,
         focus: 1,
@@ -169,10 +191,10 @@ pub fn check<T: Read + Write>(
         expect(client, SlotOp::Load { slot }, PatchOutcome::Loaded)
             .map_err(|what| mismatch(format!("load: {what}")))?;
         let loaded = patch::save(client)?;
-        if loaded != playing {
+        if loaded != *playing {
             return Err(mismatch(format!(
                 "the patch loaded is not the one saved:\n{}",
-                differences(&playing, &loaded)
+                differences(playing, &loaded)
             )));
         }
 
