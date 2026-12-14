@@ -35,6 +35,11 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
 
+* Tampons des patchs en OCRAM (D-038 R-new-dtcm, issue #121) : sauver, charger, exporter et importer un patch
+  pas encore essayés sur le module depuis que les tampons sont derrière le cache de données (`TESTING.md` 9.3o,
+  `cargo probe save` / `load`)
+  (`docs/plan/avancement/budget-memoire.md`).
+
 ## Questions ouvertes
 
 * Économies d'ITCM si la place manque : les ajouts esthétiques des écrans et leur coût mesuré, du plus gros au plus petit

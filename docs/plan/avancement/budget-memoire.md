@@ -328,3 +328,41 @@ Tailles (`cargo xtask size`), `origin/master` contre la branche : `.text` 167 08
 `.data` et `.bss` inchangés ; le code de chaque applet baisse (−372 à −516 o), celui partagé d'`oc-core` monte de
 2 070 o et celui du protocole de 742 o. Avec la réserve triée et l'index : `.text` 168 204 o (+1 116 o contre
 `origin/master`), pile au plus profond 10 384 o.
+
+## La DTCM cartographiée, les tampons des patchs en OCRAM (2026-12-14, D-038 R-new-dtcm, issue #121)
+
+Travail hors étape, sur la branche `flexram-dtcm`. L'ITCM et la DTCM se partagent les 16 bancs de la FlexRAM : un
+banc que la DTCM occupe, le code ne l'a pas.
+
+Avant (`master`, `237849c`) : DTCM 66 052 o, soit 516 o au-delà de deux bancs ; l'ITCM ne pouvait pas dépasser
+13 bancs. Dont 5 567 o de trous : 1 320 o entre la fin de `.data` et `.bss` (alignée sur 4 Kio), 4 084 o avant
+`usb::ENDPOINT_STATE` (`#[repr(align(4096))]` d'`imxrt-usbd`).
+
+`cargo xtask size` affiche maintenant `dtcm-banks` et la carte de la DTCM (`xtask::dtcm_map`) : la pile, les
+vecteurs, chaque `static` de 256 o ou plus dans l'ordre des adresses, les trous.
+
+`PATCH_BUFFERS` (7 201 o) passe de `.bss` à `.uninit.patch_buffers` (OCRAM), écrit une fois en place depuis sa
+constante par `arena.rs`, comme l'arena :
+
+| | avant | après |
+|---|---|---|
+| DTCM | 66 052 o, 3 bancs (516 o au-delà de 2) | 57 860 o, 2 bancs (7 676 o libres dans le second) |
+| ITCM possible au plus | 13 bancs | 14 bancs |
+| trous de la DTCM | 5 567 o | 4 575 o |
+| `.uninit` (OCRAM) | 262 144 o | 269 344 o |
+| `.text` | 246 920 o | 246 944 o |
+| pile estimée | 12 184 / 16 384 o | inchangée ; cadre de `patches_in_static` 236 o, tampons mis à zéro en place |
+
+Le partage reste 10 / 6 : 78,8 Kio d'ITCM libres, aucun besoin d'un banc de plus.
+
+Non fait, raisons dans D-038 :
+
+* les statiques de l'USB en OCRAM (option C de l'issue) : `imxrt-usbd` 0.4.2 lit un paquet OUT
+  (`Endpoint::read`, `Buffer::volatile_read`), l'état d'un transfert et un paquet de setup sans invalider le cache ;
+* `ENGINE`, `PROBE`, `usb_log::QUEUE`, `SETTINGS`, `PATCHES` en OCRAM : tant que l'USB reste en DTCM (12 289 o
+  alignés sur 4 Kio), la DTCM reste au-dessus d'un banc (≈ 37 Kio), aucun banc gagné ;
+* les tampons sur la pile d'une opération de patch (option D) : l'OCRAM donne les mêmes octets sans toucher au
+  `PatchStore`.
+
+Sur le module : à faire (réserve dans `docs/plan/roadmap.md`) : sauver, charger, exporter et importer un patch
+(`TESTING.md` 9.3o, `cargo probe save` / `load`), les tampons étant désormais derrière le cache de données.

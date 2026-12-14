@@ -10,7 +10,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use crate::{cargo, paths};
-use xtask::{applet_size, panic_check, size_check, stack_check, symbol_check};
+use xtask::{applet_size, dtcm_map, panic_check, size_check, stack_check, symbol_check};
 
 /// Stable `llvm-size` flags: long option names, `SysV` table, hex radix.
 ///
@@ -60,7 +60,8 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
             .items
             .push(stack_check::check_stack(&stack, stack_size));
     }
-    let symbols = functions(elf)?;
+    let nm = symbol_table(elf)?;
+    let symbols = applet_size::parse_nm(&nm);
     report.items.push(symbol_check::check_float_formatting(
         &symbols,
         &symbol_check::formatter_references(&disassembly),
@@ -91,6 +92,15 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
     println!();
     println!(
         "{}",
+        dtcm_map::format_map(&dtcm_map::dtcm_map(
+            &sections,
+            &dtcm_map::parse_nm_data(&nm)
+        ))
+    );
+
+    println!();
+    println!(
+        "{}",
         applet_size::format_breakdown(&applet_breakdown(elf, &symbols)?)
     );
 
@@ -116,10 +126,11 @@ fn stack_estimate(elf: &Path, disassembly: &str) -> Result<stack_check::StackEst
     stack_check::estimate(&graph, &vectors).map_err(anyhow::Error::msg)
 }
 
-/// The functions of `elf`, with their sizes, from `llvm-nm`: what the
-/// applets' shares and the float-formatting check read
-/// (`xtask::applet_size`, `xtask::symbol_check`).
-fn functions(elf: &Path) -> Result<Vec<applet_size::Symbol>> {
+/// The symbols of `elf`, with their sizes, as `llvm-nm` prints them: the
+/// functions the applets' shares and the float-formatting check read, the
+/// statics the DTCM's map reads (`xtask::applet_size`,
+/// `xtask::symbol_check`, `xtask::dtcm_map`).
+fn symbol_table(elf: &Path) -> Result<String> {
     let output = Command::new(tool("llvm-nm")?)
         .args(["--print-size", "--demangle", "--defined-only", "-t", "d"])
         .arg(elf)
@@ -129,8 +140,7 @@ fn functions(elf: &Path) -> Result<Vec<applet_size::Symbol>> {
         let stderr = String::from_utf8_lossy(&output.stderr);
         bail!("llvm-nm failed with {}: {}", output.status, stderr.trim());
     }
-    let text = String::from_utf8(output.stdout).context("llvm-nm wrote non-UTF-8 output")?;
-    Ok(applet_size::parse_nm(&text))
+    String::from_utf8(output.stdout).context("llvm-nm wrote non-UTF-8 output")
 }
 
 /// The `host-paths` row for `elf`: the bytes of the sections it loads,

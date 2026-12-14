@@ -34,6 +34,10 @@ use crate::validate::{
 /// Sections that must appear in a linked Teensy 4.0 image from `imxrt-rt`.
 const REQUIRED_SECTIONS: [&str; 4] = [".boot", ".stack", ".vector_table", ".text"];
 
+/// The sections the DTCM holds, from its base: the stack, the vectors, then
+/// the statics.
+pub const DTCM_SECTIONS: [&str; 4] = [".stack", ".vector_table", ".data", ".bss"];
+
 /// Sections printed in the selective footprint table (no DWARF noise).
 const DISPLAY_SECTIONS: [&str; 9] = [
     ".boot",
@@ -52,7 +56,7 @@ const DISPLAY_SECTIONS: [&str; 9] = [
 pub const FLEXRAM_CONFIG_SYMBOL: &str = "__flexram_config";
 
 /// Size of one `FlexRAM` bank on the i.MX RT1062.
-const FLEXRAM_BANK_SIZE: u64 = 32 * 1024;
+pub const FLEXRAM_BANK_SIZE: u64 = 32 * 1024;
 
 /// Number of `FlexRAM` banks on the i.MX RT1062 (512 KiB in all).
 const FLEXRAM_BANK_COUNT: u32 = 16;
@@ -337,6 +341,7 @@ pub fn check_layout(sections: &[Section], flexram: &FlexRamSplit) -> LayoutRepor
     check_optional_dtcm(&by_name, ".data", &dtcm_budget, &mut items);
     check_optional_dtcm(&by_name, ".bss", &dtcm_budget, &mut items);
     check_dtcm_budget(&by_name, flexram, &mut items);
+    items.push(check_dtcm_banks(sections, flexram));
     check_data_follows_vector_table(&by_name, &mut items);
     check_optional_ocram(&by_name, ".rodata", &mut items);
     check_optional_ocram(&by_name, ".heap", &mut items);
@@ -895,15 +900,8 @@ fn check_dtcm_budget(
     flexram: &FlexRamSplit,
     items: &mut Vec<CheckItem>,
 ) {
-    let base = u64::from(DTCM.start);
-    let end = [".stack", ".vector_table", ".data", ".bss"]
-        .iter()
-        .filter_map(|name| by_name.get(name).copied())
-        .filter(|section| in_range(DTCM, section.addr))
-        .map(|section| section.addr.saturating_add(section.size))
-        .max()
-        .unwrap_or(base);
-    let used = end - base;
+    let used = dtcm_used(by_name);
+    let end = u64::from(DTCM.start) + used;
     let budget = flexram.dtcm_bytes();
     let detail = format!(
         "DTCM sections end at {}: {} used of {}",
@@ -920,6 +918,49 @@ fn check_dtcm_budget(
         },
         detail,
     });
+}
+
+/// The DTCM the image uses, from its base to the end of the last of
+/// `.stack`, `.vector_table`, `.data` and `.bss` placed in it: what the
+/// bank split must cover, gaps included.
+fn dtcm_used(by_name: &BTreeMap<&str, &Section>) -> u64 {
+    let base = u64::from(DTCM.start);
+    DTCM_SECTIONS
+        .iter()
+        .filter_map(|name| by_name.get(name).copied())
+        .filter(|section| in_range(DTCM, section.addr))
+        .map(|section| section.addr.saturating_add(section.size))
+        .max()
+        .unwrap_or(base)
+        - base
+}
+
+/// The `dtcm-banks` row: how many banks the DTCM needs, how far it is past
+/// the boundary below, and so how many the ITCM could have. The ITCM and
+/// the DTCM share the 16 banks (journal/D-038): a few hundred bytes over a
+/// boundary cost the code a whole bank, which `dtcm-budget` alone does not
+/// show. Fails only when the split gives fewer banks than needed.
+#[must_use]
+pub fn check_dtcm_banks(sections: &[Section], flexram: &FlexRamSplit) -> CheckItem {
+    let used = dtcm_used(&index_sections(sections));
+    let needed = used.div_ceil(FLEXRAM_BANK_SIZE).max(1);
+    let over = used - (needed - 1) * FLEXRAM_BANK_SIZE;
+    let free = needed * FLEXRAM_BANK_SIZE - used;
+    let given = u64::from(flexram.dtcm);
+    let itcm = u64::from(FLEXRAM_BANK_COUNT) - needed;
+    CheckItem {
+        id: "dtcm-banks",
+        status: if needed <= given {
+            CheckStatus::Pass
+        } else {
+            CheckStatus::Fail
+        },
+        detail: format!(
+            "{used} bytes need {needed} of the {given} banks ({over} bytes over {}, \
+             {free} bytes free in the last): the ITCM could have {itcm} of {FLEXRAM_BANK_COUNT}",
+            needed - 1
+        ),
+    }
 }
 
 fn check_data_follows_vector_table(by_name: &BTreeMap<&str, &Section>, items: &mut Vec<CheckItem>) {

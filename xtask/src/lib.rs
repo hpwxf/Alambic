@@ -3,15 +3,16 @@
 //! The CLI binary is the user-facing entry point; this crate exists so that
 //! integration tests can exercise the pre-flash image gate, the
 //! `llvm-size` layout checklist, the stack estimate over `llvm-objdump`
-//! text, the applets' share of the code over `llvm-nm` text, the
-//! float-formatting check over both and what a panic leaves in the image
-//! without spawning the full command line.
+//! text, the applets' share of the code and the DTCM's statics over
+//! `llvm-nm` text, the float-formatting check over both and what a panic
+//! leaves in the image without spawning the full command line.
 //! Keeping validation pure over bytes (or captured tool text) makes the
 //! rejection messages straightforward to assert on.
 
 pub mod applet_size;
 pub mod ci;
 pub mod deps;
+pub mod dtcm_map;
 pub mod panic_check;
 pub mod size_check;
 pub mod stack_check;
