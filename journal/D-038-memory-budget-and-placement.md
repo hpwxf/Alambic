@@ -23,9 +23,12 @@ Three facts follow:
 
 * **the first limit reached will be the ITCM**, not data RAM nor flash;
 * **the ITCM is not a hardware limit**: it follows from `.text` in ITCM and the bank split, two choices of the BSP;
-* **the DTCM is not cached, the OCRAM is** (the Cortex-M7's data cache). The ring the DMA reads (D-033) is in
+* **the DTCM is never cached, the OCRAM can be** (the Cortex-M7's data cache). The ring the DMA reads (D-033) is in
   `.bss`, in DTCM, which is why the DMA sees the samples without cache maintenance. Moving `.bss` to OCRAM would break
-  this without a compile error.
+  this without a compile error once the data cache is on. Read on the module ([R-new-dtcm](#r-new-dtcm)): **nothing
+  turns the caches on**, neither the boot ROM, `imxrt-rt`, `teensy4-bsp` nor the firmware
+  (`SCB::dcache_enabled()` and `icache_enabled()` are false), so every access to the OCRAM goes to the bus, slower
+  than the DTCM.
 
 **An applet's cost.** The binary's symbols do not say it: inlining pours applets' code into `Engine::tick` and `main`.
 The reliable measurement is the **difference between two builds**: `SUPERSAW` cost about 12 KiB.
@@ -84,9 +87,10 @@ counted as the deepest `App` method; reading the vtables.
 **Optimisation levels** ([R4](#r4), [R6](#r6), [R7](#r7)): `3` everywhere; `s` for cold dependencies only; `s` by
 default and `3` where justified, per crate (stable Rust has no per-function level); `z`.
 
-**What the DTCM holds** ([R-new-dtcm](#r-new-dtcm)): its padding removed by reordering `.bss`; the statics only the
-loop touches to OCRAM; the USB controller's statics to OCRAM, the driver maintaining the cache; a buffer used only
-during an operation back on that operation's stack.
+**What the DTCM holds** ([R-new-dtcm](#r-new-dtcm)): its padding removed by sorting `.bss`'s statics by alignment, in
+the script for `.bss` alone or for every section by LLD's `--sort-section=alignment`; the statics only the loop
+touches to OCRAM; the USB controller's statics to OCRAM, the driver maintaining the cache; a buffer used only during
+an operation back on that operation's stack.
 
 **Where to build applets** ([R9](#r9)): under the engine's temporary value; after the engine is placed in its
 `static`; on a heap in OCRAM (`Box<dyn App>`).
@@ -130,7 +134,8 @@ D-057, `AppHost::EMPTY`). A value moved from the stack to a `static` spends DTCM
 **The DTCM** ([R-new-dtcm](#r-new-dtcm)): a static that only the loop touches, and seldom, goes to OCRAM, a `static`
 in `.uninit` written once in place from its constant, in `arena.rs`: the patch store's buffers. Nothing the audio
 interrupt or a DMA touches leaves the DTCM (`STATE`, `MAILBOX`, `RING`, the USB controller's endpoint state and
-buffers).
+buffers). `.bss`'s statics are sorted by decreasing alignment: `oc-firmware`'s `build.rs` edits the script `imxrt-rt`
+generates (D-004), and `cargo xtask size` fails (`bss-order`) on a gap of 256 B or more inside `.bss`.
 
 **Optimisation** ([R6](#r6), [R7](#r7), [R14](#r14)): the release profile is at `opt-level = "s"`; a crate goes to
 `3` only with its reason written beside it in the root `Cargo.toml`: `oc-dsp` (coefficients prepared per change,
@@ -169,16 +174,22 @@ the processor touches it, no DMA. A future capture becomes a part of it.
   (D-021). Doing the arena before its first use would have decided its form without knowing what it serves.
 
 * **The patch buffers alone to OCRAM rather than the USB statics or every static of the loop**
-  ([R-new-dtcm](#r-new-dtcm)). The buffers serve only the rare patch operations, so the cache in front of the OCRAM
-  costs nothing there, and they bring the DTCM under two banks. The USB statics would need the driver to invalidate
-  what the controller writes: `imxrt-usbd` 0.4.2 cleans what it hands the controller but reads an OUT packet
-  (`Endpoint::read`), a transfer's status and a setup packet without invalidating them, which in cached memory may
-  return stale bytes. Without them, the DTCM stays over one bank whatever else leaves: the stack, the vectors, the
+  ([R-new-dtcm](#r-new-dtcm)). The buffers serve only isolated actions, the start-up and a click on the patch page,
+  and they bring the DTCM under two banks. Their cost, with the caches off: the start-up's load of the settings and
+  the patch takes 18 548 µs rather than 16 291 µs, the same on every start (`sequential-storage` reading its buffer
+  from the OCRAM; copying from the flash by words rather than bytes changed nothing); the loop and the audio
+  interrupt are unchanged. The USB statics would need the driver to invalidate what the controller writes:
+  `imxrt-usbd` 0.4.2 cleans what it hands the controller but reads an OUT packet (`Endpoint::read`), a transfer's
+  status and a setup packet without invalidating them, which would return stale bytes once the data cache is on;
+  with it off, they would only be slower. Without them, the DTCM stays over one bank whatever else leaves: the stack, the vectors, the
   audio path's statics and the USB's add up to 34 025 B with no gap, about 36.5 KiB once `.bss` is aligned on 4 KiB.
   Moving the engine or the probe would put the cache in front of every tick for no bank.
-* **The padding kept rather than removed by reordering `.bss`** ([R-new-dtcm](#r-new-dtcm)). Without its 4 575 B of
-  gaps the DTCM would still need two banks (about 53.3 KiB); and the order inside `.bss` is the linker's, which
-  `imxrt-rt`'s script does not let us set.
+* **`.bss` sorted in the script rather than left in link order or every section sorted** ([R-new-dtcm](#r-new-dtcm)).
+  Sorted, the DTCM takes 54 608 B rather than 57 860 B: no bank is gained, but 10 928 B stay free in the second
+  rather than 7 676 B, for any static, and the end no longer jumps by 4 KiB when a static before the endpoint state
+  outgrows its gap. On the module, nothing measurable (`tick` 66.0 µs rather than 67.0, USB and the log as before).
+  LLD's `--sort-section=alignment` gives the same DTCM but reorders `.text` too: `update` 45.1 µs rather than 44.1,
+  `tick` 67.8 rather than 67.0. The edit depends on the text of `imxrt-rt`'s script, which the build checks.
 * **OCRAM rather than the patch buffers back on the stack of a patch operation** ([R-new-dtcm](#r-new-dtcm)). The
   same bytes leave the DTCM without the store borrowing its buffers per operation, nor a stack path to measure.
 * **The buffers in `.uninit`, written by `arena.rs`, rather than an output section of ours** ([R-new-dtcm](#r-new-dtcm)).
@@ -202,6 +213,8 @@ the processor touches it, no DMA. A future capture becomes a part of it.
   that invalidates what it reads, or a region the MPU leaves uncached), then the engine, the probe and the log's
   queue to OCRAM, `cargo probe stats` before and after.
 * `dtcm-banks` back over two banks: the map says what grew; the next static to move is one only the loop touches.
+* `imxrt-rt` changing its script: the build stops if `.bss` is no longer gathered as before, `bss-order` fails if it is
+  but placed otherwise; an option of `imxrt-rt` to sort it would replace the edit.
 
 ## Revisions
 
@@ -394,4 +407,10 @@ showed it.
 * The counting of the moves off the stack, recorded in field 3: R1, R5, R11 and the probe's static fixed real stack
   problems, but `.stack` stayed 16 KiB; those statics held 22 349 B of DTCM, against 4 200 B of stack margin.
 * The rule of the constant of the whole value (D-057's applets, [R9](#r9)'s `AppHost::EMPTY`) written in field 3.
-* Not done: the padding removed by reordering `.bss`; the patch buffers back on a patch operation's stack (field 4).
+* `.bss`'s statics sorted by decreasing alignment in the script (`build.rs`, D-004's revision of the same day), guarded
+  by `bss-order`: DTCM 54 608 B, 10 928 B free in the second bank; `.text` unchanged.
+* `cargo xtask size`'s checklist in address order, by memory, sizes in decimal.
+* On the module (TESTING 9.1, `cargo probe stats`): the loop and the audio interrupt unchanged; the start-up's load
+  of the settings and the patch 18 548 µs rather than 16 291 µs, the patch buffers being read uncached; the caches
+  found off (field 1).
+* Not done: the patch buffers back on a patch operation's stack (field 4).

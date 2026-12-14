@@ -355,6 +355,32 @@ constante par `arena.rs`, comme l'arena :
 
 Le partage reste 10 / 6 : 78,8 Kio d'ITCM libres, aucun besoin d'un banc de plus.
 
+Sur le module (2026-12-14, même patch : `RECORDER`, `ACIDITY`, `NOTES`, `CONTOUR`) : démarrage et journal USB normaux,
+boucle et interruption audio inchangées (`tick` 67,0 µs, `update` 44,1, `audio` 4,00, comme `master` reflashé).
+Le chargement des réglages et du patch au démarrage passe de 16 291 µs à 18 548 µs, à chaque démarrage : les tampons
+sont lus en OCRAM sans cache. Copier la flash par mots plutôt que par octets n'y change rien (18 609 µs). Les caches
+sont éteints sur ce firmware : `SCB::icache_enabled()` et `dcache_enabled()` lus faux au démarrage, rien ne les
+allume (ni la ROM, ni `imxrt-rt`, ni `teensy4-bsp`).
+
+### `.bss` trié par alignement
+
+`build.rs` remplace `*(.bss .bss.*);` par `*(SORT_BY_ALIGNMENT(.bss .bss.*));` dans le `t4link.x` généré ; la
+compilation s'arrête si la ligne a changé, `cargo xtask size` échoue (`bss-order`) sur un trou de 256 o ou plus dans
+`.bss`.
+
+| | `.bss` dans l'ordre du lien | `.bss` trié | tout trié (`--sort-section=alignment`) |
+|---|---|---|---|
+| DTCM | 57 860 o | 54 608 o | 54 608 o |
+| libre dans le 2ᵉ banc | 7 676 o | 10 928 o | 10 928 o |
+| trous | 4 575 o | 1 323 o (avant `.bss`) | 1 323 o |
+| `.text` | 246 944 o | identique | +12 o |
+| `tick` / `update` sur le module | 67,0 / 44,1 µs | 66,0 / 43,6 µs | 67,8 / 45,1 µs |
+
+Aucun banc gagné ; la marge vaut pour toute statique, et la fin de la DTCM ne saute plus de 4 Kio quand une statique
+placée avant l'état des points d'accès USB grossit. Le tri global réordonne aussi `.text` et coûte environ 1 µs à
+`update` : écarté. USB (cinq allers-retours `probe save` / `load`), journal et redémarrage vers le bootloader
+essayés avec les deux variantes.
+
 Non fait, raisons dans D-038 :
 
 * les statiques de l'USB en OCRAM (option C de l'issue) : `imxrt-usbd` 0.4.2 lit un paquet OUT
@@ -362,8 +388,6 @@ Non fait, raisons dans D-038 :
 * `ENGINE`, `PROBE`, `usb_log::QUEUE`, `SETTINGS`, `PATCHES` en OCRAM : tant que l'USB reste en DTCM (12 289 o
   alignés sur 4 Kio), la DTCM reste au-dessus d'un banc (34 025 o sans aucun trou, ≈ 36,5 Kio alignée), aucun banc
   gagné ;
-* les trous supprimés en réordonnant `.bss` (option A) : sans eux la DTCM ferait ≈ 53,3 Kio, toujours deux bancs, et
-  l'ordre dans `.bss` est celui de l'éditeur de liens ;
 * les tampons sur la pile d'une opération de patch (option D) : l'OCRAM donne les mêmes octets sans toucher au
   `PatchStore`.
 

@@ -22,7 +22,9 @@
 
 use std::fmt::Write as _;
 
-use crate::size_check::{DTCM_SECTIONS, FLEXRAM_BANK_SIZE, Section, dtcm_used};
+use crate::size_check::{
+    CheckItem, CheckStatus, DTCM_SECTIONS, FLEXRAM_BANK_SIZE, Section, dtcm_used,
+};
 use crate::validate::DTCM;
 
 /// A static smaller than this counts only in the total of the small ones.
@@ -83,6 +85,8 @@ pub struct Piece {
 /// Bytes unused between two pieces or statics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gap {
+    /// Where it starts.
+    pub address: u64,
     /// How many.
     pub bytes: u64,
     /// The piece or static that follows the gap, or `"the end"`.
@@ -169,6 +173,7 @@ pub fn dtcm_map(sections: &[Section], symbols: &[DataSymbol]) -> DtcmMap {
         }
         if piece.address > cursor {
             map.gaps.push(Gap {
+                address: cursor,
                 bytes: piece.address - cursor,
                 before: piece.name.clone(),
             });
@@ -187,12 +192,59 @@ pub fn dtcm_map(sections: &[Section], symbols: &[DataSymbol]) -> DtcmMap {
     let end = base + dtcm_used(sections);
     if end > cursor {
         map.gaps.push(Gap {
+            address: cursor,
             bytes: end - cursor,
             before: "the end".to_owned(),
         });
     }
     map.used = end.max(cursor) - base;
     map
+}
+
+/// The `bss-order` row: no gap of [`NAMED_GAP`] or more inside `.bss`.
+///
+/// The linker script sorts `.bss`'s statics by decreasing alignment
+/// (`oc-firmware`'s `build.rs`, journal/D-038), so that a 4 KiB-aligned
+/// static comes first and the others follow it with a few bytes between
+/// them at most. A large gap inside `.bss` means the sort no longer
+/// applies, `imxrt-rt`'s script having changed under it, and the DTCM's end
+/// can then jump by up to 4 KiB at the next static that grows. The gap
+/// before `.bss`, which its own alignment leaves, is not `.bss`'s.
+#[must_use]
+pub fn check_bss_order(sections: &[Section], map: &DtcmMap) -> CheckItem {
+    let Some(bss) = sections.iter().find(|section| section.name == ".bss") else {
+        return CheckItem {
+            id: "bss-order",
+            status: CheckStatus::Pass,
+            detail: "no .bss".to_owned(),
+        };
+    };
+    let inside: Vec<String> = map
+        .gaps
+        .iter()
+        .filter(|gap| gap.bytes >= NAMED_GAP)
+        .filter(|gap| gap.address >= bss.addr && gap.address < bss.addr + bss.size)
+        .map(|gap| format!("{} B before {}", gap.bytes, gap.before))
+        .collect();
+    if inside.is_empty() {
+        CheckItem {
+            id: "bss-order",
+            status: CheckStatus::Pass,
+            detail: format!(
+                ".bss's statics sorted by alignment: no gap of {NAMED_GAP} B or more between them"
+            ),
+        }
+    } else {
+        CheckItem {
+            id: "bss-order",
+            status: CheckStatus::Fail,
+            detail: format!(
+                "{} inside .bss: its statics are no longer sorted by alignment \
+                 (oc-firmware's build.rs, journal/D-038)",
+                inside.join(", ")
+            ),
+        }
+    }
 }
 
 /// Whether the section `name` holds statics, mapped one by one, rather

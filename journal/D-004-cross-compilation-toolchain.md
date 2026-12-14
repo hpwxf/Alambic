@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-004 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-14 (last revision, [R-new-bss](#r-new-bss)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (toolchain, `.cargo/config.toml`, `MEMORY.md`), `6f81467` (layout checks); revision: see [R1](#r1) |
+| **Commits** | `1524760` (toolchain, `.cargo/config.toml`, `MEMORY.md`), `6f81467` (layout checks); revisions: see [R1](#r1), [R-new-bss](#r-new-bss) |
 | **Relations** | the pinned toolchain of D-017; the runtime configured by `oc-firmware` and the stack-depth estimate of D-038; the DMA ring in DTCM (D-033) |
 
 ## 1. Context
@@ -44,7 +44,9 @@ Later, the FlexRAM split between ITCM and DTCM had to become ours to change, as 
 **B**:
 
 * `crates/oc-firmware/build.rs` generates `t4link.x` through `imxrt-rt::RuntimeBuilder`; `teensy4-bsp` is used
-  without its `rt` feature, and the FlexRAM split is the constant `FLEXRAM_BANKS` there (D-038, [R1](#r1)).
+  without its `rt` feature, and the FlexRAM split is the constant `FLEXRAM_BANKS` there (D-038, [R1](#r1)). It then
+  edits one line of the script: `.bss`'s statics sorted by decreasing alignment (`SORT_BY_ALIGNMENT`), the build
+  stopping if the line is not found (D-038, [R-new-bss](#r-new-bss)).
 * `.cargo/config.toml` links with `-Tt4link.x`; there is no `memory.x` and no `flip-link`. The layout is documented
   in `crates/oc-firmware/MEMORY.md`.
 * The invariant "stack below the vector table, at the base of DTCM" is checked by `cargo xtask size` (checklist item
@@ -66,6 +68,9 @@ Later, the FlexRAM split between ITCM and DTCM had to become ours to change, as 
 * **The sysroot's LLVM rather than the system's binutils.** The build does not depend on the machine's tools.
 * **`oc-firmware`'s `build.rs` rather than the BSP's `rt` feature** ([R1](#r1)). The bank split is then a constant
   of ours; the BSP fixes it otherwise. Reasons in D-038.
+* **One line of the generated script edited rather than a script of ours** ([R-new-bss](#r-new-bss)). `RuntimeBuilder`
+  cannot sort `.bss`; writing the whole script would take over the boot sections too. The edit is checked twice: by
+  the build, and by `cargo xtask size` (`bss-order`).
 
 ## 5. What would change our mind
 
@@ -73,7 +78,8 @@ Later, the FlexRAM split between ITCM and DTCM had to become ours to change, as 
   `cargo xtask size` would say so, and either `RuntimeBuilder` would be configured otherwise or an explicit stack
   guard (MPU) added.
 * A need for linker sections that `RuntimeBuilder` cannot express (dedicated uncached buffers, for example): the
-  moment when writing the script by hand could be justified.
+  moment when writing the script by hand could be justified. A second edit of the generated script would be the
+  same signal.
 
 ## Revisions
 
@@ -103,3 +109,10 @@ Changes made by other decisions and not recorded here at the time:
   cover. The signal of R0 did not arise; it is kept, generalised, in field 5.
 * `cargo xtask size` also estimates the stack's depth (`stack-depth`, D-038, revision of 2026-11-22): faulting on
   overflow does not tell whether the stack fits.
+
+<a id="r-new-bss"></a>
+
+### R-new-bss — 2026-12-14: `.bss` sorted by alignment in the generated script
+
+* `build.rs` replaces `*(.bss .bss.*);` with `*(SORT_BY_ALIGNMENT(.bss .bss.*));` in `t4link.x` once `imxrt-rt` has
+  written it, and stops the build if that line is not there once. The reasons and measurements are D-038's.

@@ -70,6 +70,10 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
         .items
         .push(panic_check::check_panic_formatting(&symbols));
     report.items.push(host_paths(elf)?);
+    let map = dtcm_map::dtcm_map(&sections, &dtcm_map::parse_nm_data(&nm));
+    report
+        .items
+        .push(dtcm_map::check_bss_order(&sections, &map));
     println!("{}", size_check::format_checklist(&report));
     println!();
     println!(
@@ -90,13 +94,7 @@ pub(crate) fn report_size(elf: &Path) -> Result<()> {
     }
 
     println!();
-    println!(
-        "{}",
-        dtcm_map::format_map(&dtcm_map::dtcm_map(
-            &sections,
-            &dtcm_map::parse_nm_data(&nm)
-        ))
-    );
+    println!("{}", dtcm_map::format_map(&map));
 
     println!();
     println!(

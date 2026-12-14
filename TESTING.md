@@ -473,6 +473,8 @@ decimal bytes, addresses in hexadecimal. The checks include, among others:
   boundary below, so how many the ITCM could have; the command then maps
   the DTCM, its largest statics and the gaps alignment leaves
   (`xtask::dtcm_map`, journal/D-038);
+* `bss-order`: no gap of 256 B or more inside `.bss`, whose statics the
+  linker script sorts by alignment (journal/D-004, D-038);
 * `.rodata`/`.heap` in OCRAM when present;
 * `stack-depth`: the deepest main path plus every handler, against `.stack`
   (`xtask::stack_check`);

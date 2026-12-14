@@ -3,7 +3,7 @@
 //! journal/D-038): checked on synthetic `llvm-size` sections and `llvm-nm`
 //! text shaped like `master`'s image at `237849c`, with no firmware build.
 
-use xtask::dtcm_map::{DataSymbol, dtcm_map, format_map, parse_nm_data};
+use xtask::dtcm_map::{DataSymbol, check_bss_order, dtcm_map, format_map, parse_nm_data};
 use xtask::size_check::{CheckStatus, FlexRamSplit, Section, check_dtcm_banks};
 
 /// The split `master` applies: 10 ITCM / 6 DTCM (`__flexram_config`).
@@ -194,4 +194,47 @@ fn the_printed_map_names_the_gaps() {
         text.contains("4084 B before oc_firmware::usb::ENDPOINT_STATE"),
         "{text}"
     );
+}
+
+/// `master`'s `.bss` in link order: the endpoint state's 4 KiB alignment
+/// leaves 4 084 B before it, inside `.bss`. The row fails and names it.
+#[test]
+fn a_gap_inside_bss_fails_the_order_row() {
+    let sections = master_sections();
+    let item = check_bss_order(
+        &sections,
+        &dtcm_map(&sections, &parse_nm_data(&master_nm())),
+    );
+    assert_eq!(item.id, "bss-order");
+    assert_eq!(item.status, CheckStatus::Fail, "{}", item.detail);
+    assert!(
+        item.detail
+            .contains("4084 B before oc_firmware::usb::ENDPOINT_STATE"),
+        "{}",
+        item.detail
+    );
+}
+
+/// The same statics sorted by decreasing alignment, as the linker script
+/// asks: the endpoint state first, nothing but a few bytes between the
+/// others. The gap before `.bss` itself is not `.bss`'s.
+#[test]
+fn bss_sorted_by_alignment_passes() {
+    let sections = vec![
+        section(".stack", 0x2000_0000, 0x4000),
+        section(".vector_table", 0x2000_4000, 0x2b8),
+        section(".data", 0x2000_42b8, 0x2820),
+        section(".bss", 0x2000_7000, 0x5db4),
+    ];
+    let nm = [
+        nm_line(0x2000_42b8, 5960, 'd', "oc_firmware::PROBE"),
+        nm_line(0x2000_7000, 8192, 'b', "oc_firmware::usb::ENDPOINT_STATE"),
+        nm_line(0x2000_9000, 256, 'b', "oc_realtime::irq::RING"),
+        nm_line(0x2000_9100, 7328, 'b', "oc_firmware::ENGINE"),
+        nm_line(0x2000_ada0, 4097, 'b', "oc_firmware::usb::ENDPOINT_MEMORY"),
+        nm_line(0x2000_bda4, 4112, 'b', "oc_firmware::usb_log::QUEUE"),
+    ]
+    .concat();
+    let item = check_bss_order(&sections, &dtcm_map(&sections, &parse_nm_data(&nm)));
+    assert_eq!(item.status, CheckStatus::Pass, "{}", item.detail);
 }

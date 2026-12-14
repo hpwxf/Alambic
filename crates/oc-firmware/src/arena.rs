@@ -3,17 +3,17 @@
 //!
 //! The ITCM and the DTCM share the 512 KiB of `FlexRAM`: every bank the
 //! DTCM needs is one the code cannot have. The dedicated OCRAM has room.
-//! A static goes there when only the loop touches it and seldom enough that
-//! the data cache in front of the OCRAM costs nothing that matters
-//! (`cargo xtask size` maps what the DTCM still holds).
+//! A static goes there when only the loop touches it, and seldom enough
+//! that the OCRAM's slower access costs nothing that matters (`cargo xtask
+//! size` maps what the DTCM still holds).
 //!
 //! Each is a `static` in `.uninit`, which `imxrt-rt`'s script puts in OCRAM
 //! as `NOLOAD`: nothing is copied or zeroed at boot. Its function writes it
 //! once, in place, and hands it out for the rest of the run; a flag in
 //! `.bss` makes a second call return `None`.
 //!
-//! Only the processor reads and writes them: the OCRAM sits behind the data
-//! cache, so no DMA may ever be given a part of one (journal/D-038).
+//! Only the processor reads and writes them: the OCRAM can sit behind the
+//! data cache, so no DMA may ever be given a part of one (journal/D-038).
 //!
 //! One of the few modules allowed `unsafe` (AGENTS.md): a mutable `static`
 //! turned into a reference, which no safe wrapper does without placing its

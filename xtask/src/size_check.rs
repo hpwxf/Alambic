@@ -432,7 +432,7 @@ impl Area {
 /// Every row the checklist can hold, by area and, within one, in the order
 /// of the addresses it is about. A row missing from here would be printed
 /// last, under [`Area::Image`]; a test keeps the list complete.
-pub const ROW_ORDER: [(&str, Area); 25] = [
+pub const ROW_ORDER: [(&str, Area); 26] = [
     ("flexram-banks", Area::FlexRam),
     ("text-itcm", Area::Itcm),
     ("stack-dtcm-base", Area::Dtcm),
@@ -445,6 +445,7 @@ pub const ROW_ORDER: [(&str, Area); 25] = [
     ("data-dtcm", Area::Dtcm),
     ("data-above-vector-table", Area::Dtcm),
     ("bss-dtcm", Area::Dtcm),
+    ("bss-order", Area::Dtcm),
     ("dtcm-section", Area::Dtcm),
     ("dtcm-budget", Area::Dtcm),
     ("dtcm-banks", Area::Dtcm),
