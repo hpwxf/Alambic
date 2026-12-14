@@ -12,16 +12,18 @@
 //! [`App::start`] take one, and only this module can make one. The second
 //! is kept by what a constant comes out as: an applet's `blank` gives an
 //! [`Unstarted`], whose applet is out of reach but through
-//! [`Unstarted::start`]; written in place, it comes out under an
-//! [`UnstartedIn`], which starts the applet when it is dropped (revisions of
-//! 2026-12-05).
+//! [`Unstarted::start`]; written in place, by `write_fresh`, which writes
+//! the constant through a function nested in it, then starts the applet, and
+//! returns nothing, as `critical_section::with` acquires and releases
+//! around its closure: nothing not started is handed out, so nothing can
+//! be forgotten, and a `return` in the writing comes back to the start.
 //!
-//! An applet not started exists bare in two places only, both here: inside
-//! [`Unstarted::start`], and in the arms of `write_blank`, which hand it
-//! straight to the guard; and in [`Instance::NOTHING`], which has nothing to
-//! start. A token is made only by [`blank`], [`Unstarted::start`],
-//! [`UnstartedIn`]'s `drop`, the arms of `write_blank` and
-//! [`Instance::NOTHING`]: none returns or stores one.
+//! An applet not started exists bare in these places only, all here:
+//! inside [`Unstarted::start`]; inside `write_fresh`, between its write and
+//! its start; in [`Instance::NOTHING`], which has nothing to start; and in
+//! this module's tests. A token is made only by [`blank`],
+//! [`Unstarted::start`], `write_fresh`, [`Instance::NOTHING`] and those
+//! tests: none returns or stores one.
 
 use super::{
     AcidityApp, App, AppId, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp, Instance,
@@ -109,66 +111,61 @@ pub fn blank<A: App>(make: impl FnOnce(Blank) -> Unstarted<A>) -> Unstarted<A> {
     make(Blank(()))
 }
 
-/// An instance whose applet is written from its constant but not started:
-/// dropping it starts the applet where it lives, so it cannot be left
-/// unstarted. Only a pointer: it builds nothing on the stack.
-#[derive(Debug)]
-pub struct UnstartedIn<'a>(&'a mut Instance);
-
-impl Drop for UnstartedIn<'_> {
-    fn drop(&mut self) {
-        self.0.app_mut().start(&Blank(()));
-    }
-}
-
-/// Writes the constant of an applet of kind `id` over `instance`: the only
-/// place an applet's constant is written in place, so every one comes out
-/// as an [`UnstartedIn`].
-//
-// Each arm stores a constant straight into `instance`, arm by arm: a
-// `match` assigned whole, or a `const fn` called at run time, is built
-// aside first, and LLVM does not overlap the arms (issue #38). The constant
-// is the whole `Instance`, tag included: `Instance::Kind(const { .. })` is
-// assembled on the stack first when the applet sits behind padding (the
-// constant, then the tag, then a copy with the padding), where a
-// whole-enum constant is one copy from `.rodata`. Measurements:
-// docs/plan/avancement/pile-38.md.
-fn write_blank(instance: &mut Instance, id: AppId) -> UnstartedIn<'_> {
-    match id {
-        AppId::Diagnostic => {
-            *instance = const { Instance::Diagnostic(DiagnosticApp::blank(Blank(())).0) };
-        }
-        AppId::Scope => *instance = const { Instance::Scope(ScopeApp::blank(Blank(())).0) },
-        AppId::Gfx => *instance = const { Instance::Gfx(GfxDemoApp::blank(Blank(())).0) },
-        AppId::Ratchet => *instance = const { Instance::Ratchet(RatchetApp::blank(Blank(())).0) },
-        AppId::Tone => *instance = const { Instance::Tone(ToneApp::blank(Blank(())).0) },
-        AppId::Supersaw => {
-            *instance = const { Instance::Supersaw(SupersawApp::blank(Blank(())).0) };
-        }
-        AppId::Nothing => *instance = Instance::NOTHING,
-        AppId::Melody => *instance = const { Instance::Melody(MelodyApp::blank(Blank(())).0) },
-        AppId::Acidity => {
-            *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
-        }
-        AppId::Rhythm => *instance = const { Instance::Rhythm(RhythmApp::blank(Blank(())).0) },
-        AppId::Notes => *instance = const { Instance::Notes(NotesApp::blank(Blank(())).0) },
-        AppId::Entropic => {
-            *instance = const { Instance::Entropic(EntropicApp::blank(Blank(())).0) };
-        }
-        AppId::Recorder => {
-            *instance = const { Instance::Recorder(RecorderApp::blank(Blank(())).0) };
-        }
-        AppId::Contour => {
-            *instance = const { Instance::Contour(ContourApp::blank(Blank(())).0) };
+/// Writes the constant of an applet of kind `id` over `instance`, then
+/// starts it there: the only place an applet's constant is written in
+/// place. The writing is a function of its own, nested here so that
+/// nothing else can call it: a `return` in one of its arms leaves it, not
+/// this, so every way out goes through the start.
+fn write_fresh(instance: &mut Instance, id: AppId) {
+    // Each arm stores a constant straight into `instance`, arm by arm: a
+    // `match` assigned whole, or a `const fn` called at run time, is built
+    // aside first, and LLVM does not overlap the arms (issue #38). The
+    // constant is the whole `Instance`, tag included:
+    // `Instance::Kind(const { .. })` is assembled on the stack first when
+    // the applet sits behind padding (the constant, then the tag, then a
+    // copy with the padding), where a whole-enum constant is one copy from
+    // `.rodata`. Measurements: docs/plan/avancement/pile-38.md.
+    fn write(instance: &mut Instance, id: AppId) {
+        match id {
+            AppId::Diagnostic => {
+                *instance = const { Instance::Diagnostic(DiagnosticApp::blank(Blank(())).0) };
+            }
+            AppId::Scope => *instance = const { Instance::Scope(ScopeApp::blank(Blank(())).0) },
+            AppId::Gfx => *instance = const { Instance::Gfx(GfxDemoApp::blank(Blank(())).0) },
+            AppId::Ratchet => {
+                *instance = const { Instance::Ratchet(RatchetApp::blank(Blank(())).0) };
+            }
+            AppId::Tone => *instance = const { Instance::Tone(ToneApp::blank(Blank(())).0) },
+            AppId::Supersaw => {
+                *instance = const { Instance::Supersaw(SupersawApp::blank(Blank(())).0) };
+            }
+            AppId::Nothing => *instance = Instance::NOTHING,
+            AppId::Melody => *instance = const { Instance::Melody(MelodyApp::blank(Blank(())).0) },
+            AppId::Acidity => {
+                *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
+            }
+            AppId::Rhythm => *instance = const { Instance::Rhythm(RhythmApp::blank(Blank(())).0) },
+            AppId::Notes => *instance = const { Instance::Notes(NotesApp::blank(Blank(())).0) },
+            AppId::Entropic => {
+                *instance = const { Instance::Entropic(EntropicApp::blank(Blank(())).0) };
+            }
+            AppId::Recorder => {
+                *instance = const { Instance::Recorder(RecorderApp::blank(Blank(())).0) };
+            }
+            AppId::Contour => {
+                *instance = const { Instance::Contour(ContourApp::blank(Blank(())).0) };
+            }
         }
     }
-    UnstartedIn(instance)
+
+    write(instance, id);
+    instance.app_mut().start(&Blank(()));
 }
 
 impl Instance {
     /// `NOTHING`: what an unused slot holds, and what a fresh instance is
     /// written over in place ([`Self::restart`]). The one constant applet
-    /// not written through [`UnstartedIn`]: `NOTHING` has no state and its
+    /// not written by `write_fresh`: `NOTHING` has no state and its
     /// `start` does nothing, so this is what starting it would leave.
     pub const NOTHING: Self = Self::Nothing(NothingApp::blank(Blank(())).0);
 
@@ -184,7 +181,58 @@ impl Instance {
     // One copy for every caller: inlined, each would build all the applets.
     #[inline(never)]
     pub fn restart(&mut self, id: AppId) {
-        // Started as the guard goes, here.
-        drop(write_blank(self, id));
+        write_fresh(self, id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use std::format;
+    use std::string::String;
+
+    use super::{
+        AcidityApp, AppId, Blank, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp, Instance,
+        MelodyApp, NotesApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp, ToneApp,
+    };
+
+    /// The `Debug` text of an applet of kind `id` as its constant writes
+    /// it, not started: exhaustive, so a new applet is added here or this
+    /// does not compile.
+    fn constant(id: AppId) -> String {
+        let instance = match id {
+            AppId::Diagnostic => Instance::Diagnostic(DiagnosticApp::blank(Blank(())).0),
+            AppId::Scope => Instance::Scope(ScopeApp::blank(Blank(())).0),
+            AppId::Gfx => Instance::Gfx(GfxDemoApp::blank(Blank(())).0),
+            AppId::Ratchet => Instance::Ratchet(RatchetApp::blank(Blank(())).0),
+            AppId::Tone => Instance::Tone(ToneApp::blank(Blank(())).0),
+            AppId::Supersaw => Instance::Supersaw(SupersawApp::blank(Blank(())).0),
+            AppId::Nothing => Instance::NOTHING,
+            AppId::Melody => Instance::Melody(MelodyApp::blank(Blank(())).0),
+            AppId::Acidity => Instance::Acidity(AcidityApp::blank(Blank(())).0),
+            AppId::Rhythm => Instance::Rhythm(RhythmApp::blank(Blank(())).0),
+            AppId::Notes => Instance::Notes(NotesApp::blank(Blank(())).0),
+            AppId::Entropic => Instance::Entropic(EntropicApp::blank(Blank(())).0),
+            AppId::Recorder => Instance::Recorder(RecorderApp::blank(Blank(())).0),
+            AppId::Contour => Instance::Contour(ContourApp::blank(Blank(())).0),
+        };
+        format!("{instance:?}")
+    }
+
+    /// `Instance::new` (through `restart`, then `write_fresh`) leaves the
+    /// applet started: those whose start computes something (the sequences
+    /// drawn) differ from their constant, the others' start is empty. A
+    /// start forgotten on the way fails here, and an applet whose start
+    /// begins to compute something is named here, so that
+    /// `tests/fresh.rs`, which compares the two paths, does not pass for
+    /// want of a difference to see.
+    #[test]
+    fn a_fresh_instance_is_started() {
+        for id in AppId::ALL {
+            let computes = matches!(id, AppId::Melody | AppId::Notes | AppId::Rhythm);
+            let started = format!("{:?}", Instance::new(id));
+            assert_eq!(started != constant(id), computes, "{id:?}");
+        }
     }
 }

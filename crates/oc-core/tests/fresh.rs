@@ -1,7 +1,7 @@
 //! A fresh applet made in place is the one made by value (journal/D-057).
 //!
 //! The two paths differ on purpose: `Instance::restart` writes a whole-enum
-//! constant in place and starts it through the guard, an applet's `new`
+//! constant in place and starts it there, an applet's `new`
 //! starts its constant by value (`Unstarted::start`). Nothing but this keeps
 //! them giving the same applet. The states are compared by their `Debug`
 //! text: the applets do not implement `PartialEq`.
