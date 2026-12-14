@@ -73,6 +73,26 @@ fails. Its budgets come from the bank split the image applies (the
 than 16 KiB of ITCM is left. The flash *loadable* size is reported separately by
 `cargo xtask flash --dry-run`, not by the naive `llvm-size` total.
 
+## The MPU and the caches
+
+`caches.rs` writes the MPU's regions at the start of `boot`, then turns on
+the instruction and data caches (journal/D-new-caches). The regions are
+`oc_drivers::mpu::REGIONS`, tested on the host; a higher number wins:
+
+| # | Region | Base | Size | Memory | Access |
+|---|---|---|---|---|---|
+| 0 | background | `0x0000_0000` | 4 GiB | strongly ordered | none, not executable |
+| 1 | ITCM | `0x0000_0000` | 512 KiB | not cached | read-only |
+| 2 | boot ROM | `0x0020_0000` | 128 KiB | write-through | read-only |
+| 3 | DTCM | `0x2000_0000` | 512 KiB | not cached | read-write, not executable |
+| 4 | OCRAM | `0x2020_0000` | 512 KiB | write-back, write-allocate | read-write, not executable |
+| 5 | peripherals | `0x4000_0000` | 64 MiB | device | read-write, not executable |
+| 6 | flash | `0x6000_0000` | 16 MiB | write-back, write-allocate | read-only |
+
+The caches never hold the TCMs: the stack, `.data`, `.bss` and the code are
+unaffected. What a DMA touches stays in the DTCM. After each erase or
+program, `flash_store.rs` drops the data cache's lines over what changed.
+
 ## Stack overflow protection
 
 The plan called for [`flip-link`](https://github.com/knurling-rs/flip-link).

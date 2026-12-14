@@ -24,6 +24,7 @@ extern crate std;
 
 pub mod dac8565;
 pub mod fifo;
+pub mod mpu;
 pub mod panel;
 pub mod shared_bus;
 pub mod ssd130x;

@@ -41,6 +41,10 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   perd pas une écriture restée dans le cache
   (`docs/plan/avancement/budget-memoire.md`).
 
+* Caches et MPU (D-new-caches) : aucune écriture en flash essayée sur le module avec le cache de données actif
+  (sauver, charger, renommer, effacer un patch dans la même session puis après une coupure, `TESTING.md` 9.3o pas 8 ;
+  sauver les réglages, 9.5) ; l'image finale de la ligne reste à flasher (mesures faites sur la variante d'essai).
+
 ## Questions ouvertes
 
 * Économies d'ITCM si la place manque : les ajouts esthétiques des écrans et leur coût mesuré, du plus gros au plus petit

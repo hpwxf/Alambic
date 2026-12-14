@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-003 |
-| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-14 (last revision, [R-new-mpu](#r-new-mpu)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (five-member workspace), `ec140ed` (`oc-drivers`); revisions: see [R1](#r1) to [R4](#r4) |
-| **Relations** | splits around the core of D-002; `oc-buildinfo` from D-025; `unsafe` modules from D-028, D-029, D-033, D-055, D-062; `oc-protocol` and `oc-probe` from D-029; `oc-image`, `oc-halfkay`, `oc-web` from D-031; `oc-dsp`, `oc-board`, `oc-realtime` from D-038; the pin rule of D-007; firmware lints in D-017 |
+| **Commits** | `1524760` (five-member workspace), `ec140ed` (`oc-drivers`); revisions: see [R1](#r1) to [R4](#r4), [R-new-mpu](#r-new-mpu) |
+| **Relations** | splits around the core of D-002; `oc-buildinfo` from D-025; `unsafe` modules from D-028, D-029, D-033, D-055, D-062, D-new-caches; `oc-protocol` and `oc-probe` from D-029; `oc-image`, `oc-halfkay`, `oc-web` from D-031; `oc-dsp`, `oc-board`, `oc-realtime` from D-038; the pin rule of D-007; firmware lints in D-017 |
 
 ## 1. Context
 
@@ -69,10 +69,10 @@ Needs that appeared later:
 
 * `oc-firmware`, `oc-board` and `oc-realtime` are outside `default-members`; bare `cargo build|test|clippy` touch the
   host only, and the target crates are linted apart (D-017).
-* `oc-firmware`, `oc-board` and `oc-realtime` are `deny(unsafe_code)`. The exceptions are five modules, each with
-  `#![allow(unsafe_code)]` and a `SAFETY:` comment per block: `oc-firmware`'s `flash_store.rs` (D-028), `reboot.rs`
-  (D-029), `adc_chain.rs` (D-055) and `arena.rs` (D-062), and `oc-realtime`'s `irq.rs` (D-033) ([R3](#r3),
-  [R4](#r4)).
+* `oc-firmware`, `oc-board` and `oc-realtime` are `deny(unsafe_code)`. The exceptions are six modules, each with
+  `#![expect(unsafe_code)]` and a `SAFETY:` comment per block: `oc-firmware`'s `flash_store.rs` (D-028), `reboot.rs`
+  (D-029), `adc_chain.rs` (D-055), `arena.rs` (D-062) and `caches.rs` (D-new-caches), and `oc-realtime`'s `irq.rs`
+  (D-033) ([R3](#r3), [R4](#r4), [R-new-mpu](#r-new-mpu)).
 * `oc-core`, `oc-dsp`, `oc-drivers`, `oc-protocol` and `oc-halfkay` are `forbid(unsafe_code)`.
 * `oc-drivers` depends on `embedded-hal` and `oc-core` only; adapters to the chip's DMA live in `oc-realtime`
   ([R4](#r4)).
@@ -152,3 +152,10 @@ Crates and `unsafe` modules added by other decisions and not recorded here at th
   now `oc-realtime`'s `irq.rs`, `adc_chain.rs` (D-055, 2026-12-04) and `arena.rs` (D-062, 2026-12-06).
 * The DMA came (D-033, lot 7e, 2026-11-18) without `oc-drivers` depending on the HAL: its adapter is in the target
   crates, as the signal of field 5 asked.
+
+<a id="r-new-mpu"></a>
+
+### R-new-mpu — 2026-12-14: a sixth `unsafe` module, `caches.rs`
+
+* `oc-firmware`'s `caches.rs` writes the MPU's registers before the caches are turned on (D-new-caches); the regions
+  themselves are data in `oc-drivers` (`mpu`), which stays `forbid(unsafe_code)` and is tested on the host.

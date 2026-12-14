@@ -39,6 +39,7 @@ use embedded_storage_async::nor_flash::{
 use teensy4_fcb::{ConfigurationBlock, SERIAL_NOR_CONFIGURATION_BLOCK};
 
 use oc_core::settings::SECTOR_BYTES;
+use oc_drivers::mpu::FLASH_WINDOW;
 
 use crate::board::{PATCH_FLASH_OFFSET, SETTINGS_FLASH_OFFSET};
 
@@ -190,7 +191,7 @@ impl RomFlash {
         // SAFETY: `init` is the ROM driver's own entry point; it gets the
         // instance of the boot flash and a valid, aligned, exclusively
         // borrowed configuration block (see `rom_call`).
-        flash.rom_call(|config| unsafe { init(FLEXSPI_INSTANCE, config) })?;
+        flash.rom_call(None, |config| unsafe { init(FLEXSPI_INSTANCE, config) })?;
         Ok(flash)
     }
 
@@ -213,11 +214,19 @@ impl RomFlash {
     }
 
     /// Runs one ROM call with interrupts masked, then clears the `FlexSPI`
-    /// read cache so nothing stale survives a change.
+    /// read cache so nothing stale survives a change, and drops the data
+    /// cache's lines over what the call `changed` (offset and length from the
+    /// `FlexSPI` base), as Teensyduino does after each write
+    /// (journal/D-new-caches): the ROM programs the flash by commands, behind
+    /// the core's cache.
     ///
     /// The closure receives the configuration block; it is borrowed
     /// exclusively for the call, which is what the ROM's `*mut` asks for.
-    fn rom_call(&mut self, call: impl FnOnce(*mut c_void) -> i32) -> Result<(), FlashError> {
+    fn rom_call(
+        &mut self,
+        changed: Option<(u32, u32)>,
+        call: impl FnOnce(*mut c_void) -> i32,
+    ) -> Result<(), FlashError> {
         let config = (&raw mut self.config).cast::<c_void>();
         let clear_cache = self.driver.clear_cache;
         let status = cortex_m::interrupt::free(|_| {
@@ -225,6 +234,22 @@ impl RomFlash {
             // SAFETY: the ROM's own cache maintenance for the instance in use;
             // it takes no pointer.
             unsafe { clear_cache(FLEXSPI_INSTANCE) };
+            if let Some((offset, length)) = changed {
+                // SAFETY: only the SCB's cache maintenance by address is
+                // used, with interrupts masked, so no other user of the SCB
+                // runs meanwhile. Invalidating may drop writes still in the
+                // cache, but the flash's window is read-only to the
+                // processor (`oc_drivers::mpu`): no line of it is ever
+                // dirty, so nothing is lost but stale copies.
+                unsafe {
+                    cortex_m::Peripherals::steal()
+                        .SCB
+                        .invalidate_dcache_by_address(
+                            (FLASH_WINDOW + offset) as usize,
+                            length as usize,
+                        );
+                }
+            }
             status
         });
         if status == STATUS_SUCCESS {
@@ -260,7 +285,7 @@ impl RomFlash {
             // the word-aligned page buffer, valid for `PAGE_BYTES` and so for
             // `length` (at most one chunk), and `address..address + length`
             // lies in the region's sectors (`locate`).
-            self.rom_call(|config| unsafe {
+            self.rom_call(None, |config| unsafe {
                 read(FLEXSPI_INSTANCE, config, destination, address, length)
             })?;
             for (byte, word_byte) in chunk
@@ -286,7 +311,7 @@ impl RomFlash {
             // SAFETY: `erase` is the ROM driver's entry point; `sector` is a
             // sector-aligned offset inside the region's sectors (`locate`),
             // never the image nor the restore program's sector.
-            self.rom_call(|config| unsafe {
+            self.rom_call(Some((sector, SECTOR_BYTES)), |config| unsafe {
                 erase(FLEXSPI_INSTANCE, config, sector, SECTOR_BYTES)
             })?;
             sector += SECTOR_BYTES;
@@ -325,7 +350,7 @@ impl RomFlash {
             // is a page-aligned offset inside the region's sectors (`locate`
             // bounded the whole write), and `source` is the word-aligned page
             // buffer of exactly one page, which the ROM only reads.
-            self.rom_call(|config| unsafe {
+            self.rom_call(Some((page_start, page_bytes)), |config| unsafe {
                 program(FLEXSPI_INSTANCE, config, page_start, source)
             })?;
             written += count;

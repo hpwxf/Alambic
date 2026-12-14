@@ -30,12 +30,13 @@
 //!
 //! # Unsafe code
 //!
-//! `deny(unsafe_code)` holds everywhere but four modules, each with its own
+//! `deny(unsafe_code)` holds everywhere but five modules, each with its own
 //! `expect` and a `SAFETY:` comment on every block: [`flash_store`] (the boot
 //! ROM's flash driver), [`reboot`] (a fuse read and the breakpoint that
 //! hands over to the bootloader), [`adc_chain`] (the CV inputs converted by
-//! PIT, XBAR and `ADC_ETC`) and [`arena`] (the arena's `static` in OCRAM
-//! made a slice, and the patch buffers' beside it). The DMA's ring and
+//! PIT, XBAR and `ADC_ETC`), [`arena`] (the arena's `static` in OCRAM made a
+//! slice, and the patch buffers' beside it) and [`caches`] (the MPU's
+//! regions before the caches). The DMA's ring and
 //! programming, the interrupts' handlers and NVIC lines are `oc-realtime`'s
 //! `irq`, that crate's one exception.
 //! Other register access is confined to `teensy4-bsp` and `imxrt-hal`.
@@ -56,6 +57,7 @@
 mod adc_chain;
 mod arena;
 mod boot_led;
+mod caches;
 mod clock;
 mod cv_in;
 mod delay;
@@ -190,8 +192,9 @@ fn boot() -> Running {
     let mut pins = board::split(pins);
 
     let mut delay = CycleDelay;
-    // The core peripherals: only the debug block and the cycle counter are
-    // used, for the profile (journal/D-029). Nothing else takes them.
+    // The core peripherals: the debug block and the cycle counter, for the
+    // profile (journal/D-029); the MPU and the caches. Nothing else takes
+    // them.
     let mut cortex =
         cortex_m::Peripherals::take().unwrap_or_else(|| panic!("core peripherals already taken"));
     // The cycle counter runs from here: the audio interrupt times itself and
@@ -199,6 +202,9 @@ fn boot() -> Running {
     cortex.DCB.enable_trace();
     cortex_m::peripheral::DWT::unlock();
     cortex.DWT.enable_cycle_counter();
+    // The MPU, then the caches, before anything reads the OCRAM
+    // (journal/D-new-caches).
+    let cached = caches::enable(&mut cortex.MPU, &mut cortex.SCB, &mut cortex.CPUID);
 
     // 1 flash: we reached `main`. The LED pad is still free for GPIO here.
     boot_led::signal(&mut gpio2, &mut pins.led_sck, &mut delay, 1);
@@ -213,6 +219,13 @@ fn boot() -> Running {
         env!("CARGO_PKG_VERSION"),
         env!("OC_BUILD_ID"),
         board::OLED_CONTROLLER.name()
+    );
+    log::info!(
+        "caches: MPU {} regions (ctrl {:#x}), icache {}, dcache {}",
+        cached.regions,
+        cached.mpu_ctrl,
+        cached.icache,
+        cached.dcache
     );
     // Drain / keep the device alive while the host enumerates.
     for _ in 0..USB_ENUMERATION_WAIT_MS {
