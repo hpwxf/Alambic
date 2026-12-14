@@ -1613,14 +1613,11 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 
 ## What is not tested yet
 
-* **Flash writes with the data cache on** (journal/D-new-caches): 9.3o
-  step 8 (a patch saved, then read back in the same session, renamed,
-  deleted) and 9.5 (the settings) have not been run since the caches were
-  turned on; nor has the boot log's `caches:` line been checked on the
-  final image of that change, only on an experiment build.
-* **The patch slots and the settings save driven from the probe on the
-  module** (journal/D-060, protocol 15): 9.3o step 10 is tested on the host
-  only (`crates/oc-protocol/tests/slots.rs`, `crates/oc-probe/tests/slots.rs`).
+* **9.3o step 8 through the panel** (journal/D-new-caches): the flash writes
+  under the data cache were run from the probe (step 10, 2026-12-14:
+  `slot check`, 200 rounds; a patch and the settings saved, then read
+  back after a power cycle), not through the patch page, which takes the
+  same path in the engine and the firmware.
 * **The VCV Rack 2 module inside a running Rack instance, systematically.**
   The ABI is implemented and defensively tested (see *VCV Rack ABI
   robustness* above), and the plugin builds against a real Rack SDK and loads

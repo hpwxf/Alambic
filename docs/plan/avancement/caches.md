@@ -50,13 +50,40 @@ d'AN12042 §5 mot pour mot ; les options comparées au champ 2 de D-new-caches ;
 `TESTING.md`.
 
 Mesures faites sur la variante d'essai (`9a5aaee-dirty` : même table, flash encore exécutable, invalidation
-équivalente), laissée sur le module ; l'image finale de la ligne reste à flasher et à mesurer.
+équivalente). L'image finale est essayée plus bas.
+
+## L'image finale sur le module, écritures en flash comprises (2026-12-14)
+
+`67eea29` (la ligne rebasée sur `master`, avec la sonde des emplacements de D-060 R7), flashée par
+`cargo xtask flash --yes`. Journal de démarrage : `caches: MPU 7 regions (ctrl 0x1), icache true, dcache true`, audio
+à 47 600 interruptions par seconde, pas d'erreur DMA.
+
+Même patch que plus haut (`RECORDER`, `ACIDITY`, `NOTES`, `CONTOUR`) :
+
+| Essai | Résultat |
+|---|---|
+| `RECORDER` dans l'arena (OCRAM) | `REC` 3 s, `STOP` : `LENGTH` 3 370 ms ; `PLAY` boucle (`POSITION` 1 356, 1 260, 1 149 ms, un relevé toutes les ≈ 3,27 s) |
+| `cargo probe save` / `load` / `save` | cinq allers-retours, fichiers identiques |
+| `cargo probe slot check --slot 8 --rounds 20` | 20 tours sur 20, 3,7 s |
+| `cargo probe slot check --slot 8 --rounds 200` | 200 tours sur 200, 12,2 s ; écrit bien plus que les 44 Kio de la région, donc les pages ont été effacées et recyclées sous le cache |
+| emplacement 7 à la main | `save`, `slots` (`7 PROBE`), `rename` (`7 OTHER`), module changé, `load` : patch identique en TOML ; `delete` : `7 -` |
+| `cargo probe settings-save` | `Settings(Stored)` |
+| `cargo probe stats --fresh 30`, après tout cela | `tick` 43,3 / 134, `update` 31,1 / 39,8, `render` 76,6 / 82,2, `audio` 4,08 / 5,66 (moyenne / max en µs) ; gigue : 0,4 % des passes entre 8 et 16 µs |
+
+Après une coupure : `settings: Loaded` ; `patch: none to load` (le dernier emplacement effacé par `slot check`, donc
+l'effacement est bien en flash) ; emplacements 1 à 4 intacts et rechargés (le 4 en partie, comme avant le flash).
+
+Puis un patch sauvé sous le cache dans l'emplacement 6, et une seconde coupure : `patch 6 loaded`, patch identique en
+TOML à celui sauvé. Chargement au démarrage 14 920 µs, 26 956 µs puis 19 840 µs aux deux démarrages d'avant, avec
+d'autres patchs (le 4, puis aucun) : non comparés.
+
+Non vu : combien de secteurs les 200 tours ont effacés, la file du journal USB ayant gardé les seules 119 dernières
+lignes (`patch saved` / `loaded` / `renamed` / `deleted`, aucun `WARN`).
 
 ## Réserves
 
-* Aucune écriture en flash essayée avec le cache actif : `TESTING.md` 9.3o pas 8 (sauver puis relire dans la même
-  session, renommer, effacer, puis après une coupure), 9.5 (réglages). `cargo probe slot check` et
-  `cargo probe settings-save` (D-060 R7, `TESTING.md` 9.3o pas 10) les font depuis l'hôte.
+* `TESTING.md` 9.3o pas 8 essayé depuis la sonde (pas 10) seulement, pas par la page du panneau : même chemin dans
+  l'engine et le firmware, mais pas l'écoute pendant les écritures (pas 9).
 * La panique persistante (issue #64) devra nettoyer son enregistrement du cache avant le redémarrage.
 
 ## Sources
