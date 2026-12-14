@@ -173,8 +173,14 @@ the processor touches it, no DMA. A future capture becomes a part of it.
   costs nothing there, and they bring the DTCM under two banks. The USB statics would need the driver to invalidate
   what the controller writes: `imxrt-usbd` 0.4.2 cleans what it hands the controller but reads an OUT packet
   (`Endpoint::read`), a transfer's status and a setup packet without invalidating them, which in cached memory may
-  return stale bytes. Without them, the DTCM stays over one bank (about 37 KiB) whatever else leaves: moving the
-  engine or the probe would put the cache in front of every tick for no bank.
+  return stale bytes. Without them, the DTCM stays over one bank whatever else leaves: the stack, the vectors, the
+  audio path's statics and the USB's add up to 34 025 B with no gap, about 36.5 KiB once `.bss` is aligned on 4 KiB.
+  Moving the engine or the probe would put the cache in front of every tick for no bank.
+* **The padding kept rather than removed by reordering `.bss`** ([R-new-dtcm](#r-new-dtcm)). Without its 4 575 B of
+  gaps the DTCM would still need two banks (about 53.3 KiB); and the order inside `.bss` is the linker's, which
+  `imxrt-rt`'s script does not let us set.
+* **OCRAM rather than the patch buffers back on the stack of a patch operation** ([R-new-dtcm](#r-new-dtcm)). The
+  same bytes leave the DTCM without the store borrowing its buffers per operation, nor a stack path to measure.
 * **The buffers in `.uninit`, written by `arena.rs`, rather than an output section of ours** ([R-new-dtcm](#r-new-dtcm)).
   A section zeroed or loaded at reset would need a linker script added to `imxrt-rt`'s and code before `main`; the
   arena's pattern was there, with its `unsafe` already confined.
@@ -379,7 +385,7 @@ thirteen; 5 567 B of it were gaps, 4 084 B of them before `imxrt-usbd`'s 4 KiB-a
 showed it.
 
 * `cargo xtask size` gains `dtcm-banks` and a map of the DTCM (`xtask::dtcm_map`).
-* The patch store's buffers (7 201 B) leave `.bss` for `.uninit.patch_buffers` (OCRAM), written once in place from
+* The patch store's buffers (7 200 B) leave `.bss` for `.uninit.patch_buffers` (OCRAM), written once in place from
   their constant by `arena.rs`, as the arena is. After: DTCM 57 860 B, two banks with 7 676 B free (the ITCM could
   have fourteen); `.uninit` +7 200 B; `.text` +24 B; the stack estimate unchanged (12 184 / 16 384 B).
 * The USB statics stay in the DTCM, read in `imxrt-usbd` 0.4.2 (field 4), and so do the engine, the probe, the log's
@@ -388,5 +394,4 @@ showed it.
 * The counting of the moves off the stack, recorded in field 3: R1, R5, R11 and the probe's static fixed real stack
   problems, but `.stack` stayed 16 KiB; those statics held 22 349 B of DTCM, against 4 200 B of stack margin.
 * The rule of the constant of the whole value (D-057's applets, [R9](#r9)'s `AppHost::EMPTY`) written in field 3.
-* Not done: a buffer used only during a patch operation back on that operation's stack (the store borrowing its
-  buffers per operation); OCRAM gives the same bytes without changing the store or the stack.
+* Not done: the padding removed by reordering `.bss`; the patch buffers back on a patch operation's stack (field 4).

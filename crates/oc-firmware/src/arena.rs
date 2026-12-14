@@ -38,8 +38,8 @@ static mut ARENA: MaybeUninit<[i16; ARENA_WORDS]> = MaybeUninit::uninit();
 static ARENA_TAKEN: AtomicBool = AtomicBool::new(false);
 
 /// The patch store's buffers (journal/D-060), never touched but through
-/// [`patch_buffers`]: used only while a patch is saved, loaded, exported or
-/// imported, never by the audio interrupt.
+/// [`patch_buffers`]: used only while a patch is saved, loaded, renamed or
+/// deleted, and at start-up, never by the audio interrupt.
 #[unsafe(link_section = ".uninit.patch_buffers")]
 static mut PATCH_BUFFERS: MaybeUninit<PatchBuffers> = MaybeUninit::uninit();
 

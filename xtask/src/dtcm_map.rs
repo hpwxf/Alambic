@@ -22,7 +22,7 @@
 
 use std::fmt::Write as _;
 
-use crate::size_check::{DTCM_SECTIONS, FLEXRAM_BANK_SIZE, Section};
+use crate::size_check::{DTCM_SECTIONS, FLEXRAM_BANK_SIZE, Section, dtcm_used};
 use crate::validate::DTCM;
 
 /// A static smaller than this counts only in the total of the small ones.
@@ -183,11 +183,8 @@ pub fn dtcm_map(sections: &[Section], symbols: &[DataSymbol]) -> DtcmMap {
             map.large.push(piece);
         }
     }
-    let end = placed
-        .iter()
-        .map(|section| section.addr + section.size)
-        .max()
-        .unwrap_or(base);
+    // The end `dtcm-banks` counts to, so that the map and the row agree.
+    let end = base + dtcm_used(sections);
     if end > cursor {
         map.gaps.push(Gap {
             bytes: end - cursor,

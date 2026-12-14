@@ -341,7 +341,7 @@ Avant (`master`, `237849c`) : DTCM 66 052 o, soit 516 o au-delà de deux bancs ;
 `cargo xtask size` affiche maintenant `dtcm-banks` et la carte de la DTCM (`xtask::dtcm_map`) : la pile, les
 vecteurs, chaque `static` de 256 o ou plus dans l'ordre des adresses, les trous.
 
-`PATCH_BUFFERS` (7 201 o) passe de `.bss` à `.uninit.patch_buffers` (OCRAM), écrit une fois en place depuis sa
+`PATCH_BUFFERS` (7 200 o, 7 201 o avec le drapeau du `ConstStaticCell`) passe de `.bss` à `.uninit.patch_buffers` (OCRAM), écrit une fois en place depuis sa
 constante par `arena.rs`, comme l'arena :
 
 | | avant | après |
@@ -360,9 +360,20 @@ Non fait, raisons dans D-038 :
 * les statiques de l'USB en OCRAM (option C de l'issue) : `imxrt-usbd` 0.4.2 lit un paquet OUT
   (`Endpoint::read`, `Buffer::volatile_read`), l'état d'un transfert et un paquet de setup sans invalider le cache ;
 * `ENGINE`, `PROBE`, `usb_log::QUEUE`, `SETTINGS`, `PATCHES` en OCRAM : tant que l'USB reste en DTCM (12 289 o
-  alignés sur 4 Kio), la DTCM reste au-dessus d'un banc (≈ 37 Kio), aucun banc gagné ;
+  alignés sur 4 Kio), la DTCM reste au-dessus d'un banc (34 025 o sans aucun trou, ≈ 36,5 Kio alignée), aucun banc
+  gagné ;
+* les trous supprimés en réordonnant `.bss` (option A) : sans eux la DTCM ferait ≈ 53,3 Kio, toujours deux bancs, et
+  l'ordre dans `.bss` est celui de l'éditeur de liens ;
 * les tampons sur la pile d'une opération de patch (option D) : l'OCRAM donne les mêmes octets sans toucher au
   `PatchStore`.
 
-Sur le module : à faire (réserve dans `docs/plan/roadmap.md`) : sauver, charger, exporter et importer un patch
-(`TESTING.md` 9.3o, `cargo probe save` / `load`), les tampons étant désormais derrière le cache de données.
+Sur le module : à faire (réserve dans `docs/plan/roadmap.md`) :
+(`TESTING.md` 9.3o, pas 2 à 6 : sauver, charger, renommer, effacer, recharger après une coupure), les tampons étant
+désormais derrière le cache de données.
+
+Relu par un contexte neuf (`docs/agents/review.md`, partie matériel comprise) : rien de bloquant. Corrigé : la
+vérification sur le module visait des chemins que le firmware n'emprunte pas (export, import, `cargo probe save`) ;
+les options A et D rejetées avec leur raison dans D-038 ; la borne de 34 025 o ; un test pour un alias et pour une
+statique hors de la DTCM, chacun vu échouer sans le code qu'il garde ; « on the boundary » pile sur un banc ; la carte
+et `dtcm-banks` comptent jusqu'à la même fin ; 7 200 o et non 7 201. Reste une hypothèse : le `clear_cache` de la
+ROM ne perd pas une écriture restée dans le cache, couverte par la réserve.

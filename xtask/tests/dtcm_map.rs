@@ -58,6 +58,10 @@ fn master_nm() -> String {
         nm_line(0x2000_e000, 4097, 'b', "oc_firmware::usb::ENDPOINT_MEMORY"),
         nm_line(0x2000_f058, 4112, 'b', "oc_firmware::usb_log::QUEUE"),
         nm_line(0x2001_0100, 256, 'b', "oc_realtime::irq::RING"),
+        // An alias inside `ENGINE`, which must count once.
+        nm_line(0x2000_8c28, 512, 'b', "oc_firmware::ENGINE_ALIAS"),
+        // A zeroed static outside `.bss`, in OCRAM's `.uninit`.
+        nm_line(0x2020_bdb0, 7200, 'b', "oc_firmware::arena::PATCH_BUFFERS"),
     ]
     .concat()
 }
@@ -65,7 +69,7 @@ fn master_nm() -> String {
 #[test]
 fn only_data_and_bss_symbols_are_read() {
     let symbols = parse_nm_data(&master_nm());
-    assert_eq!(symbols.len(), 13, "{symbols:?}");
+    assert_eq!(symbols.len(), 15, "{symbols:?}");
     assert_eq!(
         symbols[0],
         DataSymbol {
@@ -102,7 +106,8 @@ fn a_dtcm_on_a_bank_boundary_is_not_past_it() {
     let item = check_dtcm_banks(&sections, &FlexRamSplit::from_config(SPLIT_10_6));
     assert_eq!(item.status, CheckStatus::Pass, "{}", item.detail);
     assert!(item.detail.contains("2 of the 6 banks"), "{}", item.detail);
-    assert!(item.detail.contains("0 bytes free"), "{}", item.detail);
+    assert!(item.detail.contains("on the boundary"), "{}", item.detail);
+    assert!(!item.detail.contains("over 1"), "{}", item.detail);
 }
 
 /// More DTCM than the split gives: the image does not start, as
@@ -141,8 +146,16 @@ fn the_map_lists_the_large_statics_in_address_order() {
             "oc_realtime::irq::RING",
         ]
     );
-    assert_eq!(map.small.bytes, 4, "log::LOGGER");
+    assert_eq!(
+        map.small.bytes, 4,
+        "log::LOGGER, the alias and the static in OCRAM not counted"
+    );
     assert_eq!(map.small.count, 1);
+    let engine = map
+        .large
+        .iter()
+        .find(|piece| piece.name == "oc_firmware::ENGINE");
+    assert_eq!(engine.map(|piece| piece.size), Some(7328));
 }
 
 /// The two gaps of the issue: the end of `.data` to the 4 KiB-aligned

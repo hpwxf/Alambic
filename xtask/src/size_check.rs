@@ -900,7 +900,7 @@ fn check_dtcm_budget(
     flexram: &FlexRamSplit,
     items: &mut Vec<CheckItem>,
 ) {
-    let used = dtcm_used(by_name);
+    let used = used_in_dtcm(by_name);
     let end = u64::from(DTCM.start) + used;
     let budget = flexram.dtcm_bytes();
     let detail = format!(
@@ -923,7 +923,13 @@ fn check_dtcm_budget(
 /// The DTCM the image uses, from its base to the end of the last of
 /// `.stack`, `.vector_table`, `.data` and `.bss` placed in it: what the
 /// bank split must cover, gaps included.
-fn dtcm_used(by_name: &BTreeMap<&str, &Section>) -> u64 {
+#[must_use]
+pub fn dtcm_used(sections: &[Section]) -> u64 {
+    used_in_dtcm(&index_sections(sections))
+}
+
+/// [`dtcm_used`] over sections indexed by name.
+fn used_in_dtcm(by_name: &BTreeMap<&str, &Section>) -> u64 {
     let base = u64::from(DTCM.start);
     DTCM_SECTIONS
         .iter()
@@ -942,10 +948,18 @@ fn dtcm_used(by_name: &BTreeMap<&str, &Section>) -> u64 {
 /// show. Fails only when the split gives fewer banks than needed.
 #[must_use]
 pub fn check_dtcm_banks(sections: &[Section], flexram: &FlexRamSplit) -> CheckItem {
-    let used = dtcm_used(&index_sections(sections));
+    let used = dtcm_used(sections);
     let needed = used.div_ceil(FLEXRAM_BANK_SIZE).max(1);
     let over = used - (needed - 1) * FLEXRAM_BANK_SIZE;
     let free = needed * FLEXRAM_BANK_SIZE - used;
+    let past = if free == 0 {
+        "on the boundary".to_owned()
+    } else {
+        format!(
+            "{over} bytes over {}, {free} bytes free in the last",
+            needed - 1
+        )
+    };
     let given = u64::from(flexram.dtcm);
     let itcm = u64::from(FLEXRAM_BANK_COUNT) - needed;
     CheckItem {
@@ -956,9 +970,8 @@ pub fn check_dtcm_banks(sections: &[Section], flexram: &FlexRamSplit) -> CheckIt
             CheckStatus::Fail
         },
         detail: format!(
-            "{used} bytes need {needed} of the {given} banks ({over} bytes over {}, \
-             {free} bytes free in the last): the ITCM could have {itcm} of {FLEXRAM_BANK_COUNT}",
-            needed - 1
+            "{used} bytes need {needed} of the {given} banks ({past}): \
+             the ITCM could have {itcm} of {FLEXRAM_BANK_COUNT}"
         ),
     }
 }
