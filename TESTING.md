@@ -594,6 +594,7 @@ Record the results in the step's progress file, not here.
 
    ```text
    oc-firmware X.Y.Z starting (oled=SH1106|SSD1306|SSD1309)
+   caches: MPU 7 regions (ctrl 0x1), icache true, dcache true   # journal/D-067
    usb cdc up
    adc ok
    triggers ok
@@ -1291,11 +1292,17 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    a turn cancels it, a second click empties every slot (`-`), `PATCH RESET`
    shown on screen; the patch page still lists every patch, and a power cycle loads
    the last one again.
-8. Listen while saving over a full bank (eight patches, many saves): the
+8. With the data cache on (journal/D-067): save a patch, then at
+   once, without a power cycle, load it again and list the page; rename,
+   delete, save again in the same session. Every line reads what was last
+   written: a stale cache line would show the old name or the old patch.
+   Then power-cycle and load. Repeat with the settings (`SAVE` on the
+   settings screen, 9.5). Step 10 does the same from the host.
+9. Listen while saving over a full bank (eight patches, many saves): the
    outputs rest at each save, the audio interrupt resumes after it
    (`cargo probe stats`: `audio` as before the bank split changed,
    journal/D-038, revision of 2026-12-05).
-9. From the host (journal/D-060, protocol 15), slot 8 empty:
+10. From the host (journal/D-060, protocol 15), slot 8 empty:
    `cargo probe slot check --rounds 20` prints `round n/20 ok` twenty
    times and `every step read back what it wrote`, the module playing
    afterwards what it played before; a slot holding a patch is refused
@@ -1606,9 +1613,11 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 
 ## What is not tested yet
 
-* **The patch slots and the settings save driven from the probe on the
-  module** (journal/D-060, protocol 15): 9.3o step 9 is tested on the host
-  only (`crates/oc-protocol/tests/slots.rs`, `crates/oc-probe/tests/slots.rs`).
+* **9.3o step 8 through the panel** (journal/D-067): the flash writes
+  under the data cache were run from the probe (step 10, 2026-12-14:
+  `slot check`, 200 rounds; a patch and the settings saved, then read
+  back after a power cycle), not through the patch page, which takes the
+  same path in the engine and the firmware.
 * **The VCV Rack 2 module inside a running Rack instance, systematically.**
   The ABI is implemented and defensively tested (see *VCV Rack ABI
   robustness* above), and the plugin builds against a real Rack SDK and loads

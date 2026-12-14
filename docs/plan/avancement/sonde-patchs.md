@@ -57,7 +57,7 @@ toast (documenté sur `request_patch`) ; `slot` reste un `u8` sur le fil, comme 
 
 ## Réserves
 
-* Pas encore essayé sur le module (`TESTING.md` 9.3o étape 9) : à faire avec le cache de données actif, une fois
+* Pas encore essayé sur le module (`TESTING.md` 9.3o étape 10) : à faire avec le cache de données actif, une fois
   `caches-mpu` (PR #123) arrivée sur `master`.
 * `slot check` laisse le module sans patch chargé au démarrage (le `DELETE` du dernier emplacement sauvé l'efface,
   comme sur la page). Piste : `ListSlots` dirait le dernier emplacement, que `check` rechargerait à la fin.

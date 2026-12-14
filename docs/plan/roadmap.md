@@ -35,11 +35,9 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
 
-* Tampons des patchs en OCRAM (D-038 R18, issue #121) : sauver, charger, renommer, effacer un patch et le
-  recharger après une coupure (`TESTING.md` 9.3o, pas 2 à 6) pas encore essayés sur le module depuis que les tampons
-  sont derrière le cache de données ; la sauvegarde puis la coupure vérifient aussi que le `clear_cache` de la ROM ne
-  perd pas une écriture restée dans le cache
-  (`docs/plan/avancement/budget-memoire.md`).
+* Caches et MPU (D-067), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
+  données essayées sur le module depuis la sonde seulement, pas par la page des patchs (`TESTING.md` 9.3o pas 8),
+  ni écoutées pendant les écritures (pas 9) ; `docs/plan/avancement/caches.md`.
 
 ## Questions ouvertes
 

@@ -78,6 +78,7 @@ rationale behind each crate is in the journal entry cited.
 | The Teensy's settings flash (boot ROM calls) | `crates/oc-firmware/src/flash_store.rs` |
 | The CV inputs converted by the hardware (PIT, XBAR1, `ADC_ETC`, journal/D-055) | `crates/oc-firmware/src/adc_chain.rs` (read by `cv_in.rs`) |
 | The OLED's frame in chunks, the DAC's words, FIFO words | `crates/oc-drivers/src/ssd130x.rs` (`FrameStream`), `dac8565.rs`, `fifo.rs` |
+| The MPU's regions before the caches (journal/D-067) | `crates/oc-drivers/src/mpu.rs` (`REGIONS`, tested in `tests/mpu.rs`), written by `crates/oc-firmware/src/caches.rs` |
 | The loop's bounded wait for the audio interrupt's periods (around a flash operation, journal/D-033) | `crates/oc-drivers/src/wait.rs`, used by `crates/oc-realtime/src/dac.rs` |
 | The probe protocol and the module's side of it | `crates/oc-protocol/src/lib.rs`, `server.rs` |
 | Pre-flash validation | `crates/oc-image/src/validate.rs` |
