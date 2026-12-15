@@ -45,6 +45,7 @@ mod snapshot;
 pub mod sound;
 pub mod supersaw;
 pub mod tone;
+mod wires;
 
 use core::any::Any;
 
@@ -69,6 +70,7 @@ use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
+pub use crate::apps::wires::{End, Wire};
 use crate::arena::Memory;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;

@@ -139,6 +139,11 @@ Covers, from `crates/oc-core/tests/`:
   it), launching from the right encoder press only, the running applet keeping its
   outputs live while the menu is up, menu input never reaching that applet, and
   app state surviving a switch away and back.
+* `replace.rs` — the page `REPLACE` through `Engine::tick` (journal/D-048):
+  the links a slot has both ways, the page opened by the menu's click on a
+  slot with links and on no other, `CANCEL` picked first, `KEEP` leaving the
+  others reading the slot, `UNPLUG` setting their inputs to `OFF` and
+  freeing their assignments, `CANCEL` and the chord changing nothing.
 * `splash.rs` — the boot animation and the gate that holds the outputs at rest
   until it finishes.
 * `audio.rs` — the voice against `f64` (the sine within one step of 2^15, the

@@ -55,6 +55,7 @@ pub mod platform;
 pub mod playback;
 pub mod presence;
 pub mod profile;
+pub mod replace;
 pub mod routing;
 pub mod settings;
 pub mod signal;

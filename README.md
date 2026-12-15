@@ -110,6 +110,38 @@ slot, then the categories; on the right, the apps of the highlighted one.
 * Every app keeps reading its inputs and driving its outputs while the menu
   is open: opening it never interrupts a patch.
 
+### Replacing an app that has links
+
+When the app picked would replace one that another app reads, or that reads
+another (an input on the routing page such as `CLOCK <- 1:THRU`, or a
+setting's input in its submenu such as `=1:NOTE`), the menu does not replace
+it at once: the page `REPLACE` opens, titled with the app replaced and
+the one picked, `ACIDITY>SUPERSAW`, and `LINKED` in inverse video at the
+top right (journal/D-048). It lists the links: on the left the app's own
+port or setting, on the right the other app's, with that app's slot and
+name above it:
+
+```
+             1:ENTROPIC
+RESO      <- RANDOM        ACIDITY's RESO reads ENTROPIC's RANDOM
+             3:RATCHET
+GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
+```
+
+* The left encoder scrolls the list, the right one picks a choice on the
+  bottom row, its click confirms it; the line above says what it does.
+* `KEEP` replaces the app; the other apps keep reading the slot, now the new
+  app's port of the same rank (0 V for a port it lacks or one that carries
+  sound).
+* `UNPLUG` replaces the app and unplugs what the others read of it: their
+  inputs go to `OFF`, their settings' inputs to none, as the submenu's none
+  (the scale, shift and bounds kept for a jack picked again).
+* `CANCEL`, picked when the page opens, or the chord, changes nothing.
+* What the replaced app read itself goes with it whichever the choice: the
+  new one starts with its own inputs. When nothing reads the app, `KEEP` and
+  `UNPLUG` do the same, and the hint says `ITS INPUTS GO WITH IT`.
+* `cargo probe select` and a patch loaded replace without asking.
+
 ### The routing page
 
 The left encoder picks a row, the right one changes it, stopping at the ends

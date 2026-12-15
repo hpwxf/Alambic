@@ -35,6 +35,7 @@ use crate::platform::{
 };
 use crate::playback::Patch;
 use crate::profile::{Profile, Stage};
+use crate::replace::{Choice, ReplacePage};
 use crate::routing::RoutingPage;
 use crate::settings::Settings;
 use crate::splash::SplashScreen;
@@ -125,6 +126,9 @@ enum Screen {
     App,
     /// The app picker.
     Menu,
+    /// The links of the slot whose applet the menu would replace, before
+    /// it does (journal/D-048, revision R5).
+    Replace,
     /// The routing page of the applet with the focus (journal/D-046).
     Routing,
     /// The global settings page (journal/D-054).
@@ -155,6 +159,7 @@ pub struct Engine<A, O, D, C, K, S> {
     /// backend sets it: drawn by the splash and the settings screens.
     build_id: &'static str,
     menu: Menu,
+    replace: ReplacePage,
     routing: RoutingPage,
     global: GlobalPage,
     patches: PatchPage,
@@ -279,6 +284,7 @@ where
             splash: SplashScreen::new(),
             build_id: "",
             menu: Menu::new(),
+            replace: ReplacePage::new(),
             routing: RoutingPage::new(),
             global: GlobalPage::new(),
             patches: PatchPage::new(),
@@ -477,6 +483,7 @@ where
             // 2026-12-04).
             Screen::App
             | Screen::Menu
+            | Screen::Replace
             | Screen::Routing
             | Screen::Global
             | Screen::Patches
@@ -670,7 +677,11 @@ where
         let frozen = self.apps.frozen().is_some();
         if snapshot.buttons.menu_chord() && !frozen {
             match self.screen {
-                Screen::Menu | Screen::Routing | Screen::Global | Screen::Patches => {
+                Screen::Menu
+                | Screen::Replace
+                | Screen::Routing
+                | Screen::Global
+                | Screen::Patches => {
                     self.screen = Screen::App;
                 }
                 Screen::System => {
@@ -697,6 +708,15 @@ where
                     .menu
                     .update(&snapshot.buttons, snapshot.controls.encoder_delta)
                 {
+                    // Another applet for a slot with links asks first
+                    // (journal/D-048, revision R5).
+                    Some(MenuOutcome::Launch(chosen))
+                        if chosen != self.apps.current()
+                            && self.apps.wires(self.apps.focus()).next().is_some() =>
+                    {
+                        self.replace.open(chosen);
+                        self.screen = Screen::Replace;
+                    }
                     Some(MenuOutcome::Launch(chosen)) => {
                         self.apps.select(chosen);
                         self.screen = Screen::App;
@@ -704,6 +724,7 @@ where
                     None => {}
                 }
             }
+            Screen::Replace => self.route_replace(snapshot),
             Screen::System => self.route_system(&snapshot.buttons, wired),
             Screen::Calibration => self.route_wizard(&snapshot.buttons, wired),
             // A short `up` or `down` moves the focus to the applet left or
@@ -768,6 +789,11 @@ where
                 self.menu.render(frame);
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
+            Screen::Replace => {
+                let frame = self.display.frame_mut();
+                self.replace.render(frame, &self.apps);
+                instance_marks(frame, self.apps.occupied(), self.apps.focus());
+            }
             Screen::Routing => {
                 let frame = self.display.frame_mut();
                 self.routing.render(frame, &self.apps);
@@ -798,12 +824,36 @@ where
         matches!(
             self.screen,
             Screen::Menu
+                | Screen::Replace
                 | Screen::Routing
                 | Screen::Global
                 | Screen::Patches
                 | Screen::System
                 | Screen::Calibration
         )
+    }
+
+    /// Drives the page `REPLACE`: its choice confirmed, the applet the menu
+    /// picked replaces the one with the focus, the others' links to it
+    /// unplugged first for `UNPLUG`; `CANCEL` leaves it (journal/D-048,
+    /// revision R5).
+    fn route_replace(&mut self, snapshot: &InputSnapshot) {
+        let choice = self.replace.update(
+            &snapshot.buttons,
+            snapshot.controls.encoder_delta,
+            &self.apps,
+        );
+        match choice {
+            Some(Choice::Unplug) => {
+                self.apps.unplug(self.apps.focus());
+                self.apps.select(self.replace.target());
+            }
+            Some(Choice::Keep) => self.apps.select(self.replace.target()),
+            Some(Choice::Cancel) | None => {}
+        }
+        if choice.is_some() {
+            self.screen = Screen::App;
+        }
     }
 
     /// Drives the global settings page: a long `down` or its `EXIT` closes
@@ -1129,7 +1179,8 @@ where
     }
 
     /// Puts `id` in the place of the applet with the focus, as launching it
-    /// from the app menu does: an open menu closes on it. The system screen,
+    /// from the app menu does: an open menu closes on it, and so does an open
+    /// page `REPLACE`, whose choice would undo the host's. The system screen,
     /// the calibration wizard and the boot splash stay up, and leave to it.
     ///
     /// A host calls it between two ticks, as [`Self::report_patch`] is
@@ -1137,7 +1188,7 @@ where
     /// release would reach the applet (journal/D-021).
     pub fn select_app(&mut self, id: AppId) {
         self.apps.select(id);
-        if matches!(self.screen, Screen::Menu) {
+        if matches!(self.screen, Screen::Menu | Screen::Replace) {
             self.screen = Screen::App;
             self.buttons.swallow();
         }
@@ -1145,9 +1196,15 @@ where
 
     /// Puts a fresh applet of kind `id` in the slot at `position`, as the
     /// menu does on the one with the focus ([`AppHost::select_at`]);
-    /// `false` for no such slot.
+    /// `false` for no such slot. On the slot with the focus, an open page
+    /// `REPLACE` closes, as for [`Self::select_app`].
     pub fn select_app_at(&mut self, position: usize, id: AppId) -> bool {
-        self.apps.select_at(position, id)
+        let selected = self.apps.select_at(position, id);
+        if selected && position == self.apps.focus() && self.screen == Screen::Replace {
+            self.screen = Screen::App;
+            self.buttons.swallow();
+        }
+        selected
     }
 
     /// Whether the routing page currently owns the screen.
@@ -1166,6 +1223,19 @@ where
     #[must_use]
     pub const fn global_is_open(&self) -> bool {
         matches!(self.screen, Screen::Global)
+    }
+
+    /// Whether the page `REPLACE` owns the screen (journal/D-048, revision
+    /// R5).
+    #[must_use]
+    pub const fn replace_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Replace)
+    }
+
+    /// The page `REPLACE`, for inspection by tests and host UIs.
+    #[must_use]
+    pub const fn replace_page(&self) -> &ReplacePage {
+        &self.replace
     }
 
     /// Whether the app menu currently owns the screen.
