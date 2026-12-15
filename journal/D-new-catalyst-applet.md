@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-catalyst-applet |
-| **Date** | 2026-12-15 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-16 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names |
+| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label |
 | **Relations** | the rhythm generator in the Multi Repetitor style that [D-058](D-058-notes-and-rhythm.md) left to a later lot; adds an applet to D-043's registry, in D-021's `TRIGGERS` column; at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by the hash of their names (D-060); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); fresh applets of D-057; one directory and guide per applet (D-063) |
 
 ## 1. Context
@@ -140,9 +140,9 @@ signal is high from the clock's rising edge that reaches the step until the cloc
 `PRIME` and the four `FACTOR`s take an input.
 
 **The screen**: the four lanes at the bottom, a cell per step, the accents as last played; on `PRIME`'s row, the
-pattern's name when it has one ([R2](#r2)): every pattern of `MOTHER`; in `NUMERIC`, the rotations of `MOTHER`'s
-patterns; in `EUCLID`, the `E(k, n)` Toussaint names and four on the floor; short enough to fit between the label
-and the value (`4/FLOOR`).
+pattern's name in place of the label `PRIME` when it has one ([R2](#r2), [R3](#r3)): every pattern of `MOTHER`;
+in `NUMERIC`, the rotations of `MOTHER`'s patterns; in `EUCLID`, the `E(k, n)` Toussaint names and four on the
+floor; short enough to fit left of the value (`4/FLOOR`).
 
 ## 4. Why
 
@@ -201,3 +201,10 @@ fifteen Euclidean rhythms of world music from Toussaint's list, of 4 to 16 steps
 
 At the user's request: the pattern's name, when it has one, between `PRIME` and its number, in short forms that a
 test fits there; `NUMERIC` names its rotations of `MOTHER`'s patterns, `EUCLID` the rhythms Toussaint names.
+
+<a id="r3"></a>
+### R3 (2026-12-16)
+
+Lot 26h, at the user's request: the pattern's name replaces the label `PRIME` rather than sitting between it and
+the number; a pattern without a name keeps the label. The row's place on the page, and its number or its input,
+still say it is `PRIME`.

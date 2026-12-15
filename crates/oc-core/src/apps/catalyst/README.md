@@ -66,8 +66,9 @@ patterns](PATTERNS.md).
   16 steps (`k` from 1 to 15), then over 12 (1 to 11), then over 8 (1 to 7),
   each starting on a hit.
 
-**Names.** A pattern with a name shows it between `PRIME` and its number,
-as `PRIME` and its input pick it now, even when the input hides the number:
+**Names.** A pattern with a name shows it in place of the label `PRIME`,
+as `PRIME` and its input pick it now, even when the input hides the number;
+a pattern without one leaves the label `PRIME`:
 
 * `MOTHER`, every pattern: `4/FLOOR`, `BACKBEAT`, `OFFBEAT`, `ROCK`,
   `SHIKO`, `SON`, `SOUKOUS`, `RUMBA`, `BOSSA`, `GAHU`, `FUME-FUME`, `BEMBE`,
@@ -139,8 +140,8 @@ has an input at start.
   `RATCHET` shows it (`120 BPM`; `--- BPM` until two clocks give it).
 * **Four rows of settings**, the selected one highlighted; at the right of
   a row, its input (`+CV1`), or a small ring for a setting that can take one
-  and has none. On `PRIME`'s row, the pattern's name, when it has one
-  (*Names*).
+  and has none. On `PRIME`'s row, the pattern's name in place of the label,
+  when it has one (*Names*).
 * **The four lanes**, at the bottom, lane 1 on top: a cell per step of the
   lane's pattern, as the settings and their inputs make it now; a short bar
   on a hit, a full one on a hit accented the last time it played, a dot on a

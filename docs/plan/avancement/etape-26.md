@@ -14,8 +14,10 @@ Branche `catalyst`. Plan : [etape-26-catalyst.md](../etape-26-catalyst.md).
 | 26e | À la demande de l'utilisateur (D-new-catalyst-applet R1) : mode `PRODUCT` (masques `0x0F0F` et `0xF003` du Numeric Repetitor sur les voies 3 et 4, puis le produit) ; `MOTHER` de 15 à 30 motifs, les quinze ajoutés tirés de la liste de Toussaint (2005, lue dans l'article) dans la rotation où ils se jouent, de 4 à 16 pas ; compteur bouclant sur 720 720 pas (PPCM de 1 à 16) ; 3 tests ajoutés, écrits avec le code et non vus échouer d'abord ; revue en contexte neuf, ci-dessous | ✅ |
 | 26f | À la demande de l'utilisateur (D-new-catalyst-applet R2) : le nom du motif entre `PRIME` et sa valeur, quand il en a un (les 30 de `MOTHER`, 8 de `NUMERIC`, 10 de `EUCLID`), en formes courtes (`4/FLOOR`) ; 4 tests ; écran `catalyst` régénéré ; revue en contexte neuf, ci-dessous | ✅ |
 | 26g | À la demande de l'utilisateur : `PATTERNS.md`, le catalogue des motifs (formules ; chaque motif dessiné `■`/`◆`/`·`/`│`, ses coups, ses intervalles ; exemples des quatre modes et des accents), tableaux et exemples écrits par `tests/catalyst_patterns.rs` (`UPDATE_PATTERNS=1`) ; la version web rend les pages compagnes d'un guide (`xtask/src/guides.rs`, D-064 R-new-companion) ; revue en contexte neuf, ci-dessous | ✅ |
+| 26h | À la demande de l'utilisateur (D-new-catalyst-applet R3) : le nom du motif à la place du libellé `PRIME`, le libellé gardé pour un motif sans nom ; test de place renommé `every_name_fits_left_of_prime_s_value` ; écran `catalyst` régénéré ; revue en contexte neuf (sous-agent Claude Code) : aucun bug, trois détails corrigés (la note sur ses tests, R3 qui cite le lot et l'entrée qui cache le numéro, la largeur de la valeur tirée de la plus grande banque plutôt que `"72"` écrit en dur) | ✅ |
 
 Les tests de 26b, 26c, 26f et 26g ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
+Celui de 26h est le test de place de 26f renommé, sa borne élargie : il ne pouvait pas échouer d'abord.
 
 ## Empreinte (`cargo xtask size`, 2026-12-15)
 

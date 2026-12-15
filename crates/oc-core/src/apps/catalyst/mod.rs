@@ -70,9 +70,11 @@ const VALUE_RIGHT: i32 = 98;
 /// Right edge of the input column.
 const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
 
-/// The least gap, in pixels, between a pattern's name and `PRIME`'s label
-/// or its value.
+/// The least gap, in pixels, between a pattern's name and `PRIME`'s value.
 const NAME_GAP: i32 = 4;
+
+/// Left edge of a row's label.
+const LABEL_LEFT: i32 = LIST_LEFT + 2;
 
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 56;
@@ -636,8 +638,8 @@ impl CatalystApp {
             };
             text::draw(
                 frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 2, top),
+                self.row_label(setting, assigned),
+                Point::new(LABEL_LEFT, top),
                 style.proportional(),
             );
             let slot = setting.input_slot();
@@ -653,31 +655,26 @@ impl CatalystApp {
                     style.aligned(Alignment::Right),
                 );
             }
-            if setting == Setting::Prime {
-                // The name of the pattern PRIME and its input pick now,
-                // shown even when its input hides the value.
-                let latched = self.with_inputs(assigned);
-                // A name too long for its place is left out rather than run
-                // into the value (`every_name_fits_between_prime_and_its_value`).
-                let name = latched
-                    .bank
-                    .name(usize::from(latched.prime))
-                    .filter(|name| {
-                        name_left() + FONT_5X8.proportional_width_of(name) <= name_right()
-                    });
-                if let Some(name) = name {
-                    text::draw(
-                        frame,
-                        name,
-                        Point::new(name_left(), top),
-                        style.proportional(),
-                    );
-                }
-            }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
         }
+    }
+
+    /// The label of `setting`'s row: on `PRIME`'s, the name of the pattern
+    /// `PRIME` and its input pick now, when it has one, so that it shows even
+    /// when the input hides the number; `PRIME` otherwise, or for a name too
+    /// long for its place (`every_name_fits_left_of_prime_s_value`).
+    fn row_label(&self, setting: Setting, assigned: &Assignments<'_>) -> &'static str {
+        if setting != Setting::Prime {
+            return setting.label();
+        }
+        let latched = self.with_inputs(assigned);
+        latched
+            .bank
+            .name(usize::from(latched.prime))
+            .filter(|name| LABEL_LEFT + FONT_5X8.proportional_width_of(name) <= name_right())
+            .unwrap_or(setting.label())
     }
 
     /// The four lanes at the bottom, a cell per step of each one's pattern
@@ -742,15 +739,13 @@ impl CatalystApp {
     }
 }
 
-/// Left edge of a pattern's name on `PRIME`'s row, past its label.
-fn name_left() -> i32 {
-    LIST_LEFT + 2 + FONT_5X8.proportional_width_of(Setting::Prime.label()) + NAME_GAP
-}
-
-/// Right edge a pattern's name stays left of: the widest value of `PRIME`,
-/// right-aligned at [`VALUE_RIGHT`], less the gap.
+/// Right edge a pattern's name, in place of `PRIME`'s label, stays left
+/// of: the widest value of `PRIME`, the largest bank's size, right-aligned
+/// at [`VALUE_RIGHT`], less the gap.
 fn name_right() -> i32 {
-    VALUE_RIGHT - FONT_5X8.width_of("72") - NAME_GAP
+    let mut widest = TextBuf::<8>::new();
+    let _ = write!(widest, "{MAX_PATTERNS}");
+    VALUE_RIGHT - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
 }
 
 /// Four ports, each carrying what its setting picks: their names stay
@@ -897,7 +892,7 @@ mod tests {
     use super::{
         CatalystApp, FIELDS, PAGES, PARAM_SPECS, SIGNAL_NAMES, Setting, Settings, Signal, sweep,
     };
-    use crate::apps::catalyst::bank::{BANK_NAMES, Bank};
+    use crate::apps::catalyst::bank::{BANK_NAMES, Bank, MAX_PATTERNS};
     use crate::apps::catalyst::lanes::{ACCENT_NAMES, MAX_FACTOR, MODIFY_NAMES};
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
@@ -974,14 +969,15 @@ mod tests {
     }
 
     #[test]
-    fn every_name_fits_between_prime_and_its_value() {
+    fn every_name_fits_left_of_prime_s_value() {
         use crate::text::fonts::FONT_5X8;
         for bank in Bank::ALL {
+            assert!(bank.size() <= MAX_PATTERNS, "{bank:?}: no value wider");
             for index in 0..bank.size() {
                 let Some(name) = bank.name(index) else {
                     continue;
                 };
-                let right = super::name_left() + FONT_5X8.proportional_width_of(name);
+                let right = super::LABEL_LEFT + FONT_5X8.proportional_width_of(name);
                 assert!(
                     right <= super::name_right(),
                     "{name}: ends at {right}, past {}",
