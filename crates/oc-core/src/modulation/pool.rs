@@ -358,7 +358,7 @@ impl AssignPool {
     /// a port of the instance in slot `slot`, as the submenu's none does:
     /// its settings stay, inert, for a jack picked again (journal/D-048),
     /// and an entry left equal to [`Assign::NONE`] is freed. What
-    /// unplugging the links to the slot does (revision R-new-replace). The
+    /// unplugging the links to the slot does (revision R5). The
     /// entries kept keep their order.
     pub fn unplug(&mut self, slot: usize) {
         let mut kept = 0;

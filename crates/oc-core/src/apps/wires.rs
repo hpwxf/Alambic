@@ -1,5 +1,5 @@
 //! The links of one slot to the others (journal/D-048, revision
-//! R-new-replace): what the others read of its ports, and what it reads of
+//! R5): what the others read of its ports, and what it reads of
 //! theirs, through an input port or an assignment. What the page `REPLACE`
 //! lists before the menu replaces the slot's applet, and what it unplugs
 //! when asked ([`crate::replace`]).

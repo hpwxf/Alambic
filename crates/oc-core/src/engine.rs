@@ -127,7 +127,7 @@ enum Screen {
     /// The app picker.
     Menu,
     /// The links of the slot whose applet the menu would replace, before
-    /// it does (journal/D-048, revision R-new-replace).
+    /// it does (journal/D-048, revision R5).
     Replace,
     /// The routing page of the applet with the focus (journal/D-046).
     Routing,
@@ -709,7 +709,7 @@ where
                     .update(&snapshot.buttons, snapshot.controls.encoder_delta)
                 {
                     // Another applet for a slot with links asks first
-                    // (journal/D-048, revision R-new-replace).
+                    // (journal/D-048, revision R5).
                     Some(MenuOutcome::Launch(chosen))
                         if chosen != self.apps.current()
                             && self.apps.wires(self.apps.focus()).next().is_some() =>
@@ -836,7 +836,7 @@ where
     /// Drives the page `REPLACE`: its choice confirmed, the applet the menu
     /// picked replaces the one with the focus, the others' links to it
     /// unplugged first for `UNPLUG`; `CANCEL` leaves it (journal/D-048,
-    /// revision R-new-replace).
+    /// revision R5).
     fn route_replace(&mut self, snapshot: &InputSnapshot) {
         let choice = self.replace.update(
             &snapshot.buttons,
@@ -1226,7 +1226,7 @@ where
     }
 
     /// Whether the page `REPLACE` owns the screen (journal/D-048, revision
-    /// R-new-replace).
+    /// R5).
     #[must_use]
     pub const fn replace_is_open(&self) -> bool {
         matches!(self.screen, Screen::Replace)

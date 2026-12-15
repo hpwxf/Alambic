@@ -1,5 +1,5 @@
 //! Replacing an applet that has links (journal/D-048, revision
-//! R-new-replace): the menu's click opens the page `REPLACE`, which lists
+//! R5): the menu's click opens the page `REPLACE`, which lists
 //! the links and keeps them, unplugs them, or changes nothing.
 
 #![expect(

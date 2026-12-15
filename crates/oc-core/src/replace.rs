@@ -1,4 +1,4 @@
-//! The page `REPLACE` (journal/D-048, revision R-new-replace): opened by the
+//! The page `REPLACE` (journal/D-048, revision R5): opened by the
 //! menu's click when the applet picked would replace one whose slot has
 //! links, before anything is replaced. It lists the links, grouped by the
 //! other instance, and offers three choices: `KEEP` replaces the applet and
