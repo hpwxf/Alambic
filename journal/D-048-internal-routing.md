@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-06 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-15 (last revision, [R-new-replace](#r-new-replace)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43) |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R-new-replace](#r-new-replace)) |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058) |
 
 ## 1. Context
@@ -28,7 +28,11 @@ Needs that appeared since:
   clock read on an output of `RATCHET`" ([R2](#r2));
 * with `RHYTHM` clocking `NOTES` through an internal port (issue #43, D-058), the previous tick's value made `NOTES`'s
   pitch change one tick after the trigger: a module downstream that samples the pitch on the gate's edge played the
-  previous note for a whole step ([R3](#r3)).
+  previous note for a whole step ([R3](#r3));
+* replacing an applet from the menu kept every link to its slot without a word: the others read the new applet's
+  ports of the same rank, whatever they carry, and the links it read itself were lost; a warning was asked for, with
+  who reads what, and the choice to keep the links, to unplug them, or to give up
+  ([R-new-replace](#r-new-replace)).
 
 ## 2. Options considered
 
@@ -88,6 +92,17 @@ Needs that appeared since:
 * **a fixed rule**;
 * a cut chosen on the routing page.
 
+**What becomes of the links to a slot whose applet the menu replaces** ([R-new-replace](#r-new-replace)):
+
+* kept, silently, the first choice;
+* unplugged, silently;
+* **a page that lists them before the replacement, which keeps them, unplugs them, or cancels**.
+
+**What that page lists** ([R-new-replace](#r-new-replace)):
+
+* the links the others read of the slot alone, the only ones the choice changes;
+* **every link of the slot, both ways, grouped by the other instance**.
+
 ## 3. Decision
 
 **Sources:**
@@ -134,6 +149,23 @@ stay in the `Assign`, inert, for a jack picked again.
 * The graph is per slot, not per port: one `update` computes every port of an applet. Without links, the order is the
   slots' own.
 
+**Replacing an applet** ([R-new-replace](#r-new-replace)), `crate::replace`:
+
+* When the menu's click picks another applet for a slot that has a link, through an input port or an assignment,
+  either way, the page `REPLACE` opens in its place; nothing is replaced yet. A slot without a link is replaced at
+  once, as before.
+* The page lists the links grouped by the other instance (`2:RATCHET`), each as the slot's end, an arrow and the
+  other's end (`GATE -> CLOCK`, `CLOCK <- BURST`), a trigger port at `OFF` that follows a linked lane included; then
+  three choices, `KEEP`, `UNPLUG` and `CANCEL`, `CANCEL` first picked.
+* `KEEP` replaces the applet: the others' links stay and read the new applet's ports of the same rank, as before.
+  `UNPLUG` replaces it and unplugs those links: an input port to `OFF` (`AppHost::unplug`), an assignment's input to
+  none as the submenu's none, its settings kept inert, an entry left equal to none freed (`AssignPool::unplug`).
+  `CANCEL`, or the menu chord, changes nothing.
+* The links the replaced applet read itself go with it whatever the choice: the new one starts from its own defaults.
+  When nothing reads the slot, `KEEP` and `UNPLUG` do the same, and the page says so.
+* The probe (`select_at`) and a patch loaded replace without asking: they say the whole patch. A host replacing the
+  applet with the focus closes the page, whose choice would undo it.
+
 **Protocol:** since protocol 11, the serialised `Assign` carries its `Source`, a port's description says whether it
 carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an `InputSource`.
 
@@ -167,6 +199,13 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
   and no change of route or assignment is ever missed.
 * **A fixed cut rule rather than a cut chosen on the routing page** ([R3](#r3)). Not recorded beyond the rule itself;
   a chosen cut remains a signal (field 5).
+* **A page that asks rather than a silent rule** ([R-new-replace](#r-new-replace)). Keeping suits replacing a clock by
+  another, unplugging suits a slot emptied or given an unrelated applet; only the player knows which, and either
+  silent rule surprises in the other case, as keeping did.
+* **`CANCEL` first picked rather than `KEEP`** ([R-new-replace](#r-new-replace)). The click that opens the page is the
+  menu's: a second one by habit changes nothing.
+* **Both ways rather than the others' links alone** ([R-new-replace](#r-new-replace)). The links the applet reads are
+  lost on either choice; the page is where the player learns it.
 
 ## 5. What would change our mind
 
@@ -179,6 +218,8 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
 * A wanted cycle whose cut surprises in use: a cut chosen on the routing page ([R3](#r3)).
 * A measurable cost of the ordering every tick (`cargo probe stats`): keep it in step with changes of route and
   assignment only ([R3](#r3)).
+* The page skipped by habit, or asked for where a link only reads others ([R-new-replace](#r-new-replace)): ask only
+  for the links the choice changes.
 
 ## Revisions
 
@@ -247,3 +288,17 @@ Drifts between the text and the code, found on consolidation:
 * The screen keeps at most five letters of a port's name (`SCREEN_PORT_LETTERS`); a signal of [R1](#r1) spoke of
   six.
 * The commit of [R3](#r3) is `e61cc5d`, merged; the header named the branch `melody-timing`.
+
+<a id="r-new-replace"></a>
+
+### R-new-replace — 2026-12-15: a page before replacing an applet that has links
+
+* Asked for: a warning when the menu replaces an applet present in the internal routing, saying who reads what, with
+  the choice to switch keeping the links, to switch unplugging them, or to cancel.
+* The page `REPLACE` (`crate::replace`), opened by the menu's click on a slot with a link, either way; `KEEP`,
+  `UNPLUG`, `CANCEL`, the last picked first; the links listed by the other instance (`AppHost::wires`).
+* `UNPLUG` puts the others' input ports reading the slot to `OFF` and takes the input of the assignments that read
+  it, their settings kept inert (`AppHost::unplug`, `AssignPool::unplug`). `KEEP` is the former behaviour.
+* Found at review: a host's `select_app` left the page open, its choice then undoing the host's; a trigger port
+  following a linked lane was not listed; freeing a whole entry lost the settings D-048 keeps for a jack picked
+  again.

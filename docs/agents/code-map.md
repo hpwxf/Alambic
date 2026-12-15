@@ -55,6 +55,7 @@ rationale behind each crate is in the journal entry cited.
 | The module's patch slots from the host | `ListSlots`, `SlotOp`, `SaveSettings` in `crates/oc-protocol/src/lib.rs`, the reply held in `server.rs` (`awaiting`); `Engine::request_patch_from_host`, `take_host_outcome`; `crates/oc-probe/src/slots.rs` (journal/D-060) |
 | The freeze: the copy the panel edits, its gesture, what is published | `crates/oc-core/src/apps/mod.rs` (`AppHost::follow_freeze`, `apply_freeze`, `adopt_edits`; `App::takes_long_right`, `App::adopt`), the title bar in `engine.rs` (journal/D-049) |
 | The app menu (`up`+`down`) | `crates/oc-core/src/menu.rs` |
+| The page `REPLACE`, before the menu replaces an applet that has links, and the links of a slot (`Wire`, `End`, `AppHost::wires`, `AppHost::unplug`) | `crates/oc-core/src/replace.rs`, `crates/oc-core/src/apps/wires.rs` (journal/D-048) |
 | Button debouncing and the `up`+`down` chord | `crates/oc-core/src/buttons.rs` |
 | The system settings screen (`SETUP`, boot gestures) | `crates/oc-core/src/system.rs` (routing in `engine.rs`) |
 | The global settings page (a long `down`, journal/D-054) | `crates/oc-core/src/global.rs` |

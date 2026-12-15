@@ -74,6 +74,8 @@ here when an entry or a guide first needs it (journal/D-063).
 | normalisation | normalisation | what a trigger port reads when routed to `OFF` (`Rest`, D-046) |
 | internal routing | routage interne | an applet's CV port read by another instance without a cable (D-048) |
 | link (between slots) | lien | one slot reading another's port, by an input port or an assignment (D-048) |
+| unplug (a link) | débrancher | set an input port reading the link to `OFF`, or an assignment's input to none (D-048) |
+| page `REPLACE` | page `REPLACE` | the page that lists a slot's links before the menu replaces its applet: `KEEP`, `UNPLUG`, `CANCEL` (D-048) |
 | range seen | plage vue | the lowest and highest reading of an assigned input over the last 2 to 4 s (D-035) |
 | shaped signal | signal mis en forme | an input after `SCALE`, `SHIFT`, `MIN` / `MAX` (D-035) |
 | usable range | plage utile | the shaped signal that sweeps a setting end to end under its effect, which `CENTER` targets |

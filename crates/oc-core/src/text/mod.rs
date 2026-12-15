@@ -183,7 +183,8 @@ impl ColumnFont {
 
     /// Width of `line` in pixels when drawn proportional, as
     /// [`Self::width_of`] measures a monospace one.
-    fn proportional_width_of(&self, line: &str) -> i32 {
+    #[must_use]
+    pub fn proportional_width_of(&self, line: &str) -> i32 {
         line.chars()
             .map(|character| self.proportional_advance(character))
             .sum::<i32>()

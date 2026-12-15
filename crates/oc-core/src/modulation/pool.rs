@@ -354,6 +354,32 @@ impl AssignPool {
         self.len = len;
     }
 
+    /// Takes the input away from every assignment, of any owner, that reads
+    /// a port of the instance in slot `slot`, as the submenu's none does:
+    /// its settings stay, inert, for a jack picked again (journal/D-048),
+    /// and an entry left equal to [`Assign::NONE`] is freed. What
+    /// unplugging the links to the slot does (revision R-new-replace). The
+    /// entries kept keep their order.
+    pub fn unplug(&mut self, slot: usize) {
+        let mut kept = 0;
+        for index in 0..self.len {
+            let mut entry = self.entries[index];
+            if matches!(entry.assign.input, Some(Source::Lane { slot: read, .. })
+                if usize::from(read) == slot)
+            {
+                entry.assign.input = None;
+                entry.raw = 0;
+                entry.port_name = None;
+            }
+            if entry.assign != Assign::NONE {
+                self.entries[kept] = entry;
+                kept += 1;
+            }
+        }
+        self.entries[kept..self.len].fill(Entry::UNUSED);
+        self.len = kept;
+    }
+
     /// Applies `overlay`'s changes to `base`, slot by slot, and frees them:
     /// what a freeze publishes. The others of `base` stay as they were. It
     /// always fits: the changes are freed before they are applied.
@@ -714,6 +740,40 @@ mod tests {
         assert_eq!(pool.set(owner(0), 3, Assign::NONE), Ok(()));
         assert_eq!(pool.used(), 0);
         assert_eq!(pool.reading(owner(0), 3), None);
+    }
+
+    #[test]
+    fn unplugging_a_slot_takes_the_input_of_every_entry_that_reads_it_alone() {
+        let mut pool = AssignPool::new();
+        let lane = |slot, port| Assign {
+            input: Some(Source::Lane { slot, port }),
+            ..Assign::NONE
+        };
+        pool.set(owner(0), 1, lane(2, 0)).unwrap();
+        pool.set(owner(1), 0, on(CvChannel::One)).unwrap();
+        pool.set(owner(1), 3, lane(2, 3)).unwrap();
+        pool.set(owner(3), 2, lane(1, 0)).unwrap();
+        pool.set(Owner::EDITED, 0, lane(2, 1)).unwrap();
+        let scaled = Assign {
+            scale_percent: 50,
+            ..lane(2, 2)
+        };
+        pool.set(owner(3), 0, scaled).unwrap();
+        pool.unplug(2);
+        assert_eq!(pool.used(), 3);
+        assert_eq!(pool.get(owner(0), 1), Assign::NONE, "its entry freed");
+        assert_eq!(
+            pool.get(owner(3), 0),
+            Assign {
+                input: None,
+                ..scaled
+            },
+            "its settings kept, inert, as the submenu's none keeps them"
+        );
+        assert_eq!(pool.get(owner(1), 0), on(CvChannel::One), "a jack stays");
+        assert_eq!(pool.get(owner(1), 3), Assign::NONE);
+        assert_eq!(pool.get(owner(3), 2), lane(1, 0), "another slot's stays");
+        assert_eq!(pool.get(Owner::EDITED, 0), Assign::NONE, "a freeze's too");
     }
 
     #[test]
