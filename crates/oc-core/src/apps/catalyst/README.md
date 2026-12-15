@@ -60,8 +60,8 @@ patterns](PATTERNS.md).
     khafif-e-ramal (5), the York-Samai (6), the ruchenitza, a Bulgarian
     folk dance and the nawakhat (7), the Tuareg bendir (8), the aksak and
     the agsag-samai (9), two odd meters, 4 and 5 hits on 11, the Venda
-    clapping and the Ashanti mpre bell (12), the samba and a Central
-    African necklace (16).
+    clapping and the Ashanti mpre bell (12), the samba and the
+    Ngbaka-Maibo bell of the Central African Republic (16).
 * `EUCLID`, 33 Euclidean rhythms: `k` hits spread as evenly as can be over
   16 steps (`k` from 1 to 15), then over 12 (1 to 11), then over 8 (1 to 7),
   each starting on a hit.
@@ -70,19 +70,22 @@ patterns](PATTERNS.md).
 as `PRIME` and its input pick it now, even when the input hides the number;
 a pattern without one leaves the label `PRIME`:
 
-* `MOTHER`, every pattern: `4/FLOOR`, `BACKBEAT`, `OFFBEAT`, `ROCK`,
-  `SHIKO`, `SON`, `SOUKOUS`, `RUMBA`, `BOSSA`, `GAHU`, `FUME-FUME`, `BEMBE`,
-  `TRESILLO`, `HABANERA`, `CINQUILLO`, `CUMBIA`, `KHAFIF`, `YORK-SAMAI`,
-  `RUCHENITZA`, `BULGARIAN`, `NAWAKHAT`, `BENDIR`, `AKSAK`, `AGSAG`,
-  `ZAPPA`, `MUSSORGSKY`, `VENDA`, `MPRE`, `SAMBA`, `C.AFRICAN`;
+* `MOTHER`, every pattern: `FOUR ON FLOOR`, `BACKBEAT`, `OFF-BEATS`,
+  `ROCK KICK`, `SHIKO`, `SON CLAVE`, `SOUKOUS`, `RUMBA CLAVE`, `BOSSA NOVA`,
+  `GAHU`, `FUME-FUME`, `BEMBE`, `TRESILLO`, `HABANERA`, `CINQUILLO`,
+  `CUMBIA`, `KHAFIF-E-RAMAL`, `YORK-SAMAI`, `RUCHENITZA`, `BULGARIAN`,
+  `NAWAKHAT`, `TUAREG BENDIR`, `AKSAK`, `AGSAG-SAMAI`, `ZAPPA`,
+  `MUSSORGSKY`, `VENDA CLAP`, `MPRE`, `SAMBA`, `NGBAKA-MAIBO`;
 * `NUMERIC`, the eight that are a rotation of one of `MOTHER`'s, possibly
-  in another rotation than the one it is played in: 1 `4/FLOOR`, 24 `BOSSA`, 25 `GAHU`, 29 `RUMBA`,
-  30 `SON`, 36 `SHIKO`, 49 `TRESILLO` (twice), 71 `SAMBA`;
+  in another rotation than the one it is played in: 1 `FOUR ON FLOOR`, 24
+  `BOSSA NOVA`, 25 `GAHU`, 29 `RUMBA CLAVE`, 30 `SON CLAVE`, 36 `SHIKO`, 49
+  `TRESILLO` (twice), 71 `SAMBA`;
 * `EUCLID`, the nine rhythms Toussaint names on 16, 12 and 8 steps, and
   four on the floor, in the rotation `EUCLID` builds:
-  `E(4,16)` `4/FLOOR`, `E(5,16)` `BOSSA`, `E(7,16)` `SAMBA`, `E(9,16)`
-  `C.AFRICAN`, `E(4,12)` `FANDANGO`, `E(5,12)` `VENDA`, `E(7,12)` `MPRE`,
-  `E(3,8)` `TRESILLO`, `E(5,8)` `CINQUILLO`, `E(7,8)` `BENDIR`.
+  `E(4,16)` `FOUR ON FLOOR`, `E(5,16)` `BOSSA NOVA`, `E(7,16)` `SAMBA`,
+  `E(9,16)` `NGBAKA-MAIBO`, `E(4,12)` `FANDANGO`, `E(5,12)` `VENDA CLAP`,
+  `E(7,12)` `MPRE`, `E(3,8)` `TRESILLO`, `E(5,8)` `CINQUILLO`,
+  `E(7,8)` `TUAREG BENDIR`.
 
 **The lanes.** Each lane takes `PRIME`'s pattern and changes it by its
 `FACTOR`, 0 to 15, the way `MODIFY` says. `FACTOR 0` gives `PRIME` itself,

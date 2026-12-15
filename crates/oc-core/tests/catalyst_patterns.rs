@@ -151,14 +151,15 @@ fn accents() -> String {
     for _ in 0..16 {
         let _ = lanes.advance(&patterns, patterns[0], Accent::Prev);
     }
+    let names: Vec<&str> = (0..LANES).map(|index| bank.name(index).unwrap()).collect();
+    let width = names.iter().map(|name| name.chars().count()).max().unwrap();
     let mut out = String::from("```text\n");
     for (index, pattern) in patterns.iter().enumerate() {
-        let name = bank.name(index).unwrap();
         writeln!(
             out,
-            "lane {}  {:<9} {}",
+            "lane {}  {:<width$} {}",
             index + 1,
-            name,
+            names[index],
             diagram(*pattern, lanes.played(index))
         )
         .unwrap();

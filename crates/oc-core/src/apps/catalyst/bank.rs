@@ -192,15 +192,15 @@ impl Bank {
 
 /// `MOTHER`'s names, in its order.
 const MOTHER_NAMES: [&str; 30] = [
-    "4/FLOOR",
+    "FOUR ON FLOOR",
     "BACKBEAT",
-    "OFFBEAT",
-    "ROCK",
+    "OFF-BEATS",
+    "ROCK KICK",
     "SHIKO",
-    "SON",
+    "SON CLAVE",
     "SOUKOUS",
-    "RUMBA",
-    "BOSSA",
+    "RUMBA CLAVE",
+    "BOSSA NOVA",
     "GAHU",
     "FUME-FUME",
     "BEMBE",
@@ -208,31 +208,31 @@ const MOTHER_NAMES: [&str; 30] = [
     "HABANERA",
     "CINQUILLO",
     "CUMBIA",
-    "KHAFIF",
+    "KHAFIF-E-RAMAL",
     "YORK-SAMAI",
     "RUCHENITZA",
     "BULGARIAN",
     "NAWAKHAT",
-    "BENDIR",
+    "TUAREG BENDIR",
     "AKSAK",
-    "AGSAG",
+    "AGSAG-SAMAI",
     "ZAPPA",
     "MUSSORGSKY",
-    "VENDA",
+    "VENDA CLAP",
     "MPRE",
     "SAMBA",
-    "C.AFRICAN",
+    "NGBAKA-MAIBO",
 ];
 
 /// The patterns of `NUMERIC` that are a rotation of a named one, by index:
 /// four on the floor, bossa nova, gahu, rumba, son, shiko, the tresillo
 /// twice and the samba (`numeric_names_are_rotations_of_mother_s`).
 const NUMERIC_NAMES: [(usize, &str); 8] = [
-    (0, "4/FLOOR"),
-    (23, "BOSSA"),
+    (0, "FOUR ON FLOOR"),
+    (23, "BOSSA NOVA"),
     (24, "GAHU"),
-    (28, "RUMBA"),
-    (29, "SON"),
+    (28, "RUMBA CLAVE"),
+    (29, "SON CLAVE"),
     (35, "SHIKO"),
     (48, "TRESILLO"),
     (70, "SAMBA"),
@@ -242,16 +242,16 @@ const NUMERIC_NAMES: [(usize, &str); 8] = [
 /// with four on the floor, `E(4,16)`, which the paper does not list:
 /// `(k, n, name)`.
 const EUCLID_NAMES: [(u8, u8, &str); 10] = [
-    (4, 16, "4/FLOOR"),
-    (5, 16, "BOSSA"),
+    (4, 16, "FOUR ON FLOOR"),
+    (5, 16, "BOSSA NOVA"),
     (7, 16, "SAMBA"),
-    (9, 16, "C.AFRICAN"),
+    (9, 16, "NGBAKA-MAIBO"),
     (4, 12, "FANDANGO"),
-    (5, 12, "VENDA"),
+    (5, 12, "VENDA CLAP"),
     (7, 12, "MPRE"),
     (3, 8, "TRESILLO"),
     (5, 8, "CINQUILLO"),
-    (7, 8, "BENDIR"),
+    (7, 8, "TUAREG BENDIR"),
 ];
 
 /// The `(k, n)` of `EUCLID`'s pattern at `index`, in the order it builds
@@ -368,10 +368,10 @@ const MOTHER: [Pattern; 30] = [
     // E(5,12): Venda clapping; E(7,12): the Ashanti mpre bell.
     steps(12, [0, 3, 5, 8, 10]),
     steps(12, [0, 2, 3, 5, 7, 8, 10]),
-    // E(7,16) from its last hit: samba; E(9,16): a Central African
-    // necklace.
+    // E(7,16) from its last hit: samba; E(9,16) from its penultimate hit:
+    // the Ngbaka-Maibo bell of the Central African Republic.
     steps(16, [0, 2, 5, 7, 9, 12, 14]),
-    steps(16, [0, 2, 3, 5, 7, 9, 10, 12, 14]),
+    steps(16, [0, 2, 4, 6, 7, 9, 11, 13, 14]),
 ];
 
 /// `E(k, n)`: `k` hits spread as evenly as can be over `n` steps, the
@@ -524,7 +524,7 @@ mod tests {
         ("x..x.x..x.x.", 0),
         ("x.xx.x.xx.x.", 0),
         ("x..x.x.x..x.x.x.", 6),
-        ("x.xx.x.x.xx.x.x.", 0),
+        ("x.xx.x.x.xx.x.x.", 7),
     ];
 
     #[test]
@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn euclid_names_its_rhythms_by_k_and_n() {
-        assert_eq!(Bank::Euclid.name(4), Some("BOSSA"), "E(5,16)");
+        assert_eq!(Bank::Euclid.name(4), Some("BOSSA NOVA"), "E(5,16)");
         assert_eq!(Bank::Euclid.name(15 + 6), Some("MPRE"), "E(7,12)");
         assert_eq!(Bank::Euclid.name(26 + 2), Some("TRESILLO"), "E(3,8)");
         assert_eq!(Bank::Euclid.name(0), None, "E(1,16)");

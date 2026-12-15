@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-catalyst-applet |
-| **Date** | 2026-12-16 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label |
+| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full |
 | **Relations** | the rhythm generator in the Multi Repetitor style that [D-058](D-058-notes-and-rhythm.md) left to a later lot; adds an applet to D-043's registry, in D-021's `TRIGGERS` column; at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by the hash of their names (D-060); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); fresh applets of D-057; one directory and guide per applet (D-063) |
 
 ## 1. Context
@@ -142,7 +142,7 @@ signal is high from the clock's rising edge that reaches the step until the cloc
 **The screen**: the four lanes at the bottom, a cell per step, the accents as last played; on `PRIME`'s row, the
 pattern's name in place of the label `PRIME` when it has one ([R2](#r2), [R3](#r3)): every pattern of `MOTHER`;
 in `NUMERIC`, the rotations of `MOTHER`'s patterns; in `EUCLID`, the `E(k, n)` Toussaint names and four on the
-floor; short enough to fit left of the value (`4/FLOOR`).
+floor; written in full, each fitting left of the value (`FOUR ON FLOOR`, `NGBAKA-MAIBO`) ([R4](#r4)).
 
 ## 4. Why
 
@@ -208,3 +208,11 @@ test fits there; `NUMERIC` names its rotations of `MOTHER`'s patterns, `EUCLID` 
 Lot 26h, at the user's request: the pattern's name replaces the label `PRIME` rather than sitting between it and
 the number; a pattern without a name keeps the label. The row's place on the page, and its number or its input,
 still say it is `PRIME`.
+
+<a id="r4"></a>
+### R4 (2026-12-16)
+
+Lot 26j, at the user's request: with the name in place of the label, the names are written in full where they fit
+(`FOUR ON FLOOR`, `SON CLAVE`, `KHAFIF-E-RAMAL`); `MOTHER`'s last pattern, E(9,16), is played from its penultimate
+hit, the Ngbaka-Maibo bell of the Central African Republic in Toussaint's paper, rather than as printed, which the
+paper names only as a necklace.
