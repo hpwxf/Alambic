@@ -13,7 +13,9 @@
 //! The check is textual and reads the `.rs` files git knows. Beyond it, and
 //! so the review's: `unsafe` in the expansion of another crate's macro
 //! (which `deny(unsafe_code)` does not see either), and code `include!`d
-//! from a file that is not `.rs` or from build output. None is used today.
+//! from a file that is not `.rs` or from build output. None is used today;
+//! the firmware's crates refuse `include!` and `#[path]` outright
+//! (`pin_rule.rs`).
 
 #![expect(
     clippy::unwrap_used,
