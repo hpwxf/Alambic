@@ -865,13 +865,17 @@ function readFile(input, kind) {
 }
 
 function main() {
+  // The secure context first: outside one, browsers hide AudioWorkletNode,
+  // and the next check would blame the browser rather than the address.
+  if (!window.isSecureContext) {
+    showBanner("Open this page over https or from localhost: audio worklets need a secure context.");
+    $("power").disabled = true;
+    return;
+  }
   if (!window.AudioWorkletNode || !window.WebAssembly) {
     showBanner("This browser cannot run the simulator: it needs Web Audio worklets and WebAssembly.");
     $("power").disabled = true;
     return;
-  }
-  if (!window.isSecureContext) {
-    showBanner("Open this page over https or from localhost: audio worklets need a secure context.");
   }
   buildOutputs();
   wireScopeWindow();

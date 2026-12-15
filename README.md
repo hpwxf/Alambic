@@ -678,8 +678,9 @@ cargo xtask web                              # builds dist/web/ and dist/web/sim
 python3 -m http.server -d dist/web 8000      # then open http://localhost:8000/sim/
 ```
 
-Any recent desktop browser works (it needs Web Audio worklets and
-WebAssembly), over `localhost` or https. *Power on* starts the module; browsers
+Any recent browser works, desktop or phone (it needs Web Audio worklets and
+WebAssembly; tried on an iPhone in Safari and Chrome, silent mode included),
+over `localhost` or https. *Power on* starts the module; browsers
 start audio only after a click.
 
 * **The panel**: the screen; an encoder's cap turns with the mouse wheel or

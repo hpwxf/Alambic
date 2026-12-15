@@ -347,7 +347,10 @@ CV1's slider at either end reads the range the hint gives (−3.33 V and
 downloads and the button reads *Record* again. Hold `↑`, switch to another
 window, come back: `UP` is no longer held. *Load patches…* with a file larger
 than 64 KiB (any photo): the banner says it is not a patches image, and the
-module runs on.
+module runs on. Over plain http to the machine's network address, the banner
+asks for https or localhost and *Power on* stays disabled. On an iPhone, the
+page served through the tunnel in `docs/agents/tools.md`, silent mode on, no
+headphones: `TONE` plays on the built-in speaker, in Safari and Chrome.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.
