@@ -112,8 +112,9 @@ tools (D-031, [R4](#r4)).
 `#[expect(lint, reason = "…")]` (inner, `#![expect]`, for a module or a test crate), or an inner
 `#![allow(lint, reason = "…")]` where an expectation cannot hold ([R9](#r9)).
 `xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)).
-It and `pin_rule.rs` (D-007) read code through `proc-macro2`'s lexer, which knows every literal and nested block
-comments, flattened into tokens with their lines by `xtask/tests/common/mod.rs` ([R-new-lexer](#r-new-lexer)).
+It, `pin_rule.rs` (D-007) and `applet_guides.rs` (D-063) read code through `proc-macro2`'s lexer, which knows every
+literal and nested block comments, flattened into tokens with their lines by `xtask/tests/common/mod.rs`
+([R-new-lexer](#r-new-lexer)).
 Two more rules are checked
 rather than written: `compile_fail` doctests keep `Blank` from being `Clone`, `Copy` or `Default` (D-057), and
 `cargo xtask build` refuses a `RUSTFLAGS` set in the environment (D-004) ([R8](#r8)).
@@ -302,7 +303,8 @@ These changes came with other entries and were not recorded here.
 * It was first a lexer of the tests' own, some 250 lines. Asked whether crates.io had one, the line replaced it with
   `proc-macro2`'s, already in the graph, behind the same interface; the lexer's tests pass unchanged. A file that does
   not lex fails the rule reading it, with the file, the place and the line's text.
-* It replaces the line-by-line reading of `unsafe_rule.rs` and `pin_rule.rs` (D-007).
+* It replaces the line-by-line reading of `unsafe_rule.rs` and `pin_rule.rs` (D-007). `applet_guides.rs` uses it to
+  find where a type is defined (D-063).
 * Checked by tests on snippets, each seen failing against the former reading first: `if c == '"' { unsafe { … } }`, a
   raw string holding `"`, `unsafe` after a nested block comment.
 * `unsafe_rule.rs` no longer leaves itself out: its own cases spell the keyword in literals only.
