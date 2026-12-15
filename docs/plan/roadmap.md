@@ -34,7 +34,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
-* Guides du simulateur web (D-064 R-new-guides, lot 24f) : les liens d'un guide à l'autre, la liste des guides et
+* Guides du simulateur web (D-064 R3, lot 24f) : les liens d'un guide à l'autre, la liste des guides et
   leurs images sont servis sans empreinte `?v=` ; après une publication, un navigateur peut en montrer l'ancienne
   version tant que le cache de GitHub Pages la garde (une dizaine de minutes).
 

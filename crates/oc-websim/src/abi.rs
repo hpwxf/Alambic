@@ -59,12 +59,12 @@ pub const STATUS_LEN: usize = 2 * CV_CHANNELS + TRIGGER_CHANNELS + BUTTONS + 4;
 
 /// Where [`oc_sim_status`]'s block holds the applet with the focus, by its
 /// index in `AppId::ALL`: the page shows its guide (journal/D-064,
-/// R-new-guides).
+/// R3).
 pub const STATUS_APP: usize = STATUS_LEN - 2;
 
 /// Where [`oc_sim_status`]'s block says whether the app menu is open (1)
 /// or not (0): the page then shows the list of guides, the applets the
-/// menu offers (journal/D-064, R-new-guides).
+/// menu offers (journal/D-064, R3).
 pub const STATUS_MENU: usize = STATUS_LEN - 1;
 
 thread_local! {
@@ -515,7 +515,7 @@ mod tests {
 
     /// The page shows the guide of the applet with the focus: the status
     /// block names it by its index in `AppId::ALL`, which the guides' map
-    /// built with the page reads (journal/D-064, R-new-guides).
+    /// built with the page reads (journal/D-064, R3).
     #[test]
     fn the_status_names_the_applet_with_the_focus() {
         use oc_core::apps::AppId;
@@ -540,7 +540,7 @@ mod tests {
     }
 
     /// While the app menu is open the page shows the list of guides
-    /// rather than the focused applet's (journal/D-064, R-new-guides).
+    /// rather than the focused applet's (journal/D-064, R3).
     #[test]
     fn the_status_says_when_the_app_menu_is_open() {
         assert_eq!(oc_sim_start(48_000), 48_000);

@@ -1,5 +1,5 @@
 //! The applets' guides beside the browser simulator's page (journal/D-064,
-//! R-new-guides).
+//! R3).
 //!
 //! Each applet's user guide (`crates/oc-core/src/apps/<name>/README.md`,
 //! journal/D-063) is rendered to HTML under `sim/guides/<name>/`, with the

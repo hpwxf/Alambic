@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-15 (last revision, [R-new-guides](#r-new-guides)) |
+| **Date** | 2026-12-15 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R-new-guides](#r-new-guides) with the guide panel |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -29,7 +29,7 @@ worklet replaying gestures into the instance after a crash ([R2](#r2)).
 
 A visitor of the page meets the applets with no module and no documentation at hand: the screen alone does not say
 what a setting or a port does. Each applet's guide (D-063) says it, in the repository only
-([R-new-guides](#r-new-guides)).
+([R3](#r3)).
 
 ## 2. Options considered
 
@@ -69,7 +69,7 @@ what a setting or a port does. Each applet's guide (D-063) says it, in the repos
   high-pass filter, a common gain and a soft clip;
 * each output as is on its own channel.
 
-**How the page shows the guide of the applet on screen** ([R-new-guides](#r-new-guides)):
+**How the page shows the guide of the applet on screen** ([R3](#r3)):
 
 * **built with the page**: `cargo xtask web` renders each applet's `README.md` to HTML beside the page; a panel
   shows the guide of the applet with the focus, which the module reports with its levels;
@@ -121,7 +121,7 @@ one it does not load whole, saves it in the first patch slot, and checks that a 
 the same patch. *Play the demo*, or the address `sim/?demo=<id>`, boots the module on that image with the demo's
 inputs set; the demo's patches stay in the session and never replace those the browser keeps.
 
-The page shows the **guide of the applet on screen** in a panel beside the module ([R-new-guides](#r-new-guides)).
+The page shows the **guide of the applet on screen** in a panel beside the module ([R3](#r3)).
 The module reports the index of the applet with the focus (`AppId::index`), and whether the app menu is open, in its
 status block. `cargo xtask web`
 renders every applet's guide (D-063) to `sim/guides/<directory>/`, with the images it shows, and writes
@@ -152,7 +152,7 @@ the module runs, it shows the list of the guides, the applets on offer.
   the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
   module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the
   patch playing, and would need a new probe request.
-* **Guides built with the page rather than linked on GitHub** ([R-new-guides](#r-new-guides)): GitHub shows
+* **Guides built with the page rather than linked on GitHub** ([R3](#r3)): GitHub shows
   `master`'s guide, which may describe an applet the published module does not have yet; the guide built with the
   page is the one of the same commit, and the page works offline. Rather than rendered in the browser: a Markdown
   reader would be a script of the page to keep, where the build already runs Rust, and a broken link fails the build
@@ -211,9 +211,9 @@ the module runs, it shows the list of the guides, the applets on offer.
   module still runs, and says it was lost after a crash; `ready` resets the button.
 * Buttons held by a key or the pointer are released when the window loses the focus.
 
-<a id="r-new-guides"></a>
+<a id="r3"></a>
 
-### R-new-guides — 2026-12-15: the guide of the applet on screen
+### R3 — 2026-12-15: the guide of the applet on screen
 
 * The page shows, in a panel beside the module, the guide of the applet with the focus, and the list of the guides
   while the app menu is open. The status block carries the applet's index (`AppId::index`) and whether the menu is

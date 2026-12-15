@@ -71,7 +71,7 @@
 
 * Chrome et Safari : tout bon. Fusionnée (PR #69), publiée en 0.8.0.
 
-## Lot 24f — guide de l'applet affichée (2026-12-15, D-064 R-new-guides)
+## Lot 24f — guide de l'applet affichée (2026-12-15, D-064 R3)
 
 * Panneau à côté du module (dessous sur une fenêtre étroite) : le guide de l'applet qui a le focus, qui suit le focus ;
   la liste des guides pendant que le menu des apps est ouvert, et avant *Power on*. Le bloc d'état du module porte
