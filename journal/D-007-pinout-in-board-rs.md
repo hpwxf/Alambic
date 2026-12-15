@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-007 |
-| **Date** | 2026-12-15 (last revision, [R-new-pads](#r-new-pads)) |
+| **Date** | 2026-12-15 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `ec140ed` (table and constants), `a8f3560` (pad configuration: 22 kΩ pull-up and hysteresis); revisions: see [R1](#r1) to [R3](#r3), [R-new-pads](#r-new-pads) |
+| **Commits** | `ec140ed` (table and constants), `a8f3560` (pad configuration: 22 kΩ pull-up and hysteresis); revisions: see [R1](#r1) to [R3](#r3), [R4](#r4) |
 | **Relations** | the crate split of D-003; `oc-board` made a crate by D-038; the DAC's chip select given to LPSPI4 by D-033; the calibration constants moved out by D-027 (D-006) |
 
 ## 1. Context
@@ -18,7 +18,7 @@ derived.
 
 Since then, the real-time path became a crate of its own, which reads the board's facts as the firmware does
 ([R2](#r2)). The test looked for pin tokens only: a GPIO line by its offset in a port (`without_pin(port, 3)`), or
-the IOMUXC and GPIO registers, drive a pad without naming a pin (issue #95, [R-new-pads](#r-new-pads)).
+the IOMUXC and GPIO registers, drive a pad without naming a pin (issue #95, [R4](#r4)).
 
 ## 2. Options considered
 
@@ -58,7 +58,7 @@ the IOMUXC and GPIO registers, drive a pad without naming a pin (issue #95, [R-n
   declares (`board::LED_GPIO2_OFFSET`), or with a port other than `gpio<N>`, `N` the offset's port; a `board` or an
   `oc_board` that may not be `oc-board`, declared, renamed to or imported from another crate; the `include` macro
   under any name, a `path` attribute, in `cfg_attr` too. A raw identifier is read by its name
-  ([R-new-pads](#r-new-pads)). What it cannot see is the review's: an address not written as one literal (it needs
+  ([R4](#r4)). What it cannot see is the review's: an address not written as one literal (it needs
   `unsafe`, D-003), the `ral` modules under an alias, a `board` brought by a glob, by `board::{self}` or as a
   generic parameter, a port rebound under another's name, a pad driven inside another crate's function or macro. It
   runs on the host, in `cargo test` and in CI.
@@ -84,7 +84,7 @@ the IOMUXC and GPIO registers, drive a pad without naming a pin (issue #95, [R-n
 * A pinout error found on a module: a cross-check between the comment table and `split`, which the test does not
   cover today.
 * A pad driven outside the table by a route the test does not see: a check on the image (the symbols that write the
-  IOMUXC and GPIO blocks) rather than on the sources ([R-new-pads](#r-new-pads)).
+  IOMUXC and GPIO blocks) rather than on the sources ([R4](#r4)).
 
 ## Revisions
 
@@ -137,13 +137,13 @@ Changes made elsewhere and not recorded here at the time:
 * **The board's other facts** (D-033, D-038): clocks, the shared bus's timings and the real-time path's budgets
   live in `oc-board` beside the pinout.
 
-<a id="r-new-pads"></a>
+<a id="r4"></a>
 
-### R-new-pads — 2026-12-15: pads reached without a pin name (issue #95)
+### R4 — 2026-12-15: pads reached without a pin name (issue #95)
 
 * The test looked for `P13` and `p13` only, a line at a time cut at `//`. `gpio::Output::without_pin(port, 3)`, or
   a write to `GDIR` or to an IOMUXC register, drove a pad without either.
-* It now reads code through the lexer of D-017 ([R-new-lexer](D-017-ci-and-lint-policy.md#r-new-lexer)) and also
+* It now reads code through the lexer of D-017 ([R12](D-017-ci-and-lint-policy.md#r12)) and also
   refuses the pads' chip names, the IOMUXC and GPIO register blocks (instances, `ral` modules, the registers that set
   a pad's function or direction, addresses in those blocks) and `without_pin` unless its offset is `board::NAME`,
   `NAME` a `const <SIGNAL>_GPIO<N>_OFFSET` of the table's file, and its port `gpio<N>` (`gpio2`): the LED's offset
