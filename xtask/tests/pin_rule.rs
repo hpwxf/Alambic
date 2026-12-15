@@ -26,15 +26,21 @@
 //!   literal that is an address in their blocks;
 //! * a GPIO line by its offset in a port, `without_pin(port, offset)`
 //!   (`imxrt-hal`'s `gpio::Output`, `gpio::Input`, `adc`), unless the
-//!   offset is `board::NAME` or `oc_board::NAME` and `NAME` a port offset
-//!   the board's file declares (`const LED_GPIO2_OFFSET`, which
-//!   `boot_led.rs` uses): a literal, a local, a sum or another constant
-//!   would hide a pin;
+//!   offset is `board::NAME` or `oc_board::NAME`, `NAME` a port offset the
+//!   board's file declares (`const LED_GPIO2_OFFSET`, which `boot_led.rs`
+//!   uses), and the port is named after that offset's (`gpio2`): a
+//!   literal, a local, a sum or another constant would hide a pin, and
+//!   another port would put the offset on another pad;
 //! * a module named `board` other than oc-board (`mod board`, `x as board`,
 //!   `use x::board`), which would make `board::NAME` any value; the
 //!   bindings allowed are `oc_board as board`, `oc_board::{self as board}`
-//!   and `crate::board`;
-//! * code from a file the rule does not read: `include!` and `#[path = …]`.
+//!   and `crate::board`; and for the same reason any module named
+//!   `oc_board` (`mod oc_board`, `x as oc_board`, `use x::oc_board`);
+//! * code from a file the rule does not read: the `include` macro, under
+//!   any name it is imported as, and an attribute `path = …`, in
+//!   `cfg_attr` too.
+//!
+//! A raw identifier is read by its name: `r#p13` is `p13`.
 //!
 //! What a textual rule cannot see, and the review of a lot touching these
 //! crates must (`docs/agents/review.md`, "The hardware part"): a register
@@ -42,9 +48,10 @@
 //! read at run time) and cast to a pointer, which needs `unsafe` and so one
 //! of the modules `unsafe_rule.rs` lists; the `ral` modules under an alias
 //! (`use ral as r; r::gpio`), whose instances are still refused by name; a
-//! pad reached inside a function of another crate (the BSP's or
-//! `imxrt-hal`'s, given a port or a peripheral but no pin); a macro of
-//! another crate that expands to any of the above.
+//! module named `board` brought by a glob or by `board::{self}`; a pad
+//! reached inside a function of another crate (the BSP's or `imxrt-hal`'s,
+//! given a port or a peripheral but no pin); a macro of another crate that
+//! expands to any of the above.
 
 mod common;
 
@@ -167,23 +174,48 @@ fn is_port_offset_name(name: &str) -> bool {
         })
 }
 
+/// The port a port offset's name places its line in: `2` in
+/// `LED_GPIO2_OFFSET`.
+fn offset_port(name: &str) -> Option<&str> {
+    name.strip_suffix("_OFFSET")
+        .and_then(|rest| rest.rsplit_once("_GPIO"))
+        .map(|(_, port)| port)
+}
+
 /// The port offsets the board's file declares, `const <SIGNAL>_GPIO<N>_OFFSET`.
 fn board_offsets(board: &str) -> Vec<String> {
-    common::tokens(board)
+    common::names(board)
         .windows(2)
         .filter(|pair| pair[0].is_ident("const") && is_port_offset_name(&pair[1].text))
         .map(|pair| pair[1].text.clone())
         .collect()
 }
 
-/// Whether `tokens`, an argument, is `board::NAME` or `oc_board::NAME` with
-/// `NAME` one of `offsets`, nothing else.
-fn is_board_offset(tokens: &[Token], offsets: &[String]) -> bool {
-    matches!(tokens, [head, first, second, name]
-        if (head.is_ident("board") || head.is_ident("oc_board"))
-            && first.is_punct(':')
-            && second.is_punct(':')
-            && offsets.contains(&name.text))
+/// The offset's name if `tokens`, an argument, is `board::NAME` or
+/// `oc_board::NAME` with `NAME` one of `offsets`, nothing else.
+fn board_offset<'a>(tokens: &'a [Token], offsets: &[String]) -> Option<&'a str> {
+    match tokens {
+        [head, first, second, name]
+            if (head.is_ident("board") || head.is_ident("oc_board"))
+                && first.is_punct(':')
+                && second.is_punct(':')
+                && offsets.contains(&name.text) =>
+        {
+            Some(&name.text)
+        }
+        _ => None,
+    }
+}
+
+/// Whether `tokens`, an argument, is one identifier named after port
+/// `port`, as the firmware names a port it takes from the BSP: `gpio2` for
+/// `2`, neither `gpio12` nor `gpio1`.
+fn names_port(tokens: &[Token], port: &str) -> bool {
+    matches!(tokens, [name]
+    if name.kind == Kind::Ident
+        && name.text.strip_suffix(port).is_some_and(|head| {
+            !head.is_empty() && !head.ends_with(|c: char| c.is_ascii_digit())
+        }))
 }
 
 /// Whether the `board` at `tokens[index]`, neither followed by `::` nor
@@ -248,23 +280,48 @@ fn call_arguments(tokens: &[Token]) -> Option<Vec<&[Token]>> {
     None
 }
 
+/// Whether the identifier at `tokens[index]` binds a module's name: after
+/// `mod` or `as`, or as the last segment of a `use` path (`use x::board;`,
+/// `use x::{y, board};`). Anywhere else (a path's head, a field, a
+/// parameter, a local) it binds no module.
+fn binds_a_module(tokens: &[Token], index: usize) -> bool {
+    let before = index.checked_sub(1).map(|at| &tokens[at]);
+    let after = tokens.get(index + 1);
+    let named = before.is_some_and(|t| t.is_ident("mod") || t.is_ident("as"));
+    let imported = before.is_some_and(|t| {
+        t.is_punct(':') || t.is_punct('{') || t.is_punct(',') || t.is_ident("use")
+    }) && after
+        .is_some_and(|t| t.is_punct(';') || t.is_punct(',') || t.is_punct('}'));
+    named || imported
+}
+
 /// Whether the `board` at `tokens[index]` binds a module that may not be
-/// oc-board: neither a path's head (`board::…`), nor renamed away
-/// (`board as bsp_board`), nor one of the bindings of oc-board.
+/// oc-board: a binding (`mod board`, `x as board`, `use x::board`) other
+/// than one of oc-board's.
 fn binds_another_board(tokens: &[Token], index: usize) -> bool {
-    let next = |ahead: usize| tokens.get(index + ahead);
-    let path_head =
-        next(1).is_some_and(|t| t.is_punct(':')) && next(2).is_some_and(|t| t.is_punct(':'));
-    let renamed = next(1).is_some_and(|t| t.is_ident("as"));
-    !path_head && !renamed && !binds_oc_board(tokens, index)
+    binds_a_module(tokens, index) && !binds_oc_board(tokens, index)
+}
+
+/// Whether the `oc_board` at `tokens[index]` binds a module that may not
+/// be oc-board: any binding of that name but `use oc_board;`, the crate
+/// itself.
+fn binds_another_oc_board(tokens: &[Token], index: usize) -> bool {
+    let after_use = index
+        .checked_sub(1)
+        .is_some_and(|at| tokens[at].is_ident("use"));
+    binds_a_module(tokens, index) && !after_use
 }
 
 /// Whether the `without_pin` at `tokens[0]` is a call whose offset, its
-/// second and last argument, is one of the board's port `offsets`.
+/// second and last argument, is one of the board's port `offsets`, and
+/// whose port, its first, is named after that offset's port.
 fn without_pin_from_board(tokens: &[Token], offsets: &[String]) -> bool {
     tokens.get(1).is_some_and(|token| token.is_punct('('))
         && call_arguments(&tokens[1..]).is_some_and(|arguments| {
-            matches!(arguments.as_slice(), [_, offset] if is_board_offset(offset, offsets))
+            matches!(arguments.as_slice(), [port, offset]
+                if board_offset(offset, offsets)
+                    .and_then(offset_port)
+                    .is_some_and(|number| names_port(port, number)))
         })
 }
 
@@ -307,7 +364,7 @@ fn names_pad_registers(tokens: &[Token]) -> bool {
 /// Every way the code of `source` reaches a pad without the board's table,
 /// whose port offsets are `offsets`: its line, the token and why.
 fn pad_uses(source: &str, offsets: &[String]) -> Vec<(usize, String, &'static str)> {
-    let tokens = common::tokens(source);
+    let tokens = common::names(source);
     let mut uses = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         let after = &tokens[index..];
@@ -326,14 +383,20 @@ fn pad_uses(source: &str, offsets: &[String]) -> Vec<(usize, String, &'static st
             }
             Kind::Ident if token.is_ident("board") => binds_another_board(&tokens, index)
                 .then_some("a module named `board` that may not be oc-board"),
-            Kind::Ident if token.is_ident("include") && next_is(1, '!') => {
+            Kind::Ident if token.is_ident("oc_board") => binds_another_oc_board(&tokens, index)
+                .then_some("a module named `oc_board` that may not be oc-board"),
+            // The macro, called or imported under another name.
+            Kind::Ident if token.is_ident("include") => {
                 Some("code from a file the rule does not read")
             }
+            // `path = …` in an attribute, `#[path]` or within `cfg_attr`.
             Kind::Ident
                 if token.is_ident("path")
                     && next_is(1, '=')
-                    && index >= 1
-                    && tokens[index - 1].is_punct('[') =>
+                    && index.checked_sub(1).is_some_and(|at| {
+                        let before = &tokens[at];
+                        before.is_punct('[') || before.is_punct('(') || before.is_punct(',')
+                    }) =>
             {
                 Some("code from a file the rule does not read")
             }
@@ -444,6 +507,47 @@ fn the_matcher_sees_pads_driven_without_a_pin_name() {
     // Code from a file the rule does not read.
     assert!(flags("include!(\"../../pins.in\");"));
     assert!(flags("#[path = \"../../other.rs\"]\nmod other;"));
+    assert!(flags("use core::include as inc; inc!(\"x.in\");"));
+    assert!(flags("#[cfg_attr(all(), path = \"x.rs\")] mod x;"));
+}
+
+#[test]
+fn the_matcher_checks_the_port_of_a_board_offset() {
+    let flags = |source: &str| !flagged(source).is_empty();
+    // The LED's offset in another port is another pad: pin 0, a panel line.
+    assert!(flags(
+        "gpio::Output::without_pin(gpio1, board::LED_GPIO2_OFFSET);"
+    ));
+    assert!(flags(
+        "gpio::Output::without_pin(gpio12, board::LED_GPIO2_OFFSET);"
+    ));
+    assert!(flags(
+        "gpio::Output::without_pin(port, board::LED_GPIO2_OFFSET);"
+    ));
+    assert!(flags(
+        "gpio::Output::without_pin(ports.gpio2, board::LED_GPIO2_OFFSET);"
+    ));
+}
+
+#[test]
+fn the_matcher_reads_raw_identifiers_by_name() {
+    let flags = |source: &str| !flagged(source).is_empty();
+    assert!(flags("let led = pins.r#p13;"));
+    assert!(flags("gpio::Output::r#without_pin(gpio2, 3);"));
+    assert!(flags("let g = r#GPIO2::instance();"));
+    assert!(flags("r#include!(\"x.in\");"));
+}
+
+#[test]
+fn the_matcher_refuses_another_oc_board() {
+    let flags = |source: &str| !flagged(source).is_empty();
+    assert!(flags(
+        "mod oc_board { pub const LED_GPIO2_OFFSET: u32 = 0; } \
+         gpio::Output::without_pin(gpio2, oc_board::LED_GPIO2_OFFSET);"
+    ));
+    assert!(flags("use other as oc_board;"));
+    assert!(flags("use other::oc_board;"));
+    assert!(flags("use other::{x, oc_board};"));
 }
 
 #[test]
@@ -483,6 +587,12 @@ fn the_matcher_lets_board_offsets_and_other_registers_through() {
     );
     assert_eq!(flagged("use bsp::board as bsp_board;"), none);
     assert_eq!(flagged("let bytes = include_bytes!(\"x.bin\");"), none);
+    // A `board` or a `path` that binds no module and brings no file.
+    assert_eq!(flagged("fn f(board: u8) {}"), none);
+    assert_eq!(flagged("self.board.reset();"), none);
+    assert_eq!(flagged("struct S { board: u8 }"), none);
+    assert_eq!(flagged("let path = 1; let x = S { path: 2 };"), none);
+    assert_eq!(flagged("use oc_board; extern crate oc_board;"), none);
 }
 
 #[test]

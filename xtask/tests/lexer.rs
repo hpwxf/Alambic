@@ -111,3 +111,13 @@ fn tokens_keep_their_lines_and_literals_are_emptied() {
 fn a_file_that_does_not_lex_is_named() {
     common::assert_lexes(Path::new("zz.rs"), "fn f() {}\nlet s = \"open;");
 }
+
+#[test]
+fn names_read_a_raw_identifier_by_its_name() {
+    let names: Vec<String> = common::names("let r#p13 = r#unsafe;")
+        .into_iter()
+        .filter(|token| token.kind == Kind::Ident)
+        .map(|token| token.text)
+        .collect();
+    assert_eq!(names, ["let", "p13", "unsafe"]);
+}

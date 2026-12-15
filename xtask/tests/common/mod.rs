@@ -107,6 +107,20 @@ pub fn assert_lexes(path: &Path, source: &str) {
     }
 }
 
+/// The tokens of `source` as [`tokens`] reads them, raw identifiers by
+/// their name: `r#p13` is the identifier `p13`. For the rules that compare
+/// names; `unsafe_rule.rs` keeps [`tokens`], where `r#unsafe` is not the
+/// keyword.
+pub fn names(source: &str) -> Vec<Token> {
+    let mut tokens = tokens(source);
+    for token in &mut tokens {
+        if token.kind == Kind::Ident && token.text.starts_with("r#") {
+            token.text.drain(..2);
+        }
+    }
+    tokens
+}
+
 /// Appends the tokens of `stream` to `tokens`, each group's contents
 /// between its delimiters, and a lifetime (a `'` joined to an identifier)
 /// as one token.

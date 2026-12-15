@@ -308,4 +308,6 @@ These changes came with other entries and were not recorded here.
 * Checked by tests on snippets, each seen failing against the former reading first: `if c == '"' { unsafe { … } }`, a
   raw string holding `"`, `unsafe` after a nested block comment.
 * `unsafe_rule.rs` no longer leaves itself out: its own cases spell the keyword in literals only.
+* A raw identifier keeps its `r#` for `unsafe_rule.rs`, where `r#unsafe` is not the keyword; the rules that compare
+  names read it by its name (`common::names`): `r#p13` is the pin `p13`.
 * `syn` was weighed and not taken (field 4).

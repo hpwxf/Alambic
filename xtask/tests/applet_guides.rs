@@ -93,7 +93,7 @@ fn type_of(id: AppId) -> String {
 /// Whether the code of `text` defines the type `name`, as a struct, an
 /// enum or a union.
 fn defines(text: &str, name: &str) -> bool {
-    common::tokens(text).windows(2).any(|pair| {
+    common::names(text).windows(2).any(|pair| {
         (pair[0].is_ident("struct") || pair[0].is_ident("enum") || pair[0].is_ident("union"))
             && pair[1].is_ident(name)
     })
@@ -134,6 +134,7 @@ fn the_type_and_its_definition_are_read_from_code() {
     assert!(defines("pub struct ToneApp {}", "ToneApp"));
     assert!(defines("pub(crate) struct X<'a> { a: &'a u8 }", "X"));
     assert!(defines("#[derive(Debug)]\nstruct X;", "X"));
+    assert!(defines("pub struct r#ToneApp {}", "ToneApp"));
     assert!(!defines("pub struct ToneAppState {}", "ToneApp"));
     assert!(!defines("// struct ToneApp {}", "ToneApp"));
     assert!(!defines("let s = \"struct ToneApp\";", "ToneApp"));

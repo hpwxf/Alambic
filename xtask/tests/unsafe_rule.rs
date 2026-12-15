@@ -14,7 +14,7 @@
 //! so the review's: `unsafe` in the expansion of another crate's macro
 //! (which `deny(unsafe_code)` does not see either), and code `include!`d
 //! from a file that is not `.rs` or from build output. None is used today;
-//! the firmware's crates refuse `include!` and `#[path]` outright
+//! the firmware's crates refuse the `include` macro and `path` attributes
 //! (`pin_rule.rs`).
 
 #![expect(
