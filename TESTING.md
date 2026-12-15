@@ -394,7 +394,8 @@ pin-naming safety rule of `AGENTS.md` true (journal/D-007).
 
 `xtask/tests/applet_guides.rs` runs here too: the applet of every `AppId` of
 `AppId::ALL` must be a directory of its own in `oc_core::apps` with `mod.rs`
-and a user guide `README.md`, without exception (journal/D-063).
+and a user guide `README.md`, without exception, and every variant of
+`AppId` must be in `ALL` (journal/D-063).
 
 The same `cargo test -p xtask` invocation also runs the unit tests for
 `xtask::size_check` (parser + layout checklist over fixture `llvm-size` text).

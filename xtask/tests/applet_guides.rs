@@ -14,17 +14,94 @@
 //! (issue #95). Two applets may not share a directory: each has its own
 //! guide.
 //!
-//! An `AppId` variant left out of `AppId::ALL` would escape the test; the
-//! menu lists only `ALL` too, so such an applet could not be chosen
-//! (a reserve, `docs/plan/roadmap.md`: no stable way to list an enum's
-//! variants without a list).
+//! `AppId::ALL` is written by hand, so a variant could be left out of it,
+//! and out of the test with it. The variants are therefore also read from
+//! the list the compiler writes: `AppId`'s derived `Deserialize` hands
+//! every variant's name to `Deserializer::deserialize_enum`, which a
+//! deserializer of the test's own records; every name must be in `ALL`.
 
 mod common;
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use oc_core::apps::{AppId, Instance};
+use serde::Deserialize;
+use serde::de::{self, Deserializer, Visitor};
+
+/// The variants a derived `Deserialize` lists, carried out as the error of
+/// a deserialization that never produces a value.
+#[derive(Debug)]
+struct Variants(&'static [&'static str]);
+
+impl fmt::Display for Variants {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "variants {:?}", self.0)
+    }
+}
+
+impl std::error::Error for Variants {}
+
+impl de::Error for Variants {
+    fn custom<T: fmt::Display>(_: T) -> Self {
+        Self(&[])
+    }
+}
+
+/// A deserializer that holds no data and only records the variants an
+/// enum's `Deserialize` asks for.
+struct VariantLister;
+
+impl<'de> Deserializer<'de> for VariantLister {
+    type Error = Variants;
+
+    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Variants> {
+        Err(Variants(&[]))
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        variants: &'static [&'static str],
+        _: V,
+    ) -> Result<V::Value, Variants> {
+        Err(Variants(variants))
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf option unit unit_struct newtype_struct seq tuple
+        tuple_struct map struct identifier ignored_any
+    }
+}
+
+/// The names of `AppId`'s variants, as its derived `Deserialize` lists them.
+fn variant_names() -> &'static [&'static str] {
+    match AppId::deserialize(VariantLister) {
+        Err(Variants(names)) => names,
+        Ok(id) => panic!("a deserializer without data produced `{id:?}`"),
+    }
+}
+
+#[test]
+fn every_variant_of_app_id_is_in_all() {
+    let names = variant_names();
+    assert!(
+        names.contains(&"Gfx") && names.contains(&"Nothing"),
+        "`AppId`'s variants not read: {names:?}"
+    );
+    let listed: Vec<String> = AppId::ALL.iter().map(|id| format!("{id:?}")).collect();
+    let missing: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|name| !listed.iter().any(|id| id == name))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "`AppId::ALL` leaves out {missing:?}: the menu and the guides' test would miss them"
+    );
+}
 
 /// The applets' parent directory, from the workspace's root.
 const APPS: &str = "crates/oc-core/src/apps";

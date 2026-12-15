@@ -107,7 +107,8 @@ to use the applet, and points to the entry. Neither copies the other.
 * A test, `xtask/tests/applet_guides.rs`, checks that every applet module is a directory with a `README.md`,
   without exception ([R1](#r1)). The applets are those of `AppId::ALL`; each one's module is the directory under
   `apps/` whose code defines the type `Instance::new` builds for it, named by the instance's `Debug` text, and no two
-  applets share one ([R-new-appid](#r-new-appid)).
+  applets share one. Every variant of `AppId`, as its derived `Deserialize` lists them, must be in `ALL`
+  ([R-new-appid](#r-new-appid)).
 
 **The glossary** moves to `docs/GLOSSARY.md`, shared by the journal and the guides.
 
@@ -162,5 +163,9 @@ test (`xtask/tests/applet_guides.rs`) lands with its list of seven applets witho
   text), and the directory whose code defines that type (the lexer of D-017,
   [R-new-lexer](D-017-ci-and-lint-policy.md#r-new-lexer)), and no two applets may share a directory. The floor of
   thirteen applets goes: the list is the image's menu.
-* A variant left out of `AppId::ALL` escapes the test, as it escapes the menu: a reserve (`docs/plan/roadmap.md`).
+* `AppId::ALL` is written by hand. So that a variant left out of it does not escape the test (and the menu), the
+  test also reads the variants from the list the compiler writes: the derived `Deserialize` hands their names to
+  `Deserializer::deserialize_enum`, which a deserializer of the test's own records; each must be in `ALL`. `serde`
+  becomes a development dependency of `xtask`, already in the workspace (D-065). The review found the way; dropping
+  `Notes` from `ALL` fails the test.
 * `cargo xtask size` keeps its own definition of an applet's module (D-052).

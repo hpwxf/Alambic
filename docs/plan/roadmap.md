@@ -34,10 +34,6 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
-* Test des guides d'applet (D-063 R-new-appid, issue #95) : la liste des applets vient d'`AppId::ALL` ; une variante
-  d'`AppId` oubliée dans `ALL` échappe au test. Non corrigé : Rust stable ne sait pas énumérer les variantes d'une
-  énumération sans une liste écrite à la main, qui pourrait l'oublier de même ; une telle applet manquerait aussi au
-  menu, qui ne lit que `ALL`, ce qui se voit aussitôt.
 
 * Caches et MPU (D-067), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
   données essayées sur le module depuis la sonde seulement, pas par la page des patchs (`TESTING.md` 9.3o pas 8),
