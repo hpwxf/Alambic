@@ -1468,7 +1468,9 @@ into drum voices or a scope.
    tempo; the lanes at the bottom show each hit, the reached step in inverse
    video. A pulse on `TR2` brings the next clock back to step 1.
 2. Banks: `BANK MOTHER`, `MODIFY SWAP`: A to D play four on the floor, the
-   backbeat, the off-beats and a rock kick; `PRIME` through the thirty
+   backbeat, the off-beats and a rock kick, `4/FLOOR` between `PRIME` and
+   its number (`NUMERIC` 49 reads `TRESILLO`, `EUCLID` 5 `BOSSA`, `EUCLID`
+   2 nothing); `PRIME` through the thirty
    patterns; from the 16th on, the shorter and odd-length ones (4 to 12
    steps) drift against the 16-step ones and meet again. `BANK EUCLID`: `PRIME` 1 to 15 adds a hit at a time over 16
    steps. `BANK NUMERIC` with `PRIME` at 72: `PRIME` comes down to the bank's

@@ -70,6 +70,10 @@ const VALUE_RIGHT: i32 = 98;
 /// Right edge of the input column.
 const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
 
+/// The least gap, in pixels, between a pattern's name and `PRIME`'s label
+/// or its value.
+const NAME_GAP: i32 = 4;
+
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 56;
 
@@ -649,6 +653,27 @@ impl CatalystApp {
                     style.aligned(Alignment::Right),
                 );
             }
+            if setting == Setting::Prime {
+                // The name of the pattern PRIME and its input pick now,
+                // shown even when its input hides the value.
+                let latched = self.with_inputs(assigned);
+                // A name too long for its place is left out rather than run
+                // into the value (`every_name_fits_between_prime_and_its_value`).
+                let name = latched
+                    .bank
+                    .name(usize::from(latched.prime))
+                    .filter(|name| {
+                        name_left() + FONT_5X8.proportional_width_of(name) <= name_right()
+                    });
+                if let Some(name) = name {
+                    text::draw(
+                        frame,
+                        name,
+                        Point::new(name_left(), top),
+                        style.proportional(),
+                    );
+                }
+            }
             if let Some(slot) = slot {
                 assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
             }
@@ -715,6 +740,17 @@ impl CatalystApp {
         };
         self.assign_menu.render(frame, &param, assigned);
     }
+}
+
+/// Left edge of a pattern's name on `PRIME`'s row, past its label.
+fn name_left() -> i32 {
+    LIST_LEFT + 2 + FONT_5X8.proportional_width_of(Setting::Prime.label()) + NAME_GAP
+}
+
+/// Right edge a pattern's name stays left of: the widest value of `PRIME`,
+/// right-aligned at [`VALUE_RIGHT`], less the gap.
+fn name_right() -> i32 {
+    VALUE_RIGHT - FONT_5X8.width_of("72") - NAME_GAP
 }
 
 /// Four ports, each carrying what its setting picks: their names stay
@@ -935,6 +971,24 @@ mod tests {
         // Fitted to MOTHER: the sweep spans its thirty patterns.
         let (low, high) = sweep(Setting::Prime, Bank::Mother).unwrap();
         assert_eq!((low, high), (0, 2_900));
+    }
+
+    #[test]
+    fn every_name_fits_between_prime_and_its_value() {
+        use crate::text::fonts::FONT_5X8;
+        for bank in Bank::ALL {
+            for index in 0..bank.size() {
+                let Some(name) = bank.name(index) else {
+                    continue;
+                };
+                let right = super::name_left() + FONT_5X8.proportional_width_of(name);
+                assert!(
+                    right <= super::name_right(),
+                    "{name}: ends at {right}, past {}",
+                    super::name_right()
+                );
+            }
+        }
     }
 
     #[test]

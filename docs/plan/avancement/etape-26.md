@@ -12,8 +12,9 @@ Branche `catalyst`. Plan : [etape-26-catalyst.md](../etape-26-catalyst.md).
 | 26d | Revue en contexte neuf, ci-dessous, et corrections | ✅ |
 | — | Après la revue, à la demande de l'utilisateur : les choix des ports nommés `TRIG1`–`TRIG4` et `ACC1`–`ACC4` (au lieu de `T1`–`T4`, `A1`–`A4`), plus explicites | ✅ |
 | 26e | À la demande de l'utilisateur (D-new-catalyst-applet R1) : mode `PRODUCT` (masques `0x0F0F` et `0xF003` du Numeric Repetitor sur les voies 3 et 4, puis le produit) ; `MOTHER` de 15 à 30 motifs, les quinze ajoutés tirés de la liste de Toussaint (2005, lue dans l'article) dans la rotation où ils se jouent, de 4 à 16 pas ; compteur bouclant sur 720 720 pas (PPCM de 1 à 16) ; 3 tests ajoutés, écrits avec le code et non vus échouer d'abord ; revue en contexte neuf, ci-dessous | ✅ |
+| 26f | À la demande de l'utilisateur (D-new-catalyst-applet R2) : le nom du motif entre `PRIME` et sa valeur, quand il en a un (les 30 de `MOTHER`, 8 de `NUMERIC`, 10 de `EUCLID`), en formes courtes (`4/FLOOR`) ; 4 tests ; écran `catalyst` régénéré ; revue en contexte neuf, ci-dessous | ✅ |
 
-Les tests de 26b et 26c ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
+Les tests de 26b, 26c et 26f ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
 
 ## Empreinte (`cargo xtask size`, 2026-12-15)
 
@@ -63,6 +64,22 @@ Sous-agent Claude Code en contexte neuf, sur le diff du lot contre le commit de 
 8. Deux styles pour la même conversion `u32` → `usize` : un seul.
 9. L'ordre des bits des masques du Numeric Repetitor n'est pas publié pas à pas : l'ADR dit qu'il est déduit de son
    manuel, le guide parle de produits « à la manière » du Numeric Repetitor.
+
+## Revue 26f (2026-12-16)
+
+Sous-agent Claude Code en contexte neuf, sur le diff du lot. Aucun bug (les huit index de `NUMERIC` vérifiés par
+un script indépendant comme toutes ses rotations de motifs de `MOTHER`). Suites :
+
+1. Ligne 26f hors du tableau et sans revue : corrigé.
+2. `E(7,12)` nommé `BEMBE` dans `EUCLID`, `MPRE` dans `MOTHER` : `MPRE` partout ; test
+   `a_name_euclid_shares_with_mother_is_a_rotation_of_it`.
+3. `E(4,16)` n'est pas dans la liste de Toussaint (vérifié dans l'article) : « neuf noms de Toussaint, plus
+   `4/FLOOR` ».
+4. Guide : `NUMERIC` 1 est bien dans la rotation jouée : « possibly in another rotation ».
+5. ADR, champ 3 : quels motifs de `NUMERIC` et `EUCLID` sont nommés, dit exactement.
+6. Commentaire de `NAME_GAP` : l'écart minimal, pas un écart de chaque côté.
+7. Aucun test ne vérifiait un nom partagé : test du point 2.
+8. `TESTING.md` 9.3s : un nom de `NUMERIC`, un de `EUCLID`, une absence de nom.
 
 ## Réserves
 

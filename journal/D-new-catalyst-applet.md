@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-catalyst-applet |
-| **Date** | 2026-12-15 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-15 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER` |
+| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names |
 | **Relations** | the rhythm generator in the Multi Repetitor style that [D-058](D-058-notes-and-rhythm.md) left to a later lot; adds an applet to D-043's registry, in D-021's `TRIGGERS` column; at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by the hash of their names (D-060); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); fresh applets of D-057; one directory and guide per applet (D-063) |
 
 ## 1. Context
@@ -139,7 +139,10 @@ signal is high from the clock's rising edge that reaches the step until the cloc
 **Settings**: `BANK`, `PRIME`, `MODIFY`, `ACCENT`; `FACTOR 1` to `FACTOR 4`; `OUT1` to `OUT4`; three pages of four.
 `PRIME` and the four `FACTOR`s take an input.
 
-**The screen**: the four lanes at the bottom, a cell per step, the accents as last played.
+**The screen**: the four lanes at the bottom, a cell per step, the accents as last played; on `PRIME`'s row, the
+pattern's name when it has one ([R2](#r2)): every pattern of `MOTHER`; in `NUMERIC`, the rotations of `MOTHER`'s
+patterns; in `EUCLID`, the `E(k, n)` Toussaint names and four on the floor; short enough to fit between the label
+and the value (`4/FLOOR`).
 
 ## 4. Why
 
@@ -192,3 +195,9 @@ After the review of lots 26a to 26d, at the user's request: a fourth `MODIFY` mo
 Numeric Repetitor's masks to lanes 3 and 4 before multiplying; `MOTHER` grows from fifteen to thirty patterns with
 fifteen Euclidean rhythms of world music from Toussaint's list, of 4 to 16 steps, so the step counter wraps at
 720 720 rather than 48. The outputs' choices were renamed `TRIG` and `ACC` before, with no change of decision.
+
+<a id="r2"></a>
+### R2 (2026-12-15)
+
+At the user's request: the pattern's name, when it has one, between `PRIME` and its number, in short forms that a
+test fits there; `NUMERIC` names its rotations of `MOTHER`'s patterns, `EUCLID` the rhythms Toussaint names.

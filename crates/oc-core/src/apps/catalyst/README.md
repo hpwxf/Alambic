@@ -62,6 +62,23 @@ routing page, finds `OUT2` whether it carries `TRIG2` or `ACC1`. To clock
   16 steps (`k` from 1 to 15), then over 12 (1 to 11), then over 8 (1 to 7),
   each starting on a hit.
 
+**Names.** A pattern with a name shows it between `PRIME` and its number,
+as `PRIME` and its input pick it now, even when the input hides the number:
+
+* `MOTHER`, every pattern: `4/FLOOR`, `BACKBEAT`, `OFFBEAT`, `ROCK`,
+  `SHIKO`, `SON`, `SOUKOUS`, `RUMBA`, `BOSSA`, `GAHU`, `FUME-FUME`, `BEMBE`,
+  `TRESILLO`, `HABANERA`, `CINQUILLO`, `CUMBIA`, `KHAFIF`, `YORK-SAMAI`,
+  `RUCHENITZA`, `BULGARIAN`, `NAWAKHAT`, `BENDIR`, `AKSAK`, `AGSAG`,
+  `ZAPPA`, `MUSSORGSKY`, `VENDA`, `MPRE`, `SAMBA`, `C.AFRICAN`;
+* `NUMERIC`, the eight that are a rotation of one of `MOTHER`'s, possibly
+  in another rotation than the one it is played in: 1 `4/FLOOR`, 24 `BOSSA`, 25 `GAHU`, 29 `RUMBA`,
+  30 `SON`, 36 `SHIKO`, 49 `TRESILLO` (twice), 71 `SAMBA`;
+* `EUCLID`, the nine rhythms Toussaint names on 16, 12 and 8 steps, and
+  four on the floor, in the rotation `EUCLID` builds:
+  `E(4,16)` `4/FLOOR`, `E(5,16)` `BOSSA`, `E(7,16)` `SAMBA`, `E(9,16)`
+  `C.AFRICAN`, `E(4,12)` `FANDANGO`, `E(5,12)` `VENDA`, `E(7,12)` `MPRE`,
+  `E(3,8)` `TRESILLO`, `E(5,8)` `CINQUILLO`, `E(7,8)` `BENDIR`.
+
 **The lanes.** Each lane takes `PRIME`'s pattern and changes it by its
 `FACTOR`, 0 to 15, the way `MODIFY` says. `FACTOR 0` gives `PRIME` itself,
 but on `PRODUCT`'s lanes 3 and 4.
@@ -118,7 +135,8 @@ has an input at start.
   `RATCHET` shows it (`120 BPM`; `--- BPM` until two clocks give it).
 * **Four rows of settings**, the selected one highlighted; at the right of
   a row, its input (`+CV1`), or a small ring for a setting that can take one
-  and has none.
+  and has none. On `PRIME`'s row, the pattern's name, when it has one
+  (*Names*).
 * **The four lanes**, at the bottom, lane 1 on top: a cell per step of the
   lane's pattern, as the settings and their inputs make it now; a short bar
   on a hit, a full one on a hit accented the last time it played, a dot on a

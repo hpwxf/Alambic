@@ -154,6 +154,125 @@ impl Bank {
         let patterns = self.patterns();
         patterns[index % patterns.len()]
     }
+
+    /// The name of the pattern at `index`, round the bank, for one that
+    /// has a name: every pattern of `MOTHER`; in `NUMERIC` and `EUCLID`,
+    /// those that are a known rhythm, possibly in another rotation than the
+    /// one it is played in.
+    #[must_use]
+    pub const fn name(self, index: usize) -> Option<&'static str> {
+        let index = index % self.size();
+        match self {
+            Self::Mother => Some(MOTHER_NAMES[index]),
+            Self::Numeric => {
+                let mut which = 0;
+                while which < NUMERIC_NAMES.len() {
+                    if NUMERIC_NAMES[which].0 == index {
+                        return Some(NUMERIC_NAMES[which].1);
+                    }
+                    which += 1;
+                }
+                None
+            }
+            Self::Euclid => {
+                let (hits, length) = euclid_of(index);
+                let mut which = 0;
+                while which < EUCLID_NAMES.len() {
+                    let (k, n, name) = EUCLID_NAMES[which];
+                    if k == hits && n == length {
+                        return Some(name);
+                    }
+                    which += 1;
+                }
+                None
+            }
+        }
+    }
+}
+
+/// `MOTHER`'s names, in its order.
+const MOTHER_NAMES: [&str; 30] = [
+    "4/FLOOR",
+    "BACKBEAT",
+    "OFFBEAT",
+    "ROCK",
+    "SHIKO",
+    "SON",
+    "SOUKOUS",
+    "RUMBA",
+    "BOSSA",
+    "GAHU",
+    "FUME-FUME",
+    "BEMBE",
+    "TRESILLO",
+    "HABANERA",
+    "CINQUILLO",
+    "CUMBIA",
+    "KHAFIF",
+    "YORK-SAMAI",
+    "RUCHENITZA",
+    "BULGARIAN",
+    "NAWAKHAT",
+    "BENDIR",
+    "AKSAK",
+    "AGSAG",
+    "ZAPPA",
+    "MUSSORGSKY",
+    "VENDA",
+    "MPRE",
+    "SAMBA",
+    "C.AFRICAN",
+];
+
+/// The patterns of `NUMERIC` that are a rotation of a named one, by index:
+/// four on the floor, bossa nova, gahu, rumba, son, shiko, the tresillo
+/// twice and the samba (`numeric_names_are_rotations_of_mother_s`).
+const NUMERIC_NAMES: [(usize, &str); 8] = [
+    (0, "4/FLOOR"),
+    (23, "BOSSA"),
+    (24, "GAHU"),
+    (28, "RUMBA"),
+    (29, "SON"),
+    (35, "SHIKO"),
+    (48, "TRESILLO"),
+    (70, "SAMBA"),
+];
+
+/// The Euclidean rhythms Toussaint (2005) names on `EUCLID`'s lengths,
+/// with four on the floor, `E(4,16)`, which the paper does not list:
+/// `(k, n, name)`.
+const EUCLID_NAMES: [(u8, u8, &str); 10] = [
+    (4, 16, "4/FLOOR"),
+    (5, 16, "BOSSA"),
+    (7, 16, "SAMBA"),
+    (9, 16, "C.AFRICAN"),
+    (4, 12, "FANDANGO"),
+    (5, 12, "VENDA"),
+    (7, 12, "MPRE"),
+    (3, 8, "TRESILLO"),
+    (5, 8, "CINQUILLO"),
+    (7, 8, "BENDIR"),
+];
+
+/// The `(k, n)` of `EUCLID`'s pattern at `index`, in the order it builds
+/// them.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an index of `EUCLID` is below 33"
+)]
+const fn euclid_of(index: usize) -> (u8, u8) {
+    let mut first = 0;
+    let mut which = 0;
+    while which < EUCLID_LENGTHS.len() {
+        let length = EUCLID_LENGTHS[which];
+        let count = (length - 1) as usize;
+        if index < first + count {
+            return ((index - first + 1) as u8, length);
+        }
+        first += count;
+        which += 1;
+    }
+    (1, 16)
 }
 
 /// 16 steps each.
@@ -430,6 +549,81 @@ mod tests {
             assert_eq!(usize::from(pattern.length()), length, "{printed}");
             let ours: Vec<usize> = (0..length).filter(|&step| pattern.hits_at(step)).collect();
             assert_eq!(ours, played, "{printed} from hit {onset}");
+        }
+    }
+
+    #[test]
+    fn numeric_names_are_rotations_of_mother_s() {
+        let rotations = |pattern: Pattern| -> Vec<u16> {
+            (0..16).map(|by| pattern.hits().rotate_left(by)).collect()
+        };
+        for index in 0..Bank::Numeric.size() {
+            let Some(name) = Bank::Numeric.name(index) else {
+                continue;
+            };
+            let named = (0..Bank::Mother.size())
+                .find(|&mother| Bank::Mother.name(mother) == Some(name))
+                .unwrap();
+            let mut mother = Bank::Mother.pattern(named);
+            if mother.length() == 8 {
+                // The tresillo, twice over sixteen steps.
+                mother = Pattern::new(mother.hits() | mother.hits() << 8, 16);
+            }
+            assert!(
+                rotations(mother).contains(&Bank::Numeric.pattern(index).hits()),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_euclid_shares_with_mother_is_a_rotation_of_it() {
+        let rotations = |pattern: Pattern| -> Vec<u16> {
+            let length = u32::from(pattern.length());
+            let mask = if length == 16 {
+                u16::MAX
+            } else {
+                (1 << length) - 1
+            };
+            (0..length)
+                .map(|by| {
+                    let hits = pattern.hits();
+                    ((hits << by) | (hits >> ((length - by) % length))) & mask
+                })
+                .collect()
+        };
+        let mut shared = 0;
+        for index in 0..Bank::Euclid.size() {
+            let Some(name) = Bank::Euclid.name(index) else {
+                continue;
+            };
+            let Some(mother) =
+                (0..Bank::Mother.size()).find(|&mother| Bank::Mother.name(mother) == Some(name))
+            else {
+                continue;
+            };
+            let (ours, theirs) = (Bank::Euclid.pattern(index), Bank::Mother.pattern(mother));
+            assert_eq!(ours.length(), theirs.length(), "{name}");
+            assert!(rotations(theirs).contains(&ours.hits()), "{name}");
+            shared += 1;
+        }
+        assert_eq!(shared, 9, "every name but FANDANGO");
+    }
+
+    #[test]
+    fn euclid_names_its_rhythms_by_k_and_n() {
+        assert_eq!(Bank::Euclid.name(4), Some("BOSSA"), "E(5,16)");
+        assert_eq!(Bank::Euclid.name(15 + 6), Some("MPRE"), "E(7,12)");
+        assert_eq!(Bank::Euclid.name(26 + 2), Some("TRESILLO"), "E(3,8)");
+        assert_eq!(Bank::Euclid.name(0), None, "E(1,16)");
+        assert_eq!(super::euclid_of(32), (7, 8));
+        for index in 0..Bank::Euclid.size() {
+            let (hits, length) = super::euclid_of(index);
+            let pattern = Bank::Euclid.pattern(index);
+            assert_eq!(
+                (pattern.count(), pattern.length()),
+                (u32::from(hits), length)
+            );
         }
     }
 
