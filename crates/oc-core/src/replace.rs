@@ -38,8 +38,11 @@ const CHOICE_ROW: i32 = 7;
 /// Where an instance's row starts, right of the scroll bar.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
-/// Where a link's row starts, under its instance's name.
-const WIRE_INSET: i32 = TEXT_INSET + 6;
+/// What the top right corner says, in inverse video: why the page is up.
+const BADGE: &str = "LINKED";
+
+/// The space either side of the badge's text, inside its band.
+const BADGE_PAD: i32 = 1;
 
 /// The gap between a link's columns, in pixels.
 const COLUMN_GAP: i32 = 4;
@@ -188,13 +191,19 @@ impl ReplacePage {
     pub fn render(&self, frame: &mut FrameBuffer, host: &AppHost) {
         frame.clear();
         let position = host.focus();
-        let mut title = TextBuf::<32>::new();
-        let _ = write!(title, "{} -> {}", host.current().name(), self.target.name());
         text::draw(
             frame,
-            title.as_str(),
+            title(host.current(), self.target).as_str(),
             Point::new(TITLE_LEFT, 0),
             TextStyle::lit(&FONT_5X8).proportional(),
+        );
+        let badge = badge_left();
+        fill_rect(frame, badge, 0, WIDTH_I32 - badge, ROW_HEIGHT, Ink::Lit);
+        text::draw(
+            frame,
+            BADGE,
+            Point::new(badge + BADGE_PAD, 0),
+            TextStyle::dark(&FONT_5X8).proportional(),
         );
         self.render_list(frame, host, position);
         text::draw(
@@ -257,20 +266,25 @@ impl ReplacePage {
             .map(|wire| FONT_5X8.proportional_width_of(wire.own.name(host, position)))
             .max()
             .unwrap_or(0);
-        let arrow_column = WIRE_INSET + longest + COLUMN_GAP;
+        let arrow_column = TEXT_INSET + longest + COLUMN_GAP;
         let theirs_column = arrow_column + ARROW_WIDTH + COLUMN_GAP;
         let style = TextStyle::lit(&FONT_5X8);
         for (row, line) in (FIRST_ROW..).zip(rows(host, position).skip(first).take(LIST_ROWS)) {
             let top = row * ROW_HEIGHT;
             match line {
+                // Over the other's ends, so that its name reads with them:
+                // `1:ENTROPIC` above `RANDOM`; moved left if it would pass
+                // the right edge.
                 Row::Other(other) => {
                     let mut name = TextBuf::<16>::new();
                     let app = host.at(other).map_or("--", |app| app.name());
                     let _ = write!(name, "{}:{app}", other + 1);
+                    let width = FONT_5X8.proportional_width_of(name.as_str());
+                    let left = theirs_column.min(WIDTH_I32 - width).max(TEXT_INSET);
                     text::draw(
                         frame,
                         name.as_str(),
-                        Point::new(TEXT_INSET, top),
+                        Point::new(left, top),
                         style.proportional(),
                     );
                 }
@@ -279,7 +293,7 @@ impl ReplacePage {
                     text::draw(
                         frame,
                         wire.own.name(host, position),
-                        Point::new(WIRE_INSET, top),
+                        Point::new(TEXT_INSET, top),
                         style.proportional(),
                     );
                     text::draw(frame, arrow, Point::new(arrow_column, top), style);
@@ -293,6 +307,18 @@ impl ReplacePage {
             }
         }
     }
+}
+
+/// The title: the applet replaced, then the one picked, `RATCHET>TONE`.
+fn title(current: AppId, target: AppId) -> TextBuf<32> {
+    let mut title = TextBuf::<32>::new();
+    let _ = write!(title, "{}>{}", current.name(), target.name());
+    title
+}
+
+/// Where the badge's band starts: its text and padding from the right edge.
+fn badge_left() -> i32 {
+    WIDTH_I32 - FONT_5X8.proportional_width_of(BADGE) - 2 * BADGE_PAD
 }
 
 /// `index` moved by `delta`, kept between 0 and `last`.
@@ -379,6 +405,22 @@ mod tests {
             "the left click confirms nothing"
         );
         assert_eq!(page.choice(), Choice::Keep);
+    }
+
+    #[test]
+    fn every_title_leaves_room_for_the_badge() {
+        use super::{TITLE_LEFT, badge_left, title};
+        use crate::text::fonts::FONT_5X8;
+        // The same applet picked again replaces nothing: no page.
+        for current in AppId::ALL {
+            for target in AppId::ALL.into_iter().filter(|&target| target != current) {
+                let width = FONT_5X8.proportional_width_of(title(current, target).as_str());
+                assert!(
+                    TITLE_LEFT + width < badge_left() - 1,
+                    "{current:?} > {target:?}"
+                );
+            }
+        }
     }
 
     #[test]

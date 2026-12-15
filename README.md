@@ -115,13 +115,17 @@ slot, then the categories; on the right, the apps of the highlighted one.
 When the app picked would replace one that another app reads, or that reads
 another (an input on the routing page such as `CLOCK <- 1:THRU`, or a
 setting's input in its submenu such as `=1:NOTE`), the menu does not replace
-it at once: the page `REPLACE` opens, titled `RATCHET -> TONE`
-(journal/D-048). It lists the links under the other app's slot and name:
+it at once: the page `REPLACE` opens, titled with the app replaced and
+the one picked, `ACIDITY>SUPERSAW`, and `LINKED` in inverse video at the
+top right (journal/D-048). It lists the links: on the left the app's own
+port or setting, on the right the other app's, with that app's slot and
+name above it:
 
 ```
-2:MELODY
-  BURST -> CLOCK     MELODY's CLOCK reads this app's BURST
-  CLOCK <- GATE      this app's CLOCK reads MELODY's GATE
+             1:ENTROPIC
+RESO      <- RANDOM        ACIDITY's RESO reads ENTROPIC's RANDOM
+             3:RATCHET
+GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
 ```
 
 * The left encoder scrolls the list, the right one picks a choice on the

@@ -103,6 +103,12 @@ Needs that appeared since:
 * the links the others read of the slot alone, the only ones the choice changes;
 * **every link of the slot, both ways, grouped by the other instance**.
 
+**Where the other instance's name goes on that page** ([R5](#r5)):
+
+* above its links, at the left, the first choice;
+* on each link's line, `RESO <- 1:ENTROPIC:RANDOM`;
+* **above the column of the other's ends**.
+
 ## 3. Decision
 
 **Sources:**
@@ -154,9 +160,10 @@ stay in the `Assign`, inert, for a jack picked again.
 * When the menu's click picks another applet for a slot that has a link, through an input port or an assignment,
   either way, the page `REPLACE` opens in its place; nothing is replaced yet. A slot without a link is replaced at
   once, as before.
-* The page lists the links grouped by the other instance (`2:RATCHET`), each as the slot's end, an arrow and the
-  other's end (`GATE -> CLOCK`, `CLOCK <- BURST`), a trigger port at `OFF` that follows a linked lane included; then
-  three choices, `KEEP`, `UNPLUG` and `CANCEL`, `CANCEL` first picked.
+* The title names the applet replaced and the one picked (`ACIDITY>SUPERSAW`), `LINKED` in inverse video at the top
+  right. The page lists the links grouped by the other instance, each as the slot's end, an arrow and the other's end
+  (`RESO <- RANDOM`), the other's slot and name (`1:ENTROPIC`) above its ends' column; a trigger port at `OFF` that
+  follows a linked lane is included. Then three choices, `KEEP`, `UNPLUG` and `CANCEL`, `CANCEL` first picked.
 * `KEEP` replaces the applet: the others' links stay and read the new applet's ports of the same rank, as before.
   `UNPLUG` replaces it and unplugs those links: an input port to `OFF` (`AppHost::unplug`), an assignment's input to
   none as the submenu's none, its settings kept inert, an entry left equal to none freed (`AssignPool::unplug`).
@@ -204,6 +211,8 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
   silent rule surprises in the other case, as keeping did.
 * **`CANCEL` first picked rather than `KEEP`** ([R5](#r5)). The click that opens the page is the
   menu's: a second one by habit changes nothing.
+* **The other's name above its ends rather than at the left or on each line** ([R5](#r5)). At the left it read as
+  the slot's own end's; on each line it does not fit 128 pixels.
 * **Both ways rather than the others' links alone** ([R5](#r5)). The links the applet reads are
   lost on either choice; the page is where the player learns it.
 
@@ -296,7 +305,11 @@ Drifts between the text and the code, found on consolidation:
 * Asked for: a warning when the menu replaces an applet present in the internal routing, saying who reads what, with
   the choice to switch keeping the links, to switch unplugging them, or to cancel.
 * The page `REPLACE` (`crate::replace`), opened by the menu's click on a slot with a link, either way; `KEEP`,
-  `UNPLUG`, `CANCEL`, the last picked first; the links listed by the other instance (`AppHost::wires`).
+  `UNPLUG`, `CANCEL`, the last picked first; the links listed by the other instance (`AppHost::wires`), its name
+  above its ends.
+* On trial: the title `RATCHET -> TONE` said nothing of why the page was up, now `LINKED` at the top right; the other
+  instance's name, at the left above its links, read as the slot's own end's, now above the other's ends. One line
+  per link, `RESO <- 1:ENTROPIC:RANDOM`, was rejected: it does not fit 128 pixels.
 * `UNPLUG` puts the others' input ports reading the slot to `OFF` and takes the input of the assignments that read
   it, their settings kept inert (`AppHost::unplug`, `AssignPool::unplug`). `KEEP` is the former behaviour.
 * Found at review: a host's `select_app` left the page open, its choice then undoing the host's; a trigger port
