@@ -11,6 +11,7 @@ Branche `catalyst`. Plan : [etape-26-catalyst.md](../etape-26-catalyst.md).
 | 26c | `CatalystApp`, guide, `AppId::Catalyst` dans `TRIGGERS`, 7 tests `Standalone`, 2 tests d'intégration (`tests/catalyst.rs`), scénario `catalyst` ; 21 scénarios recalés d'un appui de `down` (écrans inchangés), tests du menu et de `tui.rs` ; `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3s | ✅ |
 | 26d | Revue en contexte neuf, ci-dessous, et corrections | ✅ |
 | — | Après la revue, à la demande de l'utilisateur : les choix des ports nommés `TRIG1`–`TRIG4` et `ACC1`–`ACC4` (au lieu de `T1`–`T4`, `A1`–`A4`), plus explicites | ✅ |
+| 26e | À la demande de l'utilisateur (D-new-catalyst-applet R1) : mode `PRODUCT` (masques `0x0F0F` et `0xF003` du Numeric Repetitor sur les voies 3 et 4, puis le produit) ; `MOTHER` de 15 à 30 motifs, les quinze ajoutés tirés de la liste de Toussaint (2005, lue dans l'article) dans la rotation où ils se jouent, de 4 à 16 pas ; compteur bouclant sur 720 720 pas (PPCM de 1 à 16) ; 3 tests ajoutés, écrits avec le code et non vus échouer d'abord ; revue en contexte neuf, ci-dessous | ✅ |
 
 Les tests de 26b et 26c ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
 
@@ -44,6 +45,24 @@ suites :
 8. `every_value_fits_its_column` ne vérifiait que les valeurs par défaut : tous les noms de choix, `PRIME` 72,
    `FACTOR` 15.
 9. L'accélération de `PRIME` sur 72 valeurs dans une banque de 15 : avec le point 2.
+
+## Revue 26e (2026-12-15)
+
+Sous-agent Claude Code en contexte neuf, sur le diff du lot contre le commit de 26c–26d. Constats et suites :
+
+1. York-Samai dans la mauvaise rotation (`x x x x . x`, départ au troisième coup) : corrigé, `x x x x x .`, départ
+   au deuxième coup de E(5,6) comme le dit l'article ; test `the_added_mother_patterns_are_toussaint_s_in_their_rotation`,
+   qui transcrit à part les formes imprimées et le coup de départ de chacun des quinze ; vu échouer sur
+   l'ancienne rotation, puis passer.
+2. La ligne du lot ne disait pas si ses tests avaient été vus échouer : dit (non).
+3. « Deux mesures impaires du XXᵉ siècle » faux pour Moussorgsky (1874) : « Zappa, Moussorgsky ».
+4. `TESTING.md` 9.3s, étape 2, imprécis sur les longueurs : corrigé.
+5. Le « Fait quand » de 26f oubliait `PRODUCT` et un motif de longueur impaire : ajoutés.
+6. Commentaire de test (« every step ») : « every other step ».
+7. `factor_zero_gives_the_prime_in_every_mode` ne vérifiait pas `PRODUCT` sur la voie 2 : vérifié.
+8. Deux styles pour la même conversion `u32` → `usize` : un seul.
+9. L'ordre des bits des masques du Numeric Repetitor n'est pas publié pas à pas : l'ADR dit qu'il est déduit de son
+   manuel, le guide parle de produits « à la manière » du Numeric Repetitor.
 
 ## Réserves
 

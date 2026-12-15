@@ -14,11 +14,11 @@ D-new-catalyst-applet.
 
 * **Entrées** : `CLOCK` (`TR1`), `RESET` (`TR2`).
 * **Banques** (`BANK`) : `NUMERIC` (les 72 motifs de 16 pas qui remplissent les critères publiés du Numeric
-  Repetitor, un par rotation), `MOTHER` (15 motifs traditionnels de 8, 12 ou 16 pas), `EUCLID` (les 33 `E(k, n)`,
+  Repetitor, un par rotation), `MOTHER` (30 motifs traditionnels de 4 à 16 pas), `EUCLID` (les 33 `E(k, n)`,
   `0 < k < n`, `n` = 16, 12 ou 8). `PRIME` borné à la taille de la banque.
 * **Voies** : `FACTOR 1` à `FACTOR 4` (0 à 15), selon `MODIFY` : `SHIFT` (retard en pas), `MULT` (produit binaire
-  par `FACTOR + 1`), `SWAP` (le motif `FACTOR` places plus loin dans la banque). `FACTOR 0` donne `PRIME` dans les
-  trois modes. Chaque voie boucle sur la longueur de son motif.
+  par `FACTOR + 1`), `SWAP` (le motif `FACTOR` places plus loin dans la banque), `PRODUCT` (les masques du Numeric
+  Repetitor sur les voies 3 et 4, puis le produit). `FACTOR 0` donne `PRIME`, sauf sur ces deux voies en `PRODUCT`. Chaque voie boucle sur la longueur de son motif.
 * **Accents** (`ACCENT` : `OFF`, `NEXT`, `PREV`) : un coup accentué quand la voie voisine frappe au même pas, sauf
   si le coup précédent de la voie l'était.
 * **Ports** : `OUT1` à `OUT4`, chacun choisi parmi `TRIG1`–`TRIG4`, `ACC1`–`ACC4` (les coups accentués seuls) et
@@ -44,7 +44,8 @@ D-new-catalyst-applet.
 | 26b | Banques et voies (`bank.rs`, `lanes.rs`) | tests unitaires qui passent : `the_numeric_bank_is_every_pattern_meeting_its_criteria` (la table régénérée depuis les critères, 72 motifs), `the_numeric_bank_starts_with_four_on_the_floor`, `the_euclid_bank_is_every_euclidean_rhythm` (33 motifs, `k` coups répartis à un pas près, le premier pas frappé), `every_pattern_fits_its_length`, `factor_zero_gives_the_prime_in_every_mode`, `shift_delays_round_the_loop`, `mult_by_a_power_of_two_delays_and_an_odd_factor_keeps_step_one`, `swap_takes_a_pattern_further_round_the_bank`, `an_accent_needs_the_neighbour_and_never_comes_twice_in_a_row`, `lanes_of_different_lengths_loop_on_their_own`, `the_accents_as_played_follow_the_last_pass` |
 | 26c | `CatalystApp` (`mod.rs`, `README.md`), `AppId::Catalyst`, menu, scénario `oc-sim`, `README.md` racine, `docs/agents/code-map.md`, `TESTING.md` 9.3s | tests `Standalone` dans `catalyst::tests` : `every_parameter_is_its_setting`, `every_value_fits_its_column`, `prime_is_narrowed_to_its_bank`, `a_hit_is_high_while_the_clock_is_high`, `reset_arms_step_one`, `each_out_carries_its_pick` ; tests d'intégration `crates/oc-core/tests/catalyst.rs` : `an_out_clocks_notes_through_an_internal_port`, `loop_resets_notes_on_prime_s_first_step` ; `every_applet_comes_back_with_every_setting_moved` (`tests/patch.rs`) avec `CATALYST` ; scénario `catalyst` (`catalyst_plays_four_lanes_from_mother`) et les 21 scénarios qui traversent `TRIGGERS` dans le menu, un appui de `down` de plus ; tests du menu (`menu.rs`, `oc-sim/src/tui.rs`) à deux applets dans `TRIGGERS` ; `xtask/tests/applet_guides.rs` ; `cargo xtask ci` passe |
 | 26d | Revue en contexte neuf (`docs/agents/review.md`) et corrections | revue consignée dans `docs/plan/avancement/etape-26.md`, chaque constat corrigé ou en réserve ; `cargo xtask ci` passe |
-| 26e | Essai sur le module (`TESTING.md` 9.3s) et clôture | 9.3s vérifié sur le module (`cargo probe stats` : boucle < 1 ms ; les trois banques ; `MULT`, `SWAP` ; un accent sur un jack ; `OUT1` qui cadence `NOTES`), bilan dans `etape-26.md`, ce plan retiré, `PLAN.md` à ✅ |
+| 26e | Après la revue, à la demande de l'utilisateur (D-new-catalyst-applet R1) : mode `PRODUCT` (les masques du Numeric Repetitor sur les voies 3 et 4), `MOTHER` à 30 motifs de 4 à 16 pas (les rythmes euclidiens traditionnels de Toussaint, 2005), compteur bouclant sur 720 720 pas | tests qui passent : `product_masks_lanes_three_and_four_then_multiplies`, `the_counter_meets_every_length_again`, `factor_zero_gives_the_prime_in_every_mode` (sauf `PRODUCT` voies 3 et 4), `every_pattern_fits_its_length` (4 à 16 pas) ; `cargo xtask ci` passe |
+| 26f | Essai sur le module (`TESTING.md` 9.3s) et clôture | 9.3s vérifié sur le module (`cargo probe stats` : boucle < 1 ms ; les trois banques, un motif `MOTHER` de longueur impaire ; `MULT`, `SWAP`, `PRODUCT` ; un accent sur un jack ; `OUT1` qui cadence `NOTES`), bilan dans `etape-26.md`, ce plan retiré, `PLAN.md` à ✅ |
 
 ## Réserves
 

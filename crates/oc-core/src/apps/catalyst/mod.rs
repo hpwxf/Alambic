@@ -342,6 +342,7 @@ impl Settings {
                 self.bank,
                 usize::from(self.prime),
                 self.modify,
+                index,
                 self.factors[index],
             )
         })
@@ -436,7 +437,7 @@ impl CatalystApp {
     /// `PRIME`'s step reached last, from 0, `None` while armed.
     #[must_use]
     pub fn step(&self) -> Option<usize> {
-        let step = usize::from(self.lanes.step()?);
+        let step = usize::try_from(self.lanes.step()?).unwrap_or(0);
         Some(step % usize::from(self.prime_length.max(1)))
     }
 
@@ -660,7 +661,10 @@ impl CatalystApp {
     /// inverse video.
     fn render_lanes(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let patterns = self.with_inputs(assigned).patterns();
-        let reached = self.lanes.step().map(usize::from);
+        let reached = self
+            .lanes
+            .step()
+            .map(|step| usize::try_from(step).unwrap_or(0));
         for (row, (index, pattern)) in (0..).zip(patterns.iter().enumerate()) {
             let top = LANES_TOP + row * LANE_PITCH;
             let bottom = top + CELL_HEIGHT;
@@ -926,11 +930,11 @@ mod tests {
         };
         app.update(&input);
         let latched = app.with_inputs(&app.assigned());
-        assert_eq!(latched.prime, 14);
-        assert_eq!(latched.prime(), Bank::Mother.pattern(14));
-        // Fitted to MOTHER: the sweep spans its fifteen patterns.
+        assert_eq!(latched.prime, 29);
+        assert_eq!(latched.prime(), Bank::Mother.pattern(29));
+        // Fitted to MOTHER: the sweep spans its thirty patterns.
         let (low, high) = sweep(Setting::Prime, Bank::Mother).unwrap();
-        assert_eq!((low, high), (0, 1_400));
+        assert_eq!((low, high), (0, 2_900));
     }
 
     #[test]
@@ -941,13 +945,13 @@ mod tests {
             app.set(prime, ParamValue::Number(72)),
             Ok(ParamValue::Number(72))
         );
-        // MOTHER holds fifteen patterns: PRIME comes down to the last.
+        // MOTHER holds thirty patterns: PRIME comes down to the last.
         app.set(Setting::Bank.param(), ParamValue::Choice(1))
             .unwrap();
-        assert_eq!(app.get(prime), Some(ParamValue::Number(15)));
+        assert_eq!(app.get(prime), Some(ParamValue::Number(30)));
         assert_eq!(
             app.set(prime, ParamValue::Number(40)),
-            Ok(ParamValue::Number(15)),
+            Ok(ParamValue::Number(30)),
             "held within the bank"
         );
         assert_eq!(app.settings().bank, Bank::Mother);

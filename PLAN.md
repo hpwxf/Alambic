@@ -81,8 +81,8 @@ Lots 24a–24e faits, essayés par l'utilisateur dans Chrome et Safari, tout bon
 
 Plan : [etape-26-catalyst.md](docs/plan/etape-26-catalyst.md).
 
-Lots 26a–26d faits, revue en contexte neuf comprise ([etape-26.md](docs/plan/avancement/etape-26.md)). Reste :
+Lots 26a–26e faits, revue en contexte neuf comprise, puis `PRODUCT` et `MOTHER` à 30 motifs ([etape-26.md](docs/plan/avancement/etape-26.md)). Reste :
 
-* 26e — essai sur le module (`TESTING.md` 9.3s), clôture.
+* 26f — essai sur le module (`TESTING.md` 9.3s), clôture.
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

@@ -1468,13 +1468,16 @@ into drum voices or a scope.
    tempo; the lanes at the bottom show each hit, the reached step in inverse
    video. A pulse on `TR2` brings the next clock back to step 1.
 2. Banks: `BANK MOTHER`, `MODIFY SWAP`: A to D play four on the floor, the
-   backbeat, the off-beats and a rock kick; `PRIME` through the fifteen
-   patterns, the 12- and 8-step ones drifting against the 16-step ones and
-   meeting again. `BANK EUCLID`: `PRIME` 1 to 15 adds a hit at a time over 16
+   backbeat, the off-beats and a rock kick; `PRIME` through the thirty
+   patterns; from the 16th on, the shorter and odd-length ones (4 to 12
+   steps) drift against the 16-step ones and meet again. `BANK EUCLID`: `PRIME` 1 to 15 adds a hit at a time over 16
    steps. `BANK NUMERIC` with `PRIME` at 72: `PRIME` comes down to the bank's
    size when `BANK` changes.
 3. `MODIFY MULT`: `FACTOR 2` at 1, 3, 7 slides lane 2 later without wrapping;
    at an even value, lane 2 keeps step 1 and gains scattered hits.
+   `MODIFY PRODUCT`, `BANK NUMERIC`, `PRIME 72`, every `FACTOR` at 0: lanes 1
+   and 2 play the pattern, lane 3 only its hits on steps 1–4 and 9–12, lane 4
+   on steps 1–2 and 13–16.
 4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; `OUT4` to
    `ACC2`: D fires on the backbeat's first hit of each bar only (it meets four
    on the floor; the next is plain). The lanes show the accented hits as full

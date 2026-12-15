@@ -36,25 +36,35 @@ routing page, finds `OUT2` whether it carries `TRIG2` or `ACC1`. To clock
 
 ## Patterns and lanes
 
-**The banks** (`BANK`). A pattern is a loop of 8 to 16 steps, some hit.
+**The banks** (`BANK`). A pattern is a loop of 4 to 16 steps, some hit.
 
 * `NUMERIC`, 72 patterns of 16 steps, built from the Numeric Repetitor's
   published rules: a hit on step 1, 4 to 7 hits, never two in a row, never
   more than 5 steps of silence, and the two halves always within two hits of
   each other, whichever step the loop starts from. The sparsest come first
   (four on the floor is pattern 1), then the more even before the less.
-* `MOTHER`, 15 traditional patterns: four on the floor, the backbeat, the
-  off-beats, a rock kick; the shiko, son clave, soukous, rumba clave, bossa
-  nova and gahu patterns (16 steps); the fume-fume and the standard bell
-  pattern, or bembé (12 steps); the tresillo, the habanera and the
-  cinquillo (8 steps).
+* `MOTHER`, 30 traditional patterns:
+  * 1–4: four on the floor, the backbeat, the off-beats, a rock kick (16
+    steps);
+  * 5–10: the shiko, son clave, soukous, rumba clave, bossa nova and gahu
+    timelines (16 steps);
+  * 11–12: the fume-fume and the standard bell pattern, or bembé (12
+    steps);
+  * 13–15: the tresillo, the habanera and the cinquillo (8 steps);
+  * 16–30, Euclidean rhythms of world music in the rotation they are played
+    in (Toussaint, 2005): the cumbia or calypso (4 steps), the
+    khafif-e-ramal (5), the York-Samai (6), the ruchenitza, a Bulgarian
+    folk dance and the nawakhat (7), the Tuareg bendir (8), the aksak and
+    the agsag-samai (9), two odd meters, 4 and 5 hits on 11, the Venda
+    clapping and the Ashanti mpre bell (12), the samba and a Central
+    African necklace (16).
 * `EUCLID`, 33 Euclidean rhythms: `k` hits spread as evenly as can be over
   16 steps (`k` from 1 to 15), then over 12 (1 to 11), then over 8 (1 to 7),
   each starting on a hit.
 
 **The lanes.** Each lane takes `PRIME`'s pattern and changes it by its
-`FACTOR`, 0 to 15, the way `MODIFY` says. `FACTOR 0` always gives `PRIME`
-itself.
+`FACTOR`, 0 to 15, the way `MODIFY` says. `FACTOR 0` gives `PRIME` itself,
+but on `PRODUCT`'s lanes 3 and 4.
 
 * `SHIFT`: the pattern delayed by `FACTOR` steps, round its loop.
 * `MULT`: the pattern read as a binary number, step 1 its lowest digit,
@@ -62,11 +72,15 @@ itself.
   wrapping, so `FACTOR 1`, `3`, `7` and `15` slide it later and drop the hits
   past the end; an odd factor (`FACTOR` 0, 2, 4…) keeps step 1 and scatters
   new hits where the carries fall.
-* `SWAP`: the pattern `FACTOR` places further in the bank, round it. In
-  `MOTHER` or `EUCLID`, lanes of different lengths drift apart and meet
-  again every 48 steps at most: a polymeter.
+* `SWAP`: the pattern `FACTOR` places further in the bank, round it.
+* `PRODUCT`: products in the manner of the Numeric Repetitor's, `MULT` on a
+  part of the pattern: lanes 1 and 2 take it whole, lane 3 keeps steps 1–4 and 9–12,
+  lane 4 steps 1–2 and 13–16, then each is multiplied by `FACTOR + 1`. On
+  a pattern shorter than 16 steps, the steps past its end are gone already.
 
-Each lane loops on its own pattern's length.
+Each lane loops on its own pattern's length: in `SWAP` over `MOTHER` or
+`EUCLID`, lanes of different lengths drift apart and meet again, a
+polymeter.
 
 **Accents** (`ACCENT`). With `NEXT`, a hit of a lane is accented when the
 next lane (the first, for lane 4) hits on the same step; with `PREV`, the
@@ -81,8 +95,8 @@ is on screen. The left encoder picks a row, the right one changes it.
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|
 | 1 | `BANK` | `NUMERIC`, `MOTHER`, `EUCLID` | `NUMERIC` | where `PRIME` picks its pattern; `PRIME` comes down to the bank's last if it is past it |
-| 1 | `PRIME` | 1 to the bank's size (72, 15, 33) | 1 | the base pattern |
-| 1 | `MODIFY` | `SHIFT`, `MULT`, `SWAP` | `SHIFT` | how each `FACTOR` derives its lane |
+| 1 | `PRIME` | 1 to the bank's size (72, 30, 33) | 1 | the base pattern |
+| 1 | `MODIFY` | `SHIFT`, `MULT`, `SWAP`, `PRODUCT` | `SHIFT` | how each `FACTOR` derives its lane |
 | 1 | `ACCENT` | `OFF`, `NEXT`, `PREV` | `PREV` | which lane a lane's accents follow |
 | 2 | `FACTOR 1` to `FACTOR 4` | 0–15 | 0, 1, 2, 3 | each lane's factor: at start, four lanes a step apart |
 | 3 | `OUT1` to `OUT4` | `TRIG1`–`TRIG4`, `ACC1`–`ACC4`, `LOOP` | `TRIG1` to `TRIG4` | what each port carries |

@@ -1,10 +1,10 @@
 //! `CATALYST`'s patterns and their three banks (journal/D-new-catalyst-applet).
 //!
-//! A pattern is a set of hits on 8 to 16 steps, bit `i` for step `i + 1`.
+//! A pattern is a set of hits on 4 to 16 steps, bit `i` for step `i + 1`.
 //! The banks are constant tables: `NUMERIC` is generated from the Numeric
 //! Repetitor's published criteria (a test regenerates it), `MOTHER` holds
-//! traditional patterns, `EUCLID` every Euclidean rhythm on 16, 12 and 8
-//! steps, built at compile time.
+//! traditional patterns of 4 to 16 steps, `EUCLID` every Euclidean rhythm
+//! on 16, 12 and 8 steps, built at compile time.
 
 /// The longest pattern.
 pub const MAX_LENGTH: u8 = 16;
@@ -204,9 +204,11 @@ const fn steps<const N: usize>(length: u8, hits: [u8; N]) -> Pattern {
 }
 
 /// Traditional patterns, in the order of the guide: four Western ones, the
-/// six 16-step patterns of the clave family, two 12-step bell patterns and
-/// three 8-step Afro-Cuban cells.
-const MOTHER: [Pattern; 15] = [
+/// six 16-step timelines of the clave family, two 12-step bell patterns,
+/// three 8-step Afro-Cuban cells, then fifteen Euclidean rhythms of world
+/// music by length, each in the rotation it is played in (Toussaint, "The
+/// Euclidean Algorithm Generates Traditional Musical Rhythms", 2005).
+const MOTHER: [Pattern; 30] = [
     // Four on the floor, the backbeat, the off-beats, a rock kick.
     steps(16, [0, 4, 8, 12]),
     steps(16, [4, 12]),
@@ -226,6 +228,31 @@ const MOTHER: [Pattern; 15] = [
     steps(8, [0, 3, 6]),
     steps(8, [0, 3, 4, 6]),
     steps(8, [0, 2, 3, 5, 6]),
+    // E(3,4): cumbia, calypso.
+    steps(4, [0, 2, 3]),
+    // E(2,5): khafif-e-ramal.
+    steps(5, [0, 2]),
+    // E(5,6) from its second hit: York-Samai.
+    steps(6, [0, 1, 2, 3, 4]),
+    // E(3,7): ruchenitza; E(4,7): a Bulgarian folk dance; E(5,7): nawakhat.
+    steps(7, [0, 2, 4]),
+    steps(7, [0, 2, 4, 6]),
+    steps(7, [0, 2, 3, 5, 6]),
+    // E(7,8): the Tuareg bendir.
+    steps(8, [0, 2, 3, 4, 5, 6, 7]),
+    // E(4,9): aksak; E(5,9): agsag-samai.
+    steps(9, [0, 2, 4, 6]),
+    steps(9, [0, 2, 4, 6, 8]),
+    // E(4,11) and E(5,11): two odd meters (Zappa, Moussorgsky).
+    steps(11, [0, 3, 6, 9]),
+    steps(11, [0, 2, 4, 6, 8]),
+    // E(5,12): Venda clapping; E(7,12): the Ashanti mpre bell.
+    steps(12, [0, 3, 5, 8, 10]),
+    steps(12, [0, 2, 3, 5, 7, 8, 10]),
+    // E(7,16) from its last hit: samba; E(9,16): a Central African
+    // necklace.
+    steps(16, [0, 2, 5, 7, 9, 12, 14]),
+    steps(16, [0, 2, 3, 5, 7, 9, 10, 12, 14]),
 ];
 
 /// `E(k, n)`: `k` hits spread as evenly as can be over `n` steps, the
@@ -360,15 +387,61 @@ mod tests {
         }
     }
 
+    /// Toussaint's Euclidean rhythms of world music (2005) as the paper
+    /// prints them, and the hit each is played from: `MOTHER`'s 16th to
+    /// 30th patterns.
+    const TOUSSAINT: [(&str, usize); 15] = [
+        ("x.xx", 0),
+        ("x.x..", 0),
+        ("x.xxxx", 1),
+        ("x.x.x..", 0),
+        ("x.x.x.x", 0),
+        ("x.xx.xx", 0),
+        ("x.xxxxxx", 0),
+        ("x.x.x.x..", 0),
+        ("x.x.x.x.x", 0),
+        ("x..x..x..x.", 0),
+        ("x.x.x.x.x..", 0),
+        ("x..x.x..x.x.", 0),
+        ("x.xx.x.xx.x.", 0),
+        ("x..x.x.x..x.x.x.", 6),
+        ("x.xx.x.x.xx.x.x.", 0),
+    ];
+
+    #[test]
+    fn the_added_mother_patterns_are_toussaint_s_in_their_rotation() {
+        for (offset, (printed, onset)) in TOUSSAINT.iter().enumerate() {
+            let hits: Vec<usize> = printed
+                .char_indices()
+                .filter(|&(_, c)| c == 'x')
+                .map(|(step, _)| step)
+                .collect();
+            let length = printed.len();
+            let from = hits[*onset];
+            let played: Vec<usize> = {
+                let mut steps: Vec<usize> = hits
+                    .iter()
+                    .map(|hit| (hit + length - from) % length)
+                    .collect();
+                steps.sort_unstable();
+                steps
+            };
+            let pattern = Bank::Mother.pattern(15 + offset);
+            assert_eq!(usize::from(pattern.length()), length, "{printed}");
+            let ours: Vec<usize> = (0..length).filter(|&step| pattern.hits_at(step)).collect();
+            assert_eq!(ours, played, "{printed} from hit {onset}");
+        }
+    }
+
     #[test]
     fn every_pattern_fits_its_length() {
         for bank in Bank::ALL {
             assert!(bank.size() > 0);
             for (index, pattern) in bank.patterns().iter().enumerate() {
                 let length = pattern.length();
-                assert!((8..=MAX_LENGTH).contains(&length), "{bank:?} {index}");
+                assert!((4..=MAX_LENGTH).contains(&length), "{bank:?} {index}");
                 assert_eq!(
-                    CYCLE % u16::from(length),
+                    CYCLE % u32::from(length),
                     0,
                     "{bank:?} {index}: the counter wraps on its loop"
                 );
