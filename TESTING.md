@@ -367,7 +367,11 @@ Before *Power on*, the guide panel lists the guides; once on, it shows
 the guide again; then it follows the focus to the applet launched, the
 browser's back button not stepping through it. A link to another applet's
 guide (`NOTES` to `MELODY`) opens it in the panel; then `m` still opens the
-menu, the guide's frame passing its keys on.
+menu, the guide's frame passing its keys on. Browse the panel (the list,
+`CATALYST`, its catalogue of patterns, back to its guide): the browser's back
+button stays where it was (`history.length` unchanged); the panel's *Back*
+walks the pages left, then shows the list of the guides, where it is
+disabled; *open in a new tab* follows the page shown.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.

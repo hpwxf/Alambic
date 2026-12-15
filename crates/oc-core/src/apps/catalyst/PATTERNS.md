@@ -83,7 +83,7 @@ last hit was accented: never two accents in a row on a lane.
 ### The four modes
 
 <!-- BEGIN GENERATED modes -->
-`PRIME` is `MOTHER` 6 (`SON`), the `FACTOR`s 0, 1, 2 and 3.
+`PRIME` is `MOTHER` 6 (`SON`), `FACTOR` 0, 1, 2 and 3.
 
 `SHIFT`:
 
@@ -124,7 +124,7 @@ lane 4  FACTOR  3  ··■·│····│····│··■·
 
 ### Accents
 
-`MOTHER` 1, `SWAP`, `FACTOR`s 0, 1, 2 and 3, `ACCENT PREV`, after one pass
+`MOTHER` 1, `SWAP`, `FACTOR` 0, 1, 2 and 3, `ACCENT PREV`, after one pass
 of 16 clocks. Lane 2's backbeat meets lane 1's four on the floor on step 5,
 accented; it meets it again on step 13 but stays plain, its last hit having
 been accented. Lane 4's kick meets lane 3's off-beat on step 11. Lane 1

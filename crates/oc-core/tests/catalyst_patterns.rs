@@ -114,13 +114,13 @@ fn lanes_block(bank: Bank, prime: usize, modify: Modify, factors: [u8; LANES]) -
     out
 }
 
-/// One example per mode on the same `PRIME`, `FACTOR`s 0 to 3.
+/// One example per mode on the same `PRIME`, `FACTOR` 0 to 3.
 fn modes() -> String {
     let mut out = String::new();
     let (bank, prime) = (Bank::Mother, 5);
     writeln!(
         out,
-        "`PRIME` is `MOTHER` {} (`{}`), the `FACTOR`s 0, 1, 2 and 3.\n",
+        "`PRIME` is `MOTHER` {} (`{}`), `FACTOR` 0, 1, 2 and 3.\n",
         prime + 1,
         bank.name(prime).unwrap()
     )
@@ -135,7 +135,7 @@ fn modes() -> String {
 }
 
 /// A groove played for a whole pass with its accents: `MOTHER` 1, `SWAP`,
-/// `FACTOR`s 0 to 3, `ACCENT PREV`.
+/// `FACTOR` 0 to 3, `ACCENT PREV`.
 fn accents() -> String {
     let (bank, prime) = (Bank::Mother, 0);
     let patterns: [Pattern; LANES] = core::array::from_fn(|index| {
