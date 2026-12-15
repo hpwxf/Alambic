@@ -26,6 +26,7 @@
 
 pub mod acidity;
 pub mod bus;
+pub mod catalyst;
 pub mod common;
 pub mod contour;
 pub mod diagnostic;

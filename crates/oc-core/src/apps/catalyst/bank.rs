@@ -1,0 +1,384 @@
+//! `CATALYST`'s patterns and their three banks (journal/D-new-catalyst-applet).
+//!
+//! A pattern is a set of hits on 8 to 16 steps, bit `i` for step `i + 1`.
+//! The banks are constant tables: `NUMERIC` is generated from the Numeric
+//! Repetitor's published criteria (a test regenerates it), `MOTHER` holds
+//! traditional patterns, `EUCLID` every Euclidean rhythm on 16, 12 and 8
+//! steps, built at compile time.
+
+/// The longest pattern.
+pub const MAX_LENGTH: u8 = 16;
+
+/// A looping pattern of hits: bit `i` of `hits` is step `i + 1`, on
+/// `length` steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pattern {
+    hits: u16,
+    length: u8,
+}
+
+impl Pattern {
+    /// `hits` on `length` steps (1 to [`MAX_LENGTH`]), the bits past the
+    /// length dropped.
+    #[must_use]
+    pub const fn new(hits: u16, length: u8) -> Self {
+        let length = if length == 0 {
+            1
+        } else if length > MAX_LENGTH {
+            MAX_LENGTH
+        } else {
+            length
+        };
+        Self {
+            hits: hits & mask(length),
+            length,
+        }
+    }
+
+    /// The hits, bit `i` for step `i + 1`.
+    #[must_use]
+    pub const fn hits(self) -> u16 {
+        self.hits
+    }
+
+    /// Its steps.
+    #[must_use]
+    pub const fn length(self) -> u8 {
+        self.length
+    }
+
+    /// Whether it hits on `step`, counted from 0 round its loop.
+    #[must_use]
+    pub const fn hits_at(self, step: usize) -> bool {
+        self.hits >> (step % self.length as usize) & 1 == 1
+    }
+
+    /// Its number of hits.
+    #[must_use]
+    pub const fn count(self) -> u32 {
+        self.hits.count_ones()
+    }
+
+    /// The pattern delayed by `steps`, round its loop: what step 1 played,
+    /// step `steps + 1` plays.
+    #[must_use]
+    pub const fn delayed(self, steps: u8) -> Self {
+        let by = steps % self.length;
+        if by == 0 {
+            return self;
+        }
+        let rotated = (self.hits << by) | (self.hits >> (self.length - by));
+        Self::new(rotated, self.length)
+    }
+
+    /// The pattern read as a binary number, step 1 its lowest bit,
+    /// multiplied by `factor` and kept to its length: a power of two delays
+    /// it without wrapping, an odd factor keeps step 1.
+    #[must_use]
+    pub const fn times(self, factor: u16) -> Self {
+        let product = (self.hits as u32).wrapping_mul(factor as u32);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the product is kept to the pattern's length, at most 16 bits"
+        )]
+        let kept = product as u16;
+        Self::new(kept, self.length)
+    }
+}
+
+/// The bits of `length` steps.
+const fn mask(length: u8) -> u16 {
+    if length >= 16 {
+        u16::MAX
+    } else {
+        (1 << length) - 1
+    }
+}
+
+/// Where `PRIME` picks its pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bank {
+    /// 16-step patterns meeting the Numeric Repetitor's criteria.
+    Numeric,
+    /// Traditional patterns.
+    Mother,
+    /// Euclidean rhythms.
+    Euclid,
+}
+
+/// The banks' names, in the order of [`Bank::ALL`].
+pub const BANK_NAMES: [&str; 3] = ["NUMERIC", "MOTHER", "EUCLID"];
+
+/// The patterns in the largest bank.
+pub const MAX_PATTERNS: usize = NUMERIC.len();
+
+impl Bank {
+    /// Every bank, in the order of their names.
+    pub const ALL: [Self; 3] = [Self::Numeric, Self::Mother, Self::Euclid];
+
+    /// Its index in [`Self::ALL`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The bank at `index`, the last past them.
+    #[must_use]
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            0 => Self::Numeric,
+            1 => Self::Mother,
+            _ => Self::Euclid,
+        }
+    }
+
+    /// Its patterns, in the order `PRIME` walks them.
+    #[must_use]
+    pub const fn patterns(self) -> &'static [Pattern] {
+        match self {
+            Self::Numeric => &NUMERIC,
+            Self::Mother => &MOTHER,
+            Self::Euclid => &EUCLID,
+        }
+    }
+
+    /// Its number of patterns, never none.
+    #[must_use]
+    pub const fn size(self) -> usize {
+        self.patterns().len()
+    }
+
+    /// The pattern at `index`, round the bank.
+    #[must_use]
+    pub const fn pattern(self, index: usize) -> Pattern {
+        let patterns = self.patterns();
+        patterns[index % patterns.len()]
+    }
+}
+
+/// 16 steps each.
+const fn sixteen<const N: usize>(hits: [u16; N]) -> [Pattern; N] {
+    let mut patterns = [Pattern {
+        hits: 0,
+        length: 16,
+    }; N];
+    let mut index = 0;
+    while index < N {
+        patterns[index] = Pattern::new(hits[index], 16);
+        index += 1;
+    }
+    patterns
+}
+
+/// Every 16-step pattern with a hit on step 1, 4 to 7 hits, no two hits in a
+/// row and no gap over 6 steps round the loop, and in every rotation its two
+/// halves within two hits of each other; of each set of rotations, the one
+/// with the smallest value. Ordered by number of hits, then by the sum of
+/// the squares of the gaps (the most even first), then by value
+/// (`the_numeric_bank_is_every_pattern_meeting_its_criteria` regenerates
+/// it).
+const NUMERIC: [Pattern; 72] = sixteen([
+    0x1111, 0x0889, 0x0891, 0x0911, 0x0849, 0x0909, //
+    0x0449, 0x0489, 0x0491, 0x0845, 0x0851, 0x0885, //
+    0x0445, 0x0451, 0x0511, 0x0425, 0x0429, 0x0485, //
+    0x04A1, 0x0509, 0x0521, 0x0415, 0x0505, 0x1249, //
+    0x1125, 0x1129, 0x1149, 0x1225, 0x1229, 0x1245, //
+    0x0925, 0x0929, 0x0949, 0x0A49, 0x1115, 0x1145, //
+    0x0915, 0x0945, 0x0A25, 0x0A29, 0x0A45, 0x0A89, //
+    0x0525, 0x0A15, 0x0515, 0x0545, 0x2495, 0x24A5, //
+    0x2525, 0x1255, 0x1295, 0x12A5, 0x12A9, 0x1495, //
+    0x14A5, 0x14A9, 0x1525, 0x1529, 0x1549, 0x1155, //
+    0x1455, 0x1515, 0x0955, 0x0A55, 0x0A95, 0x0AA5, //
+    0x0AA9, 0x0555, 0x2555, 0x2955, 0x2A55, 0x1555, //
+]);
+
+/// A pattern from its steps, counted from 0.
+const fn steps<const N: usize>(length: u8, hits: [u8; N]) -> Pattern {
+    let mut bits = 0;
+    let mut index = 0;
+    while index < N {
+        bits |= 1 << hits[index];
+        index += 1;
+    }
+    Pattern::new(bits, length)
+}
+
+/// Traditional patterns, in the order of the guide: four Western ones, the
+/// six 16-step patterns of the clave family, two 12-step bell patterns and
+/// three 8-step Afro-Cuban cells.
+const MOTHER: [Pattern; 15] = [
+    // Four on the floor, the backbeat, the off-beats, a rock kick.
+    steps(16, [0, 4, 8, 12]),
+    steps(16, [4, 12]),
+    steps(16, [2, 6, 10, 14]),
+    steps(16, [0, 8, 10]),
+    // Shiko, son, soukous, rumba, bossa nova, gahu.
+    steps(16, [0, 4, 6, 10, 12]),
+    steps(16, [0, 3, 6, 10, 12]),
+    steps(16, [0, 3, 6, 10, 11]),
+    steps(16, [0, 3, 7, 10, 12]),
+    steps(16, [0, 3, 6, 10, 13]),
+    steps(16, [0, 3, 6, 10, 14]),
+    // Fume-fume, the standard bell pattern (bembé).
+    steps(12, [0, 2, 4, 7, 9]),
+    steps(12, [0, 2, 4, 5, 7, 9, 11]),
+    // Tresillo, habanera, cinquillo.
+    steps(8, [0, 3, 6]),
+    steps(8, [0, 3, 4, 6]),
+    steps(8, [0, 2, 3, 5, 6]),
+];
+
+/// `E(k, n)`: `k` hits spread as evenly as can be over `n` steps, the
+/// first step a hit (a hit wherever `i·k mod n < k`).
+const fn euclid(hits: u8, length: u8) -> Pattern {
+    let mut bits = 0;
+    let mut step = 0;
+    while step < length {
+        if (step as u16 * hits as u16) % (length as u16) < hits as u16 {
+            bits |= 1 << step;
+        }
+        step += 1;
+    }
+    Pattern::new(bits, length)
+}
+
+/// The Euclidean rhythms of [`EUCLID`]'s lengths.
+const EUCLID_LENGTHS: [u8; 3] = [16, 12, 8];
+
+/// Every `E(k, n)` with `0 < k < n`, for `n` = 16, 12 then 8, `k` rising.
+const EUCLID: [Pattern; 33] = {
+    let mut patterns = [Pattern {
+        hits: 0,
+        length: 16,
+    }; 33];
+    let mut index = 0;
+    let mut which = 0;
+    while which < EUCLID_LENGTHS.len() {
+        let length = EUCLID_LENGTHS[which];
+        let mut hits = 1;
+        while hits < length {
+            patterns[index] = euclid(hits, length);
+            index += 1;
+            hits += 1;
+        }
+        which += 1;
+    }
+    patterns
+};
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec::Vec;
+
+    use super::{Bank, MAX_LENGTH, Pattern};
+    use crate::apps::catalyst::lanes::CYCLE;
+
+    /// The gaps between the hits of a 16-step pattern, round the loop.
+    fn gaps(hits: u16) -> Vec<u32> {
+        let steps: Vec<u32> = (0..16).filter(|step| hits >> step & 1 == 1).collect();
+        (0..steps.len())
+            .map(|index| {
+                let next = steps[(index + 1) % steps.len()];
+                (next + 16 - steps[index] - 1) % 16 + 1
+            })
+            .collect()
+    }
+
+    /// The Numeric Repetitor's criteria, as published.
+    fn meets_the_criteria(hits: u16) -> bool {
+        let count = hits.count_ones();
+        if hits & 1 == 0 || !(4..=7).contains(&count) {
+            return false;
+        }
+        let gaps = gaps(hits);
+        if gaps.iter().any(|&gap| !(2..=6).contains(&gap)) {
+            return false;
+        }
+        (0..16).all(|by| {
+            let rotated = hits.rotate_right(by);
+            (rotated & 0xFF)
+                .count_ones()
+                .abs_diff((rotated >> 8).count_ones())
+                <= 2
+        })
+    }
+
+    #[test]
+    fn the_numeric_bank_is_every_pattern_meeting_its_criteria() {
+        let mut expected: Vec<u16> = (0..=u16::MAX)
+            .filter(|&hits| meets_the_criteria(hits))
+            .map(|hits| {
+                (0..16)
+                    .map(|by| hits.rotate_right(by))
+                    .filter(|rotated| rotated & 1 == 1)
+                    .min()
+                    .unwrap()
+            })
+            .collect();
+        expected.sort_unstable();
+        expected.dedup();
+        expected.sort_by_key(|&hits| {
+            let evenness: u32 = gaps(hits).iter().map(|gap| gap * gap).sum();
+            (hits.count_ones(), evenness, hits)
+        });
+        let bank: Vec<u16> = Bank::Numeric.patterns().iter().map(|p| p.hits()).collect();
+        assert_eq!(bank, expected);
+        assert_eq!(bank.len(), 72);
+    }
+
+    #[test]
+    fn the_numeric_bank_starts_with_four_on_the_floor() {
+        assert_eq!(Bank::Numeric.pattern(0), Pattern::new(0x1111, 16));
+    }
+
+    #[test]
+    fn the_euclid_bank_is_every_euclidean_rhythm() {
+        let bank = Bank::Euclid.patterns();
+        assert_eq!(bank.len(), 15 + 11 + 7);
+        let mut index = 0;
+        for length in [16_u8, 12, 8] {
+            for hits in 1..u32::from(length) {
+                let pattern = bank[index];
+                index += 1;
+                assert_eq!(pattern.length(), length);
+                assert_eq!(pattern.count(), hits, "E({hits}, {length})");
+                assert!(pattern.hits_at(0), "E({hits}, {length}) starts on a hit");
+                let at: Vec<usize> = (0..usize::from(length))
+                    .filter(|&step| pattern.hits_at(step))
+                    .collect();
+                let spans: Vec<usize> = (0..at.len())
+                    .map(|i| {
+                        (at[(i + 1) % at.len()] + usize::from(length) - at[i] - 1)
+                            % usize::from(length)
+                            + 1
+                    })
+                    .collect();
+                let (low, high) = (spans.iter().min().unwrap(), spans.iter().max().unwrap());
+                assert!(high - low <= 1, "E({hits}, {length}) evenly: {spans:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_pattern_fits_its_length() {
+        for bank in Bank::ALL {
+            assert!(bank.size() > 0);
+            for (index, pattern) in bank.patterns().iter().enumerate() {
+                let length = pattern.length();
+                assert!((8..=MAX_LENGTH).contains(&length), "{bank:?} {index}");
+                assert_eq!(
+                    CYCLE % u16::from(length),
+                    0,
+                    "{bank:?} {index}: the counter wraps on its loop"
+                );
+                assert!(pattern.count() > 0, "{bank:?} {index}: some hit");
+                assert_eq!(
+                    u32::from(pattern.hits()) >> length,
+                    0,
+                    "{bank:?} {index}: no hit past its length"
+                );
+            }
+        }
+    }
+}
