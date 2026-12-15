@@ -106,7 +106,8 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   `README.md` into `dist/web/sim/guides/<directory>/`, with the images it
   shows, and writes `guides/index.json`, the map from an applet's index
   (`AppId::index`, which the module reports in its status block) to its
-  guide. It fails on an applet without a guide or with two, a title
+  guide, and where the list of guides is, shown while the app menu is
+  open (the status block says so too). It fails on an applet without a guide or with two, a title
   (`` # `NAME` ``) naming no applet, a link other than to another guide
   (`../<directory>/README.md`, no anchor: headings carry no identifier) or
   an address, or an image outside the guide's directory. Their style sheet is

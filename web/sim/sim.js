@@ -22,6 +22,8 @@ let cvRange = null;
  * in the module's list of applets; the module's `STATUS_APP`.
  */
 const STATUS_APP = 18;
+/** Where it says whether the app menu is open, 1 or 0; the module's `STATUS_MENU`. */
+const STATUS_MENU = 19;
 
 /** Scope colours by output, on a dark background. */
 const TRACE = ["#7fd1ff", "#ffb86b", "#9be38f", "#e59bff"];
@@ -61,8 +63,10 @@ let demos = [];
  * `guides/index.json`; built with the page (journal/D-064).
  */
 let guides = new Map();
-/** The applet whose guide the panel shows, -1 for none yet. */
-let guideApp = -1;
+/** The list of guides under `guides/`, shown while the app menu is open. */
+let guideList = null;
+/** What the panel shows: an applet's index, "menu" for the list, null for none yet. */
+let guideShown = null;
 /** What `images` replies are for: a download. */
 let pendingDownload = null;
 
@@ -371,7 +375,7 @@ function drawView({ pixels, status, scope }) {
   $("btn-up").classList.toggle("held", buttons[2] !== 0);
   $("btn-down").classList.toggle("held", buttons[3] !== 0);
   $("status").textContent = `${context.sampleRate} Hz · ${formatTime(ticks)}`;
-  showGuide(status[STATUS_APP]);
+  showGuide(status[STATUS_MENU] ? "menu" : status[STATUS_APP]);
 }
 
 function volts(millivolts) {
@@ -866,23 +870,25 @@ async function loadGuides() {
     if (!response.ok) return;
     const map = await response.json();
     guides = new Map((map.guides || []).map((entry) => [entry.app, entry]));
+    guideList = map.list || null;
   } catch (_) {
     // The panel keeps the list of guides it opened on.
   }
 }
 
 /**
- * Shows the guide of applet `app` in the panel once the focus moves to it.
- * A reader browsing the guides keeps the page they chose until the focus
- * moves again.
+ * Shows in the panel the guide of applet `app` once the focus moves to it,
+ * or the list of guides, the applets on offer, once `app` is "menu": the
+ * app menu opened. A reader browsing the guides keeps the page they chose
+ * until either changes.
  */
 function showGuide(app) {
-  if (app === guideApp) return;
-  const entry = guides.get(app);
+  if (app === guideShown) return;
+  const entry = app === "menu" ? (guideList && { name: null, path: guideList }) : guides.get(app);
   if (!entry) return;
-  guideApp = app;
+  guideShown = app;
   const url = new URL(`guides/${entry.path}`, location.href).href;
-  $("guide-title").textContent = `Guide: ${entry.name}`;
+  $("guide-title").textContent = entry.name ? `Guide: ${entry.name}` : "Applet guides";
   $("guide-open").href = url;
   // Replaced rather than navigated: the panel adds no step to the page's
   // history, which the browser's back button would walk through.

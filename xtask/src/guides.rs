@@ -40,7 +40,8 @@ const STYLE_SOURCE: &str = "web/sim/guides/guide.css";
 /// The guides' style sheet, under `guides/`.
 const STYLE: &str = "guide.css";
 
-/// The map from an applet's index to its guide, for the page.
+/// The map from an applet's index to its guide, and where the list of
+/// guides is, which the page shows while the app menu is open.
 const MAP: &str = "index.json";
 
 /// Each guide's page, and the list of them, in its directory.
@@ -131,11 +132,14 @@ pub(crate) fn build(root: &Path, out: &Path) -> Result<usize> {
         &format!("{STYLE}?v={style_version}"),
         &format!(
             "<h1>The applets' guides</h1>\n<p>Once the module runs, the guide of the applet on \
-             screen shows here. Every applet's:</p>\n<ul class=\"list\">\n{list}</ul>\n"
+             screen shows here, and this list while the app menu is open. Every applet's:</p>\n\
+             <ul class=\"list\">\n{list}</ul>\n"
         ),
     );
     write(&out.join(PAGE), index.as_bytes())?;
-    let map = serde_json::to_string_pretty(&serde_json::json!({ "guides": entries }))?;
+    let list = format!("./?v={}", fingerprint(index.as_bytes()));
+    let map =
+        serde_json::to_string_pretty(&serde_json::json!({ "list": list, "guides": entries }))?;
     write(&out.join(MAP), map.as_bytes())?;
     Ok(guides.len())
 }
@@ -521,6 +525,8 @@ mod tests {
         }
         assert!(out.join("entropic").join("pink.png").is_file());
         assert!(out.join("index.html").is_file());
+        let list = map["list"].as_str().unwrap();
+        assert!(list.starts_with("./?v="), "{list}");
         fs::remove_dir_all(&out).unwrap();
     }
 }

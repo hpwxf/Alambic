@@ -53,13 +53,19 @@ pub const INBOX_MAX: usize = if MEMORY_FLASH_BYTES > PATCH_MEMORY_FLASH_BYTES {
 ///
 /// Layout: the outputs' last samples (4, mV), the CV inputs (4, mV), the
 /// trigger inputs (4, 0 or 1), the buttons held (4, 0 or 1), the ticks run
-/// (low and high 31 bits), the applet with the focus ([`STATUS_APP`]).
-pub const STATUS_LEN: usize = 2 * CV_CHANNELS + TRIGGER_CHANNELS + BUTTONS + 3;
+/// (low and high 31 bits), the applet with the focus ([`STATUS_APP`]),
+/// whether the app menu is open ([`STATUS_MENU`]).
+pub const STATUS_LEN: usize = 2 * CV_CHANNELS + TRIGGER_CHANNELS + BUTTONS + 4;
 
 /// Where [`oc_sim_status`]'s block holds the applet with the focus, by its
 /// index in `AppId::ALL`: the page shows its guide (journal/D-064,
 /// R-new-guides).
-pub const STATUS_APP: usize = STATUS_LEN - 1;
+pub const STATUS_APP: usize = STATUS_LEN - 2;
+
+/// Where [`oc_sim_status`]'s block says whether the app menu is open (1)
+/// or not (0): the page then shows the list of guides, the applets the
+/// menu offers (journal/D-064, R-new-guides).
+pub const STATUS_MENU: usize = STATUS_LEN - 1;
 
 thread_local! {
     static SIM: RefCell<Option<WebSim>> = const { RefCell::new(None) };
@@ -284,6 +290,7 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
         let mut status = [0; STATUS_LEN];
         let ticks = sim.ticks();
         let app = i32::try_from(sim.simulator().current_app().index()).unwrap_or_default();
+        let menu = i32::from(sim.simulator().menu_is_open());
         let fields = sim
             .played()
             .into_iter()
@@ -294,7 +301,7 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
                 [ticks, ticks >> 31]
                     .map(|part| i32::try_from(part & 0x7FFF_FFFF).unwrap_or_default()),
             )
-            .chain([app]);
+            .chain([app, menu]);
         for (slot, value) in status.iter_mut().zip(fields) {
             *slot = value;
         }
@@ -532,6 +539,26 @@ mod tests {
         );
     }
 
+    /// While the app menu is open the page shows the list of guides
+    /// rather than the focused applet's (journal/D-064, R-new-guides).
+    #[test]
+    fn the_status_says_when_the_app_menu_is_open() {
+        assert_eq!(oc_sim_start(48_000), 48_000);
+        let _ = oc_sim_render(128);
+        let _ = oc_sim_status();
+        assert_eq!(STATUS.with_borrow(|block| block[STATUS_MENU]), 0);
+
+        // The splash takes no gesture.
+        with_sim((), |sim| sim.simulator().skip_splash());
+        oc_sim_chord();
+        for _ in 0..40 {
+            let _ = oc_sim_render(128);
+        }
+        assert!(with_sim(false, |sim| sim.simulator().menu_is_open()));
+        let _ = oc_sim_status();
+        assert_eq!(STATUS.with_borrow(|block| block[STATUS_MENU]), 1);
+    }
+
     /// The scripts read the block with the module's own layout: a field
     /// added here and not there would be read short, or at the wrong place.
     #[test]
@@ -545,6 +572,10 @@ mod tests {
         assert!(
             page.contains(&format!("const STATUS_APP = {STATUS_APP};")),
             "sim.js: STATUS_APP is {STATUS_APP}"
+        );
+        assert!(
+            page.contains(&format!("const STATUS_MENU = {STATUS_MENU};")),
+            "sim.js: STATUS_MENU is {STATUS_MENU}"
         );
     }
 

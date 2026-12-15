@@ -39,7 +39,7 @@ GitHub Pages à côté de la sonde (`/sim/`).
 | 24c | `cargo xtask web` : `oc-websim` construit, sections `.debug_*` retirées, contrôle « aucun import », `web/sim/` copié dans `dist/web/sim/` avec empreintes ; CI (construction wasm32) et Pages (tests) |
 | 24d | page `web/sim/` : façade, écran, clavier de la TUI, encodeurs à la souris, curseurs et générateurs, routage et volume, `localStorage`, export / import, enregistrement d'un scénario |
 | 24e | docs (`README.md`, `AGENTS.md`, `docs/agents/`, `TESTING.md`), essai dans Chrome, avancement |
-| 24f | guide de l'applet affichée (D-064 R-new-guides) : index de l'applet au bloc d'état, guides rendus par `cargo xtask web`, panneau qui suit le focus. Fait quand : `oc-websim` `the_status_names_the_applet_with_the_focus`, `the_scripts_read_the_status_as_laid_out` ; `xtask` `guides::tests` ; niveau 5b de `TESTING.md` (panneau, focus, lien entre guides, clavier) |
+| 24f | guide de l'applet affichée (D-064 R-new-guides) : index de l'applet au bloc d'état, guides rendus par `cargo xtask web`, panneau qui suit le focus. Fait quand : `oc-websim` `the_status_names_the_applet_with_the_focus`, `the_status_says_when_the_app_menu_is_open`, `the_scripts_read_the_status_as_laid_out` ; `xtask` `guides::tests` ; niveau 5b de `TESTING.md` (panneau, focus, lien entre guides, clavier) |
 
 ## Vérification
 

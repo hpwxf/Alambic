@@ -122,13 +122,14 @@ the same patch. *Play the demo*, or the address `sim/?demo=<id>`, boots the modu
 inputs set; the demo's patches stay in the session and never replace those the browser keeps.
 
 The page shows the **guide of the applet on screen** in a panel beside the module ([R-new-guides](#r-new-guides)).
-The module reports the index of the applet with the focus (`AppId::index`) in its status block. `cargo xtask web`
+The module reports the index of the applet with the focus (`AppId::index`), and whether the app menu is open, in its
+status block. `cargo xtask web`
 renders every applet's guide (D-063) to `sim/guides/<directory>/`, with the images it shows, and writes
 `sim/guides/index.json`, which maps each index of `AppId::ALL` to its guide; it finds an applet's guide by the name in
 its title, and fails on an applet without a guide or with two, a guide that names no applet, a link other than to
 another guide or an address (an anchor included: headings carry no identifier), or an image outside the guide's
-directory. The panel follows the focus, not the app menu's cursor; before the module runs it lists the
-guides.
+directory. The panel follows the focus, not the app menu's cursor; while the app menu is open, and before
+the module runs, it shows the list of the guides, the applets on offer.
 
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
@@ -214,8 +215,9 @@ guides.
 
 ### R-new-guides — 2026-12-15: the guide of the applet on screen
 
-* The page shows, in a panel beside the module, the guide of the applet with the focus. The status block carries the
-  applet's index (`AppId::index`); `cargo xtask web` renders every applet's `README.md` to HTML under
+* The page shows, in a panel beside the module, the guide of the applet with the focus, and the list of the guides
+  while the app menu is open. The status block carries the applet's index (`AppId::index`) and whether the menu is
+  open; `cargo xtask web` renders every applet's `README.md` to HTML under
   `sim/guides/`, with its images and a map from index to guide (`index.json`), and fails on a guide missing or
   doubled, a guide naming no applet, a link other than to another guide or an address, or an image outside the
   guide's directory.

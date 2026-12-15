@@ -696,7 +696,8 @@ start audio only after a click.
 * **The guide**: beside the module (below it on a narrow window), the guide
   of the applet with the focus, the same text as its `README.md` in the
   repository; it follows the focus as it moves, and *open in a new tab*
-  shows it alone. Before *Power on* it lists every applet's guide.
+  shows it alone. While the app menu is open, and before *Power on*, it
+  lists every applet's guide.
 * **Inputs**: a trigger input is pulsed or held by hand, or clocked (tempo
   and width); a CV input is set by a slider (−3.3 to +6.6 V, the module's
   range) or driven by an LFO (sine, triangle, saw, square, random; rate,

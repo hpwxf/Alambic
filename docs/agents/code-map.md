@@ -88,7 +88,7 @@ rationale behind each crate is in the journal entry cited.
 | The dependency policy: licences, sources, exceptions and their dates; RustSec advisories | `xtask/src/deps.rs` (test of the real command: `xtask/tests/deps_colour.rs`), `deny.toml`, `.github/workflows/advisories.yml` (journal/D-065) |
 | The browser probe and flasher | `crates/oc-web/src/lib.rs`, `web/`, `xtask/src/web.rs` |
 | The browser simulator: ticks among samples, buttons held by the hand, generators, monitor, exports | `crates/oc-websim/src/sim.rs`, `inputs.rs`, `monitor.rs`, `abi.rs`; `web/sim/worklet.js`, `web/sim/sim.js`; `xtask/src/websim.rs` |
-| The guide of the applet on screen in the browser simulator | `xtask/src/guides.rs`, `web/sim/guides/guide.css`; the status field `STATUS_APP` (`crates/oc-websim/src/abi.rs`), `showGuide` (`web/sim/sim.js`) |
+| The guide of the applet on screen in the browser simulator | `xtask/src/guides.rs`, `web/sim/guides/guide.css`; the status fields `STATUS_APP` and `STATUS_MENU` (`crates/oc-websim/src/abi.rs`), `showGuide` (`web/sim/sim.js`) |
 | The C ABI linked into VCV Rack | `crates/oc-vcv-ffi/src/lib.rs` |
 | The Rack plugin shim, and its stand-in for the chord | `vcv/OrnamentCrimeAlambic/src/Alambic.cpp` (`appendContextMenu`) |
 | Memory map, boot sections | `crates/oc-firmware/MEMORY.md` |
