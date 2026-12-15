@@ -78,6 +78,10 @@ cbindgen = { version = "0.29", default-features = false }
 # the toolchain's `llvm-tools` dump no DWARF but its frames.
 object = { version = "0.41", default-features = false, features = ["read", "std"] }
 gimli = { version = "0.34", default-features = false, features = ["read", "std"] }
+# The rule tests' tokenizer (`xtask/tests/common/mod.rs`, journal/D-017):
+# proc-macro2's own lexer, outside any procedural macro, already in the graph
+# through the derives; `span-locations` gives each token its line.
+proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 
 # Browser tool (oc-web, journal/D-031). Pinned exactly: the `wasm-bindgen`
 # command line `cargo xtask web` runs must be the same version, which it checks

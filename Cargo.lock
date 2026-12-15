@@ -4462,6 +4462,8 @@ dependencies = [
  "oc-probe",
  "oc-protocol",
  "oc-sim",
+ "proc-macro2",
+ "serde",
  "serde_json",
  "toml",
 ]

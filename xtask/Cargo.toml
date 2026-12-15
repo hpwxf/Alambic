@@ -28,5 +28,13 @@ oc-core.workspace = true
 oc-protocol.workspace = true
 oc-sim.workspace = true
 
+[dev-dependencies]
+# `applet_guides.rs` reads `AppId`'s variants from its derived
+# `Deserialize`, the one list of them the compiler writes (journal/D-063).
+serde.workspace = true
+# The rule tests read code through proc-macro2's lexer (`tests/common/mod.rs`,
+# journal/D-017).
+proc-macro2.workspace = true
+
 [lints]
 workspace = true

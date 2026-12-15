@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-017 |
-| **Date** | 2026-12-13 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-15 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)), the change adding `cargo xtask adr` ([R11](#r11)) |
+| **Commits** | `1524760` (`ci.yml`, workspace lints, `rust-toolchain.toml`), `8bdd9bc` (a clippy fix that blocked `-D warnings`); revisions: `f862a9e`, `86e80dd` ([R1](#r1)), `27e3de1` ([R2](#r2)), `f180fb1` ([R3](#r3)), `63a6608`, `38fd01d` ([R4](#r4)), `82bc193` ([R6](#r6)), `a7febcf` ([R7](#r7)), `5093f31` ([R8](#r8)), and the review fixes after them ([R9](#r9)), the commits of D-065 ([R10](#r10)), the change adding `cargo xtask adr` ([R11](#r11)), issue #95 ([R12](#r12)) |
 | **Relations** | the definition of done of D-001; the crates outside `default-members` of D-003; no `RUSTFLAGS` (D-004); the reference screens of D-013; the gate of D-016; the licence of D-022; vergen's toolchain for D-025; the browser tools of D-031 and their publication (D-034); the dependency policy of D-065 |
 
 ## 1. Context
@@ -26,6 +26,9 @@ Needs that appeared later:
 * Rules of `AGENTS.md` that a lint can check were prose: a one-line justification on every `#[allow]` (84 of 145
   had none), a `SAFETY:` comment on every `unsafe` block, a doc on every `pub` item, `unsafe` in five modules. And
   nothing said that a panic on the module stops it ([R7](#r7)).
+* The rule tests read code a line at a time, cut at the first `//`: the character literal `'"'` opened a string that
+  hid the rest of its line, `unsafe` included, and raw strings and nested block comments fooled them the same way
+  (issue #95, [R12](#r12)).
 
 ## 2. Options considered
 
@@ -53,6 +56,13 @@ Needs that appeared later:
 * `#[allow]` with a justification in a comment, checked on review;
 * `#[expect(lint, reason = "…")]`, required by `clippy::allow_attributes` and `allow_attributes_without_reason`, so
   that a silencing that no longer applies fails.
+
+**How the rule tests read the code** ([R12](#r12)):
+
+* a line at a time, cut at the first `//`, string contents emptied;
+* a parser, `syn`, as a development dependency of `xtask`;
+* a lexer of their own;
+* `proc-macro2`'s lexer, the one `syn` reads with, already in the graph through the derives.
 
 **`unwrap` and the module** ([R7](#r7)):
 
@@ -101,7 +111,11 @@ tools (D-031, [R4](#r4)).
 `module_name_repetitions` is allowed workspace-wide; any other lint is silenced on the narrowest item with
 `#[expect(lint, reason = "…")]` (inner, `#![expect]`, for a module or a test crate), or an inner
 `#![allow(lint, reason = "…")]` where an expectation cannot hold ([R9](#r9)).
-`xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)). Two more rules are checked
+`xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)).
+It, `pin_rule.rs` (D-007) and `applet_guides.rs` (D-063) read code through `proc-macro2`'s lexer, which knows every
+literal and nested block comments, flattened into tokens with their lines by `xtask/tests/common/mod.rs`
+([R12](#r12)).
+Two more rules are checked
 rather than written: `compile_fail` doctests keep `Blank` from being `Clone`, `Copy` or `Default` (D-057), and
 `cargo xtask build` refuses a `RUSTFLAGS` set in the environment (D-004) ([R8](#r8)).
 
@@ -132,6 +146,11 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
   nothing today and keeps it so.
 * **A test listing the `unsafe` files rather than the compiler alone** ([R7](#r7)). `deny(unsafe_code)` is lifted by
   any module's `#![allow]`; the list makes a new one visible in the diff of a test.
+* **`proc-macro2`'s lexer rather than a line at a time, `syn` or a lexer of their own** ([R12](#r12)).
+  A line at a time missed `unsafe` after `'"'`. The rules need tokens outside comments and literals, not a syntax
+  tree, so `syn` would bring a parser for no check a lexer cannot make. A lexer of their own, some 250 lines, did the
+  work, but is code to keep right as the language grows; `proc-macro2` (1.x, under `syn` and every derive) was
+  already in the graph, so it adds a development dependency of `xtask` and nothing to vet (D-065).
 * **Warnings denied per invocation rather than through `RUSTFLAGS`.** The variable replaces the target's flags from
   `.cargo/config.toml` and drops `-Tt4link.x` (D-004).
 * **The plugin out of CI.** Its SDK is not fetched automatically.
@@ -143,6 +162,8 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 
 * `cargo xtask ci` taking long enough locally that it is skipped before a push: split it into a fast and a full
   list, both checked the same way ([R6](#r6)).
+* A rule that needs the syntax tree (which item a token belongs to, what a macro expands to): `syn` then, rather than
+  writing a parser over the tokens ([R12](#r12)).
 
 ## Revisions
 
@@ -270,3 +291,23 @@ These changes came with other entries and were not recorded here.
   identifiers a parallel line writes (D-001). It reads the files git would commit, the
   branch targeted and the messages not yet pushed, so it is a command rather than a test; the part that reads only
   the files also runs as a test on the tree (`cargo test`).
+
+<a id="r12"></a>
+
+### R12 — 2026-12-15: the rule tests read code through a lexer (issue #95)
+
+* `xtask/tests/common/mod.rs` gives the rule tests the tokens of Rust code, comments dropped and literals emptied:
+  strings, byte and C strings, raw strings with any number of `#`, characters and bytes with their escapes, lifetimes
+  and labels, raw identifiers (`r#unsafe` is not the keyword), block comments nested to any depth.
+  `xtask/tests/lexer.rs` checks it on snippets.
+* It was first a lexer of the tests' own, some 250 lines. Asked whether crates.io had one, the line replaced it with
+  `proc-macro2`'s, already in the graph, behind the same interface; the lexer's tests pass unchanged. A file that does
+  not lex fails the rule reading it, with the file, the place and the line's text.
+* It replaces the line-by-line reading of `unsafe_rule.rs` and `pin_rule.rs` (D-007). `applet_guides.rs` uses it to
+  find where a type is defined (D-063).
+* Checked by tests on snippets, each seen failing against the former reading first: `if c == '"' { unsafe { … } }`, a
+  raw string holding `"`, `unsafe` after a nested block comment.
+* `unsafe_rule.rs` no longer leaves itself out: its own cases spell the keyword in literals only.
+* A raw identifier keeps its `r#` for `unsafe_rule.rs`, where `r#unsafe` is not the keyword; the rules that compare
+  names read it by its name (`common::names`): `r#p13` is the pin `p13`.
+* `syn` was weighed and not taken (field 4).
