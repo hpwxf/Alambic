@@ -114,6 +114,10 @@ ratatui = { version = "0.30", default-features = false, features = [
 # `cargo metadata`'s JSON, `Cargo.lock` and `deny.toml`.
 serde_json = "1.0.157"
 toml = "0.9"
+# The applets' guides rendered to HTML for the browser simulator's page
+# (`xtask/src/guides.rs`, journal/D-064): the renderer alone, without its
+# command line.
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 
 # Test & bench tooling
 # `html_reports`: `cargo bench` also writes target/criterion/report/index.html.

@@ -8,6 +8,8 @@
   <script type="module" src="sim.js"></script>
 </head>
 <body>
+<div class="page">
+<div class="sim">
   <header>
     <h1>Alambic simulator</h1>
     <p class="sub">The Alambic firmware running in this page, as on an Ornament &amp; Crime module, with its
@@ -64,9 +66,14 @@
             </div>
           </div>
         </div>
-        <p class="hint">Turn an encoder with the mouse wheel, or drag its cap up and down; press it
-          with <em>push</em> under it. A button stays down as long as you hold it; its <em>long</em>
-          half gives one long press, held a little over a second.</p>
+        <ul class="hint gestures">
+          <li>Turn an encoder with the mouse wheel, or drag its cap up and down.</li>
+          <li>Press an encoder with <em>push</em> under it.</li>
+          <li>A button stays down while held; use <em>long</em> for a long press in one click.</li>
+          <li>A long press of <em>UP</em> opens or closes the shown app's routing page.</li>
+          <li>A long press of <em>DOWN</em> opens or closes the global page.</li>
+          <li><em>menu</em> opens the app menu.</li>
+        </ul>
       </section>
 
       <section class="panel outputs" aria-label="Outputs">
@@ -154,5 +161,15 @@
         <code>cargo xtask web</code> (journal/D-064).</p>
     </details>
   </main>
+</div>
+
+  <aside class="panel guide" aria-label="Guide of the applet on screen">
+    <div class="guide-head">
+      <h3 id="guide-title">Applet guides</h3>
+      <a id="guide-open" href="guides/" target="_blank" rel="noopener">open in a new tab</a>
+    </div>
+    <iframe id="guide-frame" src="guides/" title="Guide of the applet on screen"></iframe>
+  </aside>
+</div>
 </body>
 </html>

@@ -12,6 +12,7 @@ mod adr;
 mod cargo;
 mod demos;
 mod flash;
+mod guides;
 mod llvm;
 mod paths;
 mod repo;

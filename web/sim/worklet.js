@@ -9,7 +9,7 @@
 // no TextDecoder: text goes to the page as bytes.
 
 /** Length of `oc_sim_status`'s block, in i32. */
-const STATUS_LEN = 18;
+const STATUS_LEN = 20;
 /** Values in `oc_sim_scope`'s block: four outputs, 128 low / high pairs. */
 const SCOPE_LEN = 4 * 2 * 128;
 /** Pixels of the screen. */

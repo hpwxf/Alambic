@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-10 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-15 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)) |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -26,6 +26,10 @@ through the computer's speakers. It must:
 
 The review of 2026-12-09 found the page copying a value of the core, the CV input range, with wrong values, and the
 worklet replaying gestures into the instance after a crash ([R2](#r2)).
+
+A visitor of the page meets the applets with no module and no documentation at hand: the screen alone does not say
+what a setting or a port does. Each applet's guide (D-063) says it, in the repository only
+([R3](#r3)).
 
 ## 2. Options considered
 
@@ -64,6 +68,13 @@ worklet replaying gestures into the instance after a crash ([R2](#r2)).
 * **a monitor**: each output sent to the left, the right, both or neither channel, its constant part removed by a
   high-pass filter, a common gain and a soft clip;
 * each output as is on its own channel.
+
+**How the page shows the guide of the applet on screen** ([R3](#r3)):
+
+* **built with the page**: `cargo xtask web` renders each applet's `README.md` to HTML beside the page; a panel
+  shows the guide of the applet with the focus, which the module reports with its levels;
+* a link to the guide as GitHub renders it in the repository;
+* the Markdown rendered in the browser, by a script of the page.
 
 ## 3. Decision
 
@@ -110,6 +121,16 @@ one it does not load whole, saves it in the first patch slot, and checks that a 
 the same patch. *Play the demo*, or the address `sim/?demo=<id>`, boots the module on that image with the demo's
 inputs set; the demo's patches stay in the session and never replace those the browser keeps.
 
+The page shows the **guide of the applet on screen** in a panel beside the module ([R3](#r3)).
+The module reports the index of the applet with the focus (`AppId::index`), and whether the app menu is open, in its
+status block. `cargo xtask web`
+renders every applet's guide (D-063) to `sim/guides/<directory>/`, with the images it shows, and writes
+`sim/guides/index.json`, which maps each index of `AppId::ALL` to its guide; it finds an applet's guide by the name in
+its title, and fails on an applet without a guide or with two, a guide that names no applet, a link other than to
+another guide or an address (an anchor included: headings carry no identifier), or an image outside the guide's
+directory. The panel follows the focus, not the app menu's cursor; while the app menu is open, and before
+the module runs, it shows the list of the guides, the applets on offer.
+
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
 ## 4. Why
@@ -131,6 +152,14 @@ inputs set; the demo's patches stay in the session and never replace those the b
   the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
   module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the
   patch playing, and would need a new probe request.
+* **Guides built with the page rather than linked on GitHub** ([R3](#r3)): GitHub shows
+  `master`'s guide, which may describe an applet the published module does not have yet; the guide built with the
+  page is the one of the same commit, and the page works offline. Rather than rendered in the browser: a Markdown
+  reader would be a script of the page to keep, where the build already runs Rust, and a broken link fails the build
+  rather than the visit.
+* **The applet from the module rather than from the screen or the page's own count**: the focus is the engine's
+  state, which the page cannot read from the pixels; an index of `AppId::ALL` with the build's own map keeps the
+  names out of JavaScript, as the input range is.
 * **A monitor rather than raw outputs**: a CV output carries a constant level, a pitch or a held voltage, which
   would push the speakers and click on every change. Four outputs do not fit two channels without a choice of where
   each goes.
@@ -142,6 +171,8 @@ inputs set; the demo's patches stay in the session and never replace those the b
 * `wasm-bindgen` generating glue that loads in a worklet: the raw ABI could give way to it, as in `oc-web`.
 * A need to hear the outputs with their constant part, for a DC-coupled interface: the high-pass filter would
   become a choice per output.
+* Visitors wanting the guide of the applet under the app menu's cursor, to choose one: the engine would report the
+  menu's selection too.
 
 ## Revisions
 
@@ -179,3 +210,15 @@ inputs set; the demo's patches stay in the session and never replace those the b
 * The page's recording flag outlived a new instance: a boot while recording downloads the session so far when the
   module still runs, and says it was lost after a crash; `ready` resets the button.
 * Buttons held by a key or the pointer are released when the window loses the focus.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-15: the guide of the applet on screen
+
+* The page shows, in a panel beside the module, the guide of the applet with the focus, and the list of the guides
+  while the app menu is open. The status block carries the applet's index (`AppId::index`) and whether the menu is
+  open; `cargo xtask web` renders every applet's `README.md` to HTML under
+  `sim/guides/`, with its images and a map from index to guide (`index.json`), and fails on a guide missing or
+  doubled, a guide naming no applet, a link other than to another guide or an address, or an image outside the
+  guide's directory.
+* Rather than GitHub's rendering, which shows `master`'s guide, possibly ahead of the published module.

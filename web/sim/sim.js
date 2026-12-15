@@ -17,6 +17,14 @@ const STORE = {
  */
 let cvRange = null;
 
+/**
+ * Where `oc_sim_status`'s block holds the applet with the focus, by its index
+ * in the module's list of applets; the module's `STATUS_APP`.
+ */
+const STATUS_APP = 18;
+/** Where it says whether the app menu is open, 1 or 0; the module's `STATUS_MENU`. */
+const STATUS_MENU = 19;
+
 /** Scope colours by output, on a dark background. */
 const TRACE = ["#7fd1ff", "#ffb86b", "#9be38f", "#e59bff"];
 
@@ -50,6 +58,15 @@ let recording = false;
 let demo = null;
 /** The demos the page offers, from `demos/index.json`. */
 let demos = [];
+/**
+ * Each applet's guide by its index, `{ name, path }` under `guides/`, from
+ * `guides/index.json`; built with the page (journal/D-064).
+ */
+let guides = new Map();
+/** The list of guides under `guides/`, shown while the app menu is open. */
+let guideList = null;
+/** What the panel shows: an applet's index, "menu" for the list, null for none yet. */
+let guideShown = null;
 /** What `images` replies are for: a download. */
 let pendingDownload = null;
 
@@ -358,6 +375,7 @@ function drawView({ pixels, status, scope }) {
   $("btn-up").classList.toggle("held", buttons[2] !== 0);
   $("btn-down").classList.toggle("held", buttons[3] !== 0);
   $("status").textContent = `${context.sampleRate} Hz · ${formatTime(ticks)}`;
+  showGuide(status[STATUS_MENU] ? "menu" : status[STATUS_APP]);
 }
 
 function volts(millivolts) {
@@ -843,6 +861,45 @@ function leaveDemo() {
   demo = null;
 }
 
+// ---------------------------------------------------------------- guides
+
+/** Reads which guide shows each applet; a page built without them keeps its list. */
+async function loadGuides() {
+  try {
+    const response = await fetch("guides/index.json", { cache: "no-cache" });
+    if (!response.ok) return;
+    const map = await response.json();
+    guides = new Map((map.guides || []).map((entry) => [entry.app, entry]));
+    guideList = map.list || null;
+  } catch (_) {
+    // The panel keeps the list of guides it opened on.
+  }
+}
+
+/**
+ * Shows in the panel the guide of applet `app` once the focus moves to it,
+ * or the list of guides, the applets on offer, once `app` is "menu": the
+ * app menu opened. A reader browsing the guides keeps the page they chose
+ * until either changes.
+ */
+function showGuide(app) {
+  if (app === guideShown) return;
+  const entry = app === "menu" ? (guideList && { name: null, path: guideList }) : guides.get(app);
+  if (!entry) return;
+  guideShown = app;
+  const url = new URL(`guides/${entry.path}`, location.href).href;
+  $("guide-title").textContent = entry.name ? `Guide: ${entry.name}` : "Applet guides";
+  $("guide-open").href = url;
+  // Replaced rather than navigated: the panel adds no step to the page's
+  // history, which the browser's back button would walk through.
+  const frame = $("guide-frame");
+  try {
+    frame.contentWindow.location.replace(url);
+  } catch (_) {
+    frame.src = url;
+  }
+}
+
 // ---------------------------------------------------------------- page controls
 
 async function togglePause() {
@@ -865,6 +922,7 @@ function readFile(input, kind) {
 }
 
 function main() {
+  loadGuides();
   // The secure context first: outside one, browsers hide AudioWorkletNode,
   // and the next check would blame the browser rather than the address.
   if (!window.isSecureContext) {
@@ -937,6 +995,14 @@ function main() {
   window.addEventListener("keydown", (event) => onKey(event, true));
   window.addEventListener("keyup", (event) => onKey(event, false));
   window.addEventListener("blur", releaseAll);
+  // A click in the guide gives its frame the keyboard: the frame, of this
+  // origin, passes its keys on, or the panel would stop answering them.
+  $("guide-frame").addEventListener("load", () => {
+    const inner = $("guide-frame").contentWindow;
+    inner.addEventListener("keydown", (event) => onKey(event, true));
+    inner.addEventListener("keyup", (event) => onKey(event, false));
+    inner.addEventListener("blur", releaseAll);
+  });
 }
 
 main();

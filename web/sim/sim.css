@@ -38,6 +38,51 @@ body {
 }
 
 header, main { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+
+/* The simulator, and beside it the guide of the applet on screen; below it
+   on a narrow window. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 480px);
+  gap: 0 4px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.guide {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 24px);
+  margin: 12px 16px 12px 0;
+  padding: 8px;
+}
+.guide-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 6px;
+}
+.guide-head h3 { margin: 0; }
+.guide-head a { font-size: 0.85rem; }
+#guide-frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+@media (max-width: 1180px) {
+  .page { grid-template-columns: minmax(0, 1fr); }
+  .guide {
+    position: static;
+    height: 80vh;
+    margin: 0 16px 32px;
+  }
+}
 header { padding-top: 24px; }
 main { padding-bottom: 32px; }
 h1 { margin: 0 0 4px; font-size: 1.6rem; }
@@ -104,6 +149,9 @@ select, input[type="number"] { font: inherit; }
 
 /* The faceplate. */
 .faceplate { text-align: center; }
+/* Its gestures, one sentence a line. */
+.gestures { list-style: none; padding: 0; text-align: left; }
+.gestures li { margin: 2px 0; }
 #screen {
   width: 100%;
   max-width: 512px;

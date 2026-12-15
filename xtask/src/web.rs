@@ -172,7 +172,7 @@ pub(crate) fn stamp_files(out: &Path, fingerprinted: &[&str], stamps: &[Stamp]) 
 }
 
 /// The first twelve hex digits of the SHA-256 of `contents`.
-fn fingerprint(contents: &[u8]) -> String {
+pub(crate) fn fingerprint(contents: &[u8]) -> String {
     let mut hex = hex_encode(&sha256_digest(contents));
     hex.truncate(12);
     hex

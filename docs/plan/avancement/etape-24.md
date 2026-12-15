@@ -71,6 +71,26 @@
 
 * Chrome et Safari : tout bon. Fusionnée (PR #69), publiée en 0.8.0.
 
+## Lot 24f — guide de l'applet affichée (2026-12-15, D-064 R3)
+
+* Panneau à côté du module (dessous sur une fenêtre étroite) : le guide de l'applet qui a le focus, qui suit le focus ;
+  la liste des guides pendant que le menu des apps est ouvert, et avant *Power on*. Le bloc d'état du module porte
+  l'index de l'applet et l'ouverture du menu (`STATUS_APP`, `STATUS_MENU`, 20 `i32` au lieu de 18) ; `cargo xtask web` rend chaque `README.md` d'applet en HTML (`pulldown-cmark`, nouvelle dépendance
+  de `xtask` seul) sous `sim/guides/`, avec ses images et `index.json` (index → guide).
+* Sous le panneau, l'indication cite les appuis longs : `UP` ouvre la page de routage de l'app affichée, `DOWN` la
+  page globale.
+* Tests : `oc-websim` (l'état nomme l'applet, dit le menu ouvert ; `worklet.js` et `sim.js` lisent le bloc tel qu'il est disposé) ;
+  `xtask` (`guides.rs` : titres, applet sans guide, guide sans applet, tableaux, liens entre guides, liens et images
+  refusés, construction complète).
+* Essai dans Chrome, `localhost` : liste avant l'allumage, *Guide: DIAGNOSTIC* au démarrage, *Guide: NOTES* avec la
+  démo *Acid jam*, lien `NOTES` → `MELODY` servi, historique du navigateur inchangé, console sans erreur.
+  Ensuite : *menu* affiche la liste, sa fermeture le guide ; après un clic dans le guide, `m` ouvre le menu.
+* Revue par un contexte neuf (agent Claude Code, 2026-12-15) : rien de bloquant. Corrigés dans le lot : le clavier
+  perdu après un clic dans le guide (le cadre transmet ses touches) ; les ancres, sans cible faute d'identifiant de
+  titre, désormais refusées ; un lien courriel ; le texte de l'ADR (refus complets) ; un commentaire de constante.
+  Réserve : les liens d'un guide à l'autre, la liste et les images n'ont pas d'empreinte `?v=` ; un navigateur peut
+  en montrer l'ancienne version une dizaine de minutes après une publication (cache de GitHub Pages).
+
 ## Reste
 
 * Firefox non essayé.
