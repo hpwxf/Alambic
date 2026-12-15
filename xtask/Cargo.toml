@@ -28,5 +28,10 @@ oc-core.workspace = true
 oc-protocol.workspace = true
 oc-sim.workspace = true
 
+[dev-dependencies]
+# The rule tests read code through proc-macro2's lexer (`tests/common/mod.rs`,
+# journal/D-017).
+proc-macro2.workspace = true
+
 [lints]
 workspace = true

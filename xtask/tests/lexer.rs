@@ -4,6 +4,8 @@
 
 mod common;
 
+use std::path::Path;
+
 use common::Kind;
 
 /// The identifiers and keywords of `source`, in order.
@@ -102,4 +104,10 @@ fn tokens_keep_their_lines_and_literals_are_emptied() {
     ]
     .map(|(kind, text, line)| (kind, text.to_owned(), line));
     assert_eq!(seen, expected);
+}
+
+#[test]
+#[should_panic(expected = "zz.rs: the rule tests cannot lex this file, line 2, column 9")]
+fn a_file_that_does_not_lex_is_named() {
+    common::assert_lexes(Path::new("zz.rs"), "fn f() {}\nlet s = \"open;");
 }

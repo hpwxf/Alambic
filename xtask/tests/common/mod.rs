@@ -1,23 +1,28 @@
-//! A small Rust lexer for the rule tests, so that what they look for is
-//! read in code only: never in a comment, a string or a character literal.
+//! The tokens of Rust code for the rule tests, so that what they look for
+//! is read in code only: never in a comment, a string or a character
+//! literal.
 //!
 //! The rules are textual on purpose: they must see the sources of the
-//! cross-compiled crates, which the host cannot build, and they hold no
-//! dependency (journal/D-065). Reading a line at a time, cut at the first
-//! `//`, was not enough: the character literal `'"'` opened a string that
-//! hid the rest of the line, and a raw string or a nested block comment
-//! fooled it the same way (issue #95). This lexer reads a whole file and
-//! knows every literal the language has: strings, byte and C strings, raw
-//! strings with any number of `#`, characters and bytes with their escapes,
-//! lifetimes and labels (which start with `'` too), raw identifiers, and
-//! block comments nested to any depth. It is not a parser: a macro's input
-//! is tokens like any other code.
+//! cross-compiled crates, which the host cannot build. Reading a line at a
+//! time, cut at the first `//`, was not enough: the character literal `'"'`
+//! opened a string that hid the rest of the line, and a raw string or a
+//! nested block comment fooled it the same way (issue #95). The tokens come
+//! from `proc-macro2`'s lexer, used outside any procedural macro: it knows
+//! every literal the language has and nested block comments, as `syn`
+//! does, and it was already in the dependency graph through the derives
+//! (journal/D-017). This module flattens its tree into a list of tokens
+//! with their lines, literals emptied. It is not a parser: a macro's input
+//! is tokens like any other code, and what a macro expands to is not seen.
 
 #![allow(
     dead_code,
     unreachable_pub,
     reason = "each test file uses part of this module: an expectation would fail in some of them"
 )]
+
+use std::path::Path;
+
+use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 /// What a token is, as far as the rules need to know.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +37,8 @@ pub enum Kind {
     /// A string, character or byte literal; its text is empty, so that no
     /// rule ever reads inside one.
     Literal,
-    /// One character of punctuation: `::` is two `:` tokens.
+    /// One character of punctuation: `::` is two `:` tokens, a group's
+    /// delimiters are `(`, `)`, `[`, `]`, `{` and `}`.
     Punct,
 }
 
@@ -59,184 +65,100 @@ impl Token {
     }
 }
 
-/// The source being read, a character at a time, and the current line.
-struct Reader {
-    chars: Vec<char>,
-    at: usize,
-    line: usize,
-}
-
-impl Reader {
-    fn peek(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.at + ahead).copied()
-    }
-
-    /// Moves past one character, counting lines.
-    fn bump(&mut self) -> Option<char> {
-        let character = self.peek(0)?;
-        self.at += 1;
-        if character == '\n' {
-            self.line += 1;
-        }
-        Some(character)
-    }
-
-    /// Moves past an identifier's characters, and returns them.
-    fn ident_tail(&mut self) -> String {
-        let mut text = String::new();
-        while let Some(character) = self.peek(0).filter(|&c| is_ident_continue(c)) {
-            text.push(character);
-            self.bump();
-        }
-        text
-    }
-
-    /// Moves past a quoted literal whose opening `quote` was read, its
-    /// escapes included.
-    fn quoted(&mut self, quote: char) {
-        while let Some(character) = self.bump() {
-            if character == '\\' {
-                self.bump();
-            } else if character == quote {
-                return;
-            }
-        }
-    }
-
-    /// Moves past a raw string's body, from after its opening `"`, up to a
-    /// `"` followed by `hashes` times `#`.
-    fn raw(&mut self, hashes: usize) {
-        while let Some(character) = self.bump() {
-            if character == '"' && (0..hashes).all(|offset| self.peek(offset) == Some('#')) {
-                for _ in 0..hashes {
-                    self.bump();
-                }
-                return;
-            }
-        }
-    }
-
-    /// Moves past a block comment, from after its opening `/*`, nested
-    /// ones included.
-    fn block_comment(&mut self) {
-        let mut depth = 1_usize;
-        while depth > 0 {
-            match (self.bump(), self.peek(0)) {
-                (None, _) => return,
-                (Some('/'), Some('*')) => {
-                    self.bump();
-                    depth += 1;
-                }
-                (Some('*'), Some('/')) => {
-                    self.bump();
-                    depth -= 1;
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// If a raw string starts here, after a prefix of `skip` characters
-    /// (`r`, `br` or `cr`), the number of its `#`.
-    fn raw_string_at(&self, skip: usize) -> Option<usize> {
-        let mut hashes = 0;
-        while self.peek(skip + hashes) == Some('#') {
-            hashes += 1;
-        }
-        (self.peek(skip + hashes) == Some('"')).then_some(hashes)
-    }
-}
-
-fn is_ident_start(character: char) -> bool {
-    character == '_' || character.is_alphabetic()
-}
-
-fn is_ident_continue(character: char) -> bool {
-    character == '_' || character.is_alphanumeric()
+/// The tokens of `source`, or why it does not lex: the place and that
+/// line's text.
+fn lex(source: &str) -> Result<Vec<Token>, String> {
+    let stream: TokenStream = source.parse().map_err(|error: proc_macro2::LexError| {
+        let start = error.span().start();
+        let text = source
+            .lines()
+            .nth(start.line.saturating_sub(1))
+            .unwrap_or("");
+        format!(
+            "line {}, column {} (`{}`): {error}",
+            start.line,
+            start.column + 1,
+            text.trim()
+        )
+    })?;
+    let mut tokens = Vec::new();
+    flatten(stream, &mut tokens);
+    Ok(tokens)
 }
 
 /// The tokens of `source`, comments dropped and literals emptied.
+///
+/// A doc comment comes out as the attribute it stands for, `#[doc = "…"]`,
+/// its text a literal. Code that does not lex (an unclosed delimiter or
+/// literal) is a failure of the rule reading it; a rule reading files
+/// checks each with [`assert_lexes`] first, so that the failure names it.
 pub fn tokens(source: &str) -> Vec<Token> {
-    let mut reader = Reader {
-        chars: source.chars().collect(),
-        at: 0,
-        line: 1,
-    };
-    let mut tokens = Vec::new();
-    while let Some(character) = reader.peek(0) {
-        let line = reader.line;
-        let mut push = |kind, text: String| tokens.push(Token { kind, text, line });
-        let next = reader.peek(1);
-        if character.is_whitespace() {
-            reader.bump();
-        } else if character == '/' && next == Some('/') {
-            while reader.peek(0).is_some_and(|c| c != '\n') {
-                reader.bump();
-            }
-        } else if character == '/' && next == Some('*') {
-            reader.at += 2;
-            reader.block_comment();
-        } else if let Some((skip, hashes)) = raw_string_prefix(&reader) {
-            reader.at += skip + hashes + 1;
-            reader.raw(hashes);
-            push(Kind::Literal, String::new());
-        } else if matches!(
-            (character, next),
-            ('b' | 'c', Some('"')) | ('b', Some('\''))
-        ) {
-            reader.bump();
-            let quote = reader.bump().expect("the quote just peeked");
-            reader.quoted(quote);
-            push(Kind::Literal, String::new());
-        } else if character == 'r'
-            && next == Some('#')
-            && reader.peek(2).is_some_and(is_ident_start)
-        {
-            reader.at += 2;
-            let name = reader.ident_tail();
-            push(Kind::Ident, format!("r#{name}"));
-        } else if is_ident_start(character) {
-            let name = reader.ident_tail();
-            push(Kind::Ident, name);
-        } else if character.is_ascii_digit() {
-            let mut number = reader.ident_tail();
-            if reader.peek(0) == Some('.') && reader.peek(1).is_some_and(|c| c.is_ascii_digit()) {
-                reader.bump();
-                number.push('.');
-                number.push_str(&reader.ident_tail());
-            }
-            push(Kind::Number, number);
-        } else if character == '"' {
-            reader.bump();
-            reader.quoted('"');
-            push(Kind::Literal, String::new());
-        } else if character == '\'' {
-            // A character literal is `'\…'` or one character then `'`;
-            // anything else after a quote is a lifetime or a label.
-            if next == Some('\\') || reader.peek(2) == Some('\'') {
-                reader.bump();
-                reader.quoted('\'');
-                push(Kind::Literal, String::new());
-            } else {
-                reader.bump();
-                let name = reader.ident_tail();
-                push(Kind::Lifetime, format!("'{name}"));
-            }
-        } else {
-            reader.bump();
-            push(Kind::Punct, character.to_string());
-        }
-    }
-    tokens
+    lex(source).unwrap_or_else(|why| panic!("the rule tests cannot lex this code, {why}"))
 }
 
-/// If a raw string starts at the reader (`r"`, `r#"`, `br##"`, `cr"`…),
-/// the length of its prefix and its number of `#`.
-fn raw_string_prefix(reader: &Reader) -> Option<(usize, usize)> {
-    let skip = match (reader.peek(0)?, reader.peek(1)) {
-        ('r', _) => 1,
-        ('b' | 'c', Some('r')) => 2,
-        _ => return None,
-    };
-    reader.raw_string_at(skip).map(|hashes| (skip, hashes))
+/// Fails, naming `path`, if `source`, its text, does not lex: a rule cannot
+/// read it, so it cannot say the file keeps it.
+pub fn assert_lexes(path: &Path, source: &str) {
+    if let Err(why) = lex(source) {
+        panic!(
+            "{}: the rule tests cannot lex this file, {why}",
+            path.display()
+        );
+    }
+}
+
+/// Appends the tokens of `stream` to `tokens`, each group's contents
+/// between its delimiters, and a lifetime (a `'` joined to an identifier)
+/// as one token.
+fn flatten(stream: TokenStream, tokens: &mut Vec<Token>) {
+    let mut trees = stream.into_iter().peekable();
+    while let Some(tree) = trees.next() {
+        let line = tree.span().start().line;
+        let mut push = |kind, text: String| tokens.push(Token { kind, text, line });
+        match tree {
+            TokenTree::Ident(ident) => push(Kind::Ident, ident.to_string()),
+            TokenTree::Punct(punct)
+                if punct.as_char() == '\'' && punct.spacing() == Spacing::Joint =>
+            {
+                let name = match trees.peek() {
+                    Some(TokenTree::Ident(ident)) => ident.to_string(),
+                    _ => String::new(),
+                };
+                if name.is_empty() {
+                    push(Kind::Punct, "'".to_owned());
+                } else {
+                    trees.next();
+                    push(Kind::Lifetime, format!("'{name}"));
+                }
+            }
+            TokenTree::Punct(punct) => push(Kind::Punct, punct.as_char().to_string()),
+            TokenTree::Literal(literal) => {
+                let text = literal.to_string();
+                if text.starts_with(|c: char| c.is_ascii_digit()) {
+                    push(Kind::Number, text);
+                } else {
+                    push(Kind::Literal, String::new());
+                }
+            }
+            TokenTree::Group(group) => {
+                let (open, close) = match group.delimiter() {
+                    Delimiter::Parenthesis => ("(", ")"),
+                    Delimiter::Bracket => ("[", "]"),
+                    Delimiter::Brace => ("{", "}"),
+                    Delimiter::None => ("", ""),
+                };
+                if !open.is_empty() {
+                    push(Kind::Punct, open.to_owned());
+                }
+                flatten(group.stream(), tokens);
+                if !close.is_empty() {
+                    tokens.push(Token {
+                        kind: Kind::Punct,
+                        text: close.to_owned(),
+                        line: group.span_close().start().line,
+                    });
+                }
+            }
+        }
+    }
 }

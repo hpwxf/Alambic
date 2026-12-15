@@ -61,7 +61,8 @@ Needs that appeared later:
 
 * a line at a time, cut at the first `//`, string contents emptied;
 * a parser, `syn`, as a development dependency of `xtask`;
-* a lexer of their own.
+* a lexer of their own;
+* `proc-macro2`'s lexer, the one `syn` reads with, already in the graph through the derives.
 
 **`unwrap` and the module** ([R7](#r7)):
 
@@ -111,8 +112,8 @@ tools (D-031, [R4](#r4)).
 `#[expect(lint, reason = "…")]` (inner, `#![expect]`, for a module or a test crate), or an inner
 `#![allow(lint, reason = "…")]` where an expectation cannot hold ([R9](#r9)).
 `xtask/tests/unsafe_rule.rs` lists the files allowed the `unsafe` keyword ([R7](#r7)).
-A lexer of the rule tests' own, `xtask/tests/common/mod.rs`, knows every literal and nested block comments
-([R-new-lexer](#r-new-lexer)).
+The rule tests read code through `proc-macro2`'s lexer, which knows every literal and nested block comments, flattened
+into tokens with their lines by `xtask/tests/common/mod.rs` ([R-new-lexer](#r-new-lexer)).
 Two more rules are checked
 rather than written: `compile_fail` doctests keep `Blank` from being `Clone`, `Copy` or `Default` (D-057), and
 `cargo xtask build` refuses a `RUSTFLAGS` set in the environment (D-004) ([R8](#r8)).
@@ -144,9 +145,11 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
   nothing today and keeps it so.
 * **A test listing the `unsafe` files rather than the compiler alone** ([R7](#r7)). `deny(unsafe_code)` is lifted by
   any module's `#![allow]`; the list makes a new one visible in the diff of a test.
-* **A lexer of their own rather than a line at a time or `syn`** ([R-new-lexer](#r-new-lexer)). A line at a time
-  missed `unsafe` after `'"'`. The rules need tokens outside comments and literals, not a syntax tree: some 250 lines
-  do it, where `syn` would add a dependency to vet (D-065) for no check a lexer cannot make.
+* **`proc-macro2`'s lexer rather than a line at a time, `syn` or a lexer of their own** ([R-new-lexer](#r-new-lexer)).
+  A line at a time missed `unsafe` after `'"'`. The rules need tokens outside comments and literals, not a syntax
+  tree, so `syn` would bring a parser for no check a lexer cannot make. A lexer of their own, some 250 lines, did the
+  work, but is code to keep right as the language grows; `proc-macro2` (1.x, under `syn` and every derive) was
+  already in the graph, so it adds a development dependency of `xtask` and nothing to vet (D-065).
 * **Warnings denied per invocation rather than through `RUSTFLAGS`.** The variable replaces the target's flags from
   `.cargo/config.toml` and drops `-Tt4link.x` (D-004).
 * **The plugin out of CI.** Its SDK is not fetched automatically.
@@ -159,7 +162,7 @@ The VCV Rack plugin stays out of CI: its SDK is downloaded by hand (`190fb3f`).
 * `cargo xtask ci` taking long enough locally that it is skipped before a push: split it into a fast and a full
   list, both checked the same way ([R6](#r6)).
 * A rule that needs the syntax tree (which item a token belongs to, what a macro expands to): `syn` then, rather than
-  growing the lexer into a parser ([R-new-lexer](#r-new-lexer)).
+  writing a parser over the tokens ([R-new-lexer](#r-new-lexer)).
 
 ## Revisions
 
@@ -292,8 +295,11 @@ These changes came with other entries and were not recorded here.
 
 ### R-new-lexer — 2026-12-15: the rule tests read code through a lexer (issue #95)
 
-* `xtask/tests/common/mod.rs`, a lexer of the rule tests' own of some 250 lines, gives them the tokens of Rust code,
-  comments dropped and literals emptied: strings, byte and C strings, raw strings with any number of `#`, characters
-  and bytes with their escapes, lifetimes and labels, raw identifiers (`r#unsafe` is not the keyword), block comments
-  nested to any depth. `xtask/tests/lexer.rs` checks it on snippets.
-* No dependency added: `syn` was weighed and not taken (field 4).
+* `xtask/tests/common/mod.rs` gives the rule tests the tokens of Rust code, comments dropped and literals emptied:
+  strings, byte and C strings, raw strings with any number of `#`, characters and bytes with their escapes, lifetimes
+  and labels, raw identifiers (`r#unsafe` is not the keyword), block comments nested to any depth.
+  `xtask/tests/lexer.rs` checks it on snippets.
+* It was first a lexer of the tests' own, some 250 lines. Asked whether crates.io had one, the line replaced it with
+  `proc-macro2`'s, already in the graph, behind the same interface; the lexer's tests pass unchanged. A file that does
+  not lex fails the rule reading it, with the file, the place and the line's text.
+* `syn` was weighed and not taken (field 4).
