@@ -34,6 +34,9 @@ cargo xtask vcv clean                         # wipe plugin + oc-vcv-ffi build a
 # and the browser simulator into dist/web/sim/ (journal/D-064)
 cargo xtask web
 python3 -m http.server -d dist/web 8000       # http://localhost:8000/sim/ for the simulator
+# From another device (a phone): audio worklets need https or localhost, and over plain http to the
+# Mac's address browsers hide AudioWorkletNode. A quick tunnel gives an https URL, public while it runs:
+cloudflared tunnel --url http://localhost:8000   # brew install cloudflared; open https://<name>.trycloudflare.com/sim/
 cargo probe save web/sim/demos/<id>.toml       # a demo of the simulator's page: the module's patch, plus its entry in index.json
 
 # Dependency policy (journal/D-065, TESTING.md level 0b)
