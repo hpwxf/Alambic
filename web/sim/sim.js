@@ -119,6 +119,17 @@ function download(name, bytes, type = "application/octet-stream") {
 
 // ---------------------------------------------------------------- worklet
 
+/**
+ * The page's audio context, its session declared as playback first: iOS
+ * otherwise treats Web Audio as ambient sound, which the ring/silent switch
+ * mutes on the built-in speaker (headphones still play). Browsers without
+ * the Audio Session API ignore the line.
+ */
+function newContext() {
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
+  return new AudioContext({ latencyHint: "interactive" });
+}
+
 function send(message) {
   if (!node || (stopped && message.op !== "boot")) return;
   node.port.postMessage(message);
@@ -128,7 +139,7 @@ async function powerOn() {
   $("power").disabled = true;
   $("status").textContent = "starting…";
   try {
-    context = context || new AudioContext({ latencyHint: "interactive" });
+    context = context || newContext();
     const [wasm] = await Promise.all([
       fetch(new URL("./oc_websim.wasm", import.meta.url)).then((response) => {
         if (!response.ok) throw new Error(`the module did not load (${response.status})`);
@@ -802,7 +813,7 @@ async function playDemo() {
   if (!entry) return;
   // Made within the click, before any wait: browsers start audio only
   // during a gesture.
-  if (!context) context = new AudioContext({ latencyHint: "interactive" });
+  if (!context) context = newContext();
   $("demo").disabled = true;
   try {
     const response = await fetch(`demos/${entry.id}.patches`, { cache: "no-cache" });
