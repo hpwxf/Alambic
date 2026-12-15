@@ -1,11 +1,11 @@
 # oc-sim scenario v1
 # The TONE applet (journal/D-033): open the app menu, move the highlight down
-# four times to TONE, launch it, then raise the note by three semitones (C5),
+# five times to TONE, launch it, then raise the note by three semitones (C5),
 # pick LEVEL and raise it by five steps (1.5 V), go back to NOTE and give it
 # CV1 through its submenu (ADD). CV1 adds half a volt: half an octave above
 # C5, 739.99 Hz in the title row. The snapshot shows NOTE highlighted with
 # +CV1, LEVEL, the empty scroll bar's place, the four waveforms.
-ticks 340
+ticks 360
 20  button up down
 60  button down down
 70  button up up
@@ -18,15 +18,17 @@ ticks 340
 140 button down up
 150 button down down
 160 button down up
-180 button right down
-186 button right up
-200 encoder 2 +3
-210 encoder 1 +1
-220 encoder 2 +5
-230 encoder 1 -1
-240 button right down
-246 button right up
-260 encoder 2 +1
-270 button right down
-276 button right up
-290 cv 1 500
+170 button down down
+180 button down up
+200 button right down
+206 button right up
+220 encoder 2 +3
+230 encoder 1 +1
+240 encoder 2 +5
+250 encoder 1 -1
+260 button right down
+266 button right up
+280 encoder 2 +1
+290 button right down
+296 button right up
+310 cv 1 500

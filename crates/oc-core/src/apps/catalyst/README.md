@@ -1,0 +1,124 @@
+# `CATALYST` — four trigger lanes from one pattern, with accents
+
+`CATALYST` plays four lanes of triggers derived from one base pattern, in the
+style of Noise Engineering's Multi Repetitor (journal/D-new-catalyst-applet).
+`PRIME` picks the pattern in a bank; each lane turns it into its own by its
+`FACTOR`; a hit is accented when the neighbouring lane hits too. Nothing is
+drawn at random: the same settings always give the same groove, so CV on
+`PRIME` and the factors moves through grooves you can find again. It sits in
+the `TRIGGERS` column of the app menu, after `RATCHET`.
+
+## Patching
+
+| Port | Default jack | What it carries |
+|---|---|---|
+| `CLOCK` (input) | `TR1` | each rising edge reaches the next step |
+| `RESET` (input) | `TR2` | a rising edge arms the lanes: the next clock plays step 1 |
+| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*): a lane, its accents or `LOOP` |
+
+A port is high, 5 V, from the clock's rising edge that reaches a step it
+plays until the clock falls: a clock of 50 % gives gates of half a step, a
+trigger clock gives triggers as short as its own. Every pulse ends before
+the next edge, so another app reading the port sees each one (journal/D-048).
+
+What a port may carry:
+
+* `TRIG1` to `TRIG4`: the hits of lane 1 to 4;
+* `ACC1` to `ACC4`: the accented hits of lane 1 to 4 alone, a sparser rhythm of
+  its own, for a second sound, an accent input, or a filter to open;
+* `LOOP`: step 1 of `PRIME`'s loop, to reset another app (`NOTES`'s
+  `RESET`).
+
+The ports keep their names whatever they carry: a patch, or another app's
+routing page, finds `OUT2` whether it carries `TRIG2` or `ACC1`. To clock
+`NOTES` with lane 3, on `NOTES`'s routing page: `CLOCK <- n:OUT3`, where
+`n` is `CATALYST`'s slot and `OUT3` picks `TRIG3`.
+
+## Patterns and lanes
+
+**The banks** (`BANK`). A pattern is a loop of 8 to 16 steps, some hit.
+
+* `NUMERIC`, 72 patterns of 16 steps, built from the Numeric Repetitor's
+  published rules: a hit on step 1, 4 to 7 hits, never two in a row, never
+  more than 5 steps of silence, and the two halves always within two hits of
+  each other, whichever step the loop starts from. The sparsest come first
+  (four on the floor is pattern 1), then the more even before the less.
+* `MOTHER`, 15 traditional patterns: four on the floor, the backbeat, the
+  off-beats, a rock kick; the shiko, son clave, soukous, rumba clave, bossa
+  nova and gahu patterns (16 steps); the fume-fume and the standard bell
+  pattern, or bembé (12 steps); the tresillo, the habanera and the
+  cinquillo (8 steps).
+* `EUCLID`, 33 Euclidean rhythms: `k` hits spread as evenly as can be over
+  16 steps (`k` from 1 to 15), then over 12 (1 to 11), then over 8 (1 to 7),
+  each starting on a hit.
+
+**The lanes.** Each lane takes `PRIME`'s pattern and changes it by its
+`FACTOR`, 0 to 15, the way `MODIFY` says. `FACTOR 0` always gives `PRIME`
+itself.
+
+* `SHIFT`: the pattern delayed by `FACTOR` steps, round its loop.
+* `MULT`: the pattern read as a binary number, step 1 its lowest digit,
+  multiplied by `FACTOR + 1`. Doubling delays the pattern by a step without
+  wrapping, so `FACTOR 1`, `3`, `7` and `15` slide it later and drop the hits
+  past the end; an odd factor (`FACTOR` 0, 2, 4…) keeps step 1 and scatters
+  new hits where the carries fall.
+* `SWAP`: the pattern `FACTOR` places further in the bank, round it. In
+  `MOTHER` or `EUCLID`, lanes of different lengths drift apart and meet
+  again every 48 steps at most: a polymeter.
+
+Each lane loops on its own pattern's length.
+
+**Accents** (`ACCENT`). With `NEXT`, a hit of a lane is accented when the
+next lane (the first, for lane 4) hits on the same step; with `PREV`, the
+previous lane (the fourth, for lane 1). A lane is never accented on two hits
+in a row: the hit after an accent is plain. `OFF`: no accent.
+
+## Settings
+
+Three pages of four rows; the scroll bar left of the list shows which page
+is on screen. The left encoder picks a row, the right one changes it.
+
+| Page | Row | Range | Default | What it does |
+|---|---|---|---|---|
+| 1 | `BANK` | `NUMERIC`, `MOTHER`, `EUCLID` | `NUMERIC` | where `PRIME` picks its pattern; `PRIME` comes down to the bank's last if it is past it |
+| 1 | `PRIME` | 1 to the bank's size (72, 15, 33) | 1 | the base pattern |
+| 1 | `MODIFY` | `SHIFT`, `MULT`, `SWAP` | `SHIFT` | how each `FACTOR` derives its lane |
+| 1 | `ACCENT` | `OFF`, `NEXT`, `PREV` | `PREV` | which lane a lane's accents follow |
+| 2 | `FACTOR 1` to `FACTOR 4` | 0–15 | 0, 1, 2, 3 | each lane's factor: at start, four lanes a step apart |
+| 3 | `OUT1` to `OUT4` | `TRIG1`–`TRIG4`, `ACC1`–`ACC4`, `LOOP` | `TRIG1` to `TRIG4` | what each port carries |
+
+A change acts on the next step.
+
+## CV inputs
+
+Five settings take an input: `PRIME` (ten patterns a volt, `SET` 1 at 0 V,
+held within the bank, its fit spanning the bank's patterns) and `FACTOR 1` to `FACTOR 4` (three a volt, `SET` 0 at
+0 V). A right click on one opens its input submenu, shared with the other
+apps (README, *Assigning an input*). They are read at each clock. No setting
+has an input at start.
+
+## The screen
+
+* **Title bar**: `CATALYST`, `PRIME`'s step reached last out of its length
+  (`06/16`; `--/16` while armed), and at the right the clock's tempo, as
+  `RATCHET` shows it (`120 BPM`; `--- BPM` until two clocks give it).
+* **Four rows of settings**, the selected one highlighted; at the right of
+  a row, its input (`+CV1`), or a small ring for a setting that can take one
+  and has none.
+* **The four lanes**, at the bottom, lane 1 on top: a cell per step of the
+  lane's pattern, as the settings and their inputs make it now; a short bar
+  on a hit, a full one on a hit accented the last time it played, a dot on a
+  step without a hit; the step reached last in inverse video.
+
+## Through the probe
+
+The parameters are those of the table above, by name (`factor1`, `out3`),
+choices by name. `STEP` (`PRIME`'s, from 1) can be read; `RESET` is an
+action.
+
+```sh
+cargo probe app catalyst
+cargo probe set catalyst bank euclid
+cargo probe set catalyst out2 acc1
+cargo probe act catalyst reset
+```

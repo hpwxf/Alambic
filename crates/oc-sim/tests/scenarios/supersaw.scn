@@ -1,12 +1,12 @@
 # oc-sim scenario v1
 # The SUPERSAW applet (journal/D-037): open the app menu, move the highlight
-# down five times to SUPERSAW, launch it, raise the note by an octave (A3),
+# down six times to SUPERSAW, launch it, raise the note by an octave (A3),
 # pick DETUNE and raise it by ten steps (60 %), click the right encoder to
 # open its input submenu, pick CV2 (two detents), close it. CV2 adds one volt,
 # 20 %: the detune played is 80 %. The snapshot shows the settings as the
 # panel sets them (DETUNE 60 %), NOTE taking CV1 and DETUNE CV2 (`+CV1`,
 # `+CV2`), and the seven voices spread at the 80 % played.
-ticks 360
+ticks 380
 20  button up down
 60  button down down
 70  button up up
@@ -21,14 +21,16 @@ ticks 360
 160 button down up
 170 button down down
 176 button down up
-190 button right down
-196 button right up
-210 encoder 2 +12
-220 encoder 1 +1
-270 encoder 2 +10
-280 button right down
-286 button right up
-300 encoder 2 +2
-310 button right down
-316 button right up
-330 cv 2 1000
+186 button down down
+196 button down up
+210 button right down
+216 button right up
+230 encoder 2 +12
+240 encoder 1 +1
+290 encoder 2 +10
+300 button right down
+306 button right up
+320 encoder 2 +2
+330 button right down
+336 button right up
+350 cv 2 1000

@@ -87,6 +87,9 @@ here when an entry or a guide first needs it (journal/D-063).
 | range (of a take) | plage (utile) | the part of a take that plays, edited with the left encoder |
 | overview | aperçu | the min / max shape of a take, kept at the end of the arena |
 | timeline | frise | `RATCHET`'s drawing of the burst at the bottom of its screen |
+| pattern (of `CATALYST`) | motif | a loop of 8 to 16 steps, some hit, which `PRIME` picks (D-new-catalyst-applet) |
+| bank (of patterns) | banque | the set of patterns `PRIME` picks from, `NUMERIC`, `MOTHER` or `EUCLID`; not the supersaw's bank |
+| lane (of `CATALYST`) | voie | one of `CATALYST`'s four rhythms, derived from `PRIME` by its `FACTOR`; not a routing lane |
 | playhead | tête de lecture | the mark that follows the time elapsed in a burst or a sequence |
 
 ## Signals and sequences
@@ -113,6 +116,8 @@ here when an entry or a guide first needs it (journal/D-063).
 | presence | présence | whether an input carries something, derived from its signal (D-024) |
 | hold | maintien | how long the evidence keeps an input present (D-024) |
 | strike | frappe | `ACIDITY`'s note start (`STRIKE`), as opposed to its gate (D-051) |
+| hit | coup | a step of a pattern that plays (`CATALYST`) |
+| accent | accent | a hit marked louder: `RHYTHM`'s step weight on `ACCENT`, `ACIDITY`'s `ACC`, `CATALYST`'s hit that meets its neighbour lane's |
 
 A word that two rows share ("step") is told apart by its context: a plan has steps and lots, a sequence has steps
 and places.

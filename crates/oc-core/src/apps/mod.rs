@@ -55,6 +55,7 @@ use serde::{Deserialize, Serialize};
 use crate::acceleration::{Gain, Turn};
 use crate::apps::acidity::AcidityApp;
 pub use crate::apps::bus::Bus;
+use crate::apps::catalyst::CatalystApp;
 use crate::apps::contour::ContourApp;
 use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::entropic::EntropicApp;
@@ -870,12 +871,15 @@ pub enum AppId {
     /// Multi-model envelope generator and two-quadrant CV modulator
     /// (journal/D-066).
     Contour,
+    /// Four trigger lanes derived from one pattern, with accents, in the
+    /// style of the Multi Repetitor (journal/D-new-catalyst-applet).
+    Catalyst,
 }
 
 impl AppId {
     /// Every app, in the order of their indices, the probe's numbering; the
     /// menu groups them by [`Category`], each column in this order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -890,6 +894,7 @@ impl AppId {
         Self::Entropic,
         Self::Recorder,
         Self::Contour,
+        Self::Catalyst,
     ];
 
     /// Zero-based index of this app.
@@ -926,6 +931,7 @@ impl AppId {
             Self::Entropic => "ENTROPIC",
             Self::Recorder => "RECORDER",
             Self::Contour => "CONTOUR",
+            Self::Catalyst => "CATALYST",
         }
     }
 
@@ -934,7 +940,7 @@ impl AppId {
     pub const fn category(self) -> Category {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
-            Self::Ratchet => Category::Triggers,
+            Self::Ratchet | Self::Catalyst => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
             Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
             Self::Contour => Category::Modulation,
@@ -1030,6 +1036,8 @@ pub enum Instance {
     Recorder(RecorderApp),
     /// See [`AppId::Contour`].
     Contour(ContourApp),
+    /// See [`AppId::Catalyst`].
+    Catalyst(CatalystApp),
 }
 
 impl Instance {
@@ -1053,6 +1061,7 @@ impl Instance {
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
             Self::Contour(app) => app,
+            Self::Catalyst(app) => app,
         }
     }
 
@@ -1074,6 +1083,7 @@ impl Instance {
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
             Self::Contour(app) => app,
+            Self::Catalyst(app) => app,
         }
     }
 }
