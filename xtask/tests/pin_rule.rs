@@ -28,16 +28,19 @@
 //!   (`imxrt-hal`'s `gpio::Output`, `gpio::Input`, `adc`), unless the
 //!   offset is `board::NAME` or `oc_board::NAME`, `NAME` a port offset the
 //!   board's file declares (`const LED_GPIO2_OFFSET`, which `boot_led.rs`
-//!   uses), and the port is named after that offset's (`gpio2`): a
-//!   literal, a local, a sum or another constant would hide a pin, and
+//!   uses), and the port is `gpio<N>`, `N` that offset's port (`gpio2`):
+//!   a literal, a local, a sum or another constant would hide a pin, and
 //!   another port would put the offset on another pad;
-//! * a module named `board` other than oc-board (`mod board`, `x as board`,
-//!   `use x::board`), which would make `board::NAME` any value; the
-//!   bindings allowed are `oc_board as board`, `oc_board::{self as board}`
-//!   and `crate::board`; and for the same reason any module named
-//!   `oc_board` (`mod oc_board`, `x as oc_board`, `use x::oc_board`);
-//! * code from a file the rule does not read: the `include` macro, under
-//!   any name it is imported as, and an attribute `path = …`, in
+//! * a `board` other than oc-board, declared (`mod board`, `struct board`,
+//!   `trait board`), renamed to (`x as board`) or imported from another
+//!   crate (`use x::board`), which would make `board::NAME` any value; the
+//!   bindings allowed are `oc_board as board`, `oc_board::{self as board}`,
+//!   and the imports from the same crate (`use crate::board`,
+//!   `use super::{board, …}`), checked where they lead; and for the same
+//!   reason any other `oc_board` (`mod oc_board`, `x as oc_board`,
+//!   `use x::oc_board`);
+//! * code from a file the rule does not read: the `include` macro, called
+//!   or imported under any name, and `path = …` in an attribute, in
 //!   `cfg_attr` too.
 //!
 //! A raw identifier is read by its name: `r#p13` is `p13`.
@@ -48,7 +51,9 @@
 //! read at run time) and cast to a pointer, which needs `unsafe` and so one
 //! of the modules `unsafe_rule.rs` lists; the `ral` modules under an alias
 //! (`use ral as r; r::gpio`), whose instances are still refused by name; a
-//! module named `board` brought by a glob or by `board::{self}`; a pad
+//! module named `board` brought by a glob or by `board::{self}`, or a
+//! generic parameter so named (which `non_camel_case_types` refuses); a
+//! port rebound under another's name (`let gpio2 = gpio1;`); a pad
 //! reached inside a function of another crate (the BSP's or `imxrt-hal`'s,
 //! given a port or a peripheral but no pin); a macro of another crate that
 //! expands to any of the above.
@@ -207,50 +212,138 @@ fn board_offset<'a>(tokens: &'a [Token], offsets: &[String]) -> Option<&'a str> 
     }
 }
 
-/// Whether `tokens`, an argument, is one identifier named after port
-/// `port`, as the firmware names a port it takes from the BSP: `gpio2` for
-/// `2`, neither `gpio12` nor `gpio1`.
+/// Whether `tokens`, an argument, is port `port` by the name the firmware
+/// gives a port it takes from the BSP, `gpio<port>`: `gpio2` for `2`,
+/// nothing else.
 fn names_port(tokens: &[Token], port: &str) -> bool {
-    matches!(tokens, [name]
-    if name.kind == Kind::Ident
-        && name.text.strip_suffix(port).is_some_and(|head| {
-            !head.is_empty() && !head.ends_with(|c: char| c.is_ascii_digit())
-        }))
+    matches!(tokens, [name] if name.kind == Kind::Ident && name.text == format!("gpio{port}"))
 }
 
-/// Whether the `board` at `tokens[index]`, neither followed by `::` nor
-/// renamed by `as`, binds oc-board: `oc_board as board`, `oc_board::{self as board}`, or
-/// `crate::board` (which the crate's root binds by one of the first two).
-fn binds_oc_board(tokens: &[Token], index: usize) -> bool {
+/// Whether the `board` at `tokens[index]`, renamed to by `as`, binds
+/// oc-board: `oc_board as board` or `oc_board::{self as board}`.
+fn renames_oc_board(tokens: &[Token], index: usize) -> bool {
     let before = |back: usize| index.checked_sub(back).map(|at| &tokens[at]);
-    let is = |back: usize, check: &dyn Fn(&Token) -> bool| before(back).is_some_and(check);
-    if is(1, &|t| t.is_ident("as")) {
-        if is(2, &|t| t.is_ident("oc_board")) {
-            return true;
-        }
-        if !is(2, &|t| t.is_ident("self")) {
-            return false;
-        }
-        // `self as board` in a group: the group must be `oc_board::{`.
-        let mut depth = 0_usize;
-        for at in (0..index).rev() {
-            if tokens[at].is_punct('}') {
-                depth += 1;
-            } else if tokens[at].is_punct('{') {
-                if depth == 0 {
-                    return matches!(at.checked_sub(3).map(|start| &tokens[start..at]),
-                        Some([owner, first, second])
-                            if owner.is_ident("oc_board") && first.is_punct(':') && second.is_punct(':'));
-                }
-                depth -= 1;
-            }
-        }
+    if before(2).is_some_and(|t| t.is_ident("oc_board")) {
+        return true;
+    }
+    if !before(2).is_some_and(|t| t.is_ident("self")) {
         return false;
     }
-    is(1, &|t| t.is_punct(':'))
-        && is(2, &|t| t.is_punct(':'))
-        && is(3, &|t| t.is_ident("crate"))
-        && !is(4, &|t| t.is_punct(':'))
+    // `self as board` in a group: the group must be `oc_board::{`.
+    let mut depth = 0_usize;
+    for at in (0..index).rev() {
+        if tokens[at].is_punct('}') {
+            depth += 1;
+        } else if tokens[at].is_punct('{') {
+            if depth == 0 {
+                return matches!(at.checked_sub(3).map(|start| &tokens[start..at]),
+                    Some([owner, first, second])
+                        if owner.is_ident("oc_board") && first.is_punct(':') && second.is_punct(':'));
+            }
+            depth -= 1;
+        }
+    }
+    false
+}
+
+/// If the token at `tokens[index]` is in a `use` declaration, the index of
+/// its path's first segment: `x` in `use x::{y, board};`, `oc_board` in
+/// `use ::oc_board;`. A `{` that does not follow `::` opens a block, a
+/// struct or a pattern, and a `;` ends a statement: neither is in a `use`.
+fn use_root(tokens: &[Token], index: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    for at in (0..index).rev() {
+        let token = &tokens[at];
+        if token.is_punct('}') {
+            depth += 1;
+        } else if token.is_punct('{') {
+            if depth > 0 {
+                depth -= 1;
+            } else if !(at >= 2 && tokens[at - 1].is_punct(':') && tokens[at - 2].is_punct(':')) {
+                return None;
+            }
+        } else if depth == 0 && token.is_punct(';') {
+            return None;
+        } else if depth == 0 && token.is_ident("use") {
+            return (at + 1..=index).find(|&root| !tokens[root].is_punct(':'));
+        }
+    }
+    None
+}
+
+/// Whether the identifier at `tokens[index]` is declared as a module, a
+/// type or a trait, or renamed to: each would make `board::NAME` its own
+/// items.
+fn is_declared(tokens: &[Token], index: usize) -> bool {
+    const DECLARERS: [&str; 7] = ["mod", "as", "struct", "enum", "union", "trait", "type"];
+    index
+        .checked_sub(1)
+        .is_some_and(|at| DECLARERS.iter().any(|&word| tokens[at].is_ident(word)))
+}
+
+/// If the identifier at `tokens[index]` is the last segment of a path a
+/// `use` imports (`use x::board;`, `use x::{y, board};`), the index of
+/// that path's first segment. Anywhere else (a path's head, a field, a
+/// parameter, a local) it is imported by no `use`.
+fn imported_from(tokens: &[Token], index: usize) -> Option<usize> {
+    let after = tokens.get(index + 1)?;
+    let last = after.is_punct(';') || after.is_punct(',') || after.is_punct('}');
+    last.then(|| use_root(tokens, index)).flatten()
+}
+
+/// Whether `root`, a path's first segment, leads to a binding of the same
+/// crate, which the rule checks where it is made: `crate`, `self`, `super`.
+fn is_local_root(root: &Token) -> bool {
+    root.is_ident("crate") || root.is_ident("self") || root.is_ident("super")
+}
+
+/// Whether the `board` at `tokens[index]` binds a name that may not be
+/// oc-board: declared (`mod board`, `struct board`), renamed to other than
+/// from oc-board (`x as board`), or imported from another crate
+/// (`use x::board`); `use crate::board`, `use super::board` and their
+/// groups lead to a binding checked where it is made.
+fn binds_another_board(tokens: &[Token], index: usize) -> bool {
+    if is_declared(tokens, index) {
+        return !renames_oc_board(tokens, index);
+    }
+    imported_from(tokens, index).is_some_and(|root| !is_local_root(&tokens[root]))
+}
+
+/// Whether the `oc_board` at `tokens[index]` binds a name that may not be
+/// oc-board: declared or renamed to, or imported from another crate; `use
+/// oc_board;` is the crate itself.
+fn binds_another_oc_board(tokens: &[Token], index: usize) -> bool {
+    is_declared(tokens, index)
+        || imported_from(tokens, index)
+            .is_some_and(|root| root != index && !is_local_root(&tokens[root]))
+}
+
+/// Whether the token at `tokens[index]` is inside an attribute, `#[…]` or
+/// `#![…]`, within its parentheses (`cfg_attr(…)`) too.
+fn in_attribute(tokens: &[Token], index: usize) -> bool {
+    let mut depth = 0_usize;
+    for at in (0..index).rev() {
+        let token = &tokens[at];
+        if token.is_punct(')') || token.is_punct(']') || token.is_punct('}') {
+            depth += 1;
+        } else if token.is_punct('(') || token.is_punct('[') || token.is_punct('{') {
+            if depth > 0 {
+                depth -= 1;
+            } else if token.is_punct('[') {
+                let hash = |back: usize| {
+                    at.checked_sub(back)
+                        .is_some_and(|i| tokens[i].is_punct('#'))
+                };
+                let bang = at.checked_sub(1).is_some_and(|i| tokens[i].is_punct('!'));
+                return hash(1) || (bang && hash(2));
+            } else if token.is_punct('{') {
+                return false;
+            }
+        } else if depth == 0 && token.is_punct(';') {
+            return false;
+        }
+    }
+    false
 }
 
 /// The arguments of the call whose `(` is `tokens[0]`, split at its
@@ -278,38 +371,6 @@ fn call_arguments(tokens: &[Token]) -> Option<Vec<&[Token]>> {
         }
     }
     None
-}
-
-/// Whether the identifier at `tokens[index]` binds a module's name: after
-/// `mod` or `as`, or as the last segment of a `use` path (`use x::board;`,
-/// `use x::{y, board};`). Anywhere else (a path's head, a field, a
-/// parameter, a local) it binds no module.
-fn binds_a_module(tokens: &[Token], index: usize) -> bool {
-    let before = index.checked_sub(1).map(|at| &tokens[at]);
-    let after = tokens.get(index + 1);
-    let named = before.is_some_and(|t| t.is_ident("mod") || t.is_ident("as"));
-    let imported = before.is_some_and(|t| {
-        t.is_punct(':') || t.is_punct('{') || t.is_punct(',') || t.is_ident("use")
-    }) && after
-        .is_some_and(|t| t.is_punct(';') || t.is_punct(',') || t.is_punct('}'));
-    named || imported
-}
-
-/// Whether the `board` at `tokens[index]` binds a module that may not be
-/// oc-board: a binding (`mod board`, `x as board`, `use x::board`) other
-/// than one of oc-board's.
-fn binds_another_board(tokens: &[Token], index: usize) -> bool {
-    binds_a_module(tokens, index) && !binds_oc_board(tokens, index)
-}
-
-/// Whether the `oc_board` at `tokens[index]` binds a module that may not
-/// be oc-board: any binding of that name but `use oc_board;`, the crate
-/// itself.
-fn binds_another_oc_board(tokens: &[Token], index: usize) -> bool {
-    let after_use = index
-        .checked_sub(1)
-        .is_some_and(|at| tokens[at].is_ident("use"));
-    binds_a_module(tokens, index) && !after_use
 }
 
 /// Whether the `without_pin` at `tokens[0]` is a call whose offset, its
@@ -386,17 +447,15 @@ fn pad_uses(source: &str, offsets: &[String]) -> Vec<(usize, String, &'static st
             Kind::Ident if token.is_ident("oc_board") => binds_another_oc_board(&tokens, index)
                 .then_some("a module named `oc_board` that may not be oc-board"),
             // The macro, called or imported under another name.
-            Kind::Ident if token.is_ident("include") => {
+            Kind::Ident
+                if token.is_ident("include")
+                    && (next_is(1, '!') || use_root(&tokens, index).is_some()) =>
+            {
                 Some("code from a file the rule does not read")
             }
             // `path = …` in an attribute, `#[path]` or within `cfg_attr`.
             Kind::Ident
-                if token.is_ident("path")
-                    && next_is(1, '=')
-                    && index.checked_sub(1).is_some_and(|at| {
-                        let before = &tokens[at];
-                        before.is_punct('[') || before.is_punct('(') || before.is_punct(',')
-                    }) =>
+                if token.is_ident("path") && next_is(1, '=') && in_attribute(&tokens, index) =>
             {
                 Some("code from a file the rule does not read")
             }
@@ -527,6 +586,9 @@ fn the_matcher_checks_the_port_of_a_board_offset() {
     assert!(flags(
         "gpio::Output::without_pin(ports.gpio2, board::LED_GPIO2_OFFSET);"
     ));
+    assert!(flags(
+        "let led2 = gpio1; gpio::Output::without_pin(led2, board::LED_GPIO2_OFFSET);"
+    ));
 }
 
 #[test]
@@ -548,6 +610,13 @@ fn the_matcher_refuses_another_oc_board() {
     assert!(flags("use other as oc_board;"));
     assert!(flags("use other::oc_board;"));
     assert!(flags("use other::{x, oc_board};"));
+    // A type or a trait named `board` makes `board::NAME` its own items.
+    assert!(flags(
+        "struct board; impl board { const LED_GPIO2_OFFSET: u32 = 0; }"
+    ));
+    assert!(flags("trait board {}"));
+    assert!(flags("type board = Other;"));
+    assert!(flags("use core::{include as inc};"));
 }
 
 #[test]
@@ -593,6 +662,17 @@ fn the_matcher_lets_board_offsets_and_other_registers_through() {
     assert_eq!(flagged("struct S { board: u8 }"), none);
     assert_eq!(flagged("let path = 1; let x = S { path: 2 };"), none);
     assert_eq!(flagged("use oc_board; extern crate oc_board;"), none);
+    assert_eq!(flagged("use ::oc_board;"), none);
+    // Imports from the same crate lead to a binding checked where it is made.
+    assert_eq!(flagged("use crate::{board, settings};"), none);
+    assert_eq!(flagged("use super::board;"), none);
+    assert_eq!(flagged("use self::board::LED;"), none);
+    // Fields and patterns named `board`, an `include` method, a `path`
+    // argument of a macro.
+    assert_eq!(flagged("let Ctx { board, pins } = ctx;"), none);
+    assert_eq!(flagged("let c = Ctx { board }; let b = { board };"), none);
+    assert_eq!(flagged("mask.include(3);"), none);
+    assert_eq!(flagged("info!(\"{path}\", path = p);"), none);
 }
 
 #[test]

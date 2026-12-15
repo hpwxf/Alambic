@@ -55,12 +55,13 @@ the IOMUXC and GPIO registers, drive a pad without naming a pin (issue #95, [R-n
   file reaches a pad in its code (comments and literals aside, D-017): a BSP pin token (`P13`, `p13`); a pad by its
   chip name (`GPIO_B0_03`, `gpio_b0`, `into_pads`); the IOMUXC or GPIO registers, by instance, module, register
   (`GDIR`, `SW_MUX_CTL_PAD_*`) or address; `without_pin` with an offset other than a port offset the table's file
-  declares (`board::LED_GPIO2_OFFSET`), or with a port not named after the offset's (`gpio2`); a module named `board`
-  or `oc_board` that is not `oc-board`; the `include` macro under any name, a `path` attribute, in `cfg_attr` too. A
-  raw identifier is read by its name ([R-new-pads](#r-new-pads)). What it cannot see is the review's: an address not
-  written as one literal (it needs `unsafe`, D-003), the `ral` modules under an alias, a `board` brought by a glob or
-  by `board::{self}`, a pad driven inside another crate's function or macro. It runs on the host, in `cargo test`
-  and in CI.
+  declares (`board::LED_GPIO2_OFFSET`), or with a port other than `gpio<N>`, `N` the offset's port; a `board` or an
+  `oc_board` that may not be `oc-board`, declared, renamed to or imported from another crate; the `include` macro
+  under any name, a `path` attribute, in `cfg_attr` too. A raw identifier is read by its name
+  ([R-new-pads](#r-new-pads)). What it cannot see is the review's: an address not written as one literal (it needs
+  `unsafe`, D-003), the `ral` modules under an alias, a `board` brought by a glob, by `board::{self}` or as a
+  generic parameter, a port rebound under another's name, a pad driven inside another crate's function or macro. It
+  runs on the host, in `cargo test` and in CI.
 * `oc-board` also holds the board's other facts: clocks, the shared bus's timings, the real-time path's budgets
   ([R3](#r3)).
 
@@ -145,14 +146,17 @@ Changes made elsewhere and not recorded here at the time:
 * It now reads code through the lexer of D-017 ([R-new-lexer](D-017-ci-and-lint-policy.md#r-new-lexer)) and also
   refuses the pads' chip names, the IOMUXC and GPIO register blocks (instances, `ral` modules, the registers that set
   a pad's function or direction, addresses in those blocks) and `without_pin` unless its offset is `board::NAME`,
-  `NAME` a `const <SIGNAL>_GPIO<N>_OFFSET` of the table's file, and its port an identifier named after port `<N>`
-  (`gpio2`): the LED's offset in `gpio1` is pin 0, a panel line. `boot_led.rs`, whose call is
+  `NAME` a `const <SIGNAL>_GPIO<N>_OFFSET` of the table's file, and its port `gpio<N>` (`gpio2`): the LED's offset
+  in `gpio1` is pin 0, a panel line. `boot_led.rs`, whose call is
   `without_pin(gpio2, board::LED_GPIO2_OFFSET)`, passes.
-* So that `board::` means `oc-board`, a module named `board` is refused unless it binds `oc-board` (`oc_board as
-  board`, `oc_board::{self as board}`, `crate::board`), and any other module named `oc_board`; a binding is a `mod`,
-  an `as` or a `use` path's last segment, so a field or a parameter named `board` passes. The `include` macro, under
-  any name it is imported as, and a `path` attribute, in `cfg_attr` too, which would bring code from a file the test
-  does not read, are refused in the three crates. A raw identifier is read by its name (`r#p13` is `p13`).
+* So that `board::` means `oc-board`, a `board` declared (`mod`, `struct`, `enum`, `union`, `trait`, `type`),
+  renamed to (`as`) or imported by a `use` from another crate is refused unless it binds `oc-board` (`oc_board as
+  board`, `oc_board::{self as board}`); an import from the same crate (`use crate::{board, …}`, `use super::board`)
+  leads to a binding checked where it is made. Any other `oc_board` is refused the same way. A field, a parameter or
+  a pattern named `board` passes. The `include` macro, called or imported under any name, and `path = …` in an
+  attribute, in `cfg_attr` too, which would bring code from a file the test does not read, are refused in the three
+  crates. A raw identifier is read by its name (`r#p13` is `p13`).
 * Each new form is a case of the test's own, seen failing against the former check first; the reviews found the
   local `mod board`, the board's other constants, `ral::{gpio}`, `include!`, the port of a board offset, raw
-  identifiers, `include` renamed, `path` in `cfg_attr` and a local `oc_board`, closed in the same lot.
+  identifiers, `include` renamed, `path` in `cfg_attr`, a local `oc_board`, a type named `board`, and false positives
+  on fields, patterns and same-crate imports named `board`, closed in the same lot.

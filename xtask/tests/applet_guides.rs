@@ -18,7 +18,9 @@
 //! and out of the test with it. The variants are therefore also read from
 //! the list the compiler writes: `AppId`'s derived `Deserialize` hands
 //! every variant's name to `Deserializer::deserialize_enum`, which a
-//! deserializer of the test's own records; every name must be in `ALL`.
+//! deserializer of the test's own records; the names and `ALL` must match.
+//! A `serde` attribute on `AppId` (`skip`, `rename`, `alias`) would make
+//! that list differ from the variants, so it is refused.
 
 mod common;
 
@@ -84,13 +86,61 @@ fn variant_names() -> &'static [&'static str] {
     }
 }
 
+/// Whether the definition of `AppId` in `text`, its attributes and its
+/// body, carries a `serde(…)` attribute.
+fn app_id_has_serde_attribute(text: &str) -> bool {
+    let tokens = common::names(text);
+    let at = tokens
+        .windows(2)
+        .position(|pair| pair[0].is_ident("enum") && pair[1].is_ident("AppId"))
+        .expect("`enum AppId` is defined in `apps/mod.rs`");
+    // Its attributes, back to the end of the item before it.
+    let start = tokens[..at]
+        .iter()
+        .rposition(|token| token.is_punct(';') || token.is_punct('}'))
+        .map_or(0, |end| end + 1);
+    // Its body, to the brace that closes it.
+    let mut depth = 0_usize;
+    let mut end = tokens.len();
+    for (index, token) in tokens.iter().enumerate().skip(at) {
+        if token.is_punct('{') {
+            depth += 1;
+        } else if token.is_punct('}') {
+            depth -= 1;
+            if depth == 0 {
+                end = index;
+                break;
+            }
+        }
+    }
+    tokens[start..end]
+        .windows(2)
+        .any(|pair| pair[0].is_ident("serde") && pair[1].is_punct('('))
+}
+
+#[test]
+fn the_serde_attribute_check_reads_app_id_only() {
+    let plain = "struct X; #[derive(Deserialize)] pub enum AppId { A, B } \
+                 #[serde(rename = \"y\")] struct Y;";
+    assert!(!app_id_has_serde_attribute(plain));
+    assert!(app_id_has_serde_attribute(
+        "#[derive(Deserialize)] #[serde(rename_all = \"lowercase\")] enum AppId { A }"
+    ));
+    assert!(app_id_has_serde_attribute(
+        "enum AppId { A, #[serde(skip)] B }"
+    ));
+}
+
 #[test]
 fn every_variant_of_app_id_is_in_all() {
-    let names = variant_names();
+    let source = fs::read_to_string(apps_dir().join("mod.rs")).expect("apps/mod.rs is readable");
     assert!(
-        names.contains(&"Gfx") && names.contains(&"Nothing"),
-        "`AppId`'s variants not read: {names:?}"
+        !app_id_has_serde_attribute(&source),
+        "`AppId` carries a `serde` attribute: the names its `Deserialize` lists may no longer be \
+         its variants, which this test reads through them"
     );
+    let names = variant_names();
+    assert!(!names.is_empty(), "`AppId`'s variants not read");
     let listed: Vec<String> = AppId::ALL.iter().map(|id| format!("{id:?}")).collect();
     let missing: Vec<&str> = names
         .iter()
@@ -100,6 +150,14 @@ fn every_variant_of_app_id_is_in_all() {
     assert!(
         missing.is_empty(),
         "`AppId::ALL` leaves out {missing:?}: the menu and the guides' test would miss them"
+    );
+    let unknown: Vec<&String> = listed
+        .iter()
+        .filter(|id| !names.contains(&id.as_str()))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "`AppId`'s `Deserialize` does not list {unknown:?}, which `AppId::ALL` holds"
     );
 }
 
