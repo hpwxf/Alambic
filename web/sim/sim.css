@@ -149,6 +149,9 @@ select, input[type="number"] { font: inherit; }
 
 /* The faceplate. */
 .faceplate { text-align: center; }
+/* Its gestures, one sentence a line. */
+.gestures { list-style: none; padding: 0; text-align: left; }
+.gestures li { margin: 2px 0; }
 #screen {
   width: 100%;
   max-width: 512px;
