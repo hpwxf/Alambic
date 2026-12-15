@@ -13,8 +13,9 @@ Branche `catalyst`. Plan : [etape-26-catalyst.md](../etape-26-catalyst.md).
 | — | Après la revue, à la demande de l'utilisateur : les choix des ports nommés `TRIG1`–`TRIG4` et `ACC1`–`ACC4` (au lieu de `T1`–`T4`, `A1`–`A4`), plus explicites | ✅ |
 | 26e | À la demande de l'utilisateur (D-new-catalyst-applet R1) : mode `PRODUCT` (masques `0x0F0F` et `0xF003` du Numeric Repetitor sur les voies 3 et 4, puis le produit) ; `MOTHER` de 15 à 30 motifs, les quinze ajoutés tirés de la liste de Toussaint (2005, lue dans l'article) dans la rotation où ils se jouent, de 4 à 16 pas ; compteur bouclant sur 720 720 pas (PPCM de 1 à 16) ; 3 tests ajoutés, écrits avec le code et non vus échouer d'abord ; revue en contexte neuf, ci-dessous | ✅ |
 | 26f | À la demande de l'utilisateur (D-new-catalyst-applet R2) : le nom du motif entre `PRIME` et sa valeur, quand il en a un (les 30 de `MOTHER`, 8 de `NUMERIC`, 10 de `EUCLID`), en formes courtes (`4/FLOOR`) ; 4 tests ; écran `catalyst` régénéré ; revue en contexte neuf, ci-dessous | ✅ |
+| 26g | À la demande de l'utilisateur : `PATTERNS.md`, le catalogue des motifs (formules ; chaque motif dessiné `■`/`◆`/`·`/`│`, ses coups, ses intervalles ; exemples des quatre modes et des accents), tableaux et exemples écrits par `tests/catalyst_patterns.rs` (`UPDATE_PATTERNS=1`) ; la version web rend les pages compagnes d'un guide (`xtask/src/guides.rs`, D-064 R-new-companion) ; revue en contexte neuf, ci-dessous | ✅ |
 
-Les tests de 26b, 26c et 26f ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
+Les tests de 26b, 26c, 26f et 26g ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord.
 
 ## Empreinte (`cargo xtask size`, 2026-12-15)
 
@@ -80,6 +81,21 @@ un script indépendant comme toutes ses rotations de motifs de `MOTHER`). Suites
 6. Commentaire de `NAME_GAP` : l'écart minimal, pas un écart de chaque côté.
 7. Aucun test ne vérifiait un nom partagé : test du point 2.
 8. `TESTING.md` 9.3s : un nom de `NUMERIC`, un de `EUCLID`, une absence de nom.
+
+## Revue 26g (2026-12-16)
+
+Sous-agent Claude Code en contexte neuf. Aucun bug : l'exemple d'accents refait à la main, `MULT` et `PRODUCT`
+vérifiés. Suites :
+
+1. `MULT` parlait de « facteur » pour `f + 1`, et les retenues ne font pas qu'ajouter des coups : reformulé.
+2. Les formules comptaient les pas depuis 0 sans le dire : dit.
+3. Rien ne disait dans le catalogue qu'un nom de `NUMERIC` ou `EUCLID` peut être une rotation : une phrase avant
+   les tableaux.
+4. Les masques sur un motif court : dit.
+5. Générateur : message d'erreur sur un marqueur de fin manquant.
+6. `guides.rs` : une page compagne nommée `index`, ou deux homonymes, écraserait une page : refusé, test
+   `a_companion_named_index_is_refused` ; le lien vers la page compagne porte l'empreinte de sa source (`?v=`).
+7. D-064 : un point au champ 4, la ligne *Commits* sans mention de branche.
 
 ## Réserves
 

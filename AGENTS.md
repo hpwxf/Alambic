@@ -179,6 +179,7 @@ cargo run -p oc-sim -- replay bug.scn       # replay one headless
 UPDATE_SCREENS=1 cargo test -p oc-sim --test scenarios   # regen golden .screen snapshots after an intentional render change
 cargo xtask web                             # browser probe, and the browser simulator with sound in dist/web/sim/
 UPDATE_FONTS=1 cargo test -p oc-core --test fonts         # regen the text font tables from embedded-graphics
+UPDATE_PATTERNS=1 cargo test -p oc-core --test catalyst_patterns  # regen CATALYST's catalogue of patterns after a change of its banks
 
 cargo xtask build                           # cross-compile the firmware (release)
 cargo xtask size                            # section table + linker-layout checklist

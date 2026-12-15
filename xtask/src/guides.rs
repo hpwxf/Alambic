@@ -9,10 +9,13 @@
 //! each index to its guide, so no applet name is copied into JavaScript.
 //!
 //! A guide is found by the name in its title (`` # `TONE` — … ``), the
-//! name the app menu shows. The build fails rather than ship a page that
-//! would show nothing or a broken link: an applet without a guide, a guide
-//! that names no applet or one another guide names, a relative link to a
-//! file the page does not serve.
+//! name the app menu shows. A guide may link to a companion page, another
+//! Markdown file beside it (`PATTERNS.md`): it is rendered as
+//! `<name>.html` beside the guide's page, and its link back to `README.md`
+//! leads to the guide. The build fails rather than ship a page that would
+//! show nothing or a broken link: an applet without a guide, a guide that
+//! names no applet or one another guide names, a relative link to a file
+//! the page does not serve.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -74,6 +77,9 @@ struct Rendered {
     body: String,
     /// Files of the guide's directory the body shows, by name.
     assets: Vec<String>,
+    /// Companion pages of the guide's directory the body links to, by the
+    /// name of their Markdown file.
+    companions: Vec<String>,
 }
 
 /// Renders every applet's guide into `out` (`dist/web/sim/guides/`), from
@@ -99,12 +105,16 @@ pub(crate) fn build(root: &Path, out: &Path) -> Result<usize> {
         let target = out.join(&guide.dir);
         fs::create_dir_all(&target)
             .with_context(|| format!("cannot create {}", target.display()))?;
-        for asset in &rendered.assets {
-            let from = here.join(asset);
-            fs::copy(&from, target.join(asset))
-                .with_context(|| format!("cannot copy {}", from.display()))?;
-        }
+        copy_assets(&rendered.assets, &here, &target)?;
         let name = guide.app.name();
+        companions(
+            &rendered.companions,
+            &dirs,
+            &here,
+            &target,
+            name,
+            &style_version,
+        )?;
         let page = document(
             &format!("{name}: the guide"),
             &format!("../{STYLE}?v={style_version}"),
@@ -142,6 +152,75 @@ pub(crate) fn build(root: &Path, out: &Path) -> Result<usize> {
         serde_json::to_string_pretty(&serde_json::json!({ "list": list, "guides": entries }))?;
     write(&out.join(MAP), map.as_bytes())?;
     Ok(guides.len())
+}
+
+/// Copies the files `assets` of the directory `here` into `target`.
+fn copy_assets(assets: &[String], here: &Path, target: &Path) -> Result<()> {
+    for asset in assets {
+        let from = here.join(asset);
+        fs::copy(&from, target.join(asset))
+            .with_context(|| format!("cannot copy {}", from.display()))?;
+    }
+    Ok(())
+}
+
+/// Renders the companion pages `first` of applet `name`'s guide, and those
+/// they link to in turn, from `here` into `target`.
+fn companions(
+    first: &[String],
+    dirs: &[&str],
+    here: &Path,
+    target: &Path,
+    name: &str,
+    style_version: impl std::fmt::Display,
+) -> Result<()> {
+    let mut todo = first.to_vec();
+    let mut done: Vec<String> = Vec::new();
+    while let Some(file) = todo.pop() {
+        if done.contains(&file) {
+            continue;
+        }
+        let page_name = companion_page(&file);
+        if page_name == PAGE || done.iter().any(|other| companion_page(other) == page_name) {
+            bail!(
+                "{}: its page, {page_name}, would replace another page of the guide",
+                here.join(&file).display()
+            );
+        }
+        let path = here.join(&file);
+        let text =
+            fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        let rendered = render(&text, dirs, here).with_context(|| format!("{}", path.display()))?;
+        copy_assets(&rendered.assets, here, target)?;
+        todo.extend(rendered.companions);
+        // What its title says after the applet's name, or the title whole.
+        let heading = match title(&text) {
+            Some(title) if !title.about.is_empty() => title.about.to_owned(),
+            _ => text
+                .lines()
+                .next()
+                .and_then(|line| line.strip_prefix("# "))
+                .map_or(file.clone(), |line| line.replace('`', "")),
+        };
+        let page = document(
+            &format!("{name}: {heading}"),
+            &format!("../{STYLE}?v={style_version}"),
+            &rendered.body,
+        );
+        write(&target.join(page_name), page.as_bytes())?;
+        done.push(file);
+    }
+    Ok(())
+}
+
+/// The page a companion's Markdown file `file` is rendered to:
+/// `PATTERNS.md` gives `patterns.html`.
+fn companion_page(file: &str) -> String {
+    let stem = Path::new(file)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(file);
+    format!("{}.html", stem.to_lowercase())
 }
 
 /// Writes `bytes` to `path`, saying where when it cannot.
@@ -224,6 +303,7 @@ fn find(apps: &Path) -> Result<Vec<Guide>> {
 /// images lie.
 fn render(text: &str, dirs: &[&str], here: &Path) -> Result<Rendered> {
     let mut assets = Vec::new();
+    let mut companions = Vec::new();
     let mut events = Vec::new();
     // Whether each link open is to an address, which ends with raw HTML.
     let mut links = Vec::new();
@@ -253,7 +333,7 @@ fn render(text: &str, dirs: &[&str], here: &Path) -> Result<Rendered> {
                     )
                 } else {
                     links.push(false);
-                    let dest_url = link(&dest_url, dirs)?.into();
+                    let dest_url = link(&dest_url, dirs, here, &mut companions)?.into();
                     Event::Start(Tag::Link {
                         link_type,
                         dest_url,
@@ -291,7 +371,11 @@ fn render(text: &str, dirs: &[&str], here: &Path) -> Result<Rendered> {
     }
     let mut body = String::new();
     html::push_html(&mut body, events.into_iter());
-    Ok(Rendered { body, assets })
+    Ok(Rendered {
+        body,
+        assets,
+        companions,
+    })
 }
 
 /// Whether `dest` is an address on another site, rather than a path.
@@ -300,11 +384,13 @@ fn is_address(dest: &str) -> bool {
 }
 
 /// Where a link of a guide points once rendered: another applet's guide
-/// (`../melody/README.md` becomes `../melody/`). Anything else is a file
-/// the page does not serve, and an anchor a place it does not mark: the
-/// renderer gives headings no identifier, where GitHub does, so a link
-/// that works there would lead nowhere here.
-fn link(dest: &str, dirs: &[&str]) -> Result<String> {
+/// (`../melody/README.md` becomes `../melody/`); from a companion page, its
+/// own guide (`README.md` becomes `./`); a companion page beside it
+/// (`PATTERNS.md` becomes `patterns.html`), recorded in `companions`.
+/// Anything else is a file the page does not serve, and an anchor a place
+/// it does not mark: the renderer gives headings no identifier, where
+/// GitHub does, so a link that works there would lead nowhere here.
+fn link(dest: &str, dirs: &[&str], here: &Path, companions: &mut Vec<String>) -> Result<String> {
     if let Some(dir) = dest
         .strip_prefix("../")
         .and_then(|rest| rest.strip_suffix(&format!("/{GUIDE}")))
@@ -312,9 +398,32 @@ fn link(dest: &str, dirs: &[&str]) -> Result<String> {
     {
         return Ok(format!("../{dir}/"));
     }
+    if dest == GUIDE {
+        return Ok("./".to_owned());
+    }
+    let plain = !dest.contains(['/', '\\', '#', '?']);
+    let markdown = Path::new(dest)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("md"));
+    if plain && markdown && here.join(dest).is_file() {
+        if !companions.iter().any(|known| known == dest) {
+            companions.push(dest.to_owned());
+        }
+        // Versioned by its source, as the guides' paths are by their page,
+        // so that a page republished with only its companion changed does
+        // not show the companion its browser kept.
+        let source = here.join(dest);
+        let bytes =
+            fs::read(&source).with_context(|| format!("cannot read {}", source.display()))?;
+        return Ok(format!(
+            "{}?v={}",
+            companion_page(dest),
+            fingerprint(&bytes)
+        ));
+    }
     bail!(
         "a link to {dest}, which the page does not serve: a guide links to another applet's \
-         guide (`../<name>/{GUIDE}`, no anchor) or to an address"
+         guide (`../<name>/{GUIDE}`, no anchor), to a Markdown page beside it, or to an address"
     )
 }
 
@@ -492,6 +601,41 @@ mod tests {
     }
 
     #[test]
+    fn a_companion_beside_the_guide_gets_a_page() {
+        let here = apps().join("catalyst");
+        let text = "Every [pattern](PATTERNS.md), [again](PATTERNS.md); [the guide](README.md).";
+        let rendered = render(text, &[], &here).unwrap();
+        assert_eq!(rendered.companions, ["PATTERNS.md"]);
+        assert!(
+            rendered.body.contains(r#"href="patterns.html?v="#),
+            "{}",
+            rendered.body
+        );
+        assert!(rendered.body.contains(r#"href="./""#), "{}", rendered.body);
+        for link in [
+            "ABSENT.md",
+            "PATTERNS.md#numeric",
+            "../tone/PATTERNS.md",
+            "mod.rs",
+        ] {
+            let text = format!("[there]({link})");
+            assert!(render(&text, &[], &here).is_err(), "{link}");
+        }
+    }
+
+    #[test]
+    fn a_companion_named_index_is_refused() {
+        let here = scratch("index");
+        fs::write(here.join("INDEX.md"), "# `TONE` — a page\n").unwrap();
+        let out = here.join("out");
+        let error = companions(&["INDEX.md".to_owned()], &[], &here, &out, "TONE", "v")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("index.html"), "{error}");
+        fs::remove_dir_all(&here).unwrap();
+    }
+
+    #[test]
     fn an_image_beside_the_guide_is_kept() {
         let here = apps().join("entropic");
         let text = fs::read_to_string(here.join(GUIDE)).unwrap();
@@ -524,6 +668,15 @@ mod tests {
             assert!(page.starts_with("<!doctype html>"), "{dir}");
         }
         assert!(out.join("entropic").join("pink.png").is_file());
+        let patterns = fs::read_to_string(out.join("catalyst").join("patterns.html")).unwrap();
+        assert!(
+            patterns.contains("<title>CATALYST: the patterns"),
+            "the companion's page"
+        );
+        assert!(
+            patterns.contains(r#"href="./""#),
+            "its link back to the guide"
+        );
         assert!(out.join("index.html").is_file());
         let list = map["list"].as_str().unwrap();
         assert!(list.starts_with("./?v="), "{list}");

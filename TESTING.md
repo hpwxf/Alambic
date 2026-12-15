@@ -344,7 +344,8 @@ naming the applet with the focus and saying whether the app menu is open,
 where the scripts read them.
 `cargo test -p xtask` renders every applet's guide (`xtask/src/guides.rs`):
 each applet found by its title, a link to another guide pointed at its page,
-a link or image the page does not serve refused.
+a companion page beside a guide rendered (`catalyst/patterns.html`), a link
+or image the page does not serve refused.
 
 By hand, in the browser: *Power on*, the splash then the empty slot `-`, the
 console free of errors; `m` opens the menu; launch `TONE` (left encoder to

@@ -109,8 +109,11 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   guide, and where the list of guides is, shown while the app menu is
   open (the status block says so too). It fails on an applet without a guide or with two, a title
   (`` # `NAME` ``) naming no applet, a link other than to another guide
-  (`../<directory>/README.md`, no anchor: headings carry no identifier) or
-  an address, or an image outside the guide's directory. Their style sheet is
+  (`../<directory>/README.md`, no anchor: headings carry no identifier), a
+  companion page or an address, or an image outside the guide's directory.
+  A companion page is another Markdown file beside the guide that it links
+  to (`catalyst/PATTERNS.md`), rendered beside the guide's page as
+  `<name>.html`, its link to `README.md` leading back to the guide. Their style sheet is
   `web/sim/guides/guide.css`.
 * **`oc-sim`'s terminal interface stays behind its `tui` feature**: the
   simulator itself (`Simulator`, scenarios, clock) must build for

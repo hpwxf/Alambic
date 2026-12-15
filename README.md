@@ -270,7 +270,9 @@ settings give the same groove.
   is.
 
 `PRIME` and the factors can take an input. Every setting, the banks and the
-screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md).
+screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);
+every pattern drawn, and the formulas:
+[`crates/oc-core/src/apps/catalyst/PATTERNS.md`](crates/oc-core/src/apps/catalyst/PATTERNS.md).
 
 ### `SUPERSAW`
 

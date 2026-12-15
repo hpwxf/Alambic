@@ -36,6 +36,10 @@ routing page, finds `OUT2` whether it carries `TRIG2` or `ACC1`. To clock
 
 ## Patterns and lanes
 
+Every pattern of the three banks drawn step by step, the formulas of the
+banks, the lanes and the accents, with examples: [the catalogue of
+patterns](PATTERNS.md).
+
 **The banks** (`BANK`). A pattern is a loop of 4 to 16 steps, some hit.
 
 * `NUMERIC`, 72 patterns of 16 steps, built from the Numeric Repetitor's
