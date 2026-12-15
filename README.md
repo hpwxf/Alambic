@@ -693,6 +693,10 @@ start audio only after a click.
   (A left and B right at first), under one volume. A constant level, such as
   a pitch, is filtered out of what you hear (below 5 Hz) but not out of the
   output's scope.
+* **The guide**: beside the module (below it on a narrow window), the guide
+  of the applet with the focus, the same text as its `README.md` in the
+  repository; it follows the focus as it moves, and *open in a new tab*
+  shows it alone. Before *Power on* it lists every applet's guide.
 * **Inputs**: a trigger input is pulsed or held by hand, or clocked (tempo
   and width); a CV input is set by a slider (−3.3 to +6.6 V, the module's
   range) or driven by an LFO (sine, triangle, saw, square, random; rate,

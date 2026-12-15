@@ -334,7 +334,11 @@ the long-press threshold doing what a click does not; the generators and
 the monitor; the flash images kept by the host surviving a restart; a whole
 session through the exported functions; a recording started after a level
 was set replaying the outputs the page played; the CV range, a render's
-frame count and the inbox's cap as the module exports them.
+frame count and the inbox's cap as the module exports them; the status
+naming the applet with the focus where the scripts read it.
+`cargo test -p xtask` renders every applet's guide (`xtask/src/guides.rs`):
+each applet found by its title, a link to another guide pointed at its page,
+a link or image the page does not serve refused.
 
 By hand, in the browser: *Power on*, the splash then the empty slot `-`, the
 console free of errors; `m` opens the menu; launch `TONE` (left encoder to
@@ -351,6 +355,11 @@ module runs on. Over plain http to the machine's network address, the banner
 asks for https or localhost and *Power on* stays disabled. On an iPhone, the
 page served through the tunnel in `docs/agents/tools.md`, silent mode on, no
 headphones: `TONE` plays on the built-in speaker, in Safari and Chrome.
+Before *Power on*, the guide panel lists the guides; once on, it shows
+*Guide: DIAGNOSTIC*, then follows the focus to the applet launched, the
+browser's back button not stepping through it. A link to another applet's
+guide (`NOTES` to `MELODY`) opens it in the panel; then `m` still opens the
+menu, the guide's frame passing its keys on.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.

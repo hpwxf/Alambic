@@ -1,0 +1,58 @@
+/* The applets' guides beside the simulator (journal/D-064): rendered from
+   each applet's README.md by `cargo xtask web`, shown in the page's panel or
+   alone in a tab. */
+
+:root {
+  --bg: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #66666b;
+  --line: #d9d9dc;
+  --code-bg: #f2f2f4;
+  --accent: #2b6cb0;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #222225;
+    --fg: #e8e8ea;
+    --muted: #9a9aa0;
+    --line: #38383c;
+    --code-bg: #2c2c30;
+    --accent: #7fb2ec;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+main { max-width: 760px; margin: 0 auto; padding: 12px 16px 32px; }
+h1 { font-size: 1.3rem; margin: 0.2em 0 0.6em; }
+h2 { font-size: 1.1rem; margin: 1.6em 0 0.5em; padding-bottom: 2px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1rem; margin: 1.3em 0 0.4em; }
+a { color: var(--accent); }
+img { max-width: 100%; height: auto; image-rendering: pixelated; }
+ul, ol { padding-left: 1.4em; }
+li { margin: 0.2em 0; }
+
+code {
+  font: 0.9em ui-monospace, monospace;
+  background: var(--code-bg);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+pre { background: var(--code-bg); padding: 8px 10px; border-radius: 6px; overflow-x: auto; }
+pre code { padding: 0; background: none; }
+
+table { border-collapse: collapse; margin: 0.6em 0; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+
+.list li { margin: 0.35em 0; }
+.list .about { color: var(--muted); }

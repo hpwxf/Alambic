@@ -16,6 +16,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use crate::demos::{self, DEMOS_DIR};
+use crate::guides::{self, GUIDES_DIR};
 use crate::web::{Stamp, WEB_DIR, WEB_TARGET, copy_static, stamp_files};
 use crate::{cargo, paths};
 
@@ -92,11 +93,12 @@ pub(crate) fn build(web_out: &Path) -> Result<()> {
         &root.join(WEB_DIR).join(SIM_DIR).join(DEMOS_DIR),
         &out.join(DEMOS_DIR),
     )?;
+    let guides = guides::build(root, &out.join(GUIDES_DIR))?;
     let target = out.join(SIM_WASM);
     fs::write(&target, &wasm).with_context(|| format!("cannot write {}", target.display()))?;
     stamp_files(&out, &FINGERPRINTED, &STAMPED)?;
     println!(
-        "simulator: {} ({} KiB module, {demos} demo(s))",
+        "simulator: {} ({} KiB module, {demos} demo(s), {guides} guide(s))",
         out.display(),
         wasm.len().div_ceil(1024)
     );

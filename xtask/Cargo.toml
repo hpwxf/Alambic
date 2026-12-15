@@ -27,6 +27,9 @@ oc-probe = { workspace = true, features = ["cli"] }
 oc-core.workspace = true
 oc-protocol.workspace = true
 oc-sim.workspace = true
+# The applets' guides beside the simulator's page (`guides.rs`,
+# journal/D-064): each `README.md` rendered to HTML.
+pulldown-cmark.workspace = true
 
 [dev-dependencies]
 # `applet_guides.rs` reads `AppId`'s variants from its derived

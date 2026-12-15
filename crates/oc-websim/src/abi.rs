@@ -53,8 +53,13 @@ pub const INBOX_MAX: usize = if MEMORY_FLASH_BYTES > PATCH_MEMORY_FLASH_BYTES {
 ///
 /// Layout: the outputs' last samples (4, mV), the CV inputs (4, mV), the
 /// trigger inputs (4, 0 or 1), the buttons held (4, 0 or 1), the ticks run
-/// (low and high 31 bits).
-pub const STATUS_LEN: usize = 2 * CV_CHANNELS + TRIGGER_CHANNELS + BUTTONS + 2;
+/// (low and high 31 bits), the applet with the focus ([`STATUS_APP`]).
+pub const STATUS_LEN: usize = 2 * CV_CHANNELS + TRIGGER_CHANNELS + BUTTONS + 3;
+
+/// Where [`oc_sim_status`]'s block holds the applet with the focus, by its
+/// index in `AppId::ALL`: the page shows its guide (journal/D-064,
+/// R-new-guides).
+pub const STATUS_APP: usize = STATUS_LEN - 1;
 
 thread_local! {
     static SIM: RefCell<Option<WebSim>> = const { RefCell::new(None) };
@@ -278,6 +283,7 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
     let Some(status) = with_sim(None, |sim| {
         let mut status = [0; STATUS_LEN];
         let ticks = sim.ticks();
+        let app = i32::try_from(sim.simulator().current_app().index()).unwrap_or_default();
         let fields = sim
             .played()
             .into_iter()
@@ -287,7 +293,8 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
             .chain(
                 [ticks, ticks >> 31]
                     .map(|part| i32::try_from(part & 0x7FFF_FFFF).unwrap_or_default()),
-            );
+            )
+            .chain([app]);
         for (slot, value) in status.iter_mut().zip(fields) {
             *slot = value;
         }
@@ -497,6 +504,48 @@ mod tests {
         assert!(INBOX.with_borrow(Vec::is_empty));
         assert_eq!(oc_sim_keep_patches(largest + 1), -1);
         assert_eq!(oc_sim_keep_settings(largest + 1), -1);
+    }
+
+    /// The page shows the guide of the applet with the focus: the status
+    /// block names it by its index in `AppId::ALL`, which the guides' map
+    /// built with the page reads (journal/D-064, R-new-guides).
+    #[test]
+    fn the_status_names_the_applet_with_the_focus() {
+        use oc_core::apps::AppId;
+
+        assert_eq!(oc_sim_start(48_000), 48_000);
+        let _ = oc_sim_render(128);
+        let first = with_sim(AppId::Diagnostic, |sim| sim.simulator().current_app());
+        let _ = oc_sim_status();
+        let status = STATUS.with_borrow(|block| *block);
+        assert_eq!(status[STATUS_APP], i32::try_from(first.index()).unwrap());
+
+        with_sim((), |sim| {
+            sim.simulator().engine_mut().select_app(AppId::Tone);
+        });
+        let _ = oc_sim_render(128);
+        let _ = oc_sim_status();
+        let status = STATUS.with_borrow(|block| *block);
+        assert_eq!(
+            status[STATUS_APP],
+            i32::try_from(AppId::Tone.index()).unwrap()
+        );
+    }
+
+    /// The scripts read the block with the module's own layout: a field
+    /// added here and not there would be read short, or at the wrong place.
+    #[test]
+    fn the_scripts_read_the_status_as_laid_out() {
+        let worklet = include_str!("../../../web/sim/worklet.js");
+        assert!(
+            worklet.contains(&format!("const STATUS_LEN = {STATUS_LEN};")),
+            "worklet.js: STATUS_LEN is {STATUS_LEN}"
+        );
+        let page = include_str!("../../../web/sim/sim.js");
+        assert!(
+            page.contains(&format!("const STATUS_APP = {STATUS_APP};")),
+            "sim.js: STATUS_APP is {STATUS_APP}"
+        );
     }
 
     #[test]

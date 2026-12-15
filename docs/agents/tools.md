@@ -101,6 +101,16 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   simulator and writes the patches image, and fails on a patch it cannot
   load whole or that does not come back from the image. Never commit a
   `.patches` image.
+* **The simulator's guides are built, not stored** (journal/D-064):
+  `cargo xtask web` (`xtask/src/guides.rs`) renders each applet's
+  `README.md` into `dist/web/sim/guides/<directory>/`, with the images it
+  shows, and writes `guides/index.json`, the map from an applet's index
+  (`AppId::index`, which the module reports in its status block) to its
+  guide. It fails on an applet without a guide or with two, a title
+  (`` # `NAME` ``) naming no applet, a link other than to another guide
+  (`../<directory>/README.md`, no anchor: headings carry no identifier) or
+  an address, or an image outside the guide's directory. Their style sheet is
+  `web/sim/guides/guide.css`.
 * **`oc-sim`'s terminal interface stays behind its `tui` feature**: the
   simulator itself (`Simulator`, scenarios, clock) must build for
   `wasm32-unknown-unknown` without it (CI runs clippy on `oc-websim` for that
