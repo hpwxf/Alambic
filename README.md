@@ -388,12 +388,13 @@ How it plays, every setting and its input:
 `MELODY` split in two, kept beside it to compare (journal/D-058). `RHYTHM`
 makes the rhythm: which steps play, rest or tie, and how long each lasts,
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
-`SKEW`), and which are accented (`ACCENTS`). It writes `TRIG` (a pulse per
-step that plays), `GATE`, `ACCENT` (5 V while the step that played last was
-accented) and `LOOP` (a pulse per pass).
+`SKEW`), and which are accented (`ACCENTS`). Its four ports, `OUT1` to
+`OUT4`, each pick what they carry: at start `TRIG1` (a pulse per step that
+plays), `GATE1`, `ACC1` (5 V while the step that played last was accented)
+and `LOOP` (a pulse per pass).
 `NOTES` makes the pitches, as `MELODY` does, a step per rising edge on its
-`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:TRIG`, `RESET <- 1:LOOP`
-and `GATE <- 1:GATE` (`RHYTHM` in slot 1) make the pair play a note per
+`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`
+and `GATE <- 1:OUT2` (`RHYTHM` in slot 1) make the pair play a note per
 step that plays, the pitch and its gate on the same tick: what `MELODY`
 plays when every step does. Alone, `NOTES` takes a clock on `TR1`, its gate as wide as the
 clock's pulses.

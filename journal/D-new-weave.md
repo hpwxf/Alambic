@@ -1,0 +1,132 @@
+# D-new-weave — `RHYTHM` in four voices, the others derived from the first
+
+| | |
+|---|---|
+| **Identifier** | D-new-weave |
+| **Date** | 2026-12-16 |
+| **Author** | Pascal Havé |
+| **Status** | adopted |
+| **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
+| **Relations** | reworks `RHYTHM` ([D-058](D-058-notes-and-rhythm.md), its revisions on this line included); takes `CATALYST`'s `MODIFY` / `FACTOR` and its ports' picks ([D-068](D-068-catalyst-applet.md)); at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by name (D-050, D-060) |
+
+## 1. Context
+
+`RHYTHM` (D-058) plays one voice: random steps whose durations share a group of clock periods, a trigger, a gate,
+an accent and the loop's start on its four ports. `CATALYST` (D-068) plays four lanes derived from one pattern, but
+every step on the clock.
+
+The request (2026-12-16): `RHYTHM` in several voices, as `CATALYST`, renamed `WEAVE` and moved to `TRIGGERS` once
+done. The first voice stays drawn at random, may change at random, and keeps its editor. The others are derived
+from it, reproducibly: each reads the series of values of a group in its own way, so that its steps differ from the
+first voice's. Within a group the voices are free, their gates starting at other times than the first voice's; every
+group, they realign on the clock. Editing several voices by hand is not wanted.
+
+## 2. Options considered
+
+**Where the other voices come from:**
+
+* drawn at random each, with ranks of their own: as many more ranks per step, past the 256 bytes an applet keeps
+  in a patch (`STATE_MAX`);
+* edited by hand each: an editor per voice;
+* **derived from the first voice's group**, by a rule and a factor, as `CATALYST`'s lanes from `PRIME`.
+
+**What a derived voice changes:**
+
+* only which steps play, on the first voice's timeline: every gate starts with one of the first voice's;
+* **its durations too**, within the group: its steps start at other times.
+
+**How the rule is set:**
+
+* a rule and an amount per voice;
+* **one rule for all (`MODIFY`) and a factor per voice (`FACTOR 2` to `FACTOR 4`)**, as `CATALYST`.
+
+**The rules:**
+
+* a rotation of the weights alone, which keeps a set of durations;
+* an even division of the group, which ignores the first voice;
+* **`SHIFT`, `MERGE`, `INVERT`, `CONTRAST`, `FILL`**: moving, joining, reversing or flattening the first voice's
+  steps, or playing in its rests.
+
+**The ports:**
+
+* `TRIG`, `GATE`, `ACCENT`, `LOOP` of the first voice, the others unheard but by another applet;
+* **four ports picking what they carry**, as `CATALYST`'s `OUT1` to `OUT4`.
+
+## 3. Decision
+
+Usage details (settings, ranges, controls, screen) are in the guide, `crates/oc-core/src/apps/rhythm/README.md`.
+This field keeps the choices.
+
+**Four voices.** The first is `RHYTHM`'s as D-058 sets it: drawn, redrawn by `CHANGE`, edited by hand, its ties
+and its own durations. Voices 2 to 4 are derived from it, group by group, and edited through it only.
+
+**A derived voice**, at the clock edge that starts a group of `N` steps, reads the first voice's group: each step's
+ranks (play, accent, weight, own duration) and its length in units. `MODIFY` picks one rule for the three, `FACTOR 2`
+to `FACTOR 4` (0 to 15) each voice's factor. The voice gets `N` slots whose lengths sum to the group's units, a slot
+of 0 absorbed:
+
+* `SHIFT`: slot `i` takes step `i − f` of the group, round it: its length and its ranks;
+* `MERGE`: the first voice's lengths, each step `i` past the first joined to the slot before it when bit
+  `(i − 1) mod 4` of `f` is set: fewer, longer notes;
+* `INVERT`: the weights moved towards their reverse, `w + (254 − 2w)·f/15`, then shared as the first voice's: the
+  long steps become short;
+* `CONTRAST`: the weights shared with a variation of `f·100/15 %` of their own: from even (`f` 0) to the widest;
+* `FILL`: the first voice's lengths; a slot plays where the first voice rests, when its play rank is under a
+  threshold that rises with `f`, the nearest rests to playing first, all of them at 15.
+
+`FACTOR 0` gives the first voice itself in `SHIFT`, `MERGE` and `INVERT`. Own durations given in the editor stay own durations in
+`INVERT` and `CONTRAST`, and move with their steps in `SHIFT` and `MERGE`. A slot plays and is accented by its
+ranks against `DENSITY` and `ACCENTS`, read as it starts, as the first voice's steps. A derived voice never ties:
+each slot that plays opens its gate for `GATE` percent of its own duration. `LOOP` stays the first voice's.
+
+**At start** `MODIFY` is `SHIFT` and the factors 1, 2, 3: each voice a step later than the one before, within the
+group.
+
+**The ports**: `OUT1` to `OUT4` each pick one of `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` and
+`LOOP`; at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, the four ports `RHYTHM` had, on the same lanes. A port keeps its
+name whatever it carries: another instance reads it by lane, a patch finds it by name.
+
+**The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
+laid out by its own durations.
+
+**The name**: `WEAVE`, in `TRIGGERS` after `CATALYST`, once the voices are done; a patch naming `RHYTHM` loads as
+`WEAVE`.
+
+## 4. Why
+
+* **Derived voices rather than drawn or edited ones.** Derived, they follow every draw and every edit of the first
+  voice, reproducibly, with no rank more to keep: drawn, they would not fit a patch; edited, they would need an
+  editor per voice, which the request rules out.
+* **Durations of their own rather than the first voice's timeline.** On a shared timeline every gate starts with one
+  of the first voice's: the voices differ in which steps play, never in when. The request asks for steps that start
+  within another voice's gate. Realigning every group keeps the voices on the clock.
+* **`MODIFY` and a factor per voice rather than a rule per voice.** As `CATALYST`: one rule reads the whole groove,
+  the factors are numbers a CV can sweep, and the same settings always give the same voices.
+* **Five rules rather than a rotation or an even division alone.** A rotation keeps a set of durations, and leaves
+  even steps even; an even division ignores the first voice and its edits. The five each answer a use: `SHIFT` a
+  canon, `MERGE` a slower voice, `INVERT` the long against the short, `CONTRAST` a steadier or a wilder voice,
+  `FILL` an answer in the rests.
+* **No tie in a derived voice rather than the first voice's ties.** A tie joins two steps that play in turn; a
+  derived voice's slots do not follow the first voice's, so a tie would join notes the first voice never joined.
+* **Ports picking their signal rather than the first voice's four.** Three voices more give twelve signals for four
+  jacks; picking, as `CATALYST`, keeps `RHYTHM`'s four at start, on the same lanes, so another instance reading them
+  reads the same.
+
+## 5. What would change our mind
+
+* Derived voices too close to the first one in use: rules that reach further (a voice of its own drawn from the
+  first one's ranks), or a factor past 15.
+* A need to edit a derived voice by hand: an editor for its factor's result, kept as an own state.
+* `MERGE`'s bits too hard to read on a group longer than four steps: a mask by the group's length.
+* A derived voice that needs its ties: ties where two of its slots that play follow each other on the first voice's.
+* The derived voices' plans too costly at a fast clock, four plans per group: measure the tick on the module.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-16: initial decision
+
+* Four voices, the first `RHYTHM`'s, the others derived by `MODIFY` (`SHIFT`, `MERGE`, `INVERT`, `CONTRAST`,
+  `FILL`) and a factor each; their own durations within the group, realigned every group.
+* Four ports picking their signal; the screen's rows; the name `WEAVE` in `TRIGGERS`.

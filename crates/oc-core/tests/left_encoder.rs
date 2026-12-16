@@ -58,7 +58,7 @@ macro_rules! stops_at_both_ends {
 stops_at_both_ends!(ratchet_stops_at_both_ends, RatchetApp::new(), 1);
 stops_at_both_ends!(melody_stops_at_both_ends, MelodyApp::new(), 3);
 stops_at_both_ends!(notes_stops_at_both_ends, NotesApp::new(), 2);
-stops_at_both_ends!(rhythm_stops_at_both_ends, RhythmApp::new(), 2);
+stops_at_both_ends!(rhythm_stops_at_both_ends, RhythmApp::new(), 3);
 stops_at_both_ends!(recorder_stops_at_both_ends, RecorderApp::new(), 2);
 stops_at_both_ends!(catalyst_stops_at_both_ends, CatalystApp::new(), 2);
 stops_at_both_ends!(supersaw_stops_at_both_ends, SupersawApp::new(), 1);

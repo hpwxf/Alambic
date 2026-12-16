@@ -1269,7 +1269,9 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
 1. `RHYTHM` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
-   its routing page: `CLOCK <- 1:TRIG`, `RESET <- 1:LOOP`, `GATE <- 1:GATE`.
+   its routing page: `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`, `GATE <- 1:OUT2`
+   (`RHYTHM`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
+   `LOOP`).
    `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
    `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
    note for note (`MELODY` beside it, on the same clock, to compare).

@@ -1,23 +1,24 @@
-//! The Rhythm applet (journal/D-058): `MELODY`'s rhythm without its
+//! The Rhythm applet (journal/D-058, D-new-weave): `MELODY`'s rhythm without its
 //! pitches, a looping pattern of steps that play, rest or tie, each lasting
 //! its share of a group of clock periods.
 //!
 //! Each rising edge on `CLOCK` counts a period; the edge that starts a group
 //! of `GROUP` steps shares its periods between them by their weights,
 //! contrasted by `VARIATION` and bent by `SKEW`, on the quantum `GRID`
-//! ([`timing`]). A step that plays sends a pulse on `TRIG` and opens `GATE`
+//! ([`timing`]). A step that plays sends a pulse on `TRIG1` and opens `GATE1`
 //! for `GATE` percent of its duration, or holds it into the next when that
-//! one ties to it; a silent step sends nothing. `ACCENT` is high while the
+//! one ties to it; a silent step sends nothing. `ACC1` is high while the
 //! step that played last was accented (`ACCENTS`), `LOOP` a pulse with the
-//! first `TRIG` of each pass. A step given no share of its group, or starting less than
+//! first `TRIG1` of each pass. A step given no share of its group, or starting less than
 //! [`MIN_SPACING_MICROS`] after the last pulse, is absorbed: reached, but it
-//! sends nothing, so an applet clocked by `TRIG` does not move on, and
+//! sends nothing, so an applet clocked by `TRIG1` does not move on, and
 //! `LOOP` realigns it on the next pass. `RESET` arms the pattern: the next
 //! clock starts a group on the first step.
 //!
-//! `NOTES` clocked by `TRIG`, reset by `LOOP` and gated by `GATE` plays a
+//! `NOTES` clocked by `TRIG1`, reset by `LOOP` and gated by `GATE1` plays a
 //! note per step that plays: what `MELODY` plays when every step does; any
-//! other applet can read the four ports.
+//! other applet can read the four ports, `OUT1` to `OUT4`, each carrying
+//! what its setting picks ([`Signal`]).
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the pattern on
@@ -125,6 +126,57 @@ const _: () = assert!(marks::fit(
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
 
+/// The voices a port can carry.
+pub const VOICES: usize = 1;
+
+/// What a port carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    /// A voice's trigger, a pulse on each step it plays.
+    Trig(u8),
+    /// A voice's gate.
+    Gate(u8),
+    /// A voice's accent, high while the step it played last was accented.
+    Accent(u8),
+    /// A pulse with the first trigger of each pass.
+    Loop,
+}
+
+/// The signals' names, in the order of their indices: the triggers, the
+/// gates, the accents, then `LOOP`.
+pub const SIGNAL_NAMES: [&str; 3 * VOICES + 1] = ["TRIG1", "GATE1", "ACC1", "LOOP"];
+
+impl Signal {
+    /// Its index in [`SIGNAL_NAMES`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Trig(voice) => voice as usize,
+            Self::Gate(voice) => VOICES + voice as usize,
+            Self::Accent(voice) => 2 * VOICES + voice as usize,
+            Self::Loop => 3 * VOICES,
+        }
+    }
+
+    /// The signal at `index`, `LOOP` past the others.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a voice is below `VOICES`, four at most"
+    )]
+    pub const fn from_index(index: usize) -> Self {
+        if index < VOICES {
+            Self::Trig(index as u8)
+        } else if index < 2 * VOICES {
+            Self::Gate((index - VOICES) as u8)
+        } else if index < 3 * VOICES {
+            Self::Accent((index - 2 * VOICES) as u8)
+        } else {
+            Self::Loop
+        }
+    }
+}
+
 /// What the panel sets, one field each, in the order of the parameters and
 /// of the screen: the index of each but `REROLL` is its parameter's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,13 +201,15 @@ pub enum Setting {
     Skew,
     /// The share of the played steps accented.
     Accents,
+    /// What port `0` to `3` carries.
+    Out(u8),
     /// Draws the whole pattern anew.
     Reroll,
 }
 
 impl Setting {
     /// Every setting, in the order of the parameters, the action last.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::Length,
         Self::Chance,
         Self::Density,
@@ -166,15 +220,30 @@ impl Setting {
         Self::Grid,
         Self::Skew,
         Self::Accents,
+        Self::Out(0),
+        Self::Out(1),
+        Self::Out(2),
+        Self::Out(3),
         Self::Reroll,
     ];
 
     /// Its parameter's index, `None` for `REROLL`, an action.
     const fn param(self) -> Option<usize> {
-        match self {
-            Self::Reroll => None,
-            other => Some(other as usize),
-        }
+        let index = match self {
+            Self::Length => 0,
+            Self::Chance => 1,
+            Self::Density => 2,
+            Self::Legato => 3,
+            Self::Gate => 4,
+            Self::Variation => 5,
+            Self::Group => 6,
+            Self::Grid => 7,
+            Self::Skew => 8,
+            Self::Accents => 9,
+            Self::Out(port) => 10 + port as usize,
+            Self::Reroll => return None,
+        };
+        Some(index)
     }
 
     /// Where this setting's input is kept, `None` for one that takes none:
@@ -221,6 +290,10 @@ impl Setting {
             Self::Grid => "GRID",
             Self::Skew => "SKEW",
             Self::Accents => "ACCENTS",
+            Self::Out(0) => "OUT1",
+            Self::Out(1) => "OUT2",
+            Self::Out(2) => "OUT3",
+            Self::Out(_) => "OUT4",
             Self::Reroll => "REROLL",
         }
     }
@@ -229,8 +302,8 @@ impl Setting {
 /// The fields in the order the left encoder walks them and the screen lists
 /// them, four a page: the loop and how its steps play; the durations, their
 /// shape over their spread, the group and the grid; the accents, the gate
-/// and the action.
-pub const FIELDS: [Setting; 11] = [
+/// and the action; what each port carries.
+pub const FIELDS: [Setting; 15] = [
     Setting::Length,
     Setting::Chance,
     Setting::Density,
@@ -242,6 +315,10 @@ pub const FIELDS: [Setting; 11] = [
     Setting::Accents,
     Setting::Gate,
     Setting::Reroll,
+    Setting::Out(0),
+    Setting::Out(1),
+    Setting::Out(2),
+    Setting::Out(3),
 ];
 
 /// The signal that sweeps `setting` over all its values when it follows its
@@ -266,10 +343,13 @@ pub struct Settings {
     pub shape: Shape,
     /// Steps in a group, 1 to [`MAX_GROUP`]; at most the loop's length.
     pub group: u8,
+    /// What each port carries.
+    pub outs: [Signal; CV_CHANNELS],
 }
 
 impl Settings {
-    /// The settings at start: `MELODY`'s rhythm at start.
+    /// The settings at start: `MELODY`'s rhythm at start, the first voice's
+    /// trigger, gate and accent and the loop on the four ports.
     pub const DEFAULT: Self = Self {
         length: DEFAULT_LENGTH,
         chance_percent: 0,
@@ -277,6 +357,12 @@ impl Settings {
         gate_percent: 50,
         shape: Shape::DEFAULT,
         group: DEFAULT_GROUP,
+        outs: [
+            Signal::Trig(0),
+            Signal::Gate(0),
+            Signal::Accent(0),
+            Signal::Loop,
+        ],
     };
 
     /// The value of a setting that takes an input, as a number.
@@ -311,7 +397,7 @@ impl Settings {
     clippy::cast_possible_truncation,
     reason = "every bound here is below a hundred; `From` is not `const`"
 )]
-pub const PARAM_SPECS: [ParamSpec; 10] = [
+pub const PARAM_SPECS: [ParamSpec; 14] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
@@ -328,6 +414,10 @@ pub const PARAM_SPECS: [ParamSpec; 10] = [
         Unit::Percent,
     ),
     ParamSpec::number("ACCENTS", (0, 100), 1, 0, Unit::Percent).assignable(),
+    ParamSpec::choice("OUT1", &SIGNAL_NAMES),
+    ParamSpec::choice("OUT2", &SIGNAL_NAMES),
+    ParamSpec::choice("OUT3", &SIGNAL_NAMES),
+    ParamSpec::choice("OUT4", &SIGNAL_NAMES),
 ];
 
 /// What `RHYTHM` can be read for: the step reached last, from 1.
@@ -484,7 +574,7 @@ impl RhythmApp {
         self.assign_menu.is_open()
     }
 
-    /// The levels of the four ports now: `TRIG`, `GATE`, `ACCENT`, `LOOP`.
+    /// The levels of the four ports now, `OUT1` to `OUT4`, each its pick.
     #[must_use]
     pub const fn outputs(&self) -> [MilliVolts; CV_CHANNELS] {
         self.outputs
@@ -684,14 +774,15 @@ impl RhythmApp {
         self.rerolled = REROLLED_MICROS;
     }
 
-    /// What the four ports carry: `TRIG`, `GATE`, `ACCENT`, `LOOP`.
+    /// What the four ports carry, each its pick.
     fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
-        [
-            self.trigger.level(),
-            if self.gate.open() { HIGH_MV } else { 0 },
-            if self.accent { HIGH_MV } else { 0 },
-            self.looped.level(),
-        ]
+        let high = |on: bool| if on { HIGH_MV } else { 0 };
+        self.settings.outs.map(|signal| match signal {
+            Signal::Trig(_) => self.trigger.level(),
+            Signal::Gate(_) => high(self.gate.open()),
+            Signal::Accent(_) => high(self.accent),
+            Signal::Loop => self.looped.level(),
+        })
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
@@ -786,6 +877,11 @@ impl RhythmApp {
             Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
             Setting::Skew => write_percent(out, i32::from(settings.shape.skew)),
             Setting::Accents => write!(out, "{}%", settings.rhythm.accents),
+            Setting::Out(port) => write!(
+                out,
+                "{}",
+                SIGNAL_NAMES[settings.outs[usize::from(port)].index()]
+            ),
             Setting::Reroll => write!(out, "PRESS"),
         };
     }
@@ -1094,15 +1190,15 @@ impl RhythmApp {
     }
 }
 
-/// A pulse per step that plays, the gate, the weight of the step that played
-/// last and a pulse per pass, on the first free jacks (journal/D-046):
-/// another applet reads them through its input ports or its assignments
-/// (journal/D-048), so none needs a jack.
-const PORTS: [Port; 4] = [
-    Port::cv("TRIG"),
-    Port::cv("GATE"),
-    Port::cv("ACCENT"),
-    Port::cv("LOOP"),
+/// Four ports, each carrying what its `OUT` picks, on the first free jacks
+/// (journal/D-046): another applet reads them through its input ports or
+/// its assignments (journal/D-048), so none needs a jack. Their names stay
+/// whatever they carry, so that a patch or a routing page finds them.
+const PORTS: [Port; CV_CHANNELS] = [
+    Port::cv("OUT1"),
+    Port::cv("OUT2"),
+    Port::cv("OUT3"),
+    Port::cv("OUT4"),
 ];
 
 /// `TR1` clocks the periods, `TR2` arms the first step.
@@ -1200,6 +1296,9 @@ impl App for RhythmApp {
             )),
             Setting::Skew => number(i32::from(settings.shape.skew)),
             Setting::Accents => number(i32::from(settings.rhythm.accents)),
+            Setting::Out(port) => Some(ParamValue::Choice(
+                u8::try_from(settings.outs[usize::from(*port)].index()).unwrap_or(0),
+            )),
             Setting::Reroll => None,
         }
     }
@@ -1233,6 +1332,9 @@ impl App for RhythmApp {
             }
             (Setting::Accents, ParamValue::Number(accents)) => {
                 settings.rhythm.accents = byte(accents);
+            }
+            (Setting::Out(port), ParamValue::Choice(signal)) => {
+                settings.outs[usize::from(port)] = Signal::from_index(usize::from(signal));
             }
             _ => {}
         }
@@ -1315,7 +1417,7 @@ mod tests {
             assert_eq!(spec.assignable, sweep(setting).is_some(), "{index}");
         }
         assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 1, "one action");
-        assert_eq!(PAGES, 3);
+        assert_eq!(PAGES, 4);
         assert_eq!(FIELDS.len(), Setting::ALL.len());
         for setting in Setting::ALL {
             assert!(FIELDS.contains(&setting), "{setting:?}");
@@ -1605,6 +1707,31 @@ mod tests {
         );
         let top = |step| (super::STEPS_TOP..HEIGHT_I32).find(|&y| lit(step, y));
         assert_eq!(top(1), top(2), "the weight does not show");
+    }
+
+    #[test]
+    fn each_out_carries_its_pick() {
+        use super::{SIGNAL_NAMES, Signal};
+        for (index, name) in SIGNAL_NAMES.iter().enumerate() {
+            assert_eq!(Signal::from_index(index).index(), index, "{name}");
+        }
+        let mut picked = Standalone::new(RhythmApp::new());
+        // OUT1 the loop, OUT2 the triggers, OUT3 the gate, OUT4 the accent.
+        for (port, signal) in [(10, Signal::Loop), (11, Signal::Trig(0))]
+            .into_iter()
+            .chain([(12, Signal::Gate(0)), (13, Signal::Accent(0))])
+        {
+            let choice = u8::try_from(signal.index()).unwrap();
+            picked.set(port, ParamValue::Choice(choice)).unwrap();
+        }
+        picked.set(ACCENTS, ParamValue::Number(50)).unwrap();
+        let mut plain = Standalone::new(RhythmApp::new());
+        plain.set(ACCENTS, ParamValue::Number(50)).unwrap();
+        for ms in 0..400 {
+            let [trig, gate, accent, looped] = tick(&mut plain, ms % 10 < 2);
+            let levels = tick(&mut picked, ms % 10 < 2);
+            assert_eq!(levels, [looped, trig, gate, accent], "at {ms} ms");
+        }
     }
 
     #[test]

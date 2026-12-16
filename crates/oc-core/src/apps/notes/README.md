@@ -26,9 +26,9 @@ The `GATE` output follows the input on the very tick the note changes, so
 that a module downstream that samples the pitch on the gate's edge (a sample
 and hold, a quantiser, many digital voices) reads the new note. With the
 input routed to `OFF`, as at start, it follows whatever `CLOCK` reads: the
-gate is as wide as the clock's pulses. With `RHYTHM` in slot `n`, `CLOCK <-
-n:TRIG`, `RESET <- n:LOOP` and `GATE <- n:GATE` on the routing page make the
-pair (`RHYTHM`'s guide, *Patching*).
+gate is as wide as the clock's pulses. With `RHYTHM` in slot `n`, its ports
+as at start, `CLOCK <- n:OUT1`, `RESET <- n:OUT4` and `GATE <- n:OUT2` on
+the routing page make the pair (`RHYTHM`'s guide, *Patching*).
 
 A reset alone changes nothing on the outputs. Before the first clock, the
 outputs carry step 1. Settings that change the pitch (`ROOT`, `SCALE`,

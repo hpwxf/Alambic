@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-binary-accent](#r-new-binary-accent)) |
+| **Date** | 2026-12-16 (last revision, [R-new-ports](#r-new-ports)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays) and [R-new-binary-accent](#r-new-binary-accent): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent) and [R-new-ports](#r-new-ports): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -116,12 +116,14 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 **`RHYTHM`**, the branch's rhythm alone (`apps/rhythm/`, `timing.rs` and `pattern.rs`):
 
 * inputs `CLOCK`, `RESET`;
-* port `TRIG`: a pulse per step that plays, tied or not; a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
-* port `GATE`: a tie is a gate held over two triggers;
-* port `ACCENT`: 5 V when the step that played last was accented, 0 V when it was not, held over the rests
+* four ports, `OUT1` to `OUT4`, each picking its signal among the voices' since
+  [D-new-weave](D-new-weave.md) ([R-new-ports](#r-new-ports)); the first voice's, as D-058 sets them:
+* `TRIG1`: a pulse per step that plays, tied or not; a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
+* `GATE1`: a tie is a gate held over two triggers;
+* `ACC1`: 5 V when the step that played last was accented, 0 V when it was not, held over the rests
   ([R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent)). A step's accent rank, drawn with its beat, is compared with
   `ACCENTS`, the share of the played steps accented, as `DENSITY` is with the play rank;
-* port `LOOP`: a pulse with the first trigger of each pass.
+* `LOOP`: a pulse with the first trigger of each pass.
 
 **`NOTES`**, `MELODY`'s pitches without the rhythm (`apps/notes/`):
 
@@ -130,9 +132,9 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
   (`Rest::Follows`, D-046): alone, `NOTES` gives a gate as wide as the clock's;
 * the editor: the right encoder moves the note by a degree, the right click draws a new note for the step.
 
-**The link**: `RHYTHM` → `NOTES` through the routing page (`CLOCK <- n:TRIG`, `RESET <- n:LOOP`,
-`GATE <- n:GATE`), the slots updated in routing order (D-048). The pair plays a note per step that plays
-([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that keeps the `TRIG` / `GATE` / `ACCENT` / `LOOP` contract can clock `NOTES`.
+**The link**: `RHYTHM` → `NOTES` through the routing page, its ports as at start (`CLOCK <- n:OUT1`,
+`RESET <- n:OUT4`, `GATE <- n:OUT2`, [R-new-ports](#r-new-ports)), the slots updated in routing order (D-048). The pair plays a note per step that plays
+([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger, a gate and a loop's start can clock `NOTES`.
 
 **An internal trigger** (`TRIG`, `LOOP`) lasts 1 ms and at least a tick. Two steps that play less than 2 ms apart
 (`MIN_SPACING_MICROS`): the second is absorbed, sends nothing, and `LOOP` → `RESET` realigns the two loops each
@@ -183,8 +185,8 @@ through `save_state` / `load_state`, written as bytes in the file.
 
 * **The rhythm out of `MELODY` rather than in it.** Comparing `MELODY` on `master` with the pair makes sense only if
   `MELODY` does not move. D-047 records the move in its [R6](D-047-melody-applet.md#r6).
-* **One rhythm applet first, with a port contract, rather than one per style now.** Any generator that keeps
-  `TRIG`, `GATE`, `ACCENT`, `LOOP` can clock `NOTES`. The Multi Repetitor style (several trigger lanes, accents, a
+* **One rhythm applet first, with a port contract, rather than one per style now.** Any generator that offers a
+  trigger, a gate and a loop's start can clock `NOTES`. The Multi Repetitor style (several trigger lanes, accents, a
   Euclidean pattern) is a later lot, an applet or modes of `RHYTHM`, to decide in use. The Gamut Repetitor style
   belongs to the pitches: one `NOTES` instance per lane.
 * **A copy of the drawing rather than a shared module.** If one of the two ways is abandoned, nothing is to be
@@ -221,7 +223,7 @@ through `save_state` / `load_state`, written as bytes in the file.
 * The pair not replacing `MELODY` in use (a pitch and its duration wanted together, two slots too many): keep
   `MELODY` and remove the pair, or the reverse if the pair convinces.
 * Too many absorbed steps on a fast clock: a shorter trigger on internal ports, to the tick.
-* A second rhythm generator that does not fit the `TRIG` / `GATE` / `ACCENT` / `LOOP` contract: review it before
+* A second rhythm generator that does not fit the contract (a trigger, a gate, a loop's start): review it before
   adding a third.
 * A freeze of `NOTES` that surprises because `RHYTHM` keeps drawing: hold every instance.
 * A fixed plan too slow to follow a CV on `VARIATION`: redistribute the rest of the current group.
@@ -324,3 +326,13 @@ through `save_state` / `load_state`, written as bytes in the file.
   given holds at `ACCENTS 0 %`, a step made `NORMAL` is never accented.
 * Field 5's signal "a need to edit the accent: the weight on a second gesture" no longer holds: the weight is no
   longer the accent.
+
+<a id="r-new-ports"></a>
+
+### R-new-ports — 2026-12-16: four ports picking their signal
+
+* `RHYTHM`'s ports become `OUT1` to `OUT4`, each picking among the voices' triggers, gates, accents and `LOOP`
+  ([D-new-weave](D-new-weave.md)); at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, on the lanes `TRIG`, `GATE`, `ACCENT`,
+  `LOOP` had, so another instance reading them by lane reads the same. A patch saved before finds no port by the
+  former names: they keep the jacks a fresh instance gives them.
+* The contract `NOTES` follows is a trigger, a gate and a loop's start, whatever ports carry them.

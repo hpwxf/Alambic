@@ -12,19 +12,29 @@ sits in the `SEQUENCE` column of the app menu, after `MELODY`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge counts a clock period |
 | `RESET` (input) | `TR2` | a rising edge arms the pattern: the next clock starts a group on step 1 |
-| `TRIG` | first free | a 1 ms pulse on each step that plays, tied or not; none on a rest or an absorbed step (*Durations*) |
-| `GATE` | next free | 5 V for `GATE` percent of the step's duration on a step that plays; held into the next step when it ties; nothing on a rest |
-| `ACCENT` | next free | 5 V when the step that played last was accented as it played, 0 V when it was not; held over the rests, 0 V before any step plays |
-| `LOOP` | next free | a 1 ms pulse with the first `TRIG` of each pass of the loop |
+| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*); at start `TRIG1`, `GATE1`, `ACC1`, `LOOP` |
 
-Every port carries a level, so another app reads it without a cable, routed
-to a jack or not (journal/D-048). With `NOTES`, on `NOTES`'s routing page:
+What a port may carry:
+
+* `TRIG1`: a 1 ms pulse on each step that plays, tied or not; none on a
+  rest or an absorbed step (*Durations*);
+* `GATE1`: 5 V for `GATE` percent of the step's duration on a step that
+  plays; held into the next step when it ties; nothing on a rest;
+* `ACC1`: 5 V when the step that played last was accented as it played,
+  0 V when it was not; held over the rests, 0 V before any step plays;
+* `LOOP`: a 1 ms pulse with the first `TRIG1` of each pass of the loop.
+
+The ports keep their names whatever they carry: a patch, or another app's
+routing page, finds `OUT2` whether it carries `GATE1` or `LOOP`. Every port
+carries a level, so another app reads it without a cable, routed to a jack
+or not (journal/D-048). With `NOTES`, the ports as at start, on `NOTES`'s
+routing page:
 
 | `NOTES` input | Reads | So that |
 |---|---|---|
-| `CLOCK` | `n:TRIG` | `NOTES` moves on with each step that plays |
-| `RESET` | `n:LOOP` | both loops start together on every pass |
-| `GATE` | `n:GATE` | `NOTES` plays the gate on the tick its note changes |
+| `CLOCK` | `n:OUT1` (`TRIG1`) | `NOTES` moves on with each step that plays |
+| `RESET` | `n:OUT4` (`LOOP`) | both loops start together on every pass |
+| `GATE` | `n:OUT2` (`GATE1`) | `NOTES` plays the gate on the tick its note changes |
 
 where `n` is `RHYTHM`'s slot. The pair plays a note per step that plays:
 the notes follow one another over the steps heard, where `MELODY` skips the
@@ -46,17 +56,17 @@ Each step keeps four ranks, drawn once and looping with it:
 * its **play** rank, against `DENSITY`, 0 to 100 % (100 % at start): the
   share of the steps that play. It acts at once and keeps the same steps:
   raising it adds steps, lowering it takes some away, always in the same
-  order. A step that does not play sends nothing: `TRIG` and `GATE` stay
-  low, `ACCENT` keeps the accent of the last step that played, so that an
+  order. A step that does not play sends nothing: `TRIG1` and `GATE1` stay
+  low, `ACC1` keeps the accent of the last step that played, so that an
   envelope still sounding is not moved.
 * its **tie** rank, against `LEGATO`, 0 to 100 % (0 at start): the share of
-  the played steps that tie to the step before when it plays too: `GATE`
+  the played steps that tie to the step before when it plays too: `GATE1`
   stays high from one to the other, across the trigger. A step after a held
   gate that does not tie starts its gate a tick low, so an envelope sees
   the edge.
 * its **accent** rank, against `ACCENTS`, 0 to 100 % (0 at start): the
   share of the played steps accented. It acts at once and keeps the same
-  steps first, as `DENSITY` does; `ACCENT` is 5 V or 0 V, an accent or none,
+  steps first, as `DENSITY` does; `ACC1` is 5 V or 0 V, an accent or none,
   never a level in between.
 * its **weight**, which shares the group's time (*Durations*).
 
@@ -107,9 +117,9 @@ falls back on it at every group.
 
 Each share is rounded so that the group's sum stays exact. A step given no
 share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
-nothing, `GATE` left as it was; the lightest steps go first as `VARIATION`
+nothing, `GATE1` left as it was; the lightest steps go first as `VARIATION`
 rises, and a grid coarser than the clock (`1/8` over four sixteenths)
-always absorbs some. An app clocked by `TRIG` then falls a step behind for
+always absorbs some. An app clocked by `TRIG1` then falls a step behind for
 the rest of the pass, until `LOOP` brings it back; an absorbed rest moves
 nothing, as a rest sends nothing anyway.
 
@@ -122,7 +132,7 @@ rate, the steps start on the clocks. A reset abandons the group under way.
 
 ## Settings
 
-Three pages of four rows at most; the scroll bar left of the list shows
+Four pages of four rows at most; the scroll bar left of the list shows
 which page is on screen. The left encoder picks a row, stopping at the
 first and the last; the right one changes it.
 
@@ -139,6 +149,7 @@ first and the last; the right one changes it.
 | 3 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |
 | 3 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
+| 4 | `OUT1` to `OUT4` | `TRIG1`, `GATE1`, `ACC1`, `LOOP` | `TRIG1`, `GATE1`, `ACC1`, `LOOP` | what each port carries; stops at its ends |
 
 ## Editing the steps
 
