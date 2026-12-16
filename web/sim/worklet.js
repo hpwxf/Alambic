@@ -26,7 +26,6 @@ class AlambicProcessor extends AudioWorkletProcessor {
     /** Between a boot and its instance: gestures wait in `queue`. */
     this.booting = false;
     this.queue = [];
-    this.scopeWindow = 480;
     this.sinceView = 0;
     this.port.onmessage = (event) => this.receive(event.data);
   }
@@ -108,7 +107,7 @@ class AlambicProcessor extends AudioWorkletProcessor {
       case "route": x.oc_sim_route(message.output, message.route); break;
       case "gain": x.oc_sim_gain(message.permille); break;
       case "reset": x.oc_sim_reset(); break;
-      case "scope": this.scopeWindow = message.window; break;
+      case "scope": x.oc_sim_scope_span(message.output, message.millis); break;
       case "record": {
         const len = x.oc_sim_record(message.on ? 1 : 0);
         if (!message.on) this.port.postMessage({ type: "scenario", bytes: this.outbox(len) });
@@ -203,7 +202,7 @@ class AlambicProcessor extends AudioWorkletProcessor {
     const pixels = new Uint8Array(x.memory.buffer, pixelsAt, PIXELS).slice();
     const statusAt = x.oc_sim_status();
     const status = new Int32Array(x.memory.buffer, statusAt, STATUS_LEN).slice();
-    const scopeAt = x.oc_sim_scope(this.scopeWindow);
+    const scopeAt = x.oc_sim_scope();
     const scope = new Int16Array(x.memory.buffer, scopeAt, SCOPE_LEN).slice();
     const view = { type: "view", pixels, status, scope };
     const unsaved = x.oc_sim_take_unsaved();

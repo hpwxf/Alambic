@@ -315,12 +315,20 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
     })
 }
 
-/// The outputs' scopes over the last `window` samples: for each output in
-/// turn, 128 pairs of a low and a high level, in millivolts (`i16`).
+/// The outputs' scopes, each over its span ([`oc_sim_scope_span`]): for
+/// each output in turn, 128 pairs of a low and a high level, in millivolts
+/// (`i16`).
 #[must_use]
 #[unsafe(no_mangle)]
-pub extern "C" fn oc_sim_scope(window: u32) -> *const i16 {
-    with_sim(ptr::null(), |sim| sim.scope(index(window)).as_ptr())
+pub extern "C" fn oc_sim_scope() -> *const i16 {
+    with_sim(ptr::null(), |sim| sim.scope().as_ptr())
+}
+
+/// Shows the last `millis` milliseconds of output `output` in its scope,
+/// from 1 ms to 10 s; an output outside `0..4` is ignored.
+#[unsafe(no_mangle)]
+pub extern "C" fn oc_sim_scope_span(output: u32, millis: u32) {
+    with_sim((), |sim| sim.set_scope_span(index(output), millis));
 }
 
 /// Makes room for `len` bytes the page writes next, and returns where;
@@ -587,6 +595,8 @@ mod tests {
         assert_eq!(oc_sim_keep_patches(0), 0);
         assert_eq!(oc_sim_cv_lfo(0, 9, 1_000, 1_000, 0), 0);
         assert_eq!(oc_sim_route(0, 3), 1);
+        oc_sim_scope_span(1, 2_000);
+        oc_sim_scope_span(7, 2_000);
         oc_sim_cv_hand(3, 2_500);
         let _ = oc_sim_record(1);
         oc_sim_button(3, 1);
@@ -599,6 +609,12 @@ mod tests {
         assert_eq!(status[7], 2_500, "CV4 reads the hand's level");
         assert_eq!(status[15], 1, "down is held");
         assert!(status[16] > 100, "ticks run: {}", status[16]);
+        assert!(!oc_sim_scope().is_null());
+        assert_eq!(
+            with_sim(None, |sim| sim.scope_span(1)),
+            Some(2_000),
+            "B's scope keeps its own span"
+        );
 
         let len = oc_sim_record(0);
         let text = String::from_utf8(outbox(len)).unwrap();

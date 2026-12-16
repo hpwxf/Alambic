@@ -97,7 +97,7 @@ impl WebSim {
             triggers_applied: [None; TRIGGER_CHANNELS],
             played: [0; CV_CHANNELS],
             monitor: Monitor::new(rate_hz),
-            scope: Scope::new(),
+            scope: Scope::new(rate_hz),
             samples: Vec::with_capacity(2 * MAX_FRAMES),
             pixels: Box::new([0; PIXELS]),
             scope_view: vec![0; CV_CHANNELS * 2 * SCOPE_COLUMNS].into_boxed_slice(),
@@ -348,11 +348,23 @@ impl WebSim {
         self.sim.tick_count()
     }
 
-    /// The outputs' scopes over the last `window` samples: for each output,
+    /// The outputs' scopes, each over its span: for each output,
     /// [`SCOPE_COLUMNS`] pairs of a low and a high level, in millivolts.
-    pub fn scope(&mut self, window: usize) -> &[i16] {
-        self.scope.snapshot(window, &mut self.scope_view);
+    pub fn scope(&mut self) -> &[i16] {
+        self.scope.snapshot(&mut self.scope_view);
         &self.scope_view
+    }
+
+    /// Shows the last `millis` milliseconds of output `index` in its scope
+    /// (from 1 ms to [`crate::monitor::SCOPE_MAX_MILLIS`]).
+    pub fn set_scope_span(&mut self, index: usize, millis: u32) {
+        self.scope.set_span(index, millis);
+    }
+
+    /// The span output `index`'s scope shows, in milliseconds.
+    #[must_use]
+    pub fn scope_span(&self, index: usize) -> Option<u32> {
+        self.scope.span(index)
     }
 
     /// Which flash images changed since the last call.
