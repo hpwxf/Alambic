@@ -5,7 +5,7 @@
 # between its label and its value, crowded to the left and spread; the
 # steps below, a dotted line between the two groups of four, the tempo at
 # the right of the title.
-ticks 940
+ticks 960
 20  button up down
 60  button down down
 70  button up up
@@ -30,19 +30,21 @@ ticks 940
 260 button down up
 270 button down down
 280 button down up
-300 button right down
-306 button right up
-350 encoder 1 +5
-360 encoder 2 +100
-370 encoder 1 -1
+290 button down down
+300 button down up
+320 button right down
+326 button right up
+370 encoder 1 +5
 380 encoder 2 +100
-440 trigger 1 high
-445 trigger 1 low
-540 trigger 1 high
-545 trigger 1 low
-640 trigger 1 high
-645 trigger 1 low
-740 trigger 1 high
-745 trigger 1 low
-840 trigger 1 high
-845 trigger 1 low
+390 encoder 1 -1
+400 encoder 2 +100
+460 trigger 1 high
+465 trigger 1 low
+560 trigger 1 high
+565 trigger 1 low
+660 trigger 1 high
+665 trigger 1 low
+760 trigger 1 high
+765 trigger 1 low
+860 trigger 1 high
+865 trigger 1 low

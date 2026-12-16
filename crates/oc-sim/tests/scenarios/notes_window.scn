@@ -4,7 +4,7 @@
 # shows its marks in one column between the labels and the values: SPREAD's
 # gathered towards the middle, CENTER's to the right of the root's mark,
 # BIAS's crowded to the right, the highlighted one dark.
-ticks 540
+ticks 560
 20  button up down
 60  button down down
 70  button up up
@@ -31,11 +31,13 @@ ticks 540
 280 button down up
 290 button down down
 300 button down up
-320 button right down
-326 button right up
-390 encoder 1 +10
-400 encoder 2 -12
-410 encoder 1 +1
-420 encoder 2 +50
+310 button down down
+320 button down up
+340 button right down
+346 button right up
+410 encoder 1 +10
+420 encoder 2 -12
 430 encoder 1 +1
-480 encoder 2 +60
+440 encoder 2 +50
+450 encoder 1 +1
+500 encoder 2 +60

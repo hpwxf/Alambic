@@ -34,6 +34,7 @@ pub mod entropic;
 pub mod fresh;
 pub mod gfx_demo;
 pub mod melody;
+pub mod mortar;
 pub mod notes;
 pub mod nothing;
 pub mod order;
@@ -61,6 +62,7 @@ use crate::apps::diagnostic::DiagnosticApp;
 use crate::apps::entropic::EntropicApp;
 use crate::apps::gfx_demo::GfxDemoApp;
 use crate::apps::melody::MelodyApp;
+use crate::apps::mortar::MortarApp;
 use crate::apps::notes::NotesApp;
 use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
@@ -874,12 +876,15 @@ pub enum AppId {
     /// Four trigger lanes derived from one pattern, with accents, in the
     /// style of the Multi Repetitor (journal/D-068).
     Catalyst,
+    /// A percussion voice, its instrument picked (a kick in three models)
+    /// (journal/D-new-mortar-applet).
+    Mortar,
 }
 
 impl AppId {
     /// Every app, in the order of their indices, the probe's numbering; the
     /// menu groups them by [`Category`], each column in this order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Diagnostic,
         Self::Scope,
         Self::Gfx,
@@ -895,6 +900,7 @@ impl AppId {
         Self::Recorder,
         Self::Contour,
         Self::Catalyst,
+        Self::Mortar,
     ];
 
     /// Zero-based index of this app.
@@ -932,6 +938,7 @@ impl AppId {
             Self::Recorder => "RECORDER",
             Self::Contour => "CONTOUR",
             Self::Catalyst => "CATALYST",
+            Self::Mortar => "MORTAR",
         }
     }
 
@@ -941,7 +948,9 @@ impl AppId {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
             Self::Ratchet | Self::Catalyst => Category::Triggers,
-            Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic => Category::Sound,
+            Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic | Self::Mortar => {
+                Category::Sound
+            }
             Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
             Self::Contour => Category::Modulation,
             Self::Nothing => Category::Empty,
@@ -1038,6 +1047,8 @@ pub enum Instance {
     Contour(ContourApp),
     /// See [`AppId::Catalyst`].
     Catalyst(CatalystApp),
+    /// See [`AppId::Mortar`].
+    Mortar(MortarApp),
 }
 
 impl Instance {
@@ -1062,6 +1073,7 @@ impl Instance {
             Self::Recorder(app) => app,
             Self::Contour(app) => app,
             Self::Catalyst(app) => app,
+            Self::Mortar(app) => app,
         }
     }
 
@@ -1084,6 +1096,7 @@ impl Instance {
             Self::Recorder(app) => app,
             Self::Contour(app) => app,
             Self::Catalyst(app) => app,
+            Self::Mortar(app) => app,
         }
     }
 }

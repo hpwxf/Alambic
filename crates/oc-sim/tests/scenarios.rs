@@ -331,6 +331,23 @@ fn entropic_draws_a_resonant_cluster() {
 }
 
 #[test]
+fn mortar_draws_a_kick() {
+    use oc_core::apps::mortar::dsp::Model;
+    use oc_core::apps::mortar::{MortarApp, Setting};
+    let mut simulator = replay("mortar");
+    assert_eq!(simulator.current_app(), AppId::Mortar);
+    let mortar = simulator.app::<MortarApp>();
+    assert_eq!(mortar.model(), Model::Shaped, "909");
+    assert_eq!(mortar.selected(), Setting::Decay);
+    assert_eq!(mortar.page(), 1);
+    assert_eq!(mortar.value(Setting::Decay), 200);
+    assert_eq!(mortar.hit().strike, 1);
+    assert!(mortar.hit().accented);
+    assert!(mortar.picture().complete());
+    assert_screen_matches(&mut simulator, "mortar");
+}
+
+#[test]
 fn entropic_draws_a_flat_pink_noise() {
     use oc_core::apps::entropic::dsp::Program;
     use oc_core::apps::entropic::{EntropicApp, Setting};
@@ -786,6 +803,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "acidity",
         "entropic",
         "entropic_colors",
+        "mortar",
         "routing",
         "melody",
         "melody_edit",

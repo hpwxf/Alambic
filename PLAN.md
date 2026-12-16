@@ -17,7 +17,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42`, `sonde-patchs`, `caches`, `economiseur` |
-| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; le dernier retiré : 25) |
+| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; 27, `etape-27-mortar.md` ; le dernier retiré : 25) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `docs/screensaver/` | les calculs de l'économiseur expliqués, avec schémas, démo et prototype Python (D-070) |
@@ -63,6 +63,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **24** — simulateur dans le navigateur, avec le son (2026-12-06 →) | ⏳ `oc-sim` dans un `AudioWorklet`, sorties jouées par Web Audio, page `/sim/`, démos ; **0.8.0** (avec les étapes 14 à 23) | [etape-24](docs/plan/avancement/etape-24.md) |
 | **25** — `CONTOUR` (2026-12-12 → 12-13) | ✅ générateur d'enveloppes multi-modèles (9 modèles) et modulateur CV, catégorie `MODULATION`, FlexRAM 10 / 6 | [etape-25](docs/plan/avancement/etape-25.md) |
 | **26** — `CATALYST` (2026-12-15 →) | ⏳ quatre voies de triggers tirées d'un motif, accents, dans le style du Multi Repetitor | [etape-26](docs/plan/avancement/etape-26.md) |
+| **27** — `MORTAR` (2026-12-16 →) | ⏳ applet de percussion, une voix par instance, la grosse caisse en neuf modèles | [etape-27](docs/plan/avancement/etape-27.md) |
 
 ## Lots en attente
 
@@ -85,5 +86,13 @@ Plan : [etape-26-catalyst.md](docs/plan/etape-26-catalyst.md).
 Lots 26a–26k faits, revue en contexte neuf comprise, puis `PRODUCT`, `MOTHER` à 30 motifs, leurs noms à l'écran, leur catalogue et le *Back* du panneau des guides ([etape-26.md](docs/plan/avancement/etape-26.md)). Reste :
 
 * 26l — essai sur le module (`TESTING.md` 9.3s), clôture.
+
+### Étape 27 — `MORTAR` (D-new-mortar-applet)
+
+Plan : [etape-27-mortar.md](docs/plan/etape-27-mortar.md).
+
+* 27e — essai sur le module, clôture.
+
+Faits (27a–27d, 27f) : [avancement](docs/plan/avancement/etape-27.md).
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

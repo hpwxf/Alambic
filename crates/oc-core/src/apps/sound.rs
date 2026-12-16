@@ -9,13 +9,15 @@
 //! and a [`Setup`](crate::playback::Setup) stays a value of fixed size the audio interrupt copies
 //! (journal/D-040): the largest of the generators' setups, not their sum.
 //!
-//! Written by hand while the list is four long; a macro would write the
+//! Written by hand while the list is five long; a macro would write the
 //! same three enums once it grows further.
 
 use crate::apps::acidity::dsp::{Acidity, AcidityVoice, Coefficients as AciditySetup};
 use crate::apps::acidity::generator::AcidityGenerator;
 use crate::apps::entropic::dsp::{Coefficients as EntropicSetup, Entropic, EntropicVoice};
 use crate::apps::entropic::generator::EntropicGenerator;
+use crate::apps::mortar::dsp::{Coefficients as MortarSetup, Mortar, MortarVoice};
+use crate::apps::mortar::generator::MortarGenerator;
 use crate::apps::supersaw::generator::{
     SupersawGenerator, SupersawParams, SupersawSetup, SupersawState,
 };
@@ -41,6 +43,8 @@ pub enum SoundParams {
     Acidity(Acidity),
     /// `ENTROPIC`'s noises.
     Entropic(Entropic),
+    /// `MORTAR`'s voice.
+    Mortar(Mortar),
 }
 
 /// The setup of one kind of sound.
@@ -57,6 +61,8 @@ pub enum SoundSetup {
     Acidity(AciditySetup),
     /// See [`SoundParams::Entropic`].
     Entropic(EntropicSetup),
+    /// See [`SoundParams::Mortar`].
+    Mortar(MortarSetup),
 }
 
 /// The running state of one kind of sound.
@@ -73,6 +79,8 @@ pub enum SoundState {
     Acidity(AcidityVoice),
     /// See [`SoundParams::Entropic`].
     Entropic(EntropicVoice),
+    /// See [`SoundParams::Mortar`].
+    Mortar(MortarVoice),
 }
 
 impl Generator for Sound {
@@ -94,6 +102,9 @@ impl Generator for Sound {
             }
             SoundParams::Entropic(params) => {
                 SoundSetup::Entropic(EntropicGenerator::setup(params, rate_hz))
+            }
+            SoundParams::Mortar(params) => {
+                SoundSetup::Mortar(MortarGenerator::setup(params, rate_hz))
             }
         }
     }
@@ -124,6 +135,9 @@ impl Generator for Sound {
             (SoundState::Entropic(state), SoundSetup::Entropic(setup)) => {
                 EntropicGenerator::apply(state, setup);
             }
+            (SoundState::Mortar(state), SoundSetup::Mortar(setup)) => {
+                MortarGenerator::apply(state, setup);
+            }
             (_, SoundSetup::Basic(setup)) => {
                 *state = const { SoundState::Basic(Basic::START) };
                 if let SoundState::Basic(fresh) = state {
@@ -148,6 +162,12 @@ impl Generator for Sound {
                     EntropicGenerator::apply(fresh, setup);
                 }
             }
+            (_, SoundSetup::Mortar(setup)) => {
+                *state = const { SoundState::Mortar(MortarGenerator::START) };
+                if let SoundState::Mortar(fresh) = state {
+                    MortarGenerator::apply(fresh, setup);
+                }
+            }
         }
     }
 
@@ -158,6 +178,7 @@ impl Generator for Sound {
             SoundState::Supersaw(state) => SupersawGenerator::next(state),
             SoundState::Acidity(state) => AcidityGenerator::next(state),
             SoundState::Entropic(state) => EntropicGenerator::next(state),
+            SoundState::Mortar(state) => MortarGenerator::next(state),
         }
     }
 }
@@ -194,6 +215,12 @@ impl Params {
         Self::new(SoundParams::Entropic(sound))
     }
 
+    /// `MORTAR`'s voice, as `sound` sets it.
+    #[must_use]
+    pub const fn mortar(sound: Mortar) -> Self {
+        Self::new(SoundParams::Mortar(sound))
+    }
+
     /// The level `lane` holds through the tick, for a port that carries a
     /// level another instance may read (journal/D-048): a basic lane's
     /// level, `ENTROPIC`'s `RANDOM`; `None` for a lane rendered at the
@@ -215,7 +242,10 @@ impl Params {
     pub const fn as_basic(&self) -> Option<&BasicParams> {
         match &self.sound {
             SoundParams::Basic(sound) => Some(sound),
-            SoundParams::Supersaw(_) | SoundParams::Acidity(_) | SoundParams::Entropic(_) => None,
+            SoundParams::Supersaw(_)
+            | SoundParams::Acidity(_)
+            | SoundParams::Entropic(_)
+            | SoundParams::Mortar(_) => None,
         }
     }
 
@@ -224,7 +254,10 @@ impl Params {
     pub const fn as_supersaw(&self) -> Option<&SupersawParams> {
         match &self.sound {
             SoundParams::Supersaw(sound) => Some(sound),
-            SoundParams::Basic(_) | SoundParams::Acidity(_) | SoundParams::Entropic(_) => None,
+            SoundParams::Basic(_)
+            | SoundParams::Acidity(_)
+            | SoundParams::Entropic(_)
+            | SoundParams::Mortar(_) => None,
         }
     }
 
@@ -233,7 +266,22 @@ impl Params {
     pub const fn as_acidity(&self) -> Option<&Acidity> {
         match &self.sound {
             SoundParams::Acidity(sound) => Some(sound),
-            SoundParams::Basic(_) | SoundParams::Supersaw(_) | SoundParams::Entropic(_) => None,
+            SoundParams::Basic(_)
+            | SoundParams::Supersaw(_)
+            | SoundParams::Entropic(_)
+            | SoundParams::Mortar(_) => None,
+        }
+    }
+
+    /// `MORTAR`'s voice it plays, if that is its kind.
+    #[must_use]
+    pub const fn as_mortar(&self) -> Option<&Mortar> {
+        match &self.sound {
+            SoundParams::Mortar(sound) => Some(sound),
+            SoundParams::Basic(_)
+            | SoundParams::Supersaw(_)
+            | SoundParams::Acidity(_)
+            | SoundParams::Entropic(_) => None,
         }
     }
 
@@ -242,7 +290,10 @@ impl Params {
     pub const fn as_entropic(&self) -> Option<&Entropic> {
         match &self.sound {
             SoundParams::Entropic(sound) => Some(sound),
-            SoundParams::Basic(_) | SoundParams::Supersaw(_) | SoundParams::Acidity(_) => None,
+            SoundParams::Basic(_)
+            | SoundParams::Supersaw(_)
+            | SoundParams::Acidity(_)
+            | SoundParams::Mortar(_) => None,
         }
     }
 }
@@ -260,7 +311,10 @@ impl SoundState {
     pub const fn supersaw(&self) -> Option<&SupersawState> {
         match self {
             SoundState::Supersaw(state) => Some(state),
-            SoundState::Basic(_) | SoundState::Acidity(_) | SoundState::Entropic(_) => None,
+            SoundState::Basic(_)
+            | SoundState::Acidity(_)
+            | SoundState::Entropic(_)
+            | SoundState::Mortar(_) => None,
         }
     }
 }
@@ -353,5 +407,36 @@ mod tests {
         );
         assert_eq!(params, Params::basic(BasicParams::levels([1, 2, 3, 4])));
         assert!(params.as_supersaw().is_none());
+    }
+
+    #[test]
+    fn mortar_plays_its_hit() {
+        use crate::apps::mortar::dsp::{Hit, Mortar};
+        let mut sound = Mortar {
+            amplitude: 2_000,
+            ..Mortar::OFF
+        };
+        let mut voice = Voice::new(47_619);
+        voice.set_params(&Params::mortar(sound));
+        assert!(
+            (0..256).all(|_| voice.next_sample() == [0; 4]),
+            "no hit yet"
+        );
+        sound.hit = Hit {
+            strike: 1,
+            accented: true,
+        };
+        voice.set_params(&Params::mortar(sound));
+        let samples: [_; 512] = core::array::from_fn(|_| voice.next_sample());
+        assert!(
+            samples.iter().any(|lanes| lanes[0] > 1_000),
+            "a hit on lane 0"
+        );
+        assert!(
+            samples.iter().all(|lanes| lanes[1..] == [0; 3]),
+            "the others rest"
+        );
+        assert!(Params::mortar(sound).as_mortar().is_some());
+        assert_eq!(Params::mortar(sound).held_level(0), None, "audio");
     }
 }

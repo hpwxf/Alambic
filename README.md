@@ -97,7 +97,7 @@ slot, then the categories; on the right, the apps of the highlighted one.
 |---|---|
 | `TOOLS` | `DIAGNOSTIC`, `SCOPE`, `GFX DEMO` |
 | `TRIGGERS` | `RATCHET`, `CATALYST` |
-| `SOUND` | `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC` |
+| `SOUND` | `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR` |
 | `SEQUENCE` | `MELODY`, `RHYTHM`, `NOTES`, `RECORDER` |
 | `MODULATION` | `CONTOUR` |
 
@@ -225,6 +225,7 @@ a converter, whether that port goes to a jack or not.
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`    | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `ENTROPIC`   | a noise in the manner of a noise plethora: one of seventeen algorithms through a resonant filter, a trigger's envelope, a random CV beside it, its spectrum and the distribution of its levels drawn live (below) |
+| `MORTAR`     | a percussion voice struck by `TR1`, accented by `TR2`: a kick in nine models (`808`, `909`, `FM`, `ACOUSTIC`, `HARD`, `BASS`, `LAYER`, `SIMMONS`, `RESONANT`), its sweep, decay, tone, click and drive, the hit drawn as it will sound (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
 | `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
@@ -349,6 +350,25 @@ distribution of its levels.
 How it plays, every algorithm, setting and input, and how to read the picture:
 [`crates/oc-core/src/apps/entropic/README.md`](crates/oc-core/src/apps/entropic/README.md).
 
+### `MORTAR`
+
+A percussion voice (journal/D-new-mortar-applet). `INSTR` picks the
+instrument, the kick for now, and `MODEL` how it is made, among nine:
+`808` (a sine, a low-pass `TONE`), `909` (the sine saturated), `FM` (the
+sine modulated at twice its pitch), `ACOUSTIC` (a membrane's three modes),
+`HARD` (the sine folded and saturated off centre), `BASS` (gliding from the
+pitch still sounding), `LAYER` (a punch above a sub), `SIMMONS` (sine and
+noise under a falling filter) and `RESONANT` (the 808's resonator, a strike
+adding to what rings). Every model starts `SWEEP`
+semitones above `NOTE` and falls back in `BEND`, its level falling by 60 dB
+in `DECAY`; `CLICK`, `DRIVE` and `ACCENT` shape the attack. `TR1` strikes,
+`TR2` accents; the hit comes out on `OUT` (A). One instance is one drum:
+four slots give four, each on its own jack. Under the settings, the hit is
+drawn as it will sound, a playhead crossing it as it plays.
+
+Every model, setting and input:
+[`crates/oc-core/src/apps/mortar/README.md`](crates/oc-core/src/apps/mortar/README.md).
+
 ### `MELODY`
 
 A looping sequence of random but controllable notes, in the spirit of the
@@ -432,7 +452,7 @@ Every model, setting, CV input and probe observable:
 
 ### Assigning an input
 
-In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
+In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows

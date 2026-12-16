@@ -4,7 +4,7 @@
 # (EDIT in the title), the left encoder moves to the fifth step, framed, and
 # the right encoder raises its note three degrees of the scale, which the
 # title names.
-ticks 840
+ticks 860
 20  button up down
 60  button down down
 70  button up up
@@ -27,15 +27,17 @@ ticks 840
 230 button down up
 240 button down down
 250 button down up
-260 button right down
-266 button right up
-340 trigger 1 high
-345 trigger 1 low
-440 trigger 1 high
-445 trigger 1 low
-540 trigger 1 high
-545 trigger 1 low
-640 button left down
-646 button left up
-690 encoder 1 +2
-740 encoder 2 +3
+260 button down down
+270 button down up
+280 button right down
+286 button right up
+360 trigger 1 high
+365 trigger 1 low
+460 trigger 1 high
+465 trigger 1 low
+560 trigger 1 high
+565 trigger 1 low
+660 button left down
+666 button left up
+710 encoder 1 +2
+760 encoder 2 +3

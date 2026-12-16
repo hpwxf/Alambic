@@ -224,7 +224,7 @@ idle and busy), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
 (`RATCHET`'s screen with and without the submenu), `menu/render`, `conversions/` (an ADC
 code to millivolts and millivolts to a DAC code), and `voice/`: one sample of
 each generator (`TONE`, `SUPERSAW` routed or not, `ACIDITY`, `ENTROPIC`'s
-`METAL`, `COLOR` and `PRIMES`) turned into DAC codes, what the audio interrupt computes each period
+`METAL`, `COLOR` and `PRIMES`, `MORTAR`'s nine models) turned into DAC codes, what the audio interrupt computes each period
 (journal/D-033), with the cost of a generator's setup on a change.
 `crates/oc-core/benches/graphics.rs`
 compares `oc_core::text` and `oc_core::gfx` with `embedded-graphics`, each
@@ -1528,6 +1528,43 @@ trigger inputs), the screensaver started over it.
 5. `cargo probe screensaver` over an applet's screen: the screensaver as from
    the global page, any button stopping it; over `SETUP`, the probe answers
    `busy` and the settings screen stays.
+
+### 9.3u — Mortar (journal/D-new-mortar-applet)
+
+`MORTAR` from the app menu (`SOUND`), A into a mixer or headphones amp,
+triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
+
+1. Defaults (`808`, G1, `DECAY` 0.8 s): each trigger a round kick on A, no
+   click on a retrigger, silent between hits. The picture under the settings
+   is the hit's outline; a playhead crosses it as each hit plays, solid when
+   `TR2` was high.
+2. Models: `909` with `SWEEP` 30 ST and `BEND` 10 ms, a hard attack with a
+   noise click; `FM` with `TONE` from 0 to 100 %, round to metallic. `TONE`
+   on `808` with `CLICK` 50 %: a dull thump at 0 %, a tick at 100 %.
+   `ACOUSTIC` with `TONE` 100 %: a skin's ring that dies into the body;
+   `HARD` with `TONE` 100 %, a buzzing, folded kick; `LAYER` with `TONE`
+   from 0 to 100 %, the punch climbing from one octave to four above the
+   sub; `SIMMONS` with `CLICK` 50 % and `TONE` 100 %, a falling "pew".
+   `BASS` with `DECAY` 2 s, `NOTE` moved between hits by a sequencer's CV:
+   each hit glides from the last pitch; after a pause, it starts on its own.
+   `RESONANT`, `DECAY` 2 s, triggers at 16 Hz: the hits swell rather than
+   restart, never past `LEVEL`.
+3. `DECAY` 20 ms to 4 s; `SWEEP` 0 to 48 ST: the picture redraws within a
+   few dozen milliseconds of each change, its cycles widening at short
+   decays.
+4. Accent: `ACCENT` 100 %, accents every other hit: the plain ones half as
+   loud. A scope on A: no peak above `LEVEL`, `DRIVE` and `CLICK` at 100 %
+   included.
+5. Three drums: `CATALYST` in slot 1, its `OUT1` to `OUT4` routed `OFF` on
+   the routing page (other instances still read them); three `MORTAR` in
+   slots 2 to 4, `OUT` on A to C, `TRIG` on `1:OUT1`, `1:OUT2`, `1:OUT3`:
+   three lanes of kicks, in time with the clock.
+6. Cost: `cargo probe stats --fresh 6` with one `MORTAR`, then four, on
+   `SIMMONS` (the costliest per sample) then `HARD`: `voice` under 2 µs per
+   `MORTAR`. Then the four drawing without rest: on each, an
+   LFO (`CONTOUR` in `CYCLE`, or a module's LFO on `CV1`) assigned to `TONE`:
+   the loop's `update` + `render` under 1 ms. A `TONE` that moves no longer
+   blanks the picture: each drawing completes, then the next follows.
 
 ### 9.4 — Calibration
 

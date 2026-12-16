@@ -23,6 +23,7 @@ pub mod approx;
 mod blep;
 pub mod entropic;
 pub mod fixed;
+pub mod mortar;
 pub mod supersaw;
 
 /// The pulse the sawtooth blends into, shared by the supersaw and `ACIDITY`
