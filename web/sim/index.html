@@ -79,19 +79,11 @@
       <section class="panel outputs" aria-label="Outputs">
         <h3>Outputs</h3>
         <div id="output-list"></div>
-        <div class="row">
-          <label>Scope span
-            <select id="scope-window">
-              <option value="480" selected>10 ms</option>
-              <option value="1200">25 ms</option>
-              <option value="2400">50 ms</option>
-              <option value="4096">85 ms</option>
-            </select>
-          </label>
-        </div>
         <p class="hint">Each output can go to the left speaker, the right one, both, or neither. A
           constant level (a pitch, a held voltage) is filtered out of what you hear, but not out of the
           scope.</p>
+        <p class="hint">Each scope shows its own span. Up to 100 ms it holds a steady tone still on
+          a rising edge; a longer one, for an LFO or an envelope, rolls with the newest on the right.</p>
       </section>
     </div>
 

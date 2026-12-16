@@ -755,7 +755,10 @@ start audio only after a click.
 * **Outputs**: each goes to the left speaker, the right one, both, or neither
   (A left and B right at first), under one volume. A constant level, such as
   a pitch, is filtered out of what you hear (below 5 Hz) but not out of the
-  output's scope.
+  output's scope. Each scope shows its own span, chosen beside the route,
+  from 10 ms to 10 s: up to 100 ms it starts on a rising edge, so that a
+  steady tone stands still; a longer one, for an LFO or an envelope, rolls
+  with the newest on the right.
 * **The guide**: beside the module (below it on a narrow window), the guide
   of the applet with the focus, the same text as its `README.md` in the
   repository; it follows the focus as it moves, and *open in a new tab*

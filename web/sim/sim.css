@@ -232,7 +232,7 @@ select, input[type="number"] { font: inherit; }
   gap: 10px;
   margin-bottom: 4px;
 }
-.output-head select { margin-left: auto; }
+.output-head select.span { margin-left: auto; }
 .level { font-variant-numeric: tabular-nums; min-width: 5.5em; }
 .range { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .scope {

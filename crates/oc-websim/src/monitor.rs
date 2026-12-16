@@ -144,73 +144,257 @@ fn pole(rate_hz: u32) -> f32 {
 /// samples it covers.
 pub const SCOPE_COLUMNS: usize = 128;
 
-/// The most samples a scope can show: a few periods of a low note at 48 kHz.
-pub const SCOPE_SAMPLES: usize = 8_192;
+/// The longest span drawn from the samples kept one by one, from a rising
+/// edge: the page's longest for a tone. Chosen by time, not by how many
+/// samples fit, so that a span keeps its trigger at any audio rate.
+pub const SCOPE_SHORT_MILLIS: u32 = 100;
 
-/// The last samples of every output, for the page's scopes.
+/// The longest span a scope shows, in milliseconds: long enough for a slow
+/// LFO or a long envelope.
+pub const SCOPE_MAX_MILLIS: u32 = 10_000;
+
+/// The trace's buckets a second: one per millisecond.
+const TRACE_BUCKETS_PER_SECOND: u32 = 1_000;
+
+/// The buckets the trace keeps: the longest span, and a little more.
+const TRACE_BUCKETS: usize = 10_240;
+
+/// The span a scope shows until the page sets another: 10 ms, a few
+/// periods of a tone.
+const DEFAULT_SPAN_MILLIS: u32 = 10;
+
+/// The lowest and the highest level over some samples, in `i16` millivolts,
+/// and which came first: the page draws one line through them in their
+/// order, thin on a slope, where a band from the lowest to the highest
+/// would be as thick as the slope is steep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Extent {
+    low: i16,
+    high: i16,
+    /// The lowest level came before the highest.
+    low_first: bool,
+}
+
+impl Extent {
+    /// What silence leaves, before any sample.
+    const SILENT: Self = Self::level(0);
+    /// Nothing seen yet: any level widens it.
+    const EMPTY: Self = Self {
+        low: i16::MAX,
+        high: i16::MIN,
+        low_first: true,
+    };
+
+    /// This extent followed by `later`'s; an extreme both reach is kept
+    /// at its first time.
+    const fn then(self, later: Self) -> Self {
+        let low_later = later.low < self.low;
+        let high_later = later.high > self.high;
+        Self {
+            low: if low_later { later.low } else { self.low },
+            high: if high_later { later.high } else { self.high },
+            low_first: match (low_later, high_later) {
+                (false, true) => true,
+                (true, false) => false,
+                (false, false) => self.low_first,
+                (true, true) => later.low_first,
+            },
+        }
+    }
+
+    const fn level(level: i16) -> Self {
+        Self {
+            low: level,
+            high: level,
+            low_first: true,
+        }
+    }
+
+    /// The two extremes in the order they came.
+    const fn in_order(self) -> [i16; 2] {
+        if self.low_first {
+            [self.low, self.high]
+        } else {
+            [self.high, self.low]
+        }
+    }
+}
+
+/// The last samples of every output, for the page's scopes, and the span
+/// each scope shows.
+///
+/// Two records: the last samples one by one, for a span up to
+/// [`SCOPE_SHORT_MILLIS`] (a tone), and a trace of each millisecond's lowest
+/// and highest level, for a longer one (an LFO, an envelope).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope {
-    /// A ring of the last [`SCOPE_SAMPLES`] samples of each output, clamped
-    /// to `i16` millivolts.
+    rate_hz: u32,
+    /// A ring of the last samples of each output, clamped to `i16`
+    /// millivolts: twice [`SCOPE_SHORT_MILLIS`] at the scope's rate, which
+    /// the trigger needs to search back a span.
     ring: Box<[[i16; CV_CHANNELS]]>,
     /// Where the next sample goes.
     next: usize,
+    /// A ring of the last [`TRACE_BUCKETS`] buckets of each output.
+    trace: Box<[[Extent; CV_CHANNELS]]>,
+    /// Where the next bucket goes: [`Self::closed`] modulo [`TRACE_BUCKETS`].
+    trace_next: usize,
+    /// Buckets closed since the start.
+    closed: u64,
+    /// The bucket being filled.
+    open: [Extent; CV_CHANNELS],
+    /// Counts towards the bucket's end: [`TRACE_BUCKETS_PER_SECOND`] a
+    /// sample, a bucket each `rate_hz`, so that a bucket is a millisecond at
+    /// any rate, with no drift.
+    owed: u32,
+    /// The span each output's scope shows, in milliseconds.
+    spans: [u32; CV_CHANNELS],
 }
 
 impl Scope {
-    /// A scope that has seen silence.
+    /// A scope that has seen silence, at `rate_hz` samples a second (taken
+    /// as at least 1 kHz, so that a bucket closes every millisecond),
+    /// showing 10 ms of each output.
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(rate_hz: u32) -> Self {
+        let rate_hz = rate_hz.max(TRACE_BUCKETS_PER_SECOND);
+        let kept = rate_hz.div_ceil(TRACE_BUCKETS_PER_SECOND) * SCOPE_SHORT_MILLIS * 2;
         Self {
-            ring: vec![[0; CV_CHANNELS]; SCOPE_SAMPLES].into_boxed_slice(),
+            rate_hz,
+            ring: vec![[0; CV_CHANNELS]; kept as usize].into_boxed_slice(),
             next: 0,
+            trace: vec![[Extent::SILENT; CV_CHANNELS]; TRACE_BUCKETS].into_boxed_slice(),
+            trace_next: 0,
+            closed: 0,
+            open: [Extent::EMPTY; CV_CHANNELS],
+            owed: 0,
+            spans: [DEFAULT_SPAN_MILLIS; CV_CHANNELS],
         }
+    }
+
+    /// Shows the last `millis` milliseconds of output `output` (at least
+    /// 1, at most [`SCOPE_MAX_MILLIS`]); an output outside `0..4` is
+    /// ignored.
+    pub fn set_span(&mut self, output: usize, millis: u32) {
+        if let Some(span) = self.spans.get_mut(output) {
+            *span = millis.clamp(1, SCOPE_MAX_MILLIS);
+        }
+    }
+
+    /// The span output `output`'s scope shows, in milliseconds.
+    #[must_use]
+    pub fn span(&self, output: usize) -> Option<u32> {
+        self.spans.get(output).copied()
     }
 
     /// Keeps one sample of every output.
     pub fn push(&mut self, levels: [MilliVolts; CV_CHANNELS]) {
-        self.ring[self.next] = levels.map(|level| {
+        let levels = levels.map(|level| {
             i16::try_from(level).unwrap_or(if level < 0 { i16::MIN } else { i16::MAX })
         });
-        self.next = (self.next + 1) % SCOPE_SAMPLES;
+        self.ring[self.next] = levels;
+        self.next = (self.next + 1) % self.ring.len();
+        for (open, level) in self.open.iter_mut().zip(levels) {
+            *open = open.then(Extent::level(level));
+        }
+        self.owed += TRACE_BUCKETS_PER_SECOND;
+        if self.owed >= self.rate_hz {
+            self.owed -= self.rate_hz;
+            self.trace[self.trace_next] = self.open;
+            self.trace_next = (self.trace_next + 1) % TRACE_BUCKETS;
+            self.closed += 1;
+            self.open = [Extent::EMPTY; CV_CHANNELS];
+        }
     }
 
     /// The sample `back` samples before the last one of output `output`.
     fn sample(&self, output: usize, back: usize) -> i16 {
-        let at = (self.next + SCOPE_SAMPLES - 1 - back % SCOPE_SAMPLES) % SCOPE_SAMPLES;
+        let len = self.ring.len();
+        let at = (self.next + len - 1 - back % len) % len;
         self.ring[at][output]
     }
 
-    /// Fills `out` with each output's [`SCOPE_COLUMNS`] columns, a low and a
-    /// high level each, over the last `window` samples (at least one column's
-    /// worth, at most half the ring).
+    /// Output `output`'s bucket number `number` since the start; silence
+    /// for one before the start or not closed yet.
+    fn bucket(&self, output: usize, number: u64) -> Extent {
+        if number >= self.closed || self.closed - number > TRACE_BUCKETS as u64 {
+            return Extent::SILENT;
+        }
+        let at = usize::try_from(number % TRACE_BUCKETS as u64)
+            .expect("an index below TRACE_BUCKETS fits a usize");
+        self.trace[at][output]
+    }
+
+    /// Fills `out` with each output's [`SCOPE_COLUMNS`] columns, over its
+    /// span: the lowest and the highest level of each, in the order they
+    /// came.
     ///
-    /// The window starts on a rising crossing of the output's middle level
-    /// when one is found within a window before it, so that a steady tone
-    /// stands still on screen.
+    /// A span up to [`SCOPE_SHORT_MILLIS`] starts on a rising crossing of
+    /// the output's middle level when one is found within a span before it,
+    /// so that a steady tone stands still on screen. A longer one rolls, its
+    /// newest millisecond on the right: a slow shape is followed as it
+    /// comes, not a span late.
     ///
-    /// # Panics
-    ///
-    /// If `out` holds fewer than `4 × 2 × SCOPE_COLUMNS` values.
-    pub fn snapshot(&self, window: usize, out: &mut [i16]) {
-        let window = window.clamp(SCOPE_COLUMNS, SCOPE_SAMPLES / 2);
-        for output in 0..CV_CHANNELS {
-            let end = self.stable_end(output, window);
-            let columns = &mut out[output * 2 * SCOPE_COLUMNS..(output + 1) * 2 * SCOPE_COLUMNS];
-            for (column, pair) in columns.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                let first = column * window / SCOPE_COLUMNS;
-                let last = ((column + 1) * window / SCOPE_COLUMNS).max(first + 1);
-                let (mut low, mut high) = (i16::MAX, i16::MIN);
-                for index in first..last {
-                    // Oldest first: the window ends `end` samples back.
-                    let level = self.sample(output, end + window - 1 - index);
-                    low = low.min(level);
-                    high = high.max(level);
-                }
-                pair[0] = low;
-                pair[1] = high;
+    /// `out` holds `4 × 2 × SCOPE_COLUMNS` values; an output it has no room
+    /// for is left out.
+    pub fn snapshot(&self, out: &mut [i16]) {
+        let (outputs, _) = out.as_chunks_mut::<{ 2 * SCOPE_COLUMNS }>();
+        for (output, columns) in outputs.iter_mut().take(CV_CHANNELS).enumerate() {
+            let columns = columns.as_chunks_mut::<2>().0;
+            let millis = self.spans[output];
+            let extents = if millis <= SCOPE_SHORT_MILLIS {
+                // At most 100 ms of samples: within half the ring.
+                let window = (millis * self.rate_hz.div_ceil(TRACE_BUCKETS_PER_SECOND)) as usize;
+                self.recent(output, window.clamp(SCOPE_COLUMNS, self.ring.len() / 2))
+            } else {
+                self.rolling(output, u64::from(millis))
+            };
+            for (pair, extent) in columns.iter_mut().zip(extents) {
+                *pair = extent.in_order();
             }
         }
+    }
+
+    /// The columns of output `output` over `window` samples kept one by one,
+    /// from a rising crossing when there is one.
+    fn recent(&self, output: usize, window: usize) -> [Extent; SCOPE_COLUMNS] {
+        let end = self.stable_end(output, window);
+        core::array::from_fn(|column| {
+            let first = column * window / SCOPE_COLUMNS;
+            let last = ((column + 1) * window / SCOPE_COLUMNS).max(first + 1);
+            // Oldest first: the window ends `end` samples back.
+            (first..last).fold(Extent::EMPTY, |extent, index| {
+                extent.then(Extent::level(self.sample(output, end + window - 1 - index)))
+            })
+        })
+    }
+
+    /// The columns of output `output` over its last `buckets` buckets.
+    ///
+    /// A column's edges are fixed buckets, not counted back from the
+    /// newest, so that a column keeps its extent while the trace moves:
+    /// counted back, its edges would shift each millisecond and the
+    /// trace shimmer.
+    fn rolling(&self, output: usize, buckets: u64) -> [Extent; SCOPE_COLUMNS] {
+        let columns = SCOPE_COLUMNS as u64;
+        // Column `n` covers buckets `edge(n)..edge(n + 1)`; the last one
+        // shown is the last whose end is closed.
+        let edge = |n: u64| n * buckets / columns;
+        let shown = (columns * (self.closed + 1) - 1) / buckets;
+        core::array::from_fn(|column| {
+            let column = column as u64;
+            // Columns before the first one read silence.
+            let Some(n) = (shown + column).checked_sub(columns) else {
+                return Extent::SILENT;
+            };
+            // A column narrower than a bucket shows the one it falls in,
+            // never one still open.
+            let first = edge(n).min(self.closed.saturating_sub(1));
+            let last = edge(n + 1).max(first + 1);
+            (first..last).fold(Extent::EMPTY, |extent, number| {
+                extent.then(self.bucket(output, number))
+            })
+        })
     }
 
     /// How many samples back the window of `output` ends: the latest rising
@@ -241,15 +425,9 @@ impl Scope {
     }
 }
 
-impl Default for Scope {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Monitor, Route, SCOPE_COLUMNS, Scope};
+    use super::{Monitor, Route, SCOPE_COLUMNS, SCOPE_MAX_MILLIS, SCOPE_SHORT_MILLIS, Scope};
 
     #[test]
     fn a_constant_level_fades_out_of_the_mix() {
@@ -292,7 +470,9 @@ mod tests {
 
     #[test]
     fn a_square_stands_still_in_the_scope() {
-        let mut scope = Scope::new();
+        // 10 ms at 40 kHz: 400 samples, four periods.
+        let mut scope = Scope::new(40_000);
+        scope.set_span(0, 10);
         let period = 100;
         let mut views = Vec::new();
         for shift in [0, 37] {
@@ -305,7 +485,7 @@ mod tests {
                 scope.push([level, 0, 0, 0]);
             }
             let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
-            scope.snapshot(400, &mut out);
+            scope.snapshot(&mut out);
             views.push(out[..2 * SCOPE_COLUMNS].to_vec());
         }
         assert_eq!(views[0], views[1], "the trace must not move with time");
@@ -313,10 +493,202 @@ mod tests {
     }
 
     #[test]
+    fn a_tone_stands_still_at_any_rate() {
+        for rate in [44_100, 96_000, 192_000] {
+            let mut scope = Scope::new(rate);
+            scope.set_span(0, SCOPE_SHORT_MILLIS);
+            // A 10 ms period: ten of them in the span.
+            let period = usize::try_from(rate / 100).unwrap();
+            let mut views = Vec::new();
+            for shift in [0, 37] {
+                for sample in 0..3 * period * 10 + shift {
+                    let level = if sample % period < period / 2 {
+                        1_000
+                    } else {
+                        -1_000
+                    };
+                    scope.push([level, 0, 0, 0]);
+                }
+                let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
+                scope.snapshot(&mut out);
+                views.push(out[..2 * SCOPE_COLUMNS].to_vec());
+            }
+            assert_eq!(views[0], views[1], "at {rate} Hz the trace moves");
+            assert_eq!(
+                views[0][0], 1_000,
+                "at {rate} Hz it starts on the rising edge"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bucket_is_a_millisecond_at_any_rate() {
+        for rate in [1, 8_000, 44_100, 48_000, 96_000] {
+            let mut scope = Scope::new(rate);
+            for _ in 0..rate.max(1_000) {
+                scope.push([0; 4]);
+            }
+            assert_eq!(scope.closed, 1_000, "at {rate} Hz");
+        }
+    }
+
+    #[test]
     fn a_silent_output_reads_zero() {
-        let scope = Scope::new();
+        let mut scope = Scope::new(48_000);
+        scope.set_span(1, 5_000);
         let mut out = vec![1; 4 * 2 * SCOPE_COLUMNS];
-        scope.snapshot(1_000, &mut out);
+        scope.snapshot(&mut out);
         assert!(out.iter().all(|&level| level == 0));
+    }
+
+    /// Output `output`'s columns in `out`, as (low, high) pairs.
+    fn columns(out: &[i16], output: usize) -> Vec<(i16, i16)> {
+        out[output * 2 * SCOPE_COLUMNS..(output + 1) * 2 * SCOPE_COLUMNS]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[low, high]| (low, high))
+            .collect()
+    }
+
+    #[test]
+    fn a_slow_lfo_fills_a_long_span() {
+        let rate = 48_000;
+        let mut scope = Scope::new(rate);
+        // A of a 1 Hz square over 2 s, B held at 500 mV over 10 ms.
+        scope.set_span(0, 2_000);
+        scope.set_span(1, 10);
+        for sample in 0..3 * rate {
+            let level = if sample % rate < rate / 2 {
+                2_000
+            } else {
+                -2_000
+            };
+            scope.push([level, 500, 0, 0]);
+        }
+        let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
+        scope.snapshot(&mut out);
+        let a = columns(&out, 0);
+        // Two periods over 128 columns: 32 columns a half period, but the
+        // columns on a step see both levels.
+        let high = a.iter().filter(|&&pair| pair == (2_000, 2_000)).count();
+        let low = a.iter().filter(|&&pair| pair == (-2_000, -2_000)).count();
+        assert!((60..=64).contains(&high), "{high} columns high: {a:?}");
+        assert!((60..=64).contains(&low), "{low} columns low: {a:?}");
+        assert_eq!(
+            a[SCOPE_COLUMNS - 1],
+            (-2_000, -2_000),
+            "the newest half second is low"
+        );
+        let b = columns(&out, 1);
+        assert!(
+            b.iter().all(|&pair| pair == (500, 500)),
+            "B keeps its own span: {b:?}"
+        );
+    }
+
+    #[test]
+    fn a_long_span_rolls_from_silence() {
+        let rate = 48_000;
+        let mut scope = Scope::new(rate);
+        scope.set_span(2, 1_000);
+        // 300 ms of silence, then 100 ms at 1 V: the span reaches before
+        // the start, which reads silence too.
+        for sample in 0..rate * 4 / 10 {
+            let level = if sample < rate * 3 / 10 { 0 } else { 1_000 };
+            scope.push([0, 0, level, 0]);
+        }
+        let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
+        scope.snapshot(&mut out);
+        let c = columns(&out, 2);
+        assert_eq!(c[0], (0, 0), "{c:?}");
+        assert_eq!(
+            c[SCOPE_COLUMNS - 1],
+            (1_000, 1_000),
+            "the newest on the right: {c:?}"
+        );
+        let raised = c.iter().filter(|&&(_, high)| high == 1_000).count();
+        assert!(
+            (12..=14).contains(&raised),
+            "100 ms of 1 s: {raised} columns: {c:?}"
+        );
+    }
+
+    #[test]
+    fn a_rolling_column_keeps_its_extent() {
+        let rate = 48_000;
+        let mut scope = Scope::new(rate);
+        scope.set_span(0, 10_000);
+        let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
+        let mut previous: Option<Vec<(i16, i16)>> = None;
+        // A level that changes every 3 ms: a column of 78 ms sees several.
+        for millisecond in 0..12_000_u32 {
+            for _ in 0..rate / 1_000 {
+                let level = i32::try_from(millisecond / 3 % 7).unwrap() * 100;
+                scope.push([level, 0, 0, 0]);
+            }
+            scope.snapshot(&mut out);
+            let now = columns(&out, 0);
+            if let Some(before) = &previous {
+                // Either the same columns, or the same moved by one.
+                assert!(
+                    now == *before || now[..SCOPE_COLUMNS - 1] == before[1..],
+                    "at {millisecond} ms the trace shimmered"
+                );
+            }
+            previous = Some(now);
+        }
+    }
+
+    #[test]
+    fn a_column_gives_its_extremes_in_their_order() {
+        let rate = 48_000;
+        let mut scope = Scope::new(rate);
+        // A falls, B rises, within a column of 2 s / 128 (15.6 ms), so that
+        // the page draws one line through them rather than a band.
+        scope.set_span(0, 2_000);
+        scope.set_span(1, 2_000);
+        for sample in 0..rate {
+            let falling = if sample < rate - 300 { 1_000 } else { -1_000 };
+            scope.push([falling, -falling, 0, 0]);
+        }
+        let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
+        scope.snapshot(&mut out);
+        let a = columns(&out, 0);
+        let b = columns(&out, 1);
+        let edge = (0..SCOPE_COLUMNS)
+            .find(|&column| a[column].0 != a[column].1)
+            .expect("one column holds the edge");
+        assert_eq!(a[edge], (1_000, -1_000), "high, then low: {a:?}");
+        assert_eq!(b[edge], (-1_000, 1_000), "low, then high: {b:?}");
+        // The same on a short span, from the samples kept one by one.
+        let mut scope = Scope::new(rate);
+        scope.set_span(0, 10);
+        for sample in 0..1_000 {
+            scope.push([if sample < 998 { 1_000 } else { -1_000 }, 0, 0, 0]);
+        }
+        scope.snapshot(&mut out);
+        let a = columns(&out, 0);
+        assert_eq!(a[SCOPE_COLUMNS - 1], (1_000, -1_000), "{a:?}");
+    }
+
+    #[test]
+    fn a_span_stays_within_its_bounds() {
+        let mut scope = Scope::new(48_000);
+        scope.set_span(0, 0);
+        scope.set_span(1, u32::MAX);
+        scope.set_span(4, 100);
+        assert_eq!(scope.span(0), Some(1));
+        assert_eq!(scope.span(1), Some(SCOPE_MAX_MILLIS));
+        assert_eq!(scope.span(2), Some(10));
+        assert_eq!(scope.span(4), None);
+        // The longest span at the highest rate a page asks for: silent until
+        // its first bucket closes, a millisecond in.
+        let mut scope = Scope::new(192_000);
+        scope.set_span(3, SCOPE_MAX_MILLIS);
+        scope.push([0, 0, 0, 1_000]);
+        let mut out = vec![1; 4 * 2 * SCOPE_COLUMNS];
+        scope.snapshot(&mut out);
+        assert!(out[3 * 2 * SCOPE_COLUMNS..].iter().all(|&level| level == 0));
     }
 }

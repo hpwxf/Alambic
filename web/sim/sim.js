@@ -34,11 +34,17 @@ const SHAPES = ["sine", "triangle", "saw", "square", "random"];
 /** Routes of an output, in the module's numbering. */
 const ROUTES = ["off", "left", "right", "both"];
 
+/**
+ * Spans a scope offers, in milliseconds: the short ones for a tone, the long
+ * ones for an LFO or an envelope (the module's `SCOPE_MAX_MILLIS` at most).
+ */
+const SPANS = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000];
+
 /** What the page remembers of its own controls. */
 const DEFAULT_CONFIG = {
   gain: 500,
   routes: [1, 2, 0, 0],
-  scopeWindow: 480,
+  scopeSpans: [10, 10, 10, 10],
   layout: "azerty",
   cv: [0, 1, 2, 3].map(() => ({ mode: "hand", millivolts: 0, shape: 0, hertz: 1, amplitude: 1, offset: 0 })),
   triggers: [0, 1, 2, 3].map(() => ({ mode: "hand", bpm: 120, width: 10 })),
@@ -84,7 +90,10 @@ let pendingDownload = null;
 function loadConfig() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE.config) || "null");
-    return saved ? { ...structuredClone(DEFAULT_CONFIG), ...saved } : structuredClone(DEFAULT_CONFIG);
+    if (!saved) return structuredClone(DEFAULT_CONFIG);
+    // The one span all the scopes shared, in samples, before each had its own.
+    delete saved.scopeWindow;
+    return { ...structuredClone(DEFAULT_CONFIG), ...saved };
   } catch (_) {
     return structuredClone(DEFAULT_CONFIG);
   }
@@ -222,7 +231,7 @@ function setPanel(on) {
 /** Sends every control's state: after each boot. */
 function sendConfig() {
   send({ op: "gain", permille: config.gain });
-  send({ op: "scope", window: config.scopeWindow });
+  config.scopeSpans.forEach((millis, output) => send({ op: "scope", output, millis }));
   config.routes.forEach((route, output) => send({ op: "route", output, route }));
   config.cv.forEach((_, channel) => sendCv(channel));
   config.triggers.forEach((_, channel) => sendTrigger(channel));
@@ -420,15 +429,18 @@ function drawScope(output, pairs) {
     g.lineTo(width, y(0) + 0.5);
     g.stroke();
   }
-  g.strokeStyle = TRACE[output];
-  g.beginPath();
+  // One line through each column's two extremes, in the order they came:
+  // thin on a slope, and a step stays a step at any span. A column holding
+  // an edge goes from one level to the other, never to its middle.
   const step = width / 128;
+  g.strokeStyle = TRACE[output];
+  g.lineWidth = 1;
+  g.lineJoin = "round";
+  g.beginPath();
   for (let column = 0; column < 128; column++) {
     const x = column * step + step / 2;
-    const top = y(pairs[2 * column + 1]);
-    const bottom = y(pairs[2 * column]);
-    g.moveTo(x, top);
-    g.lineTo(x, Math.max(bottom, top + 1));
+    g.lineTo(x - step / 4, y(pairs[2 * column]));
+    g.lineTo(x + step / 4, y(pairs[2 * column + 1]));
   }
   g.stroke();
   $(`out-range-${output}`).textContent = `${volts(low)} … ${volts(high)}`;
@@ -471,11 +483,21 @@ function buildOutputs() {
       saveConfig();
       send({ op: "route", output: i, route: value });
     });
+    route.title = "Where the output plays";
+    const span = element("select", { class: "span", title: "How much time the scope shows" });
+    SPANS.forEach((millis) => span.append(element("option", { value: millis, text: spanLabel(millis) })));
+    span.value = String(config.scopeSpans[i]);
+    span.addEventListener("change", () => {
+      config.scopeSpans[i] = Number(span.value);
+      saveConfig();
+      send({ op: "scope", output: i, millis: config.scopeSpans[i] });
+    });
     list.append(element("div", { class: "output" }, [
       element("div", { class: "output-head" }, [
         element("strong", { text: "ABCD"[i] }),
         element("span", { class: "level", id: `out-level-${i}`, text: "0.00 V" }),
         element("span", { class: "range", id: `out-range-${i}` }),
+        span,
         route,
       ]),
       element("canvas", { id: `scope-${i}`, width: 384, height: 72, class: "scope" }),
@@ -483,14 +505,8 @@ function buildOutputs() {
   }
 }
 
-function wireScopeWindow() {
-  const windowBox = $("scope-window");
-  windowBox.value = String(config.scopeWindow);
-  windowBox.addEventListener("change", () => {
-    config.scopeWindow = Number(windowBox.value);
-    saveConfig();
-    send({ op: "scope", window: config.scopeWindow });
-  });
+function spanLabel(millis) {
+  return millis < 1000 ? `${millis} ms` : `${millis / 1000} s`;
 }
 
 function buildTriggers() {
@@ -1025,7 +1041,6 @@ function main() {
     return;
   }
   buildOutputs();
-  wireScopeWindow();
   buildTriggers();
   buildCvs();
   buildKeyTable();
