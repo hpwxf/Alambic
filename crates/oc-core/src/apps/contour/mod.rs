@@ -38,6 +38,7 @@ use crate::acceleration::Turn;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_STEP_MV, level_text};
 use crate::apps::common::note::text_end;
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -47,9 +48,9 @@ use crate::apps::{
 use crate::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 use crate::fixed;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
-use crate::gfx::{Ink, Point};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+use crate::gfx::Point;
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate};
@@ -57,7 +58,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts, TRIGGER_CHANNELS};
 use crate::render_cache::RenderCache;
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
+use crate::text::{self, TextStyle};
 use crate::walk::Walk;
 
 use self::view::COLUMNS;
@@ -993,8 +994,6 @@ impl ContourApp {
     ) {
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
-        let right = lit.aligned(Alignment::Right);
-        let last = WIDTH_I32 - 1;
 
         draw_title(frame, AppId::Contour.name());
         if self.synced()
@@ -1019,27 +1018,16 @@ impl ContourApp {
 
         for (row, &setting) in (1..).zip(self.rows(page)) {
             let top = row * ROW_HEIGHT;
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 1, top),
-                lit.proportional(),
-            );
             // A setting that follows its input shows its input instead; an
             // inactive one says so, whatever its input.
-            if !self.panel_active(setting)
+            let value = (!self.panel_active(setting)
                 || !self
                     .assign(setting, assigned)
-                    .is_some_and(|assign| assign.sets())
-            {
-                let value = self.value_text(setting, self.value(setting));
-                text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
-            }
-            if let Some(slot) = setting.input_slot() {
-                assigned.draw_input(frame, slot, last - 1, top, lit);
-            }
+                    .is_some_and(|assign| assign.sets()))
+            .then(|| self.value_text(setting, self.value(setting)));
             if setting == Setting::Shape {
-                // The curve played, its input included, as the engine bends it.
+                // The curve played, its input included, as the engine
+                // bends it.
                 let shape = self
                     .played(Setting::Shape, assigned)
                     .clamp(-MAX_CURVE, MAX_CURVE);
@@ -1050,9 +1038,18 @@ impl ContourApp {
                     i16::try_from(shape).unwrap_or(0),
                 );
             }
-            if setting == self.selected {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
-            }
+            row::draw(
+                frame,
+                Some(assigned),
+                top,
+                &Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot: setting.input_slot(),
+                    picked: setting == self.selected,
+                },
+                Look::INVERTED,
+            );
         }
 
         let silhouette = self.silhouette();

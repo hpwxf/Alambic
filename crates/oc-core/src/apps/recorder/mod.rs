@@ -32,6 +32,7 @@ use self::take::{
     clear_overview, column, overview,
 };
 use crate::acceleration::Turn;
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::common::steps::HIGH_MV;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind as ParamKind, ParamSpec, ParamValue, Refused, Unit};
@@ -40,7 +41,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::arena::Memory;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
@@ -988,22 +989,6 @@ impl RecorderApp {
         let first = self.page() * PAGE_ROWS;
         let shown = &FIELDS[first..(first + PAGE_ROWS).min(FIELDS.len())];
         for (row, &setting) in (1..).zip(shown) {
-            let top = row * ROW_HEIGHT;
-            let picked = setting == self.selected();
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                setting.label(),
-                gfx::Point::new(LIST_LEFT + 2, top),
-                style.proportional(),
-            );
             let active = setting.param().is_none_or(|index| self.param_active(index));
             let value = if active {
                 self.value_text(setting)
@@ -1012,11 +997,20 @@ impl RecorderApp {
                 let _ = dashes.write_str("-");
                 dashes
             };
-            text::draw(
+            row::draw(
                 frame,
-                value.as_str(),
-                gfx::Point::new(VALUE_RIGHT, top),
-                style.aligned(Alignment::Right),
+                None,
+                row * ROW_HEIGHT,
+                &Row {
+                    label: setting.label(),
+                    value: Some(&value),
+                    slot: None,
+                    picked: setting == self.selected(),
+                },
+                Look {
+                    value_right: VALUE_RIGHT,
+                    ..Look::BANDED
+                },
             );
         }
     }

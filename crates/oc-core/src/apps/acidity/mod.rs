@@ -29,6 +29,7 @@ pub mod face;
 pub mod generator;
 pub mod trace;
 
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
@@ -55,16 +56,14 @@ use crate::audio::MilliHertz;
 use crate::fixed;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, draw_title, row_highlight, scroll_bar,
-};
+use crate::gfx::controls::{SCROLL_WIDTH, TITLE_LEFT, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate, Source};
 use crate::platform::{Button, CvChannel, MilliVolts};
-use crate::text::fonts::{FONT_4X6, FONT_5X8};
-use crate::text::{self, Alignment, TextStyle};
+use crate::text::fonts::FONT_4X6;
+use crate::text::{self, TextStyle};
 use crate::walk::Walk;
 
 use self::face::{Face, Mood};
@@ -625,9 +624,6 @@ impl AcidityApp {
         assigned: &Assignments<'_>,
     ) {
         frame.clear();
-        let lit = TextStyle::lit(&FONT_5X8);
-        let right = lit.aligned(Alignment::Right);
-        let last = WIDTH_I32 - 1;
         draw_title(frame, AppId::Acidity.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
 
@@ -645,33 +641,30 @@ impl AcidityApp {
         let shown = &Setting::ALL[first..(first + PAGE_ROWS).min(Setting::ALL.len())];
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 1, top),
-                lit.proportional(),
-            );
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place. An inactive one says
             // so, whatever its input.
-            if !self.active(setting)
+            let value = (!self.active(setting)
                 || !self
                     .assign(setting, assigned)
-                    .is_some_and(|assign| assign.sets())
-            {
-                let value = self.value_text(setting, self.value(setting));
-                text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
-            }
-            if let Some(slot) = setting.input_slot() {
-                assigned.draw_input(frame, slot, last - 1, top, lit);
-            }
+                    .is_some_and(|assign| assign.sets()))
+            .then(|| self.value_text(setting, self.value(setting)));
             if setting == Setting::Shape {
                 let played = |setting| u16::try_from(self.played(setting, assigned)).unwrap_or(0);
                 shape::draw(frame, top, played(Setting::Shape), played(Setting::Width));
             }
-            if setting == self.selected() {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
-            }
+            row::draw(
+                frame,
+                Some(assigned),
+                top,
+                &Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot: setting.input_slot(),
+                    picked: setting == self.selected(),
+                },
+                Look::INVERTED,
+            );
         }
         self.trace.draw(frame, TRACE_LEFT, TRACE_TOP);
         face::draw(frame, FACE_CORNER, self.face.mood(), context.tick_count);

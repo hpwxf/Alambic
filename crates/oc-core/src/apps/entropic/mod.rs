@@ -44,22 +44,20 @@ use self::dsp::{
 use crate::acceleration::Turn;
 use crate::apps::common::amount::{self, write_percent};
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, level_text};
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fixed;
 use crate::fmt::TextBuf;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
-use crate::gfx::{Ink, Point};
+use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::render_cache::RenderCache;
-use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
 
 use self::view::{BINS, View};
@@ -349,9 +347,6 @@ const PAGES: usize = 3;
 
 /// The most rows a page has: the picture takes the rest of the screen.
 pub const PAGE_ROWS: usize = 4;
-
-/// Right edge of a setting's value, left of the input's name.
-const VALUE_RIGHT: i32 = 98;
 
 /// The noise on A at start, `RANDOM` on B. The noise is rendered at the
 /// audio rate, nothing another instance's assignment could read; `RANDOM`
@@ -778,9 +773,6 @@ impl EntropicApp {
         assigned: &Assignments<'_>,
     ) {
         frame.clear();
-        let lit = TextStyle::lit(&FONT_5X8);
-        let right = lit.aligned(Alignment::Right);
-        let last = WIDTH_I32 - 1;
         draw_title(frame, AppId::Entropic.name());
         let page = self.page();
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
@@ -794,28 +786,24 @@ impl EntropicApp {
             PAGES,
         );
         for (row, &setting) in (1..).zip(self.rows(page)) {
-            let top = row * ROW_HEIGHT;
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 1, top),
-                lit.proportional(),
-            );
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            if !self
+            let value = (!self
                 .assign(setting, assigned)
-                .is_some_and(|assign| assign.sets())
-            {
-                let value = value_text(setting, self.value(setting));
-                text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
-            }
-            if let Some(slot) = setting.input_slot() {
-                assigned.draw_input(frame, slot, last - 1, top, lit);
-            }
-            if setting == self.selected {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
-            }
+                .is_some_and(|assign| assign.sets()))
+            .then(|| value_text(setting, self.value(setting)));
+            row::draw(
+                frame,
+                Some(assigned),
+                row * ROW_HEIGHT,
+                &Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot: setting.input_slot(),
+                    picked: setting == self.selected,
+                },
+                Look::INVERTED,
+            );
         }
         self.view().draw(frame);
         if self.assign_menu.is_open() {

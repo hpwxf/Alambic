@@ -47,6 +47,7 @@ use self::timing::{
 use self::voices::{Derived, Group, MAX_FACTOR, MODIFY_NAMES, Modify, derive, source_in};
 use crate::acceleration::Turn;
 use crate::apps::common::marks;
+use crate::apps::common::row::{self, Look};
 use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
@@ -54,7 +55,7 @@ use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
@@ -1612,52 +1613,35 @@ impl WeaveApp {
         let shown = &FIELDS[self.page_rows()];
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
-            let picked = self.editing.is_none() && setting == self.selected();
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 2, top),
-                style.proportional(),
-            );
             let slot = setting.input_slot();
             // A setting that follows its input shows the input alone.
             let hidden = slot.is_some_and(|slot| assigned.assign(slot).sets());
-            if !hidden {
-                let value = self.value_text(setting);
-                text::draw(
-                    frame,
-                    value.as_str(),
-                    Point::new(VALUE_RIGHT, top),
-                    style.aligned(Alignment::Right),
-                );
-            }
+            let value = (!hidden).then(|| self.value_text(setting));
+            let picked = self.editing.is_none() && setting == self.selected();
+            row::draw(
+                frame,
+                Some(assigned),
+                top,
+                &row::Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot,
+                    picked,
+                },
+                Look::BANDED,
+            );
             // Left of the widest value, so they never move, and as the
             // durations are shaped now, the input included: the marks show
             // even when `SET` hides the value.
-            let shape = self.with_inputs(assigned).shape;
-            match setting {
-                Setting::Flow => {
-                    marks::draw(frame, MARKS_LEFT, top, flow_marks(shape.flow), style.color);
-                }
-                Setting::Variation => marks::draw(
-                    frame,
-                    MARKS_LEFT,
-                    top,
-                    variation_marks(shape.variation),
-                    style.color,
-                ),
-                _ => {}
-            }
-            if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
+            if matches!(setting, Setting::Flow | Setting::Variation) {
+                let shape = self.with_inputs(assigned).shape;
+                let columns = if setting == Setting::Flow {
+                    flow_marks(shape.flow)
+                } else {
+                    variation_marks(shape.variation)
+                };
+                let ink = row::style(Look::BANDED, picked).color;
+                marks::draw(frame, MARKS_LEFT, top, columns, ink);
             }
         }
     }

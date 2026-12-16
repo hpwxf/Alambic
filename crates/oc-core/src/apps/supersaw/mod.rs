@@ -22,6 +22,7 @@
 pub mod dsp;
 pub mod generator;
 
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
@@ -42,16 +43,12 @@ use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
 use crate::audio::MilliHertz;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, draw_title, row_highlight, scroll_bar,
-};
-use crate::gfx::{self, Ink, Point};
+use crate::gfx::controls::{SCROLL_WIDTH, TITLE_LEFT, draw_title, scroll_bar};
+use crate::gfx::{self, Ink};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Effect, Rate, Source};
 use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
-use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
 
 /// The note at start, A2: a supersaw is a bass or a pad more than a lead.
@@ -478,9 +475,6 @@ impl SupersawApp {
         assigned: &Assignments<'_>,
     ) {
         frame.clear();
-        let lit = TextStyle::lit(&FONT_5X8);
-        let right = lit.aligned(Alignment::Right);
-        let last = WIDTH_I32 - 1;
         draw_title(frame, AppId::Supersaw.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
 
@@ -499,23 +493,12 @@ impl SupersawApp {
         let shown = &Setting::ALL[first..(first + PAGE_ROWS).min(Setting::ALL.len())];
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 1, top),
-                lit.proportional(),
-            );
-            let assign = self.assign(setting, assigned);
-            let slot = setting.input_slot();
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            if !assign.is_some_and(|assign| assign.sets()) {
-                let value = value_text(setting, self.value(setting));
-                text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
-            }
-            if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, last - 1, top, lit);
-            }
+            let value = (!self
+                .assign(setting, assigned)
+                .is_some_and(|assign| assign.sets()))
+            .then(|| value_text(setting, self.value(setting)));
             if setting == Setting::Shape {
                 shape::draw(
                     frame,
@@ -524,9 +507,18 @@ impl SupersawApp {
                     self.played_width(assigned),
                 );
             }
-            if setting == self.selected() {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
-            }
+            row::draw(
+                frame,
+                Some(assigned),
+                top,
+                &Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot: setting.input_slot(),
+                    picked: setting == self.selected(),
+                },
+                Look::INVERTED,
+            );
         }
         self.draw_spread(frame, assigned);
         if self.assign_menu.is_open() {
