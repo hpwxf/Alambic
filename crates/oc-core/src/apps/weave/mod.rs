@@ -2028,6 +2028,26 @@ mod tests {
     /// `ACCENTS`'s parameter.
     const ACCENTS: usize = 9;
 
+    /// `LEGATO`'s parameter.
+    const LEGATO: usize = 3;
+
+    /// `GATE1`'s level each ms over `clocks` clocks of 10 ms, 2 ms high.
+    fn gates(app: &mut Standalone<WeaveApp>, clocks: usize) -> Vec<bool> {
+        (0..clocks * 10)
+            .map(|ms| tick(app, ms % 10 < 2)[1] > 0)
+            .collect()
+    }
+
+    #[test]
+    fn at_legato_100_the_gate_stays_open_across_the_steps() {
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(LEGATO, ParamValue::Number(100)).unwrap();
+        // Two clocks to learn the rate, then the loop twice round.
+        let levels = gates(&mut app, 18);
+        let open = levels[20..].iter().filter(|&&open| open).count();
+        assert_eq!(open, levels.len() - 20, "every step tied to the one before");
+    }
+
     #[test]
     fn accent_is_high_on_an_accented_step_and_held_over_a_rest() {
         use crate::apps::common::steps::HIGH_MV;
