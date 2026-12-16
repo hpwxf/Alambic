@@ -80,8 +80,8 @@ pub const MIN_SPACING_MICROS: u32 = 2 * Pulse::MICROS;
 /// Settings shown per page, under the title bar and above the steps.
 const PAGE_ROWS: usize = 4;
 
-/// Pages of settings.
-const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
+/// Pages of settings ([`PAGE_STARTS`]).
+const PAGES: usize = 5;
 
 /// Top of the steps, a row under the last setting.
 const STEPS_TOP: i32 = 5 * ROW_HEIGHT + 1;
@@ -342,31 +342,35 @@ impl Setting {
 }
 
 /// The fields in the order the left encoder walks them and the screen lists
-/// them, four a page: the loop and how its steps play; the durations, their
-/// shape over their spread, the group and the grid; how the voices after
-/// the first are derived; what each port carries; the accents, the gate and
-/// the action, the one page of three.
+/// them, a page a group ([`PAGE_STARTS`]): the loop's frame and how much of
+/// it plays; the durations' shape, the ties and the accents; how the voices
+/// after the first are derived; the gate and the draws; what each port
+/// carries, changed least often, last.
 pub const FIELDS: [Setting; 19] = [
     Setting::Length,
-    Setting::Chance,
-    Setting::Density,
-    Setting::Legato,
-    Setting::Skew,
-    Setting::Variation,
     Setting::Group,
     Setting::Grid,
+    Setting::Density,
+    Setting::Skew,
+    Setting::Variation,
+    Setting::Legato,
+    Setting::Accents,
     Setting::Modify,
     Setting::Factor(1),
     Setting::Factor(2),
     Setting::Factor(3),
+    Setting::Gate,
+    Setting::Chance,
+    Setting::Reroll,
     Setting::Out(0),
     Setting::Out(1),
     Setting::Out(2),
     Setting::Out(3),
-    Setting::Accents,
-    Setting::Gate,
-    Setting::Reroll,
 ];
+
+/// Where each page starts in [`FIELDS`], then its end: a page a group of
+/// settings, [`PAGE_ROWS`] at most, the fourth of three.
+const PAGE_STARTS: [usize; PAGES + 1] = [0, 4, 8, 12, 15, FIELDS.len()];
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input; `None` for a setting that takes no input.
@@ -677,8 +681,17 @@ impl WeaveApp {
 
     /// The page of settings on screen, from 0: the selected setting's.
     #[must_use]
-    pub const fn page(&self) -> usize {
-        self.selected as usize / PAGE_ROWS
+    pub fn page(&self) -> usize {
+        let selected = usize::from(self.selected);
+        (0..PAGES)
+            .find(|&page| selected < PAGE_STARTS[page + 1])
+            .unwrap_or(PAGES - 1)
+    }
+
+    /// The indices in [`FIELDS`] of the page on screen.
+    fn page_rows(&self) -> core::ops::Range<usize> {
+        let page = self.page();
+        PAGE_STARTS[page]..PAGE_STARTS[page + 1]
     }
 
     /// The step the panel edits, `None` outside the steps.
@@ -1205,8 +1218,7 @@ impl WeaveApp {
             self.page(),
             PAGES,
         );
-        let first = self.page() * PAGE_ROWS;
-        let shown = &FIELDS[first..(first + PAGE_ROWS).min(FIELDS.len())];
+        let shown = &FIELDS[self.page_rows()];
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
             let picked = self.editing.is_none() && setting == self.selected();
@@ -1749,15 +1761,15 @@ mod tests {
         let pages: [&[Setting]; PAGES] = [
             &[
                 Setting::Length,
-                Setting::Chance,
+                Setting::Group,
+                Setting::Grid,
                 Setting::Density,
-                Setting::Legato,
             ],
             &[
                 Setting::Skew,
                 Setting::Variation,
-                Setting::Group,
-                Setting::Grid,
+                Setting::Legato,
+                Setting::Accents,
             ],
             &[
                 Setting::Modify,
@@ -1765,16 +1777,24 @@ mod tests {
                 Setting::Factor(2),
                 Setting::Factor(3),
             ],
+            &[Setting::Gate, Setting::Chance, Setting::Reroll],
             &[
                 Setting::Out(0),
                 Setting::Out(1),
                 Setting::Out(2),
                 Setting::Out(3),
             ],
-            &[Setting::Accents, Setting::Gate, Setting::Reroll],
         ];
-        for (page, settings) in FIELDS.chunks(PAGE_ROWS).zip(pages) {
-            assert_eq!(page, settings);
+        assert_eq!(pages.concat(), FIELDS);
+        let mut app = WeaveApp::new();
+        for (page, settings) in pages.iter().enumerate() {
+            for &setting in *settings {
+                let index = FIELDS.iter().position(|&field| field == setting).unwrap();
+                app.selected = u8::try_from(index).unwrap();
+                assert_eq!(app.page(), page, "{setting:?}");
+                assert!(app.page_rows().contains(&index), "{setting:?}");
+                assert!(app.page_rows().len() <= PAGE_ROWS, "{page}");
+            }
         }
         assert_eq!(FIELDS.len(), Setting::ALL.len());
         for setting in Setting::ALL {

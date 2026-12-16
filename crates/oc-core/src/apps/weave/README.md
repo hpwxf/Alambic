@@ -187,26 +187,28 @@ effect at the next group.
 
 ## Settings
 
-Five pages of four rows at most; the scroll bar left of the list shows
-which page is on screen. The left encoder picks a row, stopping at the
+Five pages of four rows at most, a page a group: the loop's frame and how
+much of it plays, then the durations' shape, the ties and the accents, the
+other voices, the gate and the draws, and last the ports, changed least
+often; the scroll bar left of the list shows which page is on screen. The left encoder picks a row, stopping at the
 first and the last; the right one changes it.
 
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|
 | 1 | `LENGTH` | 1–32 | 8 | steps in the loop; a shorter loop wraps at once, steps past the end keep their beats |
-| 1 | `CHANGE` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
+| 1 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
+| 1 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
 | 1 | `DENSITY` | 0–100 % | 100 % | the share of the steps that play, at once |
-| 1 | `LEGATO` | 0–100 % | 0 % | the share of the played steps tied to the one before |
 | 2 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn between its label and its value |
 | 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn between its label and its value |
-| 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
-| 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
+| 2 | `LEGATO` | 0–100 % | 0 % | the share of the first voice's played steps tied to the one before, its gate held over; the other voices never tie |
+| 2 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |
 | 3 | `MODIFY` | `SHIFT`, `MERGE`, `INVERT`, `CONTRAST`, `FILL` | `SHIFT` | how the voices 2 to 4 read the first (*The other voices*); stops at its ends |
 | 3 | `FACTOR 2` to `FACTOR 4` | 0–15 | 1, 2, 3 | each derived voice's factor, read at the clock that starts a group |
-| 4 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` | `TRIG1`, `GATE1`, `ACC1`, `TRIG2` | what each port carries; stops at its ends |
-| 5 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |
-| 5 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
-| 5 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
+| 4 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
+| 4 | `CHANGE` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
+| 4 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
+| 5 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` | `TRIG1`, `GATE1`, `ACC1`, `TRIG2` | what each port carries; stops at its ends |
 
 ## Editing the steps
 

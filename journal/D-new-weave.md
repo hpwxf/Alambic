@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -221,3 +221,14 @@ names the applet `RHYTHM`, does not find it.
   drawn ranks under it; the click goes round `NORMAL`, `ACCENT`, `SILENCE` from what the step plays, then takes
   the edit off once back at the state it was drawn in. The derived voices read the drawn ranks, swayed by the edit
   by a quarter of the ranks; `FILL` plays in a step silenced for the first voice, likelier there.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-16: the settings' pages by group
+
+* The pages follow the settings' groups rather than the order they came in: `LENGTH`, `GROUP`, `GRID`, `DENSITY`
+  (the loop's frame and how much of it plays); `SKEW`, `VARIATION`, `LEGATO`, `ACCENTS` (how it plays); `MODIFY`,
+  `FACTOR 2` to `FACTOR 4`; `GATE`, `CHANGE`, `REROLL`; the ports' picks last, changed least often. The fourth page
+  has three rows, so that each group keeps a page of its own. Merging settings to save rows was weighed and left:
+  the three factors move the voices one at a time, `SKEW` and `VARIATION` part spread from slant, `GATE` and
+  `LEGATO` give short gates with a few ties.
