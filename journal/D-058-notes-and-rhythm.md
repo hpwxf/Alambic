@@ -335,7 +335,7 @@ through `save_state` / `load_state`, written as bytes in the file.
 * `RHYTHM`'s ports become `OUT1` to `OUT4`, each picking among the voices' triggers, gates, accents and `LOOP`
   ([D-new-weave](D-new-weave.md)); at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, on the lanes `TRIG`, `GATE`, `ACCENT`,
   `LOOP` had, so another instance reading them by lane reads the same. A patch saved before finds no port by the
-  former names: they keep the jacks a fresh instance gives them.
+  former names: the ports are left unrouted, and a probe's file that names them is refused. No former name is kept.
 * The contract `NOTES` follows is a trigger, a gate and a loop's start, whatever ports carry them.
 
 <a id="r-new-renamed"></a>

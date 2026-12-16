@@ -159,7 +159,11 @@ by the beat it took, against `DENSITY` and `ACCENTS` as they read when it
 starts, as the first voice's steps; its gate lasts `GATE` percent of its
 own duration, and never ties. Its trigger is absorbed less than 2 ms
 after its last, as the first voice's. At start `MODIFY` is `SHIFT` and the
-factors 1, 2, 3: each voice a step later than the one before.
+factors 1, 2, 3: each voice a step later than the one before. With
+`DENSITY` at 100 % and `VARIATION` at 0 %, as at start, every step plays
+and lasts a clock: `SHIFT` then plays what the first voice plays, and
+`FILL` finds no rest to play in; lower `DENSITY` or raise `VARIATION` to
+hear the voices part.
 
 A change to `MODIFY` or to a factor, or to the first voice's steps, takes
 effect at the next group.

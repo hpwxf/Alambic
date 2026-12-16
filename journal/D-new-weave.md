@@ -59,7 +59,7 @@ group, they realign on the clock. Editing several voices by hand is not wanted.
 
 ## 3. Decision
 
-Usage details (settings, ranges, controls, screen) are in the guide, `crates/oc-core/src/apps/rhythm/README.md`.
+Usage details (settings, ranges, controls, screen) are in the guide, `crates/oc-core/src/apps/weave/README.md`.
 This field keeps the choices.
 
 **Four voices.** The first is the one D-058 sets: drawn, redrawn by `CHANGE`, edited by hand, its ties

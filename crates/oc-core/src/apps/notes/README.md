@@ -8,7 +8,7 @@ rising edge on its `CLOCK`, and the gate it is given passed on. Clocked by
 every step does; clocked by anything else, it is a
 quantised random sequencer, one instance per voice (as a Gamut Repetitor's
 channels). It sits in the `SEQUENCE` column of the app menu, after
-`WEAVE`.
+`MELODY`.
 
 ## Patching
 

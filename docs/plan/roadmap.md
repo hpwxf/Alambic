@@ -19,6 +19,9 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 
 * Le module VCV Rack se charge dans Rack mais n'y a pas été vérifié systématiquement, ni écouté.
 * Pas de test de fumée sous Renode (D-012).
+* `WEAVE` (D-new-weave) : ses voix dérivées ne sont ni mesurées ni écoutées sur le module (quatre plans par groupe à
+  une horloge rapide, `TESTING.md` 9.3n étape 8) ; la profondeur de pile laisse 3 512 o libres
+  (`cargo xtask size`).
 * Sur le module, la mise à jour simultanée du DAC8565 n'est pas vérifiée ; les entrées lisent à 20 mV près seulement
   (un gain commun aux quatre entrées).
 * Chemin audio après une attente de repos dépassée (D-033 R13, issue #81) : si l'interruption s'est arrêtée alors que
