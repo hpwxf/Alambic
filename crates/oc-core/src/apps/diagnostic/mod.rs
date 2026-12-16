@@ -47,6 +47,7 @@ use crate::presence::{CvPresence, Presence};
 use crate::signal::DEFAULT_ACTIVITY_THRESHOLD_MV;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
+use crate::walk::Walk;
 
 /// Offset change per encoder detent, in millivolts.
 pub const OFFSET_STEP_MV: MilliVolts = 100;
@@ -191,13 +192,8 @@ impl DiagnosticApp {
     /// Applies encoder movement and button presses.
     fn apply_controls(&mut self, input: &InputSnapshot) {
         let buttons = &input.buttons;
-        let selection = i32::from(input.controls.delta(0));
-        if selection != 0 {
-            let channels = i32::try_from(CV_CHANNELS).unwrap_or(1);
-            let selected = i32::try_from(self.selected).unwrap_or(0);
-            self.selected = usize::try_from((selected + selection).rem_euclid(channels))
-                .unwrap_or(self.selected);
-        }
+        self.selected =
+            Walk::round(CV_CHANNELS).moved(self.selected, i32::from(input.controls.delta(0)));
 
         // The offset spans the outputs' range: accelerated (journal/D-059).
         let turn = input.turn(1);

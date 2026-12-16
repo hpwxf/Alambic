@@ -65,6 +65,7 @@ pub mod tempo;
 pub mod testing;
 pub mod text;
 pub mod toast;
+pub mod walk;
 pub mod wizard;
 
 pub use apps::diagnostic::{DiagnosticApp, OutputMode};

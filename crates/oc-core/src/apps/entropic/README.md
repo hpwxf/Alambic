@@ -24,8 +24,9 @@ page (a long press of `up`); `OUT` at `OFF` is not computed at all.
 ## Settings
 
 Three pages of four rows at most. The left encoder walks the settings
-shown, the right one changes the selected one; a name (an algorithm, a
-formula, a filter) is picked a detent at a time and stops at its ends.
+shown, stopping at the first and the last, the right one changes the
+selected one; a name (an algorithm, a formula, a filter) is picked a detent
+at a time and stops at its ends.
 
 | Page | Settings |
 |---|---|

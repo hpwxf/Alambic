@@ -269,6 +269,10 @@ Details per crate: `docs/agents/code-map.md`.
   `oc_core::presence`, which derives it from the levels; never add a
   backend-specific source such as Rack's `isConnected()` (journal/D-019,
   D-024).
+* **A list the left encoder walks takes `oc_core::walk::Walk`**: a list
+  shown a page at a time (an applet's settings past one page) stops at
+  either end, a list on one screen, scrolling or not, goes round
+  (journal/D-new-left-encoder-ends).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
 

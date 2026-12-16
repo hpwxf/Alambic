@@ -62,8 +62,9 @@ slides.
 
 ## Settings
 
-The left encoder picks a setting, the right one changes it; three pages of
-four, and `VCA DECAY` alone on a fourth.
+The left encoder picks a setting, stopping at the first and the last, the
+right one changes it; three pages of four, and `VCA DECAY` alone on a
+fourth.
 
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|

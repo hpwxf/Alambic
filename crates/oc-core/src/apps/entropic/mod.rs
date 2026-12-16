@@ -59,6 +59,7 @@ use crate::modulation::{Assign, AssignLine, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 use self::view::{BINS, View};
 
@@ -592,16 +593,14 @@ impl EntropicApp {
     }
 
     /// Moves the selection `detents` settings along those shown, stopping
-    /// at the ends; a selection the algorithm no longer shows (its setting
+    /// at the ends, the list spanning pages (journal/D-new-left-encoder-ends);
+    /// a selection the algorithm no longer shows (its setting
     /// changed through the probe) starts again from `ALGO`.
     fn walk(&mut self, detents: i32) {
         let shown = self.shown();
         let at = shown.position(self.selected).unwrap_or(0);
-        let to = i32::try_from(at)
-            .unwrap_or(0)
-            .saturating_add(detents)
-            .max(0);
-        self.selected = shown.at(usize::try_from(to).unwrap_or(0));
+        // Every page holds a row whatever the settings: paged, stopping.
+        self.selected = shown.at(Walk::paged(shown.len, PAGES).moved(at, detents));
     }
 
     /// Every setting the screen shows now, page after page.

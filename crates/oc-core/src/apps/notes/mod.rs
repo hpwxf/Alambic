@@ -51,6 +51,7 @@ use crate::modulation::{Assign, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// The MIDI note at 0 V: C4, as `SUPERSAW` and `TONE` read their `NOTE`.
 const ZERO_VOLT_NOTE: i32 = 60;
@@ -715,7 +716,7 @@ impl NotesApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = wrapped(self.selected, FIELDS.len(), picks);
+            self.selected = Walk::paged(FIELDS.len(), PAGES).moved(self.selected, picks);
         }
         if input.buttons.tapped(Button::RightEncoder) {
             match self.selected() {

@@ -71,9 +71,9 @@ the next, as a sample-and-hold of the playback; gates play as recorded.
 ## Settings
 
 Three pages of four rows at most; the scroll bar left of the list shows
-which page is on screen. The left encoder picks a row, round the list; the
-right encoder changes it, stopping at either end. No setting takes a CV
-input.
+which page is on screen. The left encoder picks a row, stopping at the
+first and the last; the right encoder changes it, stopping at either end.
+No setting takes a CV input.
 
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|

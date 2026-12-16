@@ -17,6 +17,7 @@ use crate::gfx::{self, Ink, Point};
 use crate::platform::{Button, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// The submenu's frame: from under its title to above the bottom of the
 /// screen, where the applet's screen stays in view under it.
@@ -138,10 +139,9 @@ impl AssignEditor {
         if assign.assigns() {
             self.line = 0;
         } else {
-            let len = i32::try_from(AssignLine::ALL.len()).unwrap_or(1);
-            let picks = i32::from(input.controls.delta(0));
-            let line = i32::try_from(self.line).unwrap_or(0) + picks;
-            self.line = usize::try_from(line.rem_euclid(len)).unwrap_or(0);
+            // On one screen: round (journal/D-new-left-encoder-ends).
+            self.line = Walk::round(AssignLine::ALL.len())
+                .moved(self.line, i32::from(input.controls.delta(0)));
         }
         let turn = input.turn(1);
         if !turn.is_still() {

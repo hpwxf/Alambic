@@ -154,6 +154,8 @@ fn an_applet_is_never_offered_its_own_ports_nor_an_audio_one() {
     // MELODY's TRANSPOSE: past CV4 there is only SUPERSAW, whose ports
     // carry sound, and MELODY's own.
     assert!(engine.apps_mut().set_focus(0));
+    // Back to the first field, where the paged list stops, then on.
+    turn(&mut engine, 0, -64);
     while engine.app::<MelodyApp>().selected() != MelodySetting::Transpose {
         turn(&mut engine, 0, 1);
     }

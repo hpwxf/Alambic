@@ -49,8 +49,8 @@ the clock draws nothing until the edits are published.
 
 Three pages of four rows at most. Two rows hold two fields each: `KEY`, the
 root then the scale (`C MAJOR`), and `CHORD`, the chord then its
-inversion's arrow; the left encoder walks the fields one by one, the right
-encoder changes the one picked.
+inversion's arrow; the left encoder walks the fields one by one, stopping at
+the first and the last, the right encoder changes the one picked.
 
 | Page | Row | Field | Range | Default | What it does |
 |---|---|---|---|---|---|

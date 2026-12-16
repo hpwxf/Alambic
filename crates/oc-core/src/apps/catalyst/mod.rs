@@ -26,7 +26,7 @@ use self::lanes::{
     ACCENT_NAMES, Accent, Beat, LANES, Lanes, MAX_FACTOR, MODIFY_NAMES, Modify, lane,
 };
 use crate::acceleration::Turn;
-use crate::apps::common::steps::{HIGH_MV, wrapped};
+use crate::apps::common::steps::HIGH_MV;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -42,6 +42,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// Settings shown per page, under the title bar and above the lanes.
 const PAGE_ROWS: usize = 4;
@@ -514,7 +515,7 @@ impl CatalystApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = wrapped(self.selected, FIELDS.len(), picks);
+            self.selected = Walk::paged(FIELDS.len(), PAGES).moved(self.selected, picks);
         }
         if input.buttons.tapped(Button::RightEncoder)
             && let Some(slot) = self.selected().input_slot()

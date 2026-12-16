@@ -54,6 +54,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// A gate's length while the clock's period is unknown.
 pub const UNKNOWN_GATE_MICROS: u32 = 10_000;
@@ -696,7 +697,7 @@ impl RhythmApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = wrapped(self.selected, FIELDS.len(), picks);
+            self.selected = Walk::paged(FIELDS.len(), PAGES).moved(self.selected, picks);
         }
         if input.buttons.tapped(Button::RightEncoder) {
             match self.selected() {

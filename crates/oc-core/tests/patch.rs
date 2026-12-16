@@ -521,7 +521,7 @@ fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     long_press(&mut engine, Button::Down);
     left_click(&mut engine);
     assert!(engine.patches_is_open());
-    turn(&mut engine, 0, 20);
+    turn(&mut engine, 0, -1);
     click(&mut engine);
     assert!(engine.patches_is_open(), "the right switch does not exit");
     left_click(&mut engine);
@@ -536,7 +536,7 @@ fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
 fn the_global_page_exit_goes_back_to_the_applet() {
     let mut engine = mock_engine(0);
     long_press(&mut engine, Button::Down);
-    turn(&mut engine, 0, 20);
+    turn(&mut engine, 0, -1);
     click(&mut engine);
     assert!(engine.global_is_open(), "the right switch does nothing");
     left_click(&mut engine);

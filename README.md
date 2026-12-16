@@ -76,7 +76,7 @@ saved; without one, every slot is empty (journal/D-060).
 | `down`, long | opens or closes the **global page** |
 | right encoder, long | **freezes** the shown app, then publishes its changes |
 | right encoder, click | acts on its release, so that a long press never also opens a submenu |
-| left encoder | picks a line; where the line has no value for the right encoder, the left click does what it says |
+| left encoder | picks a line: round a list on one screen, scrolling or not, stopping at the first and the last line of an app's settings shown a page at a time (journal/D-new-left-encoder-ends); where the line has no value for the right encoder, the left click does what it says |
 
 Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of
@@ -144,9 +144,9 @@ GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
 
 ### The routing page
 
-The left encoder picks a row, the right one changes it, stopping at the ends
-instead of wrapping round: a quick turn down lands on `OFF`, one up on the
-last free jack.
+The left encoder picks a row, round the list; the right one changes it,
+stopping at the ends instead of wrapping round: a quick turn down lands on
+`OFF`, one up on the last free jack.
 
 * **An output** (`A`, `B`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
   the jacks `A` to `D`, skipping those another app holds.
@@ -164,7 +164,8 @@ last free jack.
 ### The global page
 
 A long press of `down` (journal/D-054); the apps play on behind it. The left
-encoder picks a line, its click opens it:
+encoder picks a line, round the page (`EXIT` a detent back from the first),
+its click opens it:
 
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
@@ -224,8 +225,9 @@ a converter, whether that port goes to a jack or not.
 ### `RATCHET`
 
 Each rising edge on `TR1` is copied to A and starts a burst of triggers on B
-(journal/D-032). The left encoder picks a setting, the right one changes it,
-the left encoder's click fires a burst by hand.
+(journal/D-032). The left encoder picks a setting, stopping at the first and
+the last, the right one changes it, the left encoder's click fires a burst by
+hand.
 
 * `COUNT`, the repeats in a burst, 1 to 32; one more detent gives `GATE`:
   repeats for as long as `TR1` stays high.
@@ -485,10 +487,11 @@ assignment and an applet's own state (`MELODY`'s, `NOTES`' and `RHYTHM`'s
 steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.
-The left encoder picks a line, and its click on `EXIT` goes back to the
-global page; on a slot the right encoder picks what to do with it, shown at
-the right of the line, `LOAD` first on a slot holding a patch, and its click
-does it (a `????` slot offers `SAVE` and `DEL` alone):
+The left encoder picks a line, round the list (`EXIT` a detent back from the
+first slot), and its click on `EXIT` goes back to the global page; on a slot
+the right encoder picks what to do with it, shown at the right of the line,
+`LOAD` first on a slot holding a patch, and its click does it (a `????` slot
+offers `SAVE` and `DEL` alone):
 
 | Action   | What it does |
 |----------|--------------|
@@ -499,7 +502,8 @@ does it (a `????` slot offers `SAVE` and `DEL` alone):
 
 Turning either encoder after a `SURE?` thinks better of it. In the name
 editor the left encoder walks the letters, the place after the last, then
-`RENAME`, `CANCEL` and `DEL`; on a letter the right encoder runs through
+`RENAME`, `CANCEL` and `DEL`, round (`DEL` a detent back from the first
+letter); on a letter the right encoder runs through
 the symbols (`A`–`Z`, `0`–`9`, a few signs) and its click writes the one
 shown and moves on; an action is done by the left encoder's click, `DEL`
 taking the last letter off. A name is ten characters at most.

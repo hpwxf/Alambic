@@ -68,6 +68,8 @@ fn press(engine: &mut MockEngine, button: Button) {
 
 /// Turns the panel to `setting`, then it by `turns` detents.
 fn set(engine: &mut MockEngine, setting: Setting, turns: i8) {
+    // Back to the first field, where the paged list stops, then on.
+    turn(engine, 0, -64);
     while app(engine).selected() != setting {
         turn(engine, 0, 1);
     }

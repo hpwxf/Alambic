@@ -57,6 +57,7 @@ rationale behind each crate is in the journal entry cited.
 | The app menu (`up`+`down`) | `crates/oc-core/src/menu.rs` |
 | The page `REPLACE`, before the menu replaces an applet that has links, and the links of a slot (`Wire`, `End`, `AppHost::wires`, `AppHost::unplug`) | `crates/oc-core/src/replace.rs`, `crates/oc-core/src/apps/wires.rs` (journal/D-048) |
 | Button debouncing and the `up`+`down` chord | `crates/oc-core/src/buttons.rs` |
+| The left encoder over a list: round on one screen, stopping at the ends across pages (journal/D-new-left-encoder-ends) | `crates/oc-core/src/walk.rs` (`Walk`) |
 | The system settings screen (`SETUP`, boot gestures) | `crates/oc-core/src/system.rs` (routing in `engine.rs`) |
 | The global settings page (a long `down`, journal/D-054) | `crates/oc-core/src/global.rs` |
 | Patches kept on the module (journal/D-060): names, keys by name hash, the stream codec | `crates/oc-core/src/patch/mod.rs` |

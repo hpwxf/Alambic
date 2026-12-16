@@ -31,6 +31,7 @@ use crate::platform::Button;
 use crate::settings::{DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// Contrast change per detent of the right encoder.
 pub const CONTRAST_STEP: u8 = 16;
@@ -284,14 +285,11 @@ impl SystemScreen {
         }
     }
 
-    /// Moves the highlight, wrapping in both directions.
+    /// Moves the highlight, round the list: it scrolls on one screen, and
+    /// `EXIT`, the last line, is a detent back from the first
+    /// (journal/D-new-left-encoder-ends).
     fn move_by(&mut self, steps: i32) {
-        if steps == 0 {
-            return;
-        }
-        let count = i32::try_from(Line::ALL.len()).unwrap_or(1);
-        let cursor = i32::try_from(self.cursor).unwrap_or(0);
-        self.cursor = usize::try_from((cursor + steps).rem_euclid(count)).unwrap_or(0);
+        self.cursor = Walk::round(Line::ALL.len()).moved(self.cursor, steps);
     }
 
     /// Applies `detents` of the right encoder to the highlighted value.

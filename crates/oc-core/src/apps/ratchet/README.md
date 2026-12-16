@@ -60,8 +60,8 @@ the same patch played the same way gives the same bursts.
 ## Settings
 
 Two pages of four rows at most; the scroll bar left of the list shows which
-page is on screen. The left encoder picks a setting, round the list; the
-right encoder changes it.
+page is on screen. The left encoder picks a setting, stopping at the first
+and the last; the right encoder changes it.
 
 | Page | Setting | Range | Default | What it does |
 |---|---|---|---|---|

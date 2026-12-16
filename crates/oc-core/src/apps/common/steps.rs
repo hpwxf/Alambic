@@ -8,6 +8,7 @@ use crate::fmt::TextBuf;
 use crate::framebuffer::FrameBuffer;
 use crate::gfx::{self, Ink};
 use crate::platform::MilliVolts;
+use crate::walk::Walk;
 
 /// A trigger's or a gate's level on a port: 5 V, as `RATCHET` and `MELODY`
 /// write theirs.
@@ -16,12 +17,11 @@ pub const HIGH_MV: MilliVolts = 5_000;
 /// The playhead's height: a triangle of three rows, its tip down.
 const PLAYHEAD_ROWS: i32 = 3;
 
-/// `index` moved by `turns` among `len`, wrapping round.
+/// `index` moved by `turns` among `len`, wrapping round: a step of a loop,
+/// a choice of the right encoder, which go round by nature.
 #[must_use]
 pub fn wrapped(index: usize, len: usize, turns: i32) -> usize {
-    let len = i32::try_from(len).unwrap_or(1).max(1);
-    let moved = i32::try_from(index).unwrap_or(0) + turns;
-    usize::try_from(moved.rem_euclid(len)).unwrap_or(0)
+    Walk::round(len).moved(index, turns)
 }
 
 /// The playhead over the column from `x`, `width` wide, its top at `top`: a

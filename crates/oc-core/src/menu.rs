@@ -26,6 +26,7 @@ use crate::framebuffer::{ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::platform::{Button, ENCODERS};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
+use crate::walk::Walk;
 
 /// Title shown above the lists.
 ///
@@ -140,12 +141,12 @@ const fn starts() -> [usize; CATEGORIES + 1] {
     starts
 }
 
-/// Moves `index` by `steps` among `count` places, wrapping in both
-/// directions.
+/// Moves `index` by `steps` among `count` places, round: the left encoder's
+/// column of categories and the right one's column of apps are each on one
+/// screen (journal/D-new-left-encoder-ends), and `up` / `down` go round
+/// every entry as they go round the slots.
 fn wrap(index: usize, steps: i32, count: usize) -> usize {
-    let count = i32::try_from(count).unwrap_or(1).max(1);
-    let index_i32 = i32::try_from(index).unwrap_or(0);
-    usize::try_from((index_i32 + steps).rem_euclid(count)).unwrap_or(index)
+    Walk::round(count).moved(index, steps)
 }
 
 /// First item shown of a list of `total`, so that `selected` stays on

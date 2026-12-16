@@ -41,8 +41,9 @@ for auditioning without a cable.
 ## Settings
 
 Three pages of at most four rows. The left encoder walks the settings shown,
-the right one edits the selected one; choices stop at their ends, numbers
-accelerate with turn speed (journal/D-059).
+stopping at the first and the last, the right one edits the selected one;
+choices stop at their ends, numbers accelerate with turn speed
+(journal/D-059).
 
 | Page | Settings |
 |---|---|

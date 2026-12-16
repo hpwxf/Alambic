@@ -32,7 +32,7 @@ use self::take::{
     clear_overview, column, overview,
 };
 use crate::acceleration::Turn;
-use crate::apps::common::steps::{HIGH_MV, wrapped};
+use crate::apps::common::steps::HIGH_MV;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind as ParamKind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -47,6 +47,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// A voice of kind [`Kind::Gate`] reads high from 1 V, as a trigger input
 /// does on an internal port (journal/D-048).
@@ -810,7 +811,7 @@ impl RecorderApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = wrapped(self.selected, FIELDS.len(), picks);
+            self.selected = Walk::paged(FIELDS.len(), PAGES).moved(self.selected, picks);
         }
         if input.buttons.tapped(Button::RightEncoder) && self.selected() == Setting::Transport {
             self.request = Some(self.toggle());

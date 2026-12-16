@@ -41,6 +41,10 @@ fn run(engine: &mut MockEngine, ticks: u32, gate: impl Fn(u32) -> bool) -> (Vec<
 
 /// Turns the panel to `setting` and turns it by `turns` detents.
 fn set(engine: &mut MockEngine, setting: Setting, turns: i8) {
+    // Back to the first setting, where the paged list stops, then on.
+    engine.parts_mut().3.turn(0, -64);
+    engine.clock().advance(1_000);
+    engine.tick();
     while engine.app::<RatchetApp>().selected() != setting {
         engine.parts_mut().3.turn(0, 1);
         engine.clock().advance(1_000);

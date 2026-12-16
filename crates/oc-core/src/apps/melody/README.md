@@ -168,7 +168,8 @@ note and the gate, two are left for the chord (journal/D-047, revision of
 Four pages of four rows; the scroll bar left of the list shows which page
 is on screen. (The rhythm's page will move to an options page.) Two rows hold two fields each: `KEY`, the root then the scale
 (`C MAJOR`), and `CHORD`, the chord then its inversion's arrow. The left
-encoder walks the fields one by one, left to right and row by row; the right
+encoder walks the fields one by one, left to right and row by row, stopping
+at the first and the last; the right
 encoder changes the one picked. A row of one field is highlighted whole when
 picked; in a row of two, only the field picked is boxed.
 

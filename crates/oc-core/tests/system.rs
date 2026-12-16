@@ -72,11 +72,11 @@ fn long_down(engine: &mut MockEngine) {
 fn open_setup(engine: &mut MockEngine) {
     long_down(engine);
     assert!(engine.global_is_open());
-    // `SETUP` is two lines under `PATCH SAVE/LOAD` (journal/D-060), which
-    // a reversed left encoder reaches the other way.
-    for detents in [2, -2] {
+    // The page goes round (journal/D-new-left-encoder-ends): a detent at a
+    // time reaches `SETUP` whichever way the left encoder turns.
+    for _ in 0..GlobalLine::ALL.len() {
         if engine.global_page().line() != GlobalLine::Setup {
-            turn(engine, 0, detents);
+            turn(engine, 0, 1);
         }
     }
     tap(engine, Button::LeftEncoder);
