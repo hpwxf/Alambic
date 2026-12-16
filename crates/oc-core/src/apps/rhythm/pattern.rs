@@ -64,6 +64,10 @@ pub const PLAYING: u8 = 0;
 /// A drawn accent rank is never this one.
 pub const ACCENTED: u8 = 0;
 
+/// The accent rank of a step the editor made plain: never under a
+/// threshold, not even at 100 %.
+pub const PLAIN: u8 = u8::MAX;
+
 /// The threshold of `percent`, 0 to 100: a rank under it passes; 100 % lets
 /// every drawn rank through, not [`SILENT`].
 fn threshold(percent: u8) -> u16 {
@@ -118,7 +122,7 @@ impl Beat {
         tie: RANK_DRAWN_MAX,
         weight: MIDDLE_WEIGHT,
         fixed: None,
-        accent: SILENT,
+        accent: PLAIN,
     };
 
     /// Whether the step plays with `rhythm`.
@@ -214,7 +218,7 @@ impl Pattern {
             ties: earlier.ties,
             weights: earlier.weights,
             durations: earlier.durations,
-            accents: [SILENT; MAX_STEPS],
+            accents: [PLAIN; MAX_STEPS],
         };
         for accent in &mut ranks.accents {
             *accent = self.accent_rank();
@@ -293,6 +297,14 @@ impl Pattern {
     pub fn set_plays(&mut self, index: usize, plays: bool) {
         if let Some(beat) = self.beats.get_mut(index) {
             beat.play = if plays { PLAYING } else { SILENT };
+        }
+    }
+
+    /// Makes step `index` accented (`true`) or plain whenever it plays,
+    /// whatever `ACCENTS`; nothing past the last step.
+    pub fn set_accented(&mut self, index: usize, accented: bool) {
+        if let Some(beat) = self.beats.get_mut(index) {
+            beat.accent = if accented { ACCENTED } else { PLAIN };
         }
     }
 

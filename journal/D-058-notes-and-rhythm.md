@@ -100,6 +100,11 @@ accent, the duration's weight, could not be told from the screen nor set by hand
 * the weight, finer and wider (`u16`): still relative to the other steps and to `VARIATION`, with no effect at 0 %;
 * **an absolute duration per step**, taken first, the other steps sharing the rest by weight.
 
+**What the editor's click sets on a step** ([R-new-binary-accent](#r-new-binary-accent)):
+
+* play or rest, the accent left to `ACCENTS`;
+* **one of three states in turn**, `NORMAL`, `ACCENT`, `SILENCE`: the accent set by hand, whatever `ACCENTS`.
+
 ## 3. Decision
 
 Usage details (settings, ranges, controls, screen) are in the guides, `crates/oc-core/src/apps/rhythm/README.md`
@@ -155,6 +160,9 @@ the same tick, so that first trigger plays its first step.
 * **time**: a step starts when the group's phase (edges counted plus the time since the last over the mean period)
   reaches its start, never past the next edge, which realigns;
 * **`GATE`**: a percentage of the step's duration, not of the period;
+* **the editor's click** ([R-new-binary-accent](#r-new-binary-accent)): cycles a step through `NORMAL`, `ACCENT`, `SILENCE`, setting its ranks to
+  values no threshold changes (an accent rank kept apart from the drawn ones, `ACCENTED`, accented at
+  `ACCENTS 0 %`); a draw replaces them;
 * **the screen**: one column per step, as wide as the step lasts, a dotted line between groups ([R1](#r1)); a bar
   at full height for an accented step, at half for a plain one or a rest ([R-new-binary-accent](#r-new-binary-accent)).
 
@@ -312,5 +320,7 @@ through `save_state` / `load_state`, written as bytes in the file.
   accented at `ACCENTS 0 %`, which such a patch does not hold, and `ACCENTS` acts on them when raised.
 * The screen draws a bar at full height for an accented step, at half for a plain one, a rest's dotted top at half:
   the weight no longer shows, the width already gives the duration.
+* The editor's click cycles a step through `NORMAL`, `ACCENT` and `SILENCE` rather than play / rest; an accent
+  given holds at `ACCENTS 0 %`, a step made `NORMAL` is never accented.
 * Field 5's signal "a need to edit the accent: the weight on a second gesture" no longer holds: the weight is no
   longer the accent.

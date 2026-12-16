@@ -23,7 +23,8 @@
 //! right switch opens the setting's input submenu, or rerolls the pattern on
 //! `REROLL`. The left switch enters the steps at the bottom of the screen:
 //! there the left encoder picks a step, the right one gives it a duration of
-//! its own, a click of the right switch makes it play or rest, a long press
+//! its own, a click of the right switch moves it on from plain to accented
+//! to silent and back to plain, a long press
 //! draws its beat anew and gives it back its share, and the left switch
 //! leaves.
 
@@ -658,6 +659,25 @@ impl RhythmApp {
         self.gate.micros = gate.max(MIN_GATE_MICROS);
     }
 
+    /// Moves step `step` on to the next of NORMAL, ACCENT and SILENCE, as
+    /// the settings and their inputs make it play now: the step plays
+    /// plain, accented, then rests, whatever `DENSITY` (above 0 %) and
+    /// `ACCENTS`.
+    fn cycle_step(&mut self, step: usize, assigned: &Assignments<'_>) {
+        let rhythm = self.with_inputs(assigned).rhythm;
+        let beat = self.pattern.beat(step);
+        if !beat.plays(rhythm) {
+            self.pattern.set_plays(step, true);
+            self.pattern.set_accented(step, false);
+        } else if beat.accented(rhythm) {
+            self.pattern.set_plays(step, false);
+        } else {
+            // Its drawn play rank too, or a lower `DENSITY` would rest it.
+            self.pattern.set_plays(step, true);
+            self.pattern.set_accented(step, true);
+        }
+    }
+
     /// Draws the whole pattern anew.
     fn reroll(&mut self) {
         self.pattern.reroll();
@@ -701,11 +721,7 @@ impl RhythmApp {
                 self.turn_duration(step, turns, assigned);
             }
             if input.buttons.tapped(Button::RightEncoder) {
-                let plays = self
-                    .pattern
-                    .beat(step)
-                    .plays(self.with_inputs(assigned).rhythm);
-                self.pattern.set_plays(step, !plays);
+                self.cycle_step(step, assigned);
             }
             if input.buttons.long_pressed(Button::RightEncoder) {
                 // A new beat, shared by weight again.
@@ -1414,6 +1430,37 @@ mod tests {
     }
 
     #[test]
+    fn the_editors_click_cycles_a_step_normal_accent_silence() {
+        let mut app = Standalone::new(RhythmApp::new());
+        // At start every step plays, none accented: NORMAL.
+        let (app, assigned) = app.parts_mut();
+        let assigned = assigned.as_ref();
+        let rhythm = app.with_inputs(&assigned).rhythm;
+        let state = |app: &RhythmApp| {
+            let beat = app.pattern.beat(3);
+            (beat.plays(rhythm), beat.accented(rhythm))
+        };
+        assert_eq!(state(app), (true, false), "NORMAL");
+        app.cycle_step(3, &assigned);
+        assert_eq!(state(app), (true, true), "ACCENT, at ACCENTS 0 % too");
+        let sparse = super::pattern::Rhythm {
+            density: 1,
+            ..rhythm
+        };
+        assert!(
+            app.pattern.beat(3).accented(sparse),
+            "an ACCENT given plays at any DENSITY above 0 %"
+        );
+        app.cycle_step(3, &assigned);
+        assert_eq!(state(app), (false, false), "SILENCE");
+        app.cycle_step(3, &assigned);
+        assert_eq!(state(app), (true, false), "NORMAL, even at ACCENTS 100 %");
+        app.settings.rhythm.accents = 100;
+        let rhythm = app.with_inputs(&assigned).rhythm;
+        assert!(!app.pattern.beat(3).accented(rhythm));
+    }
+
+    #[test]
     fn in_free_a_step_goes_down_to_a_48th_of_a_period() {
         use super::timing::Ticks;
         let mut app = Standalone::new(RhythmApp::new());
@@ -1533,11 +1580,11 @@ mod tests {
 
     #[test]
     fn a_bar_stands_tall_when_accented_low_when_plain_whatever_its_weight() {
-        use super::pattern::{ACCENTED, RANK_DRAWN_MAX, SILENT};
+        use super::pattern::{ACCENTED, PLAIN, RANK_DRAWN_MAX};
         use crate::framebuffer::{FrameBuffer, HEIGHT_I32};
         let mut app = Standalone::new(RhythmApp::new());
         let mut ranks = app.pattern.ranks();
-        ranks.accents = [SILENT; super::pattern::MAX_STEPS];
+        ranks.accents = [PLAIN; super::pattern::MAX_STEPS];
         ranks.accents[0] = ACCENTED;
         // The plain steps at both ends of the weights.
         ranks.weights[1] = 0;

@@ -157,9 +157,13 @@ share by weight.
   group by weight, absorbed when nothing is left; when the durations given
   overrun the group, they share it in proportion, so the group still ends
   on the clock. A draw (`CHANGE`, `REROLL`) leaves a duration given.
-* A short click on the right encoder makes the step play or rest: a resting
-  step plays from any `DENSITY` above 0 %, a playing one rests even at
-  100 %.
+* A short click on the right encoder moves the step on, round three
+  states: `NORMAL` (it plays, not accented), `ACCENT` (it plays, accented),
+  `SILENCE` (it rests), then `NORMAL` again. A step made to play plays from
+  any `DENSITY` above 0 %, a silenced one rests even at 100 %; an accent
+  given holds at any `ACCENTS`, 0 % too, and a step made `NORMAL` is never
+  accented, even at 100 %. A draw (`CHANGE`, `REROLL`, the long press)
+  replaces the three, as it does the step's rhythm.
 * A long press on the right encoder draws the step's beat anew, and gives
   it back its share by weight.
 * Another left click leaves.
