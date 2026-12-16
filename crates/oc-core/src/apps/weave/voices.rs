@@ -91,8 +91,9 @@ pub struct Derived {
     /// How many steps the slots are moved by, round the group: each slot
     /// plays by the ranks of the step this many before it.
     shift: u8,
-    /// Whether the voice plays in the first voice's rests.
-    pub fills: bool,
+    /// The factor it plays in the first voice's rests by, read as the
+    /// group starts; `None` when it does not fill.
+    pub fill: Option<u8>,
 }
 
 impl Derived {
@@ -115,14 +116,14 @@ pub fn derive(modify: Modify, factor: u8, group: &Group<'_>) -> Derived {
     let in_place = |plan| Derived {
         plan,
         shift: 0,
-        fills: false,
+        fill: None,
     };
     match modify {
         Modify::Shift => {
             let mut derived = Derived {
                 plan: *base,
                 shift: factor,
-                fills: false,
+                fill: None,
             };
             let mut shifted = [0_u16; MAX_STEPS];
             for (index, length) in shifted.iter_mut().enumerate().take(count) {
@@ -176,7 +177,7 @@ pub fn derive(modify: Modify, factor: u8, group: &Group<'_>) -> Derived {
         Modify::Fill => Derived {
             plan: *base,
             shift: 0,
-            fills: true,
+            fill: Some(factor),
         },
     }
 }
@@ -259,7 +260,7 @@ mod tests {
     #[test]
     fn fill_keeps_the_lengths_and_plays_the_rests() {
         let voice = derived(Modify::Fill, 7);
-        assert!(voice.fills);
+        assert_eq!(voice.fill, Some(7));
         assert_eq!(lengths(&voice.plan), [4, 8, 4, 0]);
     }
 

@@ -851,10 +851,9 @@ impl WeaveApp {
         }
         let rhythm = latched.rhythm;
         let beat = self.pattern.beat(step);
-        let plays = if derived.fills {
-            fills(beat, rhythm, latched.factors[voice])
-        } else {
-            beat.plays(rhythm)
+        let plays = match derived.fill {
+            Some(factor) => fills(beat, rhythm, factor),
+            None => beat.plays(rhythm),
         };
         let period = self.tempo.period_micros();
         let state = &mut self.voices[voice];
@@ -1417,10 +1416,9 @@ impl WeaveApp {
                     }
                     let onset = derived.plan.onset(index);
                     let beat = self.pattern.beat(first + derived.source(index));
-                    let plays = if derived.fills {
-                        fills(beat, rhythm, factor)
-                    } else {
-                        beat.plays(rhythm)
+                    let plays = match derived.fill {
+                        Some(factor) => fills(beat, rhythm, factor),
+                        None => beat.plays(rhythm),
                     };
                     if !plays {
                         continue;
@@ -2154,6 +2152,43 @@ mod tests {
         let mut all: Vec<usize> = first.iter().chain(&second).copied().collect();
         all.sort_unstable();
         assert_eq!(all, (0..16).map(|clock| clock * 10).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn fill_reads_its_factor_at_the_group_s_start() {
+        use crate::modulation::{Assign, Source};
+        use crate::platform::CvChannel;
+        // The second voice's pulses over one group of four clocks of 10 ms,
+        // CV1 on FACTOR 2 reading `late` from 5 ms on.
+        let pulses = |late: i32| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(2, ParamValue::Number(50)).unwrap();
+            app.set(MODIFY, ParamValue::Choice(4)).unwrap();
+            app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+            let on_cv1 = Assign {
+                input: Some(Source::Jack(CvChannel::One)),
+                ..Assign::NONE
+            };
+            app.set_assign(MODIFY + 1, on_cv1).unwrap();
+            let choice = u8::try_from(super::Signal::Trig(1).index()).unwrap();
+            app.set(10, ParamValue::Choice(choice)).unwrap();
+            let mut triggers = [false; TRIGGER_CHANNELS];
+            let mut pulsed = Vec::new();
+            for ms in 0..40 {
+                triggers[0] = ms % 10 < 2;
+                app.update(&InputSnapshot {
+                    triggers,
+                    cv: [if ms < 5 { 0 } else { late }, 0, 0, 0],
+                    elapsed_micros: 1_000,
+                    ..InputSnapshot::default()
+                });
+                if app.outputs()[0] > 0 {
+                    pulsed.push(ms);
+                }
+            }
+            pulsed
+        };
+        assert_eq!(pulses(5_000), pulses(0), "the factor of the group's start");
     }
 
     #[test]
