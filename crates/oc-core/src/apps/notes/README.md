@@ -27,7 +27,7 @@ that a module downstream that samples the pitch on the gate's edge (a sample
 and hold, a quantiser, many digital voices) reads the new note. With the
 input routed to `OFF`, as at start, it follows whatever `CLOCK` reads: the
 gate is as wide as the clock's pulses. With `WEAVE` in slot `n`, its ports
-as at start, `CLOCK <- n:OUT1`, `RESET <- n:OUT4` and `GATE <- n:OUT2` on
+as at start, `CLOCK <- n:OUT1`, `RESET <- TR2` (`WEAVE`'s) and `GATE <- n:OUT2` on
 the routing page make the pair (`WEAVE`'s guide, *Patching*).
 
 A reset alone changes nothing on the outputs. Before the first clock, the

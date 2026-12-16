@@ -1269,9 +1269,9 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
 1. `WEAVE` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
-   its routing page: `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`, `GATE <- 1:OUT2`
+   its routing page: `CLOCK <- 1:OUT1`, `RESET <- TR2`, `GATE <- 1:OUT2`
    (`WEAVE`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
-   `LOOP`).
+   `TRIG2`).
    `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
    `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
    note for note (`MELODY` beside it, on the same clock, to compare).
@@ -1284,7 +1284,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
 4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
-   within the pass and comes back to step 1 with `LOOP` at each pass (its
+   within the pass; a reset on `TR2` brings both back to step 1 (`NOTES`'s
    title's step reads `01` with `WEAVE`'s first played step).
 5. `ACCENTS 50%`, `ACC1` on a scope: 5 V from an accented step to the
    next step that plays, 0 V from a plain one, never a level in between;

@@ -15,7 +15,7 @@ the `TRIGGERS` column of the app menu, after `CATALYST`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge counts a clock period |
 | `RESET` (input) | `TR2` | a rising edge arms the pattern: the next clock starts a group on step 1 |
-| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*); at start `TRIG1`, `GATE1`, `ACC1`, `LOOP` |
+| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*); at start `TRIG1`, `GATE1`, `ACC1`, `TRIG2` |
 
 What a port may carry:
 
@@ -27,11 +27,10 @@ What a port may carry:
 * `ACC1`: 5 V when the step that played last was accented as it played,
   0 V when it was not; held over the rests, 0 V before any step plays;
 * `TRIG2` to `TRIG4`, `GATE2` to `GATE4`, `ACC2` to `ACC4`: the same for
-  the voices 2 to 4 (*The other voices*), whose gates never tie;
-* `LOOP`: a 1 ms pulse with the first `TRIG1` of each pass of the loop.
+  the voices 2 to 4 (*The other voices*), whose gates never tie.
 
 The ports keep their names whatever they carry: a patch, or another app's
-routing page, finds `OUT2` whether it carries `GATE1` or `LOOP`. Every port
+routing page, finds `OUT2` whether it carries `GATE1` or `TRIG3`. Every port
 carries a level, so another app reads it without a cable, routed to a jack
 or not (journal/D-048). With `NOTES`, the ports as at start, on `NOTES`'s
 routing page:
@@ -39,7 +38,7 @@ routing page:
 | `NOTES` input | Reads | So that |
 |---|---|---|
 | `CLOCK` | `n:OUT1` (`TRIG1`) | `NOTES` moves on with each step that plays |
-| `RESET` | `n:OUT4` (`LOOP`) | both loops start together on every pass |
+| `RESET` | `TR2`, as `WEAVE`'s `RESET` | both loops start together on a reset |
 | `GATE` | `n:OUT2` (`GATE1`) | `NOTES` plays the gate on the tick its note changes |
 
 where `n` is `WEAVE`'s slot. The pair plays a note per step that plays:
@@ -133,8 +132,8 @@ share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
 nothing, `GATE1` left as it was; the lightest steps go first as `VARIATION`
 rises, and a grid coarser than the clock (`1/8` over four sixteenths)
 always absorbs some. An app clocked by `TRIG1` then falls a step behind for
-the rest of the pass, until `LOOP` brings it back; an absorbed rest moves
-nothing, as a rest sends nothing anyway.
+the rest of the pass, and stays behind until a reset reaches both; an
+absorbed rest moves nothing, as a rest sends nothing anyway.
 
 A group is planned at the clock that starts it, with `VARIATION` (and its
 input), `GROUP`, `GRID`, `SKEW` and the weights as they read then, and
@@ -194,7 +193,7 @@ first and the last; the right one changes it.
 | 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
 | 3 | `MODIFY` | `SHIFT`, `MERGE`, `INVERT`, `CONTRAST`, `FILL` | `SHIFT` | how the voices 2 to 4 read the first (*The other voices*); stops at its ends |
 | 3 | `FACTOR 2` to `FACTOR 4` | 0–15 | 1, 2, 3 | each derived voice's factor, read at the clock that starts a group |
-| 4 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4`, `LOOP` | `TRIG1`, `GATE1`, `ACC1`, `LOOP` | what each port carries; stops at its ends |
+| 4 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` | `TRIG1`, `GATE1`, `ACC1`, `TRIG2` | what each port carries; stops at its ends |
 | 5 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |
 | 5 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 5 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |

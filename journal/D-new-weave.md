@@ -89,22 +89,23 @@ of 0 absorbed:
 `FACTOR 0` gives the first voice itself in `SHIFT`, `MERGE` and `INVERT`. Own durations given in the editor stay own durations in
 `INVERT` and `CONTRAST`, and move with their steps in `SHIFT` and `MERGE`. A slot plays and is accented by its
 ranks against `DENSITY` and `ACCENTS`, read as it starts, as the first voice's steps. A derived voice never ties:
-each slot that plays opens its gate for `GATE` percent of its own duration. `LOOP` stays the first voice's. A
+each slot that plays opens its gate for `GATE` percent of its own duration. A
 change of `MODIFY`, of a factor or of the first voice's group takes effect at the next group.
 
 **What a derived voice keeps** between two clocks: its slots' lengths and how its slots find their steps (a shift,
 or whether it fills), not a source per slot, so that every applet instance, as large as the largest (D-038), stays
 within `clippy::large_enum_variant`'s bound.
 
-**The probe**: `WEAVE`'s description, its four ports picking among thirteen signals, is the largest, about 1.5 KiB;
+**The probe**: `WEAVE`'s description, its four ports picking among twelve signals, is the largest, about 1.5 KiB;
 the room kept for a reply (`REPLY_ROOM`, D-029) grows to 1.75 KiB, and the outgoing queue to 5 KiB, so that the
 stream still fills more than half of it.
 
 **At start** `MODIFY` is `SHIFT` and the factors 1, 2, 3: each voice a step later than the one before, within the
 group.
 
-**The ports**: `OUT1` to `OUT4` each pick one of `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` and
-`LOOP`; at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, the four ports `RHYTHM` had, on the same lanes. A port keeps its
+**The ports**: `OUT1` to `OUT4` each pick one of `TRIG1` to `TRIG4`, `GATE1` to `GATE4` and `ACC1` to `ACC4`, no
+loop's start (D-058, [R-new-no-loop](D-058-notes-and-rhythm.md#r-new-no-loop)); at start `TRIG1`, `GATE1`, `ACC1`,
+`TRIG2`, the first three on the lanes `RHYTHM`'s ports had. A port keeps its
 name whatever it carries: another instance reads it by lane, a patch finds it by name. A trigger stays high as long as
 the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks before its step ends, a tick at least;
 the next trigger, should it come while one is high, starts a tick low.
@@ -155,6 +156,7 @@ names the applet `RHYTHM`, does not find it.
 * A derived voice that needs its ties: ties where two of its slots that play follow each other on the first voice's.
 * The derived voices' plans too costly at a fast clock, four plans per group: measure the tick on the module.
 * A module that reads a trigger's level and wants it short whatever the clock: a width setting, or 1 ms back.
+* A loop's start missed, to realign an app clocked by `TRIG1` after an absorbed step: `LOOP` back among the signals.
 * Patches saved under `RHYTHM` worth keeping: `RHYTHM` as a former name, found by the module's patches and the probe.
 
 ## Revisions

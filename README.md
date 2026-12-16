@@ -393,9 +393,9 @@ first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),
 so that their notes start at other times within a group. Its four ports,
 `OUT1` to `OUT4`, each pick what they carry: at start `TRIG1` (a trigger, as wide as the clock's pulses, per
 step that plays), `GATE1`, `ACC1` (5 V while the step that played last was
-accented) and `LOOP` (a pulse per pass).
+accented) and `TRIG2`.
 `NOTES` makes the pitches, as `MELODY` does, a step per rising edge on its
-`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`
+`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- TR2`
 and `GATE <- 1:OUT2` (`WEAVE` in slot 1) make the pair play a note per
 step that plays, the pitch and its gate on the same tick: what `MELODY`
 plays when every step does. Alone, `NOTES` takes a clock on `TR1`, its gate as wide as the

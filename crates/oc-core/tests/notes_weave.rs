@@ -1,6 +1,6 @@
-//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRIG` on
-//! `CLOCK`, `LOOP` on `RESET`, `GATE` on `GATE`, the two updated in the
-//! order of that link (journal/D-048, revision of 2026-12-05).
+//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRIG1` on
+//! `CLOCK`, `GATE1` on `GATE`, the two updated in the order of that link
+//! (journal/D-048, revision of 2026-12-05).
 
 #![expect(
     clippy::unwrap_used,
@@ -22,13 +22,13 @@ fn tick(engine: &mut MockEngine, clock: bool) {
     engine.tick();
 }
 
-/// `WEAVE` in slot 0, `NOTES` in slot 1 clocked, reset and gated by it.
+/// `WEAVE` in slot 0, `NOTES` in slot 1 clocked and gated by it.
 fn pair() -> MockEngine {
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Weave);
     assert!(engine.select_app_at(1, AppId::Notes));
     let apps = engine.apps_mut();
-    for (input, port) in [(0, 0), (1, 3), (2, 1)] {
+    for (input, port) in [(0, 0), (2, 1)] {
         apps.set_input(1, input, InputSource::lane(0, port).unwrap())
             .unwrap();
     }
@@ -129,28 +129,4 @@ fn a_legato_holds_one_gate_across_two_notes() {
         notes.clone().zip(notes.skip(1)).any(|(a, b)| a != b),
         "notes change under the held gate"
     );
-}
-
-#[test]
-fn an_absorbed_step_is_realigned_by_loop() {
-    let mut engine = pair();
-    // Eighths on a clock of sixteenths, the weights at full contrast: some
-    // steps get no unit and are absorbed, so NOTES falls behind.
-    set(&mut engine, Setting::Variation, ParamValue::Number(100));
-    set(&mut engine, Setting::Grid, ParamValue::Choice(0));
-    let mut behind = false;
-    let mut realigned = 0;
-    for ms in 0..4_000 {
-        tick(&mut engine, ms % 20 < 5);
-        let rhythm = engine.app::<WeaveApp>();
-        let notes = engine.app::<NotesApp>().sequence().position();
-        if rhythm.outputs()[3] > 0 {
-            assert_eq!(notes, Some(0), "LOOP brings NOTES back to its first step");
-            realigned += 1;
-        } else if notes != rhythm.pattern().position() {
-            behind = true;
-        }
-    }
-    assert!(behind, "some step absorbed");
-    assert!(realigned > 3);
 }

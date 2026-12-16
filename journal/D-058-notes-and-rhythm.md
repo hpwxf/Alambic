@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-trig-width](#r-new-trig-width)) |
+| **Date** | 2026-12-16 (last revision, [R-new-no-loop](#r-new-no-loop)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed) and [R-new-trig-width](#r-new-trig-width): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width) and [R-new-no-loop](#r-new-no-loop): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -124,7 +124,7 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * `ACC1`: 5 V when the step that played last was accented, 0 V when it was not, held over the rests
   ([R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent)). A step's accent rank, drawn with its beat, is compared with
   `ACCENTS`, the share of the played steps accented, as `DENSITY` is with the play rank;
-* `LOOP`: a pulse with the first trigger of each pass.
+* no loop's start: `LOOP` is gone ([R-new-no-loop](#r-new-no-loop)).
 
 **`NOTES`**, `MELODY`'s pitches without the rhythm (`apps/notes/`):
 
@@ -134,13 +134,13 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * the editor: the right encoder moves the note by a degree, the right click draws a new note for the step.
 
 **The link**: `WEAVE` → `NOTES` through the routing page, its ports as at start (`CLOCK <- n:OUT1`,
-`RESET <- n:OUT4`, `GATE <- n:OUT2`, [R-new-ports](#r-new-ports)), the slots updated in routing order (D-048). The pair plays a note per step that plays
-([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger, a gate and a loop's start can clock `NOTES`.
+`GATE <- n:OUT2`, [R-new-ports](#r-new-ports)) and `RESET` on the reset `WEAVE` reads ([R-new-no-loop](#r-new-no-loop)), the slots updated in routing order (D-048). The pair plays a note per step that plays
+([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger and a gate can clock `NOTES`.
 
-**An internal trigger** (`TRIG`, `LOOP`) lasts 1 ms and at least a tick. Two steps that play less than 2 ms apart
-(`MIN_SPACING_MICROS`): the second is absorbed, sends nothing, and `LOOP` → `RESET` realigns the two loops each
-pass. `LOOP` starts with the pass's first trigger, not with step 1. `NOTES` arms on `RESET` before reading `CLOCK` in
-the same tick, so that first trigger plays its first step.
+**An internal trigger** lasts at least a tick, as wide as the clock's pulses ([R-new-trig-width](#r-new-trig-width)). Two steps that play less than 2 ms apart
+(`MIN_SPACING_MICROS`): the second is absorbed, sends nothing, and `NOTES` stays a step behind until a reset reaches
+both ([R-new-no-loop](#r-new-no-loop)). `NOTES` arms on `RESET` before reading `CLOCK` in the same tick, so that a
+reset shared with `WEAVE` and the trigger it starts play its first step.
 
 **Step durations** (from D-047, [R4](D-047-melody-applet.md#r4), with [R1](#r1) and [R2](#r2)):
 
@@ -203,8 +203,6 @@ through `save_state` / `load_state`, written as bytes in the file.
 * **An accent or none rather than a weight** ([R-new-binary-accent](#r-new-binary-accent)). The weight already sets the duration; as the accent too, the
   two could not be told apart nor set one without the other. An accent by share is drawn, set by a CV, and kept on
   the same steps as the share grows.
-* **`LOOP` with the pass's first trigger rather than with step 1.** An absorbed step 1 would otherwise shift the
-  alignment of the whole pass.
 * **A duration redistributed over a group rather than variable-length events or held and split steps.** Steps stay
   steps and each keeps its note: the rhythm moves without moving the melody, and the loop lands right every N steps.
 * **A plan fixed per group rather than recomputed.** A latency of at most `GROUP` steps, in exchange for a group that
@@ -352,3 +350,11 @@ through `save_state` / `load_state`, written as bytes in the file.
 
 * A trigger stays high as long as the clock's last pulse did, as `CATALYST`'s, rather than 1 ms; it falls two ticks
   before its step ends ([D-new-weave](D-new-weave.md)).
+
+<a id="r-new-no-loop"></a>
+
+### R-new-no-loop — 2026-12-16: `LOOP` removed
+
+* `LOOP` is gone, for now, and with it its choice among the ports' signals; `OUT4` carries `TRIG2` at start. `NOTES`
+  takes the reset `WEAVE` reads; after an absorbed step it stays behind until that reset. The option and its reason,
+  "`LOOP` with the pass's first trigger rather than with step 1", are dropped with it.

@@ -8,11 +8,10 @@
 //! ([`timing`]). A step that plays sends a pulse on `TRIG1` and opens `GATE1`
 //! for `GATE` percent of its duration, or holds it into the next when that
 //! one ties to it; a silent step sends nothing. `ACC1` is high while the
-//! step that played last was accented (`ACCENTS`), `LOOP` a pulse with the
-//! first `TRIG1` of each pass. A step given no share of its group, or starting less than
-//! [`MIN_SPACING_MICROS`] after the last pulse, is absorbed: reached, but it
-//! sends nothing, so an applet clocked by `TRIG1` does not move on, and
-//! `LOOP` realigns it on the next pass. `RESET` arms the pattern: the next
+//! step that played last was accented (`ACCENTS`). A step given no share of
+//! its group, or starting less than [`MIN_SPACING_MICROS`] after the last
+//! trigger, is absorbed: reached, but it sends nothing, so an applet
+//! clocked by `TRIG1` does not move on. `RESET` arms the pattern: the next
 //! clock starts a group on the first step.
 //!
 //! Voices 2 to 4 are derived from the first a group at a time ([`voices`]):
@@ -20,7 +19,7 @@
 //! of their own, which start at other times within the group and realign
 //! with it at the next; they never tie.
 //!
-//! `NOTES` clocked by `TRIG1`, reset by `LOOP` and gated by `GATE1` plays a
+//! `NOTES` clocked by `TRIG1` and gated by `GATE1` plays a
 //! note per step that plays: what `MELODY` plays when every step does; any
 //! other applet can read the four ports, `OUT1` to `OUT4`, each carrying
 //! what its setting picks ([`Signal`]).
@@ -164,15 +163,13 @@ pub enum Signal {
     Gate(u8),
     /// A voice's accent, high while the step it played last was accented.
     Accent(u8),
-    /// A pulse with the first trigger of each pass.
-    Loop,
 }
 
 /// The signals' names, in the order of their indices: the triggers, the
-/// gates, the accents, then `LOOP`.
-pub const SIGNAL_NAMES: [&str; 3 * VOICES + 1] = [
+/// gates, then the accents.
+pub const SIGNAL_NAMES: [&str; 3 * VOICES] = [
     "TRIG1", "TRIG2", "TRIG3", "TRIG4", "GATE1", "GATE2", "GATE3", "GATE4", "ACC1", "ACC2", "ACC3",
-    "ACC4", "LOOP",
+    "ACC4",
 ];
 
 impl Signal {
@@ -183,11 +180,10 @@ impl Signal {
             Self::Trig(voice) => voice as usize,
             Self::Gate(voice) => VOICES + voice as usize,
             Self::Accent(voice) => 2 * VOICES + voice as usize,
-            Self::Loop => 3 * VOICES,
         }
     }
 
-    /// The signal at `index`, `LOOP` past the others.
+    /// The signal at `index`, the last voice's accent past the others.
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
@@ -201,7 +197,7 @@ impl Signal {
         } else if index < 3 * VOICES {
             Self::Accent((index - 2 * VOICES) as u8)
         } else {
-            Self::Loop
+            Self::Accent((VOICES - 1) as u8)
         }
     }
 }
@@ -419,7 +415,7 @@ impl Settings {
             Signal::Trig(0),
             Signal::Gate(0),
             Signal::Accent(0),
-            Signal::Loop,
+            Signal::Trig(1),
         ],
     };
 
@@ -626,11 +622,6 @@ pub struct WeaveApp {
     /// How long `CLOCK` stayed high the last time it fell, 0 until it has
     /// fallen once.
     clock_width: u32,
-    /// `LOOP`'s pulse.
-    looped: Pulse,
-    /// Whether the first step was reached since the last pulse on `LOOP`:
-    /// the next `TRIG` pulses `LOOP` too.
-    loop_due: bool,
     /// Time since the last pulse on `TRIG`, saturated.
     since_trigger: u32,
     /// The field picked, an index in [`FIELDS`]; a byte, as every field
@@ -668,8 +659,6 @@ impl WeaveApp {
                 trigger: Gate::SHUT,
                 clock_high: 0,
                 clock_width: 0,
-                looped: Pulse::LOW,
-                loop_due: true,
                 since_trigger: MIN_SPACING_MICROS,
                 selected: 0,
                 editing: None,
@@ -735,7 +724,6 @@ impl WeaveApp {
         let elapsed = input.elapsed_micros;
         self.gate.advance(elapsed);
         self.trigger.advance(elapsed);
-        self.looped.advance(elapsed);
         self.since_trigger = self.since_trigger.saturating_add(elapsed);
         self.rerolled = self.rerolled.saturating_sub(elapsed);
         for voice in &mut self.voices {
@@ -802,13 +790,9 @@ impl WeaveApp {
         }
     }
 
-    /// Reaches step `step`, redrawing its beat first with `chance`: the
-    /// first step of the loop makes the next `TRIG` pulse `LOOP` too.
+    /// Reaches step `step`, redrawing its beat first with `chance`.
     fn reach(&mut self, step: usize, chance: u8) {
         self.pattern.enter(step, chance);
-        if step == 0 {
-            self.loop_due = true;
-        }
     }
 
     /// Counts a clock edge; one that starts a group reaches the steps the
@@ -952,10 +936,6 @@ impl WeaveApp {
         self.trigger.raise(self.trigger_micros(duration));
         self.since_trigger = 0;
         self.accent = beat.accented(rhythm);
-        if self.loop_due {
-            self.looped.fire();
-            self.loop_due = false;
-        }
         let tied = beat.ties(rhythm) && self.gate.held;
         if !tied && (self.gate.held || self.gate.micros > 0) {
             self.gate.gap = true;
@@ -1026,7 +1006,6 @@ impl WeaveApp {
             Signal::Trig(voice) => high(derived(voice).trigger.open()),
             Signal::Gate(voice) => high(derived(voice).gate.open()),
             Signal::Accent(voice) => high(derived(voice).accent),
-            Signal::Loop => self.looped.level(),
         })
     }
 
@@ -1817,26 +1796,21 @@ mod tests {
     }
 
     #[test]
-    fn a_step_raises_trig_and_loop_on_the_first() {
+    fn a_step_raises_trig() {
         let mut app = Standalone::new(WeaveApp::new());
-        let (mut trigs, mut loops) = ([0; 16], [0; 2]);
-        let (mut trig_count, mut loop_count) = (0, 0);
-        let mut was = [false; 2];
+        let mut trigs = [0; 16];
+        let mut count = 0;
+        let mut was = false;
         // Sixteen clocks of 10 ms, 2 ms high: eight steps, twice round.
         for ms in 0..160 {
-            let [trig, _, _, looped] = tick(&mut app, ms % 10 < 2);
-            if trig > 0 && !was[0] {
-                trigs[trig_count] = ms;
-                trig_count += 1;
+            let trig = tick(&mut app, ms % 10 < 2)[0] > 0;
+            if trig && !was {
+                trigs[count] = ms;
+                count += 1;
             }
-            if looped > 0 && !was[1] {
-                loops[loop_count] = ms;
-                loop_count += 1;
-            }
-            was = [trig > 0, looped > 0];
+            was = trig;
         }
         assert_eq!(trigs, core::array::from_fn(|clock| clock * 10));
-        assert_eq!(loops, [0, 80], "with the first step of each pass");
     }
 
     /// How long `TRIG1` stays high each time it rises, over `clocks`
@@ -1994,10 +1968,10 @@ mod tests {
                 *seen |= level > 0;
             }
         }
-        let [trig, gate, accent, looped] = seen;
+        let [trig, gate, accent, second] = seen;
         assert!(!gate, "DENSITY 0 %: no step plays");
         assert!(!trig, "and none pulses TRIG");
-        assert!(!looped, "nor LOOP, which comes with a TRIG");
+        assert!(!second, "nor the second voice's");
         assert!(!accent, "nor gives an accent, even at ACCENTS 100 %");
         assert_eq!(
             app.pattern.position(),
@@ -2168,14 +2142,31 @@ mod tests {
     }
 
     #[test]
+    fn the_ports_carry_the_voices_and_nothing_else() {
+        use super::{SIGNAL_NAMES, Signal};
+        assert_eq!(SIGNAL_NAMES.len(), 12);
+        assert!(!SIGNAL_NAMES.contains(&"LOOP"));
+        assert_eq!(
+            Settings::DEFAULT.outs,
+            [
+                Signal::Trig(0),
+                Signal::Gate(0),
+                Signal::Accent(0),
+                Signal::Trig(1)
+            ]
+        );
+    }
+
+    #[test]
     fn each_out_carries_its_pick() {
         use super::{SIGNAL_NAMES, Signal};
         for (index, name) in SIGNAL_NAMES.iter().enumerate() {
             assert_eq!(Signal::from_index(index).index(), index, "{name}");
         }
         let mut picked = Standalone::new(WeaveApp::new());
-        // OUT1 the loop, OUT2 the triggers, OUT3 the gate, OUT4 the accent.
-        for (port, signal) in [(10, Signal::Loop), (11, Signal::Trig(0))]
+        // OUT1 the second voice's triggers, OUT2 the first's, OUT3 the
+        // gate, OUT4 the accent.
+        for (port, signal) in [(10, Signal::Trig(1)), (11, Signal::Trig(0))]
             .into_iter()
             .chain([(12, Signal::Gate(0)), (13, Signal::Accent(0))])
         {
@@ -2186,9 +2177,9 @@ mod tests {
         let mut plain = Standalone::new(WeaveApp::new());
         plain.set(ACCENTS, ParamValue::Number(50)).unwrap();
         for ms in 0..400 {
-            let [trig, gate, accent, looped] = tick(&mut plain, ms % 10 < 2);
+            let [trig, gate, accent, second] = tick(&mut plain, ms % 10 < 2);
             let levels = tick(&mut picked, ms % 10 < 2);
-            assert_eq!(levels, [looped, trig, gate, accent], "at {ms} ms");
+            assert_eq!(levels, [second, trig, gate, accent], "at {ms} ms");
         }
     }
 
@@ -2312,22 +2303,6 @@ mod tests {
                 "clock {clock}"
             );
         }
-    }
-
-    #[test]
-    fn loop_comes_with_the_first_step_that_plays() {
-        let mut app = Standalone::new(WeaveApp::new());
-        app.pattern.set_plays(0, false);
-        let mut loops = [0; 2];
-        let mut count = 0;
-        for ms in 0..160 {
-            let [_, _, _, looped] = tick(&mut app, ms % 10 < 2);
-            if looped > 0 {
-                loops[count] = ms;
-                count += 1;
-            }
-        }
-        assert_eq!(loops, [10, 90], "step 1 rests: LOOP with step 2");
     }
 
     #[test]

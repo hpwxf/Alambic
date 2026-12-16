@@ -12,8 +12,8 @@
 //! on the gate's edge reads the new one. The `GATE` input routed to `OFF`
 //! follows `CLOCK`: alone, `NOTES` gives a gate as wide as its clock.
 //!
-//! `WEAVE`'s `TRIG` on `CLOCK`, `LOOP` on `RESET` and `GATE` on `GATE`
-//! make the pair play a note per step that plays: what `MELODY` plays when
+//! `WEAVE`'s `TRIG1` on `CLOCK`, its `GATE1` on `GATE` and the reset of
+//! both on `RESET` make the pair play a note per step that plays: what `MELODY` plays when
 //! every step does.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
@@ -572,7 +572,7 @@ impl NotesApp {
 
         let [clock, reset, gate, _] = input.triggers;
         // The reset first: a reset and a clock on the same tick play the
-        // first step, as `WEAVE`'s `LOOP` and `TRIG` come.
+        // first step, as a reset shared with `WEAVE` and its `TRIG1` come.
         if reset && !self.high[1] {
             self.sequence.reset();
         }
