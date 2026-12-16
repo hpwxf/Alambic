@@ -1,14 +1,15 @@
 //! The left encoder over a list (journal/D-new-left-encoder-ends): round
 //! when the list is on one screen, scrolling or not, stopping at either end
 //! when the screen shows it a page at a time, so that a detent past the
-//! last page never swaps the whole screen for the first.
+//! last page never swaps the whole screen for the first; stopping too for
+//! a view it scrolls without picking a line (`REPLACE`'s links).
 
 /// What a detent past either end of a list does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ends {
     /// Back to the other end: the whole list is on one screen.
     Round,
-    /// Nothing: the list spans pages.
+    /// Nothing: the list spans pages, or is a view scrolled.
     Stop,
 }
 
@@ -29,6 +30,18 @@ impl Walk {
         Self {
             len,
             ends: Ends::Round,
+        }
+    }
+
+    /// A view the left encoder scrolls, picking no line (`REPLACE`'s links):
+    /// it stops at either end, since going round would swap the rows in view
+    /// for the first ones, with no highlight to follow, and a fast turn
+    /// would land anywhere.
+    #[must_use]
+    pub const fn stopping(len: usize) -> Self {
+        Self {
+            len,
+            ends: Ends::Stop,
         }
     }
 
@@ -82,6 +95,15 @@ mod tests {
         assert_eq!(walk.moved(2, 100), 8);
         assert_eq!(walk.moved(6, -100), 0);
         assert_eq!(walk.moved(3, 2), 5);
+    }
+
+    #[test]
+    fn a_view_stops_at_either_end() {
+        let walk = Walk::stopping(3);
+        assert_eq!(walk.moved(0, -1), 0);
+        assert_eq!(walk.moved(2, 1), 2);
+        assert_eq!(walk.moved(1, 1), 2);
+        assert_eq!(walk.moved(5, -1), 1, "from the last row, rows having gone");
     }
 
     #[test]

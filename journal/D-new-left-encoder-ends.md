@@ -6,7 +6,7 @@
 | **Date** | 2026-12-16 |
 | **Author** | Pascal Havé |
 | **Status** | adopted |
-| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit |
+| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one |
 | **Relations** | revises D-054 (the global page stopped at its ends, [R-new-round](D-054-global-settings-page.md#r-new-round)); keeps D-046's routing page going round, and D-026's `SETUP`; holds for every applet's settings (D-032, D-033, D-037, D-047, D-051, D-058, D-061, D-062, D-066, D-068) |
 
 ## 1. Context
@@ -51,7 +51,8 @@ not, and `SETUP` goes on doing so, since it finds its `EXIT`, at the end, one de
 * **One screen: round.** A list on one screen goes round, whether all its lines show at once (`TONE`, `GLOBAL`,
   `DIAGNOSTIC`'s channels, the name editor, the assignment submenu, the menu's columns) or it scrolls under a fixed
   title (`SETUP`, `PATCHES`, the routing page).
-* **One type.** `Walk::paged(len, pages)` goes round for one page and stops for more; `Walk::round(len)` goes round.
+* **One type.** `Walk::paged(len, pages)` goes round for one page and stops for more; `Walk::round(len)` goes round;
+  `Walk::stopping(len)` stops, for a view the left encoder scrolls (`REPLACE`, below).
   `Walk::moved(at, detents)` is the line `detents` from `at`. Every list the left encoder picks a line in takes one,
   and so does `common::steps::wrapped`, for what goes round by nature (below). `ENTROPIC` and `CONTOUR`, whose rows
   depend on a setting, always fill their three pages.
@@ -59,7 +60,8 @@ not, and `SETUP` goes on doing so, since it finds its `EXIT`, at the end, one de
   * what goes round by nature: a step of a loop in the sequence editors, a value of the right encoder such as
     `ROOT`;
   * `GFX DEMO`, whose left encoder turns its five pages themselves, round;
-  * `REPLACE`, whose left encoder scrolls a view of the links and picks no line, stopping at the ends.
+  * `REPLACE`, whose left encoder scrolls a view of the links and picks no line: it stops at the ends, through
+    `Walk::stopping`.
 
 ## 4. Why
 
@@ -72,8 +74,8 @@ not, and `SETUP` goes on doing so, since it finds its `EXIT`, at the end, one de
   page that takes it cannot drift from it (`AGENTS.md` says to), and the copies going round go.
 * **`GFX DEMO` round rather than stopping.** Its pages are the list itself, not settings spread over pages: there is
   no line to lose, and the demo of the primitives is a tool for whoever writes an applet, who turns through it.
-* **`REPLACE` stopping rather than round.** Its left encoder moves a view, not a highlight: going round would jump the
-  view from the last links to the first with nothing to say so.
+* **`REPLACE` stopping rather than round.** Its left encoder moves a view, not a highlight: going round would swap the
+  rows in view for the first ones with no highlight to follow, and a fast turn would land anywhere.
 
 ## 5. What would change our mind
 
