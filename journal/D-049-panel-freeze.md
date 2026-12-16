@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-049 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-16 (last revision, [R-new-notes-long](#r-new-notes-long)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation |
-| **Relations** | a gesture on the panel of the app with the focus (D-046); takes the right encoder's long press from the options page planned by D-047; applies through D-043's parameter model; assignments kept by the host's pool since D-056; `MELODY`'s step editor (D-047) keeps its long press; held draws implemented by `NOTES` and `RHYTHM` (D-058) |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R-new-notes-long](#r-new-notes-long) on branch `rhythm-trig` |
+| **Relations** | a gesture on the panel of the app with the focus (D-046); takes the right encoder's long press from the options page planned by D-047; applies through D-043's parameter model; assignments kept by the host's pool since D-056; `MELODY`'s step editor (D-047) keeps its long press; held draws implemented by `NOTES` and `WEAVE` (D-058) |
 
 ## 1. Context
 
@@ -61,8 +61,8 @@ The behaviour on the panel is in the root `README.md` and the applets' guides; t
 
 * the right long press (1 s) enters the freeze as soon as it fires; the release of the **next** right long press
   applies and leaves;
-* not in `MELODY`'s and `RHYTHM`'s step editors, where the long press keeps its own action
-  (`App::takes_long_right`).
+* not in a step editor (`MELODY`'s, `NOTES`', `WEAVE`'s), where the long press draws the step anew
+  (`App::takes_long_right`, [R-new-notes-long](#r-new-notes-long)).
 
 **Right click on release** of a short press (`ButtonEvents::tapped`) in the apps and the input submenu. The menu,
 `SETUP` and the wizard, without freeze, keep the click on press.
@@ -80,7 +80,7 @@ The behaviour on the panel is in the root `README.md` and the applets' guides; t
   bounds one setting moves for another;
 * the assignments the panel changed are published from the host's pool, cell by cell ([R3](#r3), D-056);
 * `App::adopt` carries over what only the app knows: the selection, the submenu, and its drawn steps (`MELODY`'s
-  places and rhythm, `NOTES`'s places, `RHYTHM`'s beats). The original's position and draws stay its own.
+  places and rhythm, `NOTES`'s places, `WEAVE`'s beats). The original's position and draws stay its own.
 
 **Actions** are done on the copy and count only by what they change there: a `REROLL` draws the copy's steps,
 published with them; a manual burst of `RATCHET` reaches no output.
@@ -92,7 +92,7 @@ published with them; a manual burst of `RATCHET` reaches no output.
 * the probe acts on the original. A setting it changes that the copy changed too takes the copy's value on release.
 
 **Held draws** ([R1](#r1), [R2](#r2)): `App::hold_draws(held)`, a no-op by default, called by `AppHost` every tick
-on every slot before its `update`, `true` for the frozen slot only. `NOTES` and `RHYTHM` implement it: their
+on every slot before its `update`, `true` for the frozen slot only. `NOTES` and `WEAVE` implement it: their
 `CHANGE` counts as 0 %; the clock, the reset, the window and the CVs keep acting. Requested draws (`REROLL`, the
 editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, keeps drawing ([R2](#r2)).
 
@@ -118,7 +118,7 @@ editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, k
 * The click on release felt as slow: a shorter long press, or another gesture for the freeze.
 * A need to hear the sequence drift while preparing a change ([R1](#r1)): a setting to choose, or a freeze holding
   the panel only.
-* A freeze of `NOTES` surprising because `RHYTHM` keeps drawing ([R2](#r2)): hold every instance (D-058).
+* A freeze of `NOTES` surprising because `WEAVE` keeps drawing ([R2](#r2)): hold every instance (D-058).
 
 ## Revisions
 
@@ -159,3 +159,11 @@ editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, k
 * Since D-046, `up` and `down` belong to the panel, and a long press on `down` opens the global settings page
   (D-054); the options page planned on `down` has no gesture left (D-047, [R8](D-047-melody-applet.md#r8)). During
   a freeze these presses do nothing.
+
+<a id="r-new-notes-long"></a>
+
+### R-new-notes-long — 2026-12-16: every step editor takes the long press
+
+* Tried in the simulator: in `NOTES`' step editor the long press froze, where `MELODY`'s and `WEAVE`'s draw the step
+  anew. `NOTES` takes it too, to draw the step anew, as its click already does: a long press in any step editor
+  is the editor's. `RHYTHM`, renamed `WEAVE` (D-058), is named so in the fields above.

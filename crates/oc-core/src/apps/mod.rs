@@ -759,8 +759,8 @@ pub trait App: Any {
     }
 
     /// Whether a long press of the right encoder is the applet's own now
-    /// (`MELODY`'s step editor draws a new note with it), rather than the
-    /// freeze's (journal/D-049).
+    /// (a step editor, `MELODY`'s, `NOTES`' or `WEAVE`'s, draws the step
+    /// anew with it), rather than the freeze's (journal/D-049).
     fn takes_long_right(&self) -> bool {
         false
     }

@@ -344,3 +344,27 @@ fn weave_takes_the_long_press_in_its_editor_and_leaves_it_outside() {
     long_right(&mut engine);
     assert_eq!(engine.apps().frozen(), Some(0), "the freeze");
 }
+
+#[test]
+fn notes_takes_the_long_press_in_its_editor_to_draw_the_step_anew() {
+    use oc_core::apps::notes::NotesApp;
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Notes);
+    tick(&mut engine, false);
+    // In the step editor: the long press draws the step anew, no freeze.
+    click(&mut engine, Button::LeftEncoder);
+    assert_eq!(engine.app::<NotesApp>().editing(), Some(0), "in the editor");
+    let place = |engine: &MockEngine| engine.app::<NotesApp>().sequence().place(0);
+    let mut drawn = false;
+    for _ in 0..8 {
+        let before = place(&engine);
+        long_right(&mut engine);
+        assert_eq!(engine.apps().frozen(), None, "the editor's long press");
+        drawn |= place(&engine) != before;
+    }
+    assert!(drawn, "a long press draws the step anew");
+    // Out of it: the long press freezes.
+    click(&mut engine, Button::LeftEncoder);
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), Some(0), "the freeze");
+}

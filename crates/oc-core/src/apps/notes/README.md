@@ -72,8 +72,9 @@ the first and the last, the right encoder changes the one picked.
 A click on the **left encoder** enters the sequence; `EDIT` replaces
 `NOTES` in the title. The left encoder picks a step; the right encoder moves
 its note to the next or previous note of the scale, within the window; a
-click on the right encoder draws a new note for that step alone. Another
-left click leaves.
+click on the right encoder draws a new note for that step alone, and so
+does a long press, which there does not freeze the applet. Another left
+click leaves.
 
 ## CV inputs
 

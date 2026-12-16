@@ -20,8 +20,9 @@
 //! right switch opens the setting's input submenu, or rerolls the whole
 //! sequence on `REROLL`. The left switch enters the sequence at the bottom of
 //! the screen: there the left encoder picks a step, the right one moves its
-//! note through the scale, the right switch draws that step anew, and the
-//! left switch leaves.
+//! note through the scale, the right switch draws that step anew, on a
+//! click or a long press, which there is not the freeze's, and the left
+//! switch leaves.
 
 pub mod sequence;
 
@@ -709,7 +710,9 @@ impl NotesApp {
                     self.sequence.set_place(step, window.place_of(scale, moved));
                 }
             }
-            if input.buttons.tapped(Button::RightEncoder) {
+            if input.buttons.tapped(Button::RightEncoder)
+                || input.buttons.long_pressed(Button::RightEncoder)
+            {
                 let draw = self.with_inputs(assigned).draw();
                 self.sequence.redraw(step, draw);
             }
@@ -1101,6 +1104,12 @@ impl App for NotesApp {
         let places: Places = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
         self.sequence.restore(&places);
         Ok(())
+    }
+
+    /// The step editor's long press draws the step anew, as in `MELODY`'s
+    /// and `WEAVE`'s: it is not the freeze's (journal/D-049).
+    fn takes_long_right(&self) -> bool {
+        self.editing.is_some()
     }
 
     /// Frozen, the clock plays the steps as they were drawn.
