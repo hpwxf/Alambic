@@ -1295,26 +1295,32 @@ impl WeaveApp {
     }
 
     /// Turns step `step`'s duration by `turns` detents of the grid, from
-    /// the duration it has now, between the grid's shortest and the whole
-    /// group, stopping at both: never round to its share again, which only
-    /// the long press gives back.
+    /// the duration it has now, between nothing (the step absorbed, as a
+    /// share of nothing) and the whole group, stopping at both: never round
+    /// to its share again, which only the long press gives back. `FREE`
+    /// has a rung more, its single 48th, between nothing and its detent.
     fn turn_duration(&mut self, step: usize, turns: i32, assigned: &Assignments<'_>) {
         let grid = self.settings.shape.grid;
         let detent = i32::from(grid.detent());
-        let Ticks(now) = self.pattern.fixed()[step].unwrap_or(self.planned(step, assigned));
-        let now = i32::from(now);
-        // From a whole number of detents, the nearest; under a detent (a
-        // single 48th in `FREE`), from nothing, so one up gives a detent.
-        let now = if now < detent {
-            0
-        } else {
-            (now + detent / 2) / detent * detent
-        };
         let shortest = i32::from(grid.shortest());
+        // The rungs: nothing, `FREE`'s 48th, then each whole detent.
+        let finer = i32::from(shortest < detent);
+        let rung = |ticks: i32| match ticks {
+            0 => 0,
+            ticks if ticks < detent => finer,
+            ticks => (ticks + detent / 2) / detent + finer,
+        };
+        let ticks = |rung: i32| match rung {
+            0 => 0,
+            1 if finer == 1 => shortest,
+            rung => (rung - finer) * detent,
+        };
+        let Ticks(now) = self.pattern.fixed()[step].unwrap_or(self.planned(step, assigned));
         let longest = i32::from(self.longest(step, assigned));
-        let moved = (now + turns * detent).clamp(shortest, longest.max(shortest));
+        let moved = (rung(i32::from(now)) + turns).clamp(0, rung(longest));
+        let moved = ticks(moved).min(longest);
         self.pattern
-            .set_fixed(step, Some(Ticks(u16::try_from(moved).unwrap_or(1))));
+            .set_fixed(step, Some(Ticks(u16::try_from(moved).unwrap_or(0))));
     }
 
     /// The steps of the loop at the bottom of the screen, side by side, each
@@ -1886,7 +1892,7 @@ mod tests {
     }
 
     #[test]
-    fn the_editor_gives_a_step_from_a_grid_unit_to_its_whole_group() {
+    fn the_editor_gives_a_step_from_nothing_to_its_whole_group() {
         use super::timing::Ticks;
         let mut app = Standalone::new(WeaveApp::new());
         // GRID 1/64T: a unit of 8 ticks.
@@ -1896,11 +1902,18 @@ mod tests {
         // From its share, a period, one unit down.
         app.turn_duration(1, -1, &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(40)));
-        // Down to a unit, where it stops.
+        // Down to a unit, then to nothing, where it stops.
         app.turn_duration(1, -4, &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "1/64T");
+        app.turn_duration(1, -1, &assigned);
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(0)), "nothing");
+        let starts = app.starts(&assigned);
+        assert_eq!(
+            starts[1], starts[2],
+            "the step absorbed, as a share of nothing"
+        );
         app.turn_duration(1, -3, &assigned);
-        assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "no further down");
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(0)), "no further down");
         // Up to the whole group of four periods, and no further.
         app.turn_duration(1, 100, &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(192)));
@@ -1944,16 +1957,36 @@ mod tests {
     }
 
     #[test]
-    fn in_free_a_step_goes_down_to_a_48th_of_a_period() {
+    fn a_loop_of_steps_given_nothing_stays_silent() {
+        use super::timing::Ticks;
+        for modify in 0..5 {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(MODIFY, ParamValue::Choice(modify)).unwrap();
+            for step in 0..8 {
+                app.pattern.set_fixed(step, Some(Ticks(0)));
+            }
+            for ms in 0..400 {
+                let trig = tick(&mut app, ms % 10 < 2)[0];
+                assert_eq!(trig, 0, "MODIFY {modify}, at {ms} ms");
+            }
+        }
+    }
+
+    #[test]
+    fn in_free_a_step_goes_down_to_nothing_through_a_48th_of_a_period() {
         use super::timing::Ticks;
         let mut app = Standalone::new(WeaveApp::new());
         app.set(7, ParamValue::Choice(8)).unwrap();
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
         app.turn_duration(0, -100, &assigned);
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(0)), "nothing");
+        app.turn_duration(0, 1, &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(1)), "FREE's finest");
         app.turn_duration(0, 1, &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "then a detent");
+        app.turn_duration(0, -1, &assigned);
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(1)), "and back");
     }
 
     #[test]

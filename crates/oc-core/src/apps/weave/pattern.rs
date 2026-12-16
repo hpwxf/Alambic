@@ -27,8 +27,8 @@ pub struct Ranks {
     pub ties: [u8; MAX_STEPS],
     /// Each step's duration weight, shared by `GROUP` and `VARIATION`.
     pub weights: [u8; MAX_STEPS],
-    /// Each step's duration of its own, in 48ths of a clock period, 0 for
-    /// one shared by weight.
+    /// Each step's duration of its own, in 48ths of a clock period plus
+    /// one, 0 for one shared by weight: a duration of nothing is kept as 1.
     pub durations: [u16; MAX_STEPS],
     /// Each step's accent rank, compared with `ACCENTS`.
     pub accents: [u8; MAX_STEPS],
@@ -198,7 +198,7 @@ impl Pattern {
             weights: self.beats.map(|beat| beat.weight),
             durations: self
                 .beats
-                .map(|beat| beat.fixed.map_or(0, |Ticks(ticks)| ticks)),
+                .map(|beat| beat.fixed.map_or(0, |Ticks(ticks)| ticks.saturating_add(1))),
             accents: self.beats.map(|beat| beat.accent),
         }
     }
@@ -211,7 +211,7 @@ impl Pattern {
                 play: ranks.plays[index],
                 tie: ranks.ties[index],
                 weight: ranks.weights[index].min(RANK_DRAWN_MAX),
-                fixed: (ranks.durations[index] > 0).then_some(Ticks(ranks.durations[index])),
+                fixed: ranks.durations[index].checked_sub(1).map(Ticks),
                 accent: ranks.accents[index],
             };
         }
@@ -325,7 +325,7 @@ impl Pattern {
     /// weight; nothing past the last step.
     pub fn set_fixed(&mut self, index: usize, fixed: Option<Ticks>) {
         if let Some(beat) = self.beats.get_mut(index) {
-            beat.fixed = fixed.filter(|&Ticks(ticks)| ticks > 0);
+            beat.fixed = fixed;
         }
     }
 
@@ -481,10 +481,15 @@ mod tests {
         let mut pattern = Pattern::new(8);
         let mut ranks = pattern.ranks();
         ranks.weights[3] = u8::MAX;
-        ranks.durations[5] = 36;
         ranks.accents[6] = 7;
+        pattern.set_fixed(5, Some(super::Ticks(36)));
+        pattern.set_fixed(2, Some(super::Ticks(0)));
+        ranks.durations = pattern.ranks().durations;
+        pattern.set_fixed(2, None);
         pattern.reroll();
         pattern.set_ranks(&ranks);
+        assert_eq!(pattern.fixed()[2], Some(super::Ticks(0)), "nothing given");
+        assert_eq!(pattern.fixed()[1], None, "a share by weight");
         assert_eq!(pattern.beat(3).weight, u8::MAX - 1, "the heaviest drawn");
         assert_eq!(pattern.fixed()[5], Some(super::Ticks(36)));
         assert_eq!(pattern.ranks().plays, ranks.plays);

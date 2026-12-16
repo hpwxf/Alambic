@@ -148,8 +148,8 @@ impl Grid {
         }
     }
 
-    /// The shortest duration the editor gives a step: a unit of the grid,
-    /// or for `FREE` a single 48th of a period, below its detent.
+    /// The shortest duration but nothing the editor gives a step: a unit of
+    /// the grid, or for `FREE` a single 48th of a period, below its detent.
     #[must_use]
     pub const fn shortest(self) -> u16 {
         match self {
@@ -255,7 +255,8 @@ impl Plan {
     /// rank in the group, `None` or missing for one shared by weight)
     /// taking it first (journal/D-058, revision of 2026-12-05, continued).
     ///
-    /// A fixed duration is rounded to the group's units, one at least. When
+    /// A fixed duration is rounded to the group's units, one at least but
+    /// for a duration of nothing, which absorbs its step. When
     /// they leave room and some step is shared by weight, those steps share
     /// what is left, as [`Self::new`] does; otherwise the fixed steps share
     /// the whole group in proportion to their durations, so that it still
@@ -270,6 +271,7 @@ impl Plan {
         let mut contrasted = [0_u32; MAX_STEPS];
         for index in 0..count {
             match fixed.get(index).copied().flatten() {
+                Some(Ticks(0)) => {}
                 Some(Ticks(ticks)) => {
                     let quota = (u64::from(ticks) * u64::from(units) + span / 2) / span;
                     asked[index] = u32::try_from(quota.max(1)).unwrap_or(units);
@@ -282,7 +284,10 @@ impl Plan {
         let given: u32 = asked[..count].iter().sum();
         let shared = contrasted[..count].iter().any(|&weight| weight > 0);
         let mut lengths = [0_u16; MAX_STEPS];
-        if given == 0 {
+        if given == 0 && !shared {
+            // Every step given nothing: the group is silent, each step
+            // absorbed, rather than shared alike.
+        } else if given == 0 {
             apportion(&contrasted[..count], units, &mut lengths[..count]);
         } else if given < units && shared {
             apportion(&contrasted[..count], units - given, &mut lengths[..count]);
@@ -666,6 +671,28 @@ mod tests {
         assert_eq!(
             lengths(&Plan::with_fixed(0, &alike, &all, shape)),
             [4, 4, 4, 4]
+        );
+        // Nothing given: the step absorbed, the others share the group.
+        let none = [None, Some(Ticks(0))];
+        assert_eq!(
+            lengths(&Plan::with_fixed(0, &alike, &none, shape)),
+            [6, 0, 5, 5]
+        );
+        let some = [
+            Some(Ticks(0)),
+            Some(Ticks(24)),
+            Some(Ticks(24)),
+            Some(Ticks(24)),
+        ];
+        assert_eq!(
+            lengths(&Plan::with_fixed(0, &alike, &some, shape)),
+            [0, 6, 5, 5]
+        );
+        // Every step given nothing: a silent group, not one shared alike.
+        let silent = [Some(Ticks(0)); 4];
+        assert_eq!(
+            lengths(&Plan::with_fixed(0, &alike, &silent, shape)),
+            [0, 0, 0, 0]
         );
         assert_eq!(Grid::SixtyFourthTriplet.ticks(), 8);
         assert_eq!(Grid::Eighth.ticks(), 96);

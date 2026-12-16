@@ -1305,6 +1305,10 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 9. A clock of 50 % on `TR1`: each `TRIG1` pulse as wide as the clock's,
    falling before the next step on every step, the short ones of
    `VARIATION 100%` included; a trigger clock of 1 ms: `TRIG1` 1 ms wide.
+10. In the editor, a step's duration turned down past one unit: the title
+    reads `0/64`, the step's column narrows to a pixel, no `TRIG1` nor
+    `GATE1` on it, the group still ending on the clock; every step of a
+    group at `0/64`: the group silent.
 
 ### 9.3o — Patches on the module (journal/D-060)
 

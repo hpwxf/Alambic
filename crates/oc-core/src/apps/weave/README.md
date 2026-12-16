@@ -208,9 +208,11 @@ share by weight.
 
 * The left encoder picks a step, framed on screen, round the loop.
 * The right encoder gives the step a duration of its own, a unit of `GRID` a
-  detent from its share: from one unit (1/64T at the finest grid; in `FREE`,
-  down to a 48th of a period, a 1/192 note) up to its whole group, stopping
-  at both ends. Only the long press gives it back its share by weight. A step with a duration of its own takes
+  detent from its share: from nothing (`0/64`: the step absorbed, as a
+  share of nothing is) through one unit (1/64T at the finest grid; in
+  `FREE`, a 48th of a period, a 1/192 note, then its detents) up to its
+  whole group, stopping at both ends. Every step of a group given nothing
+  leaves it silent. Only the long press gives it back its share by weight. A step with a duration of its own takes
   it first, whatever `VARIATION`; the steps left share the rest of the
   group by weight, absorbed when nothing is left; when the durations given
   overrun the group, they share it in proportion, so the group still ends

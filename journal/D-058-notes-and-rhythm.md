@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-no-loop](#r-new-no-loop)) |
+| **Date** | 2026-12-16 (last revision, [R-new-zero-step](#r-new-zero-step)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width) and [R-new-no-loop](#r-new-no-loop): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop) and [R-new-zero-step](#r-new-zero-step): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -156,9 +156,10 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
   `FREE` (a 48th of a period). A group counts `U` units, rounded to the nearest, at least one;
 * **sharing**: each step gets `U·w'/Σw'` units, rounded by the largest-remainder method (on a tie, the earliest
   step): the sum stays exact. A step given 0 units is absorbed: reached, but silent;
-* **an own duration per step** ([R2](#r2)): set in the editor, in 48ths of a period (`Ticks`, a `u16`), taken
-  first; the other steps share the rest by weight, absorbed if nothing is left; if the own durations exceed the
-  group, they share it in proportion. A draw leaves an own duration; the long press gives the share back;
+* **an own duration per step** ([R2](#r2)): set in the editor, in 48ths of a period (`Ticks`, a `u16`), from
+  nothing, which absorbs the step as a share of nothing does ([R-new-zero-step](#r-new-zero-step)), to the whole
+  group; taken first; the other steps share the rest by weight, absorbed if nothing is left; if the own durations
+  exceed the group, they share it in proportion; a group whose steps are all given nothing is silent. A draw leaves an own duration; the long press gives the share back;
 * **when**: a group's plan is computed at the edge that starts it, then stays fixed until the next group;
 * **time**: a step starts when the group's phase (edges counted plus the time since the last over the mean period)
   reaches its start, never past the next edge, which realigns;
@@ -358,3 +359,11 @@ through `save_state` / `load_state`, written as bytes in the file.
 * `LOOP` is gone, for now, and with it its choice among the ports' signals; `OUT4` carries `TRIG2` at start. `NOTES`
   takes the reset `WEAVE` reads; after an absorbed step it stays behind until that reset. The option and its reason,
   "`LOOP` with the pass's first trigger rather than with step 1", are dropped with it.
+
+<a id="r-new-zero-step"></a>
+
+### R-new-zero-step — 2026-12-16: an own duration of nothing
+
+* The editor goes down to a duration of nothing, below a grid unit (below `FREE`'s 48th), so that a step can be
+  absorbed by hand as the sharing absorbs it. A group whose steps are all given nothing is silent rather than shared
+  alike. The patch state keeps a duration plus one, 0 still a share by weight.
