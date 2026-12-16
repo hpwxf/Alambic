@@ -13,7 +13,8 @@
 //! follows `CLOCK`: alone, `NOTES` gives a gate as wide as its clock.
 //!
 //! `RHYTHM`'s `TRIG` on `CLOCK`, `LOOP` on `RESET` and `GATE` on `GATE`
-//! make the pair play what `MELODY` plays.
+//! make the pair play a note per step that plays: what `MELODY` plays when
+//! every step does.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the whole

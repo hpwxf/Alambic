@@ -5,18 +5,19 @@
 //! Each rising edge on `CLOCK` counts a period; the edge that starts a group
 //! of `GROUP` steps shares its periods between them by their weights,
 //! contrasted by `VARIATION` and bent by `SKEW`, on the quantum `GRID`
-//! ([`timing`]). A step reached sends a pulse on `TRIG`, played or not; one
-//! that plays opens `GATE` for `GATE` percent of its duration, or holds it
-//! into the next when that one ties to it; `ACCENT` carries the step's
-//! weight, `LOOP` a pulse with the first `TRIG` of each pass. A step given no
-//! share of its group, or starting less than [`MIN_SPACING_MICROS`] after
-//! the last pulse, is absorbed: reached, but it sends nothing, so an applet
-//! clocked by `TRIG` does not move on, and `LOOP` realigns it on the next
-//! pass. `RESET` arms the pattern: the next clock starts a group on the
-//! first step.
+//! ([`timing`]). A step that plays sends a pulse on `TRIG` and opens `GATE`
+//! for `GATE` percent of its duration, or holds it into the next when that
+//! one ties to it; a silent step sends nothing. `ACCENT` carries the weight
+//! of the step that played last, `LOOP` a pulse with the first `TRIG` of
+//! each pass. A step given no share of its group, or starting less than
+//! [`MIN_SPACING_MICROS`] after the last pulse, is absorbed: reached, but it
+//! sends nothing, so an applet clocked by `TRIG` does not move on, and
+//! `LOOP` realigns it on the next pass. `RESET` arms the pattern: the next
+//! clock starts a group on the first step.
 //!
-//! `NOTES` clocked by `TRIG`, reset by `LOOP` and gated by `GATE` plays what
-//! `MELODY` plays; any other applet can read the four ports.
+//! `NOTES` clocked by `TRIG`, reset by `LOOP` and gated by `GATE` plays a
+//! note per step that plays: what `MELODY` plays when every step does; any
+//! other applet can read the four ports.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the pattern on
@@ -377,8 +378,10 @@ pub struct RhythmApp {
     /// Whether the draws at the clock are held, the applet frozen
     /// (journal/D-049, revision of 2026-11-27).
     holding: bool,
-    /// The step `TRIG` pulsed for last, which `ACCENT` carries.
-    triggered: usize,
+    /// The weight of the step `TRIG` pulsed for last, the last that played,
+    /// taken as it played: `ACCENT` holds it over the rests, even if that
+    /// step is redrawn meanwhile. 0 before any step plays.
+    accent: u8,
     /// `TRIG`'s pulse.
     trigger: Pulse,
     /// `LOOP`'s pulse.
@@ -416,7 +419,7 @@ impl RhythmApp {
                 assign_menu: AssignMenu::new(),
                 schedule: Schedule::ARMED,
                 holding: false,
-                triggered: 0,
+                accent: 0,
                 trigger: Pulse::LOW,
                 looped: Pulse::LOW,
                 loop_due: true,
@@ -585,11 +588,13 @@ impl RhythmApp {
     /// Starts step `index` of the group with the settings its inputs give
     /// now.
     ///
-    /// An absorbed step (no share of the group, or too soon after the last
-    /// pulse) sends nothing. Any other pulses `TRIG`; a silent one closes a
-    /// held gate; one that plays ties to a held gate or opens a new one (a
-    /// tick low first after an open one) for `GATE` percent of its duration,
-    /// and holds it to the next step that plays when that one ties to it.
+    /// A silent step sends nothing and closes a held gate, so that `TRIG`
+    /// clocks only what is heard and `ACCENT` keeps the weight of the note
+    /// still sounding. An absorbed step (no share of the group, or too soon
+    /// after the last pulse) sends nothing either. One that plays pulses
+    /// `TRIG`, ties to a held gate or opens a new one (a tick low first after
+    /// an open one) for `GATE` percent of its duration, and holds it to the
+    /// next step that plays when that one ties to it.
     fn start(&mut self, index: usize, assigned: &Assignments<'_>) {
         let Some(plan) = self.schedule.plan().copied() else {
             return;
@@ -602,21 +607,24 @@ impl RhythmApp {
             return;
         }
         self.reach(step, self.chance(&latched));
-        if plan.length(index) == 0 || self.since_trigger < MIN_SPACING_MICROS {
+        if plan.length(index) == 0 {
             return;
-        }
-        self.trigger.fire();
-        self.since_trigger = 0;
-        self.triggered = step;
-        if self.loop_due {
-            self.looped.fire();
-            self.loop_due = false;
         }
         let rhythm = latched.rhythm;
         let beat = self.pattern.beat(step);
         if !beat.plays(rhythm) {
             self.gate.held = false;
             return;
+        }
+        if self.since_trigger < MIN_SPACING_MICROS {
+            return;
+        }
+        self.trigger.fire();
+        self.since_trigger = 0;
+        self.accent = beat.weight;
+        if self.loop_due {
+            self.looped.fire();
+            self.loop_due = false;
         }
         let tied = beat.ties(rhythm) && self.gate.held;
         if !tied && (self.gate.held || self.gate.micros > 0) {
@@ -646,7 +654,7 @@ impl RhythmApp {
 
     /// What the four ports carry: `TRIG`, `GATE`, `ACCENT`, `LOOP`.
     fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
-        let weight = i32::from(self.pattern.beat(self.triggered).weight);
+        let weight = i32::from(self.accent);
         [
             self.trigger.level(),
             if self.gate.open() { HIGH_MV } else { 0 },
@@ -1054,10 +1062,10 @@ impl RhythmApp {
     }
 }
 
-/// A pulse per step, the gate, the step's weight and a pulse per pass, on
-/// the first free jacks (journal/D-046): another applet reads them through
-/// its input ports or its assignments (journal/D-048), so none needs a
-/// jack.
+/// A pulse per step that plays, the gate, the weight of the step that played
+/// last and a pulse per pass, on the first free jacks (journal/D-046):
+/// another applet reads them through its input ports or its assignments
+/// (journal/D-048), so none needs a jack.
 const PORTS: [Port; 4] = [
     Port::cv("TRIG"),
     Port::cv("GATE"),
@@ -1394,18 +1402,79 @@ mod tests {
     }
 
     #[test]
-    fn a_rest_pulses_trig_without_a_gate() {
+    fn a_rest_pulses_neither_trig_nor_gate() {
         let mut app = Standalone::new(RhythmApp::new());
         app.set(2, ParamValue::Number(0)).unwrap();
-        let mut gate_seen = false;
-        let mut trigs = 0;
+        let mut seen = [false; 4];
         for ms in 0..80 {
-            let [trig, gate, _, _] = tick(&mut app, ms % 10 < 2);
-            trigs += usize::from(trig > 0);
-            gate_seen |= gate > 0;
+            let levels = tick(&mut app, ms % 10 < 2);
+            for (seen, level) in seen.iter_mut().zip(levels) {
+                *seen |= level > 0;
+            }
         }
-        assert_eq!(trigs, 8, "every step reached");
-        assert!(!gate_seen, "DENSITY 0 %: no step plays");
+        let [trig, gate, accent, looped] = seen;
+        assert!(!gate, "DENSITY 0 %: no step plays");
+        assert!(!trig, "and none pulses TRIG");
+        assert!(!looped, "nor LOOP, which comes with a TRIG");
+        assert!(!accent, "nor gives an accent");
+        assert_eq!(
+            app.pattern.position(),
+            Some(7),
+            "every step reached all the same"
+        );
+    }
+
+    #[test]
+    fn accent_holds_the_last_played_weight_over_a_rest() {
+        use super::pattern::RANK_DRAWN_MAX;
+        let mut app = Standalone::new(RhythmApp::new());
+        app.pattern.set_weight(0, RANK_DRAWN_MAX);
+        app.pattern.set_weight(1, 0);
+        app.pattern.set_plays(1, false);
+        // Step 0 from 0 ms, the rest from 10 ms, step 2 from 20 ms.
+        for ms in 0..20 {
+            let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
+            assert_eq!(accent, super::ACCENT_MAX_MV, "at {ms} ms");
+            if ms >= 10 {
+                assert_eq!(trig, 0, "the rest pulses nothing, at {ms} ms");
+            }
+        }
+    }
+
+    #[test]
+    fn accent_moves_only_with_trig_even_when_the_steps_are_redrawn() {
+        let mut app = Standalone::new(RhythmApp::new());
+        // One step, redrawn at every clock, playing one time in two or so.
+        app.set(0, ParamValue::Number(1)).unwrap();
+        app.set(1, ParamValue::Number(100)).unwrap();
+        app.set(2, ParamValue::Number(50)).unwrap();
+        let mut before = 0;
+        let mut moves = 0;
+        for ms in 0..2_000 {
+            let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
+            if accent != before {
+                assert!(trig > 0, "ACCENT moved without TRIG at {ms} ms");
+                moves += 1;
+            }
+            before = accent;
+        }
+        assert!(moves > 10, "the accent follows the notes: {moves}");
+    }
+
+    #[test]
+    fn loop_comes_with_the_first_step_that_plays() {
+        let mut app = Standalone::new(RhythmApp::new());
+        app.pattern.set_plays(0, false);
+        let mut loops = [0; 2];
+        let mut count = 0;
+        for ms in 0..160 {
+            let [_, _, _, looped] = tick(&mut app, ms % 10 < 2);
+            if looped > 0 {
+                loops[count] = ms;
+                count += 1;
+            }
+        }
+        assert_eq!(loops, [10, 90], "step 1 rests: LOOP with step 2");
     }
 
     #[test]

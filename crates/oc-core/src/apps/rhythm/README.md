@@ -12,9 +12,9 @@ sits in the `SEQUENCE` column of the app menu, after `MELODY`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge counts a clock period |
 | `RESET` (input) | `TR2` | a rising edge arms the pattern: the next clock starts a group on step 1 |
-| `TRIG` | first free | a 1 ms pulse on each step reached, played or not; none on an absorbed step (*Durations*) |
+| `TRIG` | first free | a 1 ms pulse on each step that plays, tied or not; none on a rest or an absorbed step (*Durations*) |
 | `GATE` | next free | 5 V for `GATE` percent of the step's duration on a step that plays; held into the next step when it ties; nothing on a rest |
-| `ACCENT` | next free | the weight of the step `TRIG` pulsed for last, 0 to 5 V |
+| `ACCENT` | next free | the weight of the step that played last, as it played, 0 to 5 V, held over the rests; 0 before any |
 | `LOOP` | next free | a 1 ms pulse with the first `TRIG` of each pass of the loop |
 
 Every port carries a level, so another app reads it without a cable, routed
@@ -22,18 +22,22 @@ to a jack or not (journal/D-048). With `NOTES`, on `NOTES`'s routing page:
 
 | `NOTES` input | Reads | So that |
 |---|---|---|
-| `CLOCK` | `n:TRIG` | `NOTES` moves on with each step, played or not |
+| `CLOCK` | `n:TRIG` | `NOTES` moves on with each step that plays |
 | `RESET` | `n:LOOP` | both loops start together on every pass |
 | `GATE` | `n:GATE` | `NOTES` plays the gate on the tick its note changes |
 
-where `n` is `RHYTHM`'s slot. With equal `LENGTH`s the pair plays what
-`MELODY` plays; with default settings, exactly. The host updates `RHYTHM`
+where `n` is `RHYTHM`'s slot. The pair plays a note per step that plays:
+the notes follow one another over the steps heard, where `MELODY` skips the
+note of a rest. With every step playing (`DENSITY` 100 %, as at start) and
+equal `LENGTH`s, it plays what `MELODY` plays; with default settings,
+exactly. The host updates `RHYTHM`
 before the apps that read it, so they see its ports on the same tick
 (journal/D-048, revision of 2026-12-05).
 
 A pulse lasts 1 ms, and at least a tick of the module's loop, so that an
-input reading it sees it high and then low. Two steps less than 2 ms apart
-cannot both be seen: the second is absorbed, as a step with no share is.
+input reading it sees it high and then low. Two steps that play less than
+2 ms apart cannot both be seen: the second is absorbed, as a step with no
+share is.
 
 ## A step's beat
 
@@ -42,14 +46,16 @@ Each step keeps three ranks, drawn once and looping with it:
 * its **play** rank, against `DENSITY`, 0 to 100 % (100 % at start): the
   share of the steps that play. It acts at once and keeps the same steps:
   raising it adds steps, lowering it takes some away, always in the same
-  order. A step that does not play still sends `TRIG`; `GATE` stays shut.
+  order. A step that does not play sends nothing: `TRIG` and `GATE` stay
+  low, `ACCENT` keeps the weight of the last step that played, so that an
+  envelope still sounding is not moved.
 * its **tie** rank, against `LEGATO`, 0 to 100 % (0 at start): the share of
   the played steps that tie to the step before when it plays too: `GATE`
   stays high from one to the other, across the trigger. A step after a held
   gate that does not tie starts its gate a tick low, so an envelope sees
   the edge.
 * its **weight**, which shares the group's time (*Durations*) and which
-  `ACCENT` carries.
+  `ACCENT` carries when the step plays.
 
 `CHANGE`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
 as the clock reaches it. `REROLL` draws every beat anew. While the app is
@@ -101,7 +107,8 @@ share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
 nothing, `GATE` left as it was; the lightest steps go first as `VARIATION`
 rises, and a grid coarser than the clock (`1/8` over four sixteenths)
 always absorbs some. An app clocked by `TRIG` then falls a step behind for
-the rest of the pass, until `LOOP` brings it back.
+the rest of the pass, until `LOOP` brings it back; an absorbed rest moves
+nothing, as a rest sends nothing anyway.
 
 A group is planned at the clock that starts it, with `VARIATION` (and its
 input), `GROUP`, `GRID`, `SKEW` and the weights as they read then, and
@@ -176,7 +183,8 @@ No setting has an input at start.
   and has none.
 * **The steps**, at the bottom: one column per step of the loop, as wide as
   the step lasts the next time round, a pixel at least; a bar as high as its
-  weight, filled when it plays, its top dotted when it rests or is absorbed;
+  weight, the `ACCENT` it gives when it plays, filled when it plays, its top
+  dotted when it rests or is absorbed;
   a tied step's bar joined to the one before; a dotted line in the gap
   between two groups; a small playhead in inverse video at the top of the
   step reached last; in the editor, the step edited framed.

@@ -86,17 +86,30 @@ fn the_pitch_changes_on_the_tick_of_the_trigger() {
 }
 
 #[test]
-fn a_rest_sends_a_trigger_without_a_gate() {
+fn a_rest_sends_neither_trigger_nor_gate() {
     let mut engine = pair();
     set(&mut engine, Setting::Density, ParamValue::Number(0));
     let played = run(&mut engine, 400);
-    assert!(played.iter().any(|&(_, _, trig)| trig > 0));
-    assert!(played.iter().all(|&(_, gate, _)| gate == 0));
+    assert!(played.iter().all(|&(_, gate, trig)| gate == 0 && trig == 0));
     assert_eq!(
         engine.app::<NotesApp>().sequence().position(),
-        engine.app::<RhythmApp>().pattern().position(),
-        "NOTES moves on every step, played or not"
+        None,
+        "NOTES is never clocked"
     );
+}
+
+#[test]
+fn notes_moves_only_on_the_steps_that_play() {
+    let mut engine = pair();
+    set(&mut engine, Setting::Density, ParamValue::Number(50));
+    let played = run(&mut engine, 800);
+    let trigs = played.iter().filter(|&&(_, _, trig)| trig > 0).count();
+    // Forty steps reached, a clock each. With `GATE` under 100 % and no
+    // legato, as at start, a trigger never comes in a gate's tick-low gap.
+    assert!((1..40).contains(&trigs), "some steps play: {trigs}");
+    for (ms, &(_, gate, trig)) in played.iter().enumerate() {
+        assert!(trig == 0 || gate > 0, "a trigger with its gate, at {ms} ms");
+    }
 }
 
 #[test]

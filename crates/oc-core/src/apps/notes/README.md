@@ -4,7 +4,8 @@
 sequence of notes that a clock steps through and chance rewrites, quantised
 to a scale, with a chord stacked on each. It makes no rhythm: a step per
 rising edge on its `CLOCK`, and the gate it is given passed on. Clocked by
-`RHYTHM`, it plays what `MELODY` plays; clocked by anything else, it is a
+`RHYTHM`, it plays a note per step that plays, what `MELODY` plays when
+every step does; clocked by anything else, it is a
 quantised random sequencer, one instance per voice (as a Gamut Repetitor's
 channels). It sits in the `SEQUENCE` column of the app menu, after
 `RHYTHM`.

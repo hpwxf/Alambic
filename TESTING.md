@@ -1277,14 +1277,15 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    `GATE`: no wrong note at the attack, at any tempo up to a clock of
    200 Hz. Same with a quantiser or a digital voice that samples on the
    gate.
-3. `RHYTHM`'s `DENSITY 40%`: rests, the note held, no attack; `LEGATO
+3. `RHYTHM`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
+   no `TRIG` pulse on a rest and `ACCENT` still while `GATE` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
 4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
    within the pass and comes back to step 1 with `LOOP` at each pass (its
    title's step reads `01` with `RHYTHM`'s first played step).
-5. `ACCENT` on a scope: a level per step, as high as the step's bar on
-   `RHYTHM`'s screen; the editor's right encoder moves it.
+5. `ACCENT` on a scope: a level per step that plays, as high as the step's
+   bar on `RHYTHM`'s screen, held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
 7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing

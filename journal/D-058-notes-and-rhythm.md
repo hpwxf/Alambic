@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-05 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-16 (last revision, [R-new-trig-plays](#r-new-trig-plays)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -35,6 +35,9 @@ Needs that appeared since, the same day:
 * a duration per step set in the editor, from the smallest unit to the whole group ([R2](#r2));
 * clearer names and page order ([R3](#r3)), the same pictograms for the window's settings ([R4](#r4)).
 
+Seen in use (2026-12-16): a rest pulsed `TRIG` and moved `ACCENT` to its own weight while `GATE` stayed shut; on a
+scope, the accent's steps did not line up with the notes heard ([R-new-trig-plays](#r-new-trig-plays)).
+
 ## 2. Options considered
 
 **Where the rhythm lives:**
@@ -57,6 +60,11 @@ Needs that appeared since, the same day:
 
 * an internal port read at the previous tick (D-048 as it was): the pitch then arrives 1 ms after the gate;
 * the slots updated in routing order (D-048, revision of 2026-12-05).
+
+**What a rest sends** ([R-new-trig-plays](#r-new-trig-plays)):
+
+* a trigger without a gate, `NOTES` moving on with every step, so that a pitch stays attached to its step;
+* **nothing**: `TRIG` clocks only the steps heard, `ACCENT` holds the weight of the last one.
 
 **What `NOTES` gives as its gate:**
 
@@ -96,9 +104,9 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 **`RHYTHM`**, the branch's rhythm alone (`apps/rhythm/`, `timing.rs` and `pattern.rs`):
 
 * inputs `CLOCK`, `RESET`;
-* port `TRIG`: a pulse per step reached, played or not;
-* port `GATE`: a rest is a trigger without a gate, a tie a gate held over two triggers;
-* port `ACCENT`: the step's duration weight, 0 to 5 V;
+* port `TRIG`: a pulse per step that plays, tied or not; a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
+* port `GATE`: a tie is a gate held over two triggers;
+* port `ACCENT`: the duration weight of the step that played last, 0 to 5 V, held over the rests ([R-new-trig-plays](#r-new-trig-plays));
 * port `LOOP`: a pulse with the first trigger of each pass.
 
 **`NOTES`**, `MELODY`'s pitches without the rhythm (`apps/notes/`):
@@ -109,10 +117,10 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * the editor: the right encoder moves the note by a degree, the right click draws a new note for the step.
 
 **The link**: `RHYTHM` → `NOTES` through the routing page (`CLOCK <- n:TRIG`, `RESET <- n:LOOP`,
-`GATE <- n:GATE`), the slots updated in routing order (D-048). With equal `LENGTH`s, the pair plays what `MELODY`
-plays. Any rhythm generator that keeps the `TRIG` / `GATE` / `ACCENT` / `LOOP` contract can clock `NOTES`.
+`GATE <- n:GATE`), the slots updated in routing order (D-048). The pair plays a note per step that plays
+([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that keeps the `TRIG` / `GATE` / `ACCENT` / `LOOP` contract can clock `NOTES`.
 
-**An internal trigger** (`TRIG`, `LOOP`) lasts 1 ms and at least a tick. Two steps less than 2 ms apart
+**An internal trigger** (`TRIG`, `LOOP`) lasts 1 ms and at least a tick. Two steps that play less than 2 ms apart
 (`MIN_SPACING_MICROS`): the second is absorbed, sends nothing, and `LOOP` → `RESET` realigns the two loops each
 pass. `LOOP` starts with the pass's first trigger, not with step 1. `NOTES` arms on `RESET` before reading `CLOCK` in
 the same tick, so that first trigger plays its first step.
@@ -167,6 +175,10 @@ through `save_state` / `load_state`, written as bytes in the file.
 * **The gate echoed by `NOTES` rather than `RHYTHM`'s gate routed directly.** A downstream module that samples the
   pitch on the gate's edge (sample and hold, quantiser, digital voice) reads the right note. The trigger delay
   (D-053) applies to both inputs at once: pitch and gate stay together.
+* **A rest that sends nothing rather than a trigger without a gate** ([R-new-trig-plays](#r-new-trig-plays)). What `TRIG` counts and what
+  `ACCENT` carries are the notes heard: an envelope or a VCA set by `ACCENT` is not moved during a release, and the
+  accent's steps line up with the gates. In exchange, `NOTES` gives its notes to the steps that play in turn: below
+  `DENSITY 100 %` its pitches no longer stay on their steps as `MELODY`'s do, and a change of `DENSITY` shifts them.
 * **`LOOP` with the pass's first trigger rather than with step 1.** An absorbed step 1 would otherwise shift the
   alignment of the whole pass.
 * **A duration redistributed over a group rather than variable-length events or held and split steps.** Steps stay
@@ -198,6 +210,8 @@ through `save_state` / `load_state`, written as bytes in the file.
 * Draws too extreme at `VARIATION 100 %` ([R1](#r1)): a smaller `K`, or a setting for the contrast's reach.
 * A need to edit the accent ([R2](#r2)): the weight on a second gesture.
 * Own durations made absurd by a change of `GROUP` ([R2](#r2)): reset them when the group changes.
+* Pitches wanted on their steps below `DENSITY 100 %`, as in `MELODY` ([R-new-trig-plays](#r-new-trig-plays)): a port that pulses on every step
+  reached, for `NOTES`'s `CLOCK`.
 
 ## Revisions
 
@@ -260,3 +274,15 @@ through `save_state` / `load_state`, written as bytes in the file.
   value.
 * The positions come from three shared primitives: `spread` (`SPREAD`, `VARIATION`), `shift` (`CENTER`), `crowd`
   (`SKEW` with `o = 2·s`, `BIAS` with `o = −2·b`).
+
+<a id="r-new-trig-plays"></a>
+
+### R-new-trig-plays — 2026-12-16: a rest sends no trigger
+
+* A rest pulsed `TRIG` without a gate, and `ACCENT` took its weight: on a scope the accent moved while the gate was
+  shut, out of line with the notes heard.
+* A rest now sends nothing. `TRIG`, and `LOOP` with it, pulse only on a step that plays; `ACCENT` holds the weight
+  of the last one, taken as it played, 0 before any. `LOOP` comes with the first step of the pass that plays. A rest
+  no longer counts for the 2 ms spacing: only two steps that play can absorb one another.
+* `NOTES` clocked by `TRIG` plays its notes on the steps heard, in turn: the pair plays what `MELODY` plays only
+  with every step playing.
