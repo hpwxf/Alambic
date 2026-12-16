@@ -1,4 +1,4 @@
-# D-new-weave — `RHYTHM` in four voices, the others derived from the first
+# D-new-weave — `WEAVE`: the rhythm applet in four voices, the others derived from the first
 
 | | |
 |---|---|
@@ -52,12 +52,17 @@ group, they realign on the clock. Editing several voices by hand is not wanted.
 * `TRIG`, `GATE`, `ACCENT`, `LOOP` of the first voice, the others unheard but by another applet;
 * **four ports picking what they carry**, as `CATALYST`'s `OUT1` to `OUT4`.
 
+**Patches saved before the name `WEAVE`:**
+
+* `RHYTHM` kept as a former name, which finds `WEAVE`;
+* **none kept**: such a patch does not find the applet.
+
 ## 3. Decision
 
 Usage details (settings, ranges, controls, screen) are in the guide, `crates/oc-core/src/apps/rhythm/README.md`.
 This field keeps the choices.
 
-**Four voices.** The first is `RHYTHM`'s as D-058 sets it: drawn, redrawn by `CHANGE`, edited by hand, its ties
+**Four voices.** The first is the one D-058 sets: drawn, redrawn by `CHANGE`, edited by hand, its ties
 and its own durations. Voices 2 to 4 are derived from it, group by group, and edited through it only.
 
 **A derived voice**, at the clock edge that starts a group of `N` steps, reads the first voice's group: each step's
@@ -85,7 +90,7 @@ change of `MODIFY`, of a factor or of the first voice's group takes effect at th
 or whether it fills), not a source per slot, so that every applet instance, as large as the largest (D-038), stays
 within `clippy::large_enum_variant`'s bound.
 
-**The probe**: `RHYTHM`'s description, its four ports picking among thirteen signals, is the largest, about 1.5 KiB;
+**The probe**: `WEAVE`'s description, its four ports picking among thirteen signals, is the largest, about 1.5 KiB;
 the room kept for a reply (`REPLY_ROOM`, D-029) grows to 1.75 KiB, and the outgoing queue to 5 KiB, so that the
 stream still fills more than half of it.
 
@@ -99,8 +104,9 @@ name whatever it carries: another instance reads it by lane, a patch finds it by
 **The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
 laid out by its own durations.
 
-**The name**: `WEAVE`, in `TRIGGERS` after `CATALYST`, once the voices are done; a patch naming `RHYTHM` loads as
-`WEAVE`.
+**The name**: `WEAVE` (`AppId::Weave`, `apps/weave/`), in `TRIGGERS` after `CATALYST`, last of `AppId::ALL`, so that
+the probe numbers the applets after it one less. No former name is kept: a patch or a probe's file saved before, which
+names the applet `RHYTHM`, does not find it.
 
 ## 4. Why
 
@@ -122,6 +128,12 @@ laid out by its own durations.
   jacks; picking, as `CATALYST`, keeps `RHYTHM`'s four at start, on the same lanes, so another instance reading them
   reads the same.
 
+* **No former name rather than `RHYTHM` kept as an alias.** The request (2026-12-16) wants no backward compatibility:
+  an alias would stay in the code for patches that are only trials so far. A patch saved before loses its rhythm
+  applet, its steps and its links.
+* **`WEAVE` last of `AppId::ALL` rather than in place.** The menu lists a column in that order; `WEAVE` after
+  `CATALYST` takes the last place. Patches name applets, not numbers, so only the probe's numbering moves.
+
 ## 5. What would change our mind
 
 * Derived voices too close to the first one in use: rules that reach further (a voice of its own drawn from the
@@ -130,6 +142,7 @@ laid out by its own durations.
 * `MERGE`'s bits too hard to read on a group longer than four steps: a mask by the group's length.
 * A derived voice that needs its ties: ties where two of its slots that play follow each other on the first voice's.
 * The derived voices' plans too costly at a fast clock, four plans per group: measure the tick on the module.
+* Patches saved under `RHYTHM` worth keeping: `RHYTHM` as a former name, found by the module's patches and the probe.
 
 ## Revisions
 

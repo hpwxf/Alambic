@@ -47,7 +47,7 @@ pub const OUTGOING_BYTES: usize = 5_120;
 /// The most one request's replies take in the outgoing queue, with a
 /// margin: a request is served only once this much is free, and a sample is
 /// queued only if it leaves this much free. The largest today is
-/// `RHYTHM`'s description, about 1.5 KiB, its four ports picking among
+/// `WEAVE`'s description, about 1.5 KiB, its four ports picking among
 /// thirteen signals (`tests/server.rs` checks every applet's).
 pub const REPLY_ROOM: usize = 1_792;
 

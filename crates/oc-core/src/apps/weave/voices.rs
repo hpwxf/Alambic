@@ -184,7 +184,7 @@ pub fn derive(modify: Modify, factor: u8, group: &Group<'_>) -> Derived {
 #[cfg(test)]
 mod tests {
     use super::{Group, MAX_FACTOR, Modify, derive};
-    use crate::apps::rhythm::timing::{Grid, Plan, Shape};
+    use crate::apps::weave::timing::{Grid, Plan, Shape};
 
     /// A group of four steps whose lengths, in sixteenths of a period, are
     /// 4, 8, 4, 0: a quarter, a half, a quarter of the group, and a step

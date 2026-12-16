@@ -96,9 +96,9 @@ slot, then the categories; on the right, the apps of the highlighted one.
 | Category | Apps |
 |---|---|
 | `TOOLS` | `DIAGNOSTIC`, `SCOPE`, `GFX DEMO` |
-| `TRIGGERS` | `RATCHET`, `CATALYST` |
+| `TRIGGERS` | `RATCHET`, `CATALYST`, `WEAVE` |
 | `SOUND` | `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR` |
-| `SEQUENCE` | `MELODY`, `RHYTHM`, `NOTES`, `RECORDER` |
+| `SEQUENCE` | `MELODY`, `NOTES`, `RECORDER` |
 | `MODULATION` | `CONTOUR` |
 
 * The left encoder picks the category, the right one the app; `up` and
@@ -188,11 +188,11 @@ was. No pixel stays lit over the loop, which spares the OLED.
 A long press of the right encoder **freezes** the shown app
 (journal/D-049): its title bar turns to inverse video and it plays on as it
 was, while the panel goes through its settings, its CV inputs and, for
-`MELODY`, `NOTES` and `RHYTHM`, its steps, unheard. `NOTES` and `RHYTHM`
+`MELODY`, `NOTES` and `WEAVE`, its steps, unheard. `NOTES` and `WEAVE`
 draw nothing at random meanwhile, playing on the steps they had drawn. The
 release of the next long press publishes every change at once. While frozen,
 `up`, `down`, the app menu and the routing page do nothing. In `MELODY`'s
-step editor the long press still draws a new note, in `RHYTHM`'s a new beat.
+step editor the long press still draws a new note, in `WEAVE`'s a new beat.
 
 ### An app's CV inputs
 
@@ -221,13 +221,13 @@ a converter, whether that port goes to a jack or not.
 | `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs; its guide: [`crates/oc-core/src/apps/scope/README.md`](crates/oc-core/src/apps/scope/README.md) |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
 | `CATALYST`   | four trigger lanes derived from one pattern, with accents, in the style of the Multi Repetitor: the four outputs each pick a lane, its accents or the loop's start (below) |
+| `WEAVE`      | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: triggers, gates, accents and a trigger per pass, for `NOTES` or any app to read (below) |
 | `TONE`       | a test tone at one pitch on the four outputs: a sine on A, a triangle on B, a sawtooth on C and a square on D; `NOTE` and `LEVEL`, the pitch played in the title as its nearest note and cents; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`    | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
 | `ENTROPIC`   | a noise in the manner of a noise plethora: one of seventeen algorithms through a resonant filter, a trigger's envelope, a random CV beside it, its spectrum and the distribution of its levels drawn live (below) |
 | `MORTAR`     | a percussion voice struck by `TR1`, accented by `TR2`: a kick in nine models (`808`, `909`, `FM`, `ACOUSTIC`, `HARD`, `BASS`, `LAYER`, `SIMMONS`, `RESONANT`), its sweep, decay, tone, click and drive, the hit drawn as it will sound (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
-| `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: triggers, gates, accents and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
 | `RECORDER`   | records up to two CVs or gates, then plays them back, free or on a clock (below) |
 | `CONTOUR`    | a multi-model envelope generator (nine models) and two-quadrant CV modulator with a live silhouette on screen (below) |
@@ -383,10 +383,10 @@ encoder edits its steps there.
 How it plays, every setting and its input:
 [`crates/oc-core/src/apps/melody/README.md`](crates/oc-core/src/apps/melody/README.md).
 
-### `RHYTHM` and `NOTES`
+### `WEAVE` and `NOTES`
 
-`MELODY` split in two, kept beside it to compare (journal/D-058). `RHYTHM`
-makes the rhythm: which steps play, rest or tie, and how long each lasts,
+`MELODY` split in two, kept beside it to compare (journal/D-058). `WEAVE`
+(journal/D-new-weave) makes the rhythm: which steps play, rest or tie, and how long each lasts,
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
 `SKEW`), and which are accented (`ACCENTS`). Three more voices read the
 first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),
@@ -396,13 +396,13 @@ step that plays), `GATE1`, `ACC1` (5 V while the step that played last was
 accented) and `LOOP` (a pulse per pass).
 `NOTES` makes the pitches, as `MELODY` does, a step per rising edge on its
 `CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`
-and `GATE <- 1:OUT2` (`RHYTHM` in slot 1) make the pair play a note per
+and `GATE <- 1:OUT2` (`WEAVE` in slot 1) make the pair play a note per
 step that plays, the pitch and its gate on the same tick: what `MELODY`
 plays when every step does. Alone, `NOTES` takes a clock on `TR1`, its gate as wide as the
 clock's pulses.
 
 How they play, every setting and its input:
-[`crates/oc-core/src/apps/rhythm/README.md`](crates/oc-core/src/apps/rhythm/README.md),
+[`crates/oc-core/src/apps/weave/README.md`](crates/oc-core/src/apps/weave/README.md),
 [`crates/oc-core/src/apps/notes/README.md`](crates/oc-core/src/apps/notes/README.md).
 
 ### `RECORDER`
@@ -458,6 +458,7 @@ Every model, setting, CV input and probe observable:
 ### Assigning an input
 
 In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
+In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows
@@ -518,7 +519,7 @@ them at the bottom):
 
 The module keeps eight patches of its own (journal/D-060): what each slot
 runs, where its outputs go, what its inputs read, every setting, every CV
-assignment and an applet's own state (`MELODY`'s, `NOTES`' and `RHYTHM`'s
+assignment and an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
 steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.

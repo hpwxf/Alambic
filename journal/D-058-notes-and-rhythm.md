@@ -1,12 +1,12 @@
-# D-058 — Pitches on one side, rhythm on the other: `NOTES` and `RHYTHM`, beside `MELODY`
+# D-058 — Pitches on one side, rhythm on the other: `NOTES` and `WEAVE`, beside `MELODY`
 
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-ports](#r-new-ports)) |
+| **Date** | 2026-12-16 (last revision, [R-new-renamed](#r-new-renamed)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent) and [R-new-ports](#r-new-ports): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports) and [R-new-renamed](#r-new-renamed): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -75,7 +75,7 @@ accent, the duration's weight, could not be told from the screen nor set by hand
 
 **What `NOTES` gives as its gate:**
 
-* nothing, `RHYTHM`'s gate routed directly;
+* nothing, `WEAVE`'s gate routed directly;
 * a gate of its own, with a tempo;
 * the echo of a `GATE` input, in the same tick as the pitch.
 
@@ -110,10 +110,11 @@ accent, the duration's weight, could not be told from the screen nor set by hand
 Usage details (settings, ranges, controls, screen) are in the guides, `crates/oc-core/src/apps/rhythm/README.md`
 and `crates/oc-core/src/apps/notes/README.md`. This field keeps the choices.
 
-**Two new applets** in the `SEQUENCE` category, `AppId::Rhythm` and `AppId::Notes` (after `ACIDITY`). `MELODY` is put
+**Two new applets**: `AppId::Notes` in the `SEQUENCE` category (after `ACIDITY`), and `AppId::Weave`, in `TRIGGERS`
+after `CATALYST` ([R-new-renamed](#r-new-renamed)). `MELODY` is put
 back as on `master`: code, tests, reference screens and guide. Its one difference is a name, `CHANGE` ([R3](#r3)).
 
-**`RHYTHM`**, the branch's rhythm alone (`apps/rhythm/`, `timing.rs` and `pattern.rs`):
+**`WEAVE`**, the branch's rhythm alone (`apps/weave/`, `timing.rs` and `pattern.rs`):
 
 * inputs `CLOCK`, `RESET`;
 * four ports, `OUT1` to `OUT4`, each picking its signal among the voices' since
@@ -132,7 +133,7 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
   (`Rest::Follows`, D-046): alone, `NOTES` gives a gate as wide as the clock's;
 * the editor: the right encoder moves the note by a degree, the right click draws a new note for the step.
 
-**The link**: `RHYTHM` → `NOTES` through the routing page, its ports as at start (`CLOCK <- n:OUT1`,
+**The link**: `WEAVE` → `NOTES` through the routing page, its ports as at start (`CLOCK <- n:OUT1`,
 `RESET <- n:OUT4`, `GATE <- n:OUT2`, [R-new-ports](#r-new-ports)), the slots updated in routing order (D-048). The pair plays a note per step that plays
 ([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger, a gate and a loop's start can clock `NOTES`.
 
@@ -175,10 +176,10 @@ the same tick, so that first trigger plays its first step.
 **The code**: `NOTES` has its own `sequence.rs` (the places), a deliberate copy of `MELODY`'s on `master`. It draws
 `scale` and `window` from `melody`.
 
-**Freeze (D-049)**: each frozen applet holds its own draws (`App::hold_draws`). Freezing `NOTES` lets `RHYTHM` draw.
+**Freeze (D-049)**: each frozen applet holds its own draws (`App::hold_draws`). Freezing `NOTES` lets `WEAVE` draw.
 `MELODY` does not hold its draws.
 
-**Patch (D-050)**: each applet's own state (`NOTES`'s places; `RHYTHM`'s ranks, weights, own durations and accent ranks, [R-new-binary-accent](#r-new-binary-accent)) goes
+**Patch (D-050)**: each applet's own state (`NOTES`'s places; `WEAVE`'s ranks, weights, own durations and accent ranks, [R-new-binary-accent](#r-new-binary-accent)) goes
 through `save_state` / `load_state`, written as bytes in the file.
 
 ## 4. Why
@@ -187,12 +188,12 @@ through `save_state` / `load_state`, written as bytes in the file.
   `MELODY` does not move. D-047 records the move in its [R6](D-047-melody-applet.md#r6).
 * **One rhythm applet first, with a port contract, rather than one per style now.** Any generator that offers a
   trigger, a gate and a loop's start can clock `NOTES`. The Multi Repetitor style (several trigger lanes, accents, a
-  Euclidean pattern) is a later lot, an applet or modes of `RHYTHM`, to decide in use. The Gamut Repetitor style
+  Euclidean pattern) is a later lot, an applet or modes of `WEAVE`, to decide in use. The Gamut Repetitor style
   belongs to the pitches: one `NOTES` instance per lane.
 * **A copy of the drawing rather than a shared module.** If one of the two ways is abandoned, nothing is to be
   untangled. `scale` and `window` move to a shared module if `MELODY` goes.
 * **Routing order rather than a tick's delay.** The pitch and the gate change in the same tick.
-* **The gate echoed by `NOTES` rather than `RHYTHM`'s gate routed directly.** A downstream module that samples the
+* **The gate echoed by `NOTES` rather than `WEAVE`'s gate routed directly.** A downstream module that samples the
   pitch on the gate's edge (sample and hold, quantiser, digital voice) reads the right note. The trigger delay
   (D-053) applies to both inputs at once: pitch and gate stay together.
 * **A rest that sends nothing rather than a trigger without a gate** ([R-new-trig-plays](#r-new-trig-plays)). What `TRIG` counts and what
@@ -225,7 +226,7 @@ through `save_state` / `load_state`, written as bytes in the file.
 * Too many absorbed steps on a fast clock: a shorter trigger on internal ports, to the tick.
 * A second rhythm generator that does not fit the contract (a trigger, a gate, a loop's start): review it before
   adding a third.
-* A freeze of `NOTES` that surprises because `RHYTHM` keeps drawing: hold every instance.
+* A freeze of `NOTES` that surprises because `WEAVE` keeps drawing: hold every instance.
 * A fixed plan too slow to follow a CV on `VARIATION`: redistribute the rest of the current group.
 * Bursts too systematic after a long note: choose where the compensation goes, or the variable-note-count model in
   a second app.
@@ -336,3 +337,11 @@ through `save_state` / `load_state`, written as bytes in the file.
   `LOOP` had, so another instance reading them by lane reads the same. A patch saved before finds no port by the
   former names: they keep the jacks a fresh instance gives them.
 * The contract `NOTES` follows is a trigger, a gate and a loop's start, whatever ports carry them.
+
+<a id="r-new-renamed"></a>
+
+### R-new-renamed — 2026-12-16: `RHYTHM` becomes `WEAVE`
+
+* The rhythm applet, now in four voices ([D-new-weave](D-new-weave.md)), is renamed `WEAVE` and moves to the
+  `TRIGGERS` column, after `CATALYST`; `AppId::Weave`, `apps/weave/`. A patch or a probe's file that names `RHYTHM`
+  no longer finds it. The text above names it `WEAVE`; the revisions before this one keep `RHYTHM`.

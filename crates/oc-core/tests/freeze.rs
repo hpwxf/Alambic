@@ -266,10 +266,10 @@ fn a_freeze_with_the_pool_full_loses_no_assignment() {
 fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
     use oc_core::apps::notes::NotesApp;
     use oc_core::apps::param::ParamValue;
-    use oc_core::apps::rhythm::RhythmApp;
+    use oc_core::apps::weave::WeaveApp;
 
     /// An applet frozen alone, its CHANGE (parameter 1) at 100 %, and what it
-    /// draws: NOTES's places, RHYTHM's ranks.
+    /// draws: NOTES's places, WEAVE's ranks.
     struct Case {
         id: AppId,
         drawn: fn(&MockEngine) -> Vec<u16>,
@@ -280,9 +280,9 @@ fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
             drawn: |engine| engine.app::<NotesApp>().sequence().places().to_vec(),
         },
         Case {
-            id: AppId::Rhythm,
+            id: AppId::Weave,
             drawn: |engine| {
-                let ranks = engine.app::<RhythmApp>().pattern().ranks();
+                let ranks = engine.app::<WeaveApp>().pattern().ranks();
                 let ranks = ranks.plays.iter().chain(&ranks.weights);
                 ranks.map(|&rank| u16::from(rank)).collect()
             },

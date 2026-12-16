@@ -1,4 +1,4 @@
-//! `RHYTHM`'s steps: each one's [`Beat`], where the clock is in them, and
+//! `WEAVE`'s steps: each one's [`Beat`], where the clock is in them, and
 //! how a beat is drawn (journal/D-058, from `MELODY`'s rhythm, journal/D-047,
 //! revisions of 2026-11-27).
 //!

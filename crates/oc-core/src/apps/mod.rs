@@ -41,12 +41,12 @@ pub mod order;
 pub mod param;
 pub mod ratchet;
 pub mod recorder;
-pub mod rhythm;
 pub mod scope;
 mod snapshot;
 pub mod sound;
 pub mod supersaw;
 pub mod tone;
+pub mod weave;
 mod wires;
 
 use core::any::Any;
@@ -69,11 +69,11 @@ use crate::apps::order::{Link, Links};
 use crate::apps::param::{ParamSpec, ParamValue, Refused};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::recorder::RecorderApp;
-use crate::apps::rhythm::RhythmApp;
 use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
+use crate::apps::weave::WeaveApp;
 pub use crate::apps::wires::{End, Wire};
 use crate::arena::Memory;
 use crate::audio::{Route, Routed};
@@ -857,10 +857,6 @@ pub enum AppId {
     /// ladder, an envelope, an accent and a slide, on A, its envelope on B
     /// (journal/D-051).
     Acidity,
-    /// `MELODY`'s rhythm alone: a trigger per step, a gate, the step's
-    /// weight and the loop's start, for `NOTES` or any applet to read
-    /// (journal/D-058).
-    Rhythm,
     /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
     /// tick its note changes (journal/D-058).
     Notes,
@@ -879,6 +875,11 @@ pub enum AppId {
     /// A percussion voice, its instrument picked (a kick in nine models)
     /// (journal/D-072).
     Mortar,
+    /// `MELODY`'s rhythm alone, its durations shared over groups of clock
+    /// periods, in four voices, three derived from the first: triggers,
+    /// gates, accents and the loop's start, for `NOTES` or any applet to
+    /// read (journal/D-058, D-new-weave).
+    Weave,
 }
 
 impl AppId {
@@ -894,13 +895,13 @@ impl AppId {
         Self::Nothing,
         Self::Melody,
         Self::Acidity,
-        Self::Rhythm,
         Self::Notes,
         Self::Entropic,
         Self::Recorder,
         Self::Contour,
         Self::Catalyst,
         Self::Mortar,
+        Self::Weave,
     ];
 
     /// Zero-based index of this app.
@@ -932,7 +933,7 @@ impl AppId {
             Self::Nothing => "-",
             Self::Melody => "MELODY",
             Self::Acidity => "ACIDITY",
-            Self::Rhythm => "RHYTHM",
+            Self::Weave => "WEAVE",
             Self::Notes => "NOTES",
             Self::Entropic => "ENTROPIC",
             Self::Recorder => "RECORDER",
@@ -947,11 +948,11 @@ impl AppId {
     pub const fn category(self) -> Category {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
-            Self::Ratchet | Self::Catalyst => Category::Triggers,
+            Self::Ratchet | Self::Catalyst | Self::Weave => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic | Self::Mortar => {
                 Category::Sound
             }
-            Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
+            Self::Melody | Self::Notes | Self::Recorder => Category::Sequence,
             Self::Contour => Category::Modulation,
             Self::Nothing => Category::Empty,
         }
@@ -1035,8 +1036,8 @@ pub enum Instance {
     Melody(MelodyApp),
     /// See [`AppId::Acidity`].
     Acidity(AcidityApp),
-    /// See [`AppId::Rhythm`].
-    Rhythm(RhythmApp),
+    /// See [`AppId::Weave`].
+    Weave(WeaveApp),
     /// See [`AppId::Notes`].
     Notes(NotesApp),
     /// See [`AppId::Entropic`].
@@ -1067,7 +1068,7 @@ impl Instance {
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
-            Self::Rhythm(app) => app,
+            Self::Weave(app) => app,
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
@@ -1090,7 +1091,7 @@ impl Instance {
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
-            Self::Rhythm(app) => app,
+            Self::Weave(app) => app,
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
@@ -2016,6 +2017,18 @@ mod tests {
             assert_eq!(AppId::from_index(expected), Some(id));
         }
         assert_eq!(AppId::from_index(AppId::ALL.len()), None);
+    }
+
+    #[test]
+    fn weave_follows_catalyst_in_triggers() {
+        let triggers = AppId::ALL
+            .into_iter()
+            .filter(|id| id.category() == super::Category::Triggers);
+        assert!(
+            triggers.eq([AppId::Ratchet, AppId::Catalyst, AppId::Weave]),
+            "the menu's order"
+        );
+        assert_eq!(AppId::Weave.name(), "WEAVE");
     }
 
     #[test]

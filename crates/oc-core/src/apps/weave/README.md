@@ -1,13 +1,13 @@
-# `RHYTHM` — a random rhythm, its durations shared over the clock
+# `WEAVE` — a random rhythm in four voices, its durations shared over the clock
 
-`RHYTHM` is `MELODY`'s rhythm on its own (journal/D-058): a looping pattern
+`WEAVE` is `MELODY`'s rhythm on its own (journal/D-058): a looping pattern
 of steps that play, rest or tie, each lasting its share of a group of clock
 periods. It plays no pitch: it writes triggers, gates and accents for
 another app to read, `NOTES` first of all, or for a module downstream. It
 plays four voices: the first drawn at random and edited by hand, the three
 others derived from it (journal/D-new-weave), each starting its notes at
 other times within a group, all of them together at the next. It sits in
-the `SEQUENCE` column of the app menu, after `MELODY`.
+the `TRIGGERS` column of the app menu, after `CATALYST`.
 
 ## Patching
 
@@ -41,11 +41,11 @@ routing page:
 | `RESET` | `n:OUT4` (`LOOP`) | both loops start together on every pass |
 | `GATE` | `n:OUT2` (`GATE1`) | `NOTES` plays the gate on the tick its note changes |
 
-where `n` is `RHYTHM`'s slot. The pair plays a note per step that plays:
+where `n` is `WEAVE`'s slot. The pair plays a note per step that plays:
 the notes follow one another over the steps heard, where `MELODY` skips the
 note of a rest. With every step playing (`DENSITY` 100 %, as at start) and
 equal `LENGTH`s, it plays what `MELODY` plays; with default settings,
-exactly. The host updates `RHYTHM`
+exactly. The host updates `WEAVE`
 before the apps that read it, so they see its ports on the same tick
 (journal/D-048, revision of 2026-12-05).
 
@@ -189,7 +189,7 @@ first and the last; the right one changes it.
 
 ## Editing the steps
 
-A click on the **left encoder** enters the steps; `EDIT` replaces `RHYTHM`
+A click on the **left encoder** enters the steps; `EDIT` replaces `WEAVE`
 in the title, and the edited step's duration shows at the right, as a note
 value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`; for
 `FREE`, in 1/96, and 1/192 for its finest), after a `~` while it is its
@@ -231,7 +231,7 @@ No setting has an input at start.
 
 ## The screen
 
-* **Title bar**: `RHYTHM` (or `EDIT`), the step reached last (or edited) out
+* **Title bar**: `WEAVE` (or `EDIT`), the step reached last (or edited) out
   of the loop's length (`06/16`; `--/16` while armed), and at the right the
   clock's tempo, as `RATCHET` shows it (`120 BPM`; `--- BPM` until two
   clocks give it); in the editor, the edited step's duration in its place.
@@ -258,9 +258,9 @@ The parameters are those of the table above, by name, but `REROLL`. `STEP`
 (from 1) can be read; `REROLL` and `RESET` are actions.
 
 ```sh
-cargo probe app rhythm
-cargo probe set rhythm variation 60
-cargo probe act rhythm reroll
+cargo probe app weave
+cargo probe set weave variation 60
+cargo probe act weave reroll
 ```
 
 The beats (accents included) and the durations given are not parameters; `cargo probe save`

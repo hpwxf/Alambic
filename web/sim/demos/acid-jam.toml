@@ -79,7 +79,7 @@ effect = "ADD"
 
 [[slot]]
 slot = 3
-app = "RHYTHM"
+app = "WEAVE"
 
 [slot.outputs]
 OUT1 = "OFF"

@@ -1,4 +1,4 @@
-//! The Rhythm applet (journal/D-058, D-new-weave): `MELODY`'s rhythm without its
+//! The Weave applet (journal/D-058, D-new-weave): `MELODY`'s rhythm without its
 //! pitches, a looping pattern of steps that play, rest or tie, each lasting
 //! its share of a group of clock periods.
 //!
@@ -450,7 +450,7 @@ impl Settings {
     }
 }
 
-/// What `RHYTHM` is set by (journal/D-043), in the order of the screen.
+/// What `WEAVE` is set by (journal/D-043), in the order of the screen.
 #[expect(
     clippy::cast_possible_wrap,
     clippy::cast_possible_truncation,
@@ -483,7 +483,7 @@ pub const PARAM_SPECS: [ParamSpec; 18] = [
     ParamSpec::number("FACTOR 4", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
 ];
 
-/// What `RHYTHM` can be read for: the step reached last, from 1.
+/// What `WEAVE` can be read for: the step reached last, from 1.
 #[expect(
     clippy::cast_possible_wrap,
     clippy::cast_possible_truncation,
@@ -497,7 +497,7 @@ pub const OBSERVABLES: [ParamSpec; 1] = [ParamSpec::number(
     Unit::None,
 )];
 
-/// What `RHYTHM` can be asked to do: draw the whole pattern anew, as
+/// What `WEAVE` can be asked to do: draw the whole pattern anew, as
 /// `REROLL` does; arm it, as `RESET` does.
 pub const ACTIONS: [&str; 2] = ["REROLL", "RESET"];
 
@@ -583,7 +583,7 @@ fn fills(beat: Beat, rhythm: Rhythm, factor: u8) -> bool {
 /// A looping rhythm: a trigger per step, a gate, an accent and the loop's
 /// start.
 #[derive(Debug, Clone)]
-pub struct RhythmApp {
+pub struct WeaveApp {
     settings: Settings,
     pattern: Pattern,
     /// The rate of `CLOCK`, which the durations are shares of.
@@ -621,7 +621,7 @@ pub struct RhythmApp {
     voices: [Voice; DERIVED],
 }
 
-impl RhythmApp {
+impl WeaveApp {
     /// The default settings, a pattern drawn, armed.
     #[must_use]
     pub fn new() -> Self {
@@ -1114,7 +1114,7 @@ impl RhythmApp {
         let lit = TextStyle::lit(&FONT_5X8);
         let (title, step) = match self.editing {
             Some(step) => ("EDIT", Some(step)),
-            None => ("RHYTHM", self.pattern.position()),
+            None => ("WEAVE", self.pattern.position()),
         };
         text::draw(frame, title, Point::new(TITLE_LEFT, 0), lit);
         let mut at = TextBuf::<8>::new();
@@ -1474,7 +1474,7 @@ const INPUTS: [InputPort; 2] = [
     InputPort::new("RESET", InputKind::Trigger, 1),
 ];
 
-impl App for RhythmApp {
+impl App for WeaveApp {
     /// Draws the pattern and sets the outputs.
     fn start(&mut self, _: &Blank) {
         self.pattern.draw_all(self.settings.length);
@@ -1523,15 +1523,15 @@ impl App for RhythmApp {
     }
 
     fn id(&self) -> AppId {
-        AppId::Rhythm
+        AppId::Weave
     }
 
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
-        RhythmApp::update(self, input, assigned).into()
+        WeaveApp::update(self, input, assigned).into()
     }
 
     fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
-        RhythmApp::render(self, frame, context, assigned);
+        WeaveApp::render(self, frame, context, assigned);
     }
 
     fn output_ports(&self) -> &'static [Port] {
@@ -1663,7 +1663,7 @@ fn skew_marks(skew: i8) -> [i32; marks::MARKS] {
     marks::crowd(2 * skew * 1_000 / i32::from(MAX_SKEW))
 }
 
-impl Default for RhythmApp {
+impl Default for WeaveApp {
     fn default() -> Self {
         Self::new()
     }
@@ -1675,7 +1675,7 @@ mod tests {
 
     use std::vec::Vec;
 
-    use super::{FIELDS, PAGES, PARAM_SPECS, RhythmApp, Setting, Settings, sweep};
+    use super::{FIELDS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep};
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
     use crate::fmt::TextBuf;
@@ -1708,13 +1708,13 @@ mod tests {
     fn every_value_fits_its_column() {
         for setting in Setting::ALL {
             let mut value = TextBuf::<16>::new();
-            RhythmApp::write_value(setting, &Settings::DEFAULT, &mut value);
+            WeaveApp::write_value(setting, &Settings::DEFAULT, &mut value);
             assert!(value.as_str().len() <= 9, "{setting:?}: {}", value.as_str());
         }
     }
 
     /// A tick of `micros`, `CLOCK` as given.
-    fn tick_of(app: &mut Standalone<RhythmApp>, micros: u32, clock: bool) -> [i32; 4] {
+    fn tick_of(app: &mut Standalone<WeaveApp>, micros: u32, clock: bool) -> [i32; 4] {
         let mut triggers = [false; TRIGGER_CHANNELS];
         triggers[0] = clock;
         app.update(&InputSnapshot {
@@ -1726,13 +1726,13 @@ mod tests {
     }
 
     /// A tick of 1 ms, `CLOCK` as given.
-    fn tick(app: &mut Standalone<RhythmApp>, clock: bool) -> [i32; 4] {
+    fn tick(app: &mut Standalone<WeaveApp>, clock: bool) -> [i32; 4] {
         tick_of(app, 1_000, clock)
     }
 
     #[test]
     fn a_step_pulses_trig_for_a_tick_and_loop_on_the_first() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         let (mut trigs, mut loops) = ([0; 16], [0; 2]);
         let (mut trig_count, mut loop_count) = (0, 0);
         // Sixteen clocks of 10 ms, 2 ms high: eight steps, twice round.
@@ -1754,7 +1754,7 @@ mod tests {
     #[test]
     fn the_title_shows_the_clocks_tempo() {
         use crate::framebuffer::FrameBuffer;
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         assert_eq!(app.tempo.bpm(), None, "unknown before two clocks");
         // A clock every 125 ms: 480 BPM, sixteenths at 120.
         for ms in 0..500 {
@@ -1787,7 +1787,7 @@ mod tests {
     #[test]
     fn the_editor_gives_a_step_from_a_grid_unit_to_its_whole_group() {
         use super::timing::Ticks;
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         // GRID 1/64T: a unit of 8 ticks.
         app.set(7, ParamValue::Choice(7)).unwrap();
         let (app, assigned) = app.parts_mut();
@@ -1813,12 +1813,12 @@ mod tests {
 
     #[test]
     fn the_editors_click_cycles_a_step_normal_accent_silence() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         // At start every step plays, none accented: NORMAL.
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
         let rhythm = app.with_inputs(&assigned).rhythm;
-        let state = |app: &RhythmApp| {
+        let state = |app: &WeaveApp| {
             let beat = app.pattern.beat(3);
             (beat.plays(rhythm), beat.accented(rhythm))
         };
@@ -1845,7 +1845,7 @@ mod tests {
     #[test]
     fn in_free_a_step_goes_down_to_a_48th_of_a_period() {
         use super::timing::Ticks;
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.set(7, ParamValue::Choice(8)).unwrap();
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
@@ -1857,7 +1857,7 @@ mod tests {
 
     #[test]
     fn a_rest_pulses_neither_trig_nor_gate() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.set(2, ParamValue::Number(0)).unwrap();
         app.set(ACCENTS, ParamValue::Number(100)).unwrap();
         let mut seen = [false; 4];
@@ -1885,7 +1885,7 @@ mod tests {
     #[test]
     fn accent_is_high_on_an_accented_step_and_held_over_a_rest() {
         use crate::apps::common::steps::HIGH_MV;
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.set(ACCENTS, ParamValue::Number(100)).unwrap();
         app.pattern.set_plays(1, false);
         // Step 0 from 0 ms, the rest from 10 ms, step 2 from 20 ms.
@@ -1921,12 +1921,12 @@ mod tests {
         };
         let mut bytes = [0; 256];
         let used = postcard::to_slice(&before, &mut bytes).unwrap().len();
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.load_state(&bytes[..used]).unwrap();
         let ranks = app.pattern.ranks();
         assert_eq!(ranks.plays, before.plays);
         assert_eq!(ranks.durations, before.durations);
-        let accented = |app: &Standalone<RhythmApp>| {
+        let accented = |app: &Standalone<WeaveApp>| {
             let rhythm = app.with_inputs(&app.assigned()).rhythm;
             (0..MAX_STEPS)
                 .filter(|&step| app.pattern.beat(step).accented(rhythm))
@@ -1940,7 +1940,7 @@ mod tests {
     #[test]
     fn accent_moves_only_with_trig_even_when_the_steps_are_redrawn() {
         use crate::apps::common::steps::HIGH_MV;
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         // One step, redrawn at every clock, playing one time in two or so.
         app.set(0, ParamValue::Number(1)).unwrap();
         app.set(1, ParamValue::Number(100)).unwrap();
@@ -1964,7 +1964,7 @@ mod tests {
     fn a_bar_stands_tall_when_accented_low_when_plain_whatever_its_weight() {
         use super::pattern::{ACCENTED, PLAIN, RANK_DRAWN_MAX};
         use crate::framebuffer::{FrameBuffer, HEIGHT_I32};
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         let mut ranks = app.pattern.ranks();
         ranks.accents = [PLAIN; super::pattern::MAX_STEPS];
         ranks.accents[0] = ACCENTED;
@@ -1991,13 +1991,13 @@ mod tests {
     fn the_derived_voices_lie_under_the_first_by_their_own_durations() {
         use super::{VOICE_ROW, VOICES_TOP};
         use crate::framebuffer::{FrameBuffer, WIDTH_I32};
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         // The low pixel of each row's bars, the first voice's then the
         // others'.
         let rows = [VOICES_TOP - 2]
             .into_iter()
             .chain((1..4).map(|voice| VOICES_TOP + VOICE_ROW * voice - 1));
-        let starts = |app: &Standalone<RhythmApp>, y: i32| {
+        let starts = |app: &Standalone<WeaveApp>, y: i32| {
             let mut frame = FrameBuffer::new();
             app.render_steps(&mut frame, &app.assigned());
             (1..WIDTH_I32)
@@ -2038,7 +2038,7 @@ mod tests {
         for (index, name) in SIGNAL_NAMES.iter().enumerate() {
             assert_eq!(Signal::from_index(index).index(), index, "{name}");
         }
-        let mut picked = Standalone::new(RhythmApp::new());
+        let mut picked = Standalone::new(WeaveApp::new());
         // OUT1 the loop, OUT2 the triggers, OUT3 the gate, OUT4 the accent.
         for (port, signal) in [(10, Signal::Loop), (11, Signal::Trig(0))]
             .into_iter()
@@ -2048,7 +2048,7 @@ mod tests {
             picked.set(port, ParamValue::Choice(choice)).unwrap();
         }
         picked.set(ACCENTS, ParamValue::Number(50)).unwrap();
-        let mut plain = Standalone::new(RhythmApp::new());
+        let mut plain = Standalone::new(WeaveApp::new());
         plain.set(ACCENTS, ParamValue::Number(50)).unwrap();
         for ms in 0..400 {
             let [trig, gate, accent, looped] = tick(&mut plain, ms % 10 < 2);
@@ -2062,7 +2062,7 @@ mod tests {
 
     /// The clocks of `clocks` periods of 10 ms each port pulsed on, `OUT1`
     /// carrying the first voice's triggers and `OUT2` the second's.
-    fn triggers(app: &mut Standalone<RhythmApp>, clocks: usize) -> [Vec<usize>; 2] {
+    fn triggers(app: &mut Standalone<WeaveApp>, clocks: usize) -> [Vec<usize>; 2] {
         use super::Signal;
         for (port, voice) in [(10, 0), (11, 1)] {
             let choice = u8::try_from(Signal::Trig(voice).index()).unwrap();
@@ -2085,7 +2085,7 @@ mod tests {
 
     #[test]
     fn a_derived_voice_starts_within_the_first_voices_steps() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         // Wide durations on a fine grid for the first voice, even ones for
         // the second.
         app.set(5, ParamValue::Number(100)).unwrap();
@@ -2110,7 +2110,7 @@ mod tests {
 
     #[test]
     fn fill_plays_in_the_first_voices_rests() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.set(2, ParamValue::Number(50)).unwrap();
         app.set(MODIFY, ParamValue::Choice(4)).unwrap();
         app.set(MODIFY + 1, ParamValue::Number(15)).unwrap();
@@ -2127,7 +2127,7 @@ mod tests {
 
     #[test]
     fn shift_plays_the_first_voice_a_step_later_within_the_group() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.set(2, ParamValue::Number(50)).unwrap();
         // At start: SHIFT, the second voice's factor 1.
         let [first, second] = triggers(&mut app, 16);
@@ -2144,7 +2144,7 @@ mod tests {
 
     #[test]
     fn loop_comes_with_the_first_step_that_plays() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         app.pattern.set_plays(0, false);
         let mut loops = [0; 2];
         let mut count = 0;
@@ -2160,7 +2160,7 @@ mod tests {
 
     #[test]
     fn a_step_too_close_to_the_last_pulse_is_absorbed() {
-        let mut app = Standalone::new(RhythmApp::new());
+        let mut app = Standalone::new(WeaveApp::new());
         // Ticks of half a millisecond, the clock high and low by turns: an
         // edge a millisecond, a pulse two ticks long.
         let mut trigs = 0;

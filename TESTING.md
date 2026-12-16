@@ -1265,12 +1265,12 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 
 ### 9.3n — Rhythm and Notes (journal/D-058)
 
-Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
+Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
-1. `RHYTHM` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
+1. `WEAVE` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
    its routing page: `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`, `GATE <- 1:OUT2`
-   (`RHYTHM`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
+   (`WEAVE`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
    `LOOP`).
    `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
    `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
@@ -1279,21 +1279,21 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    `GATE`: no wrong note at the attack, at any tempo up to a clock of
    200 Hz. Same with a quantiser or a digital voice that samples on the
    gate.
-3. `RHYTHM`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
+3. `WEAVE`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
    no `TRIG1` pulse on a rest and `ACC1` still while `GATE1` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
 4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
    within the pass and comes back to step 1 with `LOOP` at each pass (its
-   title's step reads `01` with `RHYTHM`'s first played step).
+   title's step reads `01` with `WEAVE`'s first played step).
 5. `ACCENTS 50%`, `ACC1` on a scope: 5 V from an accented step to the
    next step that plays, 0 V from a plain one, never a level in between;
    held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
-7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing
+7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `WEAVE` keeps drawing
    (`CHANGE 100%` on it too): the rhythm still changes.
-8. `RHYTHM`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
+8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
    `DENSITY 50%`, `VARIATION 100%`, `GRID 1/64`: at start (`SHIFT`,
    `FACTOR 2` 1) `TRIG2` plays `TRIG1`'s steps one step later within each
    group; `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` pulses evenly, some of

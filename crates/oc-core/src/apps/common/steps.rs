@@ -1,4 +1,4 @@
-//! What the step sequencers `NOTES` and `RHYTHM` share (journal/D-058): a
+//! What the step sequencers `NOTES` and `WEAVE` share (journal/D-058): a
 //! choice walked round by the encoder, the playhead over a column of steps,
 //! a pulse on a port, signed values as the screen writes them.
 

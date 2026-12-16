@@ -117,7 +117,7 @@ steps.
 * `DECAY`: a rising edge on `TRIG` opens the level at once and lets it fall
   to a tenth in `DECAY`, from 2 ms to 2 s; at the top of its course, `OFF`
   (at start), there is no envelope and the noise plays on. `ENTROPIC`
-  becomes a snare or a hat under a clock: `RHYTHM`'s `TRIG` or `RATCHET`'s
+  becomes a snare or a hat under a clock: `WEAVE`'s `TRIG` or `RATCHET`'s
   bursts can play it without a cable (the routing page of `TRIG`).
 * `LOOP` starts the noise again from the same point, at a rate from 10 Hz
   to 10 kHz (one volt per octave); `OFF` at the bottom (at start). A slow

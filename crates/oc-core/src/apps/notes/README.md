@@ -4,11 +4,11 @@
 sequence of notes that a clock steps through and chance rewrites, quantised
 to a scale, with a chord stacked on each. It makes no rhythm: a step per
 rising edge on its `CLOCK`, and the gate it is given passed on. Clocked by
-`RHYTHM`, it plays a note per step that plays, what `MELODY` plays when
+`WEAVE`, it plays a note per step that plays, what `MELODY` plays when
 every step does; clocked by anything else, it is a
 quantised random sequencer, one instance per voice (as a Gamut Repetitor's
 channels). It sits in the `SEQUENCE` column of the app menu, after
-`RHYTHM`.
+`WEAVE`.
 
 ## Patching
 
@@ -26,9 +26,9 @@ The `GATE` output follows the input on the very tick the note changes, so
 that a module downstream that samples the pitch on the gate's edge (a sample
 and hold, a quantiser, many digital voices) reads the new note. With the
 input routed to `OFF`, as at start, it follows whatever `CLOCK` reads: the
-gate is as wide as the clock's pulses. With `RHYTHM` in slot `n`, its ports
+gate is as wide as the clock's pulses. With `WEAVE` in slot `n`, its ports
 as at start, `CLOCK <- n:OUT1`, `RESET <- n:OUT4` and `GATE <- n:OUT2` on
-the routing page make the pair (`RHYTHM`'s guide, *Patching*).
+the routing page make the pair (`WEAVE`'s guide, *Patching*).
 
 A reset alone changes nothing on the outputs. Before the first clock, the
 outputs carry step 1. Settings that change the pitch (`ROOT`, `SCALE`,

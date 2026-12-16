@@ -412,11 +412,11 @@ fn melody_edits_a_step_on_the_screen() {
 }
 
 #[test]
-fn rhythm_lays_its_steps_out_by_duration() {
-    use oc_core::apps::rhythm::timing::Grid;
-    use oc_core::apps::rhythm::{RhythmApp, Setting};
-    let mut simulator = replay("rhythm_durations");
-    let rhythm = simulator.app::<RhythmApp>();
+fn weave_lays_its_steps_out_by_duration() {
+    use oc_core::apps::weave::timing::Grid;
+    use oc_core::apps::weave::{Setting, WeaveApp};
+    let mut simulator = replay("weave_durations");
+    let rhythm = simulator.app::<WeaveApp>();
     assert_eq!(rhythm.pattern().length(), 16);
     assert_eq!(rhythm.settings().shape.variation, 100);
     assert_eq!(rhythm.settings().shape.grid, Grid::ThirtySecond);
@@ -427,18 +427,18 @@ fn rhythm_lays_its_steps_out_by_duration() {
         rhythm.pattern().fixed()[step].is_some(),
         "a duration of its own"
     );
-    assert_screen_matches(&mut simulator, "rhythm_durations");
+    assert_screen_matches(&mut simulator, "weave_durations");
 }
 
 #[test]
-fn rhythm_draws_its_skew_and_its_groups() {
-    use oc_core::apps::rhythm::{RhythmApp, Setting};
-    let mut simulator = replay("rhythm_skew");
-    let rhythm = simulator.app::<RhythmApp>();
+fn weave_draws_its_skew_and_its_groups() {
+    use oc_core::apps::weave::{Setting, WeaveApp};
+    let mut simulator = replay("weave_skew");
+    let rhythm = simulator.app::<WeaveApp>();
     assert_eq!(rhythm.settings().shape.skew, 100);
     assert_eq!(rhythm.selected(), Setting::Skew);
     assert_eq!(rhythm.page(), 1, "the second page");
-    assert_screen_matches(&mut simulator, "rhythm_skew");
+    assert_screen_matches(&mut simulator, "weave_skew");
 }
 
 #[test]
@@ -810,8 +810,8 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody_chord",
         "melody_free",
         "global_page",
-        "rhythm_durations",
-        "rhythm_skew",
+        "weave_durations",
+        "weave_skew",
         "notes",
         "notes_window",
         "patch_page",

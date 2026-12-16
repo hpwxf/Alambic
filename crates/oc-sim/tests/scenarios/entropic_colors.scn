@@ -7,7 +7,7 @@
 # noise as it sounds: a spectrum lying flat from 25 Hz to 18 kHz (the bands
 # are half an octave wide: white would rise to the right), and its levels
 # in a bell.
-ticks 1220
+ticks 1236
 20  button up down
 60  button down down
 70  button up up
@@ -28,8 +28,10 @@ ticks 1220
 220 button down up
 230 button down down
 240 button down up
-260 button right down
-266 button right up
-290 encoder 2 +11
-300 encoder 1 +1
-310 encoder 2 -6
+246 button down down
+252 button down up
+276 button right down
+282 button right up
+306 encoder 2 +11
+316 encoder 1 +1
+326 encoder 2 -6

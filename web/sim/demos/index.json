@@ -3,7 +3,7 @@
     {
       "id": "acid-jam",
       "title": "Acid jam",
-      "about": "A patch captured on the module: NOTES plays a line into ACIDITY (B), RHYTHM and NOTES follow the clock, ENTROPIC's COLOR noise (A, off the speakers) strikes on it and shakes ACIDITY's resonance through its RANDOM port. TR1 is the page's clock.",
+      "about": "A patch captured on the module: NOTES plays a line into ACIDITY (B), WEAVE and NOTES follow the clock, ENTROPIC's COLOR noise (A, off the speakers) strikes on it and shakes ACIDITY's resonance through its RANDOM port. TR1 is the page's clock.",
       "triggers": [
         { "mode": "clock", "bpm": 240, "width": 80 },
         { "mode": "hand" },

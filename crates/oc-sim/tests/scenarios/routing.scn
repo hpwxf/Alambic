@@ -4,7 +4,7 @@
 # SUB (two detents of the left encoder) and turn it down once with the right
 # one: C to OFF, past B and A, SUPERSAW's own. The snapshot shows the title with the app's name, A and B
 # on their jacks, SUB picked and going nowhere.
-ticks 1520
+ticks 1536
 20  button up down
 60  button down down
 70  button up up
@@ -21,9 +21,11 @@ ticks 1520
 176 button down up
 186 button down down
 196 button down up
-210 button right down
-216 button right up
-320 button up down
-1420 button up up
-1440 encoder 1 +2
-1460 encoder 2 -1
+202 button down down
+208 button down up
+226 button right down
+232 button right up
+336 button up down
+1436 button up up
+1456 encoder 1 +2
+1476 encoder 2 -1

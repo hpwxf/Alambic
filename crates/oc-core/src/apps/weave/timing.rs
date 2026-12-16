@@ -1,4 +1,4 @@
-//! When `RHYTHM`'s steps start: each step's duration, redistributed over a
+//! When `WEAVE`'s steps start: each step's duration, redistributed over a
 //! group of steps that always takes as many clock periods as it has steps
 //! (journal/D-058; first written for `MELODY`, journal/D-047, revision of
 //! 2026-11-27, continued 2).

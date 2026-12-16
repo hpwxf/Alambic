@@ -1,4 +1,4 @@
-//! `RHYTHM` clocking `NOTES` through the host (journal/D-058): `TRIG` on
+//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRIG` on
 //! `CLOCK`, `LOOP` on `RESET`, `GATE` on `GATE`, the two updated in the
 //! order of that link (journal/D-048, revision of 2026-12-05).
 
@@ -10,7 +10,7 @@
 use oc_core::apps::melody::MelodyApp;
 use oc_core::apps::notes::NotesApp;
 use oc_core::apps::param::ParamValue;
-use oc_core::apps::rhythm::{RhythmApp, Setting};
+use oc_core::apps::weave::{Setting, WeaveApp};
 use oc_core::apps::{AppId, InputSource};
 use oc_core::platform::TriggerChannel;
 use oc_core::testing::{MockEngine, mock_engine};
@@ -22,10 +22,10 @@ fn tick(engine: &mut MockEngine, clock: bool) {
     engine.tick();
 }
 
-/// `RHYTHM` in slot 0, `NOTES` in slot 1 clocked, reset and gated by it.
+/// `WEAVE` in slot 0, `NOTES` in slot 1 clocked, reset and gated by it.
 fn pair() -> MockEngine {
     let mut engine = mock_engine(0);
-    engine.select_app(AppId::Rhythm);
+    engine.select_app(AppId::Weave);
     assert!(engine.select_app_at(1, AppId::Notes));
     let apps = engine.apps_mut();
     for (input, port) in [(0, 0), (1, 3), (2, 1)] {
@@ -35,7 +35,7 @@ fn pair() -> MockEngine {
     engine
 }
 
-/// Sets `RHYTHM`'s `setting` to `value`.
+/// Sets `WEAVE`'s `setting` to `value`.
 fn set(engine: &mut MockEngine, setting: Setting, value: ParamValue) {
     let index = Setting::ALL.iter().position(|&each| each == setting);
     let app = engine.apps_mut().at_mut(0).unwrap();
@@ -43,13 +43,13 @@ fn set(engine: &mut MockEngine, setting: Setting, value: ParamValue) {
 }
 
 /// What the pair plays on each of `ticks` ticks, a clock of 20 ms (5 ms
-/// high): `NOTES`'s note and gate, and `RHYTHM`'s `TRIG`.
+/// high): `NOTES`'s note and gate, and `WEAVE`'s `TRIG`.
 fn run(engine: &mut MockEngine, ticks: usize) -> Vec<(i32, i32, i32)> {
     (0..ticks)
         .map(|ms| {
             tick(engine, ms % 20 < 5);
             let notes = engine.app::<NotesApp>().outputs();
-            let rhythm = engine.app::<RhythmApp>().outputs();
+            let rhythm = engine.app::<WeaveApp>().outputs();
             (notes[0], notes[3], rhythm[0])
         })
         .collect()
@@ -138,7 +138,7 @@ fn an_absorbed_step_is_realigned_by_loop() {
     let mut realigned = 0;
     for ms in 0..4_000 {
         tick(&mut engine, ms % 20 < 5);
-        let rhythm = engine.app::<RhythmApp>();
+        let rhythm = engine.app::<WeaveApp>();
         let notes = engine.app::<NotesApp>().sequence().position();
         if rhythm.outputs()[3] > 0 {
             assert_eq!(notes, Some(0), "LOOP brings NOTES back to its first step");

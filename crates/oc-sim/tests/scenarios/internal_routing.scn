@@ -7,7 +7,7 @@
 # detents: past CV2 to CV4, to MELODY's first port. Then four clocks on TR1.
 # The snapshot shows the submenu with 1:NOTE, the whole name, as its input, the scale pushed
 # right of it, the CV bar at MELODY's note.
-ticks 1160
+ticks 1176
 20  button up down
 60  button down down
 70  button up up
@@ -32,26 +32,28 @@ ticks 1160
 250 button down up
 260 button down down
 270 button down up
-280 button right down
-286 button right up
-360 button down down
-366 button down up
-460 button up down
-500 button down down
-510 button up up
-510 button down up
-540 encoder 1 -3
-550 encoder 2 +1
-570 button right down
-576 button right up
-620 button right down
-626 button right up
-660 encoder 2 +4
-760 trigger 1 high
-765 trigger 1 low
-860 trigger 1 high
-865 trigger 1 low
-960 trigger 1 high
-965 trigger 1 low
-1060 trigger 1 high
-1065 trigger 1 low
+276 button down down
+282 button down up
+296 button right down
+302 button right up
+376 button down down
+382 button down up
+476 button up down
+516 button down down
+526 button up up
+526 button down up
+556 encoder 1 -3
+566 encoder 2 +1
+586 button right down
+592 button right up
+636 button right down
+642 button right up
+676 encoder 2 +4
+776 trigger 1 high
+781 trigger 1 low
+876 trigger 1 high
+881 trigger 1 low
+976 trigger 1 high
+981 trigger 1 low
+1076 trigger 1 high
+1081 trigger 1 low

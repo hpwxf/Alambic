@@ -3,7 +3,7 @@
 # right encoder for a second: the panel now edits a copy while SUPERSAW plays
 # on. Pick DETUNE and raise it four detents. The snapshot shows the title bar
 # in inverse video and DETUNE at 70 % on the copy; SUPERSAW still plays 50 %.
-ticks 1520
+ticks 1536
 20  button up down
 60  button down down
 70  button up up
@@ -20,9 +20,11 @@ ticks 1520
 176 button down up
 186 button down down
 196 button down up
-210 button right down
-216 button right up
-270 button right down
-1320 button right up
-1370 encoder 1 +1
-1390 encoder 2 +4
+202 button down down
+208 button down up
+226 button right down
+232 button right up
+286 button right down
+1336 button right up
+1386 encoder 1 +1
+1406 encoder 2 +4

@@ -1,0 +1,42 @@
+# oc-sim scenario v1
+# WEAVE's step durations in its editor (journal/D-058): launch WEAVE, fifth
+# down the menu from DIAGNOSTIC (the last of TRIGGERS), make the loop 16
+# steps long, turn VARIATION to 100 % and GRID to 1/32, send three clocks,
+# then enter the editor, move one step on and give it six 1/32 more than its
+# share: a duration of its own, in the title. Each column is as wide as its
+# step lasts, every group of four still four clocks wide, each bar at half
+# height, none accented; absorbed steps a dotted pixel. Under them, the
+# three derived voices' rows, each step a step later than the row above
+# within its group.
+ticks 940
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90 button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+180 button down up
+300 button right down
+306 button right up
+340 encoder 2 +8
+350 encoder 1 +5
+360 encoder 2 +100
+370 encoder 1 +2
+380 encoder 2 +2
+440 trigger 1 high
+445 trigger 1 low
+540 trigger 1 high
+545 trigger 1 low
+640 trigger 1 high
+645 trigger 1 low
+740 button left down
+746 button left up
+790 encoder 1 +1
+840 encoder 2 +6

@@ -84,6 +84,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | part | part | what one output takes from a bank (`Mono`, `Left`, `Right`, `Sub`) |
 | take | enregistrement | what `RECORDER` holds in the arena (D-062) |
 | voice (of a take) | voie | one recorded channel of `RECORDER`, `CV` or `GATE`; not a routing lane, nor the playback `Voice` |
+| voice (of `WEAVE`) | voix | one of `WEAVE`'s four rhythms: the first drawn and edited, the three others derived from it by `MODIFY` and a factor; not the playback `Voice` |
 | range (of a take) | plage (utile) | the part of a take that plays, edited with the left encoder |
 | overview | aperçu | the min / max shape of a take, kept at the end of the arena |
 | timeline | frise | `RATCHET`'s drawing of the burst at the bottom of its screen |
@@ -117,7 +118,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | hold | maintien | how long the evidence keeps an input present (D-024) |
 | strike | frappe | what starts a sound afresh: `ACIDITY`'s note start (`STRIKE`), as opposed to its gate (D-051); `MORTAR`'s hit, on `TRIG`'s rising edge |
 | hit | coup | a step of a pattern that plays (`CATALYST`) |
-| accent | accent | a hit marked louder: `RHYTHM`'s accented step on `ACCENT`, `ACIDITY`'s `ACC`, `CATALYST`'s hit that meets its neighbour lane's |
+| accent | accent | a hit marked louder: `WEAVE`'s accented step on `ACC1` to `ACC4`, `ACIDITY`'s `ACC`, `CATALYST`'s hit that meets its neighbour lane's |
 
 A word that two rows share ("step") is told apart by its context: a plan has steps and lots, a sequence has steps
 and places.
