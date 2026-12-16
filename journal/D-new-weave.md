@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-16 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -105,9 +105,12 @@ accented by its own reading of its step's ranks against `DENSITY` and `ACCENTS`,
 each slot that plays opens its gate for `GATE` percent of its own duration. A
 change of `MODIFY`, of a factor or of the first voice's group takes effect at the next group.
 
-**What a derived voice keeps** between two clocks: its slots' lengths and how its slots find their steps (a shift,
-or whether it fills), not a source per slot, so that every applet instance, as large as the largest (D-038), stays
-within `clippy::large_enum_variant`'s bound.
+**What a derived voice keeps** between two clocks ([R8](#r8)): where its next slot starts, in the group's units, and
+how many it has started; its slots' lengths and sources are rebuilt from the first voice's group as each slot is due,
+once a tick at most. The group's drawn weights and the settings read as it began (`MODIFY`, the factors, the
+durations' shape) are kept once for the three, since a step reached is redrawn under the group; the steps' own
+durations are read as they are, an edit under the group heard from a voice's next slot. Every applet instance being
+as large as the largest (D-038), three plans kept would make `WEAVE` the largest by about 100 bytes.
 
 **The probe**: `WEAVE`'s description, its four ports picking among twelve signals, is the largest, about 1.5 KiB;
 the room kept for a reply (`REPLY_ROOM`, D-029) grows to 1.75 KiB, and the outgoing queue to 5 KiB, so that the
@@ -270,3 +273,14 @@ names the applet `RHYTHM`, does not find it.
 * Ordering the durations rather than only leaning them: a group that holds back then hurries, or rolls into a long
   note, is a gesture `VARIATION` cannot give. The bend below 0 is an octave at most, not two, so that fewer steps
   are absorbed.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-16: the derived voices rebuilt as their slots start
+
+* Each derived voice kept its group's plan, 68 bytes; three made `WEAVE`'s state 712 bytes, every instance as large.
+  A voice now keeps where its next slot starts, and its plan is rebuilt from the group as it began when a slot is
+  due: 544 bytes, `ENTROPIC`'s 608 the largest again.
+* Measured on the host, a group of 32 steps on `FREE`, `FLOW 60 %`, `CONTRAST`: the 320 ticks of a group from 60 to
+  343 µs, about 3 µs a rebuild; its slowest tick unchanged, about 14 µs. Kept the group's weights rather than the
+  pattern's, which a step reached redraws; its own durations live, an edit under a group rarer than its cost.

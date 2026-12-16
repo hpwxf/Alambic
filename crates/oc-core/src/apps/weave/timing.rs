@@ -417,9 +417,17 @@ impl Plan {
     /// the period's prediction between edges, never past the next edge.
     #[must_use]
     pub fn reached(&self, index: usize, edges: u32, since: u32, period: Option<u32>) -> bool {
-        // The step's start and the group's phase in periods times units,
+        self.reached_at(self.onset(index), edges, since, period)
+    }
+
+    /// Whether a slot starting `onset` units into the group is due, as
+    /// [`Self::reached`]: for a plan of the same steps and units whose
+    /// lengths are not kept, a derived voice's.
+    #[must_use]
+    pub fn reached_at(&self, onset: u32, edges: u32, since: u32, period: Option<u32>) -> bool {
+        // The slot's start and the group's phase in periods times units,
         // compared in microseconds.
-        let onset = u64::from(self.onset(index)) * u64::from(self.count);
+        let onset = u64::from(onset) * u64::from(self.count);
         let units = u64::from(self.units);
         match period.filter(|&period| period > 0) {
             Some(period) => {

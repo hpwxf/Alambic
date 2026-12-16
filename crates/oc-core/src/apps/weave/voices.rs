@@ -84,8 +84,9 @@ pub struct Group<'a> {
 }
 
 /// A derived voice's group: its plan, and how its slots find their
-/// sources. Kept small: every applet instance is as large as the largest
-/// (journal/D-038).
+/// sources. Not kept: rebuilt as each slot starts, so that every applet
+/// instance, as large as the largest (journal/D-038), does not hold three
+/// plans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Derived {
     /// The slots' lengths, in the group's units.

@@ -556,12 +556,38 @@ impl Gate {
     }
 }
 
-/// A voice after the first (journal/D-new-weave): its group, derived from
-/// the first voice's, and what it plays.
+/// What the derived voices' groups are rebuilt from as their slots start
+/// (journal/D-new-weave): the first voice's group as it began, since a
+/// step reached is redrawn under it, and the settings read then.
+#[derive(Debug, Clone, Copy)]
+struct Derivation {
+    /// The rule the three voices follow.
+    modify: Modify,
+    /// Each voice's factor.
+    factors: [u8; DERIVED],
+    /// The durations' shape.
+    shape: Shape,
+    /// The group's drawn weights, from its first step.
+    weights: [u8; MAX_STEPS],
+}
+
+impl Derivation {
+    /// Before any group.
+    const NONE: Self = Self {
+        modify: Settings::DEFAULT.modify,
+        factors: Settings::DEFAULT.factors,
+        shape: Settings::DEFAULT.shape,
+        weights: [0; MAX_STEPS],
+    };
+}
+
+/// A voice after the first (journal/D-new-weave): where its group, derived
+/// from the first voice's, is under way, and what it plays.
 #[derive(Debug, Clone, Copy)]
 struct Voice {
-    /// Its group under way, `None` until a group starts.
-    derived: Option<Derived>,
+    /// Where its next slot starts, in the group's units; `None` until a
+    /// group starts.
+    onset: Option<u16>,
     /// Its slots of the group started so far.
     started: u8,
     /// Its trigger, as wide as the clock's pulses ([`WeaveApp::trigger_micros`]).
@@ -577,7 +603,7 @@ struct Voice {
 impl Voice {
     /// Silent, waiting for a group.
     const IDLE: Self = Self {
-        derived: None,
+        onset: None,
         started: 0,
         trigger: Gate::SHUT,
         gate: Gate::SHUT,
@@ -636,6 +662,8 @@ pub struct WeaveApp {
     restored: u32,
     /// The voices after the first.
     voices: [Voice; DERIVED],
+    /// What they are rebuilt from as their slots start.
+    derivation: Derivation,
 }
 
 impl WeaveApp {
@@ -667,6 +695,7 @@ impl WeaveApp {
                 rerolled: 0,
                 restored: 0,
                 voices: [Voice::IDLE; DERIVED],
+                derivation: Derivation::NONE,
             },
             token,
         )
@@ -797,7 +826,7 @@ impl WeaveApp {
         self.pattern.reset();
         self.schedule.arm();
         for voice in &mut self.voices {
-            voice.derived = None;
+            voice.onset = None;
         }
     }
 
@@ -826,14 +855,16 @@ impl WeaveApp {
         let (weights, fixed) = (&weights[first..first + count], &fixed[first..first + count]);
         let plan = Plan::with_fixed(first, weights, fixed, latched.shape);
         self.schedule.begin(plan);
-        let group = Group {
-            plan: &plan,
-            weights,
-            fixed,
+        let mut kept = [0; MAX_STEPS];
+        kept[..count].copy_from_slice(weights);
+        self.derivation = Derivation {
+            modify: latched.modify,
+            factors: latched.factors,
             shape: latched.shape,
+            weights: kept,
         };
-        for (voice, &factor) in self.voices.iter_mut().zip(&latched.factors) {
-            voice.derived = Some(derive(latched.modify, factor, &group));
+        for voice in &mut self.voices {
+            voice.onset = Some(0);
             voice.started = 0;
         }
     }
@@ -846,18 +877,47 @@ impl WeaveApp {
             self.start(index, assigned);
         }
         let edges = self.schedule.edges();
+        let Some(plan) = self.schedule.plan().copied() else {
+            return;
+        };
         for voice in 0..DERIVED {
-            while let Some(derived) = self.voices[voice].derived {
+            // Rebuilt once a tick at most, and only when a slot is due.
+            let mut built = None;
+            while let Some(onset) = self.voices[voice].onset {
                 let index = usize::from(self.voices[voice].started);
-                if index >= derived.plan.count()
-                    || !derived.plan.reached(index, edges, since, period)
+                if index >= plan.count() || !plan.reached_at(u32::from(onset), edges, since, period)
                 {
                     break;
                 }
-                self.voices[voice].started += 1;
+                let Some(derived) = built.or_else(|| self.derived(voice)) else {
+                    break;
+                };
+                built = Some(derived);
+                let state = &mut self.voices[voice];
+                state.started += 1;
+                state.onset = Some(onset.saturating_add(derived.plan.length(index)));
                 self.start_derived(voice, &derived, index, assigned);
             }
         }
+    }
+
+    /// Derived voice `voice`'s group under way, rebuilt from the first
+    /// voice's as it began; `None` before any group. Its steps' own
+    /// durations are read as they are now, an edit under the group heard
+    /// from the voice's next slot.
+    fn derived(&self, voice: usize) -> Option<Derived> {
+        let plan = self.schedule.plan()?;
+        let derivation = &self.derivation;
+        let (first, count) = (plan.first(), plan.count());
+        let fixed = self.pattern.fixed();
+        let group = Group {
+            plan,
+            weights: derivation.weights.get(..count)?,
+            fixed: fixed.get(first..first + count)?,
+            shape: derivation.shape,
+        };
+        let factor = derivation.factors.get(voice).copied()?;
+        Some(derive(derivation.modify, factor, &group))
     }
 
     /// Starts slot `index` of derived voice `voice`'s group with the
@@ -2366,6 +2426,41 @@ mod tests {
 
     /// `MODIFY`'s parameter, then `FACTOR 2` to `FACTOR 4`.
     const MODIFY: usize = 14;
+
+    #[test]
+    fn a_derived_voice_keeps_no_plan_of_its_own() {
+        // Its slots' lengths are rebuilt as each starts: what it keeps is
+        // small beside the 68 bytes of a plan.
+        assert!(
+            core::mem::size_of::<super::Voice>() <= 32,
+            "{}",
+            core::mem::size_of::<super::Voice>()
+        );
+    }
+
+    #[test]
+    fn a_derived_voice_is_rebuilt_from_its_group_as_it_began() {
+        let mut app = Standalone::new(WeaveApp::new());
+        // One group of eight steps, wide durations by weight on a free
+        // grid, the second voice's inverted from the weights, every step
+        // redrawn as it is reached.
+        app.set(6, ParamValue::Number(8)).unwrap();
+        app.set(5, ParamValue::Number(100)).unwrap();
+        app.set(7, ParamValue::Choice(8)).unwrap();
+        app.set(MODIFY, ParamValue::Choice(2)).unwrap();
+        app.set(MODIFY + 1, ParamValue::Number(15)).unwrap();
+        app.set(1, ParamValue::Number(100)).unwrap();
+        tick(&mut app, true);
+        tick(&mut app, false);
+        let began = app.derived(0).unwrap();
+        let weights = app.pattern.weights();
+        // Six clocks into the group: six steps redrawn.
+        for ms in 2..60 {
+            tick(&mut app, ms % 10 < 2);
+        }
+        assert_ne!(app.pattern.weights(), weights);
+        assert_eq!(app.derived(0).unwrap(), began);
+    }
 
     /// The clocks of `clocks` periods of 10 ms each port pulsed on, `OUT1`
     /// carrying the first voice's triggers and `OUT2` the second's.
