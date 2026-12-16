@@ -494,7 +494,13 @@ load rests the outputs for a few milliseconds while the flash is written.
 The module keeps them in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its
 patch. `cargo probe save` and `load` (below) still exchange a patch with a
-computer, as a TOML file.
+computer, as a TOML file. A patches image, the simulator's `--patches` file
+or the browser simulator's *Download patches*, gives its patches as such
+files:
+
+```sh
+cargo xtask patches export patches.bin out/   # out/01-acid-jam.toml…, one per slot, for cargo probe load; same names replaced
+```
 
 ### Calibration wizard
 
@@ -738,7 +744,9 @@ start audio only after a click.
 * **Settings and patches**: what the module saves (`SAVE` on the settings
   screen, the patch page) is kept in the browser and comes back on the next
   visit. *Download* gives the files `--settings` and `--patches` read above;
-  *Load* takes them back.
+  *Load* takes them back. `cargo xtask patches export` turns the patches
+  file into patch files, one per slot, that `cargo probe load` puts on the
+  module.
 * **Record a session**: every gesture and input change, generators
   included, downloaded as a scenario that `cargo sim replay` plays.
 * **Demos**: *Play the demo* starts the module on one of three patches:

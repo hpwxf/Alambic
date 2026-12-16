@@ -704,7 +704,8 @@ impl Simulator {
     /// The engine itself, for a host tool that drives it as a backend
     /// does: the probe's server over this simulator, which turns a patch
     /// file into the browser page's demos (`cargo xtask web`,
-    /// journal/D-064).
+    /// journal/D-064) and a patches image into patch files (`cargo xtask
+    /// patches export`).
     pub const fn engine_mut(&mut self) -> &mut BareMockEngine {
         &mut self.engine
     }
