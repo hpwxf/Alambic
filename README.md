@@ -96,7 +96,7 @@ slot, then the categories; on the right, the apps of the highlighted one.
 | Category | Apps |
 |---|---|
 | `TOOLS` | `DIAGNOSTIC`, `SCOPE`, `GFX DEMO` |
-| `TRIGGERS` | `RATCHET` |
+| `TRIGGERS` | `RATCHET`, `CATALYST` |
 | `SOUND` | `TONE`, `SUPERSAW`, `ACIDITY`, `ENTROPIC` |
 | `SEQUENCE` | `MELODY`, `RHYTHM`, `NOTES`, `RECORDER` |
 | `MODULATION` | `CONTOUR` |
@@ -209,6 +209,7 @@ a converter, whether that port goes to a jack or not.
 | `DIAGNOSTIC` | the I/O diagnostic screen; a development tool, its guide: [`crates/oc-core/src/apps/diagnostic/README.md`](crates/oc-core/src/apps/diagnostic/README.md) |
 | `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs; its guide: [`crates/oc-core/src/apps/scope/README.md`](crates/oc-core/src/apps/scope/README.md) |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
+| `CATALYST`   | four trigger lanes derived from one pattern, with accents, in the style of the Multi Repetitor: the four outputs each pick a lane, its accents or the loop's start (below) |
 | `TONE`       | a test tone at one pitch on the four outputs: a sine on A, a triangle on B, a sawtooth on C and a square on D; `NOTE` and `LEVEL`, the pitch played in the title as its nearest note and cents; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`    | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
@@ -248,6 +249,30 @@ the left encoder's click fires a burst by hand.
 Each burst setting can take an input (*Assigning an input*, below). How a
 burst plays, every setting and its input:
 [`crates/oc-core/src/apps/ratchet/README.md`](crates/oc-core/src/apps/ratchet/README.md).
+
+### `CATALYST`
+
+Four lanes of triggers derived from one base pattern, clocked by `TR1` and
+reset by `TR2` (journal/D-068). Nothing is random: the same
+settings give the same groove.
+
+* `BANK` and `PRIME` pick the base pattern: `NUMERIC` (72 patterns of 16
+  steps built from the Numeric Repetitor's rules), `MOTHER` (30 traditional
+  patterns of 4 to 16 steps), `EUCLID` (33 Euclidean rhythms).
+* `FACTOR 1` to `FACTOR 4` derive each lane from it, as `MODIFY` says:
+  `SHIFT` delays it, `MULT` multiplies it as a binary number, `MASK` masks
+  lanes 3 and 4 before multiplying, as the Numeric Repetitor, `SWAP` takes
+  another pattern of the bank.
+* `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
+  hits too, never twice in a row.
+* `OUT1` to `OUT4` pick what each output carries: a lane (`TRIG1`–`TRIG4`),
+  its accented hits alone (`ACC1`–`ACC4`), or `LOOP`. A hit is high while the clock
+  is.
+
+`PRIME` and the factors can take an input. Every setting, the banks and the
+screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);
+every pattern drawn, and the formulas:
+[`crates/oc-core/src/apps/catalyst/PATTERNS.md`](crates/oc-core/src/apps/catalyst/PATTERNS.md).
 
 ### `SUPERSAW`
 
@@ -395,7 +420,7 @@ Every model, setting, CV input and probe observable:
 
 ### Assigning an input
 
-In `RATCHET`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
+In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows

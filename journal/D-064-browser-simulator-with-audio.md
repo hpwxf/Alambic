@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-15 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -127,9 +127,14 @@ status block. `cargo xtask web`
 renders every applet's guide (D-063) to `sim/guides/<directory>/`, with the images it shows, and writes
 `sim/guides/index.json`, which maps each index of `AppId::ALL` to its guide; it finds an applet's guide by the name in
 its title, and fails on an applet without a guide or with two, a guide that names no applet, a link other than to
-another guide or an address (an anchor included: headings carry no identifier), or an image outside the guide's
-directory. The panel follows the focus, not the app menu's cursor; while the app menu is open, and before
-the module runs, it shows the list of the guides, the applets on offer.
+another guide, a companion page or an address (an anchor included: headings carry no identifier), or an image outside
+the guide's directory. A guide's **companion page**, another Markdown file beside it that it links to (`CATALYST`'s
+`PATTERNS.md`), is rendered beside the guide's page as `<name>.html`, by the same rules, its link to `README.md`
+leading back to the guide ([R4](#r4)). The panel follows the focus, not the app menu's cursor; while the app menu is open, and before
+the module runs, it shows the list of the guides, the applets on offer. The panel never adds a step to the page's
+history: a link to another page of the guides opens in it, replaced, and its own **Back** button walks back through
+the pages it left, then to the list of the guides, where it stops; a guide the module chooses starts that history afresh
+([R4](#r4)).
 
 `oc-websim` compiles at `opt-level = 3`: the tick and the per-sample path run in the audio callback (D-038).
 
@@ -152,6 +157,10 @@ the module runs, it shows the list of the guides, the applets on offer.
   the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
   module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the
   patch playing, and would need a new probe request.
+* **A companion page beside the guide rather than the catalogue inside it** ([R4](#r4)):
+  D-063 fixes a guide's sections, and a long catalogue would bury them.
+* **The panel's own Back rather than the browser's** ([R4](#r4)): the browser's back walks
+  the page's history too, and one press too many leaves the simulator.
 * **Guides built with the page rather than linked on GitHub** ([R3](#r3)): GitHub shows
   `master`'s guide, which may describe an applet the published module does not have yet; the guide built with the
   page is the one of the same commit, and the page works offline. Rather than rendered in the browser: a Markdown
@@ -222,3 +231,16 @@ the module runs, it shows the list of the guides, the applets on offer.
   doubled, a guide naming no applet, a link other than to another guide or an address, or an image outside the
   guide's directory.
 * Rather than GitHub's rendering, which shows `master`'s guide, possibly ahead of the published module.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-16: a guide's companion pages, the panel's own Back
+
+* A guide may link to another Markdown file beside it, a companion page: `cargo xtask web` renders it to
+  `<name>.html` beside the guide's page, by the same rules, and its link to `README.md` leads back to the guide.
+  The first is `CATALYST`'s catalogue of patterns, `PATTERNS.md`, too long for its guide and wanted from the page.
+* Rather than the catalogue inside the guide, whose sections D-063 fixes and which it would bury.
+* A link followed in the panel stepped the page's history, so the browser's back button, pressed once too often,
+  left the simulator running. Links to the guides now open in the panel, replaced, and a Back button walks the
+  panel's own history down to the list of the guides; rather than the browser's back, which cannot tell the
+  panel's steps from the page's.

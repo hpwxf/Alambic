@@ -344,7 +344,8 @@ naming the applet with the focus and saying whether the app menu is open,
 where the scripts read them.
 `cargo test -p xtask` renders every applet's guide (`xtask/src/guides.rs`):
 each applet found by its title, a link to another guide pointed at its page,
-a link or image the page does not serve refused.
+a companion page beside a guide rendered (`catalyst/patterns.html`), a link
+or image the page does not serve refused.
 
 By hand, in the browser: *Power on*, the splash then the empty slot `-`, the
 console free of errors; `m` opens the menu; launch `TONE` (left encoder to
@@ -366,7 +367,11 @@ Before *Power on*, the guide panel lists the guides; once on, it shows
 the guide again; then it follows the focus to the applet launched, the
 browser's back button not stepping through it. A link to another applet's
 guide (`NOTES` to `MELODY`) opens it in the panel; then `m` still opens the
-menu, the guide's frame passing its keys on.
+menu, the guide's frame passing its keys on. Browse the panel (the list,
+`CATALYST`, its catalogue of patterns, back to its guide): the browser's back
+button stays where it was (`history.length` unchanged); the panel's *Back*
+walks the pages left, then shows the list of the guides, where it is
+disabled; *open in a new tab* follows the page shown.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.
@@ -1456,6 +1461,44 @@ or voltmeter, a gate/clock source on `TR1`.
    `render` stay well under 1 ms, and `audio` stays at its 21 µs period with no
    clicks or DMA errors.
 
+### 9.3s — Catalyst (journal/D-068)
+
+`CATALYST` from the app menu (`TRIGGERS`), a clock on `TR1` (a sequencer or
+`RATCHET`'s source at 120 BPM in sixteenths, gates of about 50 %), A to D
+into drum voices or a scope.
+
+1. Defaults: four on the floor on lane 1, lanes 2 to 4 one, two and three
+   steps later: A to D fire in turn, a sixteenth each, each gate as long as
+   the clock is high. The title reads the step (`01/16` to `16/16`) and the
+   tempo; the lanes at the bottom show each hit, the reached step in inverse
+   video. A pulse on `TR2` brings the next clock back to step 1.
+2. Banks: `BANK MOTHER`, `MODIFY SWAP`: A to D play four on the floor, the
+   backbeat, the off-beats and a rock kick, `FOUR ON FLOOR` in place of the
+   label `PRIME` (`NUMERIC` 49 reads `TRESILLO`, `EUCLID` 5 `BOSSA NOVA`,
+   `EUCLID` 2 `PRIME`, `MOTHER` 30 `NGBAKA-MAIBO`); `PRIME` through the thirty
+   patterns; from the 16th on, the shorter and odd-length ones (4 to 12
+   steps) drift against the 16-step ones and meet again. `BANK EUCLID`: `PRIME` 1 to 15 adds a hit at a time over 16
+   steps. `BANK NUMERIC` with `PRIME` at 72: `PRIME` comes down to the bank's
+   size when `BANK` changes.
+3. `MODIFY MULT`: `FACTOR 2` at 1, 3, 7 slides lane 2 later without wrapping;
+   at an even value, lane 2 keeps step 1 and gains scattered hits.
+   `MODIFY MASK`, `BANK NUMERIC`, `PRIME 72`, every `FACTOR` at 0: lanes 1
+   and 2 play the pattern, lane 3 only its hits on steps 1–4 and 9–12, lane 4
+   on steps 1–2 and 13–16.
+4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; `OUT4` to
+   `ACC2`: D fires on the backbeat's first hit of each bar only (it meets four
+   on the floor; the next is plain). The lanes show the accented hits as full
+   bars. `ACCENT OFF`: D stays silent.
+5. Internal clock: `NOTES` in slot 2, `CLOCK <- 1:OUT3`, `RESET <- 1:OUT4`
+   with `OUT4` on `LOOP`: `NOTES` moves on lane 3's hits only and returns to
+   its first step with `PRIME`'s.
+6. CV: assign `FACTOR 1` to `CV1` (`SET`) and sweep 0 to 5 V: lane 1 walks
+   through the sixteen factors, three a volt. `PRIME` on `CV2`: ten patterns
+   a volt, held within the bank.
+7. Cost: `cargo probe stats --fresh 6` with one `CATALYST` and three other
+   instances; the loop's `update` + `render` stay well under 1 ms, `audio`
+   unchanged.
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then
@@ -1681,7 +1724,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module, nor have 9.3r (journal/D-066) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost

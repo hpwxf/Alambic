@@ -166,7 +166,11 @@
   <aside class="panel guide" aria-label="Guide of the applet on screen">
     <div class="guide-head">
       <h3 id="guide-title">Applet guides</h3>
-      <a id="guide-open" href="guides/" target="_blank" rel="noopener">open in a new tab</a>
+      <span class="guide-tools">
+        <button id="guide-back" class="small" type="button" disabled
+                title="Back to the page the panel showed before, or to the list of the guides"><span aria-hidden="true">&larr;</span> Back</button>
+        <a id="guide-open" href="guides/" target="_blank" rel="noopener">open in a new tab</a>
+      </span>
     </div>
     <iframe id="guide-frame" src="guides/" title="Guide of the applet on screen"></iframe>
   </aside>

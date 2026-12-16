@@ -26,9 +26,9 @@
 //! tests: none returns or stores one.
 
 use super::{
-    AcidityApp, App, AppId, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp, Instance,
-    MelodyApp, NotesApp, NothingApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp,
-    ToneApp,
+    AcidityApp, App, AppId, CatalystApp, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp,
+    Instance, MelodyApp, NotesApp, NothingApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp,
+    SupersawApp, ToneApp,
 };
 
 /// The right to make an applet not yet started (`blank`,
@@ -155,6 +155,9 @@ fn write_fresh(instance: &mut Instance, id: AppId) {
             AppId::Contour => {
                 *instance = const { Instance::Contour(ContourApp::blank(Blank(())).0) };
             }
+            AppId::Catalyst => {
+                *instance = const { Instance::Catalyst(CatalystApp::blank(Blank(())).0) };
+            }
         }
     }
 
@@ -193,8 +196,9 @@ mod tests {
     use std::string::String;
 
     use super::{
-        AcidityApp, AppId, Blank, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp, Instance,
-        MelodyApp, NotesApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp, ToneApp,
+        AcidityApp, AppId, Blank, CatalystApp, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp,
+        Instance, MelodyApp, NotesApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp,
+        ToneApp,
     };
 
     /// The `Debug` text of an applet of kind `id` as its constant writes
@@ -216,6 +220,7 @@ mod tests {
             AppId::Entropic => Instance::Entropic(EntropicApp::blank(Blank(())).0),
             AppId::Recorder => Instance::Recorder(RecorderApp::blank(Blank(())).0),
             AppId::Contour => Instance::Contour(ContourApp::blank(Blank(())).0),
+            AppId::Catalyst => Instance::Catalyst(CatalystApp::blank(Blank(())).0),
         };
         format!("{instance:?}")
     }

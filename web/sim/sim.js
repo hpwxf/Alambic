@@ -67,6 +67,15 @@ let guides = new Map();
 let guideList = null;
 /** What the panel shows: an applet's index, "menu" for the list, null for none yet. */
 let guideShown = null;
+/**
+ * The pages the reader left by a link in the panel, the last on top: the
+ * panel's own history, which its Back button walks. The frame never adds a
+ * step to the page's history, so the browser's back button cannot walk out
+ * of the simulator through the guides.
+ */
+let guideHistory = [];
+/** The pages of the panel already wired, so that none is wired twice. */
+const guideWired = new WeakSet();
 /** What `images` replies are for: a download. */
 let pendingDownload = null;
 
@@ -889,15 +898,95 @@ function showGuide(app) {
   guideShown = app;
   const url = new URL(`guides/${entry.path}`, location.href).href;
   $("guide-title").textContent = entry.name ? `Guide: ${entry.name}` : "Applet guides";
-  $("guide-open").href = url;
-  // Replaced rather than navigated: the panel adds no step to the page's
-  // history, which the browser's back button would walk through.
+  // A guide the module chose starts the panel's history afresh.
+  guideHistory = [];
+  replaceGuide(url);
+}
+
+/**
+ * Shows `url` in the panel, replaced rather than navigated: the panel adds
+ * no step to the page's history, which the browser's back button would
+ * walk through.
+ */
+function replaceGuide(url) {
   const frame = $("guide-frame");
   try {
     frame.contentWindow.location.replace(url);
   } catch (_) {
     frame.src = url;
   }
+}
+
+/** The list of the guides, as an address: its versioned path once known. */
+function guideListUrl() {
+  return new URL(guideList ? `guides/${guideList}` : "guides/", location.href).href;
+}
+
+/**
+ * Back to the page the panel showed before its last link; with none left,
+ * to the list of the guides, where Back stops.
+ */
+function guideBack() {
+  const url = guideHistory.pop() || guideListUrl();
+  if (url) replaceGuide(url);
+}
+
+/** Whether `url` is the list of the guides, whatever its version. */
+function isGuideList(url) {
+  const list = new URL("guides/", location.href);
+  const here = new URL(url);
+  return here.origin === list.origin && here.pathname === list.pathname;
+}
+
+/**
+ * Takes over the links of the page the panel just loaded: one to another
+ * page of the guides opens in the panel, replaced, the page it leaves kept
+ * for Back; one to another site keeps its own tab. The Back button and the
+ * "open in a new tab" link follow the page shown.
+ */
+function adoptGuidePage() {
+  const inner = $("guide-frame").contentWindow;
+  let here;
+  try {
+    here = inner.location.href;
+  } catch (_) {
+    return;
+  }
+  $("guide-open").href = here;
+  $("guide-back").disabled = guideHistory.length === 0 && isGuideList(here);
+  const guidesPath = new URL("guides/", location.href).pathname;
+  inner.document.addEventListener("click", (event) => {
+    const link = event.target.closest && event.target.closest("a[href]");
+    if (!link || link.target === "_blank" || event.defaultPrevented) return;
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    // Resolved by the browser already: never throws.
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith(guidesPath)) return;
+    event.preventDefault();
+    if (url.href === here) return;
+    if (guideHistory[guideHistory.length - 1] !== here) guideHistory.push(here);
+    replaceGuide(url.href);
+  });
+}
+
+/**
+ * Wires the page the panel just loaded: its keys passed on to the panel
+ * (the frame, of this origin, has the keyboard after a click in it), its
+ * links taken over.
+ */
+function onGuideLoad() {
+  const inner = $("guide-frame").contentWindow;
+  try {
+    // Once per page: the start and the frame's load may both see it.
+    if (guideWired.has(inner.document)) return;
+    guideWired.add(inner.document);
+    inner.addEventListener("keydown", (event) => onKey(event, true));
+    inner.addEventListener("keyup", (event) => onKey(event, false));
+    inner.addEventListener("blur", releaseAll);
+  } catch (_) {
+    return;
+  }
+  adoptGuidePage();
 }
 
 // ---------------------------------------------------------------- page controls
@@ -997,12 +1086,19 @@ function main() {
   window.addEventListener("blur", releaseAll);
   // A click in the guide gives its frame the keyboard: the frame, of this
   // origin, passes its keys on, or the panel would stop answering them.
-  $("guide-frame").addEventListener("load", () => {
-    const inner = $("guide-frame").contentWindow;
-    inner.addEventListener("keydown", (event) => onKey(event, true));
-    inner.addEventListener("keyup", (event) => onKey(event, false));
-    inner.addEventListener("blur", releaseAll);
-  });
+  const frame = $("guide-frame");
+  frame.addEventListener("load", onGuideLoad);
+  // The script is a module, run after the page is parsed: the frame may
+  // have loaded its first page already, with no listener to see it.
+  try {
+    const doc = frame.contentDocument;
+    if (doc && doc.readyState === "complete" && frame.contentWindow.location.href !== "about:blank") {
+      onGuideLoad();
+    }
+  } catch (_) {
+    // A page of another origin: nothing to wire.
+  }
+  $("guide-back").addEventListener("click", guideBack);
 }
 
 main();

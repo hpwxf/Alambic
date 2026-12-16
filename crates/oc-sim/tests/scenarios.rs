@@ -481,6 +481,20 @@ fn melody_free_shows_no_root_and_the_cents() {
 }
 
 #[test]
+fn catalyst_plays_four_lanes_from_mother() {
+    use oc_core::apps::catalyst::CatalystApp;
+    use oc_core::apps::catalyst::bank::Bank;
+    use oc_core::apps::catalyst::lanes::Modify;
+    let mut simulator = replay("catalyst");
+    assert_eq!(simulator.current_app(), AppId::Catalyst);
+    let catalyst = simulator.app::<CatalystApp>();
+    assert_eq!(catalyst.settings().bank, Bank::Mother);
+    assert_eq!(catalyst.settings().modify, Modify::Swap);
+    assert_eq!(catalyst.step(), Some(5), "22 clocks: the sixth step");
+    assert_screen_matches(&mut simulator, "catalyst");
+}
+
+#[test]
 fn ratchet_bursts_a_trigger_onto_b() {
     let mut simulator = replay("ratchet");
     assert_eq!(simulator.current_app(), AppId::Ratchet);
@@ -787,6 +801,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "recorder",
         "contour",
         "contour_bounce",
+        "catalyst",
     ];
 
     let mut found: Vec<String> = std::fs::read_dir(scenario_dir())

@@ -539,9 +539,9 @@ mod tests {
         let events = press(Button::RightEncoder);
         assert_eq!(
             menu.update(&events, [1, 1]),
-            Some(MenuOutcome::Launch(AppId::Ratchet)),
+            Some(MenuOutcome::Launch(AppId::Catalyst)),
             "the detents are applied before the press is read: TRIGGERS, then \
-             its only entry"
+             its second entry"
         );
     }
 
@@ -613,9 +613,10 @@ mod tests {
         menu.move_category(1);
         menu.render(&mut frame);
         assert!(
-            !lit(&frame, text_left, WIDTH_I32, row(1)),
-            "TRIGGERS lists one app"
+            lit(&frame, text_left, WIDTH_I32, row(1)),
+            "TRIGGERS lists two apps"
         );
+        assert!(!lit(&frame, text_left, WIDTH_I32, row(2)));
 
         // `-` names itself on the left: the right column stays empty.
         menu.reset();

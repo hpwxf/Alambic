@@ -1,6 +1,6 @@
 # oc-sim scenario v1
 # The ACIDITY applet (journal/D-051): open the app menu, move the highlight down
-# six times to ACIDITY (the third of SOUND), launch it, pick CUTOFF (four
+# seven times to ACIDITY (the third of SOUND), launch it, pick CUTOFF (four
 # detents, the second page) and raise it by ten steps (50 %, about 1.4 kHz),
 # then play seven sixteenths at 120 BPM on TR1 (gates of 70 ms), TR2 high on
 # the third, the fourth and the last: the trace of ENV jumps at each note and
@@ -9,7 +9,7 @@
 # eyes of an accented note, and the lamps of the note held: GATE and ACC
 # filled, SLIDE empty: the gate held past 2 ms with LEGATO ON would slide to
 # a new pitch, but the pitch has not moved.
-ticks 1100
+ticks 1120
 20  button up down
 60  button down down
 70  button up up
@@ -26,25 +26,27 @@ ticks 1100
 180 button down up
 190 button down down
 200 button down up
-220 button right down
-226 button right up
-250 encoder 1 +4
-260 encoder 2 +10
-300 trigger 1 high
-370 trigger 1 low
-425 trigger 1 high
-495 trigger 1 low
-550 trigger 2 high
-550 trigger 1 high
-620 trigger 1 low
-620 trigger 2 low
-675 trigger 2 high
-675 trigger 1 high
-745 trigger 1 low
-745 trigger 2 low
-800 trigger 1 high
-870 trigger 1 low
-925 trigger 1 high
-995 trigger 1 low
-1050 trigger 2 high
-1050 trigger 1 high
+210 button down down
+220 button down up
+240 button right down
+246 button right up
+270 encoder 1 +4
+280 encoder 2 +10
+320 trigger 1 high
+390 trigger 1 low
+445 trigger 1 high
+515 trigger 1 low
+570 trigger 2 high
+570 trigger 1 high
+640 trigger 1 low
+640 trigger 2 low
+695 trigger 2 high
+695 trigger 1 high
+765 trigger 1 low
+765 trigger 2 low
+820 trigger 1 high
+890 trigger 1 low
+945 trigger 1 high
+1015 trigger 1 low
+1070 trigger 2 high
+1070 trigger 1 high

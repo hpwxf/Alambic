@@ -881,10 +881,10 @@ mod tests {
         tui.simulator.skip_splash();
         tui.simulator.select_app(AppId::Diagnostic);
 
-        // MELODY, eight entries down, in DIAGNOSTIC's slot: the inputs panel
+        // MELODY, nine entries down, in DIAGNOSTIC's slot: the inputs panel
         // used to read DIAGNOSTIC's counters and panicked.
         press_and_settle(&mut tui, 'm');
-        for _ in 0..8 {
+        for _ in 0..9 {
             tui.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
             tui.simulator.step_many(u64::from(SETTLE_TICKS));
         }
