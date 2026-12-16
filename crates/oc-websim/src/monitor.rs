@@ -163,11 +163,16 @@ const TRACE_BUCKETS: usize = 10_240;
 /// periods of a tone.
 const DEFAULT_SPAN_MILLIS: u32 = 10;
 
-/// The lowest and the highest level over some samples, in `i16` millivolts.
+/// The lowest and the highest level over some samples, in `i16` millivolts,
+/// and which came first: the page draws one line through them in their
+/// order, thin on a slope, where a band from the lowest to the highest
+/// would be as thick as the slope is steep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Extent {
     low: i16,
     high: i16,
+    /// The lowest level came before the highest.
+    low_first: bool,
 }
 
 impl Extent {
@@ -177,12 +182,23 @@ impl Extent {
     const EMPTY: Self = Self {
         low: i16::MAX,
         high: i16::MIN,
+        low_first: true,
     };
 
-    fn widen(self, other: Self) -> Self {
+    /// This extent followed by `later`'s; an extreme both reach is kept
+    /// at its first time.
+    const fn then(self, later: Self) -> Self {
+        let low_later = later.low < self.low;
+        let high_later = later.high > self.high;
         Self {
-            low: self.low.min(other.low),
-            high: self.high.max(other.high),
+            low: if low_later { later.low } else { self.low },
+            high: if high_later { later.high } else { self.high },
+            low_first: match (low_later, high_later) {
+                (false, true) => true,
+                (true, false) => false,
+                (false, false) => self.low_first,
+                (true, true) => later.low_first,
+            },
         }
     }
 
@@ -190,6 +206,16 @@ impl Extent {
         Self {
             low: level,
             high: level,
+            low_first: true,
+        }
+    }
+
+    /// The two extremes in the order they came.
+    const fn in_order(self) -> [i16; 2] {
+        if self.low_first {
+            [self.low, self.high]
+        } else {
+            [self.high, self.low]
         }
     }
 }
@@ -269,7 +295,7 @@ impl Scope {
         self.ring[self.next] = levels;
         self.next = (self.next + 1) % self.ring.len();
         for (open, level) in self.open.iter_mut().zip(levels) {
-            *open = open.widen(Extent::level(level));
+            *open = open.then(Extent::level(level));
         }
         self.owed += TRACE_BUCKETS_PER_SECOND;
         if self.owed >= self.rate_hz {
@@ -299,8 +325,9 @@ impl Scope {
         self.trace[at][output]
     }
 
-    /// Fills `out` with each output's [`SCOPE_COLUMNS`] columns, a low and a
-    /// high level each, over its span.
+    /// Fills `out` with each output's [`SCOPE_COLUMNS`] columns, over its
+    /// span: the lowest and the highest level of each, in the order they
+    /// came.
     ///
     /// A span up to [`SCOPE_SHORT_MILLIS`] starts on a rising crossing of
     /// the output's middle level when one is found within a span before it,
@@ -323,7 +350,7 @@ impl Scope {
                 self.rolling(output, u64::from(millis))
             };
             for (pair, extent) in columns.iter_mut().zip(extents) {
-                *pair = [extent.low, extent.high];
+                *pair = extent.in_order();
             }
         }
     }
@@ -337,7 +364,7 @@ impl Scope {
             let last = ((column + 1) * window / SCOPE_COLUMNS).max(first + 1);
             // Oldest first: the window ends `end` samples back.
             (first..last).fold(Extent::EMPTY, |extent, index| {
-                extent.widen(Extent::level(self.sample(output, end + window - 1 - index)))
+                extent.then(Extent::level(self.sample(output, end + window - 1 - index)))
             })
         })
     }
@@ -365,7 +392,7 @@ impl Scope {
             let first = edge(n).min(self.closed.saturating_sub(1));
             let last = edge(n + 1).max(first + 1);
             (first..last).fold(Extent::EMPTY, |extent, number| {
-                extent.widen(self.bucket(output, number))
+                extent.then(self.bucket(output, number))
             })
         })
     }
@@ -611,6 +638,38 @@ mod tests {
             }
             previous = Some(now);
         }
+    }
+
+    #[test]
+    fn a_column_gives_its_extremes_in_their_order() {
+        let rate = 48_000;
+        let mut scope = Scope::new(rate);
+        // A falls, B rises, within a column of 2 s / 128 (15.6 ms), so that
+        // the page draws one line through them rather than a band.
+        scope.set_span(0, 2_000);
+        scope.set_span(1, 2_000);
+        for sample in 0..rate {
+            let falling = if sample < rate - 300 { 1_000 } else { -1_000 };
+            scope.push([falling, -falling, 0, 0]);
+        }
+        let mut out = vec![0; 4 * 2 * SCOPE_COLUMNS];
+        scope.snapshot(&mut out);
+        let a = columns(&out, 0);
+        let b = columns(&out, 1);
+        let edge = (0..SCOPE_COLUMNS)
+            .find(|&column| a[column].0 != a[column].1)
+            .expect("one column holds the edge");
+        assert_eq!(a[edge], (1_000, -1_000), "high, then low: {a:?}");
+        assert_eq!(b[edge], (-1_000, 1_000), "low, then high: {b:?}");
+        // The same on a short span, from the samples kept one by one.
+        let mut scope = Scope::new(rate);
+        scope.set_span(0, 10);
+        for sample in 0..1_000 {
+            scope.push([if sample < 998 { 1_000 } else { -1_000 }, 0, 0, 0]);
+        }
+        scope.snapshot(&mut out);
+        let a = columns(&out, 0);
+        assert_eq!(a[SCOPE_COLUMNS - 1], (1_000, -1_000), "{a:?}");
     }
 
     #[test]

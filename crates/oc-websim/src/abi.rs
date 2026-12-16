@@ -316,8 +316,8 @@ pub extern "C" fn oc_sim_status() -> *const i32 {
 }
 
 /// The outputs' scopes, each over its span ([`oc_sim_scope_span`]): for
-/// each output in turn, 128 pairs of a low and a high level, in millivolts
-/// (`i16`).
+/// each output in turn, 128 pairs of the lowest and the highest level, in
+/// the order they came, in millivolts (`i16`).
 #[must_use]
 #[unsafe(no_mangle)]
 pub extern "C" fn oc_sim_scope() -> *const i16 {

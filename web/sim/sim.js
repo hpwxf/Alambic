@@ -429,15 +429,18 @@ function drawScope(output, pairs) {
     g.lineTo(width, y(0) + 0.5);
     g.stroke();
   }
-  g.strokeStyle = TRACE[output];
-  g.beginPath();
+  // One line through each column's two extremes, in the order they came:
+  // thin on a slope, and a step stays a step at any span. A column holding
+  // an edge goes from one level to the other, never to its middle.
   const step = width / 128;
+  g.strokeStyle = TRACE[output];
+  g.lineWidth = 1;
+  g.lineJoin = "round";
+  g.beginPath();
   for (let column = 0; column < 128; column++) {
     const x = column * step + step / 2;
-    const top = y(pairs[2 * column + 1]);
-    const bottom = y(pairs[2 * column]);
-    g.moveTo(x, top);
-    g.lineTo(x, Math.max(bottom, top + 1));
+    g.lineTo(x - step / 4, y(pairs[2 * column]));
+    g.lineTo(x + step / 4, y(pairs[2 * column + 1]));
   }
   g.stroke();
   $(`out-range-${output}`).textContent = `${volts(low)} … ${volts(high)}`;

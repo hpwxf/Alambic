@@ -349,7 +349,8 @@ impl WebSim {
     }
 
     /// The outputs' scopes, each over its span: for each output,
-    /// [`SCOPE_COLUMNS`] pairs of a low and a high level, in millivolts.
+    /// [`SCOPE_COLUMNS`] pairs of the lowest and the highest level, in the
+    /// order they came, in millivolts.
     pub fn scope(&mut self) -> &[i16] {
         self.scope.snapshot(&mut self.scope_view);
         &self.scope_view
