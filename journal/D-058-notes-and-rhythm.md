@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-rest-foot](#r-new-rest-foot)) |
+| **Date** | 2026-12-16 (last revision, [R-new-edit-layer](#r-new-edit-layer)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step) and [R-new-rest-foot](#r-new-rest-foot): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot) and [R-new-edit-layer](#r-new-edit-layer): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -164,9 +164,10 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
 * **time**: a step starts when the group's phase (edges counted plus the time since the last over the mean period)
   reaches its start, never past the next edge, which realigns;
 * **`GATE`**: a percentage of the step's duration, not of the period;
-* **the editor's click** ([R-new-binary-accent](#r-new-binary-accent)): cycles a step through `NORMAL`, `ACCENT`, `SILENCE`, setting its ranks to
-  values no threshold changes (an accent rank kept apart from the drawn ones, `ACCENTED`, accented at
-  `ACCENTS 0 %`); a draw replaces them;
+* **the editor's click** ([R-new-binary-accent](#r-new-binary-accent), [R-new-edit-layer](#r-new-edit-layer)): sets an edit over a step's draw, round
+  `NORMAL`, `ACCENT`, `SILENCE` from what the step plays, then off once back at what the draw plays; the step
+  plays as if its ranks were values no threshold changes (`ACCENTED` accented at `ACCENTS 0 %`), the drawn ranks kept
+  under the edit ([D-new-weave](D-new-weave.md)); a draw takes the edit off;
 * **the screen**: one column per step, as wide as the step lasts, a dotted line between groups ([R1](#r1)); a bar
   at full height for an accented step, at half for a plain one ([R-new-binary-accent](#r-new-binary-accent)), a rest
   dotted at the bars' foot, as `CATALYST`'s ([R-new-rest-foot](#r-new-rest-foot)).
@@ -375,3 +376,10 @@ through `save_state` / `load_state`, written as bytes in the file.
 
 * A rest's dotted line moves from half height to the bars' foot, where `CATALYST` marks its rests, so that the two
   applets read alike; the dotted line between groups stops above it.
+
+<a id="r-new-edit-layer"></a>
+
+### R-new-edit-layer — 2026-12-16: an edit over the draw
+
+* The editor's click no longer writes its values into a step's ranks: it sets an edit kept apart, the draw under
+  it ([D-new-weave](D-new-weave.md)), and once round its three states takes the edit off, the step back as drawn.

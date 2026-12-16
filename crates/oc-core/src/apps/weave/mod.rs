@@ -39,7 +39,7 @@ pub mod voices;
 
 use core::fmt::Write as _;
 
-use self::pattern::{Beat, EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
+use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
     starts_with_fixed,
@@ -581,21 +581,6 @@ impl Voice {
     }
 }
 
-/// Whether a derived voice that fills plays a step, `first` as the first
-/// voice has it and `own` as the voice reads it ([`voices::voice_beat`]):
-/// one the first voice rests on, never one silenced in the editor, whose
-/// own play rank is under a reach falling with `factor`, every rest at 0,
-/// a sixteenth of them at [`MAX_FACTOR`]. Each voice reads its ranks its
-/// own way, so two that fill take other rests.
-fn fills(first: Beat, own: Beat, rhythm: Rhythm, factor: u8) -> bool {
-    if first.play == pattern::SILENT || first.plays(rhythm) {
-        return false;
-    }
-    let factor = u16::from(factor.min(MAX_FACTOR));
-    let reach = 256 * (u16::from(MAX_FACTOR) + 1 - factor) / (u16::from(MAX_FACTOR) + 1);
-    u16::from(own.play) < reach
-}
-
 /// A looping rhythm: a trigger per step, a gate, an accent and the loop's
 /// start.
 #[derive(Debug, Clone)]
@@ -851,8 +836,9 @@ impl WeaveApp {
     }
 
     /// Starts slot `index` of derived voice `voice`'s group with the
-    /// settings its inputs give now: as the first voice's steps, by its
-    /// source's ranks, or in the first voice's rests when it fills; never
+    /// settings its inputs give now: by its source step's ranks as the
+    /// voice reads them ([`voices::voice_beat`]), or in the first voice's
+    /// rests when it fills; never
     /// tied, its gate `GATE` percent of the slot's duration.
     fn start_derived(
         &mut self,
@@ -872,9 +858,9 @@ impl WeaveApp {
         }
         let rhythm = latched.rhythm;
         let first = self.pattern.beat(step);
-        let beat = voices::voice_beat(voice, first);
+        let beat = voices::voice_beat(voice, self.pattern.drawn(step), self.pattern.edit(step));
         let plays = match derived.fill {
-            Some(factor) => fills(first, beat, rhythm, factor),
+            Some(factor) => !first.plays(rhythm) && beat.fills(factor),
             None => beat.plays(rhythm),
         };
         let period = self.tempo.period_micros();
@@ -885,7 +871,7 @@ impl WeaveApp {
         }
         state.trigger.raise(trigger);
         state.since_trigger = 0;
-        state.accent = beat.accent_drawn(rhythm);
+        state.accent = beat.accented(rhythm);
         if state.gate.micros > 0 {
             state.gate.gap = true;
         }
@@ -972,23 +958,35 @@ impl WeaveApp {
         width.max(Pulse::MICROS)
     }
 
-    /// Moves step `step` on to the next of NORMAL, ACCENT and SILENCE, as
-    /// the settings and their inputs make it play now: the step plays
-    /// plain, accented, then rests, whatever `DENSITY` (above 0 %) and
-    /// `ACCENTS`.
+    /// Moves step `step`'s edit on: from its draw to the next of NORMAL,
+    /// ACCENT and SILENCE after what it plays now, round them, then back to
+    /// its draw once round, at the state it was drawn in (journal/D-new-weave).
+    /// The step plays plain, accented, or rests, whatever `DENSITY` (above
+    /// 0 %) and `ACCENTS`; its draw stays under the edit.
     fn cycle_step(&mut self, step: usize, assigned: &Assignments<'_>) {
+        use self::pattern::Edit;
         let rhythm = self.with_inputs(assigned).rhythm;
-        let beat = self.pattern.beat(step);
-        if !beat.plays(rhythm) {
-            self.pattern.set_plays(step, true);
-            self.pattern.set_accented(step, false);
-        } else if beat.accented(rhythm) {
-            self.pattern.set_plays(step, false);
-        } else {
-            // Its drawn play rank too, or a lower `DENSITY` would rest it.
-            self.pattern.set_plays(step, true);
-            self.pattern.set_accented(step, true);
-        }
+        let state = |beat: pattern::Beat| {
+            if !beat.plays(rhythm) {
+                Edit::Silence
+            } else if beat.accented(rhythm) {
+                Edit::Accent
+            } else {
+                Edit::Normal
+            }
+        };
+        let next = |edit: Edit| match edit {
+            Edit::Normal => Edit::Accent,
+            Edit::Accent => Edit::Silence,
+            Edit::Drawn | Edit::Silence => Edit::Normal,
+        };
+        let drawn = state(self.pattern.drawn(step));
+        let edit = match self.pattern.edit(step) {
+            Edit::Drawn => next(drawn),
+            edit if edit == drawn => Edit::Drawn,
+            edit => next(edit),
+        };
+        self.pattern.set_edit(step, edit);
     }
 
     /// Draws the whole pattern anew.
@@ -1460,10 +1458,15 @@ impl WeaveApp {
                         continue;
                     }
                     let onset = derived.plan.onset(index);
-                    let source = self.pattern.beat(first + derived.source(index));
-                    let beat = voices::voice_beat(voice, source);
+                    let step = first + derived.source(index);
+                    let source = self.pattern.beat(step);
+                    let beat = voices::voice_beat(
+                        voice,
+                        self.pattern.drawn(step),
+                        self.pattern.edit(step),
+                    );
                     let plays = match derived.fill {
-                        Some(factor) => fills(source, beat, rhythm, factor),
+                        Some(factor) => !source.plays(rhythm) && beat.fills(factor),
                         None => beat.plays(rhythm),
                     };
                     if !plays {
@@ -1473,7 +1476,7 @@ impl WeaveApp {
                     let end = at(time(onset + u32::from(length)));
                     // A pixel dark before the next step, as between bars.
                     let width = (end - x - 1).max(1);
-                    let height = if beat.accent_drawn(rhythm) { 3 } else { 2 };
+                    let height = if beat.accented(rhythm) { 3 } else { 2 };
                     gfx::fill_rect(frame, x, low + 1 - height, width, height, Ink::Lit);
                 }
             }
@@ -1930,7 +1933,7 @@ mod tests {
     }
 
     #[test]
-    fn the_editors_click_cycles_a_step_normal_accent_silence() {
+    fn the_editors_click_cycles_a_step_normal_accent_silence_then_drawn() {
         let mut app = Standalone::new(WeaveApp::new());
         // At start every step plays, none accented: NORMAL.
         let (app, assigned) = app.parts_mut();
@@ -1941,6 +1944,7 @@ mod tests {
             (beat.plays(rhythm), beat.accented(rhythm))
         };
         assert_eq!(state(app), (true, false), "NORMAL");
+        let drawn = app.pattern.beat(3);
         app.cycle_step(3, &assigned);
         assert_eq!(state(app), (true, true), "ACCENT, at ACCENTS 0 % too");
         let sparse = super::pattern::Rhythm {
@@ -1955,9 +1959,13 @@ mod tests {
         assert_eq!(state(app), (false, false), "SILENCE");
         app.cycle_step(3, &assigned);
         assert_eq!(state(app), (true, false), "NORMAL, even at ACCENTS 100 %");
-        app.settings.rhythm.accents = 100;
-        let rhythm = app.with_inputs(&assigned).rhythm;
-        assert!(!app.pattern.beat(3).accented(rhythm));
+        let mut full = app.with_inputs(&assigned).rhythm;
+        full.accents = 100;
+        assert!(!app.pattern.beat(3).accented(full));
+        // Back where the draw had it: the next click takes the edit off.
+        app.cycle_step(3, &assigned);
+        assert_eq!(app.pattern.edit(3), super::pattern::Edit::Drawn);
+        assert_eq!(app.pattern.beat(3), drawn, "the draw as it was");
     }
 
     #[test]
@@ -2025,7 +2033,7 @@ mod tests {
         use crate::apps::common::steps::HIGH_MV;
         let mut app = Standalone::new(WeaveApp::new());
         app.set(ACCENTS, ParamValue::Number(100)).unwrap();
-        app.pattern.set_plays(1, false);
+        app.pattern.set_edit(1, super::pattern::Edit::Silence);
         // Step 0 from 0 ms, the rest from 10 ms, step 2 from 20 ms.
         for ms in 0..20 {
             let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
@@ -2100,12 +2108,12 @@ mod tests {
 
     #[test]
     fn a_bar_stands_tall_when_accented_low_when_plain_whatever_its_weight() {
-        use super::pattern::{ACCENTED, PLAIN, RANK_DRAWN_MAX};
+        use super::pattern::{Edit, RANK_DRAWN_MAX};
         use crate::framebuffer::{FrameBuffer, HEIGHT_I32};
         let mut app = Standalone::new(WeaveApp::new());
         let mut ranks = app.pattern.ranks();
-        ranks.accents = [PLAIN; super::pattern::MAX_STEPS];
-        ranks.accents[0] = ACCENTED;
+        // `ACCENTS` at 0 %: the first step accented in the editor alone.
+        ranks.edits.set(0, Edit::Accent);
         // The plain steps at both ends of the weights.
         ranks.weights[1] = 0;
         ranks.weights[2] = RANK_DRAWN_MAX;
@@ -2319,6 +2327,77 @@ mod tests {
         let mut all: Vec<usize> = first.iter().chain(&second).copied().collect();
         all.sort_unstable();
         assert_eq!(all, (0..16).map(|clock| clock * 10).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_step_silenced_in_the_first_voice_still_plays_in_the_others_at_full_density() {
+        let run = |silenced: bool| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+            if silenced {
+                app.pattern.set_edit(1, super::pattern::Edit::Silence);
+            }
+            triggers(&mut app, 8)
+        };
+        let ([first, second], [edited, beside]) = (run(false), run(true));
+        assert!(first.contains(&10) && !edited.contains(&10));
+        assert_eq!(beside, second, "the second voice as it was");
+    }
+
+    #[test]
+    fn an_edit_of_the_first_voice_sways_the_others() {
+        // Every step of a loop of 32 made to play, or silenced, in the
+        // first voice: the second plays more, or fewer, but still not all,
+        // or still some.
+        let plays = |play: Option<bool>| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(0, ParamValue::Number(32)).unwrap();
+            app.set(2, ParamValue::Number(50)).unwrap();
+            app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+            if let Some(play) = play {
+                for step in 0..32 {
+                    let edit = if play {
+                        super::pattern::Edit::Normal
+                    } else {
+                        super::pattern::Edit::Silence
+                    };
+                    app.pattern.set_edit(step, edit);
+                }
+            }
+            triggers(&mut app, 32)[1].len()
+        };
+        let counts = [plays(Some(false)), plays(None), plays(Some(true))];
+        assert!(0 < counts[0] && counts[0] < counts[1], "{counts:?}");
+        assert!(counts[1] < counts[2] && counts[2] < 32, "{counts:?}");
+    }
+
+    #[test]
+    fn fill_leans_into_the_steps_the_editor_silenced() {
+        // DENSITY 0 %: the first voice rests everywhere, drawn or silenced.
+        let fills = |silenced: bool| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(0, ParamValue::Number(32)).unwrap();
+            app.set(2, ParamValue::Number(0)).unwrap();
+            app.set(MODIFY, ParamValue::Choice(4)).unwrap();
+            app.set(MODIFY + 1, ParamValue::Number(8)).unwrap();
+            if silenced {
+                for step in 0..32 {
+                    app.pattern.set_edit(step, super::pattern::Edit::Silence);
+                }
+            }
+            triggers(&mut app, 32)[1].len()
+        };
+        assert!(fills(true) > fills(false));
+    }
+
+    #[test]
+    fn fill_plays_in_a_step_the_editor_silenced() {
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(MODIFY, ParamValue::Choice(4)).unwrap();
+        app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+        app.pattern.set_edit(3, super::pattern::Edit::Silence);
+        // DENSITY 100 %: the only rest of the first voice.
+        assert_eq!(triggers(&mut app, 16)[1], [30, 110]);
     }
 
     #[test]

@@ -150,8 +150,14 @@ lengths and their beats, and makes as many steps of its own, lasting the
 group's periods between them, a step of no length absorbed. Each voice
 reads the drawn beats its own way: it plays as many steps as the first at
 any `DENSITY`, and raising `DENSITY` only adds steps, but its rests fall
-elsewhere than the first voice's and than the other voices'. A step the
-editor made play, silenced or accented is so in every voice. `MODIFY` says
+elsewhere than the first voice's and than the other voices', and so do its
+accents. What the editor sets on a step for the first voice sways the other
+voices there without deciding for them: a step made to play makes them
+likelier to play on it, a step silenced likelier to rest, and a voice that
+fills likelier to fill it; an accent placed or taken away does the same
+for their accents. At `DENSITY 50%`, a derived voice plays about one step
+in four where the first was silenced, three in four where it was made to
+play; at 100 % every voice still plays. `MODIFY` says
 how, for the three, and `FACTOR 2` to `FACTOR 4` (0 to 15) how far, for
 each:
 
@@ -161,7 +167,7 @@ each:
 | `MERGE` | the first voice's steps, each joined to the step before it when its bit of `f` is set (bit 0 the second step, bit 1 the third, bit 2 the fourth, bit 3 the fifth, then again): fewer, longer notes |
 | `INVERT` | the weights turned towards their reverse, all the way at 15: the long steps short and the short long |
 | `CONTRAST` | the weights shared with a `VARIATION` of their own, `f` × 100 / 15 %: even at 0, the widest at 15 |
-| `FILL` | the first voice's steps, playing where it rests: every rest at 0, fewer as `f` rises, a sixteenth of them at 15, never one silenced in the editor; two voices that fill take other rests |
+| `FILL` | the first voice's steps, playing where it rests, a step silenced in the editor too, and likelier there: every rest at 0, fewer as `f` rises, a sixteenth of them at 15; two voices that fill take other rests |
 
 `SHIFT`, `MERGE` and `INVERT` at 0 give the first voice's durations. A step
 that the editor gave a duration keeps it in `INVERT` and `CONTRAST`, and
@@ -221,13 +227,17 @@ share by weight.
   group by weight, absorbed when nothing is left; when the durations given
   overrun the group, they share it in proportion, so the group still ends
   on the clock. A draw (`CHANGE`, `REROLL`) leaves a duration given.
-* A short click on the right encoder moves the step on, round three
-  states: `NORMAL` (it plays, not accented), `ACCENT` (it plays, accented),
-  `SILENCE` (it rests), then `NORMAL` again. A step made to play plays from
-  any `DENSITY` above 0 %, a silenced one rests even at 100 %; an accent
-  given holds at any `ACCENTS`, 0 % too, and a step made `NORMAL` is never
-  accented, even at 100 %. A draw (`CHANGE`, `REROLL`, the long press)
-  replaces the three, as it does the step's rhythm.
+* A short click on the right encoder sets an edit over the step's draw,
+  round three states from what the step plays now: `NORMAL` (it plays,
+  not accented), `ACCENT` (it plays, accented), `SILENCE` (it rests);
+  once round, back at what the draw plays, the next click takes the edit
+  off and gives the step back as drawn, its draw kept under the edit all
+  along. A step made to play plays from any `DENSITY` above 0 %, a
+  silenced one rests even at 100 %; an accent given holds at any
+  `ACCENTS`, 0 % too, and a step made `NORMAL` is never accented, even at
+  100 %. The other voices read the draw, swayed by the edit (*The other
+  voices*). A draw (`CHANGE`, `REROLL`, the long press) takes the edit
+  off, as it redraws the step's rhythm.
 * A long press on the right encoder draws the step's beat anew, and gives
   it back its share by weight.
 * Another left click leaves.

@@ -1312,6 +1312,11 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
     reads `0/64`, the step's column narrows to a pixel, no `TRIG1` nor
     `GATE1` on it, the group still ending on the clock; every step of a
     group at `0/64`: the group silent.
+11. In the editor, a step clicked round: `ACCENT`, `SILENCE`, `NORMAL`
+    from a plain step, then a fourth click gives it back as drawn, at any
+    `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
+    for `TRIG1` leaves `TRIG2` there more often silent, never every time
+    across the steps; at `DENSITY 100%` `TRIG2` still plays it.
 
 ### 9.3o — Patches on the module (journal/D-060)
 

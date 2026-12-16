@@ -32,6 +32,80 @@ pub struct Ranks {
     pub durations: [u16; MAX_STEPS],
     /// Each step's accent rank, compared with `ACCENTS`.
     pub accents: [u8; MAX_STEPS],
+    /// What the editor set on each step, over its drawn ranks.
+    pub edits: Edits,
+}
+
+/// What the editor set on a step, over its drawn beat (journal/D-new-weave):
+/// the first voice plays the step as the edit says, the other voices read
+/// the drawn ranks under it, swayed by the edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edit {
+    /// Nothing: the step as drawn.
+    Drawn,
+    /// Plays plain, at any `DENSITY` but 0 % and any `ACCENTS`.
+    Normal,
+    /// Plays accented, at any `DENSITY` but 0 % and any `ACCENTS`.
+    Accent,
+    /// Rests, at any `DENSITY`.
+    Silence,
+}
+
+impl Edit {
+    /// In the order of their two bits in [`Edits`].
+    const ALL: [Self; 4] = [Self::Drawn, Self::Normal, Self::Accent, Self::Silence];
+
+    /// `drawn` as the first voice plays it under this edit.
+    #[must_use]
+    pub const fn over(self, drawn: Beat) -> Beat {
+        match self {
+            Self::Drawn => drawn,
+            Self::Normal => Beat {
+                play: PLAYING,
+                accent: PLAIN,
+                ..drawn
+            },
+            Self::Accent => Beat {
+                play: PLAYING,
+                accent: ACCENTED,
+                ..drawn
+            },
+            Self::Silence => Beat {
+                play: SILENT,
+                ..drawn
+            },
+        }
+    }
+}
+
+/// Every step's [`Edit`], two bits each: what a patch keeps of the editor's
+/// work, beside the drawn ranks it lies over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Edits(u64);
+
+impl Edits {
+    /// No step edited.
+    pub const NONE: Self = Self(0);
+
+    /// Step `index`'s edit; [`Edit::Drawn`] past the last.
+    #[must_use]
+    pub fn get(self, index: usize) -> Edit {
+        if index >= MAX_STEPS {
+            return Edit::Drawn;
+        }
+        let bits = (self.0 >> (2 * index)) & 0b11;
+        Edit::ALL[usize::try_from(bits).unwrap_or(0)]
+    }
+
+    /// Sets step `index`'s edit; nothing past the last.
+    pub fn set(&mut self, index: usize, edit: Edit) {
+        if index >= MAX_STEPS {
+            return;
+        }
+        let bits = Edit::ALL.iter().position(|&each| each == edit).unwrap_or(0) as u64;
+        let shift = 2 * index;
+        self.0 = (self.0 & !(0b11 << shift)) | (bits << shift);
+    }
 }
 
 /// The ranks as a patch kept them before the accents (journal/D-058,
@@ -140,22 +214,18 @@ impl Beat {
     /// Whether the step, if it plays, is accented with `rhythm`.
     #[must_use]
     pub fn accented(self, rhythm: Rhythm) -> bool {
-        self.plays(rhythm) && self.accent_drawn(rhythm)
-    }
-
-    /// Whether the step's accent rank passes with `rhythm`, whether it plays
-    /// or not: a derived voice that plays in a rest takes its accent
-    /// (journal/D-new-weave).
-    #[must_use]
-    pub fn accent_drawn(self, rhythm: Rhythm) -> bool {
-        self.accent == ACCENTED || u16::from(self.accent) < threshold(rhythm.accents)
+        self.plays(rhythm)
+            && (self.accent == ACCENTED || u16::from(self.accent) < threshold(rhythm.accents))
     }
 }
 
 /// The steps' beats, the one reached, and the generator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pattern {
+    /// Each step's beat as drawn.
     beats: [Beat; MAX_STEPS],
+    /// What the editor set over them.
+    edits: Edits,
     length: u8,
     /// The step reached last, `None` while armed: before the first clock or
     /// after a reset, the next group starts on the first step.
@@ -169,6 +239,7 @@ impl Pattern {
     /// written in place before it draws (journal/D-057).
     pub(crate) const BLANK: Self = Self {
         beats: [Beat::PLAYING; MAX_STEPS],
+        edits: Edits::NONE,
         length: 1,
         position: None,
         seed: SEED,
@@ -200,21 +271,25 @@ impl Pattern {
                 .beats
                 .map(|beat| beat.fixed.map_or(0, |Ticks(ticks)| ticks.saturating_add(1))),
             accents: self.beats.map(|beat| beat.accent),
+            edits: self.edits,
         }
     }
 
-    /// Takes `ranks` back, a weight above the heaviest drawn brought down to
-    /// it; the step reached and the draws to come stay.
+    /// Takes `ranks` back and the edits over them, a rank outside the drawn
+    /// ones brought within them; the step reached and the draws to come
+    /// stay.
     pub fn set_ranks(&mut self, ranks: &Ranks) {
         for (index, beat) in self.beats.iter_mut().enumerate() {
+            // Drawn ranks only: what the editor sets is in the edits.
             *beat = Beat {
-                play: ranks.plays[index],
+                play: ranks.plays[index].min(RANK_DRAWN_MAX),
                 tie: ranks.ties[index],
                 weight: ranks.weights[index].min(RANK_DRAWN_MAX),
                 fixed: ranks.durations[index].checked_sub(1).map(Ticks),
-                accent: ranks.accents[index],
+                accent: ranks.accents[index].clamp(1, RANK_DRAWN_MAX),
             };
         }
+        self.edits = ranks.edits;
     }
 
     /// Takes ranks a patch kept before the accents back, drawing each
@@ -226,6 +301,7 @@ impl Pattern {
             weights: earlier.weights,
             durations: earlier.durations,
             accents: [PLAIN; MAX_STEPS],
+            edits: Edits::NONE,
         };
         for accent in &mut ranks.accents {
             *accent = self.accent_rank();
@@ -237,6 +313,7 @@ impl Pattern {
     /// come: what a freeze publishes (journal/D-049).
     pub fn adopt_beats(&mut self, edited: &Self) {
         self.beats = edited.beats;
+        self.edits = edited.edits;
     }
 
     /// Steps in the loop.
@@ -287,10 +364,24 @@ impl Pattern {
         }
     }
 
-    /// Step `index`'s beat; one that plays past the last.
+    /// Step `index`'s beat as the first voice plays it, its edit over its
+    /// draw; one that plays past the last.
     #[must_use]
     pub fn beat(&self, index: usize) -> Beat {
+        self.edit(index).over(self.drawn(index))
+    }
+
+    /// Step `index`'s beat as drawn, under its edit: what the other voices
+    /// read; one that plays past the last.
+    #[must_use]
+    pub fn drawn(&self, index: usize) -> Beat {
         self.beats.get(index).copied().unwrap_or(Beat::PLAYING)
+    }
+
+    /// What the editor set on step `index`.
+    #[must_use]
+    pub fn edit(&self, index: usize) -> Edit {
+        self.edits.get(index)
     }
 
     /// Every step's duration weight, those past the loop too.
@@ -299,20 +390,10 @@ impl Pattern {
         self.beats.map(|beat| beat.weight)
     }
 
-    /// Makes step `index` play (`true`) or keep silent, whatever the density
-    /// but 0 %; nothing past the last step.
-    pub fn set_plays(&mut self, index: usize, plays: bool) {
-        if let Some(beat) = self.beats.get_mut(index) {
-            beat.play = if plays { PLAYING } else { SILENT };
-        }
-    }
-
-    /// Makes step `index` accented (`true`) or plain whenever it plays,
-    /// whatever `ACCENTS`; nothing past the last step.
-    pub fn set_accented(&mut self, index: usize, accented: bool) {
-        if let Some(beat) = self.beats.get_mut(index) {
-            beat.accent = if accented { ACCENTED } else { PLAIN };
-        }
+    /// Sets what the editor holds over step `index`'s draw, which stays
+    /// under it; nothing past the last step.
+    pub fn set_edit(&mut self, index: usize, edit: Edit) {
+        self.edits.set(index, edit);
     }
 
     /// Every step's duration of its own, those past the loop too.
@@ -345,8 +426,8 @@ impl Pattern {
     }
 
     /// Draws step `index`'s beat anew: an even rank to play, to tie, to
-    /// weigh its duration and to be accented; a duration given in the editor
-    /// stays.
+    /// weigh its duration and to be accented, its edit taken off; a duration
+    /// given in the editor stays.
     pub fn redraw(&mut self, index: usize) {
         if index >= MAX_STEPS {
             return;
@@ -356,6 +437,7 @@ impl Pattern {
         let weight = self.rank();
         let accent = self.accent_rank();
         let fixed = self.beats[index].fixed;
+        self.edits.set(index, Edit::Drawn);
         self.beats[index] = Beat {
             play,
             tie,
@@ -399,7 +481,7 @@ impl Pattern {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_STEPS, Pattern, Rhythm};
+    use super::{Edit, Edits, MAX_STEPS, Pattern, Rhythm};
 
     #[test]
     fn the_density_lets_more_steps_play_the_same_ones_first() {
@@ -452,13 +534,39 @@ mod tests {
     #[test]
     fn the_editor_can_silence_a_step_even_at_full_density() {
         let mut pattern = Pattern::new(4);
-        pattern.set_plays(2, false);
+        pattern.set_edit(2, Edit::Silence);
         assert!(!pattern.beat(2).plays(Rhythm::DEFAULT));
-        pattern.set_plays(2, true);
+        pattern.set_edit(2, Edit::Normal);
         assert!(pattern.beat(2).plays(Rhythm {
             density: 1,
             ..Rhythm::DEFAULT
         }));
+    }
+
+    #[test]
+    fn an_edit_lies_over_the_drawn_beat_and_comes_off_whole() {
+        let mut pattern = Pattern::new(8);
+        let drawn = pattern.beat(2);
+        for edit in [Edit::Normal, Edit::Accent, Edit::Silence] {
+            pattern.set_edit(2, edit);
+            assert_eq!(pattern.edit(2), edit);
+            assert_eq!(pattern.drawn(2), drawn, "the draw under it kept");
+        }
+        pattern.set_edit(2, Edit::Drawn);
+        assert_eq!(pattern.beat(2), drawn, "the draw back as it was");
+    }
+
+    #[test]
+    fn the_edits_take_two_bits_a_step() {
+        assert_eq!(core::mem::size_of::<Edits>(), 8);
+        let all = [Edit::Drawn, Edit::Normal, Edit::Accent, Edit::Silence];
+        let mut edits = Edits::NONE;
+        for step in 0..MAX_STEPS {
+            edits.set(step, all[step % 4]);
+        }
+        for step in 0..MAX_STEPS {
+            assert_eq!(edits.get(step), all[step % 4], "step {step}");
+        }
     }
 
     #[test]
@@ -482,6 +590,7 @@ mod tests {
         let mut ranks = pattern.ranks();
         ranks.weights[3] = u8::MAX;
         ranks.accents[6] = 7;
+        ranks.edits.set(4, Edit::Silence);
         pattern.set_fixed(5, Some(super::Ticks(36)));
         pattern.set_fixed(2, Some(super::Ticks(0)));
         ranks.durations = pattern.ranks().durations;
@@ -489,6 +598,7 @@ mod tests {
         pattern.reroll();
         pattern.set_ranks(&ranks);
         assert_eq!(pattern.fixed()[2], Some(super::Ticks(0)), "nothing given");
+        assert_eq!(pattern.edit(4), Edit::Silence, "an edit kept");
         assert_eq!(pattern.fixed()[1], None, "a share by weight");
         assert_eq!(pattern.beat(3).weight, u8::MAX - 1, "the heaviest drawn");
         assert_eq!(pattern.fixed()[5], Some(super::Ticks(36)));

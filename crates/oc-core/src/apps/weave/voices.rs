@@ -9,7 +9,7 @@
 //! the same group, rule and factor always give the same voice.
 
 use super::DERIVED;
-use super::pattern::{Beat, MAX_STEPS};
+use super::pattern::{Beat, Edit, MAX_STEPS, RANK_DRAWN_MAX, Rhythm, threshold};
 use super::timing::{Plan, Shape, Ticks};
 
 /// The highest factor.
@@ -24,7 +24,7 @@ const HEAVIEST: i32 = 254;
 pub enum Modify {
     /// Each slot takes the step `factor` steps before it, round the group:
     /// its length and its ranks, read as the voice reads them
-    /// ([`voice_rank`]).
+    /// ([`voice_beat`]).
     Shift,
     /// The first voice's lengths, a step joined to the slot before it when
     /// the factor's bit for it is set: fewer, longer notes.
@@ -108,38 +108,111 @@ impl Derived {
     }
 }
 
-/// How each derived voice reads a drawn rank, `(multiplier, offset)`: an
-/// affine map of the 254 drawn ranks onto themselves, each multiplier odd
-/// and not 127, so prime to 254, and far from the others, so that the ranks
-/// under a threshold fall on other steps in each voice.
-const RANK_MAPS: [(u16, u16); DERIVED] = [(97, 37), (151, 113), (211, 181)];
+/// How each derived voice reads the first voice's drawn play ranks,
+/// `(multiplier, offset)`: an affine map of the 255 drawn ranks, 0 to 254,
+/// onto themselves, each multiplier prime to 255 and far from the others,
+/// so that the ranks under a threshold fall on other steps in each voice.
+const PLAY_MAPS: [(u16, u16); DERIVED] = [(97, 37), (151, 113), (211, 181)];
 
-/// The rank derived voice `voice` (0 for the second voice) reads for a
-/// step whose rank, of play or of accent, is `rank` (journal/D-new-weave):
-/// every drawn rank, 1 to 254, once, so that as many steps play at any
-/// `DENSITY` and raising it only adds steps, but on other steps than the
-/// first voice's and than the other voices'. 0 and 255, which the editor
-/// sets (and a drawn play rank of 0, the step that plays first), stay, so
-/// that a step made to play, silenced, accented or made plain is so in
-/// every voice.
-#[must_use]
-pub fn voice_rank(voice: usize, rank: u8) -> u8 {
-    if rank == 0 || rank == u8::MAX {
-        return rank;
-    }
-    let (multiplier, offset) = RANK_MAPS[voice % DERIVED];
-    let read = ((u16::from(rank) - 1) * multiplier + offset) % 254 + 1;
-    u8::try_from(read).unwrap_or(rank)
+/// [`PLAY_MAPS`] for the accent ranks, other multipliers, so that a voice
+/// accents other steps than those it plays first.
+const ACCENT_MAPS: [(u16, u16); DERIVED] = [(61, 17), (179, 71), (233, 139)];
+
+/// `rank` through `map`, onto the drawn ranks 0 to 254.
+fn mapped(map: (u16, u16), rank: u8) -> u8 {
+    let (multiplier, offset) = map;
+    let rank = u16::from(rank.min(RANK_DRAWN_MAX));
+    u8::try_from((rank * multiplier + offset) % 255).unwrap_or(RANK_DRAWN_MAX)
 }
 
-/// `beat` as derived voice `voice` reads it: its play and accent ranks
-/// through [`voice_rank`], its durations as they are.
+/// The play rank derived voice `voice` (0 for the second voice) reads in
+/// a step's drawn play rank `rank`.
+fn play_rank(voice: usize, rank: u8) -> u8 {
+    mapped(PLAY_MAPS[voice % DERIVED], rank)
+}
+
+/// The accent rank derived voice `voice` reads in a step's drawn accent
+/// rank.
+fn accent_rank(voice: usize, rank: u8) -> u8 {
+    mapped(ACCENT_MAPS[voice % DERIVED], rank)
+}
+
+/// A step as a derived voice reads it: whether it plays and whether it is
+/// accented, against `DENSITY` and `ACCENTS` (journal/D-new-weave).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VoiceBeat {
+    /// Its play rank, under `DENSITY`'s threshold to play.
+    play: u8,
+    /// Its accent rank, under `ACCENTS`' threshold to be accented.
+    accent: u8,
+    /// Its rank as it fills, under a reach falling with its factor.
+    fill: u8,
+}
+
+impl VoiceBeat {
+    /// Whether it plays with `rhythm`.
+    #[must_use]
+    pub fn plays(self, rhythm: Rhythm) -> bool {
+        u16::from(self.play) < threshold(rhythm.density)
+    }
+
+    /// Whether it is accented with `rhythm`, whether it plays or not.
+    #[must_use]
+    pub fn accented(self, rhythm: Rhythm) -> bool {
+        u16::from(self.accent) < threshold(rhythm.accents)
+    }
+
+    /// Whether, filling at `factor`, it takes a rest of the first voice:
+    /// every one at 0, a sixteenth of them at [`MAX_FACTOR`].
+    #[must_use]
+    pub fn fills(self, factor: u8) -> bool {
+        let factor = u16::from(factor.min(MAX_FACTOR));
+        let reach = 256 * (u16::from(MAX_FACTOR) + 1 - factor) / (u16::from(MAX_FACTOR) + 1);
+        u16::from(self.fill) < reach
+    }
+}
+
+/// How far an edit of the first voice moves a derived voice's ranks on
+/// that step: a quarter of them, so that it sways the voice there without
+/// deciding for it (journal/D-new-weave).
+pub const PERTURBATION: u8 = 64;
+
+/// `rank` moved by [`PERTURBATION`], towards 0 when `down`, else towards
+/// the highest drawn rank, never past it: an edit sways, it never rests a
+/// step at every density.
+fn swayed(rank: u8, down: bool) -> u8 {
+    if down {
+        rank.saturating_sub(PERTURBATION)
+    } else {
+        rank.saturating_add(PERTURBATION).min(RANK_DRAWN_MAX)
+    }
+}
+
+/// A step as derived voice `voice` reads it (journal/D-new-weave): the
+/// first voice's `drawn` beat, under its edit, each voice through maps of
+/// its own, so that it plays as many steps as the first at any `DENSITY`,
+/// raising it only adds steps, but its rests and its accents fall
+/// elsewhere. The `edit` of the first voice sways that reading without
+/// deciding it: a step made to play makes the voice likelier to play there,
+/// a step silenced likelier to rest and, filling, to fill; an accent placed
+/// or a step made plain the same for its accent.
 #[must_use]
-pub fn voice_beat(voice: usize, beat: Beat) -> Beat {
-    Beat {
-        play: voice_rank(voice, beat.play),
-        accent: voice_rank(voice, beat.accent),
-        ..beat
+pub fn voice_beat(voice: usize, drawn: Beat, edit: Edit) -> VoiceBeat {
+    let (play, accent) = (
+        play_rank(voice, drawn.play),
+        accent_rank(voice, drawn.accent),
+    );
+    let sway = |rank: u8, towards: Option<bool>| towards.map_or(rank, |down| swayed(rank, down));
+    let (plays, accented) = match edit {
+        Edit::Drawn => (None, None),
+        Edit::Normal => (Some(true), Some(false)),
+        Edit::Accent => (Some(true), Some(true)),
+        Edit::Silence => (Some(false), None),
+    };
+    VoiceBeat {
+        play: sway(play, plays),
+        accent: sway(accent, accented),
+        fill: sway(play, plays.map(|plays| !plays)),
     }
 }
 
@@ -221,7 +294,9 @@ pub fn derive(modify: Modify, factor: u8, group: &Group<'_>) -> Derived {
 
 #[cfg(test)]
 mod tests {
-    use super::{Group, MAX_FACTOR, Modify, derive, voice_rank};
+    use super::{
+        Group, MAX_FACTOR, Modify, PERTURBATION, accent_rank, derive, play_rank, voice_beat,
+    };
     use crate::apps::weave::timing::{Grid, Plan, Shape};
 
     /// A group of four steps whose lengths, in sixteenths of a period, are
@@ -238,36 +313,75 @@ mod tests {
 
     #[test]
     fn each_voice_reads_the_drawn_ranks_its_own_way() {
-        use crate::apps::weave::pattern::{PLAYING, SILENT};
+        // Every drawn play rank once, every drawn accent rank once: as many
+        // steps play at any density, as many are accented at any `ACCENTS`.
         for voice in 0..3 {
-            // What the editor set stays, in every voice.
-            assert_eq!(voice_rank(voice, PLAYING), PLAYING);
-            assert_eq!(voice_rank(voice, SILENT), SILENT);
-            // Every drawn rank once: as many steps play at any density.
-            let mut seen = [false; 256];
-            for rank in 1..=254_u8 {
-                let read = voice_rank(voice, rank);
-                assert!((1..=254).contains(&read), "{read}");
-                assert!(!seen[usize::from(read)], "{read} twice");
-                seen[usize::from(read)] = true;
+            for (read, ranks) in [
+                (play_rank as fn(usize, u8) -> u8, 0..=254_u8),
+                (accent_rank, 1..=254),
+            ] {
+                let mut seen = [false; 256];
+                for rank in ranks {
+                    let read = usize::from(read(voice, rank));
+                    assert!(read <= 254 && !seen[read], "{read}");
+                    seen[read] = true;
+                }
             }
         }
-        // At half the ranks, each voice rests on other steps than the first
-        // and than the others: about half of the steps differ.
+        // At half the ranks, the voices rest on other steps than the first
+        // and than one another, and accent other steps than they play:
+        // about half of the steps differ.
         let half = |rank: u8| rank < 127;
-        let apart =
-            |read: &dyn Fn(u8) -> u8| (1..=254_u8).filter(|&r| half(r) != half(read(r))).count();
+        let apart = |one: &dyn Fn(u8) -> u8, other: &dyn Fn(u8) -> u8| {
+            (0..=254_u8)
+                .filter(|&r| half(one(r)) != half(other(r)))
+                .count()
+        };
         for voice in 0..3 {
-            let count = apart(&|rank| voice_rank(voice, rank));
-            assert!((80..=175).contains(&count), "voice {voice}: {count}");
+            let first = apart(&|r| r, &|r| play_rank(voice, r));
+            assert!((80..=175).contains(&first), "voice {voice}: {first}");
             let next = (voice + 1) % 3;
-            let between = (1..=254_u8)
-                .filter(|&r| half(voice_rank(voice, r)) != half(voice_rank(next, r)))
-                .count();
+            let between = apart(&|r| play_rank(voice, r), &|r| play_rank(next, r));
             assert!(
                 (80..=175).contains(&between),
                 "voices {voice}, {next}: {between}"
             );
+            let accents = apart(&|r| play_rank(voice, r), &|r| accent_rank(voice, r));
+            assert!((80..=175).contains(&accents), "voice {voice}: {accents}");
+        }
+    }
+
+    #[test]
+    fn an_edit_of_the_first_voice_sways_the_others_without_deciding() {
+        use crate::apps::weave::pattern::{Beat, Edit};
+        let drawn = |play, accent| Beat {
+            play,
+            tie: 42,
+            weight: 127,
+            fixed: None,
+            accent,
+        };
+        for voice in 0..3 {
+            for rank in 1..=254_u8 {
+                let beat = drawn(rank, rank);
+                let read = voice_beat(voice, beat, Edit::Drawn);
+                let silenced = voice_beat(voice, beat, Edit::Silence);
+                let normal = voice_beat(voice, beat, Edit::Normal);
+                let accented = voice_beat(voice, beat, Edit::Accent);
+                // Silenced: towards resting and filling, never past every
+                // threshold: a rank of 254 still plays at 100 %.
+                assert!(silenced.play >= read.play && silenced.play <= 254);
+                assert!(silenced.fill <= read.fill);
+                assert_eq!(silenced.accent, read.accent);
+                // Made to play: towards playing; plain or accented.
+                assert!(normal.play <= read.play && normal.fill >= read.fill);
+                assert!(normal.accent >= read.accent && normal.accent <= 254);
+                assert!(accented.play <= read.play && accented.accent <= read.accent);
+                // By a quarter of the ranks, where there is room.
+                if read.play <= 254 - PERTURBATION {
+                    assert_eq!(silenced.play, read.play + PERTURBATION);
+                }
+            }
         }
     }
 

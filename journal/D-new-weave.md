@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-16 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -82,15 +82,22 @@ of 0 absorbed:
 * `INVERT`: the weights moved towards their reverse, `w + (254 − 2w)·f/15`, then shared as the first voice's: the
   long steps become short;
 * `CONTRAST`: the weights shared with a variation of `f·100/15 %` of their own: from even (`f` 0) to the widest;
-* `FILL`: the first voice's lengths; a slot plays where the first voice rests, never on a step silenced in the
-  editor, when its own play rank (below) is under `256·(16 − f)/16`: every rest at 0, a sixteenth of them at 15
+* `FILL`: the first voice's lengths; a slot plays where the first voice rests, a step silenced in the editor too
+  ([R3](#r3)), when its own fill rank (below) is under `256·(16 − f)/16`: every rest at 0, a sixteenth of them at 15
   ([R1](#r1)).
 
-**A voice's own reading of the ranks** ([R1](#r1)): each derived voice `v` reads a step's play and accent ranks
-through a map of its own, `r ↦ ((r − 1)·m_v + c_v) mod 254 + 1` on the drawn ranks 1 to 254, `(m, c)` (97, 37),
-(151, 113), (211, 181), each `m` prime to 254; 0 and 255, the ranks the editor sets, stay. Each voice plays the same
-share of the steps as the first at any `DENSITY`, raising it only adds steps, but its rests fall elsewhere; two
-voices that fill take other rests.
+**The editor's work, an edit over the draw** ([R3](#r3)): the click sets a step's edit, `NORMAL`, `ACCENT`,
+`SILENCE` or none, two bits a step (`Edits`, 8 bytes, kept in the patch beside the ranks); the drawn ranks stay
+under it, and taking the edit off gives the step back as drawn. The first voice plays the edit over the draw.
+
+**A voice's own reading of the ranks** ([R1](#r1), [R3](#r3)): each derived voice `v` reads the first voice's drawn
+play and accent ranks through maps of its own on the drawn ranks 0 to 254, `r ↦ (r·m + c) mod 255`: for the plays
+`(m, c)` (97, 37), (151, 113), (211, 181), for the accents (61, 17), (179, 71), (233, 139), each `m` prime to 255.
+Each voice plays the same share of the steps as the first at any `DENSITY`, raising it only adds steps, but its
+rests and its accents fall elsewhere; two voices that fill take other rests. **The edit sways that reading** without
+deciding it, by a quarter of the ranks (`PERTURBATION`, 64), never past the highest drawn rank: `NORMAL` and `ACCENT`
+the play rank down and the fill rank up, `SILENCE` the play rank up and the fill rank down; `ACCENT` the accent rank
+down, `NORMAL` up.
 
 `FACTOR 0` gives the first voice's durations in `SHIFT`, `MERGE` and `INVERT`. Own durations given in the editor
 stay own durations in `INVERT` and `CONTRAST`, and move with their steps in `SHIFT` and `MERGE`. A slot plays and is
@@ -141,8 +148,13 @@ names the applet `RHYTHM`, does not find it.
 * **Each voice its own reading of the ranks rather than the first voice's ranks** ([R1](#r1)). Read as they are,
   the ranks made every voice rest where the first does (`INVERT`, `CONTRAST`, `MERGE`), or a step or three off
   within the same group (`SHIFT`): heard on the module, the voices thinned together. A map per voice, rather than
-  ranks drawn per voice, keeps the patch's state and the voices derived; rather than a permutation of the steps, it
-  keeps on each step what the editor set there.
+  ranks drawn per voice, keeps the patch's state.
+* **An edit kept over the draw rather than written into it** ([R3](#r3)). Written into the ranks, an edit silenced
+  a step in every voice, and taking it off could not give the draw back. Kept apart, in two bits a step, it leaves
+  the draw for the other voices to read and comes off whole.
+* **An edit that sways the other voices rather than decides for them or leaves them be** ([R3](#r3)). Deciding
+  silenced every voice at once; leaving them be cut the editor off from three voices of four. A sway is heard as
+  the edit moving the groove, a manual push on the signal the voices read.
 * **`FILL` from every rest down rather than up to every rest** ([R1](#r1)). The factors at start, 1 to 3, took an
   eighth to a quarter of the rests, nested, so the filling voices were heard nearly empty.
 * **No tie in a derived voice rather than the first voice's ties.** A tie joins two steps that play in turn; a
@@ -199,3 +211,13 @@ names the applet `RHYTHM`, does not find it.
 
 * Each row four pixels, a step three high when accented, two when plain, rather than three, two and one: the
   accents read apart better; the first voice's bars give up three pixels.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-16: an edit over the draw, swaying the other voices
+
+* Heard on the module, a step silenced in the editor was silenced in every voice, and cycling back did not give
+  the draw back: the editor wrote its values over the drawn ranks. An edit is now kept apart, two bits a step, the
+  drawn ranks under it; the click goes round `NORMAL`, `ACCENT`, `SILENCE` from what the step plays, then takes
+  the edit off once back at the state it was drawn in. The derived voices read the drawn ranks, swayed by the edit
+  by a quarter of the ranks; `FILL` plays in a step silenced for the first voice, likelier there.
