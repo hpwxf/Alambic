@@ -1284,8 +1284,9 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
    within the pass and comes back to step 1 with `LOOP` at each pass (its
    title's step reads `01` with `RHYTHM`'s first played step).
-5. `ACCENT` on a scope: a level per step that plays, as high as the step's
-   bar on `RHYTHM`'s screen, held over the rests.
+5. `ACCENTS 50%`, `ACCENT` on a scope: 5 V from an accented step to the
+   next step that plays, 0 V from a plain one, never a level in between;
+   held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
 7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-trig-plays](#r-new-trig-plays)) |
+| **Date** | 2026-12-16 (last revision, [R-new-binary-accent](#r-new-binary-accent)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `RHYTHM`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays) and [R-new-binary-accent](#r-new-binary-accent): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -36,7 +36,8 @@ Needs that appeared since, the same day:
 * clearer names and page order ([R3](#r3)), the same pictograms for the window's settings ([R4](#r4)).
 
 Seen in use (2026-12-16): a rest pulsed `TRIG` and moved `ACCENT` to its own weight while `GATE` stayed shut; on a
-scope, the accent's steps did not line up with the notes heard ([R-new-trig-plays](#r-new-trig-plays)).
+scope, the accent's steps did not line up with the notes heard ([R-new-trig-plays](#r-new-trig-plays)). The
+accent, the duration's weight, could not be told from the screen nor set by hand ([R-new-binary-accent](#r-new-binary-accent)).
 
 ## 2. Options considered
 
@@ -64,7 +65,13 @@ scope, the accent's steps did not line up with the notes heard ([R-new-trig-play
 **What a rest sends** ([R-new-trig-plays](#r-new-trig-plays)):
 
 * a trigger without a gate, `NOTES` moving on with every step, so that a pitch stays attached to its step;
-* **nothing**: `TRIG` clocks only the steps heard, `ACCENT` holds the weight of the last one.
+* **nothing**: `TRIG` clocks only the steps heard, `ACCENT` holds the accent of the last one.
+
+**What `ACCENT` carries** ([R-new-binary-accent](#r-new-binary-accent)):
+
+* the step's duration weight, 0 to 5 V: a level tied to the duration, drawn, never set by hand;
+* **an accent or none**, 5 V or 0 V, from a rank of its own against a share, as `CATALYST`'s accents are hits or
+  none.
 
 **What `NOTES` gives as its gate:**
 
@@ -106,7 +113,9 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * inputs `CLOCK`, `RESET`;
 * port `TRIG`: a pulse per step that plays, tied or not; a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
 * port `GATE`: a tie is a gate held over two triggers;
-* port `ACCENT`: the duration weight of the step that played last, 0 to 5 V, held over the rests ([R-new-trig-plays](#r-new-trig-plays));
+* port `ACCENT`: 5 V when the step that played last was accented, 0 V when it was not, held over the rests
+  ([R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent)). A step's accent rank, drawn with its beat, is compared with
+  `ACCENTS`, the share of the played steps accented, as `DENSITY` is with the play rank;
 * port `LOOP`: a pulse with the first trigger of each pass.
 
 **`NOTES`**, `MELODY`'s pitches without the rhythm (`apps/notes/`):
@@ -158,7 +167,7 @@ the same tick, so that first trigger plays its first step.
 **Freeze (D-049)**: each frozen applet holds its own draws (`App::hold_draws`). Freezing `NOTES` lets `RHYTHM` draw.
 `MELODY` does not hold its draws.
 
-**Patch (D-050)**: each applet's own state (`NOTES`'s places; `RHYTHM`'s ranks, weights and own durations) goes
+**Patch (D-050)**: each applet's own state (`NOTES`'s places; `RHYTHM`'s ranks, weights, own durations and accent ranks, [R-new-binary-accent](#r-new-binary-accent)) goes
 through `save_state` / `load_state`, written as bytes in the file.
 
 ## 4. Why
@@ -179,6 +188,9 @@ through `save_state` / `load_state`, written as bytes in the file.
   `ACCENT` carries are the notes heard: an envelope or a VCA set by `ACCENT` is not moved during a release, and the
   accent's steps line up with the gates. In exchange, `NOTES` gives its notes to the steps that play in turn: below
   `DENSITY 100 %` its pitches no longer stay on their steps as `MELODY`'s do, and a change of `DENSITY` shifts them.
+* **An accent or none rather than a weight** ([R-new-binary-accent](#r-new-binary-accent)). The weight already sets the duration; as the accent too, the
+  two could not be told apart nor set one without the other. An accent by share is drawn, set by a CV, and kept on
+  the same steps as the share grows.
 * **`LOOP` with the pass's first trigger rather than with step 1.** An absorbed step 1 would otherwise shift the
   alignment of the whole pass.
 * **A duration redistributed over a group rather than variable-length events or held and split steps.** Steps stay
@@ -189,7 +201,7 @@ through `save_state` / `load_state`, written as bytes in the file.
   in octaves, its share tends to the whole group as the others lighten. The same scale serves draws and edits.
 * **An absolute duration per step rather than an edited weight** ([R2](#r2)). A weight is relative to the other
   steps and to `VARIATION`, and does nothing at 0 %. The editor stops at both ends, without cycling. The weight is
-  still drawn, and `ACCENT` carries it.
+  still drawn, and sets the duration alone ([R-new-binary-accent](#r-new-binary-accent)).
 * **`CHANGE` rather than `PROB`** ([R3](#r3)). `PROB` did not say that it is the probability that a step changes.
   `RATCHET` keeps `PROB`, the chance a repeat fires, which changes nothing.
 * **Positions from three shared primitives rather than per setting** ([R4](#r4)). Each setting only converts its
@@ -208,7 +220,7 @@ through `save_state` / `load_state`, written as bytes in the file.
   a second app.
 * `GRID` names misleading on a clock other than sixteenths: divisions of the period (×2, ×3).
 * Draws too extreme at `VARIATION 100 %` ([R1](#r1)): a smaller `K`, or a setting for the contrast's reach.
-* A need to edit the accent ([R2](#r2)): the weight on a second gesture.
+* Accents wanted at several levels ([R-new-binary-accent](#r-new-binary-accent)): a second share, or a level per step in the editor.
 * Own durations made absurd by a change of `GROUP` ([R2](#r2)): reset them when the group changes.
 * Pitches wanted on their steps below `DENSITY 100 %`, as in `MELODY` ([R-new-trig-plays](#r-new-trig-plays)): a port that pulses on every step
   reached, for `NOTES`'s `CLOCK`.
@@ -286,3 +298,16 @@ through `save_state` / `load_state`, written as bytes in the file.
   no longer counts for the 2 ms spacing: only two steps that play can absorb one another.
 * `NOTES` clocked by `TRIG` plays its notes on the steps heard, in turn: the pair plays what `MELODY` plays only
   with every step playing.
+
+<a id="r-new-binary-accent"></a>
+
+### R-new-binary-accent — 2026-12-16: an accent or none
+
+* `ACCENT` carried the duration weight, a level that could be neither told from the screen nor set by hand.
+* Each step draws a fourth rank, its accent, after the other three; a played step is accented when the rank is under
+  `ACCENTS`' threshold (0 to 100 %, 0 at start, assignable, the fifth input slot). `ACCENT` is 5 V or 0 V. The draws
+  of the steps after the first change, and with them the patterns drawn so far.
+* The patch state gains the accent ranks; a patch saved before brings its beats back with accent ranks drawn: none
+  accented at `ACCENTS 0 %`, which such a patch does not hold, and `ACCENTS` acts on them when raised.
+* Field 5's signal "a need to edit the accent: the weight on a second gesture" no longer holds: the weight is no
+  longer the accent.

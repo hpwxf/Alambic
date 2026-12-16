@@ -7,9 +7,9 @@
 //! contrasted by `VARIATION` and bent by `SKEW`, on the quantum `GRID`
 //! ([`timing`]). A step that plays sends a pulse on `TRIG` and opens `GATE`
 //! for `GATE` percent of its duration, or holds it into the next when that
-//! one ties to it; a silent step sends nothing. `ACCENT` carries the weight
-//! of the step that played last, `LOOP` a pulse with the first `TRIG` of
-//! each pass. A step given no share of its group, or starting less than
+//! one ties to it; a silent step sends nothing. `ACCENT` is high while the
+//! step that played last was accented (`ACCENTS`), `LOOP` a pulse with the
+//! first `TRIG` of each pass. A step given no share of its group, or starting less than
 //! [`MIN_SPACING_MICROS`] after the last pulse, is absorbed: reached, but it
 //! sends nothing, so an applet clocked by `TRIG` does not move on, and
 //! `LOOP` realigns it on the next pass. `RESET` arms the pattern: the next
@@ -32,7 +32,7 @@ pub mod timing;
 
 use core::fmt::Write as _;
 
-use self::pattern::{MAX_STEPS, Pattern, RANK_DRAWN_MAX, Ranks, Rhythm};
+use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, RANK_DRAWN_MAX, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
     starts_with_fixed,
@@ -67,9 +67,6 @@ const MIN_GATE_MICROS: u32 = 1_000;
 /// and as long again low, so that an input reading the port sees every one
 /// of them (journal/D-058). A step that would start sooner is absorbed.
 pub const MIN_SPACING_MICROS: u32 = 2 * Pulse::MICROS;
-
-/// `ACCENT` at the heaviest weight: 5 V.
-const ACCENT_MAX_MV: MilliVolts = 5_000;
 
 /// Settings shown per page, under the title bar and above the steps.
 const PAGE_ROWS: usize = 4;
@@ -145,13 +142,15 @@ pub enum Setting {
     Grid,
     /// The curve over the durations' weights: mostly short or mostly long.
     Skew,
+    /// The share of the played steps accented.
+    Accents,
     /// Draws the whole pattern anew.
     Reroll,
 }
 
 impl Setting {
     /// Every setting, in the order of the parameters, the action last.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Length,
         Self::Chance,
         Self::Density,
@@ -161,6 +160,7 @@ impl Setting {
         Self::Group,
         Self::Grid,
         Self::Skew,
+        Self::Accents,
         Self::Reroll,
     ];
 
@@ -180,6 +180,7 @@ impl Setting {
             Self::Chance => Some(1),
             Self::Density => Some(2),
             Self::Variation => Some(3),
+            Self::Accents => Some(4),
             _ => None,
         }
     }
@@ -195,7 +196,9 @@ impl Setting {
             // Four steps a volt.
             Self::Length => Rate::new((1, MAX_STEPS as i32), 1, (1, 250)),
             // 20 % a volt.
-            Self::Chance | Self::Density | Self::Variation => Rate::new((0, 100), 0, (1, 50)),
+            Self::Chance | Self::Density | Self::Variation | Self::Accents => {
+                Rate::new((0, 100), 0, (1, 50))
+            }
             _ => return None,
         };
         Some(rate)
@@ -212,6 +215,7 @@ impl Setting {
             Self::Group => "GROUP",
             Self::Grid => "GRID",
             Self::Skew => "SKEW",
+            Self::Accents => "ACCENTS",
             Self::Reroll => "REROLL",
         }
     }
@@ -219,9 +223,9 @@ impl Setting {
 
 /// The fields in the order the left encoder walks them and the screen lists
 /// them, four a page: the loop and how its steps play; the durations, their
-/// shape over their spread, the group and the grid; the gate and the
-/// action.
-pub const FIELDS: [Setting; 10] = [
+/// shape over their spread, the group and the grid; the accents, the gate
+/// and the action.
+pub const FIELDS: [Setting; 11] = [
     Setting::Length,
     Setting::Chance,
     Setting::Density,
@@ -230,6 +234,7 @@ pub const FIELDS: [Setting; 10] = [
     Setting::Variation,
     Setting::Group,
     Setting::Grid,
+    Setting::Accents,
     Setting::Gate,
     Setting::Reroll,
 ];
@@ -276,6 +281,7 @@ impl Settings {
             Setting::Chance => i32::from(self.chance_percent),
             Setting::Density => i32::from(self.rhythm.density),
             Setting::Variation => i32::from(self.shape.variation),
+            Setting::Accents => i32::from(self.rhythm.accents),
             _ => 0,
         }
     }
@@ -288,6 +294,7 @@ impl Settings {
             Setting::Chance => self.chance_percent = byte,
             Setting::Density => self.rhythm.density = byte,
             Setting::Variation => self.shape.variation = byte,
+            Setting::Accents => self.rhythm.accents = byte,
             _ => {}
         }
     }
@@ -299,7 +306,7 @@ impl Settings {
     clippy::cast_possible_truncation,
     reason = "every bound here is below a hundred; `From` is not `const`"
 )]
-pub const PARAM_SPECS: [ParamSpec; 9] = [
+pub const PARAM_SPECS: [ParamSpec; 10] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
@@ -315,6 +322,7 @@ pub const PARAM_SPECS: [ParamSpec; 9] = [
         0,
         Unit::Percent,
     ),
+    ParamSpec::number("ACCENTS", (0, 100), 1, 0, Unit::Percent).assignable(),
 ];
 
 /// What `RHYTHM` can be read for: the step reached last, from 1.
@@ -378,10 +386,10 @@ pub struct RhythmApp {
     /// Whether the draws at the clock are held, the applet frozen
     /// (journal/D-049, revision of 2026-11-27).
     holding: bool,
-    /// The weight of the step `TRIG` pulsed for last, the last that played,
-    /// taken as it played: `ACCENT` holds it over the rests, even if that
-    /// step is redrawn meanwhile. 0 before any step plays.
-    accent: u8,
+    /// Whether the step `TRIG` pulsed for last, the last that played, was
+    /// accented as it played: `ACCENT` holds it over the rests, even if
+    /// that step is redrawn meanwhile. Not before any step plays.
+    accent: bool,
     /// `TRIG`'s pulse.
     trigger: Pulse,
     /// `LOOP`'s pulse.
@@ -419,7 +427,7 @@ impl RhythmApp {
                 assign_menu: AssignMenu::new(),
                 schedule: Schedule::ARMED,
                 holding: false,
-                accent: 0,
+                accent: false,
                 trigger: Pulse::LOW,
                 looped: Pulse::LOW,
                 loop_due: true,
@@ -589,7 +597,7 @@ impl RhythmApp {
     /// now.
     ///
     /// A silent step sends nothing and closes a held gate, so that `TRIG`
-    /// clocks only what is heard and `ACCENT` keeps the weight of the note
+    /// clocks only what is heard and `ACCENT` keeps the accent of the note
     /// still sounding. An absorbed step (no share of the group, or too soon
     /// after the last pulse) sends nothing either. One that plays pulses
     /// `TRIG`, ties to a held gate or opens a new one (a tick low first after
@@ -621,7 +629,7 @@ impl RhythmApp {
         }
         self.trigger.fire();
         self.since_trigger = 0;
-        self.accent = beat.weight;
+        self.accent = beat.accented(rhythm);
         if self.loop_due {
             self.looped.fire();
             self.loop_due = false;
@@ -654,11 +662,10 @@ impl RhythmApp {
 
     /// What the four ports carry: `TRIG`, `GATE`, `ACCENT`, `LOOP`.
     fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
-        let weight = i32::from(self.accent);
         [
             self.trigger.level(),
             if self.gate.open() { HIGH_MV } else { 0 },
-            weight * ACCENT_MAX_MV / i32::from(RANK_DRAWN_MAX),
+            if self.accent { HIGH_MV } else { 0 },
             self.looped.level(),
         ]
     }
@@ -758,6 +765,7 @@ impl RhythmApp {
             Setting::Group => write!(out, "{}", settings.group),
             Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
             Setting::Skew => write_percent(out, i32::from(settings.shape.skew)),
+            Setting::Accents => write!(out, "{}%", settings.rhythm.accents),
             Setting::Reroll => write!(out, "PRESS"),
         };
     }
@@ -1095,8 +1103,13 @@ impl App for RhythmApp {
 
     /// Takes ranks saved by [`Self::save_state`] back.
     fn load_state(&mut self, bytes: &[u8]) -> Result<(), Refused> {
-        let ranks: Ranks = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
-        self.pattern.set_ranks(&ranks);
+        if let Ok(ranks) = postcard::from_bytes::<Ranks>(bytes) {
+            self.pattern.set_ranks(&ranks);
+        } else {
+            let earlier: EarlierRanks =
+                postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
+            self.pattern.set_earlier_ranks(&earlier);
+        }
         Ok(())
     }
 
@@ -1162,6 +1175,7 @@ impl App for RhythmApp {
                 u8::try_from(settings.shape.grid.index()).unwrap_or(0),
             )),
             Setting::Skew => number(i32::from(settings.shape.skew)),
+            Setting::Accents => number(i32::from(settings.rhythm.accents)),
             Setting::Reroll => None,
         }
     }
@@ -1192,6 +1206,9 @@ impl App for RhythmApp {
             }
             (Setting::Skew, ParamValue::Number(skew)) => {
                 settings.shape.skew = i8::try_from(skew).unwrap_or(0);
+            }
+            (Setting::Accents, ParamValue::Number(accents)) => {
+                settings.rhythm.accents = byte(accents);
             }
             _ => {}
         }
@@ -1405,6 +1422,7 @@ mod tests {
     fn a_rest_pulses_neither_trig_nor_gate() {
         let mut app = Standalone::new(RhythmApp::new());
         app.set(2, ParamValue::Number(0)).unwrap();
+        app.set(ACCENTS, ParamValue::Number(100)).unwrap();
         let mut seen = [false; 4];
         for ms in 0..80 {
             let levels = tick(&mut app, ms % 10 < 2);
@@ -1416,7 +1434,7 @@ mod tests {
         assert!(!gate, "DENSITY 0 %: no step plays");
         assert!(!trig, "and none pulses TRIG");
         assert!(!looped, "nor LOOP, which comes with a TRIG");
-        assert!(!accent, "nor gives an accent");
+        assert!(!accent, "nor gives an accent, even at ACCENTS 100 %");
         assert_eq!(
             app.pattern.position(),
             Some(7),
@@ -1424,34 +1442,78 @@ mod tests {
         );
     }
 
+    /// `ACCENTS`'s parameter.
+    const ACCENTS: usize = 9;
+
     #[test]
-    fn accent_holds_the_last_played_weight_over_a_rest() {
-        use super::pattern::RANK_DRAWN_MAX;
+    fn accent_is_high_on_an_accented_step_and_held_over_a_rest() {
+        use crate::apps::common::steps::HIGH_MV;
         let mut app = Standalone::new(RhythmApp::new());
-        app.pattern.set_weight(0, RANK_DRAWN_MAX);
-        app.pattern.set_weight(1, 0);
+        app.set(ACCENTS, ParamValue::Number(100)).unwrap();
         app.pattern.set_plays(1, false);
         // Step 0 from 0 ms, the rest from 10 ms, step 2 from 20 ms.
         for ms in 0..20 {
             let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
-            assert_eq!(accent, super::ACCENT_MAX_MV, "at {ms} ms");
+            assert_eq!(accent, HIGH_MV, "at {ms} ms");
             if ms >= 10 {
                 assert_eq!(trig, 0, "the rest pulses nothing, at {ms} ms");
             }
         }
+        app.set(ACCENTS, ParamValue::Number(0)).unwrap();
+        let [trig, _, accent, _] = tick(&mut app, true);
+        assert!(trig > 0);
+        assert_eq!(accent, 0, "step 2 plays without an accent");
+    }
+
+    #[test]
+    fn an_older_patch_brings_its_steps_back_with_accents_to_raise() {
+        use super::pattern::MAX_STEPS;
+        /// The ranks as a patch kept them before the accents.
+        #[derive(serde::Serialize)]
+        struct Before {
+            plays: [u8; MAX_STEPS],
+            ties: [u8; MAX_STEPS],
+            weights: [u8; MAX_STEPS],
+            durations: [u16; MAX_STEPS],
+        }
+        let before = Before {
+            plays: [3; MAX_STEPS],
+            ties: [4; MAX_STEPS],
+            weights: [5; MAX_STEPS],
+            durations: [6; MAX_STEPS],
+        };
+        let mut bytes = [0; 256];
+        let used = postcard::to_slice(&before, &mut bytes).unwrap().len();
+        let mut app = Standalone::new(RhythmApp::new());
+        app.load_state(&bytes[..used]).unwrap();
+        let ranks = app.pattern.ranks();
+        assert_eq!(ranks.plays, before.plays);
+        assert_eq!(ranks.durations, before.durations);
+        let accented = |app: &Standalone<RhythmApp>| {
+            let rhythm = app.with_inputs(&app.assigned()).rhythm;
+            (0..MAX_STEPS)
+                .filter(|&step| app.pattern.beat(step).accented(rhythm))
+                .count()
+        };
+        assert_eq!(accented(&app), 0, "none at ACCENTS 0 %, as at start");
+        app.set(ACCENTS, ParamValue::Number(100)).unwrap();
+        assert_eq!(accented(&app), MAX_STEPS, "ACCENTS acts on them");
     }
 
     #[test]
     fn accent_moves_only_with_trig_even_when_the_steps_are_redrawn() {
+        use crate::apps::common::steps::HIGH_MV;
         let mut app = Standalone::new(RhythmApp::new());
         // One step, redrawn at every clock, playing one time in two or so.
         app.set(0, ParamValue::Number(1)).unwrap();
         app.set(1, ParamValue::Number(100)).unwrap();
         app.set(2, ParamValue::Number(50)).unwrap();
+        app.set(ACCENTS, ParamValue::Number(50)).unwrap();
         let mut before = 0;
         let mut moves = 0;
         for ms in 0..2_000 {
             let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
+            assert!(accent == 0 || accent == HIGH_MV, "{accent} mV at {ms} ms");
             if accent != before {
                 assert!(trig > 0, "ACCENT moved without TRIG at {ms} ms");
                 moves += 1;

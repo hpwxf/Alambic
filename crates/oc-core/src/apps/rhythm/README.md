@@ -14,7 +14,7 @@ sits in the `SEQUENCE` column of the app menu, after `MELODY`.
 | `RESET` (input) | `TR2` | a rising edge arms the pattern: the next clock starts a group on step 1 |
 | `TRIG` | first free | a 1 ms pulse on each step that plays, tied or not; none on a rest or an absorbed step (*Durations*) |
 | `GATE` | next free | 5 V for `GATE` percent of the step's duration on a step that plays; held into the next step when it ties; nothing on a rest |
-| `ACCENT` | next free | the weight of the step that played last, as it played, 0 to 5 V, held over the rests; 0 before any |
+| `ACCENT` | next free | 5 V when the step that played last was accented as it played, 0 V when it was not; held over the rests, 0 V before any step plays |
 | `LOOP` | next free | a 1 ms pulse with the first `TRIG` of each pass of the loop |
 
 Every port carries a level, so another app reads it without a cable, routed
@@ -41,21 +41,24 @@ share is.
 
 ## A step's beat
 
-Each step keeps three ranks, drawn once and looping with it:
+Each step keeps four ranks, drawn once and looping with it:
 
 * its **play** rank, against `DENSITY`, 0 to 100 % (100 % at start): the
   share of the steps that play. It acts at once and keeps the same steps:
   raising it adds steps, lowering it takes some away, always in the same
   order. A step that does not play sends nothing: `TRIG` and `GATE` stay
-  low, `ACCENT` keeps the weight of the last step that played, so that an
+  low, `ACCENT` keeps the accent of the last step that played, so that an
   envelope still sounding is not moved.
 * its **tie** rank, against `LEGATO`, 0 to 100 % (0 at start): the share of
   the played steps that tie to the step before when it plays too: `GATE`
   stays high from one to the other, across the trigger. A step after a held
   gate that does not tie starts its gate a tick low, so an envelope sees
   the edge.
-* its **weight**, which shares the group's time (*Durations*) and which
-  `ACCENT` carries when the step plays.
+* its **accent** rank, against `ACCENTS`, 0 to 100 % (0 at start): the
+  share of the played steps accented. It acts at once and keeps the same
+  steps first, as `DENSITY` does; `ACCENT` is 5 V or 0 V, an accent or none,
+  never a level in between.
+* its **weight**, which shares the group's time (*Durations*).
 
 `CHANGE`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
 as the clock reaches it. `REROLL` draws every beat anew. While the app is
@@ -133,6 +136,7 @@ first and the last; the right one changes it.
 | 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn between its label and its value |
 | 2 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
 | 2 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
+| 3 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |
 | 3 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
 
@@ -165,11 +169,12 @@ it; set `CHANGE 0%` to keep edits.
 
 ## CV inputs
 
-Four settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
-`CHANGE`, `DENSITY` and `VARIATION` (20 % a volt, `SET` 0 % at 0 V). A right
-click on one opens its input submenu, shared with the other apps (README,
-*Assigning an input*). `LENGTH` and `CHANGE` read their input as each step
-starts, `VARIATION` at the clock that starts a group, `DENSITY` at once.
+Five settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
+`CHANGE`, `DENSITY`, `VARIATION` and `ACCENTS` (20 % a volt, `SET` 0 % at
+0 V). A right click on one opens its input submenu, shared with the other
+apps (README, *Assigning an input*). `LENGTH` and `CHANGE` read their input
+as each step starts, `VARIATION` at the clock that starts a group,
+`DENSITY` and `ACCENTS` at once.
 No setting has an input at start.
 
 ## The screen
@@ -183,8 +188,7 @@ No setting has an input at start.
   and has none.
 * **The steps**, at the bottom: one column per step of the loop, as wide as
   the step lasts the next time round, a pixel at least; a bar as high as its
-  weight, the `ACCENT` it gives when it plays, filled when it plays, its top
-  dotted when it rests or is absorbed;
+  weight, filled when it plays, its top dotted when it rests or is absorbed;
   a tied step's bar joined to the one before; a dotted line in the gap
   between two groups; a small playhead in inverse video at the top of the
   step reached last; in the editor, the step edited framed.
@@ -200,5 +204,7 @@ cargo probe set rhythm variation 60
 cargo probe act rhythm reroll
 ```
 
-The beats and the durations given are not parameters; `cargo probe save`
+The beats (accents included) and the durations given are not parameters; `cargo probe save`
 writes them to a patch file as bytes and `cargo probe load` brings them back (journal/D-050).
+A patch saved before the accents brings its beats back with accents drawn:
+none at `ACCENTS 0%`, as such a patch sets it, more as `ACCENTS` rises.

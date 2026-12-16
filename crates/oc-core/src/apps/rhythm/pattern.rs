@@ -2,10 +2,11 @@
 //! how a beat is drawn (journal/D-058, from `MELODY`'s rhythm, journal/D-047,
 //! revisions of 2026-11-27).
 //!
-//! A beat holds three ranks drawn once: to play, to tie, and its duration's
-//! weight. The first two are compared to `DENSITY` and `LEGATO` as they read,
-//! so those act at once and keep the same steps first; the weight is what
-//! [`super::timing`] shares a group's periods by. Each step the clock reaches
+//! A beat holds four ranks drawn once: to play, to tie, its duration's
+//! weight and to be accented. The play, tie and accent ranks are compared to
+//! `DENSITY`, `LEGATO` and `ACCENTS` as they read, so those act at once and
+//! keep the same steps first; the weight is what [`super::timing`] shares a
+//! group's periods by. Each step the clock reaches
 //! may be drawn anew first, with a chance.
 //!
 //! Every draw comes from one xorshift generator seeded the same at start, so
@@ -29,6 +30,20 @@ pub struct Ranks {
     /// Each step's duration of its own, in 48ths of a clock period, 0 for
     /// one shared by weight.
     pub durations: [u16; MAX_STEPS],
+    /// Each step's accent rank, compared with `ACCENTS`.
+    pub accents: [u8; MAX_STEPS],
+}
+
+/// The ranks as a patch kept them before the accents (journal/D-058,
+/// revision of 2026-12-16): read back with accent ranks drawn, so that
+/// `ACCENTS`, absent from such a patch and so at 0 %, accents none until
+/// it is raised.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+pub struct EarlierRanks {
+    plays: [u8; MAX_STEPS],
+    ties: [u8; MAX_STEPS],
+    weights: [u8; MAX_STEPS],
+    durations: [u16; MAX_STEPS],
 }
 
 /// The generator's state at start: `MELODY`'s, a fixed odd number.
@@ -44,6 +59,11 @@ pub const SILENT: u8 = u8::MAX;
 /// The rank of a step the editor made play: under every threshold but 0 %.
 pub const PLAYING: u8 = 0;
 
+/// The accent rank of a step the editor accented: accented whatever
+/// `ACCENTS`, 0 % too, so that an accent placed by hand sounds at start.
+/// A drawn accent rank is never this one.
+pub const ACCENTED: u8 = 0;
+
 /// The threshold of `percent`, 0 to 100: a rank under it passes; 100 % lets
 /// every drawn rank through, not [`SILENT`].
 fn threshold(percent: u8) -> u16 {
@@ -58,18 +78,22 @@ pub struct Rhythm {
     /// The share of the played steps that tie to the one before, in
     /// percent.
     pub legato: u8,
+    /// The share of the played steps accented, in percent.
+    pub accents: u8,
 }
 
 impl Rhythm {
-    /// Every step plays, none ties: a gate at every clock.
+    /// Every step plays, none ties, none is accented: a gate at every
+    /// clock.
     pub const DEFAULT: Self = Self {
         density: 100,
         legato: 0,
+        accents: 0,
     };
 }
 
-/// One step's rhythm: its rank to play, its rank to tie and its duration's
-/// weight, drawn once.
+/// One step's rhythm: its rank to play, its rank to tie, its duration's
+/// weight and its rank to be accented, drawn once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Beat {
     /// The step plays when this is under the density's threshold.
@@ -82,6 +106,9 @@ pub struct Beat {
     /// Its duration of its own, given in the editor, which a draw leaves:
     /// `None` for a share by weight.
     pub fixed: Option<Ticks>,
+    /// The step, if it plays, is accented when this is under the accents'
+    /// threshold, or is [`ACCENTED`].
+    pub accent: u8,
 }
 
 impl Beat {
@@ -91,6 +118,7 @@ impl Beat {
         tie: RANK_DRAWN_MAX,
         weight: MIDDLE_WEIGHT,
         fixed: None,
+        accent: SILENT,
     };
 
     /// Whether the step plays with `rhythm`.
@@ -103,6 +131,13 @@ impl Beat {
     #[must_use]
     pub fn ties(self, rhythm: Rhythm) -> bool {
         self.plays(rhythm) && u16::from(self.tie) < threshold(rhythm.legato)
+    }
+
+    /// Whether the step, if it plays, is accented with `rhythm`.
+    #[must_use]
+    pub fn accented(self, rhythm: Rhythm) -> bool {
+        self.plays(rhythm)
+            && (self.accent == ACCENTED || u16::from(self.accent) < threshold(rhythm.accents))
     }
 }
 
@@ -153,6 +188,7 @@ impl Pattern {
             durations: self
                 .beats
                 .map(|beat| beat.fixed.map_or(0, |Ticks(ticks)| ticks)),
+            accents: self.beats.map(|beat| beat.accent),
         }
     }
 
@@ -165,8 +201,25 @@ impl Pattern {
                 tie: ranks.ties[index],
                 weight: ranks.weights[index].min(RANK_DRAWN_MAX),
                 fixed: (ranks.durations[index] > 0).then_some(Ticks(ranks.durations[index])),
+                accent: ranks.accents[index],
             };
         }
+    }
+
+    /// Takes ranks a patch kept before the accents back, drawing each
+    /// step's accent rank; the step reached and the draws to come stay.
+    pub fn set_earlier_ranks(&mut self, earlier: &EarlierRanks) {
+        let mut ranks = Ranks {
+            plays: earlier.plays,
+            ties: earlier.ties,
+            weights: earlier.weights,
+            durations: earlier.durations,
+            accents: [SILENT; MAX_STEPS],
+        };
+        for accent in &mut ranks.accents {
+            *accent = self.accent_rank();
+        }
+        self.set_ranks(&ranks);
     }
 
     /// Takes `edited`'s beats, keeping the step reached and the draws to
@@ -272,8 +325,9 @@ impl Pattern {
         }
     }
 
-    /// Draws step `index`'s beat anew: an even rank to play, to tie and to
-    /// weigh its duration; a duration given in the editor stays.
+    /// Draws step `index`'s beat anew: an even rank to play, to tie, to
+    /// weigh its duration and to be accented; a duration given in the editor
+    /// stays.
     pub fn redraw(&mut self, index: usize) {
         if index >= MAX_STEPS {
             return;
@@ -281,18 +335,26 @@ impl Pattern {
         let play = self.rank();
         let tie = self.rank();
         let weight = self.rank();
+        let accent = self.accent_rank();
         let fixed = self.beats[index].fixed;
         self.beats[index] = Beat {
             play,
             tie,
             weight,
             fixed,
+            accent,
         };
     }
 
     /// An even rank, 0 to [`RANK_DRAWN_MAX`].
     fn rank(&mut self) -> u8 {
         let rank = self.random() % (u32::from(RANK_DRAWN_MAX) + 1);
+        u8::try_from(rank).unwrap_or(RANK_DRAWN_MAX)
+    }
+
+    /// An even accent rank, 1 to [`RANK_DRAWN_MAX`]: never [`ACCENTED`].
+    fn accent_rank(&mut self) -> u8 {
+        let rank = 1 + self.random() % u32::from(RANK_DRAWN_MAX);
         u8::try_from(rank).unwrap_or(RANK_DRAWN_MAX)
     }
 
@@ -324,7 +386,10 @@ mod tests {
     fn the_density_lets_more_steps_play_the_same_ones_first() {
         let pattern = Pattern::new(16);
         let playing = |density| {
-            let rhythm = Rhythm { density, legato: 0 };
+            let rhythm = Rhythm {
+                density,
+                ..Rhythm::DEFAULT
+            };
             core::array::from_fn::<bool, 16, _>(|index| pattern.beat(index).plays(rhythm))
         };
         let count = |steps: [bool; 16]| steps.iter().filter(|&&plays| plays).count();
@@ -341,6 +406,31 @@ mod tests {
     }
 
     #[test]
+    fn the_accents_mark_more_played_steps_the_same_ones_first() {
+        let pattern = Pattern::new(16);
+        let accented = |accents, density| {
+            let rhythm = Rhythm {
+                density,
+                accents,
+                ..Rhythm::DEFAULT
+            };
+            core::array::from_fn::<bool, 16, _>(|index| pattern.beat(index).accented(rhythm))
+        };
+        let count = |steps: [bool; 16]| steps.iter().filter(|&&accented| accented).count();
+        let (sparse, dense) = (accented(30, 100), accented(70, 100));
+        assert!(count(sparse) < count(dense));
+        assert!(
+            sparse
+                .iter()
+                .zip(dense)
+                .all(|(&sparse, dense)| !sparse || dense)
+        );
+        assert_eq!(count(accented(100, 100)), 16);
+        assert_eq!(count(accented(0, 100)), 0);
+        assert_eq!(count(accented(100, 0)), 0, "a rest is never accented");
+    }
+
+    #[test]
     fn the_editor_can_silence_a_step_even_at_full_density() {
         let mut pattern = Pattern::new(4);
         pattern.set_plays(2, false);
@@ -348,7 +438,7 @@ mod tests {
         pattern.set_plays(2, true);
         assert!(pattern.beat(2).plays(Rhythm {
             density: 1,
-            legato: 0
+            ..Rhythm::DEFAULT
         }));
     }
 
@@ -373,11 +463,13 @@ mod tests {
         let mut ranks = pattern.ranks();
         ranks.weights[3] = u8::MAX;
         ranks.durations[5] = 36;
+        ranks.accents[6] = 7;
         pattern.reroll();
         pattern.set_ranks(&ranks);
         assert_eq!(pattern.beat(3).weight, u8::MAX - 1, "the heaviest drawn");
         assert_eq!(pattern.fixed()[5], Some(super::Ticks(36)));
         assert_eq!(pattern.ranks().plays, ranks.plays);
+        assert_eq!(pattern.ranks().accents, ranks.accents);
         assert_eq!(pattern.weights().len(), MAX_STEPS);
         pattern.reroll();
         assert_eq!(

@@ -117,7 +117,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | hold | maintien | how long the evidence keeps an input present (D-024) |
 | strike | frappe | what starts a sound afresh: `ACIDITY`'s note start (`STRIKE`), as opposed to its gate (D-051); `MORTAR`'s hit, on `TRIG`'s rising edge |
 | hit | coup | a step of a pattern that plays (`CATALYST`) |
-| accent | accent | a hit marked louder: `RHYTHM`'s step weight on `ACCENT`, `ACIDITY`'s `ACC`, `CATALYST`'s hit that meets its neighbour lane's |
+| accent | accent | a hit marked louder: `RHYTHM`'s accented step on `ACCENT`, `ACIDITY`'s `ACC`, `CATALYST`'s hit that meets its neighbour lane's |
 
 A word that two rows share ("step") is told apart by its context: a plan has steps and lots, a sequence has steps
 and places.
