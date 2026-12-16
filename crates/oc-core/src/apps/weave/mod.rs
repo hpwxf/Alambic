@@ -49,6 +49,7 @@ use crate::acceleration::Turn;
 use crate::apps::common::marks;
 use crate::apps::common::row::{self, Look};
 use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -1562,37 +1563,34 @@ impl WeaveApp {
     /// edited, of the loop.
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
-        let (title, step) = match self.editing() {
+        let (name, step) = match self.editing() {
             Some(step) => ("EDIT", Some(step)),
             None => ("WEAVE", self.pattern.position()),
         };
-        draw_title(frame, title);
-        let mut at = TextBuf::<8>::new();
-        let _ = match step {
-            Some(step) => write!(at, "{:02}/{:02}", step + 1, self.pattern.length()),
-            None => write!(at, "--/{:02}", self.pattern.length()),
-        };
-        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
+        draw_title(frame, name);
+        title::draw_position(frame, step, self.pattern.length(), STEP_LEFT);
         // At the right, the clock's tempo, as `RATCHET` writes it; in the
         // editor, the edited step's duration in its place, in detents of
         // the grid as a note value (`12/64`), after `~` while it is its
         // share by weight.
-        let mut right = TextBuf::<9>::new();
-        let _ = match (self.editing(), self.tempo.bpm()) {
-            (Some(step), _) => {
+        let (tempo, duration);
+        let right = match self.editing() {
+            None => {
+                tempo = title::tempo(self.tempo.bpm());
+                tempo.as_str()
+            }
+            Some(step) => {
                 let (ticks, shared) = match self.pattern.fixed()[step] {
                     Some(fixed) => (fixed, false),
                     None => (self.planned(step, assigned), true),
                 };
-                right = Self::written_duration(self.settings.shape.grid, ticks, shared);
-                Ok(())
+                duration = Self::written_duration(self.settings.shape.grid, ticks, shared);
+                duration.as_str()
             }
-            (None, Some(bpm)) => write!(right, "{bpm:>3} BPM"),
-            (None, None) => write!(right, "--- BPM"),
         };
         text::draw(
             frame,
-            right.as_str(),
+            right,
             Point::new(INPUT_RIGHT, 0),
             lit.aligned(Alignment::Right),
         );

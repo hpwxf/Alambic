@@ -20,7 +20,9 @@
 //!   values (`NOTES`, `WEAVE`);
 //! * [`row`]: a row of a list of settings, its label, value and input
 //!   (`CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `WEAVE`, `CATALYST`,
-//!   `RATCHET`, `RECORDER`).
+//!   `RATCHET`, `RECORDER`);
+//! * [`title`]: the title bar's step reached and tempo (`NOTES`, `MELODY`,
+//!   `WEAVE`, `CATALYST`, `RATCHET`).
 
 pub mod amount;
 pub mod level;
@@ -29,3 +31,4 @@ pub mod note;
 pub mod row;
 pub mod shape;
 pub mod steps;
+pub mod title;

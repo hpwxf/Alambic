@@ -36,6 +36,7 @@
 pub mod burst;
 
 use crate::apps::common::row::{self, Look, Row};
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
@@ -695,11 +696,7 @@ impl RatchetApp {
     fn render_main(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         draw_title(frame, "RATCHET");
-        let mut rate = TextBuf::<12>::new();
-        let _ = match self.tempo.bpm() {
-            Some(bpm) => write!(rate, "{bpm:>3} BPM"),
-            None => write!(rate, "--- BPM"),
-        };
+        let rate = title::tempo(self.tempo.bpm());
         text::draw(frame, rate.as_str(), Point::new(RATE_LEFT, 0), lit);
         self.render_clock(
             frame,

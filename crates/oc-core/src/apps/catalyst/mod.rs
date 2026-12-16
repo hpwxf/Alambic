@@ -28,6 +28,7 @@ use self::lanes::{
 use crate::acceleration::Turn;
 use crate::apps::common::row::{self, Look, Row};
 use crate::apps::common::steps::HIGH_MV;
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
@@ -595,17 +596,13 @@ impl CatalystApp {
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         draw_title(frame, "CATALYST");
-        let mut at = TextBuf::<8>::new();
-        let _ = match self.step() {
-            Some(step) => write!(at, "{:02}/{:02}", step + 1, self.prime_length),
-            None => write!(at, "--/{:02}", self.with_inputs(assigned).prime().length()),
+        let step = self.step();
+        let length = match step {
+            Some(_) => self.prime_length,
+            None => self.with_inputs(assigned).prime().length(),
         };
-        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
-        let mut right = TextBuf::<8>::new();
-        let _ = match self.tempo.bpm() {
-            Some(bpm) => write!(right, "{bpm:>3} BPM"),
-            None => write!(right, "--- BPM"),
-        };
+        title::draw_position(frame, step, length, STEP_LEFT);
+        let right = title::tempo(self.tempo.bpm());
         text::draw(
             frame,
             right.as_str(),
