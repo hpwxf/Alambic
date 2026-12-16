@@ -14,6 +14,8 @@ mod demos;
 mod flash;
 mod guides;
 mod llvm;
+mod loopback;
+mod patches;
 mod paths;
 mod repo;
 mod vcv;
@@ -80,6 +82,27 @@ enum Command {
     Adr {
         #[command(subcommand)]
         action: AdrAction,
+    },
+    /// The patches of a patches image as patch files (journal/D-050,
+    /// D-060).
+    Patches {
+        #[command(subcommand)]
+        action: PatchesAction,
+    },
+}
+
+/// What `cargo xtask patches` does.
+#[derive(Debug, Subcommand)]
+pub(crate) enum PatchesAction {
+    /// Write the patch of every slot of a patches image (the browser
+    /// simulator's *Download patches*, the simulator's `--patches` file) to
+    /// a TOML file in a directory, as `cargo probe save` writes it:
+    /// `NN-<name>.toml`.
+    Export {
+        /// The patches image.
+        image: std::path::PathBuf,
+        /// The directory to write the patch files into, created if need be.
+        out: std::path::PathBuf,
     },
 }
 
@@ -180,6 +203,9 @@ fn main() -> Result<()> {
         Command::Adr {
             action: AdrAction::Land,
         } => adr::land(paths::workspace_root())?,
+        Command::Patches {
+            action: PatchesAction::Export { image, out },
+        } => patches::export_command(&image, &out)?,
     }
 
     Ok(())

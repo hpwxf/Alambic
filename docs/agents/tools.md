@@ -20,6 +20,7 @@ cargo xtask flash --port /dev/cuaU0           # restart the module on that port:
 cargo probe stats                             # also ports, info, stream, out, inputs, triggers, sweep, screen, reboot
 cargo probe app ratchet                       # the applets' model (D-043): also apps, get, set, act, select, assign (D-045), instances, add, remove, focus, route (D-046)
 cargo probe save live.toml                    # the patch to a TOML file, `load` puts it back (D-050)
+cargo xtask patches export patches.bin out/   # every slot of a patches image (--patches, the web's Download patches) as such a file
 cargo probe slot check --rounds 20            # the module's own slots (D-060): save, list, load, compare, rename, delete an empty slot; also slots, slot save|load|rename|delete, settings-save
 scripts/profile-supersaw.sh 10 label         # SUPERSAW's profile through the probe (CV assigned by it)
 INSTANCES=4 DETUNE_INPUT=cv1 scripts/profile-supersaw.sh 10 label   # four at once, one output each, all on CV1
@@ -101,6 +102,15 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   simulator and writes the patches image, and fails on a patch it cannot
   load whole or that does not come back from the image. Never commit a
   `.patches` image.
+* **A patches image becomes patch files through the simulator** (journal/D-050,
+  D-060): `cargo xtask patches export` (`xtask/src/patches.rs`) starts a
+  simulator on the image (refusing one whose patches cannot be read, rather
+  than taking it for empty), then lists, loads and reads each slot through
+  the probe's server (`xtask/src/loopback.rs`, shared with the demos), with
+  the requests `cargo probe slot` and `save` send the module, so a file says
+  what the module would play. A slot loaded in part is said so; one
+  unreadable or that does not load is left out, with what the load said,
+  the others exported all the same. A file of the same name is replaced.
 * **The simulator's guides are built, not stored** (journal/D-064):
   `cargo xtask web` (`xtask/src/guides.rs`) renders each applet's
   `README.md` into `dist/web/sim/guides/<directory>/`, with the images it
