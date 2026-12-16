@@ -234,7 +234,7 @@ share by weight.
   not accented), `ACCENT` (it plays, accented), `SILENCE` (it rests);
   once round, back at what the draw plays, the next click takes the edit
   off and gives the step back as drawn, its draw kept under the edit all
-  along. A step made to play plays from any `DENSITY` above 0 %, a
+  along; the step's frame blinks three times to show it. A step made to play plays from any `DENSITY` above 0 %, a
   silenced one rests even at 100 %; an accent given holds at any
   `ACCENTS`, 0 % too, and a step made `NORMAL` is never accented, even at
   100 %. The other voices read the draw, swayed by the edit (*The other

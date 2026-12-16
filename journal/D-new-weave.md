@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-16 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -232,3 +232,11 @@ names the applet `RHYTHM`, does not find it.
   has three rows, so that each group keeps a page of its own. Merging settings to save rows was weighed and left:
   the three factors move the voices one at a time, `SKEW` and `VARIATION` part spread from slant, `GATE` and
   `LEGATO` give short gates with a few ties.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-16: the frame blinks when an edit comes off
+
+* Once round its three states, the click that takes a step's edit off left nothing to see: the step plays as drawn,
+  which may be what the last edit played. The editor's frame blinks off and on three times over 600 ms, so that the
+  hand knows the draw is back.

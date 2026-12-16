@@ -148,6 +148,13 @@ const _: () = assert!(marks::fit(
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
 
+/// How long the editor's frame blinks once a step is given back as drawn:
+/// off and on three times.
+const RESTORED_MICROS: u32 = 600_000;
+
+/// Half a blink of the editor's frame.
+const BLINK_MICROS: u32 = 100_000;
+
 /// The voices: the first, drawn and edited, and those derived from it.
 pub const VOICES: usize = 4;
 
@@ -624,6 +631,8 @@ pub struct WeaveApp {
     gate: Gate,
     /// How long `REROLL` still reads `DONE`.
     rerolled: u32,
+    /// How long the editor's frame still blinks, a step given back as drawn.
+    restored: u32,
     /// The voices after the first.
     voices: [Voice; DERIVED],
 }
@@ -655,6 +664,7 @@ impl WeaveApp {
                 high: [false; 2],
                 gate: Gate::SHUT,
                 rerolled: 0,
+                restored: 0,
                 voices: [Voice::IDLE; DERIVED],
             },
             token,
@@ -725,6 +735,7 @@ impl WeaveApp {
         self.trigger.advance(elapsed);
         self.since_trigger = self.since_trigger.saturating_add(elapsed);
         self.rerolled = self.rerolled.saturating_sub(elapsed);
+        self.restored = self.restored.saturating_sub(elapsed);
         for voice in &mut self.voices {
             voice.advance(elapsed);
         }
@@ -971,6 +982,12 @@ impl WeaveApp {
         width.max(Pulse::MICROS)
     }
 
+    /// Whether the editor's frame shows now: off in the first half of each
+    /// blink while it blinks, a step given back as drawn.
+    const fn framed(&self) -> bool {
+        self.restored == 0 || (RESTORED_MICROS - self.restored) / BLINK_MICROS % 2 == 1
+    }
+
     /// Moves step `step`'s edit on: from its draw to the next of NORMAL,
     /// ACCENT and SILENCE after what it plays now, round them, then back to
     /// its draw once round, at the state it was drawn in (journal/D-new-weave).
@@ -996,7 +1013,10 @@ impl WeaveApp {
         let drawn = state(self.pattern.drawn(step));
         let edit = match self.pattern.edit(step) {
             Edit::Drawn => next(drawn),
-            edit if edit == drawn => Edit::Drawn,
+            edit if edit == drawn => {
+                self.restored = RESTORED_MICROS;
+                Edit::Drawn
+            }
             edit => next(edit),
         };
         self.pattern.set_edit(step, edit);
@@ -1402,7 +1422,7 @@ impl WeaveApp {
             if reached == Some(step) {
                 playhead(frame, STEPS_TOP, x, width);
             }
-            if self.editing() == Some(step) {
+            if self.editing() == Some(step) && self.framed() {
                 gfx::rect(
                     frame,
                     x - 1,
@@ -1986,6 +2006,41 @@ mod tests {
         app.cycle_step(3, &assigned);
         assert_eq!(app.pattern.edit(3), super::pattern::Edit::Drawn);
         assert_eq!(app.pattern.beat(3), drawn, "the draw as it was");
+    }
+
+    #[test]
+    fn the_editors_frame_blinks_when_a_step_is_given_back_as_drawn() {
+        use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+        let mut app = Standalone::new(WeaveApp::new());
+        app.editing = Some(3);
+        // The frame's top edge, the one thing on the row above the steps.
+        let framed = |app: &Standalone<WeaveApp>| {
+            let mut frame = FrameBuffer::new();
+            app.render_steps(&mut frame, &app.assigned());
+            (0..WIDTH_I32).any(|x| frame.pixel(x, super::STEPS_TOP - 1))
+        };
+        let wait = |app: &mut Standalone<WeaveApp>, micros| {
+            app.update(&InputSnapshot {
+                elapsed_micros: micros,
+                ..InputSnapshot::default()
+            });
+        };
+        let click = |app: &mut Standalone<WeaveApp>| {
+            let (app, assigned) = app.parts_mut();
+            app.cycle_step(3, &assigned.as_ref());
+        };
+        for edit in ["ACCENT", "SILENCE", "NORMAL"] {
+            click(&mut app);
+            assert!(framed(&app), "{edit}: no blink");
+        }
+        // Back as drawn: off, on, three times over 600 ms, then on.
+        click(&mut app);
+        let mut seen = Vec::new();
+        for _ in 0..7 {
+            seen.push(framed(&app));
+            wait(&mut app, 100_000);
+        }
+        assert_eq!(seen, [false, true, false, true, false, true, true]);
     }
 
     #[test]
