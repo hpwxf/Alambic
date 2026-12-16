@@ -155,7 +155,8 @@ the same tick, so that first trigger plays its first step.
 * **time**: a step starts when the group's phase (edges counted plus the time since the last over the mean period)
   reaches its start, never past the next edge, which realigns;
 * **`GATE`**: a percentage of the step's duration, not of the period;
-* **the screen**: one column per step, as wide as the step lasts, a dotted line between groups ([R1](#r1)).
+* **the screen**: one column per step, as wide as the step lasts, a dotted line between groups ([R1](#r1)); a bar
+  at full height for an accented step, at half for a plain one or a rest ([R-new-binary-accent](#r-new-binary-accent)).
 
 **Pictograms** ([R1](#r1), [R4](#r4)): seven bars per setting for `SKEW`, `VARIATION` and the window's `SPREAD`,
 `CENTER`, `BIAS` (in `NOTES` and `MELODY`), drawn by `apps::common::marks` from three shared primitives (`spread`,
@@ -309,5 +310,7 @@ through `save_state` / `load_state`, written as bytes in the file.
   of the steps after the first change, and with them the patterns drawn so far.
 * The patch state gains the accent ranks; a patch saved before brings its beats back with accent ranks drawn: none
   accented at `ACCENTS 0 %`, which such a patch does not hold, and `ACCENTS` acts on them when raised.
+* The screen draws a bar at full height for an accented step, at half for a plain one, a rest's dotted top at half:
+  the weight no longer shows, the width already gives the duration.
 * Field 5's signal "a need to edit the accent: the weight on a second gesture" no longer holds: the weight is no
   longer the accent.

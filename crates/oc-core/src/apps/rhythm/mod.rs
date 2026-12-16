@@ -32,7 +32,7 @@ pub mod timing;
 
 use core::fmt::Write as _;
 
-use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, RANK_DRAWN_MAX, Ranks, Rhythm};
+use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
     starts_with_fixed,
@@ -77,8 +77,12 @@ const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
 /// Top of the steps, a row under the last setting.
 const STEPS_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
-/// The lowest bar a step draws, so that the lightest still shows.
-const MIN_BAR: i32 = 2;
+/// An accented step's bar: the steps' whole height.
+const ACCENTED_BAR: i32 = HEIGHT_I32 - STEPS_TOP;
+
+/// A plain step's bar, and a rest's dotted top: half an accented one, so
+/// that the two read apart at a glance.
+const PLAIN_BAR: i32 = ACCENTED_BAR / 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
@@ -976,8 +980,9 @@ impl RhythmApp {
 
     /// The steps of the loop at the bottom of the screen, side by side, each
     /// column as wide as the step lasts (a pixel at least, so an absorbed
-    /// step can still be edited): a bar as high as its weight, filled when
-    /// it plays, its top dotted when it rests or is absorbed, joined to the
+    /// step can still be edited): a bar at full height when accented, at
+    /// half when plain, filled when it plays, its top dotted at half when
+    /// it rests or is absorbed, joined to the
     /// bar before when it ties; the playhead over the step reached, the step
     /// edited framed.
     fn render_steps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
@@ -995,7 +1000,6 @@ impl RhythmApp {
             let shared = i64::from(span - count) * i64::from(starts[index]) / loop_end;
             1 + i32::try_from(index).unwrap_or(0) + i32::try_from(shared).unwrap_or(0)
         };
-        let room = HEIGHT_I32 - STEPS_TOP - MIN_BAR;
         let reached = self.pattern.position();
         // Between two groups, a dotted line down the gap, under the
         // playhead's rows.
@@ -1016,10 +1020,14 @@ impl RhythmApp {
             let beat = self.pattern.beat(step);
             let x = left(step);
             let width = (left(step + 1) - x - 1).max(1);
-            let bar = MIN_BAR + i32::from(beat.weight) * room / i32::from(RANK_DRAWN_MAX);
-            let top = HEIGHT_I32 - bar;
             let absorbed = starts[step + 1] == starts[step];
             let plays = beat.plays(rhythm) && !absorbed;
+            let bar = if plays && beat.accented(rhythm) {
+                ACCENTED_BAR
+            } else {
+                PLAIN_BAR
+            };
+            let top = HEIGHT_I32 - bar;
             if plays {
                 gfx::fill_rect(frame, x, top, width, bar, Ink::Lit);
             } else {
@@ -1521,6 +1529,35 @@ mod tests {
             before = accent;
         }
         assert!(moves > 10, "the accent follows the notes: {moves}");
+    }
+
+    #[test]
+    fn a_bar_stands_tall_when_accented_low_when_plain_whatever_its_weight() {
+        use super::pattern::{ACCENTED, RANK_DRAWN_MAX, SILENT};
+        use crate::framebuffer::{FrameBuffer, HEIGHT_I32};
+        let mut app = Standalone::new(RhythmApp::new());
+        let mut ranks = app.pattern.ranks();
+        ranks.accents = [SILENT; super::pattern::MAX_STEPS];
+        ranks.accents[0] = ACCENTED;
+        // The plain steps at both ends of the weights.
+        ranks.weights[1] = 0;
+        ranks.weights[2] = RANK_DRAWN_MAX;
+        app.pattern.set_ranks(&ranks);
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned());
+        // Eight steps of fifteen columns from x = 1; above a plain bar, below
+        // an accented one.
+        let column = |step: i32| 4 + 15 * step;
+        let lit = |step, y| frame.pixel(column(step), y);
+        let above_plain = super::STEPS_TOP + 5;
+        assert!(lit(0, above_plain), "accented: tall");
+        assert!(!lit(1, above_plain) && !lit(2, above_plain), "plain: low");
+        assert!(
+            lit(1, HEIGHT_I32 - 2) && lit(2, HEIGHT_I32 - 2),
+            "but drawn"
+        );
+        let top = |step| (super::STEPS_TOP..HEIGHT_I32).find(|&y| lit(step, y));
+        assert_eq!(top(1), top(2), "the weight does not show");
     }
 
     #[test]

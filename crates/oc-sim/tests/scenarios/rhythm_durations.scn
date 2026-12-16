@@ -7,6 +7,8 @@
 # of four still four clocks wide, each bar as high as its weight; absorbed
 # steps a dotted pixel.
 ticks 960
+# of four still four clocks wide, each bar at half height, none accented;
+# absorbed steps a dotted pixel.
 20  button up down
 60  button down down
 70  button up up

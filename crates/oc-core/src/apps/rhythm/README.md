@@ -187,8 +187,10 @@ No setting has an input at start.
   a row, its input (`+CV1`), or a small ring for a setting that can take one
   and has none.
 * **The steps**, at the bottom: one column per step of the loop, as wide as
-  the step lasts the next time round, a pixel at least; a bar as high as its
-  weight, filled when it plays, its top dotted when it rests or is absorbed;
+  the step lasts the next time round, a pixel at least; a bar at full
+  height when the step is accented, at half height when it is not, filled
+  when it plays, its top dotted at half height when it rests or is
+  absorbed;
   a tied step's bar joined to the one before; a dotted line in the gap
   between two groups; a small playhead in inverse video at the top of the
   step reached last; in the editor, the step edited framed.
