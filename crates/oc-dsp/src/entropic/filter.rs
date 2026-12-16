@@ -9,8 +9,8 @@
 //! branch: low-pass, band-pass (its peak at unit gain), high-pass, or the
 //! input alone.
 
-use super::{Mode, cutoff_ratio, damping};
-use crate::approx::{exp2, log2, tan};
+use super::{Mode, cutoff_ratio, damping, exp2};
+use crate::approx::{log2, tan};
 
 /// What a lane's filter decides at a rate.
 #[derive(Debug, Clone, Copy, PartialEq)]
