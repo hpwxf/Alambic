@@ -57,6 +57,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts, TRIGGER_CHANNELS};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 use self::view::COLUMNS;
 
@@ -950,15 +951,13 @@ impl ContourApp {
         }
     }
 
-    /// Walks the visible settings across pages, clamping at both ends.
+    /// Walks the visible settings, stopping at both ends: the list spans
+    /// pages (journal/D-069).
     fn walk(&mut self, detents: i32) {
         let shown = self.shown();
         let at = shown.position(self.selected).unwrap_or(0);
-        let to = i32::try_from(at)
-            .unwrap_or(0)
-            .saturating_add(detents)
-            .max(0);
-        self.selected = shown.at(usize::try_from(to).unwrap_or(0));
+        // Every page holds a row whatever the settings: paged, stopping.
+        self.selected = shown.at(Walk::paged(shown.len, PAGES).moved(at, detents));
     }
 
     /// Collects all settings shown for the current model across all three pages.

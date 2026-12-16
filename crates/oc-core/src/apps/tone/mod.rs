@@ -36,6 +36,7 @@ use crate::modulation::{Assign, AssignLine, Effect};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// The peak level at start.
 pub const DEFAULT_AMPLITUDE_MV: MilliVolts = 1_000;
@@ -167,9 +168,8 @@ impl ToneApp {
         {
             return;
         }
-        let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
-        let last = i32::try_from(Setting::ALL.len() - 1).unwrap_or(0);
-        self.selected = usize::try_from(pick.clamp(0, last)).unwrap_or(0);
+        self.selected = Walk::round(Setting::ALL.len())
+            .moved(self.selected, i32::from(input.controls.delta(0)));
         if input.buttons.tapped(Button::RightEncoder) {
             self.assign_menu.open(self.selected);
         }
@@ -502,8 +502,8 @@ mod tests {
         assert_eq!(tone.selected(), Setting::Level);
         assert_eq!(tone.note(), 72, "the note stays once LEVEL is picked");
         assert_eq!(tone.amplitude(), DEFAULT_AMPLITUDE_MV + 2 * LEVEL_STEP_MV);
-        tone.update(&turn(5, 100));
-        assert_eq!(tone.selected(), Setting::Level, "no page past LEVEL");
+        tone.update(&turn(2, 100));
+        assert_eq!(tone.selected(), Setting::Level, "round the page, twice");
         assert_eq!(tone.amplitude(), MAX_LEVEL_MV);
         tone.update(&turn(0, -100));
         assert_eq!(tone.amplitude(), 0);

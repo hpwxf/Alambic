@@ -49,6 +49,7 @@ use crate::modulation::{Assign, AssignLine, Effect, Rate, Source};
 use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// The note at start, A2: a supersaw is a bass or a pad more than a lead.
 pub const DEFAULT_NOTE: u8 = 45;
@@ -271,9 +272,8 @@ impl SupersawApp {
         {
             return;
         }
-        let pick = i32::try_from(self.selected).unwrap_or(0) + i32::from(input.controls.delta(0));
-        let last = i32::try_from(Setting::ALL.len() - 1).unwrap_or(0);
-        self.selected = usize::try_from(pick.clamp(0, last)).unwrap_or(0);
+        self.selected = Walk::paged(Setting::ALL.len(), PAGES)
+            .moved(self.selected, i32::from(input.controls.delta(0)));
         if let (true, Some(slot)) = (
             input.buttons.tapped(Button::RightEncoder),
             self.selected().input_slot(),

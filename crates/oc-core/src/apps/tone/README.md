@@ -26,8 +26,8 @@ rate.
 
 ## Settings
 
-One page of two rows. The left encoder picks a row, stopping at either
-end; the right encoder changes it.
+One page of two rows. The left encoder picks a row, round the page; the
+right encoder changes it.
 
 | Setting | Range | Default | What it does |
 |---|---|---|---|

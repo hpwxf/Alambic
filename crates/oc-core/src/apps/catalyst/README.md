@@ -116,7 +116,8 @@ in a row: the hit after an accent is plain. `OFF`: no accent.
 ## Settings
 
 Three pages of four rows; the scroll bar left of the list shows which page
-is on screen. The left encoder picks a row, the right one changes it.
+is on screen. The left encoder picks a row, stopping at the first and the
+last; the right one changes it.
 
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|

@@ -39,6 +39,7 @@ use self::window::{MAX_PERCENT, MAX_SPREAD, PLACE_MAX, Part, Window};
 use crate::acceleration::Turn;
 use crate::apps::common::marks;
 use crate::apps::common::note::{self, MidiPitch, PitchColumns, draw_midi_pitch};
+use crate::apps::common::steps::wrapped;
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
@@ -53,6 +54,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// A gate's level on D.
 pub const GATE_MV: MilliVolts = 5_000;
@@ -130,13 +132,6 @@ const FIELD_GAP: i32 = 6;
 
 /// The inversion's arrow: five columns.
 const ARROW_WIDTH: i32 = 5;
-
-/// `index` moved by `turns` among `len`, wrapping round.
-fn wrapped(index: usize, len: usize, turns: i32) -> usize {
-    let len = i32::try_from(len).unwrap_or(1).max(1);
-    let moved = i32::try_from(index).unwrap_or(0) + turns;
-    usize::try_from(moved.rem_euclid(len)).unwrap_or(0)
-}
 
 /// What the panel sets, one field each, in the order of the parameters: the
 /// index of each but `REROLL` is its parameter's. The screen lays them out
@@ -885,7 +880,7 @@ impl MelodyApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = wrapped(self.selected, FIELDS.len(), picks);
+            self.selected = Walk::paged(FIELDS.len(), PAGES).moved(self.selected, picks);
         }
         if input.buttons.tapped(Button::RightEncoder) {
             match self.selected() {

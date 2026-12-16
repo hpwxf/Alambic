@@ -42,7 +42,8 @@ external VCA or assign an envelope to `LEVEL` with `MUL` to shape its notes.
 
 ## Settings
 
-The left encoder picks a setting, the right one changes it; two pages, five
+The left encoder picks a setting, stopping at the first and the last, the
+right one changes it; two pages, five
 waveform settings on the first and `LEVEL` / `STEREO` on the second, with a
 scroll bar on the left.
 

@@ -19,6 +19,7 @@ use crate::gfx::{Ink, Point};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// Title, at the left of the top row.
 const TITLE: &str = "GLOBAL";
@@ -124,9 +125,9 @@ impl GlobalPage {
         if deltas != [0, 0] {
             self.armed = false;
         }
-        let last = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1) - 1;
-        let cursor = i32::try_from(self.cursor).unwrap_or(0) + i32::from(deltas[0]);
-        self.cursor = usize::try_from(cursor.clamp(0, last)).unwrap_or(0);
+        // On one screen: round, `EXIT` a detent back from the first line
+        // (journal/D-069).
+        self.cursor = Walk::round(GlobalLine::ALL.len()).moved(self.cursor, i32::from(deltas[0]));
         if !buttons.pressed(Button::LeftEncoder) {
             return None;
         }
@@ -194,12 +195,18 @@ mod tests {
     use crate::framebuffer::FrameBuffer;
 
     #[test]
-    fn the_left_encoder_stops_at_the_ends() {
+    fn the_left_encoder_goes_round_the_page() {
         let mut page = GlobalPage::new();
-        assert_eq!(page.update(&ButtonEvents::default(), [5, 2]), None);
-        assert_eq!(page.line(), GlobalLine::Exit, "the last, no wrapping");
-        page.update(&ButtonEvents::default(), [-5, 0]);
-        assert_eq!(page.line(), GlobalLine::Patches, "the first");
+        assert_eq!(page.update(&ButtonEvents::default(), [-1, 2]), None);
+        assert_eq!(
+            page.line(),
+            GlobalLine::Exit,
+            "back from the first, the last"
+        );
+        page.update(&ButtonEvents::default(), [1, 0]);
+        assert_eq!(page.line(), GlobalLine::Patches, "past the last, the first");
+        page.update(&ButtonEvents::default(), [6, 0]);
+        assert_eq!(page.line(), GlobalLine::Reset, "round once more");
     }
 
     #[test]
@@ -228,8 +235,12 @@ mod tests {
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
             Some(GlobalOutcome::OpenPatches)
         );
-        page.update(&ButtonEvents::default(), [10, 0]);
-        assert_eq!(page.line(), GlobalLine::Exit);
+        page.update(&ButtonEvents::default(), [-1, 0]);
+        assert_eq!(
+            page.line(),
+            GlobalLine::Exit,
+            "a detent back from the first"
+        );
         assert_eq!(
             page.update(&crate::testing::press(Button::RightEncoder), [0, 0]),
             None,

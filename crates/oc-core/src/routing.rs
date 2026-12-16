@@ -31,6 +31,7 @@ use crate::modulation::Source;
 use crate::platform::{CV_CHANNELS, CvChannel};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
+use crate::walk::Walk;
 
 /// First screen row of the list, right under the title.
 const FIRST_ROW: i32 = 1;
@@ -116,13 +117,9 @@ impl RoutingPage {
         if len == 0 {
             return;
         }
-        let picks = i32::from(deltas[0]);
-        if picks != 0 {
-            let count = i32::try_from(len).unwrap_or(1);
-            let cursor = i32::try_from(self.cursor).unwrap_or(0);
-            self.cursor = usize::try_from((cursor + picks).rem_euclid(count)).unwrap_or(0);
-        }
-        self.cursor = self.cursor.min(len - 1);
+        // One list scrolling on one screen: round
+        // (journal/D-069).
+        self.cursor = Walk::round(len).moved(self.cursor, i32::from(deltas[0]));
         let turns = deltas[1];
         if turns == 0 {
             return;

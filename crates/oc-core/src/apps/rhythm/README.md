@@ -113,8 +113,8 @@ rate, the steps start on the clocks. A reset abandons the group under way.
 ## Settings
 
 Three pages of four rows at most; the scroll bar left of the list shows
-which page is on screen. The left encoder picks a row, the right one
-changes it.
+which page is on screen. The left encoder picks a row, stopping at the
+first and the last; the right one changes it.
 
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|

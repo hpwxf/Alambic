@@ -1,8 +1,9 @@
 //! The patch page (journal/D-060): the module's [`PATCH_SLOTS`] patches,
 //! opened from the global page's `PATCH SAVE/LOAD`.
 //!
-//! The left encoder picks a slot, or `EXIT` below them, stopping at the
-//! ends; the right one picks what to do with it, shown at the right of its
+//! The left encoder picks a slot, or `EXIT` below them, round the list
+//! (journal/D-069): `EXIT` is a detent back from the first
+//! slot; the right one picks what to do with it, shown at the right of its
 //! line: `LOAD` first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty
 //! slot, `SAVE` and `DEL` on one whose patch this firmware cannot read
 //! (`????`, another format's). Its click does it; `EXIT`, which has nothing
@@ -14,7 +15,7 @@
 //!
 //! `RENAME` opens a name editor ([`NameEditor`]): the left encoder walks the
 //! letters of the name, the place after the last, then `RENAME`, `CANCEL`
-//! and `DEL`; on a letter the right encoder runs through the symbols and its
+//! and `DEL`, round, so `DEL` is a detent back from the first letter; on a letter the right encoder runs through the symbols and its
 //! click writes the one shown and moves on; an action, which has nothing to
 //! choose, is done by the left switch's click alone. `DEL` takes the last
 //! letter off.
@@ -31,6 +32,7 @@ use crate::patch::{
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// Title, at the left of the top row.
 const TITLE: &str = "PATCHES";
@@ -213,11 +215,8 @@ impl NameEditor {
     /// Feeds one tick of panel input.
     fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<EditorOutcome> {
         if deltas[0] != 0 {
-            self.cursor = step(
-                self.cursor,
-                deltas[0],
-                self.letters() + NameAction::ALL.len(),
-            );
+            self.cursor = Walk::round(self.letters() + NameAction::ALL.len())
+                .moved(self.cursor, i32::from(deltas[0]));
             self.show_letter();
         }
         if deltas[1] != 0 && matches!(self.focus(), NameFocus::Letter(_)) {
@@ -431,7 +430,8 @@ impl PatchPage {
             };
         }
         if deltas[0] != 0 {
-            self.cursor = step(self.cursor, deltas[0], LINES);
+            // One list on one screen, scrolling: round.
+            self.cursor = Walk::round(LINES).moved(self.cursor, i32::from(deltas[0]));
             self.action = 0;
             self.armed = false;
         }
@@ -744,9 +744,9 @@ mod tests {
     }
 
     #[test]
-    fn exit_is_below_the_last_slot_and_the_left_encoder_stops_there() {
+    fn exit_is_below_the_last_slot_a_detent_back_from_the_first() {
         let mut page = PatchPage::new();
-        page.update(&still(), [20, 0]);
+        page.update(&still(), [-1, 0]);
         assert_eq!(page.slot(), None);
         assert_eq!(page.action(), None);
         assert_eq!(page.update(&click(), [0, 0]), None, "not the right switch");
@@ -754,7 +754,7 @@ mod tests {
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
             Some(PatchPageOutcome::Exit)
         );
-        page.update(&still(), [-20, 0]);
+        page.update(&still(), [1, 0]);
         assert_eq!(
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
             None,
@@ -816,7 +816,12 @@ mod tests {
         let mut page = editing("AB");
         page.update(&still(), [0, 1]);
         page.update(&click(), [0, 0]);
-        page.update(&still(), [10, 0]);
+        page.update(&still(), [-2, 0]);
+        assert_eq!(
+            focus(&page),
+            NameFocus::Action(NameAction::Delete),
+            "round, back from the second letter"
+        );
         page.update(&still(), [-2, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Rename));
         assert_eq!(
@@ -832,7 +837,7 @@ mod tests {
     #[test]
     fn cancel_closes_without_asking_and_del_takes_the_last_letter() {
         let mut page = editing("ABC");
-        page.update(&still(), [20, 0]);
+        page.update(&still(), [-1, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Delete));
         page.update(&left_click(), [0, 0]);
         page.update(&left_click(), [0, 0]);
@@ -855,7 +860,7 @@ mod tests {
         assert_eq!(page.update(&left_click(), [0, 0]), None);
         assert_eq!(page.editor().unwrap().name().as_str(), "AB", "unwritten");
         assert_eq!(focus(&page), NameFocus::Letter(0), "not moved on");
-        page.update(&still(), [20, 0]);
+        page.update(&still(), [-1, 0]);
         page.update(&click(), [0, 0]);
         assert_eq!(
             page.editor().unwrap().name().as_str(),
@@ -878,7 +883,7 @@ mod tests {
     #[test]
     fn a_blank_name_renames_to_the_slot_default() {
         let mut page = editing("A");
-        page.update(&still(), [20, 0]);
+        page.update(&still(), [-1, 0]);
         page.update(&left_click(), [0, 0]);
         page.update(&still(), [-2, 0]);
         assert_eq!(

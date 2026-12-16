@@ -58,6 +58,7 @@ use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// A trigger's level.
 pub const TRIGGER_MV: MilliVolts = 5_000;
@@ -94,13 +95,6 @@ const CLOCK_RADIUS: i32 = 2;
 
 /// Right edge of the value column, left of the input column.
 const VALUE_RIGHT: i32 = 98;
-
-/// `index` moved by `turns` among `len`, wrapping round.
-fn wrapped(index: usize, len: usize, turns: i32) -> usize {
-    let len = i32::try_from(len).unwrap_or(1);
-    let moved = i32::try_from(index).unwrap_or(0) + turns;
-    usize::try_from(moved.rem_euclid(len)).unwrap_or(0)
-}
 
 /// Shortest trigger.
 const MIN_PULSE_MICROS: u32 = 1_000;
@@ -580,7 +574,7 @@ impl RatchetApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = wrapped(self.selected, Setting::ALL.len(), picks);
+            self.selected = Walk::paged(Setting::ALL.len(), PAGES).moved(self.selected, picks);
         }
         if let (true, Some(slot)) = (
             input.buttons.tapped(Button::RightEncoder),

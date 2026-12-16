@@ -22,6 +22,7 @@ use crate::gfx::{Ink, Point, fill_rect};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
+use crate::walk::Walk;
 
 /// First screen row of the list, right under the title.
 const FIRST_ROW: i32 = 1;
@@ -180,8 +181,10 @@ impl ReplacePage {
         deltas: [i8; 2],
         host: &AppHost,
     ) -> Option<Choice> {
+        // The first row shown, `0..=last`: a view, stopping at the ends
+        // (journal/D-069).
         let last = rows(host, host.focus()).count().saturating_sub(LIST_ROWS);
-        self.first = step(self.first, deltas[0], last);
+        self.first = Walk::stopping(last + 1).moved(self.first, i32::from(deltas[0]));
         self.choice = Choice::ALL[step(self.choice.index(), deltas[1], Choice::ALL.len() - 1)];
         buttons.pressed(Button::RightEncoder).then_some(self.choice)
     }
