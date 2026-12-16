@@ -6,7 +6,7 @@
 //! keeps integer millivolts and microseconds at its edges (journal/D-005,
 //! D-038, D-039).
 
-use oc_dsp::approx::exp2;
+use oc_dsp::approx::exp2_outlined as exp2;
 
 use crate::calibration::{CV_OUT_MAX_MV as OUT_MAX_MV, CV_OUT_MIN_MV as OUT_MIN_MV};
 use crate::platform::MilliVolts;

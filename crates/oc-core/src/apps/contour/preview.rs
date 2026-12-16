@@ -6,7 +6,7 @@
 //! playhead from the exact same segment layout. Kept compact (one sampling
 //! loop, no `[f32; N]` scratch buffer) for ITCM and stack budgets (D-038).
 
-use oc_dsp::approx::{exp2, log2};
+use oc_dsp::approx::{exp2_outlined as exp2, log2};
 
 use super::engine::{
     COUNT_INF, Config, Contour, FULL_SCALE_MV, MAX_TIME_US, MIN_TIME_US, Model, Phase, TrigMode,

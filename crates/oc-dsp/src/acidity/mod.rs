@@ -28,7 +28,7 @@ mod voice;
 pub use self::envelope::{EnvelopeCoefficients, FilterEnvelope};
 pub use self::voice::AcidityVoice;
 
-use crate::approx::{exp2, log2, tanh};
+use crate::approx::{exp2_outlined as exp2, log2, tanh};
 use crate::blep::{Step, fraction, pulse_lead, turns};
 use crate::{MilliHertz, MilliVolts, phase_step};
 

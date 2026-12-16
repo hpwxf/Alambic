@@ -48,7 +48,7 @@ pub use self::voice::{EntropicVoice, LaneVoice};
 
 use self::kind::{Clock, Dist, Kind};
 
-use crate::approx::{MAX_CUTOFF_RATIO, log2};
+use crate::approx::{MAX_CUTOFF_RATIO, exp2_outlined as exp2, log2};
 use crate::{MilliVolts, phase_step};
 
 /// The whole course of [`Lane::shape`] and [`Lane::resonance`].
@@ -711,15 +711,6 @@ fn scaled(step: u32, ratio: f32) -> u32 {
     )]
     let step = step as u32;
     step.min(HALF_TURN - 1)
-}
-
-/// [`crate::approx::exp2`], the same, kept out of line: the coefficients
-/// call it a dozen times, once per change of a parameter, where a copy
-/// inlined at each call cost the ITCM some hundred bytes apiece. The
-/// per-sample blocks use `approx`'s own, inlined.
-#[inline(never)]
-fn exp2(x: f32) -> f32 {
-    crate::approx::exp2(x)
 }
 
 /// `sqrt(x)`, `x` positive: through the logarithm, once per change.

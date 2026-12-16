@@ -95,7 +95,7 @@ const fn bank() -> [Band; BANDS] {
 pub fn band_hz(index: usize) -> f32 {
     #[expect(clippy::cast_precision_loss, reason = "below twenty")]
     let half_octaves = index as f32;
-    f32::from(LOWEST_BAND_HZ) * crate::approx::exp2(half_octaves * 0.5)
+    f32::from(LOWEST_BAND_HZ) * crate::approx::exp2_outlined(half_octaves * 0.5)
 }
 
 /// The spectrum and the histogram of what it was fed, `BINS` bins of
