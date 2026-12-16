@@ -388,7 +388,7 @@ How it plays, every setting and its input:
 `MELODY` split in two, kept beside it to compare (journal/D-058). `WEAVE`
 (journal/D-new-weave) makes the rhythm: which steps play, rest or tie, and how long each lasts,
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
-`SKEW`), and which are accented (`ACCENTS`). Three more voices read the
+`FLOW`), and which are accented (`ACCENTS`). Three more voices read the
 first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),
 so that their notes start at other times within a group. Its four ports,
 `OUT1` to `OUT4`, each pick what they carry: at start `TRIG1` (a trigger, as wide as the clock's pulses, per

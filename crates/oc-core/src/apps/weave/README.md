@@ -117,15 +117,17 @@ falls back on it at every group.
   `1/64`, `1/64T`, or `FREE` (a 48th of a period). A group holds a whole number of them, rounded
   when the grid does not fit it, so its end stays on the clock: `1/8T` over
   a group of four gives eighth triplets.
-* `SKEW`, −100 to +100 % (0 at start): the shape of the durations, a curve
-  over the weights whose ends stay put, `x^k` with `k` from ¼ to 4: concave
-  below 0, much like a logarithm, straight at 0, convex above, much like an
-  exponential. Between its label and its value, seven short bars show where it puts
-  weights drawn evenly: evenly spaced at 0, crowded to the left (short)
-  above, to the right (long) below. A group always takes
-  the same time, so a long step is paid for by short ones: towards + most
-  steps are short and a few long, towards − most are long and a few come in
-  bursts. It acts through `VARIATION`, so not at 0 %.
+* `FLOW`, −100 to +100 % (0 at start): how the durations lean and in what
+  order they come. At 0, `VARIATION` alone, the steps in the order drawn.
+  Towards +, most steps long and nearly alike, a few short ones among them,
+  the long ones first: the group holds back, then hurries. Towards −, most
+  steps short and a few long, the long ones last: the group rolls into a
+  long note. Halfway, each step moves halfway from where it was drawn to its
+  place in that order; a step with a duration of its own stays where it
+  is. Between its label and its value, seven short bars show where the
+  steps would start, time running to the right: evenly spaced at 0,
+  crowded to the right above (the short steps last), to the left below. It
+  acts through `VARIATION`, so not at 0 %.
 
 Each share is rounded so that the group's sum stays exact. A step given no
 share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
@@ -136,7 +138,7 @@ the rest of the pass, and stays behind until a reset reaches both; an
 absorbed rest moves nothing, as a rest sends nothing anyway.
 
 A group is planned at the clock that starts it, with `VARIATION` (and its
-input), `GROUP`, `GRID`, `SKEW` and the weights as they read then, and
+input), `GROUP`, `GRID`, `FLOW` and the weights as they read then, and
 holds to the next group. Between two clocks, a step starts on the clock's
 period as measured; each clock realigns the group, and a step not started
 when the next group's clock comes is passed. Until two clocks give the
@@ -199,7 +201,7 @@ first and the last; the right one changes it.
 | 1 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
 | 1 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
 | 1 | `DENSITY` | 0–100 % | 100 % | the share of the steps that play, at once |
-| 2 | `SKEW` | −100 to +100 % | 0 % | towards + mostly short steps and a few long, towards − mostly long and a few bursts; its marks drawn between its label and its value |
+| 2 | `FLOW` | −100 to +100 % | 0 % | towards + mostly long steps, a few short among them, the long ones first; towards − mostly short, the long ones last; its marks drawn between its label and its value |
 | 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn between its label and its value |
 | 2 | `LEGATO` | 0–100 % | 0 % | the share of the first voice's played steps tied to the one before, its gate held over; the other voices never tie |
 | 2 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |

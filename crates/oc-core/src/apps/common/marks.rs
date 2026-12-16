@@ -6,7 +6,7 @@
 //! Three shapes cover every setting that has marks, each a function of one
 //! amount: [`spread`], gathered on the middle or spread over the width
 //! (`SPREAD`, `VARIATION`); [`shift`], a window half as wide slid round the
-//! middle (`CENTER`); [`crowd`], bent by a power towards one side (`SKEW`,
+//! middle (`CENTER`); [`crowd`], bent by a power towards one side (`FLOW`,
 //! `BIAS`).
 
 use crate::apps::common::note::text_end;

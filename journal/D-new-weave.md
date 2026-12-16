@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-16 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -122,6 +122,15 @@ loop's start (D-058, [R-new-no-loop](D-058-notes-and-rhythm.md#r-new-no-loop)); 
 name whatever it carries: another instance reads it by lane, a patch finds it by name. A trigger stays high as long as
 the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks before its step ends, a tick at least;
 the next trigger, should it come while one is high, starts a tick low.
+
+**`FLOW`** ([R7](#r7)), in place of `SKEW`, −100 to +100 %: one amount that leans the group's durations and orders
+them. At 0, `VARIATION` alone, in the order drawn. Above 0, each share is drawn towards the mirror of `VARIATION`'s
+contrast, `c(1) + c(−1) − c(−o)` for a weight at `o` from the middle, so that most steps weigh nearly the heaviest
+and a few light ones fall away: mostly long, a few short among them. Below 0, the weights are bent towards the
+light end, `x^(2^f)` before the contrast: mostly short, a few long. Either way, each step shared by weight moves
+from its place in the draw towards its place in the order, the long ones first above 0, last below, by the share
+`|f|`; a step with a duration of its own keeps its place. Its marks show where the steps would start, time running
+to the right.
 
 **The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
 laid out by its own durations: four pixels a row, a step three pixels high when accented, one when plain
@@ -247,3 +256,17 @@ names the applet `RHYTHM`, does not find it.
 
 * In a derived voice's row, a plain step is one pixel high rather than two, an accented one still three: the accents
   stand out of the line the steps draw.
+
+<a id="r7"></a>
+
+### R7 — 2026-12-16: `FLOW` in place of `SKEW`
+
+* Measured, `SKEW` moved the durations along the same line as `VARIATION`: towards − as a lower variation, towards +
+  as a higher one, the "mostly long, a few bursts" it promised never coming, `VARIATION`'s exponential contrast
+  already leaning the other way and the group's fixed sum bringing it back. `FLOW` takes its row: above 0 the
+  mirrored contrast, mostly long steps with a few short, the long ones first; below 0 mostly short with a few long,
+  the long ones last; 0 changes nothing. A group of four drawn `170, 10, 250, 90` at `VARIATION 100 %` on `1/64`
+  lasts `2 0 13 1` at 0, `5 5 5 1` at +100, `0 0 1 15` at −100.
+* Ordering the durations rather than only leaning them: a group that holds back then hurries, or rolls into a long
+  note, is a gesture `VARIATION` cannot give. The bend below 0 is an octave at most, not two, so that fewer steps
+  are absorbed.

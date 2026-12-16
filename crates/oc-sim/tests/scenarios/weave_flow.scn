@@ -1,8 +1,8 @@
 # oc-sim scenario v1
-# WEAVE's SKEW and its groups (journal/D-058, revision of 2026-12-05):
-# launch WEAVE, turn VARIATION to 100 % and SKEW to +100 %, then send five
-# clocks. The second page shows SKEW above VARIATION, each with its marks
-# between its label and its value, crowded to the left and spread; the
+# WEAVE's FLOW and its groups (journal/D-058, D-new-weave): launch WEAVE,
+# turn VARIATION to 100 % and FLOW to +100 %, then send five clocks. The
+# second page shows FLOW above VARIATION, each with its marks between its
+# label and its value, crowded to the right and spread; the
 # steps below, a dotted line between the two groups of four, the three
 # derived voices' rows under them, the tempo at the right of the title.
 ticks 940

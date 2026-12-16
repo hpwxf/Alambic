@@ -431,14 +431,14 @@ fn weave_lays_its_steps_out_by_duration() {
 }
 
 #[test]
-fn weave_draws_its_skew_and_its_groups() {
+fn weave_draws_its_flow_and_its_groups() {
     use oc_core::apps::weave::{Setting, WeaveApp};
-    let mut simulator = replay("weave_skew");
+    let mut simulator = replay("weave_flow");
     let rhythm = simulator.app::<WeaveApp>();
-    assert_eq!(rhythm.settings().shape.skew, 100);
-    assert_eq!(rhythm.selected(), Setting::Skew);
+    assert_eq!(rhythm.settings().shape.flow, 100);
+    assert_eq!(rhythm.selected(), Setting::Flow);
     assert_eq!(rhythm.page(), 1, "the second page");
-    assert_screen_matches(&mut simulator, "weave_skew");
+    assert_screen_matches(&mut simulator, "weave_flow");
 }
 
 #[test]
@@ -811,7 +811,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "melody_free",
         "global_page",
         "weave_durations",
-        "weave_skew",
+        "weave_flow",
         "notes",
         "notes_window",
         "patch_page",

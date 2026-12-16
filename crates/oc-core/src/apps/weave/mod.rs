@@ -4,7 +4,7 @@
 //!
 //! Each rising edge on `CLOCK` counts a period; the edge that starts a group
 //! of `GROUP` steps shares its periods between them by their weights,
-//! contrasted by `VARIATION` and bent by `SKEW`, on the quantum `GRID`
+//! contrasted by `VARIATION`, leaned and ordered by `FLOW`, on the quantum `GRID`
 //! ([`timing`]). A step that plays sends a pulse on `TRIG1` and opens `GATE1`
 //! for `GATE` percent of its duration, or holds it into the next when that
 //! one ties to it; a silent step sends nothing. `ACC1` is high while the
@@ -41,7 +41,7 @@ use core::fmt::Write as _;
 
 use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
-    Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
+    Edge, GRID_NAMES, Grid, MAX_FLOW, MAX_GROUP, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
     starts_with_fixed,
 };
 use self::voices::{Derived, Group, MAX_FACTOR, MODIFY_NAMES, Modify, derive};
@@ -132,7 +132,7 @@ pub const DEFAULT_GROUP: u8 = 4;
 /// The playhead's rows, which a group's separator leaves free.
 const PLAYHEAD_ROWS: i32 = 3;
 
-/// The column of `SKEW`'s and `VARIATION`'s marks, one above the other on
+/// The column of `FLOW`'s and `VARIATION`'s marks, one above the other on
 /// their page: centred between the longer label, `VARIATION`, and the
 /// wider value, `-100%`, so that neither moves.
 const MARKS_LEFT: i32 = marks::left(LIST_LEFT + 2, "VARIATION", VALUE_RIGHT, "-100%");
@@ -229,8 +229,9 @@ pub enum Setting {
     Group,
     /// The quantum of the durations.
     Grid,
-    /// The curve over the durations' weights: mostly short or mostly long.
-    Skew,
+    /// The durations' lean and order: mostly long, the long ones first,
+    /// or mostly short, the long ones last (journal/D-new-weave).
+    Flow,
     /// The share of the played steps accented.
     Accents,
     /// What port `0` to `3` carries.
@@ -254,7 +255,7 @@ impl Setting {
         Self::Variation,
         Self::Group,
         Self::Grid,
-        Self::Skew,
+        Self::Flow,
         Self::Accents,
         Self::Out(0),
         Self::Out(1),
@@ -278,7 +279,7 @@ impl Setting {
             Self::Variation => 5,
             Self::Group => 6,
             Self::Grid => 7,
-            Self::Skew => 8,
+            Self::Flow => 8,
             Self::Accents => 9,
             Self::Out(port) => 10 + port as usize,
             Self::Modify => 14,
@@ -333,7 +334,7 @@ impl Setting {
             Self::Variation => "VARIATION",
             Self::Group => "GROUP",
             Self::Grid => "GRID",
-            Self::Skew => "SKEW",
+            Self::Flow => "FLOW",
             Self::Accents => "ACCENTS",
             Self::Out(0) => "OUT1",
             Self::Out(1) => "OUT2",
@@ -358,7 +359,7 @@ pub const FIELDS: [Setting; 19] = [
     Setting::Group,
     Setting::Grid,
     Setting::Density,
-    Setting::Skew,
+    Setting::Flow,
     Setting::Variation,
     Setting::Legato,
     Setting::Accents,
@@ -474,8 +475,8 @@ pub const PARAM_SPECS: [ParamSpec; 18] = [
     ParamSpec::number("GROUP", (1, MAX_GROUP as i32), 1, 0, Unit::None),
     ParamSpec::choice("GRID", &GRID_NAMES),
     ParamSpec::number(
-        "SKEW",
-        (-(MAX_SKEW as i32), MAX_SKEW as i32),
+        "FLOW",
+        (-(MAX_FLOW as i32), MAX_FLOW as i32),
         1,
         0,
         Unit::Percent,
@@ -1133,7 +1134,7 @@ impl WeaveApp {
             Setting::Variation => write!(out, "{}%", settings.shape.variation),
             Setting::Group => write!(out, "{}", settings.group),
             Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
-            Setting::Skew => write_percent(out, i32::from(settings.shape.skew)),
+            Setting::Flow => write_percent(out, i32::from(settings.shape.flow)),
             Setting::Accents => write!(out, "{}%", settings.rhythm.accents),
             Setting::Out(port) => write!(
                 out,
@@ -1273,8 +1274,8 @@ impl WeaveApp {
             // even when `SET` hides the value.
             let shape = self.with_inputs(assigned).shape;
             match setting {
-                Setting::Skew => {
-                    marks::draw(frame, MARKS_LEFT, top, skew_marks(shape.skew), style.color);
+                Setting::Flow => {
+                    marks::draw(frame, MARKS_LEFT, top, flow_marks(shape.flow), style.color);
                 }
                 Setting::Variation => marks::draw(
                     frame,
@@ -1639,7 +1640,7 @@ impl App for WeaveApp {
             Setting::Grid => Some(ParamValue::Choice(
                 u8::try_from(settings.shape.grid.index()).unwrap_or(0),
             )),
-            Setting::Skew => number(i32::from(settings.shape.skew)),
+            Setting::Flow => number(i32::from(settings.shape.flow)),
             Setting::Accents => number(i32::from(settings.rhythm.accents)),
             Setting::Out(port) => Some(ParamValue::Choice(
                 u8::try_from(settings.outs[usize::from(*port)].index()).unwrap_or(0),
@@ -1676,8 +1677,8 @@ impl App for WeaveApp {
             (Setting::Grid, ParamValue::Choice(grid)) => {
                 settings.shape.grid = Grid::from_index(usize::from(grid));
             }
-            (Setting::Skew, ParamValue::Number(skew)) => {
-                settings.shape.skew = i8::try_from(skew).unwrap_or(0);
+            (Setting::Flow, ParamValue::Number(skew)) => {
+                settings.shape.flow = i8::try_from(skew).unwrap_or(0);
             }
             (Setting::Accents, ParamValue::Number(accents)) => {
                 settings.rhythm.accents = byte(accents);
@@ -1734,12 +1735,13 @@ fn variation_marks(variation: u8) -> [i32; marks::MARKS] {
     marks::spread(i32::from(variation.min(100)) * 10)
 }
 
-/// Where `SKEW` puts weights drawn evenly, the lightest at the left: evenly
-/// spaced at 0, crowded to the left above (mostly short steps), to the
-/// right below (mostly long), by the exponent `2^(2·s)` the weights take.
-fn skew_marks(skew: i8) -> [i32; marks::MARKS] {
-    let skew = i32::from(skew.clamp(-MAX_SKEW, MAX_SKEW));
-    marks::crowd(2 * skew * 1_000 / i32::from(MAX_SKEW))
+/// Where a group's steps start under `FLOW`, read as time from the left:
+/// evenly spaced at 0; above, spread at the left and crowded at the right,
+/// the long steps first; below, crowded at the left and spread at the
+/// right, the long steps last.
+fn flow_marks(flow: i8) -> [i32; marks::MARKS] {
+    let flow = i32::from(flow.clamp(-MAX_FLOW, MAX_FLOW));
+    marks::crowd(-2 * flow * 1_000 / i32::from(MAX_FLOW))
 }
 
 impl Default for WeaveApp {
@@ -1786,7 +1788,7 @@ mod tests {
                 Setting::Density,
             ],
             &[
-                Setting::Skew,
+                Setting::Flow,
                 Setting::Variation,
                 Setting::Legato,
                 Setting::Accents,
@@ -1922,12 +1924,18 @@ mod tests {
     }
 
     #[test]
-    fn the_skew_marks_spread_evenly_or_crowd_to_one_side() {
-        use super::skew_marks;
-        let mean = |skew| skew_marks(skew).iter().sum::<i32>();
-        assert_eq!(skew_marks(0), [0, 3, 6, 9, 12, 15, 18], "evenly");
-        assert!(mean(100) < mean(0), "+: crowded to the left, short");
-        assert!(mean(-100) > mean(0), "−: crowded to the right, long");
+    fn the_flow_marks_spread_evenly_or_crowd_where_the_short_steps_fall() {
+        use super::flow_marks;
+        let mean = |flow| flow_marks(flow).iter().sum::<i32>();
+        assert_eq!(flow_marks(0), [0, 3, 6, 9, 12, 15, 18], "evenly");
+        assert!(
+            mean(100) > mean(0),
+            "+: crowded to the right, the short steps last"
+        );
+        assert!(
+            mean(-100) < mean(0),
+            "−: crowded to the left, the short steps first"
+        );
     }
 
     #[test]

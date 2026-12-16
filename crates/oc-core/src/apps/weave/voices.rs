@@ -384,7 +384,7 @@ mod tests {
         let shape = Shape {
             variation: 100,
             grid: Grid::SixtyFourth,
-            skew: 0,
+            flow: 0,
         };
         derive(
             modify,

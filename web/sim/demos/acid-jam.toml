@@ -99,7 +99,7 @@ GRID = "1/64"
 GROUP = "8"
 LEGATO = "37"
 LENGTH = "8"
-SKEW = "-79"
+FLOW = "79"
 VARIATION = "100"
 
 [slot.state]

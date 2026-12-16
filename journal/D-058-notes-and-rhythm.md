@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-edit-layer](#r-new-edit-layer)) |
+| **Date** | 2026-12-16 (last revision, [R-new-flow](#r-new-flow)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot) and [R-new-edit-layer](#r-new-edit-layer): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer) and [R-new-flow](#r-new-flow): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -150,8 +150,8 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
 * **`VARIATION`**: the weights' contrast around the middle, in octaves, `w' = 2^(K·v·(w − m)/m)`, `m` = 127,
   `K` = 4 (`CONTRAST_OCTAVES`): at 100 % the heaviest step weighs sixteen middle ones ([R1](#r1)). At 0 %, all
   steps are equal: one step per period, as `MELODY`;
-* **`SKEW`**: the durations' asymmetry, a curve `x^(2^(2·s))` over the normalised weights, like `BIAS` over the
-  places, applied before `VARIATION`;
+* **`FLOW`** ([R-new-flow](#r-new-flow)): in place of `SKEW`, the durations' lean and order
+  ([D-new-weave](D-new-weave.md));
 * **`GRID`**: the quantum of durations, named for a sixteenth-note clock, `1/8` to `1/64T` ([R1](#r1)), then
   `FREE` (a 48th of a period). A group counts `U` units, rounded to the nearest, at least one;
 * **sharing**: each step gets `U·w'/Σw'` units, rounded by the largest-remainder method (on a tie, the earliest
@@ -172,7 +172,7 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
   at full height for an accented step, at half for a plain one ([R-new-binary-accent](#r-new-binary-accent)), a rest
   dotted at the bars' foot, as `CATALYST`'s ([R-new-rest-foot](#r-new-rest-foot)).
 
-**Pictograms** ([R1](#r1), [R4](#r4)): seven bars per setting for `SKEW`, `VARIATION` and the window's `SPREAD`,
+**Pictograms** ([R1](#r1), [R4](#r4), [R-new-flow](#r-new-flow)): seven bars per setting for `FLOW`, `VARIATION` and the window's `SPREAD`,
 `CENTER`, `BIAS` (in `NOTES` and `MELODY`), drawn by `apps::common::marks` from three shared primitives (`spread`,
 `shift`, `crowd`), in one column per page.
 
@@ -383,3 +383,10 @@ through `save_state` / `load_state`, written as bytes in the file.
 
 * The editor's click no longer writes its values into a step's ranks: it sets an edit kept apart, the draw under
   it ([D-new-weave](D-new-weave.md)), and once round its three states takes the edit off, the step back as drawn.
+
+<a id="r-new-flow"></a>
+
+### R-new-flow — 2026-12-16: `FLOW` in place of `SKEW`
+
+* `SKEW` moved the durations along `VARIATION`'s own line; `FLOW` leans them and orders them, the long ones first
+  or last ([D-new-weave](D-new-weave.md)). Its bars show where the steps would start.

@@ -8,9 +8,9 @@
 //! shares the group's units of [`Grid`] between its steps in proportion to
 //! their weights, contrasted by `VARIATION`; the largest remainders method
 //! keeps the sum exact, so the group ends on the clock. A step given no unit
-//! is absorbed: reached, never played. `SKEW` first bends the weights, so
-//! the durations lean short with a few long ones, or long with a few
-//! bursts. The plan then holds until the next
+//! is absorbed: reached, never played. `FLOW` leans the durations and
+//! orders them: long with a few short ones among them, the long ones first,
+//! or short with a few long ones, the long ones last. The plan then holds until the next
 //! group, and a [`Schedule`] says which of its steps is due as the group's
 //! phase grows, between edges predicted from the clock's period, at each
 //! edge realigned.
@@ -29,13 +29,13 @@ pub const MIDDLE_WEIGHT: u8 = 127;
 /// The heaviest weight a draw gives.
 const MAX_WEIGHT: u8 = 254;
 
-/// The bound of `SKEW`, either way, in percent.
-pub const MAX_SKEW: i8 = 100;
+/// The bound of `FLOW`, either way, in percent.
+pub const MAX_FLOW: i8 = 100;
 
-/// How far `SKEW` bends the weights at its bounds: an exponent from
-/// `2^-SKEW_OCTAVES` to `2^SKEW_OCTAVES`, from a quarter to four, as
-/// `BIAS` bends the places.
-const SKEW_OCTAVES: i64 = 2;
+/// How far `FLOW` below 0 bends the weights towards the light end at its
+/// bound: an exponent up to `2^FLOW_OCTAVES`, four, as `BIAS` bends the
+/// places.
+const FLOW_OCTAVES: i64 = 1;
 
 /// The finest duration a step is given, in a clock period: a 48th, `FREE`'s
 /// unit, which every grid's unit is a whole number of.
@@ -184,9 +184,11 @@ pub struct Shape {
     pub variation: u8,
     /// The quantum of the durations.
     pub grid: Grid,
-    /// The curve over the weights, −100 to +100 %: towards + most steps
-    /// short and a few long, towards − most long and a few short.
-    pub skew: i8,
+    /// The durations' lean and order, −100 to +100 %: towards + most
+    /// steps long with a few short among them, the long ones first;
+    /// towards − most short with a few long, the long ones last; at 0 the
+    /// variation alone, in the order drawn (journal/D-new-weave).
+    pub flow: i8,
 }
 
 impl Shape {
@@ -194,39 +196,105 @@ impl Shape {
     pub const DEFAULT: Self = Self {
         variation: 0,
         grid: Grid::Sixteenth,
-        skew: 0,
+        flow: 0,
     };
 
-    /// `weight` bent by the skew, `x^(2^(2·s))` over the weights' range, its
-    /// ends fixed: the heavier step stays the heavier.
-    fn skewed(self, weight: u8) -> i64 {
+    /// `weight` bent towards the light end for a `FLOW` below 0, by
+    /// `x^(2^(2·f))` over the weights' range, its ends fixed: more steps
+    /// light, so short, against the few heavy ones.
+    fn bent(self, weight: u8) -> i64 {
         let one = i64::from(ONE);
         let top = i64::from(MAX_WEIGHT);
         let weight = i64::from(weight.min(MAX_WEIGHT));
-        if self.skew == 0 || weight >= top {
+        if self.flow >= 0 || weight >= top {
             return weight * one;
         }
         let Some(log) = log2(weight * one / top) else {
             // The lightest weight stays the lightest.
             return 0;
         };
-        let skew = i64::from(self.skew.clamp(-MAX_SKEW, MAX_SKEW));
-        let exponent = exp2(SKEW_OCTAVES * skew * one / i64::from(MAX_SKEW));
+        let down = -i64::from(self.flow.max(-MAX_FLOW));
+        let exponent = exp2(FLOW_OCTAVES * down * one / i64::from(MAX_FLOW));
         exp2(log * exponent / one).clamp(0, one) * top
     }
 
-    /// `weight` skewed, then contrasted round the middle by the variation
-    /// on a scale of octaves, in 16.16: the middle weighs one, the heaviest
-    /// `2^CONTRAST_OCTAVES` at full variation, the lightest as much less.
-    /// Exponential, so that one heavy step can take nearly all its group
-    /// against steps of the middle, its share tending to the whole as its
-    /// weight grows (journal/D-058, revision of 2026-12-05).
+    /// `weight`'s share, in 16.16: bent by a `FLOW` below 0, contrasted
+    /// round the middle by the variation on a scale of octaves (the middle
+    /// weighs one, the heaviest `2^CONTRAST_OCTAVES` at full variation, the
+    /// lightest as much less), and for a `FLOW` above 0 drawn towards the
+    /// mirror of that contrast, under which most steps weigh nearly the
+    /// heaviest and a few light ones fall away. Exponential, so that one
+    /// heavy step can take nearly all its group against steps of the middle,
+    /// its share tending to the whole as its weight grows (journal/D-058,
+    /// revision of 2026-12-05; D-new-weave).
     fn contrasted(self, weight: u8) -> u32 {
         let middle = i64::from(MIDDLE_WEIGHT) * i64::from(ONE);
         let variation = i64::from(self.variation.min(100));
-        let offset = self.skewed(weight) - middle;
-        let octaves = CONTRAST_OCTAVES * variation * offset / (100 * i64::from(MIDDLE_WEIGHT));
-        u32::try_from(exp2(octaves).max(0)).unwrap_or(u32::MAX)
+        let reach = CONTRAST_OCTAVES * variation * i64::from(ONE) / 100;
+        let offset = self.bent(weight) - middle;
+        let octaves = reach * offset / (middle).max(1);
+        let share = exp2(octaves).max(0);
+        let up = i64::from(self.flow.clamp(0, MAX_FLOW));
+        let share = if up > 0 {
+            // The mirror: the heaviest's share and the lightest's, less
+            // the share of the weight as far the other side of the middle.
+            let mirror = exp2(reach) + exp2(-reach) - exp2(-octaves);
+            share + (mirror.max(0) - share) * up / i64::from(MAX_FLOW)
+        } else {
+            share
+        };
+        u32::try_from(share.max(0)).unwrap_or(u32::MAX)
+    }
+
+    /// Puts the shared steps' `lengths` in order, each its way from where
+    /// it was drawn towards its place in that order by `FLOW`'s share: the
+    /// long ones first above 0, last below. A step in `kept` (a duration of
+    /// its own) keeps its place.
+    fn ordered(self, lengths: &mut [u16], kept: &[bool]) {
+        let flow = i64::from(self.flow.clamp(-MAX_FLOW, MAX_FLOW));
+        if flow == 0 {
+            return;
+        }
+        let mut slots = [0_usize; MAX_STEPS];
+        let mut count = 0;
+        for (index, _) in kept.iter().enumerate().filter(|&(_, &kept)| !kept) {
+            slots[count] = index;
+            count += 1;
+        }
+        let slots = &slots[..count];
+        let value = |at: usize| lengths[slots[at]];
+        // Each shared length's place in the order, ties by where it was.
+        let rank = |at: usize| {
+            (0..count)
+                .filter(|&other| {
+                    let (mine, theirs) = (value(at), value(other));
+                    let before = if flow > 0 {
+                        theirs > mine
+                    } else {
+                        theirs < mine
+                    };
+                    before || (theirs == mine && other < at)
+                })
+                .count()
+        };
+        let share = flow.abs();
+        let whole = i64::from(MAX_FLOW);
+        let key = |at: usize| {
+            let (drawn, sorted) = (
+                i64::try_from(at).unwrap_or(0),
+                i64::try_from(rank(at)).unwrap_or(0),
+            );
+            ((whole - share) * drawn + share * sorted, at)
+        };
+        let mut placed = [0_u16; MAX_STEPS];
+        for at in 0..count {
+            let mine = key(at);
+            let place = (0..count).filter(|&other| key(other) < mine).count();
+            placed[place] = value(at);
+        }
+        for (place, &slot) in slots.iter().enumerate() {
+            lengths[slot] = placed[place];
+        }
     }
 }
 
@@ -284,13 +352,19 @@ impl Plan {
         let given: u32 = asked[..count].iter().sum();
         let shared = contrasted[..count].iter().any(|&weight| weight > 0);
         let mut lengths = [0_u16; MAX_STEPS];
+        let mut kept = [false; MAX_STEPS];
+        for (index, kept) in kept[..count].iter_mut().enumerate() {
+            *kept = fixed.get(index).copied().flatten().is_some();
+        }
         if given == 0 && !shared {
             // Every step given nothing: the group is silent, each step
             // absorbed, rather than shared alike.
         } else if given == 0 {
             apportion(&contrasted[..count], units, &mut lengths[..count]);
+            shape.ordered(&mut lengths[..count], &kept[..count]);
         } else if given < units && shared {
             apportion(&contrasted[..count], units - given, &mut lengths[..count]);
+            shape.ordered(&mut lengths[..count], &kept[..count]);
             for (length, &ask) in lengths.iter_mut().zip(&asked[..count]) {
                 *length += u16::try_from(ask).unwrap_or(u16::MAX);
             }
@@ -584,7 +658,7 @@ impl Schedule {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, apportion, starts};
+    use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, Ticks, apportion, starts};
 
     fn lengths<const N: usize>(plan: &Plan) -> [u16; N] {
         assert_eq!(plan.count(), N);
@@ -604,7 +678,7 @@ mod tests {
         let full = |grid| Shape {
             variation: 100,
             grid,
-            skew: 0,
+            flow: 0,
         };
         let weights = [200, 40, 120, 90];
         // Weighing 4.92, 0.15, 0.86 and 0.45 middle steps, on 8 units:
@@ -626,7 +700,7 @@ mod tests {
         let shape = Shape {
             variation: 100,
             grid: Grid::SixtyFourth,
-            skew: 0,
+            flow: 0,
         };
         // Sixteen units: the heaviest step against three of the middle
         // weighs sixteen to three.
@@ -715,48 +789,101 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_skew_leans_the_durations_short_or_long() {
-        let weights = [20, 60, 100, 140, 180, 220, 240, 254];
-        let shape = |skew| Shape {
+    /// A group of four drawn out of order, at full variation on `1/64`:
+    /// sixteen units.
+    fn flowed(flow: i8) -> [u16; 4] {
+        let shape = Shape {
             variation: 100,
-            grid: Grid::Free,
-            skew,
+            grid: Grid::SixtyFourth,
+            flow,
         };
-        let plan = |skew| Plan::new(0, &weights, shape(skew));
-        let shorter = |plan: &Plan| {
-            let mean = plan.onset(plan.count()) / 8;
-            (0..8)
-                .filter(|&index| u32::from(plan.length(index)) < mean)
+        let plan = Plan::new(0, &[170, 10, 250, 90], shape);
+        core::array::from_fn(|index| plan.length(index))
+    }
+
+    /// How many steps last as long as the mean or longer.
+    fn long_ones(lengths: [u16; 4]) -> usize {
+        lengths.iter().filter(|&&length| length >= 4).count()
+    }
+
+    #[test]
+    fn at_flow_0_the_durations_follow_the_weights_in_their_order() {
+        assert_eq!(flowed(0), [2, 0, 13, 1]);
+    }
+
+    #[test]
+    fn flow_up_plays_mostly_long_steps_the_long_ones_first() {
+        let lengths = flowed(100);
+        assert!(long_ones(lengths) > 2, "mostly long: {lengths:?}");
+        assert!(
+            lengths.windows(2).all(|pair| pair[0] >= pair[1]),
+            "{lengths:?}"
+        );
+        assert!(
+            lengths[3] < lengths[0],
+            "a short one among them: {lengths:?}"
+        );
+    }
+
+    #[test]
+    fn flow_down_plays_mostly_short_steps_the_long_ones_last() {
+        let lengths = flowed(-100);
+        assert!(long_ones(lengths) < 2, "mostly short: {lengths:?}");
+        assert!(
+            lengths.windows(2).all(|pair| pair[0] <= pair[1]),
+            "{lengths:?}"
+        );
+    }
+
+    #[test]
+    fn halfway_the_flow_moves_the_steps_halfway_to_their_order() {
+        // The pairs of steps in the order asked, the shorter first or the
+        // longer first, near or far.
+        let ordered = |lengths: [u16; 4], down: bool| {
+            (0..4)
+                .flat_map(|a| (a + 1..4).map(move |b| (a, b)))
+                .filter(|&(a, b)| {
+                    if down {
+                        lengths[a] <= lengths[b]
+                    } else {
+                        lengths[a] >= lengths[b]
+                    }
+                })
                 .count()
         };
-        let (straight, short, long) = (plan(0), plan(100), plan(-100));
-        assert!(shorter(&short) > shorter(&straight), "+: more short steps");
-        assert!(shorter(&long) < shorter(&straight), "−: fewer short steps");
-        for skewed in [&short, &long] {
-            for index in 1..8 {
-                assert!(
-                    skewed.length(index) >= skewed.length(index - 1),
-                    "the order kept"
-                );
-            }
-        }
-        let still = Shape {
-            variation: 0,
-            ..shape(100)
+        assert!(ordered(flowed(-50), true) > ordered(flowed(0), true));
+        assert!(ordered(flowed(50), false) > ordered(flowed(0), false));
+    }
+
+    #[test]
+    fn a_duration_given_in_the_editor_keeps_its_place_whatever_the_flow() {
+        let shape = |flow| Shape {
+            variation: 100,
+            grid: Grid::SixtyFourth,
+            flow,
         };
-        assert_eq!(
-            Plan::new(0, &weights, still),
+        let fixed = [None, Some(Ticks(48)), None, None];
+        for flow in [-100, 0, 100] {
+            let plan = Plan::with_fixed(0, &[170, 10, 250, 90], &fixed, shape(flow));
+            assert_eq!(plan.length(1), 4, "a period, at {flow}");
+        }
+    }
+
+    #[test]
+    fn without_variation_the_flow_changes_nothing() {
+        let still = |flow| {
             Plan::new(
                 0,
-                &weights,
+                &[170, 10, 250, 90],
                 Shape {
-                    grid: Grid::Free,
-                    ..Shape::DEFAULT
-                }
-            ),
-            "no variation: no skew"
-        );
+                    variation: 0,
+                    grid: Grid::SixtyFourth,
+                    flow,
+                },
+            )
+        };
+        assert_eq!(still(100), still(0));
+        assert_eq!(still(-100), still(0));
     }
 
     #[test]
@@ -767,7 +894,7 @@ mod tests {
         let shape = Shape {
             variation: 100,
             grid: Grid::Sixteenth,
-            skew: 0,
+            flow: 0,
         };
         let moved = starts(&[200, 40, 120, 90, 10, 250], 4, shape);
         // [3, 0, 1, 0] then [0, 2] periods.
@@ -834,7 +961,7 @@ mod tests {
         let shape = Shape {
             variation: 100,
             grid: Grid::ThirtySecond,
-            skew: 0,
+            flow: 0,
         };
         // Weighing 1.5, 0.5, 1 and 1 middle steps: [3, 1, 2, 2] in eighths
         // of four periods, starts at 0, 1.5, 2, 3.
@@ -880,10 +1007,10 @@ mod tests {
             weights in proptest::collection::vec(0_u8..=254, 1..=32),
             variation in 0_u8..=100,
             grid in 0..Grid::ALL.len(),
-            skew in -100_i8..=100,
+            flow in -100_i8..=100,
         ) {
             let grid = Grid::from_index(grid);
-            let plan = Plan::new(0, &weights, Shape { variation, grid, skew });
+            let plan = Plan::new(0, &weights, Shape { variation, grid, flow });
             let periods = u32::try_from(weights.len()).unwrap();
             let total: u32 = (0..plan.count()).map(|index| u32::from(plan.length(index))).sum();
             prop_assert_eq!(total, grid.units(periods));
@@ -895,9 +1022,9 @@ mod tests {
             weights in proptest::collection::vec(0_u8..=254, 2..=32),
             variation in 0_u8..=100,
             grid in 0..Grid::ALL.len(),
-            skew in -100_i8..=100,
         ) {
-            let plan = Plan::new(0, &weights, Shape { variation, grid: Grid::from_index(grid), skew });
+            // At FLOW 0, which leaves the steps in their order.
+            let plan = Plan::new(0, &weights, Shape { variation, grid: Grid::from_index(grid), flow: 0 });
             for a in 0..weights.len() {
                 for b in 0..weights.len() {
                     if weights[a] > weights[b] {
