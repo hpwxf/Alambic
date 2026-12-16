@@ -263,11 +263,18 @@ impl Shape {
         }
         let slots = &slots[..count];
         let value = |at: usize| lengths[slots[at]];
-        // Each shared length's place in the order, ties by where it was.
-        let rank = |at: usize| {
-            (0..count)
+        // Each shared length's place in the order, ties by where it was,
+        // then its key: from where it was drawn towards that place by the
+        // flow's share. Computed once each, so that a group of 32 stays
+        // quadratic.
+        let share = flow.abs();
+        let whole = i64::from(MAX_FLOW);
+        let mut keys = [(0_i64, 0_usize); MAX_STEPS];
+        for (at, key) in keys[..count].iter_mut().enumerate() {
+            let mine = value(at);
+            let rank = (0..count)
                 .filter(|&other| {
-                    let (mine, theirs) = (value(at), value(other));
+                    let theirs = value(other);
                     let before = if flow > 0 {
                         theirs > mine
                     } else {
@@ -275,21 +282,17 @@ impl Shape {
                     };
                     before || (theirs == mine && other < at)
                 })
-                .count()
-        };
-        let share = flow.abs();
-        let whole = i64::from(MAX_FLOW);
-        let key = |at: usize| {
+                .count();
             let (drawn, sorted) = (
                 i64::try_from(at).unwrap_or(0),
-                i64::try_from(rank(at)).unwrap_or(0),
+                i64::try_from(rank).unwrap_or(0),
             );
-            ((whole - share) * drawn + share * sorted, at)
-        };
+            *key = ((whole - share) * drawn + share * sorted, at);
+        }
+        let keys = &keys[..count];
         let mut placed = [0_u16; MAX_STEPS];
-        for at in 0..count {
-            let mine = key(at);
-            let place = (0..count).filter(|&other| key(other) < mine).count();
+        for (at, mine) in keys.iter().enumerate() {
+            let place = keys.iter().filter(|&other| other < mine).count();
             placed[place] = value(at);
         }
         for (place, &slot) in slots.iter().enumerate() {
