@@ -9,6 +9,8 @@
 ticks 960
 # of four still four clocks wide, each bar at half height, none accented;
 # absorbed steps a dotted pixel.
+# absorbed steps a dotted pixel. Under them, the three derived voices'
+# rows, each step a step later than the row above within its group.
 20  button up down
 60  button down down
 70  button up up

@@ -86,8 +86,23 @@ const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
 /// Top of the steps, a row under the last setting.
 const STEPS_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
-/// An accented step's bar: the steps' whole height.
-const ACCENTED_BAR: i32 = HEIGHT_I32 - STEPS_TOP;
+/// A derived voice's row of steps: a pixel apart from the row above, two
+/// pixels high.
+const VOICE_ROW: i32 = 3;
+
+/// Top of the derived voices' rows, under the first voice's bars.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "three derived voices; `From` is not `const`"
+)]
+const VOICES_TOP: i32 = HEIGHT_I32 - DERIVED as i32 * VOICE_ROW;
+
+/// Under the first voice's bars, a row above the derived voices'.
+const BARS_BOTTOM: i32 = VOICES_TOP - 1;
+
+/// An accented step's bar: the first voice's whole height.
+const ACCENTED_BAR: i32 = BARS_BOTTOM - STEPS_TOP;
 
 /// A plain step's bar, and a rest's dotted top: half an accented one, so
 /// that the two read apart at a glance.
@@ -1292,14 +1307,14 @@ impl RhythmApp {
         };
         let reached = self.pattern.position();
         // Between two groups, a dotted line down the gap, under the
-        // playhead's rows.
+        // playhead's rows, above the derived voices', which it would join.
         let group = usize::from(latched.group.max(1));
         for first in (group..length).step_by(group) {
             gfx::dotted_vline(
                 frame,
                 left(first) - 1,
                 STEPS_TOP + PLAYHEAD_ROWS,
-                HEIGHT_I32 - STEPS_TOP - PLAYHEAD_ROWS,
+                BARS_BOTTOM - STEPS_TOP - PLAYHEAD_ROWS,
                 2,
                 Ink::Lit,
             );
@@ -1317,7 +1332,7 @@ impl RhythmApp {
             } else {
                 PLAIN_BAR
             };
-            let top = HEIGHT_I32 - bar;
+            let top = BARS_BOTTOM - bar;
             if plays {
                 gfx::fill_rect(frame, x, top, width, bar, Ink::Lit);
             } else {
@@ -1326,7 +1341,7 @@ impl RhythmApp {
             if let (true, Some(height)) = (beat.ties(rhythm) && plays, before) {
                 // Tied: the gap before filled to the lower of the two bars.
                 let joined = height.min(bar);
-                gfx::vline(frame, x - 1, HEIGHT_I32 - joined, joined, Ink::Lit);
+                gfx::vline(frame, x - 1, BARS_BOTTOM - joined, joined, Ink::Lit);
             }
             if !absorbed {
                 before = plays.then_some(bar);
@@ -1343,6 +1358,80 @@ impl RhythmApp {
                     HEIGHT_I32 - STEPS_TOP + 1,
                     Ink::Lit,
                 );
+            }
+        }
+        self.render_voices(frame, &latched, &starts);
+    }
+
+    /// The derived voices' steps, a row each under the first voice's, each
+    /// placed by its own durations, as the settings derive them now: a
+    /// step that plays two pixels high when accented, one when plain; a
+    /// rest left dark.
+    fn render_voices(
+        &self,
+        frame: &mut FrameBuffer,
+        latched: &Settings,
+        starts: &[u32; MAX_STEPS + 1],
+    ) {
+        let length = usize::from(self.pattern.length());
+        let count = i32::try_from(length).unwrap_or(1);
+        let span = WIDTH_I32 - 1;
+        let loop_end = i64::from(starts[length].max(1));
+        // A time in the loop, in periods (16.16), to a column: in the step
+        // that starts last at or before it, as the first voice's columns.
+        let at = |time: u32| {
+            let step = starts[..length]
+                .iter()
+                .rposition(|&start| start <= time)
+                .unwrap_or(0);
+            let shared = i64::from(span - count) * i64::from(time) / loop_end;
+            1 + i32::try_from(step).unwrap_or(0) + i32::try_from(shared).unwrap_or(0)
+        };
+        let rhythm = latched.rhythm;
+        let weights = self.pattern.weights();
+        let fixed = self.pattern.fixed();
+        let group = usize::from(latched.group.max(1));
+        for first in (0..length).step_by(group) {
+            let count = group.min(length - first);
+            let (weights, fixed) = (&weights[first..first + count], &fixed[first..]);
+            let plan = Plan::with_fixed(first, weights, fixed, latched.shape);
+            let shared = Group {
+                plan: &plan,
+                weights,
+                fixed,
+                shape: latched.shape,
+            };
+            let (from, to) = (starts[first], starts[first + count]);
+            let units = u64::from(plan.units().max(1));
+            let time = |onset: u32| {
+                let into = u64::from(to - from) * u64::from(onset) / units;
+                from + u32::try_from(into).unwrap_or(0)
+            };
+            for (voice, &factor) in latched.factors.iter().enumerate() {
+                let derived = derive(latched.modify, factor, &shared);
+                let low = VOICES_TOP + VOICE_ROW * i32::try_from(voice + 1).unwrap_or(1) - 1;
+                for index in 0..count {
+                    let length = derived.plan.length(index);
+                    if length == 0 {
+                        continue;
+                    }
+                    let onset = derived.plan.onset(index);
+                    let beat = self.pattern.beat(first + derived.source(index));
+                    let plays = if derived.fills {
+                        fills(beat, rhythm, factor)
+                    } else {
+                        beat.plays(rhythm)
+                    };
+                    if !plays {
+                        continue;
+                    }
+                    let x = at(time(onset));
+                    let end = at(time(onset + u32::from(length)));
+                    // A pixel dark before the next step, as between bars.
+                    let width = (end - x - 1).max(1);
+                    let height = if beat.accent_drawn(rhythm) { 2 } else { 1 };
+                    gfx::fill_rect(frame, x, low + 1 - height, width, height, Ink::Lit);
+                }
             }
         }
     }
@@ -1892,12 +1981,55 @@ mod tests {
         let above_plain = super::STEPS_TOP + 5;
         assert!(lit(0, above_plain), "accented: tall");
         assert!(!lit(1, above_plain) && !lit(2, above_plain), "plain: low");
-        assert!(
-            lit(1, HEIGHT_I32 - 2) && lit(2, HEIGHT_I32 - 2),
-            "but drawn"
-        );
+        let low = super::VOICES_TOP - 2;
+        assert!(lit(1, low) && lit(2, low), "but drawn");
         let top = |step| (super::STEPS_TOP..HEIGHT_I32).find(|&y| lit(step, y));
         assert_eq!(top(1), top(2), "the weight does not show");
+    }
+
+    #[test]
+    fn the_derived_voices_lie_under_the_first_by_their_own_durations() {
+        use super::{VOICE_ROW, VOICES_TOP};
+        use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+        let mut app = Standalone::new(RhythmApp::new());
+        // The low pixel of each row's bars, the first voice's then the
+        // others'.
+        let rows = [VOICES_TOP - 2]
+            .into_iter()
+            .chain((1..4).map(|voice| VOICES_TOP + VOICE_ROW * voice - 1));
+        let starts = |app: &Standalone<RhythmApp>, y: i32| {
+            let mut frame = FrameBuffer::new();
+            app.render_steps(&mut frame, &app.assigned());
+            (1..WIDTH_I32)
+                .filter(|&x| frame.pixel(x, y) && !frame.pixel(x - 1, y))
+                .collect::<Vec<_>>()
+        };
+        // Every step plays, even: each voice's steps under the first's.
+        let first = starts(&app, VOICES_TOP - 2);
+        assert_eq!(first.len(), 8, "{first:?}");
+        for y in rows {
+            assert_eq!(starts(&app, y), first, "row {y}");
+        }
+        // Wide durations for the first voice, even ones for the second:
+        // starts of its own, the groups' in common.
+        app.set(5, ParamValue::Number(100)).unwrap();
+        app.set(7, ParamValue::Choice(6)).unwrap();
+        app.set(MODIFY, ParamValue::Choice(3)).unwrap();
+        app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+        let first = starts(&app, VOICES_TOP - 2);
+        let second = starts(&app, VOICES_TOP + VOICE_ROW - 1);
+        assert_eq!(second.len(), 8, "{second:?}");
+        assert!(
+            second.iter().any(|x| !first.contains(x)),
+            "{first:?} {second:?}"
+        );
+        // The second group's start, right of the dotted line between groups.
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned());
+        let separator = (1..WIDTH_I32)
+            .find(|&x| frame.pixel(x, super::STEPS_TOP + super::PLAYHEAD_ROWS))
+            .unwrap();
+        assert_eq!((second[0], second[4]), (1, separator + 1));
     }
 
     #[test]

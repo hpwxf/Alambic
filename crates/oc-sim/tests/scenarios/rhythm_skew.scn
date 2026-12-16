@@ -6,6 +6,8 @@
 # steps below, a dotted line between the two groups of four, the tempo at
 # the right of the title.
 ticks 960
+# steps below, a dotted line between the two groups of four, the three
+# derived voices' rows under them, the tempo at the right of the title.
 20  button up down
 60  button down down
 70  button up up
