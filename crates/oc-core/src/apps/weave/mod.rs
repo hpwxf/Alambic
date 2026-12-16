@@ -104,8 +104,8 @@ const BARS_BOTTOM: i32 = VOICES_TOP - 1;
 /// An accented step's bar: the first voice's whole height.
 const ACCENTED_BAR: i32 = BARS_BOTTOM - STEPS_TOP;
 
-/// A plain step's bar, and a rest's dotted top: half an accented one, so
-/// that the two read apart at a glance.
+/// A plain step's bar: half an accented one, so that the two read apart at
+/// a glance.
 const PLAIN_BAR: i32 = ACCENTED_BAR / 2;
 
 /// Right edge of the value column, left of the input column.
@@ -1349,14 +1349,15 @@ impl WeaveApp {
         };
         let reached = self.pattern.position();
         // Between two groups, a dotted line down the gap, under the
-        // playhead's rows, above the derived voices', which it would join.
+        // playhead's rows, above the bars' foot, where the rests lie, and
+        // the derived voices', which it would join.
         let group = usize::from(latched.group.max(1));
         for first in (group..length).step_by(group) {
             gfx::dotted_vline(
                 frame,
                 left(first) - 1,
                 STEPS_TOP + PLAYHEAD_ROWS,
-                BARS_BOTTOM - STEPS_TOP - PLAYHEAD_ROWS,
+                BARS_BOTTOM - 1 - STEPS_TOP - PLAYHEAD_ROWS,
                 2,
                 Ink::Lit,
             );
@@ -1374,11 +1375,11 @@ impl WeaveApp {
             } else {
                 PLAIN_BAR
             };
-            let top = BARS_BOTTOM - bar;
             if plays {
-                gfx::fill_rect(frame, x, top, width, bar, Ink::Lit);
+                gfx::fill_rect(frame, x, BARS_BOTTOM - bar, width, bar, Ink::Lit);
             } else {
-                gfx::dotted_hline(frame, x, top, width, 2, Ink::Lit);
+                // A rest: dotted at the bars' foot, as `CATALYST`'s.
+                gfx::dotted_hline(frame, x, BARS_BOTTOM - 1, width, 2, Ink::Lit);
             }
             if let (true, Some(height)) = (beat.ties(rhythm) && plays, before) {
                 // Tied: the gap before filled to the lower of the two bars.
@@ -2115,13 +2116,27 @@ mod tests {
         // an accented one.
         let column = |step: i32| 4 + 15 * step;
         let lit = |step, y| frame.pixel(column(step), y);
-        let above_plain = super::STEPS_TOP + 5;
+        let above_plain = super::BARS_BOTTOM - super::PLAIN_BAR - 1;
         assert!(lit(0, above_plain), "accented: tall");
         assert!(!lit(1, above_plain) && !lit(2, above_plain), "plain: low");
         let low = super::VOICES_TOP - 2;
         assert!(lit(1, low) && lit(2, low), "but drawn");
         let top = |step| (super::STEPS_TOP..HEIGHT_I32).find(|&y| lit(step, y));
         assert_eq!(top(1), top(2), "the weight does not show");
+    }
+
+    #[test]
+    fn a_rest_is_a_dotted_line_at_the_bars_foot() {
+        use super::{BARS_BOTTOM, PLAIN_BAR};
+        use crate::framebuffer::FrameBuffer;
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(2, ParamValue::Number(0)).unwrap();
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned());
+        // Inside the second step's columns, clear of the group lines.
+        let lit = |y| (17..29).filter(|&x| frame.pixel(x, y)).count();
+        assert!(lit(BARS_BOTTOM - 1) >= 5, "dotted at the foot");
+        assert_eq!(lit(BARS_BOTTOM - PLAIN_BAR), 0, "not halfway up");
     }
 
     #[test]

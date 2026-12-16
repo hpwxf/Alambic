@@ -258,10 +258,10 @@ No setting has an input at start.
 * **The steps**, at the bottom: one column per step of the loop, as wide as
   the step lasts the next time round, a pixel at least; a bar at full
   height when the step is accented, at half height when it is not, filled
-  when it plays, its top dotted at half height when it rests or is
-  absorbed;
+  when it plays; a dotted line at the bars' foot when it rests or is
+  absorbed, as in `CATALYST`;
   a tied step's bar joined to the one before; a dotted line in the gap
-  between two groups; a small playhead in inverse video at the top of the
+  between two groups, above the bars' foot; a small playhead in inverse video at the top of the
   step reached last; in the editor, the step edited framed.
 * **The other voices**, under the steps, a row each, voice 2 at the top:
   each of its steps that plays a line from where it starts to where the

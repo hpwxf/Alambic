@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-zero-step](#r-new-zero-step)) |
+| **Date** | 2026-12-16 (last revision, [R-new-rest-foot](#r-new-rest-foot)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop) and [R-new-zero-step](#r-new-zero-step): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step) and [R-new-rest-foot](#r-new-rest-foot): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -168,7 +168,8 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
   values no threshold changes (an accent rank kept apart from the drawn ones, `ACCENTED`, accented at
   `ACCENTS 0 %`); a draw replaces them;
 * **the screen**: one column per step, as wide as the step lasts, a dotted line between groups ([R1](#r1)); a bar
-  at full height for an accented step, at half for a plain one or a rest ([R-new-binary-accent](#r-new-binary-accent)).
+  at full height for an accented step, at half for a plain one ([R-new-binary-accent](#r-new-binary-accent)), a rest
+  dotted at the bars' foot, as `CATALYST`'s ([R-new-rest-foot](#r-new-rest-foot)).
 
 **Pictograms** ([R1](#r1), [R4](#r4)): seven bars per setting for `SKEW`, `VARIATION` and the window's `SPREAD`,
 `CENTER`, `BIAS` (in `NOTES` and `MELODY`), drawn by `apps::common::marks` from three shared primitives (`spread`,
@@ -367,3 +368,10 @@ through `save_state` / `load_state`, written as bytes in the file.
 * The editor goes down to a duration of nothing, below a grid unit (below `FREE`'s 48th), so that a step can be
   absorbed by hand as the sharing absorbs it. A group whose steps are all given nothing is silent rather than shared
   alike. The patch state keeps a duration plus one, 0 still a share by weight.
+
+<a id="r-new-rest-foot"></a>
+
+### R-new-rest-foot — 2026-12-16: a rest at the bars' foot
+
+* A rest's dotted line moves from half height to the bars' foot, where `CATALYST` marks its rests, so that the two
+  applets read alike; the dotted line between groups stops above it.
