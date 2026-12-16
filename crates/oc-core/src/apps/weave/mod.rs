@@ -1438,7 +1438,7 @@ impl WeaveApp {
 
     /// The derived voices' steps, a row each under the first voice's, each
     /// placed by its own durations, as the settings derive them now: a
-    /// step that plays three pixels high when accented, two when plain; a
+    /// step that plays three pixels high when accented, one when plain; a
     /// rest left dark.
     fn render_voices(
         &self,
@@ -1508,7 +1508,7 @@ impl WeaveApp {
                     let end = at(time(onset + u32::from(length)));
                     // A pixel dark before the next step, as between bars.
                     let width = (end - x - 1).max(1);
-                    let height = if beat.accented(rhythm) { 3 } else { 2 };
+                    let height = if beat.accented(rhythm) { 3 } else { 1 };
                     gfx::fill_rect(frame, x, low + 1 - height, width, height, Ink::Lit);
                 }
             }
@@ -2243,7 +2243,7 @@ mod tests {
     }
 
     #[test]
-    fn a_derived_step_is_three_pixels_high_when_accented_two_when_plain() {
+    fn a_derived_step_is_three_pixels_high_when_accented_one_when_plain() {
         use super::{VOICE_ROW, VOICES_TOP};
         use crate::framebuffer::FrameBuffer;
         let heights = |accents: i32| {
@@ -2257,7 +2257,7 @@ mod tests {
                 rows.filter(|&y| frame.pixel(5, y)).count()
             })
         };
-        assert_eq!(heights(0), [2; 3], "plain");
+        assert_eq!(heights(0), [1; 3], "plain");
         assert_eq!(heights(100), [3; 3], "accented");
     }
 

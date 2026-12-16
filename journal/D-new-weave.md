@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-16 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -124,8 +124,8 @@ the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks b
 the next trigger, should it come while one is high, starts a tick low.
 
 **The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
-laid out by its own durations: four pixels a row, a step three pixels high when accented, two when plain
-([R2](#r2)).
+laid out by its own durations: four pixels a row, a step three pixels high when accented, one when plain
+([R2](#r2), [R6](#r6)).
 
 **The name**: `WEAVE` (`AppId::Weave`, `apps/weave/`), in `TRIGGERS` after `CATALYST`, last of `AppId::ALL`, so that
 the probe numbers the applets after it one less. No former name is kept: a patch or a probe's file saved before, which
@@ -240,3 +240,10 @@ names the applet `RHYTHM`, does not find it.
 * Once round its three states, the click that takes a step's edit off left nothing to see: the step plays as drawn,
   which may be what the last edit played. The editor's frame blinks off and on three times over 600 ms, so that the
   hand knows the draw is back.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-16: a plain derived step one pixel high
+
+* In a derived voice's row, a plain step is one pixel high rather than two, an accented one still three: the accents
+  stand out of the line the steps draw.
