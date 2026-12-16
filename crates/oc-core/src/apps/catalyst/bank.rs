@@ -53,6 +53,21 @@ impl Pattern {
         self.hits >> (step % self.length as usize) & 1 == 1
     }
 
+    /// The steps from `step` to the next hit, round the loop: 1 to its
+    /// length, the length when it holds no other hit (or none at all).
+    #[must_use]
+    pub const fn gap_after(self, step: usize) -> usize {
+        let length = self.length as usize;
+        let mut ahead = 1;
+        while ahead < length {
+            if self.hits_at(step + ahead) {
+                return ahead;
+            }
+            ahead += 1;
+        }
+        length
+    }
+
     /// Its number of hits.
     #[must_use]
     pub const fn count(self) -> u32 {
@@ -625,6 +640,24 @@ mod tests {
                 (u32::from(hits), length)
             );
         }
+    }
+
+    #[test]
+    fn the_gap_after_a_hit_reaches_the_next_round_the_loop() {
+        // The son clave: hits on 0, 3, 6, 10, 12 of 16.
+        let son = Bank::Mother.pattern(5);
+        let gaps: Vec<usize> = [0, 3, 6, 10, 12]
+            .iter()
+            .map(|&step| son.gap_after(step))
+            .collect();
+        assert_eq!(gaps, [3, 3, 4, 2, 4], "the son's intervals");
+        assert_eq!(son.gap_after(16 + 12), 4, "round the loop");
+        assert_eq!(
+            Pattern::new(1, 8).gap_after(0),
+            8,
+            "a single hit: the whole loop"
+        );
+        assert_eq!(Pattern::new(0, 8).gap_after(3), 8, "no hit: the whole loop");
     }
 
     #[test]

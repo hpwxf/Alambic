@@ -14,18 +14,27 @@ the `TRIGGERS` column of the app menu, after `RATCHET`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge reaches the next step |
 | `RESET` (input) | `TR2` | a rising edge arms the lanes: the next clock plays step 1 |
-| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*): a lane, its accents or `LOOP` |
+| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*): a lane, its accents, its gates or `LOOP` |
 
 A port is high, 5 V, from the clock's rising edge that reaches a step it
 plays until the clock falls: a clock of 50 % gives gates of half a step, a
 trigger clock gives triggers as short as its own. Every pulse ends before
 the next edge, so another app reading the port sees each one (journal/D-048).
+A gate (`GATE1` to `GATE4`) lasts instead as its lane's hits are apart
+(below).
 
 What a port may carry:
 
 * `TRIG1` to `TRIG4`: the hits of lane 1 to 4;
 * `ACC1` to `ACC4`: the accented hits of lane 1 to 4 alone, a sparser rhythm of
   its own, for a second sound, an accent input, or a filter to open;
+* `GATE1` to `GATE4`: the hits of lane 1 to 4 held as gates, each for
+  `GATE` percent of the steps to the lane's next hit, at the clock's
+  measured rate: the articulation of a bass or a melody, staccato at a low
+  `GATE`, legato at 100 %, where a gate still falls a millisecond before
+  the next hit so that an envelope (`CONTOUR` in `GATE`) or `NOTES` sees it
+  start again. Until two clocks give the rate, a gate lasts as the clock is
+  high; a gate under way when the clock stops still runs its time;
 * `LOOP`: step 1 of `PRIME`'s loop, to reset another app (`NOTES`'s
   `RESET`).
 
@@ -115,8 +124,8 @@ in a row: the hit after an accent is plain. `OFF`: no accent.
 
 ## Settings
 
-Three pages of four rows; the scroll bar left of the list shows which page
-is on screen. The left encoder picks a row, the right one changes it.
+Four pages, of four rows but the last; the scroll bar left of the list
+shows which page is on screen. The left encoder picks a row, the right one changes it.
 
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|
@@ -125,15 +134,17 @@ is on screen. The left encoder picks a row, the right one changes it.
 | 1 | `MODIFY` | `SHIFT`, `MULT`, `MASK`, `SWAP` | `SHIFT` | how each `FACTOR` derives its lane |
 | 1 | `ACCENT` | `OFF`, `NEXT`, `PREV` | `PREV` | which lane a lane's accents follow |
 | 2 | `FACTOR 1` to `FACTOR 4` | 0–15 | 0, 1, 2, 3 | each lane's factor: at start, four lanes a step apart |
-| 3 | `OUT1` to `OUT4` | `TRIG1`–`TRIG4`, `ACC1`–`ACC4`, `LOOP` | `TRIG1` to `TRIG4` | what each port carries |
+| 3 | `OUT1` to `OUT4` | `TRIG1`–`TRIG4`, `ACC1`–`ACC4`, `GATE1`–`GATE4`, `LOOP` | `TRIG1` to `TRIG4` | what each port carries |
+| 4 | `GATE` | 1–100 % | 50 % | a gate's length, in percent of the steps to its lane's next hit |
 
 A change acts on the next step.
 
 ## CV inputs
 
-Five settings take an input: `PRIME` (ten patterns a volt, `SET` 1 at 0 V,
-held within the bank, its fit spanning the bank's patterns) and `FACTOR 1` to `FACTOR 4` (three a volt, `SET` 0 at
-0 V). A right click on one opens its input submenu, shared with the other
+Six settings take an input: `PRIME` (ten patterns a volt, `SET` 1 at 0 V,
+held within the bank, its fit spanning the bank's patterns), `FACTOR 1` to
+`FACTOR 4` (three a volt, `SET` 0 at 0 V) and `GATE` (20 % a volt, `SET`
+1 % at 0 V). A right click on one opens its input submenu, shared with the other
 apps (README, *Assigning an input*). They are read at each clock. No setting
 has an input at start.
 
@@ -149,7 +160,9 @@ has an input at start.
 * **The four lanes**, at the bottom, lane 1 on top: a cell per step of the
   lane's pattern, as the settings and their inputs make it now; a short bar
   on a hit, a full one on a hit accented the last time it played, a dot on a
-  step without a hit; the step reached last in inverse video.
+  step without a hit; on a lane a port carries as gates, a line along the
+  top of its cells from each hit, as long as its gate; the step reached last
+  in inverse video.
 
 ## Through the probe
 

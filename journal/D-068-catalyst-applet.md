@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-068 |
-| **Date** | 2026-12-16 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-16 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full; [R5](#r5) with `MASK` |
+| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full; [R5](#r5) with `MASK`; [R6](#r6) with the gates |
 | **Relations** | the rhythm generator in the Multi Repetitor style that [D-058](D-058-notes-and-rhythm.md) left to a later lot; adds an applet to D-043's registry, in D-021's `TRIGGERS` column; at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by the hash of their names (D-060); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); fresh applets of D-057; one directory and guide per applet (D-063) |
 
 ## 1. Context
@@ -30,7 +30,8 @@ What the model does (Noise Engineering, Multi Repetitor manual):
 * eight outputs: four trigger lanes, four accents. No randomness.
 
 Needs that appeared since, the same day: the Numeric Repetitor's masked products, and a `MOTHER` bank nearer the
-Zularic Repetitor's thirty patterns ([R1](#r1)).
+Zularic Repetitor's thirty patterns ([R1](#r1)); a duration for the hits, for a bass or a melody, where the
+articulation counts, rather than for drums ([R6](#r6)).
 
 The module has four jacks, and an instance publishes at most four ports, one per lane of its generator (D-046).
 A patch finds an instance's ports by the hash of their names (D-060): a port cannot change its name with a
@@ -69,6 +70,13 @@ setting.
 * a fixed pulse, as `RHYTHM`'s `TRIG` (1 ms);
 * a share of the measured period;
 * **the clock's own high time**: high from the rising edge that reaches the step until the clock falls.
+
+**A hit's duration** ([R6](#r6)), for a gate rather than a trigger:
+
+* a new applet of segments on four tempo lines: the same lanes, drawn and played again;
+* a share of the clock's period, as `RHYTHM`'s `GATE`: unrelated to the rhythm;
+* **a share of the steps to the lane's next hit**, `GATE` percent of them, as a fourth kind of signal on the ports:
+  the duration follows from the rhythm, staccato to legato.
 
 **The step counter of lanes of different lengths** (the traditional patterns are 4 to 16 steps):
 
@@ -135,13 +143,17 @@ pattern's length, all from one step counter, which wraps at 720 720 steps, the l
 the four, hits on the same clock, unless its own last hit was accented.
 
 **Ports**: four, `OUT1` to `OUT4`, each a `PortSignal::Cv` carrying what its setting picks: a lane (`TRIG1` to
-`TRIG4`, at start in that order), its accented hits (`ACC1` to `ACC4`) or `LOOP`, a pulse on step 1 of `PRIME`'s loop. Every
-signal is high from the clock's rising edge that reaches the step until the clock falls, 5 V.
+`TRIG4`, at start in that order), its accented hits (`ACC1` to `ACC4`), its hits as gates (`GATE1` to `GATE4`,
+[R6](#r6)) or `LOOP`, a pulse on step 1 of `PRIME`'s loop. Every signal but a gate is high from the clock's rising
+edge that reaches the step until the clock falls, 5 V. A gate opens on its lane's hit for `GATE` percent of the
+steps to the lane's next hit, at the clock's measured period, and falls at least a tick before that hit; while the
+period is unknown, it lasts as the clock is high.
 
-**Settings**: `BANK`, `PRIME`, `MODIFY`, `ACCENT`; `FACTOR 1` to `FACTOR 4`; `OUT1` to `OUT4`; three pages of four.
-`PRIME` and the four `FACTOR`s take an input.
+**Settings**: `BANK`, `PRIME`, `MODIFY`, `ACCENT`; `FACTOR 1` to `FACTOR 4`; `OUT1` to `OUT4`; `GATE`; four pages.
+`PRIME`, the four `FACTOR`s and `GATE` take an input.
 
-**The screen**: the four lanes at the bottom, a cell per step, the accents as last played; on `PRIME`'s row, the
+**The screen**: the four lanes at the bottom, a cell per step, the accents as last played, the gates as lines on
+the lanes a port carries as gates ([R6](#r6)); on `PRIME`'s row, the
 pattern's name in place of the label `PRIME` when it has one ([R2](#r2), [R3](#r3)): every pattern of `MOTHER`;
 in `NUMERIC`, the rotations of `MOTHER`'s patterns; in `EUCLID`, the `E(k, n)` Toussaint names and four on the
 floor; written in full, each fitting left of the value (`FOUR ON FLOOR`, `NGBAKA-MAIBO`) ([R4](#r4)).
@@ -169,6 +181,9 @@ floor; written in full, each fitting left of the value (`FOUR ON FLOOR`, `NGBAKA
   include odd meters; a counter wrapping at the least common multiple of every length costs nothing.
 * **A fourth mode rather than masks in `MULT` or a setting per lane** ([R1](#r1)). `MULT` keeps `FACTOR 0` as
   `PRIME` on every lane; a mode is one more value of a setting already there, not four more rows.
+* **A gate as a share of the steps to the next hit rather than a new applet or a share of the period**
+  ([R6](#r6)). The lanes, their screen and their ports are already there; a share of the period would ignore the
+  rhythm, where the interval to the next hit is what a player hears as a note's length.
 * **`MASK` rather than `PRODUCT`** ([R5](#r5)). `MULT` and `PRODUCT` both name a multiplication; what sets the mode
   apart is its masks.
 * **The coincidence rule for the accent rather than the model's exact one.** Its manual leaves it ambiguous
@@ -226,3 +241,11 @@ paper names only as a necklace.
 
 Lot 26k, at the user's request: `PRODUCT` renamed `MASK`, `MODIFY`'s modes ordered `SHIFT`, `MULT`, `MASK`, `SWAP`,
 from the nearest to `PRIME` to the furthest.
+
+<a id="r6"></a>
+### R6 (2026-12-16)
+
+Lot 26l, at the user's request: `GATE1` to `GATE4` added to the ports' choices, a lane's hits held for `GATE`
+percent of the steps to its next hit, with a `GATE` setting on a fourth page, drawn on the lanes a port carries as
+gates. The idea came from a separate discussion: an applet of gate segments on four tempo lines, found to be
+`CATALYST` with a duration.
