@@ -1377,9 +1377,10 @@ impl WeaveApp {
         let span = WIDTH_I32 - 1;
         let loop_end = i64::from(starts[length].max(1));
         // A time in the loop, in periods (16.16), to a column: in the step
-        // that starts last at or before it, as the first voice's columns.
+        // that starts last at or before it, as the first voice's columns;
+        // the loop's end where the first voice's last column ends.
         let at = |time: u32| {
-            let step = starts[..length]
+            let step = starts[..=length]
                 .iter()
                 .rposition(|&start| start <= time)
                 .unwrap_or(0);
@@ -2038,6 +2039,14 @@ mod tests {
         assert_eq!(first.len(), 8, "{first:?}");
         for y in rows {
             assert_eq!(starts(&app, y), first, "row {y}");
+        }
+        // Every row ends where the loop does.
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned());
+        let end = |y| (0..WIDTH_I32).rev().find(|&x| frame.pixel(x, y));
+        for voice in 1..4 {
+            let y = VOICES_TOP + VOICE_ROW * voice - 1;
+            assert_eq!(end(y), end(VOICES_TOP - 2), "row {y}");
         }
         // Wide durations for the first voice, even ones for the second:
         // starts of its own, the groups' in common.
