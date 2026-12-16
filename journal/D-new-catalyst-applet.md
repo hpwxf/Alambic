@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-catalyst-applet |
-| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-16 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full |
+| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full; [R5](#r5) with `MASK` |
 | **Relations** | the rhythm generator in the Multi Repetitor style that [D-058](D-058-notes-and-rhythm.md) left to a later lot; adds an applet to D-043's registry, in D-021's `TRIGGERS` column; at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by the hash of their names (D-060); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); fresh applets of D-057; one directory and guide per applet (D-063) |
 
 ## 1. Context
@@ -87,7 +87,8 @@ setting.
 
 * fixed in `MULT`, on lanes 3 and 4: `FACTOR 0` no longer gives `PRIME` there;
 * a mask setting per lane: four more settings to browse;
-* **a fourth mode, `PRODUCT`**: the masks on lanes 3 and 4, `MULT` left whole.
+* **a fourth mode**: the masks on lanes 3 and 4, `MULT` left whole; named `PRODUCT` after the Numeric Repetitor's
+  outputs, or **`MASK`** after what sets it apart from `MULT` ([R5](#r5)).
 
 ## 3. Decision
 
@@ -119,13 +120,14 @@ bank's patterns.
 * `SHIFT`: the pattern delayed by `FACTOR` steps, round its loop;
 * `MULT`: the pattern, read as a binary number with step 1 as its lowest bit, multiplied by `FACTOR + 1`, kept to
   its length: a power of two delays it, an odd factor keeps step 1;
-* `SWAP`: the pattern `FACTOR` places further in the bank, round it;
-* `PRODUCT` ([R1](#r1)): the Numeric Repetitor's products: the pattern kept whole on lanes 1 and 2, masked by
-  `0x0F0F` on lane 3 and `0xF003` on lane 4, then multiplied by `FACTOR + 1` as in `MULT`. The bit order is
+* `MASK` ([R1](#r1), [R5](#r5)): the Numeric Repetitor's products: the pattern kept whole on lanes 1 and 2, masked
+  by `0x0F0F` on lane 3 and `0xF003` on lane 4, then multiplied by `FACTOR + 1` as in `MULT`. The bit order is
   inferred from its manual (odd multipliers keep the downbeat: step 1 is the lowest bit); its own masks are not
-  published per step.
+  published per step;
+* `SWAP`: the pattern `FACTOR` places further in the bank, round it.
 
-`FACTOR 0` gives `PRIME` itself in every mode but on `PRODUCT`'s lanes 3 and 4. Each lane loops on its own
+The modes go from the nearest to `PRIME` to the furthest ([R5](#r5)). `FACTOR 0` gives `PRIME` itself in every
+mode but on `MASK`'s lanes 3 and 4. Each lane loops on its own
 pattern's length, all from one step counter, which wraps at 720 720 steps, the least common multiple of 1 to 16
 ([R1](#r1)): no lane skips a step.
 
@@ -167,6 +169,8 @@ floor; written in full, each fitting left of the value (`FOUR ON FLOOR`, `NGBAKA
   include odd meters; a counter wrapping at the least common multiple of every length costs nothing.
 * **A fourth mode rather than masks in `MULT` or a setting per lane** ([R1](#r1)). `MULT` keeps `FACTOR 0` as
   `PRIME` on every lane; a mode is one more value of a setting already there, not four more rows.
+* **`MASK` rather than `PRODUCT`** ([R5](#r5)). `MULT` and `PRODUCT` both name a multiplication; what sets the mode
+  apart is its masks.
 * **The coincidence rule for the accent rather than the model's exact one.** Its manual leaves it ambiguous
   ("the modified or the unmodified beat"); the coincidence with the neighbour, never twice in a row, is what it
   describes and can be read on the screen.
@@ -216,3 +220,9 @@ Lot 26j, at the user's request: with the name in place of the label, the names a
 (`FOUR ON FLOOR`, `SON CLAVE`, `KHAFIF-E-RAMAL`); `MOTHER`'s last pattern, E(9,16), is played from its penultimate
 hit, the Ngbaka-Maibo bell of the Central African Republic in Toussaint's paper, rather than as printed, which the
 paper names only as a necklace.
+
+<a id="r5"></a>
+### R5 (2026-12-16)
+
+Lot 26k, at the user's request: `PRODUCT` renamed `MASK`, `MODIFY`'s modes ordered `SHIFT`, `MULT`, `MASK`, `SWAP`,
+from the nearest to `PRIME` to the furthest.

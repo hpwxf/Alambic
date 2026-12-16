@@ -89,19 +89,20 @@ a pattern without one leaves the label `PRIME`:
 
 **The lanes.** Each lane takes `PRIME`'s pattern and changes it by its
 `FACTOR`, 0 to 15, the way `MODIFY` says. `FACTOR 0` gives `PRIME` itself,
-but on `PRODUCT`'s lanes 3 and 4.
+but on `MASK`'s lanes 3 and 4.
 
 * `SHIFT`: the pattern delayed by `FACTOR` steps, round its loop.
 * `MULT`: the pattern read as a binary number, step 1 its lowest digit,
   multiplied by `FACTOR + 1`. Doubling delays the pattern by a step without
   wrapping, so `FACTOR 1`, `3`, `7` and `15` slide it later and drop the hits
-  past the end; an odd factor (`FACTOR` 0, 2, 4…) keeps step 1 and scatters
-  new hits where the carries fall.
+  past the end; an odd multiplier (`FACTOR` 0, 2, 4…) keeps step 1, and the
+  carries add, move or remove the other hits.
+* `MASK`: `MULT` on a part of the pattern, in the manner of the Numeric
+  Repetitor's products: lanes 1 and 2 take it whole, lane 3 keeps steps 1–4
+  and 9–12, lane 4 steps 1–2 and 13–16, then each is multiplied by
+  `FACTOR + 1`. On a pattern shorter than 16 steps, the steps past its end
+  are gone already.
 * `SWAP`: the pattern `FACTOR` places further in the bank, round it.
-* `PRODUCT`: products in the manner of the Numeric Repetitor's, `MULT` on a
-  part of the pattern: lanes 1 and 2 take it whole, lane 3 keeps steps 1–4 and 9–12,
-  lane 4 steps 1–2 and 13–16, then each is multiplied by `FACTOR + 1`. On
-  a pattern shorter than 16 steps, the steps past its end are gone already.
 
 Each lane loops on its own pattern's length: in `SWAP` over `MOTHER` or
 `EUCLID`, lanes of different lengths drift apart and meet again, a
@@ -121,7 +122,7 @@ is on screen. The left encoder picks a row, the right one changes it.
 |---|---|---|---|---|
 | 1 | `BANK` | `NUMERIC`, `MOTHER`, `EUCLID` | `NUMERIC` | where `PRIME` picks its pattern; `PRIME` comes down to the bank's last if it is past it |
 | 1 | `PRIME` | 1 to the bank's size (72, 30, 33) | 1 | the base pattern |
-| 1 | `MODIFY` | `SHIFT`, `MULT`, `SWAP`, `PRODUCT` | `SHIFT` | how each `FACTOR` derives its lane |
+| 1 | `MODIFY` | `SHIFT`, `MULT`, `MASK`, `SWAP` | `SHIFT` | how each `FACTOR` derives its lane |
 | 1 | `ACCENT` | `OFF`, `NEXT`, `PREV` | `PREV` | which lane a lane's accents follow |
 | 2 | `FACTOR 1` to `FACTOR 4` | 0–15 | 0, 1, 2, 3 | each lane's factor: at start, four lanes a step apart |
 | 3 | `OUT1` to `OUT4` | `TRIG1`–`TRIG4`, `ACC1`–`ACC4`, `LOOP` | `TRIG1` to `TRIG4` | what each port carries |

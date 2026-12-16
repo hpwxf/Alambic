@@ -23,7 +23,7 @@ ticks 760
 186 button right up
 200 encoder 2 +1
 220 encoder 1 +2
-240 encoder 2 +2
+240 encoder 2 +3
 300 trigger 1 high
 305 trigger 1 low
 320 trigger 1 high

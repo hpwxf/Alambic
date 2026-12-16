@@ -19,10 +19,10 @@ pub const MAX_FACTOR: u8 = 15;
 /// skips a step.
 pub const CYCLE: u32 = 720_720;
 
-/// What `PRODUCT` keeps of `PRIME` before multiplying, lane by lane: all of
+/// What `MASK` keeps of `PRIME` before multiplying, lane by lane: all of
 /// it on lanes 1 and 2, steps 1–4 and 9–12 on lane 3, steps 1–2 and 13–16 on
 /// lane 4, as the Numeric Repetitor's second and third products.
-pub const PRODUCT_MASKS: [u16; LANES] = [0xFFFF, 0xFFFF, 0x0F0F, 0xF003];
+pub const MASKS: [u16; LANES] = [0xFFFF, 0xFFFF, 0x0F0F, 0xF003];
 
 /// How a lane's `FACTOR` derives it from `PRIME`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,19 +31,19 @@ pub enum Modify {
     Shift,
     /// `PRIME` multiplied by `FACTOR + 1`, read as a binary number.
     Mult,
+    /// `PRIME`, masked lane by lane ([`MASKS`]), multiplied by
+    /// `FACTOR + 1`: the Numeric Repetitor's products.
+    Mask,
     /// The pattern `FACTOR` places after `PRIME` in its bank, round it.
     Swap,
-    /// `PRIME`, masked lane by lane ([`PRODUCT_MASKS`]), multiplied by
-    /// `FACTOR + 1`: the Numeric Repetitor's products.
-    Product,
 }
 
 /// `MODIFY`'s names, in the order of [`Modify::ALL`].
-pub const MODIFY_NAMES: [&str; 4] = ["SHIFT", "MULT", "SWAP", "PRODUCT"];
+pub const MODIFY_NAMES: [&str; 4] = ["SHIFT", "MULT", "MASK", "SWAP"];
 
 impl Modify {
     /// Every mode, in the order of their names.
-    pub const ALL: [Self; 4] = [Self::Shift, Self::Mult, Self::Swap, Self::Product];
+    pub const ALL: [Self; 4] = [Self::Shift, Self::Mult, Self::Mask, Self::Swap];
 
     /// Its index in [`Self::ALL`].
     #[must_use]
@@ -57,8 +57,8 @@ impl Modify {
         match index {
             0 => Self::Shift,
             1 => Self::Mult,
-            2 => Self::Swap,
-            _ => Self::Product,
+            2 => Self::Mask,
+            _ => Self::Swap,
         }
     }
 }
@@ -110,7 +110,7 @@ impl Accent {
 
 /// Lane `index`'s pattern: `PRIME`'s, picked at `prime` in `bank`, derived
 /// by `factor` as `modify` says. `FACTOR 0` gives `PRIME` in every mode but
-/// on `PRODUCT`'s masked lanes, 3 and 4.
+/// on `MASK`'s masked lanes, 3 and 4.
 #[must_use]
 pub const fn lane(bank: Bank, prime: usize, modify: Modify, index: usize, factor: u8) -> Pattern {
     let base = bank.pattern(prime);
@@ -118,8 +118,9 @@ pub const fn lane(bank: Bank, prime: usize, modify: Modify, index: usize, factor
         Modify::Shift => base.delayed(factor),
         Modify::Mult => base.times(factor as u16 + 1),
         Modify::Swap => bank.pattern(prime + factor as usize),
-        Modify::Product => Pattern::new(base.hits() & PRODUCT_MASKS[index % LANES], base.length())
-            .times(factor as u16 + 1),
+        Modify::Mask => {
+            Pattern::new(base.hits() & MASKS[index % LANES], base.length()).times(factor as u16 + 1)
+        }
     }
 }
 
@@ -230,7 +231,7 @@ mod tests {
                 }
                 for index in 0..LANES {
                     for modify in Modify::ALL {
-                        if modify == Modify::Product && index >= 2 {
+                        if modify == Modify::Mask && index >= 2 {
                             // Lanes 3 and 4 are masked.
                             continue;
                         }
@@ -293,14 +294,13 @@ mod tests {
     }
 
     #[test]
-    fn product_masks_lanes_three_and_four_then_multiplies() {
+    fn mask_keeps_part_of_lanes_three_and_four_then_multiplies() {
         // Every other step of NUMERIC's last pattern, x.x.x.x.x.x.x...:
         // its hits kept by each lane's mask.
         let prime = Bank::Numeric.size() - 1;
         let base = Bank::Numeric.pattern(prime);
         assert_eq!(hits(base), [0, 2, 4, 6, 8, 10, 12]);
-        let product =
-            |index, factor| hits(lane(Bank::Numeric, prime, Modify::Product, index, factor));
+        let product = |index, factor| hits(lane(Bank::Numeric, prime, Modify::Mask, index, factor));
         assert_eq!(product(0, 0), [0, 2, 4, 6, 8, 10, 12], "lane 1: PRIME");
         assert_eq!(product(1, 1), [1, 3, 5, 7, 9, 11, 13], "lane 2: times 2");
         assert_eq!(product(2, 0), [0, 2, 8, 10], "lane 3: steps 1-4, 9-12");

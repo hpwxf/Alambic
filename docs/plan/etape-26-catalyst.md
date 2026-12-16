@@ -17,8 +17,8 @@ D-new-catalyst-applet.
   Repetitor, un par rotation), `MOTHER` (30 motifs traditionnels de 4 à 16 pas), `EUCLID` (les 33 `E(k, n)`,
   `0 < k < n`, `n` = 16, 12 ou 8). `PRIME` borné à la taille de la banque.
 * **Voies** : `FACTOR 1` à `FACTOR 4` (0 à 15), selon `MODIFY` : `SHIFT` (retard en pas), `MULT` (produit binaire
-  par `FACTOR + 1`), `SWAP` (le motif `FACTOR` places plus loin dans la banque), `PRODUCT` (les masques du Numeric
-  Repetitor sur les voies 3 et 4, puis le produit). `FACTOR 0` donne `PRIME`, sauf sur ces deux voies en `PRODUCT`. Chaque voie boucle sur la longueur de son motif.
+  par `FACTOR + 1`), `MASK` (les masques du Numeric Repetitor sur les voies 3 et 4, puis le produit), `SWAP` (le motif
+  `FACTOR` places plus loin dans la banque). `FACTOR 0` donne `PRIME`, sauf sur ces deux voies en `MASK`. Chaque voie boucle sur la longueur de son motif.
 * **Accents** (`ACCENT` : `OFF`, `NEXT`, `PREV`) : un coup accentué quand la voie voisine frappe au même pas, sauf
   si le coup précédent de la voie l'était.
 * **Ports** : `OUT1` à `OUT4`, chacun choisi parmi `TRIG1`–`TRIG4`, `ACC1`–`ACC4` (les coups accentués seuls) et
@@ -50,7 +50,8 @@ D-new-catalyst-applet.
 | 26h | À la demande de l'utilisateur (D-new-catalyst-applet R3) : le nom du motif à la place du libellé `PRIME` | test qui passe : `every_name_fits_left_of_prime_s_value` (`every_name_fits_between_prime_and_its_value` de 26f, renommé) ; écran `catalyst` régénéré ; `cargo xtask ci` passe |
 | 26i | À la demande de l'utilisateur : le bouton *Back* du panneau des guides de la version web (D-064 R-new-companion), les liens ouverts dans le panneau sans pas dans l'historique de la page | essai dans Chrome (`TESTING.md`, version web) : `history.length` inchangé en parcourant le panneau, *Back* jusqu'à la liste des guides, puis désactivé ; `cargo xtask ci` et `cargo xtask web` passent |
 | 26j | À la demande de l'utilisateur (D-new-catalyst-applet R4) : les noms en entier là où ils tiennent ; `MOTHER` 30 joué comme la cloche Ngbaka-Maibo (E(9,16) depuis son avant-dernier coup) | tests qui passent : `every_name_fits_left_of_prime_s_value`, `the_added_mother_patterns_are_toussaint_s_in_their_rotation` (départ au 8ᵉ coup pour E(9,16)) ; catalogue et écran `catalyst` régénérés ; `cargo xtask ci` passe |
-| 26k | Essai sur le module (`TESTING.md` 9.3s) et clôture | 9.3s vérifié sur le module (`cargo probe stats` : boucle < 1 ms ; les trois banques, un motif `MOTHER` de longueur impaire ; `MULT`, `SWAP`, `PRODUCT` ; un accent sur un jack ; `OUT1` qui cadence `NOTES`), bilan dans `etape-26.md`, ce plan retiré, `PLAN.md` à ✅ |
+| 26k | À la demande de l'utilisateur (D-new-catalyst-applet R5) : `PRODUCT` renommé `MASK`, `MODIFY` dans l'ordre `SHIFT`, `MULT`, `MASK`, `SWAP` | test qui passe : `mask_keeps_part_of_lanes_three_and_four_then_multiplies` (renommé) ; scénario `catalyst` (`MODIFY` +3 pour `SWAP`) ; catalogue régénéré ; `cargo xtask ci` passe |
+| 26l | Essai sur le module (`TESTING.md` 9.3s) et clôture | 9.3s vérifié sur le module (`cargo probe stats` : boucle < 1 ms ; les trois banques, un motif `MOTHER` de longueur impaire ; `MULT`, `MASK`, `SWAP` ; un accent sur un jack ; `OUT1` qui cadence `NOTES`), bilan dans `etape-26.md`, ce plan retiré, `PLAN.md` à ✅ |
 
 ## Réserves
 

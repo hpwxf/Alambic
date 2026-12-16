@@ -260,9 +260,9 @@ settings give the same groove.
   steps built from the Numeric Repetitor's rules), `MOTHER` (30 traditional
   patterns of 4 to 16 steps), `EUCLID` (33 Euclidean rhythms).
 * `FACTOR 1` to `FACTOR 4` derive each lane from it, as `MODIFY` says:
-  `SHIFT` delays it, `MULT` multiplies it as a binary number, `SWAP` takes
-  another pattern of the bank, `PRODUCT` masks lanes 3 and 4 before
-  multiplying, as the Numeric Repetitor.
+  `SHIFT` delays it, `MULT` multiplies it as a binary number, `MASK` masks
+  lanes 3 and 4 before multiplying, as the Numeric Repetitor, `SWAP` takes
+  another pattern of the bank.
 * `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
   hits too, never twice in a row.
 * `OUT1` to `OUT4` pick what each output carries: a lane (`TRIG1`–`TRIG4`),

@@ -1482,7 +1482,7 @@ into drum voices or a scope.
    size when `BANK` changes.
 3. `MODIFY MULT`: `FACTOR 2` at 1, 3, 7 slides lane 2 later without wrapping;
    at an even value, lane 2 keeps step 1 and gains scattered hits.
-   `MODIFY PRODUCT`, `BANK NUMERIC`, `PRIME 72`, every `FACTOR` at 0: lanes 1
+   `MODIFY MASK`, `BANK NUMERIC`, `PRIME 72`, every `FACTOR` at 0: lanes 1
    and 2 play the pattern, lane 3 only its hits on steps 1–4 and 9–12, lane 4
    on steps 1–2 and 13–16.
 4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; `OUT4` to

@@ -63,8 +63,8 @@ Lane `j` (1 to 4) takes `PRIME`'s pattern `p` of `n` steps and its own
 |---|---|---|
 | `SHIFT` | step `s` plays what `p` plays on step `(s − f) mod n`: `p` delayed by `f` steps, round the loop | `p` |
 | `MULT` | `p × (f + 1) mod 2ⁿ`. When `f + 1` is a power of two (`FACTOR` 1, 3, 7, 15), `p` is delayed without wrapping, the hits past the end lost. When `f + 1` is odd (`FACTOR` even), step 1 stays; the carries add, move or remove the other hits | `p` |
+| `MASK` | `(p & mⱼ) × (f + 1) mod 2ⁿ`, with `m₁ = m₂ = 0xFFFF` (the whole pattern), `m₃ = 0x0F0F` (steps 1–4 and 9–12), `m₄ = 0xF003` (steps 1–2 and 13–16); on a shorter pattern, the mask's steps past its end keep nothing (`m₄` keeps steps 1–2 alone of an 8- or 12-step pattern) | `p` on lanes 1 and 2, the masked part on 3 and 4 |
 | `SWAP` | the pattern `f` places after `PRIME` in its bank, round the bank | `p` |
-| `PRODUCT` | `(p & mⱼ) × (f + 1) mod 2ⁿ`, with `m₁ = m₂ = 0xFFFF` (the whole pattern), `m₃ = 0x0F0F` (steps 1–4 and 9–12), `m₄ = 0xF003` (steps 1–2 and 13–16); on a shorter pattern, the mask's steps past its end keep nothing (`m₄` keeps steps 1–2 alone of an 8- or 12-step pattern) | `p` on lanes 1 and 2, the masked part on 3 and 4 |
 
 Each lane loops on its own pattern's length: on clock `c` (from 0 after a
 reset) a lane of `n` steps plays its step `c mod n`. The counter wraps at
@@ -103,6 +103,15 @@ lane 3  FACTOR  2  ■■·■│■·■■│··■■│■■··
 lane 4  FACTOR  3  ··■·│·■··│■···│■·■·
 ```
 
+`MASK`:
+
+```text
+lane 1  FACTOR  0  ■··■│··■·│··■·│■···
+lane 2  FACTOR  1  ·■··│■··■│···■│·■··
+lane 3  FACTOR  2  ■■·■│■···│··■■│····
+lane 4  FACTOR  3  ··■·│····│····│··■·
+```
+
 `SWAP`:
 
 ```text
@@ -110,15 +119,6 @@ lane 1  FACTOR  0  ■··■│··■·│··■·│■···
 lane 2  FACTOR  1  ■··■│··■·│··■■│····
 lane 3  FACTOR  2  ■··■│···■│··■·│■···
 lane 4  FACTOR  3  ■··■│··■·│··■·│·■··
-```
-
-`PRODUCT`:
-
-```text
-lane 1  FACTOR  0  ■··■│··■·│··■·│■···
-lane 2  FACTOR  1  ·■··│■··■│···■│·■··
-lane 3  FACTOR  2  ■■·■│■···│··■■│····
-lane 4  FACTOR  3  ··■·│····│····│··■·
 ```
 <!-- END GENERATED -->
 
