@@ -1,7 +1,7 @@
 # `CATALYST` — four trigger lanes from one pattern, with accents
 
 `CATALYST` plays four lanes of triggers derived from one base pattern, in the
-style of Noise Engineering's Multi Repetitor (journal/D-new-catalyst-applet).
+style of Noise Engineering's Multi Repetitor (journal/D-068).
 `PRIME` picks the pattern in a bank; each lane turns it into its own by its
 `FACTOR`; a hit is accented when the neighbouring lane hits too. Nothing is
 drawn at random: the same settings always give the same groove, so CV on

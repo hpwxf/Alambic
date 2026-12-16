@@ -1,5 +1,5 @@
 //! `CATALYST`'s four lanes, derived from one pattern, and their accents
-//! (journal/D-new-catalyst-applet).
+//! (journal/D-068).
 //!
 //! Each lane loops on its own pattern's length, all from one step counter:
 //! lanes of different lengths drift apart and meet again, all of them

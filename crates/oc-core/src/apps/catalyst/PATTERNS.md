@@ -1,7 +1,7 @@
 # `CATALYST` — the patterns, the lanes and the accents
 
 Every pattern of the three banks, how each lane derives its own, and how
-the accents fall (journal/D-new-catalyst-applet; how to use the applet: its
+the accents fall (journal/D-068; how to use the applet: its
 guide, [`README.md`](README.md)). The tables and the examples are written
 from the code by a test, `crates/oc-core/tests/catalyst_patterns.rs`: they
 show what the module plays.

@@ -1461,7 +1461,7 @@ or voltmeter, a gate/clock source on `TR1`.
    `render` stay well under 1 ms, and `audio` stays at its 21 µs period with no
    clicks or DMA errors.
 
-### 9.3s — Catalyst (journal/D-new-catalyst-applet)
+### 9.3s — Catalyst (journal/D-068)
 
 `CATALYST` from the app menu (`TRIGGERS`), a clock on `TR1` (a sequencer or
 `RATCHET`'s source at 120 BPM in sixteenths, gates of about 50 %), A to D
@@ -1724,7 +1724,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-new-catalyst-applet) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost

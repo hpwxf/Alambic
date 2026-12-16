@@ -1,4 +1,4 @@
-//! The Catalyst applet (journal/D-new-catalyst-applet): four trigger lanes
+//! The Catalyst applet (journal/D-068): four trigger lanes
 //! derived from one pattern, with accents, in the style of the Multi
 //! Repetitor.
 //!
@@ -750,7 +750,7 @@ fn name_right() -> i32 {
 
 /// Four ports, each carrying what its setting picks: their names stay
 /// fixed, so a patch keeps them whatever they carry
-/// (journal/D-new-catalyst-applet).
+/// (journal/D-068).
 const PORTS: [Port; 4] = [
     Port::cv("OUT1"),
     Port::cv("OUT2"),

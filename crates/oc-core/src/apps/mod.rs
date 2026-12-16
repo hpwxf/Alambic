@@ -872,7 +872,7 @@ pub enum AppId {
     /// (journal/D-066).
     Contour,
     /// Four trigger lanes derived from one pattern, with accents, in the
-    /// style of the Multi Repetitor (journal/D-new-catalyst-applet).
+    /// style of the Multi Repetitor (journal/D-068).
     Catalyst,
 }
 

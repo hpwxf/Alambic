@@ -77,7 +77,7 @@ Lots 24a–24e faits, essayés par l'utilisateur dans Chrome et Safari, tout bon
 * essai dans Firefox ;
 * fichiers exportés relus par `cargo sim run --settings … --patches …`.
 
-### Étape 26 — `CATALYST` (D-new-catalyst-applet)
+### Étape 26 — `CATALYST` (D-068)
 
 Plan : [etape-26-catalyst.md](docs/plan/etape-26-catalyst.md).
 

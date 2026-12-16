@@ -253,7 +253,7 @@ burst plays, every setting and its input:
 ### `CATALYST`
 
 Four lanes of triggers derived from one base pattern, clocked by `TR1` and
-reset by `TR2` (journal/D-new-catalyst-applet). Nothing is random: the same
+reset by `TR2` (journal/D-068). Nothing is random: the same
 settings give the same groove.
 
 * `BANK` and `PRIME` pick the base pattern: `NUMERIC` (72 patterns of 16

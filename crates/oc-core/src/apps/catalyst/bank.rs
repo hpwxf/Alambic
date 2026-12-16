@@ -1,4 +1,4 @@
-//! `CATALYST`'s patterns and their three banks (journal/D-new-catalyst-applet).
+//! `CATALYST`'s patterns and their three banks (journal/D-068).
 //!
 //! A pattern is a set of hits on 4 to 16 steps, bit `i` for step `i + 1`.
 //! The banks are constant tables: `NUMERIC` is generated from the Numeric

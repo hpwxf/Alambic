@@ -1,8 +1,8 @@
-# D-new-catalyst-applet — `CATALYST`: four trigger lanes derived from one pattern, with accents
+# D-068 — `CATALYST`: four trigger lanes derived from one pattern, with accents
 
 | | |
 |---|---|
-| **Identifier** | D-new-catalyst-applet |
+| **Identifier** | D-068 |
 | **Date** | 2026-12-16 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |

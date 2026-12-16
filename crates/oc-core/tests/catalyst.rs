@@ -1,4 +1,4 @@
-//! `CATALYST` through the host (journal/D-new-catalyst-applet): a port
+//! `CATALYST` through the host (journal/D-068): a port
 //! another instance reads, whatever its setting makes it carry.
 
 #![expect(

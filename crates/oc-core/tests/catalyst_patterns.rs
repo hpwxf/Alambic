@@ -1,5 +1,5 @@
 //! `CATALYST`'s catalogue of patterns, `crates/oc-core/src/apps/catalyst/PATTERNS.md`
-//! (journal/D-new-catalyst-applet): its tables and examples are drawn here
+//! (journal/D-068): its tables and examples are drawn here
 //! from the banks and the lanes themselves, between markers in the file, so
 //! the catalogue cannot drift from the code. After an intentional change:
 //! `UPDATE_PATTERNS=1 cargo test -p oc-core --test catalyst_patterns`.
