@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-16 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
+| **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
 | **Relations** | reworks `RHYTHM` ([D-058](D-058-notes-and-rhythm.md), its revisions on this line included); takes `CATALYST`'s `MODIFY` / `FACTOR` and its ports' picks ([D-068](D-068-catalyst-applet.md)); at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by name (D-050, D-060) |
 
@@ -82,13 +82,19 @@ of 0 absorbed:
 * `INVERT`: the weights moved towards their reverse, `w + (254 − 2w)·f/15`, then shared as the first voice's: the
   long steps become short;
 * `CONTRAST`: the weights shared with a variation of `f·100/15 %` of their own: from even (`f` 0) to the widest;
-* `FILL`: the first voice's lengths; a slot plays where the first voice rests, when its play rank is under
-  `t + (255 − t)·(f + 1)/16`, `t` the threshold of `DENSITY`: the nearest rests to playing first, every drawn rest
-  at 15, never a step silenced in the editor (its rank, 255, passes no threshold).
+* `FILL`: the first voice's lengths; a slot plays where the first voice rests, never on a step silenced in the
+  editor, when its own play rank (below) is under `256·(16 − f)/16`: every rest at 0, a sixteenth of them at 15
+  ([R1](#r1)).
 
-`FACTOR 0` gives the first voice itself in `SHIFT`, `MERGE` and `INVERT`. Own durations given in the editor stay own durations in
-`INVERT` and `CONTRAST`, and move with their steps in `SHIFT` and `MERGE`. A slot plays and is accented by its
-ranks against `DENSITY` and `ACCENTS`, read as it starts, as the first voice's steps. A derived voice never ties:
+**A voice's own reading of the ranks** ([R1](#r1)): each derived voice `v` reads a step's play and accent ranks
+through a map of its own, `r ↦ ((r − 1)·m_v + c_v) mod 254 + 1` on the drawn ranks 1 to 254, `(m, c)` (97, 37),
+(151, 113), (211, 181), each `m` prime to 254; 0 and 255, the ranks the editor sets, stay. Each voice plays the same
+share of the steps as the first at any `DENSITY`, raising it only adds steps, but its rests fall elsewhere; two
+voices that fill take other rests.
+
+`FACTOR 0` gives the first voice's durations in `SHIFT`, `MERGE` and `INVERT`. Own durations given in the editor
+stay own durations in `INVERT` and `CONTRAST`, and move with their steps in `SHIFT` and `MERGE`. A slot plays and is
+accented by its own reading of its step's ranks against `DENSITY` and `ACCENTS`, read as it starts. A derived voice never ties:
 each slot that plays opens its gate for `GATE` percent of its own duration. A
 change of `MODIFY`, of a factor or of the first voice's group takes effect at the next group.
 
@@ -129,8 +135,15 @@ names the applet `RHYTHM`, does not find it.
   the factors are numbers a CV can sweep, and the same settings always give the same voices.
 * **Five rules rather than a rotation or an even division alone.** A rotation keeps a set of durations, and leaves
   even steps even; an even division ignores the first voice and its edits. The five each answer a use: `SHIFT` a
-  canon, `MERGE` a slower voice, `INVERT` the long against the short, `CONTRAST` a steadier or a wilder voice,
-  `FILL` an answer in the rests.
+  canon of durations, `MERGE` a slower voice, `INVERT` the long against the short, `CONTRAST` a steadier or a wilder
+  voice, `FILL` an answer in the rests.
+* **Each voice its own reading of the ranks rather than the first voice's ranks** ([R1](#r1)). Read as they are,
+  the ranks made every voice rest where the first does (`INVERT`, `CONTRAST`, `MERGE`), or a step or three off
+  within the same group (`SHIFT`): heard on the module, the voices thinned together. A map per voice, rather than
+  ranks drawn per voice, keeps the patch's state and the voices derived; rather than a permutation of the steps, it
+  keeps on each step what the editor set there.
+* **`FILL` from every rest down rather than up to every rest** ([R1](#r1)). The factors at start, 1 to 3, took an
+  eighth to a quarter of the rests, nested, so the filling voices were heard nearly empty.
 * **No tie in a derived voice rather than the first voice's ties.** A tie joins two steps that play in turn; a
   derived voice's slots do not follow the first voice's, so a tie would join notes the first voice never joined.
 * **A trigger as wide as the clock's pulses rather than 1 ms or a gate per note.** As `CATALYST`: the clock's duty
@@ -149,8 +162,8 @@ names the applet `RHYTHM`, does not find it.
 
 ## 5. What would change our mind
 
-* Derived voices too close to the first one in use: rules that reach further (a voice of its own drawn from the
-  first one's ranks), or a factor past 15.
+* Derived voices still too close to the first one in use: ranks drawn per voice, or a factor past 15.
+* A canon of plays missed in `SHIFT`: `SHIFT` reading its source step's ranks as they are.
 * A need to edit a derived voice by hand: an editor for its factor's result, kept as an own state.
 * `MERGE`'s bits too hard to read on a group longer than four steps: a mask by the group's length.
 * A derived voice that needs its ties: ties where two of its slots that play follow each other on the first voice's.
@@ -168,3 +181,13 @@ names the applet `RHYTHM`, does not find it.
 * Four voices, the first `RHYTHM`'s, the others derived by `MODIFY` (`SHIFT`, `MERGE`, `INVERT`, `CONTRAST`,
   `FILL`) and a factor each; their own durations within the group, realigned every group.
 * Four ports picking their signal; the screen's rows; the name `WEAVE` in `TRIGGERS`.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-16: each voice reads the ranks its own way, `FILL` from every rest down
+
+* Heard on the module, the derived voices rested where the first did, and `FILL` at the factors at start was
+  nearly empty. Each derived voice now reads a step's play and accent ranks through an affine map of its own on the
+  drawn ranks, those the editor sets kept; `SHIFT` is a canon of durations no longer of plays.
+* `FILL` takes every rest at factor 0 and a sixteenth of them at 15, by its own play rank, never a step silenced
+  in the editor.

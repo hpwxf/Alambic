@@ -1295,11 +1295,14 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    (`CHANGE 100%` on it too): the rhythm still changes.
 8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
    `DENSITY 50%`, `VARIATION 100%`, `GRID 1/64`: at start (`SHIFT`,
-   `FACTOR 2` 1) `TRIG2` plays `TRIG1`'s steps one step later within each
-   group; `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` pulses evenly, some of
-   its pulses between two of `TRIG1`'s, both together on the clock that
-   starts each group; `MODIFY FILL`, `FACTOR 2` 15: `TRIG2` pulses on every
-   step `TRIG1` leaves, never with it. A tempo up to a clock of 200 Hz:
+   `FACTOR 2` 1) `TRIG2` takes `TRIG1`'s durations one step later within
+   each group, about as many pulses as `TRIG1`, its rests elsewhere;
+   `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` on an even grid, some of its
+   pulses between two of `TRIG1`'s, the group's first clock for both when
+   both play there; `MODIFY FILL`, `FACTOR 2` 0: `TRIG2` pulses on every
+   step `TRIG1` leaves, never with it; `FACTOR 2` 15: on a few of them;
+   `FACTOR 3` 0 too, `OUT3` `TRIG3`: `TRIG2` and `TRIG3` the same rests at
+   0, other ones at 8. A tempo up to a clock of 200 Hz:
    no step lost but those absorbed less than 2 ms after the last on their
    own port.
 9. A clock of 50 % on `TR1`: each `TRIG1` pulse as wide as the clock's,

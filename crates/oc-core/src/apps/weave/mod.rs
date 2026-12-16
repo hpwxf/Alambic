@@ -581,18 +581,19 @@ impl Voice {
     }
 }
 
-/// Whether a derived voice that fills plays a step of the first voice by
-/// `factor`: one the first voice rests on, whose play rank is under a
-/// threshold rising from `DENSITY`'s with the factor, every drawn rest at
-/// [`MAX_FACTOR`]; never one silenced in the editor.
-fn fills(beat: Beat, rhythm: Rhythm, factor: u8) -> bool {
-    if beat.plays(rhythm) {
+/// Whether a derived voice that fills plays a step, `first` as the first
+/// voice has it and `own` as the voice reads it ([`voices::voice_beat`]):
+/// one the first voice rests on, never one silenced in the editor, whose
+/// own play rank is under a reach falling with `factor`, every rest at 0,
+/// a sixteenth of them at [`MAX_FACTOR`]. Each voice reads its ranks its
+/// own way, so two that fill take other rests.
+fn fills(first: Beat, own: Beat, rhythm: Rhythm, factor: u8) -> bool {
+    if first.play == pattern::SILENT || first.plays(rhythm) {
         return false;
     }
-    let density = u32::from(pattern::threshold(rhythm.density));
-    let factor = u32::from(factor.min(MAX_FACTOR));
-    let reach = density + (255 - density.min(255)) * (factor + 1) / (u32::from(MAX_FACTOR) + 1);
-    u32::from(beat.play) < reach
+    let factor = u16::from(factor.min(MAX_FACTOR));
+    let reach = 256 * (u16::from(MAX_FACTOR) + 1 - factor) / (u16::from(MAX_FACTOR) + 1);
+    u16::from(own.play) < reach
 }
 
 /// A looping rhythm: a trigger per step, a gate, an accent and the loop's
@@ -870,9 +871,10 @@ impl WeaveApp {
             return;
         }
         let rhythm = latched.rhythm;
-        let beat = self.pattern.beat(step);
+        let first = self.pattern.beat(step);
+        let beat = voices::voice_beat(voice, first);
         let plays = match derived.fill {
-            Some(factor) => fills(beat, rhythm, factor),
+            Some(factor) => fills(first, beat, rhythm, factor),
             None => beat.plays(rhythm),
         };
         let period = self.tempo.period_micros();
@@ -1457,9 +1459,10 @@ impl WeaveApp {
                         continue;
                     }
                     let onset = derived.plan.onset(index);
-                    let beat = self.pattern.beat(first + derived.source(index));
+                    let source = self.pattern.beat(first + derived.source(index));
+                    let beat = voices::voice_beat(voice, source);
                     let plays = match derived.fill {
-                        Some(factor) => fills(beat, rhythm, factor),
+                        Some(factor) => fills(source, beat, rhythm, factor),
                         None => beat.plays(rhythm),
                     };
                     if !plays {
@@ -2268,11 +2271,11 @@ mod tests {
     }
 
     #[test]
-    fn fill_plays_in_the_first_voices_rests() {
+    fn fill_at_0_plays_in_every_rest_of_the_first_voice() {
         let mut app = Standalone::new(WeaveApp::new());
         app.set(2, ParamValue::Number(50)).unwrap();
         app.set(MODIFY, ParamValue::Choice(4)).unwrap();
-        app.set(MODIFY + 1, ParamValue::Number(15)).unwrap();
+        app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
         let [first, second] = triggers(&mut app, 16);
         assert!(!first.is_empty() && !second.is_empty());
         assert!(
@@ -2282,6 +2285,23 @@ mod tests {
         let mut all: Vec<usize> = first.iter().chain(&second).copied().collect();
         all.sort_unstable();
         assert_eq!(all, (0..16).map(|clock| clock * 10).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn fill_takes_fewer_rests_as_its_factor_rises() {
+        // DENSITY 0 %: the first voice rests on every step.
+        let fills = |factor: i32| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(0, ParamValue::Number(32)).unwrap();
+            app.set(2, ParamValue::Number(0)).unwrap();
+            app.set(MODIFY, ParamValue::Choice(4)).unwrap();
+            app.set(MODIFY + 1, ParamValue::Number(factor)).unwrap();
+            triggers(&mut app, 32)[1].len()
+        };
+        let counts = [fills(0), fills(8), fills(15)];
+        assert_eq!(counts[0], 32, "every rest at 0");
+        assert!((8..=24).contains(&counts[1]), "about half at 8: {counts:?}");
+        assert!(counts[2] <= 8, "a few at 15: {counts:?}");
     }
 
     #[test]
@@ -2322,18 +2342,24 @@ mod tests {
     }
 
     #[test]
-    fn shift_plays_the_first_voice_a_step_later_within_the_group() {
-        let mut app = Standalone::new(WeaveApp::new());
-        app.set(2, ParamValue::Number(50)).unwrap();
-        // At start: SHIFT, the second voice's factor 1.
-        let [first, second] = triggers(&mut app, 16);
-        let played = |list: &[usize], clock: usize| list.contains(&(clock * 10));
-        for clock in 0..16 {
-            let (group, index) = (clock / 4 * 4, clock % 4);
-            assert_eq!(
-                played(&second, clock),
-                played(&first, group + (index + 3) % 4),
-                "clock {clock}"
+    fn a_derived_voice_rests_elsewhere_than_the_first() {
+        // Every rule at factor 0 keeps the first voice's durations, a step
+        // per clock: what differs is where each voice plays.
+        for modify in 0..4 {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(0, ParamValue::Number(32)).unwrap();
+            app.set(2, ParamValue::Number(50)).unwrap();
+            app.set(MODIFY, ParamValue::Choice(modify)).unwrap();
+            app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+            let [first, second] = triggers(&mut app, 32);
+            let played = |list: &[usize], clock: usize| list.contains(&(clock * 10));
+            let apart = (0..32)
+                .filter(|&clock| played(&first, clock) != played(&second, clock))
+                .count();
+            assert!(apart >= 8, "MODIFY {modify}: {first:?} {second:?}");
+            assert!(
+                (8..=24).contains(&second.len()),
+                "MODIFY {modify}: DENSITY's share, {second:?}"
             );
         }
     }

@@ -147,28 +147,32 @@ rate, the steps start on the clocks. A reset abandons the group under way.
 Voices 2 to 4 are derived from the first, a group at a time, at the clock
 that starts it: each reads the first voice's steps in that group, their
 lengths and their beats, and makes as many steps of its own, lasting the
-group's periods between them, a step of no length absorbed. `MODIFY` says
+group's periods between them, a step of no length absorbed. Each voice
+reads the drawn beats its own way: it plays as many steps as the first at
+any `DENSITY`, and raising `DENSITY` only adds steps, but its rests fall
+elsewhere than the first voice's and than the other voices'. A step the
+editor made play, silenced or accented is so in every voice. `MODIFY` says
 how, for the three, and `FACTOR 2` to `FACTOR 4` (0 to 15) how far, for
 each:
 
 | `MODIFY` | A voice's steps, by its factor `f` |
 |---|---|
-| `SHIFT` | the first voice's steps moved `f` steps later round the group, their lengths and their beats: a canon within the group |
+| `SHIFT` | the first voice's steps moved `f` steps later round the group, their lengths and their beats: a canon of durations within the group |
 | `MERGE` | the first voice's steps, each joined to the step before it when its bit of `f` is set (bit 0 the second step, bit 1 the third, bit 2 the fourth, bit 3 the fifth, then again): fewer, longer notes |
 | `INVERT` | the weights turned towards their reverse, all the way at 15: the long steps short and the short long |
 | `CONTRAST` | the weights shared with a `VARIATION` of their own, `f` × 100 / 15 %: even at 0, the widest at 15 |
-| `FILL` | the first voice's steps, playing where it rests: the rests nearest to playing at 0, every drawn rest at 15, never one silenced in the editor |
+| `FILL` | the first voice's steps, playing where it rests: every rest at 0, fewer as `f` rises, a sixteenth of them at 15, never one silenced in the editor; two voices that fill take other rests |
 
-`SHIFT`, `MERGE` and `INVERT` at 0 make the first voice again. A step that
-the editor gave a duration keeps it in `INVERT` and `CONTRAST`, and moves
-with its beat in `SHIFT` and `MERGE`. A derived step plays and is accented
-by the beat it took, against `DENSITY` and `ACCENTS` as they read when it
-starts, as the first voice's steps; its gate lasts `GATE` percent of its
+`SHIFT`, `MERGE` and `INVERT` at 0 give the first voice's durations. A step
+that the editor gave a duration keeps it in `INVERT` and `CONTRAST`, and
+moves with its beat in `SHIFT` and `MERGE`. A derived step plays and is
+accented by the beat it took, as the voice reads it, against `DENSITY` and
+`ACCENTS` as they read when it starts; its gate lasts `GATE` percent of its
 own duration, and never ties. Its trigger is absorbed less than 2 ms
 after its last, as the first voice's. At start `MODIFY` is `SHIFT` and the
 factors 1, 2, 3: each voice a step later than the one before. With
 `DENSITY` at 100 % and `VARIATION` at 0 %, as at start, every step plays
-and lasts a clock: `SHIFT` then plays what the first voice plays, and
+and lasts a clock: every voice then plays what the first plays, and
 `FILL` finds no rest to play in; lower `DENSITY` or raise `VARIATION` to
 hear the voices part.
 

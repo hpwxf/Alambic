@@ -8,7 +8,8 @@
 //! the ranks of one of the group's steps, its source. Nothing here is drawn:
 //! the same group, rule and factor always give the same voice.
 
-use super::pattern::MAX_STEPS;
+use super::DERIVED;
+use super::pattern::{Beat, MAX_STEPS};
 use super::timing::{Plan, Shape, Ticks};
 
 /// The highest factor.
@@ -22,7 +23,8 @@ const HEAVIEST: i32 = 254;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Modify {
     /// Each slot takes the step `factor` steps before it, round the group:
-    /// its length and its ranks.
+    /// its length and its ranks, read as the voice reads them
+    /// ([`voice_rank`]).
     Shift,
     /// The first voice's lengths, a step joined to the slot before it when
     /// the factor's bit for it is set: fewer, longer notes.
@@ -33,8 +35,8 @@ pub enum Modify {
     /// The weights shared with a variation the factor sets, from even to
     /// the widest.
     Contrast,
-    /// The first voice's lengths, playing in its rests, more of them as
-    /// the factor rises.
+    /// The first voice's lengths, playing in its rests, every one at 0,
+    /// fewer as the factor rises.
     Fill,
 }
 
@@ -103,6 +105,41 @@ impl Derived {
     pub fn source(&self, index: usize) -> usize {
         let count = self.plan.count();
         (index % count + count - usize::from(self.shift) % count) % count
+    }
+}
+
+/// How each derived voice reads a drawn rank, `(multiplier, offset)`: an
+/// affine map of the 254 drawn ranks onto themselves, each multiplier odd
+/// and not 127, so prime to 254, and far from the others, so that the ranks
+/// under a threshold fall on other steps in each voice.
+const RANK_MAPS: [(u16, u16); DERIVED] = [(97, 37), (151, 113), (211, 181)];
+
+/// The rank derived voice `voice` (0 for the second voice) reads for a
+/// step whose rank, of play or of accent, is `rank` (journal/D-new-weave):
+/// every drawn rank, 1 to 254, once, so that as many steps play at any
+/// `DENSITY` and raising it only adds steps, but on other steps than the
+/// first voice's and than the other voices'. 0 and 255, which the editor
+/// sets (and a drawn play rank of 0, the step that plays first), stay, so
+/// that a step made to play, silenced, accented or made plain is so in
+/// every voice.
+#[must_use]
+pub fn voice_rank(voice: usize, rank: u8) -> u8 {
+    if rank == 0 || rank == u8::MAX {
+        return rank;
+    }
+    let (multiplier, offset) = RANK_MAPS[voice % DERIVED];
+    let read = ((u16::from(rank) - 1) * multiplier + offset) % 254 + 1;
+    u8::try_from(read).unwrap_or(rank)
+}
+
+/// `beat` as derived voice `voice` reads it: its play and accent ranks
+/// through [`voice_rank`], its durations as they are.
+#[must_use]
+pub fn voice_beat(voice: usize, beat: Beat) -> Beat {
+    Beat {
+        play: voice_rank(voice, beat.play),
+        accent: voice_rank(voice, beat.accent),
+        ..beat
     }
 }
 
@@ -184,7 +221,7 @@ pub fn derive(modify: Modify, factor: u8, group: &Group<'_>) -> Derived {
 
 #[cfg(test)]
 mod tests {
-    use super::{Group, MAX_FACTOR, Modify, derive};
+    use super::{Group, MAX_FACTOR, Modify, derive, voice_rank};
     use crate::apps::weave::timing::{Grid, Plan, Shape};
 
     /// A group of four steps whose lengths, in sixteenths of a period, are
@@ -197,6 +234,41 @@ mod tests {
 
     fn lengths(plan: &Plan) -> [u16; 4] {
         core::array::from_fn(|index| plan.length(index))
+    }
+
+    #[test]
+    fn each_voice_reads_the_drawn_ranks_its_own_way() {
+        use crate::apps::weave::pattern::{PLAYING, SILENT};
+        for voice in 0..3 {
+            // What the editor set stays, in every voice.
+            assert_eq!(voice_rank(voice, PLAYING), PLAYING);
+            assert_eq!(voice_rank(voice, SILENT), SILENT);
+            // Every drawn rank once: as many steps play at any density.
+            let mut seen = [false; 256];
+            for rank in 1..=254_u8 {
+                let read = voice_rank(voice, rank);
+                assert!((1..=254).contains(&read), "{read}");
+                assert!(!seen[usize::from(read)], "{read} twice");
+                seen[usize::from(read)] = true;
+            }
+        }
+        // At half the ranks, each voice rests on other steps than the first
+        // and than the others: about half of the steps differ.
+        let half = |rank: u8| rank < 127;
+        let apart =
+            |read: &dyn Fn(u8) -> u8| (1..=254_u8).filter(|&r| half(r) != half(read(r))).count();
+        for voice in 0..3 {
+            let count = apart(&|rank| voice_rank(voice, rank));
+            assert!((80..=175).contains(&count), "voice {voice}: {count}");
+            let next = (voice + 1) % 3;
+            let between = (1..=254_u8)
+                .filter(|&r| half(voice_rank(voice, r)) != half(voice_rank(next, r)))
+                .count();
+            assert!(
+                (80..=175).contains(&between),
+                "voices {voice}, {next}: {between}"
+            );
+        }
     }
 
     fn derived(modify: Modify, factor: u8) -> super::Derived {
