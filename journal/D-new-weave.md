@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-16 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -117,7 +117,8 @@ the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks b
 the next trigger, should it come while one is high, starts a tick low.
 
 **The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
-laid out by its own durations.
+laid out by its own durations: four pixels a row, a step three pixels high when accented, two when plain
+([R2](#r2)).
 
 **The name**: `WEAVE` (`AppId::Weave`, `apps/weave/`), in `TRIGGERS` after `CATALYST`, last of `AppId::ALL`, so that
 the probe numbers the applets after it one less. No former name is kept: a patch or a probe's file saved before, which
@@ -191,3 +192,10 @@ names the applet `RHYTHM`, does not find it.
   drawn ranks, those the editor sets kept; `SHIFT` is a canon of durations no longer of plays.
 * `FILL` takes every rest at factor 0 and a sixteenth of them at 15, by its own play rank, never a step silenced
   in the editor.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-16: the derived voices' rows a pixel higher
+
+* Each row four pixels, a step three high when accented, two when plain, rather than three, two and one: the
+  accents read apart better; the first voice's bars give up three pixels.

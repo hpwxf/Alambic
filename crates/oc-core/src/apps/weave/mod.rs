@@ -86,9 +86,9 @@ const PAGES: usize = FIELDS.len().div_ceil(PAGE_ROWS);
 /// Top of the steps, a row under the last setting.
 const STEPS_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
-/// A derived voice's row of steps: a pixel apart from the row above, two
+/// A derived voice's row of steps: a pixel apart from the row above, three
 /// pixels high.
-const VOICE_ROW: i32 = 3;
+const VOICE_ROW: i32 = 4;
 
 /// Top of the derived voices' rows, under the first voice's bars.
 #[expect(
@@ -1408,7 +1408,7 @@ impl WeaveApp {
 
     /// The derived voices' steps, a row each under the first voice's, each
     /// placed by its own durations, as the settings derive them now: a
-    /// step that plays two pixels high when accented, one when plain; a
+    /// step that plays three pixels high when accented, two when plain; a
     /// rest left dark.
     fn render_voices(
         &self,
@@ -1473,7 +1473,7 @@ impl WeaveApp {
                     let end = at(time(onset + u32::from(length)));
                     // A pixel dark before the next step, as between bars.
                     let width = (end - x - 1).max(1);
-                    let height = if beat.accent_drawn(rhythm) { 2 } else { 1 };
+                    let height = if beat.accent_drawn(rhythm) { 3 } else { 2 };
                     gfx::fill_rect(frame, x, low + 1 - height, width, height, Ink::Lit);
                 }
             }
@@ -2137,6 +2137,25 @@ mod tests {
         let lit = |y| (17..29).filter(|&x| frame.pixel(x, y)).count();
         assert!(lit(BARS_BOTTOM - 1) >= 5, "dotted at the foot");
         assert_eq!(lit(BARS_BOTTOM - PLAIN_BAR), 0, "not halfway up");
+    }
+
+    #[test]
+    fn a_derived_step_is_three_pixels_high_when_accented_two_when_plain() {
+        use super::{VOICE_ROW, VOICES_TOP};
+        use crate::framebuffer::FrameBuffer;
+        let heights = |accents: i32| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(ACCENTS, ParamValue::Number(accents)).unwrap();
+            let mut frame = FrameBuffer::new();
+            app.render_steps(&mut frame, &app.assigned());
+            core::array::from_fn::<usize, 3, _>(|voice| {
+                let voice = i32::try_from(voice).unwrap();
+                let rows = VOICES_TOP + VOICE_ROW * voice..VOICES_TOP + VOICE_ROW * (voice + 1);
+                rows.filter(|&y| frame.pixel(5, y)).count()
+            })
+        };
+        assert_eq!(heights(0), [2; 3], "plain");
+        assert_eq!(heights(100), [3; 3], "accented");
     }
 
     #[test]

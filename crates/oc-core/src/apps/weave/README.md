@@ -265,8 +265,8 @@ No setting has an input at start.
   step reached last; in the editor, the step edited framed.
 * **The other voices**, under the steps, a row each, voice 2 at the top:
   each of its steps that plays a line from where it starts to where the
-  next starts, on the first voice's time, two pixels high when accented,
-  one when plain; a rest left dark. They show the groups as the settings
+  next starts, on the first voice's time, three pixels high when accented,
+  two when plain; a rest left dark. They show the groups as the settings
   derive them now, which the next group plays.
 
 ## Through the probe
