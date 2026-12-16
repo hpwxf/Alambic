@@ -2,9 +2,12 @@
 
 `RHYTHM` is `MELODY`'s rhythm on its own (journal/D-058): a looping pattern
 of steps that play, rest or tie, each lasting its share of a group of clock
-periods. It plays no pitch: it writes triggers, a gate and an accent for
+periods. It plays no pitch: it writes triggers, gates and accents for
 another app to read, `NOTES` first of all, or for a module downstream. It
-sits in the `SEQUENCE` column of the app menu, after `MELODY`.
+plays four voices: the first drawn at random and edited by hand, the three
+others derived from it (journal/D-new-weave), each starting its notes at
+other times within a group, all of them together at the next. It sits in
+the `SEQUENCE` column of the app menu, after `MELODY`.
 
 ## Patching
 
@@ -22,6 +25,8 @@ What a port may carry:
   plays; held into the next step when it ties; nothing on a rest;
 * `ACC1`: 5 V when the step that played last was accented as it played,
   0 V when it was not; held over the rests, 0 V before any step plays;
+* `TRIG2` to `TRIG4`, `GATE2` to `GATE4`, `ACC2` to `ACC4`: the same for
+  the voices 2 to 4 (*The other voices*), whose gates never tie;
 * `LOOP`: a 1 ms pulse with the first `TRIG1` of each pass of the loop.
 
 The ports keep their names whatever they carry: a patch, or another app's
@@ -130,9 +135,38 @@ period as measured; each clock realigns the group, and a step not started
 when the next group's clock comes is passed. Until two clocks give the
 rate, the steps start on the clocks. A reset abandons the group under way.
 
+## The other voices
+
+Voices 2 to 4 are derived from the first, a group at a time, at the clock
+that starts it: each reads the first voice's steps in that group, their
+lengths and their beats, and makes as many steps of its own, lasting the
+group's periods between them, a step of no length absorbed. `MODIFY` says
+how, for the three, and `FACTOR 2` to `FACTOR 4` (0 to 15) how far, for
+each:
+
+| `MODIFY` | A voice's steps, by its factor `f` |
+|---|---|
+| `SHIFT` | the first voice's steps moved `f` steps later round the group, their lengths and their beats: a canon within the group |
+| `MERGE` | the first voice's steps, each joined to the step before it when its bit of `f` is set (bit 0 the second step, bit 1 the third, bit 2 the fourth, bit 3 the fifth, then again): fewer, longer notes |
+| `INVERT` | the weights turned towards their reverse, all the way at 15: the long steps short and the short long |
+| `CONTRAST` | the weights shared with a `VARIATION` of their own, `f` × 100 / 15 %: even at 0, the widest at 15 |
+| `FILL` | the first voice's steps, playing where it rests: the rests nearest to playing at 0, every drawn rest at 15, never one silenced in the editor |
+
+`SHIFT`, `MERGE` and `INVERT` at 0 make the first voice again. A step that
+the editor gave a duration keeps it in `INVERT` and `CONTRAST`, and moves
+with its beat in `SHIFT` and `MERGE`. A derived step plays and is accented
+by the beat it took, against `DENSITY` and `ACCENTS` as they read when it
+starts, as the first voice's steps; its gate lasts `GATE` percent of its
+own duration, and never ties. Its trigger is absorbed less than 2 ms
+after its last, as the first voice's. At start `MODIFY` is `SHIFT` and the
+factors 1, 2, 3: each voice a step later than the one before.
+
+A change to `MODIFY` or to a factor, or to the first voice's steps, takes
+effect at the next group.
+
 ## Settings
 
-Four pages of four rows at most; the scroll bar left of the list shows
+Five pages of four rows at most; the scroll bar left of the list shows
 which page is on screen. The left encoder picks a row, stopping at the
 first and the last; the right one changes it.
 
@@ -149,7 +183,9 @@ first and the last; the right one changes it.
 | 3 | `ACCENTS` | 0–100 % | 0 % | the share of the played steps accented, at once |
 | 3 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 3 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
-| 4 | `OUT1` to `OUT4` | `TRIG1`, `GATE1`, `ACC1`, `LOOP` | `TRIG1`, `GATE1`, `ACC1`, `LOOP` | what each port carries; stops at its ends |
+| 4 | `MODIFY` | `SHIFT`, `MERGE`, `INVERT`, `CONTRAST`, `FILL` | `SHIFT` | how the voices 2 to 4 read the first (*The other voices*); stops at its ends |
+| 4 | `FACTOR 2` to `FACTOR 4` | 0–15 | 1, 2, 3 | each derived voice's factor, read at the clock that starts a group |
+| 5 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4`, `LOOP` | `TRIG1`, `GATE1`, `ACC1`, `LOOP` | what each port carries; stops at its ends |
 
 ## Editing the steps
 
@@ -184,12 +220,13 @@ it; set `CHANGE 0%` to keep edits.
 
 ## CV inputs
 
-Five settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
+Eight settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
 `CHANGE`, `DENSITY`, `VARIATION` and `ACCENTS` (20 % a volt, `SET` 0 % at
-0 V). A right click on one opens its input submenu, shared with the other
+0 V), `FACTOR 2` to `FACTOR 4` (3 a volt, `SET` 0 at 0 V). A right click on one opens its input submenu, shared with the other
 apps (README, *Assigning an input*). `LENGTH` and `CHANGE` read their input
 as each step starts, `VARIATION` at the clock that starts a group,
-`DENSITY` and `ACCENTS` at once.
+`DENSITY` and `ACCENTS` at once, the factors at the clock that starts a
+group.
 No setting has an input at start.
 
 ## The screen

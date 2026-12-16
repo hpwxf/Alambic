@@ -71,13 +71,23 @@ of 0 absorbed:
 * `INVERT`: the weights moved towards their reverse, `w + (254 − 2w)·f/15`, then shared as the first voice's: the
   long steps become short;
 * `CONTRAST`: the weights shared with a variation of `f·100/15 %` of their own: from even (`f` 0) to the widest;
-* `FILL`: the first voice's lengths; a slot plays where the first voice rests, when its play rank is under a
-  threshold that rises with `f`, the nearest rests to playing first, all of them at 15.
+* `FILL`: the first voice's lengths; a slot plays where the first voice rests, when its play rank is under
+  `t + (255 − t)·(f + 1)/16`, `t` the threshold of `DENSITY`: the nearest rests to playing first, every drawn rest
+  at 15, never a step silenced in the editor (its rank, 255, passes no threshold).
 
 `FACTOR 0` gives the first voice itself in `SHIFT`, `MERGE` and `INVERT`. Own durations given in the editor stay own durations in
 `INVERT` and `CONTRAST`, and move with their steps in `SHIFT` and `MERGE`. A slot plays and is accented by its
 ranks against `DENSITY` and `ACCENTS`, read as it starts, as the first voice's steps. A derived voice never ties:
-each slot that plays opens its gate for `GATE` percent of its own duration. `LOOP` stays the first voice's.
+each slot that plays opens its gate for `GATE` percent of its own duration. `LOOP` stays the first voice's. A
+change of `MODIFY`, of a factor or of the first voice's group takes effect at the next group.
+
+**What a derived voice keeps** between two clocks: its slots' lengths and how its slots find their steps (a shift,
+or whether it fills), not a source per slot, so that every applet instance, as large as the largest (D-038), stays
+within `clippy::large_enum_variant`'s bound.
+
+**The probe**: `RHYTHM`'s description, its four ports picking among thirteen signals, is the largest, about 1.5 KiB;
+the room kept for a reply (`REPLY_ROOM`, D-029) grows to 1.75 KiB, and the outgoing queue to 5 KiB, so that the
+stream still fills more than half of it.
 
 **At start** `MODIFY` is `SHIFT` and the factors 1, 2, 3: each voice a step later than the one before, within the
 group.

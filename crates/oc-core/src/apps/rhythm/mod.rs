@@ -15,6 +15,11 @@
 //! `LOOP` realigns it on the next pass. `RESET` arms the pattern: the next
 //! clock starts a group on the first step.
 //!
+//! Voices 2 to 4 are derived from the first a group at a time ([`voices`]):
+//! `MODIFY` and each one's `FACTOR` turn the first voice's group into steps
+//! of their own, which start at other times within the group and realign
+//! with it at the next; they never tie.
+//!
 //! `NOTES` clocked by `TRIG1`, reset by `LOOP` and gated by `GATE1` plays a
 //! note per step that plays: what `MELODY` plays when every step does; any
 //! other applet can read the four ports, `OUT1` to `OUT4`, each carrying
@@ -31,14 +36,16 @@
 
 pub mod pattern;
 pub mod timing;
+pub mod voices;
 
 use core::fmt::Write as _;
 
-use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
+use self::pattern::{Beat, EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_GROUP, MAX_SKEW, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
     starts_with_fixed,
 };
+use self::voices::{Derived, Group, MAX_FACTOR, MODIFY_NAMES, Modify, derive};
 use crate::acceleration::Turn;
 use crate::apps::common::marks;
 use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
@@ -126,8 +133,11 @@ const _: () = assert!(marks::fit(
 /// How long `REROLL` reads `DONE` after a reroll.
 const REROLLED_MICROS: u32 = 500_000;
 
-/// The voices a port can carry.
-pub const VOICES: usize = 1;
+/// The voices: the first, drawn and edited, and those derived from it.
+pub const VOICES: usize = 4;
+
+/// The voices derived from the first.
+const DERIVED: usize = VOICES - 1;
 
 /// What a port carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,7 +154,10 @@ pub enum Signal {
 
 /// The signals' names, in the order of their indices: the triggers, the
 /// gates, the accents, then `LOOP`.
-pub const SIGNAL_NAMES: [&str; 3 * VOICES + 1] = ["TRIG1", "GATE1", "ACC1", "LOOP"];
+pub const SIGNAL_NAMES: [&str; 3 * VOICES + 1] = [
+    "TRIG1", "TRIG2", "TRIG3", "TRIG4", "GATE1", "GATE2", "GATE3", "GATE4", "ACC1", "ACC2", "ACC3",
+    "ACC4", "LOOP",
+];
 
 impl Signal {
     /// Its index in [`SIGNAL_NAMES`].
@@ -203,13 +216,17 @@ pub enum Setting {
     Accents,
     /// What port `0` to `3` carries.
     Out(u8),
+    /// How the voices after the first read its groups.
+    Modify,
+    /// Voice `1` to `3`'s factor, from 0: `FACTOR 2` to `FACTOR 4`.
+    Factor(u8),
     /// Draws the whole pattern anew.
     Reroll,
 }
 
 impl Setting {
     /// Every setting, in the order of the parameters, the action last.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 19] = [
         Self::Length,
         Self::Chance,
         Self::Density,
@@ -224,6 +241,10 @@ impl Setting {
         Self::Out(1),
         Self::Out(2),
         Self::Out(3),
+        Self::Modify,
+        Self::Factor(1),
+        Self::Factor(2),
+        Self::Factor(3),
         Self::Reroll,
     ];
 
@@ -241,6 +262,8 @@ impl Setting {
             Self::Skew => 8,
             Self::Accents => 9,
             Self::Out(port) => 10 + port as usize,
+            Self::Modify => 14,
+            Self::Factor(voice) => 14 + voice as usize,
             Self::Reroll => return None,
         };
         Some(index)
@@ -255,6 +278,7 @@ impl Setting {
             Self::Density => Some(2),
             Self::Variation => Some(3),
             Self::Accents => Some(4),
+            Self::Factor(voice) => Some(4 + voice as usize),
             _ => None,
         }
     }
@@ -273,6 +297,8 @@ impl Setting {
             Self::Chance | Self::Density | Self::Variation | Self::Accents => {
                 Rate::new((0, 100), 0, (1, 50))
             }
+            // Three factors a volt, as `CATALYST`'s.
+            Self::Factor(_) => Rate::new((0, MAX_FACTOR as i32), 0, (3, 1_000)),
             _ => return None,
         };
         Some(rate)
@@ -294,6 +320,10 @@ impl Setting {
             Self::Out(1) => "OUT2",
             Self::Out(2) => "OUT3",
             Self::Out(_) => "OUT4",
+            Self::Modify => "MODIFY",
+            Self::Factor(1) => "FACTOR 2",
+            Self::Factor(2) => "FACTOR 3",
+            Self::Factor(_) => "FACTOR 4",
             Self::Reroll => "REROLL",
         }
     }
@@ -302,8 +332,9 @@ impl Setting {
 /// The fields in the order the left encoder walks them and the screen lists
 /// them, four a page: the loop and how its steps play; the durations, their
 /// shape over their spread, the group and the grid; the accents, the gate
-/// and the action; what each port carries.
-pub const FIELDS: [Setting; 15] = [
+/// and the action; how the voices after the first are derived; what each
+/// port carries.
+pub const FIELDS: [Setting; 19] = [
     Setting::Length,
     Setting::Chance,
     Setting::Density,
@@ -315,6 +346,10 @@ pub const FIELDS: [Setting; 15] = [
     Setting::Accents,
     Setting::Gate,
     Setting::Reroll,
+    Setting::Modify,
+    Setting::Factor(1),
+    Setting::Factor(2),
+    Setting::Factor(3),
     Setting::Out(0),
     Setting::Out(1),
     Setting::Out(2),
@@ -343,12 +378,17 @@ pub struct Settings {
     pub shape: Shape,
     /// Steps in a group, 1 to [`MAX_GROUP`]; at most the loop's length.
     pub group: u8,
+    /// How the voices after the first read its groups.
+    pub modify: Modify,
+    /// The factor of each voice after the first, 0 to [`MAX_FACTOR`].
+    pub factors: [u8; DERIVED],
     /// What each port carries.
     pub outs: [Signal; CV_CHANNELS],
 }
 
 impl Settings {
-    /// The settings at start: `MELODY`'s rhythm at start, the first voice's
+    /// The settings at start: `MELODY`'s rhythm at start, each voice after
+    /// the first a step later than the one before, the first voice's
     /// trigger, gate and accent and the loop on the four ports.
     pub const DEFAULT: Self = Self {
         length: DEFAULT_LENGTH,
@@ -357,6 +397,8 @@ impl Settings {
         gate_percent: 50,
         shape: Shape::DEFAULT,
         group: DEFAULT_GROUP,
+        modify: Modify::Shift,
+        factors: [1, 2, 3],
         outs: [
             Signal::Trig(0),
             Signal::Gate(0),
@@ -373,6 +415,7 @@ impl Settings {
             Setting::Density => i32::from(self.rhythm.density),
             Setting::Variation => i32::from(self.shape.variation),
             Setting::Accents => i32::from(self.rhythm.accents),
+            Setting::Factor(voice) => i32::from(self.factors[usize::from(voice) - 1]),
             _ => 0,
         }
     }
@@ -386,6 +429,7 @@ impl Settings {
             Setting::Density => self.rhythm.density = byte,
             Setting::Variation => self.shape.variation = byte,
             Setting::Accents => self.rhythm.accents = byte,
+            Setting::Factor(voice) => self.factors[usize::from(voice) - 1] = byte,
             _ => {}
         }
     }
@@ -397,7 +441,7 @@ impl Settings {
     clippy::cast_possible_truncation,
     reason = "every bound here is below a hundred; `From` is not `const`"
 )]
-pub const PARAM_SPECS: [ParamSpec; 14] = [
+pub const PARAM_SPECS: [ParamSpec; 18] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
@@ -418,6 +462,10 @@ pub const PARAM_SPECS: [ParamSpec; 14] = [
     ParamSpec::choice("OUT2", &SIGNAL_NAMES),
     ParamSpec::choice("OUT3", &SIGNAL_NAMES),
     ParamSpec::choice("OUT4", &SIGNAL_NAMES),
+    ParamSpec::choice("MODIFY", &MODIFY_NAMES),
+    ParamSpec::number("FACTOR 2", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
+    ParamSpec::number("FACTOR 3", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
+    ParamSpec::number("FACTOR 4", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
 ];
 
 /// What `RHYTHM` can be read for: the step reached last, from 1.
@@ -465,6 +513,58 @@ impl Gate {
     }
 }
 
+/// A voice after the first (journal/D-new-weave): its group, derived from
+/// the first voice's, and what it plays.
+#[derive(Debug, Clone, Copy)]
+struct Voice {
+    /// Its group under way, `None` until a group starts.
+    derived: Option<Derived>,
+    /// Its slots of the group started so far.
+    started: u8,
+    /// Its trigger's pulse.
+    trigger: Pulse,
+    /// Its gate, never held: a derived voice does not tie.
+    gate: Gate,
+    /// Whether the slot it pulsed for last was accented.
+    accent: bool,
+    /// Time since its last pulse, saturated.
+    since_trigger: u32,
+}
+
+impl Voice {
+    /// Silent, waiting for a group.
+    const IDLE: Self = Self {
+        derived: None,
+        started: 0,
+        trigger: Pulse::LOW,
+        gate: Gate::SHUT,
+        accent: false,
+        since_trigger: MIN_SPACING_MICROS,
+    };
+
+    /// Lets `elapsed` microseconds pass.
+    fn advance(&mut self, elapsed: u32) {
+        self.gate.micros = self.gate.micros.saturating_sub(elapsed);
+        self.gate.gap = false;
+        self.trigger.advance(elapsed);
+        self.since_trigger = self.since_trigger.saturating_add(elapsed);
+    }
+}
+
+/// Whether a derived voice that fills plays a step of the first voice by
+/// `factor`: one the first voice rests on, whose play rank is under a
+/// threshold rising from `DENSITY`'s with the factor, every drawn rest at
+/// [`MAX_FACTOR`]; never one silenced in the editor.
+fn fills(beat: Beat, rhythm: Rhythm, factor: u8) -> bool {
+    if beat.plays(rhythm) {
+        return false;
+    }
+    let density = u32::from(pattern::threshold(rhythm.density));
+    let factor = u32::from(factor.min(MAX_FACTOR));
+    let reach = density + (255 - density.min(255)) * (factor + 1) / (u32::from(MAX_FACTOR) + 1);
+    u32::from(beat.play) < reach
+}
+
 /// A looping rhythm: a trigger per step, a gate, an accent and the loop's
 /// start.
 #[derive(Debug, Clone)]
@@ -502,7 +602,8 @@ pub struct RhythmApp {
     gate: Gate,
     /// How long `REROLL` still reads `DONE`.
     rerolled: u32,
-    outputs: [MilliVolts; CV_CHANNELS],
+    /// The voices after the first.
+    voices: [Voice; DERIVED],
 }
 
 impl RhythmApp {
@@ -532,7 +633,7 @@ impl RhythmApp {
                 high: [false; 2],
                 gate: Gate::SHUT,
                 rerolled: 0,
-                outputs: [0; CV_CHANNELS],
+                voices: [Voice::IDLE; DERIVED],
             },
             token,
         )
@@ -576,8 +677,8 @@ impl RhythmApp {
 
     /// The levels of the four ports now, `OUT1` to `OUT4`, each its pick.
     #[must_use]
-    pub const fn outputs(&self) -> [MilliVolts; CV_CHANNELS] {
-        self.outputs
+    pub fn outputs(&self) -> [MilliVolts; CV_CHANNELS] {
+        self.levels()
     }
 
     /// Follows the panel, `CLOCK` and `RESET`, sets the outputs.
@@ -595,6 +696,9 @@ impl RhythmApp {
         self.looped.advance(elapsed);
         self.since_trigger = self.since_trigger.saturating_add(elapsed);
         self.rerolled = self.rerolled.saturating_sub(elapsed);
+        for voice in &mut self.voices {
+            voice.advance(elapsed);
+        }
         self.assign_menu.read(input, assigned);
         self.tempo.advance(elapsed);
 
@@ -609,8 +713,7 @@ impl RhythmApp {
         self.high = [clock, reset];
         self.start_due(assigned);
 
-        self.outputs = self.levels();
-        self.outputs
+        self.levels()
     }
 
     /// The panel's settings, each input applied as it reads now.
@@ -643,6 +746,9 @@ impl RhythmApp {
     fn arm(&mut self) {
         self.pattern.reset();
         self.schedule.arm();
+        for voice in &mut self.voices {
+            voice.derived = None;
+        }
     }
 
     /// Reaches step `step`, redrawing its beat first with `chance`: the
@@ -671,12 +777,19 @@ impl RhythmApp {
         let count = usize::from(latched.group.max(1)).min(length - first);
         let weights = self.pattern.weights();
         let fixed = self.pattern.fixed();
-        self.schedule.begin(Plan::with_fixed(
-            first,
-            &weights[first..first + count],
-            &fixed[first..first + count],
-            latched.shape,
-        ));
+        let (weights, fixed) = (&weights[first..first + count], &fixed[first..first + count]);
+        let plan = Plan::with_fixed(first, weights, fixed, latched.shape);
+        self.schedule.begin(plan);
+        let group = Group {
+            plan: &plan,
+            weights,
+            fixed,
+            shape: latched.shape,
+        };
+        for (voice, &factor) in self.voices.iter_mut().zip(&latched.factors) {
+            voice.derived = Some(derive(latched.modify, factor, &group));
+            voice.started = 0;
+        }
     }
 
     /// Starts every step of the group now due.
@@ -686,6 +799,65 @@ impl RhythmApp {
         while let Some(index) = self.schedule.due(since, period) {
             self.start(index, assigned);
         }
+        let edges = self.schedule.edges();
+        for voice in 0..DERIVED {
+            while let Some(derived) = self.voices[voice].derived {
+                let index = usize::from(self.voices[voice].started);
+                if index >= derived.plan.count()
+                    || !derived.plan.reached(index, edges, since, period)
+                {
+                    break;
+                }
+                self.voices[voice].started += 1;
+                self.start_derived(voice, &derived, index, assigned);
+            }
+        }
+    }
+
+    /// Starts slot `index` of derived voice `voice`'s group with the
+    /// settings its inputs give now: as the first voice's steps, by its
+    /// source's ranks, or in the first voice's rests when it fills; never
+    /// tied, its gate `GATE` percent of the slot's duration.
+    fn start_derived(
+        &mut self,
+        voice: usize,
+        derived: &Derived,
+        index: usize,
+        assigned: &Assignments<'_>,
+    ) {
+        let plan = derived.plan;
+        if plan.length(index) == 0 {
+            return;
+        }
+        let latched = self.with_inputs(assigned);
+        let step = plan.first() + derived.source(index);
+        if step >= usize::from(self.pattern.length()) {
+            return;
+        }
+        let rhythm = latched.rhythm;
+        let beat = self.pattern.beat(step);
+        let plays = if derived.fills {
+            fills(beat, rhythm, latched.factors[voice])
+        } else {
+            beat.plays(rhythm)
+        };
+        let period = self.tempo.period_micros();
+        let state = &mut self.voices[voice];
+        if !plays || state.since_trigger < MIN_SPACING_MICROS {
+            return;
+        }
+        state.trigger.fire();
+        state.since_trigger = 0;
+        state.accent = beat.accent_drawn(rhythm);
+        if state.gate.micros > 0 {
+            state.gate.gap = true;
+        }
+        let gate = period.map_or(UNKNOWN_GATE_MICROS, |period| {
+            let duration = u64::from(plan.duration_micros(index, period));
+            let part = duration * u64::from(latched.gate_percent) / 100;
+            u32::try_from(part).unwrap_or(u32::MAX)
+        });
+        state.gate.micros = gate.max(MIN_GATE_MICROS);
     }
 
     /// Starts step `index` of the group with the settings its inputs give
@@ -777,10 +949,14 @@ impl RhythmApp {
     /// What the four ports carry, each its pick.
     fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
         let high = |on: bool| if on { HIGH_MV } else { 0 };
+        let derived = |voice: u8| &self.voices[usize::from(voice).clamp(1, DERIVED) - 1];
         self.settings.outs.map(|signal| match signal {
-            Signal::Trig(_) => self.trigger.level(),
-            Signal::Gate(_) => high(self.gate.open()),
-            Signal::Accent(_) => high(self.accent),
+            Signal::Trig(0) => self.trigger.level(),
+            Signal::Gate(0) => high(self.gate.open()),
+            Signal::Accent(0) => high(self.accent),
+            Signal::Trig(voice) => derived(voice).trigger.level(),
+            Signal::Gate(voice) => high(derived(voice).gate.open()),
+            Signal::Accent(voice) => high(derived(voice).accent),
             Signal::Loop => self.looped.level(),
         })
     }
@@ -882,6 +1058,8 @@ impl RhythmApp {
                 "{}",
                 SIGNAL_NAMES[settings.outs[usize::from(port)].index()]
             ),
+            Setting::Modify => write!(out, "{}", MODIFY_NAMES[settings.modify.index()]),
+            Setting::Factor(voice) => write!(out, "{}", settings.factors[usize::from(voice) - 1]),
             Setting::Reroll => write!(out, "PRESS"),
         };
     }
@@ -1211,7 +1389,6 @@ impl App for RhythmApp {
     /// Draws the pattern and sets the outputs.
     fn start(&mut self, _: &Blank) {
         self.pattern.draw_all(self.settings.length);
-        self.outputs = self.levels();
     }
 
     /// Its steps' ranks, which no parameter holds (journal/D-050).
@@ -1299,6 +1476,10 @@ impl App for RhythmApp {
             Setting::Out(port) => Some(ParamValue::Choice(
                 u8::try_from(settings.outs[usize::from(*port)].index()).unwrap_or(0),
             )),
+            Setting::Modify => Some(ParamValue::Choice(
+                u8::try_from(settings.modify.index()).unwrap_or(0),
+            )),
+            Setting::Factor(voice) => number(i32::from(settings.factors[usize::from(*voice) - 1])),
             Setting::Reroll => None,
         }
     }
@@ -1335,6 +1516,12 @@ impl App for RhythmApp {
             }
             (Setting::Out(port), ParamValue::Choice(signal)) => {
                 settings.outs[usize::from(port)] = Signal::from_index(usize::from(signal));
+            }
+            (Setting::Modify, ParamValue::Choice(modify)) => {
+                settings.modify = Modify::from_index(usize::from(modify));
+            }
+            (Setting::Factor(voice), ParamValue::Number(factor)) => {
+                settings.factors[usize::from(voice) - 1] = byte(factor);
             }
             _ => {}
         }
@@ -1395,6 +1582,10 @@ impl Default for RhythmApp {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use std::vec::Vec;
+
     use super::{FIELDS, PAGES, PARAM_SPECS, RhythmApp, Setting, Settings, sweep};
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
@@ -1417,7 +1608,7 @@ mod tests {
             assert_eq!(spec.assignable, sweep(setting).is_some(), "{index}");
         }
         assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 1, "one action");
-        assert_eq!(PAGES, 4);
+        assert_eq!(PAGES, 5);
         assert_eq!(FIELDS.len(), Setting::ALL.len());
         for setting in Setting::ALL {
             assert!(FIELDS.contains(&setting), "{setting:?}");
@@ -1731,6 +1922,91 @@ mod tests {
             let [trig, gate, accent, looped] = tick(&mut plain, ms % 10 < 2);
             let levels = tick(&mut picked, ms % 10 < 2);
             assert_eq!(levels, [looped, trig, gate, accent], "at {ms} ms");
+        }
+    }
+
+    /// `MODIFY`'s parameter, then `FACTOR 2` to `FACTOR 4`.
+    const MODIFY: usize = 14;
+
+    /// The clocks of `clocks` periods of 10 ms each port pulsed on, `OUT1`
+    /// carrying the first voice's triggers and `OUT2` the second's.
+    fn triggers(app: &mut Standalone<RhythmApp>, clocks: usize) -> [Vec<usize>; 2] {
+        use super::Signal;
+        for (port, voice) in [(10, 0), (11, 1)] {
+            let choice = u8::try_from(Signal::Trig(voice).index()).unwrap();
+            app.set(port, ParamValue::Choice(choice)).unwrap();
+        }
+        let mut pulsed = [Vec::new(), Vec::new()];
+        let mut was = [false; 2];
+        for ms in 0..clocks * 10 {
+            let levels = tick(app, ms % 10 < 2);
+            for (voice, list) in pulsed.iter_mut().enumerate() {
+                let high = levels[voice] > 0;
+                if high && !was[voice] {
+                    list.push(ms);
+                }
+                was[voice] = high;
+            }
+        }
+        pulsed
+    }
+
+    #[test]
+    fn a_derived_voice_starts_within_the_first_voices_steps() {
+        let mut app = Standalone::new(RhythmApp::new());
+        // Wide durations on a fine grid for the first voice, even ones for
+        // the second.
+        app.set(5, ParamValue::Number(100)).unwrap();
+        app.set(7, ParamValue::Choice(6)).unwrap();
+        app.set(MODIFY, ParamValue::Choice(3)).unwrap();
+        app.set(MODIFY + 1, ParamValue::Number(0)).unwrap();
+        let [first, second] = triggers(&mut app, 32);
+        assert!(!first.is_empty() && !second.is_empty());
+        assert!(
+            second.iter().any(|ms| !first.contains(ms)),
+            "a start of its own: {first:?} {second:?}"
+        );
+        // Every group of four clocks realigns them.
+        for group in (40..320).step_by(40) {
+            assert_eq!(
+                first.contains(&group),
+                second.contains(&group),
+                "at {group} ms"
+            );
+        }
+    }
+
+    #[test]
+    fn fill_plays_in_the_first_voices_rests() {
+        let mut app = Standalone::new(RhythmApp::new());
+        app.set(2, ParamValue::Number(50)).unwrap();
+        app.set(MODIFY, ParamValue::Choice(4)).unwrap();
+        app.set(MODIFY + 1, ParamValue::Number(15)).unwrap();
+        let [first, second] = triggers(&mut app, 16);
+        assert!(!first.is_empty() && !second.is_empty());
+        assert!(
+            first.iter().all(|ms| !second.contains(ms)),
+            "never together"
+        );
+        let mut all: Vec<usize> = first.iter().chain(&second).copied().collect();
+        all.sort_unstable();
+        assert_eq!(all, (0..16).map(|clock| clock * 10).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn shift_plays_the_first_voice_a_step_later_within_the_group() {
+        let mut app = Standalone::new(RhythmApp::new());
+        app.set(2, ParamValue::Number(50)).unwrap();
+        // At start: SHIFT, the second voice's factor 1.
+        let [first, second] = triggers(&mut app, 16);
+        let played = |list: &[usize], clock: usize| list.contains(&(clock * 10));
+        for clock in 0..16 {
+            let (group, index) = (clock / 4 * 4, clock % 4);
+            assert_eq!(
+                played(&second, clock),
+                played(&first, group + (index + 3) % 4),
+                "clock {clock}"
+            );
         }
     }
 

@@ -1280,19 +1280,28 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    200 Hz. Same with a quantiser or a digital voice that samples on the
    gate.
 3. `RHYTHM`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
-   no `TRIG` pulse on a rest and `ACCENT` still while `GATE` is shut; `LEGATO
+   no `TRIG1` pulse on a rest and `ACC1` still while `GATE1` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
 4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
    within the pass and comes back to step 1 with `LOOP` at each pass (its
    title's step reads `01` with `RHYTHM`'s first played step).
-5. `ACCENTS 50%`, `ACCENT` on a scope: 5 V from an accented step to the
+5. `ACCENTS 50%`, `ACC1` on a scope: 5 V from an accented step to the
    next step that plays, 0 V from a plain one, never a level in between;
    held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
 7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing
    (`CHANGE 100%` on it too): the rhythm still changes.
+8. `RHYTHM`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
+   `DENSITY 50%`, `VARIATION 100%`, `GRID 1/64`: at start (`SHIFT`,
+   `FACTOR 2` 1) `TRIG2` plays `TRIG1`'s steps one step later within each
+   group; `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` pulses evenly, some of
+   its pulses between two of `TRIG1`'s, both together on the clock that
+   starts each group; `MODIFY FILL`, `FACTOR 2` 15: `TRIG2` pulses on every
+   step `TRIG1` leaves, never with it. A tempo up to a clock of 200 Hz:
+   no step lost but those absorbed less than 2 ms after the last on their
+   own port.
 
 ### 9.3o — Patches on the module (journal/D-060)
 

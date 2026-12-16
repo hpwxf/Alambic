@@ -70,7 +70,7 @@ pub const PLAIN: u8 = u8::MAX;
 
 /// The threshold of `percent`, 0 to 100: a rank under it passes; 100 % lets
 /// every drawn rank through, not [`SILENT`].
-fn threshold(percent: u8) -> u16 {
+pub(super) fn threshold(percent: u8) -> u16 {
     u16::from(percent.min(100)) * u16::from(u8::MAX) / 100
 }
 
@@ -140,8 +140,15 @@ impl Beat {
     /// Whether the step, if it plays, is accented with `rhythm`.
     #[must_use]
     pub fn accented(self, rhythm: Rhythm) -> bool {
-        self.plays(rhythm)
-            && (self.accent == ACCENTED || u16::from(self.accent) < threshold(rhythm.accents))
+        self.plays(rhythm) && self.accent_drawn(rhythm)
+    }
+
+    /// Whether the step's accent rank passes with `rhythm`, whether it plays
+    /// or not: a derived voice that plays in a rest takes its accent
+    /// (journal/D-new-weave).
+    #[must_use]
+    pub fn accent_drawn(self, rhythm: Rhythm) -> bool {
+        self.accent == ACCENTED || u16::from(self.accent) < threshold(rhythm.accents)
     }
 }
 

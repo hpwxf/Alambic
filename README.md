@@ -227,7 +227,7 @@ a converter, whether that port goes to a jack or not.
 | `ENTROPIC`   | a noise in the manner of a noise plethora: one of seventeen algorithms through a resonant filter, a trigger's envelope, a random CV beside it, its spectrum and the distribution of its levels drawn live (below) |
 | `MORTAR`     | a percussion voice struck by `TR1`, accented by `TR2`: a kick in nine models (`808`, `909`, `FM`, `ACOUSTIC`, `HARD`, `BASS`, `LAYER`, `SIMMONS`, `RESONANT`), its sweep, decay, tone, click and drive, the hit drawn as it will sound (below) |
 | `MELODY`     | a looping sequence of random but controllable notes on A, quantised to a scale, a two-tone chord on B and C, a gate on D (below) |
-| `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods: a trigger per step, a gate, an accent and a trigger per pass, for `NOTES` or any app to read (below) |
+| `RHYTHM`     | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: triggers, gates, accents and a trigger per pass, for `NOTES` or any app to read (below) |
 | `NOTES`      | `MELODY`'s pitches alone, clocked from outside, the gate it is given echoed on the tick the note changes (below) |
 | `RECORDER`   | records up to two CVs or gates, then plays them back, free or on a clock (below) |
 | `CONTOUR`    | a multi-model envelope generator (nine models) and two-quadrant CV modulator with a live silhouette on screen (below) |
@@ -388,10 +388,12 @@ How it plays, every setting and its input:
 `MELODY` split in two, kept beside it to compare (journal/D-058). `RHYTHM`
 makes the rhythm: which steps play, rest or tie, and how long each lasts,
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
-`SKEW`), and which are accented (`ACCENTS`). Its four ports, `OUT1` to
-`OUT4`, each pick what they carry: at start `TRIG1` (a pulse per step that
-plays), `GATE1`, `ACC1` (5 V while the step that played last was accented)
-and `LOOP` (a pulse per pass).
+`SKEW`), and which are accented (`ACCENTS`). Three more voices read the
+first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),
+so that their notes start at other times within a group. Its four ports,
+`OUT1` to `OUT4`, each pick what they carry: at start `TRIG1` (a pulse per
+step that plays), `GATE1`, `ACC1` (5 V while the step that played last was
+accented) and `LOOP` (a pulse per pass).
 `NOTES` makes the pitches, as `MELODY` does, a step per rising edge on its
 `CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- 1:OUT4`
 and `GATE <- 1:OUT2` (`RHYTHM` in slot 1) make the pair play a note per

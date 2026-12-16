@@ -300,10 +300,53 @@ impl Plan {
         }
     }
 
+    /// A group of `lengths.len()` steps from `first`, each its length in
+    /// units of the group's `units`: what a derived voice gets
+    /// (journal/D-new-weave). The lengths are taken as they are; their sum
+    /// is the caller's to keep at `units`.
+    #[must_use]
+    pub fn with_lengths(first: usize, units: u32, lengths: &[u16]) -> Self {
+        let count = lengths.len().clamp(1, MAX_STEPS);
+        let mut kept = [0_u16; MAX_STEPS];
+        kept[..lengths.len().min(MAX_STEPS)]
+            .copy_from_slice(&lengths[..lengths.len().min(MAX_STEPS)]);
+        Self {
+            first: u8::try_from(first).unwrap_or(0),
+            count: u8::try_from(count).unwrap_or(1),
+            units: u16::try_from(units.max(1)).unwrap_or(u16::MAX),
+            lengths: kept,
+        }
+    }
+
     /// The group's first step in the loop.
     #[must_use]
     pub const fn first(&self) -> usize {
         self.first as usize
+    }
+
+    /// Units in the group.
+    #[must_use]
+    pub const fn units(&self) -> u32 {
+        self.units as u32
+    }
+
+    /// Whether step `index` of the group is due `edges` periods and `since`
+    /// microseconds into the group, a clock of `period` microseconds: on
+    /// the period's prediction between edges, never past the next edge.
+    #[must_use]
+    pub fn reached(&self, index: usize, edges: u32, since: u32, period: Option<u32>) -> bool {
+        // The step's start and the group's phase in periods times units,
+        // compared in microseconds.
+        let onset = u64::from(self.onset(index)) * u64::from(self.count);
+        let units = u64::from(self.units);
+        match period.filter(|&period| period > 0) {
+            Some(period) => {
+                let period = u64::from(period);
+                let since = u64::from(since).min(period - 1);
+                onset * period <= units * (u64::from(edges) * period + since)
+            }
+            None => onset <= units * u64::from(edges),
+        }
     }
 
     /// Steps in the group.
@@ -466,6 +509,12 @@ impl Schedule {
         self.plan.as_ref()
     }
 
+    /// The group's edges past its first.
+    #[must_use]
+    pub const fn edges(&self) -> u32 {
+        self.edges
+    }
+
     /// Abandons the group under way: the next edge starts one.
     pub const fn arm(&mut self) {
         self.plan = None;
@@ -518,22 +567,7 @@ impl Schedule {
     pub fn due(&mut self, since: u32, period: Option<u32>) -> Option<usize> {
         let plan = self.plan?;
         let index = self.started;
-        if index >= plan.count() {
-            return None;
-        }
-        // The step's start and the group's phase in periods times units,
-        // compared in microseconds.
-        let onset = u64::from(plan.onset(index)) * u64::from(plan.count);
-        let units = u64::from(plan.units);
-        let reached = match period.filter(|&period| period > 0) {
-            Some(period) => {
-                let period = u64::from(period);
-                let since = u64::from(since).min(period - 1);
-                onset * period <= units * (u64::from(self.edges) * period + since)
-            }
-            None => onset <= units * u64::from(self.edges),
-        };
-        if !reached {
+        if index >= plan.count() || !plan.reached(index, self.edges, since, period) {
             return None;
         }
         self.started += 1;
