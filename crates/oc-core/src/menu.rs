@@ -143,7 +143,7 @@ const fn starts() -> [usize; CATEGORIES + 1] {
 
 /// Moves `index` by `steps` among `count` places, round: the left encoder's
 /// column of categories and the right one's column of apps are each on one
-/// screen (journal/D-new-left-encoder-ends), and `up` / `down` go round
+/// screen (journal/D-069), and `up` / `down` go round
 /// every entry as they go round the slots.
 fn wrap(index: usize, steps: i32, count: usize) -> usize {
     Walk::round(count).moved(index, steps)

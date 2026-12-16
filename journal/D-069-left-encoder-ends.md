@@ -1,13 +1,13 @@
-# D-new-left-encoder-ends — The left encoder over a list: round on one screen, stopping at the ends across pages
+# D-069 — The left encoder over a list: round on one screen, stopping at the ends across pages
 
 | | |
 |---|---|
-| **Identifier** | D-new-left-encoder-ends |
+| **Identifier** | D-069 |
 | **Date** | 2026-12-16 |
 | **Author** | Pascal Havé |
 | **Status** | adopted |
 | **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one |
-| **Relations** | revises D-054 (the global page stopped at its ends, [R-new-round](D-054-global-settings-page.md#r-new-round)); keeps D-046's routing page going round, and D-026's `SETUP`; holds for every applet's settings (D-032, D-033, D-037, D-047, D-051, D-058, D-061, D-062, D-066, D-068) |
+| **Relations** | revises D-054 (the global page stopped at its ends, [R5](D-054-global-settings-page.md#r5)); keeps D-046's routing page going round, and D-026's `SETUP`; holds for every applet's settings (D-032, D-033, D-037, D-047, D-051, D-058, D-061, D-062, D-066, D-068) |
 
 ## 1. Context
 

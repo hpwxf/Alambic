@@ -1,4 +1,4 @@
-//! The left encoder over a list (journal/D-new-left-encoder-ends): round
+//! The left encoder over a list (journal/D-069): round
 //! when the list is on one screen, scrolling or not, stopping at either end
 //! when the screen shows it a page at a time, so that a detent past the
 //! last page never swaps the whole screen for the first; stopping too for

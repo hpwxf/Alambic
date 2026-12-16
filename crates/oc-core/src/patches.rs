@@ -2,7 +2,7 @@
 //! opened from the global page's `PATCH SAVE/LOAD`.
 //!
 //! The left encoder picks a slot, or `EXIT` below them, round the list
-//! (journal/D-new-left-encoder-ends): `EXIT` is a detent back from the first
+//! (journal/D-069): `EXIT` is a detent back from the first
 //! slot; the right one picks what to do with it, shown at the right of its
 //! line: `LOAD` first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty
 //! slot, `SAVE` and `DEL` on one whose patch this firmware cannot read

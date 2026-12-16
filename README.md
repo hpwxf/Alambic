@@ -76,7 +76,7 @@ saved; without one, every slot is empty (journal/D-060).
 | `down`, long | opens or closes the **global page** |
 | right encoder, long | **freezes** the shown app, then publishes its changes |
 | right encoder, click | acts on its release, so that a long press never also opens a submenu |
-| left encoder | picks a line: round a list on one screen, scrolling or not, stopping at the first and the last line of an app's settings shown a page at a time (journal/D-new-left-encoder-ends); where the line has no value for the right encoder, the left click does what it says |
+| left encoder | picks a line: round a list on one screen, scrolling or not, stopping at the first and the last line of an app's settings shown a page at a time (journal/D-069); where the line has no value for the right encoder, the left click does what it says |
 
 Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of

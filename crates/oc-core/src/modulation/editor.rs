@@ -139,7 +139,7 @@ impl AssignEditor {
         if assign.assigns() {
             self.line = 0;
         } else {
-            // On one screen: round (journal/D-new-left-encoder-ends).
+            // On one screen: round (journal/D-069).
             self.line = Walk::round(AssignLine::ALL.len())
                 .moved(self.line, i32::from(input.controls.delta(0)));
         }

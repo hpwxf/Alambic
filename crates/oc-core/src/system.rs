@@ -287,7 +287,7 @@ impl SystemScreen {
 
     /// Moves the highlight, round the list: it scrolls on one screen, and
     /// `EXIT`, the last line, is a detent back from the first
-    /// (journal/D-new-left-encoder-ends).
+    /// (journal/D-069).
     fn move_by(&mut self, steps: i32) {
         self.cursor = Walk::round(Line::ALL.len()).moved(self.cursor, steps);
     }

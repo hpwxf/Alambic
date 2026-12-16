@@ -952,7 +952,7 @@ impl ContourApp {
     }
 
     /// Walks the visible settings, stopping at both ends: the list spans
-    /// pages (journal/D-new-left-encoder-ends).
+    /// pages (journal/D-069).
     fn walk(&mut self, detents: i32) {
         let shown = self.shown();
         let at = shown.position(self.selected).unwrap_or(0);

@@ -182,7 +182,7 @@ impl ReplacePage {
         host: &AppHost,
     ) -> Option<Choice> {
         // The first row shown, `0..=last`: a view, stopping at the ends
-        // (journal/D-new-left-encoder-ends).
+        // (journal/D-069).
         let last = rows(host, host.focus()).count().saturating_sub(LIST_ROWS);
         self.first = Walk::stopping(last + 1).moved(self.first, i32::from(deltas[0]));
         self.choice = Choice::ALL[step(self.choice.index(), deltas[1], Choice::ALL.len() - 1)];

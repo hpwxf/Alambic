@@ -126,7 +126,7 @@ impl GlobalPage {
             self.armed = false;
         }
         // On one screen: round, `EXIT` a detent back from the first line
-        // (journal/D-new-left-encoder-ends).
+        // (journal/D-069).
         self.cursor = Walk::round(GlobalLine::ALL.len()).moved(self.cursor, i32::from(deltas[0]));
         if !buttons.pressed(Button::LeftEncoder) {
             return None;

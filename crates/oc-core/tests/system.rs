@@ -72,7 +72,7 @@ fn long_down(engine: &mut MockEngine) {
 fn open_setup(engine: &mut MockEngine) {
     long_down(engine);
     assert!(engine.global_is_open());
-    // The page goes round (journal/D-new-left-encoder-ends): a detent at a
+    // The page goes round (journal/D-069): a detent at a
     // time reaches `SETUP` whichever way the left encoder turns.
     for _ in 0..GlobalLine::ALL.len() {
         if engine.global_page().line() != GlobalLine::Setup {

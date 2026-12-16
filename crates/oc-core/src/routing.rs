@@ -118,7 +118,7 @@ impl RoutingPage {
             return;
         }
         // One list scrolling on one screen: round
-        // (journal/D-new-left-encoder-ends).
+        // (journal/D-069).
         self.cursor = Walk::round(len).moved(self.cursor, i32::from(deltas[0]));
         let turns = deltas[1];
         if turns == 0 {

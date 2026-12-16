@@ -1,4 +1,4 @@
-//! The left encoder over an applet's settings (journal/D-new-left-encoder-ends):
+//! The left encoder over an applet's settings (journal/D-069):
 //! a list shown a page at a time stops at either end, one that fits on a
 //! screen goes round.
 

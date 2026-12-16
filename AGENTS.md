@@ -273,7 +273,7 @@ Details per crate: `docs/agents/code-map.md`.
   shown a page at a time (an applet's settings past one page) stops at
   either end, a list on one screen, scrolling or not, goes round, a view
   it scrolls without picking a line (`REPLACE`) stops (`Walk::stopping`;
-  journal/D-new-left-encoder-ends).
+  journal/D-069).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
 

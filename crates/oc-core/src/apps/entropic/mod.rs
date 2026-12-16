@@ -593,7 +593,7 @@ impl EntropicApp {
     }
 
     /// Moves the selection `detents` settings along those shown, stopping
-    /// at the ends, the list spanning pages (journal/D-new-left-encoder-ends);
+    /// at the ends, the list spanning pages (journal/D-069);
     /// a selection the algorithm no longer shows (its setting
     /// changed through the probe) starts again from `ALGO`.
     fn walk(&mut self, detents: i32) {

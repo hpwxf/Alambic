@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-16 (last revision, [R-new-round](#r-new-round)) |
+| **Date** | 2026-12-16 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R-new-round](#r-new-round): branch `left-ends`, with D-new-left-encoder-ends |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069 |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027 |
 
 ## 1. Context
@@ -22,8 +22,8 @@ Needs that appeared since:
 * the calibration wizard, reached from `SETUP`, carried a draft of `SETUP` that was not saved ([R2](#r2));
 * leaving the page took a long press of `down`, slower than a click; and the right encoder's click acted on lines
   the left encoder had picked, with nothing for the right encoder to choose ([R4](#r4));
-* the left encoder over a list got one rule (D-new-left-encoder-ends): a list on one screen goes round, and `EXIT`,
-  the last line, is then one detent back from the first ([R-new-round](#r-new-round)).
+* the left encoder over a list got one rule (D-069): a list on one screen goes round, and `EXIT`,
+  the last line, is then one detent back from the first ([R5](#r5)).
 
 ## 2. Options considered
 
@@ -57,7 +57,7 @@ Needs that appeared since:
 
 **The calibration wizard** ([R2](#r2)): a line of `SETUP`; **a line of the global page**.
 
-**The left encoder at the ends of the page** ([R-new-round](#r-new-round)): stopping; **round**.
+**The left encoder at the ends of the page** ([R5](#r5)): stopping; **round**.
 
 **Which switch acts on a line** ([R4](#r4)):
 
@@ -76,8 +76,8 @@ page will need another gesture.
 
 * one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
   `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `EXIT` ([R4](#r4)); five lines fit without scrolling;
-* the left encoder picks a line, going round, as on every list on one screen (D-new-left-encoder-ends,
-  [R-new-round](#r-new-round)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
+* the left encoder picks a line, going round, as on every list on one screen (D-069,
+  [R5](#r5)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
 * `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
@@ -120,8 +120,8 @@ no title.
   line clicks it without moving to the other encoder; the right one's click doing nothing there rather than acting
   too keeps one gesture per line, asked for by the user.
 * **An `EXIT` line rather than the long `down` alone** ([R4](#r4)). A click is quicker than a one-second press.
-* **Round rather than stopping at the ends** ([R-new-round](#r-new-round)). The page fits on one screen, so going
-  round loses nothing, and `EXIT` is one detent back from the first line; D-new-left-encoder-ends gives the rule.
+* **Round rather than stopping at the ends** ([R5](#r5)). The page fits on one screen, so going
+  round loses nothing, and `EXIT` is one detent back from the first line; D-069 gives the rule.
 * **`CALIBRATE` on the page rather than in `SETUP`** ([R2](#r2)). The wizard then starts from the settings in force,
   and no longer carries an unsaved draft of `SETUP`.
 
@@ -180,10 +180,10 @@ no title.
   encoder acted on a line of this page.
 * `SETUP`'s trigger delay line reads `TRIG DELAY`, no longer `TRIG DLY`.
 
-<a id="r-new-round"></a>
+<a id="r5"></a>
 
-### R-new-round — 2026-12-16: the left encoder goes round the page
+### R5 — 2026-12-16: the left encoder goes round the page
 
-* The left encoder over a list got one rule (D-new-left-encoder-ends): stopping at the ends of a list shown a page at
+* The left encoder over a list got one rule (D-069): stopping at the ends of a list shown a page at
   a time, round on one screen. This page fits on one screen: it goes round, `EXIT` one detent back from the first
   line. The text said the left encoder stopped at either end.
