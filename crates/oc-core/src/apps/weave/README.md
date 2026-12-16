@@ -19,7 +19,8 @@ the `TRIGGERS` column of the app menu, after `CATALYST`.
 
 What a port may carry:
 
-* `TRIG1`: a 1 ms pulse on each step that plays, tied or not; none on a
+* `TRIG1`: high on each step that plays, tied or not, as long as the
+  clock's last pulse was (*Triggers*); none on a
   rest or an absorbed step (*Durations*);
 * `GATE1`: 5 V for `GATE` percent of the step's duration on a step that
   plays; held into the next step when it ties; nothing on a rest;
@@ -49,10 +50,17 @@ exactly. The host updates `WEAVE`
 before the apps that read it, so they see its ports on the same tick
 (journal/D-048, revision of 2026-12-05).
 
-A pulse lasts 1 ms, and at least a tick of the module's loop, so that an
-input reading it sees it high and then low. Two steps that play less than
-2 ms apart cannot both be seen: the second is absorbed, as a step with no
-share is.
+### Triggers
+
+A trigger, on `TRIG1` to `TRIG4`, stays high as long as the clock's last
+pulse did, as `CATALYST`'s: a clock of 50 % gives triggers of half a clock,
+a trigger clock triggers as short as its own; 1 ms until the clock has
+once fallen. It falls at least 2 ms before its step ends, so that the next
+one, even a tick late, comes after a tick low; it lasts a tick at least.
+An input that reads the level rather than the edge (an envelope in gate
+mode, a track and hold, a reset held) sees that width: give such a module
+a clock of short pulses. Two steps that play less than 2 ms apart cannot
+both be seen: the second is absorbed, as a step with no share is.
 
 ## A step's beat
 

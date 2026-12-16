@@ -52,6 +52,12 @@ group, they realign on the clock. Editing several voices by hand is not wanted.
 * `TRIG`, `GATE`, `ACCENT`, `LOOP` of the first voice, the others unheard but by another applet;
 * **four ports picking what they carry**, as `CATALYST`'s `OUT1` to `OUT4`.
 
+**How long a trigger stays high:**
+
+* a pulse of 1 ms, as `RHYTHM`'s;
+* `GATE` percent of the step, a gate per note;
+* **as long as the clock's last pulse**, as `CATALYST`'s, falling before the next step.
+
 **Patches saved before the name `WEAVE`:**
 
 * `RHYTHM` kept as a former name, which finds `WEAVE`;
@@ -99,7 +105,9 @@ group.
 
 **The ports**: `OUT1` to `OUT4` each pick one of `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` and
 `LOOP`; at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, the four ports `RHYTHM` had, on the same lanes. A port keeps its
-name whatever it carries: another instance reads it by lane, a patch finds it by name.
+name whatever it carries: another instance reads it by lane, a patch finds it by name. A trigger stays high as long as
+the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks before its step ends, a tick at least;
+the next trigger, should it come while one is high, starts a tick low.
 
 **The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
 laid out by its own durations.
@@ -124,6 +132,10 @@ names the applet `RHYTHM`, does not find it.
   `FILL` an answer in the rests.
 * **No tie in a derived voice rather than the first voice's ties.** A tie joins two steps that play in turn; a
   derived voice's slots do not follow the first voice's, so a tie would join notes the first voice never joined.
+* **A trigger as wide as the clock's pulses rather than 1 ms or a gate per note.** As `CATALYST`: the clock's duty
+  sets the width, so the two applets drive the same modules alike, and a level-reading input gets a usable pulse. A
+  gate per note would repeat `GATE` but for the ties. Two ticks before the step's end keep a tick low before the next
+  step, which may start a tick after its time.
 * **Ports picking their signal rather than the first voice's four.** Three voices more give twelve signals for four
   jacks; picking, as `CATALYST`, keeps `RHYTHM`'s four at start, on the same lanes, so another instance reading them
   reads the same.
@@ -142,6 +154,7 @@ names the applet `RHYTHM`, does not find it.
 * `MERGE`'s bits too hard to read on a group longer than four steps: a mask by the group's length.
 * A derived voice that needs its ties: ties where two of its slots that play follow each other on the first voice's.
 * The derived voices' plans too costly at a fast clock, four plans per group: measure the tick on the module.
+* A module that reads a trigger's level and wants it short whatever the clock: a width setting, or 1 ms back.
 * Patches saved under `RHYTHM` worth keeping: `RHYTHM` as a former name, found by the module's patches and the probe.
 
 ## Revisions

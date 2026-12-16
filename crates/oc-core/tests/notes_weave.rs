@@ -103,7 +103,11 @@ fn notes_moves_only_on_the_steps_that_play() {
     let mut engine = pair();
     set(&mut engine, Setting::Density, ParamValue::Number(50));
     let played = run(&mut engine, 800);
-    let trigs = played.iter().filter(|&&(_, _, trig)| trig > 0).count();
+    // Rising edges: a trigger stays high as long as the clock does.
+    let trigs = played
+        .windows(2)
+        .filter(|pair| pair[1].2 > 0 && pair[0].2 == 0)
+        .count();
     // Forty steps reached, a clock each. With `GATE` under 100 % and no
     // legato, as at start, a trigger never comes in a gate's tick-low gap.
     assert!((1..40).contains(&trigs), "some steps play: {trigs}");

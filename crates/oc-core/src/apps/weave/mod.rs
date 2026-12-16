@@ -72,9 +72,10 @@ pub const UNKNOWN_GATE_MICROS: u32 = 10_000;
 /// The shortest gate.
 const MIN_GATE_MICROS: u32 = 1_000;
 
-/// The least time between two pulses on `TRIG`: a pulse ([`Pulse::MICROS`])
-/// and as long again low, so that an input reading the port sees every one
-/// of them (journal/D-058). A step that would start sooner is absorbed.
+/// The least time between two triggers: a tick high ([`Pulse::MICROS`]) and
+/// as long again low, so that an input reading the port sees every one of
+/// them (journal/D-058). A step that would start sooner is absorbed; a
+/// trigger falls this long before its step ends.
 pub const MIN_SPACING_MICROS: u32 = 2 * Pulse::MICROS;
 
 /// Settings shown per page, under the title bar and above the steps.
@@ -512,6 +513,8 @@ struct Gate {
     /// Whether it is kept low on this tick, so that a new gate after a held
     /// one shows its rising edge.
     gap: bool,
+    /// Whether it was open on the last tick.
+    was_open: bool,
 }
 
 impl Gate {
@@ -520,11 +523,28 @@ impl Gate {
         micros: 0,
         held: false,
         gap: false,
+        was_open: false,
     };
 
     /// Whether it is open now.
     const fn open(self) -> bool {
         !self.gap && (self.held || self.micros > 0)
+    }
+
+    /// Lets `elapsed` microseconds pass: the gap lasts a tick.
+    const fn advance(&mut self, elapsed: u32) {
+        self.was_open = self.open();
+        self.micros = self.micros.saturating_sub(elapsed);
+        self.gap = false;
+    }
+
+    /// Opens it for `micros`, a tick low first if it was open on the last
+    /// tick, so that a reader sees its rising edge: a trigger.
+    const fn raise(&mut self, micros: u32) {
+        if self.was_open {
+            self.gap = true;
+        }
+        self.micros = micros;
     }
 }
 
@@ -536,8 +556,8 @@ struct Voice {
     derived: Option<Derived>,
     /// Its slots of the group started so far.
     started: u8,
-    /// Its trigger's pulse.
-    trigger: Pulse,
+    /// Its trigger, as wide as the clock's pulses ([`WeaveApp::trigger_micros`]).
+    trigger: Gate,
     /// Its gate, never held: a derived voice does not tie.
     gate: Gate,
     /// Whether the slot it pulsed for last was accented.
@@ -551,7 +571,7 @@ impl Voice {
     const IDLE: Self = Self {
         derived: None,
         started: 0,
-        trigger: Pulse::LOW,
+        trigger: Gate::SHUT,
         gate: Gate::SHUT,
         accent: false,
         since_trigger: MIN_SPACING_MICROS,
@@ -559,8 +579,7 @@ impl Voice {
 
     /// Lets `elapsed` microseconds pass.
     fn advance(&mut self, elapsed: u32) {
-        self.gate.micros = self.gate.micros.saturating_sub(elapsed);
-        self.gate.gap = false;
+        self.gate.advance(elapsed);
         self.trigger.advance(elapsed);
         self.since_trigger = self.since_trigger.saturating_add(elapsed);
     }
@@ -600,8 +619,13 @@ pub struct WeaveApp {
     /// accented as it played: `ACCENT` holds it over the rests, even if
     /// that step is redrawn meanwhile. Not before any step plays.
     accent: bool,
-    /// `TRIG`'s pulse.
-    trigger: Pulse,
+    /// `TRIG1`, as wide as the clock's pulses ([`Self::trigger_micros`]).
+    trigger: Gate,
+    /// How long `CLOCK` has been high, since its last rising edge.
+    clock_high: u32,
+    /// How long `CLOCK` stayed high the last time it fell, 0 until it has
+    /// fallen once.
+    clock_width: u32,
     /// `LOOP`'s pulse.
     looped: Pulse,
     /// Whether the first step was reached since the last pulse on `LOOP`:
@@ -609,9 +633,11 @@ pub struct WeaveApp {
     loop_due: bool,
     /// Time since the last pulse on `TRIG`, saturated.
     since_trigger: u32,
-    selected: usize,
+    /// The field picked, an index in [`FIELDS`]; a byte, as every field
+    /// of the largest applet counts (journal/D-038).
+    selected: u8,
     /// The step the panel edits, `None` outside the steps.
-    editing: Option<usize>,
+    editing: Option<u8>,
     /// `CLOCK` and `RESET` on the last tick, for their rising edges.
     high: [bool; 2],
     gate: Gate,
@@ -639,7 +665,9 @@ impl WeaveApp {
                 schedule: Schedule::ARMED,
                 holding: false,
                 accent: false,
-                trigger: Pulse::LOW,
+                trigger: Gate::SHUT,
+                clock_high: 0,
+                clock_width: 0,
                 looped: Pulse::LOW,
                 loop_due: true,
                 since_trigger: MIN_SPACING_MICROS,
@@ -669,19 +697,19 @@ impl WeaveApp {
     /// The setting the right encoder changes.
     #[must_use]
     pub const fn selected(&self) -> Setting {
-        FIELDS[self.selected]
+        FIELDS[self.selected as usize]
     }
 
     /// The page of settings on screen, from 0: the selected setting's.
     #[must_use]
     pub const fn page(&self) -> usize {
-        self.selected / PAGE_ROWS
+        self.selected as usize / PAGE_ROWS
     }
 
     /// The step the panel edits, `None` outside the steps.
     #[must_use]
-    pub const fn editing(&self) -> Option<usize> {
-        self.editing
+    pub fn editing(&self) -> Option<usize> {
+        self.editing.map(usize::from)
     }
 
     /// Whether the input submenu is open.
@@ -705,8 +733,7 @@ impl WeaveApp {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
         let elapsed = input.elapsed_micros;
-        self.gate.micros = self.gate.micros.saturating_sub(elapsed);
-        self.gate.gap = false;
+        self.gate.advance(elapsed);
         self.trigger.advance(elapsed);
         self.looped.advance(elapsed);
         self.since_trigger = self.since_trigger.saturating_add(elapsed);
@@ -718,6 +745,15 @@ impl WeaveApp {
         self.tempo.advance(elapsed);
 
         let [clock, reset] = [input.triggers[0], input.triggers[1]];
+        if self.high[0] {
+            self.clock_high = self.clock_high.saturating_add(elapsed);
+            if !clock {
+                self.clock_width = self.clock_high;
+            }
+        }
+        if clock && !self.high[0] {
+            self.clock_high = 0;
+        }
         if reset && !self.high[1] {
             self.arm();
         }
@@ -856,11 +892,12 @@ impl WeaveApp {
             None => beat.plays(rhythm),
         };
         let period = self.tempo.period_micros();
+        let trigger = self.trigger_micros(period.map(|period| plan.duration_micros(index, period)));
         let state = &mut self.voices[voice];
         if !plays || state.since_trigger < MIN_SPACING_MICROS {
             return;
         }
-        state.trigger.fire();
+        state.trigger.raise(trigger);
         state.since_trigger = 0;
         state.accent = beat.accent_drawn(rhythm);
         if state.gate.micros > 0 {
@@ -908,7 +945,11 @@ impl WeaveApp {
         if self.since_trigger < MIN_SPACING_MICROS {
             return;
         }
-        self.trigger.fire();
+        let duration = self
+            .tempo
+            .period_micros()
+            .map(|period| plan.duration_micros(index, period));
+        self.trigger.raise(self.trigger_micros(duration));
         self.since_trigger = 0;
         self.accent = beat.accented(rhythm);
         if self.loop_due {
@@ -933,6 +974,20 @@ impl WeaveApp {
                 u32::try_from(part).unwrap_or(u32::MAX)
             });
         self.gate.micros = gate.max(MIN_GATE_MICROS);
+    }
+
+    /// How long a trigger stays high on a step of `duration` microseconds
+    /// (`None` until the clock's rate is known): as long as the clock's last
+    /// pulse, as `CATALYST`'s, a tick until the clock has once fallen; two
+    /// ticks shorter than the step at most, so that it falls a tick before
+    /// the next one even when that one starts a tick late; a tick at
+    /// least, so that a reader sees it.
+    fn trigger_micros(&self, duration: Option<u32>) -> u32 {
+        let width = self.clock_width.max(Pulse::MICROS);
+        let width = duration.map_or(width, |duration| {
+            width.min(duration.saturating_sub(MIN_SPACING_MICROS))
+        });
+        width.max(Pulse::MICROS)
     }
 
     /// Moves step `step` on to the next of NORMAL, ACCENT and SILENCE, as
@@ -965,10 +1020,10 @@ impl WeaveApp {
         let high = |on: bool| if on { HIGH_MV } else { 0 };
         let derived = |voice: u8| &self.voices[usize::from(voice).clamp(1, DERIVED) - 1];
         self.settings.outs.map(|signal| match signal {
-            Signal::Trig(0) => self.trigger.level(),
+            Signal::Trig(0) => high(self.trigger.open()),
             Signal::Gate(0) => high(self.gate.open()),
             Signal::Accent(0) => high(self.accent),
-            Signal::Trig(voice) => derived(voice).trigger.level(),
+            Signal::Trig(voice) => high(derived(voice).trigger.open()),
             Signal::Gate(voice) => high(derived(voice).gate.open()),
             Signal::Accent(voice) => high(derived(voice).accent),
             Signal::Loop => self.looped.level(),
@@ -987,16 +1042,16 @@ impl WeaveApp {
         if input.buttons.pressed(Button::LeftEncoder) {
             self.editing = match self.editing {
                 Some(_) => None,
-                None => Some(self.pattern.position().unwrap_or(0).min(length - 1)),
+                None => u8::try_from(self.pattern.position().unwrap_or(0).min(length - 1)).ok(),
             };
         }
-        if let Some(step) = self.editing {
+        if let Some(step) = self.editing() {
             let step = wrapped(
                 step.min(length - 1),
                 length,
                 i32::from(input.controls.delta(0)),
             );
-            self.editing = Some(step);
+            self.editing = u8::try_from(step).ok();
             let turns = i32::from(input.controls.delta(1));
             if turns != 0 {
                 self.turn_duration(step, turns, assigned);
@@ -1013,7 +1068,8 @@ impl WeaveApp {
         }
         let picks = i32::from(input.controls.delta(0));
         if picks != 0 {
-            self.selected = Walk::paged(FIELDS.len(), PAGES).moved(self.selected, picks);
+            let picked = Walk::paged(FIELDS.len(), PAGES).moved(usize::from(self.selected), picks);
+            self.selected = u8::try_from(picked).unwrap_or(0);
         }
         if input.buttons.tapped(Button::RightEncoder) {
             match self.selected() {
@@ -1111,7 +1167,7 @@ impl WeaveApp {
     /// edited, of the loop.
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
-        let (title, step) = match self.editing {
+        let (title, step) = match self.editing() {
             Some(step) => ("EDIT", Some(step)),
             None => ("WEAVE", self.pattern.position()),
         };
@@ -1127,7 +1183,7 @@ impl WeaveApp {
         // the grid as a note value (`12/64`), after `~` while it is its
         // share by weight.
         let mut right = TextBuf::<8>::new();
-        let _ = match (self.editing, self.tempo.bpm()) {
+        let _ = match (self.editing(), self.tempo.bpm()) {
             (Some(step), _) => {
                 let grid = self.settings.shape.grid;
                 let (Ticks(ticks), shared) = match self.pattern.fixed()[step] {
@@ -1348,7 +1404,7 @@ impl WeaveApp {
             if reached == Some(step) {
                 playhead(frame, STEPS_TOP, x, width);
             }
-            if self.editing == Some(step) {
+            if self.editing() == Some(step) {
                 gfx::rect(
                     frame,
                     x - 1,
@@ -1761,24 +1817,65 @@ mod tests {
     }
 
     #[test]
-    fn a_step_pulses_trig_for_a_tick_and_loop_on_the_first() {
+    fn a_step_raises_trig_and_loop_on_the_first() {
         let mut app = Standalone::new(WeaveApp::new());
         let (mut trigs, mut loops) = ([0; 16], [0; 2]);
         let (mut trig_count, mut loop_count) = (0, 0);
+        let mut was = [false; 2];
         // Sixteen clocks of 10 ms, 2 ms high: eight steps, twice round.
         for ms in 0..160 {
             let [trig, _, _, looped] = tick(&mut app, ms % 10 < 2);
-            if trig > 0 {
+            if trig > 0 && !was[0] {
                 trigs[trig_count] = ms;
                 trig_count += 1;
             }
-            if looped > 0 {
+            if looped > 0 && !was[1] {
                 loops[loop_count] = ms;
                 loop_count += 1;
             }
+            was = [trig > 0, looped > 0];
         }
         assert_eq!(trigs, core::array::from_fn(|clock| clock * 10));
         assert_eq!(loops, [0, 80], "with the first step of each pass");
+    }
+
+    /// How long `TRIG1` stays high each time it rises, over `clocks`
+    /// clocks of 10 ms, each `high` ms high.
+    fn trig_widths(app: &mut Standalone<WeaveApp>, clocks: usize, high: usize) -> Vec<usize> {
+        let mut widths: Vec<usize> = Vec::new();
+        let mut was = false;
+        for ms in 0..clocks * 10 {
+            let up = tick(app, ms % 10 < high)[0] > 0;
+            match (was, up) {
+                (false, true) => widths.push(1),
+                (true, true) => *widths.last_mut().unwrap() += 1,
+                _ => {}
+            }
+            was = up;
+        }
+        widths
+    }
+
+    #[test]
+    fn trig_stays_high_as_long_as_the_clock_does() {
+        let mut app = Standalone::new(WeaveApp::new());
+        let widths = trig_widths(&mut app, 8, 4);
+        // A tick until the clock has once fallen, then the clock's 4 ms.
+        assert_eq!(widths, [1, 4, 4, 4, 4, 4, 4, 4]);
+    }
+
+    #[test]
+    fn trig_falls_before_the_next_step_whatever_the_clock() {
+        // Short steps and long ones, from the same draw.
+        let steps = |high| {
+            let mut app = Standalone::new(WeaveApp::new());
+            app.set(5, ParamValue::Number(100)).unwrap();
+            app.set(7, ParamValue::Choice(6)).unwrap();
+            trig_widths(&mut app, 16, high)
+        };
+        let (short, long) = (steps(1), steps(9));
+        assert_eq!(long.len(), short.len(), "every step heard: {long:?}");
+        assert!(long.iter().any(|&width| width > 1), "{long:?}");
     }
 
     #[test]

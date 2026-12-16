@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-renamed](#r-new-renamed)) |
+| **Date** | 2026-12-16 (last revision, [R-new-trig-width](#r-new-trig-width)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports) and [R-new-renamed](#r-new-renamed): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed) and [R-new-trig-width](#r-new-trig-width): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -119,7 +119,7 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * inputs `CLOCK`, `RESET`;
 * four ports, `OUT1` to `OUT4`, each picking its signal among the voices' since
   [D-new-weave](D-new-weave.md) ([R-new-ports](#r-new-ports)); the first voice's, as D-058 sets them:
-* `TRIG1`: a pulse per step that plays, tied or not; a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
+* `TRIG1`: a trigger per step that plays, tied or not, as wide as the clock's pulses ([R-new-trig-width](#r-new-trig-width)); a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
 * `GATE1`: a tie is a gate held over two triggers;
 * `ACC1`: 5 V when the step that played last was accented, 0 V when it was not, held over the rests
   ([R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent)). A step's accent rank, drawn with its beat, is compared with
@@ -345,3 +345,10 @@ through `save_state` / `load_state`, written as bytes in the file.
 * The rhythm applet, now in four voices ([D-new-weave](D-new-weave.md)), is renamed `WEAVE` and moves to the
   `TRIGGERS` column, after `CATALYST`; `AppId::Weave`, `apps/weave/`. A patch or a probe's file that names `RHYTHM`
   no longer finds it. The text above names it `WEAVE`; the revisions before this one keep `RHYTHM`.
+
+<a id="r-new-trig-width"></a>
+
+### R-new-trig-width — 2026-12-16: a trigger as wide as the clock's pulses
+
+* A trigger stays high as long as the clock's last pulse did, as `CATALYST`'s, rather than 1 ms; it falls two ticks
+  before its step ends ([D-new-weave](D-new-weave.md)).
