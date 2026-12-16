@@ -346,9 +346,9 @@ impl Setting {
 
 /// The fields in the order the left encoder walks them and the screen lists
 /// them, four a page: the loop and how its steps play; the durations, their
-/// shape over their spread, the group and the grid; the accents, the gate
-/// and the action; how the voices after the first are derived; what each
-/// port carries.
+/// shape over their spread, the group and the grid; how the voices after
+/// the first are derived; what each port carries; the accents, the gate and
+/// the action, the one page of three.
 pub const FIELDS: [Setting; 19] = [
     Setting::Length,
     Setting::Chance,
@@ -358,9 +358,6 @@ pub const FIELDS: [Setting; 19] = [
     Setting::Variation,
     Setting::Group,
     Setting::Grid,
-    Setting::Accents,
-    Setting::Gate,
-    Setting::Reroll,
     Setting::Modify,
     Setting::Factor(1),
     Setting::Factor(2),
@@ -369,6 +366,9 @@ pub const FIELDS: [Setting; 19] = [
     Setting::Out(1),
     Setting::Out(2),
     Setting::Out(3),
+    Setting::Accents,
+    Setting::Gate,
+    Setting::Reroll,
 ];
 
 /// The signal that sweeps `setting` over all its values when it follows its
@@ -1675,7 +1675,7 @@ mod tests {
 
     use std::vec::Vec;
 
-    use super::{FIELDS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep};
+    use super::{FIELDS, PAGE_ROWS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep};
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
     use crate::fmt::TextBuf;
@@ -1698,6 +1698,37 @@ mod tests {
         }
         assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 1, "one action");
         assert_eq!(PAGES, 5);
+        // Each page a whole group of settings, as the guide lists them.
+        let pages: [&[Setting]; PAGES] = [
+            &[
+                Setting::Length,
+                Setting::Chance,
+                Setting::Density,
+                Setting::Legato,
+            ],
+            &[
+                Setting::Skew,
+                Setting::Variation,
+                Setting::Group,
+                Setting::Grid,
+            ],
+            &[
+                Setting::Modify,
+                Setting::Factor(1),
+                Setting::Factor(2),
+                Setting::Factor(3),
+            ],
+            &[
+                Setting::Out(0),
+                Setting::Out(1),
+                Setting::Out(2),
+                Setting::Out(3),
+            ],
+            &[Setting::Accents, Setting::Gate, Setting::Reroll],
+        ];
+        for (page, settings) in FIELDS.chunks(PAGE_ROWS).zip(pages) {
+            assert_eq!(page, settings);
+        }
         assert_eq!(FIELDS.len(), Setting::ALL.len());
         for setting in Setting::ALL {
             assert!(FIELDS.contains(&setting), "{setting:?}");
