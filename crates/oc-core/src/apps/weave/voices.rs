@@ -354,13 +354,7 @@ mod tests {
     #[test]
     fn an_edit_of_the_first_voice_sways_the_others_without_deciding() {
         use crate::apps::weave::pattern::{Beat, Edit};
-        let drawn = |play, accent| Beat {
-            play,
-            tie: 42,
-            weight: 127,
-            fixed: None,
-            accent,
-        };
+        let drawn = |play, accent| Beat::drawn(play, 42, 127, accent);
         for voice in 0..3 {
             for rank in 1..=254_u8 {
                 let beat = drawn(rank, rank);

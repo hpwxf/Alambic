@@ -52,8 +52,25 @@ pub enum Edit {
 }
 
 impl Edit {
-    /// In the order of their two bits in [`Edits`].
-    const ALL: [Self; 4] = [Self::Drawn, Self::Normal, Self::Accent, Self::Silence];
+    /// Its two bits, in [`Marks`] and [`Edits`].
+    const fn bits(self) -> u16 {
+        match self {
+            Self::Drawn => 0,
+            Self::Normal => 1,
+            Self::Accent => 2,
+            Self::Silence => 3,
+        }
+    }
+
+    /// The edit of the two low bits of `bits`.
+    const fn from_bits(bits: u16) -> Self {
+        match bits & 0b11 {
+            0 => Self::Drawn,
+            1 => Self::Normal,
+            2 => Self::Accent,
+            _ => Self::Silence,
+        }
+    }
 
     /// `drawn` as the first voice plays it under this edit.
     #[must_use]
@@ -94,7 +111,7 @@ impl Edits {
             return Edit::Drawn;
         }
         let bits = (self.0 >> (2 * index)) & 0b11;
-        Edit::ALL[usize::try_from(bits).unwrap_or(0)]
+        Edit::from_bits(u16::try_from(bits).unwrap_or(0))
     }
 
     /// Sets step `index`'s edit; nothing past the last.
@@ -102,9 +119,8 @@ impl Edits {
         if index >= MAX_STEPS {
             return;
         }
-        let bits = Edit::ALL.iter().position(|&each| each == edit).unwrap_or(0) as u64;
         let shift = 2 * index;
-        self.0 = (self.0 & !(0b11 << shift)) | (bits << shift);
+        self.0 = (self.0 & !(0b11 << shift)) | (u64::from(edit.bits()) << shift);
     }
 }
 
@@ -181,12 +197,61 @@ pub struct Beat {
     pub tie: u8,
     /// Its share of its group's periods, against the others', 0 to 254.
     pub weight: u8,
-    /// Its duration of its own, given in the editor, which a draw leaves:
-    /// `None` for a share by weight.
-    pub fixed: Option<Ticks>,
     /// The step, if it plays, is accented when this is under the accents'
     /// threshold, or is [`ACCENTED`].
     pub accent: u8,
+    /// Its duration of its own and its edit, which the editor sets.
+    marks: Marks,
+}
+
+/// A step's duration of its own and its edit, in two bytes, so that a
+/// [`Beat`] takes six and the largest applet stays small (journal/D-038):
+/// the duration in ticks plus one in the low eleven bits, 0 for a share by
+/// weight, the [`Edit`] in the next two, three bits spare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Marks(u16);
+
+impl Marks {
+    /// The bits of the duration.
+    const FIXED: u16 = (1 << 11) - 1;
+
+    /// Where the edit's bits start.
+    const EDIT_SHIFT: u32 = 11;
+
+    /// No duration of its own, no edit.
+    const NONE: Self = Self(0);
+
+    /// The longest duration it keeps, in ticks: past a group of 32 periods
+    /// of 48 ticks, the longest the editor gives.
+    const LONGEST: u16 = Self::FIXED - 1;
+
+    /// Its duration of its own, `None` for a share by weight.
+    const fn fixed(self) -> Option<Ticks> {
+        match self.0 & Self::FIXED {
+            0 => None,
+            kept => Some(Ticks(kept - 1)),
+        }
+    }
+
+    /// With `fixed` as its duration, at most [`Self::LONGEST`].
+    const fn with_fixed(self, fixed: Option<Ticks>) -> Self {
+        let kept = match fixed {
+            None => 0,
+            Some(Ticks(ticks)) if ticks > Self::LONGEST => Self::LONGEST + 1,
+            Some(Ticks(ticks)) => ticks + 1,
+        };
+        Self((self.0 & !Self::FIXED) | kept)
+    }
+
+    /// Its edit.
+    const fn edit(self) -> Edit {
+        Edit::from_bits(self.0 >> Self::EDIT_SHIFT)
+    }
+
+    /// With `edit` as its edit.
+    const fn with_edit(self, edit: Edit) -> Self {
+        Self((self.0 & Self::FIXED) | (edit.bits() << Self::EDIT_SHIFT))
+    }
 }
 
 impl Beat {
@@ -195,9 +260,34 @@ impl Beat {
         play: PLAYING,
         tie: RANK_DRAWN_MAX,
         weight: MIDDLE_WEIGHT,
-        fixed: None,
         accent: PLAIN,
+        marks: Marks::NONE,
     };
+
+    /// A beat of these drawn ranks, no duration of its own, no edit.
+    #[must_use]
+    pub const fn drawn(play: u8, tie: u8, weight: u8, accent: u8) -> Self {
+        Self {
+            play,
+            tie,
+            weight,
+            accent,
+            marks: Marks::NONE,
+        }
+    }
+
+    /// Its duration of its own, given in the editor, which a draw leaves:
+    /// `None` for a share by weight.
+    #[must_use]
+    pub const fn fixed(self) -> Option<Ticks> {
+        self.marks.fixed()
+    }
+
+    /// What the editor set on it, over its draw.
+    #[must_use]
+    pub const fn edit(self) -> Edit {
+        self.marks.edit()
+    }
 
     /// Whether the step plays with `rhythm`.
     #[must_use]
@@ -222,10 +312,8 @@ impl Beat {
 /// The steps' beats, the one reached, and the generator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pattern {
-    /// Each step's beat as drawn.
+    /// Each step's beat as drawn, with what the editor set over it.
     beats: [Beat; MAX_STEPS],
-    /// What the editor set over them.
-    edits: Edits,
     length: u8,
     /// The step reached last, `None` while armed: before the first clock or
     /// after a reset, the next group starts on the first step.
@@ -239,7 +327,6 @@ impl Pattern {
     /// written in place before it draws (journal/D-057).
     pub(crate) const BLANK: Self = Self {
         beats: [Beat::PLAYING; MAX_STEPS],
-        edits: Edits::NONE,
         length: 1,
         position: None,
         seed: SEED,
@@ -267,11 +354,18 @@ impl Pattern {
             plays: self.beats.map(|beat| beat.play),
             ties: self.beats.map(|beat| beat.tie),
             weights: self.beats.map(|beat| beat.weight),
-            durations: self
-                .beats
-                .map(|beat| beat.fixed.map_or(0, |Ticks(ticks)| ticks.saturating_add(1))),
+            durations: self.beats.map(|beat| {
+                beat.fixed()
+                    .map_or(0, |Ticks(ticks)| ticks.saturating_add(1))
+            }),
             accents: self.beats.map(|beat| beat.accent),
-            edits: self.edits,
+            edits: {
+                let mut edits = Edits::NONE;
+                for (index, beat) in self.beats.iter().enumerate() {
+                    edits.set(index, beat.edit());
+                }
+                edits
+            },
         }
     }
 
@@ -285,11 +379,12 @@ impl Pattern {
                 play: ranks.plays[index].min(RANK_DRAWN_MAX),
                 tie: ranks.ties[index],
                 weight: ranks.weights[index].min(RANK_DRAWN_MAX),
-                fixed: ranks.durations[index].checked_sub(1).map(Ticks),
                 accent: ranks.accents[index].clamp(1, RANK_DRAWN_MAX),
+                marks: Marks::NONE
+                    .with_fixed(ranks.durations[index].checked_sub(1).map(Ticks))
+                    .with_edit(ranks.edits.get(index)),
             };
         }
-        self.edits = ranks.edits;
     }
 
     /// Takes ranks a patch kept before the accents back, drawing each
@@ -313,7 +408,6 @@ impl Pattern {
     /// come: what a freeze publishes (journal/D-049).
     pub fn adopt_beats(&mut self, edited: &Self) {
         self.beats = edited.beats;
-        self.edits = edited.edits;
     }
 
     /// Steps in the loop.
@@ -371,17 +465,23 @@ impl Pattern {
         self.edit(index).over(self.drawn(index))
     }
 
-    /// Step `index`'s beat as drawn, under its edit: what the other voices
-    /// read; one that plays past the last.
+    /// Step `index`'s beat as drawn, its edit taken off: what the other
+    /// voices read; one that plays past the last.
     #[must_use]
     pub fn drawn(&self, index: usize) -> Beat {
-        self.beats.get(index).copied().unwrap_or(Beat::PLAYING)
+        let beat = self.beats.get(index).copied().unwrap_or(Beat::PLAYING);
+        Beat {
+            marks: beat.marks.with_edit(Edit::Drawn),
+            ..beat
+        }
     }
 
     /// What the editor set on step `index`.
     #[must_use]
     pub fn edit(&self, index: usize) -> Edit {
-        self.edits.get(index)
+        self.beats
+            .get(index)
+            .map_or(Edit::Drawn, |beat| beat.edit())
     }
 
     /// Every step's duration weight, those past the loop too.
@@ -393,20 +493,22 @@ impl Pattern {
     /// Sets what the editor holds over step `index`'s draw, which stays
     /// under it; nothing past the last step.
     pub fn set_edit(&mut self, index: usize, edit: Edit) {
-        self.edits.set(index, edit);
+        if let Some(beat) = self.beats.get_mut(index) {
+            beat.marks = beat.marks.with_edit(edit);
+        }
     }
 
     /// Every step's duration of its own, those past the loop too.
     #[must_use]
     pub fn fixed(&self) -> [Option<Ticks>; MAX_STEPS] {
-        self.beats.map(|beat| beat.fixed)
+        self.beats.map(Beat::fixed)
     }
 
     /// Gives step `index` a duration of its own, or `None` to share by
     /// weight; nothing past the last step.
     pub fn set_fixed(&mut self, index: usize, fixed: Option<Ticks>) {
         if let Some(beat) = self.beats.get_mut(index) {
-            beat.fixed = fixed;
+            beat.marks = beat.marks.with_fixed(fixed);
         }
     }
 
@@ -436,14 +538,13 @@ impl Pattern {
         let tie = self.rank();
         let weight = self.rank();
         let accent = self.accent_rank();
-        let fixed = self.beats[index].fixed;
-        self.edits.set(index, Edit::Drawn);
+        let fixed = self.beats[index].fixed();
         self.beats[index] = Beat {
             play,
             tie,
             weight,
-            fixed,
             accent,
+            marks: Marks::NONE.with_fixed(fixed),
         };
     }
 
@@ -554,6 +655,33 @@ mod tests {
         }
         pattern.set_edit(2, Edit::Drawn);
         assert_eq!(pattern.beat(2), drawn, "the draw back as it was");
+    }
+
+    #[test]
+    fn a_beat_takes_six_bytes() {
+        // Four ranks of a byte, then its duration and its edit in two.
+        assert_eq!(core::mem::size_of::<super::Beat>(), 6);
+    }
+
+    #[test]
+    fn the_marks_keep_a_duration_and_an_edit_apart() {
+        use super::{Marks, Ticks};
+        let all = [Edit::Drawn, Edit::Normal, Edit::Accent, Edit::Silence];
+        let durations = [None, Some(Ticks(0)), Some(Ticks(1)), Some(Ticks(32 * 48))];
+        for fixed in durations {
+            for edit in all {
+                let marks = Marks::NONE.with_fixed(fixed).with_edit(edit);
+                assert_eq!((marks.fixed(), marks.edit()), (fixed, edit));
+                for other in all {
+                    assert_eq!(marks.with_edit(other).fixed(), fixed, "{other:?}");
+                }
+                for other in durations {
+                    assert_eq!(marks.with_fixed(other).edit(), edit, "{other:?}");
+                }
+            }
+        }
+        let longest = Marks::NONE.with_fixed(Some(Ticks(u16::MAX)));
+        assert_eq!(longest.fixed(), Some(Ticks(Marks::LONGEST)), "at most");
     }
 
     #[test]
