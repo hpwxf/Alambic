@@ -9,9 +9,11 @@
 //! one on `RESET` arms the lanes, so the next clock plays step 1.
 //!
 //! The four ports, `OUT1` to `OUT4`, each carry what its setting picks: a
-//! lane, its accented hits, or `LOOP`, step 1 of `PRIME`'s loop. A signal is
-//! high from the clock's rising edge that reaches its step until the clock
-//! falls, so it needs no tempo and every pulse ends before the next.
+//! lane, its accented hits, its gates, or `LOOP`, step 1 of `PRIME`'s loop.
+//! A hit is high from the clock's rising edge that reaches its step until
+//! the clock falls, so it needs no tempo and every pulse ends before the
+//! next. A gate lasts `GATE` percent of the steps to its lane's next hit, at
+//! the clock's measured period, and falls at least a tick before that hit.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the input submenu of a setting that takes one.
@@ -95,13 +97,17 @@ pub enum Signal {
     Hits(u8),
     /// Lane `0` to `3`'s accented hits.
     Accents(u8),
+    /// Lane `0` to `3`'s hits held as gates, for `GATE` percent of the
+    /// steps to the lane's next hit.
+    Gates(u8),
     /// Step 1 of `PRIME`'s loop.
     Loop,
 }
 
 /// The signals' names, in the order of their indices.
-pub const SIGNAL_NAMES: [&str; 9] = [
-    "TRIG1", "TRIG2", "TRIG3", "TRIG4", "ACC1", "ACC2", "ACC3", "ACC4", "LOOP",
+pub const SIGNAL_NAMES: [&str; 13] = [
+    "TRIG1", "TRIG2", "TRIG3", "TRIG4", "ACC1", "ACC2", "ACC3", "ACC4", "GATE1", "GATE2", "GATE3",
+    "GATE4", "LOOP",
 ];
 
 impl Signal {
@@ -111,7 +117,8 @@ impl Signal {
         match self {
             Self::Hits(lane) => lane as usize,
             Self::Accents(lane) => LANES + lane as usize,
-            Self::Loop => 2 * LANES,
+            Self::Gates(lane) => 2 * LANES + lane as usize,
+            Self::Loop => 3 * LANES,
         }
     }
 
@@ -126,16 +133,19 @@ impl Signal {
             Self::Hits(index as u8)
         } else if index < 2 * LANES {
             Self::Accents((index - LANES) as u8)
+        } else if index < 3 * LANES {
+            Self::Gates((index - 2 * LANES) as u8)
         } else {
             Self::Loop
         }
     }
 
-    /// Whether it is high on `beat`.
+    /// Whether it is high on `beat`, while the clock is: a gate's hit
+    /// (which then lasts as its lane's gate says).
     #[must_use]
     pub const fn on(self, beat: &Beat) -> bool {
         match self {
-            Self::Hits(lane) => beat.hits[lane as usize % LANES],
+            Self::Hits(lane) | Self::Gates(lane) => beat.hits[lane as usize % LANES],
             Self::Accents(lane) => beat.accents[lane as usize % LANES],
             Self::Loop => beat.first,
         }
@@ -158,11 +168,13 @@ pub enum Setting {
     Factor(u8),
     /// What port `0` to `3` carries.
     Out(u8),
+    /// A gate's length, in percent of the steps to its lane's next hit.
+    Gate,
 }
 
 impl Setting {
     /// Every setting, in the order of the parameters.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Bank,
         Self::Prime,
         Self::Modify,
@@ -175,6 +187,7 @@ impl Setting {
         Self::Out(1),
         Self::Out(2),
         Self::Out(3),
+        Self::Gate,
     ];
 
     /// Its parameter's index.
@@ -187,6 +200,7 @@ impl Setting {
             Self::Accent => 3,
             Self::Factor(lane) => 4 + lane as usize,
             Self::Out(port) => 8 + port as usize,
+            Self::Gate => 12,
         }
     }
 
@@ -196,6 +210,7 @@ impl Setting {
         match self {
             Self::Prime => Some(0),
             Self::Factor(lane) => Some(1 + lane as usize),
+            Self::Gate => Some(1 + LANES),
             _ => None,
         }
     }
@@ -213,6 +228,8 @@ impl Setting {
             Self::Prime => Rate::new((1, bank.size() as i32), 1, (1, 100)),
             // Three a volt: the sixteen factors over 5 V.
             Self::Factor(_) => Rate::new((0, MAX_FACTOR as i32), 0, (3, 1_000)),
+            // 20 % a volt.
+            Self::Gate => Rate::new((1, 100), 1, (1, 50)),
             _ => return None,
         };
         Some(rate)
@@ -226,8 +243,9 @@ impl Setting {
 }
 
 /// The fields in the order the left encoder walks them and the screen lists
-/// them, four a page: the pattern and its accents; the factors; the ports.
-pub const FIELDS: [Setting; 12] = Setting::ALL;
+/// them, four a page: the pattern and its accents; the factors; the ports;
+/// the gates' length.
+pub const FIELDS: [Setting; 13] = Setting::ALL;
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input, `PRIME` over `bank`'s patterns; `None` for a setting that takes no
@@ -243,7 +261,7 @@ pub fn sweep(setting: Setting, bank: Bank) -> Option<(MilliVolts, MilliVolts)> {
     clippy::cast_possible_truncation,
     reason = "every bound here is below a hundred; `From` is not `const`"
 )]
-pub const PARAM_SPECS: [ParamSpec; 12] = [
+pub const PARAM_SPECS: [ParamSpec; 13] = [
     ParamSpec::choice("BANK", &BANK_NAMES),
     ParamSpec::number("PRIME", (1, MAX_PATTERNS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::choice("MODIFY", &MODIFY_NAMES),
@@ -256,6 +274,7 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
     ParamSpec::choice("OUT2", &SIGNAL_NAMES),
     ParamSpec::choice("OUT3", &SIGNAL_NAMES),
     ParamSpec::choice("OUT4", &SIGNAL_NAMES),
+    ParamSpec::number("GATE", (1, 100), 1, 0, Unit::Percent).assignable(),
 ];
 
 /// What `CATALYST` can be read for: `PRIME`'s step reached last, from 1.
@@ -285,6 +304,8 @@ pub struct Settings {
     pub factors: [u8; LANES],
     /// What each port carries.
     pub outs: [Signal; CV_CHANNELS],
+    /// A gate's length, in percent of the steps to its lane's next hit.
+    pub gate_percent: u8,
 }
 
 impl Settings {
@@ -303,6 +324,7 @@ impl Settings {
             Signal::Hits(2),
             Signal::Hits(3),
         ],
+        gate_percent: 50,
     };
 
     /// The value of a setting that takes an input, as a number: `PRIME`
@@ -311,6 +333,7 @@ impl Settings {
         match setting {
             Setting::Prime => i32::from(self.prime) + 1,
             Setting::Factor(lane) => i32::from(self.factors[usize::from(lane) % LANES]),
+            Setting::Gate => i32::from(self.gate_percent),
             _ => 0,
         }
     }
@@ -324,6 +347,7 @@ impl Settings {
                 self.factors[usize::from(lane) % LANES] =
                     u8::try_from(value.clamp(0, i32::from(MAX_FACTOR))).unwrap_or(0);
             }
+            Setting::Gate => self.gate_percent = u8::try_from(value.clamp(1, 100)).unwrap_or(1),
             _ => {}
         }
     }
@@ -372,8 +396,49 @@ pub struct CatalystApp {
     selected: usize,
     /// `CLOCK` and `RESET` on the last tick, for their rising edges.
     high: [bool; 2],
+    /// Each lane's gate.
+    gates: [LaneGate; LANES],
     outputs: [MilliVolts; CV_CHANNELS],
 }
+
+/// A lane's gate: open for a time from a hit, or while the clock is high
+/// until the tempo is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LaneGate {
+    /// Time left open.
+    micros: u32,
+    /// Whether it follows the clock rather than a time: the tempo was
+    /// unknown at its hit.
+    follows_clock: bool,
+    /// Whether it is kept low on this tick, so that a hit while the gate is
+    /// still open shows a rising edge.
+    gap: bool,
+    /// Whether it was open on the last tick: a hit then keeps it low for
+    /// this one, even if its time ran out on this very tick.
+    was_open: bool,
+}
+
+impl LaneGate {
+    /// Shut.
+    const SHUT: Self = Self {
+        micros: 0,
+        follows_clock: false,
+        gap: false,
+        was_open: false,
+    };
+
+    /// Whether it is open now, the clock being `clock`.
+    const fn open(self, clock: bool) -> bool {
+        !self.gap && (self.micros > 0 || (self.follows_clock && clock))
+    }
+}
+
+/// The shortest gate.
+const MIN_GATE_MICROS: u32 = 1_000;
+
+/// What a full gate leaves low before its lane's next hit: a tick, so that
+/// an envelope sees the next hit's rising edge.
+const GATE_REST_MICROS: u32 = 1_000;
 
 impl CatalystApp {
     /// The default settings, armed.
@@ -398,6 +463,7 @@ impl CatalystApp {
                 assign_menu: AssignMenu::new(),
                 selected: 0,
                 high: [false; 2],
+                gates: [LaneGate::SHUT; LANES],
                 outputs: [0; CV_CHANNELS],
             },
             token,
@@ -457,6 +523,10 @@ impl CatalystApp {
         let assigned = &assigned.as_ref();
         self.assign_menu.read(input, assigned);
         self.tempo.advance(input.elapsed_micros);
+        for gate in &mut self.gates {
+            gate.micros = gate.micros.saturating_sub(input.elapsed_micros);
+            gate.gap = false;
+        }
 
         let [clock, reset] = [input.triggers[0], input.triggers[1]];
         if reset && !self.high[1] {
@@ -467,21 +537,56 @@ impl CatalystApp {
             let latched = self.with_inputs(assigned);
             let prime = latched.prime();
             self.prime_length = prime.length();
-            self.beat = self
-                .lanes
-                .advance(&latched.patterns(), prime, latched.accent);
+            let patterns = latched.patterns();
+            self.beat = self.lanes.advance(&patterns, prime, latched.accent);
+            self.open_gates(&patterns, latched.gate_percent);
         }
         self.high = [clock, reset];
 
         let playing = clock && self.lanes.step().is_some();
         self.outputs = core::array::from_fn(|port| {
-            if playing && self.settings.outs[port].on(&self.beat) {
-                HIGH_MV
-            } else {
-                0
-            }
+            let high = match self.settings.outs[port] {
+                Signal::Gates(lane) => self.gates[usize::from(lane) % LANES].open(clock),
+                other => playing && other.on(&self.beat),
+            };
+            if high { HIGH_MV } else { 0 }
         });
+        for gate in &mut self.gates {
+            gate.was_open = gate.open(clock);
+        }
         self.outputs
+    }
+
+    /// Opens the gate of each lane the step just reached hits: for
+    /// `percent` of the steps to the lane's next hit, at the clock's
+    /// measured period, at most until a tick before that hit; while the
+    /// period is unknown, for as long as the clock is high. A gate still
+    /// open is kept low for this tick first.
+    fn open_gates(&mut self, patterns: &[Pattern; LANES], percent: u8) {
+        let Some(step) = self.lanes.step() else {
+            return;
+        };
+        let at = usize::try_from(step).unwrap_or(0);
+        let period = self.tempo.period_micros();
+        for (lane, gate) in self.gates.iter_mut().enumerate() {
+            if !self.beat.hits[lane] {
+                gate.follows_clock = false;
+                continue;
+            }
+            gate.gap = gate.was_open;
+            if let Some(period) = period {
+                let span =
+                    u64::from(period) * u64::try_from(patterns[lane].gap_after(at)).unwrap_or(1);
+                let share = span * u64::from(percent) / 100;
+                let longest = span.saturating_sub(u64::from(GATE_REST_MICROS));
+                let micros = share.min(longest).max(u64::from(MIN_GATE_MICROS));
+                gate.micros = u32::try_from(micros).unwrap_or(u32::MAX);
+                gate.follows_clock = false;
+            } else {
+                gate.micros = 0;
+                gate.follows_clock = true;
+            }
+        }
     }
 
     /// The panel's settings, each input applied as it reads now.
@@ -566,6 +671,7 @@ impl CatalystApp {
                 "{}",
                 SIGNAL_NAMES[settings.outs[usize::from(port) % CV_CHANNELS].index()]
             ),
+            Setting::Gate => write!(out, "{}%", settings.gate_percent),
         };
     }
 
@@ -682,7 +788,16 @@ impl CatalystApp {
     /// accented when last played, a dot on a rest; the step reached in
     /// inverse video.
     fn render_lanes(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let patterns = self.with_inputs(assigned).patterns();
+        let latched = self.with_inputs(assigned);
+        let patterns = latched.patterns();
+        let percent = latched.gate_percent;
+        // The lanes some port carries as gates, whose gates are drawn.
+        let gated: [bool; LANES] = core::array::from_fn(|lane| {
+            self.settings
+                .outs
+                .iter()
+                .any(|&out| out == Signal::Gates(u8::try_from(lane).unwrap_or(0)))
+        });
         let reached = self
             .lanes
             .step()
@@ -692,6 +807,9 @@ impl CatalystApp {
             let bottom = top + CELL_HEIGHT;
             let played = self.lanes.played(index);
             let length = usize::from(pattern.length());
+            if gated[index] {
+                Self::render_gates(frame, *pattern, top, percent);
+            }
             for (column, step) in (0..).zip(0..length) {
                 let x = column * CELL_WIDTH;
                 if pattern.hits_at(step) {
@@ -714,6 +832,29 @@ impl CatalystApp {
                 if reached.is_some_and(|reached| reached % length == step) {
                     gfx::fill_rect(frame, x, top, CELL_WIDTH, CELL_HEIGHT, Ink::Invert);
                 }
+            }
+        }
+    }
+
+    /// The gates of a lane some port carries as gates: from each hit, a
+    /// line along the top of its cells as long as the gate, `percent` of the
+    /// steps to the next hit, cut at the lane's end.
+    fn render_gates(frame: &mut FrameBuffer, pattern: Pattern, top: i32, percent: u8) {
+        let length = usize::from(pattern.length());
+        let end = i32::try_from(length).unwrap_or(0) * CELL_WIDTH;
+        for (column, step) in (0..).zip(0..length) {
+            if !pattern.hits_at(step) {
+                continue;
+            }
+            let x = column * CELL_WIDTH + 1;
+            let gap = i32::try_from(pattern.gap_after(step)).unwrap_or(1);
+            // A pixel short of the next hit's cell, so that two gates in a
+            // row stay apart, as the gate falls before the next hit.
+            let width = (gap * CELL_WIDTH * i32::from(percent) / 100)
+                .min(gap * CELL_WIDTH - 2)
+                .min(end - x);
+            if width > 0 {
+                gfx::hline(frame, x, top, width, Ink::Lit);
             }
         }
     }
@@ -813,6 +954,7 @@ impl App for CatalystApp {
                 settings.factors[usize::from(lane) % LANES],
             ))),
             Setting::Out(port) => choice(settings.outs[usize::from(port) % CV_CHANNELS].index()),
+            Setting::Gate => Some(ParamValue::Number(i32::from(settings.gate_percent))),
         }
     }
 
@@ -842,6 +984,9 @@ impl App for CatalystApp {
             (Setting::Out(port), ParamValue::Choice(signal)) => {
                 settings.outs[usize::from(port) % CV_CHANNELS] =
                     Signal::from_index(usize::from(signal));
+            }
+            (Setting::Gate, ParamValue::Number(percent)) => {
+                settings.set_number(Setting::Gate, percent);
             }
             _ => {}
         }
@@ -920,7 +1065,7 @@ mod tests {
                 "{index}"
             );
         }
-        assert_eq!(PAGES, 3);
+        assert_eq!(PAGES, 4);
         assert_eq!(FIELDS.len(), PARAM_SPECS.len());
     }
 
@@ -1086,5 +1231,96 @@ mod tests {
         }
         // Step 5: a hit, not accented after an accent, not the first.
         assert_eq!(tick(&mut app, true, false), [5_000, 0, 0, 5_000]);
+    }
+
+    /// `OUT1` on `GATE1`, `GATE` at `percent`; lane 1 four on the floor.
+    fn gated(percent: i32) -> Standalone<CatalystApp> {
+        let mut app = Standalone::new(CatalystApp::new());
+        let gate1 = u8::try_from(Signal::Gates(0).index()).unwrap();
+        app.set(Setting::Out(0).param(), ParamValue::Choice(gate1))
+            .unwrap();
+        app.set(Setting::Gate.param(), ParamValue::Number(percent))
+            .unwrap();
+        app
+    }
+
+    /// `OUT1` over `ms` ticks of 1 ms, a clock of 10 ms high for 3.
+    fn gate_levels(app: &mut Standalone<CatalystApp>, ms: usize) -> Vec<bool> {
+        (0..ms)
+            .map(|ms| tick(app, ms % 10 < 3, false)[0] > 0)
+            .collect()
+    }
+
+    #[test]
+    fn until_the_tempo_is_known_a_gate_follows_the_clock() {
+        let mut app = gated(50);
+        let levels = gate_levels(&mut app, 10);
+        assert_eq!(
+            &levels[..4],
+            [true, true, true, false],
+            "the clock's high time"
+        );
+    }
+
+    #[test]
+    fn a_gate_lasts_its_share_of_the_steps_to_the_next_hit() {
+        let mut app = gated(50);
+        let levels = gate_levels(&mut app, 80);
+        // The hit on step 5, at 40 ms, the period known: half of four
+        // steps of 10 ms.
+        let high: usize = levels[40..80].iter().filter(|&&high| high).count();
+        assert_eq!(high, 20);
+        assert!(levels[40] && levels[59] && !levels[60]);
+    }
+
+    #[test]
+    fn a_full_gate_falls_for_a_tick_before_the_next_hit() {
+        let mut app = gated(100);
+        let levels = gate_levels(&mut app, 130);
+        // Hits on 40, 80 and 120 ms: held to a tick before each next one.
+        assert!(levels[40..79].iter().all(|&high| high));
+        assert!(!levels[79], "a tick low before the hit");
+        assert!(levels[80] && levels[118] && !levels[119] && levels[120]);
+    }
+
+    #[test]
+    fn a_hit_on_the_tick_its_last_gate_ends_still_rises() {
+        let mut app = gated(100);
+        // A clock of 10 ms, its edge for step 9 a millisecond early: the
+        // gate of step 5, 39 ms long, ends on the very tick of that edge.
+        let edges = [0, 10, 20, 30, 40, 50, 60, 70, 79];
+        let levels: Vec<bool> = (0..90)
+            .map(|ms| {
+                let clock = edges.iter().any(|&edge| (edge..edge + 3).contains(&ms));
+                tick(&mut app, clock, false)[0] > 0
+            })
+            .collect();
+        assert!(levels[78], "the gate of step 5, still open");
+        assert!(!levels[79], "a tick low on the early hit");
+        assert!(levels[80], "then the new gate");
+    }
+
+    #[test]
+    fn a_gate_is_drawn_on_its_lane_only_when_a_port_carries_it() {
+        use crate::framebuffer::FrameBuffer;
+        // Lane 1's top row, from its first hit: lit only as a gate.
+        let lit = |app: &Standalone<CatalystApp>| {
+            let mut frame = FrameBuffer::new();
+            app.render_lanes(&mut frame, &app.assigned());
+            // The first hit's line, up to the next hit's cell.
+            (0..33)
+                .filter(|&x| frame.pixel(x, super::LANES_TOP))
+                .count()
+        };
+        let mut app = gated(50);
+        assert_eq!(lit(&app), 16, "half of four steps of 8 pixels");
+        app.set(Setting::Gate.param(), ParamValue::Number(100))
+            .unwrap();
+        assert_eq!(lit(&app), 30, "the whole gap, a pixel short each side");
+        app.set(Setting::Gate.param(), ParamValue::Number(50))
+            .unwrap();
+        app.set(Setting::Out(0).param(), ParamValue::Choice(0))
+            .unwrap();
+        assert_eq!(lit(&app), 0, "no port carries the gate");
     }
 }

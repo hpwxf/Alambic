@@ -83,6 +83,7 @@ Plan : [etape-26-catalyst.md](docs/plan/etape-26-catalyst.md).
 
 Lots 26a–26k faits, revue en contexte neuf comprise, puis `PRODUCT`, `MOTHER` à 30 motifs, leurs noms à l'écran, leur catalogue et le *Back* du panneau des guides ([etape-26.md](docs/plan/avancement/etape-26.md)). Reste :
 
-* 26l — essai sur le module (`TESTING.md` 9.3s), clôture.
+* 26l — les sorties `GATE1`–`GATE4` (branche `catalyst-gate`) ;
+* 26m — essai sur le module (`TESTING.md` 9.3s), clôture.
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).

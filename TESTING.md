@@ -1495,7 +1495,13 @@ into drum voices or a scope.
 6. CV: assign `FACTOR 1` to `CV1` (`SET`) and sweep 0 to 5 V: lane 1 walks
    through the sixteen factors, three a volt. `PRIME` on `CV2`: ten patterns
    a volt, held within the bank.
-7. Cost: `cargo probe stats --fresh 6` with one `CATALYST` and three other
+7. Gates: `OUT1` to `GATE1`, `BANK MOTHER`, `PRIME` on `SON CLAVE`, A into
+   a scope: each gate opens on a hit and lasts half the steps to the next
+   (`GATE 50%`: 1.5, 1.5, 2, 1 and 2 steps); at `GATE 100%` it falls about
+   a millisecond before each next hit; lane 1 shows a line along the top of
+   its cells from each hit. A into `CONTOUR`'s `GATE` (`MODE GATE`): a long
+   envelope per hit, its length following the rhythm.
+8. Cost: `cargo probe stats --fresh 6` with one `CATALYST` and three other
    instances; the loop's `update` + `render` stay well under 1 ms, `audio`
    unchanged.
 

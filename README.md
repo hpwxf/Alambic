@@ -266,10 +266,11 @@ settings give the same groove.
 * `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
   hits too, never twice in a row.
 * `OUT1` to `OUT4` pick what each output carries: a lane (`TRIG1`–`TRIG4`),
-  its accented hits alone (`ACC1`–`ACC4`), or `LOOP`. A hit is high while the clock
-  is.
+  its accented hits alone (`ACC1`–`ACC4`), its hits held as gates
+  (`GATE1`–`GATE4`, for `GATE` percent of the steps to the lane's next hit),
+  or `LOOP`. A hit is high while the clock is.
 
-`PRIME` and the factors can take an input. Every setting, the banks and the
+`PRIME`, the factors and `GATE` can take an input. Every setting, the banks and the
 screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);
 every pattern drawn, and the formulas:
 [`crates/oc-core/src/apps/catalyst/PATTERNS.md`](crates/oc-core/src/apps/catalyst/PATTERNS.md).
