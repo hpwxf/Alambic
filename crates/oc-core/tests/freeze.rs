@@ -323,3 +323,24 @@ fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
         assert_ne!(drawn(&engine), held, "{id:?}: drawing again");
     }
 }
+
+#[test]
+fn weave_takes_the_long_press_in_its_editor_and_leaves_it_outside() {
+    use oc_core::apps::weave::WeaveApp;
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Weave);
+    tick(&mut engine, false);
+    // In the step editor: the long press draws the step anew, no freeze.
+    click(&mut engine, Button::LeftEncoder);
+    assert!(
+        engine.app::<WeaveApp>().editing().is_some(),
+        "in the editor"
+    );
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), None, "the editor's long press");
+    // Out of it: the long press freezes.
+    click(&mut engine, Button::LeftEncoder);
+    assert!(engine.app::<WeaveApp>().editing().is_none());
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), Some(0), "the freeze");
+}
