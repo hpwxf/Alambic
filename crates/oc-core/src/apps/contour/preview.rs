@@ -106,6 +106,30 @@ enum Timing {
     Middle,
 }
 
+/// The heights a stage runs between, in fractions of full scale.
+#[derive(Debug, Clone, Copy)]
+struct Heights {
+    /// At the stage's start.
+    from: f32,
+    /// At its end.
+    to: f32,
+}
+
+impl Heights {
+    /// From `from` to `to`.
+    const fn ramp(from: f32, to: f32) -> Self {
+        Self { from, to }
+    }
+
+    /// A plateau at `level`.
+    const fn flat(level: f32) -> Self {
+        Self {
+            from: level,
+            to: level,
+        }
+    }
+}
+
 /// One stage of a staged model: its share of the width, the heights it
 /// spans, the phase that plays it and the setting that highlights it.
 #[derive(Debug, Clone, Copy)]
@@ -114,10 +138,8 @@ struct Stage {
     weight: f32,
     /// Normalised end, once the stages share the width.
     end: f32,
-    /// Height at the start.
-    from: f32,
-    /// Height at the end.
-    to: f32,
+    /// The heights it runs between.
+    heights: Heights,
     /// How the height runs between them.
     curve: Curve,
     /// The phase that plays it, if any.
@@ -132,7 +154,7 @@ impl Stage {
     /// A stage of `weight`, not yet placed.
     const fn new(
         weight: f32,
-        (from, to): (f32, f32),
+        heights: Heights,
         curve: Curve,
         phase: Phase,
         timing: Timing,
@@ -141,8 +163,7 @@ impl Stage {
         Self {
             weight,
             end: 0.0,
-            from,
-            to,
+            heights,
             curve,
             phase: Some(phase),
             timing,
@@ -155,8 +176,7 @@ impl Stage {
     const START: Self = Self {
         weight: 0.0,
         end: 0.0,
-        from: 0.0,
-        to: 0.0,
+        heights: Heights::flat(0.0),
         curve: Curve::Flat,
         phase: None,
         timing: Timing::Middle,
@@ -305,7 +325,7 @@ fn adsr(config: &Config, wait: f32) -> Stages {
         list: [
             Stage::new(
                 wait,
-                (0.0, 0.0),
+                Heights::flat(0.0),
                 Curve::Flat,
                 Phase::Delay,
                 Timing::Along(config.delay_us),
@@ -313,7 +333,7 @@ fn adsr(config: &Config, wait: f32) -> Stages {
             ),
             Stage::new(
                 attack,
-                (0.0, 1.0),
+                Heights::ramp(0.0, 1.0),
                 curve,
                 Phase::Attack,
                 Timing::Along(config.attack_us),
@@ -321,7 +341,7 @@ fn adsr(config: &Config, wait: f32) -> Stages {
             ),
             Stage::new(
                 decay,
-                (1.0, level),
+                Heights::ramp(1.0, level),
                 curve,
                 Phase::Decay,
                 Timing::Along(config.decay_us),
@@ -329,7 +349,7 @@ fn adsr(config: &Config, wait: f32) -> Stages {
             ),
             Stage::new(
                 sustain,
-                (level, level),
+                Heights::flat(level),
                 Curve::Flat,
                 Phase::Sustain,
                 Timing::Middle,
@@ -337,7 +357,7 @@ fn adsr(config: &Config, wait: f32) -> Stages {
             ),
             Stage::new(
                 release,
-                (level, 0.0),
+                Heights::ramp(level, 0.0),
                 curve,
                 Phase::Release,
                 Timing::Along(config.release_us),
@@ -361,7 +381,7 @@ fn ad(config: &Config) -> Stages {
         Stage::START,
         Stage::new(
             stage_weight(config.attack_us),
-            (0.0, 1.0),
+            Heights::ramp(0.0, 1.0),
             curve,
             Phase::Attack,
             Timing::Along(config.attack_us),
@@ -369,7 +389,7 @@ fn ad(config: &Config) -> Stages {
         ),
         Stage::new(
             visual_weight(config.hold_us),
-            (1.0, 1.0),
+            Heights::flat(1.0),
             Curve::Flat,
             Phase::Hold,
             hold,
@@ -377,7 +397,7 @@ fn ad(config: &Config) -> Stages {
         ),
         Stage::new(
             stage_weight(config.decay_us),
-            (1.0, 0.0),
+            Heights::ramp(1.0, 0.0),
             curve,
             Phase::Decay,
             Timing::Along(config.decay_us),
@@ -408,7 +428,7 @@ fn vactrol(config: &Config) -> Stages {
             Stage::START,
             Stage::new(
                 visual_weight(attack_us),
-                (0.0, 1.0),
+                Heights::ramp(0.0, 1.0),
                 Curve::Bend(effective),
                 Phase::Attack,
                 Timing::Along(attack_us),
@@ -416,7 +436,7 @@ fn vactrol(config: &Config) -> Stages {
             ),
             Stage::new(
                 0.0,
-                (1.0, 1.0),
+                Heights::flat(1.0),
                 Curve::Flat,
                 Phase::Sustain,
                 Timing::Middle,
@@ -424,7 +444,7 @@ fn vactrol(config: &Config) -> Stages {
             ),
             Stage::new(
                 visual_weight(tail_us),
-                (1.0, 0.0),
+                Heights::ramp(1.0, 0.0),
                 Curve::Vactrol,
                 Phase::Decay,
                 Timing::Along(tail_us),
@@ -449,7 +469,7 @@ fn duck(config: &Config) -> Stages {
             Stage::START,
             Stage::new(
                 attack,
-                (1.0, floor),
+                Heights::ramp(1.0, floor),
                 curve,
                 Phase::Attack,
                 Timing::Along(config.attack_us),
@@ -457,7 +477,7 @@ fn duck(config: &Config) -> Stages {
             ),
             Stage::new(
                 sustain,
-                (floor, floor),
+                Heights::flat(floor),
                 Curve::Flat,
                 Phase::Sustain,
                 Timing::Middle,
@@ -465,7 +485,7 @@ fn duck(config: &Config) -> Stages {
             ),
             Stage::new(
                 release,
-                (floor, 1.0),
+                Heights::ramp(floor, 1.0),
                 curve,
                 Phase::Release,
                 Timing::Along(config.release_us),
@@ -496,7 +516,7 @@ fn double(config: &Config) -> Stages {
             Stage::START,
             Stage::new(
                 attack,
-                (0.0, level),
+                Heights::ramp(0.0, level),
                 curve,
                 Phase::Attack,
                 Timing::Along(config.attack_us),
@@ -504,7 +524,7 @@ fn double(config: &Config) -> Stages {
             ),
             Stage::new(
                 surge,
-                (level, 1.0),
+                Heights::ramp(level, 1.0),
                 curve,
                 Phase::Surge,
                 Timing::Along(config.surge_us),
@@ -512,7 +532,7 @@ fn double(config: &Config) -> Stages {
             ),
             Stage::new(
                 held,
-                (1.0, 1.0),
+                Heights::flat(1.0),
                 Curve::Flat,
                 Phase::Sustain,
                 Timing::Middle,
@@ -520,7 +540,7 @@ fn double(config: &Config) -> Stages {
             ),
             Stage::new(
                 decay,
-                (1.0, 0.0),
+                Heights::ramp(1.0, 0.0),
                 curve,
                 Phase::Decay,
                 Timing::Along(config.decay_us),
@@ -697,10 +717,12 @@ fn eval_stages(config: &Config, layout: &Layout, x: f32) -> f32 {
     for (index, stage) in stages.iter().enumerate() {
         if x < stage.end || index + 1 == stages.len() {
             return match stage.curve {
-                Curve::Flat => stage.from,
-                Curve::Bend(curve) => {
-                    lerp(stage.from, stage.to, seg_bend(x, start, stage.end, curve))
-                }
+                Curve::Flat => stage.heights.from,
+                Curve::Bend(curve) => lerp(
+                    stage.heights.from,
+                    stage.heights.to,
+                    seg_bend(x, start, stage.end, curve),
+                ),
                 Curve::Vactrol => {
                     let ring_norm = permille_to_f32(config.ring);
                     let ring_mix = 0.45 * ring_norm;
