@@ -50,7 +50,7 @@ use crate::fixed;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
 use crate::gfx::Point;
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate};
@@ -466,8 +466,9 @@ const PAGES: usize = 3;
 /// Maximum rows per page.
 pub const PAGE_ROWS: usize = 4;
 
-/// Right edge of a setting's value, left of the input assignment column.
-const VALUE_RIGHT: i32 = 98;
+/// How the settings' rows are laid out, the edges the curve beside `SHAPE`
+/// keeps clear of.
+const LOOK: Look = Look::INVERTED;
 
 /// Left edge of the tempo readout in the title bar under `MODE SYNC`.
 const RATE_LEFT: i32 = 52;
@@ -478,15 +479,15 @@ const SHAPE_WIDEST: &str = "-100%";
 /// Left edge of the curve drawn beside `SHAPE`: centred between where its
 /// label ends and where its widest value begins, fixed whatever the value.
 const SHAPE_ICON_LEFT: i32 = {
-    let label_end = text_end(LIST_LEFT + 1, "SHAPE");
-    let value_left = VALUE_RIGHT - text_end(0, SHAPE_WIDEST) + 1;
+    let label_end = text_end(LOOK.label_left, "SHAPE");
+    let value_left = LOOK.value_right - text_end(0, SHAPE_WIDEST) + 1;
     (label_end + value_left - view::SHAPE_ICON_WIDTH) / 2
 };
 
 // The curve clears its label and the widest value by a pixel at least.
 const _: () = assert!(
-    text_end(LIST_LEFT + 1, "SHAPE") < SHAPE_ICON_LEFT
-        && SHAPE_ICON_LEFT + view::SHAPE_ICON_WIDTH < VALUE_RIGHT - text_end(0, SHAPE_WIDEST)
+    text_end(LOOK.label_left, "SHAPE") < SHAPE_ICON_LEFT
+        && SHAPE_ICON_LEFT + view::SHAPE_ICON_WIDTH < LOOK.value_right - text_end(0, SHAPE_WIDEST)
 );
 
 /// Four CV output ports: all readable by internal routing (journal/D-048).
@@ -1048,7 +1049,7 @@ impl ContourApp {
                     slot: setting.input_slot(),
                     picked: setting == self.selected,
                 },
-                Look::INVERTED,
+                LOOK,
             );
         }
 

@@ -73,6 +73,9 @@ pub const PULSE_MICROS: u32 = 5_000;
 /// second.
 const PAGE_ROWS: usize = 4;
 
+/// How the settings' rows are laid out: the picked row on a lit band.
+const LOOK: Look = Look::BANDED;
+
 /// The values `SHAPE` takes, which scale a fast turn's steps
 /// (journal/D-059).
 const CURVE_VALUES: u32 = 2 * CURVE_TENTHS.unsigned_abs() + 1;
@@ -735,7 +738,7 @@ impl RatchetApp {
                     slot: setting.input_slot(),
                     picked: setting == self.selected(),
                 },
-                Look::BANDED,
+                LOOK,
             );
         }
 

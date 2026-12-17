@@ -287,15 +287,15 @@ const DEFAULTS: [i32; 13] = [
     LONGEST_VCA_DECAY_MS as i32,
 ];
 
-/// Right edge of a setting's value, left of the input's name; of the
-/// title's note too, over `NOTE`'s value.
-const VALUE_RIGHT: i32 = 98;
+/// How the settings' rows are laid out; the title's pitch keeps to their
+/// columns, the note over `NOTE`'s value, the cents over the inputs'.
+const LOOK: Look = Look::INVERTED;
 
 /// The title's pitch: the note over `NOTE`'s value, the cents over the
 /// inputs' column.
 const PITCH: PitchColumns = PitchColumns {
-    note_right: VALUE_RIGHT,
-    cents_right: WIDTH_I32 - 2,
+    note_right: LOOK.value_right,
+    cents_right: LOOK.input_right,
 };
 
 const _: () = assert!(PITCH.fit_after(note::text_end(TITLE_LEFT, AppId::Acidity.name())));
@@ -663,7 +663,7 @@ impl AcidityApp {
                     slot: setting.input_slot(),
                     picked: setting == self.selected(),
                 },
-                Look::INVERTED,
+                LOOK,
             );
         }
         self.trace.draw(frame, TRACE_LEFT, TRACE_TOP);

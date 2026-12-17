@@ -12,7 +12,7 @@ use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 
 /// Right edge of a row's value, where most lists end it.
-pub const VALUE_RIGHT: i32 = 98;
+const VALUE_RIGHT: i32 = 98;
 
 /// How a list lays its rows and shows the picked one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

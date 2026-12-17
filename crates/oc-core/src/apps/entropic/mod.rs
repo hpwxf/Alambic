@@ -345,6 +345,9 @@ const OUTPUT_ROWS: [Setting; 4] = [
 /// Pages of settings: the algorithm, the filter, the output.
 const PAGES: usize = 3;
 
+/// How the settings' rows are laid out: the picked row inverted.
+const LOOK: Look = Look::INVERTED;
+
 /// The most rows a page has: the picture takes the rest of the screen.
 pub const PAGE_ROWS: usize = 4;
 
@@ -802,7 +805,7 @@ impl EntropicApp {
                     slot: setting.input_slot(),
                     picked: setting == self.selected,
                 },
-                Look::INVERTED,
+                LOOK,
             );
         }
         self.view().draw(frame);

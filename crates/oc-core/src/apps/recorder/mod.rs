@@ -41,7 +41,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::arena::Memory;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
@@ -75,8 +75,12 @@ const OVERVIEW_TOP: i32 = (PAGE_ROWS as i32 + 1) * ROW_HEIGHT + 1;
 /// Pixels between the title and the transport's symbol.
 const SYMBOL_GAP: i32 = 3;
 
-/// Right edge of the values.
-const VALUE_RIGHT: i32 = WIDTH_I32 - 3;
+/// How the settings' rows are laid out: banded, the values at the right
+/// edge, the list having no inputs; the title and the range keep to it.
+const LOOK: Look = Look {
+    value_right: WIDTH_I32 - 3,
+    ..Look::BANDED
+};
 
 /// The speed ratios, playback to recording: (multiplier, divisor).
 pub const RATIOS: [(u32, u32); 11] = [
@@ -969,7 +973,7 @@ impl RecorderApp {
         text::draw(
             frame,
             right.as_str(),
-            gfx::Point::new(VALUE_RIGHT, 0),
+            gfx::Point::new(LOOK.value_right, 0),
             lit.aligned(Alignment::Right),
         );
     }
@@ -1007,10 +1011,7 @@ impl RecorderApp {
                     slot: None,
                     picked: setting == self.selected(),
                 },
-                Look {
-                    value_right: VALUE_RIGHT,
-                    ..Look::BANDED
-                },
+                LOOK,
             );
         }
     }
@@ -1023,7 +1024,7 @@ impl RecorderApp {
             text::draw(
                 frame,
                 label,
-                gfx::Point::new(LIST_LEFT + 2, top),
+                gfx::Point::new(LOOK.label_left, top),
                 lit.proportional(),
             );
             let mut value = TextBuf::<16>::new();
@@ -1032,7 +1033,7 @@ impl RecorderApp {
             text::draw(
                 frame,
                 value.as_str(),
-                gfx::Point::new(VALUE_RIGHT, top),
+                gfx::Point::new(LOOK.value_right, top),
                 lit.aligned(Alignment::Right),
             );
         }

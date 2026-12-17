@@ -56,7 +56,7 @@ use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
@@ -111,11 +111,9 @@ const ACCENTED_BAR: i32 = BARS_BOTTOM - STEPS_TOP;
 /// a glance.
 const PLAIN_BAR: i32 = ACCENTED_BAR / 2;
 
-/// Right edge of the value column, left of the input column.
-const VALUE_RIGHT: i32 = 98;
-
-/// Right edge of the input column.
-const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+/// How the settings' rows are laid out, the edges the title and the marks
+/// keep to.
+const LOOK: Look = Look::BANDED;
 
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 48;
@@ -128,7 +126,7 @@ const TITLE_RIGHT_CHARS: i32 = 8;
 // or the edited step's duration.
 const _: () = assert!(
     crate::apps::common::note::text_end(STEP_LEFT, "00/00")
-        < crate::apps::common::note::text_end(INPUT_RIGHT, "")
+        < crate::apps::common::note::text_end(LOOK.input_right, "")
             - TITLE_RIGHT_CHARS * FONT_5X8.advance()
 );
 
@@ -144,13 +142,13 @@ const PLAYHEAD_ROWS: i32 = 3;
 /// The column of `FLOW`'s and `VARIATION`'s marks, one above the other on
 /// their page: centred between the longer label, `VARIATION`, and the
 /// wider value, `-100%`, so that neither moves.
-const MARKS_LEFT: i32 = marks::left(LIST_LEFT + 2, "VARIATION", VALUE_RIGHT, "-100%");
+const MARKS_LEFT: i32 = marks::left(LOOK.label_left, "VARIATION", LOOK.value_right, "-100%");
 
 const _: () = assert!(marks::fit(
     MARKS_LEFT,
-    LIST_LEFT + 2,
+    LOOK.label_left,
     "VARIATION",
-    VALUE_RIGHT,
+    LOOK.value_right,
     "-100%"
 ));
 
@@ -1591,7 +1589,7 @@ impl WeaveApp {
         text::draw(
             frame,
             right,
-            Point::new(INPUT_RIGHT, 0),
+            Point::new(LOOK.input_right, 0),
             lit.aligned(Alignment::Right),
         );
     }
@@ -1626,7 +1624,7 @@ impl WeaveApp {
                     slot,
                     picked,
                 },
-                Look::BANDED,
+                LOOK,
             );
             // Left of the widest value, so they never move, and as the
             // durations are shaped now, the input included: the marks show
@@ -1638,7 +1636,7 @@ impl WeaveApp {
                 } else {
                     variation_marks(shape.variation)
                 };
-                let ink = row::style(Look::BANDED, picked).color;
+                let ink = row::style(LOOK, picked).color;
                 marks::draw(frame, MARKS_LEFT, top, columns, ink);
             }
         }

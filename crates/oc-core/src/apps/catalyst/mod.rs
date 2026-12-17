@@ -35,7 +35,7 @@ use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
@@ -68,17 +68,12 @@ const CELL_WIDTH: i32 = WIDTH_I32 / MAX_LENGTH as i32;
 /// A hit's height in its cell, an accented hit filling the cell.
 const HIT_HEIGHT: i32 = 3;
 
-/// Right edge of the value column, left of the input column.
-const VALUE_RIGHT: i32 = 98;
-
-/// Right edge of the input column.
-const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+/// How the settings' rows are laid out, the edges the title and the
+/// patterns' names in place of `PRIME` keep to.
+const LOOK: Look = Look::BANDED;
 
 /// The least gap, in pixels, between a pattern's name and `PRIME`'s value.
 const NAME_GAP: i32 = 4;
-
-/// Left edge of a row's label.
-const LABEL_LEFT: i32 = LIST_LEFT + 2;
 
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 56;
@@ -86,7 +81,7 @@ const STEP_LEFT: i32 = 56;
 // The title's step ends before the tempo, `999 BPM` at the right.
 const _: () = assert!(
     crate::apps::common::note::text_end(STEP_LEFT, "00/00")
-        < crate::apps::common::note::text_end(INPUT_RIGHT, "") - 7 * FONT_5X8.advance()
+        < crate::apps::common::note::text_end(LOOK.input_right, "") - 7 * FONT_5X8.advance()
 );
 
 // Every lane fits under the settings: four of them.
@@ -606,7 +601,7 @@ impl CatalystApp {
         text::draw(
             frame,
             right.as_str(),
-            Point::new(INPUT_RIGHT, 0),
+            Point::new(LOOK.input_right, 0),
             lit.aligned(Alignment::Right),
         );
     }
@@ -644,7 +639,7 @@ impl CatalystApp {
                     slot,
                     picked: setting == self.selected(),
                 },
-                Look::BANDED,
+                LOOK,
             );
         }
     }
@@ -661,7 +656,7 @@ impl CatalystApp {
         latched
             .bank
             .name(usize::from(latched.prime))
-            .filter(|name| LABEL_LEFT + FONT_5X8.proportional_width_of(name) <= name_right())
+            .filter(|name| LOOK.label_left + FONT_5X8.proportional_width_of(name) <= name_right())
             .unwrap_or(setting.label())
     }
 
@@ -729,11 +724,11 @@ impl CatalystApp {
 
 /// Right edge a pattern's name, in place of `PRIME`'s label, stays left
 /// of: the widest value of `PRIME`, the largest bank's size, right-aligned
-/// at [`VALUE_RIGHT`], less the gap.
+/// at [`LOOK`]'s value edge, less the gap.
 fn name_right() -> i32 {
     let mut widest = TextBuf::<8>::new();
     let _ = write!(widest, "{MAX_PATTERNS}");
-    VALUE_RIGHT - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
+    LOOK.value_right - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
 }
 
 /// Four ports, each carrying what its setting picks: their names stay
@@ -971,7 +966,7 @@ mod tests {
                 let Some(name) = bank.name(index) else {
                     continue;
                 };
-                let right = super::LABEL_LEFT + FONT_5X8.proportional_width_of(name);
+                let right = super::LOOK.label_left + FONT_5X8.proportional_width_of(name);
                 assert!(
                     right <= super::name_right(),
                     "{name}: ends at {right}, past {}",
