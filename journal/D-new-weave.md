@@ -282,5 +282,8 @@ names the applet `RHYTHM`, does not find it.
   A voice now keeps where its next slot starts, and its plan is rebuilt from the group as it began when a slot is
   due: 544 bytes, `ENTROPIC`'s 608 the largest again.
 * Measured on the host, a group of 32 steps on `FREE`, `FLOW 60 %`, `CONTRAST`: the 320 ticks of a group from 60 to
-  343 µs, about 3 µs a rebuild; its slowest tick unchanged, about 14 µs. Kept the group's weights rather than the
+  343 µs, about 3 µs a rebuild; its slowest tick unchanged, about 14 µs. On the module, the same setting on a clock of
+  5 Hz for 90 s: `update` 16.5 µs on average before, 17.2 after, at most about 500 µs either way, on the tick a group
+  starts (its plan and the three derived ones, about 120 µs each with `FLOW`); a frame's `render` 775 µs either way,
+  and a tick past the millisecond once in 90 s in both, where a group start meets a frame. Kept the group's weights rather than the
   pattern's, which a step reached redraws; its own durations live, an edit under a group rarer than its cost.
