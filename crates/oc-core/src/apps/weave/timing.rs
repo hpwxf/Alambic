@@ -501,6 +501,18 @@ pub fn starts_with_fixed(
     group: usize,
     shape: Shape,
 ) -> [u32; MAX_STEPS + 1] {
+    plan_loop(weights, fixed, group, shape, |_| {})
+}
+
+/// [`starts_with_fixed`], handing `each` every group's plan in turn: what
+/// the screen draws from, so that it plans each group once.
+pub fn plan_loop(
+    weights: &[u8],
+    fixed: &[Option<Ticks>],
+    group: usize,
+    shape: Shape,
+    mut each: impl FnMut(&Plan),
+) -> [u32; MAX_STEPS + 1] {
     let length = weights.len().min(MAX_STEPS);
     let one = u64::from(ONE.unsigned_abs());
     let periods = |steps: usize| u64::try_from(steps).unwrap_or(0) * one;
@@ -515,6 +527,7 @@ pub fn starts_with_fixed(
             let onset = u64::from(plan.onset(index)) * periods(count) / units;
             starts[first + index] = u32::try_from(periods(first) + onset).unwrap_or(u32::MAX);
         }
+        each(&plan);
         first += count;
     }
     for end in &mut starts[length..] {

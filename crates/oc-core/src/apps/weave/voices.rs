@@ -104,9 +104,22 @@ impl Derived {
     /// plays by.
     #[must_use]
     pub fn source(&self, index: usize) -> usize {
-        let count = self.plan.count();
-        (index % count + count - usize::from(self.shift) % count) % count
+        source_in(self.shift, self.plan.count(), index)
     }
+
+    /// How many steps its slots are moved by, round the group.
+    #[must_use]
+    pub const fn shift(&self) -> u8 {
+        self.shift
+    }
+}
+
+/// The step of a group of `count`, from its first, whose ranks slot `index`
+/// plays by when the slots are moved by `shift`.
+#[must_use]
+pub fn source_in(shift: u8, count: usize, index: usize) -> usize {
+    let count = count.max(1);
+    (index % count + count - usize::from(shift) % count) % count
 }
 
 /// How each derived voice reads the first voice's drawn play ranks,

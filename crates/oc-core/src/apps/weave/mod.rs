@@ -39,12 +39,14 @@ pub mod voices;
 
 use core::fmt::Write as _;
 
+use core::cell::Cell;
+
 use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_FLOW, MAX_GROUP, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
-    starts_with_fixed,
+    plan_loop, starts_with_fixed,
 };
-use self::voices::{Derived, Group, MAX_FACTOR, MODIFY_NAMES, Modify, derive};
+use self::voices::{Derived, Group, MAX_FACTOR, MODIFY_NAMES, Modify, derive, source_in};
 use crate::acceleration::Turn;
 use crate::apps::common::marks;
 use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
@@ -556,6 +558,61 @@ impl Gate {
     }
 }
 
+/// Where the steps' screen puts each voice's steps, computed from the
+/// plans of the whole loop and kept while what they are computed from stays
+/// (journal/D-new-weave): planning a loop of 32 steps took the most of a
+/// frame, on every frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Layout {
+    /// What it was computed from, folded ([`WeaveApp::layout_key`]);
+    /// `None` before the first frame.
+    key: Option<u32>,
+    /// Each voice's row, the first voice's first.
+    rows: [Row; VOICES],
+}
+
+impl Layout {
+    /// Nothing computed yet.
+    const NONE: Self = Self {
+        key: None,
+        rows: [Row::EMPTY; VOICES],
+    };
+}
+
+/// A voice's row on the steps' screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Row {
+    /// The column each step or slot of the loop starts in, the loop's end
+    /// after the last.
+    columns: [u8; MAX_STEPS + 1],
+    /// A bit per step or slot given nothing: absorbed, not drawn.
+    absorbed: u32,
+    /// How many steps a derived voice's slots are moved by.
+    shift: u8,
+    /// The factor a derived voice fills the first voice's rests by.
+    fill: Option<u8>,
+}
+
+impl Row {
+    /// No step.
+    const EMPTY: Self = Self {
+        columns: [0; MAX_STEPS + 1],
+        absorbed: 0,
+        shift: 0,
+        fill: None,
+    };
+
+    /// The column step or slot `index` starts in.
+    fn column(&self, index: usize) -> i32 {
+        i32::from(self.columns.get(index).copied().unwrap_or(0))
+    }
+
+    /// Whether step or slot `index` is given nothing.
+    const fn absorbed(&self, index: usize) -> bool {
+        index < MAX_STEPS && self.absorbed & (1 << index) != 0
+    }
+}
+
 /// What the derived voices' groups are rebuilt from as their slots start
 /// (journal/D-new-weave): the first voice's group as it began, since a
 /// step reached is redrawn under it, and the settings read then.
@@ -664,6 +721,9 @@ pub struct WeaveApp {
     voices: [Voice; DERIVED],
     /// What they are rebuilt from as their slots start.
     derivation: Derivation,
+    /// Where the screen last put the voices' steps, kept from frame to
+    /// frame: drawing takes `&self`.
+    layout: Cell<Layout>,
 }
 
 impl WeaveApp {
@@ -696,6 +756,7 @@ impl WeaveApp {
                 restored: 0,
                 voices: [Voice::IDLE; DERIVED],
                 derivation: Derivation::NONE,
+                layout: Cell::new(Layout::NONE),
             },
             token,
         )
@@ -1425,19 +1486,10 @@ impl WeaveApp {
     /// edited framed.
     fn render_steps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let length = usize::from(self.pattern.length());
-        let count = i32::try_from(length).unwrap_or(1);
         let latched = self.with_inputs(assigned);
         let rhythm = latched.rhythm;
-        let starts = self.starts(assigned);
-        // Columns from x = 1, a pixel left of the first and one right of
-        // each for the editor's frame; a pixel each, the rest shared by
-        // duration.
-        let span = WIDTH_I32 - 1;
-        let loop_end = i64::from(starts[length].max(1));
-        let left = |index: usize| {
-            let shared = i64::from(span - count) * i64::from(starts[index]) / loop_end;
-            1 + i32::try_from(index).unwrap_or(0) + i32::try_from(shared).unwrap_or(0)
-        };
+        let layout = self.layout(&latched);
+        let row = &layout.rows[0];
         let reached = self.pattern.position();
         // Between two groups, a dotted line down the gap, under the
         // playhead's rows, above the bars' foot, where the rests lie, and
@@ -1446,7 +1498,7 @@ impl WeaveApp {
         for first in (group..length).step_by(group) {
             gfx::dotted_vline(
                 frame,
-                left(first) - 1,
+                row.column(first) - 1,
                 STEPS_TOP + PLAYHEAD_ROWS,
                 BARS_BOTTOM - 1 - STEPS_TOP - PLAYHEAD_ROWS,
                 2,
@@ -1457,9 +1509,9 @@ impl WeaveApp {
         let mut before: Option<i32> = None;
         for step in 0..length {
             let beat = self.pattern.beat(step);
-            let x = left(step);
-            let width = (left(step + 1) - x - 1).max(1);
-            let absorbed = starts[step + 1] == starts[step];
+            let x = row.column(step);
+            let width = (row.column(step + 1) - x - 1).max(1);
+            let absorbed = row.absorbed(step);
             let plays = beat.plays(rhythm) && !absorbed;
             let bar = if plays && beat.accented(rhythm) {
                 ACCENTED_BAR
@@ -1494,86 +1546,173 @@ impl WeaveApp {
                 );
             }
         }
-        self.render_voices(frame, &latched, &starts);
+        self.render_voices(frame, &latched, &layout);
     }
 
     /// The derived voices' steps, a row each under the first voice's, each
     /// placed by its own durations, as the settings derive them now: a
     /// step that plays three pixels high when accented, one when plain; a
     /// rest left dark.
-    fn render_voices(
-        &self,
-        frame: &mut FrameBuffer,
-        latched: &Settings,
-        starts: &[u32; MAX_STEPS + 1],
-    ) {
+    fn render_voices(&self, frame: &mut FrameBuffer, latched: &Settings, layout: &Layout) {
+        let length = usize::from(self.pattern.length());
+        let rhythm = latched.rhythm;
+        let group = usize::from(latched.group.max(1));
+        for (voice, row) in layout.rows[1..].iter().enumerate() {
+            let low = VOICES_TOP + VOICE_ROW * i32::try_from(voice + 1).unwrap_or(1) - 1;
+            for slot in 0..length {
+                if row.absorbed(slot) {
+                    continue;
+                }
+                let first = slot - slot % group;
+                let count = group.min(length - first);
+                let step = first + source_in(row.shift, count, slot - first);
+                let source = self.pattern.beat(step);
+                let beat =
+                    voices::voice_beat(voice, self.pattern.drawn(step), self.pattern.edit(step));
+                let plays = match row.fill {
+                    Some(factor) => !source.plays(rhythm) && beat.fills(factor),
+                    None => beat.plays(rhythm),
+                };
+                if !plays {
+                    continue;
+                }
+                let x = row.column(slot);
+                // A pixel dark before the next step, as between bars.
+                let width = (row.column(slot + 1) - x - 1).max(1);
+                let height = if beat.accented(rhythm) { 3 } else { 1 };
+                gfx::fill_rect(frame, x, low + 1 - height, width, height, Ink::Lit);
+            }
+        }
+    }
+
+    /// The voices' layout for `latched`, as kept if nothing it is computed
+    /// from changed since, computed and kept otherwise.
+    fn layout(&self, latched: &Settings) -> Layout {
+        let key = self.layout_key(latched);
+        let kept = self.layout.get();
+        if kept.key == Some(key) {
+            return kept;
+        }
+        let layout = self.lay_out(latched, key);
+        self.layout.set(layout);
+        layout
+    }
+
+    /// What the layout is computed from, folded (FNV-1a): the loop's
+    /// length, each step's weight and own duration, the groups, the
+    /// durations' shape, `MODIFY` and the factors. Two of them folding
+    /// alike, one in four thousand million, would leave the previous
+    /// layout on the screen until the next change.
+    fn layout_key(&self, latched: &Settings) -> u32 {
+        let fold = |hash: u32, value: u32| (hash ^ value).wrapping_mul(0x0100_0193);
+        let length = usize::from(self.pattern.length());
+        let shape = latched.shape;
+        let index = |index: usize| u32::try_from(index).unwrap_or(u32::MAX);
+        let settings = [
+            index(length),
+            u32::from(latched.group),
+            u32::from(shape.variation),
+            index(shape.grid.index()),
+            u32::from(shape.flow.unsigned_abs()) | u32::from(shape.flow < 0) << 8,
+            index(latched.modify.index()),
+        ];
+        let mut hash = settings
+            .into_iter()
+            .chain(latched.factors.map(u32::from))
+            .fold(0x811c_9dc5, fold);
+        let (weights, fixed) = (self.pattern.weights(), self.pattern.fixed());
+        for step in 0..length {
+            hash = fold(hash, u32::from(weights[step]));
+            hash = fold(
+                hash,
+                fixed[step].map_or(u32::MAX, |Ticks(ticks)| u32::from(ticks)),
+            );
+        }
+        hash
+    }
+
+    /// The voices' layout for `latched`, each group planned once: the
+    /// first voice's columns by its steps' durations, a pixel each and the
+    /// rest shared, from x = 1, a pixel left of the first and one right of
+    /// each for the editor's frame; each derived voice's slots at the
+    /// times its durations give them, in the first voice's columns.
+    fn lay_out(&self, latched: &Settings, key: u32) -> Layout {
         let length = usize::from(self.pattern.length());
         let count = i32::try_from(length).unwrap_or(1);
         let span = WIDTH_I32 - 1;
+        let shape = latched.shape;
+        let (weights, fixed) = (self.pattern.weights(), self.pattern.fixed());
+        let group = usize::from(latched.group.max(1));
+        let mut lengths = [0_u16; MAX_STEPS];
+        let starts = plan_loop(&weights[..length], &fixed[..length], group, shape, |plan| {
+            for (index, length) in lengths[plan.first()..]
+                .iter_mut()
+                .take(plan.count())
+                .enumerate()
+            {
+                *length = plan.length(index);
+            }
+        });
         let loop_end = i64::from(starts[length].max(1));
+        let column = |step: usize, time: u32| {
+            let shared = i64::from(span - count) * i64::from(time) / loop_end;
+            let x = 1 + i32::try_from(step).unwrap_or(0) + i32::try_from(shared).unwrap_or(0);
+            u8::try_from(x).unwrap_or(u8::MAX)
+        };
         // A time in the loop, in periods (16.16), to a column: in the step
-        // that starts last at or before it, as the first voice's columns;
-        // the loop's end where the first voice's last column ends.
+        // that starts last at or before it, as the first voice's columns.
         let at = |time: u32| {
             let step = starts[..=length]
                 .iter()
                 .rposition(|&start| start <= time)
                 .unwrap_or(0);
-            let shared = i64::from(span - count) * i64::from(time) / loop_end;
-            1 + i32::try_from(step).unwrap_or(0) + i32::try_from(shared).unwrap_or(0)
+            column(step, time)
         };
-        let rhythm = latched.rhythm;
-        let weights = self.pattern.weights();
-        let fixed = self.pattern.fixed();
-        let group = usize::from(latched.group.max(1));
+        let mut layout = Layout {
+            key: Some(key),
+            rows: [Row::EMPTY; VOICES],
+        };
+        let first_voice = &mut layout.rows[0];
+        for step in 0..=length {
+            first_voice.columns[step] = column(step, starts[step]);
+            if step < length && starts[step + 1] == starts[step] {
+                first_voice.absorbed |= 1 << step;
+            }
+        }
         for first in (0..length).step_by(group) {
             let count = group.min(length - first);
-            let (weights, fixed) = (&weights[first..first + count], &fixed[first..]);
-            let plan = Plan::with_fixed(first, weights, fixed, latched.shape);
+            let units = shape.grid.units(u32::try_from(count).unwrap_or(1));
+            let plan = Plan::with_lengths(first, units, &lengths[first..first + count]);
             let shared = Group {
                 plan: &plan,
-                weights,
-                fixed,
-                shape: latched.shape,
+                weights: &weights[first..first + count],
+                fixed: &fixed[first..],
+                shape,
             };
             let (from, to) = (starts[first], starts[first + count]);
-            let units = u64::from(plan.units().max(1));
             let time = |onset: u32| {
-                let into = u64::from(to - from) * u64::from(onset) / units;
+                let into = u64::from(to - from) * u64::from(onset) / u64::from(units.max(1));
                 from + u32::try_from(into).unwrap_or(0)
             };
-            for (voice, &factor) in latched.factors.iter().enumerate() {
+            for (row, &factor) in layout.rows[1..].iter_mut().zip(&latched.factors) {
                 let derived = derive(latched.modify, factor, &shared);
-                let low = VOICES_TOP + VOICE_ROW * i32::try_from(voice + 1).unwrap_or(1) - 1;
+                row.shift = derived.shift();
+                row.fill = derived.fill;
+                let mut onset = 0;
                 for index in 0..count {
+                    row.columns[first + index] = at(time(onset));
                     let length = derived.plan.length(index);
                     if length == 0 {
-                        continue;
+                        row.absorbed |= 1 << (first + index);
                     }
-                    let onset = derived.plan.onset(index);
-                    let step = first + derived.source(index);
-                    let source = self.pattern.beat(step);
-                    let beat = voices::voice_beat(
-                        voice,
-                        self.pattern.drawn(step),
-                        self.pattern.edit(step),
-                    );
-                    let plays = match derived.fill {
-                        Some(factor) => !source.plays(rhythm) && beat.fills(factor),
-                        None => beat.plays(rhythm),
-                    };
-                    if !plays {
-                        continue;
-                    }
-                    let x = at(time(onset));
-                    let end = at(time(onset + u32::from(length)));
-                    // A pixel dark before the next step, as between bars.
-                    let width = (end - x - 1).max(1);
-                    let height = if beat.accented(rhythm) { 3 } else { 1 };
-                    gfx::fill_rect(frame, x, low + 1 - height, width, height, Ink::Lit);
+                    onset += u32::from(length);
                 }
             }
         }
+        for row in &mut layout.rows[1..] {
+            row.columns[length] = at(starts[length]);
+        }
+        layout
     }
 
     /// The selected setting's input submenu over the main screen
@@ -1816,10 +1955,12 @@ mod tests {
 
     use std::vec::Vec;
 
+    use super::timing::Ticks;
     use super::{FIELDS, PAGE_ROWS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep};
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot};
     use crate::fmt::TextBuf;
+    use crate::framebuffer::FrameBuffer;
     use crate::modulation::slots::slot_of;
     use crate::platform::TRIGGER_CHANNELS;
     use crate::testing::Standalone;
@@ -2426,6 +2567,73 @@ mod tests {
 
     /// `MODIFY`'s parameter, then `FACTOR 2` to `FACTOR 4`.
     const MODIFY: usize = 14;
+
+    /// The steps' screen as `app` draws it, and as it draws it with its
+    /// layout forgotten: what the cache must not change.
+    fn steps_with_and_without_the_layout(app: &Standalone<WeaveApp>) -> (FrameBuffer, FrameBuffer) {
+        let mut cached = FrameBuffer::new();
+        app.render_steps(&mut cached, &app.assigned());
+        let mut fresh = (**app).clone();
+        fresh.layout = core::cell::Cell::new(super::Layout::NONE);
+        let mut drawn = FrameBuffer::new();
+        fresh.render_steps(&mut drawn, &app.assigned());
+        (cached, drawn)
+    }
+
+    #[test]
+    fn the_steps_layout_follows_every_change_it_is_drawn_from() {
+        let mut app = Standalone::new(WeaveApp::new());
+        let same = |app: &Standalone<WeaveApp>, what: &str| {
+            let (cached, drawn) = steps_with_and_without_the_layout(app);
+            assert!(cached == drawn, "after {what}");
+        };
+        same(&app, "the start");
+        // Settings the durations and the voices are drawn from.
+        for (index, value, what) in [
+            (5, ParamValue::Number(100), "VARIATION"),
+            (7, ParamValue::Choice(8), "GRID"),
+            (8, ParamValue::Number(60), "FLOW"),
+            (6, ParamValue::Number(3), "GROUP"),
+            (0, ParamValue::Number(13), "LENGTH"),
+            (MODIFY, ParamValue::Choice(3), "MODIFY"),
+            (MODIFY + 2, ParamValue::Number(9), "FACTOR 3"),
+            (8, ParamValue::Number(-70), "FLOW below"),
+            (MODIFY, ParamValue::Choice(0), "SHIFT"),
+            (MODIFY + 1, ParamValue::Number(5), "FACTOR 2"),
+        ] {
+            app.set(index, value).unwrap();
+            same(&app, what);
+        }
+        // Steps redrawn as they are reached, a step's own duration, a
+        // weight, the whole loop drawn anew.
+        app.set(1, ParamValue::Number(100)).unwrap();
+        for ms in 0..120 {
+            tick(&mut app, ms % 10 < 2);
+            if ms % 10 == 5 {
+                same(&app, "a step reached");
+            }
+        }
+        app.pattern.set_fixed(2, Some(Ticks(96)));
+        same(&app, "a duration of its own");
+        app.pattern.set_weight(4, 3);
+        same(&app, "a weight");
+        app.reroll();
+        same(&app, "REROLL");
+    }
+
+    #[test]
+    fn a_frame_drawn_again_plans_nothing() {
+        // Drawn twice unchanged, the second frame takes its layout as
+        // the first left it.
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(5, ParamValue::Number(100)).unwrap();
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned());
+        let kept = app.layout.get();
+        assert!(kept.key.is_some());
+        app.render_steps(&mut frame, &app.assigned());
+        assert_eq!(app.layout.get(), kept);
+    }
 
     #[test]
     fn a_derived_voice_keeps_no_plan_of_its_own() {

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-16 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-17 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -134,6 +134,12 @@ light end, `x^(2^f)` before the contrast: mostly short, a few long. Either way, 
 from its place in the draw towards its place in the order, the long ones first above 0, last below, by the share
 `|f|`; a step with a duration of its own keeps its place. Its marks show where the steps would start, time running
 to the right.
+
+**The screen's layout** ([R9](#r9)): where each voice's steps start, in columns, is computed from the plans of the
+whole loop, each group planned once, and kept from frame to frame in the applet (a `Cell`, drawing taking `&self`)
+with what it was computed from folded into 32 bits: the loop's length, each step's weight and own duration, the
+groups, the durations' shape, `MODIFY` and the factors. A frame whose inputs fold alike draws from it without
+planning; one in four thousand million changes would fold alike and leave the previous layout until the next.
 
 **The screen**: the first voice's steps as before, over the three other voices' steps, each in a row of its own,
 laid out by its own durations: four pixels a row, a step three pixels high when accented, one when plain
@@ -287,3 +293,15 @@ names the applet `RHYTHM`, does not find it.
   starts (its plan and the three derived ones, about 120 µs each with `FLOW`); a frame's `render` 775 µs either way,
   and a tick past the millisecond once in 90 s in both, where a group start meets a frame. Kept the group's weights rather than the
   pattern's, which a step reached redraws; its own durations live, an edit under a group rarer than its cost.
+
+<a id="r9"></a>
+
+### R9 — 2026-12-17: the screen's layout kept from frame to frame
+
+* Measured on the module, a loop of 32 steps in one group, `FLOW 60 %`, `CONTRAST`: a frame took 776 µs, of which
+  about 600 to plan the loop five times over (once for the first voice's columns, then each group again with its
+  three derived voices); a group's start, four plans in one tick, about 500 µs; on a tick where both fell, past the
+  millisecond. Each frame now plans nothing while the plans' inputs stay, and plans each group once when they change.
+* Kept in a `Cell` rather than computed in `update`: a layout computed on every change would plan on every tick an
+  input moves a setting, frame or not. Folded rather than its inputs kept: the weights and the steps' own durations
+  alone would take 96 bytes more. The layout itself takes 168 bytes; `WEAVE`'s state is 712 bytes again, the largest.
