@@ -46,11 +46,15 @@ const RADIUS: i32 = 100;
 
 /// Rows of a band, drawn in one tick, the fire's field computed for one
 /// at a time: two pages.
-const BAND_ROWS: usize = 8;
+const BAND_ROWS: usize = 4;
+
+/// The rows of a band that share a page of the screen's bytes.
+const PART_ROWS: usize = if BAND_ROWS < 8 { BAND_ROWS } else { 8 };
+const _: () = assert!(8_usize.is_multiple_of(PART_ROWS) && BAND_ROWS.is_multiple_of(PART_ROWS));
 
 /// Bands in a frame: a band is drawn in one tick of the engine, from the
 /// bottom up.
-pub const BANDS: u8 = 8;
+pub const BANDS: u8 = 16;
 
 /// What a frame's preparation and its bands hand on to the next one up,
 /// kept between two ticks in the engine's cache of the screen in front
@@ -319,14 +323,17 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
     // liquid reaches.
     let mut liquid: Option<boil::Convection> = None;
     let mut sines = memo.sines.take();
-    for (half, (zones, terms)) in zones
-        .as_chunks::<8>()
+    for (part, (zones, terms)) in zones
+        .as_chunks::<PART_ROWS>()
         .0
         .iter()
-        .zip(terms.as_chunks::<8>().0)
+        .zip(terms.as_chunks::<PART_ROWS>().0)
         .enumerate()
     {
-        let page = first / 8 + half;
+        let page = (first + part * PART_ROWS) / 8;
+        // The bits of the page's bytes these rows are.
+        let shift = (first + part * PART_ROWS) % 8;
+        let mine = u8::try_from((1_u16 << PART_ROWS) - 1).unwrap_or(u8::MAX) << shift;
         let Some(bytes) = target
             .get_mut(page * WIDTH..)
             .and_then(|rest| rest.get_mut(..WIDTH))
@@ -337,7 +344,7 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
             let column = i32::try_from(x).unwrap_or(0);
             let mut byte = 0_u8;
             for (bit, (zones, terms)) in zones.iter().zip(terms).enumerate() {
-                let offset = half * 8 + bit;
+                let offset = part * PART_ROWS + bit;
                 let row_index = first + offset;
                 let y = rows.start + i32::try_from(offset).unwrap_or(0);
                 let lit = if !zones.halo.contains(column) {
@@ -358,10 +365,10 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
                     false
                 };
                 if lit {
-                    byte |= 1 << bit;
+                    byte |= 1 << (shift + bit);
                 }
             }
-            *cell = byte;
+            *cell = (*cell & !mine) | byte;
         }
     }
     memo.sines = sines;
