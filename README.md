@@ -171,7 +171,17 @@ its click opens it:
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
+* `SCREENSAVER`: the [screensaver](#screensaver);
 * `EXIT`: back to the app.
+
+### Screensaver
+
+`SCREENSAVER` on the global page (journal/D-new-screensaver) shows the
+bottom of the still's gourd, the liquid boiling in it and the fire licking
+the glass, in a loop of 24 seconds, until a button is pressed. The apps play
+on behind it, their inputs and outputs live; the encoders do nothing. The
+press that stops it does nothing else: the app's screen comes back as it
+was. No pixel stays lit over the loop, which spares the OLED.
 
 ### Freezing an app
 

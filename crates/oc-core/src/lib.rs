@@ -57,6 +57,7 @@ pub mod presence;
 pub mod profile;
 pub mod replace;
 pub mod routing;
+pub mod screensaver;
 pub mod settings;
 pub mod signal;
 pub mod splash;

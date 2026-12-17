@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-16 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-17 (last revision, [R-new-saver](#r-new-saver)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069 |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R-new-saver](#r-new-saver): branch `screensaver`, with D-new-screensaver |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027 |
 
 ## 1. Context
@@ -23,7 +23,8 @@ Needs that appeared since:
 * leaving the page took a long press of `down`, slower than a click; and the right encoder's click acted on lines
   the left encoder had picked, with nothing for the right encoder to choose ([R4](#r4));
 * the left encoder over a list got one rule (D-069): a list on one screen goes round, and `EXIT`,
-  the last line, is then one detent back from the first ([R5](#r5)).
+  the last line, is then one detent back from the first ([R5](#r5));
+* a screensaver arrived (D-new-screensaver), started by hand from the page ([R-new-saver](#r-new-saver)).
 
 ## 2. Options considered
 
@@ -75,7 +76,8 @@ page will need another gesture.
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
 * one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
-  `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `EXIT` ([R4](#r4)); five lines fit without scrolling;
+  `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R-new-saver](#r-new-saver)), `EXIT` ([R4](#r4)); six
+  lines fit without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
 * `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
@@ -84,6 +86,8 @@ page will need another gesture.
 * `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
 * `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
   from the power-up gesture ([R2](#r2));
+* `SCREENSAVER` starts the screensaver, which any button stops, back to the applet (D-new-screensaver,
+  [R-new-saver](#r-new-saver));
 * short presses of `up` and `down` do nothing there;
 * the applets play on behind it.
 
@@ -187,3 +191,11 @@ no title.
 * The left encoder over a list got one rule (D-069): stopping at the ends of a list shown a page at
   a time, round on one screen. This page fits on one screen: it goes round, `EXIT` one detent back from the first
   line. The text said the left encoder stopped at either end.
+
+<a id="r-new-saver"></a>
+
+### R-new-saver — 2026-12-17: `SCREENSAVER` on the page
+
+* A `SCREENSAVER` line above `EXIT` starts the screensaver (D-new-screensaver); six lines still fit without
+  scrolling. Its click, the left encoder's, leaves the page for the screensaver, which any button stops, back to the
+  applet rather than to this page.

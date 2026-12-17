@@ -46,6 +46,8 @@ pub struct ButtonEvents {
     long: [bool; BUTTONS],
     tapped: [bool; BUTTONS],
     menu_chord: bool,
+    /// Whether any button went down on this tick, whatever its action.
+    touched: bool,
 }
 
 impl ButtonEvents {
@@ -90,6 +92,15 @@ impl ButtonEvents {
         self.menu_chord
     }
 
+    /// Whether any button went down on this tick, after debouncing: the
+    /// press itself, before `up` or `down` knows whether it is a tap, a
+    /// long press or half of the chord. What wakes the screen from the
+    /// screensaver (journal/D-new-screensaver).
+    #[must_use]
+    pub const fn touched(&self) -> bool {
+        self.touched
+    }
+
     /// Drops every action and level, keeping the events otherwise valid.
     ///
     /// Used when the panel belongs to something other than the running applet.
@@ -99,6 +110,7 @@ impl ButtonEvents {
         self.long = [false; BUTTONS];
         self.tapped = [false; BUTTONS];
         self.menu_chord = false;
+        self.touched = false;
     }
 }
 
@@ -158,6 +170,7 @@ impl ButtonReader {
             };
             edges[index] = debouncer.update(controls.is_down(button));
             events.held[index] = debouncer.state();
+            events.touched |= edges[index] == Some(Edge::Rising);
         }
 
         for button in [Button::LeftEncoder, Button::RightEncoder] {
@@ -313,6 +326,21 @@ mod tests {
             1,
             "releasing fires the action exactly once"
         );
+    }
+
+    #[test]
+    fn any_button_touches_once_as_it_goes_down() {
+        for button in Button::ALL {
+            let mut reader = ButtonReader::new();
+            let touches = (0..10)
+                .filter(|_| step(&mut reader, &[button]).touched())
+                .count();
+            assert_eq!(touches, 1, "{button:?}: once, while held");
+            assert!(
+                (0..10).all(|_| !step(&mut reader, &[]).touched()),
+                "{button:?}: not on its release"
+            );
+        }
     }
 
     #[test]

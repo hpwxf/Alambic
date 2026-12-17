@@ -34,7 +34,9 @@ use oc_core::apps::gfx_demo::GfxDemoApp;
 use oc_core::apps::{InputSnapshot, TickContext};
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::gfx::{self, Ink, Point};
+use oc_core::global::GlobalPage;
 use oc_core::platform::ControlEvents;
+use oc_core::screensaver;
 use oc_core::text::{self, ColumnFont, TextStyle, fonts};
 
 /// A screenful of text, as the diagnostic applet draws it.
@@ -215,5 +217,52 @@ fn demo_pages(criterion: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, text_drawing, shapes, demo_pages);
+/// The screensaver's frames (journal/D-new-screensaver), against the global
+/// page, a page of text: a frame at a quarter of the loop, where the fire
+/// is high, each of its bands, drawn a tick each, and the loop's average.
+fn screensaver_frames(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("screensaver");
+    group.bench_function("global_page", |bencher| {
+        let page = GlobalPage::new();
+        let mut frame = FrameBuffer::new();
+        bencher.iter(|| {
+            page.render(&mut frame);
+            black_box(frame.as_bytes()[0])
+        });
+    });
+    group.bench_function("frame", |bencher| {
+        let mut frame = FrameBuffer::new();
+        bencher.iter(|| {
+            screensaver::draw(black_box(120), &mut frame);
+            black_box(frame.as_bytes()[0])
+        });
+    });
+    for band in 0..screensaver::BANDS {
+        group.bench_function(format!("band_{band}"), |bencher| {
+            let mut frame = FrameBuffer::new();
+            bencher.iter(|| {
+                screensaver::draw_band(black_box(120), band, &mut frame);
+                black_box(frame.as_bytes()[0])
+            });
+        });
+    }
+    group.bench_function("loop_mean", |bencher| {
+        let mut frame = FrameBuffer::new();
+        let mut rank = 0;
+        bencher.iter(|| {
+            rank = (rank + 1) % screensaver::FRAMES;
+            screensaver::draw(black_box(rank), &mut frame);
+            black_box(frame.as_bytes()[0])
+        });
+    });
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    text_drawing,
+    shapes,
+    demo_pages,
+    screensaver_frames
+);
 criterion_main!(benches);

@@ -60,6 +60,7 @@ rationale behind each crate is in the journal entry cited.
 | The left encoder over a list: round on one screen, stopping at the ends across pages and on a view it scrolls (journal/D-069) | `crates/oc-core/src/walk.rs` (`Walk`) |
 | The system settings screen (`SETUP`, boot gestures) | `crates/oc-core/src/system.rs` (routing in `engine.rs`) |
 | The global settings page (a long `down`, journal/D-054) | `crates/oc-core/src/global.rs` |
+| The screensaver (journal/D-new-screensaver): its state and a frame drawn a band a tick (`mod.rs`), the fire (`fire.rs`), the liquid and its bubbles (`boil.rs`), the integer arithmetic (`fixed.rs`); started in `engine.rs` (`Screen::Screensaver`), its wear measured in `crates/oc-core/tests/screensaver.rs` | `crates/oc-core/src/screensaver/` |
 | Patches kept on the module (journal/D-060): names, keys by name hash, the stream codec | `crates/oc-core/src/patch/mod.rs` |
 | The patch store over a `NorFlash`, `serve` and `start` for every backend, the bank Rack keeps | `crates/oc-core/src/patch/store.rs` |
 | The patch playing written down and put back (`AppHost::capture` / `restore`) | `crates/oc-core/src/apps/snapshot.rs` |

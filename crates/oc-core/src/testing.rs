@@ -297,6 +297,8 @@ impl Clock for VirtualClock {
 #[derive(Debug, Clone, Default)]
 pub struct MockDisplay {
     frame: FrameBuffer,
+    /// The frame as last presented: what the panel shows.
+    shown: FrameBuffer,
     /// Number of times the frame was presented.
     pub presents: u32,
     /// Last contrast the engine set, `None` before the first.
@@ -316,6 +318,7 @@ impl MockDisplay {
     pub const fn new() -> Self {
         Self {
             frame: FrameBuffer::new(),
+            shown: FrameBuffer::new(),
             presents: 0,
             contrast: None,
             pages: 1,
@@ -335,6 +338,14 @@ impl MockDisplay {
     pub const fn frame(&self) -> &FrameBuffer {
         &self.frame
     }
+
+    /// The frame as last presented whole: what the module's panel shows,
+    /// and what a host shows. The framebuffer may hold a frame still being
+    /// drawn, as the screensaver's, a band a tick (journal/D-new-screensaver).
+    #[must_use]
+    pub const fn shown(&self) -> &FrameBuffer {
+        &self.shown
+    }
 }
 
 impl Display for MockDisplay {
@@ -344,6 +355,7 @@ impl Display for MockDisplay {
 
     fn present(&mut self) {
         self.presents = self.presents.saturating_add(1);
+        self.shown = self.frame.clone();
     }
 
     fn page_count(&self) -> usize {

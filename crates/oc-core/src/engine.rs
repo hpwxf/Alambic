@@ -37,6 +37,7 @@ use crate::playback::Patch;
 use crate::profile::{Profile, Stage};
 use crate::replace::{Choice, ReplacePage};
 use crate::routing::RoutingPage;
+use crate::screensaver::Screensaver;
 use crate::settings::Settings;
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
@@ -141,6 +142,10 @@ enum Screen {
     /// The calibration wizard; the applet is paused and the wizard drives
     /// the outputs.
     Calibration,
+    /// The screensaver, from the global page, until a button is pressed;
+    /// the applets play on behind it. Its state lives here, so that
+    /// nothing of it is kept while it is off (journal/D-new-screensaver).
+    Screensaver(Screensaver),
 }
 
 /// Drives the applets against a platform.
@@ -438,18 +443,28 @@ where
         // option C+). The next frame waits for the last page.
         self.ticks_since_render = self.ticks_since_render.saturating_add(1);
         let sending = self.next_page.is_some();
+        // The screensaver draws at its own pace, whatever the render
+        // interval, a band a tick (journal/D-new-screensaver).
+        let due = if let Screen::Screensaver(saver) = &mut self.screen {
+            saver.advance(elapsed);
+            saver.busy()
+        } else {
+            self.ticks_since_render >= self.render_interval
+        };
         if let Some(page) = self.next_page {
             let mark = self.clock.fine_count();
             self.display.present_page(page);
             self.record_since(Stage::Page, mark);
             self.next_page = Some(page + 1).filter(|&next| next < self.display.page_count());
         }
-        let rendered = !sending && self.ticks_since_render >= self.render_interval;
-        if rendered {
+        let mut rendered = false;
+        if !sending && due {
             self.ticks_since_render = 0;
             let mark = self.clock.fine_count();
-            self.render_screen(&outputs, memory);
+            rendered = self.render_screen(&outputs, memory);
             self.record_since(Stage::Render, mark);
+        }
+        if rendered {
             self.prepare_frame();
             if self.display.page_count() > 1 {
                 self.next_page = Some(0);
@@ -488,6 +503,7 @@ where
             | Screen::Global
             | Screen::Patches
             | Screen::System
+            | Screen::Screensaver(_)
             | Screen::Splash => self.apps.update_with_memory(snapshot, memory),
         };
         self.patch.set_parts(&parts);
@@ -681,7 +697,8 @@ where
                 | Screen::Replace
                 | Screen::Routing
                 | Screen::Global
-                | Screen::Patches => {
+                | Screen::Patches
+                | Screen::Screensaver(_) => {
                     self.screen = Screen::App;
                 }
                 Screen::System => {
@@ -745,6 +762,14 @@ where
             }
             Screen::Global => self.route_global(snapshot),
             Screen::Patches => self.route_patches(snapshot),
+            // Any button wakes the screen, and does nothing else: the
+            // applet gets the panel back once that button is released
+            // (journal/D-new-screensaver).
+            Screen::Screensaver(_) => {
+                if snapshot.buttons.touched() {
+                    self.screen = Screen::App;
+                }
+            }
             Screen::Routing => {
                 if snapshot.buttons.long_pressed(Button::Up) {
                     self.screen = Screen::App;
@@ -763,8 +788,11 @@ where
 
     /// Draws the screen on show into the frame: the applet with the focus,
     /// or a page of the engine, with the instances' marks over the applet's
-    /// screen, its routing page and the app menu.
-    fn render_screen(&mut self, outputs: &[MilliVolts; CV_CHANNELS], memory: &[i16]) {
+    /// screen, its routing page and the app menu. `false` while the frame
+    /// is not whole yet: the screensaver draws one band a tick, and the
+    /// frame is sent only once its last band is drawn
+    /// (journal/D-new-screensaver).
+    fn render_screen(&mut self, outputs: &[MilliVolts; CV_CHANNELS], memory: &[i16]) -> bool {
         // The applet sees its own lanes: what reached the jack each
         // goes to, nothing for one that goes nowhere (journal/D-046).
         let route = self.apps.route();
@@ -803,6 +831,7 @@ where
             Screen::Patches => self.patches.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
+            Screen::Screensaver(ref mut saver) => return saver.render(self.display.frame_mut()),
             Screen::App | Screen::Splash => {
                 let frame = self.display.frame_mut();
                 self.apps.render_with_memory(frame, &context, memory);
@@ -814,6 +843,7 @@ where
                 }
             }
         }
+        true
     }
 
     /// Whether a page of the engine has the panel: the menu, the routing
@@ -830,6 +860,7 @@ where
                 | Screen::Patches
                 | Screen::System
                 | Screen::Calibration
+                | Screen::Screensaver(_)
         )
     }
 
@@ -885,6 +916,9 @@ where
             Some(GlobalOutcome::OpenPatches) => {
                 self.patches.open();
                 self.screen = Screen::Patches;
+            }
+            Some(GlobalOutcome::StartScreensaver) => {
+                self.screen = Screen::Screensaver(Screensaver::new());
             }
             Some(GlobalOutcome::Exit) => self.screen = Screen::App,
             None => {}
@@ -1225,6 +1259,12 @@ where
         matches!(self.screen, Screen::Global)
     }
 
+    /// Whether the screensaver has the screen (journal/D-new-screensaver).
+    #[must_use]
+    pub const fn screensaver_is_on(&self) -> bool {
+        matches!(self.screen, Screen::Screensaver(_))
+    }
+
     /// Whether the page `REPLACE` owns the screen (journal/D-048, revision
     /// R5).
     #[must_use]
@@ -1434,7 +1474,9 @@ where
         requested
     }
 
-    /// The framebuffer as last rendered.
+    /// The framebuffer as last rendered. While the screensaver shows, it
+    /// may hold a frame partly drawn, a band a tick: the display shows the
+    /// last one presented whole (journal/D-new-screensaver).
     pub fn frame(&mut self) -> &FrameBuffer {
         self.display.frame_mut()
     }
