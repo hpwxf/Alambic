@@ -217,51 +217,20 @@ impl Shape {
         flow: 0,
     };
 
-    /// `weight` bent towards the light end for a `FLOW` below 0, by
-    /// `x^(2^(2·f))` over the weights' range, its ends fixed: more steps
-    /// light, so short, against the few heavy ones.
-    fn bent(self, weight: u8) -> i64 {
+    /// What [`Contrast::contrasted`] reads for each weight, computed once
+    /// a plan: every division by the settings there, a call of some
+    /// hundred cycles each in 64 bits on the module, done once rather than
+    /// for every step.
+    fn contrast(self) -> Contrast {
         let one = i64::from(ONE);
-        let top = i64::from(MAX_WEIGHT);
-        let weight = i64::from(weight.min(MAX_WEIGHT));
-        if self.flow >= 0 || weight >= top {
-            return weight * one;
+        let reach = CONTRAST_OCTAVES * i64::from(self.variation.min(100)) * one / 100;
+        let down = -i64::from(self.flow.clamp(-MAX_FLOW, 0));
+        Contrast {
+            reach: i32::try_from(reach).unwrap_or(0),
+            mirror: exp2(reach) + exp2(-reach),
+            up: i64::from(self.flow.clamp(0, MAX_FLOW)),
+            bend: (down > 0).then(|| exp2(FLOW_OCTAVES * down * one / i64::from(MAX_FLOW))),
         }
-        let Some(log) = log2(weight * one / top) else {
-            // The lightest weight stays the lightest.
-            return 0;
-        };
-        let down = -i64::from(self.flow.max(-MAX_FLOW));
-        let exponent = exp2(FLOW_OCTAVES * down * one / i64::from(MAX_FLOW));
-        exp2(log * exponent / one).clamp(0, one) * top
-    }
-
-    /// `weight`'s share, in 16.16: bent by a `FLOW` below 0, contrasted
-    /// round the middle by the variation on a scale of octaves (the middle
-    /// weighs one, the heaviest `2^CONTRAST_OCTAVES` at full variation, the
-    /// lightest as much less), and for a `FLOW` above 0 drawn towards the
-    /// mirror of that contrast, under which most steps weigh nearly the
-    /// heaviest and a few light ones fall away. Exponential, so that one
-    /// heavy step can take nearly all its group against steps of the middle,
-    /// its share tending to the whole as its weight grows (journal/D-058,
-    /// revision of 2026-12-05; D-new-weave).
-    fn contrasted(self, weight: u8) -> u32 {
-        let middle = i64::from(MIDDLE_WEIGHT) * i64::from(ONE);
-        let variation = i64::from(self.variation.min(100));
-        let reach = CONTRAST_OCTAVES * variation * i64::from(ONE) / 100;
-        let offset = self.bent(weight) - middle;
-        let octaves = reach * offset / (middle).max(1);
-        let share = exp2(octaves).max(0);
-        let up = i64::from(self.flow.clamp(0, MAX_FLOW));
-        let share = if up > 0 {
-            // The mirror: the heaviest's share and the lightest's, less
-            // the share of the weight as far the other side of the middle.
-            let mirror = exp2(reach) + exp2(-reach) - exp2(-octaves);
-            share + (mirror.max(0) - share) * up / i64::from(MAX_FLOW)
-        } else {
-            share
-        };
-        u32::try_from(share.max(0)).unwrap_or(u32::MAX)
     }
 
     /// Puts the shared steps' `lengths` in order, each its way from where
@@ -332,6 +301,75 @@ fn insertion_sort(keys: &mut [u32]) {
     }
 }
 
+/// A shape's contrast, prepared once a plan ([`Shape::contrast`]).
+#[derive(Debug, Clone, Copy)]
+struct Contrast {
+    /// The heaviest weight's octaves above the middle, in 16.16:
+    /// `CONTRAST_OCTAVES` times the variation.
+    reach: i32,
+    /// The heaviest's share and the lightest's, for a `FLOW` above 0.
+    mirror: i64,
+    /// A `FLOW` above 0, 0 to 100.
+    up: i64,
+    /// The power a `FLOW` below 0 bends the weights by, in 16.16.
+    bend: Option<i64>,
+}
+
+impl Contrast {
+    /// `weight` bent towards the light end for a `FLOW` below 0, by
+    /// `x^(2^f)` over the weights' range, its ends fixed: more steps light,
+    /// so short, against the few heavy ones. In 16.16 over the range, `None`
+    /// when not bent.
+    fn bent(self, weight: u8) -> Option<i64> {
+        let exponent = self.bend?;
+        let one = i64::from(ONE);
+        let weight = weight.min(MAX_WEIGHT);
+        if weight >= MAX_WEIGHT {
+            return Some(one);
+        }
+        // In 32 bits, where the core divides in hardware.
+        let normal = i32::from(weight) * ONE / i32::from(MAX_WEIGHT);
+        let Some(log) = log2(i64::from(normal)) else {
+            // The lightest weight stays the lightest.
+            return Some(0);
+        };
+        Some(exp2(log * exponent / one).clamp(0, one))
+    }
+
+    /// `weight`'s share, in 16.16: bent by a `FLOW` below 0, contrasted
+    /// round the middle by the variation on a scale of octaves (the middle
+    /// weighs one, the heaviest `2^CONTRAST_OCTAVES` at full variation, the
+    /// lightest as much less), and for a `FLOW` above 0 drawn towards the
+    /// mirror of that contrast, under which most steps weigh nearly the
+    /// heaviest and a few light ones fall away. Exponential, so that one
+    /// heavy step can take nearly all its group against steps of the middle,
+    /// its share tending to the whole as its weight grows (journal/D-058,
+    /// revision of 2026-12-05; D-new-weave).
+    fn contrasted(self, weight: u8) -> u32 {
+        let one = i64::from(ONE);
+        // Its octaves from the middle, `reach` times its distance from the
+        // middle over the middle's: bent, `x` of the range, that distance
+        // is `2x − 1` of the middle's, the range twice the middle; else
+        // `weight − 127` over 127, in 32 bits.
+        let octaves = if let Some(bent) = self.bent(weight) {
+            i64::from(self.reach) * (2 * bent - one) / one
+        } else {
+            let offset = i32::from(weight.min(MAX_WEIGHT)) - i32::from(MIDDLE_WEIGHT);
+            i64::from(self.reach * offset / i32::from(MIDDLE_WEIGHT))
+        };
+        let share = exp2(octaves).max(0);
+        let share = if self.up > 0 {
+            // The mirror: the heaviest's share and the lightest's, less
+            // the share of the weight as far the other side of the middle.
+            let mirror = self.mirror - exp2(-octaves);
+            share + (mirror.max(0) - share) * self.up / i64::from(MAX_FLOW)
+        } else {
+            share
+        };
+        u32::try_from(share.max(0)).unwrap_or(u32::MAX)
+    }
+}
+
 /// A group's durations: its steps, its units and each step's share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Plan {
@@ -369,6 +407,7 @@ impl Plan {
         let periods = u32::try_from(count).unwrap_or(1);
         let units = shape.grid.units(periods);
         let span = u64::from(periods) * u64::from(TICKS_PER_PERIOD);
+        let contrast = shape.contrast();
         let mut asked = [0_u32; MAX_STEPS];
         let mut contrasted = [0_u32; MAX_STEPS];
         for index in 0..count {
@@ -379,7 +418,8 @@ impl Plan {
                     asked[index] = u32::try_from(quota.max(1)).unwrap_or(units);
                 }
                 None => {
-                    contrasted[index] = shape.contrasted(weights.get(index).copied().unwrap_or(0));
+                    contrasted[index] =
+                        contrast.contrasted(weights.get(index).copied().unwrap_or(0));
                 }
             }
         }
@@ -727,8 +767,10 @@ mod tests {
     use std::{vec, vec::Vec};
 
     use super::{
-        Edge, Grid, MAX_STEPS, MIDDLE_WEIGHT, Plan, Schedule, Shape, Ticks, apportion, starts,
+        CONTRAST_OCTAVES, Edge, FLOW_OCTAVES, Grid, MAX_FLOW, MAX_STEPS, MAX_WEIGHT, MIDDLE_WEIGHT,
+        Plan, Schedule, Shape, Ticks, apportion, starts,
     };
+    use crate::fixed::{ONE, exp2, log2};
 
     fn lengths<const N: usize>(plan: &Plan) -> [u16; N] {
         assert_eq!(plan.count(), N);
@@ -1071,6 +1113,76 @@ mod tests {
         assert!(schedule.plan().is_none());
     }
 
+    /// `weight` bent towards the light end for a `FLOW` below 0, by
+    /// `x^(2^(2·f))` over the weights' range, its ends fixed: more steps
+    /// light, so short, against the few heavy ones.
+    fn bent_as_first_written(shape: Shape, weight: u8) -> i64 {
+        let one = i64::from(ONE);
+        let top = i64::from(MAX_WEIGHT);
+        let weight = i64::from(weight.min(MAX_WEIGHT));
+        if shape.flow >= 0 || weight >= top {
+            return weight * one;
+        }
+        let Some(log) = log2(weight * one / top) else {
+            // The lightest weight stays the lightest.
+            return 0;
+        };
+        let down = -i64::from(shape.flow.max(-MAX_FLOW));
+        let exponent = exp2(FLOW_OCTAVES * down * one / i64::from(MAX_FLOW));
+        exp2(log * exponent / one).clamp(0, one) * top
+    }
+
+    /// `weight`'s share, in 16.16: bent by a `FLOW` below 0, contrasted
+    /// round the middle by the variation on a scale of octaves (the middle
+    /// weighs one, the heaviest `2^CONTRAST_OCTAVES` at full variation, the
+    /// lightest as much less), and for a `FLOW` above 0 drawn towards the
+    /// mirror of that contrast, under which most steps weigh nearly the
+    /// heaviest and a few light ones fall away. Exponential, so that one
+    /// heavy step can take nearly all its group against steps of the middle,
+    /// its share tending to the whole as its weight grows (journal/D-058,
+    /// revision of 2026-12-05; D-new-weave).
+    #[expect(clippy::similar_names, reason = "kept as first written")]
+    fn contrasted_as_first_written(shape: Shape, weight: u8) -> u32 {
+        let middle = i64::from(MIDDLE_WEIGHT) * i64::from(ONE);
+        let variation = i64::from(shape.variation.min(100));
+        let reach = CONTRAST_OCTAVES * variation * i64::from(ONE) / 100;
+        let offset = bent_as_first_written(shape, weight) - middle;
+        let octaves = reach * offset / (middle).max(1);
+        let share = exp2(octaves).max(0);
+        let up = i64::from(shape.flow.clamp(0, MAX_FLOW));
+        let share = if up > 0 {
+            // The mirror: the heaviest's share and the lightest's, less
+            // the share of the weight as far the other side of the middle.
+            let mirror = exp2(reach) + exp2(-reach) - exp2(-octaves);
+            share + (mirror.max(0) - share) * up / i64::from(MAX_FLOW)
+        } else {
+            share
+        };
+        u32::try_from(share.max(0)).unwrap_or(u32::MAX)
+    }
+
+    #[test]
+    fn every_share_is_the_one_computed_step_by_step() {
+        // Every weight, variation and flow: some five million shares.
+        for variation in 0..=100 {
+            for flow in -100..=100 {
+                let shape = Shape {
+                    variation,
+                    grid: Grid::Free,
+                    flow,
+                };
+                let contrast = shape.contrast();
+                for weight in 0..=255 {
+                    assert_eq!(
+                        contrast.contrasted(weight),
+                        contrasted_as_first_written(shape, weight),
+                        "{weight} at {variation} % and {flow} %"
+                    );
+                }
+            }
+        }
+    }
+
     /// `FLOW`'s order counted pair by pair, as it was first written: each
     /// shared length's rank among them, then each key's place among the
     /// keys. What [`Shape::ordered`] must give, faster.
@@ -1186,8 +1298,9 @@ mod tests {
             flow in -100_i8..=100,
         ) {
             let shape = Shape { variation, grid: Grid::Free, flow };
-            prop_assert!(shape.contrasted(weight) <= super::MAX_SHARE / 2 + 4_096);
+            prop_assert!(shape.contrast().contrasted(weight) <= super::MAX_SHARE / 2 + 4_096);
         }
+
 
         #[test]
         fn the_flows_order_is_the_one_counted_pair_by_pair(
