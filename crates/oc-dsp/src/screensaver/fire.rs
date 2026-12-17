@@ -287,6 +287,19 @@ impl Flame {
     };
 }
 
+/// Readies `flames` for a frame's bands at `scene`'s moment: every path
+/// taken up from its foot, and the tip of each one whose ember is in the
+/// air found, so that no band follows a path further than its own rows.
+pub(super) fn prepare(scene: &Scene, flames: &mut [Flame; TONGUES]) {
+    for (index, flame) in (0..).zip(flames.iter_mut()) {
+        let tongue = Tongue::nth(index);
+        *flame = Flame::FRESH;
+        if tongue.ember(scene).is_some() {
+            flame.tip = tongue.path(scene).last();
+        }
+    }
+}
+
 /// A point of a path, its disc's radius left to compute: most points are
 /// walked through to reach the band, far from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

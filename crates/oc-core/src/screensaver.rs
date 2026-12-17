@@ -25,6 +25,9 @@ pub const FRAMES: u32 = scene::FRAMES;
 /// Bands in a frame, a tick each.
 pub const BANDS: u8 = scene::BANDS;
 
+/// Ticks a frame takes: its preparation, then its bands.
+pub const STEPS: u8 = BANDS + 1;
+
 // The scene draws into the framebuffer's bytes, laid out as the screen's.
 const _: () = assert!(scene::WIDTH == WIDTH && scene::HEIGHT == HEIGHT && scene::LEN == LEN);
 
@@ -34,7 +37,8 @@ const _: () = assert!(scene::WIDTH == WIDTH && scene::HEIGHT == HEIGHT && scene:
 pub struct Screensaver {
     /// The rank in the loop of the frame under way, or of the next one.
     frame: u16,
-    /// The band of that frame drawn next; zero between two frames.
+    /// The step of that frame done next, its preparation then its bands
+    /// from the bottom up; zero between two frames.
     band: u8,
     /// Microseconds since the last frame was due.
     waited: u32,
@@ -80,26 +84,24 @@ impl Screensaver {
         self.frame as u32
     }
 
-    /// Draws the next band into `target`, starting the next frame if none
-    /// is under way, whether due or not; `true` when that band ends the
-    /// frame, which is then whole in `target`. A frame takes [`BANDS`]
-    /// calls, a tick each: none outlasts a period of the loop
-    /// (journal/D-new-screensaver).
+    /// Does the next step of a frame, starting the next frame if none is
+    /// under way, whether due or not: its preparation, then a band into
+    /// `target`; `true` when that band ends the frame, which is then whole
+    /// in `target`. A frame takes [`STEPS`] calls, a tick each: none
+    /// outlasts a period of the loop (journal/D-new-screensaver).
     ///
-    /// `memo` carries what a band hands on to the next, in the engine's
+    /// `memo` carries what a step hands on to the next, in the engine's
     /// cache: the bands are drawn from the bottom up.
     pub fn render(&mut self, target: &mut FrameBuffer, memo: &mut Memo) -> bool {
         if self.band == 0 {
             self.waited = self.waited.saturating_sub(FRAME_MICROS);
+            scene::prepare(self.frame(), memo);
+        } else {
+            let band = STEPS - 1 - self.band;
+            scene::draw_band(self.frame(), band, target.as_mut_bytes(), memo);
         }
-        scene::draw_band(
-            self.frame(),
-            BANDS - 1 - self.band,
-            target.as_mut_bytes(),
-            memo,
-        );
         self.band += 1;
-        if self.band < BANDS {
+        if self.band < STEPS {
             return false;
         }
         self.band = 0;
@@ -112,14 +114,20 @@ impl Screensaver {
 /// bands from the bottom up, as the screensaver does a tick each.
 pub fn draw(frame: u32, target: &mut FrameBuffer) {
     let mut memo = Memo::new();
+    scene::prepare(frame, &mut memo);
     for band in (0..BANDS).rev() {
         draw_band(frame, band, target, &mut memo);
     }
 }
 
+/// Readies `memo` for frame `frame`'s bands.
+pub fn prepare(frame: u32, memo: &mut Memo) {
+    scene::prepare(frame, memo);
+}
+
 /// Draws band `band` of frame `frame` into `target`, every pixel of its
-/// rows and none outside them, `memo` handed on from the band below it
-/// (the bottom band's needs none).
+/// rows and none outside them, `memo` handed on from the band below it, or
+/// from [`prepare`] for the bottom one.
 pub fn draw_band(frame: u32, band: u8, target: &mut FrameBuffer, memo: &mut Memo) {
     scene::draw_band(frame, band, target.as_mut_bytes(), memo);
 }
@@ -134,8 +142,8 @@ mod tests {
         let mut frame = crate::framebuffer::FrameBuffer::new();
         let mut draw = |saver: &mut Screensaver| {
             let mut memo = super::Memo::new();
-            (1..=super::BANDS)
-                .all(|band| saver.render(&mut frame, &mut memo) == (band == super::BANDS))
+            (1..=super::STEPS)
+                .all(|step| saver.render(&mut frame, &mut memo) == (step == super::STEPS))
         };
         assert!(saver.busy(), "the first at once");
         assert!(draw(&mut saver), "a band a call, the last ends the frame");

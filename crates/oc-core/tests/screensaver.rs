@@ -92,6 +92,8 @@ fn ticks_to_next_frame(engine: &mut MockEngine, limit: usize) -> usize {
 fn the_global_page_starts_it_and_it_takes_the_screen() {
     let mut engine = running(AppId::Diagnostic);
     start(&mut engine);
+    // The first frame takes a tick a step, from the click.
+    ticks_to_next_frame(&mut engine, usize::from(screensaver::STEPS));
     let first = shown(&mut engine);
     let rank = (0..8).find(|&rank| frame(rank) == first);
     assert!(rank.is_some(), "the screen shows the screensaver");

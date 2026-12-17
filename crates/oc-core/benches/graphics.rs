@@ -242,6 +242,7 @@ fn screensaver_frames(criterion: &mut Criterion) {
             let mut frame = FrameBuffer::new();
             // What the bands below it hand on, as when the frame is drawn.
             let mut below = screensaver::Memo::new();
+            screensaver::prepare(120, &mut below);
             for under in (band + 1..screensaver::BANDS).rev() {
                 screensaver::draw_band(120, under, &mut frame, &mut below);
             }
@@ -252,6 +253,13 @@ fn screensaver_frames(criterion: &mut Criterion) {
             });
         });
     }
+    group.bench_function("prepare", |bencher| {
+        let mut memo = screensaver::Memo::new();
+        bencher.iter(|| {
+            screensaver::prepare(black_box(120), &mut memo);
+            black_box(&memo);
+        });
+    });
     group.bench_function("loop_mean", |bencher| {
         let mut frame = FrameBuffer::new();
         let mut rank = 0;

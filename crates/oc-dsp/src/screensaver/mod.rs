@@ -52,11 +52,12 @@ const BAND_ROWS: usize = 8;
 /// bottom up.
 pub const BANDS: u8 = 8;
 
-/// What a frame's bands hand on to the next one up, kept between two ticks
-/// in the engine's cache of the screen in front (`oc_core::cache`): how far
-/// each flame's path was followed, so that a frame follows each path once
-/// rather than once a band. Rebuilt by every frame's first band, the
-/// bottom one: whatever it held before is never read.
+/// What a frame's preparation and its bands hand on to the next one up,
+/// kept between two ticks in the engine's cache of the screen in front
+/// (`oc_core::cache`): how far each flame's path was followed and where
+/// the tips are, so that a frame follows each path once rather than once a
+/// band. Rebuilt by every frame's preparation ([`prepare`]): whatever it
+/// held before is never read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Memo {
     /// Each tongue of flame's path.
@@ -273,12 +274,20 @@ impl Scene {
     }
 }
 
+/// Readies `memo` for frame `frame`'s bands: a tick of its own, before the
+/// first band, which then follows no path further than its rows. Not
+/// inlined, for the same reason as [`draw_band`].
+#[inline(never)]
+pub fn prepare(frame: u32, memo: &mut Memo) {
+    fire::prepare(&Scene::at(frame), &mut memo.flames);
+}
+
 /// Draws band `band` of frame `frame` into `target`, every pixel of its
 /// rows and none outside them: the glass, the fire and the liquid, then
 /// the sparks and the bubbles over them.
 ///
-/// A frame's bands are drawn from the bottom one, [`BANDS`]` - 1`, up to the
-/// top one, `memo` carried from one to the next.
+/// A frame's bands are drawn after its [`prepare`], from the bottom one,
+/// [`BANDS`]` - 1`, up to the top one, `memo` carried from one to the next.
 ///
 /// Not inlined: its intermediate values (some 4 KiB) would sit on the
 /// frame of the firmware's loop for every tick, on the deepest path of
@@ -289,9 +298,6 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
     let first = usize::from(band) * BAND_ROWS;
     let rows = i32::try_from(first).unwrap_or(0)..i32::try_from(first + BAND_ROWS).unwrap_or(0);
     let thresholds = fire::thresholds();
-    if band + 1 == BANDS {
-        memo.flames = [fire::Flame::FRESH; fire::TONGUES];
-    }
     // The next band up's field ends where this band starts.
     let next = (band > 0).then_some(rows.start * PX);
     let field = fire::Field::new(&scene, rows.start, &mut memo.flames, next);
