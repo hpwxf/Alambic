@@ -91,8 +91,8 @@ impl Screensaver {
         }
     }
 
-    /// Lets `micros` pass. A frame late by more than one is dropped rather
-    /// than caught up.
+    /// Lets `micros` pass. Time owed is kept up to two frames: a late frame
+    /// is drawn at once, any later one is dropped rather than caught up.
     pub const fn advance(&mut self, micros: u32) {
         self.waited = self.waited.saturating_add(micros);
         if self.waited > 2 * FRAME_MICROS {

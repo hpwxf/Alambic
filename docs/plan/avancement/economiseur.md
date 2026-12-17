@@ -26,7 +26,8 @@ Le test exige : aucun pixel toujours allumé, au plus 80 %, au plus 2 s d'affil�
 
 **Coût sur l'hôte** (`cargo bench -p oc-core --bench graphics -- screensaver`, Mac, garde-fou et non mesure du
 module) : page `GLOBAL` 2,0 µs ; image entière 212 µs (240 µs avant de tamponner un disque sur deux dans les
-flammes larges) ; bandes 12, 43, 66 et 66 µs (image 120) ; moyenne sur la boucle 194 µs l'image. Répartition
+flammes larges) ; bandes 12, 43, 66 et 66 µs (image 120) ; moyenne sur la boucle 194 µs l'image, bandes 15, 37, 49
+et 63 µs en moyenne, la plus lourde 67,5 µs (image 376, bande 3 ; meilleur de 20 essais par bande, test jetable). Répartition
 mesurée avant l'optimisation : environ 55 % pour tamponner les disques du feu, 25 % pour suivre les chemins des
 flammes (refaits pour chaque bande), 20 % pour le reste (verre, liquide, bulles).
 
@@ -34,14 +35,25 @@ flammes (refaits pour chaque bande), 20 % pour le reste (verre, liquide, bulles)
 
 | | `master` | branche | écart |
 |---|---|---|---|
-| `.text` (ITCM) | 265 480 o | 273 260 o | **+7 780 o (7,6 Kio)** |
-| ITCM libre | 62 200 o (60,7 Kio) | 54 420 o (53,1 Kio) | |
+| `.text` (ITCM) | 265 480 o | 273 336 o | **+7 856 o (7,7 Kio)** |
+| ITCM libre | 62 200 o (60,7 Kio) | 54 344 o (53,1 Kio) | |
 | `.rodata` (OCRAM) | 51 812 o | 51 864 o | +52 o |
 | `ENGINE` (`.bss`, DTCM) | 7 344 o | 7 352 o | +8 o (l'état dans `Screen`) |
 | pile au plus profond | 12 152 o | 12 200 o | +48 o (chemin du démarrage, `engine_in_static`) |
+
+Pile du chemin de l'économiseur (désassemblage, `llvm-objdump`) : `__cortex_m_rt_main` 968 o, `run` 3 704 o
+(`Engine::tick` y est développé), `draw_band` 6 064 o, `Field::stamp` 72 o : environ 10,8 Kio depuis `main`, sous
+le chemin le plus profond (11 440 o).
 
 ## Réserves
 
 * Pas essayé sur le module (`TESTING.md` 9.3t) : coût d'une bande par tick, tenue des applets dessous (tick sous
   la période), image sur la dalle, rotation et décalage de colonnes.
-* Revue en contexte neuf : à faire avant la fusion.
+* Revue en contexte neuf (2026-12-17, agent sans part au lot, `docs/agents/review.md`) : deux défauts corrigés dans
+  le lot. L'accord tel qu'une main le fait (`up` puis `down` quelques ms après) réveillait puis ouvrait le menu :
+  un bouton avalé ne compte plus pour l'accord (`a_chord_pressed_as_a_hand_does_opens_nothing_either`). La capture
+  d'écran de la sonde lisait le tampon, à moitié redessiné entre deux bandes : elle lit la dernière image présentée
+  (`Display::copy_shown`). Remarques traitées : pile du chemin mesurée, pire bande sur la boucle, libellé du
+  rattrapage, `MockDisplay::shown` tenu à jour en pages, test de la rotation
+  (`turned_for_the_panel_it_shows_whole_frames`). Laissé : un toast encore affiché au départ se dessine sur
+  l'économiseur jusqu'à son expiration (bref).

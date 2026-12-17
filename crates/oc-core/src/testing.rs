@@ -365,10 +365,19 @@ impl Display for MockDisplay {
     fn present_page(&mut self, page: usize) {
         if self.pages == 1 {
             self.present();
-        } else if let Some(slot) = self.pages_sent.get_mut(self.pages_sent_len) {
+            return;
+        }
+        if let Some(slot) = self.pages_sent.get_mut(self.pages_sent_len) {
             *slot = Some(page);
             self.pages_sent_len += 1;
         }
+        if page + 1 == self.pages {
+            self.shown = self.frame.clone();
+        }
+    }
+
+    fn copy_shown(&mut self, into: &mut FrameBuffer) {
+        into.clone_from(&self.shown);
     }
 
     fn set_contrast(&mut self, contrast: u8) {

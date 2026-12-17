@@ -23,6 +23,7 @@ use oc_core::apps::{
     App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, PortSignal, STATE_MAX,
 };
 use oc_core::engine::Busy;
+use oc_core::framebuffer::FrameBuffer;
 use oc_core::modulation::Source;
 use oc_core::modulation::pool::Assignments;
 use oc_core::modulation::slots::slot_of;
@@ -738,11 +739,14 @@ impl Server {
         K: Clock,
         S: Display,
     {
-        // The frame was sent turned and shifted for the panel's mounting;
-        // undone here, so the capture reads as the module's face does.
+        // The frame last presented, not the framebuffer, which may hold the
+        // screensaver's next frame partly drawn (journal/D-new-screensaver).
+        // It was sent turned and shifted for the panel's mounting; undone
+        // here, so the capture reads as the module's face does.
         let screen = engine.settings().display;
         let (.., display) = engine.parts_mut();
-        let mut upright = display.frame_mut().clone();
+        let mut upright = FrameBuffer::new();
+        display.copy_shown(&mut upright);
         upright.shift_columns(-i32::from(screen.column_shift));
         if screen.rotated {
             upright.rotate_half_turn();

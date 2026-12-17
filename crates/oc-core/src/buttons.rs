@@ -186,10 +186,13 @@ impl ButtonReader {
         // Both held at once is the chord, whatever the gap between the two
         // presses. It fires once and swallows both pending actions; releasing
         // either button arms it again, so `up`+`down`, release `up`, press `up`
-        // again is a second chord rather than a dead gesture.
+        // again is a second chord rather than a dead gesture. A swallowed
+        // button is not half of one: its press already did what it did, as
+        // waking the screen from the screensaver (journal/D-new-screensaver).
         let both_held = events.held[Button::Up.index()] && events.held[Button::Down.index()];
+        let swallowed = self.swallowed[Button::Up.index()] || self.swallowed[Button::Down.index()];
         if both_held {
-            if !self.chord_active {
+            if !self.chord_active && !swallowed {
                 events.menu_chord = true;
                 self.chord_active = true;
                 self.pending = [false; 2];

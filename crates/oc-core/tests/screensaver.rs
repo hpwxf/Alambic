@@ -189,6 +189,61 @@ fn the_chord_stops_it_too() {
         run_ticks(&mut engine, CLICK_TICKS);
     }
     assert!(!engine.screensaver_is_on());
+    assert!(
+        !engine.menu_is_open(),
+        "the chord that stops it opens nothing"
+    );
+}
+
+#[test]
+fn a_chord_pressed_as_a_hand_does_opens_nothing_either() {
+    // `up` first, `down` a few ticks later: `up` stops it, and with `down`
+    // the two are held at once, which is not a chord, `up`'s press spent.
+    let mut engine = running(AppId::Diagnostic);
+    start(&mut engine);
+    engine.parts_mut().3.hold(Button::Up, true);
+    run_ticks(&mut engine, CLICK_TICKS);
+    assert!(!engine.screensaver_is_on());
+    engine.parts_mut().3.hold(Button::Down, true);
+    run_ticks(&mut engine, CLICK_TICKS);
+    assert!(!engine.menu_is_open());
+    for button in [Button::Up, Button::Down] {
+        engine.parts_mut().3.hold(button, false);
+    }
+    run_ticks(&mut engine, CLICK_TICKS);
+    assert!(!engine.menu_is_open() && !engine.global_is_open());
+    // Released, the chord is the chord again.
+    for button in [Button::Up, Button::Down] {
+        engine.parts_mut().3.hold(button, true);
+    }
+    run_ticks(&mut engine, CLICK_TICKS);
+    assert!(engine.menu_is_open());
+}
+
+#[test]
+fn turned_for_the_panel_it_shows_whole_frames() {
+    let mut engine = running(AppId::Diagnostic);
+    let mut settings = *engine.settings();
+    settings.display.rotated = true;
+    engine.apply_settings(settings);
+    start(&mut engine);
+    let turned = |rank| {
+        let mut turned = frame(rank);
+        turned.rotate_half_turn();
+        turned
+    };
+    let mut ranks = Vec::new();
+    for _ in 0..3 {
+        ticks_to_next_frame(&mut engine, 200);
+        let shown = shown(&mut engine);
+        let rank = (0..20).find(|&rank| turned(rank) == shown);
+        assert!(rank.is_some(), "a whole frame, turned");
+        ranks.extend(rank);
+    }
+    assert!(
+        ranks.windows(2).all(|pair| pair[1] == pair[0] + 1),
+        "{ranks:?}"
+    );
 }
 
 #[test]

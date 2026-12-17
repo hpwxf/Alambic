@@ -81,20 +81,23 @@ one step in two, twice as heavy; the prototype's glint on the wall, which its li
 
 **What it keeps** is its state in the variant of `Screen`: 8 bytes in the engine, which grows by them. A band's
 fire field (18 rows of 128 `u8`, 2.3 KiB), its row and column terms and a table of 256 sines live on the stack while
-the band is drawn.
+the band is drawn: 5.9 KiB for `draw_band`'s frame on the module, 10.8 KiB from `main` down that path, below the
+deepest path the stack check finds (D-038).
 
 **A band a tick.** A frame is four bands of sixteen rows. When a frame is due (every 50 ms of the ticks' time, a
-late one dropped rather than caught up), each tick draws the next band into the framebuffer; the tick of the fourth
+one late frame drawn at once, any more dropped rather than caught up), each tick draws the next band into the framebuffer; the tick of the fourth
 sends the frame, as the engine sends any other. The screensaver draws at its own pace, whatever the render interval.
 A band writes every pixel of its rows and none outside them, so a frame needs no clearing.
 
 **A host shows the frame last presented.** `MockDisplay` keeps a copy of the frame at each `present`
 (`MockDisplay::shown`); the simulator and Rack show that copy. The module's panel already shows only what the engine
-presented, through the mailbox.
+presented, through the mailbox. The probe's capture of the screen reads it the same way, through
+`Display::copy_shown`: the mailbox's frame on the module, the copy on a host.
 
 **Any button going down stops it** (`ButtonEvents::touched`, the debounced press of any of the four), and the applet
 shows again. That press does nothing else: the engine swallows it, so neither its release, nor its long press, nor
-`up`'s or `down`'s action reaches the applet (D-021). The chord stops it too. The encoders' turns stop nothing.
+`up`'s or `down`'s action reaches the applet (D-021), nor is it half of a chord with the other of `up` and `down`
+pressed while it is held. The chord stops it too. The encoders' turns stop nothing.
 
 **No pixel stays lit** over the loop (`crates/oc-core/tests/screensaver.rs`): the fire's dither moves every frame and
 stops short of its four highest thresholds, the flames' feet drift, the wall is two rows of dashes running opposite
@@ -111,7 +114,7 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   everywhere; and `core` has no square root of `f32`, which the scene needs throughout.
 * **A band a tick rather than a whole frame.** A frame measured 212 µs on the host, a hundred times the global page:
   in one tick it would hold the loop past its period twenty times a second. Its four bands measured 12, 43, 66 and
-  66 µs. A band of eight rows would halve a tick's cost again, but recompute the flames' paths twice as often.
+  66 µs; the heaviest over the loop, 67.5 µs. A band of eight rows would halve a tick's cost again, but recompute the flames' paths twice as often.
 * **The frame last presented rather than the framebuffer after each tick.** The framebuffer holds a frame partly drawn
   for three ticks in four while a frame is under way; once rotated or shifted (`SETUP`), it is garbled until its
   last band. The module never shows it; neither should a host.
@@ -124,7 +127,7 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
 
 * The module's `render` (`cargo probe stats`, `TESTING.md` 9.3t) near the loop's period on the heaviest band: eight
   bands, or the flames' paths kept between bands.
-* The ITCM running short (D-038): the screensaver costs 7.6 KiB of `.text` (`cargo xtask size`, 2026-12-17).
+* The ITCM running short (D-038): the screensaver costs 7.7 KiB of `.text` (`cargo xtask size`, 2026-12-17).
 * A start after a time without a touch, asked for later: the engine counts the time since the last press and starts
   the same screen.
 * Use showing that a turn of an encoder should wake the panel.
