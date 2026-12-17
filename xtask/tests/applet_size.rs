@@ -150,3 +150,57 @@ fn without_debug_information_the_states_are_unknown() {
     );
     assert!(text.ends_with("states unknown: the image has no debug information"));
 }
+
+/// An applet, a screensaver drawn in `oc_core` and partly in `oc_dsp`, and
+/// what they both use.
+const SAVER_NM: &str = "\
+00001000 00000400 t <oc_core::apps::melody::MelodyApp as oc_core::apps::App>::render
+00001400 00001000 t oc_core::screensaver::draw_band
+00002400 00000100 t <oc_core::screensaver::fire::Field>::stamp
+00002500 00000040 t oc_dsp::screensaver::fixed::unit
+00002540 00000080 t <oc_core::engine::Engine>::render_screen
+";
+
+#[test]
+fn a_screensaver_is_counted_apart_from_the_shared_code() {
+    let breakdown = attribute(&parse_nm(SAVER_NM));
+    assert_eq!(
+        breakdown.screensavers.get("screensaver").copied(),
+        Some(Share {
+            bytes: 1000 + 100 + 40,
+            functions: 3
+        }),
+        "its module in oc_core and in oc_dsp"
+    );
+    assert!(!breakdown.applets.contains_key("screensaver"));
+    assert_eq!(
+        breakdown
+            .shared
+            .get("oc_core, shared")
+            .map(|share| share.bytes),
+        Some(80),
+        "the engine that starts it stays shared"
+    );
+    let total: u64 = parse_nm(SAVER_NM).iter().map(|symbol| symbol.size).sum();
+    assert_eq!(breakdown.total(), total, "every function counted once");
+}
+
+#[test]
+fn the_table_ranks_a_screensaver_among_the_applets() {
+    let text = format_breakdown(&attribute(&parse_nm(SAVER_NM)));
+    let saver = text
+        .lines()
+        .position(|line| line.starts_with("  SCREENSAVER "))
+        .unwrap();
+    let melody = text
+        .lines()
+        .position(|line| line.starts_with("  MELODY "))
+        .unwrap();
+    assert!(saver < melody, "the larger first: {text}");
+    let line = text.lines().nth(saver).unwrap();
+    assert!(line.ends_with("screensaver"), "marked as one: {line}");
+    assert!(
+        text.lines().next().unwrap().contains("screensaver"),
+        "{text}"
+    );
+}

@@ -18,6 +18,12 @@
 //! * a generic function counts under the type it is generic over, which may
 //!   be no applet's.
 //!
+//! A **screensaver** is no applet (journal/D-new-screensaver), but is
+//! ranked among them, marked as such: the functions of a module of
+//! `oc_core` or `oc_dsp` whose name begins with `screensaver`, under that
+//! module's name, so that another one shows without a list to keep. The
+//! engine that starts and draws it stays shared.
+//!
 //! Beside its code, each applet's **state**: the size of its type as the
 //! target lays it out, read from the image's debug information
 //! ([`TypeSize`]). The engine keeps every applet in one enum, `Instance`, as
@@ -45,6 +51,9 @@ use std::fmt::Write as _;
 /// model, the generators' composition, the order of the updates, the patch
 /// snapshot, `common`) is shared, without a list to keep up to date.
 const APP_IMPL: &str = " as oc_core::apps::App>";
+
+/// What a screensaver's module is named after (see the module's doc).
+const SCREENSAVER: &str = "screensaver";
 
 /// One function of the image.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +103,8 @@ impl Share {
 pub struct Breakdown {
     /// Each applet's, by its module's name.
     pub applets: BTreeMap<String, Share>,
+    /// Each screensaver's, by its module's name.
+    pub screensavers: BTreeMap<String, Share>,
     /// What no applet owns, by the part of the workspace or the world it
     /// comes from.
     pub shared: BTreeMap<&'static str, Share>,
@@ -155,6 +166,7 @@ impl Breakdown {
     pub fn total(&self) -> u64 {
         self.applets
             .values()
+            .chain(self.screensavers.values())
             .chain(self.shared.values())
             .map(|share| share.bytes)
             .sum()
@@ -181,6 +193,28 @@ fn applet_of<'a>(name: &str, applets: &[&'a str]) -> Option<&'a str> {
         }
     }
     found.map(|(_, module)| module)
+}
+
+/// The screensaver module the name lies in, if any: the first
+/// `oc_core::<module>::` or `oc_dsp::<module>::` it holds whose module is
+/// named after [`SCREENSAVER`].
+fn screensaver_of(name: &str) -> Option<&str> {
+    ["oc_core::", "oc_dsp::"]
+        .iter()
+        .filter_map(|prefix| {
+            let mut from = 0;
+            while let Some(at) = name[from..].find(prefix) {
+                let start = from + at + prefix.len();
+                let module = module_at(&name[start..]);
+                if module.starts_with(SCREENSAVER) {
+                    return Some((start, module));
+                }
+                from = start;
+            }
+            None
+        })
+        .min_by_key(|(start, _)| *start)
+        .map(|(_, module)| module)
 }
 
 /// The module `path` starts with: a lower-case name followed by `::`, or
@@ -229,10 +263,12 @@ fn shared_of(name: &str) -> &'static str {
         .map_or("Rust core, USB, interrupts, the rest", |(label, _)| *label)
 }
 
-/// Shares `symbols` out: an applet's where its name says so, the rest by
-/// where it comes from. The applets are the modules of `oc_core::apps` with
-/// a type that implements `App` ([`APP_IMPL`]); any other module there, and
-/// a module of `oc_dsp` named after none of them, is shared.
+/// Shares `symbols` out: an applet's or a screensaver's where its name says
+/// so, the rest by where it comes from. The applets are the modules of
+/// `oc_core::apps` with a type that implements `App` ([`APP_IMPL`]); any
+/// other module there, and a module of `oc_dsp` named after none of them,
+/// is shared. The screensavers are the modules of `oc_core` and `oc_dsp`
+/// named after [`SCREENSAVER`].
 #[must_use]
 pub fn attribute(symbols: &[Symbol]) -> Breakdown {
     let mut applets: Vec<&str> = symbols
@@ -243,35 +279,55 @@ pub fn attribute(symbols: &[Symbol]) -> Breakdown {
     applets.dedup();
     let mut breakdown = Breakdown::default();
     for symbol in symbols {
-        match applet_of(&symbol.name, &applets) {
-            Some(module) => breakdown
+        if let Some(module) = applet_of(&symbol.name, &applets) {
+            breakdown
                 .applets
                 .entry(module.to_owned())
                 .or_default()
-                .add(symbol.size),
-            None => breakdown
+                .add(symbol.size);
+        } else if let Some(module) = screensaver_of(&symbol.name) {
+            breakdown
+                .screensavers
+                .entry(module.to_owned())
+                .or_default()
+                .add(symbol.size);
+        } else {
+            breakdown
                 .shared
                 .entry(shared_of(&symbol.name))
                 .or_default()
-                .add(symbol.size),
+                .add(symbol.size);
         }
     }
     breakdown
 }
 
-/// The breakdown as `cargo xtask size` prints it: the applets, largest
-/// first, each with its state, then the shared parts, each in bytes, KiB
-/// and functions, then the size of `Instance`.
+/// The breakdown as `cargo xtask size` prints it: the applets and the
+/// screensavers, largest first, each applet with its state, each
+/// screensaver marked, then the shared parts, each in bytes, KiB and
+/// functions, then the size of `Instance`.
 #[must_use]
 pub fn format_breakdown(breakdown: &Breakdown) -> String {
     let mut out = String::from(
-        "estimated .text per applet (by symbol; DSP inlined in the audio interrupt and \
+        "estimated .text per applet and screensaver (by symbol; DSP inlined in the audio interrupt and \
          constructors in Instance::restart count as shared), and its state (the size of its \
          type, which Instance, on the stack under AppHost::select_at, is as large as the \
          largest of):\n",
     );
-    let mut applets: Vec<_> = breakdown.applets.iter().collect();
-    applets.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then(a.0.cmp(b.0)));
+    // An applet's state, or nothing for a screensaver, whose state lives in
+    // the engine's screen rather than in `Instance`.
+    let mut ranked: Vec<_> = breakdown
+        .applets
+        .iter()
+        .map(|(name, share)| (name, share, Some(breakdown.states.get(name).copied())))
+        .chain(
+            breakdown
+                .screensavers
+                .iter()
+                .map(|(name, share)| (name, share, None)),
+        )
+        .collect();
+    ranked.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then(a.0.cmp(b.0)));
     let mut shared: Vec<_> = breakdown.shared.iter().collect();
     shared.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then(a.0.cmp(b.0)));
     let largest = breakdown.states.values().copied().max();
@@ -293,14 +349,14 @@ pub fn format_breakdown(breakdown: &Breakdown) -> String {
         }
         out.push('\n');
     };
-    for (name, share) in applets {
+    for (name, share, state) in ranked {
         // As the app menu names it: `gfx_demo` is `GFX DEMO`.
-        line(
-            &mut out,
-            &name.to_ascii_uppercase().replace('_', " "),
-            share,
-            breakdown.states.get(name).copied(),
-        );
+        let label = name.to_ascii_uppercase().replace('_', " ");
+        line(&mut out, &label, share, state.flatten());
+        if state.is_none() {
+            out.pop();
+            out.push_str("   screensaver\n");
+        }
     }
     for (name, share) in shared {
         line(&mut out, &format!("({name})"), share, None);

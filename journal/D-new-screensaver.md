@@ -99,6 +99,10 @@ shows again. That press does nothing else: the engine swallows it, so neither it
 `up`'s or `down`'s action reaches the applet (D-021), nor is it half of a chord with the other of `up` and `down`
 pressed while it is held. The chord stops it too. The encoders' turns stop nothing.
 
+**`cargo xtask size` ranks it among the applets** in its estimate of `.text` per applet (D-038), marked
+`screensaver`: the functions of a module of `oc_core` or `oc_dsp` whose name begins with `screensaver`, so that a
+second one shows without a list to keep.
+
 **No pixel stays lit** over the loop (`crates/oc-core/tests/screensaver.rs`): the fire's dither moves every frame and
 stops short of its four highest thresholds, the flames' feet drift, the wall is two rows of dashes running opposite
 ways, the gourd sways by ±4 pixels across and ±3 up and down.

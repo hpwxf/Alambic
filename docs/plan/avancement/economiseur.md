@@ -41,14 +41,35 @@ flammes (refaits pour chaque bande), 20 % pour le reste (verre, liquide, bulles)
 | `ENGINE` (`.bss`, DTCM) | 7 344 o | 7 352 o | +8 o (l'état dans `Screen`) |
 | pile au plus profond | 12 152 o | 12 200 o | +48 o (chemin du démarrage, `engine_in_static`) |
 
+Dans l'estimation par symbole de `cargo xtask size` (classement des applets), `SCREENSAVER` pèse 7 200 o en
+6 fonctions ; le reste de l'écart ci-dessus est développé dans `oc_firmware::run` et compté comme partagé.
+
 Pile du chemin de l'économiseur (désassemblage, `llvm-objdump`) : `__cortex_m_rt_main` 968 o, `run` 3 704 o
 (`Engine::tick` y est développé), `draw_band` 6 064 o, `Field::stamp` 72 o : environ 10,8 Kio depuis `main`, sous
 le chemin le plus profond (11 440 o).
 
+**Sur le module** (2026-12-17, `6f845e0`, `cargo probe stats --fresh 30`, patch `ACIDITY` + `CATALYST` +
+`NOTES`, l'économiseur actif ; à côté, le même patch sous l'écran de l'applet, 15 s) :
+
+| µs | écran de l'applet | économiseur |
+|---|---|---|
+| `render` moyen / max | 18,5 / 19,2 (une image tous les 20 ticks) | **1 326 / 2 231** (une bande, 4 ticks sur 50) |
+| `tick` moyen / max | 38,0 / 61,9 | 148,7 / **2 276,6** |
+| `period` max | 1 008,5 | **2 296,3** |
+| ticks en retard de plus de 128 µs | 0 | **6,1 %** |
+| `audio_period` max | 23,55 | 23,55 |
+| images envoyées | — | 600 en 30 s (20 par seconde) |
+
+Une bande coûte sur le module 20 à 35 fois ce qu'elle coûte sur le Mac (l'estimation retenue était de 8 à 10) :
+elle dépasse la période de la boucle. L'audio, sur interruption, ne bouge pas ; l'image tient ses 20 par seconde ;
+mais sur les ticks qui dessinent, `update`, la lecture des entrées et les sorties de contrôle prennent jusqu'à
+1,3 ms de retard (les fronts de trigger sont tenus par le matériel, aucun n'est perdu). À réduire avant la
+fusion : au moins un facteur 3 par bande.
+
 ## Réserves
 
-* Pas essayé sur le module (`TESTING.md` 9.3t) : coût d'une bande par tick, tenue des applets dessous (tick sous
-  la période), image sur la dalle, rotation et décalage de colonnes.
+* Sur le module, une bande dépasse la période de la boucle (mesures ci-dessus) : à réduire. Pas encore vus :
+  l'image sur la dalle, la rotation et le décalage de colonnes (`TESTING.md` 9.3t).
 * Revue en contexte neuf (2026-12-17, agent sans part au lot, `docs/agents/review.md`) : deux défauts corrigés dans
   le lot. L'accord tel qu'une main le fait (`up` puis `down` quelques ms après) réveillait puis ouvrait le menu :
   un bouton avalé ne compte plus pour l'accord (`a_chord_pressed_as_a_hand_does_opens_nothing_either`). La capture
