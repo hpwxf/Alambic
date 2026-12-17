@@ -6,7 +6,7 @@
 //! keeps integer millivolts and microseconds at its edges (journal/D-005,
 //! D-038, D-039).
 
-use oc_dsp::approx::exp2_outlined as exp2;
+use oc_dsp::approx::exp2_outlined;
 
 use crate::calibration::{CV_OUT_MAX_MV as OUT_MAX_MV, CV_OUT_MIN_MV as OUT_MIN_MV};
 use crate::platform::MilliVolts;
@@ -290,7 +290,7 @@ impl Config {
     #[must_use]
     pub fn vactrol_attack_us(&self) -> u32 {
         let norm = permille_to_f32(self.strike);
-        let micros = 40_000.0 * exp2(-5.321_928 * norm);
+        let micros = 40_000.0 * exp2_outlined(-5.321_928 * norm);
         let clamped = clamp01((micros - 1_000.0) / 39_000.0) * 39_000.0 + 1_000.0;
         #[expect(
             clippy::cast_possible_truncation,
@@ -305,7 +305,7 @@ impl Config {
     #[must_use]
     pub fn bounce_ratio(&self) -> f32 {
         let g = permille_to_f32(self.gravity);
-        exp2((0.5 - g) * 1.8)
+        exp2_outlined((0.5 - g) * 1.8)
     }
 
     /// Duration of bounce arch `index` (0-based), in microseconds.
@@ -765,7 +765,7 @@ impl Contour {
                     reason = "microseconds up to 10_000_000 fit comfortably in f32"
                 )]
                 let decay = config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US) as f32;
-                let curve_scale = exp2(-f32::from(config.curve.clamp(-100, 100)) * 0.008);
+                let curve_scale = exp2_outlined(-f32::from(config.curve.clamp(-100, 100)) * 0.008);
                 let tau_fast = (decay * 0.25 * curve_scale).max(500.0);
                 let tau_slow = (decay * (1.0 + 3.5 * ring_norm) * curve_scale).max(1_000.0);
                 #[expect(
@@ -773,8 +773,8 @@ impl Contour {
                     reason = "tick duration is around 1_000 us"
                 )]
                 let dt = dt_us as f32;
-                self.vactrol_fast *= exp2(-dt / (tau_fast * LN_2));
-                self.vactrol_slow *= exp2(-dt / (tau_slow * LN_2));
+                self.vactrol_fast *= exp2_outlined(-dt / (tau_fast * LN_2));
+                self.vactrol_slow *= exp2_outlined(-dt / (tau_slow * LN_2));
                 self.raw = clamp01(self.vactrol_fast + self.vactrol_slow);
                 if self.raw < VACTROL_FLOOR {
                     self.vactrol_fast = 0.0;
@@ -1032,11 +1032,11 @@ pub fn bend(u: f32, curve: i16) -> f32 {
     if k.abs() < 0.01 {
         return u;
     }
-    let denom = 1.0 - exp2(-k);
+    let denom = 1.0 - exp2_outlined(-k);
     if denom.abs() < 1e-6 {
         return u;
     }
-    clamp01((1.0 - exp2(-k * u)) / denom)
+    clamp01((1.0 - exp2_outlined(-k * u)) / denom)
 }
 
 /// Ballistic arch `0 -> 1 -> 0` for one bounce of `BOUNCE`.

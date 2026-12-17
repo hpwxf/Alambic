@@ -6,7 +6,7 @@
 //! playhead from the exact same segment layout. Kept compact (one sampling
 //! loop, no `[f32; N]` scratch buffer) for ITCM and stack budgets (D-038).
 
-use oc_dsp::approx::{exp2_outlined as exp2, log2};
+use oc_dsp::approx::{exp2_outlined, log2};
 
 use super::engine::{
     COUNT_INF, Config, Contour, FULL_SCALE_MV, MAX_TIME_US, MIN_TIME_US, Model, Phase, TrigMode,
@@ -176,7 +176,7 @@ fn visual_weight(micros: u32) -> f32 {
         reason = "microseconds up to 10_000_000 fit comfortably in f32"
     )]
     let ms = (micros as f32 * 0.001).max(0.5);
-    exp2(0.5 * log2(ms)).max(1.0)
+    exp2_outlined(0.5 * log2(ms)).max(1.0)
 }
 
 /// [`visual_weight`] of a stage's duration within the engine's bounds.
@@ -714,8 +714,8 @@ fn eval_stages(config: &Config, layout: &Layout, x: f32) -> f32 {
                     let ring_norm = permille_to_f32(config.ring);
                     let ring_mix = 0.45 * ring_norm;
                     let u = (x - start) / (1.0 - start).max(1e-5);
-                    let fast = (1.0 - ring_mix) * exp2(-u * 12.0);
-                    let slow = ring_mix * exp2(-u * (4.5 - 2.5 * ring_norm));
+                    let fast = (1.0 - ring_mix) * exp2_outlined(-u * 12.0);
+                    let slow = ring_mix * exp2_outlined(-u * (4.5 - 2.5 * ring_norm));
                     clamp01(fast + slow)
                 }
             };

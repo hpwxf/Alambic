@@ -28,7 +28,7 @@ mod voice;
 pub use self::envelope::{EnvelopeCoefficients, FilterEnvelope};
 pub use self::voice::AcidityVoice;
 
-use crate::approx::{exp2_outlined as exp2, log2, tanh};
+use crate::approx::{exp2_outlined, log2, tanh};
 use crate::blep::{Step, fraction, pulse_lead, turns};
 use crate::{MilliHertz, MilliVolts, phase_step};
 
@@ -376,7 +376,7 @@ const REST_PITCH: f32 = -64.0;
 /// What a sample keeps of a fall of time constant `tau` seconds at `rate`:
 /// `exp(-1 / (tau rate))`.
 fn keep(tau: f32, rate: f32) -> f32 {
-    exp2(-core::f32::consts::LOG2_E / (tau * rate))
+    exp2_outlined(-core::f32::consts::LOG2_E / (tau * rate))
 }
 
 /// What a sample takes of the way left to a target it approaches with time

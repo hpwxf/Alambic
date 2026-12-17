@@ -48,7 +48,7 @@ pub use self::voice::{EntropicVoice, LaneVoice};
 
 use self::kind::{Clock, Dist, Kind};
 
-use crate::approx::{MAX_CUTOFF_RATIO, exp2_outlined as exp2, log2};
+use crate::approx::{MAX_CUTOFF_RATIO, exp2_outlined, log2};
 use crate::{MilliVolts, phase_step};
 
 /// The whole course of [`Lane::shape`] and [`Lane::resonance`].
@@ -410,7 +410,7 @@ impl Lane {
             }),
             Program::SampleHold => Kind::SampleHold(Clock {
                 step: base,
-                amount: exp2(-SMOOTHING_OCTAVES * shape),
+                amount: exp2_outlined(-SMOOTHING_OCTAVES * shape),
             }),
             Program::Walk => Kind::Walk(Clock {
                 step: base,
@@ -429,10 +429,10 @@ impl Lane {
                 // The step is also the chance of an impulse per sample, as
                 // a fraction of `2^32`: the frequency on average.
                 let (shortest, octaves) = DUST_RING;
-                let ring = shortest * exp2(octaves * shape) * rate;
+                let ring = shortest * exp2_outlined(octaves * shape) * rate;
                 Kind::Dust(Clock {
                     step: base,
-                    amount: exp2(-core::f32::consts::LOG2_E / ring),
+                    amount: exp2_outlined(-core::f32::consts::LOG2_E / ring),
                 })
             }
             Program::Grit => Kind::Grit(kind::Impulses {
@@ -475,8 +475,9 @@ impl Lane {
         // A leaky integrator for the brown noise: `y = leak y + gain x`,
         // its corner at `BROWN_CORNER_HZ`, brought to `BROWN_RMS` from a
         // white noise of mean square a third.
-        let leak =
-            exp2(-core::f32::consts::TAU * BROWN_CORNER_HZ / rate * core::f32::consts::LOG2_E);
+        let leak = exp2_outlined(
+            -core::f32::consts::TAU * BROWN_CORNER_HZ / rate * core::f32::consts::LOG2_E,
+        );
         // The two named colours the slope lies between, and how far.
         let quarters = amount(self.shape) * 4.0;
         #[expect(
@@ -504,9 +505,9 @@ impl Lane {
         let (narrowest, widest) = BAND_WIDTH;
         let corner = hertz(LOWEST_FREQUENCY_HZ, self.frequency)
             * narrowest
-            * exp2(log2(widest) * amount(self.shape));
-        let coefficient =
-            1.0 - exp2(-core::f32::consts::TAU * corner / rate * core::f32::consts::LOG2_E);
+            * exp2_outlined(log2(widest) * amount(self.shape));
+        let coefficient = 1.0
+            - exp2_outlined(-core::f32::consts::TAU * corner / rate * core::f32::consts::LOG2_E);
         let coefficient = coefficient.clamp(1e-6, 1.0);
         // A one-pole low-pass of a white noise of mean square a third has a
         // mean square of `a / (2 - a)` of it; the sine halves it.
@@ -525,13 +526,13 @@ impl Lane {
         let base = hertz(LOWEST_FREQUENCY_HZ, self.frequency);
         let spread = 0.25 + 0.75 * amount(self.shape);
         let (widest, octaves) = METAL_DAMPING;
-        let damping = widest * exp2(-octaves * amount(self.extra));
+        let damping = widest * exp2_outlined(-octaves * amount(self.extra));
         // A resonator at unit peak passes `pi k f / fs` of a white noise's
         // power (its noise bandwidth, both sides), a third at full scale.
         let mut power = 0.0;
         let mut bank = [[0.0; 2]; OSCILLATORS];
         for (resonator, ratio) in bank.iter_mut().zip(METAL_RATIOS) {
-            let ratio = exp2(spread * log2(ratio));
+            let ratio = exp2_outlined(spread * log2(ratio));
             let at = (base * ratio / rate).min(MAX_CUTOFF_RATIO);
             let g = crate::approx::tan(core::f32::consts::PI * at);
             *resonator = [g, 1.0 / (1.0 + g * (g + damping))];
@@ -642,10 +643,10 @@ impl Coefficients {
         let release = if sound.decay >= COURSE {
             1.0
         } else {
-            let seconds =
-                DECAY_SHORTEST_S * exp2(f32::from(sound.decay) / f32::from(UNITS_PER_OCTAVE));
+            let seconds = DECAY_SHORTEST_S
+                * exp2_outlined(f32::from(sound.decay) / f32::from(UNITS_PER_OCTAVE));
             // To a tenth in `seconds`.
-            exp2(-core::f32::consts::LOG2_10 / (seconds * rate_of(rate_hz)))
+            exp2_outlined(-core::f32::consts::LOG2_10 / (seconds * rate_of(rate_hz)))
         };
         Self {
             lane: sound.lane.map(|lane| lane.coefficients(rate_hz)),
@@ -685,7 +686,8 @@ fn rate_of(rate_hz: u32) -> f32 {
 /// The frequency `position` hundredths of an octave above `lowest_hz`, in
 /// hertz.
 pub(crate) fn hertz(lowest_hz: u16, position: u16) -> f32 {
-    f32::from(lowest_hz) * exp2(f32::from(position.min(COURSE)) / f32::from(UNITS_PER_OCTAVE))
+    f32::from(lowest_hz)
+        * exp2_outlined(f32::from(position.min(COURSE)) / f32::from(UNITS_PER_OCTAVE))
 }
 
 /// The phase step of the frequency `position` hundredths of an octave above
@@ -715,7 +717,7 @@ fn scaled(step: u32, ratio: f32) -> u32 {
 
 /// `sqrt(x)`, `x` positive: through the logarithm, once per change.
 fn square_root(x: f32) -> f32 {
-    exp2(0.5 * log2(x))
+    exp2_outlined(0.5 * log2(x))
 }
 
 /// The cutoff of `position` hundredths of an octave above
@@ -729,5 +731,5 @@ pub(crate) fn cutoff_ratio(position: u16, rate_hz: u32) -> f32 {
 /// [`DAMPING_MAX`] down to [`DAMPING_MIN`], evenly in octaves, so that each
 /// step of the resonance sharpens the peak by as much.
 pub(crate) fn damping(resonance: u16) -> f32 {
-    DAMPING_MAX * exp2(amount(resonance) * log2(DAMPING_MIN / DAMPING_MAX))
+    DAMPING_MAX * exp2_outlined(amount(resonance) * log2(DAMPING_MIN / DAMPING_MAX))
 }
