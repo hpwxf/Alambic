@@ -255,7 +255,12 @@ fn build_layout(config: &Config, contour: Option<&Contour>, highlight: Highlight
             fill_repeating_layout(&mut layout, config, contour, highlight);
             return layout;
         }
-        model => staged(config, model),
+        Model::Adsr => adsr(config, 0.0),
+        Model::Dadsr => adsr(config, visual_weight(config.delay_us)),
+        Model::Ad | Model::Step => ad(config),
+        Model::Vactrol => vactrol(config),
+        Model::Duck => duck(config),
+        Model::Double => double(config),
     };
     place(&mut layout, stages, contour, highlight);
     layout
@@ -280,20 +285,6 @@ impl Stages {
             sustain: None,
             all_as: Highlight::All,
         }
-    }
-}
-
-/// The stages of `model`, a staged one.
-#[inline(never)]
-fn staged(config: &Config, model: Model) -> Stages {
-    match model {
-        Model::Adsr => adsr(config, 0.0),
-        Model::Dadsr => adsr(config, visual_weight(config.delay_us)),
-        Model::Ad | Model::Step => ad(config),
-        Model::Vactrol => vactrol(config),
-        Model::Duck => duck(config),
-        // `BOUNCE` and `CYCLE` are not staged: `build_layout` never asks.
-        Model::Double | Model::Bounce | Model::Cycle => double(config),
     }
 }
 
