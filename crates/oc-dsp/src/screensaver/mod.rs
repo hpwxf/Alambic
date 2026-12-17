@@ -291,7 +291,9 @@ pub fn prepare(frame: u32, memo: &mut Memo) {
 /// Draws band `band` of frame `frame` into `target`, every pixel of its
 /// rows and none outside them: [`stamp`] then [`shade`], in one go.
 pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
-    stamp(frame, band, memo);
+    for part in 0..STAMPS {
+        stamp(frame, band, part, memo);
+    }
     shade(frame, band, target, memo);
 }
 
@@ -301,20 +303,32 @@ fn rows_of(band: u8) -> core::ops::Range<i32> {
     first..first + BAND_ROWS_I32
 }
 
-/// Stamps the fire of band `band` of frame `frame` into a field kept in
-/// `memo` for the [`shade`] of that band, the half of its drawing that
-/// grows with the fire's discs.
+/// Calls of [`stamp`] a band's fire takes, each stamping one tongue in
+/// that many: the stamping is most of a band's cost.
+pub const STAMPS: u8 = 2;
+
+/// Stamps part `part` (of [`STAMPS`]) of the fire of band `band` of frame
+/// `frame` into a field kept in `memo` for the [`shade`] of that band, the
+/// part of its drawing that grows with the fire's discs. Part 0 starts the
+/// field.
 ///
 /// A frame's bands are drawn after its [`prepare`], from the bottom one,
 /// [`BANDS`]` - 1`, up to the top one, `memo` carried from one to the next.
 /// Not inlined, for the same reason as [`shade`].
 #[inline(never)]
-pub fn stamp(frame: u32, band: u8, memo: &mut Memo) {
+pub fn stamp(frame: u32, band: u8, part: u8, memo: &mut Memo) {
     let scene = Scene::at(frame);
     let rows = rows_of(band);
     // The next band up's field ends where this band starts.
     let next = (band > 0).then_some(rows.start * PX);
-    memo.field = Some(fire::Field::new(&scene, rows.start, &mut memo.flames, next));
+    let field = match memo.field.as_mut() {
+        Some(field) if part > 0 && field.covers(rows.start) => field,
+        _ => memo.field.insert(fire::Field::empty(&scene, rows.start)),
+    };
+    let (part, parts) = (u32::from(part), u32::from(STAMPS));
+    field.add_tongues(&scene, &mut memo.flames, next, |index| {
+        index % parts == part
+    });
 }
 
 /// Draws band `band` of frame `frame` into `target`, every pixel of its

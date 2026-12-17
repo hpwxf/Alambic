@@ -245,15 +245,18 @@ fn screensaver_frames(criterion: &mut Criterion) {
         for under in (band + 1..screensaver::BANDS).rev() {
             screensaver::draw_band(120, under, &mut frame, &mut below);
         }
-        group.bench_function(format!("stamp_{band}"), |bencher| {
-            bencher.iter(|| {
-                let mut memo = below.clone();
-                screensaver::stamp(black_box(120), band, &mut memo);
-                black_box(memo)
-            });
-        });
         let mut stamped = below.clone();
-        screensaver::stamp(120, band, &mut stamped);
+        for part in 0..screensaver::STAMPS {
+            let before = stamped.clone();
+            group.bench_function(format!("stamp_{band}_{part}"), |bencher| {
+                bencher.iter(|| {
+                    let mut memo = before.clone();
+                    screensaver::stamp(black_box(120), band, part, &mut memo);
+                    black_box(memo)
+                });
+            });
+            screensaver::stamp(120, band, part, &mut stamped);
+        }
         group.bench_function(format!("shade_{band}"), |bencher| {
             bencher.iter(|| {
                 let mut memo = stamped.clone();

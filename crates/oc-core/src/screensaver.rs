@@ -25,8 +25,11 @@ pub const FRAMES: u32 = scene::FRAMES;
 /// Bands in a frame, a tick each.
 pub const BANDS: u8 = scene::BANDS;
 
-/// Ticks a frame takes: its preparation, then each band's stamp and shade.
-pub const STEPS: u8 = 2 * BANDS + 1;
+/// Calls of [`stamp`] a band's fire takes, a tick each.
+pub const STAMPS: u8 = scene::STAMPS;
+
+/// Ticks a frame takes: its preparation, then each band's stamps and shade.
+pub const STEPS: u8 = (STAMPS + 1) * BANDS + 1;
 
 // The scene draws into the framebuffer's bytes, laid out as the screen's.
 const _: () = assert!(scene::WIDTH == WIDTH && scene::HEIGHT == HEIGHT && scene::LEN == LEN);
@@ -97,9 +100,11 @@ impl Screensaver {
             self.waited = self.waited.saturating_sub(FRAME_MICROS);
             scene::prepare(self.frame(), memo);
         } else {
-            let band = BANDS - 1 - (self.band - 1) / 2;
-            if self.band % 2 == 1 {
-                scene::stamp(self.frame(), band, memo);
+            let step = self.band - 1;
+            let band = BANDS - 1 - step / (STAMPS + 1);
+            let part = step % (STAMPS + 1);
+            if part < STAMPS {
+                scene::stamp(self.frame(), band, part, memo);
             } else {
                 scene::shade(self.frame(), band, target.as_mut_bytes(), memo);
             }
@@ -129,10 +134,10 @@ pub fn prepare(frame: u32, memo: &mut Memo) {
     scene::prepare(frame, memo);
 }
 
-/// Stamps the fire of band `band` of frame `frame` into `memo`, for its
-/// [`shade`].
-pub fn stamp(frame: u32, band: u8, memo: &mut Memo) {
-    scene::stamp(frame, band, memo);
+/// Stamps part `part` of the fire of band `band` of frame `frame` into
+/// `memo`, for its [`shade`].
+pub fn stamp(frame: u32, band: u8, part: u8, memo: &mut Memo) {
+    scene::stamp(frame, band, part, memo);
 }
 
 /// Draws band `band` of frame `frame` into `target` from what its

@@ -378,6 +378,13 @@ impl Field {
         flames: &mut [Flame; TONGUES],
         next: Option<i32>,
     ) -> Self {
+        let mut field = Self::empty(scene, first);
+        field.add_tongues(scene, flames, next, |_| true);
+        field
+    }
+
+    /// The field over the band from row `first` with nothing stamped yet.
+    pub(super) fn empty(scene: &Scene, first: i32) -> Self {
         let top = first - 1;
         let mut field = Self {
             top,
@@ -396,12 +403,28 @@ impl Field {
                 *row = [u8::MAX; FIELD_COLUMNS];
             }
         }
-        if !scene.glass.fire_reaches(field.top, field.bottom()) {
-            return field;
+        field
+    }
+
+    /// Stamps the tongues whose index `which` accepts, and their embers, as
+    /// [`Field::new`] does all of them. The discs add up whatever their
+    /// order, so a band's tongues may be stamped over several calls.
+    pub(super) fn add_tongues(
+        &mut self,
+        scene: &Scene,
+        flames: &mut [Flame; TONGUES],
+        next: Option<i32>,
+        which: impl Fn(u32) -> bool,
+    ) {
+        if !scene.glass.fire_reaches(self.top, self.bottom()) {
+            return;
         }
-        let top = field.top * PX;
-        let bottom = field.bottom() * PX;
+        let top = self.top * PX;
+        let bottom = self.bottom() * PX;
         for (index, flame) in (0..).zip(flames.iter_mut()) {
+            if !which(index) {
+                continue;
+            }
             let tongue = Tongue::nth(index);
             let ember = tongue.ember(scene);
             let start = tongue.path(scene);
@@ -467,14 +490,13 @@ impl Field {
                     continue;
                 }
                 stamp.weight *= stride;
-                field.stamp(stamp);
+                self.stamp(stamp);
             }
             flame.progress = taken;
             if let (Some(rise), Some(tip)) = (ember, flame.tip) {
-                field.stamp(tongue.ember_from(tip, rise));
+                self.stamp(tongue.ember_from(tip, rise));
             }
         }
-        field
     }
 
     /// The screen row of the field's last.
@@ -537,16 +559,16 @@ impl Field {
         }
     }
 
-    /// Whether pixel `x` of the band's row `offset` is lit by the fire: on
-    /// its outline, but for the darkest quarter of the dither, or inside it
-    /// by the field's height against the dither's `threshold`. The dither
-    /// moves every frame, and the field stops short of its four highest
-    /// thresholds, so no pixel stays lit.
     /// Whether this is the field of the band from row `first`.
     pub(super) fn covers(&self, first: i32) -> bool {
         self.top == first - 1
     }
 
+    /// Whether pixel `x` of the band's row `offset` is lit by the fire: on
+    /// its outline, but for the darkest quarter of the dither, or inside it
+    /// by the field's height against the dither's `threshold`. The dither
+    /// moves every frame, and the field stops short of its four highest
+    /// thresholds, so no pixel stays lit.
     pub(super) fn lit(&self, offset: usize, x: usize, dither: usize, threshold: i32) -> bool {
         // The band's row `offset` is the field's `offset + 1`, pixel `x`
         // its column `x + 1`.
