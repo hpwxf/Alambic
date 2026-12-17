@@ -63,16 +63,13 @@ pub struct Silhouette<const N: usize> {
 /// Piecewise or procedural layout shared between silhouette evaluation,
 /// highlight placement and live playhead tracking.
 struct Layout {
-    /// The staged models' stages, in order, their ends placed (unused by
-    /// `BOUNCE` and `CYCLE`).
-    stages: [Stage; MAX_STAGES],
-    /// How many of [`Self::stages`] the model has.
-    len: usize,
-    /// `CYCLE`'s split between its rise and its fall in one cycle.
-    split: f32,
+    /// Up to four stage boundary fractions in `[0.0, 1.0]`.
+    t: [f32; 4],
     /// Optional per-bounce cumulative weights (used only by `BOUNCE`).
     bounce_weights: [f32; 16],
     bounce_total: f32,
+    /// Vactrol tail reference duration in microseconds.
+    vactrol_tail_us: u32,
     /// Cycle count shown on screen (`1..=16`, 4 for `INF`).
     shown_cycles: u8,
     /// Highlighted normalised range `(start, end)` if any.
@@ -81,107 +78,6 @@ struct Layout {
     playhead: Option<f32>,
     /// Sustain end normalised position if applicable.
     sustain_end: Option<f32>,
-}
-
-/// The most stages a staged model has: `DADSR`'s five.
-const MAX_STAGES: usize = 5;
-
-/// How a stage's height runs from its start to its end.
-#[derive(Debug, Clone, Copy)]
-enum Curve {
-    /// Level at `from` throughout.
-    Flat,
-    /// From `from` to `to`, bent by the curve.
-    Bend(i16),
-    /// `VACTROL`'s two-constant tail.
-    Vactrol,
-}
-
-/// Where the playhead stands while a stage runs.
-#[derive(Debug, Clone, Copy)]
-enum Timing {
-    /// Its elapsed time over this duration, in microseconds.
-    Along(u32),
-    /// Its middle, for a plateau of no set length.
-    Middle,
-}
-
-/// The heights a stage runs between, in fractions of full scale.
-#[derive(Debug, Clone, Copy)]
-struct Heights {
-    /// At the stage's start.
-    from: f32,
-    /// At its end.
-    to: f32,
-}
-
-impl Heights {
-    /// From `from` to `to`.
-    const fn ramp(from: f32, to: f32) -> Self {
-        Self { from, to }
-    }
-
-    /// A plateau at `level`.
-    const fn flat(level: f32) -> Self {
-        Self {
-            from: level,
-            to: level,
-        }
-    }
-}
-
-/// One stage of a staged model: its share of the width, the heights it
-/// spans, the phase that plays it and the setting that highlights it.
-#[derive(Debug, Clone, Copy)]
-struct Stage {
-    /// Visual weight, before the stages share the width.
-    weight: f32,
-    /// Normalised end, once the stages share the width.
-    end: f32,
-    /// The heights it runs between.
-    heights: Heights,
-    /// How the height runs between them.
-    curve: Curve,
-    /// The phase that plays it, if any.
-    phase: Option<Phase>,
-    /// Where the playhead stands while it plays.
-    timing: Timing,
-    /// The setting that highlights it.
-    highlight: Highlight,
-}
-
-impl Stage {
-    /// A stage of `weight`, not yet placed.
-    const fn new(
-        weight: f32,
-        heights: Heights,
-        curve: Curve,
-        phase: Phase,
-        timing: Timing,
-        highlight: Highlight,
-    ) -> Self {
-        Self {
-            weight,
-            end: 0.0,
-            heights,
-            curve,
-            phase: Some(phase),
-            timing,
-            highlight,
-        }
-    }
-
-    /// The empty stage at the start of a model without `DELAY`, so that
-    /// every model's stages start at `0.0`.
-    const START: Self = Self {
-        weight: 0.0,
-        end: 0.0,
-        heights: Heights::flat(0.0),
-        curve: Curve::Flat,
-        phase: None,
-        timing: Timing::Middle,
-        highlight: Highlight::None,
-    };
 }
 
 /// Compressed visual weight of a duration in microseconds: proportional to
@@ -260,351 +156,200 @@ fn seg_bend(x: f32, a: f32, b: f32, curve: i16) -> f32 {
 #[inline(never)]
 fn build_layout(config: &Config, contour: Option<&Contour>, highlight: Highlight) -> Layout {
     let mut layout = Layout {
-        stages: [Stage::START; MAX_STAGES],
-        len: 0,
-        split: 0.0,
+        t: [0.0; 4],
         bounce_weights: [0.0; 16],
         bounce_total: 1.0,
+        vactrol_tail_us: MIN_TIME_US,
         shown_cycles: 1,
         hi: None,
         playhead: None,
         sustain_end: None,
     };
-    let stages = match config.model {
+
+    match config.model {
+        Model::Adsr | Model::Dadsr | Model::Ad | Model::Step => {
+            fill_staged_layout(&mut layout, config, contour, highlight);
+        }
+        Model::Vactrol | Model::Duck => {
+            fill_shaped_layout(&mut layout, config, contour, highlight);
+        }
+        Model::Double => {
+            fill_double_layout(&mut layout, config, contour, highlight);
+        }
         Model::Bounce | Model::Cycle => {
             fill_repeating_layout(&mut layout, config, contour, highlight);
-            return layout;
         }
-        Model::Adsr => adsr(config, 0.0),
-        Model::Dadsr => adsr(config, visual_weight(config.delay_us)),
-        Model::Ad | Model::Step => ad(config),
-        Model::Vactrol => vactrol(config),
-        Model::Duck => duck(config),
-        Model::Double => double(config),
-    };
-    place(&mut layout, stages, contour, highlight);
+    }
+
     layout
 }
 
-/// A staged model's stages, before they share the width.
-#[derive(Debug, Clone, Copy)]
-struct Stages {
-    /// The stages in order, the unused ones at the end and empty.
-    list: [Stage; MAX_STAGES],
-    /// The one ending at the sustain marker, if any.
-    sustain: Option<usize>,
-    /// The highlight `ALL` stands for: the whole curve, or one stage.
-    all_as: Highlight,
-}
-
-impl Stages {
-    /// `list`'s stages, `ALL` the whole curve, no sustain marker.
-    const fn plain(list: [Stage; MAX_STAGES]) -> Self {
-        Self {
-            list,
-            sustain: None,
-            all_as: Highlight::All,
-        }
-    }
-}
-
-/// `ADSR`'s stages, after a delay of visual weight `wait`.
-fn adsr(config: &Config, wait: f32) -> Stages {
-    let attack = stage_weight(config.attack_us);
-    let decay = stage_weight(config.decay_us);
-    let release = stage_weight(config.release_us);
-    let sustain = sustain_weight(config, wait + attack + decay + release);
-    let level = permille_to_f32(config.sustain);
-    let curve = Curve::Bend(config.curve);
-    let delay_highlight = if wait > 0.0 {
-        Highlight::Delay
-    } else {
-        Highlight::None
-    };
-    Stages {
-        list: [
-            Stage::new(
-                wait,
-                Heights::flat(0.0),
-                Curve::Flat,
-                Phase::Delay,
-                Timing::Along(config.delay_us),
-                delay_highlight,
-            ),
-            Stage::new(
-                attack,
-                Heights::ramp(0.0, 1.0),
-                curve,
-                Phase::Attack,
-                Timing::Along(config.attack_us),
-                Highlight::Attack,
-            ),
-            Stage::new(
-                decay,
-                Heights::ramp(1.0, level),
-                curve,
-                Phase::Decay,
-                Timing::Along(config.decay_us),
-                Highlight::Decay,
-            ),
-            Stage::new(
-                sustain,
-                Heights::flat(level),
-                Curve::Flat,
-                Phase::Sustain,
-                Timing::Middle,
-                Highlight::Sustain,
-            ),
-            Stage::new(
-                release,
-                Heights::ramp(level, 0.0),
-                curve,
-                Phase::Release,
-                Timing::Along(config.release_us),
-                Highlight::Release,
-            ),
-        ],
-        sustain: Some(3),
-        all_as: Highlight::All,
-    }
-}
-
-/// `AD`'s and `STEP`'s stages: attack, hold, decay.
-fn ad(config: &Config) -> Stages {
-    let curve = Curve::Bend(config.curve);
-    let hold = if config.hold_us > 0 {
-        Timing::Along(config.hold_us)
-    } else {
-        Timing::Middle
-    };
-    Stages::plain([
-        Stage::START,
-        Stage::new(
-            stage_weight(config.attack_us),
-            Heights::ramp(0.0, 1.0),
-            curve,
-            Phase::Attack,
-            Timing::Along(config.attack_us),
-            Highlight::Attack,
-        ),
-        Stage::new(
-            visual_weight(config.hold_us),
-            Heights::flat(1.0),
-            Curve::Flat,
-            Phase::Hold,
-            hold,
-            Highlight::Hold,
-        ),
-        Stage::new(
-            stage_weight(config.decay_us),
-            Heights::ramp(1.0, 0.0),
-            curve,
-            Phase::Decay,
-            Timing::Along(config.decay_us),
-            Highlight::Decay,
-        ),
-        Stage::START,
-    ])
-}
-
-/// `VACTROL`'s stages: its strike, the instant it peaks, its tail.
-fn vactrol(config: &Config) -> Stages {
-    let attack_us = config.vactrol_attack_us();
-    let ring_norm = permille_to_f32(config.ring);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "decay_us fits in f32 for preview scaling"
-    )]
-    let d = config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US) as f32;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped to MAX_TIME_US * 4"
-    )]
-    let tail_us = ((d * (1.2 + 2.5 * ring_norm)).min(40_000_000.0) as u32).max(MIN_TIME_US);
-    let effective = (config.curve / 2 + 50).clamp(-100, 100);
-    Stages {
-        list: [
-            Stage::START,
-            Stage::new(
-                visual_weight(attack_us),
-                Heights::ramp(0.0, 1.0),
-                Curve::Bend(effective),
-                Phase::Attack,
-                Timing::Along(attack_us),
-                Highlight::Attack,
-            ),
-            Stage::new(
-                0.0,
-                Heights::flat(1.0),
-                Curve::Flat,
-                Phase::Sustain,
-                Timing::Middle,
-                Highlight::None,
-            ),
-            Stage::new(
-                visual_weight(tail_us),
-                Heights::ramp(1.0, 0.0),
-                Curve::Vactrol,
-                Phase::Decay,
-                Timing::Along(tail_us),
-                Highlight::Decay,
-            ),
-            Stage::START,
-        ],
-        sustain: None,
-        all_as: Highlight::Decay,
-    }
-}
-
-/// `DUCK`'s stages: down to the floor, held there, back up.
-fn duck(config: &Config) -> Stages {
-    let attack = stage_weight(config.attack_us);
-    let release = stage_weight(config.release_us);
-    let sustain = sustain_weight(config, attack + release);
-    let floor = 1.0 - permille_to_f32(config.depth);
-    let curve = Curve::Bend(config.curve);
-    Stages {
-        list: [
-            Stage::START,
-            Stage::new(
-                attack,
-                Heights::ramp(1.0, floor),
-                curve,
-                Phase::Attack,
-                Timing::Along(config.attack_us),
-                Highlight::Attack,
-            ),
-            Stage::new(
-                sustain,
-                Heights::flat(floor),
-                Curve::Flat,
-                Phase::Sustain,
-                Timing::Middle,
-                Highlight::Sustain,
-            ),
-            Stage::new(
-                release,
-                Heights::ramp(floor, 1.0),
-                curve,
-                Phase::Release,
-                Timing::Along(config.release_us),
-                Highlight::Release,
-            ),
-            Stage::START,
-        ],
-        sustain: Some(2),
-        all_as: Highlight::All,
-    }
-}
-
-/// `DOUBLE`'s stages: to the break, the surge to the top, held there
-/// under `MODE GATE`, the decay.
-fn double(config: &Config) -> Stages {
-    let attack = stage_weight(config.attack_us);
-    let surge = stage_weight(config.surge_us);
-    let decay = stage_weight(config.decay_us);
-    let held = if config.trig_mode == TrigMode::Gate {
-        (attack + surge + decay) * 0.16
-    } else {
-        0.0
-    };
-    let level = permille_to_f32(config.break_level);
-    let curve = Curve::Bend(config.curve);
-    Stages {
-        list: [
-            Stage::START,
-            Stage::new(
-                attack,
-                Heights::ramp(0.0, level),
-                curve,
-                Phase::Attack,
-                Timing::Along(config.attack_us),
-                Highlight::Attack,
-            ),
-            Stage::new(
-                surge,
-                Heights::ramp(level, 1.0),
-                curve,
-                Phase::Surge,
-                Timing::Along(config.surge_us),
-                Highlight::Surge,
-            ),
-            Stage::new(
-                held,
-                Heights::flat(1.0),
-                Curve::Flat,
-                Phase::Sustain,
-                Timing::Middle,
-                Highlight::None,
-            ),
-            Stage::new(
-                decay,
-                Heights::ramp(1.0, 0.0),
-                curve,
-                Phase::Decay,
-                Timing::Along(config.decay_us),
-                Highlight::Decay,
-            ),
-        ],
-        sustain: (held > 0.0).then_some(3),
-        all_as: Highlight::All,
-    }
-}
-
-/// Shares the width among `stages` by weight, then places the highlight,
-/// the playhead and the sustain marker on them.
-#[inline(never)]
-fn place(
+fn fill_staged_layout(
     layout: &mut Layout,
-    Stages {
-        list: mut stages,
-        sustain,
-        all_as,
-    }: Stages,
+    config: &Config,
     contour: Option<&Contour>,
     highlight: Highlight,
 ) {
-    let len = stages
-        .iter()
-        .rposition(|stage| stage.phase.is_some())
-        .map_or(0, |last| last + 1);
-    let total = stages[..len]
-        .iter()
-        .fold(0.0, |sum, stage| sum + stage.weight)
-        .max(1.0);
-    let mut sum = 0.0;
-    for stage in &mut stages[..len] {
-        sum += stage.weight;
-        stage.end = sum / total;
-    }
-    let wanted = if highlight == Highlight::All {
-        all_as
+    if matches!(config.model, Model::Adsr | Model::Dadsr) {
+        let w0 = if config.model == Model::Dadsr {
+            visual_weight(config.delay_us)
+        } else {
+            0.0
+        };
+        let w1 = stage_weight(config.attack_us);
+        let w2 = stage_weight(config.decay_us);
+        let w4 = stage_weight(config.release_us);
+        let w3 = sustain_weight(config, w0 + w1 + w2 + w4);
+        let total = (w0 + w1 + w2 + w3 + w4).max(1.0);
+        let t0 = w0 / total;
+        let t1 = (w0 + w1) / total;
+        let t2 = (w0 + w1 + w2) / total;
+        let t3 = (w0 + w1 + w2 + w3) / total;
+        layout.t = [t0, t1, t2, t3];
+        layout.sustain_end = Some(t3);
+        layout.hi = match highlight {
+            Highlight::Delay if t0 > 0.0 => Some((0.0, t0)),
+            Highlight::Attack => Some((t0, t1)),
+            Highlight::Decay => Some((t1, t2)),
+            Highlight::Sustain => Some((t2, t3)),
+            Highlight::Release => Some((t3, 1.0)),
+            Highlight::All => Some((0.0, 1.0)),
+            _ => None,
+        };
+        layout.playhead = contour.and_then(|env| match env.phase() {
+            Phase::Delay => Some(along(env, 0.0, t0, config.delay_us)),
+            Phase::Attack => Some(along(env, t0, t1, config.attack_us)),
+            Phase::Decay => Some(along(env, t1, t2, config.decay_us)),
+            Phase::Sustain => Some(f32::midpoint(t2, t3)),
+            Phase::Release => Some(along(env, t3, 1.0, config.release_us)),
+            _ => None,
+        });
     } else {
-        highlight
-    };
-    let phase = contour.map(Contour::phase);
-    let mut start = 0.0;
-    for stage in &stages[..len] {
-        if wanted == Highlight::All {
-            layout.hi = Some((0.0, 1.0));
-        } else if wanted != Highlight::None && stage.highlight == wanted {
-            layout.hi = Some((start, stage.end));
-        }
-        if let Some(env) = contour
-            && stage.phase.is_some()
-            && stage.phase == phase
-        {
-            layout.playhead = Some(match stage.timing {
-                Timing::Along(duration_us) => along(env, start, stage.end, duration_us),
-                Timing::Middle => f32::midpoint(start, stage.end),
-            });
-        }
-        start = stage.end;
+        let w1 = stage_weight(config.attack_us);
+        let w2 = visual_weight(config.hold_us);
+        let w3 = stage_weight(config.decay_us);
+        let total = (w1 + w2 + w3).max(1.0);
+        let t1 = w1 / total;
+        let t2 = (w1 + w2) / total;
+        layout.t = [0.0, t1, t2, 1.0];
+        layout.hi = match highlight {
+            Highlight::Attack => Some((0.0, t1)),
+            Highlight::Hold => Some((t1, t2.max(t1))),
+            Highlight::Decay => Some((t2, 1.0)),
+            Highlight::All => Some((0.0, 1.0)),
+            _ => None,
+        };
+        layout.playhead = contour.and_then(|env| match env.phase() {
+            Phase::Attack => Some(along(env, 0.0, t1, config.attack_us)),
+            Phase::Hold => {
+                let f = if config.hold_us > 0 {
+                    stage_frac(env.stage_elapsed_us(), config.hold_us)
+                } else {
+                    0.5
+                };
+                Some(lerp(t1, t2, f))
+            }
+            Phase::Decay => Some(along(env, t2, 1.0, config.decay_us)),
+            _ => None,
+        });
     }
-    layout.sustain_end = sustain.map(|index| stages[index].end);
-    layout.stages = stages;
-    layout.len = len;
+}
+
+fn fill_shaped_layout(
+    layout: &mut Layout,
+    config: &Config,
+    contour: Option<&Contour>,
+    highlight: Highlight,
+) {
+    if config.model == Model::Vactrol {
+        let att_us = config.vactrol_attack_us();
+        let ring_norm = permille_to_f32(config.ring);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "decay_us fits in f32 for preview scaling"
+        )]
+        let d = config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US) as f32;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to MAX_TIME_US * 4"
+        )]
+        let tail_us = (d * (1.2 + 2.5 * ring_norm)).min(40_000_000.0) as u32;
+        layout.vactrol_tail_us = tail_us.max(MIN_TIME_US);
+        let w1 = visual_weight(att_us);
+        let w2 = visual_weight(layout.vactrol_tail_us);
+        let t1 = w1 / (w1 + w2).max(1.0);
+        layout.t = [0.0, t1, 1.0, 1.0];
+        layout.hi = match highlight {
+            Highlight::Attack => Some((0.0, t1)),
+            Highlight::Decay | Highlight::All => Some((t1, 1.0)),
+            _ => None,
+        };
+        layout.playhead = contour.and_then(|env| match env.phase() {
+            Phase::Attack => Some(along(env, 0.0, t1, att_us)),
+            Phase::Sustain => Some(t1),
+            Phase::Decay => Some(along(env, t1, 1.0, layout.vactrol_tail_us)),
+            _ => None,
+        });
+    } else {
+        let w1 = stage_weight(config.attack_us);
+        let w3 = stage_weight(config.release_us);
+        let w2 = sustain_weight(config, w1 + w3);
+        let total = (w1 + w2 + w3).max(1.0);
+        let t1 = w1 / total;
+        let t2 = (w1 + w2) / total;
+        layout.t = [0.0, t1, t2, 1.0];
+        layout.sustain_end = Some(t2);
+        layout.hi = match highlight {
+            Highlight::Attack => Some((0.0, t1)),
+            Highlight::Sustain => Some((t1, t2)),
+            Highlight::Release => Some((t2, 1.0)),
+            Highlight::All => Some((0.0, 1.0)),
+            _ => None,
+        };
+        layout.playhead = contour.and_then(|env| match env.phase() {
+            Phase::Attack => Some(along(env, 0.0, t1, config.attack_us)),
+            Phase::Sustain => Some(f32::midpoint(t1, t2)),
+            Phase::Release => Some(along(env, t2, 1.0, config.release_us)),
+            _ => None,
+        });
+    }
+}
+
+fn fill_double_layout(
+    layout: &mut Layout,
+    config: &Config,
+    contour: Option<&Contour>,
+    highlight: Highlight,
+) {
+    let w1 = stage_weight(config.attack_us);
+    let w2 = stage_weight(config.surge_us);
+    let w4 = stage_weight(config.decay_us);
+    let w3 = if config.trig_mode == TrigMode::Gate {
+        (w1 + w2 + w4) * 0.16
+    } else {
+        0.0
+    };
+    let total = (w1 + w2 + w3 + w4).max(1.0);
+    let t1 = w1 / total;
+    let t2 = (w1 + w2) / total;
+    let t3 = (w1 + w2 + w3) / total;
+    layout.t = [0.0, t1, t2, t3];
+    layout.sustain_end = (w3 > 0.0).then_some(t3);
+    layout.hi = match highlight {
+        Highlight::Attack => Some((0.0, t1)),
+        Highlight::Surge => Some((t1, t2)),
+        Highlight::Decay => Some((t3, 1.0)),
+        Highlight::All => Some((0.0, 1.0)),
+        _ => None,
+    };
+    layout.playhead = contour.and_then(|env| match env.phase() {
+        Phase::Attack => Some(along(env, 0.0, t1, config.attack_us)),
+        Phase::Surge => Some(along(env, t1, t2, config.surge_us)),
+        Phase::Sustain => Some(f32::midpoint(t2, t3)),
+        Phase::Decay => Some(along(env, t3, 1.0, config.decay_us)),
+        _ => None,
+    });
 }
 
 fn fill_repeating_layout(
@@ -656,7 +401,7 @@ fn fill_repeating_layout(
         let w1 = stage_weight(config.attack_us);
         let w2 = stage_weight(config.decay_us);
         let split = w1 / (w1 + w2).max(1.0);
-        layout.split = split;
+        layout.t = [0.0, split, 1.0, 1.0];
         layout.hi = match highlight {
             Highlight::Attack => Some((0.0, split / f32::from(shown))),
             Highlight::Decay => Some((split / f32::from(shown), 1.0 / f32::from(shown))),
@@ -683,10 +428,61 @@ fn fill_repeating_layout(
 
 /// Evaluates the silhouette height in `[0.0, 1.0]` at normalised column `x`.
 fn eval_at(config: &Config, layout: &Layout, x: f32) -> f32 {
+    let [t0, t1, t2, t3] = layout.t;
     match config.model {
+        Model::Adsr | Model::Dadsr => {
+            let sustain = permille_to_f32(config.sustain);
+            if x < t0 {
+                0.0
+            } else if x < t1 {
+                seg_bend(x, t0, t1, config.curve)
+            } else if x < t2 {
+                lerp(1.0, sustain, seg_bend(x, t1, t2, config.curve))
+            } else if x < t3 {
+                sustain
+            } else {
+                lerp(sustain, 0.0, seg_bend(x, t3, 1.0, config.curve))
+            }
+        }
+        Model::Ad | Model::Step => {
+            let val = if x < t1 {
+                seg_bend(x, 0.0, t1, config.curve)
+            } else if x < t2 {
+                1.0
+            } else {
+                lerp(1.0, 0.0, seg_bend(x, t2, 1.0, config.curve))
+            };
+            if config.model == Model::Step {
+                quantise_steps(val, config.count)
+            } else {
+                val
+            }
+        }
+        Model::Vactrol => {
+            let ring_norm = permille_to_f32(config.ring);
+            let ring_mix = 0.45 * ring_norm;
+            let effective_curve = (config.curve / 2 + 50).clamp(-100, 100);
+            if x < t1 {
+                seg_bend(x, 0.0, t1, effective_curve)
+            } else {
+                let u = (x - t1) / (1.0 - t1).max(1e-5);
+                let fast = (1.0 - ring_mix) * exp2_outlined(-u * 12.0);
+                let slow = ring_mix * exp2_outlined(-u * (4.5 - 2.5 * ring_norm));
+                clamp01(fast + slow)
+            }
+        }
+        Model::Duck => {
+            let floor = 1.0 - permille_to_f32(config.depth);
+            if x < t1 {
+                lerp(1.0, floor, seg_bend(x, 0.0, t1, config.curve))
+            } else if x < t2 {
+                floor
+            } else {
+                lerp(floor, 1.0, seg_bend(x, t2, 1.0, config.curve))
+            }
+        }
         Model::Bounce => eval_bounce(config, layout, x),
         Model::Cycle => {
-            let split = layout.split;
             let shown = layout.shown_cycles;
             let scaled = x * f32::from(shown);
             #[expect(
@@ -697,45 +493,25 @@ fn eval_at(config: &Config, layout: &Layout, x: f32) -> f32 {
             let whole = (scaled as u32).min(u32::from(shown) - 1);
             #[expect(clippy::cast_precision_loss, reason = "whole <= 16")]
             let local = clamp01(scaled - whole as f32);
-            if local < split {
-                seg_bend(local, 0.0, split, config.curve)
+            if local < t1 {
+                seg_bend(local, 0.0, t1, config.curve)
             } else {
-                lerp(1.0, 0.0, seg_bend(local, split, 1.0, config.curve))
+                lerp(1.0, 0.0, seg_bend(local, t1, 1.0, config.curve))
             }
         }
-        Model::Step => quantise_steps(eval_stages(config, layout, x), config.count),
-        _ => eval_stages(config, layout, x),
-    }
-}
-
-/// Evaluates a staged model's height at normalised `x`: on the stage it
-/// falls in, the last one past the end.
-#[inline(never)]
-fn eval_stages(config: &Config, layout: &Layout, x: f32) -> f32 {
-    let stages = &layout.stages[..layout.len];
-    let mut start = 0.0;
-    for (index, stage) in stages.iter().enumerate() {
-        if x < stage.end || index + 1 == stages.len() {
-            return match stage.curve {
-                Curve::Flat => stage.heights.from,
-                Curve::Bend(curve) => lerp(
-                    stage.heights.from,
-                    stage.heights.to,
-                    seg_bend(x, start, stage.end, curve),
-                ),
-                Curve::Vactrol => {
-                    let ring_norm = permille_to_f32(config.ring);
-                    let ring_mix = 0.45 * ring_norm;
-                    let u = (x - start) / (1.0 - start).max(1e-5);
-                    let fast = (1.0 - ring_mix) * exp2_outlined(-u * 12.0);
-                    let slow = ring_mix * exp2_outlined(-u * (4.5 - 2.5 * ring_norm));
-                    clamp01(fast + slow)
-                }
-            };
+        Model::Double => {
+            let break_level = permille_to_f32(config.break_level);
+            if x < t1 {
+                lerp(0.0, break_level, seg_bend(x, 0.0, t1, config.curve))
+            } else if x < t2 {
+                lerp(break_level, 1.0, seg_bend(x, t1, t2, config.curve))
+            } else if x < t3 {
+                1.0
+            } else {
+                lerp(1.0, 0.0, seg_bend(x, t3, 1.0, config.curve))
+            }
         }
-        start = stage.end;
     }
-    0.0
 }
 
 /// Evaluates `BOUNCE` height at normalised `x`.

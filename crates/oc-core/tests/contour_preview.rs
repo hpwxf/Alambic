@@ -5,9 +5,10 @@
 //! playhead or the sustain marker unnoticed. The reference screens show two
 //! models only; this covers the nine.
 //!
-//! The checksums were taken on the preview as it was before its staged
-//! models became tables of stages, the two compared equal over this grid
-//! first. Retake them only for an intended change, after looking at it.
+//! The checksums were taken on the preview's own code, and held while its
+//! staged models were tried as tables of stages, then given up (slower to
+//! draw on the module). Retake them only for an intended change, after
+//! looking at it.
 
 #![expect(
     clippy::unwrap_used,
