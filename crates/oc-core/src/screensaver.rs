@@ -25,8 +25,8 @@ pub const FRAMES: u32 = scene::FRAMES;
 /// Bands in a frame, a tick each.
 pub const BANDS: u8 = scene::BANDS;
 
-/// Ticks a frame takes: its preparation, then its bands.
-pub const STEPS: u8 = BANDS + 1;
+/// Ticks a frame takes: its preparation, then each band's stamp and shade.
+pub const STEPS: u8 = 2 * BANDS + 1;
 
 // The scene draws into the framebuffer's bytes, laid out as the screen's.
 const _: () = assert!(scene::WIDTH == WIDTH && scene::HEIGHT == HEIGHT && scene::LEN == LEN);
@@ -85,9 +85,9 @@ impl Screensaver {
     }
 
     /// Does the next step of a frame, starting the next frame if none is
-    /// under way, whether due or not: its preparation, then a band into
-    /// `target`; `true` when that band ends the frame, which is then whole
-    /// in `target`. A frame takes [`STEPS`] calls, a tick each: none
+    /// under way, whether due or not: its preparation, then each band's
+    /// fire stamped and the band drawn into `target`; `true` when that band
+    /// ends the frame, which is then whole in `target`. A frame takes [`STEPS`] calls, a tick each: none
     /// outlasts a period of the loop (journal/D-new-screensaver).
     ///
     /// `memo` carries what a step hands on to the next, in the engine's
@@ -97,8 +97,12 @@ impl Screensaver {
             self.waited = self.waited.saturating_sub(FRAME_MICROS);
             scene::prepare(self.frame(), memo);
         } else {
-            let band = STEPS - 1 - self.band;
-            scene::draw_band(self.frame(), band, target.as_mut_bytes(), memo);
+            let band = BANDS - 1 - (self.band - 1) / 2;
+            if self.band % 2 == 1 {
+                scene::stamp(self.frame(), band, memo);
+            } else {
+                scene::shade(self.frame(), band, target.as_mut_bytes(), memo);
+            }
         }
         self.band += 1;
         if self.band < STEPS {
@@ -123,6 +127,18 @@ pub fn draw(frame: u32, target: &mut FrameBuffer) {
 /// Readies `memo` for frame `frame`'s bands.
 pub fn prepare(frame: u32, memo: &mut Memo) {
     scene::prepare(frame, memo);
+}
+
+/// Stamps the fire of band `band` of frame `frame` into `memo`, for its
+/// [`shade`].
+pub fn stamp(frame: u32, band: u8, memo: &mut Memo) {
+    scene::stamp(frame, band, memo);
+}
+
+/// Draws band `band` of frame `frame` into `target` from what its
+/// [`stamp`] left in `memo`.
+pub fn shade(frame: u32, band: u8, target: &mut FrameBuffer, memo: &mut Memo) {
+    scene::shade(frame, band, target.as_mut_bytes(), memo);
 }
 
 /// Draws band `band` of frame `frame` into `target`, every pixel of its

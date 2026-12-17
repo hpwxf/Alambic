@@ -47,6 +47,8 @@ const RADIUS: i32 = 100;
 /// Rows of a band, drawn in one tick, the fire's field computed for one
 /// at a time: two pages.
 const BAND_ROWS: usize = 4;
+const BAND_ROWS_I32: i32 = 4;
+const _: () = assert!(BAND_ROWS_I32 as usize == BAND_ROWS);
 
 /// The rows of a band that share a page of the screen's bytes.
 const PART_ROWS: usize = if BAND_ROWS < 8 { BAND_ROWS } else { 8 };
@@ -66,9 +68,9 @@ pub const BANDS: u8 = 16;
 pub struct Memo {
     /// Each tongue of flame's path.
     flames: [fire::Flame; fire::TONGUES],
-    /// The sines the liquid reads, built once for as long as the
-    /// screensaver keeps the cache.
-    sines: Option<SineTable>,
+    /// The fire's field of the band [`stamp`] readied last, for the
+    /// [`shade`] that follows it.
+    field: Option<fire::Field>,
 }
 
 impl Memo {
@@ -77,7 +79,7 @@ impl Memo {
     pub const fn new() -> Self {
         Self {
             flames: [fire::Flame::FRESH; fire::TONGUES],
-            sines: None,
+            field: None,
         }
     }
 }
@@ -287,24 +289,55 @@ pub fn prepare(frame: u32, memo: &mut Memo) {
 }
 
 /// Draws band `band` of frame `frame` into `target`, every pixel of its
-/// rows and none outside them: the glass, the fire and the liquid, then
-/// the sparks and the bubbles over them.
+/// rows and none outside them: [`stamp`] then [`shade`], in one go.
+pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
+    stamp(frame, band, memo);
+    shade(frame, band, target, memo);
+}
+
+/// The rows of band `band`.
+fn rows_of(band: u8) -> core::ops::Range<i32> {
+    let first = i32::from(band) * BAND_ROWS_I32;
+    first..first + BAND_ROWS_I32
+}
+
+/// Stamps the fire of band `band` of frame `frame` into a field kept in
+/// `memo` for the [`shade`] of that band, the half of its drawing that
+/// grows with the fire's discs.
 ///
 /// A frame's bands are drawn after its [`prepare`], from the bottom one,
 /// [`BANDS`]` - 1`, up to the top one, `memo` carried from one to the next.
+/// Not inlined, for the same reason as [`shade`].
+#[inline(never)]
+pub fn stamp(frame: u32, band: u8, memo: &mut Memo) {
+    let scene = Scene::at(frame);
+    let rows = rows_of(band);
+    // The next band up's field ends where this band starts.
+    let next = (band > 0).then_some(rows.start * PX);
+    memo.field = Some(fire::Field::new(&scene, rows.start, &mut memo.flames, next));
+}
+
+/// Draws band `band` of frame `frame` into `target`, every pixel of its
+/// rows and none outside them: the glass, the fire from the field its
+/// [`stamp`] left in `memo` (stamped here if it left none), and the
+/// liquid, then the sparks and the bubbles over them.
 ///
 /// Not inlined: its intermediate values (some 4 KiB) would sit on the
 /// frame of the firmware's loop for every tick, on the deepest path of
 /// the stack (journal/D-038).
 #[inline(never)]
-pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
+pub fn shade(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
     let scene = Scene::at(frame);
+    let rows = rows_of(band);
     let first = usize::from(band) * BAND_ROWS;
-    let rows = i32::try_from(first).unwrap_or(0)..i32::try_from(first + BAND_ROWS).unwrap_or(0);
     let thresholds = fire::thresholds();
-    // The next band up's field ends where this band starts.
-    let next = (band > 0).then_some(rows.start * PX);
-    let field = fire::Field::new(&scene, rows.start, &mut memo.flames, next);
+    let field = match memo.field.take() {
+        Some(field) if field.covers(rows.start) => field,
+        _ => {
+            let next = (band > 0).then_some(rows.start * PX);
+            fire::Field::new(&scene, rows.start, &mut memo.flames, next)
+        }
+    };
     // The wall's dashes run 9 pixels a second outside, 7 inside the
     // other way, in Q8.
     let outer_run = i32::try_from(scene.frame * 1_152 / 10).unwrap_or(0);
@@ -322,7 +355,7 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
     // The liquid's terms across the screen, built only for a band the
     // liquid reaches.
     let mut liquid: Option<boil::Convection> = None;
-    let mut sines = memo.sines.take();
+    let mut sines: Option<SineTable> = None;
     for (part, (zones, terms)) in zones
         .as_chunks::<PART_ROWS>()
         .0
@@ -371,7 +404,6 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
             *cell = (*cell & !mine) | byte;
         }
     }
-    memo.sines = sines;
     let mut band = Band {
         frame: target,
         rows,

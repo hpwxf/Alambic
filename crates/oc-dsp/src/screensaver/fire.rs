@@ -347,7 +347,7 @@ fn taper(radius: i32, along: i32) -> i32 {
 
 /// The fire's field over one band of the screen, a row above and below it
 /// and a column off each edge included, 255 being its full scale.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Field {
     /// The screen row of the field's first.
     top: i32,
@@ -542,6 +542,11 @@ impl Field {
     /// by the field's height against the dither's `threshold`. The dither
     /// moves every frame, and the field stops short of its four highest
     /// thresholds, so no pixel stays lit.
+    /// Whether this is the field of the band from row `first`.
+    pub(super) fn covers(&self, first: i32) -> bool {
+        self.top == first - 1
+    }
+
     pub(super) fn lit(&self, offset: usize, x: usize, dither: usize, threshold: i32) -> bool {
         // The band's row `offset` is the field's `offset + 1`, pixel `x`
         // its column `x + 1`.

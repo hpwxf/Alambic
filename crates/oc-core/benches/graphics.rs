@@ -238,17 +238,26 @@ fn screensaver_frames(criterion: &mut Criterion) {
         });
     });
     for band in 0..screensaver::BANDS {
-        group.bench_function(format!("band_{band}"), |bencher| {
-            let mut frame = FrameBuffer::new();
-            // What the bands below it hand on, as when the frame is drawn.
-            let mut below = screensaver::Memo::new();
-            screensaver::prepare(120, &mut below);
-            for under in (band + 1..screensaver::BANDS).rev() {
-                screensaver::draw_band(120, under, &mut frame, &mut below);
-            }
+        // What the bands below it hand on, as when the frame is drawn.
+        let mut frame = FrameBuffer::new();
+        let mut below = screensaver::Memo::new();
+        screensaver::prepare(120, &mut below);
+        for under in (band + 1..screensaver::BANDS).rev() {
+            screensaver::draw_band(120, under, &mut frame, &mut below);
+        }
+        group.bench_function(format!("stamp_{band}"), |bencher| {
             bencher.iter(|| {
                 let mut memo = below.clone();
-                screensaver::draw_band(black_box(120), band, &mut frame, &mut memo);
+                screensaver::stamp(black_box(120), band, &mut memo);
+                black_box(memo)
+            });
+        });
+        let mut stamped = below.clone();
+        screensaver::stamp(120, band, &mut stamped);
+        group.bench_function(format!("shade_{band}"), |bencher| {
+            bencher.iter(|| {
+                let mut memo = stamped.clone();
+                screensaver::shade(black_box(120), band, &mut frame, &mut memo);
                 black_box(frame.as_bytes()[0])
             });
         });
