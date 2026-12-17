@@ -114,7 +114,7 @@ falls back on it at every group.
   at `1/64`.
 * `GRID`: the quantum of the durations, named for a clock of sixteenth
   notes: `1/8`, `1/8T`, `1/16` (at start), `1/16T`, `1/32`, `1/32T`,
-  `1/64`, `1/64T`, or `FREE` (a 48th of a period). A group holds a whole number of them, rounded
+  `1/64`, `1/64T`, `1/128`, `1/128T`, `1/256` or `1/256T` (a 24th of a period). A group holds a whole number of them, rounded
   when the grid does not fit it, so its end stays on the clock: `1/8T` over
   a group of four gives eighth triplets.
 * `FLOW`, −100 to +100 % (0 at start): how the durations lean and in what
@@ -199,7 +199,7 @@ first and the last; the right one changes it.
 |---|---|---|---|---|
 | 1 | `LENGTH` | 1–32 | 8 | steps in the loop; a shorter loop wraps at once, steps past the end keep their beats |
 | 1 | `GROUP` | 1–32 | 4 | steps whose durations sum to as many clock periods |
-| 1 | `GRID` | `1/8` to `1/64T`, `FREE` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
+| 1 | `GRID` | `1/8` to `1/256T` | `1/16` | the quantum of the durations, for a clock of sixteenths; stops at its ends |
 | 1 | `DENSITY` | 0–100 % | 100 % | the share of the steps that play, at once |
 | 2 | `FLOW` | −100 to +100 % | 0 % | towards + mostly long steps, a few short among them, the long ones first; towards − mostly short, the long ones last; its marks drawn between its label and its value |
 | 2 | `VARIATION` | 0–100 % | 0 % | how far the steps' durations part within a group; its marks drawn between its label and its value |
@@ -216,15 +216,13 @@ first and the last; the right one changes it.
 
 A click on the **left encoder** enters the steps; `EDIT` replaces `WEAVE`
 in the title, and the edited step's duration shows at the right, as a note
-value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`; for
-`FREE`, in 1/96, and 1/192 for its finest), after a `~` while it is its
-share by weight.
+value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`,
+`40/256T`), after a `~` while it is its share by weight.
 
 * The left encoder picks a step, framed on screen, round the loop.
 * The right encoder gives the step a duration of its own, a unit of `GRID` a
   detent from its share: from nothing (`0/64`: the step absorbed, as a
-  share of nothing is) through one unit (1/64T at the finest grid; in
-  `FREE`, a 48th of a period, a 1/192 note, then its detents) up to its
+  share of nothing is) through one unit (1/256T at the finest grid) up to its
   whole group, stopping at both ends. Every step of a group given nothing
   leaves it silent. Only the long press gives it back its share by weight. A step with a duration of its own takes
   it first, whatever `VARIATION`; the steps left share the rest of the

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-16 (last revision, [R-new-flow](#r-new-flow)) |
+| **Date** | 2026-12-18 (last revision, [R-new-grids](#r-new-grids)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer) and [R-new-flow](#r-new-flow): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer), [R-new-flow](#r-new-flow) and [R-new-grids](#r-new-grids): branch `rhythm-trig` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -153,7 +153,8 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
 * **`FLOW`** ([R-new-flow](#r-new-flow)): in place of `SKEW`, the durations' lean and order
   ([D-new-weave](D-new-weave.md));
 * **`GRID`**: the quantum of durations, named for a sixteenth-note clock, `1/8` to `1/64T` ([R1](#r1)), then
-  `FREE` (a 48th of a period). A group counts `U` units, rounded to the nearest, at least one;
+  `1/128`, `1/128T`, `1/256` and `1/256T` in place of `FREE` ([R-new-grids](#r-new-grids)). A group counts `U`
+  units, rounded to the nearest, at least one;
 * **sharing**: each step gets `U·w'/Σw'` units, rounded by the largest-remainder method (on a tie, the earliest
   step): the sum stays exact. A step given 0 units is absorbed: reached, but silent;
 * **an own duration per step** ([R2](#r2)): set in the editor, in 48ths of a period (`Ticks`, a `u16`), from
@@ -390,3 +391,11 @@ through `save_state` / `load_state`, written as bytes in the file.
 
 * `SKEW` moved the durations along `VARIATION`'s own line; `FLOW` leans them and orders them, the long ones first
   or last ([D-new-weave](D-new-weave.md)). Its bars show where the steps would start.
+
+<a id="r-new-grids"></a>
+
+### R-new-grids — 2026-12-18: finer grids in place of `FREE`
+
+* `FREE` was not free: a 48th of a period, a 1/768 note, its editor's detent two of them, and its title named them
+  four times too long (`1/96`, `/192`). `1/128`, `1/128T`, `1/256` and `1/256T` take its place, each a note value
+  ([D-new-weave](D-new-weave.md)); `Ticks` stays a 48th of a period, every grid a whole number of them.

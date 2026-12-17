@@ -37,8 +37,9 @@ pub const MAX_FLOW: i8 = 100;
 /// places.
 const FLOW_OCTAVES: i64 = 1;
 
-/// The finest duration a step is given, in a clock period: a 48th, `FREE`'s
-/// unit, which every grid's unit is a whole number of.
+/// The finest duration a step is given, in a clock period: a 48th, which
+/// every grid's unit is a whole number of, `1/256`'s three and `1/256T`'s
+/// two.
 pub const TICKS_PER_PERIOD: u16 = 48;
 
 /// A duration a step is given in the editor, in 48ths of a clock period
@@ -58,7 +59,8 @@ const CONTRAST_OCTAVES: i64 = 4;
 /// far less.
 const MAX_SHARE: u32 = 1 << 21;
 
-/// The most units a group has: its 32 periods of `FREE`'s 48.
+/// The most units a group has: its 32 periods of 48, which no grid's
+/// exceeds.
 const MAX_UNITS: u32 = MAX_GROUP as u32 * TICKS_PER_PERIOD as u32;
 
 const _: () = assert!(
@@ -89,18 +91,25 @@ pub enum Grid {
     SixtyFourth,
     /// A sixth of a period.
     SixtyFourthTriplet,
-    /// A 48th of a period: nearly free.
-    Free,
+    /// An eighth of a period.
+    OneTwentyEighth,
+    /// A twelfth of a period.
+    OneTwentyEighthTriplet,
+    /// A sixteenth of a period.
+    TwoFiftySixth,
+    /// A 24th of a period.
+    TwoFiftySixthTriplet,
 }
 
 /// [`Grid`]'s names, in the order of [`Grid::ALL`].
-pub const GRID_NAMES: [&str; 9] = [
-    "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "1/64T", "FREE",
+pub const GRID_NAMES: [&str; 12] = [
+    "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "1/64T", "1/128", "1/128T", "1/256",
+    "1/256T",
 ];
 
 impl Grid {
     /// Every grid, coarsest first.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Eighth,
         Self::EighthTriplet,
         Self::Sixteenth,
@@ -109,7 +118,10 @@ impl Grid {
         Self::ThirtySecondTriplet,
         Self::SixtyFourth,
         Self::SixtyFourthTriplet,
-        Self::Free,
+        Self::OneTwentyEighth,
+        Self::OneTwentyEighthTriplet,
+        Self::TwoFiftySixth,
+        Self::TwoFiftySixthTriplet,
     ];
 
     /// Its rank in [`Self::ALL`].
@@ -124,7 +136,7 @@ impl Grid {
         if index < Self::ALL.len() {
             Self::ALL[index]
         } else {
-            Self::Free
+            Self::TwoFiftySixthTriplet
         }
     }
 
@@ -139,11 +151,14 @@ impl Grid {
             Self::ThirtySecondTriplet => (3, 1),
             Self::SixtyFourth => (4, 1),
             Self::SixtyFourthTriplet => (6, 1),
-            Self::Free => (48, 1),
+            Self::OneTwentyEighth => (8, 1),
+            Self::OneTwentyEighthTriplet => (12, 1),
+            Self::TwoFiftySixth => (16, 1),
+            Self::TwoFiftySixthTriplet => (24, 1),
         }
     }
 
-    /// Its unit in [`Ticks`]: 48 for `1/16`, 8 for `1/64T`, 1 for `FREE`.
+    /// Its unit in [`Ticks`]: 48 for `1/16`, 8 for `1/64T`, 2 for `1/256T`.
     #[must_use]
     pub const fn ticks(self) -> u16 {
         let (units, per) = self.per_period();
@@ -155,35 +170,11 @@ impl Grid {
         ticks
     }
 
-    /// What a detent of the editor moves a step's duration by: a unit of
-    /// the grid, or for `FREE` two of its 48ths, a 1/96 note on a clock of
-    /// sixteenths, so a group is not hundreds of detents long.
+    /// Its name, the note its unit makes on a clock of sixteenths, as the
+    /// editor writes a duration (`3/64T`).
     #[must_use]
-    pub const fn detent(self) -> u16 {
-        match self {
-            Self::Free => 2,
-            other => other.ticks(),
-        }
-    }
-
-    /// The shortest duration but nothing the editor gives a step: a unit of
-    /// the grid, or for `FREE` a single 48th of a period, below its detent.
-    #[must_use]
-    pub const fn shortest(self) -> u16 {
-        match self {
-            Self::Free => 1,
-            other => other.ticks(),
-        }
-    }
-
-    /// The note its detent makes on a clock of sixteenths, as the editor
-    /// writes a duration (`3x1/64`).
-    #[must_use]
-    pub const fn detent_name(self) -> &'static str {
-        match self {
-            Self::Free => "1/96",
-            other => GRID_NAMES[other.index()],
-        }
+    pub const fn name(self) -> &'static str {
+        GRID_NAMES[self.index()]
     }
 
     /// Units in a group of `periods` clock periods, rounded to the nearest,
@@ -888,7 +879,10 @@ mod tests {
         );
         assert_eq!(Grid::SixtyFourthTriplet.ticks(), 8);
         assert_eq!(Grid::Eighth.ticks(), 96);
-        assert_eq!(Grid::Free.ticks(), 1);
+        assert_eq!(Grid::OneTwentyEighth.ticks(), 6);
+        assert_eq!(Grid::OneTwentyEighthTriplet.ticks(), 4);
+        assert_eq!(Grid::TwoFiftySixth.ticks(), 3);
+        assert_eq!(Grid::TwoFiftySixthTriplet.ticks(), 2);
     }
 
     #[test]
@@ -901,7 +895,14 @@ mod tests {
         assert_eq!(Grid::ThirtySecondTriplet.units(4), 12);
         assert_eq!(Grid::SixtyFourth.units(4), 16);
         assert_eq!(Grid::SixtyFourthTriplet.units(4), 24);
-        assert_eq!(Grid::Free.units(2), 96);
+        assert_eq!(Grid::OneTwentyEighth.units(2), 16);
+        assert_eq!(Grid::TwoFiftySixthTriplet.units(2), 48);
+        assert_eq!(
+            super::GRID_NAMES[8..],
+            ["1/128", "1/128T", "1/256", "1/256T"],
+            "finer grids where FREE was, each a note value"
+        );
+        assert_eq!(Grid::ALL.len(), super::GRID_NAMES.len());
         for (index, grid) in Grid::ALL.into_iter().enumerate() {
             assert_eq!(Grid::from_index(index), grid);
         }
@@ -1174,7 +1175,7 @@ mod tests {
             for flow in -100..=100 {
                 let shape = Shape {
                     variation,
-                    grid: Grid::Free,
+                    grid: Grid::TwoFiftySixthTriplet,
                     flow,
                 };
                 let contrast = shape.contrast();
@@ -1303,7 +1304,7 @@ mod tests {
             variation in 0_u8..=100,
             flow in -100_i8..=100,
         ) {
-            let shape = Shape { variation, grid: Grid::Free, flow };
+            let shape = Shape { variation, grid: Grid::TwoFiftySixthTriplet, flow };
             prop_assert!(shape.contrast().contrasted(weight) <= super::MAX_SHARE / 2 + 4_096);
         }
 
@@ -1316,7 +1317,7 @@ mod tests {
             let kept: Vec<bool> = steps.iter().map(|&(_, kept)| kept).collect();
             let mut sorted: Vec<u16> = steps.iter().map(|&(length, _)| length).collect();
             let mut counted = sorted.clone();
-            Shape { variation: 100, grid: Grid::Free, flow }.ordered(&mut sorted, &kept);
+            Shape { variation: 100, grid: Grid::TwoFiftySixthTriplet, flow }.ordered(&mut sorted, &kept);
             ordered_by_counting(flow, &mut counted, &kept);
             prop_assert_eq!(sorted, counted);
         }

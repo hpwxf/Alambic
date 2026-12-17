@@ -117,12 +117,18 @@ const VALUE_RIGHT: i32 = 98;
 const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
 
 /// Left edge of the title's step, `06/16`.
-const STEP_LEFT: i32 = 48;
+const STEP_LEFT: i32 = 40;
 
-// The title's step ends before the tempo, `999 BPM` at the right.
+/// The longest the title's right writes: in the editor, a whole group of 32
+/// periods on the finest grid, `~768/256T`.
+const TITLE_RIGHT_CHARS: i32 = 9;
+
+// The title's step ends before what the right writes: the tempo, `999 BPM`,
+// or the edited step's duration.
 const _: () = assert!(
     crate::apps::common::note::text_end(STEP_LEFT, "00/00")
-        < crate::apps::common::note::text_end(INPUT_RIGHT, "") - 7 * FONT_5X8.advance()
+        < crate::apps::common::note::text_end(INPUT_RIGHT, "")
+            - TITLE_RIGHT_CHARS * FONT_5X8.advance()
 );
 
 /// Steps at start: `MELODY`'s.
@@ -1316,26 +1322,15 @@ impl WeaveApp {
         // editor, the edited step's duration in its place, in detents of
         // the grid as a note value (`12/64`), after `~` while it is its
         // share by weight.
-        let mut right = TextBuf::<8>::new();
+        let mut right = TextBuf::<10>::new();
         let _ = match (self.editing(), self.tempo.bpm()) {
             (Some(step), _) => {
-                let grid = self.settings.shape.grid;
-                let (Ticks(ticks), shared) = match self.pattern.fixed()[step] {
+                let (ticks, shared) = match self.pattern.fixed()[step] {
                     Some(fixed) => (fixed, false),
                     None => (self.planned(step, assigned), true),
                 };
-                let mark = if shared { "~" } else { "" };
-                if grid == Grid::Free && ticks % 2 == 1 && !shared {
-                    // Below `FREE`'s detent: in its own 48ths, a 1/192
-                    // note on a clock of sixteenths.
-                    write!(right, "{ticks}/192")
-                } else {
-                    let detent = grid.detent();
-                    let count = (ticks + detent / 2) / detent;
-                    // The note value's denominator: `1/64T` less its `1`.
-                    let denominator = grid.detent_name().get(1..).unwrap_or("");
-                    write!(right, "{mark}{count}{denominator}")
-                }
+                right = Self::written_duration(self.settings.shape.grid, ticks, shared);
+                Ok(())
             }
             (None, Some(bpm)) => write!(right, "{bpm:>3} BPM"),
             (None, None) => write!(right, "--- BPM"),
@@ -1448,31 +1443,31 @@ impl WeaveApp {
         u16::try_from(count).unwrap_or(1) * TICKS_PER_PERIOD
     }
 
+    /// A step's duration as the editor's title writes it: in units of
+    /// `grid` as a note value (`12/64T`), after `~` while it is its share by
+    /// weight.
+    fn written_duration(grid: Grid, Ticks(ticks): Ticks, shared: bool) -> TextBuf<10> {
+        let unit = grid.ticks();
+        let count = (ticks + unit / 2) / unit;
+        let mark = if shared { "~" } else { "" };
+        // The note value's denominator: `1/64T` less its `1`.
+        let denominator = grid.name().get(1..).unwrap_or("");
+        let mut text = TextBuf::new();
+        let _ = write!(text, "{mark}{count}{denominator}");
+        text
+    }
+
     /// Turns step `step`'s duration by `turns` detents of the grid, from
     /// the duration it has now, between nothing (the step absorbed, as a
     /// share of nothing) and the whole group, stopping at both: never round
-    /// to its share again, which only the long press gives back. `FREE`
-    /// has a rung more, its single 48th, between nothing and its detent.
+    /// to its share again, which only the long press gives back.
     fn turn_duration(&mut self, step: usize, turns: i32, assigned: &Assignments<'_>) {
-        let grid = self.settings.shape.grid;
-        let detent = i32::from(grid.detent());
-        let shortest = i32::from(grid.shortest());
-        // The rungs: nothing, `FREE`'s 48th, then each whole detent.
-        let finer = i32::from(shortest < detent);
-        let rung = |ticks: i32| match ticks {
-            0 => 0,
-            ticks if ticks < detent => finer,
-            ticks => (ticks + detent / 2) / detent + finer,
-        };
-        let ticks = |rung: i32| match rung {
-            0 => 0,
-            1 if finer == 1 => shortest,
-            rung => (rung - finer) * detent,
-        };
+        let unit = i32::from(self.settings.shape.grid.ticks());
+        let rung = |ticks: i32| (ticks + unit / 2) / unit;
         let Ticks(now) = self.pattern.fixed()[step].unwrap_or(self.planned(step, assigned));
         let longest = i32::from(self.longest(step, assigned));
         let moved = (rung(i32::from(now)) + turns).clamp(0, rung(longest));
-        let moved = ticks(moved).min(longest);
+        let moved = (moved * unit).min(longest);
         self.pattern
             .set_fixed(step, Some(Ticks(u16::try_from(moved).unwrap_or(0))));
     }
@@ -2269,20 +2264,37 @@ mod tests {
     }
 
     #[test]
-    fn in_free_a_step_goes_down_to_nothing_through_a_48th_of_a_period() {
+    fn on_the_finest_grid_a_step_goes_down_to_nothing_by_its_unit() {
         use super::timing::Ticks;
         let mut app = Standalone::new(WeaveApp::new());
-        app.set(7, ParamValue::Choice(8)).unwrap();
+        app.set(7, ParamValue::Choice(11)).unwrap();
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
         app.turn_duration(0, -100, &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(0)), "nothing");
         app.turn_duration(0, 1, &assigned);
-        assert_eq!(app.pattern.fixed()[0], Some(Ticks(1)), "FREE's finest");
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "a 1/256T");
         app.turn_duration(0, 1, &assigned);
-        assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "then a detent");
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(4)), "two");
         app.turn_duration(0, -1, &assigned);
-        assert_eq!(app.pattern.fixed()[0], Some(Ticks(1)), "and back");
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "and back");
+    }
+
+    #[test]
+    fn the_editor_writes_a_duration_in_units_of_its_grid() {
+        use super::timing::{Grid, Ticks};
+        let written = |grid, ticks, shared| {
+            let text = WeaveApp::written_duration(grid, Ticks(ticks), shared);
+            std::string::String::from(text.as_str())
+        };
+        assert_eq!(written(Grid::Sixteenth, 48, false), "1/16");
+        assert_eq!(written(Grid::SixtyFourthTriplet, 24, true), "~3/64T");
+        // The longest, a whole group of 32 periods on the finest grid,
+        // within the title (a const assertion keeps it clear of the step).
+        assert_eq!(
+            written(Grid::TwoFiftySixthTriplet, 1_536, true),
+            "~768/256T"
+        );
     }
 
     #[test]
@@ -2591,7 +2603,7 @@ mod tests {
         // Settings the durations and the voices are drawn from.
         for (index, value, what) in [
             (5, ParamValue::Number(100), "VARIATION"),
-            (7, ParamValue::Choice(8), "GRID"),
+            (7, ParamValue::Choice(11), "GRID"),
             (8, ParamValue::Number(60), "FLOW"),
             (6, ParamValue::Number(3), "GROUP"),
             (0, ParamValue::Number(13), "LENGTH"),
@@ -2654,7 +2666,7 @@ mod tests {
         // redrawn as it is reached.
         app.set(6, ParamValue::Number(8)).unwrap();
         app.set(5, ParamValue::Number(100)).unwrap();
-        app.set(7, ParamValue::Choice(8)).unwrap();
+        app.set(7, ParamValue::Choice(11)).unwrap();
         app.set(MODIFY, ParamValue::Choice(2)).unwrap();
         app.set(MODIFY + 1, ParamValue::Number(15)).unwrap();
         app.set(1, ParamValue::Number(100)).unwrap();

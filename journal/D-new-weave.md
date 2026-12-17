@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-17 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-18 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -309,3 +309,18 @@ names the applet `RHYTHM`, does not find it.
   90 s: a frame 128 µs, the steps unchanged, at most 522 µs when `CHANGE 100 %` has redrawn a step since the last;
   a group's start at most 345 to 364 µs; the slowest tick 483 µs, 862 µs with `CHANGE 100 %`; none past the
   millisecond, where one in 90 s was before.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-18: finer grids in place of `FREE`
+
+* `FREE` planned in 48ths of a period, a 1/768 note at a clock of sixteenths, and its editor moved by two of them, a
+  grid apart from the others: a detent and a shortest duration of their own, a title that named them as 1/96 and
+  1/192 notes, four times too long. `GRID` now ends `1/128`, `1/128T`, `1/256`, `1/256T` (8, 12, 16 and 24 units a
+  period), each a note value whose unit is the editor's detent and its shortest duration.
+* Weighed: a coarsest base of 12 or 24 units a period would not let a group's units fit a byte (384 or 768 for 32
+  periods), nor make a plan cheaper, whose cost goes with its steps, not its units; `Ticks` stays a 48th, the least
+  every grid divides. The durations shared by weight are at worst twice as coarse as `FREE`'s: 5.2 ms at 120 BPM
+  in sixteenths, against 2.6.
+* The title's longest duration, a whole group of 32 periods on `1/256T` (`~768/256T`), takes nine characters: the
+  title's step moves 8 pixels left, a const assertion keeping the two apart.

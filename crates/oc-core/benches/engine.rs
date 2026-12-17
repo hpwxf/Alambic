@@ -520,7 +520,7 @@ fn mortar_voice(criterion: &mut Criterion) {
     group.finish();
 }
 
-/// `WEAVE` at its heaviest: a loop of one group of 32 steps on `FREE`,
+/// `WEAVE` at its heaviest: a loop of one group of 32 steps on `1/256T`,
 /// `VARIATION 80 %`, `FLOW 60 %`, its derived voices by `CONTRAST`, so that
 /// each group start plans the first voice and replans the three others.
 fn weave_app() -> Standalone<WeaveApp> {
@@ -530,7 +530,7 @@ fn weave_app() -> Standalone<WeaveApp> {
         (2, ParamValue::Number(70)),
         (5, ParamValue::Number(80)),
         (6, ParamValue::Number(32)),
-        (7, ParamValue::Choice(8)),
+        (7, ParamValue::Choice(11)),
         (8, ParamValue::Number(60)),
         (14, ParamValue::Choice(3)),
     ] {
