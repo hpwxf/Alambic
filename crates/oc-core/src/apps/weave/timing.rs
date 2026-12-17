@@ -52,6 +52,24 @@ pub struct Ticks(pub u16);
 /// lightest a sixteenth of one.
 const CONTRAST_OCTAVES: i64 = 4;
 
+/// The most a step's share may weigh, in 16.16: twice the heaviest
+/// contrast, `2^CONTRAST_OCTAVES`, which the mirror of a `FLOW` above 0
+/// never passes either; a duration given in the editor, in units, weighs
+/// far less.
+const MAX_SHARE: u32 = 1 << 21;
+
+/// The most units a group has: its 32 periods of `FREE`'s 48.
+const MAX_UNITS: u32 = MAX_GROUP as u32 * TICKS_PER_PERIOD as u32;
+
+const _: () = assert!(
+    (MAX_UNITS as u64) * (MAX_SHARE as u64) <= u32::MAX as u64,
+    "a quota fits 32 bits"
+);
+const _: () = assert!(
+    (MAX_STEPS as u64) * (MAX_SHARE as u64) <= u32::MAX as u64,
+    "the shares' sum fits 32 bits"
+);
+
 /// The quantum of the durations, named for a clock of sixteenth notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grid {
@@ -546,23 +564,33 @@ fn apportion(weights: &[u32], total: u32, shares: &mut [u16]) {
     if count == 0 {
         return;
     }
-    let sum: u64 = weights[..count]
-        .iter()
-        .map(|&weight| u64::from(weight))
-        .sum();
-    let alike = [1_u32; MAX_STEPS];
+    // In 32 bits, where the core divides in a few cycles and 64 take a
+    // call of some hundred (`__aeabi_uldivmod`): `total` is a group's
+    // units, 1 536 at most, and each weight at most `MAX_SHARE`, so that a
+    // quota, and the sum of 32, fit.
+    let total = total.min(MAX_UNITS);
+    let mut capped = [1_u32; MAX_STEPS];
+    for (capped, &weight) in capped.iter_mut().zip(&weights[..count]) {
+        *capped = weight.min(MAX_SHARE);
+    }
+    let sum: u32 = capped[..count].iter().sum();
     let (weights, sum) = if sum == 0 {
-        (&alike[..count], u64::try_from(count).unwrap_or(1))
+        // Weights that sum to nothing share alike.
+        ([1_u32; MAX_STEPS], u32::try_from(count).unwrap_or(1))
     } else {
-        (&weights[..count], sum)
+        (capped, sum)
     };
-    let mut remainders = [0_u64; MAX_STEPS];
+    let mut remainders = [0_u32; MAX_STEPS];
     let mut given = 0_u32;
-    for ((share, remainder), &weight) in shares.iter_mut().zip(&mut remainders).zip(weights) {
-        let quota = u64::from(total) * u64::from(weight);
-        let whole = u32::try_from(quota / sum).unwrap_or(total);
+    for ((share, remainder), &weight) in shares
+        .iter_mut()
+        .zip(&mut remainders)
+        .zip(&weights[..count])
+    {
+        let quota = total * weight;
+        let whole = quota / sum;
         *share = u16::try_from(whole).unwrap_or(u16::MAX);
-        *remainder = quota % sum;
+        *remainder = quota - whole * sum;
         given += whole;
     }
     for _ in given..total {
@@ -691,7 +719,9 @@ mod tests {
     use proptest::prelude::*;
     use std::{vec, vec::Vec};
 
-    use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, Ticks, apportion, starts};
+    use super::{
+        Edge, Grid, MAX_STEPS, MIDDLE_WEIGHT, Plan, Schedule, Shape, Ticks, apportion, starts,
+    };
 
     fn lengths<const N: usize>(plan: &Plan) -> [u16; N] {
         assert_eq!(plan.count(), N);
@@ -1072,6 +1102,45 @@ mod tests {
         }
     }
 
+    /// [`apportion`] as it was first written, all in 64 bits: what it
+    /// must give, faster.
+    fn apportion_by_64_bits(weights: &[u32], total: u32, shares: &mut [u16]) {
+        let count = weights.len().min(shares.len());
+        if count == 0 {
+            return;
+        }
+        let sum: u64 = weights[..count]
+            .iter()
+            .map(|&weight| u64::from(weight))
+            .sum();
+        let alike = [1_u32; MAX_STEPS];
+        let (weights, sum) = if sum == 0 {
+            (&alike[..count], u64::try_from(count).unwrap_or(1))
+        } else {
+            (&weights[..count], sum)
+        };
+        let mut remainders = [0_u64; MAX_STEPS];
+        let mut given = 0_u32;
+        for ((share, remainder), &weight) in shares.iter_mut().zip(&mut remainders).zip(weights) {
+            let quota = u64::from(total) * u64::from(weight);
+            let whole = u32::try_from(quota / sum).unwrap_or(total);
+            *share = u16::try_from(whole).unwrap_or(u16::MAX);
+            *remainder = quota % sum;
+            given += whole;
+        }
+        for _ in given..total {
+            let mut best = 0;
+            for index in 1..count {
+                if remainders[index] > remainders[best] {
+                    best = index;
+                }
+            }
+            shares[best] = shares[best].saturating_add(1);
+            // Taken: never twice, as fewer units are left than steps.
+            remainders[best] = 0;
+        }
+    }
+
     proptest! {
         #[test]
         fn every_group_ends_on_the_clock(
@@ -1086,6 +1155,31 @@ mod tests {
             let total: u32 = (0..plan.count()).map(|index| u32::from(plan.length(index))).sum();
             prop_assert_eq!(total, grid.units(periods));
             prop_assert_eq!(plan.onset(plan.count()), total);
+        }
+
+        #[test]
+        fn the_shares_are_those_of_64_bits(
+            weights in proptest::collection::vec(
+                prop_oneof![0_u32..=300, 0_u32..=super::MAX_SHARE],
+                1..=32,
+            ),
+            total in 1_u32..=1_536,
+        ) {
+            let mut shares = vec![0_u16; weights.len()];
+            let mut wide = shares.clone();
+            apportion(&weights, total, &mut shares);
+            apportion_by_64_bits(&weights, total, &mut wide);
+            prop_assert_eq!(shares, wide);
+        }
+
+        #[test]
+        fn no_share_weighs_more_than_its_bound(
+            weight in 0_u8..=255,
+            variation in 0_u8..=100,
+            flow in -100_i8..=100,
+        ) {
+            let shape = Shape { variation, grid: Grid::Free, flow };
+            prop_assert!(shape.contrasted(weight) <= super::MAX_SHARE / 2 + 4_096);
         }
 
         #[test]
