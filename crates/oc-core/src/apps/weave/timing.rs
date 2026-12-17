@@ -280,28 +280,36 @@ impl Shape {
             count += 1;
         }
         let slots = &slots[..count];
-        let value = |at: u8| i32::from(lengths[usize::from(slots[usize::from(at)])]);
-        // The shared lengths in the order sought, ties by where they were
-        // drawn: each one's rank. Sorted rather than counted pair by pair:
-        // a group of 32 costs at most 496 comparisons, not 1 024.
-        let toward = if flow > 0 { -1 } else { 1 };
-        let mut order: [u8; MAX_STEPS] = core::array::from_fn(|at| u8::try_from(at).unwrap_or(0));
-        let order = &mut order[..count];
-        insertion_sort(order, |at| (toward * value(at), at));
-        let mut rank = [0_i32; MAX_STEPS];
-        for (sorted, &at) in order.iter().enumerate() {
-            rank[usize::from(at)] = i32::try_from(sorted).unwrap_or(0);
+        // Each sort's key, computed once, with the step's place among the
+        // shared ones in its low byte, so that ties go by where it was
+        // drawn and the key gives it back: a length is at most a group's
+        // units (1 536), a key of places at most 100 times twice 31.
+        let length = |at: usize| u32::from(lengths[usize::from(slots[at])]);
+        let place = |at: usize| u32::try_from(at).unwrap_or(0);
+        let mut keys = [0_u32; MAX_STEPS];
+        let keys = &mut keys[..count];
+        // The shared lengths in the order sought: each one's rank.
+        for (at, key) in keys.iter_mut().enumerate() {
+            let length = length(at).min(MAX_UNITS);
+            let sought = if flow > 0 { MAX_UNITS - length } else { length };
+            *key = sought << 8 | place(at);
+        }
+        insertion_sort(keys);
+        let mut rank = [0_u32; MAX_STEPS];
+        for (sorted, &key) in keys.iter().enumerate() {
+            rank[(key & 0xFF) as usize] = place(sorted);
         }
         // Each one's key, from where it was drawn towards its rank by the
-        // flow's share, ties by where it was drawn; the lengths placed in
-        // the keys' order.
-        let share = i32::from(flow.unsigned_abs());
-        let whole = i32::from(MAX_FLOW);
-        let key = |at: u8| (whole - share) * i32::from(at) + share * rank[usize::from(at)];
-        insertion_sort(order, |at| (key(at), at));
+        // flow's share; the lengths placed in the keys' order.
+        let share = u32::from(flow.unsigned_abs());
+        let whole = u32::from(MAX_FLOW.unsigned_abs());
+        for (at, key) in keys.iter_mut().enumerate() {
+            *key = ((whole - share) * place(at) + share * rank[at]) << 8 | place(at);
+        }
+        insertion_sort(keys);
         let mut placed = [0_u16; MAX_STEPS];
-        for (place, &at) in order.iter().enumerate() {
-            placed[place] = lengths[usize::from(slots[usize::from(at)])];
+        for (place, &key) in keys.iter().enumerate() {
+            placed[place] = lengths[usize::from(slots[(key & 0xFF) as usize])];
         }
         for (place, &slot) in slots.iter().enumerate() {
             lengths[usize::from(slot)] = placed[place];
@@ -309,19 +317,18 @@ impl Shape {
     }
 }
 
-/// Sorts `items` by `key`, by insertion: at most `n(n−1)/2` comparisons,
-/// fewer the nearer they come in order, in a few instructions where
-/// `core`'s sort would bring some 7 KiB of code per key into the image.
-fn insertion_sort<K: Ord>(items: &mut [u8], key: impl Fn(u8) -> K) {
-    for next in 1..items.len() {
-        let item = items[next];
-        let mine = key(item);
+/// Sorts `keys`, by insertion: at most `n(n−1)/2` comparisons, fewer the
+/// nearer they come in order, in a few instructions where `core`'s sort
+/// would bring some 7 KiB of code into the image.
+fn insertion_sort(keys: &mut [u32]) {
+    for next in 1..keys.len() {
+        let key = keys[next];
         let mut at = next;
-        while at > 0 && key(items[at - 1]) > mine {
-            items[at] = items[at - 1];
+        while at > 0 && keys[at - 1] > key {
+            keys[at] = keys[at - 1];
             at -= 1;
         }
-        items[at] = item;
+        keys[at] = key;
     }
 }
 
