@@ -38,6 +38,7 @@ pub mod apps;
 pub mod arena;
 pub mod audio;
 pub mod buttons;
+pub mod cache;
 pub mod calibration;
 pub mod debounce;
 pub mod encoder;

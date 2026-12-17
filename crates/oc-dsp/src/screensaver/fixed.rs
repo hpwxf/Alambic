@@ -47,8 +47,9 @@ impl Angle {
     /// `turns` whole turns over the animation's loop, at `frame`: the
     /// prototype's `turns × 2π / 24 s × t`.
     pub(super) const fn cycle(turns: u32, frame: u32) -> Self {
+        // In 32 bits: a 64-bit division is a call on the module.
         let step = (turns * frame) % LOOP_FRAMES;
-        Self::wrapping(step as i64 * 65_536 / LOOP_FRAMES as i64)
+        Self::wrapping((step * 65_536 / LOOP_FRAMES) as i64)
     }
 
     /// The angle `turns` turns ahead, a turn being `2^16`.

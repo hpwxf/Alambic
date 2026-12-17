@@ -3,7 +3,7 @@
 
 use super::fixed::{Angle, ONE, PX, between, fraction, mix};
 use super::{Band, Scene};
-use crate::framebuffer::{HEIGHT_I32, WIDTH, WIDTH_I32};
+use super::{HEIGHT_I32, WIDTH, WIDTH_I32};
 
 /// Places on the glass where bubbles are born, one every nine pixels.
 const SITES: u32 = 13;

@@ -11,7 +11,8 @@
 //! change, such as [`supersaw::Coefficients::new`], is generated here.
 //!
 //! It knows no applet, no engine and no platform: millivolts, phases and
-//! coefficients in, samples out. `oc-core` composes its blocks into
+//! coefficients in, samples out; and, drawn as fast, the screensaver's
+//! picture, a frame's rank in, a screen's bytes out (journal/D-new-screensaver). `oc-core` composes its blocks into
 //! generators (`oc_core::apps::sound`); the applets keep their settings,
 //! their screens and their CV inputs.
 
@@ -23,6 +24,7 @@ pub mod approx;
 mod blep;
 pub mod entropic;
 pub mod fixed;
+pub mod screensaver;
 pub mod supersaw;
 
 /// The pulse the sawtooth blends into, shared by the supersaw and `ACIDITY`

@@ -8,12 +8,12 @@
 //! field holds one band of the screen at a time, on the stack.
 
 use super::fixed::{Angle, ONE, PX, between, fraction, mix, unit};
-use super::{BAND_ROWS, Band, Glass, Scene};
-use crate::framebuffer::{HEIGHT_I32, WIDTH, WIDTH_I32};
+use super::{BAND_ROWS, Band, Glass, Scene, Span};
+use super::{HEIGHT_I32, WIDTH, WIDTH_I32};
 
 /// Tongues of flame, one every eight pixels from just left of the screen to
 /// just right of it.
-const TONGUES: u32 = 19;
+pub(super) const TONGUES: usize = 19;
 
 /// Sparks flying at once.
 const SPARKS: u32 = 12;
@@ -34,9 +34,18 @@ const MARGIN: i32 = 26_496;
 /// [`MARGIN`] squared, in Q16.
 const MARGIN2: i64 = MARGIN as i64 * MARGIN as i64;
 
+/// [`MARGIN2`] in steps of 2^14: a whole number, so that a squared distance
+/// below it divided by it is the ratio in Q14, in 32 bits.
+const MARGIN2_STEPS: u32 = 42_849;
+const _: () = assert!(MARGIN2_STEPS as i64 * (1 << 14) == MARGIN2);
+
 /// The field's rows: a band and a row above and below it, which an outline
 /// on the band's edge reads.
 const FIELD_ROWS: usize = BAND_ROWS + 2;
+
+/// The field's columns: the screen's and one off each edge, inside a flame
+/// so that no outline is drawn along the edge.
+const FIELD_COLUMNS: usize = WIDTH + 2;
 
 /// One tongue's constants, drawn from its seed.
 #[derive(Debug, Clone, Copy)]
@@ -119,7 +128,7 @@ impl Tongue {
     }
 
     /// Its ember, risen by `rise` (Q16) from the flame's `tip`.
-    fn ember_from(&self, tip: Stamp, rise: i32) -> Stamp {
+    fn ember_from(&self, tip: Spot, rise: i32) -> Stamp {
         // sin(6 rad × rise + phase), 6 radians being 62 582 units.
         let wobble = Angle::scaled(i64::from(rise), 62_582, 16)
             .plus(self.phase)
@@ -185,7 +194,12 @@ impl Path {
             // The path has just crossed the margin, so the distance is
             // within a pixel of it: one step of Newton's method from the
             // margin gives its inverse.
-            let ratio = i32::try_from((distance2 << 14) / MARGIN2).unwrap_or(ONE);
+            // `(d² << 14) / MARGIN²` in 32 bits: the margin squared is
+            // 2^14 times a whole number, and d² is below it here.
+            let ratio = u32::try_from(distance2)
+                .ok()
+                .and_then(|distance2| i32::try_from(distance2 / MARGIN2_STEPS).ok())
+                .unwrap_or(ONE);
             let inverse = (3 * ONE - ratio) / 2;
             let ux = ((rx * ONE / MARGIN) * inverse) >> 14;
             let uy = ((ry * ONE / MARGIN) * inverse) >> 14;
@@ -205,10 +219,90 @@ impl Path {
     }
 }
 
-impl Iterator for Path {
-    type Item = Stamp;
+/// Where a path stands between two steps: what it needs to go on from
+/// there, the rest being drawn again from its tongue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Resume {
+    /// Where it stands, in Q8.
+    x: i32,
+    /// Where it stands, in Q8.
+    y: i32,
+    /// Its direction, a unit vector in Q14.
+    dx: i32,
+    /// Its direction, a unit vector in Q14.
+    dy: i32,
+    /// The next stamp's rank.
+    step: i32,
+}
 
-    fn next(&mut self) -> Option<Stamp> {
+impl Path {
+    /// Where it stands.
+    const fn resume(&self) -> Resume {
+        Resume {
+            x: self.x,
+            y: self.y,
+            dx: self.dx,
+            dy: self.dy,
+            step: self.step,
+        }
+    }
+
+    /// The same path, gone on to `at`.
+    const fn from(mut self, at: Resume) -> Self {
+        self.x = at.x;
+        self.y = at.y;
+        self.dx = at.dx;
+        self.dy = at.dy;
+        self.step = at.step;
+        self
+    }
+}
+
+/// How far a frame's bands, drawn from the bottom up, have followed a
+/// tongue's path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Progress {
+    /// Not at all: the frame's first band starts it from its foot.
+    Fresh,
+    /// To its first step whose disc may reach the band drawn next.
+    At(Resume),
+    /// To its end, before any step could reach the band drawn next.
+    Done,
+}
+
+/// A tongue's path as far as the bands drawn so far have followed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Flame {
+    /// Where the band drawn next takes it up.
+    progress: Progress,
+    /// Its last point, once reached: where its ember leaves from.
+    tip: Option<Spot>,
+}
+
+impl Flame {
+    /// Not followed yet.
+    pub(super) const FRESH: Self = Self {
+        progress: Progress::Fresh,
+        tip: None,
+    };
+}
+
+/// A point of a path, its disc's radius left to compute: most points are
+/// walked through to reach the band, far from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Spot {
+    /// Where it stands, in Q8.
+    x: i32,
+    /// Where it stands, in Q8.
+    y: i32,
+    /// How far along the path, in Q16.
+    along: i32,
+}
+
+impl Iterator for Path {
+    type Item = Spot;
+
+    fn next(&mut self) -> Option<Spot> {
         if self.step > self.steps {
             return None;
         }
@@ -217,15 +311,14 @@ impl Iterator for Path {
         // 1.6 pixel × along × sin(0.4 rad × step + wobble).
         let turn = Angle::scaled(i64::from(self.step), 4_172, 0).plus(self.wobble);
         let sway = (((410 * along) >> 16) * turn.sin()) >> 14;
-        let stamp = Stamp {
+        let spot = Spot {
             x: self.x - ((self.dy * sway) >> 14),
             y: self.y + ((self.dx * sway) >> 14),
-            radius: taper(self.radius, along),
-            weight: FLAME_WEIGHT,
+            along,
         };
         self.advance();
         self.step += 1;
-        Some(stamp)
+        Some(spot)
     }
 }
 
@@ -240,41 +333,103 @@ fn taper(radius: i32, along: i32) -> i32 {
 }
 
 /// The fire's field over one band of the screen, a row above and below it
-/// included, 255 being its full scale.
+/// and a column off each edge included, 255 being its full scale.
 #[derive(Debug)]
 pub(super) struct Field {
     /// The screen row of the field's first.
     top: i32,
-    cells: [[u8; WIDTH]; FIELD_ROWS],
+    /// Cell `[r][c]` is pixel `(c - 1, top + r)`.
+    cells: [[u8; FIELD_COLUMNS]; FIELD_ROWS],
+    /// Each row's columns within the halo, where nothing burns: never
+    /// stamped, they stay at zero.
+    halo: [Span; FIELD_ROWS],
 }
 
 impl Field {
     /// The field over the band from row `first`, every flame and ember of
-    /// `scene` stamped into it, then cut back outside the glass. Rows off
-    /// the screen read as inside a flame, so that no outline is drawn
-    /// along the screen's edge.
+    /// `scene` stamped into it outside the glass and its halo. Rows and
+    /// columns off the screen read as inside a flame, so that no outline is
+    /// drawn along the screen's edge.
     ///
     /// Where a flame is wider than four pixels, one disc in two is stamped,
     /// twice as heavy: the discs a pixel apart overlap so much that the sum
     /// barely moves, and the stamping is most of a frame's cost.
-    pub(super) fn new(scene: &Scene, first: i32) -> Self {
+    ///
+    /// The bands of a frame are drawn from the bottom up, each taking up
+    /// every path where the one below left it in `flames` (`fresh` for the
+    /// frame's first), and leaving it, for the band whose field ends at row
+    /// `next` (Q8), at its first step whose disc may reach that field.
+    pub(super) fn new(
+        scene: &Scene,
+        first: i32,
+        flames: &mut [Flame; TONGUES],
+        next: Option<i32>,
+    ) -> Self {
+        let top = first - 1;
         let mut field = Self {
-            top: first - 1,
-            cells: [[0; WIDTH]; FIELD_ROWS],
+            top,
+            cells: [[0; FIELD_COLUMNS]; FIELD_ROWS],
+            halo: core::array::from_fn(|row| {
+                scene
+                    .glass
+                    .span(top + i32::try_from(row).unwrap_or(0), super::HALO)
+            }),
         };
+        for (y, row) in (top..).zip(field.cells.iter_mut()) {
+            if (0..HEIGHT_I32).contains(&y) {
+                row[0] = u8::MAX;
+                row[FIELD_COLUMNS - 1] = u8::MAX;
+            } else {
+                *row = [u8::MAX; FIELD_COLUMNS];
+            }
+        }
         if !scene.glass.fire_reaches(field.top, field.bottom()) {
             return field;
         }
         let top = field.top * PX;
         let bottom = field.bottom() * PX;
-        for index in 0..TONGUES {
+        for (index, flame) in (0..).zip(flames.iter_mut()) {
             let tongue = Tongue::nth(index);
-            // An ember needs the flame's tip: its path is followed to the
-            // end.
             let ember = tongue.ember(scene);
-            let mut tip = None;
-            for (step, mut stamp) in tongue.path(scene).enumerate() {
-                tip = Some(stamp);
+            let start = tongue.path(scene);
+            let path_radius = start.radius;
+            // No disc of the path is wider than this.
+            let reach = path_radius + PX / 2;
+            let mut path = match flame.progress {
+                Progress::Fresh => Some(start),
+                Progress::At(at) => Some(start.from(at)),
+                Progress::Done => None,
+            };
+            let mut taken = Progress::Done;
+            while let Some(walk) = path.as_mut() {
+                let before = walk.resume();
+                let Some(spot) = walk.next() else {
+                    break;
+                };
+                flame.tip = flame.tip.or((before.step == walk.steps).then_some(spot));
+                if taken == Progress::Done && next.is_some_and(|next| spot.y - reach <= next) {
+                    taken = Progress::At(before);
+                }
+                // An ember needs the flame's tip: its path is followed to
+                // the end until it is known.
+                let ended = ember.is_none() || flame.tip.is_some();
+                // Far below or far above the field, its disc is not needed:
+                // the tests below hold for the widest.
+                if spot.y - reach > bottom {
+                    continue;
+                }
+                if spot.y + reach < top - 8 * PX {
+                    if ended {
+                        break;
+                    }
+                    continue;
+                }
+                let mut stamp = Stamp {
+                    x: spot.x,
+                    y: spot.y,
+                    radius: taper(path_radius, spot.along),
+                    weight: FLAME_WEIGHT,
+                };
                 if stamp.y - stamp.radius > bottom {
                     continue;
                 }
@@ -282,24 +437,30 @@ impl Field {
                 // the bottom of the glass: eight pixels above the field,
                 // this one will not come back down to it.
                 if stamp.y + stamp.radius < top - 8 * PX {
-                    if ember.is_none() {
+                    if ended {
                         break;
                     }
                     continue;
                 }
-                if stamp.radius >= 2 * PX {
-                    if step % 2 == 1 {
-                        continue;
-                    }
-                    stamp.weight *= 2;
+                // One disc in `stride`, as heavy as those it stands for.
+                let stride = if stamp.radius >= 4 * PX {
+                    3
+                } else if stamp.radius >= 2 * PX {
+                    2
+                } else {
+                    1
+                };
+                if before.step % stride != 0 {
+                    continue;
                 }
+                stamp.weight *= stride;
                 field.stamp(stamp);
             }
-            if let (Some(rise), Some(tip)) = (ember, tip) {
+            flame.progress = taken;
+            if let (Some(rise), Some(tip)) = (ember, flame.tip) {
                 field.stamp(tongue.ember_from(tip, rise));
             }
         }
-        field.carve(scene.glass);
         field
     }
 
@@ -308,7 +469,8 @@ impl Field {
         self.top + i32::try_from(FIELD_ROWS).unwrap_or(0) - 1
     }
 
-    /// Adds `stamp`'s disc, `weight × (1 - d²/r²)²` within its radius.
+    /// Adds `stamp`'s disc, `weight × (1 - d²/r²)²` within its radius, on
+    /// the screen and outside the halo.
     fn stamp(&mut self, stamp: Stamp) {
         let radius2 = stamp.radius * stamp.radius;
         // 2^28 / r², the radius being at least half a pixel: at most 2^14.
@@ -320,71 +482,75 @@ impl Field {
         for y in rows {
             let dy = y * PX - stamp.y;
             let dy2 = dy * dy;
-            let Some(row) = usize::try_from(y - self.top)
-                .ok()
-                .and_then(|index| self.cells.get_mut(index))
-            else {
+            let columns = columns.clone();
+            let Ok(index) = usize::try_from(y - self.top) else {
                 continue;
             };
-            for x in columns.clone() {
-                let dx = x * PX - stamp.x;
-                let distance2 = dx * dx + dy2;
-                if distance2 >= radius2 {
+            let (Some(row), Some(&halo)) = (self.cells.get_mut(index), self.halo.get(index)) else {
+                continue;
+            };
+            // Left of the halo, then right of it.
+            let left = *columns.start()..=(*columns.end()).min(halo.first - 1);
+            let right = (*columns.start()).max(halo.last + 1)..=*columns.end();
+            let runs = if halo.is_empty() {
+                // The whole run, then none.
+                let past = *columns.end() + 1;
+                [columns, past..=past - 1]
+            } else {
+                [left, right]
+            };
+            for run in runs {
+                let (first, last) = (*run.start(), *run.end());
+                let (Ok(from), Ok(to)) = (usize::try_from(first + 1), usize::try_from(last + 1))
+                else {
                     continue;
-                }
-                // 1 - d²/r², in Q12.
-                let left = 4_096 - ((distance2 * inverse) >> 16);
-                let add = ((((left * left) >> 12) * stamp.weight) + 2_048) >> 12;
-                if let Some(cell) = usize::try_from(x).ok().and_then(|x| row.get_mut(x)) {
+                };
+                let Some(cells) = row.get_mut(from..=to) else {
+                    continue;
+                };
+                let mut dx = first * PX - stamp.x;
+                for cell in cells {
+                    let distance2 = dx * dx + dy2;
+                    dx += PX;
+                    if distance2 >= radius2 {
+                        continue;
+                    }
+                    // 1 - d²/r², in Q12.
+                    let fall = 4_096 - ((distance2 * inverse) >> 16);
+                    let add = ((((fall * fall) >> 12) * stamp.weight) + 2_048) >> 12;
                     *cell = cell.saturating_add(u8::try_from(add).unwrap_or(u8::MAX));
                 }
             }
         }
     }
 
-    /// Nothing burns inside the glass, nor in the dark halo around it;
-    /// rows off the screen are inside a flame.
-    fn carve(&mut self, glass: Glass) {
-        for (y, row) in (self.top..).zip(self.cells.iter_mut()) {
-            if !(0..HEIGHT_I32).contains(&y) {
-                *row = [u8::MAX; WIDTH];
-                continue;
-            }
-            for (x, cell) in (0..).zip(row.iter_mut()) {
-                if glass.distance2(x, y) <= super::HALO {
-                    *cell = 0;
-                }
-            }
-        }
-    }
-
-    /// The field at pixel `(x, y)`; a column off the screen reads as inside
-    /// a flame.
-    fn at(&self, x: i32, y: i32) -> i32 {
-        if !(0..WIDTH_I32).contains(&x) {
-            return i32::from(u8::MAX);
-        }
-        usize::try_from(y - self.top)
-            .ok()
-            .and_then(|row| self.cells.get(row))
-            .and_then(|row| row.get(usize::try_from(x).ok()?))
-            .map_or(0, |&cell| i32::from(cell))
-    }
-
-    /// Whether pixel `(x, y)` is lit by the fire: on its outline, but for
-    /// the darkest quarter of the dither, or inside it by the field's
-    /// height against the dither's `threshold`. The dither moves every
-    /// frame, and the field stops short of its four highest thresholds, so
-    /// no pixel stays lit.
-    pub(super) fn lit(&self, x: i32, y: i32, dither: usize, threshold: i32) -> bool {
-        let here = self.at(x, y);
-        if here <= SURFACE {
+    /// Whether pixel `x` of the band's row `offset` is lit by the fire: on
+    /// its outline, but for the darkest quarter of the dither, or inside it
+    /// by the field's height against the dither's `threshold`. The dither
+    /// moves every frame, and the field stops short of its four highest
+    /// thresholds, so no pixel stays lit.
+    pub(super) fn lit(&self, offset: usize, x: usize, dither: usize, threshold: i32) -> bool {
+        // The band's row `offset` is the field's `offset + 1`, pixel `x`
+        // its column `x + 1`.
+        let (Some(above), Some(here), Some(below)) = (
+            self.cells.get(offset),
+            self.cells.get(offset + 1),
+            self.cells.get(offset + 2),
+        ) else {
+            return false;
+        };
+        let cell = |row: &[u8; FIELD_COLUMNS], column: usize| {
+            row.get(column).map_or(0, |&value| i32::from(value))
+        };
+        let centre = cell(here, x + 1);
+        if centre <= SURFACE {
             return false;
         }
-        let inside = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
-            .into_iter()
-            .all(|(x, y)| self.at(x, y) > SURFACE);
-        (!inside && dither <= 12) || here > threshold
+        let inside = cell(here, x) > SURFACE
+            && cell(here, x + 2) > SURFACE
+            && cell(above, x + 1) > SURFACE
+            && cell(below, x + 1) > SURFACE;
+        (!inside && dither <= 12) || centre > threshold
     }
 }
 
@@ -463,11 +629,20 @@ mod tests {
     }
 
     #[test]
+    fn no_disc_is_wider_than_its_foot_and_a_half_pixel() {
+        for radius in [PX / 2, 4 * PX, 13 * PX / 2] {
+            for along in (0..=1 << 16).step_by(97) {
+                assert!(taper(radius, along) <= radius + PX / 2, "{radius} {along}");
+            }
+        }
+    }
+
+    #[test]
     fn tongues_cover_the_floor() {
         let first = Tongue::nth(0);
-        let last = Tongue::nth(super::TONGUES - 1);
+        let last = Tongue::nth(u32::try_from(super::TONGUES).unwrap() - 1);
         assert!(first.base < 0 && last.base > 127 * PX);
-        for index in 0..super::TONGUES {
+        for index in 0..u32::try_from(super::TONGUES).unwrap() {
             let tongue = Tongue::nth(index);
             assert!((28 * PX..=86 * PX).contains(&tongue.length), "{index}");
             assert!((4 * PX..=13 * PX / 2).contains(&tongue.radius), "{index}");

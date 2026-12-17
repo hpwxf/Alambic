@@ -240,8 +240,14 @@ fn screensaver_frames(criterion: &mut Criterion) {
     for band in 0..screensaver::BANDS {
         group.bench_function(format!("band_{band}"), |bencher| {
             let mut frame = FrameBuffer::new();
+            // What the bands below it hand on, as when the frame is drawn.
+            let mut below = screensaver::Memo::new();
+            for under in (band + 1..screensaver::BANDS).rev() {
+                screensaver::draw_band(120, under, &mut frame, &mut below);
+            }
             bencher.iter(|| {
-                screensaver::draw_band(black_box(120), band, &mut frame);
+                let mut memo = below.clone();
+                screensaver::draw_band(black_box(120), band, &mut frame, &mut memo);
                 black_box(frame.as_bytes()[0])
             });
         });
