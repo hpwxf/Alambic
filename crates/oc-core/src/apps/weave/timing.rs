@@ -251,53 +251,59 @@ impl Shape {
     /// long ones first above 0, last below. A step in `kept` (a duration of
     /// its own) keeps its place.
     fn ordered(self, lengths: &mut [u16], kept: &[bool]) {
-        let flow = i64::from(self.flow.clamp(-MAX_FLOW, MAX_FLOW));
+        let flow = self.flow.clamp(-MAX_FLOW, MAX_FLOW);
         if flow == 0 {
             return;
         }
-        let mut slots = [0_usize; MAX_STEPS];
+        let mut slots = [0_u8; MAX_STEPS];
         let mut count = 0;
         for (index, _) in kept.iter().enumerate().filter(|&(_, &kept)| !kept) {
-            slots[count] = index;
+            slots[count] = u8::try_from(index).unwrap_or(0);
             count += 1;
         }
         let slots = &slots[..count];
-        let value = |at: usize| lengths[slots[at]];
-        // Each shared length's place in the order, ties by where it was,
-        // then its key: from where it was drawn towards that place by the
-        // flow's share. Computed once each, so that a group of 32 stays
-        // quadratic.
-        let share = flow.abs();
-        let whole = i64::from(MAX_FLOW);
-        let mut keys = [(0_i64, 0_usize); MAX_STEPS];
-        for (at, key) in keys[..count].iter_mut().enumerate() {
-            let mine = value(at);
-            let rank = (0..count)
-                .filter(|&other| {
-                    let theirs = value(other);
-                    let before = if flow > 0 {
-                        theirs > mine
-                    } else {
-                        theirs < mine
-                    };
-                    before || (theirs == mine && other < at)
-                })
-                .count();
-            let (drawn, sorted) = (
-                i64::try_from(at).unwrap_or(0),
-                i64::try_from(rank).unwrap_or(0),
-            );
-            *key = ((whole - share) * drawn + share * sorted, at);
+        let value = |at: u8| i32::from(lengths[usize::from(slots[usize::from(at)])]);
+        // The shared lengths in the order sought, ties by where they were
+        // drawn: each one's rank. Sorted rather than counted pair by pair:
+        // a group of 32 costs at most 496 comparisons, not 1 024.
+        let toward = if flow > 0 { -1 } else { 1 };
+        let mut order: [u8; MAX_STEPS] = core::array::from_fn(|at| u8::try_from(at).unwrap_or(0));
+        let order = &mut order[..count];
+        insertion_sort(order, |at| (toward * value(at), at));
+        let mut rank = [0_i32; MAX_STEPS];
+        for (sorted, &at) in order.iter().enumerate() {
+            rank[usize::from(at)] = i32::try_from(sorted).unwrap_or(0);
         }
-        let keys = &keys[..count];
+        // Each one's key, from where it was drawn towards its rank by the
+        // flow's share, ties by where it was drawn; the lengths placed in
+        // the keys' order.
+        let share = i32::from(flow.unsigned_abs());
+        let whole = i32::from(MAX_FLOW);
+        let key = |at: u8| (whole - share) * i32::from(at) + share * rank[usize::from(at)];
+        insertion_sort(order, |at| (key(at), at));
         let mut placed = [0_u16; MAX_STEPS];
-        for (at, mine) in keys.iter().enumerate() {
-            let place = keys.iter().filter(|&other| other < mine).count();
-            placed[place] = value(at);
+        for (place, &at) in order.iter().enumerate() {
+            placed[place] = lengths[usize::from(slots[usize::from(at)])];
         }
         for (place, &slot) in slots.iter().enumerate() {
-            lengths[slot] = placed[place];
+            lengths[usize::from(slot)] = placed[place];
         }
+    }
+}
+
+/// Sorts `items` by `key`, by insertion: at most `n(n−1)/2` comparisons,
+/// fewer the nearer they come in order, in a few instructions where
+/// `core`'s sort would bring some 7 KiB of code per key into the image.
+fn insertion_sort<K: Ord>(items: &mut [u8], key: impl Fn(u8) -> K) {
+    for next in 1..items.len() {
+        let item = items[next];
+        let mine = key(item);
+        let mut at = next;
+        while at > 0 && key(items[at - 1]) > mine {
+            items[at] = items[at - 1];
+            at -= 1;
+        }
+        items[at] = item;
     }
 }
 
@@ -667,7 +673,10 @@ impl Schedule {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use proptest::prelude::*;
+    use std::{vec, vec::Vec};
 
     use super::{Edge, Grid, MIDDLE_WEIGHT, Plan, Schedule, Shape, Ticks, apportion, starts};
 
@@ -1012,6 +1021,44 @@ mod tests {
         assert!(schedule.plan().is_none());
     }
 
+    /// `FLOW`'s order counted pair by pair, as it was first written: each
+    /// shared length's rank among them, then each key's place among the
+    /// keys. What [`Shape::ordered`] must give, faster.
+    fn ordered_by_counting(flow: i8, lengths: &mut [u16], kept: &[bool]) {
+        let flow = i64::from(flow.clamp(-100, 100));
+        if flow == 0 {
+            return;
+        }
+        let slots: Vec<usize> = (0..lengths.len()).filter(|&index| !kept[index]).collect();
+        let value = |at: usize| lengths[slots[at]];
+        let count = slots.len();
+        let keys: Vec<(i64, usize)> = (0..count)
+            .map(|at| {
+                let mine = value(at);
+                let rank = (0..count)
+                    .filter(|&other| {
+                        let theirs = value(other);
+                        let before = if flow > 0 {
+                            theirs > mine
+                        } else {
+                            theirs < mine
+                        };
+                        before || (theirs == mine && other < at)
+                    })
+                    .count();
+                let (drawn, sorted) = (i64::try_from(at).unwrap(), i64::try_from(rank).unwrap());
+                ((100 - flow.abs()) * drawn + flow.abs() * sorted, at)
+            })
+            .collect();
+        let mut placed = vec![0_u16; count];
+        for (at, mine) in keys.iter().enumerate() {
+            placed[keys.iter().filter(|&other| other < mine).count()] = value(at);
+        }
+        for (place, &slot) in slots.iter().enumerate() {
+            lengths[slot] = placed[place];
+        }
+    }
+
     proptest! {
         #[test]
         fn every_group_ends_on_the_clock(
@@ -1026,6 +1073,19 @@ mod tests {
             let total: u32 = (0..plan.count()).map(|index| u32::from(plan.length(index))).sum();
             prop_assert_eq!(total, grid.units(periods));
             prop_assert_eq!(plan.onset(plan.count()), total);
+        }
+
+        #[test]
+        fn the_flows_order_is_the_one_counted_pair_by_pair(
+            steps in proptest::collection::vec((0_u16..=60, proptest::bool::weighted(0.2)), 1..=32),
+            flow in -100_i8..=100,
+        ) {
+            let kept: Vec<bool> = steps.iter().map(|&(_, kept)| kept).collect();
+            let mut sorted: Vec<u16> = steps.iter().map(|&(length, _)| length).collect();
+            let mut counted = sorted.clone();
+            Shape { variation: 100, grid: Grid::Free, flow }.ordered(&mut sorted, &kept);
+            ordered_by_counting(flow, &mut counted, &kept);
+            prop_assert_eq!(sorted, counted);
         }
 
         #[test]
