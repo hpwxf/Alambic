@@ -305,3 +305,7 @@ names the applet `RHYTHM`, does not find it.
 * Kept in a `Cell` rather than computed in `update`: a layout computed on every change would plan on every tick an
   input moves a setting, frame or not. Folded rather than its inputs kept: the weights and the steps' own durations
   alone would take 96 bytes more. The layout itself takes 168 bytes; `WEAVE`'s state is 712 bytes again, the largest.
+* Measured on the module after it and the insertion sort of `FLOW`'s order, the same setting on a clock of 5 Hz for
+  90 s: a frame 128 µs, the steps unchanged, at most 522 µs when `CHANGE 100 %` has redrawn a step since the last;
+  a group's start at most 345 to 364 µs; the slowest tick 483 µs, 862 µs with `CHANGE 100 %`; none past the
+  millisecond, where one in 90 s was before.
