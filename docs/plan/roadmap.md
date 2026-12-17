@@ -38,6 +38,12 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   démarrage).
 * `CONTOUR` (D-066, étape 25) : la pression qui ferme une autre page pourrait ouvrir une gate
   manuelle (plausible, non confirmé) ; Rack non écouté (`docs/plan/avancement/etape-25.md`).
+* Factorisation des rendus et `exp2_outlined` (branche `render-factor`, −6,9 Kio d'ITCM) : coût non mesuré sur le
+  module. L'aperçu de `CONTOUR` appelle `exp2` hors ligne environ 230 fois par image, son enveloppe à chaque tick ;
+  les coefficients d'`ENTROPIC` et d'`ACIDITY` aussi, à chaque changement (à chaque tick sous une CV qui bouge).
+  À comparer, avant et après, dans `cargo probe stats` : rendu et tick de `CONTOUR`, `publish` d'`ENTROPIC` et
+  d'`ACIDITY` sous une CV qui bouge. Rien de tout cela ne tourne dans l'interruption audio (vérifié sur le code
+  désassemblé).
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
