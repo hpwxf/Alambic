@@ -61,6 +61,9 @@ pub const BANDS: u8 = 8;
 pub struct Memo {
     /// Each tongue of flame's path.
     flames: [fire::Flame; fire::TONGUES],
+    /// The sines the liquid reads, built once for as long as the
+    /// screensaver keeps the cache.
+    sines: Option<SineTable>,
 }
 
 impl Memo {
@@ -69,6 +72,7 @@ impl Memo {
     pub const fn new() -> Self {
         Self {
             flames: [fire::Flame::FRESH; fire::TONGUES],
+            sines: None,
         }
     }
 }
@@ -307,7 +311,8 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
     });
     // The liquid's terms across the screen, built only for a band the
     // liquid reaches.
-    let mut liquid: Option<(boil::Convection, SineTable)> = None;
+    let mut liquid: Option<boil::Convection> = None;
+    let mut sines = memo.sines.take();
     for (half, (zones, terms)) in zones
         .as_chunks::<8>()
         .0
@@ -339,8 +344,8 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
                 } else if !zones.inner.contains(column) {
                     (scene.glass.along(column, y) - inner_run).rem_euclid(1_792) < 1_331
                 } else if let (true, Some(row)) = (zones.liquid.contains(column), terms) {
-                    let (convection, sines) = liquid
-                        .get_or_insert_with(|| (boil::Convection::new(&scene), SineTable::new()));
+                    let convection = liquid.get_or_insert_with(|| boil::Convection::new(&scene));
+                    let sines = sines.get_or_insert_with(SineTable::new);
                     let value = usize::from(BAYER[row_index & 3][x & 3]);
                     boil::lit(convection, sines, *row, x, value)
                 } else {
@@ -353,6 +358,7 @@ pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) 
             *cell = byte;
         }
     }
+    memo.sines = sines;
     let mut band = Band {
         frame: target,
         rows,

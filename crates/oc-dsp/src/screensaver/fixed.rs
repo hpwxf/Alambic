@@ -87,10 +87,10 @@ impl Angle {
     }
 }
 
-/// The sine of every 256th of a turn, built on the stack for one frame:
-/// the liquid reads two per pixel, a polynomial each would cost more than
-/// the rest of the frame.
-#[derive(Debug)]
+/// The sine of every 256th of a turn, built once and kept in the cache of
+/// the screen in front: the liquid reads two per pixel, a polynomial each
+/// would cost more than the rest of the frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SineTable([i16; 256]);
 
 impl SineTable {
