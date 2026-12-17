@@ -228,7 +228,7 @@ impl Shape {
         Contrast {
             reach: i32::try_from(reach).unwrap_or(0),
             mirror: exp2(reach) + exp2(-reach),
-            up: i64::from(self.flow.clamp(0, MAX_FLOW)),
+            up: i32::from(self.flow.clamp(0, MAX_FLOW)),
             bend: (down > 0).then(|| exp2(FLOW_OCTAVES * down * one / i64::from(MAX_FLOW))),
         }
     }
@@ -310,7 +310,7 @@ struct Contrast {
     /// The heaviest's share and the lightest's, for a `FLOW` above 0.
     mirror: i64,
     /// A `FLOW` above 0, 0 to 100.
-    up: i64,
+    up: i32,
     /// The power a `FLOW` below 0 bends the weights by, in 16.16.
     bend: Option<i64>,
 }
@@ -362,7 +362,13 @@ impl Contrast {
             // The mirror: the heaviest's share and the lightest's, less
             // the share of the weight as far the other side of the middle.
             let mirror = self.mirror - exp2(-octaves);
-            share + (mirror.max(0) - share) * self.up / i64::from(MAX_FLOW)
+            // Its way there in 32 bits, divided in hardware: a share and
+            // the mirror are at most `2^CONTRAST_OCTAVES` in 16.16, half
+            // `MAX_SHARE`, their difference times 100 within 2^28.
+            let bound = i64::from(MAX_SHARE);
+            let way = i32::try_from((mirror.max(0) - share).clamp(-bound, bound)).unwrap_or(0);
+            let blended = i64::from(way * self.up / i32::from(MAX_FLOW));
+            share + blended
         } else {
             share
         };
