@@ -1,4 +1,4 @@
-//! The screensaver (journal/D-new-screensaver): started from the global
+//! The screensaver (journal/D-070): started from the global
 //! page, stopped by any button, the applets playing on behind it, and an
 //! OLED that no pixel of it wears.
 

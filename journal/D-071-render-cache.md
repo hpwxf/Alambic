@@ -1,17 +1,17 @@
-# D-new-render-cache — A render cache, handing a frame's drawing on from one tick to the next
+# D-071 — A render cache, handing a frame's drawing on from one tick to the next
 
 | | |
 |---|---|
-| **Identifier** | D-new-render-cache |
+| **Identifier** | D-071 |
 | **Date** | 2026-12-18 |
 | **Author** | Pascal Havé |
 | **Status** | adopted |
 | **Commits** | branch `screensaver`: this entry, `oc_core::render_cache` |
-| **Relations** | its first user, the screensaver of D-new-screensaver; the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
+| **Relations** | its first user, the screensaver of D-070; the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
 
 ## 1. Context
 
-The screensaver of D-new-screensaver draws a frame over several ticks, a step each, so that no tick outlasts a
+The screensaver of D-070 draws a frame over several ticks, a step each, so that no tick outlasts a
 period of the loop. Each step recomputed what the steps before it had already found: the paths of the flames,
 walked from their foot every time; a band's fire, needed by the step that draws it, could not be stamped in an
 earlier one. Handing that on between two ticks needs memory that lives across ticks, for the time of a frame.
@@ -62,7 +62,7 @@ to the next.
 * **Measured on the module** (2026-12-18, eight bands a frame, a light patch): the paths kept took a band's render
   from 704 to 629 µs on average (a table of sines kept there too, 619 µs, went back to the stack to leave the
   field its room); it is also what lets a band's fire be stamped over two ticks before the tick that draws it,
-  which brought the heaviest step of a frame to 454 µs under four `SUPERSAW` (D-new-screensaver).
+  which brought the heaviest step of a frame to 454 µs under four `SUPERSAW` (D-070).
 
 ## 5. What would change our mind
 

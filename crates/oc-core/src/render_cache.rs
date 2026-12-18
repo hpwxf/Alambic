@@ -1,4 +1,4 @@
-//! The render cache (journal/D-new-render-cache): what the drawing of the
+//! The render cache (journal/D-071): what the drawing of the
 //! screen in front hands on from one tick to the next, within a frame
 //! drawn over several ticks or from one frame to the next.
 //!
@@ -30,7 +30,7 @@ pub enum RenderCache {
     #[default]
     Empty,
     /// The screensaver's: what a frame's steps hand each other
-    /// (journal/D-new-screensaver).
+    /// (journal/D-070).
     Screensaver(Memo),
 }
 

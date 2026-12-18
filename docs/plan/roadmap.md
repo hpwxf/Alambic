@@ -38,7 +38,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   leurs images sont servis sans empreinte `?v=` ; après une publication, un navigateur peut en montrer l'ancienne
   version tant que le cache de GitHub Pages la garde (une dizaine de minutes).
 
-* Économiseur d'écran (D-new-screensaver, branche `screensaver`) : l'image sur la dalle, la rotation, le décalage
+* Économiseur d'écran (D-070, branche `screensaver`) : l'image sur la dalle, la rotation, le décalage
   de colonnes et le refus de `cargo probe screensaver` sur `SETUP` restent à voir sur le module (`TESTING.md`
   9.3t) ; `docs/plan/avancement/economiseur.md`.
 

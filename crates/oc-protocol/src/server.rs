@@ -744,7 +744,7 @@ impl Server {
         S: Display,
     {
         // The frame last presented, not the framebuffer, which may hold the
-        // screensaver's next frame partly drawn (journal/D-new-screensaver).
+        // screensaver's next frame partly drawn (journal/D-070).
         // It was sent turned and shifted for the panel's mounting; undone
         // here, so the capture reads as the module's face does.
         let screen = engine.settings().display;

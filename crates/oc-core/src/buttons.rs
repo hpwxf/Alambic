@@ -95,7 +95,7 @@ impl ButtonEvents {
     /// Whether any button went down on this tick, after debouncing: the
     /// press itself, before `up` or `down` knows whether it is a tap, a
     /// long press or half of the chord. What wakes the screen from the
-    /// screensaver (journal/D-new-screensaver).
+    /// screensaver (journal/D-070).
     #[must_use]
     pub const fn touched(&self) -> bool {
         self.touched
@@ -188,7 +188,7 @@ impl ButtonReader {
         // either button arms it again, so `up`+`down`, release `up`, press `up`
         // again is a second chord rather than a dead gesture. A swallowed
         // button is not half of one: its press already did what it did, as
-        // waking the screen from the screensaver (journal/D-new-screensaver).
+        // waking the screen from the screensaver (journal/D-070).
         let both_held = events.held[Button::Up.index()] && events.held[Button::Down.index()];
         let swallowed = self.swallowed[Button::Up.index()] || self.swallowed[Button::Down.index()];
         if both_held {

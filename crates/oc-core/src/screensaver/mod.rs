@@ -1,4 +1,4 @@
-//! The screensaver (journal/D-new-screensaver): a close-up of the bottom of
+//! The screensaver (journal/D-070): a close-up of the bottom of
 //! the still's gourd, the liquid boiling in it, the fire licking the glass
 //! from under it.
 //!
@@ -91,7 +91,7 @@ impl Screensaver {
     /// fire stamped and the band drawn into `target`; `true` when that band
     /// ends the frame, which is then whole in `target`. A frame takes
     /// [`STEPS`] calls, a tick each: none outlasts a period of the loop
-    /// (journal/D-new-screensaver).
+    /// (journal/D-070).
     ///
     /// `memo` carries what a step hands on to the next, in the engine's
     /// render cache: the bands are drawn from the bottom up.

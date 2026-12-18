@@ -217,7 +217,7 @@ fn demo_pages(criterion: &mut Criterion) {
     group.finish();
 }
 
-/// The screensaver's frames (journal/D-new-screensaver), against the global
+/// The screensaver's frames (journal/D-070), against the global
 /// page, a page of text: a frame at a quarter of the loop, where the fire
 /// is high, each of its bands, drawn a tick each, and the loop's average.
 fn screensaver_frames(criterion: &mut Criterion) {

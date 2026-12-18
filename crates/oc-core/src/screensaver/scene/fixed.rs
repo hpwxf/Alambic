@@ -4,7 +4,7 @@
 //!
 //! Nothing here is stored between frames, and nothing is a table in memory:
 //! every constant of the scene is drawn again from its seed when it is
-//! needed (journal/D-new-screensaver).
+//! needed (journal/D-070).
 
 /// One in Q14, the scale of a sine and of a unit vector.
 pub(super) const ONE: i32 = 1 << 14;

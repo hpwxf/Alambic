@@ -1,4 +1,4 @@
-//! The screensaver's picture (journal/D-new-screensaver): a close-up of the
+//! The screensaver's picture (journal/D-070): a close-up of the
 //! bottom of the still's gourd, the liquid boiling in it, the fire licking
 //! the glass from under it. The module above keeps its state and paces it;
 //! here it is drawn, a band at a time, at the size profile like the rest of

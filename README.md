@@ -176,7 +176,7 @@ its click opens it:
 
 ### Screensaver
 
-`SCREENSAVER` on the global page (journal/D-new-screensaver) shows the
+`SCREENSAVER` on the global page (journal/D-070) shows the
 bottom of the still's gourd, the liquid boiling in it and the fire licking
 the glass, in a loop of 24 seconds, until a button is pressed. The apps play
 on behind it, their inputs and outputs live; the encoders do nothing. The

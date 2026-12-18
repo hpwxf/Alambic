@@ -145,7 +145,7 @@ enum Screen {
     Calibration,
     /// The screensaver, from the global page, until a button is pressed;
     /// the applets play on behind it. Its state lives here, so that
-    /// nothing of it is kept while it is off (journal/D-new-screensaver).
+    /// nothing of it is kept while it is off (journal/D-070).
     Screensaver(Screensaver),
 }
 
@@ -197,7 +197,7 @@ pub struct Engine<A, O, D, C, K, S> {
     /// The message drawn over the screen, such as a save's outcome.
     toast: Option<Toast>,
     /// What the drawing of the screen in front hands on from one tick to
-    /// the next within a frame (journal/D-new-render-cache).
+    /// the next within a frame (journal/D-071).
     render_cache: RenderCache,
     /// Where the time of the ticks went (journal/D-029).
     profile: Profile,
@@ -449,7 +449,7 @@ where
         self.ticks_since_render = self.ticks_since_render.saturating_add(1);
         let sending = self.next_page.is_some();
         // The screensaver draws at its own pace, whatever the render
-        // interval, a step a tick (journal/D-new-screensaver).
+        // interval, a step a tick (journal/D-070).
         let due = if let Screen::Screensaver(saver) = &mut self.screen {
             saver.advance(elapsed);
             saver.busy()
@@ -770,7 +770,7 @@ where
             Screen::Patches => self.route_patches(snapshot),
             // Any button wakes the screen, and does nothing else: the
             // applet gets the panel back once that button is released
-            // (journal/D-new-screensaver).
+            // (journal/D-070).
             Screen::Screensaver(_) => {
                 if snapshot.buttons.touched() {
                     self.screen = Screen::App;
@@ -797,7 +797,7 @@ where
     /// screen, its routing page and the app menu. `false` while the frame
     /// is not whole yet: the screensaver draws one step a tick, and the
     /// frame is sent only once its last band is drawn
-    /// (journal/D-new-screensaver).
+    /// (journal/D-070).
     fn render_screen(&mut self, outputs: &[MilliVolts; CV_CHANNELS], memory: &[i16]) -> bool {
         // The applet sees its own lanes: what reached the jack each
         // goes to, nothing for one that goes nowhere (journal/D-046).
@@ -1267,7 +1267,7 @@ where
         matches!(self.screen, Screen::Global)
     }
 
-    /// Whether the screensaver has the screen (journal/D-new-screensaver).
+    /// Whether the screensaver has the screen (journal/D-070).
     #[must_use]
     pub const fn screensaver_is_on(&self) -> bool {
         matches!(self.screen, Screen::Screensaver(_))
@@ -1351,7 +1351,7 @@ where
     }
 
     /// Starts the screensaver for the host, as its line of the global page
-    /// does, over whatever screen is up (journal/D-new-screensaver).
+    /// does, over whatever screen is up (journal/D-070).
     ///
     /// # Errors
     ///
@@ -1504,7 +1504,7 @@ where
 
     /// The framebuffer as last rendered. While the screensaver shows, it
     /// may hold a frame partly drawn, a step a tick: the display shows the
-    /// last one presented whole (journal/D-new-screensaver).
+    /// last one presented whole (journal/D-070).
     pub fn frame(&mut self) -> &FrameBuffer {
         self.display.frame_mut()
     }

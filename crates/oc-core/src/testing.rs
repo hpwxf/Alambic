@@ -341,7 +341,7 @@ impl MockDisplay {
 
     /// The frame as last presented whole: what the module's panel shows,
     /// and what a host shows. The framebuffer may hold a frame still being
-    /// drawn, as the screensaver's, a step a tick (journal/D-new-screensaver).
+    /// drawn, as the screensaver's, a step a tick (journal/D-070).
     #[must_use]
     pub const fn shown(&self) -> &FrameBuffer {
         &self.shown

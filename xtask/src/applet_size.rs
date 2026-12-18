@@ -18,7 +18,7 @@
 //! * a generic function counts under the type it is generic over, which may
 //!   be no applet's.
 //!
-//! A **screensaver** is no applet (journal/D-new-screensaver), but is
+//! A **screensaver** is no applet (journal/D-070), but is
 //! ranked among them, marked as such: the functions of a module of
 //! `oc_core` or `oc_dsp` whose name begins with `screensaver`, under that
 //! module's name, so that another one shows without a list to keep. The

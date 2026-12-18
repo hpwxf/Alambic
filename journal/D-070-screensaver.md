@@ -1,13 +1,13 @@
-# D-new-screensaver — A screensaver drawn a step a tick, nothing set aside for it while it is off
+# D-070 — A screensaver drawn a step a tick, nothing set aside for it while it is off
 
 | | |
 |---|---|
-| **Identifier** | D-new-screensaver |
+| **Identifier** | D-070 |
 | **Date** | 2026-12-17 |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver` |
-| **Relations** | a line of the global page of D-054 ([R-new-saver](D-054-global-settings-page.md#r-new-saver)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-new-render-cache, its first user |
+| **Relations** | a line of the global page of D-054 ([R6](D-054-global-settings-page.md#r6)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-071, its first user |
 
 ## 1. Context
 
@@ -41,7 +41,7 @@ outputs already published. On the module, the first integration's band of sixtee
 **What it keeps:**
 
 * **its state in the variant of `Screen`**: the frame's rank, the step done next, the time waited (8 bytes);
-* **what a frame's steps hand each other in the engine's render cache** (D-new-render-cache): the flames' paths,
+* **what a frame's steps hand each other in the engine's render cache** (D-071): the flames' paths,
   a band's field of fire;
 * every pixel computed again for each band, the fire's field of a band on the stack;
 * a field of its own for the whole screen (8 KiB in `u8`), or tables of the scene's constants in `.rodata`.
@@ -83,7 +83,7 @@ render interval.
 ## 3. Decision
 
 **A screen of the engine** (`Screen::Screensaver`, `oc_core::screensaver`), started by `SCREENSAVER` on the global
-page (D-054, [R-new-saver](D-054-global-settings-page.md#r-new-saver)), or by the host's `Request::StartScreensaver`
+page (D-054, [R6](D-054-global-settings-page.md#r6)), or by the host's `Request::StartScreensaver`
 (protocol 16), which the engine refuses as busy while the settings screen or the calibration wizard is open. The
 applets play on behind it, their inputs and outputs live; the panel's controls reach none of them.
 
@@ -95,7 +95,7 @@ is stamped one step in three, one of two pixels or more one step in two, each as
 the prototype's glint on the wall, which its liquid covered, is gone.
 
 **What it keeps** is its state in the variant of `Screen`, 8 bytes in the engine, and what a frame's steps hand
-each other in the engine's render cache (D-new-render-cache), 1 596 bytes shared with whichever screen uses it
+each other in the engine's render cache (D-071), 1 596 bytes shared with whichever screen uses it
 next: each flame's path as far as the bands below followed it, and the fire's field of the band under way (6 rows
 of 130 cells). Every frame's first step rebuilds both. A band's liquid terms and a table of 256 sines live on the
 stack while its pixels are drawn; the deepest path of the stack is unchanged (D-038).
@@ -136,7 +136,7 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   while it is off. The variant overlaps every other screen's, and the 8 bytes are all a frame needs to start from,
   since a frame is a pure function of its rank. The render cache is the one block it adds to the engine (1 596
   bytes of `ENGINE`'s 8 952); the screensaver is its only user today, but the block belongs to whichever screen
-  draws over several ticks (D-new-render-cache), not to it. The 8 bytes stay in `Screen`: they are state, which a
+  draws over several ticks (D-071), not to it. The 8 bytes stay in `Screen`: they are state, which a
   cache another user may reset must not hold.
 * **Integers rather than `f32`.** Every backend draws the same pixels, so the golden screens and the wear test hold
   everywhere; and `core` has no square root of `f32`, which the scene needs throughout.
@@ -184,7 +184,7 @@ show the frame last presented.
 Measured on the module, a band of sixteen rows took up to 2.2 ms, past the loop's period. A frame is now drawn in 49
 steps, a tick each: its preparation, then sixteen bands of four rows, each band's fire stamped over two ticks and its
 pixels drawn in a third. The flames' paths and a band's field of fire are handed from step to step in the engine's
-render cache (D-new-render-cache), and the disc of a flame of two pixels or more is stamped one step in two or three.
+render cache (D-071), and the disc of a flame of two pixels or more is stamped one step in two or three.
 The drawing, moved to `oc-dsp` while it was being made faster, is back in `oc-core` at the size profile. The host
 can start it (`Request::StartScreensaver`, protocol 16). Under four `SUPERSAW`, the heaviest tick is 497 µs and the
 loop's period at most 1 011 µs, as without the screensaver.

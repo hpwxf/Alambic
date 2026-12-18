@@ -1499,7 +1499,7 @@ into drum voices or a scope.
    instances; the loop's `update` + `render` stay well under 1 ms, `audio`
    unchanged.
 
-### 9.3t — Screensaver (journal/D-new-screensaver)
+### 9.3t — Screensaver (journal/D-070)
 
 A patch of several applets playing (outputs into a scope, clocks on the
 trigger inputs), the screensaver started over it.
@@ -1709,7 +1709,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 
 ## What is not tested yet
 
-* **9.3t, the screensaver on the module** (journal/D-new-screensaver): its
+* **9.3t, the screensaver on the module** (journal/D-070): its
   cost (step 3) was measured on 2026-12-18, from the probe; the picture on
   the panel, the rotation and the column shift (steps 1 and 4) and the
   probe's refusal over `SETUP` (step 5) are not seen yet.

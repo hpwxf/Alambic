@@ -776,7 +776,7 @@ impl Simulator {
     }
 
     /// The module's screen: the frame last presented whole, as the panel
-    /// shows it (journal/D-new-screensaver).
+    /// shows it (journal/D-070).
     pub fn frame(&mut self) -> &FrameBuffer {
         self.engine.parts_mut().4.shown()
     }

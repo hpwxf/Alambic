@@ -398,7 +398,7 @@ pub unsafe extern "C" fn oc_engine_tick(engine: *mut OcEngine, now_micros: u64) 
             // (`oc_engine_patches_save`).
             let _ = patch::serve(&mut host.engine, Some(&mut *host.patches));
             // The frame last presented whole: the screensaver draws its
-            // frames a step a tick (journal/D-new-screensaver).
+            // frames a step a tick (journal/D-070).
             host.framebuffer = *host.engine.parts_mut().4.shown().as_bytes();
             // The next tick starts from the level as it stands.
             host.trigger_seen = host.trigger_levels;

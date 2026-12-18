@@ -268,7 +268,7 @@ Details per crate: `docs/agents/code-map.md`.
   the render cache** (`oc_core::render_cache`, one block in the engine,
   a variant per user, within its `BUDGET`), never in `Screen` or an
   `Instance`: a user that finds it another's resets it, and reuses its own
-  part only where it knows it valid (journal/D-new-render-cache).
+  part only where it knows it valid (journal/D-071).
 * **No backend reports whether a cable is plugged in** (the module cannot
   know). An applet that needs a default for an unused input asks
   `oc_core::presence`, which derives it from the levels; never add a

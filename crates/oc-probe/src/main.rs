@@ -188,7 +188,7 @@ enum Command {
     /// screen does (journal/D-028).
     SettingsSave,
     /// Starts the screensaver, as its line of the global page does; any
-    /// button stops it (journal/D-new-screensaver).
+    /// button stops it (journal/D-070).
     Screensaver,
 }
 

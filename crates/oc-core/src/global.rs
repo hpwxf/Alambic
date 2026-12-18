@@ -9,7 +9,7 @@
 //! twice, empties every slot (revision of 2026-12-06), on `SETUP` the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
-//! on `SCREENSAVER` starts the screensaver (journal/D-new-screensaver),
+//! on `SCREENSAVER` starts the screensaver (journal/D-070),
 //! on `EXIT` closes the page, quicker than a long `down`. No line has a value
 //! for the right encoder to choose, so its switch does nothing here.
 
@@ -41,7 +41,7 @@ pub enum GlobalLine {
     Setup,
     /// Opens the calibration wizard (journal/D-027).
     Calibrate,
-    /// Starts the screensaver (journal/D-new-screensaver).
+    /// Starts the screensaver (journal/D-070).
     Screensaver,
     /// Closes the page, back to the applet.
     Exit,

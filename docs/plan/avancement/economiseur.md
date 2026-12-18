@@ -1,7 +1,7 @@
 # Économiseur d'écran (hors étape, branche `screensaver`)
 
-Décisions : D-new-screensaver ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R-new-saver) ; cache de rendu
-(D-new-render-cache).
+Décisions : D-070 ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R6) ; cache de rendu
+(D-071).
 
 ## Bilan
 
