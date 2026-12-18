@@ -45,8 +45,11 @@ to the next.
 * only the drawing of the screen in front uses it: never the audio interrupt, nor an applet's `update`;
 * its size bounded by `render_cache::BUDGET`, 2 KiB, checked at compile time;
 * the engine empties it on reset; otherwise it keeps what the last user left until another takes it over;
-* its content lasts a frame at most: a user fills what it reads within the frame, in the frame's first step, and
-  relies on nothing an earlier frame left; within a frame, its steps hand each other their results through it.
+* a user that finds the block another's resets it (`RenderCache::screensaver` does, to the screensaver's empty
+  part); one that finds its own part reuses from it only what it knows to be valid: data that never changes, or
+  data marked with what it was computed for (a frame's rank, a table ready), which it checks before reading. Its
+  part may come from an earlier session of the same screen, the engine emptying the block only on reset; within a
+  frame, a user's steps hand each other their results through it.
 
 ## 4. Why
 
@@ -63,6 +66,8 @@ to the next.
 
 ## 5. What would change our mind
 
+* A user's content found reused when no longer valid: a stricter rule, such as the block emptied at every change
+  of screen.
 * A user wanting more than 4 KiB of such data: send it to the arena.
 * A second user in front with the screensaver's frame under way, such as a toast drawn over it: each user's part
   would then need a block of its own.
@@ -72,5 +77,6 @@ to the next.
 <a id="r0"></a>
 ### R0 — 2026-12-18
 
-Initial decision: a block of 2 KiB in the engine for the drawing of the screen in front, its content lasting a
-frame; its first user the screensaver's paths of flames and a band's field of fire.
+Initial decision: a block of 2 KiB in the engine for the drawing of the screen in front, reset by a user that finds
+it another's, reused by its user only where it knows the content valid; its first user the screensaver's paths of
+flames and a band's field of fire.

@@ -1,15 +1,18 @@
 //! The render cache (journal/D-new-render-cache): what the drawing of the
 //! screen in front hands on from one tick to the next, within a frame
-//! drawn over several ticks.
+//! drawn over several ticks or from one frame to the next.
 //!
 //! One block for whichever screen is in front, the running applet's, a
 //! page or the screensaver; the audio interrupt and the applets' updates
 //! never use it, and the applets playing behind keep their own state, and
-//! their buffers in the arena (journal/D-062). Its content lasts a frame
-//! at most: a user fills what it reads in the frame's first step, and
-//! relies on nothing an earlier frame, or another user, left. Each user
-//! has a variant of [`RenderCache`], so that it stays typed with no
-//! `unsafe`; the block is as large as the largest, within [`BUDGET`].
+//! their buffers in the arena (journal/D-062). A user that finds the block
+//! another's resets it; one that finds its own part reuses from it only
+//! what it knows to be valid, data that never changes or data marked with
+//! what it was computed for, and checked: the part may come from an
+//! earlier session of the same screen, the engine emptying the block only
+//! on reset. Each user has a variant of [`RenderCache`], so that it stays
+//! typed with no `unsafe`; the block is as large as the largest, within
+//! [`BUDGET`].
 
 use crate::screensaver::Memo;
 
