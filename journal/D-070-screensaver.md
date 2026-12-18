@@ -149,7 +149,8 @@ presented, through the mailbox. The probe's capture of the screen reads it the s
 shows again. That press does nothing else: the engine swallows it, so neither its release, nor its long press, nor
 `up`'s or `down`'s action reaches the applet (D-021), nor is it half of a chord with the other of `up` and `down`
 pressed while it is held. The chord stops it too. **So does a turn of either encoder** ([R-new-turn](#r-new-turn)),
-the detents of that tick swallowed: the applet gets the next ones.
+the rest of that turn swallowed with it: the encoders reach the applet once they have been still for
+`WAKE_QUIET_MICROS` (150 ms), their pace counted afresh.
 
 **`cargo xtask size` ranks it among the applets** in its estimate of `.text` per applet (D-038), marked
 `screensaver`: the functions of a module of `oc_core` or `oc_dsp` whose name begins with `screensaver`, so that a
@@ -200,7 +201,9 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
 * **A turn of an encoder too rather than the buttons alone** ([R-new-turn](#r-new-turn)). On the module, a hand
   that reaches for the panel turns an encoder as often as it presses a button, and a screensaver that stays while
   the encoders turn looks hung. The turn that wakes it is swallowed, as the press is: a setting changed behind the
-  screensaver would be changed unseen.
+  screensaver would be changed unseen. A hand turns a few detents over tens of milliseconds: swallowing the
+  waking tick's alone let the rest of the turn through, accelerated; 150 ms of stillness ends a turn without
+  delaying a deliberate one.
 * **Twenty frames a second rather than the render interval.** The scene was designed and measured at that rate; its
   loop then closes at a whole number of frames.
 
@@ -254,5 +257,7 @@ next one. The trials, their measurements and the computation are explained in `d
 
 Used on the module, a turn of an encoder left the screensaver on, which looked hung: the signal of field 5 that a
 turn should wake the panel. A turn of either encoder now stops it as a button's press does, and does nothing else:
-its detents of that tick are swallowed, the applet gets the next ones
-(`a_turn_of_either_encoder_stops_it_and_does_nothing_else` in `crates/oc-core/tests/screensaver.rs`).
+the rest of the turn is swallowed until the encoders have been still for 150 ms (`WAKE_QUIET_MICROS`), their pace
+counted afresh. The review found the first draft, which swallowed the waking tick's detents alone, let a turn's
+later detents through. Tests: `a_turn_of_either_encoder_stops_it_and_does_nothing_else`,
+`a_turn_of_several_detents_that_stops_it_does_nothing_else` in `crates/oc-core/tests/screensaver.rs`.

@@ -219,7 +219,7 @@ Needs that appeared later:
 * The applets' titles kept their cells: `ACIDITY` showed a hole on each side of its `I`, `CATALYST`'s `Y` touched its
   `S`, where the app menu lists the same names spaced evenly.
 * Every title is now drawn proportional, through one function, `gfx::controls::draw_title` (`TITLE_STYLE`): the
-  applets', the app menu's, the routing, global, patch and replace pages', `SETUP`'s at its own place, `GFX DEMO`'s
-  through `header`. A value on the title row keeps its cells: `SCOPE`'s level is drawn after its label; the
-  diagnostic screen's top row, a reading, is unchanged. `crates/oc-core/tests/titles.rs` checks each applet and the
-  engine's pages.
+  applets', the app menu's, the routing, global, patch and replace pages', `SETUP`'s and the calibration wizard's at
+  their own place, `GFX DEMO`'s through `header`. A value on the title row keeps its cells: `SCOPE`'s level and the
+  wizard's step counter are drawn after their label; the diagnostic screen's top row, a reading, is unchanged.
+  `crates/oc-core/tests/titles.rs` checks each applet and the engine's pages.

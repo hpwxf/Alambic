@@ -5,13 +5,13 @@
 //! prototype it was ported from.
 //!
 //! Started from the global page, it takes the screen until a button is
-//! pressed or an encoder turned; the applets play on behind it. The picture is a pure function
-//! of the frame's rank in a loop of 24 seconds at 20 frames a second, so
-//! its state is that rank and the time waited for the next frame: nothing
-//! is kept while it is off, and nothing between two frames but those. A
-//! frame is drawn over [`STEPS`] ticks: a preparation, then each band of
-//! four rows, from the bottom up, its fire stamped in [`STAMPS`] ticks and
-//! its pixels drawn in one more.
+//! pressed or an encoder turned; the applets play on behind it. The picture
+//! is a pure function of the frame's rank in a loop of 24 seconds at 20
+//! frames a second, so its state is that rank and the time waited for the
+//! next frame: nothing is kept while it is off, and nothing between two
+//! frames but those. A frame is drawn over [`STEPS`] ticks: a preparation,
+//! then each band of four rows, from the bottom up, its fire stamped in
+//! [`STAMPS`] ticks and its pixels drawn in one more.
 
 use crate::framebuffer::FrameBuffer;
 mod scene;

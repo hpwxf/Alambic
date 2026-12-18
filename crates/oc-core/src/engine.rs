@@ -13,7 +13,7 @@
 //! ticks after the drawing, and the next frame waits for the last page
 //! (journal/D-023, option C+; `docs/agents/firmware.md`, "The screen").
 
-use crate::acceleration::Pace;
+use crate::acceleration::{Gain, Pace};
 use crate::apps::sound::{Params, Sound};
 use crate::apps::{App, AppHost, AppId, MAX_INSTANCES};
 use crate::apps::{InputSnapshot, TickContext};
@@ -65,6 +65,12 @@ pub const DEFAULT_RENDER_INTERVAL: u32 = 1;
 /// whatever: a bound on how late it may come when what it is prepared from
 /// keeps changing (journal/D-071).
 pub const MAX_PREPARE_TICKS: u32 = 8;
+
+/// How long the encoders must stay still after a turn stopped the
+/// screensaver before they reach the applet again: a hand turns a few
+/// detents over tens of milliseconds, and the rest of the turn that woke
+/// the screen is not the applet's either (journal/D-070).
+pub const WAKE_QUIET_MICROS: u32 = 150_000;
 
 #[cfg(test)]
 mod delay_tests {
@@ -150,8 +156,8 @@ enum Screen {
     /// the outputs.
     Calibration,
     /// The screensaver, from the global page, until a button is pressed or
-    /// an encoder turned; the applets play on behind it. Its state lives here, so that
-    /// nothing of it is kept while it is off (journal/D-070).
+    /// an encoder turned; the applets play on behind it. Its state lives
+    /// here, so that nothing of it is kept while it is off (journal/D-070).
     Screensaver(Screensaver),
 }
 
@@ -182,6 +188,9 @@ pub struct Engine<A, O, D, C, K, S> {
     buttons: ButtonReader,
     /// How fast each encoder turns, for its acceleration (journal/D-059).
     paces: [Pace; ENCODERS],
+    /// Microseconds the encoders are still swallowed for, after a turn
+    /// stopped the screensaver: [`WAKE_QUIET_MICROS`] again at each detent.
+    waking: u32,
     /// The buttons as last seen during the splash screen: what is still held
     /// when it ends picks the boot gesture.
     boot_buttons: ButtonEvents,
@@ -328,6 +337,7 @@ where
             tick_count: 0,
             previous_micros: None,
             paces: [Pace::new(); ENCODERS],
+            waking: 0,
             last_duration_micros: 0,
             render_interval: DEFAULT_RENDER_INTERVAL,
             ticks_since_render: 0,
@@ -434,6 +444,7 @@ where
             snapshot.silence_controls();
             self.buttons.swallow();
         }
+        self.swallow_waking_turn(&mut snapshot);
 
         // The applet keeps running while the menu is up: time advances, the
         // inputs still reach it and its outputs stay live. Only the panel
@@ -779,15 +790,18 @@ where
             Screen::Patches => self.route_patches(snapshot),
             // Any button or a turn of either encoder wakes the screen, and
             // does nothing else: the applet gets the panel back once that
-            // button is released, or from the next detent (journal/D-070).
+            // button is released, or once the encoders have been still a
+            // moment (journal/D-070).
             Screen::Screensaver(_) => {
-                if snapshot.buttons.touched()
-                    || snapshot
-                        .controls
-                        .encoder_delta
-                        .iter()
-                        .any(|&detents| detents != 0)
-                {
+                let turned = snapshot
+                    .controls
+                    .encoder_delta
+                    .iter()
+                    .any(|&detents| detents != 0);
+                if turned {
+                    self.waking = WAKE_QUIET_MICROS;
+                }
+                if turned || snapshot.buttons.touched() {
                     self.screen = Screen::App;
                 }
             }
@@ -1095,6 +1109,30 @@ where
                 *delta = delta.saturating_neg();
             }
         }
+    }
+
+    /// Swallows the rest of a turn that stopped the screensaver: the
+    /// encoders reach no one until they have been still for
+    /// [`WAKE_QUIET_MICROS`], and their pace starts afresh, so that the
+    /// first detent after is not taken as part of a fast turn
+    /// (journal/D-070).
+    fn swallow_waking_turn(&mut self, snapshot: &mut InputSnapshot) {
+        if self.waking == 0 {
+            return;
+        }
+        let turned = snapshot
+            .controls
+            .encoder_delta
+            .iter()
+            .any(|&detents| detents != 0);
+        self.waking = if turned {
+            WAKE_QUIET_MICROS
+        } else {
+            self.waking.saturating_sub(snapshot.elapsed_micros)
+        };
+        snapshot.controls.encoder_delta = [0; ENCODERS];
+        snapshot.gains = [Gain::ONE; ENCODERS];
+        self.paces = [Pace::new(); ENCODERS];
     }
 
     /// The gain each encoder turns at, from its pace and the acceleration

@@ -298,7 +298,8 @@ fn a_turn_of_either_encoder_stops_it_and_does_nothing_else() {
             (0..FRAMES).all(|rank| frame(rank) != shown),
             "encoder {encoder}, {detents}: the applet's screen is back"
         );
-        // The next turn is the applet's.
+        // The next turn, after a pause, is the applet's.
+        run_ticks(&mut engine, 300);
         engine.parts_mut().3.turn(1, 1);
         run_ticks(&mut engine, 1);
         assert_ne!(
@@ -308,6 +309,43 @@ fn a_turn_of_either_encoder_stops_it_and_does_nothing_else() {
             ),
             (selected, settings),
             "encoder {encoder}, {detents}: the turn after reaches the applet"
+        );
+    }
+}
+
+#[test]
+fn a_turn_of_several_detents_that_stops_it_does_nothing_else() {
+    // A hand turns a few detents over tens of milliseconds: the first
+    // stops it, the rest of that turn is not the applet's either.
+    for encoder in 0..2 {
+        let mut engine = running(AppId::Ratchet);
+        let selected = engine.app::<RatchetApp>().selected();
+        let settings = *engine.app::<RatchetApp>().settings();
+        start(&mut engine);
+        for _ in 0..6 {
+            engine.parts_mut().3.turn(encoder, 1);
+            run_ticks(&mut engine, 10);
+        }
+        assert!(!engine.screensaver_is_on());
+        assert_eq!(
+            (
+                engine.app::<RatchetApp>().selected(),
+                *engine.app::<RatchetApp>().settings()
+            ),
+            (selected, settings),
+            "encoder {encoder}: the rest of the turn reached the applet"
+        );
+        // Still for a moment, the encoders are the applet's again.
+        run_ticks(&mut engine, 300);
+        engine.parts_mut().3.turn(1, 1);
+        run_ticks(&mut engine, 1);
+        assert_ne!(
+            (
+                engine.app::<RatchetApp>().selected(),
+                *engine.app::<RatchetApp>().settings()
+            ),
+            (selected, settings),
+            "encoder {encoder}: a turn after a pause reaches the applet"
         );
     }
 }

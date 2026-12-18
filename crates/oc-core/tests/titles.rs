@@ -8,6 +8,7 @@ use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT};
 use oc_core::gfx::Point;
 use oc_core::gfx::controls::TITLE_LEFT;
+use oc_core::global::GlobalLine;
 use oc_core::platform::Button;
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_core::text::fonts::FONT_5X8;
@@ -24,15 +25,20 @@ fn settle(engine: &mut MockEngine) {
 /// Whether the title row of `frame` shows `title` proportional from
 /// [`TITLE_LEFT`], nothing else lit over the columns its cells would take.
 fn shows_proportional(frame: &FrameBuffer, title: &str) -> bool {
+    shows_proportional_at(frame, title, TITLE_LEFT)
+}
+
+/// As [`shows_proportional`], from column `left`.
+fn shows_proportional_at(frame: &FrameBuffer, title: &str, left: i32) -> bool {
     let mut expected = FrameBuffer::new();
     text::draw(
         &mut expected,
         title,
-        Point::new(TITLE_LEFT, 0),
+        Point::new(left, 0),
         TextStyle::lit(&FONT_5X8).proportional(),
     );
-    let right = TITLE_LEFT + FONT_5X8.width_of(title);
-    (TITLE_LEFT..right).all(|x| (0..ROW_HEIGHT).all(|y| frame.pixel(x, y) == expected.pixel(x, y)))
+    let right = left + FONT_5X8.width_of(title);
+    (left..right).all(|x| (0..ROW_HEIGHT).all(|y| frame.pixel(x, y) == expected.pixel(x, y)))
 }
 
 #[test]
@@ -84,6 +90,42 @@ fn the_engine_s_pages_draw_their_titles_proportional() {
         hold(&mut engine, buttons, ticks);
         assert!(
             shows_proportional(engine.frame(), title),
+            "{title} not drawn proportional"
+        );
+    }
+}
+
+#[test]
+fn the_pages_of_the_global_page_draw_their_titles_proportional() {
+    let lines = [
+        (GlobalLine::Patches, "PATCHES"),
+        (GlobalLine::Setup, "SETUP"),
+        (GlobalLine::Calibrate, "CALIBRATE"),
+    ];
+    for (line, title) in lines {
+        let mut engine = mock_engine(0);
+        engine.select_app(AppId::Acidity);
+        settle(&mut engine);
+        hold(&mut engine, &[Button::Down], LONG_PRESS_TICKS + 10);
+        assert!(engine.global_is_open());
+        while engine.global_page().line() != line {
+            engine.parts_mut().3.turn(0, 1);
+            settle(&mut engine);
+        }
+        hold(&mut engine, &[Button::LeftEncoder], 5);
+        assert!(
+            engine.patches_is_open() || engine.system_is_open() || engine.calibration_is_open(),
+            "{title} opened"
+        );
+        // SETUP and the wizard have no slot marks: their titles start at
+        // the left edge.
+        let left = if line == GlobalLine::Patches {
+            TITLE_LEFT
+        } else {
+            0
+        };
+        assert!(
+            shows_proportional_at(engine.frame(), title, left),
             "{title} not drawn proportional"
         );
     }

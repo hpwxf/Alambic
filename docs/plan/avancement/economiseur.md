@@ -9,8 +9,9 @@ Explication des calculs, schémas, démo et prototype Python : `docs/screensaver
 Le prototype Python « gros plan » (hors dépôt, `alambic-screensaver/`) porté dans `oc_core::screensaver` en
 entiers : verre en arc, feu en langues procédurales, liquide tramé et bulles. Déclenché à la main par
 `SCREENSAVER` dans `GLOBAL` ou par `cargo probe screensaver` (protocole 16), arrêté par l'enfoncement de
-n'importe quel bouton ou un cran d'un encodeur (2026-12-18), sans autre effet. Les applets jouent dessous. Une image toutes les 50 ms, dessinée en 49
-étapes, une par tick : la préparation de l'image, puis 16 bandes de 4 lignes de bas en haut, le feu de chacune
+n'importe quel bouton ou un cran d'un encodeur (2026-12-18), sans autre effet : la fin du tour d'encodeur qui
+le réveille est avalée elle aussi, jusqu'à 150 ms d'immobilité. Les applets jouent dessous. Une image toutes les
+50 ms, dessinée en 49 étapes, une par tick : la préparation de l'image, puis 16 bandes de 4 lignes de bas en haut, le feu de chacune
 tamponné en deux ticks et ses pixels dessinés au troisième ; l'image est envoyée entière après la dernière. État :
 8 octets dans `Screen` ; ce que les étapes se passent (chemins des flammes, champ du feu de la bande en cours) dans
 le cache de rendu de l'engine, 1 596 o sur 2 048. Dessin dans `oc_core::screensaver::scene`, au profil de taille ;

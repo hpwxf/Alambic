@@ -969,7 +969,7 @@ impl AppId {
     #[must_use]
     pub const fn summary(self) -> &'static str {
         match self {
-            Self::Diagnostic => "EVERY INPUT AND OUTPUT",
+            Self::Diagnostic => "CHECKS EVERY INPUT, OUTPUT",
             Self::Scope => "CV1 TRACED ON SCREEN",
             Self::Gfx => "THE DRAWING PRIMITIVES",
             Self::Ratchet => "BURSTS OF TRIGGERS",
@@ -981,7 +981,7 @@ impl AppId {
             Self::Weave => "A RHYTHM IN FOUR VOICES",
             Self::Notes => "PITCHES ON A CLOCK",
             Self::Entropic => "NOISES, FILTERED",
-            Self::Recorder => "CVS RECORDED, PLAYED",
+            Self::Recorder => "CV/GATE RECORDER, LOOPS",
             Self::Contour => "ENVELOPES, CV SHAPER",
             Self::Catalyst => "4 TRIGGER LANES, ACCENTS",
             Self::Mortar => "A PERCUSSION VOICE",
