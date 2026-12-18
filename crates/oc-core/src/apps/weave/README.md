@@ -83,7 +83,8 @@ Each step keeps four ranks, drawn once and looping with it:
 * its **weight**, which shares the group's time (*Durations*).
 
 `CHANGE`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
-as the clock reaches it. `REROLL` draws every beat anew. While the app is
+as the clock reaches it. `REROLL` draws every beat anew. `UNEDIT` takes
+every edit off (*Editing the steps*) and keeps the draw. While the app is
 frozen (README; journal/D-049), the clock draws nothing: the pattern plays
 on as it was drawn until the edits are published.
 
@@ -213,6 +214,7 @@ first and the last; the right one changes it.
 | 4 | `GATE` | 1–99 % | 50 % | the gate's length, in percent of the step's duration (10 ms until two clocks give the rate) |
 | 4 | `CHANGE` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
 | 4 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
+| 4 | `UNEDIT` | `PRESS` | — | an action: the right encoder's click gives every step back as drawn, its edit and its own duration taken off, the draw kept; the row reads `DONE` for half a second |
 | 5 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` | `TRIG1`, `GATE1`, `ACC1`, `TRIG2` | what each port carries; stops at its ends |
 
 ## Editing the steps
@@ -231,7 +233,8 @@ value on a clock of beats in units of `GRID` (`12/16`, `5/8T`,
   it first, whatever `VARIATION`; the steps left share the rest of the
   group by weight, absorbed when nothing is left; when the durations given
   overrun the group, they share it in proportion, so the group still ends
-  on the clock. A draw (`CHANGE`, `REROLL`) leaves a duration given.
+  on the clock. A draw (`CHANGE`, `REROLL`) leaves a duration given;
+  `UNEDIT` takes them all off.
 * A short click on the right encoder sets an edit over the step's draw,
   round three states from what the step plays now: `NORMAL` (it plays,
   not accented), `ACCENT` (it plays, accented), `SILENCE` (it rests);
@@ -287,8 +290,9 @@ No setting has an input at start.
 
 ## Through the probe
 
-The parameters are those of the table above, by name, but `REROLL`. `STEP`
-(from 1) can be read; `REROLL` and `RESET` are actions.
+The parameters are those of the table above, by name, but `REROLL` and
+`UNEDIT`. `STEP` (from 1) can be read; `REROLL`, `RESET` and `UNEDIT` are
+actions.
 
 ```sh
 cargo probe app weave

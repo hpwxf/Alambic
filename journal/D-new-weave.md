@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-18 (last revision, [R14](#r14)) |
+| **Date** | 2026-12-18 (last revision, [R15](#r15)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -89,6 +89,8 @@ of 0 absorbed:
 **The editor's work, an edit over the draw** ([R3](#r3)): the click sets a step's edit, `NORMAL`, `ACCENT`,
 `SILENCE` or none, two bits a step (`Edits`, 8 bytes, kept in the patch beside the ranks); the drawn ranks stay
 under it, and taking the edit off gives the step back as drawn. The first voice plays the edit over the draw.
+`UNEDIT`, an action beside `REROLL`, gives every step back as drawn at once, its edit and its own duration taken
+off, the draw kept ([R15](#r15)).
 
 **A voice's own reading of the ranks** ([R1](#r1), [R3](#r3)): each derived voice `v` reads the first voice's drawn
 play and accent ranks through maps of its own on the drawn ranks 0 to 254, `r ↦ (r·m + c) mod 255`: for the plays
@@ -390,3 +392,13 @@ names the applet `RHYTHM`, does not find it.
   [R-new-beats](D-058-notes-and-rhythm.md#r-new-beats)), the title's longest duration, a whole group of 32 periods
   on the finest grid, is `~768/64T`, eight characters: the title's step moves back to where it was before
   [R10](#r10), the const assertion keeping the two apart for eight.
+
+<a id="r15"></a>
+
+### R15 — 2026-12-18: `UNEDIT`, every edit taken off at once
+
+* What the editor imposes outlives every draw: a duration given stays through `CHANGE` and `REROLL`, and only the
+  long press, step by step, gave it back, redrawing the step's beat as well. `UNEDIT`, a fourth row on the page of
+  `REROLL` and a third action for the probe, takes every step's edit and own duration off at once and keeps the
+  draw: the pattern plays as drawn, its durations shared by weight. Its row reads `DONE` for half a second, as
+  `REROLL`'s. It is not assignable, as no action is.

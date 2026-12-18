@@ -152,8 +152,8 @@ const _: () = assert!(marks::fit(
     "-100%"
 ));
 
-/// How long `REROLL` reads `DONE` after a reroll.
-const REROLLED_MICROS: u32 = 500_000;
+/// How long an action's row, `REROLL` or `UNEDIT`, reads `DONE` after it.
+const DONE_MICROS: u32 = 500_000;
 
 /// How long the editor's frame blinks once a step is given back as drawn:
 /// off and on three times.
@@ -249,11 +249,14 @@ pub enum Setting {
     Factor(u8),
     /// Draws the whole pattern anew.
     Reroll,
+    /// Gives every step back as drawn: the editor's durations and plays
+    /// taken off.
+    Unedit,
 }
 
 impl Setting {
     /// Every setting, in the order of the parameters, the action last.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Length,
         Self::Chance,
         Self::Density,
@@ -273,9 +276,10 @@ impl Setting {
         Self::Factor(2),
         Self::Factor(3),
         Self::Reroll,
+        Self::Unedit,
     ];
 
-    /// Its parameter's index, `None` for `REROLL`, an action.
+    /// Its parameter's index, `None` for `REROLL` and `UNEDIT`, actions.
     const fn param(self) -> Option<usize> {
         let index = match self {
             Self::Length => 0,
@@ -291,7 +295,7 @@ impl Setting {
             Self::Out(port) => 10 + port as usize,
             Self::Modify => 14,
             Self::Factor(voice) => 14 + voice as usize,
-            Self::Reroll => return None,
+            Self::Reroll | Self::Unedit => return None,
         };
         Some(index)
     }
@@ -352,6 +356,7 @@ impl Setting {
             Self::Factor(2) => "FACTOR 3",
             Self::Factor(_) => "FACTOR 4",
             Self::Reroll => "REROLL",
+            Self::Unedit => "UNEDIT",
         }
     }
 }
@@ -361,7 +366,7 @@ impl Setting {
 /// it plays; the durations' shape, the ties and the accents; how the voices
 /// after the first are derived; the gate and the draws; what each port
 /// carries, changed least often, last.
-pub const FIELDS: [Setting; 19] = [
+pub const FIELDS: [Setting; 20] = [
     Setting::Length,
     Setting::Group,
     Setting::Grid,
@@ -377,6 +382,7 @@ pub const FIELDS: [Setting; 19] = [
     Setting::Gate,
     Setting::Chance,
     Setting::Reroll,
+    Setting::Unedit,
     Setting::Out(0),
     Setting::Out(1),
     Setting::Out(2),
@@ -384,8 +390,8 @@ pub const FIELDS: [Setting; 19] = [
 ];
 
 /// Where each page starts in [`FIELDS`], then its end: a page a group of
-/// settings, [`PAGE_ROWS`] at most, the fourth of three.
-const PAGE_STARTS: [usize; PAGES + 1] = [0, 4, 8, 12, 15, FIELDS.len()];
+/// settings, [`PAGE_ROWS`] at most.
+const PAGE_STARTS: [usize; PAGES + 1] = [0, 4, 8, 12, 16, FIELDS.len()];
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input; `None` for a setting that takes no input.
@@ -514,8 +520,9 @@ pub const OBSERVABLES: [ParamSpec; 1] = [ParamSpec::number(
 )];
 
 /// What `WEAVE` can be asked to do: draw the whole pattern anew, as
-/// `REROLL` does; arm it, as `RESET` does.
-pub const ACTIONS: [&str; 2] = ["REROLL", "RESET"];
+/// `REROLL` does; arm it, as `RESET` does; give every step back as drawn,
+/// as `UNEDIT` does.
+pub const ACTIONS: [&str; 3] = ["REROLL", "RESET", "UNEDIT"];
 
 /// The gate on `GATE`: open for a time, or held to the next step for a tie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -949,6 +956,8 @@ pub struct WeaveApp {
     gate: Gate,
     /// How long `REROLL` still reads `DONE`.
     rerolled: u32,
+    /// How long `UNEDIT` still reads `DONE`.
+    unedited: u32,
     /// How long the editor's frame still blinks, a step given back as drawn.
     restored: u32,
     /// The voices after the first.
@@ -984,6 +993,7 @@ impl WeaveApp {
                 high: [false; 2],
                 gate: Gate::SHUT,
                 rerolled: 0,
+                unedited: 0,
                 restored: 0,
                 voices: [Voice::IDLE; DERIVED],
                 derivation: Derivation::NONE,
@@ -1056,6 +1066,7 @@ impl WeaveApp {
         self.trigger.advance(elapsed);
         self.since_trigger = self.since_trigger.saturating_add(elapsed);
         self.rerolled = self.rerolled.saturating_sub(elapsed);
+        self.unedited = self.unedited.saturating_sub(elapsed);
         self.restored = self.restored.saturating_sub(elapsed);
         for voice in &mut self.voices {
             voice.advance(elapsed);
@@ -1377,7 +1388,14 @@ impl WeaveApp {
     /// Draws the whole pattern anew.
     fn reroll(&mut self) {
         self.pattern.reroll();
-        self.rerolled = REROLLED_MICROS;
+        self.rerolled = DONE_MICROS;
+    }
+
+    /// Gives every step back as drawn, the draw kept: what the editor
+    /// imposed taken off, durations and plays alike.
+    fn unedit(&mut self) {
+        self.pattern.unedit();
+        self.unedited = DONE_MICROS;
     }
 
     /// What the four ports carry, each its pick.
@@ -1438,6 +1456,7 @@ impl WeaveApp {
         if input.buttons.tapped(Button::RightEncoder) {
             match self.selected() {
                 Setting::Reroll => self.reroll(),
+                Setting::Unedit => self.unedit(),
                 setting => {
                     if let Some(slot) = setting.input_slot() {
                         self.assign_menu.open(slot);
@@ -1494,15 +1513,20 @@ impl WeaveApp {
             ),
             Setting::Modify => write!(out, "{}", MODIFY_NAMES[settings.modify.index()]),
             Setting::Factor(voice) => write!(out, "{}", settings.factors[usize::from(voice) - 1]),
-            Setting::Reroll => write!(out, "PRESS"),
+            Setting::Reroll | Setting::Unedit => write!(out, "PRESS"),
         };
     }
 
-    /// `setting`'s value as its row shows it: `REROLL` says `DONE` for a
-    /// moment after a reroll.
+    /// `setting`'s value as its row shows it: an action's row says `DONE`
+    /// for a moment after it.
     fn value_text(&self, setting: Setting) -> TextBuf<16> {
         let mut value = TextBuf::<16>::new();
-        if setting == Setting::Reroll && self.rerolled > 0 {
+        let done = match setting {
+            Setting::Reroll => self.rerolled,
+            Setting::Unedit => self.unedited,
+            _ => 0,
+        };
+        if done > 0 {
             let _ = write!(value, "DONE");
         } else {
             Self::write_value(setting, &self.settings, &mut value);
@@ -1973,7 +1997,7 @@ impl App for WeaveApp {
                 u8::try_from(settings.modify.index()).unwrap_or(0),
             )),
             Setting::Factor(voice) => number(i32::from(settings.factors[usize::from(*voice) - 1])),
-            Setting::Reroll => None,
+            Setting::Reroll | Setting::Unedit => None,
         }
     }
 
@@ -2042,6 +2066,7 @@ impl App for WeaveApp {
         match index {
             0 => self.reroll(),
             1 => self.arm(),
+            2 => self.unedit(),
             _ => return Err(Refused::NoSuch),
         }
         Ok(())
@@ -2117,7 +2142,7 @@ mod tests {
             );
             assert_eq!(spec.assignable, sweep(setting).is_some(), "{index}");
         }
-        assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 1, "one action");
+        assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 2, "two actions");
         assert_eq!(PAGES, 5);
         // Each page a whole group of settings, as the guide lists them.
         let pages: [&[Setting]; PAGES] = [
@@ -2139,7 +2164,12 @@ mod tests {
                 Setting::Factor(2),
                 Setting::Factor(3),
             ],
-            &[Setting::Gate, Setting::Chance, Setting::Reroll],
+            &[
+                Setting::Gate,
+                Setting::Chance,
+                Setting::Reroll,
+                Setting::Unedit,
+            ],
             &[
                 Setting::Out(0),
                 Setting::Out(1),
@@ -2723,6 +2753,33 @@ mod tests {
         for y in top..BARS_BOTTOM - PLAIN_BAR {
             assert_eq!(runs(y), 3, "row {y}: a mark per gap between groups");
         }
+    }
+
+    #[test]
+    fn unedit_gives_every_step_back_as_drawn() {
+        use super::ACTIONS;
+        use super::pattern::{Edit, MAX_STEPS};
+        use super::timing::Ticks;
+        let mut app = Standalone::new(WeaveApp::new());
+        let drawn: [_; 8] = core::array::from_fn(|step| app.pattern.drawn(step));
+        app.pattern.set_fixed(1, Some(Ticks(96)));
+        app.pattern.set_fixed(5, Some(Ticks(0)));
+        app.pattern.set_edit(2, Edit::Silence);
+        app.pattern.set_edit(6, Edit::Accent);
+        assert_eq!(ACTIONS[2], "UNEDIT");
+        app.act(2).unwrap();
+        assert_eq!(
+            app.pattern.fixed(),
+            [None; MAX_STEPS],
+            "every duration shared"
+        );
+        for (step, &drawn) in drawn.iter().enumerate() {
+            assert_eq!(app.pattern.edit(step), Edit::Drawn, "step {step}");
+            assert_eq!(app.pattern.drawn(step), drawn, "the draw kept");
+        }
+        // Its row says so for a moment, and only its row.
+        assert_eq!(app.value_text(Setting::Unedit).as_str(), "DONE");
+        assert_eq!(app.value_text(Setting::Reroll).as_str(), "PRESS");
     }
 
     #[test]

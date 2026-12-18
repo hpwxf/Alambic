@@ -520,6 +520,15 @@ impl Pattern {
         }
     }
 
+    /// Gives every step back as drawn, its draw kept: no edit over it, no
+    /// duration of its own, those past the loop too.
+    pub fn unedit(&mut self) {
+        for index in 0..MAX_STEPS {
+            self.set_edit(index, Edit::Drawn);
+            self.set_fixed(index, None);
+        }
+    }
+
     /// Draws every step's beat anew.
     pub fn reroll(&mut self) {
         for index in 0..MAX_STEPS {
