@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-070 |
-| **Date** | 2026-12-18 (last revision, [R-new-blocks](#r-new-blocks)) |
+| **Date** | 2026-12-18 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R-new-blocks](#r-new-blocks)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/` |
+| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R2](#r2)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/` |
 | **Relations** | a line of the global page of D-054 ([R6](D-054-global-settings-page.md#r6)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-071, its first user |
 
 ## 1. Context
@@ -34,7 +34,7 @@ outputs already published. On the module, the first integration's band of sixtee
 Once a frame was split into 49 steps, its heaviest took 0.45 ms on the module under four `SUPERSAW`, about half the
 period: an applet's heavy update landing on that step could still overrun. Cheaper ways to draw the fire were then
 tried on the module, each picked while the screensaver runs, and weighed by eye against what each saves
-(`docs/screensaver/`, "Évolutions"; [R-new-blocks](#r-new-blocks)).
+(`docs/screensaver/`, "Évolutions"; [R2](#r2)).
 
 ## 2. Options considered
 
@@ -114,7 +114,7 @@ Three departures from the prototype: along a flame's path, a disc of four pixels
 three, one of two pixels or more one step in two, each as heavy as the discs it stands for; the fire's field is
 computed a block of 2 × 2 pixels at a time, a disc's value at the block's centre (a disc at least a pixel in
 radius), spread over the block's four pixels before the band is drawn, so that its outline moves by two pixels where
-the prototype's moved by one ([R-new-blocks](#r-new-blocks)); the prototype's glint on the wall, which its liquid covered, is gone. The outline and
+the prototype's moved by one ([R2](#r2)); the prototype's glint on the wall, which its liquid covered, is gone. The outline and
 the dither are still read pixel by pixel.
 
 **What it keeps** is its state in the variant of `Screen`, 8 bytes in the engine, and what a frame's steps hand
@@ -131,7 +131,7 @@ the tongues each, then its pixels drawn in a third. The tick of the 49th sends t
 other; one tick of the 50 between two frames is left. The screensaver draws at its own pace, whatever the render
 interval. A band writes every pixel of its rows and none outside them, so a frame needs no clearing.
 
-**A loaded tick puts its step off** ([R-new-blocks](#r-new-blocks)). A step runs only if the tick, by the time it
+**A loaded tick puts its step off** ([R2](#r2)). A step runs only if the tick, by the time it
 comes, has used less than half its period (`Clock::now_micros` since the tick began: the inputs taken in and the
 applets updated); otherwise the next tick does it, and the frame is late by a tick. The tick left between two frames takes up one such delay; more make the frame late, and the next ones catch up
 on their own spare tick, the screensaver dropping a frame rather than owing more than two. Under a load that never
@@ -235,9 +235,9 @@ The drawing, moved to `oc-dsp` while it was being made faster, is back in `oc-co
 can start it (`Request::StartScreensaver`, protocol 16). Under four `SUPERSAW`, the heaviest tick is 497 µs and the
 loop's period at most 1 011 µs, as without the screensaver.
 
-<a id="r-new-blocks"></a>
+<a id="r2"></a>
 
-### R-new-blocks — 2026-12-18: the fire's field by blocks, a loaded tick's step put off
+### R2 — 2026-12-18: the fire's field by blocks, a loaded tick's step put off
 
 Four cheaper ways to draw the fire were tried on the module and on the panel: a coin toss per disc, a white-noise
 dither, particles, a field by blocks of 2 × 2 pixels. The blocks are kept: the heaviest step falls from 466 to
