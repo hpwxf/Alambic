@@ -92,6 +92,8 @@ slot that runs an app, nothing for an empty one, a bar across the one shown.
 
 Two columns, each with its scroll bar: on the left `-`, which empties the
 slot, then the categories; on the right, the apps of the highlighted one.
+The bottom row, under a rule, says in a few words what the highlighted app
+does.
 
 | Category | Apps |
 |---|---|

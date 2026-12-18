@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-021 |
-| **Date** | 2026-12-09 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-18 (last revision, [R-new-summary](#r-new-summary)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)) |
+| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R-new-summary](#r-new-summary)) |
 | **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the freeze of D-049 blocks the menu; the debounce of D-019; the Rack menu item of D-015; the pages that hand the panel back as the menu does: `SETUP` and the calibration wizard (D-026, D-027), the patch page (D-060) |
 
 ## 1. Context
@@ -55,6 +55,12 @@ Needs that appeared since:
 * `-` and `SETUP` outside the categories, as fixed lines under them;
 * `-` alone as the first line of the left column, the right column empty when it is chosen.
 
+**What the highlighted app does** ([R-new-summary](#r-new-summary)):
+
+* nothing but its name;
+* a summary on the bottom row, the lists a row shorter;
+* a summary in place of the title, the title row's other use being the slots' marks and the name `SELECT APP`.
+
 **Which click launches** ([R2](#r2)): either encoder's, or the right one's only.
 
 **Which closings swallow the click** ([R5](#r5), [R6](#r6)):
@@ -80,6 +86,8 @@ Needs that appeared since:
   belong to the menu (`InputSnapshot::silence_controls`).
 * Two columns, each with its scroll bar ([R2](#r2)): the categories on the left half of the screen, the apps of the
   highlighted one on the right. `-` is the left column's first line, alone ([R3](#r3)).
+* The bottom row says what the highlighted app does, under a rule, in the small font (`AppId::summary`, declared
+  with the app); the lists stop above it, six rows ([R-new-summary](#r-new-summary)).
 * A category is a property of the app (`AppId::category`), declared with it; the list is in the code ([R4](#r4)).
   Categories come in a fixed order, each listing its apps in the order of `AppId::ALL`.
 * The left encoder changes category and highlights its first app; the right encoder moves within the category; both
@@ -114,6 +122,11 @@ The simulator presses both buttons in one tick (key `m`); VCV Rack's context men
   press; an applet reads the release as a tap. Without it, the applet shown after the page took the release for its
   own click: `RATCHET` opened its CV submenu by itself.
 * **An overlay rather than a full screen.** Opening the menu never interrupts a patch.
+* **A summary on the bottom row rather than the name alone, or in the title** ([R-new-summary](#r-new-summary)). A
+  name like `CATALYST` or `WEAVE` does not say what the app does; a row of the lists is worth less than that, six
+  still hold every category and the longest one. The title row keeps the slots' marks, and a summary there would
+  leave the screen without a heading. Under a rule and in the small font, it does not read as one more line of the
+  lists.
 * **Slots that all run rather than resident applets** ([R1](#r1)). Several applets play at once (D-046). The state of
   an applet across a glance elsewhere comes back through the saved patch, not through residence.
 * **Two columns rather than one list** ([R2](#r2)). The single list overflowed the screen and grows with each applet.
@@ -129,8 +142,11 @@ The simulator presses both buttons in one tick (key `m`); VCV Rack's context men
 
 * Deferring to release proving unpleasant in play (a latency felt on `up` / `down`): a short, bounded chord window
   instead.
-* A category with more than seven entries: the scroll bar copes, but the right encoder's wrap gets long ([R2](#r2)).
+* A category with more than six entries: the scroll bar copes, but the right encoder's wrap gets long ([R2](#r2),
+  [R-new-summary](#r-new-summary)).
 * A left click asked for by use to launch an app ([R2](#r2)).
+* An app whose summary a row of the small font cannot hold: a shorter summary, never a second row
+  ([R-new-summary](#r-new-summary)).
 
 ## Open points (review of 2026-11-16)
 
@@ -221,3 +237,13 @@ Drifts between the text and the code, each caused by another decision:
   menu (`Engine::select_app`, the probe's `SelectApp`) closes it between two ticks, as a patch load does. The boot
   splash hands the panel over whatever is held when it ends. Both now swallow it, each with its test in
   `crates/oc-core/tests/page_close.rs`.
+
+<a id="r-new-summary"></a>
+
+### R-new-summary — 2026-12-18: what the highlighted app does, on the bottom row
+
+* A name alone did not say what an app does. The menu's bottom row now gives it, a summary declared with the app
+  (`AppId::summary`), in `FONT_4X6` under a rule; the lists stop a row higher, six rows, which still hold the six
+  categories and the longest category.
+* Tests in `crates/oc-core/src/menu.rs`: the summary of the highlighted app on the bottom row, the lists above it,
+  every summary within the row.

@@ -963,6 +963,31 @@ impl AppId {
         }
     }
 
+    /// What it does, in a few words: the app menu shows it on its bottom
+    /// row for the app highlighted (journal/D-021, revision R-new-summary),
+    /// in a line of the small font, which a test keeps it within.
+    #[must_use]
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::Diagnostic => "EVERY INPUT AND OUTPUT",
+            Self::Scope => "CV1 TRACED ON SCREEN",
+            Self::Gfx => "THE DRAWING PRIMITIVES",
+            Self::Ratchet => "BURSTS OF TRIGGERS",
+            Self::Tone => "TEST TONE, FOUR WAVES",
+            Self::Supersaw => "SEVEN DETUNED SAWS",
+            Self::Nothing => "EMPTIES THE SLOT",
+            Self::Melody => "A RANDOM LOOPING MELODY",
+            Self::Acidity => "TB-303 STYLE BASS VOICE",
+            Self::Weave => "A RHYTHM IN FOUR VOICES",
+            Self::Notes => "PITCHES ON A CLOCK",
+            Self::Entropic => "NOISES, FILTERED",
+            Self::Recorder => "CVS RECORDED, PLAYED",
+            Self::Contour => "ENVELOPES, CV SHAPER",
+            Self::Catalyst => "4 TRIGGER LANES, ACCENTS",
+            Self::Mortar => "A PERCUSSION VOICE",
+        }
+    }
+
     /// The column of the app menu it is listed under.
     #[must_use]
     pub const fn category(self) -> Category {
