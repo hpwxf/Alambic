@@ -619,6 +619,26 @@ fn weave(criterion: &mut Criterion) {
             criterion::BatchSize::SmallInput,
         );
     });
+    // A tick's step of the preparation of such a frame: the first voice's
+    // layout, then a derived voice's.
+    group.bench_function("prepare_the_first_voice", |bencher| {
+        bencher.iter_batched_ref(
+            || RenderCache::Empty,
+            |cache| black_box(app.prepare(cache)),
+            criterion::BatchSize::SmallInput,
+        );
+    });
+    group.bench_function("prepare_a_derived_voice", |bencher| {
+        bencher.iter_batched_ref(
+            || {
+                let mut cache = RenderCache::Empty;
+                app.prepare(&mut cache);
+                cache
+            },
+            |cache| black_box(app.prepare(cache)),
+            criterion::BatchSize::SmallInput,
+        );
+    });
 
     group.finish();
 }

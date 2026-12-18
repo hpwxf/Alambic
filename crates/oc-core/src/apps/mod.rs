@@ -608,6 +608,17 @@ pub trait App: Any {
         cache: &mut RenderCache,
     );
 
+    /// Works toward the next frame, a step a call, in the render `cache`:
+    /// whether the frame is ready to draw. From the tick a frame is due, the
+    /// host calls it once a tick until it is, at most
+    /// [`MAX_PREPARE_TICKS`](crate::engine::MAX_PREPARE_TICKS) times, then
+    /// draws, so that no tick does a frame's whole work (journal/D-071).
+    /// [`Self::render`] must draw a whole frame however far it got. Ready
+    /// by default.
+    fn prepare(&self, _assigned: &Assignments<'_>, _cache: &mut RenderCache) -> bool {
+        true
+    }
+
     /// Whether the applet borrows the arena (journal/D-062): the host then
     /// calls [`Self::update_with_memory`] and [`Self::render_with_memory`]
     /// in place of [`Self::update`] and [`Self::render`]. None does by
@@ -1778,6 +1789,21 @@ impl AppHost {
                 lent,
                 cache,
             ),
+        }
+    }
+
+    /// Works toward the next frame of the instance with the focus, the copy
+    /// the panel edits while it is frozen: whether it is ready to draw
+    /// ([`App::prepare`]).
+    pub fn prepare(&self, cache: &mut RenderCache) -> bool {
+        match &self.edited {
+            Some((at, copy)) if *at == self.focus => copy.app().prepare(
+                &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
+                cache,
+            ),
+            _ => self
+                .focused()
+                .prepare(&self.assigns.view(owner_at(self.focus)), cache),
         }
     }
 

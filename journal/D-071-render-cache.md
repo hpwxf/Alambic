@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-071 |
-| **Date** | 2026-12-18 (last revision, [R-new-applet-user](#r-new-applet-user)) |
+| **Date** | 2026-12-18 (last revision, [R-new-prepare](#r-new-prepare)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache`; [R-new-applet-user](#r-new-applet-user): branch `weave-lean` |
+| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache`; [R-new-applet-user](#r-new-applet-user) and [R-new-prepare](#r-new-prepare): branch `weave-lean` |
 | **Relations** | its first user, the screensaver of D-070; the applet in front, `WEAVE` first ([D-new-weave](D-new-weave.md)); the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
 
 ## 1. Context
@@ -53,7 +53,11 @@ to the next.
 * the applet in front is a user ([R-new-applet-user](#r-new-applet-user)): `App::render` and
   `App::render_with_memory` receive the cache, the host lending the engine's, and an applet with nothing to keep
   leaves it; one part per applet, whichever instance is in front, so that its mark says which instance's drawing it
-  holds, or all it was computed from.
+  holds, or all it was computed from;
+* the applet in front may prepare its frame a step a tick ([R-new-prepare](#r-new-prepare)): from the tick a frame
+  is due, the engine calls `App::prepare` once a tick until it says the frame ready, at most `MAX_PREPARE_TICKS`
+  (8) times, then draws; `App::render` draws a whole frame however far the preparation got; ready by default; its
+  steps timed as drawing.
 
 ## 4. Why
 
@@ -97,3 +101,16 @@ flames and a band's field of fire.
 * The cache passed to `App::render` itself rather than to a method of its own beside it: a drawing without the
   cache would have had to lay out on the stack, and the stack is counted at an applet's deepest method whatever
   calls it; one method less in every applet's table too.
+
+<a id="r-new-prepare"></a>
+
+### R-new-prepare — 2026-12-18: the applet in front prepares its frame a step a tick
+
+* Four `WEAVE` on one clock, their groups starting on the same tick, took 717 µs to update on that tick; a frame that
+  had to lay `WEAVE`'s steps out again took 350 µs; the two together, once in 90 s, made a tick of 1 058 µs
+  ([D-new-weave](D-new-weave.md)). The screensaver already drew a frame over several ticks (D-070); the applet in
+  front may now prepare its frame the same way, in its part of the cache, before the tick that draws it.
+* A step a tick through `App::prepare`, rather than `App::render` drawing part of a frame and saying whether it is
+  whole as the screensaver does: an applet's drawing stays one call, its preparation computes only what the cache
+  keeps, and a frame is never sent half drawn. Bounded, so that a preparation that what it is prepared from keeps
+  undoing (a setting moved on every tick) delays its frame by 8 ms at most, drawn then by `App::render` whole.

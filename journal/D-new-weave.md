@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-18 (last revision, [R12](#r12)) |
+| **Date** | 2026-12-18 (last revision, [R13](#r13)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -352,3 +352,24 @@ names the applet `RHYTHM`, does not find it.
 * The editor moved a step's duration a unit of the grid a detent, whatever the pace: a whole group of 32 periods on
   `1/256T`, 768 units, took 768 detents. It now takes the encoder's pace as the settings do (D-059), capped by the
   number of units the step can take, so a slow detent still moves one unit.
+
+<a id="r13"></a>
+
+### R13 — 2026-12-18: the layout prepared a voice a tick
+
+* Measured on the module, four `WEAVE` of 32 steps in one group on one clock, `1/256T`, `FLOW 60 %`, `CONTRAST`,
+  `CHANGE 100 %`, their groups started on the same tick by loading them together: the update of that tick at most
+  708 to 717 µs, four plans an instance; a frame that lays the steps out again at most 350 µs; one tick in 90 s of
+  1 058 µs, where the two fell together. Started apart, their groups fall on different ticks: the slowest tick
+  335 µs, 507 µs with `CHANGE 100 %`.
+* The layout is now prepared a voice a tick before the frame that needs it, through `App::prepare`
+  ([D-071](D-071-render-cache.md), [R-new-prepare](D-071-render-cache.md#r-new-prepare)): the first voice's columns,
+  starts and lengths, then each derived voice's row from them; the frame waits four ticks for a layout to redo,
+  drawn on the fifth, and lays out what is left itself if drawn sooner. What it lays out is what `Drawn` holds, so
+  that the voices of one layout are laid out from the same loop.
+* Measured on the host: a frame laid out anew 10.4 µs, of which about 5.7 to lay out, now about 1.6 µs a tick over
+  four ticks. The deepest stack path from `main` 11 576 to 11 440 bytes; the layout in the cache 196 bytes larger
+  (the first voice's starts and lengths), within its budget; the image 696 bytes larger. Not yet measured on the
+  module.
+* Left: the update of four groups starting on one tick, about 710 µs, which only planning a group ahead of its
+  start would spread, a setting or a step redrawn just before it then heard a group later.

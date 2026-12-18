@@ -727,6 +727,12 @@ impl<A: App> Standalone<A> {
             .update_with_memory(input, &mut self.pool.read_view(STANDALONE, input), memory)
     }
 
+    /// Works toward its next frame in `cache`, as the host does before
+    /// drawing it: whether it is ready ([`App::prepare`]).
+    pub fn prepare(&self, cache: &mut RenderCache) -> bool {
+        self.app.prepare(&self.assigned(), cache)
+    }
+
     /// Draws its screen with the render cache `cache`, as the host draws
     /// the instance in front from one frame to the next (journal/D-071).
     pub fn render_with_cache(

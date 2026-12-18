@@ -30,7 +30,8 @@ pub enum Stage {
     /// Converting and writing the outputs ([`crate::Engine::write_outputs`]);
     /// absent on the module and in Rack, which play them themselves.
     Outputs,
-    /// Drawing the frame, on the ticks that redraw.
+    /// Drawing the frame, on the ticks that redraw, or a step of the
+    /// applet's preparation of it before (journal/D-071).
     Render,
     /// Sending the whole frame at once: a one-page display, or the splash.
     Present,

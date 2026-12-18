@@ -267,7 +267,8 @@ Details per crate: `docs/agents/code-map.md`.
 * **What a screen's drawing hands on from one tick to the next goes in
   the render cache** (`oc_core::render_cache`, one block in the engine,
   a variant per user, within its `BUDGET`, lent to the applet in front
-  through `App::render`), never in `Screen` or an `Instance`: a user
+  through `App::render`, and `App::prepare` for a frame too long for one
+  tick), never in `Screen` or an `Instance`: a user
   that finds it another's resets it, and reuses its own part only where it
   knows it valid (journal/D-071).
 * **No backend reports whether a cable is plugged in** (the module cannot

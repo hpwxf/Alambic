@@ -60,6 +60,12 @@ const MAX_REPORTED_DURATION_MICROS: u32 = 1_000_000;
 /// spend its 1 kHz budget on the signal path instead.
 pub const DEFAULT_RENDER_INTERVAL: u32 = 1;
 
+/// The most ticks a frame of the applet in front waits for it to prepare
+/// ([`crate::apps::App::prepare`]), a step a tick, before it is drawn
+/// whatever: a bound on how late it may come when what it is prepared from
+/// keeps changing (journal/D-071).
+pub const MAX_PREPARE_TICKS: u32 = 8;
+
 #[cfg(test)]
 mod delay_tests {
     use super::delay_ticks;
@@ -216,6 +222,9 @@ pub struct Engine<A, O, D, C, K, S> {
     last_duration_micros: u32,
     render_interval: u32,
     ticks_since_render: u32,
+    /// The ticks the applet in front has prepared its next frame on, the
+    /// frame due and not drawn yet.
+    preparing: u32,
     /// The page of the last drawn frame still to send, on a paged display.
     next_page: Option<usize>,
     /// How long a tick of the backend lasts, in microseconds.
@@ -322,6 +331,7 @@ where
             last_duration_micros: 0,
             render_interval: DEFAULT_RENDER_INTERVAL,
             ticks_since_render: 0,
+            preparing: 0,
             next_page: None,
             tick_period_micros: DEFAULT_TICK_PERIOD_MICROS,
         }
@@ -467,10 +477,21 @@ where
             self.next_page = Some(page + 1).filter(|&next| next < self.display.page_count());
         }
         let mut rendered = false;
-        if !sending && due {
-            self.ticks_since_render = 0;
+        if !sending && (due || self.preparing > 0) {
             let mark = self.clock.fine_count();
-            rendered = self.render_screen(&outputs, memory);
+            // The applet in front prepares its frame a step a tick first,
+            // so that no tick does the whole of it (journal/D-071); its
+            // steps are timed as drawing.
+            let ready = !matches!(self.screen, Screen::App | Screen::Splash)
+                || self.preparing >= MAX_PREPARE_TICKS
+                || self.apps.prepare(&mut self.render_cache);
+            if ready {
+                self.preparing = 0;
+                self.ticks_since_render = 0;
+                rendered = self.render_screen(&outputs, memory);
+            } else {
+                self.preparing += 1;
+            }
             self.record_since(Stage::Render, mark);
         }
         if rendered {
@@ -586,6 +607,7 @@ where
         self.played = [0; CV_CHANNELS];
         self.last_duration_micros = 0;
         self.ticks_since_render = 0;
+        self.preparing = 0;
         self.next_page = None;
     }
 
