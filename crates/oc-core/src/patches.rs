@@ -23,7 +23,7 @@
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_window};
 use crate::gfx::{self, Ink, Point, dotted_hline};
 use crate::patch::{
     NAME_LEN, NAME_SYMBOLS, PATCH_SLOTS, PatchDirectory, PatchName, PatchRequest, PatchSlot,
@@ -263,12 +263,7 @@ impl NameEditor {
             use core::fmt::Write as _;
             let _ = write!(title, "RENAME {}", self.slot.number());
         }
-        text::draw(
-            frame,
-            title.as_str(),
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8),
-        );
+        draw_title(frame, title.as_str());
         let advance = FONT_5X8.advance();
         let top = 3 * ROW_HEIGHT;
         let focus = self.focus();
@@ -492,12 +487,7 @@ impl PatchPage {
             return;
         }
         frame.clear();
-        text::draw(
-            frame,
-            TITLE,
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8),
-        );
+        draw_title(frame, TITLE);
         let first = self.first_visible();
         let rows = i32::try_from(VISIBLE_LINES).unwrap_or(1);
         scroll_window(

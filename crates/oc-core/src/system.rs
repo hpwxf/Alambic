@@ -20,7 +20,7 @@
 //! whatever their reversal setting, so that a wrong setting cannot make the
 //! very screen that fixes it unusable.
 
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, row_highlight, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_STYLE, row_highlight, scroll_window};
 use crate::gfx::{self, Ink, Point};
 
 use crate::acceleration::MAX_ACCELERATION;
@@ -380,7 +380,7 @@ impl SystemScreen {
     /// right of the title.
     pub fn render(&self, frame: &mut FrameBuffer, build_id: &str) {
         frame.clear();
-        text::draw(frame, TITLE, Point::zero(), TextStyle::lit(&FONT_5X8));
+        text::draw(frame, TITLE, Point::zero(), TITLE_STYLE);
         // Safe mode matters more than the build, and both cannot fit.
         let mut build = TextBuf::<BUILD_LABEL_CAPACITY>::new();
         let right = if self.safe_mode {

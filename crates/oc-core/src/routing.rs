@@ -23,7 +23,7 @@ use crate::apps::{AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, Por
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
 use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track, scroll_window,
+    LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track, scroll_window,
 };
 use crate::gfx::pictogram::Pictogram;
 use crate::gfx::{Ink, Point};
@@ -216,12 +216,7 @@ impl RoutingPage {
         let app = host.focused();
         let mut title = TextBuf::<24>::new();
         let _ = core::fmt::Write::write_fmt(&mut title, format_args!("ROUTE {}", app.name()));
-        text::draw(
-            frame,
-            title.as_str(),
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8),
-        );
+        draw_title(frame, title.as_str());
 
         let len = Self::len(host);
         let first = self.first_visible(len);

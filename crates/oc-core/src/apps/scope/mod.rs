@@ -15,10 +15,9 @@
 
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::render_cache::RenderCache;
-use core::fmt::Write as _;
 
 use crate::gfx::Point;
-use crate::gfx::controls::TITLE_LEFT;
+use crate::gfx::controls::draw_title;
 
 use crate::apps::param::{ParamSpec, ParamValue, Unit};
 use crate::apps::sound::Params;
@@ -154,13 +153,15 @@ impl ScopeApp {
     /// Draws the title line and the trace.
     pub fn render(&self, frame: &mut FrameBuffer, _context: &TickContext) {
         frame.clear();
+        // The title proportional, the level after it in its cells, so
+        // that its digits do not shift (journal/D-009).
+        let end = draw_title(frame, "SCOPE CV1");
         let mut line = TextBuf::<26>::new();
-        let _ = write!(line, "SCOPE CV1 ");
         let _ = write_volts(&mut line, self.level, 3);
         text::draw(
             frame,
             line.as_str(),
-            Point::new(TITLE_LEFT, 0),
+            Point::new(end + FONT_5X8.advance(), 0),
             TextStyle::lit(&FONT_5X8),
         );
 

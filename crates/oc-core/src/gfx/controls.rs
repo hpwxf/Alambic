@@ -9,6 +9,7 @@ use super::Point;
 use super::trig::{TURN, polar};
 use super::{Ink, Ratio, circle, dotted_vline, fill_rect, hline, line, pixel, rect, vline};
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Baseline, TextStyle};
 
 /// Where a knob's pointer starts, at the bottom left (seven-thirty).
@@ -149,6 +150,19 @@ pub fn bipolar_hbar(
 /// where the engine marks the instances running, a pixel apart, where a
 /// list's rows start (journal/D-046).
 pub const TITLE_LEFT: i32 = LIST_LEFT;
+
+/// How every title is drawn: lit, in 5x8, proportional, so that a name's
+/// `I` leaves no hole and its `Y` does not touch the next letter, as the
+/// app menu lists it (journal/D-009, revision R-new-titles). A value drawn
+/// after a title keeps its cells.
+pub const TITLE_STYLE: TextStyle = TextStyle::lit(&FONT_5X8).proportional();
+
+/// Draws `title` on the top row from [`TITLE_LEFT`] in [`TITLE_STYLE`], and
+/// returns the column after its last lit one.
+pub fn draw_title(frame: &mut FrameBuffer, title: &str) -> i32 {
+    text::draw(frame, title, Point::new(TITLE_LEFT, 0), TITLE_STYLE);
+    TITLE_LEFT + FONT_5X8.proportional_width_of(title)
+}
 
 /// The slots, one mark each down the left column of the top row, as wide
 /// as a list's scroll bar ([`SCROLL_WIDTH`]) and in line with it: the one

@@ -48,7 +48,7 @@ use crate::calibration::{CV_OUT_MAX_MV, CV_OUT_MIN_MV};
 use crate::fixed;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
 use crate::gfx::{Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
@@ -996,7 +996,7 @@ impl ContourApp {
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
 
-        text::draw(frame, AppId::Contour.name(), Point::new(TITLE_LEFT, 0), lit);
+        draw_title(frame, AppId::Contour.name());
         if self.synced()
             && let Some(rate) = self.tempo.bpm()
         {

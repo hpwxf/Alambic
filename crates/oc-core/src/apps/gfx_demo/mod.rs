@@ -302,7 +302,7 @@ impl GfxDemoApp {
             self.page().title(),
             self.page,
             Page::ALL.len(),
-            small,
+            small.proportional(),
         );
         match self.page() {
             Page::Fonts => Self::render_fonts(frame, top),

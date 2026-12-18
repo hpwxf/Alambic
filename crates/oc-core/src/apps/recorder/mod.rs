@@ -40,7 +40,9 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::arena::Memory;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{
+    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, draw_title, row_highlight, scroll_bar,
+};
 use crate::gfx::{self, Ink};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
@@ -932,7 +934,7 @@ impl RecorderApp {
     /// cannot record.
     fn render_title(&self, frame: &mut FrameBuffer) {
         let lit = TextStyle::lit(&FONT_5X8);
-        text::draw(frame, "RECORDER", gfx::Point::new(TITLE_LEFT, 0), lit);
+        draw_title(frame, "RECORDER");
         let symbol = TITLE_LEFT + text_width("RECORDER") + SYMBOL_GAP;
         match self.transport {
             Transport::Recording => {

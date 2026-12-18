@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-009 |
-| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-18 (last revision, [R-new-titles](#r-new-titles)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `555f492` (`framebuffer.rs`), `ec140ed` (`ssd130x.rs`, SSD1306 by default), `3f50a42` (SH1106 by default), `2deca8a` (features relayed by `xtask`); revisions: see [R1](#r1) to [R6](#r6); [R7](#r7): the entry `16420ff`, the code `e3d45d0` (branch `left-switch`) |
+| **Commits** | `555f492` (`framebuffer.rs`), `ec140ed` (`ssd130x.rs`, SSD1306 by default), `3f50a42` (SH1106 by default), `2deca8a` (features relayed by `xtask`); revisions: see [R1](#r1) to [R6](#r6); [R7](#r7): the entry `16420ff`, the code `e3d45d0` (branch `left-switch`); [R-new-titles](#r-new-titles): branch `panel-fixes` |
 | **Relations** | the reference screens of D-013; the shared bus of D-010; the screen by pages from D-023 (option C+); the frame sent by the audio interrupt (D-033); drawing primitives and `embedded-graphics` as a test dependency in D-030 |
 
 ## 1. Context
@@ -64,8 +64,9 @@ Needs that appeared later:
   ([R4](#r4), [R5](#r5)). Shapes are `oc_core::gfx`'s (D-030). `embedded-graphics` is the tests' reference only.
 * `TextStyle::proportional` draws each glyph at its ink's width followed by the font's letter gap (the advance less
   the ink of `H`), a blank glyph a whole cell. The labels of the engine's lists and of the applets' settings, the
-  port names of the routing page and the patch names use it; a number, a value that changes and a text whose
-  characters line up with other lines keep their cells ([R7](#r7)).
+  port names of the routing page and the patch names use it ([R7](#r7)), and so does every title, an applet's or a
+  page's of the engine, drawn by `gfx::controls::draw_title` in `TITLE_STYLE` ([R-new-titles](#r-new-titles)); a
+  number, a value that changes and a text whose characters line up with other lines keep their cells.
 * `oc_drivers::ssd130x` drives the panel, parameterised by `Controller`: SH1106 by default, SSD1306 and SSD1309 as
   the `ssd1306` / `ssd1309` features, relayed by `cargo xtask build|size|hex|flash --features` ([R1](#r1)).
 * On the module, `present` hands the frame to the audio interrupt, which sends it in chunks between samples
@@ -93,7 +94,9 @@ Needs that appeared later:
   left in its cell puts its hole after it, and drifts from the generated tables; moving the line only fixes its
   start (`BIAS` keeps its hole). Labels do not change while shown, so losing the cells costs nothing there; a value
   that changes keeps them, so that its digits do not shift, and a line whose parts line up with other lines is
-  drawn in pieces (a patch's number, then its name).
+  drawn in pieces (a patch's number, then its name). A title is such a label: `ACIDITY` showed holes around its `I`
+  and `CATALYST`'s `Y` touched its `S`, beside the same names spaced evenly in the app menu
+  ([R-new-titles](#r-new-titles)).
 * **A font per applet rather than one fixed font** ([R5](#r5)). Page alignment and the 5×8 font were display choices
   of the Diagnostic, not constraints. The cost of the generality was measured small (a text screen 1.06 → 1.72 µs on
   the host).
@@ -208,3 +211,15 @@ Needs that appeared later:
   of `PATCHES` (drawn after their number, which keeps its cell).
 * Examined first: moving the glyphs left in the tables (the hole goes after the letter), and moving the whole line
   left when its first glyph is set further right (the first draft of this revision: the holes inside a word stay).
+
+<a id="r-new-titles"></a>
+
+### R-new-titles — 2026-12-18: the titles drawn proportional
+
+* The applets' titles kept their cells: `ACIDITY` showed a hole on each side of its `I`, `CATALYST`'s `Y` touched its
+  `S`, where the app menu lists the same names spaced evenly.
+* Every title is now drawn proportional, through one function, `gfx::controls::draw_title` (`TITLE_STYLE`): the
+  applets', the app menu's, the routing, global, patch and replace pages', `SETUP`'s at its own place, `GFX DEMO`'s
+  through `header`. A value on the title row keeps its cells: `SCOPE`'s level is drawn after its label; the
+  diagnostic screen's top row, a reading, is unchanged. `crates/oc-core/tests/titles.rs` checks each applet and the
+  engine's pages.

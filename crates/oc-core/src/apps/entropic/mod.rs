@@ -51,7 +51,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::fixed;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
 use crate::gfx::{Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
@@ -781,12 +781,7 @@ impl EntropicApp {
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
-        text::draw(
-            frame,
-            AppId::Entropic.name(),
-            Point::new(TITLE_LEFT, 0),
-            lit,
-        );
+        draw_title(frame, AppId::Entropic.name());
         let page = self.page();
         let rows = i32::try_from(PAGE_ROWS).unwrap_or(4);
         scroll_bar(

@@ -16,7 +16,7 @@
 //! opens or closes — that is [`Engine::tick`](crate::Engine)'s job — so this
 //! module only knows how to move a highlight and draw two lists.
 
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_window};
 use crate::gfx::{Ink, Point, fill_rect};
 
 use crate::apps::{AppId, Category};
@@ -320,12 +320,7 @@ impl Menu {
         // Right of the column where the engine marks the slots, as on an
         // applet's screen: the mark of the one with the focus says which the
         // app picked replaces.
-        text::draw(
-            frame,
-            TITLE,
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8),
-        );
+        draw_title(frame, TITLE);
 
         let category = self.category().index();
         draw_column(frame, 0, LEFT_HIGHLIGHT, CATEGORIES, category, |index| {

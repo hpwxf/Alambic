@@ -15,7 +15,7 @@
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track};
 use crate::gfx::{Ink, Point};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
@@ -159,12 +159,7 @@ impl GlobalPage {
     /// video.
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
-        text::draw(
-            frame,
-            TITLE,
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8),
-        );
+        draw_title(frame, TITLE);
         let lines = i32::try_from(GlobalLine::ALL.len()).unwrap_or(1);
         scroll_track(frame, 0, ROW_HEIGHT, SCROLL_WIDTH, lines * ROW_HEIGHT);
         for (row, (index, line)) in (1..).zip(GlobalLine::ALL.into_iter().enumerate()) {
