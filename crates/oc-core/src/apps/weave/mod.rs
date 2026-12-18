@@ -1262,9 +1262,9 @@ impl WeaveApp {
                 i32::from(input.controls.delta(0)),
             );
             self.editing = u8::try_from(step).ok();
-            let turns = i32::from(input.controls.delta(1));
-            if turns != 0 {
-                self.turn_duration(step, turns, assigned);
+            let turn = input.turn(1);
+            if !turn.is_still() {
+                self.turn_duration(step, turn, assigned);
             }
             if input.buttons.tapped(Button::RightEncoder) {
                 self.cycle_step(step, assigned);
@@ -1530,16 +1530,19 @@ impl WeaveApp {
         text
     }
 
-    /// Turns step `step`'s duration by `turns` detents of the grid, from
-    /// the duration it has now, between nothing (the step absorbed, as a
-    /// share of nothing) and the whole group, stopping at both: never round
-    /// to its share again, which only the long press gives back.
-    fn turn_duration(&mut self, step: usize, turns: i32, assigned: &Assignments<'_>) {
+    /// Turns step `step`'s duration by `turn`, a unit of the grid a detent,
+    /// more when turned fast (journal/D-059), from the duration it has now,
+    /// between nothing (the step absorbed, as a share of nothing) and the
+    /// whole group, stopping at both: never round to its share again, which
+    /// only the long press gives back.
+    fn turn_duration(&mut self, step: usize, turn: Turn, assigned: &Assignments<'_>) {
         let unit = i32::from(self.settings.shape.grid.ticks());
         let rung = |ticks: i32| (ticks + unit / 2) / unit;
         let Ticks(now) = self.pattern.fixed()[step].unwrap_or(self.planned(step, assigned));
         let longest = i32::from(self.longest(step, assigned));
-        let moved = (rung(i32::from(now)) + turns).clamp(0, rung(longest));
+        let rungs = rung(longest);
+        let values = u32::try_from(rungs + 1).unwrap_or(1);
+        let moved = (rung(i32::from(now)) + turn.over(values)).clamp(0, rungs);
         let moved = (moved * unit).min(longest);
         self.pattern
             .set_fixed(step, Some(Ticks(u16::try_from(moved).unwrap_or(0))));
@@ -1995,6 +1998,7 @@ mod tests {
     use super::{
         FIELDS, Layout, PAGE_ROWS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep,
     };
+    use crate::acceleration::{Gain, Turn};
     use crate::apps::param::ParamValue;
     use crate::apps::{App, InputSnapshot, TickContext};
     use crate::render_cache::RenderCache;
@@ -2205,22 +2209,22 @@ mod tests {
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
         // From its share, a period, one unit down.
-        app.turn_duration(1, -1, &assigned);
+        app.turn_duration(1, Turn::fine(-1), &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(40)));
         // Down to a unit, then to nothing, where it stops.
-        app.turn_duration(1, -4, &assigned);
+        app.turn_duration(1, Turn::fine(-4), &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "1/64T");
-        app.turn_duration(1, -1, &assigned);
+        app.turn_duration(1, Turn::fine(-1), &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(0)), "nothing");
         let starts = app.starts(&assigned);
         assert_eq!(
             starts[1], starts[2],
             "the step absorbed, as a share of nothing"
         );
-        app.turn_duration(1, -3, &assigned);
+        app.turn_duration(1, Turn::fine(-3), &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(0)), "no further down");
         // Up to the whole group of four periods, and no further.
-        app.turn_duration(1, 100, &assigned);
+        app.turn_duration(1, Turn::fine(100), &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(192)));
         let lengths: [u32; 5] = core::array::from_fn(|step| app.starts(&assigned)[step]);
         assert_eq!(
@@ -2324,14 +2328,37 @@ mod tests {
         app.set(7, ParamValue::Choice(11)).unwrap();
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
-        app.turn_duration(0, -100, &assigned);
+        app.turn_duration(0, Turn::fine(-100), &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(0)), "nothing");
-        app.turn_duration(0, 1, &assigned);
+        app.turn_duration(0, Turn::fine(1), &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "a 1/256T");
-        app.turn_duration(0, 1, &assigned);
+        app.turn_duration(0, Turn::fine(1), &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(4)), "two");
-        app.turn_duration(0, -1, &assigned);
+        app.turn_duration(0, Turn::fine(-1), &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "and back");
+    }
+
+    #[test]
+    fn a_fast_turn_moves_a_duration_by_several_units() {
+        // A whole group of 32 periods on 1/256T is 768 units: a detent
+        // each would take 768 detents (journal/D-059).
+        use super::timing::Ticks;
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(6, ParamValue::Number(32)).unwrap();
+        app.set(0, ParamValue::Number(32)).unwrap();
+        app.set(7, ParamValue::Choice(11)).unwrap();
+        let (app, assigned) = app.parts_mut();
+        let assigned = assigned.as_ref();
+        app.turn_duration(0, Turn::fine(-1_000), &assigned);
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(0)));
+        app.turn_duration(0, Turn::new(1, Gain::new(8)), &assigned);
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(16)), "eight units");
+        app.turn_duration(0, Turn::fine(-1), &assigned);
+        assert_eq!(
+            app.pattern.fixed()[0],
+            Some(Ticks(14)),
+            "a slow detent, one"
+        );
     }
 
     #[test]

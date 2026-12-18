@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-18 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-18 (last revision, [R12](#r12)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -344,3 +344,11 @@ names the applet `RHYTHM`, does not find it.
   most 186 to 191 µs; the slowest tick 239 µs, 528 µs with `CHANGE 100 %`; none past the millisecond. The same as
   with the cache lent through a method of its own, and as with the layout in `WEAVE`'s state ([R9](#r9)): what the
   cache saves is memory, not time.
+
+<a id="r12"></a>
+
+### R12 — 2026-12-18: the editor's durations accelerated
+
+* The editor moved a step's duration a unit of the grid a detent, whatever the pace: a whole group of 32 periods on
+  `1/256T`, 768 units, took 768 detents. It now takes the encoder's pace as the settings do (D-059), capped by the
+  number of units the step can take, so a slow detent still moves one unit.

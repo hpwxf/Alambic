@@ -221,7 +221,7 @@ value on a clock of sixteenths in units of `GRID` (`12/64`, `5/32T`,
 
 * The left encoder picks a step, framed on screen, round the loop.
 * The right encoder gives the step a duration of its own, a unit of `GRID` a
-  detent from its share: from nothing (`0/64`: the step absorbed, as a
+  detent from its share, several when turned fast: from nothing (`0/64`: the step absorbed, as a
   share of nothing is) through one unit (1/256T at the finest grid) up to its
   whole group, stopping at both ends. Every step of a group given nothing
   leaves it silent. Only the long press gives it back its share by weight. A step with a duration of its own takes
