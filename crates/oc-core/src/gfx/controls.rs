@@ -153,7 +153,7 @@ pub const TITLE_LEFT: i32 = LIST_LEFT;
 
 /// How every title is drawn: lit, in 5x8, proportional, so that a name's
 /// `I` leaves no hole and its `Y` does not touch the next letter, as the
-/// app menu lists it (journal/D-009, revision R-new-titles). A value drawn
+/// app menu lists it (journal/D-009, revision R8). A value drawn
 /// after a title keeps its cells.
 pub const TITLE_STYLE: TextStyle = TextStyle::lit(&FONT_5X8).proportional();
 

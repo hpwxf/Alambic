@@ -964,7 +964,7 @@ impl AppId {
     }
 
     /// What it does, in a few words: the app menu shows it on its bottom
-    /// row for the app highlighted (journal/D-021, revision R-new-summary),
+    /// row for the app highlighted (journal/D-021, revision R7),
     /// in a line of the small font, which a test keeps it within.
     #[must_use]
     pub const fn summary(self) -> &'static str {

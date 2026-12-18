@@ -58,7 +58,7 @@ const RIGHT_HIGHLIGHT: i32 = COLUMN - LIST_LEFT;
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
 /// The screen row that describes the highlighted app, the last: the
-/// lists stop above it (journal/D-021, revision R-new-summary).
+/// lists stop above it (journal/D-021, revision R7).
 const SUMMARY_ROW: i32 = ROWS - 1;
 
 /// Rows of entries between the title and the summary: past that, a list

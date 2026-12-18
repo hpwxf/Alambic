@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-070 |
-| **Date** | 2026-12-18 (last revision, [R-new-turn](#r-new-turn)) |
+| **Date** | 2026-12-18 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R2](#r2)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/`; branch `panel-fixes` ([R-new-turn](#r-new-turn)): a turn of an encoder stops it |
+| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R2](#r2)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/`; branch `panel-fixes` ([R3](#r3)): a turn of an encoder stops it |
 | **Relations** | a line of the global page of D-054 ([R6](D-054-global-settings-page.md#r6)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-071, its first user |
 
 ## 1. Context
@@ -20,7 +20,7 @@ It was asked to integrate it:
 
 * started by hand for now, from a line of the global page (D-054), or from the host (`cargo probe screensaver`,
   protocol 16), refused like the global page while the settings or the wizard hold a draft;
-* stopped by a press of any button, and by a turn of an encoder ([R-new-turn](#r-new-turn));
+* stopped by a press of any button, and by a turn of an encoder ([R3](#r3));
 * the usual screen suspended meanwhile;
 * no memory set aside for it while it is off;
 * no tick of the loop outlasting its period of 1 ms, whatever the applets playing behind it.
@@ -148,7 +148,7 @@ presented, through the mailbox. The probe's capture of the screen reads it the s
 **Any button going down stops it** (`ButtonEvents::touched`, the debounced press of any of the four), and the applet
 shows again. That press does nothing else: the engine swallows it, so neither its release, nor its long press, nor
 `up`'s or `down`'s action reaches the applet (D-021), nor is it half of a chord with the other of `up` and `down`
-pressed while it is held. The chord stops it too. **So does a turn of either encoder** ([R-new-turn](#r-new-turn)),
+pressed while it is held. The chord stops it too. **So does a turn of either encoder** ([R3](#r3)),
 the rest of that turn swallowed with it: the encoders reach the applet once they have been still for
 `WAKE_QUIET_MICROS` (150 ms), their pace counted afresh.
 
@@ -198,7 +198,7 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   last band. The module never shows it; neither should a host.
 * **Any button going down rather than its action.** `up` and `down` act on their release, the chord's half before; the
   press itself is the first sign of a hand on the panel.
-* **A turn of an encoder too rather than the buttons alone** ([R-new-turn](#r-new-turn)). On the module, a hand
+* **A turn of an encoder too rather than the buttons alone** ([R3](#r3)). On the module, a hand
   that reaches for the panel turns an encoder as often as it presses a button, and a screensaver that stays while
   the encoders turn looks hung. The turn that wakes it is swallowed, as the press is: a setting changed behind the
   screensaver would be changed unseen. A hand turns a few detents over tens of milliseconds: swallowing the
@@ -251,9 +251,9 @@ dither, particles, a field by blocks of 2 × 2 pixels. The blocks are kept: the 
 385–390 µs, the flames look as they did. A step now runs only on a tick that has used less than half its period, else on the
 next one. The trials, their measurements and the computation are explained in `docs/screensaver/`.
 
-<a id="r-new-turn"></a>
+<a id="r3"></a>
 
-### R-new-turn — 2026-12-18: a turn of an encoder stops it
+### R3 — 2026-12-18: a turn of an encoder stops it
 
 Used on the module, a turn of an encoder left the screensaver on, which looked hung: the signal of field 5 that a
 turn should wake the panel. A turn of either encoder now stops it as a button's press does, and does nothing else:
