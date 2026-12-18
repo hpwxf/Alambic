@@ -5,7 +5,8 @@
 //! glass it slides along it, then straightens up. Discs are stamped along
 //! the path into a field, their sum read as metaballs: a crisp outline
 //! where the field crosses a threshold, dithered inside by its height. The
-//! field holds one band of the screen at a time, in the engine's render
+//! field is computed a block of 2 × 2 pixels at a time, then read pixel by
+//! pixel. It holds one band of the screen at a time, in the engine's render
 //! cache between the ticks that stamp it and the one that draws it.
 
 use super::fixed::{Angle, ONE, PX, between, fraction, mix, unit};
@@ -352,23 +353,25 @@ fn taper(radius: i32, along: i32) -> i32 {
 pub(super) struct Field {
     /// The screen row of the field's first.
     top: i32,
-    /// Cell `[r][c]` is pixel `(c - 1, top + r)`.
+    /// Cell `[r][c]` is pixel `(c - 1, top + r)`; while its fire is
+    /// stamped, a block's value is kept in the cell of its first pixel
+    /// alone ([`Field::expand`]).
     cells: [[u8; FIELD_COLUMNS]; FIELD_ROWS],
-    /// Each row's columns within the halo, where nothing burns: never
-    /// stamped, they stay at zero.
+    /// Each row's columns within the halo, where nothing burns: zero once
+    /// the field is spread.
     halo: [Span; FIELD_ROWS],
 }
 
 impl Field {
     /// The field over the band from row `first`, every flame and ember of
-    /// `scene` stamped into it outside the glass and its halo. Rows and
-    /// columns off the screen read as inside a flame, so that no outline is
-    /// drawn along the screen's edge.
+    /// `scene` stamped into it, by blocks of 2 × 2 pixels to be spread by
+    /// [`Field::expand`]. Rows and columns off the screen read as inside a
+    /// flame, so that no outline is drawn along the screen's edge.
     ///
     /// Where a flame's disc is four pixels or wider, one disc in three is
     /// stamped, three times as heavy; from two pixels, one in two, twice as
     /// heavy: the discs a pixel apart overlap so much that the sum barely
-    /// moves, and the stamping is most of a frame's cost.
+    /// moves, and the stamping is a large share of a frame's cost.
     ///
     /// The bands of a frame are drawn from the bottom up, each taking up
     /// every path where the one below left it in `flames` (`fresh` for the
@@ -506,56 +509,95 @@ impl Field {
         self.top + i32::try_from(FIELD_ROWS).unwrap_or(0) - 1
     }
 
-    /// Adds `stamp`'s disc, `weight × (1 - d²/r²)²` within its radius, on
-    /// the screen and outside the halo.
+    /// The field row a block of the screen's rows `2j` and `2j + 1` keeps
+    /// its value in until [`Field::expand`] spreads it: the first of the two
+    /// in the field.
+    fn block_row(&self, j: i32) -> Option<usize> {
+        let row = 2 * j - self.top;
+        let row = if row < 0 { row + 1 } else { row };
+        usize::try_from(row).ok().filter(|&row| row < FIELD_ROWS)
+    }
+
+    /// Adds `stamp`'s disc, `weight × (1 - d²/r²)²` within its radius, a
+    /// block of 2 × 2 pixels at a time: its value at the block's centre,
+    /// kept in the block's first cell in the field until [`Field::expand`]
+    /// spreads it over the block. The disc is taken at least a pixel wide,
+    /// so that a flame's tip still covers a block's centre.
     fn stamp(&mut self, stamp: Stamp) {
-        let radius2 = stamp.radius * stamp.radius;
-        // 2^28 / r², the radius being at least half a pixel: at most 2^14.
-        let inverse = (1 << 28) / radius2.max(1);
-        let rows = ceil_px(stamp.y - stamp.radius).max(self.top.max(0))
-            ..=floor_px(stamp.y + stamp.radius).min(self.bottom().min(HEIGHT_I32 - 1));
-        let columns = ceil_px(stamp.x - stamp.radius).max(0)
-            ..=floor_px(stamp.x + stamp.radius).min(WIDTH_I32 - 1);
-        for y in rows {
-            let dy = y * PX - stamp.y;
+        let radius = stamp.radius.max(PX);
+        let radius2 = radius * radius;
+        // 2^28 / r², the radius being at least a pixel: at most 2^12.
+        let inverse = (1 << 28) / radius2;
+        // Block `(i, j)` is pixels `2i, 2i + 1` across and `2j, 2j + 1`
+        // down, its centre half a pixel past its first.
+        let blocks =
+            (stamp.y - radius - PX / 2).div_euclid(2 * PX)..=(stamp.y + radius).div_euclid(2 * PX);
+        let first = (stamp.x - radius - PX / 2).div_euclid(2 * PX).max(0);
+        let last = (stamp.x + radius).div_euclid(2 * PX).min(WIDTH_I32 / 2 - 1);
+        for j in blocks {
+            // Only a block of the screen with a row in the field.
+            if 2 * j + 1 < self.top.max(0) || 2 * j > self.bottom().min(HEIGHT_I32 - 1) {
+                continue;
+            }
+            let Some(index) = self.block_row(j) else {
+                continue;
+            };
+            let Some(row) = self.cells.get_mut(index) else {
+                continue;
+            };
+            let dy = 2 * j * PX + PX / 2 - stamp.y;
             let dy2 = dy * dy;
-            let columns = columns.clone();
-            let Ok(index) = usize::try_from(y - self.top) else {
+            for i in first..=last {
+                let dx = 2 * i * PX + PX / 2 - stamp.x;
+                let distance2 = dx * dx + dy2;
+                if distance2 >= radius2 {
+                    continue;
+                }
+                // 1 - d²/r², in Q12.
+                let fall = 4_096 - ((distance2 * inverse) >> 16);
+                let add = ((((fall * fall) >> 12) * stamp.weight) + 2_048) >> 12;
+                // Pixel `2i` is cell `2i + 1`.
+                if let Some(cell) = usize::try_from(2 * i + 1).ok().and_then(|c| row.get_mut(c)) {
+                    *cell = cell.saturating_add(u8::try_from(add).unwrap_or(u8::MAX));
+                }
+            }
+        }
+    }
+
+    /// Spreads each block's value, kept in one cell by [`Field::stamp`],
+    /// over the block's pixels, those within the halo at zero: the field
+    /// then reads as one computed pixel by pixel. Rows off the screen keep
+    /// their value. Once a band's fire is stamped, before its pixels are
+    /// drawn.
+    pub(super) fn expand(&mut self) {
+        for j in self.top.div_euclid(2)..=self.bottom().div_euclid(2) {
+            let Some(values) = self
+                .block_row(j)
+                .and_then(|keep| self.cells.get(keep))
+                .copied()
+            else {
                 continue;
             };
-            let (Some(row), Some(&halo)) = (self.cells.get_mut(index), self.halo.get(index)) else {
-                continue;
-            };
-            // Left of the halo, then right of it.
-            let left = *columns.start()..=(*columns.end()).min(halo.first - 1);
-            let right = (*columns.start()).max(halo.last + 1)..=*columns.end();
-            let runs = if halo.is_empty() {
-                // The whole run, then none.
-                let past = *columns.end() + 1;
-                [columns, past..=past - 1]
-            } else {
-                [left, right]
-            };
-            for run in runs {
-                let (first, last) = (*run.start(), *run.end());
-                let (Ok(from), Ok(to)) = (usize::try_from(first + 1), usize::try_from(last + 1))
+            for y in [2 * j, 2 * j + 1] {
+                if !(0..HEIGHT_I32).contains(&y) {
+                    continue;
+                }
+                let Ok(index) = usize::try_from(y - self.top) else {
+                    continue;
+                };
+                let (Some(row), Some(&halo)) = (self.cells.get_mut(index), self.halo.get(index))
                 else {
                     continue;
                 };
-                let Some(cells) = row.get_mut(from..=to) else {
-                    continue;
-                };
-                let mut dx = first * PX - stamp.x;
-                for cell in cells {
-                    let distance2 = dx * dx + dy2;
-                    dx += PX;
-                    if distance2 >= radius2 {
-                        continue;
-                    }
-                    // 1 - d²/r², in Q12.
-                    let fall = 4_096 - ((distance2 * inverse) >> 16);
-                    let add = ((((fall * fall) >> 12) * stamp.weight) + 2_048) >> 12;
-                    *cell = cell.saturating_add(u8::try_from(add).unwrap_or(u8::MAX));
+                // Pixel `x` is cell `x + 1`; its block's value is in the
+                // cell of the block's first pixel.
+                for (x, cell) in (0..WIDTH_I32).zip(row.iter_mut().skip(1)) {
+                    let kept = usize::try_from(x & !1).map_or(0, |first| first + 1);
+                    *cell = if halo.contains(x) {
+                        0
+                    } else {
+                        values.get(kept).copied().unwrap_or(0)
+                    };
                 }
             }
         }
@@ -594,16 +636,6 @@ impl Field {
             && cell(below, x + 1) > SURFACE;
         (!inside && dither <= 12) || centre > threshold
     }
-}
-
-/// The first whole pixel at or after `q8`.
-const fn ceil_px(q8: i32) -> i32 {
-    -((-q8) >> 8)
-}
-
-/// The last whole pixel at or before `q8`.
-const fn floor_px(q8: i32) -> i32 {
-    q8 >> 8
 }
 
 /// The field's threshold for each value of the dither, `0.3 + 0.9 × (b +
@@ -659,7 +691,55 @@ pub(super) fn sparks(scene: &Scene, band: &mut Band<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{PX, Tongue, taper};
+    use super::{Field, Flame, PX, TONGUES, Tongue, prepare, taper};
+    use crate::screensaver::scene::{BAND_ROWS_I32, BANDS, Scene};
+
+    #[test]
+    fn the_field_is_computed_a_block_of_two_by_two_at_a_time() {
+        for frame in [0, 97, 260, 411] {
+            let scene = Scene::at(frame);
+            let mut flames = [Flame::FRESH; TONGUES];
+            prepare(&scene, &mut flames);
+            let mut burning = 0;
+            for band in (0..BANDS).rev() {
+                let first = i32::from(band) * BAND_ROWS_I32;
+                let next = (band > 0).then_some(first * PX);
+                let mut field = Field::new(&scene, first, &mut flames, next);
+                field.expand();
+                // The value of pixel `(x, y)`, if on the screen and outside the
+                // halo.
+                let value = |x: i32, y: i32| {
+                    let row = usize::try_from(y - field.top).ok()?;
+                    let halo = field.halo.get(row)?;
+                    let screen = (0..64).contains(&y) && (0..128).contains(&x);
+                    let column = usize::try_from(x + 1).ok()?;
+                    (screen && !halo.contains(x)).then(|| field.cells[row][column])
+                };
+                for y in field.top..=field.bottom() {
+                    for x in 0..128 {
+                        let Some(here) = value(x, y) else {
+                            continue;
+                        };
+                        burning += usize::from(here > 0);
+                        // Its block's other pixels, where they are in the
+                        // field and outside the halo.
+                        for (bx, by) in [(x ^ 1, y), (x, y ^ 1), (x ^ 1, y ^ 1)] {
+                            if let Some(other) = value(bx, by) {
+                                assert_eq!(
+                                    here, other,
+                                    "frame {frame}, ({x}, {y}) and ({bx}, {by})"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(
+                burning > 500,
+                "frame {frame}: the fire burns ({burning} cells)"
+            );
+        }
+    }
 
     #[test]
     fn a_flame_tapers_to_half_a_pixel() {

@@ -334,13 +334,15 @@ pub(super) fn shade(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Mem
     let first = usize::from(band) * BAND_ROWS;
     let thresholds = fire::thresholds();
     // Read where it lies: a copy would put its 836 bytes on the stack.
-    let field: &fire::Field = match &mut memo.field {
+    let field: &mut fire::Field = match &mut memo.field {
         Some(field) if field.covers(rows.start) => field,
         slot => {
             let next = (band > 0).then_some(rows.start * PX);
             slot.insert(fire::Field::new(&scene, rows.start, &mut memo.flames, next))
         }
     };
+    field.expand();
+    let field: &fire::Field = field;
     // The wall's dashes run 9 pixels a second outside, 7 inside the
     // other way, in Q8.
     let outer_run = i32::try_from(scene.frame * 1_152 / 10).unwrap_or(0);

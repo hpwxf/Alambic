@@ -1521,8 +1521,8 @@ trigger inputs), the screensaver started over it.
    (`INSTANCES=4 scripts/profile-supersaw.sh`, noise into CV1 and CV2), or
    the heaviest patch at hand, the screensaver started by
    `cargo probe screensaver`, then `cargo probe stats --fresh 60`: `tick`'s
-   maximum near half the period (497 µs on 2026-12-18), `period`'s maximum
-   as without the screensaver, and no audible glitch.
+   maximum under half the period (435 µs on 2026-12-18, `render`'s 390 µs),
+   `period`'s maximum as without the screensaver, and no audible glitch.
 4. `SETUP`'s rotation on, then the screensaver: the picture upside down,
    whole, never garbled; the same with a column shift.
 5. `cargo probe screensaver` over an applet's screen: the screensaver as from
@@ -1710,9 +1710,12 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 ## What is not tested yet
 
 * **9.3t, the screensaver on the module** (journal/D-070): its
-  cost (step 3) was measured on 2026-12-18, from the probe; the picture on
-  the panel, the rotation and the column shift (steps 1 and 4) and the
-  probe's refusal over `SETUP` (step 5) are not seen yet.
+  cost (step 3) was measured on 2026-12-18, from the probe, and its picture
+  seen on the panel (step 1) the same day, the fire's variants compared by
+  eye; the rotation and the column shift (step 4) and the probe's refusal
+  over `SETUP` (step 5) are not seen yet. A step put off on a tick an
+  applet has loaded is tested on the host only: no patch at hand loads a
+  tick that much.
 * **9.3o step 8 through the panel** (journal/D-067): the flash writes
   under the data cache were run from the probe (step 10, 2026-12-14:
   `slot check`, 200 rounds; a patch and the settings saved, then read

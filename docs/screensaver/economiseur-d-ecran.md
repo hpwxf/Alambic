@@ -13,6 +13,8 @@ Ce qu'il faut retenir :
   - le liquide : deux ondes sinusoïdales tramées ;
   - les bulles : des cycles de vie paramétrés.
 - **Le découpage en 49 ticks ne change aucun pixel.** Ce qu'il a coûté en complexité, c'est de quoi reprendre le travail là où le tick précédent l'a laissé.
+- **Le champ du feu est calculé par blocs de 2 × 2 pixels**, puis lu pixel par pixel : 18 % de moins au pire tick, pour une image qui ne se distingue presque pas.
+- **Un tick déjà chargé par les applets reporte son étape** au tick suivant : l'économiseur prend du retard, la boucle jamais.
 
 Deux compagnons accompagnent ce document :
 
@@ -29,7 +31,8 @@ Deux compagnons accompagnent ce document :
 6. [Le même dessin en entiers](#6-le-même-dessin-en-entiers)
 7. [49 ticks par image : ce qu'il a fallu ajouter](#7-49-ticks-par-image--ce-quil-a-fallu-ajouter)
 8. [Mesures](#8-mesures)
-9. [Le prototype Python](#le-prototype-python)
+9. [Évolutions : pistes retenues et écartées](#9-évolutions--pistes-retenues-et-écartées)
+10. [Le prototype Python](#le-prototype-python)
 
 ## 1. Une image est une fonction du temps
 
@@ -102,7 +105,7 @@ Chaque langue a ses propres paramètres :
 
 ![Deux disques proches ajoutent chacun une bosse ; leur somme franchit le seuil sur une seule plage : ils fusionnent](05-metaballs.svg)
 
-Chaque disque ajoute `poids · (1 − d²/r²)²` au champ, une bosse lisse qui tombe à zéro au bord. Le champ est une grille d'un octet par pixel, saturée à 1,0. Deux disques proches donnent une forme unique : c'est le principe des metaballs (Blinn, 1982). Comme le champ est une somme, une flammèche reste soudée à la flamme au départ, puis s'en détache d'elle-même.
+Chaque disque ajoute `poids · (1 − d²/r²)²` au champ, une bosse lisse qui tombe à zéro au bord. Le champ est une grille d'un octet par pixel, saturée à 1,0, calculée par blocs de 2 × 2 (voir plus bas). Deux disques proches donnent une forme unique : c'est le principe des metaballs (Blinn, 1982). Comme le champ est une somme, une flammèche reste soudée à la flamme au départ, puis s'en détache d'elle-même.
 
 Le champ se lit en deux règles :
 
@@ -118,7 +121,17 @@ Deux détails tiennent la promesse « aucun pixel allumé en continu » :
 - **la trame se déplace à chaque image** : son origine avance de 7 cases sur 16, et 7 est premier avec 16, donc chaque pixel voit passer les 16 seuils en 16 images ;
 - **quatre seuils dépassent 1,0** : comme le champ plafonne à 1,0, les valeurs 12 à 15 restent éteintes à l'intérieur.
 
-**Disques larges.** Ils sont tamponnés un pas sur trois (dès 4 px de rayon) ou sur deux (dès 2 px), avec un poids triplé ou doublé. Des disques espacés d'un pixel se recouvrent presque entièrement, et le tamponnage fait l'essentiel du coût d'une image.
+**Disques larges.** Ils sont tamponnés un pas sur trois (dès 4 px de rayon) ou sur deux (dès 2 px), avec un poids triplé ou doublé. Des disques espacés d'un pixel se recouvrent presque entièrement, et le tamponnage est une bonne part du coût d'une image.
+
+### Le champ par blocs de 2 × 2
+
+![À gauche, le champ calculé pour chaque pixel ; à droite, au centre de chaque bloc de 2 × 2 puis recopié sur ses quatre pixels : le contour avance par marches de deux pixels](11-champ-par-blocs.svg)
+
+Le tamponnage ne calcule la bosse d'un disque qu'au centre de chaque bloc de 2 × 2 pixels, soit quatre fois moins de valeurs. Pendant le tamponnage, la valeur d'un bloc est rangée dans la case de son premier pixel. Juste avant le dessin de la bande, un étalement la recopie sur les quatre pixels du bloc et remet le halo à zéro. Le contour et la trame se lisent ensuite pixel par pixel, comme avant :
+
+- **le grain de l'intérieur garde la pleine résolution** : la valeur est la même sur un bloc, mais le seuil de Bayer change d'un pixel à l'autre ;
+- **le contour avance par marches de 2 px** là où il est en biais (flammes couchées le long du verre, flancs des pointes). En mouvement, on ne le remarque presque pas ;
+- **un disque compte au moins un pixel de rayon** : plus fin, il pourrait passer entre les centres des blocs, et les pointes disparaîtraient.
 
 ## 4. Le liquide et les bulles
 
@@ -191,9 +204,10 @@ Les bandes font 4 lignes et se dessinent de bas en haut, car les chemins montent
 | **Reprise des chemins** | Sans elle, chaque bande reparcourrait chaque chemin depuis son pied, soit 16 fois le travail. Chaque langue garde son point de reprise (position, direction, rang du pas) : le premier pas dont le disque peut atteindre la bande suivante. Il faut compter le rayon du disque, donc reprendre un peu sous la limite. |
 | **Arrêt anticipé** | Un chemin qui passe 8 px au-dessus de la bande est abandonné pour elle. La marge de 8 px vient du glissement le long du verre, qui peut redescendre d'un dixième de pixel par pas. |
 | **Tick de préparation** | Une flammèche part de la pointe de sa flamme, mais les bandes du bas n'atteignent pas cette pointe. Avant, la première bande devait parcourir en entier les chemins dont la flammèche était en l'air. Le tick P trouve ces pointes d'avance et remet les reprises au pied. |
-| **Tamponnage en deux ticks** | Le tamponnage fait environ 90 % du coût d'une bande dense. Les langues paires sont tamponnées au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks. |
-| **Dessin à part** | Le tick D classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles. Ce n'est plus que 10 % du coût. |
-| **Coupes sans effet visible** | Rien n'est tamponné dans le halo, où le résultat serait effacé. L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel. |
+| **Tamponnage en deux ticks** | Avant ce partage, le tamponnage faisait environ 90 % du coût d'une bande dense. Les langues paires sont tamponnées au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks. |
+| **Dessin à part** | Le tick D étale le champ des blocs sur leurs pixels, classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles. |
+| **Report sur un tick chargé** | Une étape ne se fait que si le tick a utilisé moins de la moitié de sa période quand elle arrive (`Clock::now_micros` depuis le début du tick). Sinon, le tick suivant la fait, et l'image prend un tick de retard. Le tick libre entre deux images absorbe un report. Au-delà, l'image sort en retard, les suivantes rattrapent sur leur propre tick libre, et l'économiseur saute une image plutôt que d'en devoir plus de deux. |
+| **Coupes sans effet visible** | L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel. |
 
 ![Sans reprise, chaque bande reparcourt le chemin depuis le pied ; avec reprise, le chemin est parcouru une fois, morceau par morceau](09-reprise-des-chemins.svg)
 
@@ -207,7 +221,7 @@ Les bandes font 4 lignes et se dessinent de bas en haut, car les chemins montent
 
 ## 8. Mesures
 
-Patch lourd sur le module : 4 `SUPERSAW` avec du bruit sur CV1 et CV2, l'économiseur lancé par `cargo probe screensaver`. Le pire tick de dessin prend 454 µs. La période maximale de la boucle est de 1 011 µs, comme sans l'économiseur. Le code occupe 9,9 Kio d'ITCM, compilé pour la taille. Le pixel le plus sollicité est allumé 75 % du temps, et 1,50 s d'affilée au plus.
+Patch lourd sur le module : 4 `SUPERSAW` avec du bruit sur CV1 et CV2, l'économiseur lancé par `cargo probe screensaver`. Le pire tick de dessin prend 390 µs, 168 µs en moyenne. La période maximale de la boucle est de 1 011 µs, comme sans l'économiseur. Le code occupe 10,0 Kio d'ITCM, compilé pour la taille. Le pixel le plus sollicité est allumé 76 % du temps, et 1,50 s d'affilée au plus.
 
 `render` maximal sur le module, variante par variante (µs). La période de la boucle est de 1 000 µs.
 
@@ -222,9 +236,42 @@ Patch lourd sur le module : 4 `SUPERSAW` avec du bruit sur CV1 et CV2, l'économ
 | 16 bandes, 1 par tick | lourd | 936 |
 | tamponnage puis dessin, 2 ticks | lourd | 828 |
 | tamponnage en 2 ticks, puis dessin | lourd | 434 |
-| **idem, compilé pour la taille (retenu)** | lourd | **454** |
+| idem, compilé pour la taille | lourd | 454 |
+| **+ champ par blocs de 2 × 2 (retenu)** | lourd | **390** |
 
-Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus.
+Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus. Le champ par blocs a ensuite retiré 15 à 18 % au pire tick, pour environ 200 octets de code.
+
+## 9. Évolutions : pistes retenues et écartées
+
+### Le découpage
+
+| Piste | Verdict | Pourquoi |
+|---|---|---|
+| Une image entière par tick | écartée | 2,2 ms au pire tick, plus de deux périodes de boucle. |
+| Bandes de 16, puis 8 lignes | écartées | 2,2 ms puis 1,1 ms au pire tick. |
+| **Bandes de 4 lignes, reprise des chemins, tick de préparation** | retenues | 0,9 ms au pire tick, pour 16 fois moins de marche des chemins. |
+| **Tamponnage coupé en deux ticks** | retenu | 0,43 ms au pire tick : la somme saturée ne dépend pas de l'ordre. |
+| Bandes de hauteurs inégales, fines là où le feu est dense | écartée | Le découpage en ticks suffisait. |
+| Dessin compilé pour la vitesse (`opt-level = 3`, dans `oc-dsp`) | écartée | −4 % au pire tick pour 2,9 Kio d'ITCM en plus. |
+| Démarrer chaque image un tick plus tard | écartée | Le calcul lourd d'une applet (démarrage, changement de paramètre) tombe à n'importe quelle étape : décaler le départ déplace la coïncidence sans l'éviter. |
+| **Reporter l'étape d'un tick déjà chargé** | retenue | Une étape est découpée pour tenir dans une demi-période ; si le tick en a déjà utilisé la moitié, elle attend le tick suivant. |
+
+### Le feu
+
+Quatre façons moins chères de dessiner le feu ont été comparées sur le module, en changeant de variante pendant que l'économiseur tournait. Toutes avec le patch lourd, 40 s chacune, dans la même séance ; `.text` est l'écart de taille si la variante remplaçait le champ par pixel :
+
+| Variante | `render` moyen (µs) | Pire tick (µs) | `.text` (octets) | Ce qu'on voit | Verdict |
+|---|---|---|---|---|---|
+| Champ par pixel (avant) | 185 | 466 | — | la référence | remplacée |
+| Tirage : chaque disque tamponné à pile ou face, deux fois plus lourd | 156 | 386 | +4 | flammes cassées en morceaux qui sautent d'une image à l'autre | écartée |
+| Trame en bruit blanc, retirée à chaque image | 185 | 464 | +20 | intérieur granuleux qui grésille | écartée |
+| Particules : points semés dans chaque disque, sans somme ni seuil | 152 | 376 | +36 | une poussière, la forme des flammes se perd | écartée |
+| **Champ par blocs de 2 × 2** | **167** | **384** | +188 | très proche de la référence, contour en marches de 2 px | **retenue** |
+| Témoin : aucun disque tamponné | 125 | 299 | −764 | pas de feu | mesure seulement |
+
+Le témoin montre qu'une fois le découpage fait, le tamponnage n'est plus l'essentiel du pire tick. Même sans rien tamponner, la marche des chemins, la préparation et le dessin des bandes (liquide, bulles) laissent 299 µs. Aucune variante du tamponnage ne peut donc gagner plus d'un tiers.
+
+Le prototype avait déjà écarté le « Doom fire », un automate cellulaire : illisible en 1 bit. Il demanderait en plus un tampon de chaleur gardé d'une image à l'autre, de 4 à 8 Kio, et ne lécherait pas le verre.
 
 ## Le prototype Python
 
@@ -244,5 +291,6 @@ Ce qui distingue le firmware du prototype :
 - **les entiers** à la place des flottants (section 6) ;
 - **le hachage `lowbias32`** à la place de `random.Random` : les langues, les sites des bulles et les étincelles suivent les mêmes lois, mais pas les mêmes tirages. Les images se ressemblent sans être identiques ;
 - **le tamponnage d'un disque large sur deux ou trois** avec un poids compensé ;
+- **le champ du feu calculé par blocs de 2 × 2 pixels**, son contour en marches de 2 px ;
 - **le reflet glissant sur la paroi** du prototype, que son liquide recouvrait, a disparu ;
 - **le découpage en 49 étapes** et tout ce qu'il a ajouté (section 7), qui ne change aucun pixel.

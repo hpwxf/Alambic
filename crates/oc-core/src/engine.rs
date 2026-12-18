@@ -449,10 +449,14 @@ where
         self.ticks_since_render = self.ticks_since_render.saturating_add(1);
         let sending = self.next_page.is_some();
         // The screensaver draws at its own pace, whatever the render
-        // interval, a step a tick (journal/D-070).
+        // interval, a step a tick, and only on a tick that has used less
+        // than half its period: a step is split to take less than the other
+        // half, and a heavy applet's tick puts it off to the next
+        // (journal/D-070).
         let due = if let Screen::Screensaver(saver) = &mut self.screen {
             saver.advance(elapsed);
-            saver.busy()
+            let used = self.clock.now_micros().wrapping_sub(started);
+            saver.busy() && used < u64::from(self.tick_period_micros / 2)
         } else {
             self.ticks_since_render >= self.render_interval
         };

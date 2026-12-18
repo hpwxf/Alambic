@@ -288,7 +288,7 @@ rayon du disque r = r₀ · (1 − u)^0,6 + 0,5</div>
       <figcaption>Chaque disque ajoute <code>poids · (1 − d²/r²)²</code> au champ, une bosse lisse qui tombe à zéro au bord. Deux disques proches font une forme unique : c'est le principe des metaballs (Blinn, 1982).</figcaption>
     </figure>
     <div>
-      <p>Le champ est une grille d'un octet par pixel, saturé à 255 (1,0). On le lit en deux règles :</p>
+      <p>Le champ est une grille d'un octet par pixel, saturé à 255 (1,0). Il est calculé par blocs de 2 × 2 : la bosse d'un disque n'est évaluée qu'au centre de chaque bloc, puis recopiée sur ses quatre pixels. On le lit ensuite pixel par pixel, en deux règles :</p>
       <ul>
         <li><b>surface</b> : un pixel est « dans le feu » si le champ dépasse 0,25 ;</li>
         <li><b>contour</b> : un pixel dans le feu dont l'un des quatre voisins ne l'est pas. Il s'allume, sauf pour 3 des 16 valeurs de la trame.</li>
@@ -403,9 +403,10 @@ allumé si v > 0,72 + 0,28 · (Bayer + 0,5) / 16</div>
     <div class="step"><b>Reprise des chemins</b><span>Sans elle, chaque bande reparcourait chaque chemin depuis son pied, soit 16 fois le travail. Chaque langue garde donc son point de reprise (position, direction, rang du pas). C'est le premier pas dont le disque peut atteindre la bande suivante : il faut compter le rayon, donc reprendre un peu sous la limite.</span></div>
     <div class="step"><b>Arrêt anticipé</b><span>Un chemin qui passe 8 px au-dessus de la bande est abandonné pour elle. La marge de 8 px vient du glissement le long du verre, qui peut redescendre d'un dixième de pixel par pas.</span></div>
     <div class="step"><b>Tick de préparation</b><span>Une flammèche part de la pointe de sa flamme, mais les bandes du bas n'atteignent pas cette pointe. Avant, la première bande devait parcourir en entier les chemins dont la flammèche était en l'air. Le tick P trouve ces pointes d'avance et remet les reprises au pied.</span></div>
-    <div class="step"><b>Tamponnage en deux ticks</b><span>Le tamponnage représente environ 90 % du coût d'une bande dense. On le partage : les langues paires au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks.</span></div>
-    <div class="step"><b>Dessin à part</b><span>Le tick D classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles. Ce n'est plus que 10 % du coût.</span></div>
-    <div class="step"><b>Coupes sans effet visible</b><span>On ne tamponne rien dans le halo, où le résultat serait effacé, et on garde la règle « un disque large sur deux ou trois ». L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel.</span></div>
+    <div class="step"><b>Tamponnage en deux ticks</b><span>Avant ce partage, le tamponnage représentait environ 90 % du coût d'une bande dense. On le partage : les langues paires au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks.</span></div>
+    <div class="step"><b>Dessin à part</b><span>Le tick D étale le champ des blocs sur leurs pixels, classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles.</span></div>
+    <div class="step"><b>Report sur un tick chargé</b><span>Une étape ne se fait que si le tick a utilisé moins de la moitié de sa période quand elle arrive ; sinon, le tick suivant la fait. Le tick libre entre deux images absorbe un report ; au-delà, l'image sort en retard, et l'économiseur saute une image plutôt que d'en devoir plus de deux.</span></div>
+    <div class="step"><b>Coupes sans effet visible</b><span>On garde la règle « un disque large sur deux ou trois ». L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel.</span></div>
   </div>
 
   <figure>
@@ -439,16 +440,16 @@ allumé si v > 0,72 + 0,28 · (Bayer + 0,5) / 16</div>
 </div></section>
 
 <section class="band alt" id="mesures"><div class="wrap">
-  <h2>De 2,2 ms à 0,45 ms au pire tick</h2>
+  <h2>De 2,2 ms à 0,39 ms au pire tick</h2>
   <div class="kpis">
-    <div><span class="big">454 µs</span><small>pire tick de dessin, 4 SUPERSAW et bruit sur CV1 et CV2</small></div>
+    <div><span class="big">390 µs</span><small>pire tick de dessin, 4 SUPERSAW et bruit sur CV1 et CV2</small></div>
     <div><span class="big">1 011 µs</span><small>période maximale de la boucle, comme sans l'économiseur</small></div>
-    <div><span class="big">9,9 Kio</span><small>de code (ITCM), compilé pour la taille</small></div>
-    <div><span class="big">75 %</span><small>temps d'allumage du pixel le plus sollicité ; 1,50 s d'affilée au plus</small></div>
+    <div><span class="big">10,0 Kio</span><small>de code (ITCM), compilé pour la taille</small></div>
+    <div><span class="big">76 %</span><small>temps d'allumage du pixel le plus sollicité ; 1,50 s d'affilée au plus</small></div>
   </div>
   <p>Ci-dessous, le <code>render</code> maximal mesuré sur le module, variante par variante (µs). La ligne pointillée marque la période de 1 000 µs. Les variantes du haut ont été mesurées avec un patch léger, celles du bas avec le patch lourd.</p>
   <div class="bars" id="bars"></div>
-  <p>Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse (<code>opt-level 3</code>) ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus : le dessin est resté compilé pour la taille.</p>
+  <p>Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse (<code>opt-level 3</code>) ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus : le dessin est resté compilé pour la taille. Le champ par blocs de 2 × 2 a ensuite retiré 15 à 18 % au pire tick, pour environ 200 octets de code. Le tirage aléatoire des disques, la trame en bruit blanc et les particules ont été essayés et écartés : ils gagnaient autant ou rien, et abîmaient les flammes.</p>
 </div></section>
 
 <script>
@@ -479,8 +480,9 @@ function scene(f){
   f=((f%N)+N)%N;if(memo.has(f))return memo.get(f);
   const cx=64+4*Math.sin(cyc(2,f)),cy=-60+3*Math.sin(cyc(3,f)+1);
   const F=new Float32Array(W*H),paths=[],px=new Uint8Array(W*H),zone=new Uint8Array(W*H),dist=new Float32Array(W*H);
-  const add=(bx,by,r,w)=>{const y0=Math.max(0,Math.ceil(by-r)),y1=Math.min(H-1,Math.floor(by+r)),x0=Math.max(0,Math.ceil(bx-r)),x1=Math.min(W-1,Math.floor(bx+r));
-    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const d=((x-bx)**2+(y-by)**2)/(r*r);if(d<1)F[y*W+x]+=w*(1-d)**2}};
+  // By blocks of 2 × 2, as the firmware: the bump at each block's centre, on its four pixels; a disc at least a pixel wide.
+  const add=(bx,by,r,w)=>{r=Math.max(r,1);const j0=Math.max(0,Math.floor((by-r-0.5)/2)),j1=Math.min(H/2-1,Math.floor((by+r)/2)),i0=Math.max(0,Math.floor((bx-r-0.5)/2)),i1=Math.min(W/2-1,Math.floor((bx+r)/2));
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const d=((2*i+0.5-bx)**2+(2*j+0.5-by)**2)/(r*r);if(d<1){const v=w*(1-d)**2;F[2*j*W+2*i]+=v;F[2*j*W+2*i+1]+=v;F[(2*j+1)*W+2*i]+=v;F[(2*j+1)*W+2*i+1]+=v}}};
   TG.forEach((t,i)=>{const pts=walk(t,f,cx,cy),discs=[];
     for(const[x,y,u,s]of pts){const r=t.r0*(1-u)**0.6+0.5,k=r>=4?3:r>=2?2:1;if(s%k)continue;add(x,y,r,0.22*k);discs.push([x,y,r])}
     const e=(((t.em*f)%N)/N+t.ph/TAU)%1;let em=null;
@@ -590,7 +592,7 @@ setPlay(playing);draw();if(playing)requestAnimationFrame(tick);
  s+=`<text x="${x0+49*cw+6}" y="112" text-anchor="end" fill="var(--mut)">tick libre</text>`;
  g.innerHTML=s}
 
-{const rows=[['4 bandes de 16 lignes, 1 par tick',2231,'léger'],['8 bandes de 8 lignes',1172,'léger'],['+ dessin compilé pour la vitesse',1126,'léger'],['+ reprise des chemins',1114,'léger'],['+ tick de préparation',1210,'léger'],['16 bandes de 4 lignes',889,'léger'],['16 bandes, 1 par tick',936,'lourd'],['tamponnage puis dessin, 2 ticks',828,'lourd'],['tamponnage en 2 ticks, puis dessin',434,'lourd'],['idem, compilé pour la taille (retenu)',454,'lourd',1]];
+{const rows=[['4 bandes de 16 lignes, 1 par tick',2231,'léger'],['8 bandes de 8 lignes',1172,'léger'],['+ dessin compilé pour la vitesse',1126,'léger'],['+ reprise des chemins',1114,'léger'],['+ tick de préparation',1210,'léger'],['16 bandes de 4 lignes',889,'léger'],['16 bandes, 1 par tick',936,'lourd'],['tamponnage puis dessin, 2 ticks',828,'lourd'],['tamponnage en 2 ticks, puis dessin',434,'lourd'],['idem, compilé pour la taille',454,'lourd'],['+ champ par blocs de 2 × 2 (retenu)',390,'lourd',1]];
  $('bars').innerHTML=rows.map(([l,v,p,w])=>`<div class="bar${w?' win':''}"><span>${l} <small style="color:var(--mut)">(${p})</small></span><div class="t"><i style="width:${(v/2400*100).toFixed(1)}%"></i></div><span>${v.toLocaleString('fr-FR')}</span></div>`).join('')}
 }
 </script>
