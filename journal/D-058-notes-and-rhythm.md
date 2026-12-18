@@ -410,7 +410,9 @@ through `save_state` / `load_state`, written as bytes in the file.
   beats (`120 BPM` a pulse each half second) and where a clock divider or a ×1 output gives one a beat: on such a
   clock `1/16` lasted a quarter note. The same twelve grids are now named for a clock of beats, a period a quarter
   note: `1/2`, `1/2T`, `1/4` (at start), `1/4T` down to `1/64`, `1/64T`, the finest a value a musician meets, where
-  `1/256T` was not. The durations, the plans and the settings' indices do not change, only their names.
+  `1/256T` was not. The durations, the plans and the settings' indices do not change, only their names, but for
+  `1/2T`, whose unit was a period and a half where a half-note triplet is 4/3 of one (`1/8T` before, as wrong on a
+  clock of sixteenths): three in a group of four as before, six in eight where it gave five.
 
 <a id="r-new-group-mark"></a>
 

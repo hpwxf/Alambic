@@ -144,7 +144,7 @@ impl Grid {
     const fn per_period(self) -> (u32, u32) {
         match self {
             Self::Half => (1, 2),
-            Self::HalfTriplet => (2, 3),
+            Self::HalfTriplet => (3, 4),
             Self::Quarter => (1, 1),
             Self::QuarterTriplet => (3, 2),
             Self::Eighth => (2, 1),
@@ -891,6 +891,11 @@ mod tests {
         assert_eq!(Grid::Half.units(3), 2, "rounded: the group stays whole");
         assert_eq!(Grid::Half.units(1), 1, "at least one");
         assert_eq!(Grid::HalfTriplet.units(4), 3);
+        // A half-note triplet: three in two half notes, four periods; six
+        // in eight, nine in twelve; its unit 4/3 of a period.
+        assert_eq!(Grid::HalfTriplet.units(8), 6);
+        assert_eq!(Grid::HalfTriplet.units(12), 9);
+        assert_eq!(Grid::HalfTriplet.ticks(), 64);
         assert_eq!(Grid::QuarterTriplet.units(4), 6);
         assert_eq!(Grid::EighthTriplet.units(4), 12);
         assert_eq!(Grid::Sixteenth.units(4), 16);
