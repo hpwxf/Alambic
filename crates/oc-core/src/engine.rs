@@ -27,7 +27,6 @@ use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
 use serde::{Deserialize, Serialize};
 
-use crate::cache::Cache;
 use crate::patch::{Malformed, PatchDirectory, PatchOutcome, PatchRequest, Restored};
 use crate::patches::{PatchPage, PatchPageOutcome};
 use crate::platform::{
@@ -36,6 +35,7 @@ use crate::platform::{
 };
 use crate::playback::Patch;
 use crate::profile::{Profile, Stage};
+use crate::render_cache::RenderCache;
 use crate::replace::{Choice, ReplacePage};
 use crate::routing::RoutingPage;
 use crate::screensaver::Screensaver;
@@ -196,9 +196,9 @@ pub struct Engine<A, O, D, C, K, S> {
     host_outcome: Option<Stored>,
     /// The message drawn over the screen, such as a save's outcome.
     toast: Option<Toast>,
-    /// What the screen in front keeps between ticks to draw faster
-    /// (journal/D-new-front-cache).
-    cache: Cache,
+    /// What the drawing of the screen in front hands on from one tick to
+    /// the next within a frame (journal/D-new-render-cache).
+    render_cache: RenderCache,
     /// Where the time of the ticks went (journal/D-029).
     profile: Profile,
     /// Fine counter at the start of the previous tick, for the period.
@@ -309,7 +309,7 @@ where
             host_save: false,
             host_outcome: None,
             toast: None,
-            cache: Cache::Empty,
+            render_cache: RenderCache::Empty,
             profile,
             previous_fine: None,
             forced_outputs: [None; CV_CHANNELS],
@@ -572,7 +572,7 @@ where
         self.buttons = ButtonReader::new();
         self.boot_buttons = ButtonEvents::default();
         self.screen = Screen::Splash;
-        self.cache = Cache::Empty;
+        self.render_cache = RenderCache::Empty;
         self.tick_count = 0;
         self.previous_micros = None;
         self.previous_fine = None;
@@ -838,7 +838,7 @@ where
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
             Screen::Screensaver(ref mut saver) => {
-                return saver.render(self.display.frame_mut(), self.cache.screensaver());
+                return saver.render(self.display.frame_mut(), self.render_cache.screensaver());
             }
             Screen::App | Screen::Splash => {
                 let frame = self.display.frame_mut();

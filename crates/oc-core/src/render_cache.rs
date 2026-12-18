@@ -1,0 +1,60 @@
+//! The render cache (journal/D-new-render-cache): what the drawing of the
+//! screen in front hands on from one tick to the next, within a frame
+//! drawn over several ticks.
+//!
+//! One block for whichever screen is in front, the running applet's, a
+//! page or the screensaver; the audio interrupt and the applets' updates
+//! never use it, and the applets playing behind keep their own state, and
+//! their buffers in the arena (journal/D-062). Its content lasts a frame
+//! at most: a user fills what it reads in the frame's first step, and
+//! relies on nothing an earlier frame, or another user, left. Each user
+//! has a variant of [`RenderCache`], so that it stays typed with no
+//! `unsafe`; the block is as large as the largest, within [`BUDGET`].
+
+use crate::screensaver::Memo;
+
+/// The most the render cache may take, in bytes.
+pub const BUDGET: usize = 2_048;
+
+/// The render cache, as the screen that used it last left it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one block for whichever user, as large as the largest: boxing is not an option"
+)]
+pub enum RenderCache {
+    /// Nobody's.
+    #[default]
+    Empty,
+    /// The screensaver's: what a frame's steps hand each other
+    /// (journal/D-new-screensaver).
+    Screensaver(Memo),
+}
+
+const _: () = assert!(size_of::<RenderCache>() <= BUDGET);
+
+impl RenderCache {
+    /// The screensaver's part, taken over from whoever had the render cache.
+    pub fn screensaver(&mut self) -> &mut Memo {
+        if !matches!(self, Self::Screensaver(_)) {
+            *self = Self::Screensaver(Memo::new());
+        }
+        match self {
+            Self::Screensaver(memo) => memo,
+            Self::Empty => unreachable!("the screensaver's part was set just above"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BUDGET, RenderCache};
+
+    #[test]
+    fn a_user_takes_it_over() {
+        let mut render_cache = RenderCache::Empty;
+        render_cache.screensaver();
+        assert!(matches!(render_cache, RenderCache::Screensaver(_)));
+        assert!(size_of::<RenderCache>() <= BUDGET);
+    }
+}

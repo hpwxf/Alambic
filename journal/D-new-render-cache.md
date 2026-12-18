@@ -1,0 +1,76 @@
+# D-new-render-cache — A render cache, handing a frame's drawing on from one tick to the next
+
+| | |
+|---|---|
+| **Identifier** | D-new-render-cache |
+| **Date** | 2026-12-18 |
+| **Author** | Pascal Havé |
+| **Status** | adopted |
+| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache` |
+| **Relations** | its first user, the screensaver of D-new-screensaver; the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
+
+## 1. Context
+
+The screensaver of D-new-screensaver draws a frame over several ticks, a step each, so that no tick outlasts a
+period of the loop. Each step recomputed what the steps before it had already found: the paths of the flames,
+walked from their foot every time; a band's fire, needed by the step that draws it, could not be stamped in an
+earlier one. Handing that on between two ticks needs memory that lives across ticks, for the time of a frame.
+
+The applet and the screen state are rebuilt or replaced at will, and every `Instance` is as large as the largest
+applet (D-038): a few hundred bytes added to one is paid by all. What the screensaver hands on is volatile: each
+frame computes it anew in its first step, and nothing has to survive the frame or a change of screen.
+
+The same need may come to others: a screen whose drawing is too long for one tick, or repeats work from one frame
+to the next.
+
+## 2. Options considered
+
+**Where the memory lives**:
+
+* **A. In the screensaver's own state** (`Screen::Screensaver`): `Screen` grows by as much for every screen.
+* **B. In the arena** (D-062): 256 KiB, leased whole to one instance, in the OCRAM; the screensaver would take it
+  from the applet that holds it.
+* **C. One block in the engine, for the drawing of the screen in front**: an enum of each user's part, held by the
+  engine, taken over by whichever user asks.
+
+**Its size**:
+
+* 4 KiB, room for a future user's buffers;
+* 2 KiB, what the screensaver needs with a margin.
+
+## 3. Decision
+
+* **C**: `oc_core::render_cache::RenderCache`, a field of `Engine`, an enum with one variant per user and
+  `Empty`; a user asks for its part (`RenderCache::screensaver`), which resets the block when it held another's;
+* only the drawing of the screen in front uses it: never the audio interrupt, nor an applet's `update`;
+* its size bounded by `render_cache::BUDGET`, 2 KiB, checked at compile time;
+* the engine empties it on reset; otherwise it keeps what the last user left until another takes it over;
+* its content lasts a frame at most: a user fills what it reads within the frame, in the frame's first step, and
+  relies on nothing an earlier frame left; within a frame, its steps hand each other their results through it.
+
+## 4. Why
+
+* **C rather than A**: the block is shared by whoever is in front, so its cost is paid once, not by every screen.
+* **C rather than B**: the arena belongs to the instance that leased it; the screensaver taking it would make the
+  applet behind lose its buffer.
+* **2 KiB rather than 4 KiB**: the screensaver keeps there its flames' paths and a band's field of fire (6 rows of
+  130 cells); the DTCM's last bank has the room without growing the TCM split (D-038), and a larger budget, up to
+  4 KiB, can follow a user that needs it.
+* **Measured on the module** (2026-12-18, eight bands a frame, a light patch): the paths kept took a band's render
+  from 704 to 629 µs on average (a table of sines kept there too, 619 µs, went back to the stack to leave the
+  field its room); it is also what lets a band's fire be stamped over two ticks before the tick that draws it,
+  which brought the heaviest step of a frame to 454 µs under four `SUPERSAW` (D-new-screensaver).
+
+## 5. What would change our mind
+
+* A user wanting more than 4 KiB of such data: send it to the arena.
+* A second user in front with the screensaver's frame under way, such as a toast drawn over it: each user's part
+  would then need a block of its own.
+
+## Revisions
+
+<a id="r0"></a>
+### R0 — 2026-12-18
+
+Initial decision: a block of 2 KiB in the engine for the drawing of the screen in front, its content lasting a
+frame; its first user the screensaver's paths of flames and a band's field of fire.

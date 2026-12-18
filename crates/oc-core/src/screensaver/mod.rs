@@ -92,7 +92,7 @@ impl Screensaver {
     /// outlasts a period of the loop (journal/D-new-screensaver).
     ///
     /// `memo` carries what a step hands on to the next, in the engine's
-    /// cache: the bands are drawn from the bottom up.
+    /// render cache: the bands are drawn from the bottom up.
     pub fn render(&mut self, target: &mut FrameBuffer, memo: &mut Memo) -> bool {
         if self.band == 0 {
             self.waited = self.waited.saturating_sub(FRAME_MICROS);

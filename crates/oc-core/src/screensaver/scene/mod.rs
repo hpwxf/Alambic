@@ -9,7 +9,7 @@
 //! the panel's (eight rows a byte, a page of 128 bytes after another).
 //! What one step hands on to the next (the flames' paths, the fire's field
 //! of the band under way, the table of sines) is kept in a [`Memo`], in the
-//! engine's cache: none of it outlives the frame.
+//! engine's render cache: none of it outlives the frame.
 //!
 //! No pixel stays lit (`tests/screensaver.rs` measures it over the loop):
 //! the fire's dither moves every frame and stops short of its four highest
@@ -43,12 +43,13 @@ const _: () = assert!(8_usize.is_multiple_of(PART_ROWS) && BAND_ROWS.is_multiple
 /// bottom up.
 pub(super) const BANDS: u8 = 16;
 
-/// What a frame's preparation and its bands hand on to the next one up,
-/// kept between two ticks in the engine's cache of the screen in front
-/// (`oc_core::cache`): how far each flame's path was followed and where
-/// the tips are, so that a frame follows each path once rather than once a
-/// band. Rebuilt by every frame's preparation ([`prepare`]): whatever it
-/// held before is never read.
+/// What a frame's steps hand on to the next, kept between two ticks in
+/// the engine's render cache (`oc_core::render_cache`): how far each
+/// flame's path was followed and where the tips are, so that a frame
+/// follows each path once rather than once a band, and the fire's field
+/// of the band under way, stamped over [`STAMPS`] ticks before the one
+/// that draws it. Rebuilt by every frame's preparation ([`prepare`]):
+/// nothing an earlier frame left is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Memo {
     /// Each tongue of flame's path.
