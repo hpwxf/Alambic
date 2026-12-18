@@ -36,7 +36,7 @@ pub struct Ranks {
     pub edits: Edits,
 }
 
-/// What the editor set on a step, over its drawn beat (journal/D-new-weave):
+/// What the editor set on a step, over its drawn beat (journal/D-073):
 /// the first voice plays the step as the edit says, the other voices read
 /// the drawn ranks under it, swayed by the edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

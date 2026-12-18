@@ -898,7 +898,7 @@ pub enum AppId {
     /// `MELODY`'s rhythm alone, its durations shared over groups of clock
     /// periods, in four voices, three derived from the first: triggers,
     /// gates, accents and the loop's start, for `NOTES` or any applet to
-    /// read (journal/D-058, D-new-weave).
+    /// read (journal/D-058, D-073).
     Weave,
 }
 

@@ -55,7 +55,7 @@ pub use oc_core::profile::Profile;
 /// (journal/D-056); 15 for the module's patch slots and its settings
 /// stored at the host's request (journal/D-060, D-028); 16 for the
 /// screensaver started at the host's request (journal/D-070); 17 for the
-/// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-new-weave).
+/// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073).
 pub const VERSION: u16 = 17;
 
 /// The most state bytes one [`Request::SetState`] carries.

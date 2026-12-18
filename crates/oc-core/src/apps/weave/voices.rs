@@ -1,4 +1,4 @@
-//! The voices after the first (journal/D-new-weave): each reads the first
+//! The voices after the first (journal/D-073): each reads the first
 //! voice's group in its own way, by one rule for all, [`Modify`], and a
 //! factor of its own, so that its steps start at other times than the
 //! first voice's within the group, and every group realigns on the clock.
@@ -152,7 +152,7 @@ fn accent_rank(voice: usize, rank: u8) -> u8 {
 }
 
 /// A step as a derived voice reads it: whether it plays and whether it is
-/// accented, against `DENSITY` and `ACCENTS` (journal/D-new-weave).
+/// accented, against `DENSITY` and `ACCENTS` (journal/D-073).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VoiceBeat {
     /// Its play rank, under `DENSITY`'s threshold to play.
@@ -188,7 +188,7 @@ impl VoiceBeat {
 
 /// How far an edit of the first voice moves a derived voice's ranks on
 /// that step: a quarter of them, so that it sways the voice there without
-/// deciding for it (journal/D-new-weave).
+/// deciding for it (journal/D-073).
 pub const PERTURBATION: u8 = 64;
 
 /// `rank` moved by [`PERTURBATION`], towards 0 when `down`, else towards
@@ -202,7 +202,7 @@ fn swayed(rank: u8, down: bool) -> u8 {
     }
 }
 
-/// A step as derived voice `voice` reads it (journal/D-new-weave): the
+/// A step as derived voice `voice` reads it (journal/D-073): the
 /// first voice's `drawn` beat, under its edit, each voice through maps of
 /// its own, so that it plays as many steps as the first at any `DENSITY`,
 /// raising it only adds steps, but its rests and its accents fall

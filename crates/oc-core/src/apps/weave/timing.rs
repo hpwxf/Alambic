@@ -195,7 +195,7 @@ pub struct Shape {
     /// The durations' lean and order, −100 to +100 %: towards + most
     /// steps long with a few short among them, the long ones first;
     /// towards − most short with a few long, the long ones last; at 0 the
-    /// variation alone, in the order drawn (journal/D-new-weave).
+    /// variation alone, in the order drawn (journal/D-073).
     pub flow: i8,
 }
 
@@ -334,7 +334,7 @@ impl Contrast {
     /// heaviest and a few light ones fall away. Exponential, so that one
     /// heavy step can take nearly all its group against steps of the middle,
     /// its share tending to the whole as its weight grows (journal/D-058,
-    /// revision of 2026-12-05; D-new-weave).
+    /// revision of 2026-12-05; D-073).
     fn contrasted(self, weight: u8) -> u32 {
         let one = i64::from(ONE);
         // Its octaves from the middle, `reach` times its distance from the
@@ -451,7 +451,7 @@ impl Plan {
 
     /// A group of `lengths.len()` steps from `first`, each its length in
     /// units of the group's `units`: what a derived voice gets
-    /// (journal/D-new-weave). The lengths are taken as they are; their sum
+    /// (journal/D-073). The lengths are taken as they are; their sum
     /// is the caller's to keep at `units`.
     #[must_use]
     pub fn with_lengths(first: usize, units: u32, lengths: &[u16]) -> Self {
@@ -1154,7 +1154,7 @@ mod tests {
     /// heaviest and a few light ones fall away. Exponential, so that one
     /// heavy step can take nearly all its group against steps of the middle,
     /// its share tending to the whole as its weight grows (journal/D-058,
-    /// revision of 2026-12-05; D-new-weave).
+    /// revision of 2026-12-05; D-073).
     #[expect(clippy::similar_names, reason = "kept as first written")]
     fn contrasted_as_first_written(shape: Shape, weight: u8) -> u32 {
         let middle = i64::from(MIDDLE_WEIGHT) * i64::from(ONE);

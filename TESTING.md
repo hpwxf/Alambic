@@ -1317,7 +1317,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
     `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
     for `TRIG1` leaves `TRIG2` there more often silent, never every time
     across the steps; at `DENSITY 100%` `TRIG2` still plays it.
-12. The heaviest load (journal/D-new-weave, R13): four `WEAVE` on one
+12. The heaviest load (journal/D-073, R13): four `WEAVE` on one
     clock, aligned by loading their patch, each `LENGTH 32`, `GROUP 32`,
     `GRID 1/64T`, `FLOW 60%`, `MODIFY CONTRAST`, `CHANGE 100%`;
     `cargo probe stats --fresh 90`: `render` at most about 150 µs, no

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-049 |
-| **Date** | 2026-12-16 (last revision, [R-new-notes-long](#r-new-notes-long)) |
+| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R-new-notes-long](#r-new-notes-long) on branch `rhythm-trig` |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R4](#r4) on branch `rhythm-trig` |
 | **Relations** | a gesture on the panel of the app with the focus (D-046); takes the right encoder's long press from the options page planned by D-047; applies through D-043's parameter model; assignments kept by the host's pool since D-056; `MELODY`'s step editor (D-047) keeps its long press; held draws implemented by `NOTES` and `WEAVE` (D-058) |
 
 ## 1. Context
@@ -62,7 +62,7 @@ The behaviour on the panel is in the root `README.md` and the applets' guides; t
 * the right long press (1 s) enters the freeze as soon as it fires; the release of the **next** right long press
   applies and leaves;
 * not in a step editor (`MELODY`'s, `NOTES`', `WEAVE`'s), where the long press draws the step anew
-  (`App::takes_long_right`, [R-new-notes-long](#r-new-notes-long)).
+  (`App::takes_long_right`, [R4](#r4)).
 
 **Right click on release** of a short press (`ButtonEvents::tapped`) in the apps and the input submenu. The menu,
 `SETUP` and the wizard, without freeze, keep the click on press.
@@ -160,9 +160,9 @@ editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, k
   (D-054); the options page planned on `down` has no gesture left (D-047, [R8](D-047-melody-applet.md#r8)). During
   a freeze these presses do nothing.
 
-<a id="r-new-notes-long"></a>
+<a id="r4"></a>
 
-### R-new-notes-long — 2026-12-16: every step editor takes the long press
+### R4 — 2026-12-16: every step editor takes the long press
 
 * Tried in the simulator: in `NOTES`' step editor the long press froze, where `MELODY`'s and `WEAVE`'s draw the step
   anew. `NOTES` takes it too, to draw the step anew, as its click already does: a long press in any step editor

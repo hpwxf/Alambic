@@ -5,7 +5,7 @@ of steps that play, rest or tie, each lasting its share of a group of clock
 periods. It plays no pitch: it writes triggers, gates and accents for
 another app to read, `NOTES` first of all, or for a module downstream. It
 plays four voices: the first drawn at random and edited by hand, the three
-others derived from it (journal/D-new-weave), each starting its notes at
+others derived from it (journal/D-073), each starting its notes at
 other times within a group, all of them together at the next. It sits in
 the `TRIGGERS` column of the app menu, after `CATALYST`.
 

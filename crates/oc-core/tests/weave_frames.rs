@@ -1,6 +1,6 @@
 //! `WEAVE`'s frames through the engine: a layout to redo is laid out a
 //! voice a tick before the frame is drawn, the frame waiting for it at most
-//! [`MAX_PREPARE_TICKS`] (journal/D-071, D-new-weave).
+//! [`MAX_PREPARE_TICKS`] (journal/D-071, D-073).
 
 #![expect(
     clippy::unwrap_used,

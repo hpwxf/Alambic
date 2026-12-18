@@ -1,8 +1,8 @@
-# D-new-weave — `WEAVE`: the rhythm applet in four voices, the others derived from the first
+# D-073 — `WEAVE`: the rhythm applet in four voices, the others derived from the first
 
 | | |
 |---|---|
-| **Identifier** | D-new-weave |
+| **Identifier** | D-073 |
 | **Date** | 2026-12-18 (last revision, [R16](#r16)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
@@ -123,7 +123,7 @@ stream still fills more than half of it.
 group.
 
 **The ports**: `OUT1` to `OUT4` each pick one of `TRIG1` to `TRIG4`, `GATE1` to `GATE4` and `ACC1` to `ACC4`, no
-loop's start (D-058, [R-new-no-loop](D-058-notes-and-rhythm.md#r-new-no-loop)); at start `TRIG1`, `GATE1`, `ACC1`,
+loop's start (D-058, [R10](D-058-notes-and-rhythm.md#r10)); at start `TRIG1`, `GATE1`, `ACC1`,
 `TRIG2`, the first three on the lanes `RHYTHM`'s ports had. A port keeps its
 name whatever it carries: another instance reads it by lane, a patch finds it by name. A trigger stays high as long as
 the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks before its step ends, a tick at least;
@@ -334,7 +334,7 @@ saved before, which names the applet `RHYTHM`, does not find it.
 ### R11 — 2026-12-18: the layout kept in the render cache
 
 * The layout of [R9](#r9) moves from `WEAVE`'s state to the render cache ([D-071](D-071-render-cache.md),
-  [R-new-applet-user](D-071-render-cache.md#r-new-applet-user)): `WEAVE`'s state goes from 712 to 544 bytes, no
+  [R1](D-071-render-cache.md#r1)): `WEAVE`'s state goes from 712 to 544 bytes, no
   longer the largest (`ENTROPIC`'s, 608); every instance 104 bytes smaller, the DTCM 520 bytes.
 * Marked with all it was laid out from, rather than folded: the cache serves whichever instance is in front, and
   sessions after one another, where a fold could match another instance's loop; the 96 bytes more are the cache's,
@@ -367,7 +367,7 @@ saved before, which names the applet `RHYTHM`, does not find it.
   1 058 µs, where the two fell together. Started apart, their groups fall on different ticks: the slowest tick
   335 µs, 507 µs with `CHANGE 100 %`.
 * The layout is now prepared a voice a tick before the frame that needs it, through `App::prepare`
-  ([D-071](D-071-render-cache.md), [R-new-prepare](D-071-render-cache.md#r-new-prepare)): the first voice's columns,
+  ([D-071](D-071-render-cache.md), [R2](D-071-render-cache.md#r2)): the first voice's columns,
   starts and lengths, then each derived voice's row from them; the frame waits four ticks for a layout to redo,
   drawn on the fifth, and lays out what is left itself if drawn sooner. What it lays out is what `Drawn` holds, so
   that the voices of one layout are laid out from the same loop.
@@ -394,7 +394,7 @@ saved before, which names the applet `RHYTHM`, does not find it.
 ### R14 — 2026-12-18: the title's step back in its place
 
 * With the grids named for a clock of beats ([D-058](D-058-notes-and-rhythm.md),
-  [R-new-beats](D-058-notes-and-rhythm.md#r-new-beats)), the title's longest duration, a whole group of 32 periods
+  [R16](D-058-notes-and-rhythm.md#r16)), the title's longest duration, a whole group of 32 periods
   on the finest grid, is `~768/64T`, eight characters: the title's step moves back to where it was before
   [R10](#r10), the const assertion keeping the two apart for eight.
 

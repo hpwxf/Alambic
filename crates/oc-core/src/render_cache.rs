@@ -34,7 +34,7 @@ pub enum RenderCache {
     /// (journal/D-070).
     Screensaver(screensaver::Memo),
     /// `WEAVE`'s, whichever instance is in front: where its steps' screen
-    /// puts each voice's steps (journal/D-new-weave).
+    /// puts each voice's steps (journal/D-073).
     Weave(weave::Layout),
 }
 

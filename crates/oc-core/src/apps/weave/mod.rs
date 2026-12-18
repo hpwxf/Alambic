@@ -1,4 +1,4 @@
-//! The Weave applet (journal/D-058, D-new-weave): `MELODY`'s rhythm without its
+//! The Weave applet (journal/D-058, D-073): `MELODY`'s rhythm without its
 //! pitches, a looping pattern of steps that play, rest or tie, each lasting
 //! its share of a group of clock periods.
 //!
@@ -237,7 +237,7 @@ pub enum Setting {
     /// The quantum of the durations.
     Grid,
     /// The durations' lean and order: mostly long, the long ones first,
-    /// or mostly short, the long ones last (journal/D-new-weave).
+    /// or mostly short, the long ones last (journal/D-073).
     Flow,
     /// The share of the played steps accented.
     Accents,
@@ -573,7 +573,7 @@ impl Gate {
 
 /// Where the steps' screen puts each voice's steps, computed from the
 /// plans of the whole loop and kept in the render cache while what they are
-/// computed from stays (journal/D-new-weave, D-071): planning a loop of 32
+/// computed from stays (journal/D-073, D-071): planning a loop of 32
 /// steps took the most of a frame, on every frame. Laid out a voice a tick
 /// before the frame that needs it, so that no tick plans every voice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -858,7 +858,7 @@ impl Row {
 }
 
 /// What the derived voices' groups are rebuilt from as their slots start
-/// (journal/D-new-weave): the first voice's group as it began, since a
+/// (journal/D-073): the first voice's group as it began, since a
 /// step reached is redrawn under it, and the settings read then.
 #[derive(Debug, Clone, Copy)]
 struct Derivation {
@@ -882,7 +882,7 @@ impl Derivation {
     };
 }
 
-/// A voice after the first (journal/D-new-weave): where its group, derived
+/// A voice after the first (journal/D-073): where its group, derived
 /// from the first voice's, is under way, and what it plays.
 #[derive(Debug, Clone, Copy)]
 struct Voice {
@@ -1356,7 +1356,7 @@ impl WeaveApp {
 
     /// Moves step `step`'s edit on: from its draw to the next of NORMAL,
     /// ACCENT and SILENCE after what it plays now, round them, then back to
-    /// its draw once round, at the state it was drawn in (journal/D-new-weave).
+    /// its draw once round, at the state it was drawn in (journal/D-073).
     /// The step plays plain, accented, or rests, whatever `DENSITY` (above
     /// 0 %) and `ACCENTS`; its draw stays under the edit.
     fn cycle_step(&mut self, step: usize, assigned: &Assignments<'_>) {
@@ -1959,7 +1959,7 @@ impl App for WeaveApp {
     }
 
     /// Lays out a voice of the steps' screen a call, before the frame that
-    /// needs them (journal/D-new-weave).
+    /// needs them (journal/D-073).
     fn prepare(&self, assigned: &Assignments<'_>, cache: &mut RenderCache) -> bool {
         let latched = self.with_inputs(assigned);
         let kept = cache.weave();

@@ -386,7 +386,7 @@ How it plays, every setting and its input:
 ### `WEAVE` and `NOTES`
 
 `MELODY` split in two, kept beside it to compare (journal/D-058). `WEAVE`
-(journal/D-new-weave) makes the rhythm: which steps play, rest or tie, and how long each lasts,
+(journal/D-073) makes the rhythm: which steps play, rest or tie, and how long each lasts,
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
 `FLOW`), and which are accented (`ACCENTS`). Three more voices read the
 first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),

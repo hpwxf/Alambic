@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-18 (last revision, [R-new-group-mark](#r-new-group-mark)) |
+| **Date** | 2026-12-18 (last revision, [R17](#r17)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer), [R-new-flow](#r-new-flow) and [R-new-grids](#r-new-grids): branch `rhythm-trig`; [R-new-beats](#r-new-beats) and [R-new-group-mark](#r-new-group-mark): branch `weave-lean` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -36,8 +36,8 @@ Needs that appeared since, the same day:
 * clearer names and page order ([R3](#r3)), the same pictograms for the window's settings ([R4](#r4)).
 
 Seen in use (2026-12-16): a rest pulsed `TRIG` and moved `ACCENT` to its own weight while `GATE` stayed shut; on a
-scope, the accent's steps did not line up with the notes heard ([R-new-trig-plays](#r-new-trig-plays)). The
-accent, the duration's weight, could not be told from the screen nor set by hand ([R-new-binary-accent](#r-new-binary-accent)).
+scope, the accent's steps did not line up with the notes heard ([R5](#r5)). The
+accent, the duration's weight, could not be told from the screen nor set by hand ([R6](#r6)).
 
 ## 2. Options considered
 
@@ -62,12 +62,12 @@ accent, the duration's weight, could not be told from the screen nor set by hand
 * an internal port read at the previous tick (D-048 as it was): the pitch then arrives 1 ms after the gate;
 * the slots updated in routing order (D-048, revision of 2026-12-05).
 
-**What a rest sends** ([R-new-trig-plays](#r-new-trig-plays)):
+**What a rest sends** ([R5](#r5)):
 
 * a trigger without a gate, `NOTES` moving on with every step, so that a pitch stays attached to its step;
 * **nothing**: `TRIG` clocks only the steps heard, `ACCENT` holds the accent of the last one.
 
-**What `ACCENT` carries** ([R-new-binary-accent](#r-new-binary-accent)):
+**What `ACCENT` carries** ([R6](#r6)):
 
 * the step's duration weight, 0 to 5 V: a level tied to the duration, drawn, never set by hand;
 * **an accent or none**, 5 V or 0 V, from a rank of its own against a share, as `CATALYST`'s accents are hits or
@@ -100,7 +100,7 @@ accent, the duration's weight, could not be told from the screen nor set by hand
 * the weight, finer and wider (`u16`): still relative to the other steps and to `VARIATION`, with no effect at 0 %;
 * **an absolute duration per step**, taken first, the other steps sharing the rest by weight.
 
-**What the editor's click sets on a step** ([R-new-binary-accent](#r-new-binary-accent)):
+**What the editor's click sets on a step** ([R6](#r6)):
 
 * play or rest, the accent left to `ACCENTS`;
 * **one of three states in turn**, `NORMAL`, `ACCENT`, `SILENCE`: the accent set by hand, whatever `ACCENTS`.
@@ -111,20 +111,20 @@ Usage details (settings, ranges, controls, screen) are in the guides, `crates/oc
 and `crates/oc-core/src/apps/notes/README.md`. This field keeps the choices.
 
 **Two new applets**: `AppId::Notes` in the `SEQUENCE` category (after `ACIDITY`), and `AppId::Weave`, in `TRIGGERS`
-after `CATALYST` ([R-new-renamed](#r-new-renamed)). `MELODY` is put
+after `CATALYST` ([R8](#r8)). `MELODY` is put
 back as on `master`: code, tests, reference screens and guide. Its one difference is a name, `CHANGE` ([R3](#r3)).
 
 **`WEAVE`**, the branch's rhythm alone (`apps/weave/`, `timing.rs` and `pattern.rs`):
 
 * inputs `CLOCK`, `RESET`;
 * four ports, `OUT1` to `OUT4`, each picking its signal among the voices' since
-  [D-new-weave](D-new-weave.md) ([R-new-ports](#r-new-ports)); the first voice's, as D-058 sets them:
-* `TRIG1`: a trigger per step that plays, tied or not, as wide as the clock's pulses ([R-new-trig-width](#r-new-trig-width)); a rest sends nothing ([R-new-trig-plays](#r-new-trig-plays));
+  [D-073](D-073-weave.md) ([R7](#r7)); the first voice's, as D-058 sets them:
+* `TRIG1`: a trigger per step that plays, tied or not, as wide as the clock's pulses ([R9](#r9)); a rest sends nothing ([R5](#r5));
 * `GATE1`: a tie is a gate held over two triggers;
 * `ACC1`: 5 V when the step that played last was accented, 0 V when it was not, held over the rests
-  ([R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent)). A step's accent rank, drawn with its beat, is compared with
+  ([R5](#r5), [R6](#r6)). A step's accent rank, drawn with its beat, is compared with
   `ACCENTS`, the share of the played steps accented, as `DENSITY` is with the play rank;
-* no loop's start: `LOOP` is gone ([R-new-no-loop](#r-new-no-loop)).
+* no loop's start: `LOOP` is gone ([R10](#r10)).
 
 **`NOTES`**, `MELODY`'s pitches without the rhythm (`apps/notes/`):
 
@@ -134,12 +134,12 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * the editor: the right encoder moves the note by a degree, the right click draws a new note for the step.
 
 **The link**: `WEAVE` → `NOTES` through the routing page, its ports as at start (`CLOCK <- n:OUT1`,
-`GATE <- n:OUT2`, [R-new-ports](#r-new-ports)) and `RESET` on the reset `WEAVE` reads ([R-new-no-loop](#r-new-no-loop)), the slots updated in routing order (D-048). The pair plays a note per step that plays
-([R-new-trig-plays](#r-new-trig-plays)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger and a gate can clock `NOTES`.
+`GATE <- n:OUT2`, [R7](#r7)) and `RESET` on the reset `WEAVE` reads ([R10](#r10)), the slots updated in routing order (D-048). The pair plays a note per step that plays
+([R5](#r5)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger and a gate can clock `NOTES`.
 
-**An internal trigger** lasts at least a tick, as wide as the clock's pulses ([R-new-trig-width](#r-new-trig-width)). Two steps that play less than 2 ms apart
+**An internal trigger** lasts at least a tick, as wide as the clock's pulses ([R9](#r9)). Two steps that play less than 2 ms apart
 (`MIN_SPACING_MICROS`): the second is absorbed, sends nothing, and `NOTES` stays a step behind until a reset reaches
-both ([R-new-no-loop](#r-new-no-loop)). `NOTES` arms on `RESET` before reading `CLOCK` in the same tick, so that a
+both ([R10](#r10)). `NOTES` arms on `RESET` before reading `CLOCK` in the same tick, so that a
 reset shared with `WEAVE` and the trigger it starts play its first step.
 
 **Step durations** (from D-047, [R4](D-047-melody-applet.md#r4), with [R1](#r1) and [R2](#r2)):
@@ -150,31 +150,31 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
 * **`VARIATION`**: the weights' contrast around the middle, in octaves, `w' = 2^(K·v·(w − m)/m)`, `m` = 127,
   `K` = 4 (`CONTRAST_OCTAVES`): at 100 % the heaviest step weighs sixteen middle ones ([R1](#r1)). At 0 %, all
   steps are equal: one step per period, as `MELODY`;
-* **`FLOW`** ([R-new-flow](#r-new-flow)): in place of `SKEW`, the durations' lean and order
-  ([D-new-weave](D-new-weave.md));
+* **`FLOW`** ([R14](#r14)): in place of `SKEW`, the durations' lean and order
+  ([D-073](D-073-weave.md));
 * **`GRID`**: the quantum of durations, named for a clock of beats, a period a quarter note as a tempo in BPM
-  counts it: `1/2` to `1/64T`, `1/4` a period ([R-new-beats](#r-new-beats)). A group counts `U`
+  counts it: `1/2` to `1/64T`, `1/4` a period ([R16](#r16)). A group counts `U`
   units, rounded to the nearest, at least one;
 * **sharing**: each step gets `U·w'/Σw'` units, rounded by the largest-remainder method (on a tie, the earliest
   step): the sum stays exact. A step given 0 units is absorbed: reached, but silent;
 * **an own duration per step** ([R2](#r2)): set in the editor, in 48ths of a period (`Ticks`, a `u16`), from
-  nothing, which absorbs the step as a share of nothing does ([R-new-zero-step](#r-new-zero-step)), to the whole
+  nothing, which absorbs the step as a share of nothing does ([R11](#r11)), to the whole
   group; taken first; the other steps share the rest by weight, absorbed if nothing is left; if the own durations
   exceed the group, they share it in proportion; a group whose steps are all given nothing is silent. A draw leaves an own duration; the long press gives the share back;
 * **when**: a group's plan is computed at the edge that starts it, then stays fixed until the next group;
 * **time**: a step starts when the group's phase (edges counted plus the time since the last over the mean period)
   reaches its start, never past the next edge, which realigns;
 * **`GATE`**: a percentage of the step's duration, not of the period;
-* **the editor's click** ([R-new-binary-accent](#r-new-binary-accent), [R-new-edit-layer](#r-new-edit-layer)): sets an edit over a step's draw, round
+* **the editor's click** ([R6](#r6), [R13](#r13)): sets an edit over a step's draw, round
   `NORMAL`, `ACCENT`, `SILENCE` from what the step plays, then off once back at what the draw plays; the step
   plays as if its ranks were values no threshold changes (`ACCENTED` accented at `ACCENTS 0 %`), the drawn ranks kept
-  under the edit ([D-new-weave](D-new-weave.md)); a draw takes the edit off;
+  under the edit ([D-073](D-073-weave.md)); a draw takes the edit off;
 * **the screen**: one column per step, as wide as the step lasts, a short line between groups above a plain bar's top
-  ([R1](#r1), [R-new-group-mark](#r-new-group-mark)); a bar
-  at full height for an accented step, at half for a plain one ([R-new-binary-accent](#r-new-binary-accent)), a rest
-  dotted at the bars' foot, as `CATALYST`'s ([R-new-rest-foot](#r-new-rest-foot)).
+  ([R1](#r1), [R17](#r17)); a bar
+  at full height for an accented step, at half for a plain one ([R6](#r6)), a rest
+  dotted at the bars' foot, as `CATALYST`'s ([R12](#r12)).
 
-**Pictograms** ([R1](#r1), [R4](#r4), [R-new-flow](#r-new-flow)): seven bars per setting for `FLOW`, `VARIATION` and the window's `SPREAD`,
+**Pictograms** ([R1](#r1), [R4](#r4), [R14](#r14)): seven bars per setting for `FLOW`, `VARIATION` and the window's `SPREAD`,
 `CENTER`, `BIAS` (in `NOTES` and `MELODY`), drawn by `apps::common::marks` from three shared primitives (`spread`,
 `shift`, `crowd`), in one column per page.
 
@@ -184,7 +184,7 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
 **Freeze (D-049)**: each frozen applet holds its own draws (`App::hold_draws`). Freezing `NOTES` lets `WEAVE` draw.
 `MELODY` does not hold its draws.
 
-**Patch (D-050)**: each applet's own state (`NOTES`'s places; `WEAVE`'s ranks, weights, own durations and accent ranks, [R-new-binary-accent](#r-new-binary-accent)) goes
+**Patch (D-050)**: each applet's own state (`NOTES`'s places; `WEAVE`'s ranks, weights, own durations and accent ranks, [R6](#r6)) goes
 through `save_state` / `load_state`, written as bytes in the file.
 
 ## 4. Why
@@ -201,11 +201,11 @@ through `save_state` / `load_state`, written as bytes in the file.
 * **The gate echoed by `NOTES` rather than `WEAVE`'s gate routed directly.** A downstream module that samples the
   pitch on the gate's edge (sample and hold, quantiser, digital voice) reads the right note. The trigger delay
   (D-053) applies to both inputs at once: pitch and gate stay together.
-* **A rest that sends nothing rather than a trigger without a gate** ([R-new-trig-plays](#r-new-trig-plays)). What `TRIG` counts and what
+* **A rest that sends nothing rather than a trigger without a gate** ([R5](#r5)). What `TRIG` counts and what
   `ACCENT` carries are the notes heard: an envelope or a VCA set by `ACCENT` is not moved during a release, and the
   accent's steps line up with the gates. In exchange, `NOTES` gives its notes to the steps that play in turn: below
   `DENSITY 100 %` its pitches no longer stay on their steps as `MELODY`'s do, and a change of `DENSITY` shifts them.
-* **An accent or none rather than a weight** ([R-new-binary-accent](#r-new-binary-accent)). The weight already sets the duration; as the accent too, the
+* **An accent or none rather than a weight** ([R6](#r6)). The weight already sets the duration; as the accent too, the
   two could not be told apart nor set one without the other. An accent by share is drawn, set by a CV, and kept on
   the same steps as the share grows.
 * **A duration redistributed over a group rather than variable-length events or held and split steps.** Steps stay
@@ -216,7 +216,7 @@ through `save_state` / `load_state`, written as bytes in the file.
   in octaves, its share tends to the whole group as the others lighten. The same scale serves draws and edits.
 * **An absolute duration per step rather than an edited weight** ([R2](#r2)). A weight is relative to the other
   steps and to `VARIATION`, and does nothing at 0 %. The editor stops at both ends, without cycling. The weight is
-  still drawn, and sets the duration alone ([R-new-binary-accent](#r-new-binary-accent)).
+  still drawn, and sets the duration alone ([R6](#r6)).
 * **`CHANGE` rather than `PROB`** ([R3](#r3)). `PROB` did not say that it is the probability that a step changes.
   `RATCHET` keeps `PROB`, the chance a repeat fires, which changes nothing.
 * **Positions from three shared primitives rather than per setting** ([R4](#r4)). Each setting only converts its
@@ -236,9 +236,9 @@ through `save_state` / `load_state`, written as bytes in the file.
 * `GRID` names misleading on a clock other than beats (a ×4 of the beat, for sixteenths): divisions of the period
   (×2, ×3), or a setting for what a pulse is worth.
 * Draws too extreme at `VARIATION 100 %` ([R1](#r1)): a smaller `K`, or a setting for the contrast's reach.
-* Accents wanted at several levels ([R-new-binary-accent](#r-new-binary-accent)): a second share, or a level per step in the editor.
+* Accents wanted at several levels ([R6](#r6)): a second share, or a level per step in the editor.
 * Own durations made absurd by a change of `GROUP` ([R2](#r2)): reset them when the group changes.
-* Pitches wanted on their steps below `DENSITY 100 %`, as in `MELODY` ([R-new-trig-plays](#r-new-trig-plays)): a port that pulses on every step
+* Pitches wanted on their steps below `DENSITY 100 %`, as in `MELODY` ([R5](#r5)): a port that pulses on every step
   reached, for `NOTES`'s `CLOCK`.
 
 ## Revisions
@@ -303,9 +303,9 @@ through `save_state` / `load_state`, written as bytes in the file.
 * The positions come from three shared primitives: `spread` (`SPREAD`, `VARIATION`), `shift` (`CENTER`), `crowd`
   (`SKEW` with `o = 2·s`, `BIAS` with `o = −2·b`).
 
-<a id="r-new-trig-plays"></a>
+<a id="r5"></a>
 
-### R-new-trig-plays — 2026-12-16: a rest sends no trigger
+### R5 — 2026-12-16: a rest sends no trigger
 
 * A rest pulsed `TRIG` without a gate, and `ACCENT` took its weight: on a scope the accent moved while the gate was
   shut, out of line with the notes heard.
@@ -315,9 +315,9 @@ through `save_state` / `load_state`, written as bytes in the file.
 * `NOTES` clocked by `TRIG` plays its notes on the steps heard, in turn: the pair plays what `MELODY` plays only
   with every step playing.
 
-<a id="r-new-binary-accent"></a>
+<a id="r6"></a>
 
-### R-new-binary-accent — 2026-12-16: an accent or none
+### R6 — 2026-12-16: an accent or none
 
 * `ACCENT` carried the duration weight, a level that could be neither told from the screen nor set by hand.
 * Each step draws a fourth rank, its accent, after the other three; a played step is accented when the rank is under
@@ -332,79 +332,79 @@ through `save_state` / `load_state`, written as bytes in the file.
 * Field 5's signal "a need to edit the accent: the weight on a second gesture" no longer holds: the weight is no
   longer the accent.
 
-<a id="r-new-ports"></a>
+<a id="r7"></a>
 
-### R-new-ports — 2026-12-16: four ports picking their signal
+### R7 — 2026-12-16: four ports picking their signal
 
 * `RHYTHM`'s ports become `OUT1` to `OUT4`, each picking among the voices' triggers, gates, accents and `LOOP`
-  ([D-new-weave](D-new-weave.md)); at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, on the lanes `TRIG`, `GATE`, `ACCENT`,
+  ([D-073](D-073-weave.md)); at start `TRIG1`, `GATE1`, `ACC1`, `LOOP`, on the lanes `TRIG`, `GATE`, `ACCENT`,
   `LOOP` had, so another instance reading them by lane reads the same. A patch saved before finds no port by the
   former names: the ports are left unrouted, and a probe's file that names them is refused. No former name is kept.
 * The contract `NOTES` follows is a trigger, a gate and a loop's start, whatever ports carry them.
 
-<a id="r-new-renamed"></a>
+<a id="r8"></a>
 
-### R-new-renamed — 2026-12-16: `RHYTHM` becomes `WEAVE`
+### R8 — 2026-12-16: `RHYTHM` becomes `WEAVE`
 
-* The rhythm applet, now in four voices ([D-new-weave](D-new-weave.md)), is renamed `WEAVE` and moves to the
+* The rhythm applet, now in four voices ([D-073](D-073-weave.md)), is renamed `WEAVE` and moves to the
   `TRIGGERS` column, after `CATALYST`; `AppId::Weave`, `apps/weave/`. A patch or a probe's file that names `RHYTHM`
   no longer finds it. The text above names it `WEAVE`; the revisions before this one keep `RHYTHM`.
 
-<a id="r-new-trig-width"></a>
+<a id="r9"></a>
 
-### R-new-trig-width — 2026-12-16: a trigger as wide as the clock's pulses
+### R9 — 2026-12-16: a trigger as wide as the clock's pulses
 
 * A trigger stays high as long as the clock's last pulse did, as `CATALYST`'s, rather than 1 ms; it falls two ticks
-  before its step ends ([D-new-weave](D-new-weave.md)).
+  before its step ends ([D-073](D-073-weave.md)).
 
-<a id="r-new-no-loop"></a>
+<a id="r10"></a>
 
-### R-new-no-loop — 2026-12-16: `LOOP` removed
+### R10 — 2026-12-16: `LOOP` removed
 
 * `LOOP` is gone, for now, and with it its choice among the ports' signals; `OUT4` carries `TRIG2` at start. `NOTES`
   takes the reset `WEAVE` reads; after an absorbed step it stays behind until that reset. The option and its reason,
   "`LOOP` with the pass's first trigger rather than with step 1", are dropped with it.
 
-<a id="r-new-zero-step"></a>
+<a id="r11"></a>
 
-### R-new-zero-step — 2026-12-16: an own duration of nothing
+### R11 — 2026-12-16: an own duration of nothing
 
 * The editor goes down to a duration of nothing, below a grid unit (below `FREE`'s 48th), so that a step can be
   absorbed by hand as the sharing absorbs it. A group whose steps are all given nothing is silent rather than shared
   alike. The patch state keeps a duration plus one, 0 still a share by weight.
 
-<a id="r-new-rest-foot"></a>
+<a id="r12"></a>
 
-### R-new-rest-foot — 2026-12-16: a rest at the bars' foot
+### R12 — 2026-12-16: a rest at the bars' foot
 
 * A rest's dotted line moves from half height to the bars' foot, where `CATALYST` marks its rests, so that the two
   applets read alike; the dotted line between groups stops above it.
 
-<a id="r-new-edit-layer"></a>
+<a id="r13"></a>
 
-### R-new-edit-layer — 2026-12-16: an edit over the draw
+### R13 — 2026-12-16: an edit over the draw
 
 * The editor's click no longer writes its values into a step's ranks: it sets an edit kept apart, the draw under
-  it ([D-new-weave](D-new-weave.md)), and once round its three states takes the edit off, the step back as drawn.
+  it ([D-073](D-073-weave.md)), and once round its three states takes the edit off, the step back as drawn.
 
-<a id="r-new-flow"></a>
+<a id="r14"></a>
 
-### R-new-flow — 2026-12-16: `FLOW` in place of `SKEW`
+### R14 — 2026-12-16: `FLOW` in place of `SKEW`
 
 * `SKEW` moved the durations along `VARIATION`'s own line; `FLOW` leans them and orders them, the long ones first
-  or last ([D-new-weave](D-new-weave.md)). Its bars show where the steps would start.
+  or last ([D-073](D-073-weave.md)). Its bars show where the steps would start.
 
-<a id="r-new-grids"></a>
+<a id="r15"></a>
 
-### R-new-grids — 2026-12-18: finer grids in place of `FREE`
+### R15 — 2026-12-18: finer grids in place of `FREE`
 
 * `FREE` was not free: a 48th of a period, a 1/768 note, its editor's detent two of them, and its title named them
   four times too long (`1/96`, `/192`). `1/128`, `1/128T`, `1/256` and `1/256T` take its place, each a note value
-  ([D-new-weave](D-new-weave.md)); `Ticks` stays a 48th of a period, every grid a whole number of them.
+  ([D-073](D-073-weave.md)); `Ticks` stays a 48th of a period, every grid a whole number of them.
 
-<a id="r-new-beats"></a>
+<a id="r16"></a>
 
-### R-new-beats — 2026-12-18: the grids named for a clock of beats
+### R16 — 2026-12-18: the grids named for a clock of beats
 
 * The names supposed a clock of sixteenths, where every applet that shows a tempo counts the clock's pulses as
   beats (`120 BPM` a pulse each half second) and where a clock divider or a ×1 output gives one a beat: on such a
@@ -414,9 +414,9 @@ through `save_state` / `load_state`, written as bytes in the file.
   `1/2T`, whose unit was a period and a half where a half-note triplet is 4/3 of one (`1/8T` before, as wrong on a
   clock of sixteenths): three in a group of four as before, six in eight where it gave five.
 
-<a id="r-new-group-mark"></a>
+<a id="r17"></a>
 
-### R-new-group-mark — 2026-12-18: the line between groups above the bars
+### R17 — 2026-12-18: the line between groups above the bars
 
 * The dotted line between two groups ran down the one-pixel gap between two bars, lit every other row: on the bars'
   rows it filled the gap and joined the two bars into one, twice as wide, so that steps of equal durations looked
