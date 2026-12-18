@@ -14,7 +14,8 @@
 //! typed with no `unsafe`; the block is as large as the largest, within
 //! [`BUDGET`].
 
-use crate::screensaver::Memo;
+use crate::apps::weave;
+use crate::screensaver;
 
 /// The most the render cache may take, in bytes.
 pub const BUDGET: usize = 2_048;
@@ -31,20 +32,34 @@ pub enum RenderCache {
     Empty,
     /// The screensaver's: what a frame's steps hand each other
     /// (journal/D-070).
-    Screensaver(Memo),
+    Screensaver(screensaver::Memo),
+    /// `WEAVE`'s, whichever instance is in front: where its steps' screen
+    /// puts each voice's steps (journal/D-073).
+    Weave(weave::Layout),
 }
 
 const _: () = assert!(size_of::<RenderCache>() <= BUDGET);
 
 impl RenderCache {
     /// The screensaver's part, taken over from whoever had the render cache.
-    pub fn screensaver(&mut self) -> &mut Memo {
+    pub fn screensaver(&mut self) -> &mut screensaver::Memo {
         if !matches!(self, Self::Screensaver(_)) {
-            *self = Self::Screensaver(Memo::new());
+            *self = Self::Screensaver(screensaver::Memo::new());
         }
         match self {
             Self::Screensaver(memo) => memo,
-            Self::Empty => unreachable!("the screensaver's part was set just above"),
+            _ => unreachable!("the screensaver's part was set just above"),
+        }
+    }
+
+    /// `WEAVE`'s part, taken over from whoever had the render cache.
+    pub fn weave(&mut self) -> &mut weave::Layout {
+        if !matches!(self, Self::Weave(_)) {
+            *self = Self::Weave(weave::Layout::new());
+        }
+        match self {
+            Self::Weave(layout) => layout,
+            _ => unreachable!("WEAVE's part was set just above"),
         }
     }
 }
@@ -56,6 +71,10 @@ mod tests {
     #[test]
     fn a_user_takes_it_over() {
         let mut render_cache = RenderCache::Empty;
+        render_cache.screensaver();
+        assert!(matches!(render_cache, RenderCache::Screensaver(_)));
+        render_cache.weave();
+        assert!(matches!(render_cache, RenderCache::Weave(_)));
         render_cache.screensaver();
         assert!(matches!(render_cache, RenderCache::Screensaver(_)));
         assert!(size_of::<RenderCache>() <= BUDGET);

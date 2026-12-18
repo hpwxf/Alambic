@@ -335,7 +335,7 @@ fn two_applets_may_not_share_a_directory() {
     let faults = layout_faults(
         vec![
             applet(AppId::Melody, "MelodyApp", "melody/mod.rs"),
-            applet(AppId::Rhythm, "RhythmApp", "melody/rhythm.rs"),
+            applet(AppId::Weave, "WeaveApp", "melody/rhythm.rs"),
         ],
         &apps_dir(),
     );

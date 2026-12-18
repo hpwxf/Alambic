@@ -83,13 +83,13 @@ fn move_every_setting(host: &mut AppHost, position: usize) {
     }
 }
 
-/// A patch that uses every part of one: `RHYTHM` clocking `NOTES` through
+/// A patch that uses every part of one: `WEAVE` clocking `NOTES` through
 /// an input port, `SUPERSAW` with its `NOTE` assigned to `NOTES`' pitch
 /// and another setting to a shaped jack, `MELODY` with its own steps, every
 /// setting moved, the focus on the third slot.
 fn rich_engine() -> MockEngine {
     let mut engine = mock_engine(0);
-    for (position, id) in [AppId::Rhythm, AppId::Notes, AppId::Supersaw, AppId::Melody]
+    for (position, id) in [AppId::Weave, AppId::Notes, AppId::Supersaw, AppId::Melody]
         .into_iter()
         .enumerate()
     {
@@ -102,7 +102,7 @@ fn rich_engine() -> MockEngine {
     let notes_ports = host.at(1).unwrap().input_ports();
     assert!(!notes_ports.is_empty(), "NOTES reads a clock");
     host.set_input(1, 0, InputSource::lane(0, 0).unwrap())
-        .expect("NOTES clocked by RHYTHM");
+        .expect("NOTES clocked by WEAVE");
 
     let specs = host.at(2).unwrap().param_specs();
     let note = specs.iter().position(|spec| spec.name == "NOTE").unwrap();

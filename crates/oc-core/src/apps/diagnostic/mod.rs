@@ -27,6 +27,7 @@
 //! and its edge count.
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -461,7 +462,13 @@ impl App for DiagnosticApp {
         DiagnosticApp::update(self, input).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, _assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        _assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         DiagnosticApp::render(self, frame, context);
     }
 }

@@ -27,8 +27,8 @@
 
 use super::{
     AcidityApp, App, AppId, CatalystApp, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp,
-    Instance, MelodyApp, MortarApp, NotesApp, NothingApp, RatchetApp, RecorderApp, RhythmApp,
-    ScopeApp, SupersawApp, ToneApp,
+    Instance, MelodyApp, MortarApp, NotesApp, NothingApp, RatchetApp, RecorderApp, ScopeApp,
+    SupersawApp, ToneApp, WeaveApp,
 };
 
 /// The right to make an applet not yet started (`blank`,
@@ -144,7 +144,7 @@ fn write_fresh(instance: &mut Instance, id: AppId) {
             AppId::Acidity => {
                 *instance = const { Instance::Acidity(AcidityApp::blank(Blank(())).0) };
             }
-            AppId::Rhythm => *instance = const { Instance::Rhythm(RhythmApp::blank(Blank(())).0) },
+            AppId::Weave => *instance = const { Instance::Weave(WeaveApp::blank(Blank(())).0) },
             AppId::Notes => *instance = const { Instance::Notes(NotesApp::blank(Blank(())).0) },
             AppId::Entropic => {
                 *instance = const { Instance::Entropic(EntropicApp::blank(Blank(())).0) };
@@ -200,8 +200,8 @@ mod tests {
 
     use super::{
         AcidityApp, AppId, Blank, CatalystApp, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp,
-        Instance, MelodyApp, MortarApp, NotesApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp,
-        SupersawApp, ToneApp,
+        Instance, MelodyApp, MortarApp, NotesApp, RatchetApp, RecorderApp, ScopeApp, SupersawApp,
+        ToneApp, WeaveApp,
     };
 
     /// The `Debug` text of an applet of kind `id` as its constant writes
@@ -218,7 +218,7 @@ mod tests {
             AppId::Nothing => Instance::NOTHING,
             AppId::Melody => Instance::Melody(MelodyApp::blank(Blank(())).0),
             AppId::Acidity => Instance::Acidity(AcidityApp::blank(Blank(())).0),
-            AppId::Rhythm => Instance::Rhythm(RhythmApp::blank(Blank(())).0),
+            AppId::Weave => Instance::Weave(WeaveApp::blank(Blank(())).0),
             AppId::Notes => Instance::Notes(NotesApp::blank(Blank(())).0),
             AppId::Entropic => Instance::Entropic(EntropicApp::blank(Blank(())).0),
             AppId::Recorder => Instance::Recorder(RecorderApp::blank(Blank(())).0),
@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn a_fresh_instance_is_started() {
         for id in AppId::ALL {
-            let computes = matches!(id, AppId::Melody | AppId::Notes | AppId::Rhythm);
+            let computes = matches!(id, AppId::Melody | AppId::Notes | AppId::Weave);
             let started = format!("{:?}", Instance::new(id));
             assert_eq!(started != constant(id), computes, "{id:?}");
         }

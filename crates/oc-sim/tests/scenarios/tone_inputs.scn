@@ -5,7 +5,7 @@
 # 1.6 V played in its top edge; CV2 in a lit box, the scale and the shift;
 # MIN, MAX, EFFECT ADD, CENTER; the CV bar, 1 V as a band from 0 V; the VAL
 # bar, the panel's 1 V a tick and 1.6 V a block.
-ticks 320
+ticks 336
 20  button up down
 60  button down down
 70  button up up
@@ -20,10 +20,12 @@ ticks 320
 160 button down up
 170 button down down
 180 button down up
-200 button right down
-206 button right up
-220 encoder 1 +1
-230 button right down
-236 button right up
-250 encoder 2 +2
-270 cv 2 1000
+186 button down down
+192 button down up
+216 button right down
+222 button right up
+236 encoder 1 +1
+246 button right down
+252 button right up
+266 encoder 2 +2
+286 cv 2 1000

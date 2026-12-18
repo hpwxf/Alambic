@@ -1,10 +1,10 @@
 # oc-sim scenario v1
 # The Melody applet (journal/D-047): open the app menu, move the highlight down
-# ten times to MELODY (the SEQUENCE column), launch it, make the loop 16 steps
+# eleven times to MELODY (the SEQUENCE column), launch it, make the loop 16 steps
 # long, then send six clocks on TR1, 100 ticks apart. The snapshot shows the
 # sixth step playing: its mark filled under the playhead, 06/16 in the title
 # with the note A carries, the first page of settings.
-ticks 960
+ticks 976
 20  button up down
 60  button down down
 70  button up up
@@ -29,18 +29,20 @@ ticks 960
 250 button down up
 260 button down down
 270 button down up
-280 button right down
-286 button right up
-310 encoder 2 +8
-360 trigger 1 high
-365 trigger 1 low
-460 trigger 1 high
-465 trigger 1 low
-560 trigger 1 high
-565 trigger 1 low
-660 trigger 1 high
-665 trigger 1 low
-760 trigger 1 high
-765 trigger 1 low
-860 trigger 1 high
-865 trigger 1 low
+276 button down down
+282 button down up
+296 button right down
+302 button right up
+326 encoder 2 +8
+376 trigger 1 high
+381 trigger 1 low
+476 trigger 1 high
+481 trigger 1 low
+576 trigger 1 high
+581 trigger 1 low
+676 trigger 1 high
+681 trigger 1 low
+776 trigger 1 high
+781 trigger 1 low
+876 trigger 1 high
+881 trigger 1 low

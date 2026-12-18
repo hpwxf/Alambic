@@ -78,7 +78,7 @@ const GROUPS: [(&str, &[(Row, &str)]); 5] = [
         &[
             (
                 Row::Stage(Stage::Render),
-                "drawing a frame, in the tick, on the ticks that redraw",
+                "drawing a frame, or a step of its preparation, in the tick",
             ),
             (
                 Row::Stage(Stage::Present),

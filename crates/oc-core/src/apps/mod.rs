@@ -41,12 +41,12 @@ pub mod order;
 pub mod param;
 pub mod ratchet;
 pub mod recorder;
-pub mod rhythm;
 pub mod scope;
 mod snapshot;
 pub mod sound;
 pub mod supersaw;
 pub mod tone;
+pub mod weave;
 mod wires;
 
 use core::any::Any;
@@ -69,11 +69,11 @@ use crate::apps::order::{Link, Links};
 use crate::apps::param::{ParamSpec, ParamValue, Refused};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::recorder::RecorderApp;
-use crate::apps::rhythm::RhythmApp;
 use crate::apps::scope::ScopeApp;
 use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
+use crate::apps::weave::WeaveApp;
 pub use crate::apps::wires::{End, Wire};
 use crate::arena::Memory;
 use crate::audio::{Route, Routed};
@@ -86,6 +86,7 @@ use crate::modulation::{Assign, Source};
 use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
+use crate::render_cache::RenderCache;
 
 /// The most bytes an applet's own state takes ([`App::save_state`],
 /// journal/D-050).
@@ -597,8 +598,26 @@ pub trait App: Any {
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params;
 
     /// Draws the applet's screen, its CV assignments as `assigned` holds
-    /// them.
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>);
+    /// them; what its drawing hands on from one frame to the next in the
+    /// render `cache` (journal/D-071), its own part taken there, if any.
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    );
+
+    /// Works toward the next frame, a step a call, in the render `cache`:
+    /// whether the frame is ready to draw. From the tick a frame is due, the
+    /// host calls it once a tick until it is, at most
+    /// [`MAX_PREPARE_TICKS`](crate::engine::MAX_PREPARE_TICKS) times, then
+    /// draws, so that no tick does a frame's whole work (journal/D-071).
+    /// [`Self::render`] must draw a whole frame however far it got. Ready
+    /// by default.
+    fn prepare(&self, _assigned: &Assignments<'_>, _cache: &mut RenderCache) -> bool {
+        true
+    }
 
     /// Whether the applet borrows the arena (journal/D-062): the host then
     /// calls [`Self::update_with_memory`] and [`Self::render_with_memory`]
@@ -628,8 +647,9 @@ pub trait App: Any {
         context: &TickContext,
         assigned: &Assignments<'_>,
         _memory: Option<&[i16]>,
+        cache: &mut RenderCache,
     ) {
-        self.render(frame, context, assigned);
+        self.render(frame, context, assigned, cache);
     }
 
     /// The outputs it writes, in the order of the lanes of the sound it
@@ -759,8 +779,8 @@ pub trait App: Any {
     }
 
     /// Whether a long press of the right encoder is the applet's own now
-    /// (`MELODY`'s step editor draws a new note with it), rather than the
-    /// freeze's (journal/D-049).
+    /// (a step editor, `MELODY`'s, `NOTES`' or `WEAVE`'s, draws the step
+    /// anew with it), rather than the freeze's (journal/D-049).
     fn takes_long_right(&self) -> bool {
         false
     }
@@ -857,10 +877,6 @@ pub enum AppId {
     /// ladder, an envelope, an accent and a slide, on A, its envelope on B
     /// (journal/D-051).
     Acidity,
-    /// `MELODY`'s rhythm alone: a trigger per step, a gate, the step's
-    /// weight and the loop's start, for `NOTES` or any applet to read
-    /// (journal/D-058).
-    Rhythm,
     /// `MELODY`'s pitches alone, clocked from outside, a gate echoed in the
     /// tick its note changes (journal/D-058).
     Notes,
@@ -879,6 +895,11 @@ pub enum AppId {
     /// A percussion voice, its instrument picked (a kick in nine models)
     /// (journal/D-072).
     Mortar,
+    /// `MELODY`'s rhythm alone, its durations shared over groups of clock
+    /// periods, in four voices, three derived from the first: triggers,
+    /// gates, accents and the loop's start, for `NOTES` or any applet to
+    /// read (journal/D-058, D-073).
+    Weave,
 }
 
 impl AppId {
@@ -894,13 +915,13 @@ impl AppId {
         Self::Nothing,
         Self::Melody,
         Self::Acidity,
-        Self::Rhythm,
         Self::Notes,
         Self::Entropic,
         Self::Recorder,
         Self::Contour,
         Self::Catalyst,
         Self::Mortar,
+        Self::Weave,
     ];
 
     /// Zero-based index of this app.
@@ -932,7 +953,7 @@ impl AppId {
             Self::Nothing => "-",
             Self::Melody => "MELODY",
             Self::Acidity => "ACIDITY",
-            Self::Rhythm => "RHYTHM",
+            Self::Weave => "WEAVE",
             Self::Notes => "NOTES",
             Self::Entropic => "ENTROPIC",
             Self::Recorder => "RECORDER",
@@ -947,11 +968,11 @@ impl AppId {
     pub const fn category(self) -> Category {
         match self {
             Self::Diagnostic | Self::Scope | Self::Gfx => Category::Tools,
-            Self::Ratchet | Self::Catalyst => Category::Triggers,
+            Self::Ratchet | Self::Catalyst | Self::Weave => Category::Triggers,
             Self::Tone | Self::Supersaw | Self::Acidity | Self::Entropic | Self::Mortar => {
                 Category::Sound
             }
-            Self::Melody | Self::Rhythm | Self::Notes | Self::Recorder => Category::Sequence,
+            Self::Melody | Self::Notes | Self::Recorder => Category::Sequence,
             Self::Contour => Category::Modulation,
             Self::Nothing => Category::Empty,
         }
@@ -1035,8 +1056,8 @@ pub enum Instance {
     Melody(MelodyApp),
     /// See [`AppId::Acidity`].
     Acidity(AcidityApp),
-    /// See [`AppId::Rhythm`].
-    Rhythm(RhythmApp),
+    /// See [`AppId::Weave`].
+    Weave(WeaveApp),
     /// See [`AppId::Notes`].
     Notes(NotesApp),
     /// See [`AppId::Entropic`].
@@ -1067,7 +1088,7 @@ impl Instance {
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
-            Self::Rhythm(app) => app,
+            Self::Weave(app) => app,
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
@@ -1090,7 +1111,7 @@ impl Instance {
             Self::Nothing(app) => app,
             Self::Melody(app) => app,
             Self::Acidity(app) => app,
-            Self::Rhythm(app) => app,
+            Self::Weave(app) => app,
             Self::Notes(app) => app,
             Self::Entropic(app) => app,
             Self::Recorder(app) => app,
@@ -1740,19 +1761,15 @@ impl AppHost {
         self.apply_on_release = false;
     }
 
-    /// Draws the screen of the instance with the focus: the copy the panel
-    /// edits while it is frozen.
-    pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        self.render_with_memory(frame, context, &[]);
-    }
-
-    /// [`Self::render`] with the arena `memory` to read, for the instance
-    /// with the focus if it holds the lease (journal/D-062).
-    pub fn render_with_memory(
+    /// Draws the screen of the instance with the focus, the copy the panel
+    /// edits while it is frozen: the arena `memory` to read if it holds the
+    /// lease (journal/D-062), the render `cache` to use (journal/D-071).
+    pub fn render(
         &self,
         frame: &mut FrameBuffer,
         context: &TickContext,
         memory: &[i16],
+        cache: &mut RenderCache,
     ) {
         let lent = (self.lease == Some(self.focus)).then_some(memory);
         match &self.edited {
@@ -1762,6 +1779,7 @@ impl AppHost {
                     context,
                     &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
                     lent,
+                    cache,
                 );
             }
             _ => self.focused().render_with_memory(
@@ -1769,7 +1787,23 @@ impl AppHost {
                 context,
                 &self.assigns.view(owner_at(self.focus)),
                 lent,
+                cache,
             ),
+        }
+    }
+
+    /// Works toward the next frame of the instance with the focus, the copy
+    /// the panel edits while it is frozen: whether it is ready to draw
+    /// ([`App::prepare`]).
+    pub fn prepare(&self, cache: &mut RenderCache) -> bool {
+        match &self.edited {
+            Some((at, copy)) if *at == self.focus => copy.app().prepare(
+                &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
+                cache,
+            ),
+            _ => self
+                .focused()
+                .prepare(&self.assigns.view(owner_at(self.focus)), cache),
         }
     }
 
@@ -2016,6 +2050,18 @@ mod tests {
             assert_eq!(AppId::from_index(expected), Some(id));
         }
         assert_eq!(AppId::from_index(AppId::ALL.len()), None);
+    }
+
+    #[test]
+    fn weave_follows_catalyst_in_triggers() {
+        let triggers = AppId::ALL
+            .into_iter()
+            .filter(|id| id.category() == super::Category::Triggers);
+        assert!(
+            triggers.eq([AppId::Ratchet, AppId::Catalyst, AppId::Weave]),
+            "the menu's order"
+        );
+        assert_eq!(AppId::Weave.name(), "WEAVE");
     }
 
     #[test]

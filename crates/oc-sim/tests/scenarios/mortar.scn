@@ -1,13 +1,13 @@
 # oc-sim scenario v1
 # The MORTAR applet (journal/D-072): open the app menu, move the
-# highlight down nine times to MORTAR (the fifth of SOUND), launch it, pick
+# highlight down ten times to MORTAR (the fifth of SOUND), launch it, pick
 # MODEL and make it 909 (one detent), go to DECAY (three detents, the second
 # page), shorten it to 200 ms (sixty detents down), then strike an accented
 # hit on TR1 and TR2 forty ticks before the end. The snapshot shows the
 # second page, DECAY picked, and under it the 909's hit as it will sound: its
 # cycles widening as the sweep falls, the solid playhead of the accented hit
 # a little past the first third.
-ticks 500
+ticks 516
 20  button up down
 60  button down down
 70  button up up
@@ -30,13 +30,15 @@ ticks 500
 240 button down up
 250 button down down
 260 button down up
-280 button right down
-286 button right up
-310 encoder 1 +1
-320 encoder 2 +1
-330 encoder 1 +3
-340 encoder 2 -60
-460 trigger 1 high
-460 trigger 2 high
-465 trigger 1 low
-465 trigger 2 low
+266 button down down
+272 button down up
+296 button right down
+302 button right up
+326 encoder 1 +1
+336 encoder 2 +1
+346 encoder 1 +3
+356 encoder 2 -60
+476 trigger 1 high
+476 trigger 2 high
+481 trigger 1 low
+481 trigger 2 low

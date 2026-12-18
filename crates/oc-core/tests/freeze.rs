@@ -266,10 +266,10 @@ fn a_freeze_with_the_pool_full_loses_no_assignment() {
 fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
     use oc_core::apps::notes::NotesApp;
     use oc_core::apps::param::ParamValue;
-    use oc_core::apps::rhythm::RhythmApp;
+    use oc_core::apps::weave::WeaveApp;
 
     /// An applet frozen alone, its CHANGE (parameter 1) at 100 %, and what it
-    /// draws: NOTES's places, RHYTHM's ranks.
+    /// draws: NOTES's places, WEAVE's ranks.
     struct Case {
         id: AppId,
         drawn: fn(&MockEngine) -> Vec<u16>,
@@ -280,9 +280,9 @@ fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
             drawn: |engine| engine.app::<NotesApp>().sequence().places().to_vec(),
         },
         Case {
-            id: AppId::Rhythm,
+            id: AppId::Weave,
             drawn: |engine| {
-                let ranks = engine.app::<RhythmApp>().pattern().ranks();
+                let ranks = engine.app::<WeaveApp>().pattern().ranks();
                 let ranks = ranks.plays.iter().chain(&ranks.weights);
                 ranks.map(|&rank| u16::from(rank)).collect()
             },
@@ -322,4 +322,49 @@ fn a_frozen_sequencer_plays_what_it_drew_and_draws_again_once_published() {
         clock(&mut engine);
         assert_ne!(drawn(&engine), held, "{id:?}: drawing again");
     }
+}
+
+#[test]
+fn weave_takes_the_long_press_in_its_editor_and_leaves_it_outside() {
+    use oc_core::apps::weave::WeaveApp;
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Weave);
+    tick(&mut engine, false);
+    // In the step editor: the long press draws the step anew, no freeze.
+    click(&mut engine, Button::LeftEncoder);
+    assert!(
+        engine.app::<WeaveApp>().editing().is_some(),
+        "in the editor"
+    );
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), None, "the editor's long press");
+    // Out of it: the long press freezes.
+    click(&mut engine, Button::LeftEncoder);
+    assert!(engine.app::<WeaveApp>().editing().is_none());
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), Some(0), "the freeze");
+}
+
+#[test]
+fn notes_takes_the_long_press_in_its_editor_to_draw_the_step_anew() {
+    use oc_core::apps::notes::NotesApp;
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Notes);
+    tick(&mut engine, false);
+    // In the step editor: the long press draws the step anew, no freeze.
+    click(&mut engine, Button::LeftEncoder);
+    assert_eq!(engine.app::<NotesApp>().editing(), Some(0), "in the editor");
+    let place = |engine: &MockEngine| engine.app::<NotesApp>().sequence().place(0);
+    let mut drawn = false;
+    for _ in 0..8 {
+        let before = place(&engine);
+        long_right(&mut engine);
+        assert_eq!(engine.apps().frozen(), None, "the editor's long press");
+        drawn |= place(&engine) != before;
+    }
+    assert!(drawn, "a long press draws the step anew");
+    // Out of it: the long press freezes.
+    click(&mut engine, Button::LeftEncoder);
+    long_right(&mut engine);
+    assert_eq!(engine.apps().frozen(), Some(0), "the freeze");
 }

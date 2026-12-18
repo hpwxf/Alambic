@@ -19,6 +19,7 @@ pub mod generator;
 pub mod picture;
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use self::dsp::{
@@ -689,7 +690,13 @@ impl App for MortarApp {
         MortarApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         MortarApp::render(self, frame, context, assigned);
     }
 }

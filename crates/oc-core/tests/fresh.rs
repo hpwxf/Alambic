@@ -18,10 +18,10 @@ use oc_core::apps::notes::NotesApp;
 use oc_core::apps::nothing::NothingApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::recorder::RecorderApp;
-use oc_core::apps::rhythm::RhythmApp;
 use oc_core::apps::scope::ScopeApp;
 use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::ToneApp;
+use oc_core::apps::weave::WeaveApp;
 use oc_core::apps::{AppId, Instance};
 
 /// A fresh applet of kind `id` built by value, through its `new`:
@@ -37,7 +37,7 @@ fn by_value(id: AppId) -> Instance {
         AppId::Nothing => Instance::Nothing(NothingApp::new()),
         AppId::Melody => Instance::Melody(MelodyApp::new()),
         AppId::Acidity => Instance::Acidity(AcidityApp::new()),
-        AppId::Rhythm => Instance::Rhythm(RhythmApp::new()),
+        AppId::Weave => Instance::Weave(WeaveApp::new()),
         AppId::Notes => Instance::Notes(NotesApp::new()),
         AppId::Entropic => Instance::Entropic(EntropicApp::new()),
         AppId::Recorder => Instance::Recorder(RecorderApp::new()),

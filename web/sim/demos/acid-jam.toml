@@ -42,7 +42,7 @@ OUT = "B"
 
 [slot.inputs]
 ACC = "TR2"
-GATE = "3:GATE"
+GATE = "3:OUT2"
 SLIDE = "TR3"
 STRIKE = "OFF"
 
@@ -79,13 +79,13 @@ effect = "ADD"
 
 [[slot]]
 slot = 3
-app = "RHYTHM"
+app = "WEAVE"
 
 [slot.outputs]
-ACCENT = "OFF"
-GATE = "OFF"
-LOOP = "OFF"
-TRIG = "OFF"
+OUT1 = "OFF"
+OUT2 = "OFF"
+OUT3 = "OFF"
+OUT4 = "OFF"
 
 [slot.inputs]
 CLOCK = "TR1"
@@ -99,7 +99,7 @@ GRID = "1/64"
 GROUP = "8"
 LEGATO = "37"
 LENGTH = "8"
-SKEW = "-79"
+FLOW = "79"
 VARIATION = "100"
 
 [slot.state]
@@ -116,8 +116,8 @@ GATE = "OFF"
 NOTE = "OFF"
 
 [slot.inputs]
-CLOCK = "3:TRIG"
-GATE = "3:GATE"
+CLOCK = "3:OUT1"
+GATE = "3:OUT2"
 RESET = "TR2"
 
 [slot.params]

@@ -1265,11 +1265,13 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 
 ### 9.3n — Rhythm and Notes (journal/D-058)
 
-Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
+Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
-1. `RHYTHM` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
-   its routing page: `CLOCK <- 1:TRIG`, `RESET <- 1:LOOP`, `GATE <- 1:GATE`.
+1. `WEAVE` in slot 1, a clock on `TR1`, a pulse a beat; `NOTES` in slot 2,
+   its routing page: `CLOCK <- 1:OUT1`, `RESET <- TR2`, `GATE <- 1:OUT2`
+   (`WEAVE`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
+   `TRIG2`).
    `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
    `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
    note for note (`MELODY` beside it, on the same clock, to compare).
@@ -1277,18 +1279,52 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
    `GATE`: no wrong note at the attack, at any tempo up to a clock of
    200 Hz. Same with a quantiser or a digital voice that samples on the
    gate.
-3. `RHYTHM`'s `DENSITY 40%`: rests, the note held, no attack; `LEGATO
+3. `WEAVE`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
+   no `TRIG1` pulse on a rest and `ACC1` still while `GATE1` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
-4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
-   within the pass and comes back to step 1 with `LOOP` at each pass (its
-   title's step reads `01` with `RHYTHM`'s first played step).
-5. `ACCENT` on a scope: a level per step, as high as the step's bar on
-   `RHYTHM`'s screen; the editor's right encoder moves it.
+4. `VARIATION 100%`, `GRID 1/2`: some steps absorbed; `NOTES` falls behind
+   within the pass; a reset on `TR2` brings both back to step 1 (`NOTES`'s
+   title's step reads `01` with `WEAVE`'s first played step).
+5. `ACCENTS 50%`, `ACC1` on a scope: 5 V from an accented step to the
+   next step that plays, 0 V from a plain one, never a level in between;
+   held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
-7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `RHYTHM` keeps drawing
+7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `WEAVE` keeps drawing
    (`CHANGE 100%` on it too): the rhythm still changes.
+8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
+   `DENSITY 50%`, `VARIATION 100%`, `GRID 1/16`: at start (`SHIFT`,
+   `FACTOR 2` 1) `TRIG2` takes `TRIG1`'s durations one step later within
+   each group, about as many pulses as `TRIG1`, its rests elsewhere;
+   `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` on an even grid, some of its
+   pulses between two of `TRIG1`'s, the group's first clock for both when
+   both play there; `MODIFY FILL`, `FACTOR 2` 0: `TRIG2` pulses on every
+   step `TRIG1` leaves, never with it; `FACTOR 2` 15: on a few of them;
+   `FACTOR 3` 0 too, `OUT3` `TRIG3`: `TRIG2` and `TRIG3` the same rests at
+   0, other ones at 8. A tempo up to a clock of 200 Hz:
+   no step lost but those absorbed less than 2 ms after the last on their
+   own port.
+9. A clock of 50 % on `TR1`: each `TRIG1` pulse as wide as the clock's,
+   falling before the next step on every step, the short ones of
+   `VARIATION 100%` included; a trigger clock of 1 ms: `TRIG1` 1 ms wide.
+10. In the editor, a step's duration turned down past one unit: the title
+    reads `0/4` (at `GRID 1/4`), the step's column narrows to a pixel, no `TRIG1` nor
+    `GATE1` on it, the group still ending on the clock; every step of a
+    group at `0/4`: the group silent, no bar over it.
+11. In the editor, a step clicked round: `ACCENT`, `SILENCE`, `NORMAL`
+    from a plain step, then a fourth click gives it back as drawn, at any
+    `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
+    for `TRIG1` leaves `TRIG2` there more often silent, never every time
+    across the steps; at `DENSITY 100%` `TRIG2` still plays it.
+12. The heaviest load (journal/D-073, R13): four `WEAVE` on one
+    clock, aligned by loading their patch, each `LENGTH 32`, `GROUP 32`,
+    `GRID 1/64T`, `FLOW 60%`, `MODIFY CONTRAST`, `CHANGE 100%`;
+    `cargo probe stats --fresh 90`: `render` at most about 150 µs, no
+    tick past 1 000 µs. Again under `cargo probe screensaver`: no tick past
+    1 000 µs, `present` 1 800 in 90 s (20 frames a second, none dropped).
+    Again with an LFO on one instance's `FLOW` input: the slowest tick read
+    and compared (a reserve, `docs/plan/roadmap.md`).
 
 ### 9.3o — Patches on the module (journal/D-060)
 

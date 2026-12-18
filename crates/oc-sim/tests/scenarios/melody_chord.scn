@@ -3,7 +3,7 @@
 # encoder walks five fields to INVERT, on the CHORD row beside TRIAD, and the
 # right encoder turns it up: only that field is boxed, its arrow pointing up
 # (the lower tone raised an octave); KEY shows C and MAJOR side by side.
-ticks 460
+ticks 476
 20  button up down
 60  button down down
 70  button up up
@@ -28,7 +28,9 @@ ticks 460
 250 button down up
 260 button down down
 270 button down up
-280 button right down
-286 button right up
-360 encoder 1 +5
-410 encoder 2 +1
+276 button down down
+282 button down up
+296 button right down
+302 button right up
+376 encoder 1 +5
+426 encoder 2 +1

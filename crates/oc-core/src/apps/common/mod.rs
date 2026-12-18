@@ -14,10 +14,10 @@
 //! * [`shape`]: `SHAPE` and `WIDTH`, a sawtooth blended into a pulse, and
 //!   the waveform drawn beside `SHAPE` (`SUPERSAW`, `ACIDITY`);
 //! * [`marks`]: seven bars beside a value, where the setting puts values
-//!   drawn evenly (`RHYTHM`'s `SKEW`, `VARIATION`; the window of `NOTES`
+//!   drawn evenly (`WEAVE`'s `FLOW`, `VARIATION`; the window of `NOTES`
 //!   and `MELODY`);
 //! * [`steps`]: the playhead, a pulse on a port and the screen's signed
-//!   values (`NOTES`, `RHYTHM`).
+//!   values (`NOTES`, `WEAVE`).
 
 pub mod amount;
 pub mod level;

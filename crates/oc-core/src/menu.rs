@@ -614,10 +614,10 @@ mod tests {
         menu.move_category(1);
         menu.render(&mut frame);
         assert!(
-            lit(&frame, text_left, WIDTH_I32, row(1)),
-            "TRIGGERS lists two apps"
+            lit(&frame, text_left, WIDTH_I32, row(2)),
+            "TRIGGERS lists three apps"
         );
-        assert!(!lit(&frame, text_left, WIDTH_I32, row(2)));
+        assert!(!lit(&frame, text_left, WIDTH_I32, row(3)));
 
         // `-` names itself on the left: the right column stays empty.
         menu.reset();

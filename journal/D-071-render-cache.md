@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-071 |
-| **Date** | 2026-12-18 |
+| **Date** | 2026-12-18 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache` |
-| **Relations** | its first user, the screensaver of D-070; the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
+| **Status** | adopted, revised |
+| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache`; [R1](#r1) and [R2](#r2): branch `weave-lean` |
+| **Relations** | its first user, the screensaver of D-070; the applet in front, `WEAVE` first ([D-073](D-073-weave.md)); the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
 
 ## 1. Context
 
@@ -49,7 +49,16 @@ to the next.
   part); one that finds its own part reuses from it only what it knows to be valid: data that never changes, or
   data marked with what it was computed for (a frame's rank, a table ready), which it checks before reading. Its
   part may come from an earlier session of the same screen, the engine emptying the block only on reset; within a
-  frame, a user's steps hand each other their results through it.
+  frame, a user's steps hand each other their results through it;
+* the applet in front is a user ([R1](#r1)): `App::render` and
+  `App::render_with_memory` receive the cache, the host lending the engine's, and an applet with nothing to keep
+  leaves it; one part per applet, whichever instance is in front, so that its mark says which instance's drawing it
+  holds, or all it was computed from;
+* the applet in front may prepare its frame a step a tick ([R2](#r2)): from the tick a frame
+  is due, the engine calls `App::prepare` once a tick until it says the frame ready, at most `MAX_PREPARE_TICKS`
+  (8) times, then draws; `App::render` draws a whole frame however far the preparation got; ready by default; its
+  steps timed as drawing; a preparation left behind when another screen comes in front of the applet's, which then
+  keeps its own pace (the screensaver's steps put off on a loaded tick).
 
 ## 4. Why
 
@@ -80,3 +89,31 @@ to the next.
 Initial decision: a block of 2 KiB in the engine for the drawing of the screen in front, reset by a user that finds
 it another's, reused by its user only where it knows the content valid; its first user the screensaver's paths of
 flames and a band's field of fire.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-18: the applet in front a user
+
+* `WEAVE` kept the layout of its steps' screen in its own state, 168 bytes that made it the largest applet, every
+  instance as large (D-038), for what only its drawing in front reads. `App::render` now receives the render cache,
+  the host lending the engine's; an applet that has nothing to keep there leaves it. `WEAVE`'s part, its layout and
+  all it was laid out from, serves whichever of its instances is in front, and is laid out anew when another's, or
+  anything it was laid out from, is drawn ([D-073](D-073-weave.md)).
+* The cache passed to `App::render` itself rather than to a method of its own beside it: a drawing without the
+  cache would have had to lay out on the stack, and the stack is counted at an applet's deepest method whatever
+  calls it; one method less in every applet's table too.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-18: the applet in front prepares its frame a step a tick
+
+* Four `WEAVE` on one clock, their groups starting on the same tick, took 717 µs to update on that tick; a frame that
+  had to lay `WEAVE`'s steps out again took 350 µs; the two together, once in 90 s, made a tick of 1 058 µs
+  ([D-073](D-073-weave.md)). The screensaver already drew a frame over several ticks (D-070); the applet in
+  front may now prepare its frame the same way, in its part of the cache, before the tick that draws it.
+* A step a tick through `App::prepare`, rather than `App::render` drawing part of a frame and saying whether it is
+  whole as the screensaver does: an applet's drawing stays one call, its preparation computes only what the cache
+  keeps, and a frame is never sent half drawn. Bounded, so that a preparation that what it is prepared from keeps
+  undoing (a setting moved on every tick) delays its frame by 8 ms at most, drawn then by `App::render` whole.
+* Left behind on a change of screen: counted on, it drew the screensaver's first step on the tick it came, however
+  loaded, against D-070's rule.

@@ -40,15 +40,16 @@ use crate::{
 };
 
 /// Room for the frames waiting to go out: a full screen capture (eight
-/// pages) and some samples behind it.
-pub const OUTGOING_BYTES: usize = 4_096;
+/// pages) and some samples behind it; the stream more than half of it,
+/// past [`REPLY_ROOM`] and a frame.
+pub const OUTGOING_BYTES: usize = 5_120;
 
 /// The most one request's replies take in the outgoing queue, with a
 /// margin: a request is served only once this much is free, and a sample is
 /// queued only if it leaves this much free. The largest today is
-/// `ENTROPIC`'s description, about 1.3 KiB (`tests/server.rs` checks every
-/// applet's).
-pub const REPLY_ROOM: usize = 1_536;
+/// `WEAVE`'s description, about 1.5 KiB, its four ports picking among
+/// thirteen signals (`tests/server.rs` checks every applet's).
+pub const REPLY_ROOM: usize = 1_792;
 
 /// The largest piece a backend reads from the host at once: a USB
 /// high-speed bulk packet, which the firmware takes whole only when

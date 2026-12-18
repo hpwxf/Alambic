@@ -12,15 +12,17 @@
 //! on the gate's edge reads the new one. The `GATE` input routed to `OFF`
 //! follows `CLOCK`: alone, `NOTES` gives a gate as wide as its clock.
 //!
-//! `RHYTHM`'s `TRIG` on `CLOCK`, `LOOP` on `RESET` and `GATE` on `GATE`
-//! make the pair play what `MELODY` plays.
+//! `WEAVE`'s `TRIG1` on `CLOCK`, its `GATE1` on `GATE` and the reset of
+//! both on `RESET` make the pair play a note per step that plays: what `MELODY` plays when
+//! every step does.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the whole
 //! sequence on `REROLL`. The left switch enters the sequence at the bottom of
 //! the screen: there the left encoder picks a step, the right one moves its
-//! note through the scale, the right switch draws that step anew, and the
-//! left switch leaves.
+//! note through the scale, the right switch draws that step anew, on a
+//! click or a long press, which there is not the freeze's, and the left
+//! switch leaves.
 
 pub mod sequence;
 
@@ -49,6 +51,7 @@ use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::render_cache::RenderCache;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
@@ -571,7 +574,7 @@ impl NotesApp {
 
         let [clock, reset, gate, _] = input.triggers;
         // The reset first: a reset and a clock on the same tick play the
-        // first step, as `RHYTHM`'s `LOOP` and `TRIG` come.
+        // first step, as a reset shared with `WEAVE` and its `TRIG1` come.
         if reset && !self.high[1] {
             self.sequence.reset();
         }
@@ -708,7 +711,9 @@ impl NotesApp {
                     self.sequence.set_place(step, window.place_of(scale, moved));
                 }
             }
-            if input.buttons.tapped(Button::RightEncoder) {
+            if input.buttons.tapped(Button::RightEncoder)
+                || input.buttons.long_pressed(Button::RightEncoder)
+            {
                 let draw = self.with_inputs(assigned).draw();
                 self.sequence.redraw(step, draw);
             }
@@ -1102,6 +1107,12 @@ impl App for NotesApp {
         Ok(())
     }
 
+    /// The step editor's long press draws the step anew, as in `MELODY`'s
+    /// and `WEAVE`'s: it is not the freeze's (journal/D-049).
+    fn takes_long_right(&self) -> bool {
+        self.editing.is_some()
+    }
+
     /// Frozen, the clock plays the steps as they were drawn.
     fn hold_draws(&mut self, held: bool) {
         self.holding = held;
@@ -1126,7 +1137,13 @@ impl App for NotesApp {
         NotesApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         NotesApp::render(self, frame, context, assigned);
     }
 

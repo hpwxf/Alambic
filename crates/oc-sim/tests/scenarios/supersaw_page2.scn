@@ -1,8 +1,8 @@
 # oc-sim scenario v1
 # The SUPERSAW applet's second page (journal/D-037): open the app menu, move
-# the highlight down six times to SUPERSAW, launch it, pick STEREO (six
+# the highlight down seven times to SUPERSAW, launch it, pick STEREO (six
 # detents of the left encoder, the second page) and turn it ON.
-ticks 320
+ticks 336
 20  button up down
 60  button down down
 70  button up up
@@ -19,7 +19,9 @@ ticks 320
 176 button down up
 186 button down down
 196 button down up
-210 button right down
-216 button right up
-230 encoder 1 +6
-240 encoder 2 +1
+202 button down down
+208 button down up
+226 button right down
+232 button right up
+246 encoder 1 +6
+256 encoder 2 +1

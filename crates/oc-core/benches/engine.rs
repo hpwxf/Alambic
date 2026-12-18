@@ -16,14 +16,17 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
+use oc_core::apps::App as _;
 use oc_core::apps::AppId;
 use oc_core::apps::acidity::dsp::{Acidity, Note};
 use oc_core::apps::diagnostic::DiagnosticApp;
+use oc_core::apps::param::ParamValue;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
 use oc_core::apps::supersaw::dsp::{FULL, Part, SQUARE_WIDTH, Supersaw};
 use oc_core::apps::supersaw::generator::SupersawParams;
 use oc_core::apps::tone::ToneApp;
+use oc_core::apps::weave::WeaveApp;
 use oc_core::apps::{InputSnapshot, TickContext};
 use oc_core::audio::Route;
 use oc_core::buttons::ButtonReader;
@@ -33,6 +36,7 @@ use oc_core::menu::Menu;
 use oc_core::modulation::pool::Assignments;
 use oc_core::platform::{Button, ControlEvents, CvChannel, TriggerChannel};
 use oc_core::playback::{Follower, Patch, Setup, Voice, Voices};
+use oc_core::render_cache::RenderCache;
 use oc_core::testing::{Standalone, mock_engine};
 
 /// A snapshot with all four inputs and all four triggers busy.
@@ -517,8 +521,131 @@ fn mortar_voice(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// `WEAVE` at its heaviest: a loop of one group of 32 steps on `1/64T`,
+/// `VARIATION 80 %`, `FLOW 60 %`, its derived voices by `CONTRAST`, so that
+/// each group start plans the first voice and replans the three others.
+fn weave_app() -> Standalone<WeaveApp> {
+    let mut app = Standalone::new(WeaveApp::new());
+    for (index, value) in [
+        (0, ParamValue::Number(32)),
+        (2, ParamValue::Number(70)),
+        (5, ParamValue::Number(80)),
+        (6, ParamValue::Number(32)),
+        (7, ParamValue::Choice(11)),
+        (8, ParamValue::Number(60)),
+        (14, ParamValue::Choice(3)),
+    ] {
+        app.set(index, value).unwrap();
+    }
+    app
+}
+
+/// A tick of 1 ms, `CLOCK` high for the first 2 of every 10.
+fn weave_tick(app: &mut Standalone<WeaveApp>, tick: u32) {
+    let mut triggers = [false; 4];
+    triggers[0] = tick % 10 < 2;
+    black_box(app.update(&InputSnapshot {
+        triggers,
+        elapsed_micros: 1_000,
+        ..InputSnapshot::default()
+    }));
+}
+
+fn weave(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("weave");
+
+    // A whole group, 32 clocks of 10 ms: the mean tick, group start
+    // included.
+    group.bench_function("group_of_320_ticks", |bencher| {
+        let mut app = weave_app();
+        let mut tick = 0;
+        bencher.iter(|| {
+            for _ in 0..320 {
+                weave_tick(&mut app, tick);
+                tick += 1;
+            }
+        });
+    });
+
+    // The slowest tick of each group, where a step starts in every voice
+    // or the group begins: what the 1 ms budget has to hold.
+    group.bench_function("slowest_tick_of_a_group", |bencher| {
+        let mut app = weave_app();
+        let mut tick = 0;
+        bencher.iter_custom(|groups| {
+            let mut total = std::time::Duration::ZERO;
+            for _ in 0..groups {
+                let mut slowest = std::time::Duration::ZERO;
+                for _ in 0..320 {
+                    let start = std::time::Instant::now();
+                    weave_tick(&mut app, tick);
+                    slowest = slowest.max(start.elapsed());
+                    tick += 1;
+                }
+                total += slowest;
+            }
+            total
+        });
+    });
+
+    let mut app = weave_app();
+    for tick in 0..200 {
+        weave_tick(&mut app, tick);
+    }
+    let mut frame = FrameBuffer::new();
+    let context = TickContext {
+        tick_count: 200,
+        duration_micros: 1_000,
+        cv_out: [0; 4],
+        outputs_forced: false,
+    };
+    // A frame as most are, its layout kept in the render cache.
+    group.bench_function("render", |bencher| {
+        let mut cache = RenderCache::Empty;
+        bencher.iter(|| {
+            app.render_with_cache(&mut frame, &context, &mut cache);
+            black_box(frame.lit_pixels())
+        });
+    });
+    // A frame after a change of what its layout is drawn from: the loop
+    // planned again, every voice.
+    group.bench_function("render_laid_out_anew", |bencher| {
+        bencher.iter_batched_ref(
+            || RenderCache::Empty,
+            |cache| {
+                app.render_with_cache(&mut frame, &context, cache);
+                black_box(frame.lit_pixels())
+            },
+            criterion::BatchSize::SmallInput,
+        );
+    });
+    // A tick's step of the preparation of such a frame: the first voice's
+    // layout, then a derived voice's.
+    group.bench_function("prepare_the_first_voice", |bencher| {
+        bencher.iter_batched_ref(
+            || RenderCache::Empty,
+            |cache| black_box(app.prepare(cache)),
+            criterion::BatchSize::SmallInput,
+        );
+    });
+    group.bench_function("prepare_a_derived_voice", |bencher| {
+        bencher.iter_batched_ref(
+            || {
+                let mut cache = RenderCache::Empty;
+                app.prepare(&mut cache);
+                cache
+            },
+            |cache| black_box(app.prepare(cache)),
+            criterion::BatchSize::SmallInput,
+        );
+    });
+
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    weave,
     engine_tick,
     applet,
     ratchet,
