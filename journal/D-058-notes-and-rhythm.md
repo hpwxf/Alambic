@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-18 (last revision, [R-new-beats](#r-new-beats)) |
+| **Date** | 2026-12-18 (last revision, [R-new-group-mark](#r-new-group-mark)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer), [R-new-flow](#r-new-flow) and [R-new-grids](#r-new-grids): branch `rhythm-trig`; [R-new-beats](#r-new-beats): branch `weave-lean` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer), [R-new-flow](#r-new-flow) and [R-new-grids](#r-new-grids): branch `rhythm-trig`; [R-new-beats](#r-new-beats) and [R-new-group-mark](#r-new-group-mark): branch `weave-lean` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -169,7 +169,8 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
   `NORMAL`, `ACCENT`, `SILENCE` from what the step plays, then off once back at what the draw plays; the step
   plays as if its ranks were values no threshold changes (`ACCENTED` accented at `ACCENTS 0 %`), the drawn ranks kept
   under the edit ([D-new-weave](D-new-weave.md)); a draw takes the edit off;
-* **the screen**: one column per step, as wide as the step lasts, a dotted line between groups ([R1](#r1)); a bar
+* **the screen**: one column per step, as wide as the step lasts, a short line between groups above a plain bar's top
+  ([R1](#r1), [R-new-group-mark](#r-new-group-mark)); a bar
   at full height for an accented step, at half for a plain one ([R-new-binary-accent](#r-new-binary-accent)), a rest
   dotted at the bars' foot, as `CATALYST`'s ([R-new-rest-foot](#r-new-rest-foot)).
 
@@ -410,3 +411,13 @@ through `save_state` / `load_state`, written as bytes in the file.
   clock `1/16` lasted a quarter note. The same twelve grids are now named for a clock of beats, a period a quarter
   note: `1/2`, `1/2T`, `1/4` (at start), `1/4T` down to `1/64`, `1/64T`, the finest a value a musician meets, where
   `1/256T` was not. The durations, the plans and the settings' indices do not change, only their names.
+
+<a id="r-new-group-mark"></a>
+
+### R-new-group-mark — 2026-12-18: the line between groups above the bars
+
+* The dotted line between two groups ran down the one-pixel gap between two bars, lit every other row: on the bars'
+  rows it filled the gap and joined the two bars into one, twice as wide, so that steps of equal durations looked
+  uneven at each group's start, and even again at `GROUP 1`, where every gap was filled alike. It is now a solid
+  line under the playhead's rows that stops above a plain bar's top: every bar stays apart; an accented bar, as tall
+  as the line, still meets it.

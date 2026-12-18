@@ -1716,17 +1716,17 @@ impl WeaveApp {
         let layout = self.layout(&latched, kept);
         let row = &layout.rows[0];
         let reached = self.pattern.position();
-        // Between two groups, a dotted line down the gap, under the
-        // playhead's rows, above the bars' foot, where the rests lie, and
-        // the derived voices', which it would join.
+        // Between two groups, a line in the gap, under the playhead's rows
+        // and above a plain bar's top: lower, it would fill the gap the two
+        // bars beside it keep, and join them into one.
         let group = usize::from(latched.group.max(1));
+        let top = STEPS_TOP + PLAYHEAD_ROWS;
         for first in (group..length).step_by(group) {
-            gfx::dotted_vline(
+            gfx::vline(
                 frame,
                 row.column(first) - 1,
-                STEPS_TOP + PLAYHEAD_ROWS,
-                BARS_BOTTOM - 1 - STEPS_TOP - PLAYHEAD_ROWS,
-                2,
+                top,
+                BARS_BOTTOM - PLAIN_BAR - top,
                 Ink::Lit,
             );
         }
@@ -2697,6 +2697,32 @@ mod tests {
             .find(|&x| frame.pixel(x, super::STEPS_TOP + super::PLAYHEAD_ROWS))
             .unwrap();
         assert_eq!((second[0], second[4]), (1, separator + 1));
+    }
+
+    #[test]
+    fn the_line_between_groups_keeps_the_bars_apart() {
+        use super::{BARS_BOTTOM, PLAIN_BAR};
+        use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+        // Sixteen steps alike in groups of four: sixteen bars apart on
+        // every row they fill, whichever gap marks a group.
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(0, ParamValue::Number(16)).unwrap();
+        app.set(6, ParamValue::Number(4)).unwrap();
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
+        let runs = |y| {
+            (1..WIDTH_I32)
+                .filter(|&x| frame.pixel(x, y) && !frame.pixel(x - 1, y))
+                .count()
+        };
+        for y in BARS_BOTTOM - PLAIN_BAR..BARS_BOTTOM {
+            assert_eq!(runs(y), 16, "row {y}: the bars apart");
+        }
+        // Above them, the line marks the three gaps between groups.
+        let top = super::STEPS_TOP + super::PLAYHEAD_ROWS;
+        for y in top..BARS_BOTTOM - PLAIN_BAR {
+            assert_eq!(runs(y), 3, "row {y}: a mark per gap between groups");
+        }
     }
 
     #[test]
