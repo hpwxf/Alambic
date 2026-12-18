@@ -149,8 +149,9 @@ laid out by its own durations: four pixels a row, a step three pixels high when 
 ([R2](#r2), [R6](#r6)).
 
 **The name**: `WEAVE` (`AppId::Weave`, `apps/weave/`), in `TRIGGERS` after `CATALYST`, last of `AppId::ALL`, so that
-the probe numbers the applets after it one less. No former name is kept: a patch or a probe's file saved before, which
-names the applet `RHYTHM`, does not find it.
+the probe numbers the applets after it one less, the protocol's version raised to 17 for it, so that a probe and a
+module of different numberings refuse each other at their hello. No former name is kept: a patch or a probe's file
+saved before, which names the applet `RHYTHM`, does not find it.
 
 ## 4. Why
 
