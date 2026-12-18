@@ -29,7 +29,9 @@ use crate::audio::basic::{BasicParams, Channel, Tone};
 use crate::audio::wave::{ONE, Waveform};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_track};
+use crate::gfx::controls::{
+    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, draw_title, row_highlight, scroll_track,
+};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
@@ -266,7 +268,7 @@ impl ToneApp {
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
         let last = WIDTH_I32 - 1;
-        text::draw(frame, AppId::Tone.name(), Point::new(TITLE_LEFT, 0), lit);
+        draw_title(frame, AppId::Tone.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
 
         // One page: the scroll bar's place, empty, lines the settings up

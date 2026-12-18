@@ -40,7 +40,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::arena::Memory;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
@@ -73,11 +73,6 @@ const OVERVIEW_TOP: i32 = (PAGE_ROWS as i32 + 1) * ROW_HEIGHT + 1;
 
 /// Pixels between the title and the transport's symbol.
 const SYMBOL_GAP: i32 = 3;
-
-/// The width of `text` in the title's font.
-fn text_width(text: &str) -> i32 {
-    i32::try_from(text.len()).unwrap_or(0) * FONT_5X8.advance()
-}
 
 /// Right edge of the values.
 const VALUE_RIGHT: i32 = WIDTH_I32 - 3;
@@ -932,8 +927,7 @@ impl RecorderApp {
     /// cannot record.
     fn render_title(&self, frame: &mut FrameBuffer) {
         let lit = TextStyle::lit(&FONT_5X8);
-        text::draw(frame, "RECORDER", gfx::Point::new(TITLE_LEFT, 0), lit);
-        let symbol = TITLE_LEFT + text_width("RECORDER") + SYMBOL_GAP;
+        let symbol = draw_title(frame, "RECORDER") + SYMBOL_GAP;
         match self.transport {
             Transport::Recording => {
                 gfx::fill_circle(frame, gfx::Point::new(symbol + 3, 3), 3, Ink::Lit);

@@ -714,7 +714,7 @@ impl<T: Read + Write> Client<T> {
     }
 
     /// Starts the module's screensaver, as its line of the global page
-    /// does; any button stops it.
+    /// does; any button or a turn of an encoder stops it.
     ///
     /// # Errors
     ///

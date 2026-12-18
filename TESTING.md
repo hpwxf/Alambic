@@ -1547,8 +1547,10 @@ trigger inputs), the screensaver started over it.
 2. Press each button in turn (`up`, `down`, the left switch, the right
    switch), each from the screensaver: the applet's screen comes back, the
    press doing nothing else (no focus moved, no submenu, no page). Hold a
-   button a second: the same, no long-press action. Turn the encoders: the
-   screensaver stays.
+   button a second: the same, no long-press action. Turn each encoder a
+   detent, then a quick turn of several, each from the screensaver: the
+   applet's screen comes back, the turn doing nothing else (the same line
+   picked, the same values); a turn after a short pause reaches the applet.
 3. Its cost: with the screensaver on, `cargo probe stats` over 30 s. Record
    `render` (one step a tick, 49 of the 50 ticks between two frames), `tick`
    and `period`, mean and maximum, beside the same patch under the applet's

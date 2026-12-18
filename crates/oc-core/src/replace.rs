@@ -17,7 +17,7 @@ use crate::apps::{AppHost, AppId, MAX_INSTANCES, Wire};
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, scroll_track, scroll_window};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_track, scroll_window};
 use crate::gfx::{Ink, Point, fill_rect};
 use crate::platform::Button;
 use crate::text::fonts::FONT_5X8;
@@ -194,12 +194,7 @@ impl ReplacePage {
     pub fn render(&self, frame: &mut FrameBuffer, host: &AppHost) {
         frame.clear();
         let position = host.focus();
-        text::draw(
-            frame,
-            title(host.current(), self.target).as_str(),
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8).proportional(),
-        );
+        draw_title(frame, title(host.current(), self.target).as_str());
         let badge = badge_left();
         fill_rect(frame, badge, 0, WIDTH_I32 - badge, ROW_HEIGHT, Ink::Lit);
         text::draw(
@@ -412,7 +407,8 @@ mod tests {
 
     #[test]
     fn every_title_leaves_room_for_the_badge() {
-        use super::{TITLE_LEFT, badge_left, title};
+        use super::{badge_left, title};
+        use crate::gfx::controls::TITLE_LEFT;
         use crate::text::fonts::FONT_5X8;
         // The same applet picked again replaces nothing: no page.
         for current in AppId::ALL {

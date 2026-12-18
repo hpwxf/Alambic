@@ -33,6 +33,7 @@
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
+use crate::gfx::controls::TITLE_STYLE;
 
 use crate::buttons::ButtonEvents;
 use crate::calibration::{
@@ -45,6 +46,8 @@ use crate::settings::Settings;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
 
+/// The wizard's title, its step counter after it.
+const TITLE: &str = "CALIBRATE";
 /// Table point of the low DAC step: −3 V, the first octave.
 pub const LOW_POINT: usize = 0;
 
@@ -444,7 +447,6 @@ impl CalibrationWizard {
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
         let mut lines: [TextBuf<24>; 8] = [TextBuf::new(); 8];
-        let _ = write!(lines[0], "CALIBRATE {}/{STEPS}", self.step + 1);
         let calibration = &self.draft.calibration;
         match self.step() {
             Step::StartFresh => {
@@ -502,7 +504,18 @@ impl CalibrationWizard {
             Notice::TableRefused => "REFUSED: CHECK DAC",
         });
 
-        for (row, line) in lines.iter().enumerate() {
+        // The title proportional, as every page's, its step counter after it
+        // in cells (journal/D-009); the other lines are a text console.
+        text::draw(frame, TITLE, Point::zero(), TITLE_STYLE);
+        let end = FONT_5X8.proportional_width_of(TITLE);
+        let _ = write!(lines[0], "{}/{STEPS}", self.step + 1);
+        text::draw(
+            frame,
+            lines[0].as_str(),
+            Point::new(end + FONT_5X8.advance(), 0),
+            TextStyle::lit(&FONT_5X8),
+        );
+        for (row, line) in lines.iter().enumerate().skip(1) {
             let y = i32::try_from(row).unwrap_or(0) * ROW_HEIGHT;
             text::draw(
                 frame,

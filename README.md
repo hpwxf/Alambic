@@ -92,6 +92,8 @@ slot that runs an app, nothing for an empty one, a bar across the one shown.
 
 Two columns, each with its scroll bar: on the left `-`, which empties the
 slot, then the categories; on the right, the apps of the highlighted one.
+The bottom row, under a rule, says in a few words what the highlighted app
+does.
 
 | Category | Apps |
 |---|---|
@@ -178,10 +180,10 @@ its click opens it:
 
 `SCREENSAVER` on the global page (journal/D-070) shows the
 bottom of the still's gourd, the liquid boiling in it and the fire licking
-the glass, in a loop of 24 seconds, until a button is pressed. The apps play
-on behind it, their inputs and outputs live; the encoders do nothing. The
-press that stops it does nothing else: the app's screen comes back as it
-was. No pixel stays lit over the loop, which spares the OLED.
+the glass, in a loop of 24 seconds, until a button is pressed or an encoder
+turned. The apps play on behind it, their inputs and outputs live. The press
+or the turn that stops it does nothing else: the app's screen comes back as
+it was. No pixel stays lit over the loop, which spares the OLED.
 
 ### Freezing an app
 
@@ -870,7 +872,7 @@ cargo probe slots              # the module's own patch slots, 1 to 8, as its pa
 cargo probe slot save 3 --name live  # the patch playing into slot 3, in the module's flash; also load, rename, delete
 cargo probe slot check         # save, load, compare, rename and delete slot 8, ten rounds: flash writes checked
 cargo probe settings-save      # store the settings, as SAVE on the settings screen
-cargo probe screensaver        # start the screensaver, as its line of the global page; any button stops it
+cargo probe screensaver        # start the screensaver, as its line of the global page; any button or encoder stops it
 ```
 
 `cargo probe` is an alias of `cargo run -q -p oc-probe --`. The tool finds the

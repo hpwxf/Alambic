@@ -16,15 +16,15 @@
 //! opens or closes — that is [`Engine::tick`](crate::Engine)'s job — so this
 //! module only knows how to move a highlight and draw two lists.
 
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, scroll_window};
-use crate::gfx::{Ink, Point, fill_rect};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, scroll_window};
+use crate::gfx::{Ink, Point, fill_rect, hline};
 
 use crate::apps::{AppId, Category};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
-use crate::framebuffer::{ROW_HEIGHT, ROWS, WIDTH_I32};
+use crate::framebuffer::{HEIGHT_I32, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::platform::{Button, ENCODERS};
-use crate::text::fonts::FONT_5X8;
+use crate::text::fonts::{FONT_4X6, FONT_5X8};
 use crate::text::{self, TextStyle};
 use crate::walk::Walk;
 
@@ -57,8 +57,13 @@ const RIGHT_HIGHLIGHT: i32 = COLUMN - LIST_LEFT;
 /// not touch the highlight edge.
 const TEXT_INSET: i32 = LIST_LEFT + 2;
 
-/// Rows of entries under the title: past that, a list scrolls.
-const VISIBLE: usize = (ROWS - FIRST_ROW) as usize;
+/// The screen row that describes the highlighted app, the last: the
+/// lists stop above it (journal/D-021, revision R7).
+const SUMMARY_ROW: i32 = ROWS - 1;
+
+/// Rows of entries between the title and the summary: past that, a list
+/// scrolls.
+const VISIBLE: usize = (SUMMARY_ROW - FIRST_ROW) as usize;
 
 /// The entries: every app.
 const ENTRIES: usize = AppId::ALL.len();
@@ -314,17 +319,24 @@ impl Menu {
 
     /// Draws the title, the categories on the left half and the entries of
     /// the highlighted one on the right, each list with its scroll bar and
-    /// its highlight in inverse video.
+    /// its highlight in inverse video, and on the bottom row, under a rule,
+    /// what the highlighted app does.
     pub fn render(&self, frame: &mut FrameBuffer) {
         frame.clear();
         // Right of the column where the engine marks the slots, as on an
         // applet's screen: the mark of the one with the focus says which the
         // app picked replaces.
+        draw_title(frame, TITLE);
+
+        // In the small font, under a rule, so that it does not read as one
+        // more line of the lists.
+        let MenuEntry::App(id) = self.selected();
+        hline(frame, 0, SUMMARY_ROW * ROW_HEIGHT, WIDTH_I32, Ink::Lit);
         text::draw(
             frame,
-            TITLE,
-            Point::new(TITLE_LEFT, 0),
-            TextStyle::lit(&FONT_5X8),
+            id.summary(),
+            Point::new(LIST_LEFT, HEIGHT_I32 - FONT_4X6.height()),
+            TextStyle::lit(&FONT_4X6).proportional(),
         );
 
         let category = self.category().index();
@@ -364,14 +376,20 @@ const _: () = {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+    use std::vec::Vec;
+
     use super::{
         COLUMN, FIRST_ROW, LEFT_HIGHLIGHT, LIST_LEFT, Menu, MenuEntry, MenuOutcome, ORDER,
-        RIGHT_COLUMN,
+        RIGHT_COLUMN, SUMMARY_ROW,
     };
     use crate::apps::{AppId, Category};
     use crate::buttons::{ButtonEvents, ButtonReader};
-    use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+    use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
+    use crate::gfx::Point;
     use crate::platform::{BUTTONS, Button, ControlEvents, ENCODERS};
+    use crate::text::fonts::FONT_4X6;
+    use crate::text::{self, TextStyle};
 
     /// No detent on either encoder.
     const STILL: [i8; ENCODERS] = [0; ENCODERS];
@@ -624,5 +642,68 @@ mod tests {
         let mut frame = FrameBuffer::new();
         menu.render(&mut frame);
         assert!(!lit(&frame, RIGHT_COLUMN, WIDTH_I32, row(0)));
+    }
+
+    /// The bottom row of `frame`, from its first pixel row down.
+    fn bottom_row(frame: &FrameBuffer) -> Vec<bool> {
+        (SUMMARY_ROW * ROW_HEIGHT..HEIGHT_I32)
+            .flat_map(|y| (0..WIDTH_I32).map(move |x| frame.pixel(x, y)))
+            .collect()
+    }
+
+    #[test]
+    fn the_bottom_row_describes_the_highlighted_app() {
+        let mut menu = Menu::new();
+        for id in [AppId::Acidity, AppId::Catalyst, AppId::Nothing] {
+            menu.open(id);
+            let mut frame = FrameBuffer::new();
+            menu.render(&mut frame);
+            let mut summary = FrameBuffer::new();
+            text::draw(
+                &mut summary,
+                id.summary(),
+                Point::new(LIST_LEFT, HEIGHT_I32 - FONT_4X6.height()),
+                TextStyle::lit(&FONT_4X6).proportional(),
+            );
+            let row = bottom_row(&frame);
+            let text_rows = usize::try_from(WIDTH_I32 * (ROW_HEIGHT - FONT_4X6.height())).unwrap();
+            assert!(
+                row[..usize::try_from(WIDTH_I32).unwrap()]
+                    .iter()
+                    .all(|&lit| lit),
+                "{id:?}: a rule across the screen above it"
+            );
+            assert_eq!(
+                row[text_rows..],
+                bottom_row(&summary)[text_rows..],
+                "{id:?}: its summary under the rule"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lists_stop_above_the_summary() {
+        let mut menu = Menu::new();
+        // MODULATION, the last of six categories, on the last row of the
+        // lists.
+        menu.open(AppId::Contour);
+        let mut frame = FrameBuffer::new();
+        menu.render(&mut frame);
+        let last = (SUMMARY_ROW - 1) * ROW_HEIGHT;
+        assert!(frame.pixel(LIST_LEFT, last), "MODULATION highlighted");
+        assert!(lit(&frame, 0, super::SCROLL_WIDTH, last), "the scroll bar");
+        assert_eq!(SUMMARY_ROW, 7, "the bottom row of the screen");
+    }
+
+    #[test]
+    fn every_summary_fits_its_row() {
+        for id in AppId::ALL {
+            let width = FONT_4X6.proportional_width_of(id.summary());
+            assert!(
+                width > 0 && LIST_LEFT + width <= WIDTH_I32,
+                "{id:?}: {:?} is {width} pixels wide",
+                id.summary()
+            );
+        }
     }
 }

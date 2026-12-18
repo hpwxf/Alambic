@@ -54,7 +54,7 @@ use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
@@ -1565,7 +1565,7 @@ impl WeaveApp {
             Some(step) => ("EDIT", Some(step)),
             None => ("WEAVE", self.pattern.position()),
         };
-        text::draw(frame, title, Point::new(TITLE_LEFT, 0), lit);
+        draw_title(frame, title);
         let mut at = TextBuf::<8>::new();
         let _ = match step {
             Some(step) => write!(at, "{:02}/{:02}", step + 1, self.pattern.length()),

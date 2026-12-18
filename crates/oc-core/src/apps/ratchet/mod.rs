@@ -50,7 +50,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::fixed::{self, ONE};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
@@ -696,7 +696,7 @@ impl RatchetApp {
     /// The main screen: the title bar, the page of settings, the timeline.
     fn render_main(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
-        text::draw(frame, "RATCHET", Point::new(TITLE_LEFT, 0), lit);
+        draw_title(frame, "RATCHET");
         let mut rate = TextBuf::<12>::new();
         let _ = match self.tempo.bpm() {
             Some(bpm) => write!(rate, "{bpm:>3} BPM"),

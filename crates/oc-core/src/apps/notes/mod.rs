@@ -45,7 +45,9 @@ use crate::apps::{
 };
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, scroll_bar};
+use crate::gfx::controls::{
+    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, draw_title, row_highlight, scroll_bar,
+};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
@@ -817,7 +819,7 @@ impl NotesApp {
             Some(step) => ("EDIT", Some(step)),
             None => ("NOTES", self.sequence.position()),
         };
-        text::draw(frame, title, Point::new(TITLE_LEFT, 0), lit);
+        draw_title(frame, title);
         let mut at = TextBuf::<8>::new();
         let _ = match step {
             Some(step) => write!(at, "{:02}/{:02}", step + 1, self.sequence.length()),
