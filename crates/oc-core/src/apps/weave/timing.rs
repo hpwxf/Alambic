@@ -38,7 +38,7 @@ pub const MAX_FLOW: i8 = 100;
 const FLOW_OCTAVES: i64 = 1;
 
 /// The finest duration a step is given, in a clock period: a 48th, which
-/// every grid's unit is a whole number of, `1/256`'s three and `1/256T`'s
+/// every grid's unit is a whole number of, `1/64`'s three and `1/64T`'s
 /// two.
 pub const TICKS_PER_PERIOD: u16 = 48;
 
@@ -72,44 +72,48 @@ const _: () = assert!(
     "the shares' sum fits 32 bits"
 );
 
-/// The quantum of the durations, named for a clock of sixteenth notes.
+/// The quantum of the durations, named for a clock of beats: a period is a
+/// quarter note, as a tempo in BPM counts them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grid {
     /// Two clock periods.
-    Eighth,
+    Half,
     /// Two thirds of two periods: three in a group of four.
-    EighthTriplet,
+    HalfTriplet,
     /// One period.
-    Sixteenth,
+    Quarter,
     /// Two thirds of a period.
-    SixteenthTriplet,
+    QuarterTriplet,
     /// Half a period.
-    ThirtySecond,
+    Eighth,
     /// A third of a period.
-    ThirtySecondTriplet,
+    EighthTriplet,
     /// A quarter of a period.
-    SixtyFourth,
+    Sixteenth,
     /// A sixth of a period.
-    SixtyFourthTriplet,
+    SixteenthTriplet,
     /// An eighth of a period.
-    OneTwentyEighth,
+    ThirtySecond,
     /// A twelfth of a period.
-    OneTwentyEighthTriplet,
+    ThirtySecondTriplet,
     /// A sixteenth of a period.
-    TwoFiftySixth,
+    SixtyFourth,
     /// A 24th of a period.
-    TwoFiftySixthTriplet,
+    SixtyFourthTriplet,
 }
 
 /// [`Grid`]'s names, in the order of [`Grid::ALL`].
 pub const GRID_NAMES: [&str; 12] = [
-    "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "1/64T", "1/128", "1/128T", "1/256",
-    "1/256T",
+    "1/2", "1/2T", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "1/64T",
 ];
 
 impl Grid {
     /// Every grid, coarsest first.
     pub const ALL: [Self; 12] = [
+        Self::Half,
+        Self::HalfTriplet,
+        Self::Quarter,
+        Self::QuarterTriplet,
         Self::Eighth,
         Self::EighthTriplet,
         Self::Sixteenth,
@@ -118,10 +122,6 @@ impl Grid {
         Self::ThirtySecondTriplet,
         Self::SixtyFourth,
         Self::SixtyFourthTriplet,
-        Self::OneTwentyEighth,
-        Self::OneTwentyEighthTriplet,
-        Self::TwoFiftySixth,
-        Self::TwoFiftySixthTriplet,
     ];
 
     /// Its rank in [`Self::ALL`].
@@ -136,29 +136,29 @@ impl Grid {
         if index < Self::ALL.len() {
             Self::ALL[index]
         } else {
-            Self::TwoFiftySixthTriplet
+            Self::SixtyFourthTriplet
         }
     }
 
     /// Units in a clock period, as a fraction.
     const fn per_period(self) -> (u32, u32) {
         match self {
-            Self::Eighth => (1, 2),
-            Self::EighthTriplet => (2, 3),
-            Self::Sixteenth => (1, 1),
-            Self::SixteenthTriplet => (3, 2),
-            Self::ThirtySecond => (2, 1),
-            Self::ThirtySecondTriplet => (3, 1),
-            Self::SixtyFourth => (4, 1),
-            Self::SixtyFourthTriplet => (6, 1),
-            Self::OneTwentyEighth => (8, 1),
-            Self::OneTwentyEighthTriplet => (12, 1),
-            Self::TwoFiftySixth => (16, 1),
-            Self::TwoFiftySixthTriplet => (24, 1),
+            Self::Half => (1, 2),
+            Self::HalfTriplet => (2, 3),
+            Self::Quarter => (1, 1),
+            Self::QuarterTriplet => (3, 2),
+            Self::Eighth => (2, 1),
+            Self::EighthTriplet => (3, 1),
+            Self::Sixteenth => (4, 1),
+            Self::SixteenthTriplet => (6, 1),
+            Self::ThirtySecond => (8, 1),
+            Self::ThirtySecondTriplet => (12, 1),
+            Self::SixtyFourth => (16, 1),
+            Self::SixtyFourthTriplet => (24, 1),
         }
     }
 
-    /// Its unit in [`Ticks`]: 48 for `1/16`, 8 for `1/64T`, 2 for `1/256T`.
+    /// Its unit in [`Ticks`]: 48 for `1/4`, 8 for `1/16T`, 2 for `1/64T`.
     #[must_use]
     pub const fn ticks(self) -> u16 {
         let (units, per) = self.per_period();
@@ -170,7 +170,7 @@ impl Grid {
         ticks
     }
 
-    /// Its name, the note its unit makes on a clock of sixteenths, as the
+    /// Its name, the note its unit makes on a clock of beats, as the
     /// editor writes a duration (`3/64T`).
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -204,7 +204,7 @@ impl Shape {
     /// Every step alike, on the clock.
     pub const DEFAULT: Self = Self {
         variation: 0,
-        grid: Grid::Sixteenth,
+        grid: Grid::Quarter,
         flow: 0,
     };
 
@@ -792,14 +792,14 @@ mod tests {
         let weights = [200, 40, 120, 90];
         // Weighing 4.92, 0.15, 0.86 and 0.45 middle steps, on 8 units:
         // 6.18, 0.19, 1.08, 0.56.
-        let plan = Plan::new(0, &weights, full(Grid::ThirtySecond));
+        let plan = Plan::new(0, &weights, full(Grid::Eighth));
         assert_eq!(lengths(&plan), [6, 0, 1, 1]);
         // 4 units: 3.09, 0.09, 0.54, 0.28: two light steps absorbed.
-        let plan = Plan::new(0, &weights, full(Grid::Sixteenth));
+        let plan = Plan::new(0, &weights, full(Grid::Quarter));
         assert_eq!(lengths(&plan), [3, 0, 1, 0]);
         assert_eq!(plan.next_played(0), Some(2), "past the absorbed step");
         // Three units over four periods: eighth triplets.
-        let plan = Plan::new(0, &[MIDDLE_WEIGHT; 4], full(Grid::EighthTriplet));
+        let plan = Plan::new(0, &[MIDDLE_WEIGHT; 4], full(Grid::HalfTriplet));
         assert_eq!(lengths(&plan), [1, 1, 1, 0]);
         assert_eq!(plan.duration_micros(0, 120_000), 160_000);
     }
@@ -808,7 +808,7 @@ mod tests {
     fn one_heavy_step_takes_nearly_its_whole_group() {
         let shape = Shape {
             variation: 100,
-            grid: Grid::SixtyFourth,
+            grid: Grid::Sixteenth,
             flow: 0,
         };
         // Sixteen units: the heaviest step against three of the middle
@@ -832,7 +832,7 @@ mod tests {
     fn a_fixed_step_takes_its_duration_first() {
         use super::Ticks;
         let shape = Shape {
-            grid: Grid::SixtyFourth,
+            grid: Grid::Sixteenth,
             ..Shape::DEFAULT
         };
         let alike = [MIDDLE_WEIGHT; 4];
@@ -877,30 +877,33 @@ mod tests {
             lengths(&Plan::with_fixed(0, &alike, &silent, shape)),
             [0, 0, 0, 0]
         );
-        assert_eq!(Grid::SixtyFourthTriplet.ticks(), 8);
-        assert_eq!(Grid::Eighth.ticks(), 96);
-        assert_eq!(Grid::OneTwentyEighth.ticks(), 6);
-        assert_eq!(Grid::OneTwentyEighthTriplet.ticks(), 4);
-        assert_eq!(Grid::TwoFiftySixth.ticks(), 3);
-        assert_eq!(Grid::TwoFiftySixthTriplet.ticks(), 2);
+        assert_eq!(Grid::SixteenthTriplet.ticks(), 8);
+        assert_eq!(Grid::Half.ticks(), 96);
+        assert_eq!(Grid::ThirtySecond.ticks(), 6);
+        assert_eq!(Grid::ThirtySecondTriplet.ticks(), 4);
+        assert_eq!(Grid::SixtyFourth.ticks(), 3);
+        assert_eq!(Grid::SixtyFourthTriplet.ticks(), 2);
     }
 
     #[test]
     fn a_grid_names_its_units_in_a_group() {
-        assert_eq!(Grid::Eighth.units(4), 2);
-        assert_eq!(Grid::Eighth.units(3), 2, "rounded: the group stays whole");
-        assert_eq!(Grid::Eighth.units(1), 1, "at least one");
-        assert_eq!(Grid::EighthTriplet.units(4), 3);
-        assert_eq!(Grid::SixteenthTriplet.units(4), 6);
-        assert_eq!(Grid::ThirtySecondTriplet.units(4), 12);
-        assert_eq!(Grid::SixtyFourth.units(4), 16);
-        assert_eq!(Grid::SixtyFourthTriplet.units(4), 24);
-        assert_eq!(Grid::OneTwentyEighth.units(2), 16);
-        assert_eq!(Grid::TwoFiftySixthTriplet.units(2), 48);
+        assert_eq!(Grid::Half.units(4), 2);
+        assert_eq!(Grid::Half.units(3), 2, "rounded: the group stays whole");
+        assert_eq!(Grid::Half.units(1), 1, "at least one");
+        assert_eq!(Grid::HalfTriplet.units(4), 3);
+        assert_eq!(Grid::QuarterTriplet.units(4), 6);
+        assert_eq!(Grid::EighthTriplet.units(4), 12);
+        assert_eq!(Grid::Sixteenth.units(4), 16);
+        assert_eq!(Grid::SixteenthTriplet.units(4), 24);
+        assert_eq!(Grid::ThirtySecond.units(2), 16);
+        assert_eq!(Grid::SixtyFourthTriplet.units(2), 48);
         assert_eq!(
-            super::GRID_NAMES[8..],
-            ["1/128", "1/128T", "1/256", "1/256T"],
-            "finer grids where FREE was, each a note value"
+            super::GRID_NAMES,
+            [
+                "1/2", "1/2T", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T",
+                "1/64", "1/64T",
+            ],
+            "named for a clock of beats: a period, a beat, is a quarter note"
         );
         assert_eq!(Grid::ALL.len(), super::GRID_NAMES.len());
         for (index, grid) in Grid::ALL.into_iter().enumerate() {
@@ -913,7 +916,7 @@ mod tests {
     fn flowed(flow: i8) -> [u16; 4] {
         let shape = Shape {
             variation: 100,
-            grid: Grid::SixtyFourth,
+            grid: Grid::Sixteenth,
             flow,
         };
         let plan = Plan::new(0, &[170, 10, 250, 90], shape);
@@ -978,7 +981,7 @@ mod tests {
     fn a_duration_given_in_the_editor_keeps_its_place_whatever_the_flow() {
         let shape = |flow| Shape {
             variation: 100,
-            grid: Grid::SixtyFourth,
+            grid: Grid::Sixteenth,
             flow,
         };
         let fixed = [None, Some(Ticks(48)), None, None];
@@ -996,7 +999,7 @@ mod tests {
                 &[170, 10, 250, 90],
                 Shape {
                     variation: 0,
-                    grid: Grid::SixtyFourth,
+                    grid: Grid::Sixteenth,
                     flow,
                 },
             )
@@ -1012,7 +1015,7 @@ mod tests {
         assert_eq!(alike[..7], [0, 1, 2, 3, 4, 5, 6].map(|period| period * one));
         let shape = Shape {
             variation: 100,
-            grid: Grid::Sixteenth,
+            grid: Grid::Quarter,
             flow: 0,
         };
         let moved = starts(&[200, 40, 120, 90, 10, 250], 4, shape);
@@ -1079,7 +1082,7 @@ mod tests {
     fn a_step_between_edges_starts_on_the_prediction() {
         let shape = Shape {
             variation: 100,
-            grid: Grid::ThirtySecond,
+            grid: Grid::Eighth,
             flow: 0,
         };
         // Weighing 1.5, 0.5, 1 and 1 middle steps: [3, 1, 2, 2] in eighths
@@ -1175,7 +1178,7 @@ mod tests {
             for flow in -100..=100 {
                 let shape = Shape {
                     variation,
-                    grid: Grid::TwoFiftySixthTriplet,
+                    grid: Grid::SixtyFourthTriplet,
                     flow,
                 };
                 let contrast = shape.contrast();
@@ -1304,7 +1307,7 @@ mod tests {
             variation in 0_u8..=100,
             flow in -100_i8..=100,
         ) {
-            let shape = Shape { variation, grid: Grid::TwoFiftySixthTriplet, flow };
+            let shape = Shape { variation, grid: Grid::SixtyFourthTriplet, flow };
             prop_assert!(shape.contrast().contrasted(weight) <= super::MAX_SHARE / 2 + 4_096);
         }
 
@@ -1317,7 +1320,7 @@ mod tests {
             let kept: Vec<bool> = steps.iter().map(|&(_, kept)| kept).collect();
             let mut sorted: Vec<u16> = steps.iter().map(|&(length, _)| length).collect();
             let mut counted = sorted.clone();
-            Shape { variation: 100, grid: Grid::TwoFiftySixthTriplet, flow }.ordered(&mut sorted, &kept);
+            Shape { variation: 100, grid: Grid::SixtyFourthTriplet, flow }.ordered(&mut sorted, &kept);
             ordered_by_counting(flow, &mut counted, &kept);
             prop_assert_eq!(sorted, counted);
         }

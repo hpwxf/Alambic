@@ -419,7 +419,7 @@ fn weave_lays_its_steps_out_by_duration() {
     let rhythm = simulator.app::<WeaveApp>();
     assert_eq!(rhythm.pattern().length(), 16);
     assert_eq!(rhythm.settings().shape.variation, 100);
-    assert_eq!(rhythm.settings().shape.grid, Grid::ThirtySecond);
+    assert_eq!(rhythm.settings().shape.grid, Grid::Eighth);
     assert_eq!(rhythm.selected(), Setting::Grid);
     assert!(rhythm.editing().is_some(), "in the editor");
     let step = rhythm.editing().unwrap();

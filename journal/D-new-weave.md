@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-18 (last revision, [R13](#r13)) |
+| **Date** | 2026-12-18 (last revision, [R14](#r14)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -381,3 +381,12 @@ names the applet `RHYTHM`, does not find it.
   second, none dropped (88 204 steps, 49 a frame).
 * Left: the update of four groups starting on one tick, about 710 µs, which only planning a group ahead of its
   start would spread, a setting or a step redrawn just before it then heard a group later.
+
+<a id="r14"></a>
+
+### R14 — 2026-12-18: the title's step back in its place
+
+* With the grids named for a clock of beats ([D-058](D-058-notes-and-rhythm.md),
+  [R-new-beats](D-058-notes-and-rhythm.md#r-new-beats)), the title's longest duration, a whole group of 32 periods
+  on the finest grid, is `~768/64T`, eight characters: the title's step moves back to where it was before
+  [R10](#r10), the const assertion keeping the two apart for eight.

@@ -1,8 +1,8 @@
 # oc-sim scenario v1
 # WEAVE's step durations in its editor (journal/D-058): launch WEAVE, fifth
 # down the menu from DIAGNOSTIC (the last of TRIGGERS), make the loop 16
-# steps long, turn VARIATION to 100 % and GRID to 1/32, send three clocks,
-# then enter the editor, move one step on and give it six 1/32 more than its
+# steps long, turn VARIATION to 100 % and GRID to 1/8, send three clocks,
+# then enter the editor, move one step on and give it six 1/8 more than its
 # share: a duration of its own, in the title. Each column is as wide as its
 # step lasts, every group of four still four clocks wide, each bar at half
 # height, none accented; absorbed steps a dotted pixel. Under them, the

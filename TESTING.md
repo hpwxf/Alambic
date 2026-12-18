@@ -1268,7 +1268,7 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
-1. `WEAVE` in slot 1, a clock of sixteenths on `TR1`; `NOTES` in slot 2,
+1. `WEAVE` in slot 1, a clock on `TR1`, a pulse a beat; `NOTES` in slot 2,
    its routing page: `CLOCK <- 1:OUT1`, `RESET <- TR2`, `GATE <- 1:OUT2`
    (`WEAVE`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
    `TRIG2`).
@@ -1283,7 +1283,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    no `TRIG1` pulse on a rest and `ACC1` still while `GATE1` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
-4. `VARIATION 100%`, `GRID 1/8`: some steps absorbed; `NOTES` falls behind
+4. `VARIATION 100%`, `GRID 1/2`: some steps absorbed; `NOTES` falls behind
    within the pass; a reset on `TR2` brings both back to step 1 (`NOTES`'s
    title's step reads `01` with `WEAVE`'s first played step).
 5. `ACCENTS 50%`, `ACC1` on a scope: 5 V from an accented step to the
@@ -1294,7 +1294,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `WEAVE` keeps drawing
    (`CHANGE 100%` on it too): the rhythm still changes.
 8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
-   `DENSITY 50%`, `VARIATION 100%`, `GRID 1/64`: at start (`SHIFT`,
+   `DENSITY 50%`, `VARIATION 100%`, `GRID 1/16`: at start (`SHIFT`,
    `FACTOR 2` 1) `TRIG2` takes `TRIG1`'s durations one step later within
    each group, about as many pulses as `TRIG1`, its rests elsewhere;
    `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` on an even grid, some of its

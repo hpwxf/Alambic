@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-18 (last revision, [R-new-grids](#r-new-grids)) |
+| **Date** | 2026-12-18 (last revision, [R-new-beats](#r-new-beats)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer), [R-new-flow](#r-new-flow) and [R-new-grids](#r-new-grids): branch `rhythm-trig` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R-new-trig-plays](#r-new-trig-plays), [R-new-binary-accent](#r-new-binary-accent), [R-new-ports](#r-new-ports), [R-new-renamed](#r-new-renamed), [R-new-trig-width](#r-new-trig-width), [R-new-no-loop](#r-new-no-loop), [R-new-zero-step](#r-new-zero-step), [R-new-rest-foot](#r-new-rest-foot), [R-new-edit-layer](#r-new-edit-layer), [R-new-flow](#r-new-flow) and [R-new-grids](#r-new-grids): branch `rhythm-trig`; [R-new-beats](#r-new-beats): branch `weave-lean` |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -152,8 +152,8 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
   steps are equal: one step per period, as `MELODY`;
 * **`FLOW`** ([R-new-flow](#r-new-flow)): in place of `SKEW`, the durations' lean and order
   ([D-new-weave](D-new-weave.md));
-* **`GRID`**: the quantum of durations, named for a sixteenth-note clock, `1/8` to `1/64T` ([R1](#r1)), then
-  `1/128`, `1/128T`, `1/256` and `1/256T` in place of `FREE` ([R-new-grids](#r-new-grids)). A group counts `U`
+* **`GRID`**: the quantum of durations, named for a clock of beats, a period a quarter note as a tempo in BPM
+  counts it: `1/2` to `1/64T`, `1/4` a period ([R-new-beats](#r-new-beats)). A group counts `U`
   units, rounded to the nearest, at least one;
 * **sharing**: each step gets `U·w'/Σw'` units, rounded by the largest-remainder method (on a tie, the earliest
   step): the sum stays exact. A step given 0 units is absorbed: reached, but silent;
@@ -232,7 +232,8 @@ through `save_state` / `load_state`, written as bytes in the file.
 * A fixed plan too slow to follow a CV on `VARIATION`: redistribute the rest of the current group.
 * Bursts too systematic after a long note: choose where the compensation goes, or the variable-note-count model in
   a second app.
-* `GRID` names misleading on a clock other than sixteenths: divisions of the period (×2, ×3).
+* `GRID` names misleading on a clock other than beats (a ×4 of the beat, for sixteenths): divisions of the period
+  (×2, ×3), or a setting for what a pulse is worth.
 * Draws too extreme at `VARIATION 100 %` ([R1](#r1)): a smaller `K`, or a setting for the contrast's reach.
 * Accents wanted at several levels ([R-new-binary-accent](#r-new-binary-accent)): a second share, or a level per step in the editor.
 * Own durations made absurd by a change of `GROUP` ([R2](#r2)): reset them when the group changes.
@@ -399,3 +400,13 @@ through `save_state` / `load_state`, written as bytes in the file.
 * `FREE` was not free: a 48th of a period, a 1/768 note, its editor's detent two of them, and its title named them
   four times too long (`1/96`, `/192`). `1/128`, `1/128T`, `1/256` and `1/256T` take its place, each a note value
   ([D-new-weave](D-new-weave.md)); `Ticks` stays a 48th of a period, every grid a whole number of them.
+
+<a id="r-new-beats"></a>
+
+### R-new-beats — 2026-12-18: the grids named for a clock of beats
+
+* The names supposed a clock of sixteenths, where every applet that shows a tempo counts the clock's pulses as
+  beats (`120 BPM` a pulse each half second) and where a clock divider or a ×1 output gives one a beat: on such a
+  clock `1/16` lasted a quarter note. The same twelve grids are now named for a clock of beats, a period a quarter
+  note: `1/2`, `1/2T`, `1/4` (at start), `1/4T` down to `1/64`, `1/64T`, the finest a value a musician meets, where
+  `1/256T` was not. The durations, the plans and the settings' indices do not change, only their names.

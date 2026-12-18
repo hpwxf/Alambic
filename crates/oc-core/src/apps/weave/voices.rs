@@ -397,7 +397,7 @@ mod tests {
         let (plan, weights) = group();
         let shape = Shape {
             variation: 100,
-            grid: Grid::SixtyFourth,
+            grid: Grid::Sixteenth,
             flow: 0,
         };
         derive(

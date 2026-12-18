@@ -116,11 +116,11 @@ const VALUE_RIGHT: i32 = 98;
 const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
 
 /// Left edge of the title's step, `06/16`.
-const STEP_LEFT: i32 = 40;
+const STEP_LEFT: i32 = 48;
 
 /// The longest the title's right writes: in the editor, a whole group of 32
-/// periods on the finest grid, `~768/256T`.
-const TITLE_RIGHT_CHARS: i32 = 9;
+/// periods on the finest grid, `~768/64T`.
+const TITLE_RIGHT_CHARS: i32 = 8;
 
 // The title's step ends before what the right writes: the tempo, `999 BPM`,
 // or the edited step's duration.
@@ -133,7 +133,7 @@ const _: () = assert!(
 /// Steps at start: `MELODY`'s.
 const DEFAULT_LENGTH: u8 = 8;
 
-/// Steps in a group at start: four clock periods, a beat of sixteenths.
+/// Steps in a group at start: four clock periods, a bar of four beats.
 pub const DEFAULT_GROUP: u8 = 4;
 
 /// The playhead's rows, which a group's separator leaves free.
@@ -775,7 +775,7 @@ impl Drawn {
         group: 0,
         shape: Shape {
             variation: 0,
-            grid: Grid::Sixteenth,
+            grid: Grid::Quarter,
             flow: 0,
         },
         modify: Modify::Shift,
@@ -1549,7 +1549,7 @@ impl WeaveApp {
         // editor, the edited step's duration in its place, in detents of
         // the grid as a note value (`12/64`), after `~` while it is its
         // share by weight.
-        let mut right = TextBuf::<10>::new();
+        let mut right = TextBuf::<9>::new();
         let _ = match (self.editing(), self.tempo.bpm()) {
             (Some(step), _) => {
                 let (ticks, shared) = match self.pattern.fixed()[step] {
@@ -1673,11 +1673,11 @@ impl WeaveApp {
     /// A step's duration as the editor's title writes it: in units of
     /// `grid` as a note value (`12/64T`), after `~` while it is its share by
     /// weight.
-    fn written_duration(grid: Grid, Ticks(ticks): Ticks, shared: bool) -> TextBuf<10> {
+    fn written_duration(grid: Grid, Ticks(ticks): Ticks, shared: bool) -> TextBuf<9> {
         let unit = grid.ticks();
         let count = (ticks + unit / 2) / unit;
         let mark = if shared { "~" } else { "" };
-        // The note value's denominator: `1/64T` less its `1`.
+        // The note value's denominator: `1/16T` less its `1`.
         let denominator = grid.name().get(1..).unwrap_or("");
         let mut text = TextBuf::new();
         let _ = write!(text, "{mark}{count}{denominator}");
@@ -2290,7 +2290,7 @@ mod tests {
     fn the_editor_gives_a_step_from_nothing_to_its_whole_group() {
         use super::timing::Ticks;
         let mut app = Standalone::new(WeaveApp::new());
-        // GRID 1/64T: a unit of 8 ticks.
+        // GRID 1/16T: a unit of 8 ticks.
         app.set(7, ParamValue::Choice(7)).unwrap();
         let (app, assigned) = app.parts_mut();
         let assigned = assigned.as_ref();
@@ -2299,7 +2299,7 @@ mod tests {
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(40)));
         // Down to a unit, then to nothing, where it stops.
         app.turn_duration(1, Turn::fine(-4), &assigned);
-        assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "1/64T");
+        assert_eq!(app.pattern.fixed()[1], Some(Ticks(8)), "1/16T");
         app.turn_duration(1, Turn::fine(-1), &assigned);
         assert_eq!(app.pattern.fixed()[1], Some(Ticks(0)), "nothing");
         let starts = app.starts(&assigned);
@@ -2417,7 +2417,7 @@ mod tests {
         app.turn_duration(0, Turn::fine(-100), &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(0)), "nothing");
         app.turn_duration(0, Turn::fine(1), &assigned);
-        assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "a 1/256T");
+        assert_eq!(app.pattern.fixed()[0], Some(Ticks(2)), "a 1/64T");
         app.turn_duration(0, Turn::fine(1), &assigned);
         assert_eq!(app.pattern.fixed()[0], Some(Ticks(4)), "two");
         app.turn_duration(0, Turn::fine(-1), &assigned);
@@ -2426,7 +2426,7 @@ mod tests {
 
     #[test]
     fn a_fast_turn_moves_a_duration_by_several_units() {
-        // A whole group of 32 periods on 1/256T is 768 units: a detent
+        // A whole group of 32 periods on 1/64T is 768 units: a detent
         // each would take 768 detents (journal/D-059).
         use super::timing::Ticks;
         let mut app = Standalone::new(WeaveApp::new());
@@ -2454,14 +2454,11 @@ mod tests {
             let text = WeaveApp::written_duration(grid, Ticks(ticks), shared);
             std::string::String::from(text.as_str())
         };
-        assert_eq!(written(Grid::Sixteenth, 48, false), "1/16");
-        assert_eq!(written(Grid::SixtyFourthTriplet, 24, true), "~3/64T");
+        assert_eq!(written(Grid::Quarter, 48, false), "1/4");
+        assert_eq!(written(Grid::SixteenthTriplet, 24, true), "~3/16T");
         // The longest, a whole group of 32 periods on the finest grid,
         // within the title (a const assertion keeps it clear of the step).
-        assert_eq!(
-            written(Grid::TwoFiftySixthTriplet, 1_536, true),
-            "~768/256T"
-        );
+        assert_eq!(written(Grid::SixtyFourthTriplet, 1_536, true), "~768/64T");
     }
 
     #[test]
