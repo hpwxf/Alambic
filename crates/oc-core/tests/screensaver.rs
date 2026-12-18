@@ -1,6 +1,6 @@
 //! The screensaver (journal/D-070): started from the global
-//! page, stopped by any button, the applets playing on behind it, and an
-//! OLED that no pixel of it wears.
+//! page, stopped by any button or a turn of an encoder, the applets playing
+//! on behind it, and an OLED that no pixel of it wears.
 
 #![expect(
     clippy::unwrap_used,
@@ -269,6 +269,50 @@ fn any_button_stops_it_and_does_nothing_else() {
 }
 
 #[test]
+fn a_turn_of_either_encoder_stops_it_and_does_nothing_else() {
+    for (encoder, detents) in [(0, 1), (0, -1), (1, 1), (1, -1)] {
+        let mut engine = running(AppId::Ratchet);
+        let selected = engine.app::<RatchetApp>().selected();
+        let settings = *engine.app::<RatchetApp>().settings();
+        start(&mut engine);
+        run_ticks(&mut engine, 3 * FRAME_TICKS);
+        engine.parts_mut().3.turn(encoder, detents);
+        run_ticks(&mut engine, 1);
+        assert!(
+            !engine.screensaver_is_on(),
+            "encoder {encoder}, {detents}: stops it"
+        );
+        assert_eq!(
+            engine.app::<RatchetApp>().selected(),
+            selected,
+            "encoder {encoder}, {detents}: the turn picked another setting"
+        );
+        assert_eq!(
+            *engine.app::<RatchetApp>().settings(),
+            settings,
+            "encoder {encoder}, {detents}: the turn changed a setting"
+        );
+        run_ticks(&mut engine, FRAME_TICKS);
+        let shown = shown(&mut engine);
+        assert!(
+            (0..FRAMES).all(|rank| frame(rank) != shown),
+            "encoder {encoder}, {detents}: the applet's screen is back"
+        );
+        // The next turn is the applet's.
+        engine.parts_mut().3.turn(1, 1);
+        run_ticks(&mut engine, 1);
+        assert_ne!(
+            (
+                engine.app::<RatchetApp>().selected(),
+                *engine.app::<RatchetApp>().settings()
+            ),
+            (selected, settings),
+            "encoder {encoder}, {detents}: the turn after reaches the applet"
+        );
+    }
+}
+
+#[test]
 fn a_long_press_that_stops_it_opens_nothing() {
     for button in Button::ALL {
         let mut engine = running(AppId::Diagnostic);
@@ -370,24 +414,6 @@ fn the_applets_play_on_behind_it() {
     run_ticks(&mut engine, 4);
     assert!(engine.screensaver_is_on());
     assert_ne!(engine.outputs(), before, "the outputs follow the inputs");
-}
-
-#[test]
-fn the_encoders_reach_neither_it_nor_the_applet() {
-    let mut engine = running(AppId::Diagnostic);
-    let diagnostic = engine.app::<DiagnosticApp>();
-    let (selected, offset) = (diagnostic.selected(), diagnostic.offset());
-    start(&mut engine);
-    for encoder in 0..2 {
-        engine.parts_mut().3.turn(encoder, 3);
-        run_ticks(&mut engine, 1);
-    }
-    assert!(engine.screensaver_is_on(), "only a button stops it");
-    let diagnostic = engine.app::<DiagnosticApp>();
-    assert_eq!(
-        (diagnostic.selected(), diagnostic.offset()),
-        (selected, offset)
-    );
 }
 
 #[test]

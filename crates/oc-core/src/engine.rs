@@ -149,8 +149,8 @@ enum Screen {
     /// The calibration wizard; the applet is paused and the wizard drives
     /// the outputs.
     Calibration,
-    /// The screensaver, from the global page, until a button is pressed;
-    /// the applets play on behind it. Its state lives here, so that
+    /// The screensaver, from the global page, until a button is pressed or
+    /// an encoder turned; the applets play on behind it. Its state lives here, so that
     /// nothing of it is kept while it is off (journal/D-070).
     Screensaver(Screensaver),
 }
@@ -777,11 +777,17 @@ where
             }
             Screen::Global => self.route_global(snapshot),
             Screen::Patches => self.route_patches(snapshot),
-            // Any button wakes the screen, and does nothing else: the
-            // applet gets the panel back once that button is released
-            // (journal/D-070).
+            // Any button or a turn of either encoder wakes the screen, and
+            // does nothing else: the applet gets the panel back once that
+            // button is released, or from the next detent (journal/D-070).
             Screen::Screensaver(_) => {
-                if snapshot.buttons.touched() {
+                if snapshot.buttons.touched()
+                    || snapshot
+                        .controls
+                        .encoder_delta
+                        .iter()
+                        .any(|&detents| detents != 0)
+                {
                     self.screen = Screen::App;
                 }
             }
