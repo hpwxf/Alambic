@@ -775,9 +775,10 @@ impl Simulator {
         self.engine.routing_is_open()
     }
 
-    /// The module's screen.
+    /// The module's screen: the frame last presented whole, as the panel
+    /// shows it (journal/D-070).
     pub fn frame(&mut self) -> &FrameBuffer {
-        self.engine.frame()
+        self.engine.parts_mut().4.shown()
     }
 
     /// Level currently applied to a CV input.

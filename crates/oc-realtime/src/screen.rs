@@ -171,6 +171,14 @@ impl Display for MailboxDisplay {
         });
     }
 
+    /// The mailbox's frame: the last one presented, which the interrupt
+    /// leaves there once it has started sending it.
+    fn copy_shown(&mut self, into: &mut FrameBuffer) {
+        critical_section::with(|cs| {
+            *into.as_mut_bytes() = MAILBOX.borrow_ref(cs).screen.frame;
+        });
+    }
+
     fn set_contrast(&mut self, contrast: u8) {
         critical_section::with(|cs| MAILBOX.borrow_ref_mut(cs).screen.contrast = Some(contrast));
     }

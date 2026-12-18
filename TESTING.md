@@ -1293,8 +1293,8 @@ Each setting is described in `crates/oc-core/src/apps/rhythm/README.md` and
 ### 9.3o — Patches on the module (journal/D-060)
 
 1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP`, `CALIBRATE` and `EXIT`, and `SETUP` no longer has
-   a `CALIBRATE` line. The right encoder's click does nothing on this page;
+   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`, and `SETUP`
+   no longer has a `CALIBRATE` line. The right encoder's click does nothing on this page;
    the left encoder's on `EXIT` goes back to the applet. Click
    `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
    then `EXIT`, which the left encoder's click leaves and the right one's
@@ -1499,6 +1499,36 @@ into drum voices or a scope.
    instances; the loop's `update` + `render` stay well under 1 ms, `audio`
    unchanged.
 
+### 9.3t — Screensaver (journal/D-070)
+
+A patch of several applets playing (outputs into a scope, clocks on the
+trigger inputs), the screensaver started over it.
+
+1. Hold `down`, pick `SCREENSAVER` with the left encoder, click: the still's
+   gourd, its liquid and the fire, moving smoothly at 20 frames a second, no
+   tearing, no band out of step. The outputs and their timing on the scope do
+   not change from what they were under the applet's screen.
+2. Press each button in turn (`up`, `down`, the left switch, the right
+   switch), each from the screensaver: the applet's screen comes back, the
+   press doing nothing else (no focus moved, no submenu, no page). Hold a
+   button a second: the same, no long-press action. Turn the encoders: the
+   screensaver stays.
+3. Its cost: with the screensaver on, `cargo probe stats` over 30 s. Record
+   `render` (one step a tick, 49 of the 50 ticks between two frames), `tick`
+   and `period`, mean and maximum, beside the same patch under the applet's
+   screen. Expect `tick`'s maximum under the loop's period (1 000 µs) and
+   `period`'s maximum near it: no late tick. Then four `SUPERSAW`
+   (`INSTANCES=4 scripts/profile-supersaw.sh`, noise into CV1 and CV2), or
+   the heaviest patch at hand, the screensaver started by
+   `cargo probe screensaver`, then `cargo probe stats --fresh 60`: `tick`'s
+   maximum near half the period (497 µs on 2026-12-18), `period`'s maximum
+   as without the screensaver, and no audible glitch.
+4. `SETUP`'s rotation on, then the screensaver: the picture upside down,
+   whole, never garbled; the same with a column shift.
+5. `cargo probe screensaver` over an applet's screen: the screensaver as from
+   the global page, any button stopping it; over `SETUP`, the probe answers
+   `busy` and the settings screen stays.
+
 ### 9.4 — Calibration
 
 This step measures how far the module is from the factory calibration, then
@@ -1679,6 +1709,10 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 
 ## What is not tested yet
 
+* **9.3t, the screensaver on the module** (journal/D-070): its
+  cost (step 3) was measured on 2026-12-18, from the probe; the picture on
+  the panel, the rotation and the column shift (steps 1 and 4) and the
+  probe's refusal over `SETUP` (step 5) are not seen yet.
 * **9.3o step 8 through the panel** (journal/D-067): the flash writes
   under the data cache were run from the probe (step 10, 2026-12-14:
   `slot check`, 200 rounds; a patch and the settings saved, then read

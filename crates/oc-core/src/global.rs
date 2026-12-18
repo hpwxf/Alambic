@@ -9,6 +9,7 @@
 //! twice, empties every slot (revision of 2026-12-06), on `SETUP` the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
+//! on `SCREENSAVER` starts the screensaver (journal/D-070),
 //! on `EXIT` closes the page, quicker than a long `down`. No line has a value
 //! for the right encoder to choose, so its switch does nothing here.
 
@@ -40,17 +41,20 @@ pub enum GlobalLine {
     Setup,
     /// Opens the calibration wizard (journal/D-027).
     Calibrate,
+    /// Starts the screensaver (journal/D-070).
+    Screensaver,
     /// Closes the page, back to the applet.
     Exit,
 }
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Patches,
         Self::Reset,
         Self::Setup,
         Self::Calibrate,
+        Self::Screensaver,
         Self::Exit,
     ];
 
@@ -61,6 +65,7 @@ impl GlobalLine {
             Self::Reset => "PATCH RESET",
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
+            Self::Screensaver => "SCREENSAVER",
             Self::Exit => "EXIT",
         }
     }
@@ -78,6 +83,8 @@ pub enum GlobalOutcome {
     OpenSetup,
     /// `CALIBRATE` was clicked: open the calibration wizard.
     OpenCalibration,
+    /// `SCREENSAVER` was clicked: start the screensaver.
+    StartScreensaver,
     /// `EXIT` was clicked: back to the applet.
     Exit,
 }
@@ -143,6 +150,7 @@ impl GlobalPage {
             }
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
+            GlobalLine::Screensaver => Some(GlobalOutcome::StartScreensaver),
             GlobalLine::Exit => Some(GlobalOutcome::Exit),
         }
     }
@@ -205,7 +213,7 @@ mod tests {
         );
         page.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "past the last, the first");
-        page.update(&ButtonEvents::default(), [6, 0]);
+        page.update(&ButtonEvents::default(), [7, 0]);
         assert_eq!(page.line(), GlobalLine::Reset, "round once more");
     }
 
@@ -249,6 +257,20 @@ mod tests {
         assert_eq!(
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
             Some(GlobalOutcome::Exit)
+        );
+    }
+
+    #[test]
+    fn screensaver_starts_on_a_click() {
+        let mut page = GlobalPage::new();
+        page.update(&ButtonEvents::default(), [-2, 0]);
+        assert_eq!(page.line(), GlobalLine::Screensaver, "just above EXIT");
+        assert_eq!(
+            page.update(
+                &crate::testing::press(crate::platform::Button::LeftEncoder),
+                [0, 0]
+            ),
+            Some(GlobalOutcome::StartScreensaver)
         );
     }
 

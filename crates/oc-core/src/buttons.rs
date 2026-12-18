@@ -46,6 +46,8 @@ pub struct ButtonEvents {
     long: [bool; BUTTONS],
     tapped: [bool; BUTTONS],
     menu_chord: bool,
+    /// Whether any button went down on this tick, whatever its action.
+    touched: bool,
 }
 
 impl ButtonEvents {
@@ -90,6 +92,15 @@ impl ButtonEvents {
         self.menu_chord
     }
 
+    /// Whether any button went down on this tick, after debouncing: the
+    /// press itself, before `up` or `down` knows whether it is a tap, a
+    /// long press or half of the chord. What wakes the screen from the
+    /// screensaver (journal/D-070).
+    #[must_use]
+    pub const fn touched(&self) -> bool {
+        self.touched
+    }
+
     /// Drops every action and level, keeping the events otherwise valid.
     ///
     /// Used when the panel belongs to something other than the running applet.
@@ -99,6 +110,7 @@ impl ButtonEvents {
         self.long = [false; BUTTONS];
         self.tapped = [false; BUTTONS];
         self.menu_chord = false;
+        self.touched = false;
     }
 }
 
@@ -158,6 +170,7 @@ impl ButtonReader {
             };
             edges[index] = debouncer.update(controls.is_down(button));
             events.held[index] = debouncer.state();
+            events.touched |= edges[index] == Some(Edge::Rising);
         }
 
         for button in [Button::LeftEncoder, Button::RightEncoder] {
@@ -173,10 +186,13 @@ impl ButtonReader {
         // Both held at once is the chord, whatever the gap between the two
         // presses. It fires once and swallows both pending actions; releasing
         // either button arms it again, so `up`+`down`, release `up`, press `up`
-        // again is a second chord rather than a dead gesture.
+        // again is a second chord rather than a dead gesture. A swallowed
+        // button is not half of one: its press already did what it did, as
+        // waking the screen from the screensaver (journal/D-070).
         let both_held = events.held[Button::Up.index()] && events.held[Button::Down.index()];
+        let swallowed = self.swallowed[Button::Up.index()] || self.swallowed[Button::Down.index()];
         if both_held {
-            if !self.chord_active {
+            if !self.chord_active && !swallowed {
                 events.menu_chord = true;
                 self.chord_active = true;
                 self.pending = [false; 2];
@@ -313,6 +329,21 @@ mod tests {
             1,
             "releasing fires the action exactly once"
         );
+    }
+
+    #[test]
+    fn any_button_touches_once_as_it_goes_down() {
+        for button in Button::ALL {
+            let mut reader = ButtonReader::new();
+            let touches = (0..10)
+                .filter(|_| step(&mut reader, &[button]).touched())
+                .count();
+            assert_eq!(touches, 1, "{button:?}: once, while held");
+            assert!(
+                (0..10).all(|_| !step(&mut reader, &[]).touched()),
+                "{button:?}: not on its release"
+            );
+        }
     }
 
     #[test]

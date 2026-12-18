@@ -187,6 +187,9 @@ enum Command {
     /// Stores the module's settings in its flash, as `SAVE` on its settings
     /// screen does (journal/D-028).
     SettingsSave,
+    /// Starts the screensaver, as its line of the global page does; any
+    /// button stops it (journal/D-070).
+    Screensaver,
 }
 
 /// What `slot` does; slots are numbered 1 to 8, as on the panel.
@@ -276,6 +279,19 @@ struct SweepArgs {
     average_ms: u64,
 }
 
+/// The applets the module offers, a star on those running.
+fn print_apps(session: &mut Session) -> anyhow::Result<()> {
+    for app in session.apps()? {
+        println!(
+            "{} {} {}",
+            if app.running { '*' } else { ' ' },
+            app.index,
+            app.name
+        );
+    }
+    Ok(())
+}
+
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     if let Command::Ports = cli.command {
@@ -330,17 +346,8 @@ fn main() -> anyhow::Result<()> {
         Command::Slots => print_slots(&mut session),
         Command::Slot(command) => slot(&mut session, command),
         Command::SettingsSave => settings_save(&mut session),
-        Command::Apps => {
-            for app in session.apps()? {
-                println!(
-                    "{} {} {}",
-                    if app.running { '*' } else { ' ' },
-                    app.index,
-                    app.name
-                );
-            }
-            Ok(())
-        }
+        Command::Screensaver => Ok(session.start_screensaver()?),
+        Command::Apps => print_apps(&mut session),
         Command::App { app } => {
             let (app, description) = described(&mut session, &app)?;
             let ports = apps::PortNames::of(&session.instances()?);

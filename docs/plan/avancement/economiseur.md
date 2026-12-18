@@ -1,0 +1,142 @@
+# Économiseur d'écran (hors étape, branche `screensaver`)
+
+Décisions : D-070 ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R6) ; cache de rendu
+(D-071).
+
+## Bilan
+
+Le prototype Python « gros plan » (hors dépôt, `alambic-screensaver/`) porté dans `oc_core::screensaver` en
+entiers : verre en arc, feu en langues procédurales, liquide tramé et bulles. Déclenché à la main par
+`SCREENSAVER` dans `GLOBAL` ou par `cargo probe screensaver` (protocole 16), arrêté par l'enfoncement de
+n'importe quel bouton, sans autre effet. Les applets jouent dessous. Une image toutes les 50 ms, dessinée en 49
+étapes, une par tick : la préparation de l'image, puis 16 bandes de 4 lignes de bas en haut, le feu de chacune
+tamponné en deux ticks et ses pixels dessinés au troisième ; l'image est envoyée entière après la dernière. État :
+8 octets dans `Screen` ; ce que les étapes se passent (chemins des flammes, champ du feu de la bande en cours) dans
+le cache de rendu de l'engine, 1 596 o sur 2 048. Dessin dans `oc_core::screensaver::scene`, au profil de taille.
+Le simulateur et Rack montrent la dernière image présentée (`MockDisplay::shown`).
+
+## Mesures (2026-12-17)
+
+**Usure** (`crates/oc-core/tests/screensaver.rs`, boucle de 480 images) :
+
+| | prototype Python | portage Rust |
+|---|---|---|
+| pixels allumés 100 % du temps | 0 | 0 |
+| taux d'allumage maximal | 74 % | 75 % |
+| plus long allumage continu | 1,4 s | 1,50 s |
+| allumage moyen de l'écran | 29 % | 29 % |
+
+Le test exige : aucun pixel toujours allumé, au plus 80 %, au plus 2 s d'affilée.
+
+**Coût sur l'hôte** (`cargo bench -p oc-core --bench graphics -- screensaver`, Mac, garde-fou et non mesure du
+module) : page `GLOBAL` 2,0 µs ; image entière 212 µs (240 µs avant de tamponner un disque sur deux dans les
+flammes larges) ; bandes 12, 43, 66 et 66 µs (image 120) ; moyenne sur la boucle 194 µs l'image, bandes 15, 37, 49
+et 63 µs en moyenne, la plus lourde 67,5 µs (image 376, bande 3 ; meilleur de 20 essais par bande, test jetable). Répartition
+mesurée avant l'optimisation : environ 55 % pour tamponner les disques du feu, 25 % pour suivre les chemins des
+flammes (refaits pour chaque bande), 20 % pour le reste (verre, liquide, bulles).
+
+**Firmware** (`cargo xtask size`, `master` `95b99ae` puis la branche) :
+
+| | `master` | branche | écart |
+|---|---|---|---|
+| `.text` (ITCM) | 265 480 o | 273 336 o | **+7 856 o (7,7 Kio)** |
+| ITCM libre | 62 200 o (60,7 Kio) | 54 344 o (53,1 Kio) | |
+| `.rodata` (OCRAM) | 51 812 o | 51 864 o | +52 o |
+| `ENGINE` (`.bss`, DTCM) | 7 344 o | 7 352 o | +8 o (l'état dans `Screen`) |
+| pile au plus profond | 12 152 o | 12 200 o | +48 o (chemin du démarrage, `engine_in_static`) |
+
+Dans l'estimation par symbole de `cargo xtask size` (classement des applets), `SCREENSAVER` pèse 7 200 o en
+6 fonctions ; le reste de l'écart ci-dessus est développé dans `oc_firmware::run` et compté comme partagé.
+
+Pile du chemin de l'économiseur (2026-12-17, avant le découpage en étapes ; désassemblage, `llvm-objdump`) :
+`__cortex_m_rt_main` 968 o, `run` 3 704 o
+(`Engine::tick` y est développé), `draw_band` 6 064 o, `Field::stamp` 72 o : environ 10,8 Kio depuis `main`, sous
+le chemin le plus profond (11 440 o).
+
+**Sur le module** (2026-12-17, `6f845e0`, `cargo probe stats --fresh 30`, patch `ACIDITY` + `CATALYST` +
+`NOTES`, l'économiseur actif ; à côté, le même patch sous l'écran de l'applet, 15 s) :
+
+| µs | écran de l'applet | économiseur |
+|---|---|---|
+| `render` moyen / max | 18,5 / 19,2 (une image tous les 20 ticks) | **1 326 / 2 231** (une bande, 4 ticks sur 50) |
+| `tick` moyen / max | 38,0 / 61,9 | 148,7 / **2 276,6** |
+| `period` max | 1 008,5 | **2 296,3** |
+| ticks en retard de plus de 128 µs | 0 | **6,1 %** |
+| `audio_period` max | 23,55 | 23,55 |
+| images envoyées | — | 600 en 30 s (20 par seconde) |
+
+Une bande coûte sur le module 20 à 35 fois ce qu'elle coûte sur le Mac (l'estimation retenue était de 8 à 10) :
+elle dépasse la période de la boucle. L'audio, sur interruption, ne bouge pas ; l'image tient ses 20 par seconde ;
+mais sur les ticks qui dessinent, `update`, la lecture des entrées et les sorties de contrôle prennent jusqu'à
+1,3 ms de retard (les fronts de trigger sont tenus par le matériel, aucun n'est perdu). À réduire avant la
+fusion : au moins un facteur 3 par bande.
+
+## Mesures (2026-12-18) : sous la période de la boucle
+
+Toutes les variantes donnent les mêmes 480 images, au pixel près (comparaison à une référence tirée de la version du
+2026-12-17), et la même usure (aucun pixel toujours allumé, 75 % au plus, 1,50 s d'affilée au plus).
+
+**Sur le module, patch léger** (`ACIDITY` + `CATALYST` + `NOTES`, 30 s, `render` d'une étape, moyen / max, µs) :
+
+| variante | `render` | `period` max |
+|---|---|---|
+| 4 bandes de 16 lignes (2026-12-17) | 1 326 / 2 231 | 2 296 |
+| 8 bandes de 8 lignes, `oc-core` en `"s"` | 744 / 1 172 | — |
+| 8 bandes, dessin dans `oc-dsp` en `opt-level 3` | 704 / 1 126 | — |
+| + chemins des flammes gardés dans le cache | 629 / 1 114 | 1 166 |
+| + table de sinus gardée dans le cache | 619 / 1 097 | 1 154 |
+| + un tick de préparation par image | 624 / 1 210 | 1 262 |
+| 16 bandes de 4 lignes | 464 / 889 | 1 009 |
+
+**Sur le module, patch lourd** : 4 `SUPERSAW` (MIX 50, SHAPE 25, STEREO), bruit blanc sur CV1 (NOTE) et CV2
+(DETUNE), l'économiseur lancé par `cargo probe screensaver`, 60 s ; sans l'économiseur, 20 s : `tick` 48 / 160,
+`render` 110 / 115 (une image de l'applet tous les 20 ticks), `period` max ≈ 1 009.
+
+| variante (µs) | `tick` moyen / max | `render` moyen / max | `period` max | ticks en retard de 16 à 32 µs |
+|---|---|---|---|---|
+| 16 bandes, une par tick (`2c47ec0`) | 208 / 980 | 487 / 936 | 1 018 | 4 |
+| feu tamponné en un tick, dessiné au suivant (`be894ff`) | 209 / 869 | 253 / 828 | 1 011 | 0 |
+| feu tamponné en deux ticks, `oc-dsp` en `3` (`f94fc75`) | 210 / 479 | 171 / 434 | 1 011 | 0 |
+| idem, dessin dans `oc-core` en `"s"` (`04a9c06`, retenu) | 219 / **497** | 181 / **454** | **1 011** | 0 |
+
+L'audio ne bouge pas : `audio` 5,35 µs, `audio_period` max 23,55 µs dans tous les cas. Le pire tick tient sous la
+moitié de la période ; la période ne dépasse pas celle du patch seul.
+
+**Sur l'hôte** (`cargo bench -p oc-core --bench graphics -- screensaver`, image 120) : préparation 6,2 µs ; bande
+la plus lourde (14) : tamponnage 11,6 puis 11,0 µs, dessin 2,7 µs. Une étape coûte sur le module environ 30 à 40
+fois son temps sur le Mac.
+
+**Firmware** (`cargo xtask size`, branche à `04a9c06`) :
+
+| | `master` | branche | écart |
+|---|---|---|---|
+| `.text` (ITCM) | 265 480 o | 276 400 o | +10 920 o (10,7 Kio, dont la commande de la sonde) |
+| ITCM libre | 62 200 o | 51 280 o (50,1 Kio) | |
+| `ENGINE` (`.bss`, DTCM) | 7 344 o | 8 952 o | +1 608 o (cache de rendu 1 596 o, état 8 o) |
+| pile au plus profond | 12 152 o | 12 200 o | +48 o |
+
+`SCREENSAVER` pèse 10 104 o en 18 fonctions dans l'estimation par symbole (13 006 o avec le dessin dans `oc-dsp`
+en `opt-level 3`).
+
+## Réserves
+
+* Pas encore vus sur le module : l'image sur la dalle à l'œil, la rotation et le décalage de colonnes, le refus
+  de `cargo probe screensaver` sur `SETUP` (`TESTING.md` 9.3t, pas 1, 4 et 5).
+* Revue en contexte neuf (2026-12-17, agent sans part au lot, `docs/agents/review.md`) : deux défauts corrigés dans
+  le lot. L'accord tel qu'une main le fait (`up` puis `down` quelques ms après) réveillait puis ouvrait le menu :
+  un bouton avalé ne compte plus pour l'accord (`a_chord_pressed_as_a_hand_does_opens_nothing_either`). La capture
+  d'écran de la sonde lisait le tampon, à moitié redessiné entre deux bandes : elle lit la dernière image présentée
+  (`Display::copy_shown`). Remarques traitées : pile du chemin mesurée, pire bande sur la boucle, libellé du
+  rattrapage, `MockDisplay::shown` tenu à jour en pages, test de la rotation
+  (`turned_for_the_panel_it_shows_whole_frames`). Laissé : un toast encore affiché au départ se dessine sur
+  l'économiseur jusqu'à son expiration (bref).
+* Seconde revue en contexte neuf (2026-12-18, agent sans part au lot, `docs/agents/review.md`, toute la branche,
+  surtout depuis `f74fd3c`) : un défaut corrigé, la sonde pouvait lancer l'économiseur pendant l'écran de démarrage,
+  qui sautait alors la lecture du geste tenu au démarrage (mode sans échec, calibration) ; elle reçoit `busy`
+  (`the_host_waits_for_the_boot_to_end`, côté moteur et côté protocole). Remarques traitées : commentaires
+  périmés (bandes et étapes, table de sinus, pas des disques, version 16 du protocole) ; le champ du feu remis à
+  zéro par la préparation de chaque image et lu en place plutôt que copié sur la pile ; arrêt et reprise en cours
+  d'image testés (`stopped_mid_frame_it_starts_again_from_the_first_frame`) ; les 480 images épinglées par une
+  empreinte (`the_pictures_are_pinned`) ; le compteur d'étapes nommé `step` ; règle du cache de rendu dans
+  `AGENTS.md` et `code-map.md` ; part du cache dans `ENGINE` dite dans l'entrée du journal. Laissé : la pile de
+  `stamp` et `shade` non mesurée une à une (le chemin le plus profond, 11 440 o depuis `main`, est inchangé).

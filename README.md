@@ -171,7 +171,17 @@ its click opens it:
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
+* `SCREENSAVER`: the [screensaver](#screensaver);
 * `EXIT`: back to the app.
+
+### Screensaver
+
+`SCREENSAVER` on the global page (journal/D-070) shows the
+bottom of the still's gourd, the liquid boiling in it and the fire licking
+the glass, in a loop of 24 seconds, until a button is pressed. The apps play
+on behind it, their inputs and outputs live; the encoders do nothing. The
+press that stops it does nothing else: the app's screen comes back as it
+was. No pixel stays lit over the loop, which spares the OLED.
 
 ### Freezing an app
 
@@ -834,6 +844,7 @@ cargo probe slots              # the module's own patch slots, 1 to 8, as its pa
 cargo probe slot save 3 --name live  # the patch playing into slot 3, in the module's flash; also load, rename, delete
 cargo probe slot check         # save, load, compare, rename and delete slot 8, ten rounds: flash writes checked
 cargo probe settings-save      # store the settings, as SAVE on the settings screen
+cargo probe screensaver        # start the screensaver, as its line of the global page; any button stops it
 ```
 
 `cargo probe` is an alias of `cargo run -q -p oc-probe --`. The tool finds the

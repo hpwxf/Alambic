@@ -713,6 +713,17 @@ impl<T: Read + Write> Client<T> {
         self.stored(&Request::SaveSettings)
     }
 
+    /// Starts the module's screensaver, as its line of the global page
+    /// does; any button stops it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`]; [`Error::Busy`] while the settings screen or the
+    /// wizard is open.
+    pub fn start_screensaver(&mut self) -> Result<()> {
+        self.done(&Request::StartScreensaver)
+    }
+
     /// Sends a write the module answers once its flash has done it: the
     /// port's own timeout passes, maybe several times, before the answer.
     fn stored(&mut self, request: &Request) -> Result<Stored> {

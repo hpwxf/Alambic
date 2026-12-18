@@ -297,6 +297,8 @@ impl Clock for VirtualClock {
 #[derive(Debug, Clone, Default)]
 pub struct MockDisplay {
     frame: FrameBuffer,
+    /// The frame as last presented: what the panel shows.
+    shown: FrameBuffer,
     /// Number of times the frame was presented.
     pub presents: u32,
     /// Last contrast the engine set, `None` before the first.
@@ -316,6 +318,7 @@ impl MockDisplay {
     pub const fn new() -> Self {
         Self {
             frame: FrameBuffer::new(),
+            shown: FrameBuffer::new(),
             presents: 0,
             contrast: None,
             pages: 1,
@@ -335,6 +338,14 @@ impl MockDisplay {
     pub const fn frame(&self) -> &FrameBuffer {
         &self.frame
     }
+
+    /// The frame as last presented whole: what the module's panel shows,
+    /// and what a host shows. The framebuffer may hold a frame still being
+    /// drawn, as the screensaver's, a step a tick (journal/D-070).
+    #[must_use]
+    pub const fn shown(&self) -> &FrameBuffer {
+        &self.shown
+    }
 }
 
 impl Display for MockDisplay {
@@ -344,6 +355,7 @@ impl Display for MockDisplay {
 
     fn present(&mut self) {
         self.presents = self.presents.saturating_add(1);
+        self.shown = self.frame.clone();
     }
 
     fn page_count(&self) -> usize {
@@ -353,10 +365,19 @@ impl Display for MockDisplay {
     fn present_page(&mut self, page: usize) {
         if self.pages == 1 {
             self.present();
-        } else if let Some(slot) = self.pages_sent.get_mut(self.pages_sent_len) {
+            return;
+        }
+        if let Some(slot) = self.pages_sent.get_mut(self.pages_sent_len) {
             *slot = Some(page);
             self.pages_sent_len += 1;
         }
+        if page + 1 == self.pages {
+            self.shown = self.frame.clone();
+        }
+    }
+
+    fn copy_shown(&mut self, into: &mut FrameBuffer) {
+        into.clone_from(&self.shown);
     }
 
     fn set_contrast(&mut self, contrast: u8) {

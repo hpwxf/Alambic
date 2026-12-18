@@ -53,8 +53,9 @@ pub use oc_core::profile::Profile;
 /// of the CV conversions in the profile (journal/D-055); 14 for
 /// [`Refused::Full`], an assignment the host's pool has no room for
 /// (journal/D-056); 15 for the module's patch slots and its settings
-/// stored at the host's request (journal/D-060, D-028).
-pub const VERSION: u16 = 15;
+/// stored at the host's request (journal/D-060, D-028); 16 for the
+/// screensaver started at the host's request (journal/D-070).
+pub const VERSION: u16 = 16;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -269,6 +270,10 @@ pub enum Request {
     /// (protocol 15, journal/D-028): [`Reply::Stored`] once done;
     /// [`Error::Busy`] while the settings screen or the wizard is open.
     SaveSettings,
+    /// Starts the screensaver, as its line of the global page does
+    /// (protocol 16, journal/D-070): [`Reply::Done`];
+    /// [`Error::Busy`] while the settings screen or the wizard is open.
+    StartScreensaver,
 }
 
 /// What [`Request::SlotOp`] does with a patch slot, numbered from 0.
