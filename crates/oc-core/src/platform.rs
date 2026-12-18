@@ -238,7 +238,7 @@ pub trait Display {
 
     /// Copies into `into` the frame last presented whole: what the panel
     /// shows, which the framebuffer may not while the screensaver draws its
-    /// next frame a band a tick (journal/D-new-screensaver). By default the
+    /// next frame a step a tick (journal/D-new-screensaver). By default the
     /// framebuffer, for a display that holds nothing else.
     fn copy_shown(&mut self, into: &mut FrameBuffer) {
         into.clone_from(self.frame_mut());

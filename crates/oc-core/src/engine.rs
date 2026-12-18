@@ -449,7 +449,7 @@ where
         self.ticks_since_render = self.ticks_since_render.saturating_add(1);
         let sending = self.next_page.is_some();
         // The screensaver draws at its own pace, whatever the render
-        // interval, a band a tick (journal/D-new-screensaver).
+        // interval, a step a tick (journal/D-new-screensaver).
         let due = if let Screen::Screensaver(saver) = &mut self.screen {
             saver.advance(elapsed);
             saver.busy()
@@ -795,7 +795,7 @@ where
     /// Draws the screen on show into the frame: the applet with the focus,
     /// or a page of the engine, with the instances' marks over the applet's
     /// screen, its routing page and the app menu. `false` while the frame
-    /// is not whole yet: the screensaver draws one band a tick, and the
+    /// is not whole yet: the screensaver draws one step a tick, and the
     /// frame is sent only once its last band is drawn
     /// (journal/D-new-screensaver).
     fn render_screen(&mut self, outputs: &[MilliVolts; CV_CHANNELS], memory: &[i16]) -> bool {
@@ -1501,7 +1501,7 @@ where
     }
 
     /// The framebuffer as last rendered. While the screensaver shows, it
-    /// may hold a frame partly drawn, a band a tick: the display shows the
+    /// may hold a frame partly drawn, a step a tick: the display shows the
     /// last one presented whole (journal/D-new-screensaver).
     pub fn frame(&mut self) -> &FrameBuffer {
         self.display.frame_mut()

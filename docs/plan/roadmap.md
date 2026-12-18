@@ -38,9 +38,9 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   leurs images sont servis sans empreinte `?v=` ; après une publication, un navigateur peut en montrer l'ancienne
   version tant que le cache de GitHub Pages la garde (une dizaine de minutes).
 
-* Économiseur d'écran (D-new-screensaver, branche `screensaver`) : sur le module, une bande de 16 lignes coûte
-  1,3 ms en moyenne, 2,2 ms au plus, au-delà de la période de la boucle (ticks en retard jusqu'à 1,3 ms) ; l'image
-  sur la dalle reste à voir (`TESTING.md` 9.3t) ; `docs/plan/avancement/economiseur.md`.
+* Économiseur d'écran (D-new-screensaver, branche `screensaver`) : l'image sur la dalle, la rotation, le décalage
+  de colonnes et le refus de `cargo probe screensaver` sur `SETUP` restent à voir sur le module (`TESTING.md`
+  9.3t) ; `docs/plan/avancement/economiseur.md`.
 
 * Caches et MPU (D-067), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
   données essayées sur le module depuis la sonde seulement, pas par la page des patchs (`TESTING.md` 9.3o pas 8),

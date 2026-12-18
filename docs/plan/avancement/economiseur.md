@@ -1,14 +1,18 @@
 # Économiseur d'écran (hors étape, branche `screensaver`)
 
-Décision : D-new-screensaver ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R-new-saver).
+Décisions : D-new-screensaver ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R-new-saver) ; cache de rendu
+(D-new-render-cache).
 
 ## Bilan
 
 Le prototype Python « gros plan » (hors dépôt, `alambic-screensaver/`) porté dans `oc_core::screensaver` en
 entiers : verre en arc, feu en langues procédurales, liquide tramé et bulles. Déclenché à la main par
-`SCREENSAVER` dans `GLOBAL`, arrêté par l'enfoncement de n'importe quel bouton, sans autre effet. Les applets
-jouent dessous. Une image toutes les 50 ms, dessinée en quatre bandes de 16 lignes, une par tick, envoyée entière
-après la dernière. État : 8 octets dans `Screen` ; champ du feu d'une bande (2,3 Kio) sur la pile pendant son dessin.
+`SCREENSAVER` dans `GLOBAL` ou par `cargo probe screensaver` (protocole 16), arrêté par l'enfoncement de
+n'importe quel bouton, sans autre effet. Les applets jouent dessous. Une image toutes les 50 ms, dessinée en 49
+étapes, une par tick : la préparation de l'image, puis 16 bandes de 4 lignes de bas en haut, le feu de chacune
+tamponné en deux ticks et ses pixels dessinés au troisième ; l'image est envoyée entière après la dernière. État :
+8 octets dans `Screen` ; ce que les étapes se passent (chemins des flammes, champ du feu de la bande en cours) dans
+le cache de rendu de l'engine, 1 596 o sur 2 048. Dessin dans `oc_core::screensaver::scene`, au profil de taille.
 Le simulateur et Rack montrent la dernière image présentée (`MockDisplay::shown`).
 
 ## Mesures (2026-12-17)
@@ -66,10 +70,57 @@ mais sur les ticks qui dessinent, `update`, la lecture des entrées et les sorti
 1,3 ms de retard (les fronts de trigger sont tenus par le matériel, aucun n'est perdu). À réduire avant la
 fusion : au moins un facteur 3 par bande.
 
+## Mesures (2026-12-18) : sous la période de la boucle
+
+Toutes les variantes donnent les mêmes 480 images, au pixel près (comparaison à une référence tirée de la version du
+2026-12-17), et la même usure (aucun pixel toujours allumé, 75 % au plus, 1,50 s d'affilée au plus).
+
+**Sur le module, patch léger** (`ACIDITY` + `CATALYST` + `NOTES`, 30 s, `render` d'une étape, moyen / max, µs) :
+
+| variante | `render` | `period` max |
+|---|---|---|
+| 4 bandes de 16 lignes (2026-12-17) | 1 326 / 2 231 | 2 296 |
+| 8 bandes de 8 lignes, `oc-core` en `"s"` | 744 / 1 172 | — |
+| 8 bandes, dessin dans `oc-dsp` en `opt-level 3` | 704 / 1 126 | — |
+| + chemins des flammes gardés dans le cache | 629 / 1 114 | 1 166 |
+| + table de sinus gardée dans le cache | 619 / 1 097 | 1 154 |
+| + un tick de préparation par image | 624 / 1 210 | 1 262 |
+| 16 bandes de 4 lignes | 464 / 889 | 1 009 |
+
+**Sur le module, patch lourd** : 4 `SUPERSAW` (MIX 50, SHAPE 25, STEREO), bruit blanc sur CV1 (NOTE) et CV2
+(DETUNE), l'économiseur lancé par `cargo probe screensaver`, 60 s ; sans l'économiseur, 20 s : `tick` 48 / 160,
+`render` 110 / 115 (une image de l'applet tous les 20 ticks), `period` max ≈ 1 009.
+
+| variante (µs) | `tick` moyen / max | `render` moyen / max | `period` max | ticks en retard de 16 à 32 µs |
+|---|---|---|---|---|
+| 16 bandes, une par tick (`2c47ec0`) | 208 / 980 | 487 / 936 | 1 018 | 4 |
+| feu tamponné en un tick, dessiné au suivant (`be894ff`) | 209 / 869 | 253 / 828 | 1 011 | 0 |
+| feu tamponné en deux ticks, `oc-dsp` en `3` (`f94fc75`) | 210 / 479 | 171 / 434 | 1 011 | 0 |
+| idem, dessin dans `oc-core` en `"s"` (`04a9c06`, retenu) | 219 / **497** | 181 / **454** | **1 011** | 0 |
+
+L'audio ne bouge pas : `audio` 5,35 µs, `audio_period` max 23,55 µs dans tous les cas. Le pire tick tient sous la
+moitié de la période ; la période ne dépasse pas celle du patch seul.
+
+**Sur l'hôte** (`cargo bench -p oc-core --bench graphics -- screensaver`, image 120) : préparation 6,2 µs ; bande
+la plus lourde (14) : tamponnage 11,6 puis 11,0 µs, dessin 2,7 µs. Une étape coûte sur le module environ 30 à 40
+fois son temps sur le Mac.
+
+**Firmware** (`cargo xtask size`, branche à `04a9c06`) :
+
+| | `master` | branche | écart |
+|---|---|---|---|
+| `.text` (ITCM) | 265 480 o | 276 400 o | +10 920 o (10,7 Kio, dont la commande de la sonde) |
+| ITCM libre | 62 200 o | 51 280 o (50,1 Kio) | |
+| `ENGINE` (`.bss`, DTCM) | 7 344 o | 8 952 o | +1 608 o (cache de rendu 1 596 o, état 8 o) |
+| pile au plus profond | 12 152 o | 12 200 o | +48 o |
+
+`SCREENSAVER` pèse 10 104 o en 18 fonctions dans l'estimation par symbole (13 006 o avec le dessin dans `oc-dsp`
+en `opt-level 3`).
+
 ## Réserves
 
-* Sur le module, une bande dépasse la période de la boucle (mesures ci-dessus) : à réduire. Pas encore vus :
-  l'image sur la dalle, la rotation et le décalage de colonnes (`TESTING.md` 9.3t).
+* Pas encore vus sur le module : l'image sur la dalle à l'œil, la rotation et le décalage de colonnes, le refus
+  de `cargo probe screensaver` sur `SETUP` (`TESTING.md` 9.3t, pas 1, 4 et 5).
 * Revue en contexte neuf (2026-12-17, agent sans part au lot, `docs/agents/review.md`) : deux défauts corrigés dans
   le lot. L'accord tel qu'une main le fait (`up` puis `down` quelques ms après) réveillait puis ouvrait le menu :
   un bouton avalé ne compte plus pour l'accord (`a_chord_pressed_as_a_hand_does_opens_nothing_either`). La capture

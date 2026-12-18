@@ -1514,12 +1514,15 @@ trigger inputs), the screensaver started over it.
    button a second: the same, no long-press action. Turn the encoders: the
    screensaver stays.
 3. Its cost: with the screensaver on, `cargo probe stats` over 30 s. Record
-   `render` (one band a tick, every tick while a frame is under way), `tick`
+   `render` (one step a tick, 49 of the 50 ticks between two frames), `tick`
    and `period`, mean and maximum, beside the same patch under the applet's
    screen. Expect `tick`'s maximum under the loop's period (1 000 µs) and
-   `period`'s maximum near it: no late tick. Then four `SUPERSAW`, or the
-   heaviest patch at hand, under the screensaver: the same figures, and no
-   audible glitch.
+   `period`'s maximum near it: no late tick. Then four `SUPERSAW`
+   (`INSTANCES=4 scripts/profile-supersaw.sh`, noise into CV1 and CV2), or
+   the heaviest patch at hand, the screensaver started by
+   `cargo probe screensaver`, then `cargo probe stats --fresh 60`: `tick`'s
+   maximum near half the period (497 µs on 2026-12-18), `period`'s maximum
+   as without the screensaver, and no audible glitch.
 4. `SETUP`'s rotation on, then the screensaver: the picture upside down,
    whole, never garbled; the same with a column shift.
 5. `cargo probe screensaver` over an applet's screen: the screensaver as from
@@ -1707,9 +1710,9 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
 ## What is not tested yet
 
 * **9.3t, the screensaver on the module** (journal/D-new-screensaver): its
-  cost per tick there, the applets' timing under it and the picture on the
-  panel are not measured yet; the host's bench gives 12 to 66 µs a band
-  (`cargo bench -p oc-core --bench graphics -- screensaver`).
+  cost (step 3) was measured on 2026-12-18, from the probe; the picture on
+  the panel, the rotation and the column shift (steps 1 and 4) and the
+  probe's refusal over `SETUP` (step 5) are not seen yet.
 * **9.3o step 8 through the panel** (journal/D-067): the flash writes
   under the data cache were run from the probe (step 10, 2026-12-14:
   `slot check`, 200 rounds; a patch and the settings saved, then read
