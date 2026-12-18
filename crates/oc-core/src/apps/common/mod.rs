@@ -19,8 +19,8 @@
 //! * [`steps`]: the playhead, a pulse on a port and the screen's signed
 //!   values (`NOTES`, `WEAVE`);
 //! * [`row`]: a row of a list of settings, its label, value and input
-//!   (`CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `WEAVE`, `CATALYST`,
-//!   `RATCHET`, `RECORDER`);
+//!   (`CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `MORTAR`, `WEAVE`,
+//!   `CATALYST`, `RATCHET`, `RECORDER`);
 //! * [`title`]: the title bar's step reached and tempo (`NOTES`, `MELODY`,
 //!   `WEAVE`, `CATALYST`, `RATCHET`).
 

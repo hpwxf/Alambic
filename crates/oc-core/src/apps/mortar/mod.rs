@@ -34,22 +34,18 @@ use crate::apps::common::note::{
     self, NOTE_SPEC, NOTE_SWEEP, PitchColumns, draw_pitch, frequency_from, note_name,
     pitch_permille, write_pitch,
 };
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::audio::MilliHertz;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{
-    LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, draw_title, row_highlight, scroll_bar,
-};
-use crate::gfx::{Ink, Point};
+use crate::gfx::controls::{SCROLL_WIDTH, TITLE_LEFT, draw_title, scroll_bar};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate};
 use crate::platform::{Button, MilliVolts};
-use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
 
 /// The note at start, G1 (49 Hz): a kick's.
@@ -239,15 +235,15 @@ const DEFAULTS: [i32; 11] = [
     500,
 ];
 
-/// Right edge of a setting's value, left of the input's name; of the
-/// title's note too, over `NOTE`'s value.
-const VALUE_RIGHT: i32 = 98;
+/// How the settings' rows are laid out; the title's pitch keeps to their
+/// columns, the note over `NOTE`'s value, the cents over the inputs'.
+const LOOK: Look = Look::INVERTED;
 
 /// The title's pitch: the note over `NOTE`'s value, the cents over the
 /// inputs' column.
 const PITCH: PitchColumns = PitchColumns {
-    note_right: VALUE_RIGHT,
-    cents_right: WIDTH_I32 - 2,
+    note_right: LOOK.value_right,
+    cents_right: LOOK.input_right,
 };
 
 const _: () = assert!(PITCH.fit_after(note::text_end(TITLE_LEFT, AppId::Mortar.name())));
@@ -498,9 +494,6 @@ impl MortarApp {
     /// selected setting's input submenu over them while it is open.
     pub fn render(&self, frame: &mut FrameBuffer, _: &TickContext, assigned: &Assignments<'_>) {
         frame.clear();
-        let lit = TextStyle::lit(&FONT_5X8);
-        let right = lit.aligned(Alignment::Right);
-        let last = WIDTH_I32 - 1;
         draw_title(frame, AppId::Mortar.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
 
@@ -517,28 +510,24 @@ impl MortarApp {
         let first = self.page() * PAGE_ROWS;
         let shown = &Setting::ALL[first..(first + PAGE_ROWS).min(Setting::ALL.len())];
         for (row, &setting) in (1..).zip(shown) {
-            let top = row * ROW_HEIGHT;
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 1, top),
-                lit.proportional(),
-            );
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            if !self
+            let value = (!self
                 .assign(setting, assigned)
-                .is_some_and(|assign| assign.sets())
-            {
-                let value = Self::value_text(setting, self.value(setting));
-                text::draw(frame, value.as_str(), Point::new(VALUE_RIGHT, top), right);
-            }
-            if let Some(slot) = setting.input_slot() {
-                assigned.draw_input(frame, slot, last - 1, top, lit);
-            }
-            if setting == self.selected() {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Invert);
-            }
+                .is_some_and(|assign| assign.sets()))
+            .then(|| Self::value_text(setting, self.value(setting)));
+            row::draw(
+                frame,
+                Some(assigned),
+                row * ROW_HEIGHT,
+                &Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot: setting.input_slot(),
+                    picked: setting == self.selected(),
+                },
+                LOOK,
+            );
         }
         let playhead = (self.since_strike_micros < self.picture.window_micros())
             .then_some((self.since_strike_micros, self.hit.accented));
