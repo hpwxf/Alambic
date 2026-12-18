@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 300" role="img" aria-label="Le rang de l'image donne l'instant ; l'instant donne la position du verre, des langues, des bulles ; chaque couche produit ses pixels ; aucune flèche ne revient vers l'image suivante."><rect width="520" height="300" fill="#ffffff"/>
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1411"/></marker></defs>
+      <g font-size="13" fill="#1d1411" font-family="Helvetica,Arial,sans-serif">
+        <rect x="10" y="120" width="96" height="52" rx="6" fill="none" stroke="#1d1411"/>
+        <text x="58" y="142" text-anchor="middle" font-weight="600">rang f</text><text x="58" y="160" text-anchor="middle">0 … 479</text>
+        <rect x="150" y="120" width="110" height="52" rx="6" fill="none" stroke="#1d1411"/>
+        <text x="205" y="142" text-anchor="middle" font-weight="600">angles</text><text x="205" y="160" text-anchor="middle">k·f / 480 tour</text>
+        <line x1="106" y1="146" x2="148" y2="146" stroke="#1d1411" marker-end="url(#ar)"/>
+        <g>
+          <rect x="310" y="14" width="200" height="40" rx="6" fill="#e5481b" opacity=".16"/><text x="320" y="39">feu : langues, flammèches</text>
+          <rect x="310" y="64" width="200" height="40" rx="6" fill="#e5481b" opacity=".1"/><text x="320" y="89">étincelles</text>
+          <rect x="310" y="114" width="200" height="40" rx="6" fill="#b0632b" opacity=".18"/><text x="320" y="139">verre : position, tirets</text>
+          <rect x="310" y="164" width="200" height="40" rx="6" fill="#2f7f8c" opacity=".18"/><text x="320" y="189">liquide : deux ondes</text>
+          <rect x="310" y="214" width="200" height="40" rx="6" fill="#2f7f8c" opacity=".12"/><text x="320" y="239">bulles : cycles de vie</text>
+        </g>
+        <g stroke="#1d1411" fill="none">
+          <path d="M260 146C285 146 285 34 308 34" marker-end="url(#ar)"/><path d="M260 146C285 146 285 84 308 84" marker-end="url(#ar)"/><path d="M260 146L308 134" marker-end="url(#ar)"/><path d="M260 146C285 146 285 184 308 184" marker-end="url(#ar)"/><path d="M260 146C285 146 285 234 308 234" marker-end="url(#ar)"/>
+        </g>
+        <text x="410" y="285" text-anchor="middle" fill="#6d5d56">→ 8 192 pixels de l'image f, rien de gardé</text>
+      </g>
+    </svg>

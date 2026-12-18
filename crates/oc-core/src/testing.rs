@@ -238,7 +238,7 @@ impl Controls for MockControls {
 #[derive(Debug, Clone, Default)]
 pub struct VirtualClock {
     now: Cell<u64>,
-    read_cost_micros: u64,
+    read_cost_micros: Cell<u64>,
 }
 
 impl VirtualClock {
@@ -247,7 +247,7 @@ impl VirtualClock {
     pub const fn new() -> Self {
         Self {
             now: Cell::new(0),
-            read_cost_micros: 0,
+            read_cost_micros: Cell::new(0),
         }
     }
 
@@ -256,8 +256,15 @@ impl VirtualClock {
     pub const fn with_read_cost(micros: u64) -> Self {
         Self {
             now: Cell::new(0),
-            read_cost_micros: micros,
+            read_cost_micros: Cell::new(micros),
         }
+    }
+
+    /// Makes every reading from now on advance the clock by `micros`: a
+    /// tick that reads it twice then seems to take that long, as a tick
+    /// loaded by a heavy applet does.
+    pub fn set_read_cost(&self, micros: u64) {
+        self.read_cost_micros.set(micros);
     }
 
     /// Moves the clock forward.
@@ -274,7 +281,7 @@ impl VirtualClock {
 impl Clock for VirtualClock {
     fn now_micros(&self) -> u64 {
         let now = self.now.get();
-        self.now.set(now.wrapping_add(self.read_cost_micros));
+        self.now.set(now.wrapping_add(self.read_cost_micros.get()));
         now
     }
 

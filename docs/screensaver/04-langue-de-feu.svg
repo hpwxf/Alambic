@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 310" role="img" aria-label="Une langue part du bas, monte, touche la marge du verre, glisse le long de sa tangente, puis se redresse quand le verre s'éloigne ; des disques de plus en plus petits sont tamponnés le long du chemin."><rect width="420" height="310" fill="#ffffff"/>
+        <g font-size="12.5" fill="#1d1411" font-family="Helvetica,Arial,sans-serif">
+          <path d="M-60 120 A470 470 0 0 0 480 120" fill="#2f7f8c" opacity=".18"/>
+          <path d="M-60 120 A470 470 0 0 0 480 120" fill="none" stroke="#1d1411" stroke-width="2"/>
+          <path d="M-70 138 A490 490 0 0 0 490 138" fill="none" stroke="#e5481b" stroke-dasharray="5 4"/>
+          <g fill="#e5481b" opacity=".28">
+            <circle cx="300" cy="300" r="22"/><circle cx="300" cy="270" r="20"/><circle cx="300" cy="242" r="17"/><circle cx="318" cy="219" r="14"/><circle cx="346" cy="211" r="12"/><circle cx="372" cy="203" r="10"/><circle cx="392" cy="182" r="8"/><circle cx="400" cy="156" r="6"/><circle cx="404" cy="132" r="4"/>
+          </g>
+          <circle cx="408" cy="106" r="5" fill="#e5481b" opacity=".6"/>
+          <path d="M300 300V232C304 222 316 218 334 214S368 206 380 200C392 192 398 178 400 160S403 132 404 124" fill="none" stroke="#e5481b" stroke-width="2.5"/>
+          <text x="120" y="80">fond du verre</text>
+          <text x="10" y="168" fill="#e5481b">marge R + 3,5</text>
+          <text x="170" y="298">pied, dérive ±3 px</text>
+          <text x="164" y="258">monte : d ← 0,85·d + 0,15·↑</text>
+          <text x="178" y="200">glisse sur la tangente</text>
+          <text x="196" y="216">(pente vers le bas ≤ 0,1)</text>
+          <text x="262" y="128">se redresse</text>
+          <text x="262" y="102">flammèche</text>
+        </g>
+      </svg>

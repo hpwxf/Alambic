@@ -2,6 +2,7 @@
 
 Décisions : D-070 ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R6) ; cache de rendu
 (D-071).
+Explication des calculs, schémas, démo et prototype Python : `docs/screensaver/`.
 
 ## Bilan
 
@@ -12,7 +13,9 @@ n'importe quel bouton, sans autre effet. Les applets jouent dessous. Une image t
 étapes, une par tick : la préparation de l'image, puis 16 bandes de 4 lignes de bas en haut, le feu de chacune
 tamponné en deux ticks et ses pixels dessinés au troisième ; l'image est envoyée entière après la dernière. État :
 8 octets dans `Screen` ; ce que les étapes se passent (chemins des flammes, champ du feu de la bande en cours) dans
-le cache de rendu de l'engine, 1 596 o sur 2 048. Dessin dans `oc_core::screensaver::scene`, au profil de taille.
+le cache de rendu de l'engine, 1 596 o sur 2 048. Dessin dans `oc_core::screensaver::scene`, au profil de taille ;
+le champ du feu calculé par blocs de 2 × 2 pixels (2026-12-18). Une étape attend le tick suivant quand les applets
+ont déjà pris la moitié de la période.
 Le simulateur et Rack montrent la dernière image présentée (`MockDisplay::shown`).
 
 ## Mesures (2026-12-17)
@@ -118,10 +121,56 @@ fois son temps sur le Mac.
 `SCREENSAVER` pèse 10 104 o en 18 fonctions dans l'estimation par symbole (13 006 o avec le dessin dans `oc-dsp`
 en `opt-level 3`).
 
+## Mesures (2026-12-18) : le feu par blocs, l'étape d'un tick chargé reportée
+
+Branche `saver-half`. Quatre façons moins chères de dessiner le feu, essayées sur une branche jetable
+(`saver-experiments`, jamais fusionnée), la variante choisie à l'encodeur pendant que l'économiseur tourne, puis
+jugées à l'œil sur la dalle. Patch lourd, 40 s chacune, dans la même séance ; `.text` mesuré en compilant chaque
+variante seule :
+
+| variante | `render` moyen / max (µs) | `.text` | à l'œil |
+|---|---|---|---|
+| champ par pixel (avant) | 185 / 466 | — | référence |
+| tirage : un disque sur deux à pile ou face, poids doublé | 156 / 386 | +4 o | flammes cassées qui sautent : écartée |
+| trame en bruit blanc | 185 / 464 | +20 o | grain qui grésille : écartée |
+| particules semées dans les disques | 152 / 376 | +36 o | poussière, plus de forme : écartée |
+| **champ par blocs de 2 × 2** | **167 / 384** | +188 o | très proche, contour en marches de 2 px : **retenue** |
+| témoin sans tamponnage | 125 / 299 | −764 o | pas de feu |
+
+Le témoin montre que le tamponnage n'est plus l'essentiel du pire tick une fois le découpage fait : la marche des
+chemins, la préparation et le dessin des bandes en laissent 299 µs.
+
+**La branche sur le module** (patch lourd, deux passes de 40 s, à `fcd0541`, avant la correction des jointures
+ci-dessous, qui tamponne à peine plus) : `render` 168 / 385 et 168 / 390, `tick` 210 / 435,
+`period` max 1 010,5, `audio` 5,36 µs ; sans l'économiseur, `tick` 47 / 160. Usure (test sur la boucle) : aucun pixel
+toujours allumé, 76 % au plus, 1,50 s d'affilée au plus, 28,3 % de l'écran en moyenne. Les 480 images sont celles de
+la variante essayée, à 9 pixels près sur 7 images (les jointures des bandes, corrigées après la revue).
+
+**Firmware** (`cargo xtask size`) : `.text` 276 620 o à `fcd0541` (+208 o sur `master`), 276 820 o après la revue
+(+408 o, les jointures exactes et l'étalement unique), ITCM libre 50 860 o (49,7 Kio) ; `SCREENSAVER` 10 230 puis
+10 324 o en 19 fonctions ; `ENGINE` 8 952 o et pile au plus profond 12 200 o, inchangés.
+
+**Report d'une étape** : une étape ne se fait que sur un tick qui a utilisé moins de la moitié de sa période
+(`a_loaded_tick_puts_its_step_off` à 500 µs, `a_tick_with_room_does_its_step` à 499 µs). Démarrer chaque image un tick
+plus tard a été écarté : la mise à jour lourde d'une applet tombe à n'importe quelle étape.
+
+**Revue en contexte neuf** (2026-12-18, agent sans part au lot, `docs/agents/review.md`, les trois commits de la
+branche) : un défaut corrigé. Les filtres qui écartent les disques sous une bande ne tenaient pas compte du centre de
+ses derniers blocs, un demi-pixel sous sa dernière ligne, ni du rayon porté à un pixel : deux bandes voisines
+pouvaient lire un champ différent sur la ligne qu'elles partagent, d'où un point de contour isolé le temps d'une
+image (`two_bands_agree_where_their_fields_meet`, qui échouait dès l'image 0). Remarques traitées : l'étalement ne
+s'applique qu'une fois (`Field::spread`) ; la limite du report épinglée à 499 et 500 µs ; ce que le report voit
+(le tick de l'engine seul, ni l'échantillonnage ni les paramètres préparés après) dit dans D-070 et la doc ; le rayon
+minimal décrit honnêtement ; liens de révision et date de D-070 ; la démo ne charge plus de polices en ligne ;
+coquilles. Le prototype Python traduit en anglais à la demande (`close_up.py`, `wear.py`), mêmes images et même usure.
+Laissé : sous une charge qui ne laisse jamais une demi-période, l'image reste figée (rien de tel aujourd'hui : `tick`
+160 µs au plus sans l'économiseur, sous le patch lourd).
+
 ## Réserves
 
-* Pas encore vus sur le module : l'image sur la dalle à l'œil, la rotation et le décalage de colonnes, le refus
-  de `cargo probe screensaver` sur `SETUP` (`TESTING.md` 9.3t, pas 1, 4 et 5).
+* Pas encore vus sur le module : la rotation et le décalage de colonnes, le refus de `cargo probe screensaver` sur
+  `SETUP` (`TESTING.md` 9.3t, pas 4 et 5). L'image sur la dalle a été vue le 2026-12-18. Le report d'une étape
+  n'est testé que sur l'hôte : aucun patch sous la main ne charge un tick à ce point.
 * Revue en contexte neuf (2026-12-17, agent sans part au lot, `docs/agents/review.md`) : deux défauts corrigés dans
   le lot. L'accord tel qu'une main le fait (`up` puis `down` quelques ms après) réveillait puis ouvrait le menu :
   un bouton avalé ne compte plus pour l'accord (`a_chord_pressed_as_a_hand_does_opens_nothing_either`). La capture

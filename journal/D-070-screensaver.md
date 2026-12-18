@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-070 |
-| **Date** | 2026-12-17 |
+| **Date** | 2026-12-18 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver` |
+| **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R2](#r2)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/` |
 | **Relations** | a line of the global page of D-054 ([R6](D-054-global-settings-page.md#r6)); the engine's one drawing a tick of D-023 (option C+); the frame copied into the mailbox and sent by the audio interrupt of D-033; the stack, the memory budget and the release profile of D-038; the button chord and the swallowed press of D-021; the render cache of D-071, its first user |
 
 ## 1. Context
@@ -31,6 +31,11 @@ sends the frame (D-033): a long drawing delays the inputs' next reading and the 
 outputs already published. On the module, the first integration's band of sixteen rows took 1.3 ms on average and
 2.2 ms at most, 20 to 35 times its cost on the host: ticks were late by up to 1.3 ms.
 
+Once a frame was split into 49 steps, its heaviest took 0.45 ms on the module under four `SUPERSAW`, about half the
+period: an applet's heavy update landing on that step could still overrun. Cheaper ways to draw the fire were then
+tried on the module, each picked while the screensaver runs, and weighed by eye against what each saves
+(`docs/screensaver/`, "Évolutions"; [R2](#r2)).
+
 ## 2. Options considered
 
 **Where it lives:**
@@ -51,6 +56,15 @@ outputs already published. On the module, the first integration's band of sixtee
 * **integers**: positions in Q8, sines and unit vectors in Q14, a sine by polynomial, a table of 256 sines built on
   the stack for a band the liquid reaches; the prototype's random draws a hash of their seed;
 * `f32`, as the prototype.
+
+**How the fire's field is computed:**
+
+* a value per pixel, each disc's sum at its centre;
+* each disc stamped or not by a coin toss each frame, twice as heavy;
+* the dither of the fire white noise, drawn again each frame, rather than the moving Bayer matrix;
+* points sprinkled at random in each disc, neither summed nor thresholded;
+* **a value per block of 2 × 2 pixels**, at the block's centre, spread over its four pixels before the band is
+  drawn.
 
 **What a tick draws:**
 
@@ -80,6 +94,12 @@ outputs already published. On the module, the first integration's band of sixtee
 **Its pace:** **twenty frames a second, each the pure function of its rank in a loop of 480 (24 s)**; the engine's
 render interval.
 
+**A tick already loaded** when its step comes:
+
+* the step done all the same;
+* the frame's first step on the tick after a frame is due rather than on that tick;
+* **the step put off to the next tick when the tick has already used half its period**, the frame late by as much.
+
 ## 3. Decision
 
 **A screen of the engine** (`Screen::Screensaver`, `oc_core::screensaver`), started by `SCREENSAVER` on the global
@@ -90,14 +110,18 @@ applets play on behind it, their inputs and outputs live; the panel's controls r
 **The scene** is the prototype's, ported in integers, a frame a pure function of its rank in a loop of 480 frames at
 twenty a second. Every frequency is a whole number of turns over the loop, so the last frame leads into the first.
 Its constants (tongues of flame, bubble sites, sparks) are drawn from a hash of their seed when needed, never stored.
-Two departures from the prototype, neither visible on the panel: along a flame's path, a disc of four pixels or more
-is stamped one step in three, one of two pixels or more one step in two, each as heavy as the discs it stands for;
-the prototype's glint on the wall, which its liquid covered, is gone.
+Three departures from the prototype: along a flame's path, a disc of four pixels or more is stamped one step in
+three, one of two pixels or more one step in two, each as heavy as the discs it stands for; the fire's field is
+computed a block of 2 × 2 pixels at a time, a disc's value at the block's centre (a disc at least a pixel in
+radius), spread over the block's four pixels before the band is drawn, so that its outline moves by two pixels where
+the prototype's moved by one ([R2](#r2)); the prototype's glint on the wall, which its liquid covered, is gone. The outline and
+the dither are still read pixel by pixel.
 
 **What it keeps** is its state in the variant of `Screen`, 8 bytes in the engine, and what a frame's steps hand
 each other in the engine's render cache (D-071), 1 596 bytes shared with whichever screen uses it
 next: each flame's path as far as the bands below followed it, and the fire's field of the band under way (6 rows
-of 130 cells). Every frame's first step rebuilds both. A band's liquid terms and a table of 256 sines live on the
+of 130 cells, a block's value in one of its cells until the band is drawn). Every frame's first step rebuilds
+both. A band's liquid terms and a table of 256 sines live on the
 stack while its pixels are drawn; the deepest path of the stack is unchanged (D-038).
 
 **A step a tick.** When a frame is due (every 50 ms of the ticks' time, one late frame drawn at once, any more
@@ -106,6 +130,12 @@ preparation, then each of sixteen bands of four rows, from the bottom up, its fi
 the tongues each, then its pixels drawn in a third. The tick of the 49th sends the frame, as the engine sends any
 other; one tick of the 50 between two frames is left. The screensaver draws at its own pace, whatever the render
 interval. A band writes every pixel of its rows and none outside them, so a frame needs no clearing.
+
+**A loaded tick puts its step off** ([R2](#r2)). A step runs only if the tick, by the time it
+comes, has used less than half its period (`Clock::now_micros` since the tick began: the inputs taken in and the
+applets updated); otherwise the next tick does it, and the frame is late by a tick. The tick left between two frames takes up one such delay; more make the frame late, and the next ones catch up
+on their own spare tick, the screensaver dropping a frame rather than owing more than two. Under a load that never
+leaves half a period, the screensaver holds its frame and the loop keeps its period.
 
 **Its drawing is compiled at the size profile**, in `oc_core::screensaver::scene`, private to the screensaver;
 each step is a function that is not inlined, so that none adds its frame to the loop's.
@@ -145,6 +175,19 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   of the costliest; that stamping split over two ticks before the tick that draws, 0.43 ms. The preparation's tick
   takes the flames' paths off the first band's. Bands of unequal heights were left: the split already keeps the
   heaviest tick under half the period.
+* **The field by blocks of 2 × 2 rather than by pixel.** Measured on the module under four `SUPERSAW` with noise on
+  CV1 and CV2 (2026-12-18, 40 s each, in one session): the heaviest step 384 µs against 466 µs, `render` 167 µs on
+  average against 185 µs, for about 400 bytes of `.text` once the bands' seams are kept exact; on the panel, the flames look as they did, their outline stepping by two pixels
+  where it leans. Once split, the stamping is no longer most of the heaviest step: with no disc stamped at all it
+  stays at 299 µs, the paths and the band's drawing the rest. The coin toss saved as much (386 µs) but broke the
+  flames into pieces that jump from frame to frame; the particles (376 µs) lost the flames' shape; the white-noise
+  dither saved nothing and made the fire grainy. None of them changed the ITCM by more than 40 bytes.
+* **A loaded tick's step put off rather than done or started a tick later.** An applet's heavy update can come at
+  any step of a frame: starting the frame a tick later only moves the step it lands on. Half the period is what a
+  step is split to stay under; the screensaver is not critical, and a frame a few milliseconds late does not show.
+  The engine sees only its own tick: on the module, the inputs' sampling before it, and after it the parameters
+  prepared for the audio interrupt or an applet started from the host, are not counted, and a step may still share
+  a period with them.
 * **The size profile rather than `opt-level = 3`.** Under four `SUPERSAW` with noise on CV1 and CV2, the heaviest
   step took 454 µs at the size profile, 434 µs in `oc-dsp` at `opt-level = 3`; the size profile saves 2.9 KiB of
   ITCM. Split over enough ticks, the drawing needs no more speed.
@@ -163,6 +206,9 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   unequal heights.
 * The ITCM running short (D-038): the screensaver costs 10.1 KiB of `.text` in `cargo xtask size`'s estimate
   (2026-12-18).
+* Frames put off often enough to show, under a patch whose ticks often use half the period: a smaller step.
+* The loop's period overrun on a tick that draws a step, by work the engine does not see (parameters prepared after
+  the tick, an applet started from the host): the backend's own time counted from the loop's start.
 * A start after a time without a touch, asked for later: the engine counts the time since the last press and starts
   the same screen.
 * Use showing that a turn of an encoder should wake the panel.
@@ -188,3 +234,12 @@ render cache (D-071), and the disc of a flame of two pixels or more is stamped o
 The drawing, moved to `oc-dsp` while it was being made faster, is back in `oc-core` at the size profile. The host
 can start it (`Request::StartScreensaver`, protocol 16). Under four `SUPERSAW`, the heaviest tick is 497 µs and the
 loop's period at most 1 011 µs, as without the screensaver.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-18: the fire's field by blocks, a loaded tick's step put off
+
+Four cheaper ways to draw the fire were tried on the module and on the panel: a coin toss per disc, a white-noise
+dither, particles, a field by blocks of 2 × 2 pixels. The blocks are kept: the heaviest step falls from 466 to
+385–390 µs, the flames look as they did. A step now runs only on a tick that has used less than half its period, else on the
+next one. The trials, their measurements and the computation are explained in `docs/screensaver/`.

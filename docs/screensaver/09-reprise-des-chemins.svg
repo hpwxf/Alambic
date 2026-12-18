@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" role="img" aria-label="À gauche, sans reprise, chaque bande reparcourt le chemin depuis le pied ; à droite, avec reprise, le chemin est parcouru une fois, chaque bande repartant du point laissé par la précédente."><rect width="720" height="270" fill="#ffffff"/>
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e5481b"/></marker></defs>
+      <g font-size="12.5" fill="#1d1411" font-family="Helvetica,Arial,sans-serif">
+        <g opacity=".1"><rect x="20" y="40" width="300" height="50"/><rect x="20" y="140" width="300" height="50"/><rect x="400" y="40" width="300" height="50"/><rect x="400" y="140" width="300" height="50"/></g>
+        <g fill="#6d5d56"><text x="26" y="58">bande 13</text><text x="26" y="108">bande 14</text><text x="26" y="158">bande 15</text><text x="406" y="58">bande 13</text><text x="406" y="108">bande 14</text><text x="406" y="158">bande 15</text></g>
+        <text x="170" y="22" text-anchor="middle" font-weight="600">sans reprise</text>
+        <text x="550" y="22" text-anchor="middle" font-weight="600">avec reprise</text>
+        <g fill="none" stroke="#e5481b" stroke-width="2" marker-end="url(#ar2)">
+          <path d="M170 245V170"/><path d="M182 245V128C182 118 186 112 190 106"/><path d="M194 245V80C194 66 204 56 212 50"/>
+          <path d="M550 245V195"/><path d="M550 180V136"/><path d="M552 124C556 108 566 92 574 60"/>
+        </g>
+        <g fill="#e5481b"><circle cx="550" cy="188" r="5"/><circle cx="551" cy="130" r="5"/></g>
+        <text x="560" y="200">reprise</text><text x="562" y="138">reprise</text>
+        <text x="120" y="262" fill="#6d5d56">3 parcours depuis le pied</text>
+        <text x="490" y="262" fill="#6d5d56">1 parcours, morceau par morceau</text>
+      </g>
+    </svg>

@@ -1,6 +1,8 @@
 //! The screensaver (journal/D-070): a close-up of the bottom of
 //! the still's gourd, the liquid boiling in it, the fire licking the glass
-//! from under it.
+//! from under it. How it is computed, and why it is split as it is, is
+//! explained with figures in `docs/screensaver/`, beside the Python
+//! prototype it was ported from.
 //!
 //! Started from the global page, it takes the screen until a button is
 //! pressed; the applets play on behind it. The picture is a pure function
@@ -90,7 +92,8 @@ impl Screensaver {
     /// under way, whether due or not: its preparation, then each band's
     /// fire stamped and the band drawn into `target`; `true` when that band
     /// ends the frame, which is then whole in `target`. A frame takes
-    /// [`STEPS`] calls, a tick each: none outlasts a period of the loop
+    /// [`STEPS`] calls, a tick each: none takes half a period of the loop,
+    /// and the engine puts a step off on a tick that is already loaded
     /// (journal/D-070).
     ///
     /// `memo` carries what a step hands on to the next, in the engine's
