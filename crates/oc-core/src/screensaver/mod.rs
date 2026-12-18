@@ -7,11 +7,12 @@
 //! of the frame's rank in a loop of 24 seconds at 20 frames a second, so
 //! its state is that rank and the time waited for the next frame: nothing
 //! is kept while it is off, and nothing between two frames but those. A
-//! frame is drawn a band of sixteen rows a tick, by `oc_dsp::screensaver`,
-//! which the release profile compiles for speed.
+//! frame is drawn over [`STEPS`] ticks: a preparation, then each band of
+//! four rows, from the bottom up, its fire stamped in [`STAMPS`] ticks and
+//! its pixels drawn in one more.
 
-use crate::framebuffer::{FrameBuffer, HEIGHT, LEN, WIDTH};
-use oc_dsp::screensaver as scene;
+use crate::framebuffer::FrameBuffer;
+mod scene;
 
 pub use scene::Memo;
 
@@ -30,9 +31,6 @@ pub const STAMPS: u8 = scene::STAMPS;
 
 /// Ticks a frame takes: its preparation, then each band's stamps and shade.
 pub const STEPS: u8 = (STAMPS + 1) * BANDS + 1;
-
-// The scene draws into the framebuffer's bytes, laid out as the screen's.
-const _: () = assert!(scene::WIDTH == WIDTH && scene::HEIGHT == HEIGHT && scene::LEN == LEN);
 
 /// The screensaver while it shows: the frame under way, the band of it
 /// drawn next, and how long it has waited for the next frame.

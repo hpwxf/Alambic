@@ -1,14 +1,15 @@
 //! The screensaver's picture (journal/D-new-screensaver): a close-up of the
 //! bottom of the still's gourd, the liquid boiling in it, the fire licking
-//! the glass from under it. `oc_core::screensaver` keeps its state and paces
-//! it; here it is drawn, compiled for speed, a band at a time.
+//! the glass from under it. The module above keeps its state and paces it;
+//! here it is drawn, a band at a time, at the size profile like the rest of
+//! `oc-core`: split over enough ticks, it needs no more speed.
 //!
 //! A frame is a pure function of its rank in a loop of 24 seconds at 20
 //! frames a second, drawn in integers into a screen's bytes, laid out as
-//! the panel's (eight rows a byte, a page of 128 bytes after another). A
-//! band's intermediate values (the fire's field, the liquid's terms, a
-//! table of sines) live on the stack while it is drawn; nothing is kept
-//! between two bands.
+//! the panel's (eight rows a byte, a page of 128 bytes after another).
+//! What one step hands on to the next (the flames' paths, the fire's field
+//! of the band under way, the table of sines) is kept in a [`Memo`], in the
+//! engine's cache: none of it outlives the frame.
 //!
 //! No pixel stays lit (`tests/screensaver.rs` measures it over the loop):
 //! the fire's dither moves every frame and stops short of its four highest
@@ -19,27 +20,11 @@ mod boil;
 mod fire;
 mod fixed;
 
+use crate::framebuffer::{HEIGHT_I32, LEN, WIDTH, WIDTH_I32};
 use fixed::{Angle, LOOP_FRAMES, PX, SineTable};
 
-/// The screen's width, in pixels.
-pub const WIDTH: usize = 128;
-
-/// The screen's height, in pixels.
-pub const HEIGHT: usize = 64;
-
-/// The screen's bytes: a bit a pixel, eight rows a byte.
-pub const LEN: usize = WIDTH * HEIGHT / 8;
-
-/// [`WIDTH`] for coordinates.
-const WIDTH_I32: i32 = 128;
-
-/// [`HEIGHT`] for coordinates.
-const HEIGHT_I32: i32 = 64;
-
-const _: () = assert!(WIDTH_I32 as usize == WIDTH && HEIGHT_I32 as usize == HEIGHT);
-
 /// Frames in a loop of the animation, which then starts again.
-pub const FRAMES: u32 = LOOP_FRAMES;
+pub(super) const FRAMES: u32 = LOOP_FRAMES;
 
 /// The radius of the gourd's bottom, in pixels: only its lowest part shows.
 const RADIUS: i32 = 100;
@@ -56,7 +41,7 @@ const _: () = assert!(8_usize.is_multiple_of(PART_ROWS) && BAND_ROWS.is_multiple
 
 /// Bands in a frame: a band is drawn in one tick of the engine, from the
 /// bottom up.
-pub const BANDS: u8 = 16;
+pub(super) const BANDS: u8 = 16;
 
 /// What a frame's preparation and its bands hand on to the next one up,
 /// kept between two ticks in the engine's cache of the screen in front
@@ -284,13 +269,13 @@ impl Scene {
 /// first band, which then follows no path further than its rows. Not
 /// inlined, for the same reason as [`draw_band`].
 #[inline(never)]
-pub fn prepare(frame: u32, memo: &mut Memo) {
+pub(super) fn prepare(frame: u32, memo: &mut Memo) {
     fire::prepare(&Scene::at(frame), &mut memo.flames);
 }
 
 /// Draws band `band` of frame `frame` into `target`, every pixel of its
 /// rows and none outside them: [`stamp`] then [`shade`], in one go.
-pub fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
+pub(super) fn draw_band(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
     for part in 0..STAMPS {
         stamp(frame, band, part, memo);
     }
@@ -305,7 +290,7 @@ fn rows_of(band: u8) -> core::ops::Range<i32> {
 
 /// Calls of [`stamp`] a band's fire takes, each stamping one tongue in
 /// that many: the stamping is most of a band's cost.
-pub const STAMPS: u8 = 2;
+pub(super) const STAMPS: u8 = 2;
 
 /// Stamps part `part` (of [`STAMPS`]) of the fire of band `band` of frame
 /// `frame` into a field kept in `memo` for the [`shade`] of that band, the
@@ -316,7 +301,7 @@ pub const STAMPS: u8 = 2;
 /// [`BANDS`]` - 1`, up to the top one, `memo` carried from one to the next.
 /// Not inlined, for the same reason as [`shade`].
 #[inline(never)]
-pub fn stamp(frame: u32, band: u8, part: u8, memo: &mut Memo) {
+pub(super) fn stamp(frame: u32, band: u8, part: u8, memo: &mut Memo) {
     let scene = Scene::at(frame);
     let rows = rows_of(band);
     // The next band up's field ends where this band starts.
@@ -340,7 +325,7 @@ pub fn stamp(frame: u32, band: u8, part: u8, memo: &mut Memo) {
 /// frame of the firmware's loop for every tick, on the deepest path of
 /// the stack (journal/D-038).
 #[inline(never)]
-pub fn shade(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
+pub(super) fn shade(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Memo) {
     let scene = Scene::at(frame);
     let rows = rows_of(band);
     let first = usize::from(band) * BAND_ROWS;
