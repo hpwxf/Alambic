@@ -369,7 +369,9 @@ names the applet `RHYTHM`, does not find it.
   that the voices of one layout are laid out from the same loop.
 * Measured on the host: a frame laid out anew 10.4 µs, of which about 5.7 to lay out, now about 1.6 µs a tick over
   four ticks. The deepest stack path from `main` 11 576 to 11 440 bytes; the layout in the cache 196 bytes larger
-  (the first voice's starts and lengths), within its budget; the image 696 bytes larger. Not yet measured on the
-  module.
+  (the first voice's starts and lengths), within its budget; the image 696 bytes larger.
+* Measured on the module after it, the same four instances aligned, three times 90 s: drawing at most 141 µs, where
+  it reached 350 (a step of preparation from 53 µs, about 1 700 of them in 90 s); the update at most 699 to 711 µs;
+  the slowest tick 710 to 770 µs, where one reached 1 058; none past the millisecond.
 * Left: the update of four groups starting on one tick, about 710 µs, which only planning a group ahead of its
   start would spread, a setting or a step redrawn just before it then heard a group later.
