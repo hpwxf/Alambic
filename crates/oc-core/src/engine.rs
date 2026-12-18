@@ -476,24 +476,7 @@ where
             self.record_since(Stage::Page, mark);
             self.next_page = Some(page + 1).filter(|&next| next < self.display.page_count());
         }
-        let mut rendered = false;
-        if !sending && (due || self.preparing > 0) {
-            let mark = self.clock.fine_count();
-            // The applet in front prepares its frame a step a tick first,
-            // so that no tick does the whole of it (journal/D-071); its
-            // steps are timed as drawing.
-            let ready = !matches!(self.screen, Screen::App | Screen::Splash)
-                || self.preparing >= MAX_PREPARE_TICKS
-                || self.apps.prepare(&mut self.render_cache);
-            if ready {
-                self.preparing = 0;
-                self.ticks_since_render = 0;
-                rendered = self.render_screen(&outputs, memory);
-            } else {
-                self.preparing += 1;
-            }
-            self.record_since(Stage::Render, mark);
-        }
+        let rendered = !sending && self.draw_when_due(due, &outputs, memory);
         if rendered {
             self.prepare_frame();
             if self.display.page_count() > 1 {
@@ -816,6 +799,43 @@ where
             }
             Screen::Splash => {}
         }
+    }
+
+    /// Draws the screen when a frame is `due` or the applet in front is
+    /// preparing one, a step of its preparation first if it has one:
+    /// whether a frame was drawn.
+    fn draw_when_due(
+        &mut self,
+        due: bool,
+        outputs: &[MilliVolts; CV_CHANNELS],
+        memory: &[i16],
+    ) -> bool {
+        // A preparation belongs to the applet's screen: left behind when
+        // another screen comes, so that it never draws that screen out of
+        // its own pace (the screensaver's on a loaded tick).
+        if !matches!(self.screen, Screen::App) {
+            self.preparing = 0;
+        }
+        if !due && self.preparing == 0 {
+            return false;
+        }
+        let mark = self.clock.fine_count();
+        // The applet in front prepares its frame a step a tick first, so
+        // that no tick does the whole of it (journal/D-071); its steps are
+        // timed as drawing.
+        let ready = !matches!(self.screen, Screen::App)
+            || self.preparing >= MAX_PREPARE_TICKS
+            || self.apps.prepare(&mut self.render_cache);
+        let rendered = if ready {
+            self.preparing = 0;
+            self.ticks_since_render = 0;
+            self.render_screen(outputs, memory)
+        } else {
+            self.preparing += 1;
+            false
+        };
+        self.record_since(Stage::Render, mark);
+        rendered
     }
 
     /// Draws the screen on show into the frame: the applet with the focus,

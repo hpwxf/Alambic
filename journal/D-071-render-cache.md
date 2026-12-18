@@ -57,7 +57,8 @@ to the next.
 * the applet in front may prepare its frame a step a tick ([R-new-prepare](#r-new-prepare)): from the tick a frame
   is due, the engine calls `App::prepare` once a tick until it says the frame ready, at most `MAX_PREPARE_TICKS`
   (8) times, then draws; `App::render` draws a whole frame however far the preparation got; ready by default; its
-  steps timed as drawing.
+  steps timed as drawing; a preparation left behind when another screen comes in front of the applet's, which then
+  keeps its own pace (the screensaver's steps put off on a loaded tick).
 
 ## 4. Why
 
@@ -114,3 +115,5 @@ flames and a band's field of fire.
   whole as the screensaver does: an applet's drawing stays one call, its preparation computes only what the cache
   keeps, and a frame is never sent half drawn. Bounded, so that a preparation that what it is prepared from keeps
   undoing (a setting moved on every tick) delays its frame by 8 ms at most, drawn then by `App::render` whole.
+* Left behind on a change of screen: counted on, it drew the screensaver's first step on the tick it came, however
+  loaded, against D-070's rule.

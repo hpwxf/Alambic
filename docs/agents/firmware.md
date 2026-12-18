@@ -76,7 +76,9 @@ it already, this file only points to it.
   store and receive, not a screen. *Drawing* (`Stage::Render`) computes
   pixels, CPU only; *sending* copies them to the panel over the shared bus.
   The panel keeps showing what it last received.
-* The engine draws every `board::RENDER_INTERVAL_TICKS` ticks and
+* The engine draws every `board::RENDER_INTERVAL_TICKS` ticks (the applet in
+  front may first prepare its frame a step a tick through `App::prepare`, up
+  to `engine::MAX_PREPARE_TICKS` ticks later; journal/D-071) and
   `present`s the frame: on the module (`realtime::MailboxDisplay`) a 1 KiB copy
   into the mailbox, the latest frame winning. The interrupt sends it in
   chunks (`oc_drivers::ssd130x::FrameStream`, commands or pixels, never both,

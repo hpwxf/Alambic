@@ -11,6 +11,7 @@ use oc_core::apps::AppId;
 use oc_core::apps::param::ParamValue;
 use oc_core::apps::weave::Setting;
 use oc_core::engine::MAX_PREPARE_TICKS;
+use oc_core::screensaver;
 use oc_core::testing::{MockEngine, mock_engine};
 
 /// Ticks between two frames.
@@ -74,4 +75,31 @@ fn an_applet_with_nothing_to_prepare_is_drawn_on_time() {
     engine.set_render_interval(INTERVAL);
     let drawn = frames(&mut engine, 2 * INTERVAL, |_, _| {});
     assert_eq!(drawn, [INTERVAL, 2 * INTERVAL]);
+}
+
+#[test]
+fn a_screensaver_started_mid_preparation_keeps_its_load_rule() {
+    let mut engine = weave();
+    // The frame due, its layout being prepared.
+    let drawn = frames(&mut engine, INTERVAL + 2, |_, _| {});
+    assert!(drawn.is_empty(), "{drawn:?}");
+    // The screensaver comes in then, on ticks already half used: its
+    // steps are put off as on any other loaded tick (journal/D-070), the
+    // preparation left behind with the applet's screen.
+    engine.start_screensaver_from_host().unwrap();
+    engine.clock().set_read_cost(500);
+    for _ in 0..3 {
+        engine.clock().advance(1_000);
+        assert!(!engine.tick().rendered);
+    }
+    // The load gone, its first frame takes all its steps: none was done
+    // on a loaded tick, its preparation (step 0) included.
+    engine.clock().set_read_cost(0);
+    let ticks = (1..=2 * u32::from(screensaver::STEPS))
+        .find(|_| {
+            engine.clock().advance(1_000);
+            engine.tick().rendered
+        })
+        .unwrap();
+    assert_eq!(ticks, u32::from(screensaver::STEPS));
 }
