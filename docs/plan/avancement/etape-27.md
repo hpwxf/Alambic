@@ -38,6 +38,9 @@ les six modèles ; pile estimée ≈ 12 168 o (gestionnaires 776 o au lieu de 76
 libres ; pile ≈ 12 112 o (gestionnaires 720 o) ; `.data` 10 320 o ; plus aucun appel à `__aeabi_f2lz` dans l'image.
 Après la remontée d'`ACOUSTIC` et `LAYER` (le genou partagé) : `.text` 281 636 o, 46 044 o (45,0 Kio) libres ; pile
 ≈ 12 168 o (gestionnaires 776 o) ; `.data` 10 304 o.
+Rebasée sur `origin/master` (économiseur d'écran et cache de rendu, 2026-12-18), après la revue qui suit : `.text`
+293 300 o, 34 380 o (33,6 Kio) libres ; `MORTAR` 11,7 Kio de code estimés, état 584 o, `Instance` 608 o (le plus grand
+reste `ENTROPIC`) ; pile ≈ 12 216 o ; `.data` 10 304 o.
 
 Banc 27f (hôte, `--quick`), un échantillon jusqu'aux codes du DAC : `ACOUSTIC` 42 ns, `HARD` 52 ns, `BASS` 43 ns,
 `LAYER` 42 ns, `SIMMONS` 66 ns (trois `exp2`), `RESONANT` 46 ns ; `808` 37 ns, `909` 44 ns, `FM` 46 ns.
@@ -104,10 +107,32 @@ appliquée (désassemblage de l'image compris). Constats et suites :
 12. La comparaison de `start` à chaque frappe, dans l'interruption : dans les règles de D-039 ; les `log2` retirés
     (point 2).
 
+## Revue après le rebase (2026-12-18)
+
+Revue en contexte neuf (sous-agent, `docs/agents/review.md`, `AGENTS.md`, le plan d'étape) de toute la ligne, rebasée
+sur `origin/master` (économiseur d'écran, D-070, et cache de rendu, D-071). Constats et suites :
+
+1. Charger un patch faisait frapper chaque `MORTAR` posé sur une voix qui avait joué : le nouvel applet publie la
+   frappe 0, différente du compte de la voix (point 10 de la revue 27d, vérifié). Corrigé : la frappe 0 ne frappe
+   rien, la voix y recale son compte, le compte de l'applet la saute ; tests `a_strike_of_zero_starts_nothing`,
+   `the_strike_count_skips_zero`, vus échouer ; `TESTING.md` 9.3u, étape 7. `ACIDITY` et `ENTROPIC` ont le même
+   motif : réserve dans la feuille de route.
+2. `LEVEL` sous une CV changeait par marche à chaque tick, l'ADR le disant glisser. Corrigé : l'amplitude glisse
+   comme le gain (τ 0,3 ms), sauf au départ d'un coup dans le silence ; test `a_level_moved_during_a_hit_glides`,
+   vu échouer.
+3. `MORTAR` absent du test des listes paginées (D-069). Ajouté (`mortar_stops_at_both_ends`), passe.
+4. Commentaire d'`AppId::Mortar` resté à « three models ». Corrigé.
+5. `RESONANT` frappé sur lui-même coupait la traîne encore en fondu d'un autre modèle. Corrigé ; test
+   `resonant_struck_over_itself_keeps_a_tail_still_fading`, vu échouer.
+6. Pas d'échantillons de référence. Ajouté : `mortar_plays_the_same_samples` (`tests/voice_samples.rs`), les neuf
+   modèles, accent, `LEVEL` déplacé.
+7. « strike » du glossaire restait celui d'`ACIDITY`. Élargi.
+8. L'économiseur d'écran non mesuré avec quatre `MORTAR` qui dessinent. Ajouté à 9.3u, étape 6.
+
+ADR : R2.
+
 ## Réserves
 
 * Non essayé sur le module (`TESTING.md` 9.3u).
-* Une voix réutilisée par un nouveau `MORTAR` peut rejouer un coup (point 10 de la revue), comme `ENTROPIC` et
-  `ACIDITY`.
 * Une frappe atteint la voix au tick suivant (jusqu'à 1 ms, D-040).
 * Un changement de `MODEL` en plein coup, sans frappe, fait sauter la sortie (revue 27f, point 3).

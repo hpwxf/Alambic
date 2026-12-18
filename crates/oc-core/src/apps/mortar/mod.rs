@@ -371,7 +371,9 @@ impl MortarApp {
     fn follow_hit(&mut self, input: &InputSnapshot) {
         let [trigger, accent, ..] = input.triggers;
         if trigger && !self.triggered {
-            self.hit.strike = self.hit.strike.wrapping_add(1);
+            // Zero is a fresh applet's, no hit (the voice may have
+            // played before a patch was loaded): the count skips it.
+            self.hit.strike = self.hit.strike.checked_add(1).unwrap_or(1);
             self.hit.accented = accent;
             self.since_strike_micros = 0;
         } else {

@@ -876,7 +876,7 @@ pub enum AppId {
     /// Four trigger lanes derived from one pattern, with accents, in the
     /// style of the Multi Repetitor (journal/D-068).
     Catalyst,
-    /// A percussion voice, its instrument picked (a kick in three models)
+    /// A percussion voice, its instrument picked (a kick in nine models)
     /// (journal/D-new-mortar-applet).
     Mortar,
 }

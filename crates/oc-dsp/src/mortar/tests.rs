@@ -720,3 +720,93 @@ fn acoustic_and_layer_ring_on_at_full_level() {
         );
     }
 }
+
+#[test]
+fn resonant_struck_over_itself_keeps_a_tail_still_fading() {
+    // A hit turned to `RESONANT` leaves its last output fading; a second
+    // strike a millisecond later does not cut what is left of it.
+    let mut voice = MortarVoice::new();
+    let sine = kick(Model::Sine);
+    voice.apply(&Coefficients::new(&struck(sine, false), RATE));
+    let mut last = 0.0_f32;
+    for _ in 0..at(0.1) {
+        let next = voice.next_level();
+        let crest = next > 0.8 && next < last;
+        last = next;
+        if crest {
+            break;
+        }
+    }
+    let resonant = Mortar {
+        model: Model::Bridged,
+        ..struck(struck(sine, false), false)
+    };
+    voice.apply(&Coefficients::new(&resonant, RATE));
+    for _ in 0..at(0.001) {
+        last = voice.next_level();
+    }
+    voice.apply(&Coefficients::new(&struck(resonant, false), RATE));
+    let next = voice.next_level();
+    assert!((next - last).abs() < 0.05, "{last} then {next}");
+}
+
+#[test]
+fn a_strike_of_zero_starts_nothing() {
+    // A fresh applet's hit, after a patch is loaded over a voice that
+    // has played: no hit, whatever the voice's count.
+    let mut voice = MortarVoice::new();
+    let mut params = kick(Model::Sine);
+    params.decay_ms = SHORTEST_DECAY_MS;
+    params.hit.strike = 37;
+    voice.apply(&Coefficients::new(&params, RATE));
+    for _ in 0..at(0.5) {
+        voice.next_level();
+    }
+    params.hit.strike = 0;
+    voice.apply(&Coefficients::new(&params, RATE));
+    let after = (0..at(0.1)).map(|_| voice.next_level()).collect::<Vec<_>>();
+    assert!(peak(&after) < 1e-3, "{}", peak(&after));
+    // The next strike plays (a long decay, to see its crest).
+    params.decay_ms = LONGEST_DECAY_MS;
+    params.hit.strike = 1;
+    voice.apply(&Coefficients::new(&params, RATE));
+    let played = (0..at(0.01))
+        .map(|_| voice.next_level())
+        .collect::<Vec<_>>();
+    assert!(peak(&played) > 0.5, "{}", peak(&played));
+}
+
+#[test]
+fn a_level_moved_during_a_hit_glides() {
+    // `LEVEL` under a CV, read once a tick: no step at the tick.
+    let params = struck(
+        Mortar {
+            amplitude: 3_000,
+            ..kick(Model::Sine)
+        },
+        false,
+    );
+    let mut steady = MortarVoice::new();
+    let mut moved = MortarVoice::new();
+    steady.apply(&Coefficients::new(&params, RATE));
+    moved.apply(&Coefficients::new(&params, RATE));
+    loop {
+        let level = steady.next_sample();
+        moved.next_sample();
+        if level.abs() > 1_000 {
+            break;
+        }
+    }
+    moved.apply(&Coefficients::new(
+        &Mortar {
+            amplitude: 1_000,
+            ..params
+        },
+        RATE,
+    ));
+    let (kept, glided) = (steady.next_sample(), moved.next_sample());
+    assert!(
+        (kept - glided).abs() * 10 < kept.abs(),
+        "{kept} then {glided}"
+    );
+}

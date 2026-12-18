@@ -115,12 +115,14 @@ click; the output held within `LEVEL`. One set of values, shared by the models.
 **A strike** resets the phase (every hit starts on a zero crossing, its first cycle the same) and starts the
 envelopes again; what the output held then fades out in about a millisecond beside the new hit. A change of the
 hit's level under way (an accent read a tick late, `LEVEL` under an input) glides there in about a millisecond.
+A strike count of zero is a fresh applet's and starts nothing, the count skipping it when it wraps: a patch loaded
+over a voice that has played, its count elsewhere, does not strike it.
 
 **The DSP** in `oc_dsp::mortar`, in `f32` with integer phases (D-039): the falls, the pitch, the filter and the
 shaping prepared in `Setup::new`; per sample, at most, an `exp2` for the sweep and two more for `SIMMONS`'s cutoff,
 three sines (`ACOUSTIC`), a `tanh` (a division) for the drive and one more under `909`, `HARD` and `RESONANT`, as
 `ACIDITY`'s; no other division, and no 64-bit conversion (a library call). A strike under `RESONANT` over itself
-lets the gain glide, the ringing under it; one that turns another model's hit to `RESONANT` fades it out as the
+lets the gain glide, the ringing under it, a tail still fading fading on; one that turns another model's hit to `RESONANT` fades it out as the
 others do.
 
 **The illustration:** the applet renders a copy of the voice at 12 kHz, 256 samples a tick at most, into a column's
@@ -184,3 +186,10 @@ voice.
 At the user's request, six kick models beside the first three: `ACOUSTIC`, `HARD`, `BASS`, `LAYER`, `SIMMONS`,
 `RESONANT` (field 3). The resonator set aside for `808` comes back as a model of its own, a strike adding to what
 rings. Fields 2 to 5 updated.
+
+<a id="r2"></a>
+### R2 — 2026-12-18
+
+From the review after the line's rebase: a strike count of zero starts nothing and the count skips it, so that a
+patch loaded over a voice that has played no longer strikes it; `LEVEL` under an input glides as field 3 said, where
+it stepped once a tick; a strike under `RESONANT` over itself keeps the tail still fading (field 3).

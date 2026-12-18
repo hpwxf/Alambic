@@ -1564,7 +1564,12 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    `MORTAR`. Then the four drawing without rest: on each, an
    LFO (`CONTOUR` in `CYCLE`, or a module's LFO on `CV1`) assigned to `TONE`:
    the loop's `update` + `render` under 1 ms. A `TONE` that moves no longer
-   blanks the picture: each drawing completes, then the next follows.
+   blanks the picture: each drawing completes, then the next follows. The
+   screensaver started over them (`cargo probe screensaver`): `tick`'s
+   maximum under 1 ms, no audible glitch.
+7. A patch saved with `MORTAR` in a slot, a few hits played, then the patch
+   loaded again (`PATCHES`): no kick at the load, the next trigger plays.
+   `LEVEL` under a fast LFO (`Mul`) during a long hit: no 1 kHz buzz.
 
 ### 9.4 — Calibration
 

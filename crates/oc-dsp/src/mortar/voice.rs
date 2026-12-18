@@ -56,6 +56,8 @@ pub struct MortarVoice {
     tail: f32,
     /// The last output, as a fraction of the peak.
     last: f32,
+    /// The peak level in millivolts, gliding to `LEVEL` under way.
+    amplitude: f32,
     /// The burst's xorshift32.
     noise: u32,
 }
@@ -82,16 +84,21 @@ impl MortarVoice {
             gain: 0.0,
             tail: 0.0,
             last: 0.0,
+            amplitude: 0.0,
             noise: SEED,
         }
     }
 
     /// Takes `coefficients`: copies them, and a new strike starts the hit
-    /// again.
+    /// again. A strike of zero is no hit, the count of a fresh applet (a
+    /// patch loaded over a voice that has played): the count follows it,
+    /// and what sounds goes on.
     pub fn apply(&mut self, coefficients: &Coefficients) {
         let was = self.coefficients.model;
         self.coefficients = *coefficients;
-        if coefficients.hit.strike != self.strike {
+        if coefficients.hit.strike == 0 {
+            self.strike = 0;
+        } else if coefficients.hit.strike != self.strike {
             self.strike = coefficients.hit.strike;
             self.start(was);
         }
@@ -104,6 +111,10 @@ impl MortarVoice {
     fn start(&mut self, was: Model) {
         let c = &self.coefficients;
         let sounding = self.level > GLIDE_FLOOR;
+        if !sounding {
+            // Nothing to glide from: the hit starts at its level.
+            self.amplitude = c.amplitude;
+        }
         self.offset = match c.model {
             // From the note last struck while it still sounds, the sweep
             // above it: a roll does not climb on a sweep under way.
@@ -114,9 +125,8 @@ impl MortarVoice {
         self.bend = 1.0;
         self.click = 1.0;
         if c.model == Model::Bridged && was == Model::Bridged {
-            // What rings goes on, the new pulse added to it: no tail, and
-            // the gain glides, the ringing under it.
-            self.tail = 0.0;
+            // What rings goes on, the new pulse added to it; a tail still
+            // fading fades on, and the gain glides, the ringing under it.
             self.level = 1.0;
             return;
         }
@@ -137,7 +147,10 @@ impl MortarVoice {
     #[inline]
     pub fn next_sample(&mut self) -> MilliVolts {
         let level = self.next_level();
-        millivolts(level * self.coefficients.amplitude)
+        // `LEVEL` under a CV, read once a tick, glides as the accent does.
+        let c = &self.coefficients;
+        self.amplitude += c.gain_glide * (c.amplitude - self.amplitude);
+        millivolts(level * self.amplitude)
     }
 
     /// The next sample as a fraction of the peak, within one either way.

@@ -125,6 +125,17 @@ fn a_trig_strikes_the_voice() {
 }
 
 #[test]
+fn the_strike_count_skips_zero() {
+    // Zero is a fresh applet's, no hit: a count that wraps goes on at one.
+    let mut app = Standalone::new(MortarApp::new());
+    for _ in 0..300 {
+        app.update(&tick(true, false));
+        assert_ne!(app.hit().strike, 0);
+        app.update(&tick(false, false));
+    }
+}
+
+#[test]
 fn acc_accents_the_strike() {
     let mut app = Standalone::new(MortarApp::new());
     app.update(&tick(true, true));

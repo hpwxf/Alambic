@@ -8,6 +8,7 @@ use oc_core::apps::catalyst::CatalystApp;
 use oc_core::apps::contour::ContourApp;
 use oc_core::apps::entropic::EntropicApp;
 use oc_core::apps::melody::MelodyApp;
+use oc_core::apps::mortar::MortarApp;
 use oc_core::apps::notes::NotesApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::recorder::RecorderApp;
@@ -64,6 +65,7 @@ stops_at_both_ends!(supersaw_stops_at_both_ends, SupersawApp::new(), 1);
 stops_at_both_ends!(acidity_stops_at_both_ends, AcidityApp::new(), 3);
 stops_at_both_ends!(entropic_stops_at_both_ends, EntropicApp::new(), 2);
 stops_at_both_ends!(contour_stops_at_both_ends, ContourApp::new(), 2);
+stops_at_both_ends!(mortar_stops_at_both_ends, MortarApp::new(), 2);
 
 #[test]
 fn tone_on_one_page_goes_round() {
