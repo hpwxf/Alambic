@@ -3217,7 +3217,8 @@ mod tests {
                 input: Some(Source::Jack(CvChannel::One)),
                 ..Assign::NONE
             };
-            app.set_assign(8, on_cv1).unwrap();
+            let flow = super::Setting::Flow.param().expect("FLOW is a parameter");
+            app.set_assign(flow, on_cv1).unwrap();
             app.update(&InputSnapshot {
                 cv: [millivolts, 0, 0, 0],
                 elapsed_micros: 1_000,
