@@ -1784,6 +1784,11 @@ impl WeaveApp {
             if reached == Some(step) {
                 playhead(frame, STEPS_TOP, x, width);
             }
+            if self.pattern.edit(step) != pattern::Edit::Drawn || beat.fixed().is_some() {
+                // Edited: a dot at the column's top, flipped, so that it
+                // shows over the playhead and an accented bar alike.
+                gfx::pixel(frame, x + (width - 1) / 2, STEPS_TOP, Ink::Invert);
+            }
             if self.editing() == Some(step) && self.framed() {
                 gfx::rect(
                     frame,
@@ -2780,6 +2785,39 @@ mod tests {
         // Its row says so for a moment, and only its row.
         assert_eq!(app.value_text(Setting::Unedit).as_str(), "DONE");
         assert_eq!(app.value_text(Setting::Reroll).as_str(), "PRESS");
+    }
+
+    #[test]
+    fn an_edited_step_shows_a_dot_at_the_top() {
+        use super::pattern::Edit;
+        use super::timing::Ticks;
+        use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+        let drawn = |app: &Standalone<WeaveApp>| {
+            let mut frame = FrameBuffer::new();
+            app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
+            frame
+        };
+        let mut app = Standalone::new(WeaveApp::new());
+        let plain = drawn(&app);
+        // A duration of its own on step 2 and a play edit on step 5, each
+        // as drawn: a pixel flipped at the top of each column, nothing
+        // else in the first voice's rows.
+        app.pattern.set_fixed(1, Some(Ticks(48)));
+        app.pattern.set_edit(4, Edit::Normal);
+        let edited = drawn(&app);
+        let changed: Vec<_> = (super::STEPS_TOP..super::BARS_BOTTOM)
+            .flat_map(|y| (0..WIDTH_I32).map(move |x| (x, y)))
+            .filter(|&(x, y)| plain.pixel(x, y) != edited.pixel(x, y))
+            .collect();
+        let row = super::STEPS_TOP;
+        assert_eq!(changed.len(), 2, "{changed:?}");
+        assert!(changed.iter().all(|&(_, y)| y == row), "{changed:?}");
+        // Over an accented bar, which reaches the top, flipped: a notch.
+        app.set(ACCENTS, ParamValue::Number(100)).unwrap();
+        let accented = drawn(&app);
+        let (x, _) = changed[0];
+        assert!(!accented.pixel(x, row), "the notch");
+        assert!(accented.pixel(x - 1, row) && accented.pixel(x + 1, row));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-18 (last revision, [R15](#r15)) |
+| **Date** | 2026-12-18 (last revision, [R16](#r16)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -90,7 +90,8 @@ of 0 absorbed:
 `SILENCE` or none, two bits a step (`Edits`, 8 bytes, kept in the patch beside the ranks); the drawn ranks stay
 under it, and taking the edit off gives the step back as drawn. The first voice plays the edit over the draw.
 `UNEDIT`, an action beside `REROLL`, gives every step back as drawn at once, its edit and its own duration taken
-off, the draw kept ([R15](#r15)).
+off, the draw kept ([R15](#r15)). A step edited, its play or its duration, shows a dot at the top of its column, in
+inverse video ([R16](#r16)).
 
 **A voice's own reading of the ranks** ([R1](#r1), [R3](#r3)): each derived voice `v` reads the first voice's drawn
 play and accent ranks through maps of its own on the drawn ranks 0 to 254, `r ↦ (r·m + c) mod 255`: for the plays
@@ -402,3 +403,12 @@ names the applet `RHYTHM`, does not find it.
   `REROLL` and a third action for the probe, takes every step's edit and own duration off at once and keeps the
   draw: the pattern plays as drawn, its durations shared by weight. Its row reads `DONE` for half a second, as
   `REROLL`'s. It is not assignable, as no action is.
+
+<a id="r16"></a>
+
+### R16 — 2026-12-18: a dot over a step edited
+
+* An edit that the draw would give as well, a duration equal to the step's share or a play edit the draw plays, left
+  nothing to see, and an edited step looked as a drawn one: which steps `UNEDIT` or the long press would free was a
+  guess. Each step with an edit or a duration of its own now shows a dot at the top of its column, under the
+  playhead's tip, in inverse video: lit over nothing, a notch in the playhead or in an accented bar's top.

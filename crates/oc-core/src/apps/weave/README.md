@@ -281,7 +281,9 @@ No setting has an input at start.
   a tied step's bar joined to the one before; a short line in the gap
   between two groups, above a plain bar's top, so that the bars beside it
   stay apart; a small playhead in inverse video at the top of the
-  step reached last; in the editor, the step edited framed.
+  step reached last; a dot at the top of a step edited, its play or its
+  duration, in inverse video too, so that it shows over the playhead and
+  an accented bar; in the editor, the step edited framed.
 * **The other voices**, under the steps, a row each, voice 2 at the top:
   each of its steps that plays a line from where it starts to where the
   next starts, on the first voice's time, three pixels high when accented,
