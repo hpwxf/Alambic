@@ -33,8 +33,7 @@ const MAX_WEIGHT: u8 = 254;
 pub const MAX_FLOW: i8 = 100;
 
 /// How far `FLOW` below 0 bends the weights towards the light end at its
-/// bound: an exponent up to `2^FLOW_OCTAVES`, four, as `BIAS` bends the
-/// places.
+/// bound: an exponent up to `2^FLOW_OCTAVES`, two.
 const FLOW_OCTAVES: i64 = 1;
 
 /// The finest duration a step is given, in a clock period: a 48th, which
@@ -916,7 +915,7 @@ mod tests {
         }
     }
 
-    /// A group of four drawn out of order, at full variation on `1/64`:
+    /// A group of four drawn out of order, at full variation on `1/16`:
     /// sixteen units.
     fn flowed(flow: i8) -> [u16; 4] {
         let shape = Shape {

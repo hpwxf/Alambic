@@ -1309,9 +1309,9 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    falling before the next step on every step, the short ones of
    `VARIATION 100%` included; a trigger clock of 1 ms: `TRIG1` 1 ms wide.
 10. In the editor, a step's duration turned down past one unit: the title
-    reads `0/64`, the step's column narrows to a pixel, no `TRIG1` nor
+    reads `0/4` (at `GRID 1/4`), the step's column narrows to a pixel, no `TRIG1` nor
     `GATE1` on it, the group still ending on the clock; every step of a
-    group at `0/64`: the group silent.
+    group at `0/4`: the group silent, no bar over it.
 11. In the editor, a step clicked round: `ACCENT`, `SILENCE`, `NORMAL`
     from a plain step, then a fourth click gives it back as drawn, at any
     `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced

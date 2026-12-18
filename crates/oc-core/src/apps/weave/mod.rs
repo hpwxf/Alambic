@@ -426,7 +426,8 @@ pub struct Settings {
 impl Settings {
     /// The settings at start: `MELODY`'s rhythm at start, each voice after
     /// the first a step later than the one before, the first voice's
-    /// trigger, gate and accent and the loop on the four ports.
+    /// trigger, gate and accent and the second voice's trigger on the four
+    /// ports.
     pub const DEFAULT: Self = Self {
         length: DEFAULT_LENGTH,
         chance_percent: 0,
@@ -919,8 +920,8 @@ impl Voice {
     }
 }
 
-/// A looping rhythm: a trigger per step, a gate, an accent and the loop's
-/// start.
+/// A looping rhythm in four voices: a trigger per step, a gate and an
+/// accent each.
 #[derive(Debug, Clone)]
 pub struct WeaveApp {
     settings: Settings,

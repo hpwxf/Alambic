@@ -131,7 +131,8 @@ falls back on it at every group.
   is. Between its label and its value, seven short bars show where the
   steps would start, time running to the right: evenly spaced at 0,
   crowded to the right above (the short steps last), to the left below. It
-  acts through `VARIATION`, so not at 0 %.
+  acts through `VARIATION`, so not at 0 %, but for the steps a grid that
+  does not fit the group absorbs, which it moves.
 
 Each share is rounded so that the group's sum stays exact. A step given no
 share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
@@ -171,7 +172,7 @@ each:
 |---|---|
 | `SHIFT` | the first voice's steps moved `f` steps later round the group, their lengths and their beats: a canon of durations within the group |
 | `MERGE` | the first voice's steps, each joined to the step before it when its bit of `f` is set (bit 0 the second step, bit 1 the third, bit 2 the fourth, bit 3 the fifth, then again): fewer, longer notes |
-| `INVERT` | the weights turned towards their reverse, all the way at 15: the long steps short and the short long |
+| `INVERT` | the weights turned towards their reverse, all the way at 15: the long steps short and the short long; `FLOW` away from 0 orders them again as the first voice's, its long steps where the first voice has them |
 | `CONTRAST` | the weights shared with a `VARIATION` of their own, `f` × 100 / 15 %: even at 0, the widest at 15 |
 | `FILL` | the first voice's steps, playing where it rests, a step silenced in the editor too, and likelier there: every rest at 0, fewer as `f` rises, a sixteenth of them at 15; two voices that fill take other rests |
 
@@ -188,8 +189,9 @@ and lasts a clock: every voice then plays what the first plays, and
 `FILL` finds no rest to play in; lower `DENSITY` or raise `VARIATION` to
 hear the voices part.
 
-A change to `MODIFY` or to a factor, or to the first voice's steps, takes
-effect at the next group.
+A change to `MODIFY` or to a factor, or to the first voice's weights or
+durations, takes effect at the next group; an edit or a redraw of a step's
+beat is heard on each voice's next slot, which reads it as it starts.
 
 ## Settings
 
