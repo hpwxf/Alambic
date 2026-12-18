@@ -18,7 +18,8 @@ time, none more than 74 % of it, none longer than 1.4 s in a row.
 
 It was asked to integrate it:
 
-* started by hand for now, from a line of the global page (D-054);
+* started by hand for now, from a line of the global page (D-054), or from the host (`cargo probe screensaver`,
+  protocol 16), refused like the global page while the settings or the wizard hold a draft;
 * stopped by a press of any button;
 * the usual screen suspended meanwhile;
 * no memory set aside for it while it is off.

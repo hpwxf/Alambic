@@ -1522,6 +1522,9 @@ trigger inputs), the screensaver started over it.
    audible glitch.
 4. `SETUP`'s rotation on, then the screensaver: the picture upside down,
    whole, never garbled; the same with a column shift.
+5. `cargo probe screensaver` over an applet's screen: the screensaver as from
+   the global page, any button stopping it; over `SETUP`, the probe answers
+   `busy` and the settings screen stays.
 
 ### 9.4 — Calibration
 

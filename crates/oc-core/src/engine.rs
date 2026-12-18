@@ -1350,6 +1350,24 @@ where
         Ok(())
     }
 
+    /// Starts the screensaver for the host, as its line of the global page
+    /// does, over whatever screen is up (journal/D-new-screensaver).
+    ///
+    /// # Errors
+    ///
+    /// [`Busy`] while the settings screen or the calibration wizard is
+    /// open: their draft would be left in force, the panel unable to keep
+    /// or discard it before a button stops the screensaver.
+    pub fn start_screensaver_from_host(&mut self) -> Result<(), Busy> {
+        if self.reads_wired_encoders() {
+            return Err(Busy);
+        }
+        if !self.screensaver_is_on() {
+            self.screen = Screen::Screensaver(Screensaver::new());
+        }
+        Ok(())
+    }
+
     /// Asks the backend for `request`, as the patch page does, for the
     /// host: [`Self::take_host_outcome`] then says how it went
     /// (journal/D-060).

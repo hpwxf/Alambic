@@ -197,6 +197,15 @@ fn the_profile_comes_from_the_engine_and_can_be_cleared() {
 }
 
 #[test]
+fn the_screensaver_starts_at_the_host_s_request() {
+    let (mut server, mut engine) = opened();
+    send(&mut server, &mut engine, &[Request::StartScreensaver]);
+    let mut replies = frames(&mut server);
+    assert_eq!(decode::<Reply<'_>>(&mut replies[0]), Ok(Reply::Done));
+    assert!(engine.screensaver_is_on());
+}
+
+#[test]
 fn a_forced_output_reaches_the_engine_and_a_bad_channel_is_refused() {
     let (mut server, mut engine) = opened();
     send(

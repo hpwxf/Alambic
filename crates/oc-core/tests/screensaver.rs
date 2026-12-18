@@ -11,6 +11,7 @@ use oc_core::apps::AppId;
 use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::engine::Busy;
 use oc_core::framebuffer::{FrameBuffer, HEIGHT, WIDTH};
 use oc_core::global::GlobalLine;
 use oc_core::platform::{Button, CvChannel};
@@ -108,6 +109,41 @@ fn the_global_page_starts_it_and_it_takes_the_screen() {
             FRAME_TICKS
         );
     }
+}
+
+#[test]
+fn the_host_starts_it_unless_the_settings_are_open() {
+    let mut engine = running(AppId::Diagnostic);
+    assert_eq!(engine.start_screensaver_from_host(), Ok(()));
+    assert!(engine.screensaver_is_on());
+    ticks_to_next_frame(&mut engine, usize::from(screensaver::STEPS));
+    let first = shown(&mut engine);
+    assert!(
+        (0..8).any(|rank| frame(rank) == first),
+        "the screen shows the screensaver"
+    );
+    // Asked again, it goes on where it stands.
+    assert_eq!(engine.start_screensaver_from_host(), Ok(()));
+    press_for(&mut engine, Button::Up, CLICK_TICKS);
+    assert!(!engine.screensaver_is_on(), "a button stops it as ever");
+
+    // The settings' draft would outlive a screen it hides.
+    press_for(
+        &mut engine,
+        Button::Down,
+        usize::try_from(LONG_PRESS_TICKS).unwrap() + 1,
+    );
+    for _ in 0..GlobalLine::ALL.len() {
+        if engine.global_page().line() != GlobalLine::Setup {
+            engine.parts_mut().3.turn(0, 1);
+            run_ticks(&mut engine, 1);
+        }
+    }
+    press_for(&mut engine, Button::LeftEncoder, CLICK_TICKS);
+    assert!(engine.system_is_open());
+    assert_eq!(engine.start_screensaver_from_host(), Err(Busy));
+    assert!(!engine.screensaver_is_on());
+    assert!(engine.system_is_open());
 }
 
 #[test]

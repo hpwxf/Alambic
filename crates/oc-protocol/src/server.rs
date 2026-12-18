@@ -410,6 +410,10 @@ impl Server {
                     None => return,
                 }
             }
+            Request::StartScreensaver => match engine.start_screensaver_from_host() {
+                Ok(()) => Reply::Done,
+                Err(Busy) => Reply::Error(Error::Busy),
+            },
             Request::SaveSettings => match self.store(engine, Write::Settings, |engine| {
                 engine.request_save_from_host().map_err(|Busy| Error::Busy)
             }) {
