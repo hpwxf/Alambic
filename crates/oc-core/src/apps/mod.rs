@@ -86,6 +86,7 @@ use crate::modulation::{Assign, Source};
 use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
+use crate::render_cache::RenderCache;
 
 /// The most bytes an applet's own state takes ([`App::save_state`],
 /// journal/D-050).
@@ -630,6 +631,21 @@ pub trait App: Any {
         _memory: Option<&[i16]>,
     ) {
         self.render(frame, context, assigned);
+    }
+
+    /// Draws the screen as [`Self::render_with_memory`] does, with the
+    /// render cache (journal/D-071) to hand on what the drawing computed
+    /// from one frame to the next, the way the host draws the instance in
+    /// front. [`Self::render_with_memory`] by default.
+    fn render_cached(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        memory: Option<&[i16]>,
+        _cache: &mut RenderCache,
+    ) {
+        self.render_with_memory(frame, context, assigned, memory);
     }
 
     /// The outputs it writes, in the order of the lanes of the sound it
@@ -1741,35 +1757,33 @@ impl AppHost {
         self.apply_on_release = false;
     }
 
-    /// Draws the screen of the instance with the focus: the copy the panel
-    /// edits while it is frozen.
-    pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        self.render_with_memory(frame, context, &[]);
-    }
-
-    /// [`Self::render`] with the arena `memory` to read, for the instance
-    /// with the focus if it holds the lease (journal/D-062).
-    pub fn render_with_memory(
+    /// Draws the screen of the instance with the focus, the copy the panel
+    /// edits while it is frozen: the arena `memory` to read if it holds the
+    /// lease (journal/D-062), the render `cache` to use (journal/D-071).
+    pub fn render(
         &self,
         frame: &mut FrameBuffer,
         context: &TickContext,
         memory: &[i16],
+        cache: &mut RenderCache,
     ) {
         let lent = (self.lease == Some(self.focus)).then_some(memory);
         match &self.edited {
             Some((at, copy)) if *at == self.focus => {
-                copy.app().render_with_memory(
+                copy.app().render_cached(
                     frame,
                     context,
                     &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
                     lent,
+                    cache,
                 );
             }
-            _ => self.focused().render_with_memory(
+            _ => self.focused().render_cached(
                 frame,
                 context,
                 &self.assigns.view(owner_at(self.focus)),
                 lent,
+                cache,
             ),
         }
     }

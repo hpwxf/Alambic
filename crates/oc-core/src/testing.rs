@@ -725,6 +725,18 @@ impl<A: App> Standalone<A> {
             .update_with_memory(input, &mut self.pool.read_view(STANDALONE, input), memory)
     }
 
+    /// Draws its screen as the host draws the instance in front, with the
+    /// render cache `cache` (journal/D-071).
+    pub fn render_cached(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        cache: &mut crate::render_cache::RenderCache,
+    ) {
+        self.app
+            .render_cached(frame, context, &self.assigned(), None, cache);
+    }
+
     /// Draws its screen, the arena to read.
     pub fn render_with_memory(
         &self,

@@ -39,8 +39,6 @@ pub mod voices;
 
 use core::fmt::Write as _;
 
-use core::cell::Cell;
-
 use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_FLOW, MAX_GROUP, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
@@ -62,6 +60,7 @@ use crate::modulation::Rate;
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::render_cache::RenderCache;
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
@@ -565,24 +564,99 @@ impl Gate {
 }
 
 /// Where the steps' screen puts each voice's steps, computed from the
-/// plans of the whole loop and kept while what they are computed from stays
-/// (journal/D-new-weave): planning a loop of 32 steps took the most of a
-/// frame, on every frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Layout {
-    /// What it was computed from, folded ([`WeaveApp::layout_key`]);
-    /// `None` before the first frame.
-    key: Option<u32>,
+/// plans of the whole loop and kept in the render cache while what they are
+/// computed from stays (journal/D-new-weave, D-071): planning a loop of 32
+/// steps took the most of a frame, on every frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    /// What it was computed from; `None` before the first frame.
+    drawn: Option<Drawn>,
     /// Each voice's row, the first voice's first.
     rows: [Row; VOICES],
 }
 
 impl Layout {
     /// Nothing computed yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            drawn: None,
+            rows: [Row::EMPTY; VOICES],
+        }
+    }
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What a [`Layout`] is computed from, whole rather than folded: the
+/// render cache is the screen's in front, whichever instance it shows, and
+/// a layout is reused only for exactly what it was laid out from. Taken in
+/// place, each frame, so that the stack holds no copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Drawn {
+    /// The loop's steps.
+    length: u8,
+    /// Steps a group.
+    group: u8,
+    /// The durations' shape.
+    shape: Shape,
+    /// How the voices after the first are derived.
+    modify: Modify,
+    /// Their factors.
+    factors: [u8; DERIVED],
+    /// Each step's weight, 0 past the loop's end.
+    weights: [u8; MAX_STEPS],
+    /// Each step's own duration, `None` past the loop's end.
+    fixed: [Option<Ticks>; MAX_STEPS],
+}
+
+impl Drawn {
+    /// Nothing yet.
     const NONE: Self = Self {
-        key: None,
-        rows: [Row::EMPTY; VOICES],
+        length: 0,
+        group: 0,
+        shape: Shape {
+            variation: 0,
+            grid: Grid::Sixteenth,
+            flow: 0,
+        },
+        modify: Modify::Shift,
+        factors: [0; DERIVED],
+        weights: [0; MAX_STEPS],
+        fixed: [None; MAX_STEPS],
     };
+
+    /// Takes in what `pattern` and `latched` lay the steps out from now:
+    /// whether it differs from what it held.
+    fn take(&mut self, pattern: &Pattern, latched: &Settings) -> bool {
+        let length = pattern.length();
+        let mut changed = self.length != length
+            || self.group != latched.group
+            || self.shape != latched.shape
+            || self.modify != latched.modify
+            || self.factors != latched.factors;
+        self.length = length;
+        self.group = latched.group;
+        self.shape = latched.shape;
+        self.modify = latched.modify;
+        self.factors = latched.factors;
+        for (step, (weight, fixed)) in self.weights.iter_mut().zip(&mut self.fixed).enumerate() {
+            let (now_weight, now_fixed) = if step < usize::from(length) {
+                let beat = pattern.drawn(step);
+                (beat.weight, beat.fixed())
+            } else {
+                (0, None)
+            };
+            changed |= *weight != now_weight || *fixed != now_fixed;
+            *weight = now_weight;
+            *fixed = now_fixed;
+        }
+        changed
+    }
 }
 
 /// A voice's row on the steps' screen.
@@ -727,9 +801,6 @@ pub struct WeaveApp {
     voices: [Voice; DERIVED],
     /// What they are rebuilt from as their slots start.
     derivation: Derivation,
-    /// Where the screen last put the voices' steps, kept from frame to
-    /// frame: drawing takes `&self`.
-    layout: Cell<Layout>,
 }
 
 impl WeaveApp {
@@ -762,7 +833,6 @@ impl WeaveApp {
                 restored: 0,
                 voices: [Voice::IDLE; DERIVED],
                 derivation: Derivation::NONE,
-                layout: Cell::new(Layout::NONE),
             },
             token,
         )
@@ -1286,17 +1356,20 @@ impl WeaveApp {
         value
     }
 
-    /// Draws the settings, the steps and, open, the input submenu.
+    /// Draws the settings, the steps and, open, the input submenu, the
+    /// steps by the layout `kept` holds if it is still theirs, laid out
+    /// there anew otherwise.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        kept: &mut Layout,
     ) {
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
-        self.render_steps(frame, assigned);
+        self.render_steps(frame, assigned, kept);
         if self.assign_menu.is_open() {
             self.render_submenu(frame, assigned);
         }
@@ -1479,11 +1552,11 @@ impl WeaveApp {
     /// it rests or is absorbed, joined to the
     /// bar before when it ties; the playhead over the step reached, the step
     /// edited framed.
-    fn render_steps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_steps(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>, kept: &mut Layout) {
         let length = usize::from(self.pattern.length());
         let latched = self.with_inputs(assigned);
         let rhythm = latched.rhythm;
-        let layout = self.layout(&latched);
+        let layout = self.layout(&latched, kept);
         let row = &layout.rows[0];
         let reached = self.pattern.position();
         // Between two groups, a dotted line down the gap, under the
@@ -1541,7 +1614,7 @@ impl WeaveApp {
                 );
             }
         }
-        self.render_voices(frame, &latched, &layout);
+        self.render_voices(frame, &latched, layout);
     }
 
     /// The derived voices' steps, a row each under the first voice's, each
@@ -1580,50 +1653,15 @@ impl WeaveApp {
         }
     }
 
-    /// The voices' layout for `latched`, as kept if nothing it is computed
-    /// from changed since, computed and kept otherwise.
-    fn layout(&self, latched: &Settings) -> Layout {
-        let key = self.layout_key(latched);
-        let kept = self.layout.get();
-        if kept.key == Some(key) {
-            return kept;
+    /// The voices' layout for `latched`: `kept` if laid out from what
+    /// they are drawn from now, laid out there anew otherwise.
+    fn layout<'kept>(&self, latched: &Settings, kept: &'kept mut Layout) -> &'kept Layout {
+        let fresh = kept.drawn.is_none();
+        let drawn = kept.drawn.get_or_insert(Drawn::NONE);
+        if drawn.take(&self.pattern, latched) || fresh {
+            self.lay_out(latched, drawn, &mut kept.rows);
         }
-        let layout = self.lay_out(latched, key);
-        self.layout.set(layout);
-        layout
-    }
-
-    /// What the layout is computed from, folded (FNV-1a): the loop's
-    /// length, each step's weight and own duration, the groups, the
-    /// durations' shape, `MODIFY` and the factors. Two of them folding
-    /// alike, one in four thousand million, would leave the previous
-    /// layout on the screen until the next change.
-    fn layout_key(&self, latched: &Settings) -> u32 {
-        let fold = |hash: u32, value: u32| (hash ^ value).wrapping_mul(0x0100_0193);
-        let length = usize::from(self.pattern.length());
-        let shape = latched.shape;
-        let index = |index: usize| u32::try_from(index).unwrap_or(u32::MAX);
-        let settings = [
-            index(length),
-            u32::from(latched.group),
-            u32::from(shape.variation),
-            index(shape.grid.index()),
-            u32::from(shape.flow.unsigned_abs()) | u32::from(shape.flow < 0) << 8,
-            index(latched.modify.index()),
-        ];
-        let mut hash = settings
-            .into_iter()
-            .chain(latched.factors.map(u32::from))
-            .fold(0x811c_9dc5, fold);
-        let (weights, fixed) = (self.pattern.weights(), self.pattern.fixed());
-        for step in 0..length {
-            hash = fold(hash, u32::from(weights[step]));
-            hash = fold(
-                hash,
-                fixed[step].map_or(u32::MAX, |Ticks(ticks)| u32::from(ticks)),
-            );
-        }
-        hash
+        kept
     }
 
     /// The voices' layout for `latched`, each group planned once: the
@@ -1631,12 +1669,13 @@ impl WeaveApp {
     /// rest shared, from x = 1, a pixel left of the first and one right of
     /// each for the editor's frame; each derived voice's slots at the
     /// times its durations give them, in the first voice's columns.
-    fn lay_out(&self, latched: &Settings, key: u32) -> Layout {
+    #[inline(never)]
+    fn lay_out(&self, latched: &Settings, drawn: &Drawn, rows: &mut [Row; VOICES]) {
         let length = usize::from(self.pattern.length());
         let count = i32::try_from(length).unwrap_or(1);
         let span = WIDTH_I32 - 1;
         let shape = latched.shape;
-        let (weights, fixed) = (self.pattern.weights(), self.pattern.fixed());
+        let (weights, fixed) = (&drawn.weights, &drawn.fixed);
         let group = usize::from(latched.group.max(1));
         let mut lengths = [0_u16; MAX_STEPS];
         let starts = plan_loop(&weights[..length], &fixed[..length], group, shape, |plan| {
@@ -1663,11 +1702,8 @@ impl WeaveApp {
                 .unwrap_or(0);
             column(step, time)
         };
-        let mut layout = Layout {
-            key: Some(key),
-            rows: [Row::EMPTY; VOICES],
-        };
-        let first_voice = &mut layout.rows[0];
+        *rows = [Row::EMPTY; VOICES];
+        let first_voice = &mut rows[0];
         for step in 0..=length {
             first_voice.columns[step] = column(step, starts[step]);
             if step < length && starts[step + 1] == starts[step] {
@@ -1689,7 +1725,7 @@ impl WeaveApp {
                 let into = u64::from(to - from) * u64::from(onset) / u64::from(units.max(1));
                 from + u32::try_from(into).unwrap_or(0)
             };
-            for (row, &factor) in layout.rows[1..].iter_mut().zip(&latched.factors) {
+            for (row, &factor) in rows[1..].iter_mut().zip(&latched.factors) {
                 let derived = derive(latched.modify, factor, &shared);
                 row.shift = derived.shift();
                 row.fill = derived.fill;
@@ -1704,10 +1740,9 @@ impl WeaveApp {
                 }
             }
         }
-        for row in &mut layout.rows[1..] {
+        for row in &mut rows[1..] {
             row.columns[length] = at(starts[length]);
         }
-        layout
     }
 
     /// The selected setting's input submenu over the main screen
@@ -1805,7 +1840,18 @@ impl App for WeaveApp {
     }
 
     fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
-        WeaveApp::render(self, frame, context, assigned);
+        WeaveApp::render(self, frame, context, assigned, &mut Layout::new());
+    }
+
+    fn render_cached(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _memory: Option<&[i16]>,
+        cache: &mut RenderCache,
+    ) {
+        WeaveApp::render(self, frame, context, assigned, cache.weave());
     }
 
     fn output_ports(&self) -> &'static [Port] {
@@ -1951,9 +1997,22 @@ mod tests {
     use std::vec::Vec;
 
     use super::timing::Ticks;
-    use super::{FIELDS, PAGE_ROWS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep};
+    use super::{
+        FIELDS, Layout, PAGE_ROWS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep,
+    };
     use crate::apps::param::ParamValue;
-    use crate::apps::{App, InputSnapshot};
+    use crate::apps::{App, InputSnapshot, TickContext};
+    use crate::render_cache::RenderCache;
+
+    /// A tick's context, for a frame drawn.
+    fn context() -> TickContext {
+        TickContext {
+            tick_count: 0,
+            duration_micros: 0,
+            cv_out: [0; 4],
+            outputs_forced: false,
+        }
+    }
     use crate::fmt::TextBuf;
     use crate::framebuffer::FrameBuffer;
     use crate::modulation::slots::slot_of;
@@ -2220,7 +2279,7 @@ mod tests {
         // The frame's top edge, the one thing on the row above the steps.
         let framed = |app: &Standalone<WeaveApp>| {
             let mut frame = FrameBuffer::new();
-            app.render_steps(&mut frame, &app.assigned());
+            app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
             (0..WIDTH_I32).any(|x| frame.pixel(x, super::STEPS_TOP - 1))
         };
         let wait = |app: &mut Standalone<WeaveApp>, micros| {
@@ -2435,7 +2494,7 @@ mod tests {
         ranks.weights[2] = RANK_DRAWN_MAX;
         app.pattern.set_ranks(&ranks);
         let mut frame = FrameBuffer::new();
-        app.render_steps(&mut frame, &app.assigned());
+        app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
         // Eight steps of fifteen columns from x = 1; above a plain bar, below
         // an accented one.
         let column = |step: i32| 4 + 15 * step;
@@ -2456,7 +2515,7 @@ mod tests {
         let mut app = Standalone::new(WeaveApp::new());
         app.set(2, ParamValue::Number(0)).unwrap();
         let mut frame = FrameBuffer::new();
-        app.render_steps(&mut frame, &app.assigned());
+        app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
         // Inside the second step's columns, clear of the group lines.
         let lit = |y| (17..29).filter(|&x| frame.pixel(x, y)).count();
         assert!(lit(BARS_BOTTOM - 1) >= 5, "dotted at the foot");
@@ -2471,7 +2530,7 @@ mod tests {
             let mut app = Standalone::new(WeaveApp::new());
             app.set(ACCENTS, ParamValue::Number(accents)).unwrap();
             let mut frame = FrameBuffer::new();
-            app.render_steps(&mut frame, &app.assigned());
+            app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
             core::array::from_fn::<usize, 3, _>(|voice| {
                 let voice = i32::try_from(voice).unwrap();
                 let rows = VOICES_TOP + VOICE_ROW * voice..VOICES_TOP + VOICE_ROW * (voice + 1);
@@ -2494,7 +2553,7 @@ mod tests {
             .chain((1..4).map(|voice| VOICES_TOP + VOICE_ROW * voice - 1));
         let starts = |app: &Standalone<WeaveApp>, y: i32| {
             let mut frame = FrameBuffer::new();
-            app.render_steps(&mut frame, &app.assigned());
+            app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
             (1..WIDTH_I32)
                 .filter(|&x| frame.pixel(x, y) && !frame.pixel(x - 1, y))
                 .collect::<Vec<_>>()
@@ -2507,7 +2566,7 @@ mod tests {
         }
         // Every row ends where the loop does.
         let mut frame = FrameBuffer::new();
-        app.render_steps(&mut frame, &app.assigned());
+        app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
         let end = |y| (0..WIDTH_I32).rev().find(|&x| frame.pixel(x, y));
         for voice in 1..4 {
             let y = VOICES_TOP + VOICE_ROW * voice - 1;
@@ -2528,7 +2587,7 @@ mod tests {
         );
         // The second group's start, right of the dotted line between groups.
         let mut frame = FrameBuffer::new();
-        app.render_steps(&mut frame, &app.assigned());
+        app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
         let separator = (1..WIDTH_I32)
             .find(|&x| frame.pixel(x, super::STEPS_TOP + super::PLAYHEAD_ROWS))
             .unwrap();
@@ -2582,21 +2641,24 @@ mod tests {
 
     /// The steps' screen as `app` draws it, and as it draws it with its
     /// layout forgotten: what the cache must not change.
-    fn steps_with_and_without_the_layout(app: &Standalone<WeaveApp>) -> (FrameBuffer, FrameBuffer) {
+    /// Its steps drawn with the layout `kept` holds, then laid out anew.
+    fn steps_with_and_without_the_layout(
+        app: &Standalone<WeaveApp>,
+        kept: &mut Layout,
+    ) -> (FrameBuffer, FrameBuffer) {
         let mut cached = FrameBuffer::new();
-        app.render_steps(&mut cached, &app.assigned());
-        let mut fresh = (**app).clone();
-        fresh.layout = core::cell::Cell::new(super::Layout::NONE);
+        app.render_steps(&mut cached, &app.assigned(), kept);
         let mut drawn = FrameBuffer::new();
-        fresh.render_steps(&mut drawn, &app.assigned());
+        app.render_steps(&mut drawn, &app.assigned(), &mut Layout::new());
         (cached, drawn)
     }
 
     #[test]
     fn the_steps_layout_follows_every_change_it_is_drawn_from() {
         let mut app = Standalone::new(WeaveApp::new());
-        let same = |app: &Standalone<WeaveApp>, what: &str| {
-            let (cached, drawn) = steps_with_and_without_the_layout(app);
+        let mut kept = Layout::new();
+        let mut same = |app: &Standalone<WeaveApp>, what: &str| {
+            let (cached, drawn) = steps_with_and_without_the_layout(app, &mut kept);
             assert!(cached == drawn, "after {what}");
         };
         same(&app, "the start");
@@ -2639,12 +2701,51 @@ mod tests {
         // the first left it.
         let mut app = Standalone::new(WeaveApp::new());
         app.set(5, ParamValue::Number(100)).unwrap();
+        let mut cache = RenderCache::Empty;
         let mut frame = FrameBuffer::new();
-        app.render_steps(&mut frame, &app.assigned());
-        let kept = app.layout.get();
-        assert!(kept.key.is_some());
-        app.render_steps(&mut frame, &app.assigned());
-        assert_eq!(app.layout.get(), kept);
+        app.render_cached(&mut frame, &context(), &mut cache);
+        let kept = cache.weave().clone();
+        assert!(kept.drawn.is_some());
+        app.render_cached(&mut frame, &context(), &mut cache);
+        assert_eq!(*cache.weave(), kept);
+    }
+
+    #[test]
+    fn its_layout_is_kept_in_the_render_cache_not_in_its_state() {
+        // A frame's layout, 168 bytes, made WEAVE the largest applet,
+        // every instance as large (journal/D-038, D-071).
+        let (weave, entropic) = (
+            core::mem::size_of::<WeaveApp>(),
+            core::mem::size_of::<crate::apps::entropic::EntropicApp>(),
+        );
+        assert!(weave < entropic, "{weave} against {entropic}");
+    }
+
+    #[test]
+    fn two_weaves_drawn_through_one_render_cache_each_draw_their_own_steps() {
+        // The cache is the screen's in front, whichever instance it shows:
+        // a layout is reused only for what it was laid out from.
+        let first = Standalone::new(WeaveApp::new());
+        let mut second = Standalone::new(WeaveApp::new());
+        second.set(5, ParamValue::Number(100)).unwrap();
+        second.set(6, ParamValue::Number(3)).unwrap();
+        let mut cache = RenderCache::Empty;
+        let mut frame = FrameBuffer::new();
+        for app in [&first, &second, &first] {
+            app.render_cached(&mut frame, &context(), &mut cache);
+            let mut alone = FrameBuffer::new();
+            app.render(&mut alone, &context());
+            assert!(frame == alone, "each its own steps");
+        }
+    }
+
+    #[test]
+    fn it_takes_the_render_cache_over_from_another_user() {
+        let app = Standalone::new(WeaveApp::new());
+        let mut cache = RenderCache::Empty;
+        cache.screensaver();
+        app.render_cached(&mut FrameBuffer::new(), &context(), &mut cache);
+        assert!(matches!(cache, RenderCache::Weave(_)));
     }
 
     #[test]

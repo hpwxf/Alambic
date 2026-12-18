@@ -846,7 +846,8 @@ where
             }
             Screen::App | Screen::Splash => {
                 let frame = self.display.frame_mut();
-                self.apps.render_with_memory(frame, &context, memory);
+                self.apps
+                    .render(frame, &context, memory, &mut self.render_cache);
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
                 // The title bar in inverse video while the panel edits a copy
                 // of the applet that plays (journal/D-049).

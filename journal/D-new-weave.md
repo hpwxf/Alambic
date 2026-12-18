@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-weave |
-| **Date** | 2026-12-18 (last revision, [R10](#r10)) |
+| **Date** | 2026-12-18 (last revision, [R11](#r11)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column |
@@ -324,3 +324,20 @@ names the applet `RHYTHM`, does not find it.
   in sixteenths, against 2.6.
 * The title's longest duration, a whole group of 32 periods on `1/256T` (`~768/256T`), takes nine characters: the
   title's step moves 8 pixels left, a const assertion keeping the two apart.
+
+<a id="r11"></a>
+
+### R11 — 2026-12-18: the layout kept in the render cache
+
+* The layout of [R9](#r9) moves from `WEAVE`'s state to the render cache ([D-071](D-071-render-cache.md),
+  [R-new-applet-user](D-071-render-cache.md#r-new-applet-user)): `WEAVE`'s state goes from 712 to 544 bytes, no
+  longer the largest (`ENTROPIC`'s, 608); every instance 104 bytes smaller, the DTCM 520 bytes.
+* Marked with all it was laid out from, rather than folded: the cache serves whichever instance is in front, and
+  sessions after one another, where a fold could match another instance's loop; the 96 bytes more are the cache's,
+  taken in place each frame, and the layout reads the weights and durations from it rather than copying them.
+* Laid out out of line: the deepest stack path from `main` goes from 12 096 to 11 912 bytes. A frame drawn through
+  `App::render` without the cache, which only tests do, still lays out on the stack: 360 bytes more, and the
+  deepest applet method. The code: `WEAVE` 16 bytes smaller, the image 240 bytes larger, `render_cached` in every
+  applet's table.
+* Measured on the host (`cargo bench --bench engine -- weave`): a frame with its layout kept 4.5 µs, unchanged; laid
+  out anew 10.1 µs. Not yet measured on the module.

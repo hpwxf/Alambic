@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-071 |
-| **Date** | 2026-12-18 |
+| **Date** | 2026-12-18 (last revision, [R-new-applet-user](#r-new-applet-user)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache` |
-| **Relations** | its first user, the screensaver of D-070; the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
+| **Status** | adopted, revised |
+| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache`; [R-new-applet-user](#r-new-applet-user): branch `weave-lean` |
+| **Relations** | its first user, the screensaver of D-070; the applet in front, `WEAVE` first ([D-new-weave](D-new-weave.md)); the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
 
 ## 1. Context
 
@@ -49,7 +49,11 @@ to the next.
   part); one that finds its own part reuses from it only what it knows to be valid: data that never changes, or
   data marked with what it was computed for (a frame's rank, a table ready), which it checks before reading. Its
   part may come from an earlier session of the same screen, the engine emptying the block only on reset; within a
-  frame, a user's steps hand each other their results through it.
+  frame, a user's steps hand each other their results through it;
+* the applet in front is a user ([R-new-applet-user](#r-new-applet-user)): the host draws it through
+  `App::render_cached`, the cache lent with the arena, which by default draws as `App::render_with_memory` does; one
+  part for the applet, whichever instance is in front, so that its mark says which instance's drawing it holds, or
+  all it was computed from.
 
 ## 4. Why
 
@@ -80,3 +84,14 @@ to the next.
 Initial decision: a block of 2 KiB in the engine for the drawing of the screen in front, reset by a user that finds
 it another's, reused by its user only where it knows the content valid; its first user the screensaver's paths of
 flames and a band's field of fire.
+
+<a id="r-new-applet-user"></a>
+
+### R-new-applet-user — 2026-12-18: the applet in front a user
+
+* `WEAVE` kept the layout of its steps' screen in its own state, 168 bytes that made it the largest applet, every
+  instance as large (D-038), for what only its drawing in front reads. The host now draws the instance in front
+  through `App::render_cached`, the engine's cache lent; an applet that has nothing to keep there leaves the
+  default, which draws as before. `WEAVE`'s part, its layout and all it was laid out from, serves whichever of its
+  instances is in front, and is laid out anew when another's, or anything it was laid out from, is drawn
+  ([D-new-weave](D-new-weave.md)).

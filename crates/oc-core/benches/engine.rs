@@ -36,6 +36,7 @@ use oc_core::menu::Menu;
 use oc_core::modulation::pool::Assignments;
 use oc_core::platform::{Button, ControlEvents, CvChannel, TriggerChannel};
 use oc_core::playback::{Follower, Patch, Setup, Voice, Voices};
+use oc_core::render_cache::RenderCache;
 use oc_core::testing::{Standalone, mock_engine};
 
 /// A snapshot with all four inputs and all four triggers busy.
@@ -587,22 +588,36 @@ fn weave(criterion: &mut Criterion) {
         });
     });
 
+    let mut app = weave_app();
+    for tick in 0..200 {
+        weave_tick(&mut app, tick);
+    }
+    let mut frame = FrameBuffer::new();
+    let context = TickContext {
+        tick_count: 200,
+        duration_micros: 1_000,
+        cv_out: [0; 4],
+        outputs_forced: false,
+    };
+    // A frame as most are, its layout kept in the render cache.
     group.bench_function("render", |bencher| {
-        let mut app = weave_app();
-        for tick in 0..200 {
-            weave_tick(&mut app, tick);
-        }
-        let mut frame = FrameBuffer::new();
-        let context = TickContext {
-            tick_count: 200,
-            duration_micros: 1_000,
-            cv_out: [0; 4],
-            outputs_forced: false,
-        };
+        let mut cache = RenderCache::Empty;
         bencher.iter(|| {
-            app.render(&mut frame, &context);
+            app.render_cached(&mut frame, &context, &mut cache);
             black_box(frame.lit_pixels())
         });
+    });
+    // A frame after a change of what its layout is drawn from: the loop
+    // planned again, every voice.
+    group.bench_function("render_laid_out_anew", |bencher| {
+        bencher.iter_batched_ref(
+            || RenderCache::Empty,
+            |cache| {
+                app.render_cached(&mut frame, &context, cache);
+                black_box(frame.lit_pixels())
+            },
+            criterion::BatchSize::SmallInput,
+        );
     });
 
     group.finish();
