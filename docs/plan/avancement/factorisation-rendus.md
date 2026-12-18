@@ -3,7 +3,7 @@
 Travail hors étape, sur la branche `render-factor`, partie de `rhythm-trig` (`4276e95`), rebasée ensuite sur
 `origin/master` (`e9657a1`, qui porte `weave-lean`, le cache de rendu de D-071, `MORTAR` et les titres
 proportionnels). But : moins d'ITCM, sans changer ce que les applets affichent ou jouent, chaque crate gardant son
-niveau d'optimisation. Décision : révision `R-new-rows` de D-052. Valeurs mesurées sur un module : indicatives.
+niveau d'optimisation. Décision : révision `R3` de D-052. Valeurs mesurées sur un module : indicatives.
 
 ## Place
 

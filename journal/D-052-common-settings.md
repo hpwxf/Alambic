@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-052 |
-| **Date** | 2026-12-17 (last revision, [R-new-rows](#r-new-rows)) |
+| **Date** | 2026-12-17 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `e3fbc6a`; `2557b04` (`ACIDITY` renamed in the code); [R1](#r1) `6461a9c`; [R-new-rows](#r-new-rows) on branch `render-factor` |
+| **Commits** | entry and implementation `e3fbc6a`; `2557b04` (`ACIDITY` renamed in the code); [R1](#r1) `6461a9c`; [R3](#r3) on branch `render-factor` |
 | **Relations** | follows D-051's revision of 2026-12-04 (`SHAPE` and `WIDTH` shared by `SUPERSAW` and `ACIDITY`); D-043's parameter model; CV inputs through `oc_core::modulation` (D-036, D-045), `Rate` included; applets `TONE` (D-033), `SUPERSAW` (D-037), `ACIDITY` (D-051), `ENTROPIC` (D-061), `MELODY` (D-047), `NOTES` and `RHYTHM` (D-058); `cargo xtask size`'s report per applet (D-038); the encoder's acceleration (D-059); D-063 leaves the attribution unchanged |
 
 ## 1. Context
@@ -57,7 +57,7 @@ Later, `xtask size` listed `SNAPSHOT` as an applet: a shared module added flat u
 * `oc_core::apps::common` holds what several applets share, each module with its spec, `Rate`, display and helpers:
   `note`, `level`, `amount`, `shape`, and since [R2](#r2) `marks` and `steps`. The list and their users are in
   `crates/oc-core/src/apps/common/mod.rs`.
-* What several applets draw alike is drawn there once too ([R-new-rows](#r-new-rows)): a row of a list of settings
+* What several applets draw alike is drawn there once too ([R3](#r3)): a row of a list of settings
   (`row`: label, value, input, the picked row inverted or on a band, as a `Look` lays them out, which the applet's
   own layout reads its edges from) and the title bar's step and tempo (`title`). An applet draws what is its own on
   the row (a curve, marks) itself.
@@ -79,7 +79,7 @@ Later, `xtask size` listed `SNAPSHOT` as an applet: a shared module added flat u
   Behaviour changed by less than a millivolt or a permille: `Rate` rounds to nearest where `SUPERSAW` and `TONE`
   truncated, and `MUL` on `SUPERSAW`'s `WIDTH` multiplies the whole width (D-051). Reference screens unchanged;
   firmware `.text` 161 668 → 160 756 bytes.
-* **Drawing once** ([R-new-rows](#r-new-rows)). Each applet's `render` inlined its own copy of the same row and
+* **Drawing once** ([R3](#r3)). Each applet's `render` inlined its own copy of the same row and
   title bar, a few hundred bytes of ITCM each: drawn once, firmware `.text` fell by 1 452 bytes, screens unchanged.
   The extras stay with the applet: passed as closures, they kept half the gain.
 * **Implementing `App` rather than a list** ([R1](#r1)). The list was missed twice (`shape`, `snapshot`), the pitfall
@@ -126,9 +126,9 @@ The text had not followed these changes; the code had.
 * `ENTROPIC` (D-061) uses `level` and `amount`.
 * `ParamSpec::turned` takes a `Turn`, the detents with the pace they were turned at (D-059).
 
-<a id="r-new-rows"></a>
+<a id="r3"></a>
 
-### R-new-rows — 2026-12-17: rows and title bars drawn once
+### R3 — 2026-12-17: rows and title bars drawn once
 
 * `common` gains `row` (a row of a list of settings, for `CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `MORTAR`,
   `WEAVE`, `CATALYST`, `RATCHET` and `RECORDER`) and `title` (the title bar's step, `07/16`, and tempo, `120 BPM`, for
