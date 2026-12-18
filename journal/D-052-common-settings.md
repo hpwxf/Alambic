@@ -80,7 +80,7 @@ Later, `xtask size` listed `SNAPSHOT` as an applet: a shared module added flat u
   truncated, and `MUL` on `SUPERSAW`'s `WIDTH` multiplies the whole width (D-051). Reference screens unchanged;
   firmware `.text` 161 668 → 160 756 bytes.
 * **Drawing once** ([R-new-rows](#r-new-rows)). Each applet's `render` inlined its own copy of the same row and
-  title bar, a few hundred bytes of ITCM each: drawn once, firmware `.text` fell by 1 324 bytes, screens unchanged.
+  title bar, a few hundred bytes of ITCM each: drawn once, firmware `.text` fell by 1 452 bytes, screens unchanged.
   The extras stay with the applet: passed as closures, they kept half the gain.
 * **Implementing `App` rather than a list** ([R1](#r1)). The list was missed twice (`shape`, `snapshot`), the pitfall
   the subdirectory was meant to avoid. The methods `dyn App` keeps are always in the image, so their names identify
@@ -130,8 +130,8 @@ The text had not followed these changes; the code had.
 
 ### R-new-rows — 2026-12-17: rows and title bars drawn once
 
-* `common` gains `row` (a row of a list of settings, for `CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `WEAVE`,
-  `CATALYST`, `RATCHET` and `RECORDER`) and `title` (the title bar's step, `07/16`, and tempo, `120 BPM`, for
+* `common` gains `row` (a row of a list of settings, for `CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `MORTAR`,
+  `WEAVE`, `CATALYST`, `RATCHET` and `RECORDER`) and `title` (the title bar's step, `07/16`, and tempo, `120 BPM`, for
   `MELODY`, `NOTES`, `WEAVE`, `CATALYST` and `RATCHET`): drawing, not settings, shared to save the ITCM each
   applet's inlined copy cost.
 * An applet using `row` names its `Look` once and takes every edge of its layout from it (the title's, a curve's
