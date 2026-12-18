@@ -130,9 +130,10 @@ falls back on it at every group.
   place in that order; a step with a duration of its own stays where it
   is. Between its label and its value, seven short bars show where the
   steps would start, time running to the right: evenly spaced at 0,
-  crowded to the right above (the short steps last), to the left below. It
-  acts through `VARIATION`, so not at 0 %, but for the steps a grid that
-  does not fit the group absorbs, which it moves.
+  crowded to the right above (the short steps last), to the left below;
+  they follow the input too. It acts through `VARIATION`, so not at 0 %,
+  but for the steps a grid that does not fit the group absorbs, which it
+  moves.
 
 Each share is rounded so that the group's sum stays exact. A step given no
 share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
@@ -142,8 +143,8 @@ always absorbs some. An app clocked by `TRIG1` then falls a step behind for
 the rest of the pass, and stays behind until a reset reaches both; an
 absorbed rest moves nothing, as a rest sends nothing anyway.
 
-A group is planned at the clock that starts it, with `VARIATION` (and its
-input), `GROUP`, `GRID`, `FLOW` and the weights as they read then, and
+A group is planned at the clock that starts it, with `VARIATION` and
+`FLOW` (and their inputs), `GROUP`, `GRID` and the weights as they read then, and
 holds to the next group. Between two clocks, a step starts on the clock's
 period as measured; each clock realigns the group, and a step not started
 when the next group's clock comes is passed. Until two clocks give the
@@ -257,11 +258,12 @@ it; set `CHANGE 0%` to keep edits.
 
 ## CV inputs
 
-Eight settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
+Nine settings take an input: `LENGTH` (4 steps a volt, `SET` 1 at 0 V),
 `CHANGE`, `DENSITY`, `VARIATION` and `ACCENTS` (20 % a volt, `SET` 0 % at
-0 V), `FACTOR 2` to `FACTOR 4` (3 a volt, `SET` 0 at 0 V). A right click on one opens its input submenu, shared with the other
+0 V), `FLOW` (20 % a volt both ways, `SET` 0 % at 0 V: ±5 V sweeps it
+whole), `FACTOR 2` to `FACTOR 4` (3 a volt, `SET` 0 at 0 V). A right click on one opens its input submenu, shared with the other
 apps (README, *Assigning an input*). `LENGTH` and `CHANGE` read their input
-as each step starts, `VARIATION` at the clock that starts a group,
+as each step starts, `VARIATION` and `FLOW` at the clock that starts a group,
 `DENSITY` and `ACCENTS` at once, the factors at the clock that starts a
 group.
 No setting has an input at start.

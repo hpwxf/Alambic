@@ -21,11 +21,11 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 * Pas de test de fumée sous Renode (D-012).
 * `WEAVE` (D-073) : ses voix dérivées ne sont ni mesurées ni écoutées sur le module (quatre plans par groupe à
   une horloge rapide, `TESTING.md` 9.3n étape 8) ; la profondeur de pile laisse 4 112 o libres
-  (`cargo xtask size`). Un réglage qui bouge à chaque tick (un LFO sur `VARIATION`, `FLOW`, `GROUP` ou un `FACTOR`,
-  ou le bruit d'une entrée à la frontière d'un pourcent) défait chaque préparation de la mise en page : chaque image
-  la refait entière (environ 350 µs, D-073 R11), et quatre instances alignées peuvent retrouver le tick de
-  1 058 µs ; non mesuré (`TESTING.md` 9.3n étape 12). Piste : mettre en page d'après les réglages lus au début du
-  groupe.
+  (`cargo xtask size`). Un réglage qui bouge à chaque tick défait chaque préparation de la mise en page : mesuré
+  avec le bruit d'une entrée libre sur `FLOW` (D-073, R17), le dessin revient à 356 µs au plus, le tick le
+  plus lent à 789 µs, aucun au-delà de la milliseconde en deux fois 90 s ; le tick de 1 058 µs, vu une fois en 90 s
+  avant la préparation, n'est pas exclu. Un vrai LFO n'est pas mesuré. Piste : mettre en page d'après les réglages
+  lus au début du groupe.
 * Sur le module, la mise à jour simultanée du DAC8565 n'est pas vérifiée ; les entrées lisent à 20 mV près seulement
   (un gain commun aux quatre entrées).
 * Chemin audio après une attente de repos dépassée (D-033 R13, issue #81) : si l'interruption s'est arrêtée alors que

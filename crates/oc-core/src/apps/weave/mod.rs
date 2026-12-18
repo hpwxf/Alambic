@@ -308,8 +308,9 @@ impl Setting {
             Self::Chance => Some(1),
             Self::Density => Some(2),
             Self::Variation => Some(3),
-            Self::Accents => Some(4),
-            Self::Factor(voice) => Some(4 + voice as usize),
+            Self::Flow => Some(4),
+            Self::Accents => Some(5),
+            Self::Factor(voice) => Some(5 + voice as usize),
             _ => None,
         }
     }
@@ -328,6 +329,8 @@ impl Setting {
             Self::Chance | Self::Density | Self::Variation | Self::Accents => {
                 Rate::new((0, 100), 0, (1, 50))
             }
+            // 20 % a volt too, both ways: ±5 V sweeps it whole.
+            Self::Flow => Rate::new((-(MAX_FLOW as i32), MAX_FLOW as i32), 0, (1, 50)),
             // Three factors a volt, as `CATALYST`'s.
             Self::Factor(_) => Rate::new((0, MAX_FACTOR as i32), 0, (3, 1_000)),
             _ => return None,
@@ -452,6 +455,7 @@ impl Settings {
             Setting::Chance => i32::from(self.chance_percent),
             Setting::Density => i32::from(self.rhythm.density),
             Setting::Variation => i32::from(self.shape.variation),
+            Setting::Flow => i32::from(self.shape.flow),
             Setting::Accents => i32::from(self.rhythm.accents),
             Setting::Factor(voice) => i32::from(self.factors[usize::from(voice) - 1]),
             _ => 0,
@@ -466,6 +470,7 @@ impl Settings {
             Setting::Chance => self.chance_percent = byte,
             Setting::Density => self.rhythm.density = byte,
             Setting::Variation => self.shape.variation = byte,
+            Setting::Flow => self.shape.flow = i8::try_from(value).unwrap_or(0),
             Setting::Accents => self.rhythm.accents = byte,
             Setting::Factor(voice) => self.factors[usize::from(voice) - 1] = byte,
             _ => {}
@@ -494,7 +499,8 @@ pub const PARAM_SPECS: [ParamSpec; 18] = [
         1,
         0,
         Unit::Percent,
-    ),
+    )
+    .assignable(),
     ParamSpec::number("ACCENTS", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::choice("OUT1", &SIGNAL_NAMES),
     ParamSpec::choice("OUT2", &SIGNAL_NAMES),
@@ -3199,6 +3205,32 @@ mod tests {
         assert_eq!(counts[0], 32, "every rest at 0");
         assert!((8..=24).contains(&counts[1]), "about half at 8: {counts:?}");
         assert!(counts[2] <= 8, "a few at 15: {counts:?}");
+    }
+
+    #[test]
+    fn a_cv_moves_flow_twenty_percent_a_volt_both_ways() {
+        use crate::modulation::{Assign, Source};
+        use crate::platform::CvChannel;
+        let flow = |millivolts: i32| {
+            let mut app = Standalone::new(WeaveApp::new());
+            let on_cv1 = Assign {
+                input: Some(Source::Jack(CvChannel::One)),
+                ..Assign::NONE
+            };
+            let flow = super::Setting::Flow.param().expect("FLOW is a parameter");
+            app.set_assign(flow, on_cv1).unwrap();
+            app.update(&InputSnapshot {
+                cv: [millivolts, 0, 0, 0],
+                elapsed_micros: 1_000,
+                ..InputSnapshot::default()
+            });
+            let (app, assigned) = app.parts_mut();
+            app.with_inputs(&assigned.as_ref()).shape.flow
+        };
+        assert_eq!(flow(0), 0);
+        assert_eq!(flow(2_500), 50, "+2.5 V");
+        assert_eq!(flow(-2_500), -50, "-2.5 V");
+        assert_eq!(flow(-10_000), -100, "held at its bound");
     }
 
     #[test]
