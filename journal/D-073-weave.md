@@ -427,3 +427,9 @@ saved before, which names the applet `RHYTHM`, does not find it.
   tick ([R13](#r13)), which only a CV can show on the module. `FLOW` now takes one, 20 % a volt both ways, `SET` 0 %
   at 0 V, so that ±5 V sweeps it whole; read with the plan, at the clock that starts a group. Its input slot is the
   fifth, after `VARIATION`'s: `ACCENTS` and the factors move one slot on, which a patch names by its setting.
+* Measured on the module, the four aligned instances of [R13](#r13) (32 steps, `1/64T`, `FLOW 60 %`, `CONTRAST`,
+  `CHANGE 100 %`), `FLOW` on `CV1` in `ADD`, the jack left free: its noise, about ±60 mV, moves `FLOW` by a percent
+  or two from tick to tick, a setting moved as often as an input can. Twice 90 s: drawing at most 349 and 356 µs,
+  frames laid out whole again where R13's preparation kept them at 141; the slowest tick 742 and 789 µs (710 to 770
+  without); none past the millisecond. Under the screensaver, twice 90 s: the slowest tick 752 and 738 µs, 1 800
+  frames presented in each, none dropped; 726 µs without the input. A real LFO is not measured.
