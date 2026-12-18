@@ -140,17 +140,31 @@ variante seule :
 Le témoin montre que le tamponnage n'est plus l'essentiel du pire tick une fois le découpage fait : la marche des
 chemins, la préparation et le dessin des bandes en laissent 299 µs.
 
-**La branche sur le module** (patch lourd, deux passes de 40 s) : `render` 168 / 385 et 168 / 390, `tick` 210 / 435,
+**La branche sur le module** (patch lourd, deux passes de 40 s, à `fcd0541`, avant la correction des jointures
+ci-dessous, qui tamponne à peine plus) : `render` 168 / 385 et 168 / 390, `tick` 210 / 435,
 `period` max 1 010,5, `audio` 5,36 µs ; sans l'économiseur, `tick` 47 / 160. Usure (test sur la boucle) : aucun pixel
 toujours allumé, 76 % au plus, 1,50 s d'affilée au plus, 28,3 % de l'écran en moyenne. Les 480 images sont celles de
-la variante essayée, au pixel près.
+la variante essayée, à 9 pixels près sur 7 images (les jointures des bandes, corrigées après la revue).
 
-**Firmware** (`cargo xtask size`) : `.text` 276 620 o (+208 o sur `master`), ITCM libre 51 060 o (49,9 Kio) ;
-`SCREENSAVER` 10 230 o en 19 fonctions ; `ENGINE` 8 952 o et pile au plus profond 12 200 o, inchangés.
+**Firmware** (`cargo xtask size`) : `.text` 276 620 o à `fcd0541` (+208 o sur `master`), 276 820 o après la revue
+(+408 o, les jointures exactes et l'étalement unique), ITCM libre 50 860 o (49,7 Kio) ; `SCREENSAVER` 10 230 puis
+10 324 o en 19 fonctions ; `ENGINE` 8 952 o et pile au plus profond 12 200 o, inchangés.
 
 **Report d'une étape** : une étape ne se fait que sur un tick qui a utilisé moins de la moitié de sa période
-(`a_loaded_tick_puts_its_step_off`, `a_tick_with_room_does_its_step`). Démarrer chaque image un tick plus tard a été
-écarté : le calcul lourd d'une applet tombe à n'importe quelle étape.
+(`a_loaded_tick_puts_its_step_off` à 500 µs, `a_tick_with_room_does_its_step` à 499 µs). Démarrer chaque image un tick
+plus tard a été écarté : la mise à jour lourde d'une applet tombe à n'importe quelle étape.
+
+**Revue en contexte neuf** (2026-12-18, agent sans part au lot, `docs/agents/review.md`, les trois commits de la
+branche) : un défaut corrigé. Les filtres qui écartent les disques sous une bande ne tenaient pas compte du centre de
+ses derniers blocs, un demi-pixel sous sa dernière ligne, ni du rayon porté à un pixel : deux bandes voisines
+pouvaient lire un champ différent sur la ligne qu'elles partagent, d'où un point de contour isolé le temps d'une
+image (`two_bands_agree_where_their_fields_meet`, qui échouait dès l'image 0). Remarques traitées : l'étalement ne
+s'applique qu'une fois (`Field::spread`) ; la limite du report épinglée à 499 et 500 µs ; ce que le report voit
+(le tick de l'engine seul, ni l'échantillonnage ni les paramètres préparés après) dit dans D-070 et la doc ; le rayon
+minimal décrit honnêtement ; liens de révision et date de D-070 ; la démo ne charge plus de polices en ligne ;
+coquilles. Le prototype Python traduit en anglais à la demande (`close_up.py`, `wear.py`), mêmes images et même usure.
+Laissé : sous une charge qui ne laisse jamais une demi-période, l'image reste figée (rien de tel aujourd'hui : `tick`
+160 µs au plus sans l'économiseur, sous le patch lourd).
 
 ## Réserves
 

@@ -1,4 +1,4 @@
-"""Primitives communes aux prototypes : framebuffer 1-bit, tracés, export GIF."""
+"""What the prototypes share: a 1-bit framebuffer, drawing, the GIF export."""
 import math
 import numpy as np
 from PIL import Image

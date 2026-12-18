@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-070 |
-| **Date** | 2026-12-18 |
+| **Date** | 2026-12-18 (last revision, [R-new-blocks](#r-new-blocks)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `screensaver`: this entry, `oc_core::screensaver` (its `scene`), `Screen::Screensaver`, `ButtonEvents::touched`, `MockDisplay::shown`, `Request::StartScreensaver`; branch `saver-half` ([R-new-blocks](#r-new-blocks)): the fire's field by blocks, a loaded tick's step put off, the trials in `docs/screensaver/` |
@@ -32,9 +32,9 @@ outputs already published. On the module, the first integration's band of sixtee
 2.2 ms at most, 20 to 35 times its cost on the host: ticks were late by up to 1.3 ms.
 
 Once a frame was split into 49 steps, its heaviest took 0.45 ms on the module under four `SUPERSAW`, about half the
-period: an applet's heavy tick (a start, a change of its parameters prepared at once) landing on that step could
-still overrun. Cheaper ways to draw the fire were then tried on the module, each picked while the screensaver runs,
-and weighed by eye against what each saves (`docs/screensaver/`, "Évolutions").
+period: an applet's heavy update landing on that step could still overrun. Cheaper ways to draw the fire were then
+tried on the module, each picked while the screensaver runs, and weighed by eye against what each saves
+(`docs/screensaver/`, "Évolutions"; [R-new-blocks](#r-new-blocks)).
 
 ## 2. Options considered
 
@@ -112,9 +112,9 @@ twenty a second. Every frequency is a whole number of turns over the loop, so th
 Its constants (tongues of flame, bubble sites, sparks) are drawn from a hash of their seed when needed, never stored.
 Three departures from the prototype: along a flame's path, a disc of four pixels or more is stamped one step in
 three, one of two pixels or more one step in two, each as heavy as the discs it stands for; the fire's field is
-computed a block of 2 × 2 pixels at a time, a disc's value at the block's centre (a disc at least a pixel wide),
-spread over the block's four pixels before the band is drawn, so that its outline moves by two pixels where the
-prototype's moved by one; the prototype's glint on the wall, which its liquid covered, is gone. The outline and
+computed a block of 2 × 2 pixels at a time, a disc's value at the block's centre (a disc at least a pixel in
+radius), spread over the block's four pixels before the band is drawn, so that its outline moves by two pixels where
+the prototype's moved by one ([R-new-blocks](#r-new-blocks)); the prototype's glint on the wall, which its liquid covered, is gone. The outline and
 the dither are still read pixel by pixel.
 
 **What it keeps** is its state in the variant of `Screen`, 8 bytes in the engine, and what a frame's steps hand
@@ -131,9 +131,9 @@ the tongues each, then its pixels drawn in a third. The tick of the 49th sends t
 other; one tick of the 50 between two frames is left. The screensaver draws at its own pace, whatever the render
 interval. A band writes every pixel of its rows and none outside them, so a frame needs no clearing.
 
-**A loaded tick puts its step off.** A step runs only if the tick, by the time it comes, has used less than half its
-period (`Clock::now_micros` since the tick began); otherwise the next tick does it, and the frame is late by a
-tick. The tick left between two frames takes up one such delay; more make the frame late, and the next ones catch up
+**A loaded tick puts its step off** ([R-new-blocks](#r-new-blocks)). A step runs only if the tick, by the time it
+comes, has used less than half its period (`Clock::now_micros` since the tick began: the inputs taken in and the
+applets updated); otherwise the next tick does it, and the frame is late by a tick. The tick left between two frames takes up one such delay; more make the frame late, and the next ones catch up
 on their own spare tick, the screensaver dropping a frame rather than owing more than two. Under a load that never
 leaves half a period, the screensaver holds its frame and the loop keeps its period.
 
@@ -177,15 +177,17 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   heaviest tick under half the period.
 * **The field by blocks of 2 × 2 rather than by pixel.** Measured on the module under four `SUPERSAW` with noise on
   CV1 and CV2 (2026-12-18, 40 s each, in one session): the heaviest step 384 µs against 466 µs, `render` 167 µs on
-  average against 185 µs, for about 200 bytes of `.text`; on the panel, the flames look as they did, their outline stepping by two pixels
+  average against 185 µs, for about 400 bytes of `.text` once the bands' seams are kept exact; on the panel, the flames look as they did, their outline stepping by two pixels
   where it leans. Once split, the stamping is no longer most of the heaviest step: with no disc stamped at all it
   stays at 299 µs, the paths and the band's drawing the rest. The coin toss saved as much (386 µs) but broke the
   flames into pieces that jump from frame to frame; the particles (376 µs) lost the flames' shape; the white-noise
   dither saved nothing and made the fire grainy. None of them changed the ITCM by more than 40 bytes.
-* **A loaded tick's step put off rather than done or started a tick later.** An applet's heavy tick comes at its
-  start or at a change of a parameter, at any step of a frame: starting the frame a tick later only moves the step
-  it lands on. Half the period is what a step is split to stay under; the screensaver is not critical, and a frame
-  a few milliseconds late does not show.
+* **A loaded tick's step put off rather than done or started a tick later.** An applet's heavy update can come at
+  any step of a frame: starting the frame a tick later only moves the step it lands on. Half the period is what a
+  step is split to stay under; the screensaver is not critical, and a frame a few milliseconds late does not show.
+  The engine sees only its own tick: on the module, the inputs' sampling before it, and after it the parameters
+  prepared for the audio interrupt or an applet started from the host, are not counted, and a step may still share
+  a period with them.
 * **The size profile rather than `opt-level = 3`.** Under four `SUPERSAW` with noise on CV1 and CV2, the heaviest
   step took 454 µs at the size profile, 434 µs in `oc-dsp` at `opt-level = 3`; the size profile saves 2.9 KiB of
   ITCM. Split over enough ticks, the drawing needs no more speed.
@@ -202,9 +204,11 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
 * The module's `render` (`cargo probe stats`, `TESTING.md` 9.3t) near the loop's period on the heaviest step, under
   a heavier patch than four `SUPERSAW`: more ticks to stamp a band, past the 50 between two frames, or bands of
   unequal heights.
-* The ITCM running short (D-038): the screensaver costs 10.0 KiB of `.text` in `cargo xtask size`'s estimate
+* The ITCM running short (D-038): the screensaver costs 10.1 KiB of `.text` in `cargo xtask size`'s estimate
   (2026-12-18).
 * Frames put off often enough to show, under a patch whose ticks often use half the period: a smaller step.
+* The loop's period overrun on a tick that draws a step, by work the engine does not see (parameters prepared after
+  the tick, an applet started from the host): the backend's own time counted from the loop's start.
 * A start after a time without a touch, asked for later: the engine counts the time since the last press and starts
   the same screen.
 * Use showing that a turn of an encoder should wake the panel.
@@ -236,6 +240,6 @@ loop's period at most 1 011 µs, as without the screensaver.
 ### R-new-blocks — 2026-12-18: the fire's field by blocks, a loaded tick's step put off
 
 Four cheaper ways to draw the fire were tried on the module and on the panel: a coin toss per disc, a white-noise
-dither, particles, a field by blocks of 2 × 2 pixels. The blocks are kept: the heaviest step falls from 466 to 384 µs,
-the flames look as they did. A step now runs only on a tick that has used less than half its period, else on the
+dither, particles, a field by blocks of 2 × 2 pixels. The blocks are kept: the heaviest step falls from 466 to
+385–390 µs, the flames look as they did. A step now runs only on a tick that has used less than half its period, else on the
 next one. The trials, their measurements and the computation are explained in `docs/screensaver/`.

@@ -93,7 +93,7 @@ impl Screensaver {
     /// fire stamped and the band drawn into `target`; `true` when that band
     /// ends the frame, which is then whole in `target`. A frame takes
     /// [`STEPS`] calls, a tick each: none takes half a period of the loop,
-    /// and the engine puts a step off on a tick already that loaded
+    /// and the engine puts a step off on a tick that is already loaded
     /// (journal/D-070).
     ///
     /// `memo` carries what a step hands on to the next, in the engine's

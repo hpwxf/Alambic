@@ -204,9 +204,10 @@ fn a_loaded_tick_puts_its_step_off() {
     let mut engine = running(AppId::Diagnostic);
     start(&mut engine);
     ticks_to_next_frame(&mut engine, FRAME_TICKS);
-    // Every tick has used more than half its period by the time the
-    // screensaver's step comes: none is done, the frame waits.
-    engine.clock().set_read_cost(600);
+    // Every tick has used half its period by the time the screensaver's
+    // step comes, the clock read once since the tick began: none is done,
+    // the frame waits.
+    engine.clock().set_read_cost(500);
     let held = shown(&mut engine);
     let framebuffer = engine.frame().clone();
     run_ticks(&mut engine, 3 * FRAME_TICKS);
@@ -231,10 +232,12 @@ fn a_tick_with_room_does_its_step() {
     let mut engine = running(AppId::Diagnostic);
     start(&mut engine);
     ticks_to_next_frame(&mut engine, FRAME_TICKS);
-    // A tick that has used less than half its period does its step: the
-    // frames keep their pace. Each reading of the clock moves its time on,
-    // so a frame may come a tick early, never late.
-    engine.clock().set_read_cost(100);
+    // A tick that has used less than half its period does its step, by a
+    // microsecond: the frames keep their pace. Each reading of the clock
+    // moves its time on, so a frame may come a tick early, never late; a
+    // reading more before the step would put it off, as it would on a
+    // simulator that charges its reads.
+    engine.clock().set_read_cost(499);
     for _ in 0..3 {
         let ticks = ticks_to_next_frame(&mut engine, 2 * FRAME_TICKS);
         assert!(ticks <= FRAME_TICKS, "{ticks} ticks for a frame");
@@ -469,5 +472,5 @@ fn the_pictures_are_pinned() {
             hash = hash.wrapping_mul(0x0100_0000_01b3);
         }
     }
-    assert_eq!(hash, 0x2bf5_78d7_a5c5_9404, "the loop's pictures changed");
+    assert_eq!(hash, 0xae7d_1512_0172_da3c, "the loop's pictures changed");
 }

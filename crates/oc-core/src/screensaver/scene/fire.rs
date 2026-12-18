@@ -157,6 +157,15 @@ struct Stamp {
     weight: i32,
 }
 
+impl Stamp {
+    /// The radius it is stamped at, in Q8: at least a pixel, so that a thin
+    /// disc covers one of the blocks' centres, two pixels apart, about as
+    /// often as it covered a pixel's ([`Field::stamp`]).
+    fn reach(self) -> i32 {
+        self.radius.max(PX)
+    }
+}
+
 /// A tongue's path, stamp by stamp.
 #[derive(Debug, Clone)]
 struct Path {
@@ -354,12 +363,15 @@ pub(super) struct Field {
     /// The screen row of the field's first.
     top: i32,
     /// Cell `[r][c]` is pixel `(c - 1, top + r)`; while its fire is
-    /// stamped, a block's value is kept in the cell of its first pixel
-    /// alone ([`Field::expand`]).
+    /// stamped, a block's value is kept in one cell alone, on its first
+    /// column, in the row [`Field::block_row`] names ([`Field::expand`]).
     cells: [[u8; FIELD_COLUMNS]; FIELD_ROWS],
     /// Each row's columns within the halo, where nothing burns: zero once
     /// the field is spread.
     halo: [Span; FIELD_ROWS],
+    /// Whether [`Field::expand`] has spread it: it reads the cells it
+    /// writes, the halo's zeros among them, so only once.
+    spread: bool,
 }
 
 impl Field {
@@ -399,6 +411,7 @@ impl Field {
                     .glass
                     .span(top + i32::try_from(row).unwrap_or(0), super::HALO)
             }),
+            spread: false,
         };
         for (y, row) in (top..).zip(field.cells.iter_mut()) {
             if (0..HEIGHT_I32).contains(&y) {
@@ -425,7 +438,9 @@ impl Field {
             return;
         }
         let top = self.top * PX;
-        let bottom = self.bottom() * PX;
+        // The centre of the field's lowest blocks, half a pixel below its
+        // last row: a disc that does not reach it adds nothing.
+        let bottom = self.bottom() * PX + PX / 2;
         for (index, flame) in (0..).zip(flames.iter_mut()) {
             if !which(index) {
                 continue;
@@ -434,8 +449,8 @@ impl Field {
             let ember = tongue.ember(scene);
             let start = tongue.path(scene);
             let path_radius = start.radius;
-            // No disc of the path is wider than this.
-            let reach = path_radius + PX / 2;
+            // No disc of the path is stamped wider than this.
+            let reach = (path_radius + PX / 2).max(PX);
             let mut path = match flame.progress {
                 Progress::Fresh => Some(start),
                 Progress::At(at) => Some(start.from(at)),
@@ -448,7 +463,9 @@ impl Field {
                     break;
                 };
                 flame.tip = flame.tip.or((before.step == walk.steps).then_some(spot));
-                if taken == Progress::Done && next.is_some_and(|next| spot.y - reach <= next) {
+                if taken == Progress::Done
+                    && next.is_some_and(|next| spot.y - reach <= next + PX / 2)
+                {
                     taken = Progress::At(before);
                 }
                 // An ember needs the flame's tip: its path is followed to
@@ -471,13 +488,13 @@ impl Field {
                     radius: taper(path_radius, spot.along),
                     weight: FLAME_WEIGHT,
                 };
-                if stamp.y - stamp.radius > bottom {
+                if stamp.y - stamp.reach() > bottom {
                     continue;
                 }
                 // Paths climb, but for a tenth of a pixel a step along
                 // the bottom of the glass: eight pixels above the field,
                 // this one will not come back down to it.
-                if stamp.y + stamp.radius < top - 8 * PX {
+                if stamp.y + stamp.reach() < top - 8 * PX {
                     if ended {
                         break;
                     }
@@ -520,11 +537,11 @@ impl Field {
 
     /// Adds `stamp`'s disc, `weight × (1 - d²/r²)²` within its radius, a
     /// block of 2 × 2 pixels at a time: its value at the block's centre,
-    /// kept in the block's first cell in the field until [`Field::expand`]
-    /// spreads it over the block. The disc is taken at least a pixel wide,
-    /// so that a flame's tip still covers a block's centre.
+    /// kept in the block's cell [`Field::block_row`] names until
+    /// [`Field::expand`] spreads it over the block, at its radius
+    /// [`Stamp::reach`].
     fn stamp(&mut self, stamp: Stamp) {
-        let radius = stamp.radius.max(PX);
+        let radius = stamp.reach();
         let radius2 = radius * radius;
         // 2^28 / r², the radius being at least a pixel: at most 2^12.
         let inverse = (1 << 28) / radius2;
@@ -565,11 +582,14 @@ impl Field {
     }
 
     /// Spreads each block's value, kept in one cell by [`Field::stamp`],
-    /// over the block's pixels, those within the halo at zero: the field
-    /// then reads as one computed pixel by pixel. Rows off the screen keep
-    /// their value. Once a band's fire is stamped, before its pixels are
-    /// drawn.
+    /// over the block's pixels, those within the halo at zero, so that the
+    /// field is read pixel by pixel. Rows off the screen keep their value.
+    /// Once a band's fire is stamped, before its pixels are drawn; a field
+    /// already spread is left as it is.
     pub(super) fn expand(&mut self) {
+        if core::mem::replace(&mut self.spread, true) {
+            return;
+        }
         for j in self.top.div_euclid(2)..=self.bottom().div_euclid(2) {
             let Some(values) = self
                 .block_row(j)
@@ -706,6 +726,9 @@ mod tests {
                 let next = (band > 0).then_some(first * PX);
                 let mut field = Field::new(&scene, first, &mut flames, next);
                 field.expand();
+                let once = field.clone();
+                field.expand();
+                assert_eq!(field, once, "frame {frame}: spread once only");
                 // The value of pixel `(x, y)`, if on the screen and outside the
                 // halo.
                 let value = |x: i32, y: i32| {
@@ -738,6 +761,37 @@ mod tests {
                 burning > 500,
                 "frame {frame}: the fire burns ({burning} cells)"
             );
+        }
+    }
+
+    #[test]
+    fn two_bands_agree_where_their_fields_meet() {
+        // A band's field reaches a row into each band beside it: there,
+        // both must hold what a field over the whole screen would.
+        for frame in (0..480).step_by(3) {
+            let scene = Scene::at(frame);
+            let mut flames = [Flame::FRESH; TONGUES];
+            prepare(&scene, &mut flames);
+            let mut below: Option<Field> = None;
+            for band in (0..BANDS).rev() {
+                let first = i32::from(band) * BAND_ROWS_I32;
+                let next = (band > 0).then_some(first * PX);
+                let mut field = Field::new(&scene, first, &mut flames, next);
+                field.expand();
+                if let Some(below) = &below {
+                    // This band's last two rows are the first two of the
+                    // band below's field.
+                    for y in [below.top, below.top + 1] {
+                        let here = usize::try_from(y - field.top).unwrap_or(usize::MAX);
+                        let there = usize::try_from(y - below.top).unwrap_or(usize::MAX);
+                        assert_eq!(
+                            field.cells[here], below.cells[there],
+                            "frame {frame}, row {y}"
+                        );
+                    }
+                }
+                below = Some(field);
+            }
         }
     }
 

@@ -6,8 +6,6 @@
 <title>Calculs de l'économiseur</title>
 <!-- Démo autonome : ouvrir ce fichier dans un navigateur. L'animation est une reconstruction en flottants
      du calcul de crates/oc-core/src/screensaver/ ; le texte est celui de economiseur-d-ecran.md. -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#140c0a);--ink:light-dark(#1d1411,#f2e8e3);--mut:light-dark(#6d5d56,#b8a79f);--line:light-dark(#eadfda,#33241f);--soft:light-dark(#fbf4f0,#1d120f);--acc:#e5481b;--sup:light-dark(#b0632b,#d88d52);--liq:light-dark(#2f7f8c,#5fb4c2);--deep:#2a0f0a;--deepink:#f7ede7}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -406,7 +404,7 @@ allumé si v > 0,72 + 0,28 · (Bayer + 0,5) / 16</div>
     <div class="step"><b>Tamponnage en deux ticks</b><span>Avant ce partage, le tamponnage représentait environ 90 % du coût d'une bande dense. On le partage : les langues paires au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks.</span></div>
     <div class="step"><b>Dessin à part</b><span>Le tick D étale le champ des blocs sur leurs pixels, classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles.</span></div>
     <div class="step"><b>Report sur un tick chargé</b><span>Une étape ne se fait que si le tick a utilisé moins de la moitié de sa période quand elle arrive ; sinon, le tick suivant la fait. Le tick libre entre deux images absorbe un report ; au-delà, l'image sort en retard, et l'économiseur saute une image plutôt que d'en devoir plus de deux.</span></div>
-    <div class="step"><b>Coupes sans effet visible</b><span>On garde la règle « un disque large sur deux ou trois ». L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel.</span></div>
+    <div class="step"><b>Coupes sans effet visible</b><span>On garde la règle « un disque large sur deux ou trois ». Le découpage a été vérifié image par image contre un dessin d'un seul tenant ; depuis, l'empreinte des 480 images est épinglée par un test, et un autre vérifie que deux bandes voisines donnent le même champ là où elles se recouvrent.</span></div>
   </div>
 
   <figure>
@@ -444,12 +442,12 @@ allumé si v > 0,72 + 0,28 · (Bayer + 0,5) / 16</div>
   <div class="kpis">
     <div><span class="big">390 µs</span><small>pire tick de dessin, 4 SUPERSAW et bruit sur CV1 et CV2</small></div>
     <div><span class="big">1 011 µs</span><small>période maximale de la boucle, comme sans l'économiseur</small></div>
-    <div><span class="big">10,0 Kio</span><small>de code (ITCM), compilé pour la taille</small></div>
+    <div><span class="big">10,1 Kio</span><small>de code (ITCM), compilé pour la taille</small></div>
     <div><span class="big">76 %</span><small>temps d'allumage du pixel le plus sollicité ; 1,50 s d'affilée au plus</small></div>
   </div>
   <p>Ci-dessous, le <code>render</code> maximal mesuré sur le module, variante par variante (µs). La ligne pointillée marque la période de 1 000 µs. Les variantes du haut ont été mesurées avec un patch léger, celles du bas avec le patch lourd.</p>
   <div class="bars" id="bars"></div>
-  <p>Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse (<code>opt-level 3</code>) ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus : le dessin est resté compilé pour la taille. Le champ par blocs de 2 × 2 a ensuite retiré 15 à 18 % au pire tick, pour environ 200 octets de code. Le tirage aléatoire des disques, la trame en bruit blanc et les particules ont été essayés et écartés : ils gagnaient autant ou rien, et abîmaient les flammes.</p>
+  <p>Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse (<code>opt-level 3</code>) ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus : le dessin est resté compilé pour la taille. Le champ par blocs de 2 × 2 a ensuite retiré 15 à 18 % au pire tick, pour environ 400 octets de code. Le tirage aléatoire des disques, la trame en bruit blanc et les particules ont été essayés et écartés : ils gagnaient autant ou rien, et abîmaient les flammes.</p>
 </div></section>
 
 <script>

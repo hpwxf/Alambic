@@ -1,4 +1,4 @@
-"""Gros plan sur le fond de la cucurbite : verre en arc, ébullition, feu qui lèche — 128×64 1-bit."""
+"""A close-up of the gourd's bottom: an arc of glass, the liquid boiling, the fire licking it; 128 × 64, 1 bit."""
 import math, os, random
 import numpy as np
 from common import FB, to_img
@@ -7,14 +7,14 @@ W, H = 128, 64
 FPS = 20
 CYCLE = 24.0
 TW = 2 * math.pi / CYCLE
-R = 100                         # rayon du fond de la cucurbite (on n'en voit que le bas)
+R = 100                         # the radius of the gourd's bottom, of which only the lowest part is seen
 Y, X = np.mgrid[0:H, 0:W]
 BAYER4 = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16
 ORDER = [(i % 4, i // 4) for i in np.argsort(BAYER4.ravel())]
 BAY = np.tile((np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16, (H // 4, W // 4))
 
 
-def center(t):                  # la cucurbite oscille doucement au-dessus du feu
+def center(t):                  # the gourd sways gently over the fire
     return 64 + 4 * math.sin(2 * TW * t), -60 + 3 * math.sin(3 * TW * t + 1)
 
 
@@ -48,7 +48,7 @@ def tongue_path(tg, t, cx, cy):
         pts.append((x - dy * sway, y + dx * sway, u))
         nx, ny = x + dx, y + dy
         d = math.hypot(nx - cx, ny - cy)
-        if d < margin:                                   # la flamme glisse le long du verre
+        if d < margin:                                   # the flame slides along the glass
             rx, ry = (nx - cx) / d, (ny - cy) / d
             tx, ty = -ry, rx
             if tx * side < 0:
@@ -70,7 +70,7 @@ def frame(t, f):
     dist = np.hypot(X - cx, Y - cy)
     rng = random.Random(f)
 
-    # ---------------------------------------------------- feu
+    # ---------------------------------------------------- fire
     F = np.zeros((H, W))
     for tg in TONGUES:
         pts = tongue_path(tg, t, cx, cy)
@@ -82,7 +82,7 @@ def frame(t, f):
                 continue
             d2 = ((X[y0:y1, x0:x1] - px_) ** 2 + (Y[y0:y1, x0:x1] - py_) ** 2) / (r * r)
             F[y0:y1, x0:x1] += 0.22 * np.clip(1 - d2, 0, None) ** 2
-        u = (t * tg['kb'] / CYCLE + tg['ph']) % 1.0       # flammèche qui se détache
+        u = (t * tg['kb'] / CYCLE + tg['ph']) % 1.0       # an ember that breaks away
         if u < 0.45 and pts:
             tx_, ty_, _ = pts[-1]
             w = u / 0.45
@@ -96,13 +96,13 @@ def frame(t, f):
     inner[:, 1:] &= S[:, :-1]; inner[:, :-1] &= S[:, 1:]
     edge = S & ~inner
     oxb, oyb = ORDER[(f * 7) % 16]
-    bay_t = np.roll(np.roll(BAY, oyb, 0), oxb, 1)          # tramage qui tourne d'une image à l'autre
+    bay_t = np.roll(np.roll(BAY, oyb, 0), oxb, 1)          # the dither moves from one frame to the next
     a = (edge & (bay_t < 0.8)) | (np.minimum(F, 0.3 + 0.9 * 0.74) > 0.3 + 0.9 * bay_t)
 
     fb = FB(128)
     fb.a = a
 
-    # étincelles
+    # sparks
     for ph, P in SPARKS:
         cyc = int(t / P + ph)
         u = (t / P + ph) % 1.0
@@ -114,37 +114,37 @@ def frame(t, f):
         if u < 0.8 and (f + int(ph * 7)) % 4 and 0 <= x < W and 0 <= y < H and dist[int(y), int(x)] > R + 3.5:
             fb.px(x, y)
 
-    # ---------------------------------------------------- verre épais + halo
+    # ---------------------------------------------------- the thick glass and its halo
     a[(dist > R + 1.5) & (dist <= R + 3)] = False
-    arc_s = np.arctan2(Y - cy, X - cx) * R                  # abscisse curviligne
+    arc_s = np.arctan2(Y - cy, X - cx) * R                  # the distance along the arc
     outer_w = (dist > R + 0.5) & (dist <= R + 1.5) & (((arc_s + 9 * t) % 6) < 4.5)
     inner_w = (dist > R - 0.5) & (dist <= R + 0.5) & (((arc_s - 7 * t) % 7) < 5.2)
     a[(dist > R - 0.5) & (dist <= R + 1.5)] = False
-    a[outer_w | inner_w] = True                             # paroi de 2 px, tirets en contresens
-    # reflet sur la paroi : un tiret qui glisse
+    a[outer_w | inner_w] = True                             # a wall 2 px thick, its dashes running opposite ways
+    # a glint on the wall: a dash that slides
     for k in range(6):
         ang = math.radians(90 + 32 * math.sin(TW * t) - 10 + k * 1.2)
         fb.px(cx + (R - 2.5) * math.cos(ang), cy + (R - 2.5) * math.sin(ang))
 
-    # ---------------------------------------------------- liquide
-    liq = dist <= R - 1.5
+    # ---------------------------------------------------- liquid
+    liquid = dist <= R - 1.5
     v = (np.sin(0.21 * X + 1.6 * np.sin(0.15 * Y + 2 * TW * t * 6) + 3 * TW * t)
          * np.sin(0.27 * Y + 0.9 * np.sin(0.11 * X - TW * t * 4) + 30 * TW * t))
-    v = 0.5 + 0.5 * v + 0.15 * (Y - cy - R + 20) / 20      # plus chaud près du fond
-    tex = v > 0.72 + 0.28 * BAY                             # convection tramée
-    a[liq] = False
-    a[liq & tex] = True
+    v = 0.5 + 0.5 * v + 0.15 * (Y - cy - R + 20) / 20      # hotter near the bottom
+    convection = v > 0.72 + 0.28 * BAY                             # the dithered convection
+    a[liquid] = False
+    a[liquid & convection] = True
 
-    # bulles : naissent sur le verre chaud, grossissent, se détachent, montent
+    # bubbles: born on the hot glass, they swell, let go and rise
     for sx, ph, P, sz in SITES:
         u = (t / P + ph) % 1.0
-        sy = cy + math.sqrt(max(0.0, R * R - (sx - cx) ** 2))     # point de nucléation sur le fond
-        nx_, ny_ = (sx - cx) / R, (sy - cy) / R                 # normale (vers l'extérieur)
-        if u < 0.35:                                            # accrochée au verre, gonfle
+        sy = cy + math.sqrt(max(0.0, R * R - (sx - cx) ** 2))     # the bubble's site on the bottom
+        nx_, ny_ = (sx - cx) / R, (sy - cy) / R                 # the glass's normal, outwards
+        if u < 0.35:                                            # clinging to the glass, swelling
             w = u / 0.35
             r = (0.8 + 3.2 * w) * sz
             bx, by = sx - nx_ * (r + 2.2), sy - ny_ * (r + 2.2)
-        else:                                                   # détachée, monte en oscillant
+        else:                                                   # let go, rising and swaying
             w = (u - 0.35) / 0.65
             r = (4.0 + 1.5 * w) * sz
             bx0, by0 = sx - nx_ * (4.0 * sz + 2.2), sy - ny_ * (4.0 * sz + 2.2)
@@ -153,27 +153,27 @@ def frame(t, f):
         if by + r < 0:
             continue
         m = np.hypot(X - bx, Y - by)
-        a[(m < r - 0.6) & liq] = False
-        a[(np.abs(m - r) < 0.6) & liq] = True
-        if r > 2.5:                                             # reflet
+        a[(m < r - 0.6) & liquid] = False
+        a[(np.abs(m - r) < 0.6) & liquid] = True
+        if r > 2.5:                                             # a glint
             fb.px(bx - r * 0.45, by - r * 0.45)
-        # petites bulles qui suivent
+        # small bubbles trailing it
         if u > 0.35:
             for k in (1, 2):
                 tx_, ty_ = bx + math.sin(u * 20 + k * 2) * 1.5, by + r + 3 * k + 1
-                if 0 <= ty_ < H and 0 <= tx_ < W and liq[int(ty_), int(tx_)]:
+                if 0 <= ty_ < H and 0 <= tx_ < W and liquid[int(ty_), int(tx_)]:
                     fb.px(tx_ - 1, ty_); fb.px(tx_ + 1, ty_); fb.px(tx_, ty_ - 1); fb.px(tx_, ty_ + 1)
                     fb.px(tx_, ty_, False)
     return a
 
 
 def main():
-    os.makedirs('apercus', exist_ok=True)
+    os.makedirs('previews', exist_ok=True)
     frames = [to_img(frame(f / FPS, f)) for f in range(int(CYCLE * FPS))]
-    frames[0].save('apercus/gros_plan.gif', save_all=True, append_images=frames[1:],
+    frames[0].save('previews/close_up.gif', save_all=True, append_images=frames[1:],
                    duration=int(1000 / FPS), loop=0, disposal=1)
     for i in (0, 70, 150, 260):
-        frames[i].convert('RGB').save(f'apercus/gp_{i}.png')
+        frames[i].convert('RGB').save(f'previews/close_up_{i}.png')
 
 
 if __name__ == '__main__':

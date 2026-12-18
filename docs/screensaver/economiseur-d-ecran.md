@@ -13,7 +13,7 @@ Ce qu'il faut retenir :
   - le liquide : deux ondes sinusoïdales tramées ;
   - les bulles : des cycles de vie paramétrés.
 - **Le découpage en 49 ticks ne change aucun pixel.** Ce qu'il a coûté en complexité, c'est de quoi reprendre le travail là où le tick précédent l'a laissé.
-- **Le champ du feu est calculé par blocs de 2 × 2 pixels**, puis lu pixel par pixel : 18 % de moins au pire tick, pour une image qui ne se distingue presque pas.
+- **Le champ du feu est calculé par blocs de 2 × 2 pixels**, puis lu pixel par pixel : 15 à 18 % de moins au pire tick, pour une image qui ne se distingue presque pas.
 - **Un tick déjà chargé par les applets reporte son étape** au tick suivant : l'économiseur prend du retard, la boucle jamais.
 
 Deux compagnons accompagnent ce document :
@@ -131,7 +131,8 @@ Le tamponnage ne calcule la bosse d'un disque qu'au centre de chaque bloc de 2 �
 
 - **le grain de l'intérieur garde la pleine résolution** : la valeur est la même sur un bloc, mais le seuil de Bayer change d'un pixel à l'autre ;
 - **le contour avance par marches de 2 px** là où il est en biais (flammes couchées le long du verre, flancs des pointes). En mouvement, on ne le remarque presque pas ;
-- **un disque compte au moins un pixel de rayon** : plus fin, il pourrait passer entre les centres des blocs, et les pointes disparaîtraient.
+- **un disque compte au moins un pixel de rayon** : plus fin, il passerait le plus souvent entre les centres des blocs, distants de 2 px, et les pointes disparaîtraient. À un pixel, il en couvre un à peu près aussi souvent qu'un disque d'un demi-pixel couvrait un pixel ;
+- **une bande tamponne les disques qui atteignent le centre de ses blocs**, un demi-pixel sous sa dernière ligne : sinon, deux bandes voisines ne donneraient pas le même champ sur la ligne qu'elles partagent.
 
 ## 4. Le liquide et les bulles
 
@@ -206,8 +207,8 @@ Les bandes font 4 lignes et se dessinent de bas en haut, car les chemins montent
 | **Tick de préparation** | Une flammèche part de la pointe de sa flamme, mais les bandes du bas n'atteignent pas cette pointe. Avant, la première bande devait parcourir en entier les chemins dont la flammèche était en l'air. Le tick P trouve ces pointes d'avance et remet les reprises au pied. |
 | **Tamponnage en deux ticks** | Avant ce partage, le tamponnage faisait environ 90 % du coût d'une bande dense. Les langues paires sont tamponnées au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks. |
 | **Dessin à part** | Le tick D étale le champ des blocs sur leurs pixels, classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles. |
-| **Report sur un tick chargé** | Une étape ne se fait que si le tick a utilisé moins de la moitié de sa période quand elle arrive (`Clock::now_micros` depuis le début du tick). Sinon, le tick suivant la fait, et l'image prend un tick de retard. Le tick libre entre deux images absorbe un report. Au-delà, l'image sort en retard, les suivantes rattrapent sur leur propre tick libre, et l'économiseur saute une image plutôt que d'en devoir plus de deux. |
-| **Coupes sans effet visible** | L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel. |
+| **Report sur un tick chargé** | Une étape ne se fait que si le tick a utilisé moins de la moitié de sa période quand elle arrive (`Clock::now_micros` depuis le début du tick : la lecture des entrées et la mise à jour des applets). Ce que le module fait autour du tick n'est pas compté : l'échantillonnage avant, les paramètres préparés pour l'interruption audio après. Sinon, le tick suivant la fait, et l'image prend un tick de retard. Le tick libre entre deux images absorbe un report. Au-delà, l'image sort en retard, les suivantes rattrapent sur leur propre tick libre, et l'économiseur saute une image plutôt que d'en devoir plus de deux. |
+| **Coupes sans effet visible** | Le découpage a été vérifié image par image contre un dessin d'un seul tenant. Depuis, l'empreinte des 480 images est épinglée par un test, et un autre vérifie que deux bandes voisines donnent le même champ là où elles se recouvrent. |
 
 ![Sans reprise, chaque bande reparcourt le chemin depuis le pied ; avec reprise, le chemin est parcouru une fois, morceau par morceau](09-reprise-des-chemins.svg)
 
@@ -221,7 +222,7 @@ Les bandes font 4 lignes et se dessinent de bas en haut, car les chemins montent
 
 ## 8. Mesures
 
-Patch lourd sur le module : 4 `SUPERSAW` avec du bruit sur CV1 et CV2, l'économiseur lancé par `cargo probe screensaver`. Le pire tick de dessin prend 390 µs, 168 µs en moyenne. La période maximale de la boucle est de 1 011 µs, comme sans l'économiseur. Le code occupe 10,0 Kio d'ITCM, compilé pour la taille. Le pixel le plus sollicité est allumé 76 % du temps, et 1,50 s d'affilée au plus.
+Patch lourd sur le module : 4 `SUPERSAW` avec du bruit sur CV1 et CV2, l'économiseur lancé par `cargo probe screensaver`. Le pire tick de dessin prend 390 µs, 168 µs en moyenne. La période maximale de la boucle est de 1 011 µs, comme sans l'économiseur. Le code occupe 10,1 Kio d'ITCM, compilé pour la taille. Le pixel le plus sollicité est allumé 76 % du temps, et 1,50 s d'affilée au plus.
 
 `render` maximal sur le module, variante par variante (µs). La période de la boucle est de 1 000 µs.
 
@@ -239,7 +240,7 @@ Patch lourd sur le module : 4 `SUPERSAW` avec du bruit sur CV1 et CV2, l'économ
 | idem, compilé pour la taille | lourd | 454 |
 | **+ champ par blocs de 2 × 2 (retenu)** | lourd | **390** |
 
-Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus. Le champ par blocs a ensuite retiré 15 à 18 % au pire tick, pour environ 200 octets de code.
+Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus. Le champ par blocs a ensuite retiré 15 à 18 % au pire tick, pour environ 400 octets de code.
 
 ## 9. Évolutions : pistes retenues et écartées
 
@@ -253,7 +254,7 @@ Les deux leviers principaux sont des bandes plus petites, rentables grâce à la
 | **Tamponnage coupé en deux ticks** | retenu | 0,43 ms au pire tick : la somme saturée ne dépend pas de l'ordre. |
 | Bandes de hauteurs inégales, fines là où le feu est dense | écartée | Le découpage en ticks suffisait. |
 | Dessin compilé pour la vitesse (`opt-level = 3`, dans `oc-dsp`) | écartée | −4 % au pire tick pour 2,9 Kio d'ITCM en plus. |
-| Démarrer chaque image un tick plus tard | écartée | Le calcul lourd d'une applet (démarrage, changement de paramètre) tombe à n'importe quelle étape : décaler le départ déplace la coïncidence sans l'éviter. |
+| Démarrer chaque image un tick plus tard | écartée | La mise à jour lourde d'une applet tombe à n'importe quelle étape : décaler le départ déplace la coïncidence sans l'éviter. |
 | **Reporter l'étape d'un tick déjà chargé** | retenue | Une étape est découpée pour tenir dans une demi-période ; si le tick en a déjà utilisé la moitié, elle attend le tick suivant. |
 
 ### Le feu
@@ -269,22 +270,22 @@ Quatre façons moins chères de dessiner le feu ont été comparées sur le modu
 | **Champ par blocs de 2 × 2** | **167** | **384** | +188 | très proche de la référence, contour en marches de 2 px | **retenue** |
 | Témoin : aucun disque tamponné | 125 | 299 | −764 | pas de feu | mesure seulement |
 
-Le témoin montre qu'une fois le découpage fait, le tamponnage n'est plus l'essentiel du pire tick. Même sans rien tamponner, la marche des chemins, la préparation et le dessin des bandes (liquide, bulles) laissent 299 µs. Aucune variante du tamponnage ne peut donc gagner plus d'un tiers.
+Le témoin montre qu'une fois le découpage fait, le tamponnage n'est plus l'essentiel du pire tick. Même sans rien tamponner, la marche des chemins, la préparation et le dessin des bandes (liquide, bulles) laissent 299 µs. Aucune variante du tamponnage ne peut donc gagner plus d'un gros tiers (de 466 à 299 µs, −36 %).
 
 Le prototype avait déjà écarté le « Doom fire », un automate cellulaire : illisible en 1 bit. Il demanderait en plus un tampon de chaleur gardé d'une image à l'autre, de 4 à 8 Kio, et ne lécherait pas le verre.
 
 ## Le prototype Python
 
-`proto/gros_plan.py` est la référence d'où vient l'image. Il est plus simple à lire que le firmware : flottants, numpy, image entière calculée d'un coup, sans bandes, sans reprise ni ticks. On y voit chaque couche en quelques lignes vectorisées.
+`proto/close_up.py` est la référence d'où vient l'image. Il est plus simple à lire que le firmware : flottants, numpy, image entière calculée d'un coup, sans bandes, sans reprise ni ticks. On y voit chaque couche en quelques lignes vectorisées.
 
 ```sh
 cd docs/screensaver/proto
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python gros_plan.py                                  # apercus/gros_plan.gif et quatre images fixes
-.venv/bin/python usure.py gros_plan apercus/carte_usure.png    # usure de l'OLED sur la boucle
+.venv/bin/python close_up.py                                # previews/close_up.gif et quatre images fixes
+.venv/bin/python wear.py close_up previews/wear_map.png    # usure de l'OLED sur la boucle
 ```
 
-`usure.py` donne, pour le prototype : 74 % au plus, 1,4 s d'affilée au plus, aucun pixel toujours allumé, 28,6 % de l'écran en moyenne. `common.py` porte le framebuffer 1 bit et l'export GIF. Les sorties vont dans `apercus/`, ignoré par git.
+`wear.py` donne, pour le prototype : 74 % au plus, 1,4 s d'affilée au plus, aucun pixel toujours allumé, 28,6 % de l'écran en moyenne. `common.py` porte le framebuffer 1 bit et l'export GIF. Les sorties vont dans `previews/`, ignoré par git. Le code, ses noms et ses commentaires sont en anglais, avec le vocabulaire du code Rust (*gourd*, *tongue*, *ember*, *glint*…).
 
 Ce qui distingue le firmware du prototype :
 
