@@ -205,8 +205,8 @@ for any block that runs per sample in the audio interrupt.
   is inlined, for the blocks run per sample; a caller that runs once per
   change or per tick (a `Setup`, an applet's coefficients, a preview) calls
   `exp2_outlined`, the same function kept out of line, by that name. The
-  inlined copies in such callers cost 4.4 KiB of ITCM (`ENTROPIC`,
-  `ACIDITY`, `CONTOUR`), for values bit-identical either way.
+  inlined copies in such callers cost 6.7 KiB of ITCM (`ENTROPIC`,
+  `ACIDITY`, `CONTOUR`, `MORTAR`), for values bit-identical either way.
 * **`core` has no `sqrt`, `round` or `floor`.** Prepare roots in integers
   (`isqrt`) in the `Setup`; round by hand. An `as` conversion from `f32` to
   an integer saturates (and maps NaN to zero), as the core's `vcvt` does.
