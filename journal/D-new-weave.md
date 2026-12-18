@@ -373,5 +373,9 @@ names the applet `RHYTHM`, does not find it.
 * Measured on the module after it, the same four instances aligned, three times 90 s: drawing at most 141 µs, where
   it reached 350 (a step of preparation from 53 µs, about 1 700 of them in 90 s); the update at most 699 to 711 µs;
   the slowest tick 710 to 770 µs, where one reached 1 058; none past the millisecond.
+* Measured again on `master`'s screensaver (D-070, its step put off on a tick that has used half its period), 90 s
+  a reading: one instance, the slowest tick 239 µs, 256 µs with `CHANGE 100 %`; the four aligned, 708 and 759 µs;
+  the four aligned under the screensaver, its 49 steps a frame drawn on top, 726 and 731 µs, a step at most
+  370 µs, put off from the ticks of the groups' start; none past the millisecond.
 * Left: the update of four groups starting on one tick, about 710 µs, which only planning a group ahead of its
   start would spread, a setting or a step redrawn just before it then heard a group later.
