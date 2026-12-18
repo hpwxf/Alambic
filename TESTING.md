@@ -1317,6 +1317,14 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
     `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
     for `TRIG1` leaves `TRIG2` there more often silent, never every time
     across the steps; at `DENSITY 100%` `TRIG2` still plays it.
+12. The heaviest load (journal/D-new-weave, R13): four `WEAVE` on one
+    clock, aligned by loading their patch, each `LENGTH 32`, `GROUP 32`,
+    `GRID 1/64T`, `FLOW 60%`, `MODIFY CONTRAST`, `CHANGE 100%`;
+    `cargo probe stats --fresh 90`: `render` at most about 150 µs, no
+    tick past 1 000 µs. Again under `cargo probe screensaver`: no tick past
+    1 000 µs, `present` 1 800 in 90 s (20 frames a second, none dropped).
+    Again with an LFO on one instance's `FLOW` input: the slowest tick read
+    and compared (a reserve, `docs/plan/roadmap.md`).
 
 ### 9.3o — Patches on the module (journal/D-060)
 

@@ -384,7 +384,10 @@ saved before, which names the applet `RHYTHM`, does not find it.
   four under the screensaver, twice 90 s: the slowest tick 711 and 722 µs, 1 800 frames presented in each, 20 a
   second, none dropped (88 204 steps, 49 a frame).
 * Left: the update of four groups starting on one tick, about 710 µs, which only planning a group ahead of its
-  start would spread, a setting or a step redrawn just before it then heard a group later.
+  start would spread, a setting or a step redrawn just before it then heard a group later. And a setting that moves
+  every tick (a CV on `VARIATION`, `FLOW`, `GROUP` or a factor, or an input's noise across a percent) undoes every
+  preparation: each frame lays out whole again, about 350 µs, as before; not measured with four aligned instances,
+  where it may bring the 1 058 µs tick back (a reserve in `docs/plan/roadmap.md`).
 
 <a id="r14"></a>
 
