@@ -376,6 +376,8 @@ names the applet `RHYTHM`, does not find it.
 * Measured again on `master`'s screensaver (D-070, its step put off on a tick that has used half its period), 90 s
   a reading: one instance, the slowest tick 239 µs, 256 µs with `CHANGE 100 %`; the four aligned, 708 and 759 µs;
   the four aligned under the screensaver, its 49 steps a frame drawn on top, 726 and 731 µs, a step at most
-  370 µs, put off from the ticks of the groups' start; none past the millisecond.
+  370 µs, put off from the ticks of the groups' start; none past the millisecond. Rebased on `MORTAR`, the same
+  four under the screensaver, twice 90 s: the slowest tick 711 and 722 µs, 1 800 frames presented in each, 20 a
+  second, none dropped (88 204 steps, 49 a frame).
 * Left: the update of four groups starting on one tick, about 710 µs, which only planning a group ahead of its
   start would spread, a setting or a step redrawn just before it then heard a group later.
