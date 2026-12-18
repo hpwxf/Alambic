@@ -877,7 +877,7 @@ pub enum AppId {
     /// style of the Multi Repetitor (journal/D-068).
     Catalyst,
     /// A percussion voice, its instrument picked (a kick in nine models)
-    /// (journal/D-new-mortar-applet).
+    /// (journal/D-072).
     Mortar,
 }
 

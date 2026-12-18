@@ -352,7 +352,7 @@ How it plays, every algorithm, setting and input, and how to read the picture:
 
 ### `MORTAR`
 
-A percussion voice (journal/D-new-mortar-applet). `INSTR` picks the
+A percussion voice (journal/D-072). `INSTR` picks the
 instrument, the kick for now, and `MODEL` how it is made, among nine:
 `808` (a sine, a low-pass `TONE`), `909` (the sine saturated), `FM` (the
 sine modulated at twice its pitch), `ACOUSTIC` (a membrane's three modes),

@@ -87,7 +87,7 @@ Lots 26a–26k faits, revue en contexte neuf comprise, puis `PRODUCT`, `MOTHER` 
 
 * 26l — essai sur le module (`TESTING.md` 9.3s), clôture.
 
-### Étape 27 — `MORTAR` (D-new-mortar-applet)
+### Étape 27 — `MORTAR` (D-072)
 
 Plan : [etape-27-mortar.md](docs/plan/etape-27-mortar.md).
 

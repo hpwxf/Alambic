@@ -1,5 +1,5 @@
 //! What `MORTAR`'s voice must do, sample by sample
-//! (journal/D-new-mortar-applet).
+//! (journal/D-072).
 
 #![expect(
     clippy::cast_precision_loss,

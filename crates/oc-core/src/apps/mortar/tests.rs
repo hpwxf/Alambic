@@ -1,5 +1,5 @@
 //! What `MORTAR`'s control part must do, tick by tick
-//! (journal/D-new-mortar-applet).
+//! (journal/D-072).
 
 extern crate std;
 

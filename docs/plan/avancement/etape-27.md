@@ -1,4 +1,4 @@
-# Avancement — étape 27 : applet `MORTAR` (D-new-mortar-applet, en cours)
+# Avancement — étape 27 : applet `MORTAR` (D-072, en cours)
 
 Branche `mortar`. Plan : [etape-27-mortar.md](../etape-27-mortar.md).
 
@@ -6,11 +6,11 @@ Branche `mortar`. Plan : [etape-27-mortar.md](../etape-27-mortar.md).
 
 | Lot | Contenu | État |
 |---|---|---|
-| 27a | ADR `D-new-mortar-applet`, index `journal/README.md`, plan `etape-27-mortar.md`, `PLAN.md` | ✅ |
+| 27a | ADR `D-072`, index `journal/README.md`, plan `etape-27-mortar.md`, `PLAN.md` | ✅ |
 | 27b | `oc_dsp::mortar` : paramètres, coefficients préparés par `Setup::new`, voix `MortarVoice` (modèles `808`, `909`, `FM`) ; 14 tests unitaires | ✅ |
 | 27c | `MortarApp` (onze réglages sur trois pages, `TRIG`, `ACC`, dessin du coup et tête de lecture), `MortarGenerator` cinquième variante de `Sound`, `AppId::Mortar` dans `SOUND` ; 12 tests `Standalone`, test `mortar_plays_its_hit` (`sound.rs`), scénario `mortar` ; 11 scénarios recalés d'un appui de `down` (écrans inchangés), tests du menu et de `tui.rs` ; banc `voice/mortar_*` ; `README.md`, `docs/agents/code-map.md`, `TESTING.md` 9.3u, guide | ✅ |
 | 27d | Revue en contexte neuf, ci-dessous, et corrections | ✅ |
-| 27f | À la demande de l'utilisateur (D-new-mortar-applet R1) : six modèles de plus, `ACOUSTIC` (trois modes de membrane), `HARD` (sinus replié puis saturé hors de son centre), `BASS` (glisse depuis la hauteur qui sonne encore), `LAYER` (attaque au-dessus d'une sub), `SIMMONS` (sinus et bruit sous un passe-bas qui retombe), `RESONANT` (résonateur en cercle magique, une frappe s'ajoute à ce qui sonne) ; 9 tests propres (dont 3 ajoutés par la revue 27f, vus échouer avant leur correction), les 6 premiers vus échouer sur des modèles bouchons qui jouaient comme `808`, les tests communs étendus aux neuf (refrappe à neuf hors `BASS` et `RESONANT`, saut jugé contre la pente du coup et l'extinction de la queue) ; test de place des valeurs mesuré en pixels sur les neuf noms (vu échouer sur un nom trop long) ; banc, guide, `README.md`, `TESTING.md` 9.3u | ✅ |
+| 27f | À la demande de l'utilisateur (D-072 R1) : six modèles de plus, `ACOUSTIC` (trois modes de membrane), `HARD` (sinus replié puis saturé hors de son centre), `BASS` (glisse depuis la hauteur qui sonne encore), `LAYER` (attaque au-dessus d'une sub), `SIMMONS` (sinus et bruit sous un passe-bas qui retombe), `RESONANT` (résonateur en cercle magique, une frappe s'ajoute à ce qui sonne) ; 9 tests propres (dont 3 ajoutés par la revue 27f, vus échouer avant leur correction), les 6 premiers vus échouer sur des modèles bouchons qui jouaient comme `808`, les tests communs étendus aux neuf (refrappe à neuf hors `BASS` et `RESONANT`, saut jugé contre la pente du coup et l'extinction de la queue) ; test de place des valeurs mesuré en pixels sur les neuf noms (vu échouer sur un nom trop long) ; banc, guide, `README.md`, `TESTING.md` 9.3u | ✅ |
 
 Les tests de 27b et 27c ont été écrits avec le code, pas avant : ils n'ont pas été vus échouer d'abord. Ceux ajoutés
 par la revue (`the_same_strike_does_not_start_again` réécrit, `a_restrike_starts_the_hit_afresh`,

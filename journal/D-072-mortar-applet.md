@@ -1,8 +1,8 @@
-# D-new-mortar-applet — `MORTAR`: a percussion voice, the kick first, nine models
+# D-072 — `MORTAR`: a percussion voice, the kick first, nine models
 
 | | |
 |---|---|
-| **Identifier** | D-new-mortar-applet |
+| **Identifier** | D-072 |
 | **Date** | 2026-12-16 |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |

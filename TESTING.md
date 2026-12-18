@@ -1529,7 +1529,7 @@ trigger inputs), the screensaver started over it.
    the global page, any button stopping it; over `SETUP`, the probe answers
    `busy` and the settings screen stays.
 
-### 9.3u — Mortar (journal/D-new-mortar-applet)
+### 9.3u — Mortar (journal/D-072)
 
 `MORTAR` from the app menu (`SOUND`), A into a mixer or headphones amp,
 triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.

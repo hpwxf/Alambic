@@ -1,6 +1,6 @@
 # `MORTAR`
 
-A percussion voice (journal/D-new-mortar-applet): each trigger strikes a hit,
+A percussion voice (journal/D-072): each trigger strikes a hit,
 its instrument picked by `INSTR` and made by one of its models. The kick is
 the first instrument, in nine models. It lives in the `SOUND` column of the
 app menu.

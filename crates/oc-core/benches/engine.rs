@@ -453,7 +453,7 @@ fn entropic_voice(criterion: &mut Criterion) {
     group.finish();
 }
 
-/// `MORTAR`'s voice (journal/D-new-mortar-applet), each model struck with
+/// `MORTAR`'s voice (journal/D-072), each model struck with
 /// a sweep, a click and some drive; its setup; and the applet's update while
 /// its picture draws (a setting moved every update, so that each draws a
 /// slice of a new picture).

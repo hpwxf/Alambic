@@ -1,5 +1,5 @@
 //! The hit `MORTAR` plays, drawn as it will sound
-//! (journal/D-new-mortar-applet): a copy of the voice, struck on the
+//! (journal/D-072): a copy of the voice, struck on the
 //! applet's own settings, rendered at [`RATE_HZ`] a slice each tick into
 //! each column's lowest and highest level. The applet never sees the voice
 //! a backend plays (journal/D-044); the same voice on the same parameters

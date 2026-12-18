@@ -1,4 +1,4 @@
-//! `MORTAR`'s DSP (journal/D-new-mortar-applet): one percussion voice, a
+//! `MORTAR`'s DSP (journal/D-072): one percussion voice, a
 //! kick in nine models, rendered by a [`MortarVoice`] from the
 //! [`Coefficients`] its parameters decide.
 //!

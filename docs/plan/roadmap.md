@@ -42,7 +42,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   `cargo probe screensaver` sur `SETUP` restent à voir sur le module (`TESTING.md` 9.3t) ; le report d'une étape
   sur un tick chargé n'est testé que sur l'hôte ; `docs/plan/avancement/economiseur.md`.
 
-* `MORTAR` (D-new-mortar-applet, étape 27) : non essayé sur le module (`TESTING.md` 9.3u) ; un changement de `MODEL`
+* `MORTAR` (D-072, étape 27) : non essayé sur le module (`TESTING.md` 9.3u) ; un changement de `MODEL`
   en plein coup, sans frappe, fait sauter la sortie ; `docs/plan/avancement/etape-27.md`. `ACIDITY` et `ENTROPIC`
   passent leur frappe par un compteur comme lui : un patch chargé sur une voix qui a joué pourrait les faire frapper
   (non vérifié ; `MORTAR` corrigé en faisant de la frappe 0 « aucune »).

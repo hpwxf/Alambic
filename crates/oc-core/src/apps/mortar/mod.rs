@@ -1,4 +1,4 @@
-//! The `MORTAR` applet (journal/D-new-mortar-applet): one percussion voice,
+//! The `MORTAR` applet (journal/D-072): one percussion voice,
 //! its instrument picked by `INSTR` (`KICK` for now) and made by one of its
 //! models (`MODEL`), its DSP in [`dsp`], reaching the outputs as a
 //! generator ([`generator`], journal/D-044).

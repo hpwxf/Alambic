@@ -1,4 +1,4 @@
-//! `MORTAR`'s voice as a generator (journal/D-044, D-new-mortar-applet):
+//! `MORTAR`'s voice as a generator (journal/D-044, D-072):
 //! what the applet publishes, what the loop prepares from it, what the
 //! audio context runs. Lane 0 carries the hit; the others rest at 0 V.
 
