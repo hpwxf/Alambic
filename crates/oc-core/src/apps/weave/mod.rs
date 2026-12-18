@@ -47,14 +47,16 @@ use self::timing::{
 use self::voices::{Derived, Group, MAX_FACTOR, MODIFY_NAMES, Modify, derive, source_in};
 use crate::acceleration::Turn;
 use crate::apps::common::marks;
+use crate::apps::common::row::{self, Look};
 use crate::apps::common::steps::{HIGH_MV, Pulse, playhead, wrapped, write_percent};
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
@@ -109,11 +111,9 @@ const ACCENTED_BAR: i32 = BARS_BOTTOM - STEPS_TOP;
 /// a glance.
 const PLAIN_BAR: i32 = ACCENTED_BAR / 2;
 
-/// Right edge of the value column, left of the input column.
-const VALUE_RIGHT: i32 = 98;
-
-/// Right edge of the input column.
-const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+/// How the settings' rows are laid out, the edges the title and the marks
+/// keep to.
+const LOOK: Look = Look::BANDED;
 
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 48;
@@ -126,7 +126,7 @@ const TITLE_RIGHT_CHARS: i32 = 8;
 // or the edited step's duration.
 const _: () = assert!(
     crate::apps::common::note::text_end(STEP_LEFT, "00/00")
-        < crate::apps::common::note::text_end(INPUT_RIGHT, "")
+        < crate::apps::common::note::text_end(LOOK.input_right, "")
             - TITLE_RIGHT_CHARS * FONT_5X8.advance()
 );
 
@@ -142,13 +142,13 @@ const PLAYHEAD_ROWS: i32 = 3;
 /// The column of `FLOW`'s and `VARIATION`'s marks, one above the other on
 /// their page: centred between the longer label, `VARIATION`, and the
 /// wider value, `-100%`, so that neither moves.
-const MARKS_LEFT: i32 = marks::left(LIST_LEFT + 2, "VARIATION", VALUE_RIGHT, "-100%");
+const MARKS_LEFT: i32 = marks::left(LOOK.label_left, "VARIATION", LOOK.value_right, "-100%");
 
 const _: () = assert!(marks::fit(
     MARKS_LEFT,
-    LIST_LEFT + 2,
+    LOOK.label_left,
     "VARIATION",
-    VALUE_RIGHT,
+    LOOK.value_right,
     "-100%"
 ));
 
@@ -1561,38 +1561,35 @@ impl WeaveApp {
     /// edited, of the loop.
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
-        let (title, step) = match self.editing() {
+        let (name, step) = match self.editing() {
             Some(step) => ("EDIT", Some(step)),
             None => ("WEAVE", self.pattern.position()),
         };
-        draw_title(frame, title);
-        let mut at = TextBuf::<8>::new();
-        let _ = match step {
-            Some(step) => write!(at, "{:02}/{:02}", step + 1, self.pattern.length()),
-            None => write!(at, "--/{:02}", self.pattern.length()),
-        };
-        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
+        draw_title(frame, name);
+        title::draw_position(frame, step, self.pattern.length(), STEP_LEFT);
         // At the right, the clock's tempo, as `RATCHET` writes it; in the
         // editor, the edited step's duration in its place, in detents of
         // the grid as a note value (`12/64`), after `~` while it is its
         // share by weight.
-        let mut right = TextBuf::<9>::new();
-        let _ = match (self.editing(), self.tempo.bpm()) {
-            (Some(step), _) => {
+        let (tempo, duration);
+        let right = match self.editing() {
+            None => {
+                tempo = title::tempo(self.tempo.bpm());
+                tempo.as_str()
+            }
+            Some(step) => {
                 let (ticks, shared) = match self.pattern.fixed()[step] {
                     Some(fixed) => (fixed, false),
                     None => (self.planned(step, assigned), true),
                 };
-                right = Self::written_duration(self.settings.shape.grid, ticks, shared);
-                Ok(())
+                duration = Self::written_duration(self.settings.shape.grid, ticks, shared);
+                duration.as_str()
             }
-            (None, Some(bpm)) => write!(right, "{bpm:>3} BPM"),
-            (None, None) => write!(right, "--- BPM"),
         };
         text::draw(
             frame,
-            right.as_str(),
-            Point::new(INPUT_RIGHT, 0),
+            right,
+            Point::new(LOOK.input_right, 0),
             lit.aligned(Alignment::Right),
         );
     }
@@ -1612,52 +1609,35 @@ impl WeaveApp {
         let shown = &FIELDS[self.page_rows()];
         for (row, &setting) in (1..).zip(shown) {
             let top = row * ROW_HEIGHT;
-            let picked = self.editing.is_none() && setting == self.selected();
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                setting.label(),
-                Point::new(LIST_LEFT + 2, top),
-                style.proportional(),
-            );
             let slot = setting.input_slot();
             // A setting that follows its input shows the input alone.
             let hidden = slot.is_some_and(|slot| assigned.assign(slot).sets());
-            if !hidden {
-                let value = self.value_text(setting);
-                text::draw(
-                    frame,
-                    value.as_str(),
-                    Point::new(VALUE_RIGHT, top),
-                    style.aligned(Alignment::Right),
-                );
-            }
+            let value = (!hidden).then(|| self.value_text(setting));
+            let picked = self.editing.is_none() && setting == self.selected();
+            row::draw(
+                frame,
+                Some(assigned),
+                top,
+                &row::Row {
+                    label: setting.label(),
+                    value: value.as_ref(),
+                    slot,
+                    picked,
+                },
+                LOOK,
+            );
             // Left of the widest value, so they never move, and as the
             // durations are shaped now, the input included: the marks show
             // even when `SET` hides the value.
-            let shape = self.with_inputs(assigned).shape;
-            match setting {
-                Setting::Flow => {
-                    marks::draw(frame, MARKS_LEFT, top, flow_marks(shape.flow), style.color);
-                }
-                Setting::Variation => marks::draw(
-                    frame,
-                    MARKS_LEFT,
-                    top,
-                    variation_marks(shape.variation),
-                    style.color,
-                ),
-                _ => {}
-            }
-            if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
+            if matches!(setting, Setting::Flow | Setting::Variation) {
+                let shape = self.with_inputs(assigned).shape;
+                let columns = if setting == Setting::Flow {
+                    flow_marks(shape.flow)
+                } else {
+                    variation_marks(shape.variation)
+                };
+                let ink = row::style(LOOK, picked).color;
+                marks::draw(frame, MARKS_LEFT, top, columns, ink);
             }
         }
     }

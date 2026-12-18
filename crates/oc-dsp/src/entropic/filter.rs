@@ -10,7 +10,7 @@
 //! input alone.
 
 use super::{Mode, cutoff_ratio, damping};
-use crate::approx::{exp2, log2, tan};
+use crate::approx::{exp2_outlined, log2, tan};
 
 /// What a lane's filter decides at a rate.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -40,7 +40,7 @@ impl SvfCoefficients {
         // square root of Q, while a tone below the cutoff keeps its level:
         // brought back halfway, in decibels, so that neither the noise
         // swells nor the tone fades much as the resonance rises.
-        let compensation = exp2(0.25 * log2(k / core::f32::consts::SQRT_2));
+        let compensation = exp2_outlined(0.25 * log2(k / core::f32::consts::SQRT_2));
         let mix = match mode {
             Mode::LowPass => [0.0, 0.0, compensation],
             // The band's peak is `1 / k`.

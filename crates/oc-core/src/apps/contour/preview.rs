@@ -6,7 +6,7 @@
 //! playhead from the exact same segment layout. Kept compact (one sampling
 //! loop, no `[f32; N]` scratch buffer) for ITCM and stack budgets (D-038).
 
-use oc_dsp::approx::{exp2, log2};
+use oc_dsp::approx::{exp2_outlined, log2};
 
 use super::engine::{
     COUNT_INF, Config, Contour, FULL_SCALE_MV, MAX_TIME_US, MIN_TIME_US, Model, Phase, TrigMode,
@@ -92,7 +92,13 @@ fn visual_weight(micros: u32) -> f32 {
         reason = "microseconds up to 10_000_000 fit comfortably in f32"
     )]
     let ms = (micros as f32 * 0.001).max(0.5);
-    exp2(0.5 * log2(ms)).max(1.0)
+    exp2_outlined(0.5 * log2(ms)).max(1.0)
+}
+
+/// [`visual_weight`] of a stage's duration within the engine's bounds.
+#[inline(never)]
+fn stage_weight(micros: u32) -> f32 {
+    visual_weight(micros.clamp(MIN_TIME_US, MAX_TIME_US))
 }
 
 /// Visual weight of a sustain plateau: a fixed fraction of the active stages
@@ -100,7 +106,7 @@ fn visual_weight(micros: u32) -> f32 {
 fn sustain_weight(config: &Config, other_weight: f32) -> f32 {
     match config.trig_mode {
         TrigMode::Gate => (other_weight * 0.28).max(4.0),
-        TrigMode::Trig => visual_weight(config.span_us.clamp(MIN_TIME_US, MAX_TIME_US)),
+        TrigMode::Trig => stage_weight(config.span_us),
     }
 }
 
@@ -131,6 +137,13 @@ fn stage_frac(elapsed_us: u32, duration_us: u32) -> f32 {
     )]
     let frac = elapsed_us as f32 / duration_us.max(MIN_TIME_US) as f32;
     clamp01(frac)
+}
+
+/// The playhead `env`'s elapsed time into a stage of `duration_us`
+/// places between `a` and `b`.
+#[inline(never)]
+fn along(env: &Contour, a: f32, b: f32, duration_us: u32) -> f32 {
+    lerp(a, b, stage_frac(env.stage_elapsed_us(), duration_us))
 }
 
 /// Normalised progress `(x - a) / (b - a)` across a segment `[a, b]`.
@@ -183,9 +196,9 @@ fn fill_staged_layout(
         } else {
             0.0
         };
-        let w1 = visual_weight(config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US));
-        let w2 = visual_weight(config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US));
-        let w4 = visual_weight(config.release_us.clamp(MIN_TIME_US, MAX_TIME_US));
+        let w1 = stage_weight(config.attack_us);
+        let w2 = stage_weight(config.decay_us);
+        let w4 = stage_weight(config.release_us);
         let w3 = sustain_weight(config, w0 + w1 + w2 + w4);
         let total = (w0 + w1 + w2 + w3 + w4).max(1.0);
         let t0 = w0 / total;
@@ -204,33 +217,17 @@ fn fill_staged_layout(
             _ => None,
         };
         layout.playhead = contour.and_then(|env| match env.phase() {
-            Phase::Delay => Some(lerp(
-                0.0,
-                t0,
-                stage_frac(env.stage_elapsed_us(), config.delay_us),
-            )),
-            Phase::Attack => Some(lerp(
-                t0,
-                t1,
-                stage_frac(env.stage_elapsed_us(), config.attack_us),
-            )),
-            Phase::Decay => Some(lerp(
-                t1,
-                t2,
-                stage_frac(env.stage_elapsed_us(), config.decay_us),
-            )),
+            Phase::Delay => Some(along(env, 0.0, t0, config.delay_us)),
+            Phase::Attack => Some(along(env, t0, t1, config.attack_us)),
+            Phase::Decay => Some(along(env, t1, t2, config.decay_us)),
             Phase::Sustain => Some(f32::midpoint(t2, t3)),
-            Phase::Release => Some(lerp(
-                t3,
-                1.0,
-                stage_frac(env.stage_elapsed_us(), config.release_us),
-            )),
+            Phase::Release => Some(along(env, t3, 1.0, config.release_us)),
             _ => None,
         });
     } else {
-        let w1 = visual_weight(config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US));
+        let w1 = stage_weight(config.attack_us);
         let w2 = visual_weight(config.hold_us);
-        let w3 = visual_weight(config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US));
+        let w3 = stage_weight(config.decay_us);
         let total = (w1 + w2 + w3).max(1.0);
         let t1 = w1 / total;
         let t2 = (w1 + w2) / total;
@@ -243,11 +240,7 @@ fn fill_staged_layout(
             _ => None,
         };
         layout.playhead = contour.and_then(|env| match env.phase() {
-            Phase::Attack => Some(lerp(
-                0.0,
-                t1,
-                stage_frac(env.stage_elapsed_us(), config.attack_us),
-            )),
+            Phase::Attack => Some(along(env, 0.0, t1, config.attack_us)),
             Phase::Hold => {
                 let f = if config.hold_us > 0 {
                     stage_frac(env.stage_elapsed_us(), config.hold_us)
@@ -256,11 +249,7 @@ fn fill_staged_layout(
                 };
                 Some(lerp(t1, t2, f))
             }
-            Phase::Decay => Some(lerp(
-                t2,
-                1.0,
-                stage_frac(env.stage_elapsed_us(), config.decay_us),
-            )),
+            Phase::Decay => Some(along(env, t2, 1.0, config.decay_us)),
             _ => None,
         });
     }
@@ -297,18 +286,14 @@ fn fill_shaped_layout(
             _ => None,
         };
         layout.playhead = contour.and_then(|env| match env.phase() {
-            Phase::Attack => Some(lerp(0.0, t1, stage_frac(env.stage_elapsed_us(), att_us))),
+            Phase::Attack => Some(along(env, 0.0, t1, att_us)),
             Phase::Sustain => Some(t1),
-            Phase::Decay => Some(lerp(
-                t1,
-                1.0,
-                stage_frac(env.stage_elapsed_us(), layout.vactrol_tail_us),
-            )),
+            Phase::Decay => Some(along(env, t1, 1.0, layout.vactrol_tail_us)),
             _ => None,
         });
     } else {
-        let w1 = visual_weight(config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US));
-        let w3 = visual_weight(config.release_us.clamp(MIN_TIME_US, MAX_TIME_US));
+        let w1 = stage_weight(config.attack_us);
+        let w3 = stage_weight(config.release_us);
         let w2 = sustain_weight(config, w1 + w3);
         let total = (w1 + w2 + w3).max(1.0);
         let t1 = w1 / total;
@@ -323,17 +308,9 @@ fn fill_shaped_layout(
             _ => None,
         };
         layout.playhead = contour.and_then(|env| match env.phase() {
-            Phase::Attack => Some(lerp(
-                0.0,
-                t1,
-                stage_frac(env.stage_elapsed_us(), config.attack_us),
-            )),
+            Phase::Attack => Some(along(env, 0.0, t1, config.attack_us)),
             Phase::Sustain => Some(f32::midpoint(t1, t2)),
-            Phase::Release => Some(lerp(
-                t2,
-                1.0,
-                stage_frac(env.stage_elapsed_us(), config.release_us),
-            )),
+            Phase::Release => Some(along(env, t2, 1.0, config.release_us)),
             _ => None,
         });
     }
@@ -345,9 +322,9 @@ fn fill_double_layout(
     contour: Option<&Contour>,
     highlight: Highlight,
 ) {
-    let w1 = visual_weight(config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US));
-    let w2 = visual_weight(config.surge_us.clamp(MIN_TIME_US, MAX_TIME_US));
-    let w4 = visual_weight(config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US));
+    let w1 = stage_weight(config.attack_us);
+    let w2 = stage_weight(config.surge_us);
+    let w4 = stage_weight(config.decay_us);
     let w3 = if config.trig_mode == TrigMode::Gate {
         (w1 + w2 + w4) * 0.16
     } else {
@@ -367,22 +344,10 @@ fn fill_double_layout(
         _ => None,
     };
     layout.playhead = contour.and_then(|env| match env.phase() {
-        Phase::Attack => Some(lerp(
-            0.0,
-            t1,
-            stage_frac(env.stage_elapsed_us(), config.attack_us),
-        )),
-        Phase::Surge => Some(lerp(
-            t1,
-            t2,
-            stage_frac(env.stage_elapsed_us(), config.surge_us),
-        )),
+        Phase::Attack => Some(along(env, 0.0, t1, config.attack_us)),
+        Phase::Surge => Some(along(env, t1, t2, config.surge_us)),
         Phase::Sustain => Some(f32::midpoint(t2, t3)),
-        Phase::Decay => Some(lerp(
-            t3,
-            1.0,
-            stage_frac(env.stage_elapsed_us(), config.decay_us),
-        )),
+        Phase::Decay => Some(along(env, t3, 1.0, config.decay_us)),
         _ => None,
     });
 }
@@ -433,8 +398,8 @@ fn fill_repeating_layout(
             config.count.clamp(1, 16)
         };
         layout.shown_cycles = shown;
-        let w1 = visual_weight(config.attack_us.clamp(MIN_TIME_US, MAX_TIME_US));
-        let w2 = visual_weight(config.decay_us.clamp(MIN_TIME_US, MAX_TIME_US));
+        let w1 = stage_weight(config.attack_us);
+        let w2 = stage_weight(config.decay_us);
         let split = w1 / (w1 + w2).max(1.0);
         layout.t = [0.0, split, 1.0, 1.0];
         layout.hi = match highlight {
@@ -452,17 +417,9 @@ fn fill_repeating_layout(
                     env.step_index().min(shown - 1)
                 };
                 let local = if env.cycle_falling() {
-                    lerp(
-                        split,
-                        1.0,
-                        stage_frac(env.stage_elapsed_us(), config.decay_us),
-                    )
+                    along(env, split, 1.0, config.decay_us)
                 } else {
-                    lerp(
-                        0.0,
-                        split,
-                        stage_frac(env.stage_elapsed_us(), config.attack_us),
-                    )
+                    along(env, 0.0, split, config.attack_us)
                 };
                 (f32::from(idx) + local) / f32::from(shown)
             });
@@ -509,8 +466,8 @@ fn eval_at(config: &Config, layout: &Layout, x: f32) -> f32 {
                 seg_bend(x, 0.0, t1, effective_curve)
             } else {
                 let u = (x - t1) / (1.0 - t1).max(1e-5);
-                let fast = (1.0 - ring_mix) * exp2(-u * 12.0);
-                let slow = ring_mix * exp2(-u * (4.5 - 2.5 * ring_norm));
+                let fast = (1.0 - ring_mix) * exp2_outlined(-u * 12.0);
+                let slow = ring_mix * exp2_outlined(-u * (4.5 - 2.5 * ring_norm));
                 clamp01(fast + slow)
             }
         }

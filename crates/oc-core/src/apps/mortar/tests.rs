@@ -7,9 +7,7 @@ use std::vec::Vec;
 
 use super::dsp::Model;
 use super::picture::COLUMNS;
-use super::{
-    DEFAULT_NOTE, MortarApp, PAGES, PARAM_SPECS, SETTLE_MICROS, Setting, VALUE_RIGHT, sweep,
-};
+use super::{DEFAULT_NOTE, LOOK, MortarApp, PAGES, PARAM_SPECS, SETTLE_MICROS, Setting, sweep};
 use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
 use crate::framebuffer::FrameBuffer;
@@ -64,7 +62,6 @@ fn every_parameter_is_its_setting() {
 
 #[test]
 fn every_value_fits_its_column() {
-    use crate::gfx::controls::LIST_LEFT;
     use crate::text::fonts::FONT_5X8;
     let models = (0..)
         .zip(Model::ALL)
@@ -87,8 +84,8 @@ fn every_value_fits_its_column() {
         let text = text.as_str();
         assert!(!text.contains('?'), "{setting:?}: {text}");
         // A pixel apart at least: the label's end, the value's start.
-        let label_end = LIST_LEFT + 1 + FONT_5X8.proportional_width_of(setting.label());
-        let value_start = VALUE_RIGHT - FONT_5X8.width_of(text);
+        let label_end = LOOK.label_left + FONT_5X8.proportional_width_of(setting.label());
+        let value_start = LOOK.value_right - FONT_5X8.width_of(text);
         assert!(
             label_end < value_start,
             "{setting:?}: {text} starts at {value_start}, its label ends at {label_end}"

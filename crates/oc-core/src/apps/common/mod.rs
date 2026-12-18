@@ -17,11 +17,18 @@
 //!   drawn evenly (`WEAVE`'s `FLOW`, `VARIATION`; the window of `NOTES`
 //!   and `MELODY`);
 //! * [`steps`]: the playhead, a pulse on a port and the screen's signed
-//!   values (`NOTES`, `WEAVE`).
+//!   values (`NOTES`, `WEAVE`);
+//! * [`row`]: a row of a list of settings, its label, value and input
+//!   (`CONTOUR`, `ENTROPIC`, `ACIDITY`, `SUPERSAW`, `MORTAR`, `WEAVE`,
+//!   `CATALYST`, `RATCHET`, `RECORDER`);
+//! * [`title`]: the title bar's step reached and tempo (`NOTES`, `MELODY`,
+//!   `WEAVE`, `CATALYST`, `RATCHET`).
 
 pub mod amount;
 pub mod level;
 pub mod marks;
 pub mod note;
+pub mod row;
 pub mod shape;
 pub mod steps;
+pub mod title;

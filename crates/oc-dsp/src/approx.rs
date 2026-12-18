@@ -98,6 +98,17 @@ pub fn exp2(x: f32) -> f32 {
     f32::from_bits(field << 23) * mantissa
 }
 
+/// [`exp2`], the same, kept out of line: for what computes once per change
+/// of a parameter or once per tick, never per sample (coefficients, an
+/// envelope run by the loop, a picture), so that one copy serves them all
+/// where an inlined copy at each call cost the ITCM some hundred bytes
+/// apiece. A per-sample block calls [`exp2`], inlined.
+#[inline(never)]
+#[must_use]
+pub fn exp2_outlined(x: f32) -> f32 {
+    exp2(x)
+}
+
 /// `log2(x)`, `x` a positive normal `f32` (zero or less gives `-127`): the
 /// exponent from the bits, and the mantissa, brought within a half octave
 /// of one, through the series of `2 atanh(t) / ln 2`, `t = (m - 1) / (m +

@@ -32,6 +32,7 @@ use self::take::{
     clear_overview, column, overview,
 };
 use crate::acceleration::Turn;
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::common::steps::HIGH_MV;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind as ParamKind, ParamSpec, ParamValue, Refused, Unit};
@@ -40,7 +41,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::arena::Memory;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
@@ -74,8 +75,12 @@ const OVERVIEW_TOP: i32 = (PAGE_ROWS as i32 + 1) * ROW_HEIGHT + 1;
 /// Pixels between the title and the transport's symbol.
 const SYMBOL_GAP: i32 = 3;
 
-/// Right edge of the values.
-const VALUE_RIGHT: i32 = WIDTH_I32 - 3;
+/// How the settings' rows are laid out: banded, the values at the right
+/// edge, the list having no inputs; the title and the range keep to it.
+const LOOK: Look = Look {
+    value_right: WIDTH_I32 - 3,
+    ..Look::BANDED
+};
 
 /// The speed ratios, playback to recording: (multiplier, divisor).
 pub const RATIOS: [(u32, u32); 11] = [
@@ -968,7 +973,7 @@ impl RecorderApp {
         text::draw(
             frame,
             right.as_str(),
-            gfx::Point::new(VALUE_RIGHT, 0),
+            gfx::Point::new(LOOK.value_right, 0),
             lit.aligned(Alignment::Right),
         );
     }
@@ -988,22 +993,6 @@ impl RecorderApp {
         let first = self.page() * PAGE_ROWS;
         let shown = &FIELDS[first..(first + PAGE_ROWS).min(FIELDS.len())];
         for (row, &setting) in (1..).zip(shown) {
-            let top = row * ROW_HEIGHT;
-            let picked = setting == self.selected();
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                setting.label(),
-                gfx::Point::new(LIST_LEFT + 2, top),
-                style.proportional(),
-            );
             let active = setting.param().is_none_or(|index| self.param_active(index));
             let value = if active {
                 self.value_text(setting)
@@ -1012,11 +1001,17 @@ impl RecorderApp {
                 let _ = dashes.write_str("-");
                 dashes
             };
-            text::draw(
+            row::draw(
                 frame,
-                value.as_str(),
-                gfx::Point::new(VALUE_RIGHT, top),
-                style.aligned(Alignment::Right),
+                None,
+                row * ROW_HEIGHT,
+                &Row {
+                    label: setting.label(),
+                    value: Some(&value),
+                    slot: None,
+                    picked: setting == self.selected(),
+                },
+                LOOK,
             );
         }
     }
@@ -1029,7 +1024,7 @@ impl RecorderApp {
             text::draw(
                 frame,
                 label,
-                gfx::Point::new(LIST_LEFT + 2, top),
+                gfx::Point::new(LOOK.label_left, top),
                 lit.proportional(),
             );
             let mut value = TextBuf::<16>::new();
@@ -1038,7 +1033,7 @@ impl RecorderApp {
             text::draw(
                 frame,
                 value.as_str(),
-                gfx::Point::new(VALUE_RIGHT, top),
+                gfx::Point::new(LOOK.value_right, top),
                 lit.aligned(Alignment::Right),
             );
         }

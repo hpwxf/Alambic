@@ -30,6 +30,7 @@ pub mod scale;
 pub mod sequence;
 pub mod window;
 
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
@@ -987,18 +988,12 @@ impl MelodyApp {
     /// The title bar: the applet, or `EDIT` in the sequence; the step
     /// playing or edited, of the loop; the note it plays.
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let lit = TextStyle::lit(&FONT_5X8);
-        let (title, step) = match self.editing {
+        let (name, step) = match self.editing {
             Some(step) => ("EDIT", Some(step)),
             None => ("MELODY", self.sequence.position()),
         };
-        draw_title(frame, title);
-        let mut at = TextBuf::<8>::new();
-        let _ = match step {
-            Some(step) => write!(at, "{:02}/{:02}", step + 1, self.sequence.length()),
-            None => write!(at, "--/{:02}", self.sequence.length()),
-        };
-        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
+        draw_title(frame, name);
+        title::draw_position(frame, step, self.sequence.length(), STEP_LEFT);
         let step = self.editing.unwrap_or(self.playing);
         // Quantised to the scale, the note is always on a semitone, its
         // cents `+ 0c`; in `FREE`, they show how far off it the step is.

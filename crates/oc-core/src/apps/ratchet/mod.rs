@@ -35,6 +35,8 @@
 
 pub mod burst;
 
+use crate::apps::common::row::{self, Look, Row};
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
@@ -50,7 +52,7 @@ use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickCon
 use crate::fixed::{self, ONE};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
@@ -58,7 +60,7 @@ use crate::modulation::{Assign, AssignLine};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
-use crate::text::{self, Alignment, TextStyle};
+use crate::text::{self, TextStyle};
 use crate::walk::Walk;
 
 /// A trigger's level.
@@ -70,6 +72,9 @@ pub const PULSE_MICROS: u32 = 5_000;
 /// Settings shown per page: the burst on the first, the options on the
 /// second.
 const PAGE_ROWS: usize = 4;
+
+/// How the settings' rows are laid out: the picked row on a lit band.
+const LOOK: Look = Look::BANDED;
 
 /// The values `SHAPE` takes, which scale a fast turn's steps
 /// (journal/D-059).
@@ -93,9 +98,6 @@ const CLOCK_GAP: i32 = 3;
 
 /// Radius of the clock's state.
 const CLOCK_RADIUS: i32 = 2;
-
-/// Right edge of the value column, left of the input column.
-const VALUE_RIGHT: i32 = 98;
 
 /// Shortest trigger.
 const MIN_PULSE_MICROS: u32 = 1_000;
@@ -697,11 +699,7 @@ impl RatchetApp {
     fn render_main(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         draw_title(frame, "RATCHET");
-        let mut rate = TextBuf::<12>::new();
-        let _ = match self.tempo.bpm() {
-            Some(bpm) => write!(rate, "{bpm:>3} BPM"),
-            None => write!(rate, "--- BPM"),
-        };
+        let rate = title::tempo(self.tempo.bpm());
         text::draw(frame, rate.as_str(), Point::new(RATE_LEFT, 0), lit);
         self.render_clock(
             frame,
@@ -722,38 +720,26 @@ impl RatchetApp {
         let first = self.page() * PAGE_ROWS;
         let shown = &Setting::ALL[first..(first + PAGE_ROWS).min(Setting::ALL.len())];
         for (row, &setting) in (1..).zip(shown) {
-            let top = row * ROW_HEIGHT;
-            let highlighted = setting == self.selected();
-            if highlighted {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if highlighted {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                lit
-            };
-            text::draw(
-                frame,
-                self.label(setting),
-                Point::new(LIST_LEFT + 2, top),
-                style.proportional(),
-            );
             // A setting that follows its input has no use for the panel's
             // value: its input stands in its place.
-            let slot = setting.input_slot();
-            if !Self::assign(setting, assigned).is_some_and(|assign| assign.sets()) {
-                let mut value = TextBuf::<16>::new();
-                self.write_value(setting, &self.settings, self.sync(), &mut value);
-                text::draw(
-                    frame,
-                    value.as_str(),
-                    Point::new(VALUE_RIGHT, top),
-                    style.aligned(Alignment::Right),
-                );
-            }
-            if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, WIDTH_I32 - 3, top, style);
-            }
+            let value = (!Self::assign(setting, assigned).is_some_and(|assign| assign.sets()))
+                .then(|| {
+                    let mut value = TextBuf::<16>::new();
+                    self.write_value(setting, &self.settings, self.sync(), &mut value);
+                    value
+                });
+            row::draw(
+                frame,
+                Some(assigned),
+                row * ROW_HEIGHT,
+                &Row {
+                    label: self.label(setting),
+                    value: value.as_ref(),
+                    slot: setting.input_slot(),
+                    picked: setting == self.selected(),
+                },
+                LOOK,
+            );
         }
 
         self.render_timeline(frame, TIMELINE_TOP, assigned);

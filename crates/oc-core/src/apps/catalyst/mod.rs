@@ -26,14 +26,16 @@ use self::lanes::{
     ACCENT_NAMES, Accent, Beat, LANES, Lanes, MAX_FACTOR, MODIFY_NAMES, Modify, lane,
 };
 use crate::acceleration::Turn;
+use crate::apps::common::row::{self, Look, Row};
 use crate::apps::common::steps::HIGH_MV;
+use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
 use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
-use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_bar};
+use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
@@ -66,17 +68,12 @@ const CELL_WIDTH: i32 = WIDTH_I32 / MAX_LENGTH as i32;
 /// A hit's height in its cell, an accented hit filling the cell.
 const HIT_HEIGHT: i32 = 3;
 
-/// Right edge of the value column, left of the input column.
-const VALUE_RIGHT: i32 = 98;
-
-/// Right edge of the input column.
-const INPUT_RIGHT: i32 = WIDTH_I32 - 3;
+/// How the settings' rows are laid out, the edges the title and the
+/// patterns' names in place of `PRIME` keep to.
+const LOOK: Look = Look::BANDED;
 
 /// The least gap, in pixels, between a pattern's name and `PRIME`'s value.
 const NAME_GAP: i32 = 4;
-
-/// Left edge of a row's label.
-const LABEL_LEFT: i32 = LIST_LEFT + 2;
 
 /// Left edge of the title's step, `06/16`.
 const STEP_LEFT: i32 = 56;
@@ -84,7 +81,7 @@ const STEP_LEFT: i32 = 56;
 // The title's step ends before the tempo, `999 BPM` at the right.
 const _: () = assert!(
     crate::apps::common::note::text_end(STEP_LEFT, "00/00")
-        < crate::apps::common::note::text_end(INPUT_RIGHT, "") - 7 * FONT_5X8.advance()
+        < crate::apps::common::note::text_end(LOOK.input_right, "") - 7 * FONT_5X8.advance()
 );
 
 // Every lane fits under the settings: four of them.
@@ -594,21 +591,17 @@ impl CatalystApp {
     fn render_title(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
         let lit = TextStyle::lit(&FONT_5X8);
         draw_title(frame, "CATALYST");
-        let mut at = TextBuf::<8>::new();
-        let _ = match self.step() {
-            Some(step) => write!(at, "{:02}/{:02}", step + 1, self.prime_length),
-            None => write!(at, "--/{:02}", self.with_inputs(assigned).prime().length()),
+        let step = self.step();
+        let length = match step {
+            Some(_) => self.prime_length,
+            None => self.with_inputs(assigned).prime().length(),
         };
-        text::draw(frame, at.as_str(), Point::new(STEP_LEFT, 0), lit);
-        let mut right = TextBuf::<8>::new();
-        let _ = match self.tempo.bpm() {
-            Some(bpm) => write!(right, "{bpm:>3} BPM"),
-            None => write!(right, "--- BPM"),
-        };
+        title::draw_position(frame, step, length, STEP_LEFT);
+        let right = title::tempo(self.tempo.bpm());
         text::draw(
             frame,
             right.as_str(),
-            Point::new(INPUT_RIGHT, 0),
+            Point::new(LOOK.input_right, 0),
             lit.aligned(Alignment::Right),
         );
     }
@@ -628,38 +621,26 @@ impl CatalystApp {
         let first = self.page() * PAGE_ROWS;
         let shown = &FIELDS[first..(first + PAGE_ROWS).min(FIELDS.len())];
         for (row, &setting) in (1..).zip(shown) {
-            let top = row * ROW_HEIGHT;
-            let picked = setting == self.selected();
-            if picked {
-                row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
-            } else {
-                TextStyle::lit(&FONT_5X8)
-            };
-            text::draw(
-                frame,
-                self.row_label(setting, assigned),
-                Point::new(LABEL_LEFT, top),
-                style.proportional(),
-            );
             let slot = setting.input_slot();
             // A setting that follows its input shows the input alone.
             let hidden = slot.is_some_and(|slot| assigned.assign(slot).sets());
-            if !hidden {
+            let value = (!hidden).then(|| {
                 let mut value = TextBuf::<16>::new();
                 Self::write_value(setting, &self.settings, &mut value);
-                text::draw(
-                    frame,
-                    value.as_str(),
-                    Point::new(VALUE_RIGHT, top),
-                    style.aligned(Alignment::Right),
-                );
-            }
-            if let Some(slot) = slot {
-                assigned.draw_input(frame, slot, INPUT_RIGHT, top, style);
-            }
+                value
+            });
+            row::draw(
+                frame,
+                Some(assigned),
+                row * ROW_HEIGHT,
+                &Row {
+                    label: self.row_label(setting, assigned),
+                    value: value.as_ref(),
+                    slot,
+                    picked: setting == self.selected(),
+                },
+                LOOK,
+            );
         }
     }
 
@@ -675,7 +656,7 @@ impl CatalystApp {
         latched
             .bank
             .name(usize::from(latched.prime))
-            .filter(|name| LABEL_LEFT + FONT_5X8.proportional_width_of(name) <= name_right())
+            .filter(|name| LOOK.label_left + FONT_5X8.proportional_width_of(name) <= name_right())
             .unwrap_or(setting.label())
     }
 
@@ -743,11 +724,11 @@ impl CatalystApp {
 
 /// Right edge a pattern's name, in place of `PRIME`'s label, stays left
 /// of: the widest value of `PRIME`, the largest bank's size, right-aligned
-/// at [`VALUE_RIGHT`], less the gap.
+/// at [`LOOK`]'s value edge, less the gap.
 fn name_right() -> i32 {
     let mut widest = TextBuf::<8>::new();
     let _ = write!(widest, "{MAX_PATTERNS}");
-    VALUE_RIGHT - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
+    LOOK.value_right - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
 }
 
 /// Four ports, each carrying what its setting picks: their names stay
@@ -985,7 +966,7 @@ mod tests {
                 let Some(name) = bank.name(index) else {
                     continue;
                 };
-                let right = super::LABEL_LEFT + FONT_5X8.proportional_width_of(name);
+                let right = super::LOOK.label_left + FONT_5X8.proportional_width_of(name);
                 assert!(
                     right <= super::name_right(),
                     "{name}: ends at {right}, past {}",

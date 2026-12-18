@@ -24,7 +24,7 @@ mod voice;
 
 pub use self::voice::MortarVoice;
 
-use crate::approx::{exp2, log2, tanh};
+use crate::approx::{exp2_outlined, log2, tanh};
 use crate::{MilliHertz, MilliVolts};
 
 /// The whole course of an amount: [`Mortar::tone`], [`Mortar::click`],
@@ -421,7 +421,7 @@ impl Coefficients {
             }),
             tail_fall: fall(TAIL_S),
             lowpass: match params.model {
-                Model::Sine => lowpass(low * exp2(tone * log2(high / low)), rate),
+                Model::Sine => lowpass(low * exp2_outlined(tone * log2(high / low)), rate),
                 Model::Membrane => lowpass(BEATER_CUTOFF_HZ, rate),
                 _ => 1.0,
             },
@@ -456,21 +456,21 @@ impl Coefficients {
 }
 
 /// What a level keeps of itself each sample to fall as `exp(-t / tau)`,
-/// through `exp2`.
+/// through `exp2_outlined`.
 fn fall(tau: f32, rate: f32) -> f32 {
-    exp2(-core::f32::consts::LOG2_E / (tau * rate))
+    exp2_outlined(-core::f32::consts::LOG2_E / (tau * rate))
 }
 
 /// What a level keeps of itself each sample to fall by 60 dB, `log2(1000)`
 /// octaves, over `seconds`.
 fn ring(seconds: f32, rate: f32) -> f32 {
-    exp2(-log2(1_000.0) / (seconds * rate))
+    exp2_outlined(-log2(1_000.0) / (seconds * rate))
 }
 
 /// A one-pole low-pass at `cutoff` hertz: the part of the way to its input
 /// it goes each sample.
 fn lowpass(cutoff: f32, rate: f32) -> f32 {
-    1.0 - exp2(-core::f32::consts::TAU * core::f32::consts::LOG2_E * cutoff / rate)
+    1.0 - exp2_outlined(-core::f32::consts::TAU * core::f32::consts::LOG2_E * cutoff / rate)
 }
 
 /// The shaping's gain and what normalises it, for `model` at `tone`.
@@ -506,7 +506,7 @@ fn partials(model: Model, tone: f32, decay: f32, rate: f32) -> [Partial; 2] {
             let (low, high) = PUNCH_OCTAVES;
             [
                 Partial {
-                    ratio: exp2(low + (high - low) * tone),
+                    ratio: exp2_outlined(low + (high - low) * tone),
                     weight: PUNCH_WEIGHT,
                     fall: ring(decay.min(PUNCH_DECAY_S), rate),
                 },
@@ -527,7 +527,7 @@ fn pulse(tone: f32, hertz: f32, rate: f32) -> (f32, f32) {
     let omega_tau = core::f32::consts::TAU * hertz.min(0.45 * rate) * tau;
     (
         tau,
-        (1.0 - fall(tau, rate)) * exp2(0.5 * log2(1.0 + omega_tau * omega_tau)),
+        (1.0 - fall(tau, rate)) * exp2_outlined(0.5 * log2(1.0 + omega_tau * omega_tau)),
     )
 }
 
