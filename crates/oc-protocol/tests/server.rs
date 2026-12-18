@@ -8,7 +8,7 @@
 use oc_core::apps::MAX_INSTANCES;
 use oc_core::platform::{CV_CHANNELS, CvChannel, Display as _, TriggerChannel};
 use oc_core::profile::Stage;
-use oc_core::testing::{MockEngine, mock_engine};
+use oc_core::testing::{MockEngine, mock_engine, mock_engine_at_boot};
 use oc_protocol::server::{HOST_PACKET, Identity, OUTGOING_BYTES, Server};
 use oc_protocol::{
     Error, FrameReader, MAX_FRAME, Reply, Request, SCREEN_PAGES, VERSION, decode, encode,
@@ -194,6 +194,26 @@ fn the_profile_comes_from_the_engine_and_can_be_cleared() {
         panic!("no profile");
     };
     assert_eq!(after.stage(Stage::Tick).count(), 0);
+}
+
+#[test]
+fn the_screensaver_waits_for_the_boot_to_end() {
+    let mut server = Server::new(IDENTITY);
+    let mut engine = mock_engine_at_boot(0);
+    send(
+        &mut server,
+        &mut engine,
+        &[
+            Request::Hello { protocol: VERSION },
+            Request::StartScreensaver,
+        ],
+    );
+    let mut replies = frames(&mut server);
+    assert_eq!(
+        decode::<Reply<'_>>(&mut replies[1]),
+        Ok(Reply::Error(Error::Busy))
+    );
+    assert!(!engine.screensaver_is_on());
 }
 
 #[test]

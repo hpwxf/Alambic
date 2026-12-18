@@ -5,7 +5,8 @@
 //! glass it slides along it, then straightens up. Discs are stamped along
 //! the path into a field, their sum read as metaballs: a crisp outline
 //! where the field crosses a threshold, dithered inside by its height. The
-//! field holds one band of the screen at a time, on the stack.
+//! field holds one band of the screen at a time, in the engine's render
+//! cache between the ticks that stamp it and the one that draws it.
 
 use super::fixed::{Angle, ONE, PX, between, fraction, mix, unit};
 use super::{BAND_ROWS, Band, Glass, Scene, Span};
@@ -364,9 +365,10 @@ impl Field {
     /// columns off the screen read as inside a flame, so that no outline is
     /// drawn along the screen's edge.
     ///
-    /// Where a flame is wider than four pixels, one disc in two is stamped,
-    /// twice as heavy: the discs a pixel apart overlap so much that the sum
-    /// barely moves, and the stamping is most of a frame's cost.
+    /// Where a flame's disc is four pixels or wider, one disc in three is
+    /// stamped, three times as heavy; from two pixels, one in two, twice as
+    /// heavy: the discs a pixel apart overlap so much that the sum barely
+    /// moves, and the stamping is most of a frame's cost.
     ///
     /// The bands of a frame are drawn from the bottom up, each taking up
     /// every path where the one below left it in `flames` (`fresh` for the

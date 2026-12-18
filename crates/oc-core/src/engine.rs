@@ -1357,9 +1357,11 @@ where
     ///
     /// [`Busy`] while the settings screen or the calibration wizard is
     /// open: their draft would be left in force, the panel unable to keep
-    /// or discard it before a button stops the screensaver.
+    /// or discard it before a button stops the screensaver. [`Busy`] too
+    /// over the boot's splash: the gesture held through it is read when it
+    /// ends, which the screensaver would skip.
     pub fn start_screensaver_from_host(&mut self) -> Result<(), Busy> {
-        if self.reads_wired_encoders() {
+        if self.screen == Screen::Splash || self.reads_wired_encoders() {
             return Err(Busy);
         }
         if !self.screensaver_is_on() {

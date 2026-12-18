@@ -134,8 +134,10 @@ ways, the gourd sways by ±4 pixels across and ±3 up and down.
   belongs to the panel, like the global page it starts from, and the applets must play on behind it.
 * **Its state in `Screen` and the render cache rather than a buffer of its own.** Asked for: nothing set aside
   while it is off. The variant overlaps every other screen's, and the 8 bytes are all a frame needs to start from,
-  since a frame is a pure function of its rank; the render cache is shared with any screen that draws over several
-  ticks (D-new-render-cache).
+  since a frame is a pure function of its rank. The render cache is the one block it adds to the engine (1 596
+  bytes of `ENGINE`'s 8 952); the screensaver is its only user today, but the block belongs to whichever screen
+  draws over several ticks (D-new-render-cache), not to it. The 8 bytes stay in `Screen`: they are state, which a
+  cache another user may reset must not hold.
 * **Integers rather than `f32`.** Every backend draws the same pixels, so the golden screens and the wear test hold
   everywhere; and `core` has no square root of `f32`, which the scene needs throughout.
 * **A step a tick rather than a band.** Measured on the module (2026-12-17 and 18): a band of sixteen rows a tick,

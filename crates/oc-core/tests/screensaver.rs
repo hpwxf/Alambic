@@ -16,7 +16,7 @@ use oc_core::framebuffer::{FrameBuffer, HEIGHT, WIDTH};
 use oc_core::global::GlobalLine;
 use oc_core::platform::{Button, CvChannel};
 use oc_core::screensaver::{self, FRAME_MICROS, FRAMES, Screensaver};
-use oc_core::testing::{MockEngine, mock_engine};
+use oc_core::testing::{MockEngine, mock_engine, mock_engine_at_boot};
 
 /// Ticks a switch stays down, and then up: past the debounce, short of a
 /// long press.
@@ -112,6 +112,35 @@ fn the_global_page_starts_it_and_it_takes_the_screen() {
 }
 
 #[test]
+fn the_host_waits_for_the_boot_to_end() {
+    // Over the splash, the boot's gesture is still to be read when it ends.
+    let mut engine = mock_engine_at_boot(0);
+    assert_eq!(engine.start_screensaver_from_host(), Err(Busy));
+    assert!(!engine.screensaver_is_on());
+}
+
+#[test]
+fn stopped_mid_frame_it_starts_again_from_the_first_frame() {
+    let mut engine = running(AppId::Diagnostic);
+    start(&mut engine);
+    // Into the second frame, a band's fire half stamped in the cache.
+    run_ticks(&mut engine, FRAME_TICKS + 20);
+    press_for(&mut engine, Button::Up, CLICK_TICKS);
+    assert!(!engine.screensaver_is_on());
+    assert_eq!(engine.start_screensaver_from_host(), Ok(()));
+    let mut ticks = 0;
+    while shown(&mut engine) != frame(0) && ticks <= usize::from(screensaver::STEPS) {
+        run_ticks(&mut engine, 1);
+        ticks += 1;
+    }
+    assert_eq!(
+        shown(&mut engine),
+        frame(0),
+        "the loop's first frame, whole"
+    );
+}
+
+#[test]
 fn the_host_starts_it_unless_the_settings_are_open() {
     let mut engine = running(AppId::Diagnostic);
     assert_eq!(engine.start_screensaver_from_host(), Ok(()));
@@ -147,13 +176,14 @@ fn the_host_starts_it_unless_the_settings_are_open() {
 }
 
 #[test]
-fn a_frame_is_drawn_a_band_a_tick() {
+fn a_frame_s_bands_are_drawn_a_tick_each() {
     let mut engine = running(AppId::Diagnostic);
     start(&mut engine);
     ticks_to_next_frame(&mut engine, FRAME_TICKS);
     // The frame now shown was presented on the tick that drew its last
-    // band; the one before drew the band above it, into the framebuffer
-    // alone.
+    // band. Of a frame's other steps, those that draw a band write into
+    // the framebuffer alone; its preparation and the stamping of a band's
+    // fire write nothing there.
     let bands = usize::from(screensaver::BANDS);
     let mut renders = 0;
     for _ in 0..FRAME_TICKS {
@@ -317,8 +347,8 @@ fn the_encoders_reach_neither_it_nor_the_applet() {
 
 #[test]
 fn it_keeps_nothing_but_where_it_stands() {
-    // The frame's rank and the time waited: every pixel is computed again
-    // for each frame, the fire's field on the stack.
+    // The frame's rank, its step and the time waited: what the steps hand
+    // each other lies in the engine's render cache, rebuilt every frame.
     assert!(core::mem::size_of::<Screensaver>() <= 8);
 }
 
@@ -382,4 +412,20 @@ fn the_loop_closes() {
         "the frame after the last is the first"
     );
     assert_ne!(frame(1), frame(0));
+}
+
+/// The loop's pictures, pinned: a change to the scene, or to how its steps
+/// hand each other their work, shows here before it shows on the panel.
+/// After a change meant to alter the picture, set the new value.
+#[test]
+fn the_pictures_are_pinned() {
+    // FNV-1a over every frame's bytes, in order.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for rank in 0..FRAMES {
+        for byte in frame(rank).as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    assert_eq!(hash, 0x5778_2ba2_fb47_4375, "the loop's pictures changed");
 }

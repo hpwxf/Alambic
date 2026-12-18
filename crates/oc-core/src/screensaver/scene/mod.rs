@@ -8,8 +8,9 @@
 //! frames a second, drawn in integers into a screen's bytes, laid out as
 //! the panel's (eight rows a byte, a page of 128 bytes after another).
 //! What one step hands on to the next (the flames' paths, the fire's field
-//! of the band under way, the table of sines) is kept in a [`Memo`], in the
-//! engine's render cache: none of it outlives the frame.
+//! of the band under way) is kept in a [`Memo`], in the engine's render
+//! cache, rebuilt by each frame's preparation: nothing an earlier frame left
+//! is read.
 //!
 //! No pixel stays lit (`tests/screensaver.rs` measures it over the loop):
 //! the fire's dither moves every frame and stops short of its four highest
@@ -39,8 +40,8 @@ const _: () = assert!(BAND_ROWS_I32 as usize == BAND_ROWS);
 const PART_ROWS: usize = if BAND_ROWS < 8 { BAND_ROWS } else { 8 };
 const _: () = assert!(8_usize.is_multiple_of(PART_ROWS) && BAND_ROWS.is_multiple_of(PART_ROWS));
 
-/// Bands in a frame: a band is drawn in one tick of the engine, from the
-/// bottom up.
+/// Bands in a frame, drawn from the bottom up, each over [`STAMPS`] ticks
+/// of the engine that stamp its fire and one more that draws it.
 pub(super) const BANDS: u8 = 16;
 
 /// What a frame's steps hand on to the next, kept between two ticks in
@@ -272,6 +273,7 @@ impl Scene {
 #[inline(never)]
 pub(super) fn prepare(frame: u32, memo: &mut Memo) {
     fire::prepare(&Scene::at(frame), &mut memo.flames);
+    memo.field = None;
 }
 
 /// Draws band `band` of frame `frame` into `target`, every pixel of its
@@ -331,11 +333,12 @@ pub(super) fn shade(frame: u32, band: u8, target: &mut [u8; LEN], memo: &mut Mem
     let rows = rows_of(band);
     let first = usize::from(band) * BAND_ROWS;
     let thresholds = fire::thresholds();
-    let field = match memo.field.take() {
+    // Read where it lies: a copy would put its 836 bytes on the stack.
+    let field: &fire::Field = match &mut memo.field {
         Some(field) if field.covers(rows.start) => field,
-        _ => {
+        slot => {
             let next = (band > 0).then_some(rows.start * PX);
-            fire::Field::new(&scene, rows.start, &mut memo.flames, next)
+            slot.insert(fire::Field::new(&scene, rows.start, &mut memo.flames, next))
         }
     };
     // The wall's dashes run 9 pixels a second outside, 7 inside the

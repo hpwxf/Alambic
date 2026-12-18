@@ -53,7 +53,8 @@ pub use oc_core::profile::Profile;
 /// of the CV conversions in the profile (journal/D-055); 14 for
 /// [`Refused::Full`], an assignment the host's pool has no room for
 /// (journal/D-056); 15 for the module's patch slots and its settings
-/// stored at the host's request (journal/D-060, D-028).
+/// stored at the host's request (journal/D-060, D-028); 16 for the
+/// screensaver started at the host's request (journal/D-new-screensaver).
 pub const VERSION: u16 = 16;
 
 /// The most state bytes one [`Request::SetState`] carries.

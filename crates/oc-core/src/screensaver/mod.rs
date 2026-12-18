@@ -23,7 +23,8 @@ pub const FRAME_MICROS: u32 = 50_000;
 /// Frames in a loop of the animation, which then starts again.
 pub const FRAMES: u32 = scene::FRAMES;
 
-/// Bands in a frame, a tick each.
+/// Bands in a frame, each stamped over [`STAMPS`] ticks and drawn in one
+/// more.
 pub const BANDS: u8 = scene::BANDS;
 
 /// Calls of [`stamp`] a band's fire takes, a tick each.
@@ -32,15 +33,15 @@ pub const STAMPS: u8 = scene::STAMPS;
 /// Ticks a frame takes: its preparation, then each band's stamps and shade.
 pub const STEPS: u8 = (STAMPS + 1) * BANDS + 1;
 
-/// The screensaver while it shows: the frame under way, the band of it
-/// drawn next, and how long it has waited for the next frame.
+/// The screensaver while it shows: the frame under way, the step of it
+/// done next, and how long it has waited for the next frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Screensaver {
     /// The rank in the loop of the frame under way, or of the next one.
     frame: u16,
     /// The step of that frame done next, its preparation then its bands
     /// from the bottom up; zero between two frames.
-    band: u8,
+    step: u8,
     /// Microseconds since the last frame was due.
     waited: u32,
 }
@@ -58,7 +59,7 @@ impl Screensaver {
     pub const fn new() -> Self {
         Self {
             frame: 0,
-            band: 0,
+            step: 0,
             waited: FRAME_MICROS,
         }
     }
@@ -72,11 +73,11 @@ impl Screensaver {
         }
     }
 
-    /// Whether it has a band to draw on this tick: a frame is under way,
+    /// Whether it has a step to do on this tick: a frame is under way,
     /// or the next one is due.
     #[must_use]
     pub const fn busy(&self) -> bool {
-        self.band > 0 || self.waited >= FRAME_MICROS
+        self.step > 0 || self.waited >= FRAME_MICROS
     }
 
     /// The rank in the loop of the frame under way, or of the next one.
@@ -88,17 +89,18 @@ impl Screensaver {
     /// Does the next step of a frame, starting the next frame if none is
     /// under way, whether due or not: its preparation, then each band's
     /// fire stamped and the band drawn into `target`; `true` when that band
-    /// ends the frame, which is then whole in `target`. A frame takes [`STEPS`] calls, a tick each: none
-    /// outlasts a period of the loop (journal/D-new-screensaver).
+    /// ends the frame, which is then whole in `target`. A frame takes
+    /// [`STEPS`] calls, a tick each: none outlasts a period of the loop
+    /// (journal/D-new-screensaver).
     ///
     /// `memo` carries what a step hands on to the next, in the engine's
     /// render cache: the bands are drawn from the bottom up.
     pub fn render(&mut self, target: &mut FrameBuffer, memo: &mut Memo) -> bool {
-        if self.band == 0 {
+        if self.step == 0 {
             self.waited = self.waited.saturating_sub(FRAME_MICROS);
             scene::prepare(self.frame(), memo);
         } else {
-            let step = self.band - 1;
+            let step = self.step - 1;
             let band = BANDS - 1 - step / (STAMPS + 1);
             let part = step % (STAMPS + 1);
             if part < STAMPS {
@@ -107,18 +109,18 @@ impl Screensaver {
                 scene::shade(self.frame(), band, target.as_mut_bytes(), memo);
             }
         }
-        self.band += 1;
-        if self.band < STEPS {
+        self.step += 1;
+        if self.step < STEPS {
             return false;
         }
-        self.band = 0;
+        self.step = 0;
         self.frame = u16::try_from((self.frame() + 1) % FRAMES).unwrap_or(0);
         true
     }
 }
 
 /// Draws frame `frame` of the loop into `target`, every pixel of it: its
-/// bands from the bottom up, as the screensaver does a tick each.
+/// bands from the bottom up, as the screensaver does over its steps.
 pub fn draw(frame: u32, target: &mut FrameBuffer) {
     let mut memo = Memo::new();
     scene::prepare(frame, &mut memo);
@@ -165,7 +167,7 @@ mod tests {
                 .all(|step| saver.render(&mut frame, &mut memo) == (step == super::STEPS))
         };
         assert!(saver.busy(), "the first at once");
-        assert!(draw(&mut saver), "a band a call, the last ends the frame");
+        assert!(draw(&mut saver), "a step a call, the last ends the frame");
         assert!(!saver.busy());
         saver.advance(FRAME_MICROS - 1);
         assert!(!saver.busy());

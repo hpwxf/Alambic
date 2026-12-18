@@ -48,7 +48,8 @@ flammes (refaits pour chaque bande), 20 % pour le reste (verre, liquide, bulles)
 Dans l'estimation par symbole de `cargo xtask size` (classement des applets), `SCREENSAVER` pèse 7 200 o en
 6 fonctions ; le reste de l'écart ci-dessus est développé dans `oc_firmware::run` et compté comme partagé.
 
-Pile du chemin de l'économiseur (désassemblage, `llvm-objdump`) : `__cortex_m_rt_main` 968 o, `run` 3 704 o
+Pile du chemin de l'économiseur (2026-12-17, avant le découpage en étapes ; désassemblage, `llvm-objdump`) :
+`__cortex_m_rt_main` 968 o, `run` 3 704 o
 (`Engine::tick` y est développé), `draw_band` 6 064 o, `Field::stamp` 72 o : environ 10,8 Kio depuis `main`, sous
 le chemin le plus profond (11 440 o).
 
@@ -129,3 +130,13 @@ en `opt-level 3`).
   rattrapage, `MockDisplay::shown` tenu à jour en pages, test de la rotation
   (`turned_for_the_panel_it_shows_whole_frames`). Laissé : un toast encore affiché au départ se dessine sur
   l'économiseur jusqu'à son expiration (bref).
+* Seconde revue en contexte neuf (2026-12-18, agent sans part au lot, `docs/agents/review.md`, toute la branche,
+  surtout depuis `f74fd3c`) : un défaut corrigé, la sonde pouvait lancer l'économiseur pendant l'écran de démarrage,
+  qui sautait alors la lecture du geste tenu au démarrage (mode sans échec, calibration) ; elle reçoit `busy`
+  (`the_host_waits_for_the_boot_to_end`, côté moteur et côté protocole). Remarques traitées : commentaires
+  périmés (bandes et étapes, table de sinus, pas des disques, version 16 du protocole) ; le champ du feu remis à
+  zéro par la préparation de chaque image et lu en place plutôt que copié sur la pile ; arrêt et reprise en cours
+  d'image testés (`stopped_mid_frame_it_starts_again_from_the_first_frame`) ; les 480 images épinglées par une
+  empreinte (`the_pictures_are_pinned`) ; le compteur d'étapes nommé `step` ; règle du cache de rendu dans
+  `AGENTS.md` et `code-map.md` ; part du cache dans `ENGINE` dite dans l'entrée du journal. Laissé : la pile de
+  `stamp` et `shade` non mesurée une à une (le chemin le plus profond, 11 440 o depuis `main`, est inchangé).
