@@ -27,8 +27,8 @@
 
 use super::{
     AcidityApp, App, AppId, CatalystApp, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp,
-    Instance, MelodyApp, NotesApp, NothingApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp,
-    SupersawApp, ToneApp,
+    Instance, MelodyApp, MortarApp, NotesApp, NothingApp, RatchetApp, RecorderApp, RhythmApp,
+    ScopeApp, SupersawApp, ToneApp,
 };
 
 /// The right to make an applet not yet started (`blank`,
@@ -158,6 +158,9 @@ fn write_fresh(instance: &mut Instance, id: AppId) {
             AppId::Catalyst => {
                 *instance = const { Instance::Catalyst(CatalystApp::blank(Blank(())).0) };
             }
+            AppId::Mortar => {
+                *instance = const { Instance::Mortar(MortarApp::blank(Blank(())).0) };
+            }
         }
     }
 
@@ -197,8 +200,8 @@ mod tests {
 
     use super::{
         AcidityApp, AppId, Blank, CatalystApp, ContourApp, DiagnosticApp, EntropicApp, GfxDemoApp,
-        Instance, MelodyApp, NotesApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp, SupersawApp,
-        ToneApp,
+        Instance, MelodyApp, MortarApp, NotesApp, RatchetApp, RecorderApp, RhythmApp, ScopeApp,
+        SupersawApp, ToneApp,
     };
 
     /// The `Debug` text of an applet of kind `id` as its constant writes
@@ -221,6 +224,7 @@ mod tests {
             AppId::Recorder => Instance::Recorder(RecorderApp::blank(Blank(())).0),
             AppId::Contour => Instance::Contour(ContourApp::blank(Blank(())).0),
             AppId::Catalyst => Instance::Catalyst(CatalystApp::blank(Blank(())).0),
+            AppId::Mortar => Instance::Mortar(MortarApp::blank(Blank(())).0),
         };
         format!("{instance:?}")
     }

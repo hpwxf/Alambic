@@ -115,7 +115,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | activity | activité | an input's peak-to-peak excursion over a window (D-019, D-024) |
 | presence | présence | whether an input carries something, derived from its signal (D-024) |
 | hold | maintien | how long the evidence keeps an input present (D-024) |
-| strike | frappe | `ACIDITY`'s note start (`STRIKE`), as opposed to its gate (D-051) |
+| strike | frappe | what starts a sound afresh: `ACIDITY`'s note start (`STRIKE`), as opposed to its gate (D-051); `MORTAR`'s hit, on `TRIG`'s rising edge |
 | hit | coup | a step of a pattern that plays (`CATALYST`) |
 | accent | accent | a hit marked louder: `RHYTHM`'s step weight on `ACCENT`, `ACIDITY`'s `ACC`, `CATALYST`'s hit that meets its neighbour lane's |
 

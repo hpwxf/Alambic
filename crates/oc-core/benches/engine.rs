@@ -453,6 +453,70 @@ fn entropic_voice(criterion: &mut Criterion) {
     group.finish();
 }
 
+/// `MORTAR`'s voice (journal/D-072), each model struck with
+/// a sweep, a click and some drive; its setup; and the applet's update while
+/// its picture draws (a setting moved every update, so that each draws a
+/// slice of a new picture).
+fn mortar_voice(criterion: &mut Criterion) {
+    use oc_core::apps::App as _;
+    use oc_core::apps::mortar::dsp::{Hit, Model, Mortar};
+    use oc_core::apps::mortar::{MortarApp, Setting};
+    use oc_core::apps::param::ParamValue;
+    let mut group = criterion.benchmark_group("voice");
+    let sound = |model| Mortar {
+        model,
+        frequency: 49_000,
+        decay_ms: 800,
+        sweep: 24,
+        bend_ms: 20,
+        tone: 500,
+        click: 500,
+        drive: 300,
+        accent: 500,
+        amplitude: 2_000,
+        hit: Hit {
+            strike: 1,
+            accented: true,
+        },
+    };
+    let output = CvOutputCalibration::FACTORY;
+    for (name, model) in [
+        ("mortar_808_sample_to_codes", Model::Sine),
+        ("mortar_909_sample_to_codes", Model::Shaped),
+        ("mortar_fm_sample_to_codes", Model::Fm),
+        ("mortar_acoustic_sample_to_codes", Model::Membrane),
+        ("mortar_hard_sample_to_codes", Model::Folded),
+        ("mortar_bass_sample_to_codes", Model::Glide),
+        ("mortar_layer_sample_to_codes", Model::Layered),
+        ("mortar_simmons_sample_to_codes", Model::Filtered),
+        ("mortar_resonant_sample_to_codes", Model::Bridged),
+    ] {
+        let mut voice = Voice::new(47_619);
+        voice.set_params(&Params::mortar(sound(model)));
+        group.bench_function(name, |bencher| {
+            bencher.iter(|| {
+                let samples = voice.next_sample();
+                black_box(samples.map(|level| output.to_code(level)))
+            });
+        });
+    }
+    let params = Params::mortar(sound(Model::Fm));
+    group.bench_function("mortar_setup", |bencher| {
+        bencher.iter(|| black_box(Setup::new(black_box(&params), 47_619)));
+    });
+    let mut app = Standalone::new(MortarApp::new());
+    let input = InputSnapshot::default();
+    let mut tone = 0;
+    group.bench_function("mortar_update_drawing", |bencher| {
+        bencher.iter(|| {
+            tone = 1_000 - tone;
+            let _ = app.set(Setting::Tone as usize, ParamValue::Number(tone));
+            black_box(app.update(black_box(&input)))
+        });
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
     engine_tick,
@@ -462,6 +526,7 @@ criterion_group!(
     conversions,
     voice,
     acidity_voice,
-    entropic_voice
+    entropic_voice,
+    mortar_voice
 );
 criterion_main!(benches);

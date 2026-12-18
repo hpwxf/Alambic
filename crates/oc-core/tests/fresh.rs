@@ -13,6 +13,7 @@ use oc_core::apps::diagnostic::DiagnosticApp;
 use oc_core::apps::entropic::EntropicApp;
 use oc_core::apps::gfx_demo::GfxDemoApp;
 use oc_core::apps::melody::MelodyApp;
+use oc_core::apps::mortar::MortarApp;
 use oc_core::apps::notes::NotesApp;
 use oc_core::apps::nothing::NothingApp;
 use oc_core::apps::ratchet::RatchetApp;
@@ -42,6 +43,7 @@ fn by_value(id: AppId) -> Instance {
         AppId::Recorder => Instance::Recorder(RecorderApp::new()),
         AppId::Contour => Instance::Contour(ContourApp::new()),
         AppId::Catalyst => Instance::Catalyst(CatalystApp::new()),
+        AppId::Mortar => Instance::Mortar(MortarApp::new()),
     }
 }
 

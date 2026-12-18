@@ -20,6 +20,7 @@
 )]
 
 use oc_core::apps::diagnostic::DiagnosticApp;
+use oc_core::apps::mortar::dsp::{Hit, Model, Mortar};
 use oc_core::apps::param::ParamValue;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
@@ -139,4 +140,37 @@ fn a_cv_applet_plays_the_same_levels() {
     let scenes: Vec<_> = (0..600).map(|_| ratchet.update(&tick())).collect();
     let sum = checksum(&scenes, Route::first(ratchet.output_ports().len()), 48);
     assert_eq!(sum, 0x88d4_4f77_cee2_7f25, "RATCHET: {sum:#018x}");
+}
+
+#[test]
+fn mortar_plays_the_same_samples() {
+    // Each model struck in turn, accented then not, swept, coloured,
+    // clicked and driven, a `LEVEL` moved under way: the voice kept across.
+    let mut scenes = Vec::new();
+    let mut strike = 0_u8;
+    for model in Model::ALL {
+        for accented in [true, false] {
+            strike += 1;
+            let hit = Mortar {
+                model,
+                frequency: 55_000,
+                decay_ms: 300,
+                sweep: 24,
+                bend_ms: 10,
+                tone: 600,
+                click: 400,
+                drive: 300,
+                accent: 500,
+                amplitude: 3_000,
+                hit: Hit { strike, accented },
+            };
+            scenes.push(Params::mortar(hit));
+            scenes.push(Params::mortar(Mortar {
+                amplitude: 2_000,
+                ..hit
+            }));
+        }
+    }
+    let sum = checksum(&scenes, Route::first(1), 1_024);
+    assert_eq!(sum, 0xc18c_168a_d46c_566f, "MORTAR: {sum:#018x}");
 }
