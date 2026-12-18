@@ -13,6 +13,7 @@
 //! it: `README.md` beside this file.
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use crate::apps::common::level::{LEVEL_RATE, LEVEL_SPEC, MAX_LEVEL_MV, level_text};
@@ -435,7 +436,13 @@ impl App for ToneApp {
         ToneApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         ToneApp::render(self, frame, context, assigned);
     }
 }

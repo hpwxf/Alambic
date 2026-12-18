@@ -1839,16 +1839,11 @@ impl App for WeaveApp {
         WeaveApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
-        WeaveApp::render(self, frame, context, assigned, &mut Layout::new());
-    }
-
-    fn render_cached(
+    fn render(
         &self,
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _memory: Option<&[i16]>,
         cache: &mut RenderCache,
     ) {
         WeaveApp::render(self, frame, context, assigned, cache.weave());
@@ -2703,10 +2698,10 @@ mod tests {
         app.set(5, ParamValue::Number(100)).unwrap();
         let mut cache = RenderCache::Empty;
         let mut frame = FrameBuffer::new();
-        app.render_cached(&mut frame, &context(), &mut cache);
+        app.render_with_cache(&mut frame, &context(), &mut cache);
         let kept = cache.weave().clone();
         assert!(kept.drawn.is_some());
-        app.render_cached(&mut frame, &context(), &mut cache);
+        app.render_with_cache(&mut frame, &context(), &mut cache);
         assert_eq!(*cache.weave(), kept);
     }
 
@@ -2732,7 +2727,7 @@ mod tests {
         let mut cache = RenderCache::Empty;
         let mut frame = FrameBuffer::new();
         for app in [&first, &second, &first] {
-            app.render_cached(&mut frame, &context(), &mut cache);
+            app.render_with_cache(&mut frame, &context(), &mut cache);
             let mut alone = FrameBuffer::new();
             app.render(&mut alone, &context());
             assert!(frame == alone, "each its own steps");
@@ -2744,7 +2739,7 @@ mod tests {
         let app = Standalone::new(WeaveApp::new());
         let mut cache = RenderCache::Empty;
         cache.screensaver();
-        app.render_cached(&mut FrameBuffer::new(), &context(), &mut cache);
+        app.render_with_cache(&mut FrameBuffer::new(), &context(), &mut cache);
         assert!(matches!(cache, RenderCache::Weave(_)));
     }
 

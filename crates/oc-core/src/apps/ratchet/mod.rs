@@ -36,6 +36,7 @@
 pub mod burst;
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use self::burst::{
@@ -977,7 +978,13 @@ impl App for RatchetApp {
         RatchetApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         RatchetApp::render(self, frame, context, assigned);
     }
 

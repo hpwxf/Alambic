@@ -39,6 +39,7 @@ use crate::modulation::Rate;
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::render_cache::RenderCache;
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
@@ -786,7 +787,13 @@ impl App for CatalystApp {
         CatalystApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         CatalystApp::render(self, frame, context, assigned);
     }
 

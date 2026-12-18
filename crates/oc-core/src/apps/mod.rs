@@ -598,8 +598,15 @@ pub trait App: Any {
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params;
 
     /// Draws the applet's screen, its CV assignments as `assigned` holds
-    /// them.
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>);
+    /// them; what its drawing hands on from one frame to the next in the
+    /// render `cache` (journal/D-071), its own part taken there, if any.
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    );
 
     /// Whether the applet borrows the arena (journal/D-062): the host then
     /// calls [`Self::update_with_memory`] and [`Self::render_with_memory`]
@@ -629,23 +636,9 @@ pub trait App: Any {
         context: &TickContext,
         assigned: &Assignments<'_>,
         _memory: Option<&[i16]>,
+        cache: &mut RenderCache,
     ) {
-        self.render(frame, context, assigned);
-    }
-
-    /// Draws the screen as [`Self::render_with_memory`] does, with the
-    /// render cache (journal/D-071) to hand on what the drawing computed
-    /// from one frame to the next, the way the host draws the instance in
-    /// front. [`Self::render_with_memory`] by default.
-    fn render_cached(
-        &self,
-        frame: &mut FrameBuffer,
-        context: &TickContext,
-        assigned: &Assignments<'_>,
-        memory: Option<&[i16]>,
-        _cache: &mut RenderCache,
-    ) {
-        self.render_with_memory(frame, context, assigned, memory);
+        self.render(frame, context, assigned, cache);
     }
 
     /// The outputs it writes, in the order of the lanes of the sound it
@@ -1770,7 +1763,7 @@ impl AppHost {
         let lent = (self.lease == Some(self.focus)).then_some(memory);
         match &self.edited {
             Some((at, copy)) if *at == self.focus => {
-                copy.app().render_cached(
+                copy.app().render_with_memory(
                     frame,
                     context,
                     &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
@@ -1778,7 +1771,7 @@ impl AppHost {
                     cache,
                 );
             }
-            _ => self.focused().render_cached(
+            _ => self.focused().render_with_memory(
                 frame,
                 context,
                 &self.assigns.view(owner_at(self.focus)),

@@ -603,7 +603,7 @@ fn weave(criterion: &mut Criterion) {
     group.bench_function("render", |bencher| {
         let mut cache = RenderCache::Empty;
         bencher.iter(|| {
-            app.render_cached(&mut frame, &context, &mut cache);
+            app.render_with_cache(&mut frame, &context, &mut cache);
             black_box(frame.lit_pixels())
         });
     });
@@ -613,7 +613,7 @@ fn weave(criterion: &mut Criterion) {
         bencher.iter_batched_ref(
             || RenderCache::Empty,
             |cache| {
-                app.render_cached(&mut frame, &context, cache);
+                app.render_with_cache(&mut frame, &context, cache);
                 black_box(frame.lit_pixels())
             },
             criterion::BatchSize::SmallInput,

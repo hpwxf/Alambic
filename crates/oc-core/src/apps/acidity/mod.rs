@@ -30,6 +30,7 @@ pub mod generator;
 pub mod trace;
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use self::dsp::{
@@ -921,7 +922,13 @@ impl App for AcidityApp {
         AcidityApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         AcidityApp::render(self, frame, context, assigned);
     }
 }

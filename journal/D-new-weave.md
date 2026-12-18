@@ -335,9 +335,10 @@ names the applet `RHYTHM`, does not find it.
 * Marked with all it was laid out from, rather than folded: the cache serves whichever instance is in front, and
   sessions after one another, where a fold could match another instance's loop; the 96 bytes more are the cache's,
   taken in place each frame, and the layout reads the weights and durations from it rather than copying them.
-* Laid out out of line: the deepest stack path from `main` goes from 12 096 to 11 912 bytes. A frame drawn through
-  `App::render` without the cache, which only tests do, still lays out on the stack: 360 bytes more, and the
-  deepest applet method. The code: `WEAVE` 16 bytes smaller, the image 240 bytes larger, `render_cached` in every
-  applet's table.
+* Laid out out of line, and `App::render` receiving the cache, so that no drawing lays out on the stack: the deepest
+  stack path from `main` goes from 12 096 to 11 576 bytes, 4 048 free, the deepest applet method from 2 544 to
+  2 352. The code: `WEAVE` 64 bytes smaller, the image 4 bytes smaller.
 * Measured on the host (`cargo bench --bench engine -- weave`): a frame with its layout kept 4.5 µs, unchanged; laid
-  out anew 10.1 µs. Not yet measured on the module.
+  out anew 10.1 µs. On the module, the setting of [R9](#r9) (32 steps, `1/256T` in place of `FREE`) for 90 s each,
+  the cache lent through a method of its own: a frame 128 to 134 µs, at most 349 µs with `CHANGE 100 %`; a group's
+  start at most 180 to 189 µs; the slowest tick 323 µs, 530 µs with `CHANGE 100 %`.

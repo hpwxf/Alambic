@@ -23,6 +23,7 @@ pub mod dsp;
 pub mod generator;
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use self::dsp::{FULL, OFFSETS, Part, SQUARE_WIDTH, Supersaw, detune_curve, voice_gains};
@@ -686,7 +687,13 @@ impl App for SupersawApp {
         SupersawApp::update(self, input, assigned)
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         SupersawApp::render(self, frame, context, assigned);
     }
 }

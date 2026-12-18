@@ -50,10 +50,10 @@ to the next.
   data marked with what it was computed for (a frame's rank, a table ready), which it checks before reading. Its
   part may come from an earlier session of the same screen, the engine emptying the block only on reset; within a
   frame, a user's steps hand each other their results through it;
-* the applet in front is a user ([R-new-applet-user](#r-new-applet-user)): the host draws it through
-  `App::render_cached`, the cache lent with the arena, which by default draws as `App::render_with_memory` does; one
-  part for the applet, whichever instance is in front, so that its mark says which instance's drawing it holds, or
-  all it was computed from.
+* the applet in front is a user ([R-new-applet-user](#r-new-applet-user)): `App::render` and
+  `App::render_with_memory` receive the cache, the host lending the engine's, and an applet with nothing to keep
+  leaves it; one part per applet, whichever instance is in front, so that its mark says which instance's drawing it
+  holds, or all it was computed from.
 
 ## 4. Why
 
@@ -90,8 +90,10 @@ flames and a band's field of fire.
 ### R-new-applet-user — 2026-12-18: the applet in front a user
 
 * `WEAVE` kept the layout of its steps' screen in its own state, 168 bytes that made it the largest applet, every
-  instance as large (D-038), for what only its drawing in front reads. The host now draws the instance in front
-  through `App::render_cached`, the engine's cache lent; an applet that has nothing to keep there leaves the
-  default, which draws as before. `WEAVE`'s part, its layout and all it was laid out from, serves whichever of its
-  instances is in front, and is laid out anew when another's, or anything it was laid out from, is drawn
-  ([D-new-weave](D-new-weave.md)).
+  instance as large (D-038), for what only its drawing in front reads. `App::render` now receives the render cache,
+  the host lending the engine's; an applet that has nothing to keep there leaves it. `WEAVE`'s part, its layout and
+  all it was laid out from, serves whichever of its instances is in front, and is laid out anew when another's, or
+  anything it was laid out from, is drawn ([D-new-weave](D-new-weave.md)).
+* The cache passed to `App::render` itself rather than to a method of its own beside it: a drawing without the
+  cache would have had to lay out on the stack, and the stack is counted at an applet's deepest method whatever
+  calls it; one method less in every applet's table too.

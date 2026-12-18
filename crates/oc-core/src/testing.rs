@@ -31,6 +31,7 @@ use crate::platform::{
     DigitalIn, Display, ENCODERS, MilliVolts, TRIGGER_CHANNELS, TriggerChannel,
 };
 use crate::playback::Player;
+use crate::render_cache::RenderCache;
 
 /// Button events with `button` firing on this tick, as a page's tests feed
 /// them: pressed and released through a reader, so that a button whose
@@ -715,7 +716,8 @@ impl<A: App> Standalone<A> {
 
     /// Draws its screen.
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        self.app.render(frame, context, &self.assigned());
+        self.app
+            .render(frame, context, &self.assigned(), &mut RenderCache::Empty);
     }
 
     /// Runs one tick with the arena lent or refused, as the host does for
@@ -725,16 +727,15 @@ impl<A: App> Standalone<A> {
             .update_with_memory(input, &mut self.pool.read_view(STANDALONE, input), memory)
     }
 
-    /// Draws its screen as the host draws the instance in front, with the
-    /// render cache `cache` (journal/D-071).
-    pub fn render_cached(
+    /// Draws its screen with the render cache `cache`, as the host draws
+    /// the instance in front from one frame to the next (journal/D-071).
+    pub fn render_with_cache(
         &self,
         frame: &mut FrameBuffer,
         context: &TickContext,
-        cache: &mut crate::render_cache::RenderCache,
+        cache: &mut RenderCache,
     ) {
-        self.app
-            .render_cached(frame, context, &self.assigned(), None, cache);
+        self.app.render(frame, context, &self.assigned(), cache);
     }
 
     /// Draws its screen, the arena to read.
@@ -744,8 +745,13 @@ impl<A: App> Standalone<A> {
         context: &TickContext,
         memory: Option<&[i16]>,
     ) {
-        self.app
-            .render_with_memory(frame, context, &self.assigned(), memory);
+        self.app.render_with_memory(
+            frame,
+            context,
+            &self.assigned(),
+            memory,
+            &mut RenderCache::Empty,
+        );
     }
 
     /// Observable `index` now.

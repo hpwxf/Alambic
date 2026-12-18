@@ -44,6 +44,7 @@ use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_LEFT, row_highlight, s
 use crate::gfx::{self, Ink};
 use crate::modulation::pool::{Assignments, AssignmentsMut};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::render_cache::RenderCache;
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
@@ -1151,7 +1152,13 @@ impl App for RecorderApp {
         RecorderApp::update(self, input, Some(memory)).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, _context: &TickContext, _assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _context: &TickContext,
+        _assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         RecorderApp::render(self, frame, None);
     }
 
@@ -1161,6 +1168,7 @@ impl App for RecorderApp {
         _context: &TickContext,
         _assigned: &Assignments<'_>,
         memory: Option<&[i16]>,
+        _cache: &mut RenderCache,
     ) {
         RecorderApp::render(self, frame, memory);
     }

@@ -14,6 +14,7 @@
 //! beside this file.
 
 use crate::apps::fresh::{self, Blank, Unstarted};
+use crate::render_cache::RenderCache;
 use core::fmt::Write as _;
 
 use crate::gfx::Point;
@@ -203,7 +204,13 @@ impl App for ScopeApp {
         ScopeApp::update(self, input).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, _assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        _assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         ScopeApp::render(self, frame, context);
     }
 }

@@ -51,6 +51,7 @@ use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, Rate};
 use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::render_cache::RenderCache;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
@@ -1136,7 +1137,13 @@ impl App for NotesApp {
         NotesApp::update(self, input, assigned).into()
     }
 
-    fn render(&self, frame: &mut FrameBuffer, context: &TickContext, assigned: &Assignments<'_>) {
+    fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        _cache: &mut RenderCache,
+    ) {
         NotesApp::render(self, frame, context, assigned);
     }
 
