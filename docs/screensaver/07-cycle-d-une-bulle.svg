@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 290" role="img" aria-label="Une bulle naît sur un site du verre, gonfle accrochée, se détache, monte en accélérant, en oscillant de plus en plus et en grossissant, suivie de deux petites bulles."><rect width="420" height="290" fill="#ffffff"/>
+        <g font-size="12.5" fill="#1d1411" font-family="Helvetica,Arial,sans-serif">
+          <path d="M-100 40 A520 520 0 0 0 520 40" fill="#2f7f8c" opacity=".2"/>
+          <path d="M-100 40 A520 520 0 0 0 520 40" fill="none" stroke="#1d1411" stroke-width="2"/>
+          <circle cx="160" cy="250" r="3" fill="#e5481b"/>
+          <circle cx="182" cy="245" r="5" fill="none" stroke="#1d1411" stroke-width="1.5"/>
+          <circle cx="210" cy="234" r="12" fill="none" stroke="#1d1411" stroke-width="1.5"/>
+          <circle cx="216" cy="190" r="13" fill="none" stroke="#1d1411" stroke-width="1.5"/>
+          <circle cx="200" cy="140" r="14" fill="none" stroke="#1d1411" stroke-width="1.5"/>
+          <circle cx="232" cy="72" r="16" fill="none" stroke="#1d1411" stroke-width="1.5"/>
+          <circle cx="226" cy="66" r="1.8" fill="#1d1411"/>
+          <g fill="none" stroke="#1d1411"><circle cx="228" cy="104" r="2.5"/><circle cx="236" cy="118" r="2.5"/></g>
+          <path d="M210 222 C218 205 214 200 216 190 S202 155 200 140 S236 90 232 72" fill="none" stroke="#e5481b" stroke-dasharray="3 4"/>
+          <text x="40" y="268" fill="#e5481b">site de nucléation</text>
+          <text x="236" y="250">0–35 % : gonfle, accrochée</text>
+          <text x="236" y="266" fill="#6d5d56">0,8 → 4 px</text>
+          <text x="236" y="194">se détache</text>
+          <text x="40" y="140">monte en accélérant,</text>
+          <text x="40" y="156">oscille de plus en plus</text>
+          <text x="256" y="76">grossit (4 → 5,5 px), reflet</text>
+          <text x="250" y="122" fill="#6d5d56">sillage</text>
+        </g>
+      </svg>

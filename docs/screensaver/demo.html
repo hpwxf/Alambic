@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculs de l'économiseur</title>
+<!-- Démo autonome : ouvrir ce fichier dans un navigateur. L'animation est une reconstruction en flottants
+     du calcul de crates/oc-core/src/screensaver/ ; le texte est celui de economiseur-d-ecran.md. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#140c0a);--ink:light-dark(#1d1411,#f2e8e3);--mut:light-dark(#6d5d56,#b8a79f);--line:light-dark(#eadfda,#33241f);--soft:light-dark(#fbf4f0,#1d120f);--acc:#e5481b;--sup:light-dark(#b0632b,#d88d52);--liq:light-dark(#2f7f8c,#5fb4c2);--deep:#2a0f0a;--deepink:#f7ede7}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(34px,5vw,50px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:700;margin-top:.2em}
+h3{font-size:20px;font-weight:600;margin-top:1.4em}
+p{margin:0 0 1em;max-width:70ch}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
+code{overflow-wrap:anywhere;background:var(--soft);padding:0 .25em;border-radius:3px}
+a{color:var(--acc)}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--deep);color:var(--deepink)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.hero p{color:#e4d2c9}
+.lead{font-size:19px}
+.screen{background:#050505;border-radius:10px;padding:clamp(10px,1.6vw,18px);box-shadow:0 0 0 2px #4a2219,0 18px 40px #0008}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:3px}
+.cap{font-size:14px;color:#cdb8ae;margin-top:8px;min-height:2.6em}
+.ctl{display:grid;gap:14px;margin-top:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-size:15px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+button,.seg label{font:600 15px "Source Sans 3",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #6b3a2c;background:#3a1710;color:var(--deepink);cursor:pointer}
+button:focus-visible,.seg input:focus-visible+label,input:focus-visible{outline:3px solid #ffb08f;outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{display:inline-flex;align-items:center}
+.seg input:checked+label{background:var(--acc);border-color:var(--acc);color:#fff}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(5vw,16px)}
+.nav .scroll{display:flex;gap:18px;white-space:nowrap;max-width:1240px;margin:0 auto}
+.nav a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:6px 0}
+.nav a:hover{color:var(--acc)}
+@media(max-width:900px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.nav{position:static}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:start}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+figure{margin:1.2em 0}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:15px;color:var(--mut);margin-top:6px;max-width:70ch}
+.alt{background:var(--soft)}
+.eq{font-family:"JetBrains Mono",monospace;font-size:15px;background:var(--soft);border-left:3px solid var(--sup);padding:10px 14px;margin:0 0 1em;overflow-x:auto;white-space:pre}
+.alt .eq{background:var(--bg)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-family:Archivo,sans-serif;font-weight:600;font-size:15px}
+td.ok{color:var(--liq);font-weight:600}td.no{color:var(--acc);font-weight:600}
+.steps{display:grid;gap:14px;counter-reset:s}
+.step{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.step b{font-family:Archivo,sans-serif;font-size:17px}
+@media(max-width:700px){.step{grid-template-columns:minmax(0,1fr);gap:4px}}
+.bars{display:grid;gap:8px;margin:1em 0}
+.bar{display:grid;grid-template-columns:minmax(0,16em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:15px}
+.bar .t{height:22px;background:var(--line);border-radius:3px;position:relative}
+.bar .t i{display:block;height:100%;background:var(--sup);border-radius:3px}
+.bar.win .t i{background:var(--acc)}
+.bar .t:after{content:"";position:absolute;top:-4px;bottom:-4px;left:calc(100%/2.4);border-left:2px dashed var(--ink);opacity:.6}
+.bar span:last-child{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 4em}.bar .t{grid-column:1/-1;grid-row:2}}
+.big{font-family:Archivo,sans-serif;font-size:clamp(38px,5vw,56px);font-weight:700;color:var(--acc);line-height:1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;margin:1em 0 1.4em}
+.kpis div{border-top:3px solid var(--acc);padding-top:8px}
+.kpis small{display:block;font-size:15px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mut);margin-top:6px}
+.chips span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.mem{display:flex;height:34px;border-radius:4px;overflow:hidden;margin:.6em 0;font-size:14px;font-weight:600;color:#fff}
+.mem div{display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+  <div>
+    <div class="screen"><canvas id="cv" width="768" height="384" role="img" aria-label="L'économiseur rendu image par image : le fond de la cucurbite en arc, le liquide qui bout dedans, les flammes qui lèchent le verre par-dessous."></canvas></div>
+    <div class="cap" id="cap"></div>
+  </div>
+  <div>
+    <h1>Les calculs de l'économiseur</h1>
+    <p class="lead">Ce n'est pas une simulation physique. Chaque image est une fonction pure de son rang dans une boucle de 480 images : aucune équation de fluide ni de combustion n'est résolue, rien ne passe d'une image à la suivante.</p>
+    <p>Chaque couche imite un phénomène réel avec un procédé de dessin simple :</p>
+    <ul>
+      <li>le feu : des chemins sur lesquels on tamponne des disques, lus comme des metaballs ;</li>
+      <li>le liquide : deux ondes sinusoïdales tramées ;</li>
+      <li>les bulles : des cycles de vie paramétrés.</li>
+    </ul>
+    <p>Le découpage en 49 ticks ne change aucun pixel. Ce qu'il a coûté en complexité, c'est de quoi reprendre le travail là où le tick précédent l'a laissé.</p>
+    <div class="ctl">
+      <div class="row"><button id="play" type="button">Pause</button><label for="frame">Image <span id="fl">0</span> / 479</label></div>
+      <input id="frame" type="range" min="0" max="479" value="0">
+      <div class="seg" role="radiogroup" aria-label="Calque affiché">
+        <input type="radio" name="mode" id="m-img" value="img" checked><label for="m-img">Image</label>
+        <input type="radio" name="mode" id="m-field" value="field"><label for="m-field">Champ du feu</label>
+        <input type="radio" name="mode" id="m-path" value="path"><label for="m-path">Chemins des flammes</label>
+        <input type="radio" name="mode" id="m-zone" value="zone"><label for="m-zone">Zones du verre</label>
+      </div>
+      <label for="step">Construction de l'image, étape <span id="sl">49</span> / 49</label>
+      <input id="step" type="range" min="0" max="49" value="49">
+    </div>
+  </div>
+</div>
+</header>
+
+<nav class="nav" aria-label="Sections"><div class="scroll">
+  <a href="#principe">Principe</a><a href="#geometrie">Géométrie</a><a href="#feu">Feu</a><a href="#liquide">Liquide et bulles</a><a href="#physique">Part de physique</a><a href="#entiers">En entiers</a><a href="#ticks">Découpage en ticks</a><a href="#mesures">Mesures</a>
+</div></nav>
+
+<section class="band" id="principe"><div class="wrap two">
+  <div>
+    <h2>Une image est une fonction du temps, pas un état qui évolue</h2>
+    <p>Le prototype Python a fixé la règle : toutes les fréquences de la scène sont des nombres entiers de tours sur 24 secondes. À 20 images par seconde, l'image 480 est donc identique à l'image 0 et la boucle se referme sans raccord.</p>
+    <p>Le firmware garde cette propriété : <code>draw(rang)</code> ne dépend que du rang. Trois conséquences :</p>
+    <ul>
+      <li><b>aucun état de simulation</b> : l'état de l'économiseur tient en 8 octets (rang, étape, temps attendu) ;</li>
+      <li><b>tests exhaustifs</b> : on vérifie l'usure de l'OLED et l'empreinte des pixels sur les 480 images, toutes ;</li>
+      <li><b>découpage libre</b> : on peut couper le calcul d'une image où l'on veut, l'arrêter, le reprendre au début, sans rien rattraper.</li>
+    </ul>
+    <p>Les constantes de la scène (pied et longueur de chaque langue, sites des bulles, étincelles) ne sont stockées nulle part. Elles sont retirées d'un hachage de leur graine chaque fois qu'on en a besoin. Ce hachage, <code>lowbias32</code>, remplace le générateur aléatoire du prototype.</p>
+  </div>
+  <figure>
+    <svg viewBox="0 0 520 300" role="img" aria-label="Le rang de l'image donne l'instant ; l'instant donne la position du verre, des langues, des bulles ; chaque couche produit ses pixels ; aucune flèche ne revient vers l'image suivante.">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <g font-size="13" fill="currentColor" font-family="Source Sans 3,sans-serif">
+        <rect x="10" y="120" width="96" height="52" rx="6" fill="none" stroke="currentColor"/>
+        <text x="58" y="142" text-anchor="middle" font-weight="600">rang f</text><text x="58" y="160" text-anchor="middle">0 … 479</text>
+        <rect x="150" y="120" width="110" height="52" rx="6" fill="none" stroke="currentColor"/>
+        <text x="205" y="142" text-anchor="middle" font-weight="600">angles</text><text x="205" y="160" text-anchor="middle">k·f / 480 tour</text>
+        <line x1="106" y1="146" x2="148" y2="146" stroke="currentColor" marker-end="url(#ar)"/>
+        <g>
+          <rect x="310" y="14" width="200" height="40" rx="6" fill="var(--acc)" opacity=".16"/><text x="320" y="39">feu : langues, flammèches</text>
+          <rect x="310" y="64" width="200" height="40" rx="6" fill="var(--acc)" opacity=".1"/><text x="320" y="89">étincelles</text>
+          <rect x="310" y="114" width="200" height="40" rx="6" fill="var(--sup)" opacity=".18"/><text x="320" y="139">verre : position, tirets</text>
+          <rect x="310" y="164" width="200" height="40" rx="6" fill="var(--liq)" opacity=".18"/><text x="320" y="189">liquide : deux ondes</text>
+          <rect x="310" y="214" width="200" height="40" rx="6" fill="var(--liq)" opacity=".12"/><text x="320" y="239">bulles : cycles de vie</text>
+        </g>
+        <g stroke="currentColor" fill="none">
+          <path d="M260 146C285 146 285 34 308 34" marker-end="url(#ar)"/><path d="M260 146C285 146 285 84 308 84" marker-end="url(#ar)"/><path d="M260 146L308 134" marker-end="url(#ar)"/><path d="M260 146C285 146 285 184 308 184" marker-end="url(#ar)"/><path d="M260 146C285 146 285 234 308 234" marker-end="url(#ar)"/>
+        </g>
+        <text x="410" y="285" text-anchor="middle" fill="var(--mut)">→ 8 192 pixels de l'image f, rien de gardé</text>
+      </g>
+    </svg>
+    <figcaption>Le rang est la seule entrée. Toutes les animations sont des sinus d'angles <code>k·f/480</code> tours, k entier : 2 pour le balancement du verre, 28 à 44 pour le souffle d'une flamme, 150 à 210 pour son ondulation.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band alt" id="geometrie"><div class="wrap">
+  <h2>Un cercle hors de l'écran découpe l'image en anneaux</h2>
+  <div class="two">
+    <figure>
+      <svg viewBox="0 0 360 400" role="img" aria-label="Le fond de la cucurbite est un cercle de rayon 100 pixels dont le centre est 60 pixels au-dessus de l'écran ; seul son bas traverse l'écran de 128 par 64.">
+        <defs><clipPath id="scr"><rect x="50" y="250" width="256" height="128"/></clipPath></defs>
+        <g font-size="13" fill="currentColor" font-family="Source Sans 3,sans-serif">
+          <rect x="50" y="250" width="256" height="128" fill="var(--acc)" opacity=".18"/>
+          <circle cx="178" cy="130" r="200" fill="var(--liq)" opacity=".25" clip-path="url(#scr)"/>
+          <circle cx="178" cy="130" r="200" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <rect x="50" y="250" width="256" height="128" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M171 130h14M178 123v14" stroke="currentColor" stroke-width="2"/>
+          <line x1="178" y1="130" x2="319" y2="271" stroke="currentColor" stroke-dasharray="4 4"/>
+          <text x="256" y="186">R = 100 px</text>
+          <text x="190" y="120">centre (64, −60)</text>
+          <text x="190" y="104" fill="var(--mut)">oscille ±4 px, ±3 px</text>
+          <text x="178" y="296" text-anchor="middle">liquide</text>
+          <text x="80" y="362">feu</text><text x="266" y="362">feu</text>
+          <text x="178" y="396" text-anchor="middle" fill="var(--mut)">écran 128 × 64 (échelle ×2)</text>
+        </g>
+      </svg>
+      <figcaption>Le centre du verre est hors de l'écran. Il se balance de ±4 px en largeur et de ±3 px en hauteur, ce qui déplace tout le décor : c'est l'un des moyens de ne laisser aucun pixel allumé en permanence.</figcaption>
+    </figure>
+    <div>
+      <p>Pour chaque pixel, la distance <code>d</code> au centre du verre décide de la couche, du centre vers l'extérieur :</p>
+      <ul>
+        <li>le liquide ;</li>
+        <li>un anneau sombre ;</li>
+        <li>deux rangées de tirets, la paroi ;</li>
+        <li>un halo sombre ;</li>
+        <li>le feu.</li>
+      </ul>
+      <p>Les tirets des deux rangées défilent en sens contraires, 7 et 9 px/s. Ça suggère un reflet sur le verre, et aucun pixel de la paroi ne reste allumé.</p>
+      <p>Le firmware ne calcule pas cette distance pour chacun des 8 192 pixels. Il calcule, une fois par ligne, les colonnes comprises dans chaque cercle avec une racine carrée entière (<code>isqrt</code>). La classification d'un pixel se réduit alors à des comparaisons de colonnes.</p>
+    </div>
+  </div>
+  <figure>
+    <svg viewBox="0 0 720 150" role="img" aria-label="Coupe radiale de la paroi : liquide jusqu'à R moins 1,5 ; anneau sombre ; tirets intérieurs de R moins 0,5 à R plus 0,5 ; tirets extérieurs jusqu'à R plus 1,5 ; halo sombre jusqu'à R plus 3 ; feu au-delà ; marge des flammes à R plus 3,5.">
+      <g font-size="12.5" fill="currentColor" font-family="Source Sans 3,sans-serif">
+        <rect x="40" y="56" width="120" height="34" fill="var(--liq)" opacity=".35"/>
+        <rect x="160" y="56" width="80" height="34" fill="currentColor" opacity=".08"/>
+        <rect x="240" y="56" width="80" height="34" fill="var(--sup)" opacity=".45"/>
+        <rect x="320" y="56" width="80" height="34" fill="var(--sup)" opacity=".7"/>
+        <rect x="400" y="56" width="120" height="34" fill="currentColor" opacity=".08"/>
+        <rect x="520" y="56" width="160" height="34" fill="var(--acc)" opacity=".45"/>
+        <line x1="560" y1="44" x2="560" y2="102" stroke="var(--acc)" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="100" y="44" text-anchor="middle">liquide</text>
+        <text x="200" y="30" text-anchor="middle">anneau sombre</text>
+        <text x="280" y="44" text-anchor="middle">tirets ← 7 px/s</text>
+        <text x="360" y="30" text-anchor="middle">tirets → 9 px/s</text>
+        <text x="460" y="44" text-anchor="middle">halo sombre</text>
+        <text x="620" y="30" text-anchor="middle">feu</text>
+        <text x="566" y="116">marge des flammes</text>
+        <g fill="var(--mut)" text-anchor="middle">
+          <text x="160" y="110">R−1,5</text><text x="240" y="110">R−0,5</text><text x="320" y="110">R+0,5</text><text x="400" y="110">R+1,5</text><text x="520" y="110">R+3</text><text x="560" y="136">R+3,5</text>
+        </g>
+        <text x="40" y="140" fill="var(--mut)">distance au centre du verre →</text>
+      </g>
+    </svg>
+    <figcaption>Coupe radiale de la paroi, une unité de distance pour 80 points du dessin. Le calque « Zones du verre » de l'image en haut de page colore exactement ces anneaux.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="feu"><div class="wrap">
+  <h2>Le feu : des chemins, des disques, un seuil</h2>
+  <p>Le prototype a d'abord essayé le « Doom fire » : un automate cellulaire où chaque pixel hérite de la chaleur du pixel en dessous en refroidissant. En 1 bit, le résultat était illisible. Le feu retenu est fait de 19 <b>langues</b>, une tous les 8 pixels, de la gauche hors de l'écran jusqu'à la droite hors de l'écran.</p>
+  <div class="two">
+    <figure>
+      <svg viewBox="0 0 420 310" role="img" aria-label="Une langue part du bas, monte, touche la marge du verre, glisse le long de sa tangente, puis se redresse quand le verre s'éloigne ; des disques de plus en plus petits sont tamponnés le long du chemin.">
+        <g font-size="12.5" fill="currentColor" font-family="Source Sans 3,sans-serif">
+          <path d="M-60 120 A470 470 0 0 0 480 120" fill="var(--liq)" opacity=".18"/>
+          <path d="M-60 120 A470 470 0 0 0 480 120" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M-70 138 A490 490 0 0 0 490 138" fill="none" stroke="var(--acc)" stroke-dasharray="5 4"/>
+          <g fill="var(--acc)" opacity=".28">
+            <circle cx="300" cy="300" r="22"/><circle cx="300" cy="270" r="20"/><circle cx="300" cy="242" r="17"/><circle cx="318" cy="219" r="14"/><circle cx="346" cy="211" r="12"/><circle cx="372" cy="203" r="10"/><circle cx="392" cy="182" r="8"/><circle cx="400" cy="156" r="6"/><circle cx="404" cy="132" r="4"/>
+          </g>
+          <circle cx="408" cy="106" r="5" fill="var(--acc)" opacity=".6"/>
+          <path d="M300 300V232C304 222 316 218 334 214S368 206 380 200C392 192 398 178 400 160S403 132 404 124" fill="none" stroke="var(--acc)" stroke-width="2.5"/>
+          <text x="120" y="80">fond du verre</text>
+          <text x="10" y="168" fill="var(--acc)">marge R + 3,5</text>
+          <text x="170" y="298">pied, dérive ±3 px</text>
+          <text x="164" y="258">monte : d ← 0,85·d + 0,15·↑</text>
+          <text x="178" y="200">glisse sur la tangente</text>
+          <text x="196" y="216">(pente vers le bas ≤ 0,1)</text>
+          <text x="262" y="128">se redresse</text>
+          <text x="262" y="102">flammèche</text>
+        </g>
+      </svg>
+      <figcaption>Un pas d'un pixel par point. Quand le point suivant tomberait dans la marge, on le ramène sur le cercle de marge. La direction devient alors la tangente orientée vers l'extérieur, et la flamme « lèche » le verre.</figcaption>
+    </figure>
+    <div>
+      <h3>Le chemin d'une langue</h3>
+      <div class="eq">longueur L = L₀ · (0,72 + 0,2·sin(souffle) + 0,1·sin(vacillement))
+pas s = 0 … L, u = s / L
+écart latéral = 1,6 · u · sin(0,4·s − ω·t + φ)
+rayon du disque r = r₀ · (1 − u)^0,6 + 0,5</div>
+      <p>Chaque langue a ses propres paramètres :</p>
+      <ul>
+        <li><b>L₀</b> : à peu près la distance entre le sol et le verre au-dessus de son pied ;</li>
+        <li><b>r₀</b> : entre 4 et 6,5 px ;</li>
+        <li><b>trois fréquences</b> : un souffle lent (1,2 à 1,8 Hz), un vacillement (2,3 à 3,3 Hz) et une ondulation (6 à 9 Hz).</li>
+      </ul>
+      <p>L'écart latéral est une onde qui remonte la flamme, nulle au pied et maximale à la pointe. Le rayon s'effile jusqu'à un demi-pixel.</p>
+      <h3>Les flammèches et les étincelles</h3>
+      <p>Pendant 45 % de chacun de ses cycles (12 à 24 par boucle), une langue lâche une <b>flammèche</b> : un disque lourd (poids 0,9) qui part de la pointe, monte de 8 px en ondulant et rétrécit de 2,4 à 0,4 px. Comme le champ est une somme, la flammèche reste soudée à la flamme au départ, puis s'en détache d'elle-même.</p>
+      <p>Douze <b>étincelles</b> d'un seul pixel montent depuis le feu, s'écartent du centre et clignotent une image sur quatre.</p>
+    </div>
+  </div>
+
+  <h3>Metaballs : le contour vient de la somme, pas des disques</h3>
+  <div class="two">
+    <figure>
+      <svg id="kern" viewBox="0 0 640 230" role="img" aria-label="Deux disques voisins ajoutent chacun une bosse au champ ; leur somme franchit le seuil 0,25 sur une seule plage continue : les deux disques fusionnent en une seule forme.">
+        <g font-size="12.5" fill="currentColor" font-family="Source Sans 3,sans-serif">
+          <line x1="40" y1="190" x2="600" y2="190" stroke="currentColor" opacity=".5"/>
+          <rect id="litband" x="0" y="190" width="0" height="10" fill="var(--acc)"/>
+          <path id="kA" fill="none" stroke="var(--sup)" stroke-width="2" stroke-dasharray="5 4"/>
+          <path id="kB" fill="none" stroke="var(--sup)" stroke-width="2" stroke-dasharray="5 4"/>
+          <path id="kS" fill="none" stroke="var(--acc)" stroke-width="3"/>
+          <line id="thr" x1="40" x2="600" stroke="currentColor" stroke-dasharray="2 3"/>
+          <text id="thrl" x="604" text-anchor="end" dy="-6">seuil 0,25</text>
+          <text x="320" y="24" text-anchor="middle" fill="var(--acc)">somme</text>
+          <text x="104" y="160" fill="var(--sup)">disque A</text>
+          <text x="536" y="160" text-anchor="end" fill="var(--sup)">disque B</text>
+          <text x="320" y="216" text-anchor="middle">pixels dans la flamme</text>
+        </g>
+      </svg>
+      <figcaption>Chaque disque ajoute <code>poids · (1 − d²/r²)²</code> au champ, une bosse lisse qui tombe à zéro au bord. Deux disques proches font une forme unique : c'est le principe des metaballs (Blinn, 1982).</figcaption>
+    </figure>
+    <div>
+      <p>Le champ est une grille d'un octet par pixel, saturé à 255 (1,0). On le lit en deux règles :</p>
+      <ul>
+        <li><b>surface</b> : un pixel est « dans le feu » si le champ dépasse 0,25 ;</li>
+        <li><b>contour</b> : un pixel dans le feu dont l'un des quatre voisins ne l'est pas. Il s'allume, sauf pour 3 des 16 valeurs de la trame.</li>
+      </ul>
+      <p>À l'intérieur, la <b>hauteur</b> du champ est comparée à un seuil de Bayer 4 × 4 : plus le champ est haut, plus la tache est dense. C'est un tramage ordonné, comme en imprimerie.</p>
+      <p>Deux détails tiennent la promesse « aucun pixel allumé en continu » :</p>
+      <ul>
+        <li><b>la trame se déplace à chaque image</b> : son origine avance de 7 cases sur 16, et 7 est premier avec 16, donc chaque pixel voit passer les 16 seuils en 16 images ;</li>
+        <li><b>quatre seuils dépassent 1,0</b>, le maximum du champ : ils ne sont jamais atteints (barres ci-dessous).</li>
+      </ul>
+      <p>Les disques larges sont tamponnés un pas sur trois (dès 4 px de rayon) ou sur deux (dès 2 px), avec un poids triplé ou doublé. C'est la seule différence d'image avec le prototype. Elle ne se voit pas, car des disques espacés d'un pixel se recouvrent presque entièrement.</p>
+    </div>
+  </div>
+  <figure>
+    <svg id="thrs" viewBox="0 0 640 200" role="img" aria-label="Les seize seuils de la trame du feu vont de 0,33 à 1,17 ; les quatre derniers dépassent 1, le maximum du champ, et ne sont jamais atteints."><g font-size="12.5" fill="currentColor" font-family="Source Sans 3,sans-serif" id="thrg"></g></svg>
+    <figcaption>Seuils de la trame du feu, <code>0,33 + 0,056·b</code> pour b = 0 … 15. Le champ plafonne à 1,0. Les valeurs 12 à 15 restent éteintes à l'intérieur, et la rotation de la trame fait passer chaque pixel par elles.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band alt" id="liquide"><div class="wrap">
+  <h2>Le liquide : deux ondes croisées, des bulles à cycle de vie</h2>
+  <div class="two">
+    <div>
+      <h3>Convection tramée</h3>
+      <div class="eq">v = 0,5 + 0,5 · sin(0,21·x + 1,6·sin(0,15·y + ω₁t) + ω₂t)
+              · sin(0,27·y + 0,9·sin(0,11·x − ω₃t) + ω₄t)
+      + 0,15 · (y − y_c − 80) / 20          ← plus chaud au fond
+allumé si v > 0,72 + 0,28 · (Bayer + 0,5) / 16</div>
+      <p>C'est le produit de deux ondes planes, chacune déformée par un sinus de l'autre direction. Le produit dessine des cellules qui naissent, glissent et se défont, ce qui évoque des rouleaux de convection.</p>
+      <p>Un terme linéaire rend le bas du liquide plus clair, près de la paroi chauffée. La trame du liquide reste fixe, puisque c'est le motif qui bouge.</p>
+      <p>Le firmware lit deux sinus par pixel. Pour ne pas évaluer deux polynômes par pixel, il construit une table de 256 sinus sur la pile, pour chaque bande que le liquide atteint.</p>
+    </div>
+    <figure>
+      <svg viewBox="0 0 420 290" role="img" aria-label="Une bulle naît sur un site du verre, gonfle accrochée, se détache, monte en accélérant, en oscillant de plus en plus et en grossissant, suivie de deux petites bulles.">
+        <g font-size="12.5" fill="currentColor" font-family="Source Sans 3,sans-serif">
+          <path d="M-100 40 A520 520 0 0 0 520 40" fill="var(--liq)" opacity=".2"/>
+          <path d="M-100 40 A520 520 0 0 0 520 40" fill="none" stroke="currentColor" stroke-width="2"/>
+          <circle cx="160" cy="250" r="3" fill="var(--acc)"/>
+          <circle cx="182" cy="245" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="210" cy="234" r="12" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="216" cy="190" r="13" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="200" cy="140" r="14" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="232" cy="72" r="16" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="226" cy="66" r="1.8" fill="currentColor"/>
+          <g fill="none" stroke="currentColor"><circle cx="228" cy="104" r="2.5"/><circle cx="236" cy="118" r="2.5"/></g>
+          <path d="M210 222 C218 205 214 200 216 190 S202 155 200 140 S236 90 232 72" fill="none" stroke="var(--acc)" stroke-dasharray="3 4"/>
+          <text x="40" y="268" fill="var(--acc)">site de nucléation</text>
+          <text x="236" y="250">0–35 % : gonfle, accrochée</text>
+          <text x="236" y="266" fill="var(--mut)">0,8 → 4 px</text>
+          <text x="236" y="194">se détache</text>
+          <text x="40" y="140">monte en accélérant,</text>
+          <text x="40" y="156">oscille de plus en plus</text>
+          <text x="256" y="76">grossit (4 → 5,5 px), reflet</text>
+          <text x="250" y="122" fill="var(--mut)">sillage</text>
+        </g>
+      </svg>
+      <figcaption>Treize sites, un tous les 9 px, sur le fond du verre. La bulle s'écarte du verre le long de la normale. Sa période dure 1 à 3 s selon le site, et sa taille varie de ×0,7 à ×1,3.</figcaption>
+    </figure>
+  </div>
+  <p>Une bulle se dessine comme un anneau de 1,2 px d'épaisseur, vide à l'intérieur, et seulement dans le liquide. Au-delà de 2,5 px de rayon, un pixel de reflet s'ajoute en haut à gauche. Quand elle monte, deux petites bulles en croix la suivent.</p>
+</div></section>
+
+<section class="band" id="physique"><div class="wrap">
+  <h2>Une part de physique : des allures justes, aucun calcul physique</h2>
+  <p>Rien n'est résolu : ni écoulement, ni combustion, ni transfert de chaleur. Chaque mouvement est choisi pour <i>ressembler</i> au phénomène, souvent avec des ordres de grandeur réalistes. Voici, couche par couche, ce qui s'en inspire et ce qui reste un artifice.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Couche</th><th>Ce qui ressemble au réel</th><th>Ce qui est un artifice</th></tr></thead>
+    <tbody>
+      <tr><td>Flammes qui montent</td><td>La direction revient vers la verticale à chaque pas, comme un gaz chaud poussé par la flottabilité.</td><td>Aucune vitesse ni température. Le « retour à la verticale » est une moyenne pondérée de vecteurs.</td></tr>
+      <tr><td>Flammes qui lèchent le verre</td><td>Une flamme sous une paroi s'étale le long de celle-ci, puis repart vers le haut quand la paroi s'éloigne.</td><td>Pure géométrie : projection sur un cercle de marge, puis tangente.</td></tr>
+      <tr><td>Battement</td><td>Une onde remonte la flamme à 6–9 Hz. Les petites flammes réelles battent vers une dizaine de hertz (ordre de grandeur).</td><td>Un sinus. Amplitude, longueur d'onde et effilement sont choisis à l'œil.</td></tr>
+      <tr><td>Forme et fusion</td><td>Les langues voisines fusionnent. Des poches se détachent de la pointe, comme dans une flamme qui « bat ».</td><td>Les metaballs : une densité fictive, des seuils, une trame.</td></tr>
+      <tr><td>Convection</td><td>Plus chaud près du fond chauffé ; des cellules qui bougent.</td><td>Ni Navier–Stokes ni Rayleigh–Bénard : un produit de deux sinus.</td></tr>
+      <tr><td>Bulles</td><td>Nucléation sur des sites de la paroi chaude ; croissance accrochée, détachement ; montée qui accélère ; trajectoire qui oscille, comme celle des bulles de quelques millimètres.</td><td>Pas de vitesse limite : la montée accélère jusqu'en haut. La croissance pendant la montée est exagérée pour qu'on la voie.</td></tr>
+      <tr><td>Verre</td><td>Un reflet qui glisse sur une paroi épaisse.</td><td>Deux rangées de tirets à contresens, surtout là pour l'usure de l'OLED.</td></tr>
+      <tr><td>Balancement</td><td>—</td><td>Le verre oscille de quelques pixels : un mouvement de scène, et un moyen contre l'usure.</td></tr>
+    </tbody>
+  </table></div>
+  <p>En résumé, c'est un rendu procédural approché, guidé par l'observation et par une contrainte que la physique ignore : sur un OLED, aucun pixel ne doit rester allumé.</p>
+</div></section>
+
+<section class="band alt" id="entiers"><div class="wrap">
+  <h2>Le même dessin en entiers, au pixel près sur tous les backends</h2>
+  <p>Le prototype calcule en flottants (numpy). Le firmware fait tout en entiers 32 bits, pour deux raisons :</p>
+  <ul>
+    <li><b>des pixels identiques partout</b> : module, simulateur, VCV Rack et navigateur donnent les mêmes images. Les tests d'usure et l'empreinte valent donc pour tous ;</li>
+    <li><b>pas de racine en <code>f32</code></b> : <code>core</code>, sans bibliothèque standard, n'en fournit pas, alors que la scène en a besoin partout.</li>
+  </ul>
+  <div class="steps">
+    <div class="step"><b>Positions en Q8</b><span>Un pixel vaut 256 : un quart de pixel près reste exact. Les sinus et les vecteurs unitaires sont en Q14 (1 = 16 384).</span></div>
+    <div class="step"><b>Angles en tours sur 16 bits</b><span>Un tour vaut 65 536. Le débordement d'un <code>u16</code> fait le modulo 2π gratuitement, et <code>cycle(k, f) = (k·f mod 480) · 65 536 / 480</code> referme la boucle exactement.</span></div>
+    <div class="step"><b>Sinus par polynôme</b><span>Polynôme impair de degré 5 sur un quart de tour, avec un dernier coefficient ajusté pour que le pic vaille exactement 1. L'erreur est de 7·10⁻⁴, bien en dessous du pixel sur des amplitudes de quelques pixels. Pour le liquide, on utilise une table de 256 sinus.</span></div>
+    <div class="step"><b>Vecteur unitaire</b><span>Deux itérations de Newton sur l'inverse de la racine, en partant de 1 : erreur sous 3 %. Le chemin renormalise à chaque pas, donc l'erreur ne s'accumule pas.</span></div>
+    <div class="step"><b>Glisser sur le verre</b><span>Le point vient de franchir la marge, donc sa distance au centre est à moins d'un pixel de celle-ci. Une seule itération de Newton suffit pour 1/d. Le rapport d²/marge² se calcule en 32 bits, car marge² est un multiple exact de 2¹⁴ : une division 64 bits serait un appel de fonction sur le Cortex-M7.</span></div>
+    <div class="step"><b>Racines entières</b><span><code>isqrt</code> donne les colonnes de chaque anneau par ligne et la hauteur du verre au-dessus d'un pied. L'effilement <code>(1 − u)^0,6</code> est approché par <code>√(1 − u) · (0,8 + 0,2·(1 − u))</code>, à 0,03 près.</span></div>
+    <div class="step"><b>Abscisse le long du verre</b><span>Pour les tirets : <code>R · atan2</code>, avec <code>atan z ≈ π/4·z + 0,273·z(1 − |z|)</code>, à 0,004 rad près.</span></div>
+    <div class="step"><b>Hasard rejouable</b><span>Chaque tirage vient d'un hachage <code>lowbias32</code> de sa graine : rien n'est stocké, tout se recalcule à la demande.</span></div>
+  </div>
+</div></section>
+
+<section class="band" id="ticks"><div class="wrap">
+  <h2>49 ticks par image : ce qu'il a fallu ajouter pour couper le calcul</h2>
+  <p>La boucle du firmware a une période de 1 ms. Un tick qui dépasse retarde la lecture des entrées et la mise à jour des applets. Une image entière coûte plus de 200 µs sur un Mac, et une trentaine de fois plus sur le module : il faut la répartir. Les 50 ticks qui séparent deux images se décomposent ainsi :</p>
+  <figure>
+    <svg id="sched" viewBox="0 0 740 128" role="img" aria-label="Sur les 50 ticks entre deux images : un tick de préparation, puis pour chaque bande de la 15 à la 0, deux ticks de tamponnage et un tick de dessin, puis un tick libre."><g font-size="12" fill="currentColor" font-family="Source Sans 3,sans-serif" id="schg"></g></svg>
+    <div class="chips"><span style="--c:var(--sup)">P : préparation</span><span style="--c:var(--acc)">tamponnage des langues paires</span><span style="--c:color-mix(in srgb,var(--acc) 50%,transparent)">tamponnage des langues impaires</span><span style="--c:var(--ink)">D : dessin de la bande</span></div>
+    <figcaption>16 bandes de 4 lignes, de bas en haut, car les chemins montent. Au tick 49, l'image entière part vers l'écran ; le tick 50 reste libre. Le curseur « Construction de l'image » en haut de page rejoue cette séquence.</figcaption>
+  </figure>
+
+  <div class="steps">
+    <div class="step"><b>Bandes de 4 lignes</b><span>Le champ du feu ne couvre qu'une bande plus une ligne au-dessus et une au-dessous, car le contour lit les voisins : 6 × 130 octets au lieu de 8 Kio pour l'écran entier. Les disques sont découpés aux lignes de la bande. Dans une colonne, 4 lignes font un demi-octet de l'écran (8 lignes par octet) : on écrit avec masque et décalage.</span></div>
+    <div class="step"><b>Reprise des chemins</b><span>Sans elle, chaque bande reparcourait chaque chemin depuis son pied, soit 16 fois le travail. Chaque langue garde donc son point de reprise (position, direction, rang du pas). C'est le premier pas dont le disque peut atteindre la bande suivante : il faut compter le rayon, donc reprendre un peu sous la limite.</span></div>
+    <div class="step"><b>Arrêt anticipé</b><span>Un chemin qui passe 8 px au-dessus de la bande est abandonné pour elle. La marge de 8 px vient du glissement le long du verre, qui peut redescendre d'un dixième de pixel par pas.</span></div>
+    <div class="step"><b>Tick de préparation</b><span>Une flammèche part de la pointe de sa flamme, mais les bandes du bas n'atteignent pas cette pointe. Avant, la première bande devait parcourir en entier les chemins dont la flammèche était en l'air. Le tick P trouve ces pointes d'avance et remet les reprises au pied.</span></div>
+    <div class="step"><b>Tamponnage en deux ticks</b><span>Le tamponnage représente environ 90 % du coût d'une bande dense. On le partage : les langues paires au premier tick, les impaires au second. C'est exact, car le champ est une somme saturée d'apports positifs, indépendante de l'ordre. Le champ doit donc survivre entre deux ticks.</span></div>
+    <div class="step"><b>Dessin à part</b><span>Le tick D classe chaque pixel par anneau, lit le champ (contour, trame), calcule le liquide, puis pose étincelles et bulles. Ce n'est plus que 10 % du coût.</span></div>
+    <div class="step"><b>Coupes sans effet visible</b><span>On ne tamponne rien dans le halo, où le résultat serait effacé, et on garde la règle « un disque large sur deux ou trois ». L'empreinte des 480 images, épinglée par un test, prouve que le découpage ne change aucun pixel.</span></div>
+  </div>
+
+  <figure>
+    <svg viewBox="0 0 720 270" role="img" aria-label="À gauche, sans reprise, chaque bande reparcourt le chemin depuis le pied ; à droite, avec reprise, le chemin est parcouru une fois, chaque bande repartant du point laissé par la précédente.">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>
+      <g font-size="12.5" fill="currentColor" font-family="Source Sans 3,sans-serif">
+        <g opacity=".1"><rect x="20" y="40" width="300" height="50"/><rect x="20" y="140" width="300" height="50"/><rect x="400" y="40" width="300" height="50"/><rect x="400" y="140" width="300" height="50"/></g>
+        <g fill="var(--mut)"><text x="26" y="58">bande 13</text><text x="26" y="108">bande 14</text><text x="26" y="158">bande 15</text><text x="406" y="58">bande 13</text><text x="406" y="108">bande 14</text><text x="406" y="158">bande 15</text></g>
+        <text x="170" y="22" text-anchor="middle" font-weight="600">sans reprise</text>
+        <text x="550" y="22" text-anchor="middle" font-weight="600">avec reprise</text>
+        <g fill="none" stroke="var(--acc)" stroke-width="2" marker-end="url(#ar2)">
+          <path d="M170 245V170"/><path d="M182 245V128C182 118 186 112 190 106"/><path d="M194 245V80C194 66 204 56 212 50"/>
+          <path d="M550 245V195"/><path d="M550 180V136"/><path d="M552 124C556 108 566 92 574 60"/>
+        </g>
+        <g fill="var(--acc)"><circle cx="550" cy="188" r="5"/><circle cx="551" cy="130" r="5"/></g>
+        <text x="560" y="200">reprise</text><text x="562" y="138">reprise</text>
+        <text x="120" y="262" fill="var(--mut)">3 parcours depuis le pied</text>
+        <text x="490" y="262" fill="var(--mut)">1 parcours, morceau par morceau</text>
+      </g>
+    </svg>
+    <figcaption>La reprise est ce qui rend les petites bandes rentables. Sans elle, couper en 16 bandes aurait multiplié la marche des chemins par 16.</figcaption>
+  </figure>
+
+  <h3>Ce qui passe d'un tick à l'autre : le cache de rendu</h3>
+  <p>Ces reprises et le champ en cours doivent survivre d'un tick à l'autre. L'état de l'écran ne suffit pas, car il est recalculé. Les applets non plus : toutes les instances ont la taille de la plus grande. Les données vont donc dans un bloc unique de l'engine, le <b>cache de rendu</b> (D-071), de 2 Kio au plus. L'économiseur en utilise 1 596 octets, et la préparation de chaque image les reconstruit.</p>
+  <div class="mem" role="img" aria-label="Sur 2 048 octets : 760 pour les reprises des 19 langues, 836 pour le champ de la bande, 452 libres.">
+    <div style="flex:760;background:var(--sup)">reprises des 19 langues · 760 o</div>
+    <div style="flex:836;background:var(--acc)">champ de la bande · 836 o</div>
+    <div style="flex:452;background:var(--line);color:var(--ink)">libre · 452 o</div>
+  </div>
+</div></section>
+
+<section class="band alt" id="mesures"><div class="wrap">
+  <h2>De 2,2 ms à 0,45 ms au pire tick</h2>
+  <div class="kpis">
+    <div><span class="big">454 µs</span><small>pire tick de dessin, 4 SUPERSAW et bruit sur CV1 et CV2</small></div>
+    <div><span class="big">1 011 µs</span><small>période maximale de la boucle, comme sans l'économiseur</small></div>
+    <div><span class="big">9,9 Kio</span><small>de code (ITCM), compilé pour la taille</small></div>
+    <div><span class="big">75 %</span><small>temps d'allumage du pixel le plus sollicité ; 1,50 s d'affilée au plus</small></div>
+  </div>
+  <p>Ci-dessous, le <code>render</code> maximal mesuré sur le module, variante par variante (µs). La ligne pointillée marque la période de 1 000 µs. Les variantes du haut ont été mesurées avec un patch léger, celles du bas avec le patch lourd.</p>
+  <div class="bars" id="bars"></div>
+  <p>Les deux leviers principaux sont des bandes plus petites, rentables grâce à la reprise des chemins, et un tamponnage coupé en deux ticks. Compiler pour la vitesse (<code>opt-level 3</code>) ne gagnait que 4 % au pire tick, pour 2,9 Kio de code en plus : le dessin est resté compilé pour la taille.</p>
+</div></section>
+
+<script>
+{
+const W=128,H=64,N=480,R=100,TAU=2*Math.PI;
+const BAY=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+const mix=s=>{s>>>=0;s^=s>>>16;s=Math.imul(s,0x7feb352d)>>>0;s^=s>>>15;s=Math.imul(s,0x846ca68b)>>>0;s^=s>>>16;return s>>>0};
+const fr=s=>(mix(s)>>>16)/65536, bt=(s,a,b)=>a+(b-a)*fr(s);
+const cyc=(k,f)=>((k*f)%N)/N*TAU;
+const TG=Array.from({length:19},(_,i)=>{const s=0x70460000+i*16,nom=8*i-8,off=nom-64,root=Math.floor(Math.sqrt(Math.max(0,R*R-off*off))),gap=124-root;
+  return{base:nom+bt(s,-2,2),len:Math.min(60,Math.max(18,gap))+bt(s+1,10,26),r0:bt(s+2,4,6.5),sw:28+Math.floor(fr(s+3)*17),fl:55+Math.floor(fr(s+4)*26),sy:150+Math.floor(fr(s+5)*61),ph:fr(s+6)*TAU,em:[12,16,20,24][mix(s+7)&3]}});
+
+function walk(t,f,cx,cy){
+  const L=t.len*(0.72+0.2*Math.sin(cyc(t.sw,f)+t.ph)+0.1*Math.sin(cyc(t.fl,f)+2*t.ph));
+  const n=Math.max(0,Math.floor(L)),side=t.base>cx?1:-1,wob=t.ph-cyc(t.sy,f),M=R+3.5,pts=[];
+  let x=t.base+3*Math.sin(cyc(Math.floor(t.sw/8),f)+t.ph),y=64.5,dx=0,dy=-1;
+  for(let s=0;s<=n;s++){
+    const u=s/Math.max(1,n),sw=1.6*u*Math.sin(0.4*s+wob);
+    pts.push([x-dy*sw,y+dx*sw,u,s]);
+    let nx=x+dx,ny=y+dy;const d=Math.hypot(nx-cx,ny-cy);
+    if(d<M){const rx=(nx-cx)/d,ry=(ny-cy)/d;let tx=-ry,ty=rx;if(tx*side<0){tx=-tx;ty=-ty}ty=Math.min(ty,0.1);const m=Math.hypot(tx,ty);dx=tx/m;dy=ty/m;nx=cx+rx*M+dx*0.4;ny=cy+ry*M+dy*0.4}
+    else{dx*=0.85;dy=dy*0.85-0.15;const m=Math.hypot(dx,dy);dx/=m;dy/=m}
+    x=nx;y=ny}
+  return pts}
+
+const memo=new Map();
+function scene(f){
+  f=((f%N)+N)%N;if(memo.has(f))return memo.get(f);
+  const cx=64+4*Math.sin(cyc(2,f)),cy=-60+3*Math.sin(cyc(3,f)+1);
+  const F=new Float32Array(W*H),paths=[],px=new Uint8Array(W*H),zone=new Uint8Array(W*H),dist=new Float32Array(W*H);
+  const add=(bx,by,r,w)=>{const y0=Math.max(0,Math.ceil(by-r)),y1=Math.min(H-1,Math.floor(by+r)),x0=Math.max(0,Math.ceil(bx-r)),x1=Math.min(W-1,Math.floor(bx+r));
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const d=((x-bx)**2+(y-by)**2)/(r*r);if(d<1)F[y*W+x]+=w*(1-d)**2}};
+  TG.forEach((t,i)=>{const pts=walk(t,f,cx,cy),discs=[];
+    for(const[x,y,u,s]of pts){const r=t.r0*(1-u)**0.6+0.5,k=r>=4?3:r>=2?2:1;if(s%k)continue;add(x,y,r,0.22*k);discs.push([x,y,r])}
+    const e=(((t.em*f)%N)/N+t.ph/TAU)%1;let em=null;
+    if(e<0.45&&pts.length){const w=e/0.45,p=pts[pts.length-1];em=[p[0]+1.5*Math.sin(6*w+t.ph),p[1]-2-8*w,2*(1-w)+0.4];add(em[0],em[1],em[2],0.9)}
+    paths.push({pts,discs,em,i})});
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,d=Math.hypot(x-cx,y-cy);dist[i]=d;if(d<=R+3)F[i]=0;else if(F[i]>1)F[i]=1}
+  const place=(f*7)%16;let dc=0,dr=0;BAY.forEach((row,r)=>row.forEach((v,c)=>{if(v===place){dc=c;dr=r}}));
+  const S=(x,y)=>x<0||x>=W||y<0||y>=H||F[y*W+x]>0.247;
+  const a12=cyc(12,f),a3=cyc(3,f),a4=cyc(4,f),a30=cyc(30,f);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=y*W+x,dx=x-cx,dy=y-cy,d=dist[i];let on=false,z;
+    if(d>R+3){z=0;const c=F[i];if(c>0.247){const inside=S(x-1,y)&&S(x+1,y)&&S(x,y-1)&&S(x,y+1),b=BAY[(y+4-dr)&3][(x+4-dc)&3];on=(!inside&&b<=12)||c>(525+90*b)/1600}}
+    else if(d>R+1.5)z=1;
+    else if(d>R+0.5){z=2;const s=-R*Math.atan2(dx,dy);on=(((s+0.45*f)%6)+6)%6<4.5}
+    else if(d>R-0.5){z=3;const s=-R*Math.atan2(dx,dy);on=(((s-0.35*f)%7)+7)%7<5.2}
+    else if(d>R-1.5)z=4;
+    else{z=5;const v=0.5+0.5*Math.sin(0.21*x+1.6*Math.sin(0.15*y+a12)+a3)*Math.sin(0.9*Math.sin(0.11*x-a4)+0.27*y+a30)+0.0075*(y-cy-80);on=v>0.72+0.28*(BAY[y&3][x&3]+0.5)/16}
+    px[i]=on?1:0;zone[i]=z}
+  const set=(x,y,v)=>{if(x>=0&&x<W&&y>=0&&y<H)px[y*W+x]=v?1:0};
+  const liq=(x,y)=>x>=0&&x<W&&y>=0&&y<H&&dist[y*W+x]<=R-1.5;
+  for(let k=0;k<12;k++){const s=0x5BA20000+k*8,ph=fr(s),P=[16,20,24,30][mix(s+1)&3],tot=f/P+ph,al=tot%1;
+    if(al>=0.8||(f+Math.floor(ph*7))%4===0)continue;
+    const g=mix(s+2+(Math.floor(tot)%(N/P))*97),st=bt(g,4,124),ri=bt(g+1,10,22),off=st-cx,gr=cy+Math.sqrt(Math.max(0,108*108-off*off));
+    const y=Math.floor(gr+6-al*ri+0.5),x=Math.floor(st+2*Math.sin(7*al+9*ph)+0.15*off*al+0.5);
+    if(x>=0&&x<W&&y>=0&&y<H&&Math.hypot(x-cx,y-cy)>R+3.5)px[y*W+x]=1}
+  for(let k=0;k<13;k++){const s=0xB0B00000+k*8,site=8+9*k+bt(s,-2,2),ph=fr(s+1),P=[20,24,30,40,60][mix(s+2)%5],sc=bt(s+3,179,333)/256,cy2=((f%P)/P+ph)%1;
+    const off=site-cx,root=Math.sqrt(Math.max(0,R*R-off*off)),fy=cy+root,nx=off/R,ny=root/R;let bx,by,r;const up=cy2>=0.35;
+    if(!up){const w=cy2/0.35;r=(0.8+3.2*w)*sc;const o=r+2.2;bx=site-nx*o;by=fy-ny*o}
+    else{const w=(cy2-0.35)/0.65;r=(4+1.5*w)*sc;const o=4*sc+2.2,sx=site-nx*o,sy=fy-ny*o,sw=Math.sin(9*w+6*ph);bx=sx+2*sw*w;by=sy-(sy+r+4)*w*(0.5+0.5*w)}
+    if(by+r<0)continue;
+    const ri=(r-0.6)**2,ro=(r+0.6)**2;
+    for(let y=Math.floor(by-r-0.6);y<=Math.floor(by+r+0.6);y++)for(let x=Math.max(0,Math.floor(bx-r-0.6));x<=Math.min(W-1,Math.floor(bx+r+0.6));x++){if(!liq(x,y))continue;const d2=(x-bx)**2+(y-by)**2;if(r>0.6&&d2<ri)set(x,y,0);else if(d2<ro)set(x,y,1)}
+    if(r>2.5)set(Math.floor(bx-0.45*r+0.5),Math.floor(by-0.45*r+0.5),1);
+    if(up)for(let j=1;j<=2;j++){const wx=bx+1.5*Math.sin(20*cy2+2*j),wy=by+r+3*j+1;if(wx<0||wy<0||wy>=H||!liq(Math.floor(wx),Math.floor(wy)))continue;const x=Math.floor(wx+0.5),y=Math.floor(wy+0.5);set(x-1,y,1);set(x+1,y,1);set(x,y-1,1);set(x,y+1,1);set(x,y,0)}}
+  const out={F,paths,px,zone,cx,cy};
+  if(memo.size>6)memo.delete(memo.keys().next().value);
+  memo.set(f,out);return out}
+
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),SC=6;
+const $=id=>document.getElementById(id);
+let frame=0,step=49,mode='img',playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ZC=['#ff6a33','#3d3d3d','#e0a36a','#f2c79c','#3d3d3d','#5fc0cf'];
+const heat=v=>{const t=Math.min(1,v);const r=Math.round(40+215*Math.min(1,t*1.6)),g=Math.round(20+200*Math.max(0,t-0.35)/0.65),b=Math.round(15+40*Math.max(0,t-0.8)/0.2);return`rgb(${r},${g},${b})`};
+function draw(){
+  const cur=scene(frame),prev=scene(frame-1);
+  let band=-1,part=-1,done=0;
+  if(step<49){if(step>0){const j=step-1;band=15-Math.floor(j/3);part=j%3}done=step===0?64:(part===2?band*4:(band+1)*4)}
+  const src=y=>step===49||y>=done?cur:prev;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
+  for(let y=0;y<H;y++){const sc=src(y);for(let x=0;x<W;x++){const i=y*W+x,on=sc.px[i];let c=null;
+    if(mode==='img'){if(on)c='#eef4f6'}
+    else if(mode==='field'){const v=sc.F[i];if(v>0.02)c=heat(v);else if(on)c='#3a3f44'}
+    else if(mode==='path'){if(on)c='#5a5f64'}
+    else{c=ZC[sc.zone[i]];ctx.globalAlpha=on?1:0.22}
+    if(c){ctx.fillStyle=c;ctx.fillRect(x*SC+0.5,y*SC+0.5,SC-1,SC-1)}ctx.globalAlpha=1}}
+  if(mode==='field'){ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.beginPath();
+    for(let y=0;y<H;y++){const sc=src(y);for(let x=0;x<W;x++){const v=sc.F[y*W+x];if(v<=0.247)continue;const n=(a,b)=>a<0||a>=W||b<0||b>=H||sc.F[b*W+a]>0.247;
+      if(!n(x+1,y)){ctx.moveTo((x+1)*SC,y*SC);ctx.lineTo((x+1)*SC,(y+1)*SC)}if(!n(x-1,y)){ctx.moveTo(x*SC,y*SC);ctx.lineTo(x*SC,(y+1)*SC)}
+      if(!n(x,y+1)){ctx.moveTo(x*SC,(y+1)*SC);ctx.lineTo((x+1)*SC,(y+1)*SC)}if(!n(x,y-1)){ctx.moveTo(x*SC,y*SC);ctx.lineTo((x+1)*SC,y*SC)}}}
+    ctx.stroke()}
+  if(mode==='path'){for(const p of cur.paths){const hi=part<2&&part>=0?p.i%2===part:true;
+      ctx.globalAlpha=hi?1:0.25;ctx.strokeStyle='rgba(229,72,27,.55)';ctx.lineWidth=1;
+      for(const[x,y,r]of p.discs){ctx.beginPath();ctx.arc((x+0.5)*SC,(y+0.5)*SC,r*SC,0,TAU);ctx.stroke()}
+      ctx.strokeStyle='#ffb08f';ctx.lineWidth=2.5;ctx.beginPath();p.pts.forEach(([x,y],k)=>k?ctx.lineTo((x+0.5)*SC,(y+0.5)*SC):ctx.moveTo((x+0.5)*SC,(y+0.5)*SC));ctx.stroke();
+      if(p.em){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc((p.em[0]+0.5)*SC,(p.em[1]+0.5)*SC,p.em[2]*SC,0,TAU);ctx.stroke()}}
+    ctx.globalAlpha=1;ctx.strokeStyle='rgba(95,192,207,.8)';ctx.lineWidth=1.5;ctx.setLineDash([6,5]);ctx.beginPath();ctx.arc((cur.cx+0.5)*SC,(cur.cy+0.5)*SC,(R+3.5)*SC,0,TAU);ctx.stroke();ctx.setLineDash([])}
+  if(band>=0){ctx.strokeStyle='#e5481b';ctx.lineWidth=3;ctx.strokeRect(1.5,band*4*SC+1.5,cv.width-3,4*SC-3)}
+  const t=(frame/20).toFixed(2).replace('.',',');
+  let txt=`Image ${frame}, t = ${t} s.`;
+  if(step<49)txt+=step===0?' Étape 0 : préparation (pointes des flammèches, reprises au pied). Le tampon contient encore l\'image précédente.'
+    :` Étape ${step} : bande ${band} (lignes ${band*4} à ${band*4+3}), ${part===0?'tamponnage des langues paires':part===1?'tamponnage des langues impaires':'dessin de ses pixels'}. Au-dessus, l'image précédente.`;
+  else if(mode==='field')txt+=' Hauteur du champ du feu ; contour blanc au seuil 0,25.';
+  else if(mode==='path')txt+=' Chemin de chaque langue, disques tamponnés, flammèches en blanc, marge du verre en pointillé.';
+  else if(mode==='zone')txt+=' Feu, halo, tirets extérieurs et intérieurs, anneau sombre, liquide ; pixels éteints atténués.';
+  $('cap').textContent=txt;$('fl').textContent=frame;$('sl').textContent=step}
+
+$('frame').addEventListener('input',e=>{frame=+e.target.value;draw()});
+$('step').addEventListener('input',e=>{step=+e.target.value;if(step<49)setPlay(false);draw()});
+document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',e=>{mode=e.target.value;draw()}));
+function setPlay(v){playing=v;$('play').textContent=v?'Pause':'Lecture';if(v){step=49;$('step').value=49}}
+$('play').addEventListener('click',()=>{setPlay(!playing);if(playing)requestAnimationFrame(tick)});
+let last=0;
+function tick(ts){if(!playing)return;if(ts-last>=50){last=ts;frame=(frame+1)%N;$('frame').value=frame;draw()}requestAnimationFrame(tick)}
+setPlay(playing);draw();if(playing)requestAnimationFrame(tick);
+
+{const sv=$('kern'),X=x=>40+(x+2.2)/4.4*560,Y=v=>190-v/0.7*160,a=-0.62,b=0.62,w=0.44;
+ const k=(x,c)=>{const d=(x-c)**2;return d<1?w*(1-d)**2:0};let A='',B='',S='',lo=null,hi=null;
+ for(let i=0;i<=220;i++){const x=-2.2+i*0.02,sa=k(x,a),sb=k(x,b),s=sa+sb;A+=(i?'L':'M')+X(x).toFixed(1)+' '+Y(sa).toFixed(1);B+=(i?'L':'M')+X(x).toFixed(1)+' '+Y(sb).toFixed(1);S+=(i?'L':'M')+X(x).toFixed(1)+' '+Y(s).toFixed(1);if(s>0.25){if(lo===null)lo=x;hi=x}}
+ $('kA').setAttribute('d',A);$('kB').setAttribute('d',B);$('kS').setAttribute('d',S);
+ $('thr').setAttribute('y1',Y(0.25));$('thr').setAttribute('y2',Y(0.25));$('thrl').setAttribute('y',Y(0.25));
+ const lb=$('litband');lb.setAttribute('x',X(lo));lb.setAttribute('width',X(hi)-X(lo))}
+
+{const g=$('thrg'),Y=v=>176-v/1.25*150;let s='';
+ for(let b=0;b<16;b++){const v=(525+90*b)/1600,x=40+b*36,never=v>1;
+  s+=`<rect x="${x}" y="${Y(v).toFixed(1)}" width="26" height="${(176-Y(v)).toFixed(1)}" fill="${never?'var(--acc)':'var(--sup)'}" opacity="${never?0.9:0.55}"/><text x="${x+13}" y="192" text-anchor="middle">${b}</text>`}
+ s+=`<line x1="34" x2="620" y1="${Y(1)}" y2="${Y(1)}" stroke="currentColor" stroke-dasharray="4 3"/><text x="34" y="${Y(1)-6}">maximum du champ, 1,0</text>`;
+ s+=`<line x1="34" x2="620" y1="${Y(0.25)}" y2="${Y(0.25)}" stroke="currentColor" stroke-dasharray="2 3" opacity=".6"/><text x="620" y="${Y(0.25)-6}" text-anchor="end">surface 0,25</text>`;
+ s+=`<text x="${40+12*36+70}" y="${Y(1.17)-8}" text-anchor="middle" fill="var(--acc)">jamais atteints</text>`;
+ g.innerHTML=s}
+
+{const g=$('schg'),cw=14,x0=10;let s='';
+ const cell=(i,fill,op,l)=>{const x=x0+i*cw;s+=`<rect x="${x}" y="34" width="${cw-2}" height="38" rx="2" fill="${fill}" opacity="${op}"/>`+(l?`<text x="${x+(cw-2)/2}" y="57" text-anchor="middle" fill="#fff" font-size="10">${l}</text>`:'')};
+ cell(0,'var(--sup)',1,'P');
+ for(let k=0;k<16;k++){const i=1+k*3;cell(i,'var(--acc)',1);cell(i+1,'var(--acc)',0.5);cell(i+2,'currentColor',0.9);if(k%3===0||k===15)s+=`<text x="${x0+i*cw+20}" y="90" text-anchor="middle" fill="var(--mut)">bande ${15-k}</text>`}
+ s+=`<rect x="${x0+49*cw}" y="34" width="${cw-2}" height="38" rx="2" fill="none" stroke="currentColor" stroke-dasharray="3 2"/>`;
+ [0,10,20,30,40,50].forEach(t=>{const x=x0+t*cw;s+=`<line x1="${x}" x2="${x}" y1="22" y2="30" stroke="currentColor"/><text x="${x}" y="16" text-anchor="middle">${t} ms</text>`});
+ s+=`<text x="${x0+49*cw+6}" y="112" text-anchor="end" fill="var(--mut)">tick libre</text>`;
+ g.innerHTML=s}
+
+{const rows=[['4 bandes de 16 lignes, 1 par tick',2231,'léger'],['8 bandes de 8 lignes',1172,'léger'],['+ dessin compilé pour la vitesse',1126,'léger'],['+ reprise des chemins',1114,'léger'],['+ tick de préparation',1210,'léger'],['16 bandes de 4 lignes',889,'léger'],['16 bandes, 1 par tick',936,'lourd'],['tamponnage puis dessin, 2 ticks',828,'lourd'],['tamponnage en 2 ticks, puis dessin',434,'lourd'],['idem, compilé pour la taille (retenu)',454,'lourd',1]];
+ $('bars').innerHTML=rows.map(([l,v,p,w])=>`<div class="bar${w?' win':''}"><span>${l} <small style="color:var(--mut)">(${p})</small></span><div class="t"><i style="width:${(v/2400*100).toFixed(1)}%"></i></div><span>${v.toLocaleString('fr-FR')}</span></div>`).join('')}
+}
+</script>
+</body>
+</html>

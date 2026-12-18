@@ -2,6 +2,7 @@
 
 Décisions : D-070 ; ligne `SCREENSAVER` de la page `GLOBAL` (D-054, R6) ; cache de rendu
 (D-071).
+Explication des calculs, schémas, démo et prototype Python : `docs/screensaver/`.
 
 ## Bilan
 
