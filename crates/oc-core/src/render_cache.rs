@@ -14,8 +14,8 @@
 //! typed with no `unsafe`; the block is as large as the largest, within
 //! [`BUDGET`].
 
-use crate::apps::weave::Layout;
-use crate::screensaver::Memo;
+use crate::apps::weave;
+use crate::screensaver;
 
 /// The most the render cache may take, in bytes.
 pub const BUDGET: usize = 2_048;
@@ -32,19 +32,19 @@ pub enum RenderCache {
     Empty,
     /// The screensaver's: what a frame's steps hand each other
     /// (journal/D-070).
-    Screensaver(Memo),
+    Screensaver(screensaver::Memo),
     /// `WEAVE`'s, whichever instance is in front: where its steps' screen
     /// puts each voice's steps (journal/D-new-weave).
-    Weave(Layout),
+    Weave(weave::Layout),
 }
 
 const _: () = assert!(size_of::<RenderCache>() <= BUDGET);
 
 impl RenderCache {
     /// The screensaver's part, taken over from whoever had the render cache.
-    pub fn screensaver(&mut self) -> &mut Memo {
+    pub fn screensaver(&mut self) -> &mut screensaver::Memo {
         if !matches!(self, Self::Screensaver(_)) {
-            *self = Self::Screensaver(Memo::new());
+            *self = Self::Screensaver(screensaver::Memo::new());
         }
         match self {
             Self::Screensaver(memo) => memo,
@@ -53,9 +53,9 @@ impl RenderCache {
     }
 
     /// `WEAVE`'s part, taken over from whoever had the render cache.
-    pub fn weave(&mut self) -> &mut Layout {
+    pub fn weave(&mut self) -> &mut weave::Layout {
         if !matches!(self, Self::Weave(_)) {
-            *self = Self::Weave(Layout::new());
+            *self = Self::Weave(weave::Layout::new());
         }
         match self {
             Self::Weave(layout) => layout,
