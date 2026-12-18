@@ -697,7 +697,9 @@ fn lay_out_first(
     *row = Row::EMPTY;
     for step in 0..=length {
         row.columns[step] = column(length, starts, step, starts[step]);
-        if step < length && starts[step + 1] == starts[step] {
+        // Absorbed by its plan, given no unit: the last step of a group
+        // given nothing still ends where the next group starts.
+        if step < length && lengths[step] == 0 {
             row.absorbed |= 1 << step;
         }
     }
@@ -2818,6 +2820,27 @@ mod tests {
         let (x, _) = changed[0];
         assert!(!accented.pixel(x, row), "the notch");
         assert!(accented.pixel(x - 1, row) && accented.pixel(x + 1, row));
+    }
+
+    #[test]
+    fn a_group_given_nothing_draws_no_bar() {
+        use super::timing::Ticks;
+        use super::{BARS_BOTTOM, PLAIN_BAR};
+        use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+        // Eight steps in groups of four, the first group's steps each
+        // given nothing: it is silent, so its columns hold no bar, its
+        // last step's no more than the others'.
+        let mut app = Standalone::new(WeaveApp::new());
+        for step in 0..4 {
+            app.pattern.set_fixed(step, Some(Ticks(0)));
+        }
+        let mut frame = FrameBuffer::new();
+        app.render_steps(&mut frame, &app.assigned(), &mut Layout::new());
+        let lit = |y| (0..WIDTH_I32).filter(|&x| frame.pixel(x, y)).count();
+        let top = BARS_BOTTOM - PLAIN_BAR;
+        let first = (0..WIDTH_I32 / 2).filter(|&x| frame.pixel(x, top)).count();
+        assert_eq!(first, 0, "no bar in the silent group: {}", lit(top));
+        assert!(lit(top) > 0, "the second group's bars");
     }
 
     #[test]
