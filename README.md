@@ -154,7 +154,7 @@ stopping at the ends instead of wrapping round: a quick turn down lands on
   the jacks `A` to `D`, skipping those another app holds.
 * **An input** the app reads by itself (`RATCHET`'s `CLOCK`, `SCOPE`'s `IN`)
   reads `OFF`, one of the four jacks of its kind (apps may share a jack), or
-  the port of another app that carries a level, such as `1:THRU`
+  an app's port that carries a level, its own included, such as `1:THRU`
   (journal/D-048). A trigger input is high from 1 V: `MELODY`'s
   `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of `TR1` on the same tick.
   `OFF` reads nothing, for a `RESET` the patch does not need.
@@ -199,19 +199,25 @@ step editor the long press still draws a new note, in `WEAVE`'s a new beat.
 ### An app's CV inputs
 
 Each setting that takes an input has its own submenu (below, *Assigning an
-input*). It reads one of the four `CV` jacks or, past `CV4`, an output port
-of another app that carries a level (journal/D-048), read without a cable or
-a converter, whether that port goes to a jack or not.
+input*). It reads one of the four `CV` jacks or, past `CV4`, an app's output
+port that carries a level (journal/D-048), read without a cable or a
+converter, whether that port goes to a jack or not.
 
-* **A jack modulates** the setting: scale, shift, bounds and effect.
-* **A port is an assignment**, strictly: the setting takes the value the
-  port carries, as `SET` reads it, and its own value no longer shows.
-  `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the port's name;
-  `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves, C4 at 0 V.
-* A port that carries sound (`SUPERSAW`'s, `TONE`'s, `ACIDITY`'s `OUT`) and
-  the app's own ports are not offered.
+* **A jack or a port modulates** the setting the same way: scale, shift,
+  bounds and effect.
+* **A port sets at first**: picked on an input left as it was, it takes the
+  effect `SET`, so the setting takes the value the port carries, and its own
+  value no longer shows. `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the
+  port's name; `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves,
+  C4 at 0 V. `EFFECT` turned to `ADD` adds them to the panel's note, which
+  shows again, the port named beside it in two characters (`+1:NO`).
+* A port that carries sound (`SUPERSAW`'s, `TONE`'s, `ACIDITY`'s `OUT`) is
+  not offered. The app's own ports are, for a setting or an input of the
+  same app: `CONTOUR`'s `GATE` on its own `EOC`, plugged while it plays,
+  starts it again at each end.
 * Apps are updated in the order of these links, so the level read is the
-  one the other app publishes on the same tick. In a loop of links, one is
+  one the other app publishes on the same tick; an app reads its own ports a
+  tick late. In a loop of links, one is
   cut and reads the tick before, a CV assignment before a clock or trigger
   input (journal/D-048, revision of 2026-12-05).
 
@@ -861,7 +867,7 @@ cargo probe act ratchet burst  # an action, here a burst as the left click start
 cargo probe select tone        # put it in the slot shown; `select tone @2` in slot 2 (slots count from 1)
 cargo probe assign supersaw detune input=cv2 effect=add  # a parameter's CV input, field by field
 cargo probe assign supersaw detune --center 5  # fit it to what CV2 carries, as CENTER does
-cargo probe assign @2 note input=1:note  # another app's port, as the submenu names it: slot 1, NOTE
+cargo probe assign @2 note input=1:note  # an app's port, as the submenu names it: slot 1, NOTE
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go
 cargo probe route @1 sub=off   # its routing page from afar: sub=off, burst=d, clock=tr2, clock=1:thru, reset=off

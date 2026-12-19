@@ -13,8 +13,8 @@ use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
 use oc_core::patch::{
-    NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
-    PatchStore, serve, start,
+    FORMAT, NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    PatchStore, name_of, rename_in, serve, start,
 };
 use oc_core::platform::{Button, CvChannel};
 use oc_core::testing::{MockEngine, PatchMemoryFlash, bare_mock_engine_at_boot, mock_engine};
@@ -106,9 +106,8 @@ fn rich_engine() -> MockEngine {
 
     let specs = host.at(2).unwrap().param_specs();
     let note = specs.iter().position(|spec| spec.name == "NOTE").unwrap();
-    let mut assign = Assign::NONE;
-    assign.input = Source::lane(1, 0);
-    host.set_assign(2, note, assign).unwrap();
+    host.set_assign(2, note, Assign::starting(Source::lane(1, 0)))
+        .unwrap();
     let other = specs
         .iter()
         .enumerate()
@@ -691,7 +690,7 @@ fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
 }
 
 #[test]
-fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
+fn an_assignment_on_a_port_no_instance_can_have_is_passed_over() {
     let engine = rich_engine();
     let note = engine
         .apps()
@@ -703,19 +702,19 @@ fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
         .unwrap();
     let from_notes = engine.apps().assign(2, note).unwrap();
     assert_eq!(from_notes.input, Source::lane(1, 0));
-    let mut bytes = capture(&engine, "OWN");
-    // `SUPERSAW`'s `NOTE` read from its own first port, in the bytes: an
-    // input the submenu never offers, which would read 0 V.
+    let mut bytes = capture(&engine, "PAST");
+    // `SUPERSAW`'s `NOTE` read from a fifth slot, in the bytes: an input the
+    // submenu never offers, which would read 0 V.
     let mut buffer = [0_u8; 32];
     let was = postcard::to_slice(&from_notes, &mut buffer)
         .unwrap()
         .to_vec();
-    let own = Assign {
-        input: Source::lane(2, 0),
+    let past = Assign {
+        input: Some(Source::Lane { slot: 4, port: 0 }),
         ..from_notes
     };
     let mut buffer = [0_u8; 32];
-    let now = postcard::to_slice(&own, &mut buffer).unwrap().to_vec();
+    let now = postcard::to_slice(&past, &mut buffer).unwrap().to_vec();
     assert_eq!(was.len(), now.len());
     let at = bytes
         .windows(was.len())
@@ -726,7 +725,102 @@ fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
     let mut other = mock_engine(0);
     let restored = other.restore_patch(&bytes).unwrap();
     assert_eq!(restored.skipped, 1, "counted, as a value refused");
-    assert_ne!(other.apps().assign(2, note).unwrap().input, own.input);
+    assert_ne!(other.apps().assign(2, note).unwrap().input, past.input);
+}
+
+/// A patch captured by the firmware before format 2, by its own code:
+/// `MELODY`, and `SUPERSAW` with `NOTE` on `MELODY`'s `NOTE` under a shaping
+/// that format kept but did not apply, and `DETUNE` on `CV3`, shaped.
+const FORMAT_1: &[u8] = include_bytes!("patches/format-1.record");
+
+#[test]
+fn a_format_1_patch_sounds_as_before() {
+    assert_eq!(FORMAT_1[0], 1);
+    assert_eq!(name_of(FORMAT_1).unwrap().as_str(), "FORMAT ONE");
+    let mut engine = mock_engine(0);
+    assert_eq!(engine.restore_patch(FORMAT_1).unwrap().skipped, 0);
+
+    let host = engine.apps();
+    let specs = host.at(1).unwrap().param_specs();
+    let index = |name: &str| specs.iter().position(|spec| spec.name == name).unwrap();
+    // A port set the parameter to the level it carried, the shaping kept
+    // without effect (journal/D-048): what `SET` does, neutral.
+    let note = host.assign(1, index("NOTE")).unwrap();
+    assert_eq!(
+        note,
+        Assign {
+            input: Source::lane(0, 0),
+            effect: Effect::Set,
+            ..Assign::NONE
+        }
+    );
+    assert_eq!(note.reading(4_250), Some((4_250, Effect::Set)));
+    // A jack was shaped, and still is.
+    assert_eq!(
+        host.assign(1, index("DETUNE")).unwrap(),
+        Assign {
+            input: Some(Source::Jack(CvChannel::Three)),
+            effect: Effect::Mul,
+            scale_percent: -50,
+            shift_mv: 1_200,
+            min_mv: -2_000,
+            max_mv: 3_000,
+        }
+    );
+
+    // Saved again, it is of this format, its ports shaped as they say.
+    let saved = capture(&engine, "AGAIN");
+    assert_eq!(saved[0], FORMAT);
+    let before = all_kept(engine.apps());
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&saved).unwrap().skipped, 0);
+    assert_eq!(all_kept(other.apps()), before);
+}
+
+#[test]
+fn a_format_1_patch_is_listed_renamed_and_loaded_from_the_store() {
+    let slot = PatchSlot::ALL[0];
+    let mut store = store();
+    assert_eq!(store.import(&bank_of(FORMAT_1)), Ok(true));
+    assert_eq!(
+        store.directory().unwrap().name(slot),
+        Some(PatchName::from_text("FORMAT ONE")),
+        "listed, not `????`"
+    );
+    let mut engine = mock_engine(0);
+    engine.request_patch(PatchRequest::Load(slot));
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        Some(PatchOutcome::Loaded)
+    );
+    assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Supersaw);
+
+    let mut record = FORMAT_1.to_vec();
+    assert!(rename_in(&mut record, &PatchName::from_text("KEPT")));
+    assert_eq!(record[0], 1, "renamed as it is");
+    assert_eq!(name_of(&record).unwrap().as_str(), "KEPT");
+
+    // A name that does not read is refused in this format too.
+    record[1] = 11;
+    assert_eq!(store.import(&bank_of(&record)), Ok(false));
+}
+
+#[test]
+fn a_port_shaped_by_hand_comes_back_shaped() {
+    let mut engine = rich_engine();
+    let specs = engine.apps().at(2).unwrap().param_specs();
+    let note = specs.iter().position(|spec| spec.name == "NOTE").unwrap();
+    let shaped = Assign {
+        input: Source::lane(2, 1),
+        effect: Effect::Add,
+        scale_percent: 50,
+        ..Assign::NONE
+    };
+    engine.apps_mut().set_assign(2, note, shaped).unwrap();
+    let bytes = capture(&engine, "SHAPED");
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 0);
+    assert_eq!(other.apps().assign(2, note), Some(shaped));
 }
 
 #[test]

@@ -44,7 +44,7 @@ value shown, positions on its bar) at each drawing, and the signal that sweeps i
 * the range seen (`Window`);
 * `Rate`, a parameter's bounds, value at 0 V and volts-to-units ratio, for applets that describe their settings by it
   ([R1](#r1));
-* `Source`, the input: a CV jack or another instance's port (D-048, [R1](#r1));
+* `Source`, the input: a CV jack or an instance's port (D-048, [R1](#r1));
 * the mark of a setting's input at the right of its row (`+CV1`, `=1:NOTE`, or a ring for none, [R1](#r1)).
 
 **`modulation::editor`**: `AssignEditor`, the open submenu's state (field picked, range seen); `follow` tracks the

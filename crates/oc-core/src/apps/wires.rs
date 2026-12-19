@@ -124,8 +124,9 @@ impl AppHost {
 
     /// Unplugs every link the others have to the ports of the slot at
     /// `position`: their input ports reading one go to `OFF`, their
-    /// assignments reading one go back to none, their entries freed. What
-    /// the slot reads itself stays: replacing its applet drops it.
+    /// assignments reading one go back to none. What the slot reads itself,
+    /// its own ports included, is not this call's: replacing its applet
+    /// drops it.
     pub fn unplug(&mut self, position: usize) {
         for other in (0..MAX_INSTANCES).filter(|&other| other != position) {
             let ports = self.slots[other].instance.app().input_ports();

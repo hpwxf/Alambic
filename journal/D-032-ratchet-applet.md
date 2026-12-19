@@ -63,7 +63,7 @@ Needs that appeared later:
 * `THRU` on A: one trigger per clock edge;
 * `BURST` on B: the repeats, with the clock trigger copied first when `PASSTHRU ON` (the default).
 * C and D stay free for another applet; every port is routed like any applet's (D-046), and can be read by, or
-  read, another instance's port (D-048).
+  read, an instance's port (D-048).
 
 **Triggers:** 5 V for 5 ms through the calibration (D-027), half the interval when repeats come closer, at least
 1 ms.

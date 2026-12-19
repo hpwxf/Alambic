@@ -146,7 +146,7 @@ pub struct InputEntry {
 pub struct OutputPortEntry {
     /// Its name, as the routing page shows it.
     pub name: String,
-    /// Whether it carries a level, which another instance's input can read
+    /// Whether it carries a level, which an instance's input can read
     /// (journal/D-048).
     pub level: bool,
 }
@@ -188,9 +188,9 @@ pub struct InstanceEntry {
     /// The output each output port goes to (0 for A), `None` for nowhere.
     pub outputs: [Option<u8>; 4],
     /// What each input port reads: a jack (0 for `CV1` or `TR1`) or a port
-    /// of another instance (journal/D-048).
+    /// of an instance (journal/D-048).
     pub inputs: [InputSource; 4],
-    /// Whether each output port carries a level another instance can read
+    /// Whether each output port carries a level an instance can read
     /// (journal/D-048).
     pub levels: [bool; 4],
     /// Each output port's name, empty past the last: what another
@@ -821,7 +821,7 @@ impl<T: Read + Write> Client<T> {
     }
 
     /// Plugs input port `port` of the instance at `instance` into `source`,
-    /// a jack of its kind or a port of another instance: the instance as it
+    /// a jack of its kind or an instance's port: the instance as it
     /// now is.
     ///
     /// # Errors

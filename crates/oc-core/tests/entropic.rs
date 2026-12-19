@@ -40,8 +40,8 @@ fn acidity_s_resonance_follows_entropic_s_random() {
         let held = engine.app::<EntropicApp>().random();
         let acidity = engine.app::<AcidityApp>();
         let played = acidity.played(Setting::Resonance, &engine.assigned::<AcidityApp>());
-        // A port assigns strictly: the setting takes its level as `SET`
-        // would, 20 % a volt from 0 V, within its course.
+        // A port sets when it is picked: the setting takes its level,
+        // 20 % a volt from 0 V, within its course.
         // Rounded to the nearest unit.
         let expected = ((held + 2) / 5).clamp(0, 1_000);
         followed += usize::from(played == expected);
@@ -52,7 +52,7 @@ fn acidity_s_resonance_follows_entropic_s_random() {
 #[test]
 fn the_audio_out_is_not_offered_the_random_is() {
     let engine = entropic_and_acidity();
-    let offered: Vec<_> = engine.apps().bus(Some(1)).sources().collect();
+    let offered: Vec<_> = engine.apps().bus().sources().collect();
     assert!(
         offered.contains(&Source::Lane { slot: 0, port: 1 }),
         "RANDOM"

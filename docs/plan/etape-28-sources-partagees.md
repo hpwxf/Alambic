@@ -101,8 +101,8 @@ elle-même et les suivantes.
 - L'horloge et chaque case sont écrites avec leur longueur : un type de case inconnu est passé (`IN PART`), un champ
   absent prend sa valeur par défaut. Ajouter un type ou un réglage plus tard ne demandera pas de nouveau format.
 - `PATCH RESET` remet `INT`, 120 BPM, cases `OFF`.
-- Protocole 18 dès 28c, le premier lot qui change les types échangés ; `cargo probe clock`, `cargo probe global` ; tables `[clock]` et `[[global]]` dans le fichier TOML,
-  absentes = valeurs par défaut.
+- Protocole 18 dès 28b, car une assignation sur un port y change de sens ; `cargo probe clock`, `cargo probe global` ;
+  tables `[clock]` et `[[global]]` dans le fichier TOML, absentes = valeurs par défaut.
 
 ## Lots
 
@@ -116,7 +116,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
 | 28c | Horloge, rapports, `RST`, page `SHARED` (ligne `CLK`), facteur et accès direct à `CLK` sur la page de routage ; révisions D-046, D-054 | `the_internal_clock_never_drifts`, `every_ratio_gives_its_pulses_per_beat_under_jitter`, `ratios_share_their_phase`, `an_external_clock_is_followed_and_stops_with_it`, `a_reset_realigns_every_ratio`, `the_clock_is_delayed_once`, `a_left_click_on_a_clock_row_opens_it_and_comes_back` ; scénarios `routing_clock`, `shared_page` |
 | 28d | Cases `NUM`, `VOLT`, `LFO`, `ENV`, page de détail, accès direct depuis le sous-menu et le routage, case créée sur place | `a_number_sets_every_integer_setting_exactly` (toutes les applets), `one_number_sets_two_sequencers`, `an_envelope_holds_a_gate_for_its_hold`, `a_gated_envelope_sustains_until_the_gate_falls`, `an_lfo_synced_to_the_clock_keeps_its_phase`, `cells_are_read_on_the_same_tick`, `the_submenu_opens_the_cell_it_reads_and_comes_back_to_it`, `a_free_cell_is_made_from_the_submenu`, `ratchet_fires_no_burst_from_its_submenu`, `a_freeze_opens_no_cell` ; scénarios `shared_cell`, `cell_from_submenu` |
 | 28e | Cases `S&H` et `VCA`, `SOURCE` et `IN` sur la page de détail | `a_trigger_freezes_the_source_until_the_next`, `a_gate_tracks_then_holds`, `a_sample_takes_the_cv_converted_after_its_edge`, `a_closed_gate_gives_zero_volts`, `an_envelope_scales_a_cv_through_a_cell`, `a_cell_reads_itself_a_tick_late` ; scénario `shared_vca` |
-| 28f | Format 2, TOML, protocole 18, sonde, page web | `an_unknown_cell_kind_is_passed_over` ; aller-retour dans `oc-core/tests/patch.rs`, `oc-probe/tests/patch.rs`, `oc-protocol/tests/apps.rs` |
+| 28f | Horloge et cases dans le patch et le fichier TOML, sonde, page web | `an_unknown_cell_kind_is_passed_over` ; aller-retour dans `oc-core/tests/patch.rs`, `oc-probe/tests/patch.rs`, `oc-protocol/tests/apps.rs` |
 | 28g | Guides, `README.md`, `code-map.md`, `TESTING.md` 9.3v, mesures, essai sur le module, clôture | critères ci-dessous |
 
 ## Fichiers principaux

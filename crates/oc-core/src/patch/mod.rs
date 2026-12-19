@@ -31,9 +31,24 @@ pub const PATCH_SLOTS: usize = 8;
 pub const NAME_LEN: usize = 10;
 
 /// The version of a patch's layout, its first byte: raised on a change a
-/// reader of the last one would misread, which then reads the patch as
-/// empty.
-pub const FORMAT: u8 = 1;
+/// reader of the last one would misread, which then says it cannot read the
+/// patch. [`FORMAT_PORTS_SET`] is still read ([`reads`]).
+///
+/// After the slots the stream is open: what a later version of this format
+/// adds goes there, and a patch that ends before it takes its defaults.
+pub const FORMAT: u8 = 2;
+
+/// The format before, in which a port always set its parameter to the level
+/// it carried, whatever shaping and effect the assignment held: the same
+/// bytes, whose assignments on a port read so
+/// ([`AppHost::restore`](crate::apps::AppHost::restore), journal/D-060).
+pub const FORMAT_PORTS_SET: u8 = 1;
+
+/// Whether this firmware reads a patch of `format`.
+#[must_use]
+pub const fn reads(format: u8) -> bool {
+    matches!(format, FORMAT | FORMAT_PORTS_SET)
+}
 
 /// The symbols a name is spelt with, in the order the right encoder runs
 /// through them: what the screen's font draws, the space first.
@@ -266,7 +281,7 @@ pub enum SlotContent {
     Empty,
     /// A patch this firmware reads, under its name.
     Patch(PatchName),
-    /// A record this firmware does not read: of another [`FORMAT`] (a
+    /// A record this firmware does not read: of a format it does not (a
     /// later firmware's), or damaged. Not empty for all that: a `SAVE`
     /// asks before it writes over it (journal/D-060).
     Unreadable,
@@ -541,7 +556,7 @@ impl<T: DeserializeOwned> List<'_, T> {
 #[must_use]
 pub fn name_of(bytes: &[u8]) -> Option<PatchName> {
     let mut reader = Reader::new(bytes);
-    (reader.take::<u8>().ok()? == FORMAT)
+    reads(reader.take::<u8>().ok()?)
         .then(|| reader.take::<PatchName>().ok())
         .flatten()
 }
@@ -597,6 +612,8 @@ mod tests {
             .len();
         assert!(used < 31);
         assert!(rename_in(&mut bytes, &PatchName::from_text("NEW ONE")));
+        assert_eq!(name_of(&bytes).unwrap().as_str(), "NEW ONE");
+        bytes[0] = super::FORMAT_PORTS_SET;
         assert_eq!(name_of(&bytes).unwrap().as_str(), "NEW ONE");
         bytes[0] = super::FORMAT + 1;
         assert_eq!(name_of(&bytes), None, "another format");

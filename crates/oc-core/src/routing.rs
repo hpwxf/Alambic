@@ -160,7 +160,8 @@ impl RoutingPage {
 
     /// Moves input port `port` to the next of what it can read, staying put
     /// at the first and the last: `OFF`, the four jacks of its kind, then the
-    /// ports the other instances offer, slot by slot (journal/D-048).
+    /// ports the instances offer, its own included, slot by slot
+    /// (journal/D-048).
     fn step_input(host: &mut AppHost, port: usize, step: i32) {
         let position = host.focus();
         let Some(spec) = host.focused().input_ports().get(port).copied() else {
@@ -169,7 +170,7 @@ impl RoutingPage {
         let Some(inputs) = host.inputs_at(position) else {
             return;
         };
-        let (choices, count) = input_choices(host, position);
+        let (choices, count) = input_choices(host);
         let current = inputs.source(spec.kind, spec.lane);
         let index = choices[..count]
             .iter()
@@ -309,17 +310,17 @@ impl RoutingPage {
 }
 
 /// The most an input port can read: nothing, the four jacks of its kind,
-/// and every lane of the other instances.
-const MAX_CHOICES: usize = 1 + CV_CHANNELS + (MAX_INSTANCES - 1) * CV_CHANNELS;
+/// and every lane of every instance.
+const MAX_CHOICES: usize = 1 + CV_CHANNELS + MAX_INSTANCES * CV_CHANNELS;
 
-/// What an input of the instance at `position` can read, in the order the
-/// right encoder turns them, and how many.
-fn input_choices(host: &AppHost, position: usize) -> ([InputSource; MAX_CHOICES], usize) {
+/// What an input can read, in the order the right encoder turns them, and
+/// how many.
+fn input_choices(host: &AppHost) -> ([InputSource; MAX_CHOICES], usize) {
     let mut choices = [InputSource::Off; MAX_CHOICES];
     // `OFF` first, as an output's: a quick turn down frees every jack.
     let mut count = 1;
     let jacks = (0..CV_CHANNELS).filter_map(InputSource::jack);
-    let bus = host.bus(Some(position));
+    let bus = host.bus();
     let lanes = bus.sources().filter_map(|source| match source {
         Source::Lane { slot, port } => InputSource::lane(usize::from(slot), usize::from(port)),
         Source::Jack(_) => None,
@@ -369,7 +370,7 @@ fn source_text(host: &AppHost, kind: InputKind, source: Option<InputSource>) -> 
         }
         Some(InputSource::Lane { slot, port }) => {
             let name = host
-                .bus(None)
+                .bus()
                 .port(usize::from(slot), usize::from(port))
                 .map(|port| port.name);
             Source::Lane { slot, port }.write_name(&mut out, name, PORT_LETTERS);
@@ -512,12 +513,20 @@ mod tests {
             Some(crate::apps::InputSource::Off),
             "OFF, the first: no wrapping round"
         );
-        page.update([0, 9], &mut host);
+        page.update([0, 4], &mut host);
         let inputs = host.inputs_at(1).unwrap();
         assert_eq!(
             inputs.jack(crate::apps::InputKind::Trigger, 0),
             Some(3),
-            "TR4, the last"
+            "TR4"
+        );
+        // Past the jacks, RATCHET's own two ports: SUPERSAW's carry sound.
+        page.update([0, 9], &mut host);
+        let inputs = host.inputs_at(1).unwrap();
+        assert_eq!(
+            inputs.source(crate::apps::InputKind::Trigger, 0),
+            crate::apps::InputSource::lane(1, 1),
+            "its own BURST, the last"
         );
     }
 

@@ -25,7 +25,12 @@ use crate::client::{AppEntry, Client, InstanceEntry, ProbeError, SpecEntry};
 
 /// The version of the file's layout, raised on a change a reader of the
 /// last one would misread.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
+
+/// The layout before, in which a port always set its parameter to the level
+/// it carried, whatever the other fields of its input said: still read, and
+/// brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
+const FORMAT_PORTS_SET: u32 = 1;
 
 /// The applets' slots, as the file numbers them, from 1.
 const SLOTS: u8 = 4;
@@ -58,7 +63,7 @@ pub struct SlotPatch {
     /// Each output port's jack, `A` to `D` or `OFF`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, String>,
-    /// What each input port reads: a jack, another applet's port, `OFF`.
+    /// What each input port reads: a jack, an applet's port, `OFF`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub inputs: BTreeMap<String, String>,
     /// Each parameter's value, as typed.
@@ -75,7 +80,7 @@ pub struct SlotPatch {
 /// A parameter's CV input, its fields as the submenu writes them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssignPatch {
-    /// `--`, `CV1` to `CV4`, or another applet's port, `1:NOTE`.
+    /// `--`, `CV1` to `CV4`, or an applet's port, `1:NOTE`.
     pub input: String,
     /// The gain, `x1.00`.
     pub scale: String,
@@ -121,7 +126,8 @@ impl Patch {
         toml::to_string(self).map_err(|error| error.to_string())
     }
 
-    /// A patch read from TOML.
+    /// A patch read from TOML, brought up to [`FORMAT`] from the layout
+    /// before.
     ///
     /// # Errors
     ///
@@ -129,15 +135,41 @@ impl Patch {
     /// a slot named twice: which of the two the file meant cannot be told.
     #[cfg(feature = "cli")]
     pub fn from_toml(text: &str) -> Result<Self, String> {
-        let patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
-        if patch.format != FORMAT {
-            return Err(format!(
-                "format {} is not this tool's ({FORMAT})",
-                patch.format
-            ));
+        let mut patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
+        match patch.format {
+            FORMAT => {}
+            FORMAT_PORTS_SET => patch.set_by_ports(),
+            other => {
+                return Err(format!(
+                    "format {other} is not this tool's ({FORMAT_PORTS_SET} or {FORMAT})"
+                ));
+            }
         }
         patch.check()?;
         Ok(patch)
+    }
+
+    /// Brings a patch of [`FORMAT_PORTS_SET`] up to [`FORMAT`]: each input
+    /// on an applet's port written as what it did, the level set as it
+    /// came.
+    #[cfg(feature = "cli")]
+    fn set_by_ports(&mut self) {
+        let neutral = Assign::starting(oc_core::modulation::Source::lane(0, 0));
+        let inputs = self
+            .slots
+            .iter_mut()
+            .flat_map(|slot| slot.assigns.values_mut());
+        for fields in inputs {
+            // A port alone is named with its slot, `1:NOTE`.
+            if fields.input.contains(':') {
+                let input = std::mem::take(&mut fields.input);
+                *fields = AssignPatch {
+                    input,
+                    ..assign_patch(&neutral, &PortNames::default())
+                };
+            }
+        }
+        self.format = FORMAT;
     }
 
     /// Whether the module could take the patch as it is meant.
@@ -564,22 +596,23 @@ fn refusal<V>(outcome: crate::client::Result<V>) -> crate::client::Result<Option
     }
 }
 
-/// A CV input from its fields: the shaping first, then the input, since a
-/// port of another applet takes no shaping (journal/D-048).
+/// A CV input from its fields: the input first, since it brings the effect
+/// it starts with ([`Assign::plugged`]), which the file's replaces.
 fn assign_from(fields: &AssignPatch, ports: &PortNames) -> Result<Assign, String> {
     let mut assign = Assign::NONE;
     let values = [
+        &fields.input,
         &fields.scale,
         &fields.shift,
         &fields.min,
         &fields.max,
         &fields.effect,
     ];
-    // `INPUT_FIELDS` is input, then these five in this order.
-    for (field, text) in INPUT_FIELDS[1..].iter().zip(values) {
+    // In the order of `INPUT_FIELDS`.
+    for (field, text) in INPUT_FIELDS.iter().zip(values) {
         assign = parse_input_field(assign, field, text, ports)?;
     }
-    parse_input_field(assign, "input", &fields.input, ports)
+    Ok(assign)
 }
 
 /// A port's index as the protocol takes it.

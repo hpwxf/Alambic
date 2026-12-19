@@ -1183,9 +1183,9 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    the right click on `NOTE`, `INPUT` turned past `CV4`: `1:NOTE`, then
    `1:CH1`, `1:CH2`, `1:GATE`, and no further: `SUPERSAW`'s own ports, which
    carry sound, are not offered.
-   `1:NOTE` picked: the submenu shows `INPUT` alone and `ASSIGNED`, the
-   left encoder picks nothing else. Closed: the row reads `=1:NOTE`, no
-   note of its own.
+   `1:NOTE` picked: the submenu shows `1:NOTE x1.00 +0.00V`, the bounds wide
+   open and `EFFECT SET`. Closed: the row reads `=1:NOTE`, no note of its
+   own.
 2. `MELODY`'s `NOTE` routed to A, a tuner on A and another on the jack
    `SUPERSAW` is given (route `L/MONO` to B, freeing it on `MELODY`'s
    page): the two show the same notes, step by step, with no lag heard;
@@ -1194,20 +1194,29 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 4. `MELODY` replaced by `-`: `SUPERSAW` holds its panel note (the
    input reads 0 V: C4), the row `=1:--`.
 5. From the host: `cargo probe assign @2 note input=1:note` sets it and prints
-   `1:NOTE`, `scale=0.5` is refused (nothing to shape), `input=2:sub` (its
-   own slot) is refused; the browser page's
+   `1:NOTE x1.00 +0.00V -10.0..+10.0 SET`, `scale=0.5` halves it,
+   `input=2:sub` (a sound) is refused; the browser page's
    input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`, and its routing
    table draws each port's pictogram as the module's routing page does (a
    sine for a sound, a staircase for a level, a pulse for a trigger).
 
 6. Internal clock: `RATCHET` in slot 1 on `TR1`, `MELODY` in slot 2, its
-   routing page: `CLOCK` turned past `TR4` reads `1:THRU`, then `1:BURST`,
-   and no further. `CLOCK <- 1:THRU`, a clock on `TR1` only: `MELODY`
+   routing page: `CLOCK` turned past `TR4` reads `1:THRU`, `1:BURST`, then
+   `MELODY`'s own `2:NOTE` to `2:GATE`. `CLOCK <- 1:THRU`, a clock on `TR1` only: `MELODY`
    steps on each one; `1:BURST`, it steps on every trigger of the burst.
    `RATCHET` replaced by `-`: `MELODY` stops. `RESET` turned all the
    way down reads `OFF`: a trigger on `TR2` no longer resets `MELODY`.
    `cargo probe route @2 clock=1:burst` sets it; `instances` prints
    `CLOCK <- 1:BURST`.
+
+7. A port shaped: `MELODY` in slot 1 clocked, `SUPERSAW` in slot 2, `NOTE`
+   on `1:NOTE`, `EFFECT` turned to `ADD` and `SCALE` to `x0.50`: the row
+   reads the panel's note and `+1:NO` beside it; the melody is heard around
+   that note, its intervals halved.
+8. An app on itself: `CONTOUR` alone, `MODEL AD`, `DECAY` about a second,
+   a trigger on `TR1`: it plays once. Another, and before its end the routing
+   page's `GATE` turned past `TR4` to `1:EOC`: it starts again at each end,
+   with nothing on `TR1`.
 
 ### 9.3k — Freeze (journal/D-049)
 

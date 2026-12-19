@@ -180,45 +180,111 @@ fn the_range_seen_forgets_what_is_older_than_two_windows() {
     assert_eq!(panel.editor.range(), Some((0, 0)));
 }
 
-#[test]
-fn a_port_of_another_instance_is_assigned_as_it_comes() {
-    use oc_core::fmt::TextBuf;
+/// An assignment on the first port of slot 1, every field away from its
+/// default.
+const SHAPED_PORT: Assign = Assign {
+    input: Some(Source::Lane { slot: 0, port: 0 }),
+    effect: Effect::Mul,
+    scale_percent: 50,
+    shift_mv: 1_000,
+    min_mv: 0,
+    max_mv: 2_000,
+};
 
-    // Scale, shift, bounds and effect as a jack would have them...
-    let assign = Assign {
-        input: Source::lane(0, 0),
-        effect: Effect::Mul,
-        scale_percent: 50,
-        shift_mv: 1_000,
-        max_mv: 2_000,
-        ..Assign::NONE
-    };
-    // ...act on nothing: the port sets the parameter, unshaped.
-    assert!(assign.assigns() && assign.sets());
-    assert_eq!(assign.reading(4_250), Some((4_250, Effect::Set)));
-    assert_eq!(assign.shaped(4_250), 4_250);
+#[test]
+fn a_port_is_shaped_as_a_jack_is() {
     let jack = Assign {
         input: Some(Source::Jack(CvChannel::One)),
-        ..assign
+        ..SHAPED_PORT
     };
-    assert!(!jack.assigns());
+    for effect in [Effect::Set, Effect::Add, Effect::Mul] {
+        for reading in [-4_250, 0, 1_500, 4_250] {
+            let port = Assign {
+                effect,
+                ..SHAPED_PORT
+            };
+            let jack = Assign { effect, ..jack };
+            assert_eq!(port.reading(reading), jack.reading(reading), "{effect:?}");
+            assert_eq!(port.sets(), jack.sets(), "{effect:?}");
+        }
+    }
     assert_eq!(
-        jack.reading(4_250),
-        Some((2_000, Effect::Mul)),
-        "kept for a jack"
+        SHAPED_PORT.reading(1_500),
+        Some((1_750, Effect::Mul)),
+        "half of it, 1 V up"
     );
+    assert_eq!(SHAPED_PORT.reading(4_250), Some((2_000, Effect::Mul)));
+}
 
-    // Assigned: `=`, the slot and the port's name.
-    let mut name = TextBuf::<8>::new();
-    assign.write(&mut name, Some("NOTE"));
-    assert_eq!(name.as_str(), "=1:NOTE", "the main screen");
-    let mut long = TextBuf::<8>::new();
-    assign.write(&mut long, Some("L/MONO"));
-    assert_eq!(long.as_str(), "=1:L/MON", "five letters at most");
-    let mut gone = TextBuf::<8>::new();
-    assign.write(&mut gone, None);
-    assert_eq!(gone.as_str(), "=1:--", "a port that is no more");
-    let mut cv = TextBuf::<8>::new();
-    jack.write(&mut cv, None);
-    assert_eq!(cv.as_str(), "*CV1");
+#[test]
+fn the_submenu_shapes_a_port() {
+    let mut panel = Panel::new();
+    panel.assign = SHAPED_PORT;
+    panel.turn_line(AssignLine::Scale, 2);
+    assert_eq!(panel.assign.scale_percent, 60);
+    panel.turn_line(AssignLine::Effect, -1);
+    assert_eq!(panel.assign.effect, Effect::Add);
+    assert_eq!(panel.assign.input, SHAPED_PORT.input);
+}
+
+#[test]
+fn plugging_a_port_sets_and_unplugging_it_adds_unless_shaped() {
+    let port = Source::lane(0, 3);
+    let jack = Some(Source::Jack(CvChannel::Two));
+    let set = Assign::NONE.plugged(port);
+    assert_eq!((set.input, set.effect), (port, Effect::Set));
+    assert_eq!(set.plugged(Source::lane(1, 0)).effect, Effect::Set);
+    assert_eq!(
+        set.plugged(jack),
+        Assign {
+            input: jack,
+            ..Assign::NONE
+        },
+        "a jack adds, as it does at start"
+    );
+    assert_eq!(set.plugged(None), Assign::NONE, "nothing left to keep");
+    // Shaped by hand, it stays as it was set, whatever it is plugged into.
+    for input in [port, jack, None] {
+        assert_eq!(
+            SHAPED_PORT.plugged(input),
+            Assign {
+                input,
+                ..SHAPED_PORT
+            }
+        );
+    }
+    let added = Assign {
+        effect: Effect::Add,
+        ..SHAPED_PORT
+    };
+    assert_eq!(added.plugged(jack).plugged(port).effect, Effect::Add);
+}
+
+#[test]
+fn a_port_is_named_whole_where_it_sets_and_short_beside_a_value() {
+    use oc_core::fmt::TextBuf;
+
+    let written = |effect, name| {
+        let mut out = TextBuf::<8>::new();
+        Assign {
+            effect,
+            ..SHAPED_PORT
+        }
+        .write(&mut out, name);
+        out.as_str().to_owned()
+    };
+    // The panel's value gives its room to the name of what replaces it.
+    assert_eq!(written(Effect::Set, Some("NOTE")), "=1:NOTE");
+    assert_eq!(written(Effect::Set, Some("L/MONO")), "=1:L/MON");
+    assert_eq!(
+        written(Effect::Set, None),
+        "=1:--",
+        "a port that is no more"
+    );
+    // Beside the value there is room for two characters; a digit at the end
+    // tells `OUT1` from `OUT2`.
+    assert_eq!(written(Effect::Add, Some("NOTE")), "+1:NO");
+    assert_eq!(written(Effect::Mul, Some("OUT2")), "*1:O2");
+    assert_eq!(written(Effect::Add, Some("A")), "+1:A");
+    assert_eq!(written(Effect::Add, None), "+1:--");
 }

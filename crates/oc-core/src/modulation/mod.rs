@@ -4,12 +4,12 @@
 //! seen lately that `CENTER` fits it to. The submenu that edits it is
 //! [`editor`]; the state an applet keeps of its inputs, [`slots`].
 //!
-//! The input is a [`Source`]: a CV jack, or a port of another instance
-//! that carries a level (journal/D-048), read off the [`Bus`] its applet is
-//! given with each tick, without the converters. A jack's signal is shaped
-//! and applied by its effect; a port's is an assignment, strictly: the
-//! parameter takes the value it carries, as [`Effect::Set`] reads it,
-//! unshaped (revision of 2026-11-27).
+//! The input is a [`Source`]: a CV jack, or a port of an instance that
+//! carries a level (journal/D-048), read off the [`Bus`] its applet is
+//! given with each tick, without the converters. Either is shaped and
+//! applied by its effect; a port picked on an input left as it was takes
+//! [`Effect::Set`], so that the parameter takes the value it carries
+//! ([`Assign::plugged`]).
 //!
 //! What a parameter means stays with its applet: the signal that sweeps it
 //! end to end when it follows its input (the `sweep` this module takes), how
@@ -237,13 +237,26 @@ const INPUT_MARK_RADIUS: i32 = 2;
 
 /// The most letters of a port's name the main screen writes after `=` and
 /// its slot (`=1:NOTE`, journal/D-048): eight characters in all, in the
-/// room a setting's value leaves, which an assignment does not show.
+/// room a setting's value leaves, which an input that sets does not show.
 pub const SCREEN_PORT_LETTERS: usize = 5;
 
+/// `name` in the two characters left beside a setting's value, for a port
+/// that adds or multiplies (`+1:NO`): its first two letters, or its first
+/// and the digit it ends by, which tells `OUT1` from `OUT2`.
+fn brief_name(name: &str) -> TextBuf<2> {
+    let mut brief = TextBuf::new();
+    let mut symbols = name.chars();
+    let first = symbols.next();
+    let digit = symbols.clone().last().filter(char::is_ascii_digit);
+    for symbol in first.into_iter().chain(digit.or_else(|| symbols.next())) {
+        let _ = brief.write_char(symbol);
+    }
+    brief
+}
+
 /// Draws, at the right of a setting's row from `top` up to `right`, what its
-/// input is (journal/D-036): its name and effect (`+CV1`), or `=`, the
-/// slot and the name of the port it is assigned, `port_name` (`=1:NOTE`,
-/// journal/D-048),
+/// input is (journal/D-036): its name and effect (`+CV1`), for a port its
+/// slot and `port_name` (`=1:NOTE`, `+1:NO`, journal/D-048),
 /// or, for a setting that could take one and has none, a small ring, as a
 /// jack would show, so that the settings an input can move stand out at a
 /// glance. In `style`'s ink, so it reads on a highlighted row as on the
@@ -272,8 +285,9 @@ pub fn draw_input(
 }
 
 /// What an assignment reads (journal/D-048): a CV jack, or port `port` of
-/// the instance in slot `slot`, which must carry a level ([`PortSignal::Cv`](crate::apps::PortSignal::Cv))
-/// and belong to another instance than the reader's, else it reads 0 V.
+/// the instance in slot `slot`, the reader's own included, which must carry
+/// a level ([`PortSignal::Cv`](crate::apps::PortSignal::Cv)), else it reads
+/// 0 V.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     /// A CV input, `CV1` to `CV4`.
@@ -336,12 +350,12 @@ impl From<CvChannel> for Source {
 }
 
 /// The most inputs a parameter can be offered: none, the four jacks, and
-/// every lane of the other instances.
-const MAX_INPUTS: usize = 1 + CV_CHANNELS + (MAX_INSTANCES - 1) * CV_CHANNELS;
+/// every lane of every instance.
+const MAX_INPUTS: usize = 1 + CV_CHANNELS + MAX_INSTANCES * CV_CHANNELS;
 
 /// The inputs a parameter can take on `bus`, in the order the right encoder
-/// turns them: none, `CV1` to `CV4`, then the ports the other instances
-/// offer, slot by slot; and how many.
+/// turns them: none, `CV1` to `CV4`, then the ports the instances offer,
+/// slot by slot; and how many.
 fn inputs(bus: &Bus) -> ([Option<Source>; MAX_INPUTS], usize) {
     let mut inputs = [None; MAX_INPUTS];
     let mut count = 1;
@@ -405,53 +419,60 @@ impl Assign {
         self.input.map(|source| source.read(&input.cv, &input.bus))
     }
 
-    /// `raw`, what its input reads, as the parameter receives it: a jack's
-    /// shaped, a port's as it comes (see [`Self::assigns`]).
-    #[must_use]
-    pub fn shaped(&self, raw: MilliVolts) -> MilliVolts {
-        if self.assigns() { raw } else { self.shape(raw) }
-    }
-
     /// `raw`, what its input reads, shaped, and the effect; `None` without
-    /// an input. A port of another instance sets the parameter, unshaped.
+    /// an input.
     #[must_use]
     pub fn reading(&self, raw: MilliVolts) -> Option<(MilliVolts, Effect)> {
-        self.input.map(|_| {
-            if self.assigns() {
-                (raw, Effect::Set)
-            } else {
-                (self.shape(raw), self.effect)
-            }
-        })
+        self.input.map(|_| (self.shape(raw), self.effect))
     }
 
-    /// Whether its input is a port of another instance: an assignment,
-    /// strictly (revision of 2026-11-27 of journal/D-048). The parameter
-    /// takes the value the port carries, as [`Effect::Set`] reads it; the
-    /// scale, the shift, the bounds and the effect stay as they were, for a
-    /// jack picked again, and act on nothing.
+    /// `self` reading `input` instead, with the effect such an input starts
+    /// with as long as nothing else was set (journal/D-048): a port sets
+    /// the parameter to the value it carries, a jack, or none, adds to the
+    /// panel's. An input shaped by hand keeps everything. One with only its
+    /// effect picked against that default keeps it as long as no source of
+    /// the other sort is walked through, whose own default it then is.
     #[must_use]
-    pub const fn assigns(&self) -> bool {
-        matches!(self.input, Some(Source::Lane { .. }))
+    pub fn plugged(self, input: Option<Source>) -> Self {
+        if self == Self::starting(self.input) {
+            Self::starting(input)
+        } else {
+            Self { input, ..self }
+        }
+    }
+
+    /// `input` as it comes when it is picked: neither scaled, shifted nor
+    /// bounded, a port setting the parameter, a jack adding to it.
+    #[must_use]
+    pub const fn starting(input: Option<Source>) -> Self {
+        Self {
+            input,
+            effect: match input {
+                Some(Source::Lane { .. }) => Effect::Set,
+                Some(Source::Jack(_)) | None => Effect::Add,
+            },
+            ..Self::NONE
+        }
     }
 
     /// How the main screen names it, as an operation on the panel's value:
-    /// `=CV2`, `+CV2` or `*CV2`; a port of another instance, assigned as it
-    /// comes, `=` and its slot and `port_name`, its name: `=1:NOTE`
-    /// (journal/D-048).
+    /// `=CV2`, `+CV2` or `*CV2`; a port by its slot and `port_name`, its
+    /// name, whole when it sets, in the room of the value it replaces
+    /// (`=1:NOTE`), in two characters beside the value otherwise (`+1:NO`;
+    /// journal/D-048).
     pub fn write(&self, out: &mut TextBuf<8>, port_name: Option<&str>) {
-        if let Some(source @ Source::Lane { .. }) = self.input {
-            let _ = write!(out, "=");
-            source.write_name(out, port_name, SCREEN_PORT_LETTERS);
-        } else if let Some(source) = self.input {
-            let symbol = match self.effect {
-                Effect::Set => '=',
-                Effect::Add => '+',
-                Effect::Mul => '*',
-            };
-            let _ = write!(out, "{symbol}");
-            source.write_name(out, port_name, SCREEN_PORT_LETTERS);
-        }
+        let Some(source) = self.input else {
+            return;
+        };
+        let symbol = match self.effect {
+            Effect::Set => '=',
+            Effect::Add => '+',
+            Effect::Mul => '*',
+        };
+        let _ = write!(out, "{symbol}");
+        let brief = port_name.filter(|_| !self.sets()).map(brief_name);
+        let name = brief.as_ref().map(TextBuf::as_str).or(port_name);
+        source.write_name(out, name, SCREEN_PORT_LETTERS);
     }
 
     /// The value of `line` as the submenu shows it: the input (`CV1`; for a
@@ -559,21 +580,21 @@ impl Assign {
     }
 
     /// Whether the parameter follows its input, the panel's value unused:
-    /// an input set with [`Effect::Set`], or a port assigned.
+    /// an input under [`Effect::Set`].
     #[must_use]
     pub const fn sets(&self) -> bool {
-        self.assigns() || (self.input.is_some() && matches!(self.effect, Effect::Set))
+        self.input.is_some() && matches!(self.effect, Effect::Set)
     }
 
     /// Turns `line` by `turn`, each value stopping at its ends, the numbers
-    /// accelerated by their number of values (journal/D-059); the input and
-    /// the effect step a name a detent, through those `bus` offers.
+    /// accelerated by their number of values (journal/D-059); the input,
+    /// through those `bus` offers, and the effect step a name a detent.
     fn turn(&mut self, line: AssignLine, turn: Turn, bus: &Bus) {
         let turns = turn.detents();
         match line {
             AssignLine::Input => {
                 let (inputs, count) = inputs(bus);
-                self.input = step_through(&inputs[..count], self.input, turns);
+                *self = self.plugged(step_through(&inputs[..count], self.input, turns));
             }
             AssignLine::Effect => self.effect = step_through(&EFFECTS, self.effect, turns),
             AssignLine::Center => {}

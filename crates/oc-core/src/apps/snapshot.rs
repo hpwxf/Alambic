@@ -6,15 +6,17 @@
 //! for each of the [`MAX_INSTANCES`] slots: the applet's [`NameKey`]; its
 //! output ports and their jacks; its input ports and their sources; its
 //! settings and their values; its assignments other than [`Assign::NONE`];
-//! its own state. A list is its count, then its entries.
+//! its own state. A list is its count, then its entries. A patch of
+//! [`FORMAT_PORTS_SET`] has the same layout.
 
 use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX, owner_at};
 use crate::apps::param::ParamValue;
-use crate::modulation::Assign;
 use crate::modulation::pool::Owner;
 use crate::modulation::slots::slot_of;
+use crate::modulation::{Assign, Source};
 use crate::patch::{
-    FORMAT, List, Malformed, NameKey, Overflow, PatchName, Reader, Restored, Writer,
+    FORMAT, FORMAT_PORTS_SET, List, Malformed, NameKey, Overflow, PatchName, Reader, Restored,
+    Writer, reads,
 };
 use crate::platform::CvChannel;
 use serde::{Deserialize, Serialize};
@@ -109,6 +111,15 @@ fn app_of(key: NameKey) -> Option<AppId> {
     AppId::ALL
         .into_iter()
         .find(|id| NameKey::of(id.name()) == key)
+}
+
+/// `assign` as a patch of `format` means it: in [`FORMAT_PORTS_SET`], a port
+/// set its parameter whatever else the assignment held.
+const fn as_meant(assign: Assign, format: u8) -> Assign {
+    match assign.input {
+        Some(Source::Lane { .. }) if format == FORMAT_PORTS_SET => Assign::starting(assign.input),
+        _ => assign,
+    }
 }
 
 impl AppHost {
@@ -214,11 +225,12 @@ impl AppHost {
     ///
     /// # Errors
     ///
-    /// [`Malformed`] for bytes that are not a patch in this [`FORMAT`];
-    /// nothing has changed then.
+    /// [`Malformed`] for bytes that are not a patch of a format this firmware
+    /// [`reads`]; nothing has changed then.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<Restored, Malformed> {
         let mut reader = Reader::new(bytes);
-        if reader.take::<u8>()? != FORMAT {
+        let format = reader.take::<u8>()?;
+        if !reads(format) {
             return Err(Malformed);
         }
         let _name: PatchName = reader.take()?;
@@ -267,7 +279,7 @@ impl AppHost {
         }
         for (position, view) in views.iter().enumerate() {
             skipped += self.restore_inputs(position, view);
-            skipped += self.restore_assigns(position, view);
+            skipped += self.restore_assigns(position, view, format);
         }
         for (position, view) in views.iter().enumerate() {
             if !view.state.is_empty()
@@ -337,9 +349,9 @@ impl AppHost {
         skipped
     }
 
-    /// Gives the settings of the slot at `position` their inputs: how many
-    /// it passed over.
-    fn restore_assigns(&mut self, position: usize, view: &SlotView<'_>) -> usize {
+    /// Gives the settings of the slot at `position` their inputs, as a patch
+    /// of `format` means them: how many it passed over.
+    fn restore_assigns(&mut self, position: usize, view: &SlotView<'_>, format: u8) -> usize {
         let specs = self.slots[position].instance.app().param_specs();
         let mut skipped = 0;
         for entry in view.assigns.iter() {
@@ -347,7 +359,10 @@ impl AppHost {
                 .iter()
                 .position(|spec| NameKey::of(spec.name) == entry.param)
                 .filter(|&index| slot_of(specs, index).is_some())
-                .is_some_and(|index| self.set_assign(position, index, entry.assign).is_ok());
+                .is_some_and(|index| {
+                    let assign = as_meant(entry.assign, format);
+                    self.set_assign(position, index, assign).is_ok()
+                });
             if !set {
                 skipped += 1;
             }

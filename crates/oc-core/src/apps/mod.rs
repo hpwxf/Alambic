@@ -100,10 +100,10 @@ pub const MAX_INSTANCES: usize = 4;
 /// What an output port carries (journal/D-048).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortSignal {
-    /// A level: a pitch, a gate, a modulation. Another instance's
-    /// assignment can read it, as it is at the tick. Its jack holds it from
-    /// one tick to the next, or carries it smoother, rendered at the audio
-    /// rate (`ACIDITY`'s `ENV`, [`App::level`]).
+    /// A level: a pitch, a gate, a modulation. An assignment or an input
+    /// port can read it, as it is at the tick. Its jack holds it from one
+    /// tick to the next, or carries it smoother, rendered at the audio rate
+    /// (`ACIDITY`'s `ENV`, [`App::level`]).
     Cv,
     /// A sound, rendered at the audio rate: nothing for a control to read.
     Audio,
@@ -252,14 +252,14 @@ pub const INTERNAL_TRIGGER_MV: MilliVolts = 1_000;
 
 /// What an input port reads (journal/D-046, D-048): a jack of its kind, by
 /// its index (0 for `CV1` or `TR1`), output port `port` of the instance in
-/// slot `slot`, which must carry a level and belong to another instance, or
-/// nothing: `OFF`, so that a port the patch does not use (a `RESET`) leaves
-/// every jack to the others.
+/// slot `slot`, its own included, which must carry a level, or nothing:
+/// `OFF`, so that a port the patch does not use (a `RESET`) leaves every
+/// jack to the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputSource {
     /// A jack of the port's kind, from 0.
     Jack(u8),
-    /// An output port of another instance, by its slot and rank, from 0.
+    /// An output port of an instance, by its slot and rank, from 0.
     Lane {
         /// The instance's slot, from 0.
         slot: u8,
@@ -350,9 +350,9 @@ pub struct Sourced {
 }
 
 /// What each lane of an instance's [`InputSnapshot`] reads: a jack, every
-/// lane its own unless a port says otherwise (journal/D-046), a port of
-/// another instance (journal/D-048), or nothing; and what each trigger lane
-/// reads then, its port's rest.
+/// lane its own unless a port says otherwise (journal/D-046), an output
+/// port of an instance (journal/D-048), or nothing; and what each trigger
+/// lane reads then, its port's rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InputRoute {
     cv: [InputSource; CV_CHANNELS],
@@ -420,8 +420,8 @@ impl InputRoute {
         }
     }
 
-    /// The jack lane `lane` of `kind` reads, as its index; `None` for a
-    /// port of another instance, or nothing.
+    /// The jack lane `lane` of `kind` reads, as its index; `None` for an
+    /// instance's port, or nothing.
     #[must_use]
     pub fn jack(&self, kind: InputKind, lane: usize) -> Option<usize> {
         match self.source(kind, lane)? {
@@ -512,9 +512,9 @@ pub struct InputSnapshot {
     pub buttons: ButtonEvents,
     /// Microseconds since the previous tick.
     pub elapsed_micros: u32,
-    /// What the other instances published, on this tick for those already
-    /// updated, for an input that reads one of their ports (journal/D-048,
-    /// revision of 2026-12-05).
+    /// What the instances published, on this tick for those already
+    /// updated, on the last for the others and for itself, for an input that
+    /// reads one of their ports (journal/D-048, revision of 2026-12-05).
     pub bus: Bus,
 }
 
@@ -658,10 +658,10 @@ pub trait App: Any {
     /// publishes: port `i` is lane `i`, and a lane past the last port is
     /// never heard (journal/D-046). Every output by default, each a level.
     /// A [`PortSignal::Cv`] port publishes a level whether or not its route
-    /// sends it anywhere: another instance may read it (journal/D-048).
+    /// sends it anywhere: an input may read it (journal/D-048).
     /// At most [`CV_CHANNELS`](crate::platform::CV_CHANNELS) ports, one per
-    /// lane: a port past them is neither heard nor offered to another
-    /// instance (`no_applet_has_more_output_ports_than_lanes` checks it).
+    /// lane: a port past them is neither heard nor offered to an input
+    /// (`no_applet_has_more_output_ports_than_lanes` checks it).
     fn output_ports(&self) -> &'static [Port] {
         &PORTS_A_TO_D
     }
@@ -685,8 +685,8 @@ pub trait App: Any {
 
     /// Which of its ports reach a jack now, told whenever its route
     /// changes: an applet may stop preparing an audio lane nobody hears
-    /// (`SUPERSAW`'s `SUB`), never a level another instance may read. Ignored by default; the lane then plays into
-    /// nothing (journal/D-046).
+    /// (`SUPERSAW`'s `SUB`), never a level an input may read. Ignored by
+    /// default; the lane then plays into nothing (journal/D-046).
     fn set_routed(&mut self, _routed: [bool; CV_CHANNELS]) {}
 
     /// Which of its input lanes read something now
@@ -1370,12 +1370,11 @@ impl AppHost {
             .position(|slot| slot.instance.app().id() == id)
     }
 
-    /// What the instance at `reader` (`None`: no instance) reads of the
-    /// others' ports: the levels they published on the last tick
+    /// Every slot's ports and the levels they published on the last tick
     /// (journal/D-048), what a reader outside the tick sees.
     #[must_use]
-    pub fn bus(&self, reader: Option<usize>) -> Bus {
-        Bus::new(self.levels, self.ports(), reader)
+    pub fn bus(&self) -> Bus {
+        Bus::new(self.levels, self.ports())
     }
 
     /// The output ports of every slot's instance.
@@ -1520,8 +1519,8 @@ impl AppHost {
     /// Gives parameter `index` of the instance at `position` the input
     /// `assign`, as the submenu could have: what it applied. A port no
     /// submenu could ever offer is refused, so that a patch's restore
-    /// counts it as passed over: the instance's own, or one past the last
-    /// slot or the last lane ([`Source::lane`]). One the submenu offered
+    /// counts it as passed over: one past the last slot or the last lane
+    /// ([`Source::lane`]). One the submenu offered
     /// once and no longer does (a port that carries sound, past the
     /// applet's last, of an empty slot) is taken, and reads 0 V until a
     /// level is there, as an assignment left by its port stays
@@ -1545,7 +1544,7 @@ impl AppHost {
         let assign = assign.check()?;
         if let Some(Source::Lane { slot, port }) = assign.input {
             let (slot, port) = (usize::from(slot), usize::from(port));
-            if slot == position || Source::lane(slot, port).is_none() {
+            if Source::lane(slot, port).is_none() {
                 return Err(Refused::NoSuch);
             }
         }
@@ -1576,14 +1575,14 @@ impl AppHost {
     }
 
     /// Plugs input port `port` of the instance at `position` into `source`,
-    /// a jack of its kind or another instance's port that carries a level
-    /// (journal/D-048): the map it now has. Jacks are shared: any instance
-    /// may read any jack, and any port.
+    /// a jack of its kind or a port that carries a level, its own or another
+    /// instance's (journal/D-048): the map it now has. Jacks are shared: any
+    /// instance may read any jack, and any port.
     ///
     /// # Errors
     ///
     /// [`Refused::NoSuch`] for no such instance, port or jack, or a port it
-    /// may not read: its own, one that carries sound, one past the last.
+    /// may not read: one that carries sound, one past the last.
     pub fn set_input(
         &mut self,
         position: usize,
@@ -1591,9 +1590,7 @@ impl AppHost {
         source: InputSource,
     ) -> Result<InputRoute, Refused> {
         if let InputSource::Lane { slot, port } = source
-            && !self
-                .bus(Some(position))
-                .offers(usize::from(slot), usize::from(port))
+            && !self.bus().offers(usize::from(slot), usize::from(port))
         {
             return Err(Refused::NoSuch);
         }
@@ -1652,7 +1649,7 @@ impl AppHost {
         route
     }
 
-    /// How each slot reads the others' ports, through its input ports or
+    /// How each slot reads the instances' ports, through its input ports or
     /// its assignments.
     fn links(&self) -> Links {
         let mut links = Links::NONE;
@@ -1670,8 +1667,8 @@ impl AppHost {
     /// Runs one tick of every instance: what each slot's lanes carry and
     /// where they go. Only the one with the focus sees the panel. The slots
     /// go in the order of their links, each reading the levels of a slot
-    /// already updated as they are on this tick, the others' as on the last
-    /// (journal/D-048, revision of 2026-12-05).
+    /// already updated as they are on this tick, the others' and its own as
+    /// on the last (journal/D-048, revision of 2026-12-05).
     pub fn update(&mut self, input: &InputSnapshot) -> [Routed<Sound>; MAX_INSTANCES] {
         self.update_with_memory(input, &mut [])
     }
@@ -1707,7 +1704,7 @@ impl AppHost {
             } else {
                 quiet
             };
-            seen.bus = Bus::new(*levels, outputs, Some(index));
+            seen.bus = Bus::new(*levels, outputs);
             // An assignment names the jack it reads, not the input map
             // (journal/D-046): the pool reads the jacks as they come.
             let jacks = seen;
@@ -1873,7 +1870,7 @@ fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> I
 
 /// The level each [`PortSignal::Cv`] port among `ports` carries, as `app`
 /// gives it ([`App::level`]) or as the `params` it published hold it, 0 V
-/// for the others: what the other instances read of it.
+/// for the others: what the instances read of it.
 fn published(app: &dyn App, params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
     core::array::from_fn(|lane| match ports.get(lane) {
         Some(port) if port.signal == PortSignal::Cv => app
@@ -2036,8 +2033,8 @@ mod tests {
         let melody = assignable(&host, 1);
         assert_eq!(
             host.set_assign(1, melody, reading(1, 0)),
-            Err(Refused::NoSuch),
-            "its own port"
+            Ok(reading(1, 0)),
+            "its own port, read a tick late"
         );
         assert_eq!(
             host.assign(0, supersaw).unwrap().input,

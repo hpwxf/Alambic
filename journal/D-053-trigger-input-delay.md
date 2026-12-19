@@ -70,7 +70,7 @@ which exceeds a conversion's age ([R3](#r3)). The simulator and Rack read everyt
 * 0 in the core (simulator, Rack), 1 ms on the module (`MODULE_TRIGGER_DELAY_MICROS`, D-055);
 * converted to ticks at the engine's tick period, rounded up, at most 63 ticks (`MAX_TRIGGER_DELAY`).
 
-**On every trigger input port**, jack or another instance's port:
+**On every trigger input port**, jack or instance's port:
 
 * each slot keeps a history per trigger lane, a `u64` with one bit per tick (`TriggerHistory`) ([R3](#r3)), and
   reads the bit of the shared delay (`AppHost::set_trigger_delay`, which the engine sets from the setting each tick);

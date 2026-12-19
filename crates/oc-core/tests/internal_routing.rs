@@ -1,6 +1,7 @@
-//! An input that reads another instance's port (journal/D-048): `SUPERSAW`
+//! An input that reads an instance's port (journal/D-048): `SUPERSAW`
 //! playing the notes of `MELODY` without a cable, assigned in the submenu
-//! as a CV jack would be, and the ports that are not offered.
+//! as a CV jack would be, an applet reading its own ports, and the ports
+//! that are not offered.
 
 #![expect(
     clippy::unwrap_used,
@@ -11,7 +12,8 @@ use oc_core::apps::AppId;
 use oc_core::apps::common::note::frequency_from;
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};
 use oc_core::apps::supersaw::{Setting, SupersawApp};
-use oc_core::modulation::{AssignLine, Effect, Source};
+use oc_core::modulation::slots::slot_of;
+use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine};
 
@@ -105,8 +107,8 @@ fn note_from(engine: &mut MockEngine, slot: usize) {
         .position(|spec| spec.name == "NOTE")
         .unwrap();
     let focus = engine.apps().focus();
-    let mut assign = engine.apps().assign(focus, note).unwrap();
-    assign.input = Source::lane(slot, 0);
+    let assign = engine.apps().assign(focus, note).unwrap();
+    let assign = assign.plugged(Source::lane(slot, 0));
     engine.apps_mut().set_assign(focus, note, assign).unwrap();
 }
 
@@ -149,33 +151,123 @@ fn a_reader_left_of_its_source_hears_it_on_the_same_tick() {
 }
 
 #[test]
-fn an_applet_is_never_offered_its_own_ports_nor_an_audio_one() {
+fn a_port_added_at_half_scale_plays_half_the_intervals_around_the_panels_note() {
     let mut engine = melody_and_supersaw();
-    // MELODY's TRANSPOSE: past CV4 there is only SUPERSAW, whose ports
-    // carry sound, and MELODY's own.
-    assert!(engine.apps_mut().set_focus(0));
-    // Back to the first field, where the paged list stops, then on.
+    let half = Assign {
+        effect: Effect::Add,
+        scale_percent: 50,
+        ..Assign::starting(Source::lane(0, 0))
+    };
+    let note = slot_of(engine.apps().focused().param_specs(), 0);
+    assert_eq!(note, Some(0), "NOTE, the first setting");
+    engine.apps_mut().set_assign(1, 0, half).unwrap();
+    let mut heard = Vec::new();
+    for _ in 0..8 {
+        clock(&mut engine);
+        let level = engine.app::<MelodyApp>().outputs()[0];
+        let supersaw = engine.app::<SupersawApp>();
+        let frequency = supersaw.frequency(&engine.assigned::<SupersawApp>());
+        assert_eq!(
+            frequency,
+            frequency_from(supersaw.note(), level / 2, Effect::Add)
+        );
+        heard.push(frequency);
+    }
+    heard.dedup();
+    assert!(heard.len() > 1, "the pitch follows the steps: {heard:?}");
+}
+
+#[test]
+fn picking_a_port_sets_by_default() {
+    let mut engine = melody_and_supersaw();
+    let assign = |engine: &MockEngine| {
+        engine
+            .app::<SupersawApp>()
+            .assign(Setting::Detune, &engine.assigned::<SupersawApp>())
+            .unwrap()
+    };
+    // DETUNE, under NOTE, takes no input at start.
+    turn(&mut engine, 0, 1);
+    assert_eq!(assign(&engine), Assign::NONE);
+    click(&mut engine);
+    turn_input(&mut engine, 4);
+    assert_eq!(assign(&engine).input, Some(Source::Jack(CvChannel::Four)));
+    assert_eq!(assign(&engine).effect, Effect::Add, "a jack adds");
+    turn_input(&mut engine, 1);
+    assert_eq!(assign(&engine).input, Source::lane(0, 0), "MELODY's NOTE");
+    assert_eq!(assign(&engine).effect, Effect::Set, "a port sets");
+    turn_input(&mut engine, -1);
+    assert_eq!(assign(&engine).effect, Effect::Add, "the jack again");
+    turn_input(&mut engine, -4);
+    assert_eq!(assign(&engine), Assign::NONE);
+
+    // An effect picked on a port stays, from one port to the next.
+    turn_input(&mut engine, 5);
+    while engine.app::<SupersawApp>().assigning() != Some(AssignLine::Effect) {
+        turn(&mut engine, 0, 1);
+    }
+    turn(&mut engine, 1, 1);
+    turn_input(&mut engine, 1);
+    assert_eq!(assign(&engine).input, Source::lane(0, 1), "MELODY's CH1");
+    assert_eq!(assign(&engine).effect, Effect::Add, "picked by hand");
+}
+
+#[test]
+fn an_applet_reads_its_own_port_a_tick_late() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Melody);
+    // TRANSPOSE, turned past CV4 in its submenu: MELODY's own ports come
+    // next, NOTE then CH1, CH2 and GATE, the last.
     turn(&mut engine, 0, -64);
     while engine.app::<MelodyApp>().selected() != MelodySetting::Transpose {
         turn(&mut engine, 0, 1);
     }
     click(&mut engine);
     turn(&mut engine, 1, 20);
+    click(&mut engine);
+    let specs = engine.apps().focused().param_specs();
+    let transpose = specs.iter().position(|spec| spec.name == "TRANSPOSE");
+    let slot = slot_of(specs, transpose.unwrap()).unwrap();
+    let assigned = engine.assigned::<MelodyApp>();
+    assert_eq!(assigned.assign(slot).input, Source::lane(0, 3), "its GATE");
+    assert_eq!(assigned.port_name(slot), Some("GATE"));
+
+    let mut moved = 0;
+    for ms in 0..500 {
+        let before = engine.app::<MelodyApp>().outputs()[3];
+        tick(&mut engine, ms % 50 < 5);
+        assert_eq!(
+            engine.assigned::<MelodyApp>().raw(slot),
+            before,
+            "what it published on the tick before"
+        );
+        moved += usize::from(engine.app::<MelodyApp>().outputs()[3] != before);
+    }
+    assert!(moved > 4, "the gate opened and shut: {moved}");
+}
+
+#[test]
+fn an_audio_port_is_offered_to_no_one() {
+    let mut engine = melody_and_supersaw();
+    assert!(engine.apps_mut().set_focus(1));
+    // SUPERSAW's NOTE: past CV4 come MELODY's four ports, then nothing,
+    // SUPERSAW's own carrying sound.
+    click(&mut engine);
+    turn_input(&mut engine, 20);
     assert_eq!(
         engine
-            .app::<MelodyApp>()
-            .assign(MelodySetting::Transpose, &engine.assigned::<MelodyApp>())
+            .app::<SupersawApp>()
+            .assign(Setting::Note, &engine.assigned::<SupersawApp>())
             .unwrap()
             .input,
-        Some(Source::Jack(CvChannel::Four)),
-        "stops at CV4"
+        Source::lane(0, 3),
+        "stops at MELODY's GATE"
     );
 
     // What the submenu offers, as a host sees it.
-    let bus = engine.apps().bus(Some(0));
-    assert!(!bus.offers(0, 0), "its own");
+    let bus = engine.apps().bus();
+    assert!(bus.offers(0, 0), "MELODY's NOTE, to MELODY too");
     assert!(!bus.offers(1, 0), "SUPERSAW's L/MONO");
-    assert!(engine.apps().bus(Some(1)).offers(0, 3), "MELODY's GATE");
 }
 
 /// Holds `button` for `ticks`, then lets it go.

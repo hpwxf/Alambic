@@ -99,7 +99,7 @@ slots whose parameters changed (`Changes`); see D-040.
 **Inputs** ([R5](#r5), [R14](#r14)): an input map per instance (`InputRoute`), applied to the `InputSnapshot` it
 receives. `App::input_ports` declares what the app reads itself (`InputPort`: name, kind, lane, starting source,
 `Rest`). A trigger input at `OFF` reads its declared `Rest`: `Low`, `High` (a gate left open) or `Follows(n)` (lane
-`n`'s source). A CV input at `OFF` reads 0 V. CV assignments read a `Source`, a jack or another instance's port
+`n`'s source). A CV input at `OFF` reads 0 V. CV assignments read a `Source`, a jack or an instance's port
 (D-048), not the map. `OFF` is a routing choice, not an empty jack: the module cannot tell (D-019, D-024).
 
 **Update:** every instance every tick; only the instance with the focus receives the panel and draws ([R2](#r2)).

@@ -47,7 +47,7 @@ use oc_core::platform::{CV_CHANNELS, MilliVolts};
 pub use oc_core::profile::Profile;
 
 /// Protocol version, raised on any change to a message's encoding: 11 for
-/// an input that reads a port of another instance and a port that says
+/// an input that reads an instance's port and a port that says
 /// whether it carries a level (journal/D-048); 12 for an applet's own
 /// state, read and written for a patch file (journal/D-050); 13 for the age
 /// of the CV conversions in the profile (journal/D-055); 14 for
@@ -56,7 +56,7 @@ pub use oc_core::profile::Profile;
 /// stored at the host's request (journal/D-060, D-028); 16 for the
 /// screensaver started at the host's request (journal/D-070); 17 for the
 /// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073).
-pub const VERSION: u16 = 17;
+pub const VERSION: u16 = 18;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -225,8 +225,8 @@ pub enum Request {
         output: Option<u8>,
     },
     /// Plugs input port `port` of the instance at `instance` into a jack
-    /// of its kind (0 for `CV1` or `TR1`) or a port of another instance
-    /// that carries a level (protocol 11, journal/D-048):
+    /// of its kind (0 for `CV1` or `TR1`) or a port that carries a level,
+    /// its own or another instance's (protocol 11, journal/D-048):
     /// [`Reply::Instance`].
     SetInput {
         /// Its position.
@@ -486,16 +486,15 @@ pub enum Reply<'a> {
         /// The output each output port goes to (0 for A), `None` for one
         /// routed nowhere or past its last port.
         outputs: [Option<u8>; CV_CHANNELS],
-        /// What each input port reads: a jack (0 for `CV1` or `TR1`) or a
-        /// port of another instance (protocol 11); past its last port jack
-        /// 0.
+        /// What each input port reads: a jack (0 for `CV1` or `TR1`) or an
+        /// instance's port (protocol 11); past its last port jack 0.
         inputs: [InputSource; CV_CHANNELS],
-        /// Whether each output port carries a level, which another
-        /// instance's input can read; past its last port `false`
+        /// Whether each output port carries a level, which an input can
+        /// read; past its last port `false`
         /// (protocol 11, journal/D-048).
         levels: [bool; CV_CHANNELS],
-        /// Each output port's name, by which another instance's input
-        /// names it (`1:NOTE`); past its last port empty (protocol 11).
+        /// Each output port's name, by which an input names it (`1:NOTE`);
+        /// past its last port empty (protocol 11).
         #[serde(borrow)]
         names: [&'a str; CV_CHANNELS],
     },

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-14 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-19 (last revision, [R-new-format-two](#r-new-format-two)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots` |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28 |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -27,7 +27,8 @@ Needs that appeared since:
 * a slot holding a record this firmware does not read (another `FORMAT`, a name it could not have written), which
   the page showed empty and `SAVE` overwrote without asking ([R6](#r6));
 * driving the slots and the settings save from the host, to automate the checks of flash writes with the data cache
-  on (D-067, `TESTING.md` 9.3o) ([R7](#r7)).
+  on (D-067, `TESTING.md` 9.3o) ([R7](#r7));
+* an assignment on a port that changes meaning (D-048), in patches already saved ([R-new-format-two](#r-new-format-two)).
 
 ## 2. Options considered
 
@@ -85,7 +86,11 @@ collides with another of the same applet. A setting removed since is skipped on 
 
 **Record:** a sequence of `postcard` values (a header, then per slot the applet and four length-prefixed lists, then
 the own state), written straight into the store's buffer and read back in place, value by value. No whole structure
-is ever on the stack. A format byte comes first.
+is ever on the stack. A format byte comes first: `FORMAT`, 2.
+
+**The format before** ([R-new-format-two](#r-new-format-two)): format 1 has the same layout, and is still read, listed and renamed
+(`patch::reads`). A port set its setting there whatever shaping the assignment held (D-048): such an assignment is
+loaded as a port just picked, so the patch sounds as it did. A patch saved again is in format 2.
 
 **Storage:** `oc_core::patch::PatchStore`, a `sequential-storage` map as `SettingsStore` is (D-028):
 
@@ -101,7 +106,7 @@ is ever on the stack. A format byte comes first.
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots and `EXIT`; the chosen
 line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
 ([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
-cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another `FORMAT`, or a name
+cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: a later format, or a name
 it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). `EXIT` and the name editor's actions (`RENAME`, `CANCEL`, `DEL`) take the left encoder's click, a slot's
 action and a letter the right one's (D-054, revision of 2026-12-06). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
@@ -135,7 +140,7 @@ step fails.
 * the simulator: a file (`run --patches`);
 * Rack: a compact bank in the module's JSON (`PatchStore::export` / `import`: the last slot, then each patch preceded
   by its length), reloaded with the last patch when Rack opens its patch. `import` refuses a bank holding a patch of
-  this `FORMAT` whose name does not read, and keeps one of another format as it is ([R6](#r6)).
+  a format this firmware reads whose name does not, and keeps one of another format as it is ([R6](#r6)).
 
 **Names read back** ([R6](#r6)): a `PatchName` decodes only as one this firmware could have written: at most
 `NAME_LEN` symbols of `NAME_SYMBOLS`, spaces after them.
@@ -150,6 +155,10 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **A stream of small values rather than one `PatchRecord`.** A whole structure (four slots, their settings,
   assignments and states) weighs about 7 KiB. `postcard` and `sequential-storage` return it by value, on a 16 KiB
   stack with 4 to 5 KiB free. The stream costs some reading code and keeps the stack safe.
+* **Format 1 read rather than shown unreadable** ([R-new-format-two](#r-new-format-two)). The layout is the same; what differs is
+  one rule on one kind of assignment, a few lines. The patches saved on modules are worth more than that.
+* **The format raised rather than the meaning changed under the same number** ([R-new-format-two](#r-new-format-two)). An older
+  firmware would play a shaped port unshaped without a word; it now shows the slot `????`.
 * **Eight slots rather than 4 or 16.** Chosen at review; the reason is not recorded.
 * **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
   recycle.
@@ -284,3 +293,15 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * `cargo probe slots`, `slot save|load|rename|delete|check`, `settings-save`. `slot check` refuses a slot that holds
   something; it leaves the module playing what it played, the slot empty and no patch for power-up, after a failed
   step too as far as the module answers.
+
+<a id="r-new-format-two"></a>
+
+### R-new-format-two — 2026-12-19: format 2, format 1 still read
+
+* A port is shaped as a jack is (D-048, its revision of the same day): the shaping an assignment on a port kept
+  without effect would now act. `FORMAT` becomes 2; in a patch of format 1, an assignment on a port is loaded as
+  `Assign::starting`, the level set as it comes, its inert shaping dropped.
+* `patch::reads` says which formats are read, for the directory, `rename_in`, `PatchStore::import` and
+  `AppHost::restore`. A patch of format 1 renamed stays in format 1.
+* A record of format 1, written by the code before, is kept as a test's fixture
+  (`crates/oc-core/tests/patches/format-1.record`).

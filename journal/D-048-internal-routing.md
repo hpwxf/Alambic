@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-19 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-19 (last revision, [R-new-shaped-ports](#r-new-shaped-ports)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)) |
-| **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058) |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)) |
+| **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058); the module's own sources beside the applets' ports (D-new-shared-sources); a patch saved before ports were shaped still reads (D-060, D-050) |
 
 ## 1. Context
 
@@ -32,7 +32,9 @@ Needs that appeared since:
 * replacing an applet from the menu kept every link to its slot without a word: the others read the new applet's
   ports of the same rank, whatever they carry, and the links it read itself were lost; a warning was asked for, with
   who reads what, and the choice to keep the links, to unplug them, or to give up
-  ([R5](#r5)).
+  ([R5](#r5));
+* a port of another instance, taken as it comes, could not be scaled, shifted, bounded or added; and an applet's
+  output could not feed an input or a setting of the same applet, be it a tick late ([R-new-shaped-ports](#r-new-shaped-ports)).
 
 ## 2. Options considered
 
@@ -54,8 +56,8 @@ Needs that appeared since:
 
 **The applet itself:**
 
-* offered (a one-tick feedback);
-* **skipped**.
+* **offered, read a tick late** ([R-new-shaped-ports](#r-new-shaped-ports));
+* skipped, the first choice.
 
 **When a source is read** ([R3](#r3)):
 
@@ -63,18 +65,23 @@ Needs that appeared since:
 * on this tick for the slots to the left, the previous for the others;
 * **slots updated in the order of their links, a source already updated read on this tick**.
 
-**What a port does to the setting** ([R1](#r1)):
+**What a port does to the setting** ([R1](#r1), [R-new-shaped-ports](#r-new-shaped-ports)):
 
-* modulate it as a jack does (`SCALE`, `SHIFT`, `MIN` / `MAX`, effect `SET` / `ADD` / `MUL`);
-* **assign it strictly**, as `SET` reads it, and then either:
-  * force `SET` in the `Assign` when a port is chosen, the jack's settings lost;
-  * **keep the settings, inert while a port is chosen**.
+* **modulate it as a jack does** (`SCALE`, `SHIFT`, `MIN` / `MAX`, effect `SET` / `ADD` / `MUL`), and then either:
+  * `ADD` at start, as a jack;
+  * **`SET` at start, as long as nothing else was set**;
+* assign it strictly, as `SET` reads it, the settings kept inert while a port is chosen, the second choice.
 
 **How the screen names a port** ([R1](#r1)):
 
 * the slot and a lowercase letter for the port's rank, `+1a`, the first choice;
 * three letters of the name after the slot, `+1:NOT`, the value moved aside, tried first;
 * **the whole name once the value is hidden**, `=1:NOTE`.
+
+**And beside a value, under `ADD` or `MUL`** ([R-new-shaped-ports](#r-new-shaped-ports)), where five characters fit:
+
+* the first two letters, which leave `OUT1` and `OUT2` the same;
+* **two characters, the last digit kept when there is one**, `+1:NO`, `+1:O2`.
 
 **Where an input port reads an internal port** ([R2](#r2)):
 
@@ -113,11 +120,11 @@ Needs that appeared since:
 
 **Sources:**
 
-* An `Assign` reads a `Source`: `Jack(CvChannel)` or `Lane { slot, port }`, a port of another instance.
+* An `Assign` reads a `Source`: `Jack(CvChannel)` or `Lane { slot, port }`, a port of an instance.
 * An input port's lane reads an `InputSource` from its instance's map (`InputRoute`): `Jack`, `Lane { slot, port }`,
   or `Off` ([R2](#r2)).
-* A port declares what it carries, `PortSignal::Cv` or `PortSignal::Audio`. Only `Cv` ports are offered, never the
-  reader's own; `AppHost::set_input` refuses the others.
+* A port declares what it carries, `PortSignal::Cv` or `PortSignal::Audio`. Only `Cv` ports are offered, the
+  reader's own among them ([R-new-shaped-ports](#r-new-shaped-ports)); `AppHost::set_input` refuses the others.
 * A source reads the level the applet publishes, before the calibration and the outputs a probe holds. An audio port,
   a port past the last, or one of an empty slot (`-`) reads 0 V; the assignment stays as it is.
 * That level is the one the published parameters hold (`Params::held_level`), or, for a port whose jack is rendered at
@@ -127,16 +134,21 @@ Needs that appeared since:
 * The host holds the levels on a bus (`apps::bus`) passed to each instance in its `InputSnapshot`, with every slot's
   ports, so that the submenu knows what to offer.
 
-**A port assigns strictly** ([R1](#r1)): it sets the setting to the value it carries, as `SET` reads it (for `NOTE`,
-C4 at 0 V, one volt per octave), with no scale, shift, bounds or effect (`Assign::assigns`, `Assign::shaped`). Those
-stay in the `Assign`, inert, for a jack picked again.
+**A port is shaped as a jack is** ([R-new-shaped-ports](#r-new-shaped-ports)): scale, shift, bounds and effect, the same submenu,
+`CENTER` included.
+
+* **It sets at start** (`Assign::plugged`, `Assign::starting`): picked on an input left as it was, a port takes `SET`,
+  so that the setting takes the value it carries (for `NOTE`, C4 at 0 V, one volt per octave); a jack, or none, goes
+  back to `ADD`. An input shaped by hand keeps its effect and its shaping from one source to the next.
+* The same function serves the submenu, the unplugging of a link and the probe's `input=`.
 
 **Names** ([R1](#r1)): a port is named by its slot, 1 to 4, and its name, `1:NOTE`.
 
-* The applet's screen writes `=1:NOTE`, the panel's value hidden as under `SET`: eight characters, at most five
+* Under `SET`, the applet's screen writes `=1:NOTE` in the place of the panel's value: eight characters, at most five
   letters of the name (`SCREEN_PORT_LETTERS`), `=1:--` for a port that no longer exists.
-* The submenu shows the `INPUT` line alone (`1:NOTE`), `ASSIGNED` below, and the bars of the signal and the setting.
-* The probe reads `1:note` (case ignored) or `1:#1` by rank, and refuses a port's other fields.
+* Under `ADD` or `MUL` the value stays, and the name beside it takes two characters: its first two letters, or the
+  first and the digit it ends by (`+1:NO`, `*1:O2`, [R-new-shaped-ports](#r-new-shaped-ports)). The submenu gives it whole.
+* The probe reads `1:note` (case ignored) or `1:#1` by rank, and the other fields as a jack's.
 
 **Input ports** ([R2](#r2)):
 
@@ -151,7 +163,8 @@ stay in the `Assign`, inert, for a jack picked again.
 
 * `AppHost::update` updates the four slots in the order of their links: a slot whose input port or assignment reads
   another's port comes after it. The order is rebuilt every tick.
-* A source already updated in this tick is read at this tick's value; another at the previous tick's.
+* A source already updated in this tick is read at this tick's value; another, and the reader itself ([R-new-shaped-ports](#r-new-shaped-ports)), at the
+  previous tick's.
 * A cycle is cut by a fixed rule: among the slots left, the first updated is one whose waiting links are all
   assignments, else the lowest; its waiting links read the previous tick. An assignment is cut before a clock or
   trigger input, and otherwise the link into the lowest slot.
@@ -162,14 +175,15 @@ stay in the `Assign`, inert, for a jack picked again.
 
 * When the menu's click picks another applet for a slot that has a link, through an input port or an assignment,
   either way, the page `REPLACE` opens in its place; nothing is replaced yet. A slot without a link is replaced at
-  once, as before.
+  once, as before; a link to itself goes with the applet and is not one to ask about.
 * The title names the applet replaced and the one picked (`ACIDITY>SUPERSAW`), `LINKED` in inverse video at the top
   right. The page lists the links grouped by the other instance, each as the slot's end, an arrow and the other's end
   (`RESO <- RANDOM`), the other's slot and name (`1:ENTROPIC`) above its ends' column; a trigger port at `OFF` that
   follows a linked lane is included. Then three choices, `KEEP`, `UNPLUG` and `CANCEL`, `CANCEL` first picked.
 * `KEEP` replaces the applet: the others' links stay and read the new applet's ports of the same rank, as before.
   `UNPLUG` replaces it and unplugs those links: an input port to `OFF` (`AppHost::unplug`), an assignment's input to
-  none as the submenu's none, its settings kept inert, an entry left equal to none freed (`AssignPool::unplug`).
+  none as the submenu's none, a shaping set by hand kept inert, an entry left equal to none freed
+  (`AssignPool::unplug`).
   `CANCEL`, or the menu chord, changes nothing.
 * The links the replaced applet read itself go with it whatever the choice: the new one starts from its own defaults.
   When nothing reads the slot, `KEEP` and `UNPLUG` do the same, and the page says so.
@@ -188,12 +202,23 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
 * **The source in the `Assign` rather than in the input map.** One place to choose what moves a setting, the one
   already known; the input map would need two pages for one idea. No conversion error, no jack taken, and everything
   stays in `oc-core` (D-002): simulator and Rack have nothing to do.
-* **The applet itself skipped rather than offered.** Rejected at review; the reason was not recorded.
-* **A port assigns strictly rather than modulating** ([R1](#r1)). Decided at review: a CV input stays a modulation, a
-  port of another instance is an assignment. Transformations of internal sources may come, decided apart.
-* **The settings kept inert rather than `SET` forced** ([R1](#r1)). A jack picked again finds its settings.
+* **The applet itself offered rather than skipped** ([R-new-shaped-ports](#r-new-shaped-ports)). Asked for: an envelope that moves its
+  own rate, a contour that starts again at its own end. Its skipping was decided at review without a reason recorded.
+* **Its own ports a tick late rather than cut out of the order** ([R-new-shaped-ports](#r-new-shaped-ports)). An applet publishes once
+  it is updated, so the last tick is all there is; the order between slots owes it nothing.
+* **A port shaped as a jack rather than assigned strictly** ([R-new-shaped-ports](#r-new-shaped-ports)). Half a pitch, an envelope
+  turned over, a modulation added to the panel's value were asked for; a module's CV and another applet's level are
+  the same thing to the setting that reads them. One submenu, one way to shape.
+* **`SET` at start rather than `ADD`** ([R-new-shaped-ports](#r-new-shaped-ports)). What a port is most often picked for is to be taken as it is (a
+  pitch, a step count), as [R1](#r1) had it; one turn of `EFFECT` makes it a modulation.
+* **The effect brought by the source rather than kept** ([R-new-shaped-ports](#r-new-shaped-ports)). Walking the list from `CV4` to `1:NOTE` and back
+  must leave the input as it was; only an input nothing was set on follows. An effect picked against the default, on an
+  input otherwise left as it was (`SET` on a jack, `ADD` on a port), is lost if the list is walked through a source of
+  the other sort and back: the price of keeping no memory of it.
 * **`=1:NOTE` rather than `+1a` or `+1:NOT`** ([R1](#r1)). The letter said nothing of the signal and needed the
   routing page to translate it; with the panel's value hidden, the whole name fits.
+* **Two characters beside a value rather than the value moved aside** ([R-new-shaped-ports](#r-new-shaped-ports)). The value keeps its column, the same on
+  every row; the submenu, a click away, gives the whole name.
 * **Input ports in the input map rather than a virtual input per applet** ([R2](#r2)). Chosen at review; the reason
   was not recorded.
 * **A fixed 1 V threshold rather than one per port or the rising edge** ([R2](#r2)). It is below the 5 V of the
@@ -223,9 +248,9 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
 
 * The bus passed to each instance costing visibly in ITCM or stack (`cargo xtask size`).
 * An effect with an audio input: route `Audio` ports in the voices' path, which will revise D-044 and D-046.
-* The need to transform an internal source (scale, offset, smoothing, sample and hold, as *squares-and-circles*'s
-  modulation popup): operations of the assignment's own, decided apart ([R1](#r1)).
-* Two ports of one applet whose first five letters are the same: an abbreviation declared by the port ([R1](#r1)).
+* Two ports of one applet whose first five letters are the same, or whose two characters are: an abbreviation
+  declared by the port ([R1](#r1), [R-new-shaped-ports](#r-new-shaped-ports)).
+* A feedback of an applet on itself heard as a fault: its own ports named apart in the list ([R-new-shaped-ports](#r-new-shaped-ports)).
 * A source whose low level stays above 1 V (a pitch taken as a clock): a threshold per port ([R2](#r2)).
 * A wanted cycle whose cut surprises in use: a cut chosen on the routing page ([R3](#r3)).
 * A measurable cost of the ordering every tick (`cargo probe stats`): keep it in step with changes of route and
@@ -328,3 +353,19 @@ Drifts between the text and the code, found on consolidation:
 * The host asks the applet first (`App::level`, nothing by default), then the parameters as before. A `Cv` port that
   neither gives a level for would be offered and read 0 V: a test goes through every applet's
   (`every_cv_port_of_every_applet_has_a_level`).
+
+<a id="r-new-shaped-ports"></a>
+
+### R-new-shaped-ports — 2026-12-19: a port is shaped as a jack is, an applet reads its own ports
+
+* Asked for with the shared sources (D-new-shared-sources): operations (scale, shift, bounds) on another applet's
+  output, as for a CV input; an output of an applet feeding an input or a setting of the same applet, a tick late if
+  need be. It answers the signal "the need to transform an internal source" for the scale, the shift and the bounds.
+* `Assign::assigns` and `Assign::shaped` go, with the submenu's `ASSIGNED`: a port has the jack's submenu. `SET` is
+  now its effect at start rather than its only one (`Assign::plugged`).
+* `Bus::offers`, `AppHost::set_assign` and `AppHost::set_input` no longer exclude the reader's slot; `Bus` no longer
+  knows its reader. The order between slots is unchanged: a link to itself was already ignored there.
+* Under `ADD` or `MUL`, the applet's screen shows the value and two characters of the port's name.
+* The same bytes now mean something else: the shaping kept beside a port, without effect until now, would act. The
+  patch's format moves to 2 on the module (D-060) and in the file (D-050); format 1 still reads, a port setting there.
+* The probe shapes a port as a jack; the browser's lists offer an app its own ports.

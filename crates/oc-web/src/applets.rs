@@ -50,8 +50,8 @@ pub(crate) enum Applet {
         name: String,
         /// For an input, whether it reads a trigger.
         trigger: bool,
-        /// For an output, whether it carries a level another instance can
-        /// read (journal/D-048).
+        /// For an output, whether it carries a level an input can read
+        /// (journal/D-048).
         level: bool,
     },
     /// One running instance (journal/D-046).
@@ -219,7 +219,7 @@ impl Instances {
     }
 
     /// What input port `port` of instance `at` reads, as a code: a jack,
-    /// 0 to 3, a port of another instance, or nothing (see [`source_code`]).
+    /// 0 to 3, an instance's port, or nothing (see [`source_code`]).
     #[must_use]
     pub fn input(&self, at: usize, port: usize) -> u8 {
         self.instances
@@ -235,15 +235,13 @@ impl Instances {
         OFF_CODE
     }
 
-    /// The codes of the ports an input of the instance at `own` (-1: none)
-    /// can read besides the jacks, slot by slot: those of the other
-    /// instances that carry a level (journal/D-048).
+    /// The codes of the ports an input can read besides the jacks, slot by
+    /// slot: those that carry a level, its own instance's included
+    /// (journal/D-048).
     #[must_use]
-    pub fn lane_codes(&self, own: i32) -> Vec<u8> {
-        let own = usize::try_from(own).ok();
+    pub fn lane_codes(&self) -> Vec<u8> {
         self.instances
             .iter()
-            .filter(|instance| Some(usize::from(instance.position)) != own)
             .flat_map(|instance| {
                 let at = usize::from(instance.position);
                 instance
@@ -257,8 +255,8 @@ impl Instances {
             .collect()
     }
 
-    /// How the routing page names what input `code` reads, for a port of
-    /// another instance: its slot and name, `1:BURST`.
+    /// How the routing page names what input `code` reads, for an
+    /// instance's port: its slot and name, `1:BURST`.
     #[must_use]
     pub fn source_label(&self, code: u8) -> String {
         match code_source(code) {
@@ -269,19 +267,15 @@ impl Instances {
         }
     }
 
-    /// The ports of the other instances an input of the instance at `own`
-    /// (-1: none) can read, as the module's submenu names them (`2:NOTE`):
-    /// every output port that carries a level, slot by slot
-    /// (journal/D-048).
+    /// The ports an input can read, as the module's submenu names them
+    /// (`2:NOTE`): every output port that carries a level, slot by slot, its
+    /// own instance's included (journal/D-048).
     #[must_use]
-    pub fn sources(&self, own: i32) -> Vec<String> {
-        let own = usize::try_from(own).ok();
+    pub fn sources(&self) -> Vec<String> {
         let ports = PortNames::of(&self.instances);
         self.instances
             .iter()
-            .enumerate()
-            .filter(|&(_, instance)| Some(usize::from(instance.position)) != own)
-            .flat_map(|(_, instance)| {
+            .flat_map(|instance| {
                 let at = usize::from(instance.position);
                 instance
                     .levels
@@ -333,7 +327,7 @@ impl Instances {
     }
 
     /// Plugs input port `port` of the instance at `position` into what
-    /// `code` names: a jack, 0 to 3, or a port of another instance.
+    /// `code` names: a jack, 0 to 3, or an instance's port.
     #[must_use]
     pub fn input_request(position: u8, port: u8, code: u8) -> Vec<u8> {
         frame(&Request::SetInput {
@@ -348,7 +342,7 @@ impl Instances {
 const OFF_CODE: u8 = u8::MAX;
 
 /// How the page names an input's source to the script, in one number: a
-/// jack 0 to 3, a port of another instance 4 and up, four per slot,
+/// jack 0 to 3, an instance's port 4 and up, four per slot,
 /// [`OFF_CODE`] for nothing.
 fn source_code(source: InputSource) -> u8 {
     match source {
@@ -386,8 +380,8 @@ pub struct AppView {
     requested: Option<ParamValue>,
     /// Whether the last value absorbed differs from the one asked for.
     narrowed: bool,
-    /// The other instances' port names, by which an input names one
-    /// (`1:NOTE`, journal/D-048).
+    /// The instances' port names, by which an input names one (`1:NOTE`,
+    /// journal/D-048).
     ports: PortNames,
 }
 
@@ -409,17 +403,6 @@ impl AppView {
         }
     }
 
-    /// The slot of the instance its requests reach, -1 for the first
-    /// instance of its applet, wherever it runs.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn position(&self) -> i32 {
-        match self.target {
-            Target::Instance(position) => i32::from(position),
-            Target::App(_) => -1,
-        }
-    }
-
     /// The instance at `position`, of applet `app`, nothing described yet:
     /// its requests reach that instance alone (journal/D-046).
     #[must_use]
@@ -431,7 +414,7 @@ impl AppView {
     }
 
     /// Takes the port names of the instances `instances` lists, by which
-    /// an input names another instance's port (`1:NOTE`, journal/D-048).
+    /// an input names one (`1:NOTE`, journal/D-048).
     pub fn take_ports(&mut self, instances: &Instances) {
         self.ports = PortNames::of(&instances.instances);
     }

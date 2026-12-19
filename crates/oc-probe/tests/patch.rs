@@ -258,7 +258,75 @@ fn what_the_module_does_not_know_is_passed_over() {
 
 #[test]
 fn a_file_of_another_layout_is_refused() {
-    assert!(Patch::from_toml("format = 2\nfocus = 1\n").is_err());
+    assert!(Patch::from_toml("format = 3\nfocus = 1\n").is_err());
+    assert!(Patch::from_toml("format = 0\nfocus = 1\n").is_err());
+}
+
+#[test]
+fn a_format_1_file_sounds_as_before() {
+    // A port set its parameter then, whatever the fields beside it said; a
+    // jack was shaped by them.
+    let text = "format = 1\nfocus = 1\n\n\
+                [[slot]]\nslot = 1\napp = \"SUPERSAW\"\n\n\
+                [slot.assigns.NOTE]\ninput = \"2:NOTE\"\nscale = \"x0.50\"\n\
+                shift = \"+1.00V\"\nmin = \"-2.0\"\nmax = \"+2.0\"\neffect = \"ADD\"\n\n\
+                [slot.assigns.DETUNE]\ninput = \"CV3\"\nscale = \"x0.50\"\n\
+                shift = \"+1.00V\"\nmin = \"-2.0\"\nmax = \"+2.0\"\neffect = \"MUL\"\n\n\
+                [[slot]]\nslot = 2\napp = \"MELODY\"\n";
+    let read = Patch::from_toml(text).unwrap();
+    assert_eq!(read.format, patch::FORMAT, "brought up to date");
+    let mut client = session();
+    let skipped = patch::load(&mut client, &read).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let assigns = patch::save(&mut client).unwrap().slots.remove(0).assigns;
+    let fields = |name: &str| {
+        let assign = &assigns[name];
+        [
+            assign.input.as_str(),
+            &assign.scale,
+            &assign.shift,
+            &assign.min,
+            &assign.max,
+            &assign.effect,
+        ]
+    };
+    assert_eq!(
+        fields("NOTE"),
+        ["2:NOTE", "x1.00", "+0.00V", "-10.0", "+10.0", "SET"]
+    );
+    assert_eq!(
+        fields("DETUNE"),
+        ["CV3", "x0.50", "+1.00V", "-2.0", "+2.0", "MUL"]
+    );
+}
+
+#[test]
+fn a_port_comes_back_with_its_shaping_and_its_effect() {
+    let mut client = patched();
+    let ports = PortNames::of(&client.instances().unwrap());
+    let note = param(&mut client, 2, "NOTE");
+    // Added, neutral otherwise: the effect a port does not take by default.
+    for (field, text) in [("effect", "add"), ("shift", "-1"), ("scale", "0.5")] {
+        let held = client
+            .describe(Target::Instance(2))
+            .unwrap()
+            .params
+            .iter()
+            .find(|spec| spec.index == note)
+            .and_then(|spec| spec.input)
+            .unwrap();
+        let assign = parse_input_field(held.assign, field, text, &ports).unwrap();
+        client
+            .set_assign(Target::Instance(2), note, assign)
+            .unwrap();
+        let saved = patch::save(&mut client).unwrap();
+        assert_eq!(saved.slots[2].assigns["NOTE"].effect, "ADD", "{field}");
+        assert_eq!(
+            patch::load(&mut client, &saved).unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(patch::save(&mut client).unwrap(), saved, "{field}");
+    }
 }
 
 #[test]
@@ -391,7 +459,7 @@ fn a_port_failing_while_a_patch_loads_fails_the_load() {
 
 #[test]
 fn a_file_naming_a_slot_twice_is_refused() {
-    let text = "format = 1\nfocus = 1\n\n\
+    let text = "format = 2\nfocus = 1\n\n\
                 [[slot]]\nslot = 2\napp = \"MELODY\"\n\n\
                 [[slot]]\nslot = 2\napp = \"RATCHET\"\n";
     let error = Patch::from_toml(text).unwrap_err();

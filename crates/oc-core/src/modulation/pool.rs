@@ -59,8 +59,8 @@ struct Entry {
     /// The parameter's slot.
     slot: u8,
     assign: Assign,
-    /// What its input read on the last tick, unshaped: a jack, or a port of
-    /// another instance (journal/D-048).
+    /// What its input read on the last tick, unshaped: a jack, or an
+    /// instance's port (journal/D-048).
     raw: MilliVolts,
     /// The name of the port its input reads, when it reads one that is
     /// there: what the screen writes after its slot (`=1:NOTE`).
@@ -276,9 +276,8 @@ impl AssignPool {
     }
 
     /// Reads the input of each of `owner`'s entries off `input`, as the
-    /// instance sees it: a jack, or another instance's port on its bus; then
-    /// its part, to change: what the host hands an applet's `update` every
-    /// tick.
+    /// instance sees it: a jack, or a port on its bus; then its part, to
+    /// change: what the host hands an applet's `update` every tick.
     pub fn read_view(&mut self, owner: Owner, input: &InputSnapshot) -> AssignmentsMut<'_> {
         let mut index = SlotIndex::EMPTY;
         self.read_span(owner, input, &mut index);
@@ -355,9 +354,10 @@ impl AssignPool {
     }
 
     /// Takes the input away from every assignment, of any owner, that reads
-    /// a port of the instance in slot `slot`, as the submenu's none does:
-    /// its settings stay, inert, for a jack picked again (journal/D-048),
-    /// and an entry left equal to [`Assign::NONE`] is freed. What
+    /// a port of the instance in slot `slot`, as the submenu's none does
+    /// ([`Assign::plugged`]): a shaping set by hand stays, inert, for an
+    /// input picked again (journal/D-048), and an entry left equal to
+    /// [`Assign::NONE`] is freed. What
     /// unplugging the links to the slot does (revision R5). The
     /// entries kept keep their order.
     pub fn unplug(&mut self, slot: usize) {
@@ -367,7 +367,7 @@ impl AssignPool {
             if matches!(entry.assign.input, Some(Source::Lane { slot: read, .. })
                 if usize::from(read) == slot)
             {
-                entry.assign.input = None;
+                entry.assign = entry.assign.plugged(None);
                 entry.raw = 0;
                 entry.port_name = None;
             }

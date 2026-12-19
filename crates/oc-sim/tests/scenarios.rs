@@ -266,6 +266,27 @@ fn supersaw_names_melodys_note_on_its_screen() {
 }
 
 #[test]
+fn a_port_added_at_half_scale_leaves_the_note_on_the_screen() {
+    use oc_core::apps::supersaw::Setting;
+    use oc_core::modulation::{Assign, Effect, Source};
+    let mut simulator = replay("port_shaped");
+    let supersaw = simulator.app::<SupersawApp>();
+    assert_eq!(supersaw.assigning(), None, "the submenu closed");
+    assert_eq!(
+        supersaw
+            .assign(Setting::Note, &simulator.assigned::<SupersawApp>())
+            .unwrap(),
+        Assign {
+            input: Some(Source::Lane { slot: 0, port: 0 }),
+            effect: Effect::Add,
+            scale_percent: 50,
+            ..Assign::NONE
+        }
+    );
+    assert_screen_matches(&mut simulator, "port_shaped");
+}
+
+#[test]
 fn melody_steps_on_ratchets_thru_through_its_clock() {
     use oc_core::apps::{InputKind, InputSource};
     let mut simulator = replay("internal_clock");
@@ -816,6 +837,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "notes_window",
         "patch_page",
         "patch_rename",
+        "port_shaped",
         "recorder",
         "contour",
         "contour_bounce",

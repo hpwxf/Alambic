@@ -24,7 +24,8 @@ read them without a cable (journal/D-048):
 * route `1:ENV` to `SUPERSAW`'s, `TONE`'s or `ENTROPIC`'s `LEVEL` (as `SET` or
   `MUL`) to use `CONTOUR` as an internal audio VCA;
 * route `1:EOC` to a second `CONTOUR` slot's `GATE` input to chain multi-stage
-  envelopes in cascade;
+  envelopes in cascade, or, while it plays, to its own `GATE` to start it
+  again at each end;
 * patch a bipolar LFO or `NOTES`/`RECORDER` CV into `IN` to dose its amplitude
   on `MOD` while keeping its sign;
 * leave `IN` at `OFF` to take the gate played from `MOD`: +5 V while the

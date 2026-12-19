@@ -535,7 +535,7 @@ async function showApp(probe, app) {
 
 /** Fills `view` and draws its parameters, values, actions and routing. */
 async function describe(probe, view) {
-  // The other instances' port names, by which an input names one (`1:NOTE`).
+  // The instances' port names, by which an input names one (`1:NOTE`).
   if (instances) view.take_ports(instances);
   const items = await probe.ask(view.describe_request(), UNTIL_DONE, true);
   for (const item of items) view.absorb(item.message);
@@ -587,11 +587,11 @@ function drawRouting() {
   }
   for (let port = 0; port < appView.input_port_count; port += 1) {
     const kind = appView.input_port_trigger(port) ? "TR" : "CV";
-    // OFF, the four jacks of its kind, then the ports of the other instances
-    // that carry a level (`1:BURST`, journal/D-048).
+    // OFF, the four jacks of its kind, then the ports that carry a level,
+    // its own included (`1:BURST`, journal/D-048).
     const jacks = [["OFF", oc.Instances.off_code()]]
       .concat([0, 1, 2, 3].map((jack) => [`${kind}${jack + 1}`, jack]))
-      .concat(Array.from(instances.lane_codes(at), (code) => [instances.source_label(code), code]));
+      .concat(Array.from(instances.lane_codes(), (code) => [instances.source_label(code), code]));
     line(appView.input_pictogram(port), appView.input_port_name(port), "←", jacks,
       instances.input(at, port),
       (jack) => oc.Instances.input_request(at, port, jack));
@@ -748,12 +748,12 @@ function showMark(entry, at) {
 
 /**
  * The field that edits one field of an input: a list or a text field. The
- * input's list ends with the ports of the other instances that carry a
- * level (`2:NOTE`), which it can read as a CV (journal/D-048).
+ * input's list ends with the ports that carry a level (`2:NOTE`), its own
+ * app's included, which it can read as a CV (journal/D-048).
  */
 function inputEditor(field) {
   const choices = oc.AppView.input_choices(field);
-  if (field === "input" && instances) choices.push(...instances.sources(appView.position));
+  if (field === "input" && instances) choices.push(...instances.sources());
   if (choices.length === 0) {
     const input = document.createElement("input");
     input.type = "text";

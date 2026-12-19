@@ -105,7 +105,7 @@ fn internal_routing_drives_supersaw_level_as_internal_vca() {
     assert!(engine.select_app_at(1, AppId::Supersaw));
 
     // All four CONTOUR ports are offered on the internal bus.
-    let offered: Vec<_> = engine.apps().bus(Some(1)).sources().collect();
+    let offered: Vec<_> = engine.apps().bus().sources().collect();
     for port in 0..4 {
         assert!(
             offered.contains(&Source::Lane { slot: 0, port }),
@@ -221,6 +221,48 @@ fn chaining_two_contours_via_eoc_to_gate_works_without_cables() {
         }
     }
     assert!(slot1_peaked, "slot 1 must fire from slot 0's EOC");
+}
+
+#[test]
+fn a_contour_gated_by_its_own_eoc_starts_again_at_each_end() {
+    let mut engine = contour_engine();
+    {
+        let app = engine.apps_mut().at_mut(0).unwrap();
+        for (setting, value) in [
+            (Setting::Model, ParamValue::Choice(1)), // AD
+            (Setting::Mode, ParamValue::Choice(1)),  // SPAN
+            (Setting::Span, ParamValue::Number(0)),
+            (Setting::Attack, ParamValue::Number(0)),
+            (Setting::Decay, ParamValue::Number(600)),
+        ] {
+            app.set(setting as usize, value).unwrap();
+        }
+    }
+    let ends = |engine: &mut MockEngine, millis: usize| {
+        let mut high = false;
+        let mut count = 0;
+        for _ in 0..millis {
+            tick(engine);
+            let now = engine.apps().bus().level(0, 3) > 0;
+            count += usize::from(now && !high);
+            high = now;
+        }
+        count
+    };
+    // Fired once from TR1, it plays once.
+    engine.parts_mut().2.set(TriggerChannel::One, true);
+    tick(&mut engine);
+    engine.parts_mut().2.set(TriggerChannel::One, false);
+    assert_eq!(ends(&mut engine, 1_000), 1);
+    // Plugged into its own EOC while it plays, it goes on by itself.
+    engine.parts_mut().2.set(TriggerChannel::One, true);
+    tick(&mut engine);
+    engine.parts_mut().2.set(TriggerChannel::One, false);
+    engine
+        .apps_mut()
+        .set_input(0, 0, InputSource::Lane { slot: 0, port: 3 })
+        .unwrap();
+    assert!(ends(&mut engine, 1_000) > 5, "a cycle after the other");
 }
 
 #[test]

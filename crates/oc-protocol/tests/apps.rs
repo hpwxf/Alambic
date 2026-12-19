@@ -520,26 +520,6 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
             ..
         }
     ));
-    // RATCHET's CLOCK may read SUPERSAW's ports no more than its own: they
-    // carry sound, and its own are its own (journal/D-048).
-    for source in [
-        InputSource::Lane { slot: 1, port: 0 },
-        InputSource::Lane { slot: 0, port: 1 },
-    ] {
-        assert_eq!(
-            ask(
-                &mut server,
-                &mut engine,
-                &Request::SetInput {
-                    instance: 0,
-                    port: 0,
-                    source,
-                }
-            ),
-            Reply::Error(Error::Refused(Refused::NoSuch)),
-            "{source:?}"
-        );
-    }
     // A parameter of the instance at a position, not of the first of a kind.
     let level = 5;
     assert_eq!(
@@ -565,6 +545,58 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
         Reply::Done
     );
     assert_eq!(engine.current_app(), AppId::Ratchet);
+}
+
+#[test]
+fn an_input_port_reads_its_own_ports_but_no_sound() {
+    let (mut server, mut engine) = running_ratchet();
+    let supersaw = u8::try_from(AppId::Supersaw.index()).unwrap();
+    assert_eq!(
+        ask(
+            &mut server,
+            &mut engine,
+            &Request::SelectApp {
+                app: supersaw,
+                instance: Some(1)
+            }
+        ),
+        Reply::Done
+    );
+    // RATCHET's CLOCK may read its own BURST, a tick late, but neither
+    // SUPERSAW's ports, which carry sound, nor one it has not (journal/D-048).
+    assert!(matches!(
+        ask(
+            &mut server,
+            &mut engine,
+            &Request::SetInput {
+                instance: 0,
+                port: 0,
+                source: InputSource::Lane { slot: 0, port: 1 },
+            }
+        ),
+        Reply::Instance {
+            inputs: [InputSource::Lane { slot: 0, port: 1 }, ..],
+            ..
+        }
+    ));
+    for source in [
+        InputSource::Lane { slot: 1, port: 0 },
+        InputSource::Lane { slot: 0, port: 2 },
+    ] {
+        assert_eq!(
+            ask(
+                &mut server,
+                &mut engine,
+                &Request::SetInput {
+                    instance: 0,
+                    port: 0,
+                    source,
+                }
+            ),
+            Reply::Error(Error::Refused(Refused::NoSuch)),
+            "{source:?}"
+        );
+    }
 }
 
 #[test]
@@ -627,7 +659,7 @@ fn a_description_ends_with_the_ports() {
 }
 
 #[test]
-fn an_input_reads_only_a_level_port_of_another_instance() {
+fn an_input_reads_only_a_level_port() {
     use oc_core::modulation::Source;
     use oc_protocol::Assign;
 
@@ -656,8 +688,14 @@ fn an_input_reads_only_a_level_port_of_another_instance() {
         ),
         "MELODY's GATE, though no jack is left for it"
     );
+    assert!(
+        matches!(
+            set(&mut server, &mut engine, 0, 1),
+            Reply::Assign { assign, .. } if assign.input == Source::lane(0, 1)
+        ),
+        "RATCHET's own BURST"
+    );
     for (slot, port, why) in [
-        (0, 0, "RATCHET's own THRU"),
         (2, 0, "SUPERSAW's L/MONO, a sound"),
         (1, 3 + 1, "past MELODY's last port"),
         (3, 0, "an empty slot"),

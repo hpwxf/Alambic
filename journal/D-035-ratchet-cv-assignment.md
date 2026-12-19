@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-19 (last revision, [R-new-ports-too](#r-new-ports-too)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee` |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -68,8 +68,8 @@ millivolts, then the effect:
 (±10 V), `MIN` and `MAX` (±10 V, `MIN` never above `MAX`), `EFFECT`. With no input, the shaping is neutral (100 %,
 0 V, ±10 V) and the effect `ADD`. Steps and drawing are in `modulation`.
 
-**The input** is a CV jack or, since D-048, a port of another instance, which assigns the setting strictly, unshaped
-([R2](#r2)).
+**The input** is a CV jack or, since D-048, an instance's port, shaped the same way; a port starts with `SET`, a jack
+with `ADD` ([R-new-ports-too](#r-new-ports-too)).
 
 **The submenu** is a frame over the applet's screen, one page:
 
@@ -153,3 +153,11 @@ Changes made by other decisions without a revision of this entry:
   the applet's state. The signal "keep assignments across power-down" is obsolete.
 * D-059 (2026-12-05): the right encoder accelerates on the numeric fields. The signal "steps too coarse or too
   fine" is obsolete.
+
+<a id="r-new-ports-too"></a>
+
+### R-new-ports-too — 2026-12-19: the fields act on a port too
+
+Follows D-048's revision of the same day: a port's signal goes through `SCALE`, `SHIFT`, `MIN`, `MAX` and `EFFECT` as a
+jack's does, the applet's own ports included. Picked on an input left as it was, a port takes `SET` and a jack `ADD`
+(`Assign::plugged`).

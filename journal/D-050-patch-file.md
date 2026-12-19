@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-10 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-19 (last revision, [R-new-file-two](#r-new-file-two)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83) |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R-new-file-two](#r-new-file-two): branch `shared-sources`, step 28 |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -20,6 +20,9 @@ each assignable parameter's input. It lacked what is not a parameter: `MELODY`'s
 
 A file saved did not always load back as it was ([R3](#r3)): which errors of the module or the port a load passes
 over, and which end it, had to be settled, and a file could name a slot twice.
+
+A port read by a setting can now be shaped (D-048): the fields a file kept beside it without effect would act
+([R-new-file-two](#r-new-file-two)).
 
 ## 2. Options considered
 
@@ -65,7 +68,7 @@ Everything, steps included; TOML by names; the four slots replaced, never the ca
 an own state per app. Commands `cargo probe save` and `cargo probe load`; the file's layout is in
 `crates/oc-probe/src/patch.rs`.
 
-**The file** (`format = 1`):
+**The file** (`format = 2`; `format = 1` is still read, its inputs on a port taken as a port just picked, [R-new-file-two](#r-new-file-two)):
 
 * keys by names, values written as the probe writes and reads them back (`"16"`, `"MAJOR"`, `"A4"`, `"1:THRU"`,
   `"x0.50"`);
@@ -120,6 +123,8 @@ converted into each other.
   are part of it.
 * **An opaque own state rather than hidden parameters.** The state stays the app's business and goes through a
   generic channel; the probe's path, already tested, serves the rest.
+* **`format = 1` brought up to date on reading rather than refused** ([R-new-file-two](#r-new-file-two)). Files are kept and
+  shared; the difference is one rule, applied once, in `Patch::from_toml`.
 * **Pieces of 32 bytes rather than a free-length slice.** The requests carry no free-length slice.
 * **A piece for another target refused rather than starting the assembly again** ([R4](#r4)). A piece past offset
   0 cannot start a state; started again, it would be assembled after nothing and read as a whole.
@@ -185,3 +190,14 @@ patch saved on the module itself, a standing reserve, with the same content seri
   when both ran the same app. The server keeps the target of the first piece and refuses a piece for another one
   (`OutOfRange`); a session that ends forgets a state half sent. Detail in D-029
   ([R12](D-029-live-probe.md#r12)).
+
+<a id="r-new-file-two"></a>
+
+### R-new-file-two — 2026-12-19: format 2, format 1 still read
+
+* Follows D-048's revision of the same day: a port is shaped as a jack is. `format = 2`; in a file of `format = 1`
+  the fields beside a port become neutral, with `effect = "SET"`, which is what they did.
+* The input is now read before its other fields: it brings the effect such an input starts with, which the file's
+  `effect` then replaces; the command line does the same, whatever the order its fields are typed in.
+* The protocol moves to 18: a module from before would give the probe a port's inert fields, which a file of format 2
+  would then bring to life.

@@ -57,7 +57,7 @@ the readings of `Stream`.
   `set_assign` ([R2](#r2), D-056).
 * The trait gives `assign_sweep(index)`, the signal that sweeps the parameter end to end. The applet keeps the state
   of its submenu (`AssignMenu`) and what a CV does to its values (D-036).
-* An assignment's input is a jack or another instance's port (`Source`, D-048) ([R3](#r3)).
+* An assignment's input is a jack or an instance's port (`Source`, D-048) ([R3](#r3)).
 * A value from the probe passes the bounds the submenu stops at (`Assign::check`, as `ParamSpec::check` for a
   parameter); a full pool refuses (`Refused::Full`, D-056).
 

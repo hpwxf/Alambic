@@ -1,20 +1,21 @@
 //! What the instances publish to one another (journal/D-048): the level each
 //! output port carries, whether or not its route sends it
-//! to a jack, for an assignment of another instance to read as it would a
-//! CV input, without the converters.
+//! to a jack, for an assignment or an input port to read as it would a
+//! jack, without the converters.
 //!
 //! The host updates the slots in the order of their links, so a reader sees
 //! the level a slot already updated publishes on this tick, and the last
-//! tick's of the others: a cycle is cut there (journal/D-048, revision of
-//! 2026-12-05, [`super::order`]). Only a port that carries a level
-//! ([`PortSignal::Cv`]) is offered; an audio port, a port past the last or
-//! past the [`CV_CHANNELS`] lanes, or the reader's own reads 0 V.
+//! tick's of the others, its own included: a cycle is cut there
+//! (journal/D-048, revision of 2026-12-05, [`super::order`]). Only a port
+//! that carries a level ([`PortSignal::Cv`]) is offered; an audio port, or
+//! a port past the last or past the [`CV_CHANNELS`] lanes, reads 0 V.
 
 use super::{MAX_INSTANCES, Port, PortSignal};
 use crate::modulation::Source;
 use crate::platform::{CV_CHANNELS, MilliVolts};
 
-/// The levels and the ports of every slot, as one instance sees them.
+/// The levels and the ports of every slot, as an instance sees them when
+/// its turn comes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bus {
     /// The level each lane of each slot published: on this tick for a
@@ -22,8 +23,6 @@ pub struct Bus {
     levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
     /// The output ports of each slot's instance.
     ports: [&'static [Port]; MAX_INSTANCES],
-    /// The slot of the instance reading it, whose own ports it never offers.
-    own: Option<usize>,
 }
 
 impl Bus {
@@ -31,28 +30,23 @@ impl Bus {
     pub const EMPTY: Self = Self {
         levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
         ports: [&[]; MAX_INSTANCES],
-        own: None,
     };
 
-    /// `levels` on the `ports` of each slot, as the instance in slot `own`
-    /// (`None`: none of them) reads them.
+    /// `levels` on the `ports` of each slot.
     #[must_use]
     pub const fn new(
         levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
         ports: [&'static [Port]; MAX_INSTANCES],
-        own: Option<usize>,
     ) -> Self {
-        Self { levels, ports, own }
+        Self { levels, ports }
     }
 
-    /// Whether port `port` of slot `slot` can be read: it carries a level,
-    /// has a lane to publish it on, and belongs to another instance than the
-    /// reader. A port past the lanes is refused here, so an assignment
-    /// cannot take one only to read 0 V from it.
+    /// Whether port `port` of slot `slot` can be read: it carries a level
+    /// and has a lane to publish it on. A port past the lanes is refused
+    /// here, so an assignment cannot take one only to read 0 V from it.
     #[must_use]
     pub fn offers(&self, slot: usize, port: usize) -> bool {
         port < CV_CHANNELS
-            && self.own != Some(slot)
             && self
                 .port(slot, port)
                 .is_some_and(|port| port.signal == PortSignal::Cv)
@@ -108,24 +102,21 @@ mod tests {
         levels[0] = [100, 200, 300, 400];
         levels[1] = [9, 9, 9, 9];
         levels[2] = [5, 6, 7, 8];
-        Bus::new(
-            levels,
-            [&PORTS_A_TO_D, &AUDIO, &PORTS_A_TO_D[..2], &[]],
-            Some(2),
-        )
+        Bus::new(levels, [&PORTS_A_TO_D, &AUDIO, &PORTS_A_TO_D[..2], &[]])
     }
 
     #[test]
-    fn a_cv_port_of_another_instance_reads_its_level() {
+    fn a_cv_port_reads_its_level() {
         assert_eq!(bus().level(0, 2), 300);
+        assert_eq!(bus().level(2, 1), 6);
     }
 
     #[test]
-    fn an_audio_port_the_own_slot_and_a_missing_port_read_nothing() {
+    fn an_audio_port_and_a_missing_port_read_nothing() {
         let bus = bus();
         assert_eq!(bus.level(1, 0), 0, "audio");
-        assert_eq!(bus.level(2, 0), 0, "the reader's own");
-        assert_eq!(bus.level(0, 9), 0, "past the last port");
+        assert_eq!(bus.level(2, 2), 0, "past the last port");
+        assert_eq!(bus.level(0, 9), 0, "past the last lane");
         assert_eq!(bus.level(3, 0), 0, "an empty slot");
         assert_eq!(Bus::EMPTY.level(0, 0), 0);
     }
@@ -140,18 +131,19 @@ mod tests {
             Port::cv("D"),
             Port::cv("E"),
         ];
-        let bus = Bus::new([[1; 4]; MAX_INSTANCES], [&FIVE; MAX_INSTANCES], None);
+        let bus = Bus::new([[1; 4]; MAX_INSTANCES], [&FIVE; MAX_INSTANCES]);
         assert_eq!(bus.level(0, 3), 1);
         assert!(!bus.offers(0, 4), "no lane, nothing offered");
         assert_eq!(bus.level(0, 4), 0);
     }
 
     #[test]
-    fn the_sources_are_the_other_instances_cv_ports_in_order() {
-        let expected = (0..4).filter_map(|port| Source::lane(0, port));
+    fn the_sources_are_the_instances_cv_ports_in_order() {
+        let first = (0..4).filter_map(|port| Source::lane(0, port));
+        let third = (0..2).filter_map(|port| Source::lane(2, port));
         assert!(
-            bus().sources().eq(expected),
-            "slot 0's four ports; slot 1 audio, slot 2 the reader's"
+            bus().sources().eq(first.chain(third)),
+            "slot 0's four ports, then slot 2's two; slot 1's carries sound"
         );
     }
 }

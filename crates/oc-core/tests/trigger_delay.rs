@@ -1,6 +1,6 @@
 //! The global trigger delay, a system setting (journal/D-053): `MELODY`
 //! steps that many ticks after the edge, keeps every edge of a clock faster
-//! than the delay, and a port of another instance is delayed the same way,
+//! than the delay, and an instance's port is delayed the same way,
 //! so that a cable and an internal route sound alike.
 
 use oc_core::apps::melody::MelodyApp;

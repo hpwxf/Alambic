@@ -540,9 +540,7 @@ impl Server {
                 Some((app, position)) => input_reply(engine.apps(), app, position, param),
                 None => Reply::Error(Error::NoSuchApp),
             },
-            Request::SetAssign { app, assign, .. }
-                if !source_offered(engine.apps(), app, assign) =>
-            {
+            Request::SetAssign { assign, .. } if !source_offered(engine.apps(), assign) => {
                 Reply::Error(Error::Refused(Refused::NoSuch))
             }
             Request::SetAssign { app, param, assign } => {
@@ -958,21 +956,15 @@ fn write_position(apps: &AppHost, target: Target) -> Option<usize> {
     }
 }
 
-/// Whether the instance `target` names may read `assign`'s input: a jack,
-/// or a port of another instance that carries a level (journal/D-048). A
-/// target that runs nowhere is the write's to refuse.
-fn source_offered(apps: &AppHost, target: Target, assign: Assign) -> bool {
-    let Some(Source::Lane { slot, port }) = assign.input else {
-        return true;
-    };
-    let reader = match target {
-        Target::Instance(position) => Some(usize::from(position)),
-        Target::App(app) => app_id(app).and_then(|id| apps.position_of(id)),
-    };
-    reader.is_none_or(|reader| {
-        apps.bus(Some(reader))
-            .offers(usize::from(slot), usize::from(port))
-    })
+/// Whether an instance may read `assign`'s input: a jack, or a port, its
+/// own or another's, that carries a level (journal/D-048).
+fn source_offered(apps: &AppHost, assign: Assign) -> bool {
+    match assign.input {
+        Some(Source::Lane { slot, port }) => {
+            apps.bus().offers(usize::from(slot), usize::from(port))
+        }
+        _ => true,
+    }
 }
 
 /// What the instance at `position` runs and where its ports go.

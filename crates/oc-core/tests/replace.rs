@@ -68,10 +68,7 @@ fn pick(engine: &mut MockEngine, id: AppId) {
 
 /// `SUPERSAW`'s `NOTE` reading port `port` of slot 0.
 fn note_from(port: u8) -> Assign {
-    Assign {
-        input: Some(Source::Lane { slot: 0, port }),
-        ..Assign::NONE
-    }
+    Assign::starting(Some(Source::Lane { slot: 0, port }))
 }
 
 /// `RATCHET` in slot 0, with the focus; `MELODY` in slot 1, clocked by
@@ -285,6 +282,20 @@ fn a_trigger_port_that_follows_a_linked_lane_is_listed_too() {
     assert_eq!(theirs, [End::Input(0), End::Input(1)], "GATE, then STRIKE");
     engine.apps_mut().unplug(0);
     assert_eq!(engine.apps().wires(0).filter(|w| w.other == 3).count(), 0);
+}
+
+#[test]
+fn an_applet_that_reads_only_itself_is_replaced_at_once() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Ratchet);
+    let apps = engine.apps_mut();
+    apps.set_input(0, 0, InputSource::Lane { slot: 0, port: 1 })
+        .unwrap();
+    apps.set_assign(0, 0, note_from(0)).unwrap();
+    assert_eq!(engine.apps().wires(0).count(), 0);
+    pick(&mut engine, AppId::Tone);
+    assert!(!engine.replace_is_open());
+    assert_eq!(engine.current_app(), AppId::Tone);
 }
 
 #[test]

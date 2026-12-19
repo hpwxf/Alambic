@@ -493,7 +493,7 @@ fn load_patch(session: &mut Session, file: &std::path::Path) -> anyhow::Result<(
 /// fitting it to its signal when asked.
 fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
     let (app, description) = described(session, &args.app)?;
-    // The other instances' ports, by which an input names one (`1:NOTE`).
+    // The instances' ports, by which an input names one (`1:NOTE`).
     let ports = apps::PortNames::of(&session.instances()?);
     let spec = apps::find_spec(&description.params, &args.param)
         .with_context(|| format!("{} has no parameter {}", app.entry.name, args.param))?;
@@ -501,14 +501,8 @@ fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
         .input
         .with_context(|| format!("{} {} takes no CV input", app.entry.name, spec.label))?;
     if !args.fields.is_empty() {
-        let mut assign = input.assign;
-        for field in &args.fields {
-            let (name, text) = field
-                .split_once('=')
-                .with_context(|| format!("{field}: write it field=value"))?;
-            assign =
-                apps::parse_input_field(assign, name, text, &ports).map_err(anyhow::Error::msg)?;
-        }
+        let assign = apps::parse_input_fields(input.assign, &args.fields, &ports)
+            .map_err(anyhow::Error::msg)?;
         input = session.set_assign(app.target, spec.index, assign)?;
     }
     if let Some(seconds) = args.center {
@@ -625,7 +619,7 @@ fn route(session: &mut Session, query: &str, routes: &[String]) -> anyhow::Resul
     let position = position(query)?;
     let description = session.describe(Target::Instance(position))?;
     let instances = session.instances()?;
-    // The other instances' ports, by which an input names one (`1:BURST`).
+    // The instances' ports, by which an input names one (`1:BURST`).
     let ports = apps::PortNames::of(&instances);
     let mut instance = instances
         .into_iter()

@@ -65,14 +65,14 @@ here when an entry or a guide first needs it (journal/D-063).
 | lane | voie | one of a route's four channels, one per jack |
 | routing page | page de routage | where ports are sent to jacks |
 | setting | réglage | a parameter shown on an applet's page |
-| assignment | assignation | a CV input attached to a setting |
+| assignment | assignation | an input (a jack, an instance's port) attached to a setting, shaped, and what it does to its value (D-035, D-048) |
 | freeze | freeze, gel | editing a copy of the focused app while it plays (D-049) |
 | patch | patch | the whole module state saved by name |
 | arena | arena | the shared buffer lent to one instance (D-062) |
 | lease | bail | the arena held by one instance |
 | input map | carte d'entrées | an instance's input ports sent to jacks, internal ports or `OFF` (`InputRoute`, D-046) |
 | normalisation | normalisation | what a trigger port reads when routed to `OFF` (`Rest`, D-046) |
-| internal routing | routage interne | an applet's CV port read by another instance without a cable (D-048) |
+| internal routing | routage interne | an applet's CV port read by an instance, itself included, without a cable (D-048) |
 | shared source | source partagée | what belongs to the module and any input can read: `CLK`, `RST`, the cells (D-new-shared-sources) |
 | cell | case | one of `G1` to `G8`: a number, a level or a function set once (D-new-shared-sources) |
 | `CLK`, ratio | `CLK`, rapport | the module's clock, and how many pulses a beat (`x4`) or beats a pulse (`/4`) an input reads of it (D-new-shared-sources) |

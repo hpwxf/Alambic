@@ -29,8 +29,8 @@ use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage};
 
 use super::{
-    FORMAT, Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest,
-    PatchSlot, SlotContent, name_of, rename_in,
+    Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    SlotContent, name_of, reads, rename_in,
 };
 use crate::engine::Engine;
 use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display};
@@ -269,9 +269,9 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     }
 
     /// Replaces every patch by those [`Self::export`] wrote: `false`, and
-    /// the store then empty, for bytes it did not write. A patch of this
-    /// [`FORMAT`] must have a name that reads, or the bank is not one this
-    /// firmware wrote; a patch of another format is kept as it is, for the
+    /// the store then empty, for bytes it did not write. A patch of a format
+    /// this firmware [`reads`] must have a name that reads too, or the bank is
+    /// not one it wrote; a patch of another format is kept as it is, for the
     /// firmware that wrote it, and listed as unreadable.
     ///
     /// # Errors
@@ -291,7 +291,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
                 return self.clear_after_import();
             }
             let (patch, after) = after.split_at(len);
-            if patch.first() == Some(&FORMAT) && name_of(patch).is_none() {
+            if patch.first().is_some_and(|&format| reads(format)) && name_of(patch).is_none() {
                 return self.clear_after_import();
             }
             if !patch.is_empty() {

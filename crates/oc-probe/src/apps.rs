@@ -135,7 +135,7 @@ pub fn parse_output(text: &str) -> Result<Option<u8>, String> {
 }
 
 /// What `text` plugs an input port into: a jack of its kind, `cv1` to
-/// `cv4` or `tr1` to `tr4` for a trigger, a port of another instance by
+/// `cv4` or `tr1` to `tr4` for a trigger, an instance's port by
 /// its slot and the name `ports` gives it, `1:burst`, or its rank, `1:#2`
 /// (journal/D-048), or nothing, `off`.
 ///
@@ -179,7 +179,7 @@ pub fn parse_jack(text: &str, trigger: bool) -> Result<u8, String> {
 }
 
 /// Where an instance's ports go, one per line: `SUB -> OFF`, `CLOCK <- TR2`,
-/// `CLOCK <- 1:BURST` for a port of another instance `ports` names.
+/// `CLOCK <- 1:BURST` for an instance's port `ports` names.
 #[must_use]
 pub fn routing_text(
     description: &AppDescription,
@@ -388,7 +388,7 @@ fn note_number(text: &str) -> Option<i32> {
 }
 
 /// The output ports' names of every slot, as the instances list them: what
-/// names a port of another instance as an input, `1:NOTE` (journal/D-048).
+/// names an instance's port as an input, `1:NOTE` (journal/D-048).
 /// Empty, a port reads by its rank instead, `1:#1`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PortNames {
@@ -445,17 +445,13 @@ pub fn source_text(source: Source, ports: &PortNames) -> String {
 }
 
 /// `assign` as the submenu writes its fields, on one line: `CV2 x0.50
-/// +0.25V -1.0..+5.0 ADD`; a port of another instance alone, `1:NOTE` as
-/// `ports` names it, for it is assigned as it comes (journal/D-048); `--`
-/// without an input.
+/// +0.25V -1.0..+5.0 ADD`, a port as `ports` names it (`1:NOTE`,
+/// journal/D-048); `--` without an input.
 #[must_use]
 pub fn input_text(assign: &Assign, ports: &PortNames) -> String {
     let Some(source) = assign.input else {
         return "--".to_owned();
     };
-    if assign.assigns() {
-        return source_text(source, ports);
-    }
     let field = |line| assign.field(line);
     format!(
         "{} {} {} {}..{} {}",
@@ -472,12 +468,37 @@ pub fn input_text(assign: &Assign, ports: &PortNames) -> String {
 /// them.
 pub const INPUT_FIELDS: [&str; 6] = ["input", "scale", "shift", "min", "max", "effect"];
 
+/// `assign` with each of `fields`, as `effect=add`, changed, its input
+/// first: the input brings the effect it starts with (journal/D-048), which
+/// one typed before it must still replace.
+///
+/// # Errors
+///
+/// A field without its `=`, or what [`parse_input_field`] refuses.
+pub fn parse_input_fields(
+    mut assign: Assign,
+    fields: &[String],
+    ports: &PortNames,
+) -> Result<Assign, String> {
+    let mut split = Vec::with_capacity(fields.len());
+    for field in fields {
+        let pair = field.split_once('=');
+        split.push(pair.ok_or_else(|| format!("{field}: write it field=value"))?);
+    }
+    split.sort_by_key(|(name, _)| !name.eq_ignore_ascii_case("input"));
+    for (name, text) in split {
+        assign = parse_input_field(assign, name, text, ports)?;
+    }
+    Ok(assign)
+}
+
 /// `assign` with `field` (one of [`INPUT_FIELDS`]) read from `text`: the
-/// input `cv1` to `cv4`, a port of another instance by its slot and the
-/// name `ports` gives it (`1:note`) or its rank (`1:#1`, journal/D-048), or
-/// `none`; the scale as a factor (`0.5`, `-1`); the
-/// shift and the bounds in volts (`-2.5`); the effect `set`, `add` or
-/// `mul`. Whether the module takes it is the module's to say.
+/// input `cv1` to `cv4`, an instance's port by its slot and the name `ports`
+/// gives it (`1:note`) or its rank (`1:#1`, journal/D-048), or `none`, with
+/// the effect such an input starts with, as the submenu does
+/// ([`Assign::plugged`]); the scale as a factor (`0.5`, `-1`); the shift and
+/// the bounds in volts (`-2.5`); the effect `set`, `add` or `mul`. Whether
+/// the module takes it is the module's to say.
 ///
 /// # Errors
 ///
@@ -492,21 +513,14 @@ pub fn parse_input_field(
     // As the submenu writes them, `+0.25V` and `x0.50` read back.
     let volts =
         || fixed(lower.trim_end_matches('v'), 3).ok_or_else(|| format!("{field}: volts, as -2.5"));
-    let field_name = field.to_ascii_lowercase();
-    if assign.assigns() && field_name != "input" && INPUT_FIELDS.contains(&field_name.as_str()) {
-        return Err(format!(
-            "{field}: a port of another instance is assigned as it comes, \
-             with nothing to shape; pick a jack to set it"
-        ));
-    }
-    match field_name.as_str() {
+    match field.to_ascii_lowercase().as_str() {
         "input" => {
-            assign.input = match lower.as_str() {
+            assign = assign.plugged(match lower.as_str() {
                 "none" | "--" | "" => None,
                 source => Some(parse_source(source, ports).ok_or_else(|| {
                     format!("{field}: cv1 to cv4, a slot and a port's name (1:note), or none")
                 })?),
-            };
+            });
         }
         "scale" => {
             let factor = lower.trim_start_matches('x');
@@ -535,7 +549,7 @@ pub fn parse_input_field(
 }
 
 /// The input `text` names, in lower case: `cv1` to `cv4`, or the slot from
-/// 1 of another instance and its port's name, `1:note`, or rank, `1:#1`.
+/// 1 of an instance and its port's name, `1:note`, or rank, `1:#1`.
 fn parse_source(text: &str, ports: &PortNames) -> Option<Source> {
     if let Some(number) = text.strip_prefix("cv") {
         let index = number.parse::<usize>().ok()?.checked_sub(1)?;
@@ -565,7 +579,7 @@ fn parse_lane(text: &str, ports: &PortNames) -> Option<(usize, usize)> {
 /// # Errors
 ///
 /// Without an input, a sweep, samples, or a signal that moves
-/// [`CENTER_MIN_SPAN_MV`] at least; for a port of another instance, which
+/// [`CENTER_MIN_SPAN_MV`] at least; for an instance's port, which
 /// the host's samples do not carry (the submenu's `CENTER` fits it).
 pub fn centered(input: &InputEntry, samples: &[Sample]) -> Result<Assign, String> {
     let mut assign = input.assign;
@@ -862,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn an_input_is_a_jack_or_a_port_of_another_instance_by_name() {
+    fn an_input_is_a_jack_or_a_port_by_name() {
         use oc_core::modulation::{Assign, Source};
         use oc_core::platform::CvChannel;
 
@@ -891,23 +905,30 @@ mod tests {
         let assign = parse_input_field(Assign::NONE, "input", "2:note", &ports).unwrap();
         assert_eq!(
             input_text(&assign, &ports),
-            "2:NOTE",
-            "assigned: nothing else"
+            "2:NOTE x1.00 +0.00V -10.0..+10.0 SET",
+            "a port sets, as the submenu picks it"
         );
         assert_eq!(
             input_text(&assign, &PortNames::default()),
-            "2:#1",
+            "2:#1 x1.00 +0.00V -10.0..+10.0 SET",
             "by its rank, names unknown"
         );
-        assert!(
-            parse_input_field(assign, "scale", "0.5", &ports).is_err(),
-            "nothing to shape"
+        let jack = parse_input_field(assign, "input", "cv1", &ports).unwrap();
+        assert_eq!(
+            input_text(&jack, &ports),
+            "CV1 x1.00 +0.00V -10.0..+10.0 ADD"
         );
-        assert!(parse_input_field(assign, "input", "cv1", &ports).is_ok());
+        // Shaped as a jack is, it keeps its effect from one input to the next.
+        let halved = parse_input_field(assign, "scale", "0.5", &ports).unwrap();
+        let jack = parse_input_field(halved, "input", "cv1", &ports).unwrap();
+        assert_eq!(
+            input_text(&jack, &ports),
+            "CV1 x0.50 +0.00V -10.0..+10.0 SET"
+        );
     }
 
     #[test]
-    fn an_input_port_reads_a_jack_or_a_port_of_another_instance() {
+    fn an_input_port_reads_a_jack_or_a_port() {
         use oc_protocol::InputSource;
 
         use super::{PortNames, input_source_text, parse_input_source};
@@ -937,6 +958,28 @@ mod tests {
             "1:BURST"
         );
         assert_eq!(input_source_text(InputSource::Jack(3), true, &ports), "TR4");
+    }
+
+    #[test]
+    fn an_effect_typed_before_its_input_is_kept() {
+        use super::{PortNames, parse_input_fields};
+        use oc_core::modulation::Source;
+        use oc_protocol::{Assign, Effect};
+
+        let ports = PortNames::of(&[]);
+        let typed = |from: Assign, fields: &[&str]| {
+            let fields: Vec<String> = fields.iter().map(|&field| field.to_owned()).collect();
+            parse_input_fields(from, &fields, &ports)
+        };
+        for fields in [["effect=add", "input=1:#1"], ["input=1:#1", "effect=add"]] {
+            let assign = typed(Assign::NONE, &fields).unwrap();
+            assert_eq!(assign.input, Source::lane(0, 0));
+            assert_eq!(assign.effect, Effect::Add, "{fields:?}");
+        }
+        let on_port = Assign::starting(Source::lane(0, 0));
+        let on_jack = typed(on_port, &["effect=set", "INPUT=cv2"]).unwrap();
+        assert_eq!(on_jack.effect, Effect::Set);
+        assert!(typed(on_port, &["effect"]).is_err());
     }
 
     #[test]

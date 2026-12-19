@@ -27,7 +27,8 @@ pub enum Link {
 }
 
 /// Every slot's links to the others: `links[reader][source]`. A slot's
-/// link to itself is ignored: an applet never reads its own ports.
+/// link to itself is ignored: an applet reads its own ports as they were on
+/// the last tick, whatever the order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Links([[Link; MAX_INSTANCES]; MAX_INSTANCES]);
 

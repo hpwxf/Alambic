@@ -165,11 +165,11 @@ fn env_is_read_by_another_instance_as_its_jack_carries_it() {
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Acidity);
     assert!(engine.select_app_at(1, AppId::Entropic));
-    let offered: Vec<_> = engine.apps().bus(Some(1)).sources().collect();
+    let offered: Vec<_> = engine.apps().bus().sources().collect();
     assert_eq!(
         offered,
-        [Source::Lane { slot: 0, port: 1 }],
-        "ENV, never OUT"
+        [0, 1].map(|slot| Source::Lane { slot, port: 1 }),
+        "ENV, then ENTROPIC's RANDOM, never an OUT"
     );
     let mut player = oc_core::playback::Player::new(48_000);
     let (mut highest, mut lowest) = (0, i32::MAX);
@@ -181,7 +181,7 @@ fn env_is_read_by_another_instance_as_its_jack_carries_it() {
             .map(|_| player.play(engine.patch())[1])
             .last()
             .unwrap();
-        let read = engine.apps().bus(Some(1)).level(0, 1);
+        let read = engine.apps().bus().level(0, 1);
         // Past the 3 ms attack, whose steps are a volt each: the same
         // envelope at the tick rate.
         if at > 5 {
@@ -202,7 +202,7 @@ fn env_is_published_when_routed_nowhere() {
     let mut highest = 0;
     for _ in 0..10 {
         tick(&mut engine, true, false);
-        highest = highest.max(engine.apps().bus(Some(1)).level(0, 1));
+        highest = highest.max(engine.apps().bus().level(0, 1));
     }
     assert!(highest > 3_500, "{highest}");
 }
@@ -232,10 +232,7 @@ fn melody_plays_acidity() -> MockEngine {
         .apps_mut()
         .set_input(1, 0, InputSource::lane(0, 3).unwrap())
         .unwrap();
-    let note = Assign {
-        input: Some(Source::Lane { slot: 0, port: 0 }),
-        ..Assign::NONE
-    };
+    let note = Assign::starting(Source::lane(0, 0));
     engine
         .apps_mut()
         .set_assign(1, Setting::Note as usize, note)
