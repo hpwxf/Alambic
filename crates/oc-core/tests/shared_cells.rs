@@ -1716,7 +1716,6 @@ fn the_list_turns_the_main_value_of_every_source() {
     set_cell(&mut engine, 0, number(16));
     set_cell(&mut engine, 2, gate(InputSource::Jack(0), 50));
     hold(&mut engine, Button::Down);
-    turn(&mut engine, 0, 2);
     click(&mut engine, Button::LeftEncoder);
     turn(&mut engine, 0, 1);
     turn(&mut engine, 1, -4);

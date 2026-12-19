@@ -99,7 +99,7 @@ fn the_engine_s_pages_draw_their_titles_proportional() {
 fn the_pages_of_the_global_page_draw_their_titles_proportional() {
     let lines = [
         (GlobalLine::Patches, "PATCHES"),
-        (GlobalLine::Shared, "SHARED"),
+        (GlobalLine::Shared, "SHARED PARAMETERS"),
         (GlobalLine::Setup, "SETUP"),
         (GlobalLine::Calibrate, "CALIBRATE"),
     ];

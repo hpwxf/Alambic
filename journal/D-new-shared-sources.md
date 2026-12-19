@@ -163,11 +163,11 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `SHARED`: a line for the clock and one per cell, then `EXIT`, ten that scroll. The left encoder
+* the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, then `EXIT`, ten that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **left click opens the source read**, wherever `CLK` or a cell is named: in the assignment submenu, on a row of
-  the routing page, on a cell's `IN` or `SOURCE`, on `SHARED`. The right click closes it and goes back to the very
+  the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The right click closes it and goes back to the very
   place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
   already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
   ([R2](#r2));
@@ -260,7 +260,7 @@ be recorded here.
 * `RST` is a pulse of 5 ms, `CONTOUR`'s `EOC`, rather than a level as long as the trigger that asked for it.
 * The clock reads an applet's port as an input does, so it can keep a slot's port alive: `REPLACE` lists it, and
   `UNPLUG` puts `SOURCE` or `RESET` back to `INT` or `OFF`.
-* `SHARED` ends with `EXIT`, as every page of the global page's does (D-054).
+* `SHARED PARAMETERS` ends with `EXIT`, as every page of the global page's does (D-054).
 * The exchanged types change with `InputSource`: the protocol was already at 18 for this step (D-050).
 
 <a id="r2"></a>

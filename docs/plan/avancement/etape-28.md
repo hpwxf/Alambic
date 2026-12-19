@@ -13,6 +13,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-new-shared-sources et D-053 | ✅ |
 | 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-new-shared-sources | ✅ |
 | 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route | ⏳ reste l'essai sur le module |
+| 28h | retouche demandée à l'usage : la ligne des sources partagées passe en tête de `GLOBAL` et s'appelle `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` (`SHARED` jusque-là) ; un pixel gagné à gauche de la page, sans quoi le dernier `S` était coupé (`every_name_fits_the_screen`) ; révision de D-054 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -346,3 +347,13 @@ Vérifié aussi par la revue : l'instant d'une `S&H` à cinq retards et pour tou
 la page en marche contre le serveur du protocole. Non vérifié : le module, Rack, la page sur un vrai port série.
 Après ces corrections, la page pilotée comme en 28f, avec onze vérifications de plus : 29 passent, dont sept échouent sur
 la page d'avant.
+
+## Lot 28h — les sources partagées en tête de `GLOBAL`
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : rien de bloquant, cinq textes à corriger, six
+remarques. Tous traités dans ce lot, sauf le dernier `S`, à voir sur le module. Les en-têtes de deux scénarios gardaient
+l'ancien ordre ; D-054 ne disait la raison du nouvel ordre que dans sa révision, et comparait la page à toutes les listes au lieu des autres pages du moteur ;
+`PLAN.md` et le plan oubliaient le lot ; la page web nommait la ligne au lieu de la page. Vérifié aussi : le nom tient
+pixel par pixel, son dernier `S` sur la dernière colonne de l'écran, sans marge : `TESTING.md` 9.3o, étape 1.

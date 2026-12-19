@@ -77,16 +77,16 @@ page will need another gesture.
 
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
-* one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
-  `CLOCK + G1-G8` ([R-new-shared-line](#r-new-shared-line)), `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `SCREENSAVER`
-  ([R6](#r6)), `EXIT` ([R4](#r4)); seven lines fill the screen without scrolling;
+* one line per entry, top to bottom: `CLOCK & SHARED PARAMETERS` ([R-new-shared-line](#r-new-shared-line)),
+  `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
+  ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)), `EXIT` ([R4](#r4)); seven lines fill the screen without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
 * `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
-* `CLOCK + G1-G8` opens the page `SHARED`, whose `EXIT` and right click come back here (D-new-shared-sources)
-  ([R-new-shared-line](#r-new-shared-line));
+* `CLOCK & SHARED PARAMETERS` opens the page `SHARED PARAMETERS`, whose `EXIT` and right click come back
+  here (D-new-shared-sources) ([R-new-shared-line](#r-new-shared-line));
 * `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
 * `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
   from the power-up gesture ([R2](#r2));
@@ -101,8 +101,8 @@ applied at once, kept and written to flash by `SAVE`, dropped by `EXIT`.
 **The left switch acts where the left encoder picks** ([R4](#r4)). On the engine's pages, a line the left encoder
 picks and that has no value for the right encoder to choose is acted on by the left encoder's click alone: every line
 of this page, `SAVE` and `EXIT` of `SETUP` (D-026), `EXIT` of `PATCHES` and the name editor's actions (D-060), `EXIT` of
-`SHARED`. Where the right encoder chooses (a setting of `SETUP`, a slot's action, a letter), its click still acts. The calibration
-wizard, whose steps `up` and `down` walk, and the assignment submenu, inside an applet, keep the right switch.
+`SHARED PARAMETERS`. Where the right encoder chooses (a setting of `SETUP`, a slot's action, a letter), its click
+still acts. The calibration wizard, whose steps `up` and `down` walk, and the assignment submenu, inside an applet, keep the right switch.
 
 **`SETUP` leaves the app menu** (`MenuEntry::Setup` and `MenuOutcome::OpenSetup` removed). The power-up gesture
 `up` + `down` (safe mode) still opens it.
@@ -130,6 +130,8 @@ no title.
 * **An `EXIT` line rather than the long `down` alone** ([R4](#r4)). A click is quicker than a one-second press.
 * **Round rather than stopping at the ends** ([R5](#r5)). The page fits on one screen, so going
   round loses nothing, and `EXIT` is one detent back from the first line; D-069 gives the rule.
+* **The shared sources first rather than the patches** ([R-new-shared-line](#r-new-shared-line)). The clock and the
+  cells are set while playing: a long `down` and a click reach them.
 * **`CALIBRATE` on the page rather than in `SETUP`** ([R2](#r2)). The wizard then starts from the settings in force,
   and no longer carries an unsaved draft of `SETUP`.
 
@@ -206,10 +208,13 @@ no title.
 
 <a id="r-new-shared-line"></a>
 
-### R-new-shared-line — 2026-12-19: `CLOCK + G1-G8` on the page
+### R-new-shared-line — 2026-12-19: `CLOCK & SHARED PARAMETERS` heads the page
 
-* A `CLOCK + G1-G8` line, under `PATCH RESET`, opens the shared sources' page (D-new-shared-sources): what is saved with the
-  patch sits together, above what belongs to the module.
+* A `CLOCK & SHARED PARAMETERS` line opens the shared sources' page, `SHARED PARAMETERS` (D-new-shared-sources). It is
+  the first, above `PATCH SAVE/LOAD`, which [R1](#r1) had put there: the clock and the cells are set while playing, and
+  a long `down` and a click reach them. What is saved with the patch still sits together, above what belongs to the module.
+* Its name is the longest the page can show: the names start a pixel nearer the scroll track than on the
+  engine's other pages.
 * Seven lines: one more would need the page to scroll, a signal field 5 already names.
 * It is not the only way to that page: a left click opens it from the routing page, on a row that reads the clock or a
   cell, and from the submenu of an assignment that reads a cell.

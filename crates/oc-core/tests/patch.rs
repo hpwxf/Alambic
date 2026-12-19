@@ -715,10 +715,11 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
     let rich = all_kept(engine.apps());
     long_press(&mut engine, Button::Down);
     assert!(engine.global_is_open());
+    turn(&mut engine, 0, 1);
     left_click(&mut engine);
     assert!(
         engine.patches_is_open(),
-        "PATCH SAVE/LOAD is the first line"
+        "PATCH SAVE/LOAD is the second line"
     );
 
     turn(&mut engine, 0, 2);
@@ -749,6 +750,7 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
 fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     let mut engine = mock_engine(0);
     long_press(&mut engine, Button::Down);
+    turn(&mut engine, 0, 1);
     left_click(&mut engine);
     assert!(engine.patches_is_open());
     turn(&mut engine, 0, -1);
@@ -829,7 +831,7 @@ fn patch_reset_empties_the_module_but_keeps_the_stored_patches() {
         PatchRequest::Save(PatchSlot::ALL[0], PatchName::from_text("KEPT")),
     );
     long_press(&mut engine, Button::Down);
-    turn(&mut engine, 0, 1);
+    turn(&mut engine, 0, 2);
     left_click(&mut engine);
     assert!(engine.global_is_open(), "SURE? first");
     assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Notes);
@@ -898,6 +900,7 @@ fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
     let mut engine = mock_engine(0);
     assert_eq!(start(&mut engine, &mut store), Started::Fresh);
     long_press(&mut engine, Button::Down);
+    turn(&mut engine, 0, 1);
     left_click(&mut engine);
     assert!(engine.patches_is_open());
     assert_eq!(engine.patch_page().slot(), Some(slot));

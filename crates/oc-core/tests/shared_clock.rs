@@ -332,7 +332,6 @@ fn a_left_click_on_a_clock_row_opens_it_and_comes_back() {
 fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
     let mut engine = ratchet_on(times(1));
     hold(&mut engine, Button::Down);
-    turn(&mut engine, 0, 2);
     click(&mut engine, Button::LeftEncoder);
     assert!(engine.shared_is_open());
     assert_eq!(
@@ -373,9 +372,8 @@ fn the_shared_page_is_left_by_exit_a_long_down_and_the_chord() {
         let mut engine = mock_engine(0);
         engine.select_app(AppId::Ratchet);
         hold(&mut engine, Button::Down);
-        turn(&mut engine, 0, 2);
         click(&mut engine, Button::LeftEncoder);
-        assert!(engine.shared_is_open());
+        assert!(engine.shared_is_open(), "the first line");
         engine
     };
     // `EXIT`, a detent back from the first line.

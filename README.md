@@ -179,10 +179,10 @@ A long press of `down` (journal/D-054); the apps play on behind it. The left
 encoder picks a line, round the page (`EXIT` a detent back from the first),
 its click opens it:
 
+* `CLOCK & SHARED PARAMETERS`: the [module's clock](#the-modules-clock) and
+  its [cells](#the-shared-cells);
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
-* `CLOCK + G1-G8`: the [module's clock](#the-modules-clock) and its
-  [cells](#the-shared-cells);
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
 * `SCREENSAVER`: the [screensaver](#screensaver);
@@ -195,9 +195,9 @@ any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
 share their phase, whenever they were plugged in. It plays from power-up at
 120 beats a minute; nothing hears it until an input reads it.
 
-Its settings open from the global page (`CLOCK + G1-G8`, then a left click on
-the `CLK` line), or straight from a row of the routing page that reads it, by a
-left click. The left encoder picks a setting, the right one changes it, the
+Its settings open from the global page (`CLOCK & SHARED PARAMETERS`, then a
+left click on the `CLK` line), or straight from a row of the routing page that
+reads it, by a left click. The left encoder picks a setting, the right one changes it, the
 right click closes the page and goes back where it was opened from.
 
 | Setting | What it does |
@@ -266,9 +266,9 @@ still open on the same setting. The same goes for a row of the routing page,
 and for `IN`, `SOURCE` or `RESET` on a cell's page. While the app is
 [frozen](#freezing-an-app), the click does nothing.
 
-`CLOCK + G1-G8` on the global page lists them all: the left encoder picks one,
-the right one turns its main value there, the left click opens its settings.
-`PATCH RESET` frees every cell.
+`CLOCK & SHARED PARAMETERS` on the global page lists them all: the left
+encoder picks one, the right one turns its main value there, the left click
+opens its settings. `PATCH RESET` frees every cell.
 
 ### Screensaver
 

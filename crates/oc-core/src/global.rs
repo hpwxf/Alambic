@@ -3,11 +3,12 @@
 //! the menu chord, like the routing page by `up`.
 //!
 //! A screen of the engine that owns the display without owning the outputs:
-//! every applet keeps running behind it. The left encoder picks a line,
-//! stopping at the ends, and its click acts on it: on `PATCH SAVE/LOAD`
-//! opens the module's patches (journal/D-060), on `PATCH RESET`, clicked
-//! twice, empties every slot (revision of 2026-12-06), on `CLOCK` the shared
-//! sources (journal/D-new-shared-sources), on `SETUP` the system
+//! every applet keeps running behind it. The left encoder picks a line, going
+//! round, and its click acts on it: on `CLOCK & SHARED PARAMETERS`, the first
+//! because it is used often, opens the shared sources
+//! (journal/D-new-shared-sources), on `PATCH SAVE/LOAD` the module's patches
+//! (journal/D-060), on `PATCH RESET`, clicked twice, empties every slot
+//! (revision of 2026-12-06), on `SETUP` opens the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
 //! on `SCREENSAVER` starts the screensaver (journal/D-070),
@@ -26,20 +27,21 @@ use crate::walk::Walk;
 /// Title, at the left of the top row.
 const TITLE: &str = "GLOBAL";
 
-/// Where a line's name starts, right of the scroll track.
-const TEXT_INSET: i32 = LIST_LEFT + 2;
+/// Where a line's name starts, right of the scroll track: a pixel nearer than
+/// on the engine's other pages, for the longest name to end on the screen's last column.
+const TEXT_INSET: i32 = LIST_LEFT + 1;
 
 /// One line of the page, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalLine {
+    /// Opens the shared sources, the module's clock among them
+    /// (journal/D-new-shared-sources).
+    Shared,
     /// Opens the patch page (journal/D-060).
     Patches,
     /// Puts the module back as it starts without a patch, after `SURE?`
     /// (journal/D-060, revision of 2026-12-05).
     Reset,
-    /// Opens the shared sources, the module's clock among them
-    /// (journal/D-new-shared-sources).
-    Shared,
     /// Opens the system settings (journal/D-026), the trigger delay among
     /// them (journal/D-053).
     Setup,
@@ -54,9 +56,9 @@ pub enum GlobalLine {
 impl GlobalLine {
     /// Every line, in screen order.
     pub const ALL: [Self; 7] = [
+        Self::Shared,
         Self::Patches,
         Self::Reset,
-        Self::Shared,
         Self::Setup,
         Self::Calibrate,
         Self::Screensaver,
@@ -66,9 +68,9 @@ impl GlobalLine {
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
+            Self::Shared => "CLOCK & SHARED PARAMETERS",
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Reset => "PATCH RESET",
-            Self::Shared => "CLOCK + G1-G8",
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
             Self::Screensaver => "SCREENSAVER",
@@ -80,13 +82,13 @@ impl GlobalLine {
 /// What the page asks the engine to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalOutcome {
+    /// `CLOCK & SHARED PARAMETERS` was clicked: open the shared sources.
+    OpenShared,
     /// `PATCH SAVE/LOAD` was clicked: open the patch page.
     OpenPatches,
     /// `PATCH RESET` was clicked twice: empty every slot (journal/D-060,
     /// revision of 2026-12-06).
     ResetPatch,
-    /// `CLOCK` was clicked: open the shared sources.
-    OpenShared,
     /// `SETUP` was clicked: open the system settings.
     OpenSetup,
     /// `CALIBRATE` was clicked: open the calibration wizard.
@@ -202,9 +204,10 @@ impl GlobalPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{GlobalLine, GlobalOutcome, GlobalPage};
+    use super::{GlobalLine, GlobalOutcome, GlobalPage, TEXT_INSET};
     use crate::buttons::ButtonEvents;
-    use crate::framebuffer::FrameBuffer;
+    use crate::framebuffer::{FrameBuffer, WIDTH_I32};
+    use crate::text::fonts::FONT_5X8;
 
     #[test]
     fn the_left_encoder_goes_round_the_page() {
@@ -216,16 +219,16 @@ mod tests {
             "back from the first, the last"
         );
         page.update(&ButtonEvents::default(), [1, 0]);
-        assert_eq!(page.line(), GlobalLine::Patches, "past the last, the first");
+        assert_eq!(page.line(), GlobalLine::Shared, "past the last, the first");
         page.update(&ButtonEvents::default(), [8, 0]);
-        assert_eq!(page.line(), GlobalLine::Reset, "round once more");
+        assert_eq!(page.line(), GlobalLine::Patches, "round once more");
     }
 
     #[test]
     fn patch_reset_asks_first_and_a_turn_thinks_better_of_it() {
         let click = crate::testing::press(crate::platform::Button::LeftEncoder);
         let mut page = GlobalPage::new();
-        page.update(&ButtonEvents::default(), [1, 0]);
+        page.update(&ButtonEvents::default(), [2, 0]);
         assert_eq!(page.line(), GlobalLine::Reset);
         assert_eq!(page.update(&click, [0, 0]), None);
         assert!(page.armed(), "SURE?");
@@ -245,7 +248,8 @@ mod tests {
         let mut page = GlobalPage::new();
         assert_eq!(
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
-            Some(GlobalOutcome::OpenPatches)
+            Some(GlobalOutcome::OpenShared),
+            "the sources, used often, are the first"
         );
         page.update(&ButtonEvents::default(), [-1, 0]);
         assert_eq!(
@@ -283,5 +287,13 @@ mod tests {
         let mut frame = FrameBuffer::new();
         GlobalPage::new().render(&mut frame);
         assert!(frame.lit_pixels() > 0);
+    }
+
+    #[test]
+    fn every_name_fits_the_screen() {
+        for line in GlobalLine::ALL {
+            let end = TEXT_INSET + FONT_5X8.proportional_width_of(line.label());
+            assert!(end <= WIDTH_I32, "{} ends at {end}", line.label());
+        }
     }
 }

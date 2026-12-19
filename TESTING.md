@@ -1341,8 +1341,9 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 
 ### 9.3o — Patches on the module (journal/D-060)
 
-1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `CLOCK`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`,
+1. Hold `down` one second: the global page lists
+   `CLOCK & SHARED PARAMETERS`, whole to its last letter, `PATCH SAVE/LOAD`,
+   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`,
    and `SETUP` no longer has a `CALIBRATE` line. The right encoder's click
    does nothing on this page; the left encoder's on `EXIT` goes back to the
    applet. Click `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
@@ -1631,8 +1632,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 2. The clock's page from there: the left click on the row opens `CLK`; `BPM`
    turned from 120 to 60 halves what A gives as it turns. The right click
    comes back to `RATCHET`'s routing page, the same row picked. The same page
-   from a long `down`, `CLOCK + G1-G8`, a left click on `CLK`: its right
-   click goes back to `SHARED`, then to the global page.
+   from a long `down`, `CLOCK & SHARED PARAMETERS`, a left click on `CLK`:
+   its right click goes back to `SHARED PARAMETERS`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.
    The wave unplugged: A stops within four periods; plugged back, it starts
@@ -1648,7 +1649,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
    `LENGTH` of each set to `G1:NEW` in its submenu, the left click there,
    `KIND` on `NUM`, `VALUE` 16, the right click. Both loop over 16 steps;
-   `G1` turned to 12 from `SHARED`: both over 12.
+   `G1` turned to 12 from `SHARED PARAMETERS`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
    lengthens each note, heard, and seen on its port `OUT` with a scope. At

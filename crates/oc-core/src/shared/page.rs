@@ -1,4 +1,4 @@
-//! The page `SHARED` (journal/D-new-shared-sources): the shared sources, a
+//! The page `SHARED PARAMETERS` (journal/D-new-shared-sources): the shared sources, a
 //! line each, and the settings of one at a time.
 //!
 //! Opened on its list from the global page, or straight on the settings of
@@ -34,7 +34,7 @@ use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
 
 /// Title of the list, at the left of the top row.
-const TITLE: &str = "SHARED";
+const TITLE: &str = "SHARED PARAMETERS";
 
 /// Rows of a list under the title.
 const VISIBLE: usize = (ROWS - 1) as usize;
@@ -135,7 +135,7 @@ struct Place {
     line: u8,
 }
 
-/// The page `SHARED`.
+/// The page `SHARED PARAMETERS`.
 #[derive(Debug, Clone, Copy)]
 pub struct SharedPage {
     /// The line picked on the list.

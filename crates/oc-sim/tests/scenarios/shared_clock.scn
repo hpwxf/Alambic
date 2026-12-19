@@ -6,7 +6,6 @@
 ticks 2850
 20   button down down
 1100 button down up
-1130 encoder 1 +2
 1150 button left down
 1156 button left up
 1200 button left down
