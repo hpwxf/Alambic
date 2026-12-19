@@ -250,8 +250,7 @@ mod tests {
         );
         assert_eq!(
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
-            Some(GlobalOutcome::Close),
-            "from any line"
+            Some(GlobalOutcome::Close)
         );
     }
 

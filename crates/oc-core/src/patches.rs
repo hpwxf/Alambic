@@ -2,14 +2,14 @@
 //! opened from the global page's `PATCH SAVE/LOAD`.
 //!
 //! The left encoder picks a slot, round the list (journal/D-069); the right
-//! one picks what to do with it, shown at the right of its
-//! line: `LOAD` first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty
-//! slot, `SAVE` and `DEL` on one whose patch this firmware cannot read
-//! (`????`, another format's). The right encoder's click does it, the left
-//! one's leaves the page (journal/D-new-encoder-switches). `DEL`, and a `SAVE` into
-//! a slot that is not empty, ask first: the click turns the action into
-//! `SURE?`, a second click does it, a turn of either encoder thinks better
-//! of it. The page only asks; the backend, which owns the store, does it
+//! one picks what to do with it, shown at the right of its line: `LOAD`
+//! first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty slot, `SAVE`
+//! and `DEL` on one whose patch this firmware cannot read (`????`, another
+//! format's). The right encoder's click does it, the left one's leaves the
+//! page (journal/D-new-encoder-switches). `DEL`, and a `SAVE` into a slot
+//! that is not empty, ask first: the click turns the action into `SURE?`, a
+//! second click does it, a turn of either encoder thinks better of it. The
+//! page only asks; the backend, which owns the store, does it
 //! ([`crate::patch::serve`]).
 //!
 //! `RENAME` opens a name editor ([`NameEditor`]): the left encoder walks the
@@ -718,7 +718,7 @@ mod tests {
     }
 
     #[test]
-    fn the_list_goes_round_and_is_left_from_any_slot() {
+    fn the_list_goes_round_and_is_left_by_the_left_switch() {
         let mut page = PatchPage::new();
         page.update(&still(), [-1, 0]);
         assert_eq!(page.slot(), PatchSlot::ALL[PATCH_SLOTS - 1]);

@@ -45,7 +45,7 @@ Needs that appeared since:
 **Where the trigger delay is set:**
 
 * a line of the global page, written to flash when the page closes if it changed;
-* **a line of `SETUP`**, in its draft, under its `SAVE` / `EXIT`.
+* **a line of `SETUP`**, in its draft, under its `SAVE`.
 
 **Where global settings are kept:** **written to flash with the system settings (`Settings`)**; part of the patch.
 

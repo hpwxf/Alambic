@@ -29,7 +29,9 @@ Needs that appeared since:
 * driving the slots and the settings save from the host, to automate the checks of flash writes with the data cache
   on (D-067, `TESTING.md` 9.3o) ([R7](#r7));
 * an assignment on a port that changes meaning (D-048), in patches already saved, and the module's clock and cells
-  (D-new-shared-sources), which a patch that reads them means nothing without ([R-new-format-two](#r-new-format-two)).
+  (D-new-shared-sources), which a patch that reads them means nothing without ([R-new-format-two](#r-new-format-two));
+* one click that leaves every page, from any of its lines (D-new-encoder-switches), which leaves nothing for the `EXIT`
+  line of the request to do ([R-new-patches-left](#r-new-patches-left)).
 
 ## 2. Options considered
 

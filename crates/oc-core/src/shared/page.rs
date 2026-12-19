@@ -190,7 +190,7 @@ impl SharedPage {
     /// The source picked on the list.
     #[must_use]
     pub fn line(&self) -> SharedId {
-        SharedId::new(self.line).unwrap_or(SharedId::Clock)
+        SharedId::ALL[self.line]
     }
 
     /// The name of the setting picked on the page of the source shown.
@@ -287,9 +287,7 @@ impl SharedPage {
         for (top, index) in rows(frame, self.line, SharedId::COUNT) {
             let style = row_style(frame, top, index == self.line);
             let at = Point::new(TEXT_INSET, top);
-            let Some(source) = SharedId::new(index) else {
-                continue;
-            };
+            let source = SharedId::ALL[index];
             text::draw(frame, source.name(), at, style);
             let mut kind = TextBuf::<16>::new();
             match source {

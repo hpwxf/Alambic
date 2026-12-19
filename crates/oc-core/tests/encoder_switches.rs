@@ -17,6 +17,8 @@ use oc_core::apps::melody::MelodyApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::{AppId, InputSource};
 use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
+use oc_core::gfx::controls::LIST_LEFT;
 use oc_core::global::GlobalLine;
 use oc_core::modulation::{Assign, AssignLine, Source};
 use oc_core::patch::{PatchBuffers, PatchName, PatchRequest, PatchSlot, PatchStore, serve};
@@ -33,6 +35,9 @@ use oc_core::wizard::{AVERAGE_TICKS, SETTLE_TICKS, Step};
 /// Ticks a switch stays down, and then up: past the debounce, short of a
 /// long press.
 const CLICK_TICKS: u32 = 5;
+
+/// Ticks enough for a frame to be drawn.
+const FRAME_TICKS: u32 = 40;
 
 /// Presses `button` for `down` ticks, then releases it: the highest level A
 /// carried meanwhile.
@@ -183,6 +188,51 @@ fn no_page_ends_on_a_line_that_only_leaves() {
 
     let mut engine = open(GlobalLine::Setup);
     assert!(engine.take_save_request(), "SETUP: SAVE");
+}
+
+/// How many lines of `frame` are in inverse video, under the title: their
+/// band starts left of their text.
+fn picked_lines(frame: &FrameBuffer) -> usize {
+    (1..ROWS)
+        .filter(|row| (0..ROW_HEIGHT).all(|y| frame.pixel(LIST_LEFT, row * ROW_HEIGHT + y)))
+        .count()
+}
+
+#[test]
+fn every_line_of_a_list_is_on_screen_when_picked_and_left_by_the_left_switch() {
+    type IsOpen = fn(&MockEngine) -> bool;
+    let pages: [(Option<GlobalLine>, usize, IsOpen); 4] = [
+        (None, GlobalLine::ALL.len(), |engine| {
+            engine.global_is_open()
+        }),
+        (Some(GlobalLine::Shared), SharedId::COUNT, |engine| {
+            engine.shared_is_open()
+        }),
+        (Some(GlobalLine::Patches), PatchSlot::ALL.len(), |engine| {
+            engine.patches_is_open()
+        }),
+        (Some(GlobalLine::Setup), Line::ALL.len(), |engine| {
+            engine.system_is_open()
+        }),
+    ];
+    for (line, count, is_open) in pages {
+        for index in 0..count {
+            let mut engine = running(AppId::Ratchet);
+            open_global(&mut engine, line.unwrap_or(GlobalLine::ALL[0]));
+            if line.is_some() {
+                right(&mut engine);
+            }
+            for _ in 0..index {
+                turn(&mut engine, 0, 1);
+            }
+            run(&mut engine, FRAME_TICKS);
+            assert!(is_open(&engine), "{line:?}, line {index}");
+            assert_eq!(picked_lines(engine.frame()), 1, "{line:?}, line {index}");
+            left(&mut engine);
+            assert!(!is_open(&engine), "{line:?}, line {index}");
+            assert_eq!(engine.global_is_open(), line.is_some());
+        }
+    }
 }
 
 #[test]

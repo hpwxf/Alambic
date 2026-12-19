@@ -422,6 +422,19 @@ d'abord : `no_page_ends_on_a_line_that_only_leaves`, qui échouait sur `GLOBAL`.
 * Quatre écrans de référence changent : la ligne de `GLOBAL`, et la barre de défilement des trois autres pages.
 * ITCM : 384 o rendus, au-dessus du seuil d'alerte de 16 Kio de 232 o.
 
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : aucun comportement faux, trois points à corriger,
+quatre remarques, tous traités dans un commit à part.
+
+* **Deux critères n'étaient pas vérifiés** : sortir par le clic gauche depuis n'importe quelle ligne, et voir la ligne
+  choisie quand la liste défile. Huit mutations du code passaient tous les tests.
+  `every_line_of_a_list_is_on_screen_when_picked_and_left_by_the_left_switch` parcourt chaque ligne de `GLOBAL`,
+  `SHARED PARAMETERS`, `PATCHES` et `SETUP`, et les attrape toutes.
+* **La règle d'`AGENTS.md`** interdisait aussi `CANCEL` : elle le garde là où il répond à une question.
+* Textes : D-069 (révisée), D-054 et D-060 donnaient encore `EXIT` pour présent.
+* `SharedId::ALL` : une ligne de la page `SHARED PARAMETERS` désigne sa source sans repli silencieux sur l'horloge.
+
 ## Lot 28k — quatre lettres pour une sortie
 
 Demande de l'usage. Test d'abord : `every_output_has_a_name_of_four_letters_at_most`, qui échouait sur `RATCHET:BURST`.
@@ -452,4 +465,5 @@ remarques, tous traités dans un commit à part.
   sous-modules d'`apps`. `Port` a son module, ses champs privés ; `RATCHET` écrit avec un littéral ne compile plus.
 * **Ce que devient un patch d'avant n'était pas testé** : `a_patch_saved_before_an_output_was_renamed_loses_its_route_alone`.
 * Textes : le patch témoin ne perdait rien (ses deux sorties étaient sur `OFF`) ; D-048 montrait encore `RANDOM` ; le
-  `README.md` nommait `A` et `B` les sorties de `SUPERSAW`, et ne disait pas ce que devient une sortie renommée.
+  `README.md` nommait `A` et `B` les sorties de `SUPERSAW`, et ne disait pas ce que devient une sortie renommée. À
+  dire aussi dans le `CHANGELOG.md` de la prochaine version : `IN PART`, les sorties renommées sur `OFF`.

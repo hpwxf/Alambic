@@ -15,9 +15,10 @@
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts
 //! the highlighted value, and its click runs the one action, `SAVE`; the left
-//! encoder's click leaves from any line (journal/D-new-encoder-switches). This screen always reads the encoders as
-//! wired, whatever their reversal setting, so that a wrong setting cannot make
-//! the very screen that fixes it unusable.
+//! encoder's click leaves from any line (journal/D-new-encoder-switches).
+//! This screen always reads the encoders as wired, whatever their reversal
+//! setting, so that a wrong setting cannot make the very screen that fixes it
+//! unusable.
 
 use crate::gfx::controls::{LIST_LEFT, SCROLL_WIDTH, TITLE_STYLE, row_highlight, scroll_window};
 use crate::gfx::{self, Ink, Point};

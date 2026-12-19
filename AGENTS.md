@@ -294,10 +294,11 @@ Details per crate: `docs/agents/code-map.md`.
   right one turned changes the value, clicked enters what is picked or does
   it; the left one turned picks, clicked leaves, and on an applet's own
   screen opens its editor, or is a gesture of its own for an applet without
-  one. No page lists a line that only leaves (`EXIT`). What closes on a click swallows it (the engine's pages) or closes on
-  its release (a submenu), so that it never reaches what is shown next
-  (`crates/oc-core/tests/encoder_switches.rs`; the four pages whose turns
-  differ in journal/D-new-encoder-switches).
+  one. No page lists an `EXIT`; `CANCEL` stays only where it answers a
+  question (`REPLACE`, the name editor). What closes on a click swallows it
+  (the engine's pages) or closes on its release (a submenu), so that it never
+  reaches what is shown next (`crates/oc-core/tests/encoder_switches.rs`; the
+  four pages whose turns differ in journal/D-new-encoder-switches).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
 

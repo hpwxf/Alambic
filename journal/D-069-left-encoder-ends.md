@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-069 |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-19 (last revision, [R-new-save-last](#r-new-save-last)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one |
+| **Status** | adopted, revised |
+| **Commits** | branch `left-ends`: this entry, the tests and the code in one commit; `Walk::stopping` for `REPLACE` in a later one; [R-new-save-last](#r-new-save-last): branch `shared-sources`, step 28 |
 | **Relations** | revises D-054 (the global page stopped at its ends, [R5](D-054-global-settings-page.md#r5)); keeps D-046's routing page going round, and D-026's `SETUP`; holds for every applet's settings (D-032, D-033, D-037, D-047, D-051, D-058, D-061, D-062, D-066, D-068) |
 
 ## 1. Context
@@ -24,7 +24,8 @@ either end was each list's own choice:
 Each wrote its own arithmetic: six copies of a function going round, seven clamps written in place.
 
 The request (2026-12-16): a list shown a page at a time does not go round; a list on one screen may, scrolling or
-not, and `SETUP` goes on doing so, since it finds its `EXIT`, at the end, one detent back from the first line.
+not, and `SETUP` goes on doing so, since it finds its last line one detent back from the first: `EXIT` then, `SAVE`
+since ([R-new-save-last](#r-new-save-last)).
 
 ## 2. Options considered
 
@@ -90,3 +91,10 @@ not, and `SETUP` goes on doing so, since it finds its `EXIT`, at the end, one de
 ### R0 — 2026-12-16: initial decision
 
 * Paged lists stop at either end; lists on one screen go round, `GLOBAL` included; one type, `Walk`.
+
+<a id="r-new-save-last"></a>
+
+### R-new-save-last — 2026-12-19: the last line of `SETUP` is `SAVE`
+
+* `EXIT` goes from every page (D-new-encoder-switches). The rule stands; what a detent back from the first line finds is
+  now `SAVE` in `SETUP`, and the last slot in `PATCHES`.

@@ -6,7 +6,7 @@
 | **Date** | 2026-12-19 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) and the fixes of each review in commits of their own |
 | **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R-new-global-left](D-054-global-settings-page.md#r-new-global-left)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-new-shared-sources; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
 
 ## 1. Context

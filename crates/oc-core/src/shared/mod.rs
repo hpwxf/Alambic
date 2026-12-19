@@ -28,13 +28,21 @@ impl SharedId {
     /// How many there are.
     pub const COUNT: usize = 1 + CELLS;
 
+    /// Every one, the clock first, then the cells in order.
+    pub const ALL: [Self; Self::COUNT] = {
+        let mut all = [Self::Clock; Self::COUNT];
+        let mut cell = 0;
+        while cell < CELLS {
+            all[1 + cell] = Self::Cell(CellId::ALL[cell]);
+            cell += 1;
+        }
+        all
+    };
+
     /// The one at `index`, the clock first, `None` past the last.
     #[must_use]
     pub fn new(index: usize) -> Option<Self> {
-        match index.checked_sub(1) {
-            None => Some(Self::Clock),
-            Some(cell) => CellId::new(cell).map(Self::Cell),
-        }
+        Self::ALL.get(index).copied()
     }
 
     /// Its name, wherever it is listed.

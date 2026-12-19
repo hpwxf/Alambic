@@ -649,9 +649,8 @@ them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one a later firmware saved, or damaged).
 The left encoder picks a slot, round the list, and its click goes back to the
 global page; the right encoder picks what to do with it, shown at the right
-of the line,
-`LOAD` first on a slot holding a patch, and its click does it (a `????` slot
-offers `SAVE` and `DEL` alone):
+of the line, `LOAD` first on a slot holding a patch, and its click does it (a
+`????` slot offers `SAVE` and `DEL` alone):
 
 | Action   | What it does |
 |----------|--------------|
