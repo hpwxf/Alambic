@@ -28,7 +28,9 @@ and hold, a quantiser, many digital voices) reads the new note. With the
 input routed to `OFF`, as at start, it follows whatever `CLOCK` reads: the
 gate is as wide as the clock's pulses. With `WEAVE` in slot `n`, its ports
 as at start, `CLOCK <- n:OUT1`, `RESET <- TR2` (`WEAVE`'s) and `GATE <- n:OUT2` on
-the routing page make the pair (`WEAVE`'s guide, *Patching*).
+the routing page make the pair (`WEAVE`'s guide, *Patching*). `CLOCK` also
+reads the module's clock, `CLKx4` for a note per sixteenth (README, *The
+module's clock*).
 
 A reset alone changes nothing on the outputs. Before the first clock, the
 outputs carry step 1. Settings that change the pitch (`ROOT`, `SCALE`,

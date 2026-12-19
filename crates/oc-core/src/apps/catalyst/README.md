@@ -32,7 +32,9 @@ What a port may carry:
 The ports keep their names whatever they carry: a patch, or another app's
 routing page, finds `OUT2` whether it carries `TRIG2` or `ACC1`. To clock
 `NOTES` with lane 3, on `NOTES`'s routing page: `CLOCK <- n:OUT3`, where
-`n` is `CATALYST`'s slot and `OUT3` picks `TRIG3`.
+`n` is `CATALYST`'s slot and `OUT3` picks `TRIG3`. With no clock in the rack,
+`CLOCK` reads the module's, `CLKx4` for a step per sixteenth (README, *The
+module's clock*).
 
 ## Patterns and lanes
 

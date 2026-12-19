@@ -27,17 +27,20 @@ use oc_core::apps::supersaw::dsp::{FULL, Part, SQUARE_WIDTH, Supersaw};
 use oc_core::apps::supersaw::generator::SupersawParams;
 use oc_core::apps::tone::ToneApp;
 use oc_core::apps::weave::WeaveApp;
-use oc_core::apps::{InputSnapshot, TickContext};
+use oc_core::apps::{InputSnapshot, InputSource, TickContext};
 use oc_core::audio::Route;
 use oc_core::buttons::ButtonReader;
 use oc_core::calibration::{CvInputCalibration, CvOutputCalibration};
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::menu::Menu;
 use oc_core::modulation::pool::Assignments;
+use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::platform::{Button, ControlEvents, CvChannel, TriggerChannel};
 use oc_core::playback::{Follower, Patch, Setup, Voice, Voices};
 use oc_core::render_cache::RenderCache;
-use oc_core::testing::{Standalone, mock_engine};
+use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape};
+use oc_core::shared::clock::Ratio;
+use oc_core::testing::{MockEngine, Standalone, mock_engine};
 
 /// A snapshot with all four inputs and all four triggers busy.
 fn busy_snapshot() -> InputSnapshot {
@@ -53,6 +56,60 @@ fn busy_snapshot() -> InputSnapshot {
         elapsed_micros: 1_000,
         ..InputSnapshot::default()
     }
+}
+
+/// Four applets playing, their settings and their inputs on the module's
+/// clock and its eight cells if `shared`, on the jacks if not
+/// (journal/D-new-shared-sources).
+fn four_apps(shared: bool) -> MockEngine {
+    let mut engine = mock_engine(0);
+    let host = engine.apps_mut();
+    let apps = [AppId::Melody, AppId::Weave, AppId::Acidity, AppId::Contour];
+    for (slot, id) in apps.into_iter().enumerate() {
+        assert!(host.select_at(slot, id));
+    }
+    let clock = InputSource::Clock(Ratio::times(4).unwrap());
+    for (index, cell) in CellId::ALL.into_iter().enumerate() {
+        let kinds = [
+            CellKind::Number,
+            CellKind::Lfo,
+            CellKind::Env,
+            CellKind::Sample,
+            CellKind::Vca,
+        ];
+        let before = CellId::ALL[index.saturating_sub(1)];
+        let settings = CellSettings {
+            kind: kinds[index % kinds.len()],
+            shape: LfoShape::Sine,
+            synced: true,
+            input: clock,
+            signal: InputSource::Global(before),
+            ..CellSettings::DEFAULT
+        };
+        if shared {
+            host.set_cell(cell, settings).unwrap();
+        }
+    }
+    for slot in 0..apps.len() {
+        if shared {
+            host.set_input(slot, 0, clock).unwrap();
+        }
+        for (count, cell) in CellId::ALL.into_iter().enumerate() {
+            let jack = CvChannel::ALL[count % CvChannel::ALL.len()];
+            let assign = Assign {
+                input: Some(if shared {
+                    Source::Global(cell)
+                } else {
+                    Source::Jack(jack)
+                }),
+                effect: Effect::Add,
+                ..Assign::NONE
+            };
+            // On those of its first eight settings that take one: 22 in all.
+            let _ = host.set_assign(slot, count, assign);
+        }
+    }
+    engine
 }
 
 fn engine_tick(criterion: &mut Criterion) {
@@ -86,6 +143,25 @@ fn engine_tick(criterion: &mut Criterion) {
             black_box(engine.tick())
         });
     });
+
+    for (name, shared) in [("four_apps", false), ("four_apps_shared", true)] {
+        group.bench_function(name, |bencher| {
+            let mut engine = four_apps(shared);
+            let mut ms = 0_i32;
+            bencher.iter(|| {
+                // The same steps either way, a sixteenth at 120 BPM, and a
+                // ramp on every CV.
+                ms = (ms + 1) % 1_000;
+                let (analog, _, triggers, ..) = engine.parts_mut();
+                triggers.set(TriggerChannel::One, ms % 125 < 62);
+                for channel in CvChannel::ALL {
+                    analog.patch(channel, ms);
+                }
+                engine.clock().advance(1_000);
+                black_box(engine.tick())
+            });
+        });
+    }
 
     group.finish();
 }

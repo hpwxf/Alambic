@@ -393,12 +393,27 @@ fn a_link_to_a_port_that_is_gone_costs_itself_alone() {
 fn settings_that_contradict_each_other_are_said() {
     let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"LFO\"\n\
                 RATE = \"2.5HZ\"\nSYNC = \"CLK\"\n";
-    let read = Patch::from_toml(text).unwrap();
-    let skipped = patch::load(&mut patched(), &read).unwrap();
-    assert_eq!(
-        skipped,
-        ["G1: RATE: 2.5HZ is hertz, SYNC CLK takes a ratio"]
-    );
+    let said = |text: &str| {
+        let read = Patch::from_toml(text).unwrap();
+        patch::load(&mut patched(), &read).unwrap()
+    };
+    let contradiction = "G1: RATE: 2.5HZ is hertz, SYNC CLK takes a ratio";
+    assert_eq!(said(text), [contradiction]);
+    // Whatever else is wrong with the cell.
+    let skipped = said(&format!("{text}SHAPE = \"ZIG\"\n"));
+    assert_eq!(skipped.len(), 2, "{skipped:?}");
+    assert!(skipped[0].starts_with("G1: SHAPE: one of"), "{skipped:?}");
+    assert_eq!(skipped[1], contradiction);
+    let twice = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"ENV\"\n\
+                 HOLD = \"80MS\"\nhold = \"90MS\"\nDECAY = \"20S\"\n";
+    let skipped = said(twice);
+    assert_eq!(skipped.len(), 2, "{skipped:?}");
+    assert!(skipped[0].starts_with("G1: DECAY <- 20S: "), "{skipped:?}");
+    assert_eq!(skipped[1], "G1: hold: given twice");
+    // A kind that does not read is one line, whatever surrounds its name.
+    let spaced = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\n\" KIND \" = \"SLEW\"\n\
+                  HOLD = \"80MS\"\nDECAY = \"90MS\"\n";
+    assert_eq!(said(spaced).len(), 1);
 }
 
 #[test]
@@ -407,6 +422,11 @@ fn a_table_this_tool_does_not_know_is_said() {
     let read = Patch::from_toml(text).unwrap();
     let skipped = patch::load(&mut patched(), &read).unwrap();
     assert_eq!(skipped, ["no table clok", "no table globals"]);
+    let text = "format = 2\nfocus = 1\n[[slot]]\nslot = 2\napp = \"RATCHET\"\n\
+                [slot.parms]\nCOUNT = \"3\"\n";
+    let read = Patch::from_toml(text).unwrap();
+    let skipped = patch::load(&mut patched(), &read).unwrap();
+    assert_eq!(skipped, ["slot 2: no table parms"]);
 }
 
 #[test]

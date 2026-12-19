@@ -17,10 +17,11 @@ VCA, an accent and a slide. It lives in the `SOUND` column of the app menu.
 
 Every port can be routed elsewhere on the routing page (a long press of
 `up`): the outputs to another jack or to `OFF`, the inputs to another
-trigger, to another app's port, or to `OFF`.
+trigger, to the module's clock or one of its cells (README, *The shared
+cells*), to another app's port, or to `OFF`.
 
 At start, `TR1` both strikes and gates, as on the TB-303: no gate, no sound.
-Three patches go further:
+Three patches go further, and a cell shapes the gate:
 
 * **A drone**: `GATE` to `OFF` (`OPEN`), `STRIKE` left at `=GATE`. Nothing
   can strike, so the VCA stays open: the oscillator through the filter at
@@ -32,6 +33,10 @@ Three patches go further:
   a sequencer that sends triggers and no gates.
 * **A plucked drone**: the same with `VCA DECAY` at `HOLD`. The sound never
   stops; each trigger plucks it through the filter envelope.
+
+A cell gives a gate a length of its own, which triggers do not have: `GATE` to
+`G1`, an `ENV` in `MODE TRIG` started by `TR1` or by the clock (`CLKx4`), its
+`ATTACK` and `DECAY` at 0. `HOLD` is the length of every note.
 
 `OFF` is a routing choice: an empty jack still reads low, so pulling the
 cable out of `TR1` closes the VCA (the module cannot tell a cable is

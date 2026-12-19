@@ -55,6 +55,13 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   passent leur frappe par un compteur comme lui : un patch chargé sur une voix qui a joué pourrait les faire frapper
   (non vérifié ; `MORTAR` corrigé en faisant de la frappe 0 « aucune »).
 
+* Sources partagées (étape 28) : rien n'est essayé sur le module (`TESTING.md` 9.3v) : l'horloge suivie 10 minutes, le CV
+  figé après son front, le coût d'un tick avec huit cases ; ni le panneau *Clock and cells* relié au module, ni Rack ;
+  `docs/plan/avancement/etape-28.md`.
+* ITCM : 16,2 Kio libres après l'étape 28, 212 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
+  à l'ITCM (`FLEXRAM_BANKS`, D-038 : la DTCM n'a besoin que de 2 de ses 6 bancs) ou reprendre la liste des économies
+  ci-dessous.
+
 * Caches et MPU (D-067), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
   données essayées sur le module depuis la sonde seulement, pas par la page des patchs (`TESTING.md` 9.3o pas 8),
   ni écoutées pendant les écritures (pas 9) ; `docs/plan/avancement/caches.md`.

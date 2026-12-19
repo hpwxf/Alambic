@@ -65,8 +65,8 @@ pub struct Patch {
     /// Each slot that runs an applet; the others are empty.
     #[serde(rename = "slot", default)]
     pub slots: Vec<SlotPatch>,
-    /// The tables of the file this tool does not know, most likely misspelt:
-    /// said on loading.
+    /// What to say on loading of the tables of the file this tool does not
+    /// know, most likely misspelt.
     #[serde(skip)]
     pub unknown: Vec<String>,
 }
@@ -74,6 +74,12 @@ pub struct Patch {
 /// The tables and the values at the top of the file.
 #[cfg(feature = "cli")]
 const TOP: [&str; 5] = ["format", "focus", "clock", "global", "slot"];
+
+/// Those of a slot.
+#[cfg(feature = "cli")]
+const IN_SLOT: [&str; 7] = [
+    "slot", "app", "outputs", "inputs", "params", "assigns", "state",
+];
 
 /// One of the module's cells.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,8 +201,21 @@ impl Patch {
         // Read again for the names alone: kept by `serde`, what it does not
         // know would cost every other error its line.
         let table: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
-        let names = table.keys().filter(|name| !TOP.contains(&name.as_str()));
-        patch.unknown = names.cloned().collect();
+        let unknown = |table: &toml::Table, known: &[&str]| -> Vec<String> {
+            let names = table.keys().filter(|name| !known.contains(&name.as_str()));
+            names.map(|name| format!("no table {name}")).collect()
+        };
+        patch.unknown = unknown(&table, &TOP);
+        let slots = table.get("slot").and_then(toml::Value::as_array);
+        let slots = slots
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_table);
+        for (slot, table) in patch.slots.iter().zip(slots) {
+            let said = unknown(table, &IN_SLOT).into_iter();
+            let said = said.map(|what| format!("slot {}: {what}", slot.slot));
+            patch.unknown.extend(said);
+        }
         Ok(patch)
     }
 
@@ -474,8 +493,9 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
 ///
 /// Passed over and said in the list returned, the rest loaded: a table this
 /// tool does not know; a setting of the clock or of a cell that does not read
-/// or is refused, left as the module starts, the whole cell if it is its kind;
-/// a slot outside 1 to 4; an applet, a port or a setting the module does not know
+/// or is refused, left as the module starts, the whole cell if it is its kind,
+/// and two that contradict each other, the last on the page taken; a slot
+/// outside 1 to 4; an applet, a port or a setting the module does not know
 /// (a setting since removed); a text that does not read as its value; a
 /// value, route, input, CV input or state the module refuses
 /// ([`oc_protocol::Error::Refused`]), a value only if refused in the second
@@ -492,8 +512,7 @@ pub fn load<T: Read + Write>(
     patch: &Patch,
 ) -> Result<Vec<String>, LoadError> {
     patch.check().map_err(LoadError::Patch)?;
-    let unknown = patch.unknown.iter();
-    let mut skipped: Vec<_> = unknown.map(|name| format!("no table {name}")).collect();
+    let mut skipped = patch.unknown.clone();
     let apps = client.apps()?;
     let nothing = find_app(&apps, AppId::Nothing.name())
         .map(|app| app.index)
@@ -580,7 +599,8 @@ fn load_shared<T: Read + Write>(
 /// Sends what `fields` make of `start`, the clock or a cell, named `name`.
 /// What does not read or is refused whole is sent again a setting at a time,
 /// in the order of its page: one the module cannot take, a link to a port
-/// that is gone, is then said by its name and costs itself alone.
+/// that is gone, is then said by its name and costs itself alone; those that
+/// read alone and not together are said as well.
 fn set_by_fields<S: Copy>(
     name: &str,
     start: S,
@@ -592,20 +612,19 @@ fn set_by_fields<S: Copy>(
     let fields = fields.iter();
     let mut fields: Vec<_> = fields.map(|(name, text)| (&**name, &**text)).collect();
     fields.sort_by_key(|(name, _)| rank(name));
-    let whole = match read(start, &fields) {
-        Ok(settings) => match send(settings)? {
-            None => return Ok(()),
-            Some(error) => error.to_string(),
-        },
-        Err(why) => why,
-    };
-    let before = skipped.len();
+    if let Ok(settings) = read(start, &fields)
+        && send(settings)?.is_none()
+    {
+        return Ok(());
+    }
     let mut held = start;
+    let mut taken = Vec::new();
     for &(field, text) in &fields {
         let failed = match read(held, &[(field, text)]) {
             Ok(next) => match send(next)? {
                 None => {
                     held = next;
+                    taken.push((field, text));
                     continue;
                 }
                 Some(error) => format!("{field} <- {text}: {error}"),
@@ -613,14 +632,13 @@ fn set_by_fields<S: Copy>(
             Err(why) => why,
         };
         skipped.push(format!("{name}: {failed}"));
-        if field.eq_ignore_ascii_case(CellLine::Kind.label()) {
+        if field.trim().eq_ignore_ascii_case(CellLine::Kind.label()) {
             // Of no known kind, it has no other setting.
             break;
         }
     }
-    if skipped.len() == before {
-        // Each reads alone, not together.
-        skipped.push(format!("{name}: {whole}"));
+    if let Err(why) = read(start, &taken) {
+        skipped.push(format!("{name}: {why}"));
     }
     Ok(())
 }

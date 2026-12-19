@@ -49,6 +49,11 @@ exactly. The host updates `WEAVE`
 before the apps that read it, so they see its ports on the same tick
 (journal/D-048, revision of 2026-12-05).
 
+With no clock in the rack, `WEAVE`'s `CLOCK` reads the module's, `CLKx4` for a
+step per sixteenth, and both `RESET`s `RST` (README, *The module's clock*).
+One `LENGTH` for the two apps: both settings on the same cell, a `NUM`
+(README, *The shared cells*).
+
 ### Triggers
 
 A trigger, on `TRIG1` to `TRIG4`, stays high as long as the clock's last

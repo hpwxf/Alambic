@@ -220,7 +220,7 @@ cargo bench -p oc-core
 ```
 
 `crates/oc-core/benches/engine.rs` benchmarks, by group: `engine/` (a tick
-idle and busy), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
+idle and busy, and of four applets on the jacks or on the shared sources), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
 (`RATCHET`'s screen with and without the submenu), `menu/render`, `conversions/` (an ADC
 code to millivolts and millivolts to a DAC code), and `voice/`: one sample of
 each generator (`TONE`, `SUPERSAW` routed or not, `ACIDITY`, `ENTROPIC`'s
@@ -1651,8 +1651,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    `G1` turned to 12 from `SHARED`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
-   lengthens each note, its port `ENV` on A shows it on a scope. At 200 ms,
-   longer than a step, every note is still struck.
+   lengthens each note, heard, and seen on its port `OUT` with a scope. At
+   200 ms, longer than a step, every note is still struck.
 8. A modulation made on the spot: `ACIDITY`'s `CUTOFF`, its submenu, the
    input turned to the free cell, `KIND` on `LFO`, `SYNC` on `CLK`, `RATE`
    `/4`: the filter sweeps once a bar; the right click is back in the submenu,
@@ -1674,6 +1674,13 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    *Clock and cells*: the same values, one changed there heard at once, its
    `KIND` changing the settings beside it. A patch saved by the firmware
    before this one still loads, its clock and cells as the module starts.
+11. The cost: four apps playing (`MELODY`, `WEAVE`, `ACIDITY`, `CONTOUR`),
+   first on the jacks: a clock on TR1 for their `CLOCK`s and `GATE`s, eight
+   settings assigned to the CV inputs; `cargo probe stats`. Then the same on
+   the shared sources: `CLKx4`, and those settings on the eight cells, an
+   `LFO` on `CLK`, an `ENV`, an `S&H` and a `VCA` among them;
+   `cargo probe stats` again. The longest tick stays under 1 ms, no tick late,
+   no audio dropout; note the difference.
 
 ### 9.4 — Calibration
 

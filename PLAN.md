@@ -102,6 +102,6 @@ Les décisions actées sont listées par [l'index du journal](journal/README.md#
 
 Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
 
-* 28g — guides, essai sur le module, clôture.
+* 28g — essai sur le module (`TESTING.md` 9.3v), clôture.
 
-Faits (28a à 28f) : [avancement](docs/plan/avancement/etape-28.md).
+Faits (28a à 28f, 28g pour ce qui se fait sans le module) : [avancement](docs/plan/avancement/etape-28.md).

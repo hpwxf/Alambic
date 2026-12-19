@@ -110,7 +110,8 @@ What is skipped, reported in a list, the rest loaded ([R3](#r3)):
 * a text that does not read as its value;
 * a setting of the clock or of a cell that does not read, or that the module refuses (a link to a port that is gone): it
   stays as the module starts, the others loaded; the whole cell if it is its `KIND`;
-* a table the tool does not know, most likely misspelt;
+* settings of the clock or of a cell that contradict each other, the last on its page taken;
+* a table the tool does not know, in the file or in a slot, most likely misspelt;
 * a value, a route, an input, an assignment or a state the module refuses; a value refused in the first of the two
   rounds is set again in the second, and reported only if refused there too.
 

@@ -1056,6 +1056,12 @@ fn a_held_level_outlasts_what_takes_it() {
         run(&mut engine, 5);
         assert_eq!(level(&engine, 0), given, "{settings:?}");
     }
+    // A trigger up already when it is turned to is no edge, then or later.
+    set(&mut engine, TriggerChannel::Two, true);
+    run(&mut engine, 5);
+    set_cell(&mut engine, 0, sample(CV1, InputSource::Jack(1)));
+    run(&mut engine, 100);
+    assert_eq!(level(&engine, 0), given);
     // Another kind starts with nothing of it, nor does it take what another
     // gave.
     set_cell(&mut engine, 0, gate(InputSource::Jack(0), 1_000));

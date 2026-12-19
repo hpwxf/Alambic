@@ -433,6 +433,8 @@ let sharedRows = [];
 let sharedTurn = Promise.resolve();
 /** How many changes of each editor wait for that answer. */
 const sharedSending = new Map();
+/** What went wrong since the last time none was waiting. */
+let sharedFailed = [];
 
 /**
  * Lists the applets in the chooser and the instances running, and shows the
@@ -511,29 +513,23 @@ function clearShared() {
 }
 
 /**
- * Shows the clock and each cell: what it gives, its settings. A row is built
- * again only when its settings are others, so that the field being typed in, or
- * the one just reached, stays where it is.
+ * Shows the clock and each cell: what it gives, its settings. An editor stays
+ * in its place as long as its row has that setting, so that the field being
+ * typed in, or the one just reached, keeps the focus and its text.
  */
 function drawShared() {
   const body = $("shared-rows");
   $("shared").hidden = false;
   for (let at = 0; at < shared.len; at += 1) {
-    const fields = shared.fields(at);
-    const choices = fields.map((field) => shared.field_choices(at, field));
-    const built = JSON.stringify([fields, choices]);
-    if (sharedRows[at]?.built !== built) {
-      const row = sharedRow(at, fields, choices, built);
-      const before = sharedRows[at];
-      sharedRows[at] = row;
-      if (before) {
-        const held = [...before.editors].find(([, editor]) => editor === document.activeElement);
-        before.row.replaceWith(row.row);
-        if (held) row.editors.get(held[0])?.focus();
-      } else {
-        body.append(row.row);
-      }
+    if (!sharedRows[at]) {
+      const row = document.createElement("tr");
+      const settings = document.createElement("td");
+      const now = cell("", "status");
+      row.append(cell(shared.name(at)), settings, now);
+      body.append(row);
+      sharedRows[at] = { settings, editors: new Map(), now };
     }
+    fitEditors(at);
     const { editors, now } = sharedRows[at];
     for (const [field, editor] of editors) {
       const { shown } = editor.dataset;
@@ -548,22 +544,42 @@ function drawShared() {
   labelSources();
 }
 
-/** Builds the row of the clock or of a cell, its values left to be shown. */
-function sharedRow(at, fields, choices, built) {
-  const row = document.createElement("tr");
-  const settings = document.createElement("td");
-  const editors = new Map();
-  fields.forEach((field, rank) => {
-    const editor = sharedEditor(at, field, choices[rank]);
+/**
+ * Gives row `at` an editor for each setting the clock or the cell has now, in
+ * order, those it had already left where they are; the values of the new ones
+ * are left to be shown.
+ */
+function fitEditors(at) {
+  const { settings, editors } = sharedRows[at];
+  const wanted = new Map(shared.fields(at).map((field) => [field, shared.field_choices(at, field)]));
+  let focused = null;
+  for (const [field, editor] of [...editors]) {
+    if (wanted.has(field) && editor.dataset.choices === wanted.get(field).join()) continue;
+    if (editor === document.activeElement) focused = field;
+    // A browser sends what was being typed in a field as it takes it away.
+    editor.dataset.gone = "true";
+    editor.parentElement.remove();
+    editors.delete(field);
+  }
+  let next = settings.firstElementChild;
+  for (const [field, choices] of wanted) {
+    const held = editors.get(field)?.parentElement;
+    if (held && held === next) {
+      next = next.nextElementSibling;
+      continue;
+    }
+    if (held) {
+      settings.insertBefore(held, next);
+      continue;
+    }
+    const editor = sharedEditor(at, field, choices);
     editors.set(field, editor);
     const label = document.createElement("label");
     label.className = "shared-field";
     label.append(`${field} `, editor);
-    settings.append(label);
-  });
-  const now = cell("", "status");
-  row.append(cell(shared.name(at)), settings, now);
-  return { built, row, editors, now };
+    settings.insertBefore(label, next);
+  }
+  if (focused) editors.get(focused)?.focus();
 }
 
 /** The editor of setting `field` of row `at`: a list, or what one types. */
@@ -572,8 +588,11 @@ function sharedEditor(at, field, choices) {
   editor.className = "needs-probe";
   if (choices.length === 0) editor.type = "text";
   else choices.forEach((name) => editor.add(sourceOption(name, name)));
+  editor.dataset.choices = choices.join();
   editor.addEventListener("change", () => {
+    if (editor.dataset.gone) return;
     const text = editor.value;
+    if (sharedSending.size === 0) sharedFailed = [];
     sharedSending.set(editor, (sharedSending.get(editor) ?? 0) + 1);
     // One after the other: each reads the module, then sends back what it
     // read with its own change in it.
@@ -584,8 +603,8 @@ function sharedEditor(at, field, choices) {
 
 /**
  * Sets `field` of the clock or a cell, and shows what the module applied. The
- * module is read first: its panel, or a patch, may have changed the rest of
- * what is sent back.
+ * module is read first, its slots too: its panel, or a patch, may have changed
+ * the rest of what is sent back, or the applet whose port is named.
  */
 async function setShared(at, field, editor, text) {
   if (!session || !shared) {
@@ -597,7 +616,7 @@ async function setShared(at, field, editor, text) {
   const name = `${shared.name(at)} ${field}`;
   let message = "";
   try {
-    await listShared(probe);
+    await listInstances(probe);
     const [item] = await probe.ask(shared.set_request(at, field, text), 1, true);
     shared.absorb(item.message);
     release([item]);
@@ -605,7 +624,7 @@ async function setShared(at, field, editor, text) {
     appView?.take_cells(shared);
     if (appView && field === "KIND") await refreshValues(shared.name(at));
   } catch (error) {
-    message = `${name}: ${error.message ?? error}`;
+    sharedFailed.push(`${name}: ${error.message ?? error}`);
   }
   const left = sharedSending.get(editor) - 1;
   if (left > 0) sharedSending.set(editor, left);
@@ -614,7 +633,8 @@ async function setShared(at, field, editor, text) {
   if (!shared) return;
   // The field takes what the module holds, unless typed in again since.
   if (editor.value === text) editor.dataset.shown = text;
-  status.textContent = message;
+  // What failed among several changes is not hidden by the next.
+  status.textContent = [...sharedFailed, message].filter(Boolean).join("; ");
   // Its kind, or `SYNC`, changes which settings it has and what they take.
   drawShared();
 }

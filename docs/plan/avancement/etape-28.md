@@ -12,6 +12,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-new-shared-sources, D-035, D-046, D-048, D-054 et D-056 | ✅ |
 | 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-new-shared-sources et D-053 | ✅ |
 | 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-new-shared-sources | ✅ |
+| 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route | ⏳ reste l'essai sur le module |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -294,3 +295,54 @@ port série relié au serveur du protocole : 18 vérifications passent, dont onz
 
 Vérifié aussi par la revue : tous les débuts d'un patch de 1 272 o et 60 000 altérations au hasard sans panique ni
 changement quand il est refusé ; l'empreinte. Non vérifié : le module, les écritures en flash.
+
+## Lot 28g — guides, vérifications, mesures
+
+Les essais que le plan faisait au simulateur sont des tests, rejoués à chaque CI :
+
+| Essai du plan | Test |
+|---|---|
+| 2. `LENGTH` de `MELODY` et de `WEAVE` sur une case `NUM` | `one_number_sets_two_sequencers` |
+| 3. `HOLD` change la longueur des notes d'`ACIDITY` ; `CONTOUR` sur son propre `EOC` | `a_hold_is_the_length_of_every_note` ; `tests/contour.rs` |
+| 4. `NOTE` sur une `S&H` ; `CUTOFF` sur un `VCA` ouvert par une `ENV` | `a_held_cv_moves_the_note_on_its_trigger_only` ; `a_cv_opened_by_an_envelope_moves_the_cutoff_while_it_lasts` |
+| 5. une case `LFO` créée depuis un réglage, et retour au sous-menu | scénario `cell_from_submenu` (sur `DETUNE` de `SUPERSAW`) |
+| 6. un patch d'avant l'étape | `a_format_1_patch_sounds_as_before` |
+
+Coût d'un tick sur l'hôte (`engine/four_apps`, `cargo bench -p oc-core`, machine peu chargée) : `MELODY`, `WEAVE`, `ACIDITY`
+et `CONTOUR`, un pas toutes les 125 ms, 22 assignations, dont la source de neuf environ bouge à un tick donné, d'un côté comme de
+l'autre.
+
+| Entrées et assignations sur | Tick, médiane |
+|---|---|
+| les jacks | 4,21 µs |
+| `CLKx4` et les huit cases | 4,29 µs |
+
+Soit 2 % de plus, 4 % lors de la revue ; sur une machine chargée l'écart se perd dans le bruit. Cela ne dit rien du module, dont la mesure reste
+à faire (étape 11).
+
+Reste l'essai 7, sur le module : `TESTING.md` 9.3v, onze étapes.
+
+### Revue
+
+Revue par un agent en contexte neuf du lot et des corrections faites après les revues de 28e et 28f, sur un checkout figé,
+selon `docs/agents/review.md` : rien de bloquant, huit points à corriger, sept remarques, tous traités dans ce lot.
+
+1. Page web : une ligne refaite pendant qu'on y tapait envoyait le texte à moitié écrit. Chaque champ reste maintenant en
+   place tant que la ligne garde ce réglage, et un champ retiré n'envoie rien.
+2. Fichier : une contradiction (`RATE` et `SYNC`, un réglage donné deux fois) était tue si un autre réglage de la case était
+   faux. Dite dans tous les cas (`settings_that_contradict_each_other_are_said`).
+3. `[slot.parms]` se chargeait sans un mot, comme `[clok]` avant lui. Dit aussi.
+4. Page web : un port était nommé d'après la dernière liste des slots. Ils sont relus avant chaque changement ; un port qui
+   n'existe plus est refusé.
+5. `TESTING.md` 9.3v : l'étape 7 regardait le port `ENV` d'`ACIDITY`, qui ne suit pas la gate ; l'étape 11 demandait une
+   marque de pile que rien ne mesure et ne disait pas à quoi comparer. Réécrites.
+6. `AGENTS.md` disait `CLK` lu par toute assignation ; les entrées trigger seules le lisent. Corrigé, comme le nombre
+   d'assignations qui bougent dans le banc.
+7. Remarques : une erreur au milieu de plusieurs changements restait cachée par le suivant ; `NOTE` vérifiée au tick près ;
+   une `S&H` mise sur un trigger déjà haut testée ; `TRACK` lu sur un port tient le CV d'après la chute, dit dans l'ADR ;
+   les deux `RESET` de `WEAVE` et `NOTES` dans le guide.
+
+Vérifié aussi par la revue : l'instant d'une `S&H` à cinq retards et pour toutes les sources de trigger, 13 mutations,
+la page en marche contre le serveur du protocole. Non vérifié : le module, Rack, la page sur un vrai port série.
+Après ces corrections, la page pilotée comme en 28f, avec onze vérifications de plus : 29 passent, dont sept échouent sur
+la page d'avant.

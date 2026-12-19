@@ -141,7 +141,8 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
 * `S&H` in `MODE SAMPLE` takes the trigger delay on its `IN`, to pair an edge with a CV converted after it, on the tick
   an applet hears the same edge: for a port or a later cell, which it reads a tick late, the delay is that tick shorter,
   and a delay of 0 leaves it a tick behind. `MODE TRACK` follows and holds at once, so that a CV that falls with its gate
-  is held as it was. The other kinds answer at once: read as a gate, they are delayed once, at the reader's input; an
+  is held as it was; but a gate read off a port or a later cell comes that tick late, and the CV held is the one of
+  after its fall. The other kinds answer at once: read as a gate, they are delayed once, at the reader's input; an
   `S&H` read as a trigger is therefore delayed twice ([R3](#r3)).
 * What an `S&H` holds stays until it takes another level, whatever changes but its kind ([R3](#r3)).
 * Times go from 0 to 10 s, in milliseconds, and are turned by a millisecond up to 100, by about a tenth past it, always

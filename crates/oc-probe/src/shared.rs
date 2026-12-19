@@ -142,9 +142,10 @@ fn named<L: Copy>(name: &str, lines: &[L], label: fn(L) -> &'static str) -> Opti
         .copied()
 }
 
-/// The rank on its page of the setting of a cell or of the clock `name`
-/// names, the last for a name neither has: in that order, a setting comes
-/// after those it depends on (a kind, then its mode, then what they have).
+/// Where the setting of a cell or of the clock `name` names comes, the last
+/// for a name neither has: in that order a cell's, those of its page, come
+/// after the ones they depend on (a kind, then its mode, then what they have).
+/// The clock's depend on none.
 pub(crate) fn rank(name: &str) -> usize {
     let cell = CELL_LINES.map(CellLine::label).into_iter();
     cell.chain(ClockLine::ALL.map(ClockLine::label))
