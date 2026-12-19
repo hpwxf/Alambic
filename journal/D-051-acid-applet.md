@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-051 |
-| **Date** | 2026-12-19 (last revision, [R-new-env-level](#r-new-env-level)) |
+| **Date** | 2026-12-19 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)), the fix of issue #80 ([R8](#r8)), and branch `acidity-env-cv` ([R-new-env-level](#r-new-env-level)) |
+| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)), the fix of issue #80 ([R8](#r8)), and branch `acidity-env-cv` ([R9](#r9)) |
 | **Relations** | the third generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet of D-043; ports routed by D-046 and D-048 (`GATE` and `STRIKE`: D-046, revision of 2026-12-04); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); `SHAPE` and `WIDTH` shared in `apps::common` (D-052); `MELODY` (D-047) and `RHYTHM` (D-058) as internal sequencers |
 
 ## 1. Context
@@ -33,7 +33,7 @@ Needs that appeared since:
   kept it sounding only when set before `GATE` went to `OFF` ([R7](#r7));
 * the level jumped by 1.7 dB as `DRIVE` left 0 %, a click when a CV swept it across ([R8](#r8));
 * `ENV`, a control voltage, was shown as a sound and no other instance could read it
-  ([R-new-env-level](#r-new-env-level)).
+  ([R9](#r9)).
 
 ## 2. Options considered
 
@@ -73,7 +73,7 @@ Needs that appeared since:
 * the sound alone;
 * **the sound and the filter envelope**, rendered per sample, for an external filter or VCA.
 
-**What `ENV` is declared as** ([R-new-env-level](#r-new-env-level)):
+**What `ENV` is declared as** ([R9](#r9)):
 
 * `Audio`, as rendered per sample: no other instance reads it;
 * `Cv`, its level a field of `Acidity`, which then changes every tick;
@@ -184,7 +184,7 @@ held on the same note: nothing starts again. No change of note is detected.
 * `SHAPE` and `WIDTH` are `SUPERSAW`'s, from `oc_core::apps::common::shape`: spec, `Rate`, and the waveform drawn
   beside `SHAPE` ([R1](#r1));
 * input ports `GATE` (`TR1`), `STRIKE` (off, following `GATE`), `ACC` (`TR2`), `SLIDE` (`TR3`);
-* output ports `OUT`, `Audio`, and `ENV` (0 to 5 V), `Cv` ([R-new-env-level](#r-new-env-level)): its jack carries the
+* output ports `OUT`, `Audio`, and `ENV` (0 to 5 V), `Cv` ([R9](#r9)): its jack carries the
   voice's envelope, rendered per sample; another instance reads (D-048) the trace's, the same envelope run at 1 kHz,
   which the applet gives through `App::level`, `ENV` routed or not.
 
@@ -218,13 +218,13 @@ The settings, their ranges, the screen and the probe's names are in the guide,
   plays without a cable.
 * **An `ACC` input rather than an accent port on `MELODY`.** `MELODY`'s four ports are taken: it would need more lanes
   than outputs, or a mode.
-* **`ENV` a `Cv` rather than `Audio`** ([R-new-env-level](#r-new-env-level)). It is a modulation, as `CONTOUR`'s `ENV`
+* **`ENV` a `Cv` rather than `Audio`** ([R9](#r9)). It is a modulation, as `CONTOUR`'s `ENV`
   (D-066): the rate its jack is rendered at says nothing of what it carries. It was `Audio` because the parameters
   published hold no level for it, which the trace's envelope has since [R3](#r3).
-* **Its level given by the applet rather than by a field of `Acidity`** ([R-new-env-level](#r-new-env-level)). A field
+* **Its level given by the applet rather than by a field of `Acidity`** ([R9](#r9)). A field
   that moves every tick would prepare every coefficient again every tick (D-040), for a value the voice does not use.
 * **The jack still rendered per sample rather than held at the tick's level**
-  ([R-new-env-level](#r-new-env-level)). Held, the 3 ms attack would be steps of more than a volt.
+  ([R9](#r9)). Held, the 3 ms attack would be steps of more than a volt.
 * **`ACIDITY` in the code too rather than on screen only** ([R2](#r2)). The module then carries the menu's name, and
   `xtask`'s table of menu names goes.
 * **`SHAPE` rather than `WAVE`** ([R1](#r1)). Both oscillators blend the same sawtooth into the same pulse: the
@@ -402,9 +402,9 @@ The settings, their ranges, the screen and the probe's names are in the guide,
   same within 0.3 %.
 * The per-sample path is unchanged: one `tanh`, no division.
 
-<a id="r-new-env-level"></a>
+<a id="r9"></a>
 
-### R-new-env-level — 2026-12-19: `ENV` is a CV
+### R9 — 2026-12-19: `ENV` is a CV
 
 * The routing page showed `ENV` with the pictogram of a sound, and no other instance could read it, while it carries an
   envelope, 0 to 5 V.
