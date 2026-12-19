@@ -21,6 +21,7 @@ use crate::apps::param::{ParamSpec, Unit};
 use crate::apps::{INTERNAL_TRIGGER_MV, InputKind, InputSnapshot, InputSource, delayed};
 use crate::audio::wave::{ONE, Waveform};
 use crate::fmt::TextBuf;
+use crate::modulation::ops::MOST_NUMBER;
 use crate::patch::record::{self, Record};
 use crate::patch::{Malformed, Overflow, Reader, Writer};
 use crate::platform::MilliVolts;
@@ -713,7 +714,7 @@ impl CellLine {
 }
 
 /// The numbers `NUM` takes.
-const NUMBER_BOUNDS: (i32, i32) = (-9_999, 9_999);
+const NUMBER_BOUNDS: (i32, i32) = (-MOST_NUMBER, MOST_NUMBER);
 
 /// The levels `VOLT` takes, in millivolts.
 const VOLTS_BOUNDS: (i32, i32) = (-10_000, 10_000);

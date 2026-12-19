@@ -21,9 +21,15 @@ pub const MAX_OPS: usize = 4;
 /// Bound of a value in volts, either side of 0 V, in hundredths.
 const VOLTS: i32 = 1_000;
 
-/// Bound of a value in whole units, either side of 0, in hundredths: further
-/// than any parameter that counts in them (`ACIDITY`'s `VCA DECAY`, 3 100 ms).
-const UNITS: i32 = 400_000;
+/// The largest number a cell gives, either side of 0, and the largest one
+/// that comes out of the operations: past every parameter that counts in
+/// whole units, and small enough for what applies it to stay within an `i32`
+/// ([`super::NumberRate`]).
+pub(crate) const MOST_NUMBER: i32 = 9_999;
+
+/// Bound of a value in whole units, either side of 0, in hundredths: a
+/// cell's own.
+const UNITS: i32 = MOST_NUMBER * 100;
 
 /// Bound of a factor, either side of 0, in hundredths.
 const FACTOR: i32 = 200;
@@ -85,7 +91,8 @@ impl Op {
         Self { kind, hundredths }
     }
 
-    /// `kind` as it comes when it is picked: it changes nothing yet.
+    /// `kind` as it comes when it is picked: it changes nothing yet, a bound
+    /// at the end of what an input gives.
     #[must_use]
     pub const fn starting(kind: OpKind, units: bool) -> Self {
         let (range, _) = kind.travel(units);
@@ -110,17 +117,25 @@ impl Op {
         }
     }
 
-    /// Whether the page could have set it, for an input of either sort.
+    /// Whether the page could have set it, for an input of either sort: an
+    /// assignment keeps its operations when its input goes from a number to
+    /// volts, so a value in whole units is let through whatever it reads now.
     const fn in_range(self) -> bool {
         let (range, _) = self.kind.travel(true);
         self.hundredths >= -range && self.hundredths <= range
     }
 
-    /// Turns its value by `turn`, onto the detents and between its ends.
+    /// Turns its value by `turn`, onto the detents and between its ends: from
+    /// between two of them, the first step is to the next one that way.
     fn turn(&mut self, turn: Turn, units: bool) {
         let (range, step) = self.kind.travel(units);
-        let turned = self.hundredths + turn.over(values_within(range, step)) * step;
-        self.hundredths = (turned - turned % step).clamp(-range, range);
+        let steps = turn.over(values_within(range, step));
+        let behind = if steps > 0 {
+            self.hundredths.div_euclid(step)
+        } else {
+            -(-self.hundredths).div_euclid(step)
+        };
+        self.hundredths = ((behind + steps) * step).clamp(-range, range);
     }
 
     /// Its value as the page writes it: a factor (`x0.50`), volts (`+1.00V`),
@@ -223,12 +238,13 @@ impl Ops {
             .fold(millivolts, |signal, op| op.run(signal, 10))
     }
 
-    /// `number` through the operations, in hundredths, then rounded.
+    /// `number` through the operations, in hundredths, then rounded, and no
+    /// larger than a cell's.
     pub(super) fn number(&self, number: i32) -> i32 {
         let signal = self
             .iter()
             .fold(number.saturating_mul(100), |signal, op| op.run(signal, 1));
-        signal.saturating_add(signal.signum() * 50) / 100
+        (signal.saturating_add(signal.signum() * 50) / 100).clamp(-MOST_NUMBER, MOST_NUMBER)
     }
 
     /// Turns the kind of line `line` by `turns`, from blank through
@@ -285,7 +301,9 @@ impl Shaping {
     /// the hundredth of a volt the page counts in.
     #[must_use]
     pub fn ops(self) -> Ops {
-        let volts = |millivolts: MilliVolts| (millivolts + millivolts.signum() * 5) / 10;
+        // Saturating: what a patch or a file holds is checked after.
+        let volts =
+            |millivolts: MilliVolts| millivolts.saturating_add(millivolts.signum() * 5) / 10;
         let mut ops = Ops::NONE;
         for (neutral, op) in [
             (

@@ -28,7 +28,7 @@ app's input can read it without a cable, routed to a jack or not
 (journal/D-048): in `SUPERSAW`'s `NOTE` submenu, turn the source past `CV4` to
 `1:NOTE` (`MELODY` in slot 1) and the bank plays the melody's pitches
 themselves, to the millivolt: a port sets the setting to what it carries,
-until its scale, shift or effect is turned.
+until its mode or an operation is turned.
 
 Reset arms rather than jumps: a reset and a clock arriving together, or a
 reset followed by a clock, both play step 1. A reset alone changes nothing
@@ -227,8 +227,8 @@ above 0 %, an edited step may be redrawn when the clock reaches it; set
 
 Seven settings take an input: `LENGTH`, `CHANGE`, `TRANSPOSE`, `SPREAD`,
 `CENTER`, `BIAS` and `DENSITY`. A right click on one opens its input submenu, shared
-with the other apps (README, *Assigning an input*): which `CV`, its scale,
-shift, bounds and effect. `LENGTH`, `CHANGE` and `TRANSPOSE` read their input
+with the other apps (README, *Assigning an input*): its source, its
+mode and its operations. `LENGTH`, `CHANGE` and `TRANSPOSE` read their input
 at each clock, so a step plays as it started; the window's three and
 `DENSITY` act at once, so an LFO on `SPREAD` breathes the melody wider and narrower while it
 plays.

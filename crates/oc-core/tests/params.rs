@@ -309,8 +309,8 @@ fn an_input_the_submenu_could_not_set_is_refused_and_leaves_the_last() {
     let before = ratchet.assign(count);
     for refused in [
         Op::new(OpKind::Mult, 205),
-        Op::new(OpKind::Add, -400_001),
-        Op::new(OpKind::Max, 400_100),
+        Op::new(OpKind::Add, -999_901),
+        Op::new(OpKind::Max, 999_901),
     ] {
         let refused = Assign {
             ops: Ops::of(&[Op::new(OpKind::Add, 100), refused]),

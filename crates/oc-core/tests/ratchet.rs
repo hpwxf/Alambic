@@ -6,7 +6,7 @@ use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::ratchet::burst::{Count, Model};
 use oc_core::apps::ratchet::{Setting, TRIGGER_MV, sweep};
 use oc_core::modulation::ops::{Op, OpKind, Ops};
-use oc_core::modulation::{AssignLine, Effect, Source};
+use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine_at_boot};
 
@@ -568,11 +568,27 @@ fn the_gauge_shows_the_signal_above_and_the_setting_under() {
     assert_eq!(under.len(), 1 + 3, "{under:?}");
     assert_eq!(under[0], 53);
     assert!((97..=101).contains(&under[2]), "{under:?}");
-    // Halved, the signal still shows as it comes: the setting moves less.
+    // Halved, the signal and its swing show what the setting receives.
     operation(&mut engine, 0, 2, -10);
     let frame = frame_at(&mut engine, 5_000);
-    assert_eq!(lit(&frame, 8), above);
+    let halved = lit(&frame, 8);
+    assert!((93..=94).contains(&halved[1]), "{halved:?}");
+    let axis = lit(&frame, 12);
+    assert!((93..=94).contains(&axis[axis.len() - 2]), "{axis:?}");
     assert!(lit(&frame, 16)[2] < 80);
+    // Turned over, it goes the other way from 0 V, its swing too.
+    let specs = engine.apps().focused().param_specs();
+    let count = specs.iter().position(|spec| spec.name == "COUNT").unwrap();
+    let turned = Assign {
+        ops: Ops::of(&[Op::new(OpKind::Mult, -100)]),
+        ..engine.apps().assign(0, count).unwrap()
+    };
+    engine.apps_mut().set_assign(0, count, turned).unwrap();
+    let frame = frame_at(&mut engine, 5_000);
+    assert!((64..=66).contains(&lit(&frame, 8)[1]));
+    let axis = lit(&frame, 12);
+    assert!((64..=66).contains(&axis[1]), "{axis:?}");
+    assert!((83..=88).contains(&axis[axis.len() - 2]), "{axis:?}");
 }
 
 #[test]
@@ -593,6 +609,16 @@ fn an_input_that_sets_a_setting_stands_in_for_its_value() {
     assert!(!value_area(&frame), "no panel value beside =CV2");
     // Its input in its place.
     assert!((101..125).any(|x| (17..23).any(|y| frame.pixel(x, y))));
+}
+
+#[test]
+fn a_count_takes_any_signal() {
+    use oc_core::apps::ratchet::burst::{MAX_REPEATS, count_from};
+    for effect in [Effect::Set, Effect::Add, Effect::Mul] {
+        let from = |millivolts| count_from(Count::Repeats(4), millivolts, effect);
+        assert_eq!(from(i32::MAX), Count::Repeats(MAX_REPEATS), "{effect:?}");
+        assert_eq!(from(i32::MIN), Count::Repeats(1), "{effect:?}");
+    }
 }
 
 #[test]

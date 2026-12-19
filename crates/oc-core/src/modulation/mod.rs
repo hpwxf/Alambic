@@ -536,8 +536,9 @@ impl Assign {
     }
 
     /// `self` if the page could have set it: every operation's value within
-    /// the range the right encoder stops at, no blank line between two of
-    /// them. A value set from afar (journal/D-045) behaves as one turned by
+    /// the range the right encoder stops at on one sort of input or the other
+    /// (an operation is kept when its input goes from a number to volts; what
+    /// comes out is bounded anyway), no blank line between two of them. A value set from afar (journal/D-045) behaves as one turned by
     /// hand, as [`ParamSpec::check`](crate::apps::param::ParamSpec::check)
     /// has it for a parameter; it need not fall on a detent.
     ///

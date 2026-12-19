@@ -40,6 +40,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28m | 309 400 o | 18 280 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28n | 308 832 o | 18 848 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28o | 310 552 o | 17 128 o | ≈ 12 752 o | 3 632 o | 57 816 o |
+| revue de 28o | 310 608 o | 17 072 o | ≈ 12 752 o | 3 632 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -571,7 +572,7 @@ comme le 1.
 * **Les gestes** : clic droit sur une opération pour passer à sa valeur, clic gauche pour revenir, puis pour sortir. Le clic
   droit n'ouvre donc plus la page de la case que depuis la ligne de la source.
 * **Les opérations** : `ADD` ±10 V par 0,05 ; `MULT` ±2 par 0,05 ; `MIN` (plancher) et `MAX` (plafond) ±10 V par 0,10. Sur
-  une case `NUM`, dans l'unité du réglage, ±4 000 : ±300 ne suffisait pas à `VCA DECAY` d'`ACIDITY` (3 100 ms). Choisie, une
+  une case `NUM`, dans l'unité du réglage, ±9 999 comme la case : ±300 ne suffisait pas à `VCA DECAY` d'`ACIDITY` (3 100 ms). Choisie, une
   opération ne change rien tant que sa valeur n'a pas tourné ; en changer le genre la remet à ce départ.
 * **La jauge** : au-dessus de l'axe, le signal une fois passé par les opérations, sur ±10 V ; dessous, le réglage sur sa
   plage ; un curseur chacun. L'axe n'est tracé que sur la plage vue. Sous `ADD` et `MULT`, un trait marque la valeur du
@@ -581,10 +582,28 @@ comme le 1.
 * **Anciens patches** : les formats 1 et 2 et leurs fichiers sont relus ; la formule devient `MULT`, `ADD`, `MIN`, `MAX`,
   seulement ce qui changeait quelque chose (`an_old_patch_shapes_as_before`, `an_old_file_shapes_as_before`).
 * **Réserve** : dans un patch de format 2, une assignation sur une case `NUM` pouvait garder un décalage et des bornes sans
-  effet ; ils agissent désormais, dans l'unité du réglage.
+  effet ; ils agissent désormais, dans l'unité du réglage. Et une opération garde sa valeur quand sa case passe d'un niveau
+  à un nombre ou l'inverse : `MAX +10.00V`, qui ne changeait rien, devient `MAX +10`, qui borne.
 * **Coût** : 1 720 o de code et 384 o de DTCM (une assignation grandit, 24 dans la réserve), 376 o de pile. Il reste
   17 128 o d'ITCM, à 744 o du seuil d'alerte (16 Kio).
 * Cinq écrans de référence changent : `ratchet_inputs`, `supersaw_inputs`, `tone_inputs`, `internal_routing`,
   `cell_from_submenu`.
 * À dire dans le `CHANGELOG.md` de la prochaine version : la page ; `mode=` et les opérations dans `cargo probe assign`, où
   `effect=`, `scale=`, `shift=` disparaissent ; le format 3, qu'une version précédente montre `????`.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : trois points bloquants, cinq à corriger, trois
+remarques, tous traités dans un commit à part, tests vus échouer d'abord.
+
+* **Un panic atteignable depuis le panneau** : quatre `MULT x2.00` sur une case à 9 999, en `MODE MULT` sur `COUNT` de
+  `RATCHET`, débordaient un `i32` ; le patch rechargé au démarrage aurait arrêté le module à chaque fois. Un nombre sort
+  désormais des opérations dans ±9 999, comme d'une case, et `COUNT` compte en `i64` (`no_number_is_too_large_for_a_setting`,
+  sur chaque réglage entier de chaque app ; `a_count_takes_any_signal`).
+* **La jauge montrait le signal brut**, les textes et D-035 le signal mis en forme : elle suit D-035, plage vue comprise, et
+  un signal retourné l'est aussi à l'écran. L'écran de référence `ratchet_inputs` change, de cela seul.
+* **`TESTING.md` attendait un refus qui n'a plus lieu** : `MIN -12` est accepté sur un jack, une opération gardant sa valeur
+  quand la source passe d'un nombre à des volts ; le résultat reste dans ±10 V. L'étape essaie `MULT 3`.
+* `MAX` choisi sur un nombre au-delà de 4 000 le bornait : les valeurs entières vont jusqu'à 9 999. Une mise en forme
+  aberrante dans un ancien patch arrêtait la lecture : elle est refusée. Une valeur entre deux crans sautait le suivant.
+* Textes : l'ancienne formule dans les guides, la page web et `TESTING.md` ; l'essai de la page est en 9.3c, pas en 9.2.

@@ -56,7 +56,8 @@ Later, the assignments left the applets' state for a pool kept by the host ([R2]
   of its submenu (`AssignMenu`) and what a CV does to its values (D-036).
 * An assignment's input is a jack or an instance's port (`Source`, D-048) ([R3](#r3)).
 * A value from the probe passes the bounds the submenu stops at (`Assign::check`, as `ParamSpec::check` for a
-  parameter); a full pool refuses (`Refused::Full`, D-056).
+  parameter); an operation's are those it has on a number whatever the input, since the submenu keeps it from one input to
+  the next; a full pool refuses (`Refused::Full`, D-056).
 
 **The probe:**
 

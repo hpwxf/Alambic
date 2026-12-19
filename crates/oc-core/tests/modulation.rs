@@ -227,6 +227,25 @@ fn each_value_stops_at_its_ends() {
 }
 
 #[test]
+fn a_value_off_the_detents_takes_the_next_one_either_way() {
+    for (from, turns, lands) in [
+        (105, -1, "MIN +1.00V"),
+        (105, 1, "MIN +1.10V"),
+        (-105, -1, "MIN -1.10V"),
+        (-105, 1, "MIN -1.00V"),
+        (100, -1, "MIN +0.90V"),
+        (5, -1, "MIN +0.00V"),
+    ] {
+        let mut panel = Panel::new();
+        panel.assign = through(&[Op::new(OpKind::Min, from)]);
+        panel.turn_line(AssignLine::Op(0), 0);
+        panel.right();
+        panel.turn(turns);
+        assert_eq!(panel.ops(), [lands], "{from} by {turns}");
+    }
+}
+
+#[test]
 fn a_line_left_blank_is_closed_up_once_left() {
     let ops = [
         Op::new(OpKind::Add, 100),
@@ -392,6 +411,23 @@ fn the_shaping_of_before_becomes_the_operations_that_do_the_same() {
         Ops::NONE,
         "nothing for what did nothing"
     );
+}
+
+#[test]
+fn a_shaping_no_firmware_wrote_is_refused_and_stops_nothing() {
+    for wild in [i32::MIN, i32::MAX] {
+        let shaping = Shaping {
+            scale_percent: wild,
+            shift_mv: wild,
+            min_mv: wild,
+            max_mv: wild,
+        };
+        let read = Assign {
+            ops: shaping.ops(),
+            ..through(&[])
+        };
+        assert!(read.check().is_err(), "{shaping:?}");
+    }
 }
 
 #[test]

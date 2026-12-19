@@ -165,8 +165,8 @@ it on this tick, itself and those after it on the previous one.
 * the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, nine that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
-* the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, from
-  any field (D-035, revision of the same day), on a row of the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The
+* the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, on
+  its source (D-035, [R7](#r7)), on a row of the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The
   left click closes it and goes back to the very place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
   already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
   ([R2](#r2));
@@ -207,7 +207,8 @@ page shows them all, each list offering what the module takes.
   good.
 * **A threshold rather than a continuous gate.** The applets read gates as two levels; what was asked for is a gate
   whose length is set, which `HOLD` gives.
-* **`S&H` and `VCA` as cells rather than a trigger input in each assignment.** The submenu has seven fields already;
+* **`S&H` and `VCA` as cells rather than a trigger input in each assignment.** The submenu is full with its source, its
+  mode and four operations;
   and a CV sampled once is wanted by several settings, the same value for each.
 * **The page opened from where a cell is read rather than from `GLOBAL` alone.** Setting a modulation goes back and
   forth between its depth, in the submenu, and its source. A copy of the settings in each submenu would be the popup

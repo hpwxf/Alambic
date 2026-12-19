@@ -14,7 +14,7 @@
 
 use core::fmt::Write as _;
 
-use super::{Assign, AssignLine, Window};
+use super::{ASSIGN_RANGE_MV, Assign, AssignLine, Window};
 use crate::apps::InputSnapshot;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
@@ -50,7 +50,7 @@ const GAUGE_RIGHT: i32 = WIDTH_I32 - 6;
 const GAUGE_AXIS: i32 = LINES_TOP + ROW_HEIGHT / 2;
 
 /// The range the input's half spans, either side of 0 V.
-const SIGNAL_MV: MilliVolts = 10_000;
+const SIGNAL_MV: MilliVolts = ASSIGN_RANGE_MV;
 
 /// What the page shows of the parameter it edits, given by the applet at
 /// each drawing.
@@ -211,8 +211,9 @@ impl AssignEditor {
         text::draw(frame, value, Point::new(left, top), style);
     }
 
-    /// The gauge beside the input: above the axis its signal as it comes,
-    /// −10 V to +10 V, under it the parameter over its whole range. Each half
+    /// The gauge beside the input: above the axis its signal once through the
+    /// operations, as the parameter receives it, −10 V to +10 V, under it the
+    /// parameter over its whole range. Each half
     /// marks its ends and its zero, and has a cursor; the axis is drawn only
     /// over the signal's swing, the range seen lately. The parameter's half
     /// marks the panel's value too, unless the input sets it.
@@ -224,10 +225,9 @@ impl AssignEditor {
         param: &Param<'_>,
     ) {
         let width = GAUGE_RIGHT - GAUGE_LEFT;
-        let of_signal = |millivolts: MilliVolts| {
-            let clamped = millivolts.clamp(-SIGNAL_MV, SIGNAL_MV);
-            GAUGE_LEFT + (clamped + SIGNAL_MV) * width / (2 * SIGNAL_MV)
-        };
+        // A shaped signal stays within ±`SIGNAL_MV`.
+        let of_signal =
+            |shaped: MilliVolts| GAUGE_LEFT + (shaped + SIGNAL_MV) * width / (2 * SIGNAL_MV);
         let of_param = |permille: i32| GAUGE_LEFT + permille.clamp(0, 1_000) * width / 1_000;
         for end in [GAUGE_LEFT, GAUGE_RIGHT] {
             gfx::vline(frame, end, GAUGE_AXIS - 3, 7, Ink::Lit);
@@ -242,12 +242,14 @@ impl AssignEditor {
         );
         if assign.input.is_some() {
             if let Some((low, high)) = self.seen.range() {
-                let (left, right) = (of_signal(low), of_signal(high));
+                // An operation may turn the signal over, its ends with it.
+                let ends = [low, high].map(|end| of_signal(assign.shape(end)));
+                let (left, right) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
                 gfx::hline(frame, left, GAUGE_AXIS, right - left + 1, Ink::Lit);
             }
             gfx::fill_rect(
                 frame,
-                of_signal(reading) - 1,
+                of_signal(assign.shape(reading)) - 1,
                 GAUGE_AXIS - 4,
                 3,
                 4,

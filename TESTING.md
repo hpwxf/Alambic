@@ -794,8 +794,8 @@ CV inputs (journal/D-045): pick `SUPERSAW`. Every button reads `CV ▸`,
 `▾`, and no column above or below moves): the panel shows
 `INPUT --`, `MODE SET` and four operations, `OP1` to `OP4`, at `--`. Choose
 `CV2`: the button reads `=CV2` and the module's screen marks `DETUNE` `=CV2`
-at once; type `mult 0.5` in `OP1`, Enter: `set`, and `MULT x0.50` there;
-`min -12` in `OP2`, Enter: `error`, refused (the submenu stops at −10 V), the
+at once; type `mult 0.5` in `OP1`, Enter: `set`, and `MULT 0.50` there;
+`mult 3` in `OP2`, Enter: `error`, refused (the submenu stops at ×2), the
 field back at its value. Open the module's own submenu on `DETUNE`: the
 same fields. Close the panel with its button: the screen keeps `=CV2`, and
 reopening it shows the same fields. Do the same on one of `RATCHET`'s and
@@ -1194,7 +1194,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 4. `MELODY` replaced by `-`: `SUPERSAW` holds its panel note (the
    input reads 0 V: C4), the row `=1:--`.
 5. From the host: `cargo probe assign @2 note input=1:note` sets it and prints
-   `1:NOTE x1.00 +0.00V -10.0..+10.0 SET`, `scale=0.5` halves it,
+   `1:NOTE SET`, `mult=0.5` halves it,
    `input=2:sub` (a sound) is refused; the browser page's
    input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`, and its routing
    table draws each port's pictogram as the module's routing page does (a

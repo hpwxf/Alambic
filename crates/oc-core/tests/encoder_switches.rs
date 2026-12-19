@@ -677,7 +677,7 @@ fn a_long_down_leaves_neither_setup_nor_the_wizard() {
 }
 
 #[test]
-fn the_right_switch_opens_the_cell_read_from_every_field() {
+fn the_right_switch_opens_the_cell_read_from_its_line_alone() {
     let mut engine = running(AppId::Ratchet);
     let lfo = CellSettings {
         kind: CellKind::Lfo,

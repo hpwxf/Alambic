@@ -102,6 +102,6 @@ Les décisions actées sont listées par [l'index du journal](journal/README.md#
 
 Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
 
-* 28g — essai sur le module (`TESTING.md` 9.3v, et les gestes : 9.3o, 9.5 étape 6, 9.5b), clôture.
+* 28g — essai sur le module (`TESTING.md` 9.3v, la page de modulation : 9.3c, et les gestes : 9.3o, 9.5 étape 6, 9.5b), clôture.
 
 Faits (28a à 28f, 28h à 28o, 28g pour ce qui se fait sans le module) : [avancement](docs/plan/avancement/etape-28.md).

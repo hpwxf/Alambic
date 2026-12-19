@@ -86,7 +86,7 @@ right encoder flips `PASSTHRU`, `SYNC` and `MODE`, whichever way it turns.
 `COUNT`, `FIRST` (or `SPAN`), `SHAPE` and `PROB` take an input; `PASSTHRU`,
 `SYNC` and `MODE` do not. A click on the right encoder opens the input
 submenu of the highlighted setting, shared with the other apps (README,
-*Assigning an input*): which `CV`, its scale, shift, bounds and effect. No
+*Assigning an input*): its source, its mode and its operations. No
 setting has an input at start.
 
 | Setting | With `ADD` | `SET` at 0 V |

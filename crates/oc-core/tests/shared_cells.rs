@@ -280,6 +280,47 @@ fn show(host: &mut AppHost, index: usize) {
     }
 }
 
+/// Four operations can take a number far past every setting: it stops where a
+/// cell's own does, and no applet's arithmetic on it overflows.
+#[test]
+fn no_number_is_too_large_for_a_setting() {
+    let (twice, turned) = (Op::new(OpKind::Mult, 200), Op::new(OpKind::Mult, -200));
+    let far = |units: i32| Op::new(OpKind::Add, units * 100);
+    let chains = [
+        [twice; MAX_OPS],
+        [far(9_999), twice, twice, twice],
+        [far(-9_999), twice, twice, twice],
+        [turned, twice, far(-9_999), twice],
+    ];
+    for id in AppId::ALL {
+        let mut host = AppHost::new();
+        host.select_at(0, id);
+        let app = host.at(0).unwrap();
+        let count = app.param_specs().len();
+        for index in (0..count).filter(|&index| app.number_bounds(index).is_some()) {
+            for ops in &chains {
+                for effect in [Effect::Set, Effect::Add, Effect::Mul] {
+                    for value in [-9_999, 9_999] {
+                        let mut engine = mock_engine(0);
+                        engine.select_app(id);
+                        show(engine.apps_mut(), index);
+                        set_cell(&mut engine, 0, number(value));
+                        let assign = Assign {
+                            effect,
+                            ops: Ops::of(ops),
+                            ..Assign::starting(Some(Source::Global(cell(0))))
+                        };
+                        engine.apps_mut().set_assign(0, index, assign).unwrap();
+                        run(&mut engine, 5);
+                        let given = assign.number(&engine.apps().bus()).unwrap();
+                        assert!(given.abs() <= 9_999, "{given}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_number_sets_every_integer_setting_exactly() {
     let mut checked = 0;
@@ -1488,7 +1529,7 @@ fn an_operation_on_a_number_counts_in_whole_units() {
     let note_at = param(engine.apps(), 0, "NOTE");
     for (kind, value, expected) in [(OpKind::Min, 4_000, 40), (OpKind::Max, 400, 4)] {
         let start = Op::starting(kind, true);
-        assert_eq!(start.hundredths.abs(), 400_000, "4000 units");
+        assert_eq!(start.hundredths.abs(), 999_900, "as far as a number goes");
         let bounded = Assign {
             ops: Ops::of(&[Op::new(kind, value)]),
             ..note(&engine)

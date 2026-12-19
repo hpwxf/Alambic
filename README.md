@@ -152,7 +152,7 @@ GATE      <- BRST          ACIDITY's GATE reads RATCHET's BRST
   sound).
 * `UNPLUG` replaces the app and unplugs what the others read of it: their
   inputs go to `OFF`, their settings' inputs to none, as the submenu's none
-  (the scale, shift and bounds kept for a jack picked again).
+  (the operations kept for a jack picked again).
 * `CANCEL`, picked when the page opens, the left click or the chord changes
   nothing.
 * What the replaced app read itself goes with it whichever the choice: the
@@ -256,7 +256,9 @@ follows it, a number or a level, unless you give its input another `MODE`.
   `MULT x0.50` on one of them gives it half the steps, `ADD +1` one more. A
   number is exact, whatever the setting's volts: its operations count in the
   setting's unit, and the page shows what they give (`=8`) in place of the
-  gauge. Settings with decimals are not offered one.
+  gauge. They keep their values if you turn the cell into something else:
+  `MAX +10` becomes `MAX +10.00V`, and back. Settings with decimals are not
+  offered one.
 * **A gate of a chosen length.** `ACIDITY`'s `GATE` on `G2`, an `ENV` whose
   `IN` is `CLKx4`: `HOLD` sets how long each note is held, the attack and the
   decay at 0. Held longer than the time to the next trigger, it still gives
@@ -314,8 +316,8 @@ module's [cells](#the-shared-cells) or an app's output port that carries a
 level (journal/D-048), read without a cable or a converter, whether that port
 goes to a jack or not.
 
-* **A jack, a port or a cell modulates** the setting the same way: scale,
-  shift, bounds and effect.
+* **A jack, a port or a cell modulates** the setting the same way: the
+  same `MODE`, the same operations.
 * **It sets at first**: the mode is `SET` until you pick another, so the
   setting takes the value its input carries, and its own value no longer
   shows. `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the

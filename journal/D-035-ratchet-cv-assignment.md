@@ -97,10 +97,11 @@ kept within ±10 V; then the effect, `MODE` on the screen ([R-new-op-chain](#r-n
 
 * `ADD` adds its value (±10 V); `MULT` multiplies by it (±2.00, negative inverts); `MIN` gives no less than it, `MAX` no
   more (±10 V);
-* on a cell that gives a number (D-new-shared-sources), the values are in the setting's unit (±4 000) and the result is
-  rounded to a whole one;
-* one just picked changes nothing until its value is turned (`+0.00V`, `x1.00`, the two ends); one picked over another
-  starts so too, its value having another meaning.
+* on a cell that gives a number (D-new-shared-sources), the values are in the setting's unit (±9 999, as a cell's) and the
+  result is rounded to a whole one, within ±9 999 too;
+* a value stays when the input goes from volts to a number or back, `+10.00V` becoming `+10`;
+* one just picked changes nothing until its value is turned (`+0.00V`, `x1.00`, the two ends, which only a signal the
+  operations before took past them meets); one picked over another starts so too, its value having another meaning.
 
 **The input** is a CV jack or, since D-048, an instance's port, shaped the same way
 ([R-new-ports-too](#r-new-ports-too)). Whatever it is, it starts with `SET`, and an effect picked by hand stays from one
@@ -254,8 +255,10 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
   `MULT`.
 * The right click no longer opens a cell's page from any field ([R-new-no-center](#r-new-no-center)) but from the source
   alone: on an operation it goes to the value.
-* The values are finer or wider than the fields' were: a factor by 0.05, a shift by 0.05 V, a bound by 0.10 V, all over the
-  same ranges. In whole units, ±300 was first tried: `ACIDITY`'s `VCA DECAY` goes to 3 100 ms.
+* The values turn as the fields' did, over the same ranges: a factor by 0.05, a shift by 0.05 V, a bound by 0.10 V. Whole
+  units are new, ±9 999 as a cell's numbers: ±300 was first tried, and `ACIDITY`'s `VCA DECAY` goes to 3 100 ms; ±4 000
+  then left `MAX`, just picked, under a cell's largest numbers. What comes out is held to the same ±9 999: four `MULT x2`
+  overflowed `RATCHET`'s `COUNT`, which stopped the module.
 * A patch saved before keeps its sound (D-060, [R-new-format-three](D-060-patch-slots-on-the-module.md#r-new-format-three)):
   its formula becomes `MULT`, `ADD`, `MIN`, `MAX`, only those that changed something.
 * Tests: `crates/oc-core/tests/modulation.rs`.
