@@ -38,7 +38,8 @@ const CHORD_BUTTONS: [Button; 2] = [Button::Up, Button::Down];
 ///
 /// `pressed` is the *action* of a button, true for exactly one tick; an applet
 /// reacts to it and never to a raw level. `held` is the debounced level, for the
-/// rare case where an applet wants to know a button is still down.
+/// rare case where an applet wants to know a button is still down; a button
+/// whose press was a page's reads as not held until it is released.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ButtonEvents {
     pressed: [bool; BUTTONS],
@@ -57,7 +58,8 @@ impl ButtonEvents {
         self.pressed.get(button.index()).copied().unwrap_or(false)
     }
 
-    /// Whether this button is currently held, after debouncing.
+    /// Whether this button is currently held, after debouncing, its press not
+    /// swallowed by the page it closed.
     #[must_use]
     pub fn held(&self, button: Button) -> bool {
         self.held.get(button.index()).copied().unwrap_or(false)

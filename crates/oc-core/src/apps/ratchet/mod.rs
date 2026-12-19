@@ -29,9 +29,9 @@
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; its
 //! switch opens the setting's input submenu, where the left encoder picks a
-//! line, the right one changes it, and its switch closes it; the left
-//! switch starts a burst by hand, `up` and `down` being the panel's
-//! (journal/D-046). How to use it: `README.md` beside this file.
+//! line, the right one changes it, and the left one's switch closes it; on
+//! the applet's screen the left switch starts a burst by hand, `up` and
+//! `down` being the panel's (journal/D-046). How to use it: `README.md` beside this file.
 
 pub mod burst;
 

@@ -296,7 +296,8 @@ Details per crate: `docs/agents/code-map.md`.
   screen opens its editor, or is a gesture of its own for an applet without
   one. No page lists a line that only leaves (`EXIT`). What closes on a click swallows it (the engine's pages) or closes on
   its release (a submenu), so that it never reaches what is shown next
-  (`crates/oc-core/tests/encoder_switches.rs`, journal/D-new-encoder-switches).
+  (`crates/oc-core/tests/encoder_switches.rs`; the four pages whose turns
+  differ in journal/D-new-encoder-switches).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
 

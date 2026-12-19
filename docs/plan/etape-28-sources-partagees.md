@@ -19,7 +19,7 @@ D-new-shared-sources ; ce plan dit comment les réaliser et dans quel ordre.
 | Gates pilotées par des enveloppes | une entrée lit une case `ENV`, haute au-dessus de 1 V : `HOLD` règle la durée |
 | Modulations CV pilotées par TRIG ou GATE | cases `ENV` (lancée par un TRIG ou tenue par une GATE), `S&H` (CV figé ou suivi), `VCA` (CV ouvert par une GATE ou une enveloppe) |
 | Opérations sur les sorties d'autres apps | un port est mis en forme comme un CV ; LFO et enveloppes passent par une case |
-| Régler une source sans repasser par `GLOBAL` | clic gauche depuis le sous-menu d'assignation ou le routage, clic droit pour revenir |
+| Régler une source sans repasser par `GLOBAL` | clic droit depuis le sous-menu d'assignation ou le routage, clic gauche pour revenir |
 | Routage d'une app vers elle-même | ses propres ports sont proposés, lus au tick précédent |
 
 Choix validés : fonctions dans des cases globales ; gate = durée réglable ; traitements pilotés par TRIG ou GATE dans

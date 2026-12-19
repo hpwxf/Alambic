@@ -198,40 +198,38 @@ fn the_click_on_the_wizard_s_finish_stays_the_wizard_s() {
         }
         click(&mut engine, Button::RightEncoder, None);
         assert!(!engine.calibration_is_open(), "keep {keep}: closed");
+        assert_eq!(
+            engine.global_is_open(),
+            !keep,
+            "kept, back to the applet; discarded, to the page it was opened from"
+        );
         ratchet_untouched(&engine);
     }
 }
 
 #[test]
 fn a_button_held_when_a_host_launches_over_the_menu_stays_the_menu_s() {
-    // `up` acts on its release, the left switch's release is DIAGNOSTIC's
-    // tap: neither may act once the menu has gone.
-    for button in [Button::Up, Button::LeftEncoder] {
-        let mut engine = running(AppId::Diagnostic);
-        let mode = engine.app::<DiagnosticApp>().mode();
-        let focus = engine.apps().focus();
-        for down in [true, false] {
-            engine.parts_mut().3.hold(Button::Up, down);
-            engine.parts_mut().3.hold(Button::Down, down);
-            run_ticks(&mut engine, CLICK_TICKS, None);
-        }
-        assert!(engine.menu_is_open());
-
-        engine.parts_mut().3.hold(button, true);
+    // `up` acts on its release, which must not once the menu has gone. (The
+    // switches' presses close the menu themselves.)
+    let mut engine = running(AppId::Diagnostic);
+    let focus = engine.apps().focus();
+    for down in [true, false] {
+        engine.parts_mut().3.hold(Button::Up, down);
+        engine.parts_mut().3.hold(Button::Down, down);
         run_ticks(&mut engine, CLICK_TICKS, None);
-        // As the probe's server does, between two ticks.
-        engine.select_app(AppId::Diagnostic);
-        assert!(!engine.menu_is_open());
-        engine.parts_mut().3.hold(button, false);
-        run_ticks(&mut engine, CLICK_TICKS, None);
-
-        assert_eq!(engine.apps().focus(), focus, "{button:?} moved the focus");
-        assert_eq!(
-            engine.app::<DiagnosticApp>().mode(),
-            mode,
-            "{button:?} changed the applet's mode"
-        );
     }
+    assert!(engine.menu_is_open());
+
+    engine.parts_mut().3.hold(Button::Up, true);
+    run_ticks(&mut engine, CLICK_TICKS, None);
+    assert!(engine.menu_is_open(), "still open as the host launches");
+    // As the probe's server does, between two ticks.
+    engine.select_app(AppId::Diagnostic);
+    assert!(!engine.menu_is_open());
+    engine.parts_mut().3.hold(Button::Up, false);
+    run_ticks(&mut engine, CLICK_TICKS, None);
+
+    assert_eq!(engine.apps().focus(), focus, "`up` moved the focus");
 }
 
 #[test]

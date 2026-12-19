@@ -136,7 +136,8 @@ Relue le 2026-12-12 par un contexte neuf (sous-agent Claude Code, sans part au l
 ## Réserves
 
 * Revue, plausible, non confirmé : la pression qui ferme une autre page (`ButtonReader::swallow` ne retient que les
-  taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé.
+  taps et appuis longs) peut aussi ouvrir une gate manuelle tant que le bouton reste enfoncé. Confirmé et corrigé au lot
+  28i (`docs/plan/avancement/etape-28.md`).
 * Revue, au choix de l'auteur : `Config` garde des `u32` bruts (`*_us`) et des pour-mille `u16` plutôt que des
   types nommés ; `RETRIG OFF` en `MODE GATE` ignore une gate legato appuyée pendant le release (documenté) ; le champ 3 de
   D-066 porte des détails d'usage (pages, écran) qui relèvent du guide ; `CONTOUR` est l'applet la plus lourde en

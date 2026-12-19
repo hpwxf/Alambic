@@ -75,7 +75,7 @@ removed.
   does;
 * `SETUP` (D-026): the right click does `SAVE`; the left one leaves from any line, the draft dropped;
 * the wizard (D-027): the right click as before; the left one leaves and puts back what was in force. Once a point was
-  adjusted or a reading taken, it asks first, `PUSH L AGAIN TO LEAVE`: another left click leaves, anything else stays.
+  adjusted, a reading taken or a fresh start asked for, it asks first, `PUSH L AGAIN TO LEAVE`: another left click leaves, anything else stays.
 
 **In every applet:**
 
@@ -91,7 +91,13 @@ from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still go
 either after a power-up gesture.
 
 **What stays.** The long presses (the freeze, D-049, a step drawn anew in an editor), a long `down`, which closes
-`GLOBAL` and what it opened at once, and the menu chord.
+`GLOBAL`, `SHARED PARAMETERS` and `PATCHES` at once, and the menu chord, which closes `SETUP` and the wizard too. These
+two, which hold a draft, take no long `down`.
+
+**Where turning differs.** The clicks follow the rule everywhere; the turns do not on four pages, whose two encoders
+both pick or both set: the menu (the left one the category, the right one the app), `REPLACE` (the left one scrolls the
+links, the right one picks the choice), the range editor of `RECORDER` (an end each), and the wizard, whose steps are
+walked by `up` and `down`.
 
 **No line `EXIT`** ([R1](#r1)): a page lists what it does, and the left click leaves it. `CANCEL` stays, on `REPLACE`
 and in the name editor, where it answers a question.
@@ -118,7 +124,7 @@ submenu, which is the applet's, is closed on the release.
 * **The wizard asks rather than leaves at once.** A measurement takes a meter or a cable and minutes; a click by habit
   must not drop it. `SETUP` does not ask: its draft is a few detents, and D-026 chose to have no confirmation there.
 * **Back to the page it was opened from rather than to the applet.** Leaving goes up one level everywhere, so two
-  clicks always undo two clicks; a long `down` goes straight to the applet.
+  clicks always undo two clicks; a long `down`, or the chord, goes straight to the applet.
 
 ## 5. What would change our mind
 

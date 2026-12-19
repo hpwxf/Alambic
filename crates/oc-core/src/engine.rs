@@ -1150,6 +1150,8 @@ where
     ///   defaults until saved;
     /// * the left encoder switch: the calibration wizard.
     fn after_boot(&mut self) -> Screen {
+        // A host may have reset the engine after a page opened from another.
+        self.opened_from = Screen::App;
         let held = self.boot_buttons;
         if held.held(Button::Up) && held.held(Button::Down) {
             self.system.open_safe(self.settings);

@@ -37,8 +37,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   et recaler `completed` touche l'`unsafe` du DMA sans pouvoir l'essayer sur le module ; le cas suppose une
   interruption morte, que le journal signale (`outputs paused without the audio interrupt`, erreur DMA au
   démarrage).
-* `CONTOUR` (D-066, étape 25) : la pression qui ferme une autre page pourrait ouvrir une gate
-  manuelle (plausible, non confirmé) ; Rack non écouté (`docs/plan/avancement/etape-25.md`).
+* `CONTOUR` (D-066, étape 25) : Rack non écouté (`docs/plan/avancement/etape-25.md`).
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
@@ -56,7 +55,8 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   (non vérifié ; `MORTAR` corrigé en faisant de la frappe 0 « aucune »).
 
 * Sources partagées (étape 28) : rien n'est essayé sur le module (`TESTING.md` 9.3v) : l'horloge suivie 10 minutes, le CV
-  figé après son front, le coût d'un tick avec huit cases ; ni le panneau *Clock and cells* relié au module, ni Rack ;
+  figé après son front, le coût d'un tick avec huit cases ; les gestes de 28i et 28j non plus (9.3o étapes 1, 5 et 7, 9.5
+  étape 6, 9.5b étapes 1, 3 et 4) ; ni le panneau *Clock and cells* relié au module, ni Rack ;
   `docs/plan/avancement/etape-28.md`.
 * ITCM : 16,2 Kio libres après l'étape 28, 212 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
   à l'ITCM (`FLEXRAM_BANKS`, D-038 : la DTCM n'a besoin que de 2 de ses 6 bancs) ou reprendre la liste des économies

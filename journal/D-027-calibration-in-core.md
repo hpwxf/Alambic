@@ -118,7 +118,7 @@ gain on CV1 at +1 V then +3 V by loopback, "Save values?". The steps and control
   "Save values?" stores the result.
 * **Leaving** ([R-new-wizard-left](#r-new-wizard-left)). The left encoder's click aborts too, back to the page the wizard
   was opened from (D-new-encoder-switches): at once while nothing was measured, on a second click once a point was
-  adjusted or a reading taken. Anything else done in between stays in the wizard.
+  adjusted, a reading taken or a fresh start asked for. Anything else done in between stays in the wizard.
 
 ## 4. Why
 

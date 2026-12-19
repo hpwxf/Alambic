@@ -1938,7 +1938,9 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost
   measured and the voice heard; `ENV` shown as a CV and read by another app
-  (9.3m point 4) came later and has not been seen there. The browser page's
+  (9.3m point 4) came later and has not been seen there. Nor have the gestures
+  of journal/D-new-encoder-switches: 9.3o points 1, 5 and 7, 9.5 point 6 and
+  9.5b points 1, 3 and 4 were rewritten for them since. The browser page's
   routing pictograms are unchecked. The other sections have been, on the TLM
   module; their results are in the progress files of their steps.
 * **What the module does with records it did not write** (issue #77): a

@@ -583,8 +583,19 @@ fn the_wizard_asks_before_it_drops_what_was_measured() {
 
 #[test]
 fn a_page_opened_at_power_up_is_left_for_the_applet() {
-    for buttons in [&[Button::LeftEncoder][..], &[Button::Up, Button::Down]] {
+    let gestures = [&[Button::LeftEncoder][..], &[Button::Up, Button::Down]];
+    for (buttons, used) in gestures
+        .into_iter()
+        .flat_map(|it| [(it, false), (it, true)])
+    {
         let mut engine = mock_engine_at_boot(0);
+        if used {
+            // Reset by its host after a page opened from the global one.
+            engine = running(AppId::Ratchet);
+            open_global(&mut engine, GlobalLine::Setup);
+            right(&mut engine);
+            engine.reset();
+        }
         for &button in buttons {
             engine.parts_mut().3.hold(button, true);
         }
@@ -600,7 +611,20 @@ fn a_page_opened_at_power_up_is_left_for_the_applet() {
             "{buttons:?}: the gesture's release"
         );
         left(&mut engine);
-        assert!(on_the_applet(&engine), "{buttons:?}");
+        assert!(on_the_applet(&engine), "{buttons:?}, reset: {used}");
+    }
+}
+
+#[test]
+fn a_long_down_leaves_neither_setup_nor_the_wizard() {
+    // What they would drop is dropped by a click or the chord, not by the
+    // gesture that closes the other pages of GLOBAL.
+    for line in [GlobalLine::Setup, GlobalLine::Calibrate] {
+        let mut engine = running(AppId::Ratchet);
+        open_global(&mut engine, line);
+        right(&mut engine);
+        press(&mut engine, Button::Down, LONG_PRESS_TICKS + 5);
+        assert!(engine.system_is_open() || engine.calibration_is_open());
     }
 }
 

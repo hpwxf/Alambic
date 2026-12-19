@@ -87,8 +87,8 @@ Les tests d'acceptation ont été écrits avec le module `clock`, nouveau : rien
 | reset non transmis aux lecteurs | `a_reset_realigns_every_ratio` et deux autres |
 | niveau haut trop long | `a_reset_realigns_every_ratio`, `every_ratio_gives_its_pulses_per_beat_under_jitter` |
 | `TRIG DELAY` appliqué aussi à la source | `the_clock_is_delayed_once` |
-| clic gauche sans effet | `a_left_click_on_a_clock_row_opens_it_and_comes_back` |
-| routage rouvert à neuf au retour | `a_left_click_on_a_clock_row_opens_it_and_comes_back` |
+| clic gauche sans effet | `a_right_click_on_a_clock_row_opens_it_and_the_left_one_comes_back` |
+| routage rouvert à neuf au retour | `a_right_click_on_a_clock_row_opens_it_and_the_left_one_comes_back` |
 
 Réserve, levée par 28f : un patch garde le rapport que lit une entrée, pas encore les réglages de l'horloge ; rechargé,
 il joue à 120 BPM sur `INT`.
@@ -390,6 +390,22 @@ Ce que la règle change, par rapport aux gestes d'avant :
   (`ButtonEvents::touched` au lieu d'un parcours des boutons, une seule lecture du facteur).
 * Onze mutations du nouveau comportement, toutes prises ; deux ne l'étaient pas d'abord (une lecture de gain prise
   seule, `CENTER` sur une case), d'où deux tests de plus.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : rien de bloquant, sept points à corriger, cinq
+remarques, tous traités dans un commit à part.
+
+* **Code** : après une réinitialisation par l'hôte (`Initialize` de Rack, le simulateur), `SETUP` ou l'assistant ouvert
+  par un geste de démarrage revenait à `GLOBAL` s'il en avait été ouvert avant. Le module redémarre, il n'était pas
+  touché. Test étendu, vu échouer.
+* **Tests** : un cas de `page_close.rs` ne vérifiait plus rien, le clic gauche fermant désormais le menu lui-même ; retiré.
+  `NO` à la fin de l'assistant dit maintenant où il mène.
+* **Textes** : un `down` long ne ferme ni `SETUP` ni l'assistant, ce que l'entrée du journal affirmait (test ajouté) ; elle
+  nomme aussi les quatre pages où tourner ne suit pas la règle, les clics la suivant partout ; l'assistant demande aussi
+  après `START FRESH?` ; trois textes gardaient l'ancien geste.
+* **Réserves** : celle de l'étape 25 sur la gate à la main est levée ; les étapes de `TESTING.md` réécrites pour les gestes
+  entrent dans ce qui reste à essayer sur le module.
 
 ## Lot 28j — plus de ligne `EXIT`
 

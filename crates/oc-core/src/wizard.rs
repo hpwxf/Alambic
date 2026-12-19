@@ -260,8 +260,8 @@ impl CalibrationWizard {
         WizardOutcome::Discard(self.original)
     }
 
-    /// Whether leaving now would lose a point adjusted, a capture or a
-    /// reading taken for one.
+    /// Whether leaving now would lose a point adjusted, a capture, a reading
+    /// taken for one, or the factory calibration taken to start afresh.
     fn measured(&self) -> bool {
         self.draft.calibration != self.original.calibration
             || self.readings.iter().any(Option::is_some)
