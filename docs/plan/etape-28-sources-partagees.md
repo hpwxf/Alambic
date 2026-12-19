@@ -1,0 +1,159 @@
+# Étape 28 — Sources partagées : horloge globale, cases G1 à G8, modulations pilotées par TRIG ou GATE (D-new-shared-sources)
+
+## Objectif
+
+Aujourd'hui une assignation lit un jack `CV1`–`CV4` (mis en forme par `SCALE`, `SHIFT`, `MIN`, `MAX`, `EFFECT`) ou le
+port d'une **autre** app, pris tel quel (`=1:NOTE`, D-048 R1). Une entrée du routage lit un jack, le port d'une autre
+app, ou `OFF`. Il n'existe ni horloge commune, ni valeur partagée, ni modulation sans y consacrer un slot (`CONTOUR`),
+ni lien d'une app vers elle-même.
+
+But : les besoins exprimés, avec un seul concept nouveau, la **source partagée**, lue partout où on lit déjà une source.
+On évite ainsi un popup de modulation par paramètre à la *squares-and-circles*. Les choix et leurs raisons sont dans
+D-new-shared-sources ; ce plan dit comment les réaliser et dans quel ordre.
+
+| Besoin | Réponse |
+|---|---|
+| Valeurs globales (nombre de pas, modulation) | cases `G1`–`G8`, réglées une fois, lues par toute assignation |
+| Horloge globale interne ou sur un trig | `CLK` : `INT` + BPM, ou tout trigger |
+| Trigs du routage sur l'horloge, avec facteur | `CLOCK <- CLKx4`, de `/64` à `x24` |
+| Gates pilotées par des enveloppes | une entrée lit une case `ENV`, haute au-dessus de 1 V : `HOLD` règle la durée |
+| Modulations CV pilotées par TRIG ou GATE | cases `ENV` (lancée par un TRIG ou tenue par une GATE), `S&H` (CV figé ou suivi), `VCA` (CV ouvert par une GATE ou une enveloppe) |
+| Opérations sur les sorties d'autres apps | un port est mis en forme comme un CV ; LFO et enveloppes passent par une case |
+| Régler une source sans repasser par `GLOBAL` | clic gauche depuis le sous-menu d'assignation ou le routage, clic droit pour revenir |
+| Routage d'une app vers elle-même | ses propres ports sont proposés, lus au tick précédent |
+
+Choix validés : fonctions dans des cases globales ; gate = durée réglable ; traitements pilotés par TRIG ou GATE dans
+une case, pas dans l'assignation ; nombre exact ; tout est enregistré avec le patch.
+
+## Conception
+
+### Ports d'app (révise D-048)
+- `Bus::offers` (`apps/bus.rs`) et `AppHost::set_assign` n'excluent plus le slot lecteur. `Links::get` ignore déjà les
+  liens d'un slot vers lui-même : ils lisent donc le tick précédent, sans changer l'ordre.
+- `Assign::shaped` et `Assign::reading` mettent un port en forme comme un jack ; `assigns()` et l'affichage `ASSIGNED`
+  disparaissent de l'éditeur.
+- Choisir un port sur une assignation encore neutre met `EFFECT` à `SET` : `=1:NOTE` reste le comportement par défaut.
+  Un jack garde `ADD`.
+
+### Horloge `CLK`
+- Nouveau module `oc_core::shared::clock`. Réglages : `SOURCE` (`INT` ou un trigger), `BPM` 30–300, `PPB` (impulsions
+  par temps d'une source externe : 1, 2, 4, 8, 24), `RUN`, `RESET` (un trigger ou `OFF`). Un temps = une noire ;
+  `CLKx4` = la double croche.
+- Position entière sans dérive, commune à tous les rapports, donc en phase. Source externe : période par `Tempo`
+  (`tempo.rs`), recalage à chaque front.
+- `InputSource` gagne, en fin d'enum, `Clock(Ratio)`, `ClockReset` (pour les entrées `RESET`) et `Global(u8)`. Niveau
+  haut pendant la moitié de la période.
+- Un compteur d'impulsions par entrée garantit exactement N impulsions par temps, même si un front externe arrive en
+  avance.
+- Le `TRIG DELAY` (D-053) s'applique une seule fois, à l'entrée de l'app.
+
+### Cases `G1`–`G8`
+- Nouveau module `oc_core::shared::cell`. Types :
+  - `OFF`
+  - `NUM` : −999 à 999
+  - `VOLT` : ±10 V
+  - `LFO` : `SIN`, `TRI`, `SAW`, `SQR`, `RND` ; fréquence libre ou rapport de `CLK` ; `RESET` ; unipolaire 0–5 V ou
+    bipolaire ±5 V
+  - `ENV` : 0–5 V, pilotée par `IN`. `MODE TRIG` : `ATTACK`, `HOLD`, `DECAY`, lancée par le front. `MODE GATE` :
+    `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, tenue tant que la GATE est haute.
+  - `S&H` : `SOURCE`, `IN`. `MODE SAMPLE` : le front fige la valeur jusqu'au suivant. `MODE TRACK` : la valeur passe
+    tant que la GATE est haute, puis la dernière reste.
+  - `VCA` : `SOURCE` × `IN`. Un trigger ou `CLK` ouvre ou ferme (0 V en dehors) ; le niveau d'un port ou d'une case
+    dose, 5 V valant ×1 : une `ENV` y façonne une modulation.
+- `IN` lit toute source de trigger : jack `TR1`–`TR4`, `CLK`, `RST`, port d'app, autre case. `SOURCE` lit `CV1`–`CV4`,
+  un port d'app ou une autre case, sauf `NUM`.
+- Exemple : `G1` = `ENV` sur `TR2`, `G2` = `VCA` de `CV1` par `G1`, puis `CUTOFF +G2`.
+- `S&H` applique le `TRIG DELAY` à son `IN`, pour figer un CV converti après le front (D-053, D-055). Les autres types
+  réagissent tout de suite : lus comme gate, ils ne sont retardés qu'une fois, à l'entrée de l'app.
+- `Source` gagne `Global(u8)`. Écran : `=G1`, `+G1`, `*G1`.
+- `NUM` s'applique dans l'unité du réglage : l'hôte le convertit en millivolts avec `App::assign_sweep` et les bornes
+  du `ParamSpec`, sans toucher aux applets. Il n'est proposé qu'aux réglages entiers, avec `SCALE` et `EFFECT`
+  seulement (`G1 x0.50` : 8 pas quand l'autre séquenceur en a 16).
+- L'échelle de temps de `CONTOUR` (`time_micros`, `micros_to_position`) passe dans `apps::common` et sert aux deux.
+
+### Ordre dans un tick
+Horloge, puis `G1` à `G8`, puis les slots dans l'ordre de `apps::order`. `CLK` et les cases arrivent dans le tick même.
+Une case lit le port d'une app au tick précédent ; elle lit au tick même les cases qui la précèdent, au tick précédent
+elle-même et les suivantes.
+
+### Ergonomie
+- `GLOBAL` gagne une ligne, `CLOCK + G1-G8` : sept lignes, toujours sans défilement.
+- Page `SHARED` : une ligne par source (`CLK INT 120`, `G1 NUM 16`, `G2 LFO 0.5HZ`). L'encodeur gauche choisit, le
+  droit tourne la valeur principale.
+- **Accès direct** : le clic gauche ouvre le détail de la source lue, partout où `CLK` ou une case apparaît :
+  sous-menu d'assignation (quel que soit le champ choisi), ligne du routage, champs `IN` et `SOURCE` d'une autre case,
+  page `SHARED`. Le clic droit referme et ramène exactement d'où l'on vient, le sous-menu toujours ouvert sur le même
+  réglage.
+- **Créer sur place** : la liste `INPUT` et celle du routage proposent aussi la première case libre, `G3:NEW` ; le
+  clic gauche l'ouvre pour choisir son type. Le chemin complet : réglage, clic droit, `G3:NEW`, clic gauche, régler,
+  clic droit.
+- Réalisation : le sous-menu vit dans l'applet, donc `AssignMenu::follow` dépose la demande dans `AssignPool`, que
+  l'`Engine` lit après `update` pour ouvrir la page. Aucune applet à modifier, sauf `RATCHET`, dont le clic gauche
+  lance une rafale même sous-menu ouvert : il ne le fera plus dans ce cas. Pendant un freeze, le geste est sans effet,
+  comme l'accès aux autres pages (D-049).
+- Page de routage : après les jacks viennent `CLK`, `RST`, les cases utilisables, puis les ports. Sur une ligne `CLK`,
+  le clic droit donne l'encodeur droit au facteur, puis le rend.
+
+### Sauvegarde
+- `patch::FORMAT` passe à 2 dès 28b, car une assignation sur un port y change de sens : le format 1 reste lu, ses
+  assignations sur un port redeviennent neutres en `SET`, pour sonner comme avant. Le fichier TOML suit la même règle.
+- L'horloge et les cases s'écrivent après les slots (28f) ; un patch qui s'arrête avant prend les valeurs par défaut.
+- L'horloge et chaque case sont écrites avec leur longueur : un type de case inconnu est passé (`IN PART`), un champ
+  absent prend sa valeur par défaut. Ajouter un type ou un réglage plus tard ne demandera pas de nouveau format.
+- `PATCH RESET` remet `INT`, 120 BPM, cases `OFF`.
+- Protocole 18 dès 28c, le premier lot qui change les types échangés ; `cargo probe clock`, `cargo probe global` ; tables `[clock]` et `[[global]]` dans le fichier TOML,
+  absentes = valeurs par défaut.
+
+## Lots
+
+Une ligne `shared-sources` dans son worktree, un commit par lot, tests d'acceptation écrits d'abord et vus échouer,
+revue en contexte neuf après chaque lot. Identifiants de journal provisoires, puis `cargo xtask adr land` en dernier.
+
+| Lot | Contenu | Fait quand |
+|---|---|---|
+| 28a | ADR `D-new-shared-sources`, plan d'étape, `PLAN.md`, index, glossaire | `cargo xtask adr check` passe |
+| 28b | Ports propres, ports mis en forme, lecture du format 1 ; révisions D-048, D-060 | `an_applet_reads_its_own_port_a_tick_late`, `a_port_is_shaped_as_a_jack_is`, `picking_a_port_sets_by_default`, `a_format_1_patch_sounds_as_before` |
+| 28c | Horloge, rapports, `RST`, page `SHARED` (ligne `CLK`), facteur et accès direct à `CLK` sur la page de routage ; révisions D-046, D-054 | `the_internal_clock_never_drifts`, `every_ratio_gives_its_pulses_per_beat_under_jitter`, `ratios_share_their_phase`, `an_external_clock_is_followed_and_stops_with_it`, `a_reset_realigns_every_ratio`, `the_clock_is_delayed_once`, `a_left_click_on_a_clock_row_opens_it_and_comes_back` ; scénarios `routing_clock`, `shared_page` |
+| 28d | Cases `NUM`, `VOLT`, `LFO`, `ENV`, page de détail, accès direct depuis le sous-menu et le routage, case créée sur place | `a_number_sets_every_integer_setting_exactly` (toutes les applets), `one_number_sets_two_sequencers`, `an_envelope_holds_a_gate_for_its_hold`, `a_gated_envelope_sustains_until_the_gate_falls`, `an_lfo_synced_to_the_clock_keeps_its_phase`, `cells_are_read_on_the_same_tick`, `the_submenu_opens_the_cell_it_reads_and_comes_back_to_it`, `a_free_cell_is_made_from_the_submenu`, `ratchet_fires_no_burst_from_its_submenu`, `a_freeze_opens_no_cell` ; scénarios `shared_cell`, `cell_from_submenu` |
+| 28e | Cases `S&H` et `VCA`, `SOURCE` et `IN` sur la page de détail | `a_trigger_freezes_the_source_until_the_next`, `a_gate_tracks_then_holds`, `a_sample_takes_the_cv_converted_after_its_edge`, `a_closed_gate_gives_zero_volts`, `an_envelope_scales_a_cv_through_a_cell`, `a_cell_reads_itself_a_tick_late` ; scénario `shared_vca` |
+| 28f | Format 2, TOML, protocole 18, sonde, page web | `an_unknown_cell_kind_is_passed_over` ; aller-retour dans `oc-core/tests/patch.rs`, `oc-probe/tests/patch.rs`, `oc-protocol/tests/apps.rs` |
+| 28g | Guides, `README.md`, `code-map.md`, `TESTING.md` 9.3v, mesures, essai sur le module, clôture | critères ci-dessous |
+
+## Fichiers principaux
+
+- Cœur : `crates/oc-core/src/modulation/{mod,pool,editor}.rs`, `apps/{mod,bus,wires,snapshot}.rs`, `routing.rs`,
+  `global.rs`, `engine.rs`, `patch/mod.rs`, nouveau `shared/{mod,clock,cell,page}.rs`
+- Hôte : `crates/oc-protocol/src/{lib,server}.rs`, `crates/oc-probe/src/{apps,patch}.rs`,
+  `crates/oc-web/src/applets.rs`, `web/app.js`
+- Applets : `CONTOUR` cède son échelle de temps ; `RATCHET` ne lance plus de rafale depuis son sous-menu (guide mis à
+  jour)
+
+## Risques
+
+- **Pile** : 4 112 o libres avant 28b. `Bus` est copié dans chaque `InputSnapshot` : relever
+  `cargo xtask size` à chaque lot ; si la marge baisse trop, passer les sources partagées par
+  référence.
+- **ITCM** : 34 720 o libres avant 28b. Rester au-dessus du seuil d'alerte de 16 Kio.
+- **Pool d'assignations** : 24 entrées, plus de sources donc plus d'usage. Gardé à 24, à revoir si `FULL` apparaît en
+  jeu.
+- **Autres lignes ouvertes** (#132 `CATALYST`, #109 `RECORDER`) : pas de recouvrement dans le code du routage.
+
+## Hors périmètre
+
+Slew, tirage ou suite à chaque TRIG, probabilité, swing, `CLK` ou une case sur un jack : rien n'y est fermé, voir la
+feuille de route (« suites des sources partagées »).
+
+## Vérification
+
+1. `cargo xtask ci` à chaque lot.
+2. `cargo run -p oc-sim` : `MELODY` et `WEAVE` sur `CLKx4`, `LENGTH` des deux sur `G1 = 16` ; tourner `G1` change les
+   deux ensemble.
+3. Simulateur : `ACIDITY` `GATE <- G2` (`ENV` sur `CLKx4`), `HOLD` change la longueur des notes ; `CONTOUR` `GATE <-
+   1:EOC` boucle sur lui-même.
+4. Simulateur : `CV1` figé par `TR2` dans `G3` (`S&H`) ne bouge `NOTE` qu'au front ; `CV1` ouvert par une `ENV`
+   (`VCA`) ne bouge `CUTOFF` que pendant l'enveloppe.
+5. Simulateur : depuis `CUTOFF` d'`ACIDITY`, créer une case `LFO`, la régler et revenir au sous-menu sans passer par
+   `GLOBAL`.
+6. Un patch enregistré avant ce travail se recharge et joue à l'identique.
+7. Sur le module (`TESTING.md` 9.3v) : `CLK` suit une horloge sur `TR1` sans pas perdu ni doublé pendant 10 minutes ;
+   `cargo probe stats` avec quatre apps et huit cases actives, tick sous 1 ms.

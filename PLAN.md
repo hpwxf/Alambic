@@ -17,7 +17,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42`, `sonde-patchs`, `caches`, `economiseur` |
-| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; 27, `etape-27-mortar.md` ; le dernier retiré : 25) |
+| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; 27, `etape-27-mortar.md` ; 28, `etape-28-sources-partagees.md` ; le dernier retiré : 25) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `docs/screensaver/` | les calculs de l'économiseur expliqués, avec schémas, démo et prototype Python (D-070) |
@@ -64,6 +64,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **25** — `CONTOUR` (2026-12-12 → 12-13) | ✅ générateur d'enveloppes multi-modèles (9 modèles) et modulateur CV, catégorie `MODULATION`, FlexRAM 10 / 6 | [etape-25](docs/plan/avancement/etape-25.md) |
 | **26** — `CATALYST` (2026-12-15 →) | ⏳ quatre voies de triggers tirées d'un motif, accents, dans le style du Multi Repetitor | [etape-26](docs/plan/avancement/etape-26.md) |
 | **27** — `MORTAR` (2026-12-16 →) | ⏳ applet de percussion, une voix par instance, la grosse caisse en neuf modèles | [etape-27](docs/plan/avancement/etape-27.md) |
+| **28** — sources partagées (2026-12-19 →) | ⏳ horloge globale `CLK`, cases `G1`–`G8` (nombre, LFO, enveloppe, S&H, VCA) lues par toute entrée, ports mis en forme, une app qui se lit elle-même | [etape-28](docs/plan/avancement/etape-28.md) |
 
 ## Lots en attente
 
@@ -96,3 +97,16 @@ Plan : [etape-27-mortar.md](docs/plan/etape-27-mortar.md).
 Faits (27a–27d, 27f) : [avancement](docs/plan/avancement/etape-27.md).
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).
+
+### Étape 28 — sources partagées (D-new-shared-sources)
+
+Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
+
+* 28b — ports propres, ports mis en forme ;
+* 28c — horloge `CLK`, page `SHARED` ;
+* 28d — cases `NUM`, `VOLT`, `LFO`, `ENV` ;
+* 28e — cases `S&H`, `VCA` ;
+* 28f — patch, fichier, protocole, sonde, page web ;
+* 28g — guides, essai sur le module, clôture.
+
+Faits (28a) : [avancement](docs/plan/avancement/etape-28.md).
