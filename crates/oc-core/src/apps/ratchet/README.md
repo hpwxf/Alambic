@@ -96,9 +96,9 @@ setting has an input at start.
 | `SHAPE` | 1.0 a volt | 0.0 |
 | `PROB` | 20 % a volt | 0 % (100 % at 5 V) |
 
-`MUL` multiplies the panel's value by the input over 5 V. An input can take
+`MULT` multiplies the panel's value by the input over 5 V. An input can take
 `PROB` down to 0 %, which the panel cannot. A `COUNT GATE` stays a gate
-burst under `ADD` and `MUL`; only `SET` turns it into a count.
+burst under `ADD` and `MULT`; only `SET` turns it into a count.
 
 The inputs are read when a burst starts, like the panel's values: turning
 an input during a burst changes the next one.

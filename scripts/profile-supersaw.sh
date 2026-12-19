@@ -66,8 +66,8 @@ for slot in $(seq 1 "$instances"); do
   probe set "@$slot" mix 50 >/dev/null
   probe set "@$slot" shape "${SHAPE:-25}" >/dev/null
   probe set "@$slot" stereo on >/dev/null
-  probe assign "@$slot" note input=cv1 effect=add >/dev/null
-  probe assign "@$slot" detune "input=${DETUNE_INPUT:-cv2}" effect=add >/dev/null
+  probe assign "@$slot" note input=cv1 mode=add >/dev/null
+  probe assign "@$slot" detune "input=${DETUNE_INPUT:-cv2}" mode=add >/dev/null
 done
 probe focus @1 >/dev/null
 

@@ -713,8 +713,8 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    `cargo probe act ratchet burst` sends a burst on B, as the left click does;
    `cargo probe get ratchet rate` reads `--` until `TR1` has had two edges.
    CV inputs (journal/D-045): `cargo probe app supersaw` shows `CV --` on
-   `NOTE`, as on every setting but `STEREO`; `cargo probe assign supersaw detune input=cv2 effect=add`
-   prints `DETUNE CV CV2 x1.00 +0.00V -10.0..+10.0 ADD` and the screen shows
+   `NOTE`, as on every setting but `STEREO`; `cargo probe assign supersaw detune input=cv2 mode=add max=5`
+   prints `DETUNE CV CV2 ADD max=+5.00` and the screen shows
    `+CV2` on `DETUNE` at once, and the submenu opened on the panel the same
    fields;
    `cargo probe assign supersaw stereo` says it takes no CV input.
@@ -792,10 +792,10 @@ still takes a value.
 CV inputs (journal/D-045): pick `SUPERSAW`. Every button reads `CV ▸`,
 `STEREO` has none. Open `DETUNE`'s (its arrow turns to
 `▾`, and no column above or below moves): the panel shows
-`INPUT --`, `SCALE x1.00`, `SHIFT +0.00V`, `MIN -10.0`, `MAX +10.0`,
-`EFFECT SET`. Choose `CV2`: the button reads `=CV2` and the module's screen
-marks `DETUNE` `=CV2` at once; type `x0.50` in `SCALE`, Enter: `set`;
-`-12` in `MIN`, Enter: `error`, refused (the submenu stops at −10 V), the
+`INPUT --`, `MODE SET` and four operations, `OP1` to `OP4`, at `--`. Choose
+`CV2`: the button reads `=CV2` and the module's screen marks `DETUNE` `=CV2`
+at once; type `mult 0.5` in `OP1`, Enter: `set`, and `MULT x0.50` there;
+`min -12` in `OP2`, Enter: `error`, refused (the submenu stops at −10 V), the
 field back at its value. Open the module's own submenu on `DETUNE`: the
 same fields. Close the panel with its button: the screen keeps `=CV2`, and
 reopening it shows the same fields. Do the same on one of `RATCHET`'s and
@@ -956,22 +956,27 @@ SPAN` with `SYNC ON` and `SPAN ×1`: the repeats sit within each step, evenly
 at `0.0`, crowding towards its end below 0, towards its start above; compare
 both modes by ear. Then check `GATE` (repeats only while `TR1` stays high),
 `PASSTHRU OFF` (four edges on `TR3`), `PROB 50%` (about half the repeats, on
-their places), and an input: click the right encoder on `FIRST`, turn
-`INPUT` to `CV2` and `EFFECT` to `ADD`, then put a volt on `CV2`: the `CV` bar's block moves to
-+1 V, the frame's top edge shows the interval halved (and so do the repeats
-once the submenu is closed, by the left encoder's click), the `VAL` bar a band
-from the panel's 100 ms to it. In the submenu, set `SCALE` to x0.50 (the
-`CV` bar's block and band shrink to +0.5 V, the reading's stroke stays at
-+1 V; the interval now about 71 ms), `MAX` to +0.5 V (a bracket on the `CV` bar; back
-near 71 ms whatever the volt above), then `SCALE` back to x1.00, `MAX` to
-+10 V and `EFFECT MUL` (with 5 V on `CV2` the interval stays 100 ms; with
-2.5 V, 50 ms); the main screen shows `100 MS *CV2`, and with `SET`, `=CV2`
-alone. Then back to `ADD`, put an LFO on `CV2` and reopen the submenu: the
-range seen, the line along the top of the `CV` bar, grows to its swing. Halve
-the LFO's level (or change its waveform to a narrower one): within 4 s the
-line shrinks to it. Note the readings at the LFO's extremes: the inputs read about
+their places), and an input (journal/D-035): click the right encoder on
+`FIRST`. The page takes the whole screen, its frame's top edge reading `FIRST`
+and the interval. Turn the source to `CV2` and, a line below, `MODE` to
+`ADD`, then put a volt on `CV2`: the gauge's upper cursor moves to +1 V, the
+top edge shows the interval halved (and so do the repeats once the page is
+closed, by the left encoder's click), the lower cursor leaves the stroke that
+marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
+(a new `--` appears below), click it: the highlight goes to the value; turn it
+to `x0.50`: the upper cursor comes back to +0.5 V, the interval about 71 ms.
+Click the left encoder: the highlight is back on `MULT`, the page still open.
+On the next line, `MAX` at +0.50V: still about 71 ms whatever the volt
+above. Turn both back to `--`, the lines closing up, and `MODE` to `MULT`
+(with 5 V on `CV2` the interval stays 100 ms; with 2.5 V, 50 ms); the main
+screen shows `100 MS *CV2`, and with `SET`, `=CV2` alone. Fill the four
+operations: no fifth line is offered. Then, none left and back to `ADD`, put
+an LFO on `CV2` and reopen the page: the gauge's line grows to its swing.
+Halve the LFO's level (or change its waveform to a narrower one): within 4 s
+the line shrinks to it. Say whether the gauge reads at a glance on the module's
+screen. Note the readings at the LFO's extremes: the inputs read about
 −3.3 V to +6.7 V with the factory calibration, so a wider LFO is clipped
-there before any `SCALE`. With a
+there before any operation. With a
 steady clock on `TR1`, the title bar shows its rate (120 BPM for a trigger
 every 500 ms); set `SYNC ON` and `FIRST` to `/4`: the repeats on `TR3` come a
 quarter of the clock's period apart from the second trigger on. On the
@@ -1041,7 +1046,7 @@ longer touches the bus. `cargo xtask flash`, then:
 5. `TONE`, by ear then with a tuner on the sine (A): every note from C1 to
    C8 sounds at its own pitch, C5 and above included. Inputs unplugged, the
    sine is clean (no input at start). Give `NOTE` `CV1` (right encoder's
-   click, `INPUT` to `CV1`, `ADD`): a volt raises the pitch an octave, the title
+   click, the source to `CV1`, `ADD`): a volt raises the pitch an octave, the title
    row's note an octave up, its cents unchanged.
 
 Record the values; with `oled-spi-8mhz`, repeat 1 and 2 (`frame` longer).
@@ -1065,12 +1070,12 @@ step's end) and `docs/plan/avancement/etape-7.md`.
    `LEVEL` is on the second page.
 4. Inputs unplugged, `DETUNE` at 100 %: the seven bars stay still (an input
    nobody assigned moves nothing), and the pitch too. Give `NOTE` `CV1`
-   (right encoder's click, `INPUT` to `CV1`, `ADD`): a volt raises the pitch
+   (right encoder's click, the source to `CV1`, `ADD`): a volt raises the pitch
    an octave (the header's note an octave up, its cents unchanged); a tenth
    of a volt, 120 cents (`A2 + 0c` becomes `A#2 +20c`). Assign `CV2` to
-   `DETUNE` (right encoder's click, `INPUT` to `CV2`, `ADD`): a volt adds 20 %:
+   `DETUNE` (right encoder's click, the source to `CV2`, `ADD`): a volt adds 20 %:
    the line shows the
-   panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MUL`: A follows it.
+   panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MULT`: A follows it.
 
 Before the module, `cargo run -p oc-core --example aliasing --release -- <dir>`
 gives the folding, the clipping and the difference from an ideal supersaw,
@@ -1084,7 +1089,7 @@ Results on the TLM module: `docs/plan/avancement/etape-8.md`.
 
 1. `scripts/profile-supersaw.sh` (or `cargo probe stats`) just after a
    restart, in three cases: **A**, A2, `DETUNE` 0 %, `NOTE` without an input
-   (its `INPUT` at `NONE`); **B**, C8, `DETUNE` 100 %, `NOTE` without an
+   (its source at `NONE`); **B**, C8, `DETUNE` 100 %, `NOTE` without an
    input (the worst case per sample: the `PolyBLEP` correction runs on about
    2 f / fs of the samples of each voice); **C**, as B with a fast LFO or
    noise into `CV1` on `NOTE` (`ADD`), so the parameters change every tick.
@@ -1155,7 +1160,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 6. `TR2`: a trigger arms the sequence (`--` in the title, the note held),
    the next clock plays step 01.
 7. `CV1` at +1 V: A does not move (no input at start). Give `TRANSPOSE`
-   `CV1` in its submenu (right click, `INPUT` to `CV1`, `ADD`): from the
+   `CV1` in its submenu (right click, the source to `CV1`, `ADD`): from the
    next clock A plays an octave up, `+CV1` beside `TRANSPOSE`.
 8. Left encoder click: `EDIT`; turn the left encoder to a step, the right
    one: its mark moves and, when it plays, A follows.
@@ -1175,11 +1180,11 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 1. `MELODY` in slot 1, a clock on `TR1`; the focus stepped to slot 2 and
    `SUPERSAW` picked in the menu there; its routing page: no jack left,
    every port `OFF`. On `SUPERSAW`'s screen,
-   the right click on `NOTE`, `INPUT` turned past `CV4`: `1:NOTE`, then
+   the right click on `NOTE`, the source turned past `CV4`: `1:NOTE`, then
    `1:CH1`, `1:CH2`, `1:GATE`, and no further: `SUPERSAW`'s own ports, which
    carry sound, are not offered.
-   `1:NOTE` picked: the submenu shows `1:NOTE x1.00 +0.00V`, the bounds wide
-   open and `EFFECT SET`. Closed: the row reads `=1:NOTE`, no note of its
+   `1:NOTE` picked: the submenu shows `1:NOTE`, `MODE SET` and a line `--`.
+   Closed: the row reads `=1:NOTE`, no note of its
    own.
 2. `MELODY`'s `NOTE` routed to A, a tuner on A and another on the jack
    `SUPERSAW` is given (route `L` to B, freeing it on `MELODY`'s
@@ -1205,7 +1210,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    `CLOCK <- 1:BRST`.
 
 7. A port shaped: `MELODY` in slot 1 clocked, `SUPERSAW` in slot 2, `NOTE`
-   on `1:NOTE`, `EFFECT` turned to `ADD` and `SCALE` to `x0.50`: the row
+   on `1:NOTE`, `MODE` turned to `ADD` and an operation `MULT x0.50`: the row
    reads the panel's note and `+1:NO` beside it; the melody is heard around
    that note, its intervals halved.
 8. An app on itself: `CONTOUR` alone, `MODEL AD`, `DECAY` about a second,
@@ -1410,7 +1415,7 @@ a scope.
    to pings. No click when a setting moves. `GRIT`: crackle thickening with
    `DENSITY`. The first page shows only what each takes.
 3. Filter: `LP`, `BP`, `HP` swept by `CV1` (given to `CUTOFF`, its submenu's
-   `EFFECT` at `ADD`: one volt per octave), `RESO`
+   `MODE` at `ADD`: one volt per octave), `RESO`
    from 0 to 100 %: the peak sharpens to a whistle, never blows up, never
    sticks once `RESO` comes down; the level of a noise stays about even.
 4. `COLOR`, `FILTER` at `OFF`: `SLOPE` from `BROWN` to `VIOLET`, the
@@ -1655,7 +1660,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 8. A modulation made on the spot: `ACIDITY`'s `CUTOFF`, its submenu, the
    input turned to the free cell, `KIND` on `LFO`, `SYNC` on `CLK`, `RATE`
    `/4`: the filter sweeps once a bar; the left click is back in the submenu,
-   `SCALE` then sets how deep.
+   an operation `MULT` then sets how deep.
 9. A CV held, then opened: the clock's `RESET` back to `OFF`, `ACIDITY`'s
    `GATE` on `TR2` and its `ACC` on `OFF`; an external sequencer's CV on CV1
    and its clock on TR2; `NOTE` on `G4`, an `S&H` of `CV1` by `TR2`,
@@ -1765,8 +1770,8 @@ its sleeve, so the sign reads directly.
    values): a quick spin of the right encoder crosses the range in a turn
    or two, a slow turn moves a semitone a detent, and slowing down mid-spin
    gives single steps at once. `LEVEL` (31 values) and any list of names
-   (`MELODY`'s `SCALE`, an input's `INPUT`) move one value a detent however
-   fast; an input's `SHIFT` accelerates. With
+   (`MELODY`'s `SCALE`, an input's source) move one value a detent however
+   fast; the value of an input's `ADD` accelerates. With
    `ENC ACCEL` at `OFF`, every detent is one step; at `4`, a spin is faster than
    at `1`.
 

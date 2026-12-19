@@ -15,14 +15,15 @@ use std::io::{Read, Write};
 
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
-use oc_core::modulation::{Assign, AssignLine};
+use oc_core::modulation::Assign;
+use oc_core::modulation::ops::{MAX_OPS, Shaping};
 use oc_core::shared::cell::{CellId, CellKind, CellLine};
 use oc_protocol::{CellSettings, ClockSettings, Error, InputSource, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{
-    INPUT_FIELDS, PortNames, edit_text, find_app, input_source_text, parse_input_field,
-    parse_input_source, parse_output, parse_value, source_text,
+    PortNames, edit_text, find_app, fixed, input_source_text, op_text, parse_input_field,
+    parse_input_source, parse_op, parse_output, parse_value, source_text,
 };
 use crate::client::{AppEntry, CellEntry, Client, InstanceEntry, ProbeError, SpecEntry};
 use crate::shared::{
@@ -31,11 +32,17 @@ use crate::shared::{
 
 /// The version of the file's layout, raised on a change a reader of the
 /// last one would misread.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
-/// The layout before, in which a port always set its parameter to the level
-/// it carried, whatever the other fields of its input said: still read, and
-/// brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
+/// The layout before, in which an input had a scale, a shift and two bounds
+/// in place of its operations: still read ([`AssignPatch::shaping`],
+/// journal/D-050).
+#[cfg(feature = "cli")]
+const FORMAT_SHAPED: u32 = 2;
+
+/// The layout before that one, in which a port always set its parameter to
+/// the level it carried, whatever the other fields of its input said: still
+/// read, and brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
 #[cfg(feature = "cli")]
 const FORMAT_PORTS_SET: u32 = 1;
 
@@ -116,21 +123,54 @@ pub struct SlotPatch {
     pub state: Option<StatePatch>,
 }
 
-/// A parameter's CV input, its fields as the submenu writes them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A parameter's CV input.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssignPatch {
     /// `--`, `CV1` to `CV4`, or an applet's port, `1:NOTE`.
     pub input: String,
-    /// The gain, `x1.00`.
-    pub scale: String,
-    /// The offset, `+0.00V`.
-    pub shift: String,
-    /// The lower bound, `-10.0`.
-    pub min: String,
-    /// The upper bound, `+10.0`.
-    pub max: String,
-    /// `SET`, `ADD` or `MUL`.
-    pub effect: String,
+    /// `SET`, `ADD` or `MULT`; `effect` in the layouts before.
+    #[serde(alias = "effect")]
+    pub mode: String,
+    /// What its signal goes through, in order: `MULT 0.50`, `ADD +1.00`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ops: Vec<String>,
+    /// The gain of the layouts before, `x1.00`, never written.
+    #[serde(default, skip_serializing)]
+    pub scale: Option<String>,
+    /// Their offset, `+0.00V`.
+    #[serde(default, skip_serializing)]
+    pub shift: Option<String>,
+    /// Their lower bound, `-10.0`.
+    #[serde(default, skip_serializing)]
+    pub min: Option<String>,
+    /// Their upper bound, `+10.0`.
+    #[serde(default, skip_serializing)]
+    pub max: Option<String>,
+}
+
+impl AssignPatch {
+    /// What the layouts before shaped the signal with, if anything of it is
+    /// there.
+    fn shaping(&self) -> Result<Option<Shaping>, String> {
+        let fields = [&self.scale, &self.shift, &self.min, &self.max];
+        if fields.iter().all(|field| field.is_none()) {
+            return Ok(None);
+        }
+        let read = |name: &str, field: &Option<String>, neutral: i32, decimals: u8| {
+            let Some(text) = field else {
+                return Ok(neutral);
+            };
+            fixed(text.trim_matches(['x', 'X', 'v', 'V']), decimals)
+                .ok_or_else(|| format!("{name}: {text} does not read"))
+        };
+        let neutral = Shaping::NONE;
+        Ok(Some(Shaping {
+            scale_percent: read("scale", &self.scale, neutral.scale_percent, 2)?,
+            shift_mv: read("shift", &self.shift, neutral.shift_mv, 3)?,
+            min_mv: read("min", &self.min, neutral.min_mv, 3)?,
+            max_mv: read("max", &self.max, neutral.max_mv, 3)?,
+        }))
+    }
 }
 
 /// An applet's own state: `MELODY`'s steps, readable; any other's bytes.
@@ -189,7 +229,7 @@ impl Patch {
     pub fn from_toml(text: &str) -> Result<Self, String> {
         let mut patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
         match patch.format {
-            FORMAT => {}
+            FORMAT | FORMAT_SHAPED => patch.format = FORMAT,
             FORMAT_PORTS_SET => patch.set_by_ports(),
             other => {
                 return Err(format!(
@@ -413,16 +453,13 @@ fn save_slot<T: Read + Write>(
 
 /// An input's fields as the file writes them.
 fn assign_patch(assign: &Assign, ports: &PortNames) -> AssignPatch {
-    let field = |line| assign.field(line).as_str().to_owned();
     AssignPatch {
         input: assign
             .input
             .map_or_else(|| "--".to_owned(), |source| source_text(source, ports)),
-        scale: field(AssignLine::Scale),
-        shift: field(AssignLine::Shift),
-        min: field(AssignLine::Min),
-        max: field(AssignLine::Max),
-        effect: field(AssignLine::Effect),
+        mode: assign.effect.label().to_owned(),
+        ops: assign.ops.iter().map(|op| op_text(Some(op))).collect(),
+        ..AssignPatch::default()
     }
 }
 
@@ -775,18 +812,20 @@ fn refusal<V>(outcome: crate::client::Result<V>) -> crate::client::Result<Option
 
 /// A CV input from its fields, the input first ([`Assign::plugged`]).
 fn assign_from(fields: &AssignPatch, ports: &PortNames) -> Result<Assign, String> {
-    let mut assign = Assign::NONE;
-    let values = [
-        &fields.input,
-        &fields.scale,
-        &fields.shift,
-        &fields.min,
-        &fields.max,
-        &fields.effect,
-    ];
-    // In the order of `INPUT_FIELDS`.
-    for (field, text) in INPUT_FIELDS.iter().zip(values) {
-        assign = parse_input_field(assign, field, text, ports)?;
+    let mut assign = parse_input_field(Assign::NONE, "input", &fields.input, ports)?;
+    assign = parse_input_field(assign, "mode", &fields.mode, ports)?;
+    if let Some(shaping) = fields.shaping()? {
+        if !fields.ops.is_empty() {
+            return Err("ops, or scale, shift, min and max, not both".to_owned());
+        }
+        assign.ops = shaping.ops();
+    }
+    for op in &fields.ops {
+        if let Some(op) = parse_op(op)?
+            && !assign.ops.push(op)
+        {
+            return Err(format!("{MAX_OPS} operations at most"));
+        }
     }
     Ok(assign)
 }

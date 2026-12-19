@@ -30,7 +30,7 @@ use crate::walk::Walk;
 pub const CELLS: usize = 8;
 
 /// The top of an envelope and of a unipolar LFO, half the span of a bipolar
-/// one: what `MUL` takes for one.
+/// one: what `MULT` takes for one.
 pub const TOP_MV: MilliVolts = 5_000;
 
 /// A cycle of an LFO, in what a rate in millihertz times microseconds counts.

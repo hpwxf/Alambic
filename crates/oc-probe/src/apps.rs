@@ -12,7 +12,8 @@ use std::fmt::Write as _;
 
 use oc_core::apps::MAX_INSTANCES;
 use oc_core::apps::param::{Unit, write_number};
-use oc_core::modulation::{AssignLine, Source};
+use oc_core::modulation::Source;
+use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::platform::CvChannel;
 use oc_core::shared::cell::CellId;
 use oc_core::shared::clock::Ratio;
@@ -496,45 +497,108 @@ pub fn source_text(source: Source, ports: &PortNames) -> String {
     }
 }
 
-/// `assign` as the submenu writes its fields, on one line: `CV2 x0.50
-/// +0.25V -1.0..+5.0 ADD`, a port as `ports` names it (`1:NOTE`,
+/// `assign` on one line, its operations as `cargo probe assign` takes them:
+/// `CV2 ADD mult=0.50 max=+5.00`, a port as `ports` names it (`1:NOTE`,
 /// journal/D-048); `--` without an input.
 #[must_use]
 pub fn input_text(assign: &Assign, ports: &PortNames) -> String {
     let Some(source) = assign.input else {
         return "--".to_owned();
     };
-    let field = |line| assign.field(line);
-    format!(
-        "{} {} {} {}..{} {}",
-        source_text(source, ports),
-        field(AssignLine::Scale).as_str(),
-        field(AssignLine::Shift).as_str(),
-        field(AssignLine::Min).as_str(),
-        field(AssignLine::Max).as_str(),
-        field(AssignLine::Effect).as_str(),
+    let mut text = format!("{} {}", source_text(source, ports), assign.effect.label());
+    for op in assign.ops.iter() {
+        let kind = op.kind.label().to_ascii_lowercase();
+        let _ = write!(text, " {kind}={}", op_value(op));
+    }
+    text
+}
+
+/// The value of `op` as a host writes it: a factor, or volts or whole units,
+/// as its input gives, which an operation does not say.
+fn op_value(op: Op) -> String {
+    let value = op.value(false);
+    value.as_str().trim_matches(['x', 'V']).to_owned()
+}
+
+/// `op` as the browser's page and a patch file write it, `MULT 0.50`; `--`
+/// for none. [`parse_op`] reads it back.
+#[must_use]
+pub fn op_text(op: Option<Op>) -> String {
+    op.map_or_else(
+        || "--".to_owned(),
+        |op| format!("{} {}", op.kind.label(), op_value(op)),
     )
 }
 
-/// The fields of an input a host can set, by the name the submenu gives
-/// them.
-pub const INPUT_FIELDS: [&str; 6] = ["input", "scale", "shift", "min", "max", "effect"];
-
-/// `assign` with each of `fields`, as `effect=add`, changed.
+/// The operation `text` writes, its kind then its value (`mult 0.5`, `min
+/// -2V`); `None` for `--` or nothing.
 ///
 /// # Errors
 ///
-/// A field without its `=`, or what [`parse_input_field`] refuses.
+/// What it should look like.
+pub fn parse_op(text: &str) -> Result<Option<Op>, String> {
+    let text = text.trim();
+    if text.is_empty() || text == "--" {
+        return Ok(None);
+    }
+    let (kind, value) = text.split_once([' ', '=']).unwrap_or((text, ""));
+    let op = op_kind(kind)
+        .and_then(|kind| parse_op_value(kind, value.trim()))
+        .ok_or_else(|| format!("{text}: add, mult, min or max and its value, as mult 0.5"))?;
+    Ok(Some(op))
+}
+
+/// The kind of operation `name` names.
+fn op_kind(name: &str) -> Option<OpKind> {
+    OpKind::ALL
+        .into_iter()
+        .find(|kind| kind.label().eq_ignore_ascii_case(name))
+}
+
+/// `kind` by `text`, two digits at most after the point.
+fn parse_op_value(kind: OpKind, text: &str) -> Option<Op> {
+    // As the module's page writes them, `+0.25V` and `x0.50` read back.
+    let number = text
+        .trim_start_matches(['x', 'X'])
+        .trim_end_matches(['v', 'V']);
+    Some(Op::new(kind, fixed(number, 2)?))
+}
+
+/// The fields of an input a host can set: the input, what it does, and its
+/// operations line by line, as the module's page has them.
+pub const INPUT_FIELDS: [&str; 2 + MAX_OPS] = ["input", "mode", "op1", "op2", "op3", "op4"];
+
+/// `assign` with each of `fields`, as `mode=add`, changed. Operations, as
+/// `mult=0.5 max=5`, take the place of those it had, in the order they are
+/// typed; `ops=none` leaves none.
+///
+/// # Errors
+///
+/// A field without its `=`, what [`parse_input_field`] refuses, or more than
+/// [`MAX_OPS`] operations.
 pub fn parse_input_fields(
     mut assign: Assign,
     fields: &[String],
     ports: &PortNames,
 ) -> Result<Assign, String> {
+    let mut typed: Option<Ops> = None;
     for field in fields {
         let (name, text) = field
             .split_once('=')
             .ok_or_else(|| format!("{field}: write it field=value"))?;
-        assign = parse_input_field(assign, name, text, ports)?;
+        if name.eq_ignore_ascii_case("ops") && text.eq_ignore_ascii_case("none") {
+            typed = Some(Ops::NONE);
+        } else if op_kind(name).is_some() {
+            let op = parse_op(field)?.ok_or("no operation")?;
+            if !typed.get_or_insert(Ops::NONE).push(op) {
+                return Err(format!("{field}: {MAX_OPS} operations at most"));
+            }
+        } else {
+            assign = parse_input_field(assign, name, text, ports)?;
+        }
+    }
+    if let Some(ops) = typed {
+        assign.ops = ops;
     }
     Ok(assign)
 }
@@ -542,9 +606,9 @@ pub fn parse_input_fields(
 /// `assign` with `field` (one of [`INPUT_FIELDS`]) read from `text`: the
 /// input `cv1` to `cv4`, an instance's port by its slot and the name `ports`
 /// gives it (`1:note`) or its rank (`1:#1`, journal/D-048), or `none`, as
-/// the submenu picks it ([`Assign::plugged`]); the scale as a factor (`0.5`, `-1`); the shift and
-/// the bounds in volts (`-2.5`); the effect `set`, `add` or `mul`. Whether
-/// the module takes it is the module's to say.
+/// the page picks it ([`Assign::plugged`]); the mode `set`, `add` or `mult`;
+/// an operation as [`parse_op`] reads it. Whether the module takes it is the
+/// module's to say.
 ///
 /// # Errors
 ///
@@ -556,11 +620,15 @@ pub fn parse_input_field(
     ports: &PortNames,
 ) -> Result<Assign, String> {
     let lower = text.to_ascii_lowercase();
-    // As the submenu writes them, `+0.25V` and `x0.50` read back.
-    let volts =
-        || fixed(lower.trim_end_matches('v'), 3).ok_or_else(|| format!("{field}: volts, as -2.5"));
-    match field.to_ascii_lowercase().as_str() {
-        "input" => {
+    let at = INPUT_FIELDS
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case(field))
+        .ok_or_else(|| {
+            let names = INPUT_FIELDS.join(", ");
+            format!("no field {field}; there are: {names}, and add, mult, min, max")
+        })?;
+    match at {
+        0 => {
             let input = match lower.as_str() {
                 "none" | "--" | "" => None,
                 source => Some(parse_source(source, ports).ok_or_else(|| {
@@ -571,28 +639,19 @@ pub fn parse_input_field(
             };
             assign = assign.plugged(input);
         }
-        "scale" => {
-            let factor = lower.trim_start_matches('x');
-            assign.scale_percent =
-                fixed(factor, 2).ok_or_else(|| format!("{field}: a factor, as 0.5 or -1"))?;
-        }
-        "shift" => assign.shift_mv = volts()?,
-        "min" => assign.min_mv = volts()?,
-        "max" => assign.max_mv = volts()?,
-        "effect" => {
+        1 => {
             assign.effect = match lower.as_str() {
                 "set" => Effect::Set,
                 "add" => Effect::Add,
-                "mul" => Effect::Mul,
-                _ => return Err(format!("{field}: set, add or mul")),
+                // `MUL` in a file of before.
+                "mult" | "mul" => Effect::Mul,
+                _ => return Err(format!("{field}: set, add or mult")),
             };
         }
-        _ => {
-            return Err(format!(
-                "no field {field}; there are: {}",
-                INPUT_FIELDS.join(", ")
-            ));
-        }
+        line => assign.ops.set(
+            line - 2,
+            parse_op(text).map_err(|why| format!("{field}: {why}"))?,
+        ),
     }
     Ok(assign)
 }
@@ -929,26 +988,20 @@ mod tests {
         let assign = parse_input_field(Assign::NONE, "input", "2:note", &ports).unwrap();
         assert_eq!(
             input_text(&assign, &ports),
-            "2:NOTE x1.00 +0.00V -10.0..+10.0 SET",
+            "2:NOTE SET",
             "it sets, as the submenu picks it"
         );
         assert_eq!(
             input_text(&assign, &PortNames::default()),
-            "2:#1 x1.00 +0.00V -10.0..+10.0 SET",
+            "2:#1 SET",
             "by its rank, names unknown"
         );
         let jack = parse_input_field(assign, "input", "cv1", &ports).unwrap();
-        assert_eq!(
-            input_text(&jack, &ports),
-            "CV1 x1.00 +0.00V -10.0..+10.0 SET"
-        );
+        assert_eq!(input_text(&jack, &ports), "CV1 SET");
         // Shaped as a jack is, it keeps its effect from one input to the next.
-        let halved = parse_input_field(assign, "scale", "0.5", &ports).unwrap();
+        let halved = parse_input_field(assign, "op1", "mult 0.5", &ports).unwrap();
         let jack = parse_input_field(halved, "input", "cv1", &ports).unwrap();
-        assert_eq!(
-            input_text(&jack, &ports),
-            "CV1 x0.50 +0.00V -10.0..+10.0 SET"
-        );
+        assert_eq!(input_text(&jack, &ports), "CV1 SET mult=0.50");
     }
 
     #[test]
@@ -1010,8 +1063,8 @@ mod tests {
     }
 
     #[test]
-    fn an_effect_typed_before_its_input_is_kept() {
-        use super::{PortNames, parse_input_fields};
+    fn an_inputs_fields_are_typed_in_any_order_and_its_operations_in_theirs() {
+        use super::{PortNames, input_text, parse_input_fields};
         use oc_core::modulation::Source;
         use oc_protocol::{Assign, Effect};
 
@@ -1020,15 +1073,30 @@ mod tests {
             let fields: Vec<String> = fields.iter().map(|&field| field.to_owned()).collect();
             parse_input_fields(from, &fields, &ports)
         };
-        for fields in [["effect=add", "input=1:#1"], ["input=1:#1", "effect=add"]] {
+        for fields in [["mode=add", "input=1:#1"], ["input=1:#1", "mode=add"]] {
             let assign = typed(Assign::NONE, &fields).unwrap();
             assert_eq!(assign.input, Source::lane(0, 0));
             assert_eq!(assign.effect, Effect::Add, "{fields:?}");
         }
-        let on_port = Assign::starting(Source::lane(0, 0));
-        let on_jack = typed(on_port, &["effect=set", "INPUT=cv2"]).unwrap();
-        assert_eq!(on_jack.effect, Effect::Set);
-        assert!(typed(on_port, &["effect"]).is_err());
+        let fields = ["max=5", "INPUT=cv2", "mult=0.5", "add=-0.25", "mult=2"];
+        let shaped = typed(Assign::NONE, &fields).unwrap();
+        let text = "CV2 SET max=+5.00 mult=0.50 add=-0.25 mult=2.00";
+        assert_eq!(input_text(&shaped, &ports), text);
+        // Written, they read back.
+        let written: Vec<&str> = text.split(' ').skip(2).collect();
+        assert_eq!(typed(shaped, &written), Ok(shaped));
+        // Others take their place; none typed, they stay.
+        let moded = typed(shaped, &["mode=mult"]).unwrap();
+        assert_eq!(moded.ops, shaped.ops);
+        let other = typed(moded, &["min=0"]).unwrap();
+        assert_eq!(input_text(&other, &ports), "CV2 MULT min=+0.00");
+        assert_eq!(
+            input_text(&typed(other, &["ops=none"]).unwrap(), &ports),
+            "CV2 MULT"
+        );
+        for wrong in [&["mode"][..], &["mult=half"], &["scale=0.5"], &["add=1"; 5]] {
+            assert!(typed(shaped, wrong).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]

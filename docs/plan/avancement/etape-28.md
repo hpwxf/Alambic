@@ -20,6 +20,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28l | retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde (`--center`) et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | ✅ |
 | 28m | retouche demandée à l'usage : plus aucune entrée assignée d'office ; `NOTE` de `SUPERSAW` et d'`ACIDITY` part sans `CV1` ; révisions de D-037, D-051 et D-056 | ✅ |
 | 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035 et D-048 | ✅ |
+| 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-new-shared-sources` et `D-new-encoder-switches` | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -38,6 +39,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28l | 309 492 o | 18 188 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28m | 309 400 o | 18 280 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28n | 308 832 o | 18 848 o | ≈ 12 376 o | 4 008 o | 57 432 o |
+| 28o | 310 552 o | 17 128 o | ≈ 12 752 o | 3 632 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -536,3 +538,35 @@ qui échouait sur une case devenue un nombre.
   page web, qui lisait les cases pour cela. La réponse `Assign` ne dit plus si un réglage prend un nombre : protocole 20.
 * Un patch ou un fichier garde ses effets : les deux les écrivent tous.
 * Un écran de référence change, `cell_from_submenu` : `SET`, et la valeur que la case donne au lieu de celle du réglage.
+
+## Lot 28o — la page de modulation
+
+Demande de l'usage, troisième étape. Les tests d'acceptation ne compilaient pas sur l'ancien code, qui n'avait pas
+d'opérations : ils n'ont donc pas été vus échouer dessus. À la
+place, six fautes introduites dans le nouveau code ont chacune fait échouer au moins un test : opérations appliquées à
+l'envers, cinquième ligne, clic droit sans effet, clic gauche qui ferme depuis une valeur, lignes vides gardées, format 2 lu
+comme le 1.
+
+* **La page** : un cadre sur tout l'écran, six lignes au plus, toutes visibles. Source et jauge, `MODE`, opérations, et
+  une ligne `--` après la dernière tant qu'il y en a moins de quatre. Une ligne vidée entre deux autres se referme quand
+  l'encodeur gauche la quitte.
+* **Les gestes** : clic droit sur une opération pour passer à sa valeur, clic gauche pour revenir, puis pour sortir. Le clic
+  droit n'ouvre donc plus la page de la case que depuis la ligne de la source.
+* **Les opérations** : `ADD` ±10 V par 0,05 ; `MULT` ±2 par 0,05 ; `MIN` (plancher) et `MAX` (plafond) ±10 V par 0,10. Sur
+  une case `NUM`, dans l'unité du réglage, ±4 000 : ±300 ne suffisait pas à `VCA DECAY` d'`ACIDITY` (3 100 ms). Choisie, une
+  opération ne change rien tant que sa valeur n'a pas tourné ; en changer le genre la remet à ce départ.
+* **La jauge** : au-dessus de l'axe, le signal une fois passé par les opérations, sur ±10 V ; dessous, le réglage sur sa
+  plage ; un curseur chacun. L'axe n'est tracé que sur la plage vue. Sous `ADD` et `MULT`, un trait marque la valeur du
+  panneau. Pour un nombre, sa valeur est écrite à la place (`=8`).
+* **`MODE` toujours affiché** : la demande le réservait aux réglages numériques, et aucun réglage ON/OFF ne prend d'entrée
+  (`every_assignable_setting_is_a_number`).
+* **Anciens patches** : les formats 1 et 2 et leurs fichiers sont relus ; la formule devient `MULT`, `ADD`, `MIN`, `MAX`,
+  seulement ce qui changeait quelque chose (`an_old_patch_shapes_as_before`, `an_old_file_shapes_as_before`).
+* **Réserve** : dans un patch de format 2, une assignation sur une case `NUM` pouvait garder un décalage et des bornes sans
+  effet ; ils agissent désormais, dans l'unité du réglage.
+* **Coût** : 1 720 o de code et 384 o de DTCM (une assignation grandit, 24 dans la réserve), 376 o de pile. Il reste
+  17 128 o d'ITCM, à 744 o du seuil d'alerte (16 Kio).
+* Cinq écrans de référence changent : `ratchet_inputs`, `supersaw_inputs`, `tone_inputs`, `internal_routing`,
+  `cell_from_submenu`.
+* À dire dans le `CHANGELOG.md` de la prochaine version : la page ; `mode=` et les opérations dans `cargo probe assign`, où
+  `effect=`, `scale=`, `shift=` disparaissent ; le format 3, qu'une version précédente montre `????`.

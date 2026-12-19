@@ -7,11 +7,11 @@
 
 use oc_core::apps::{InputKind, PortSignal};
 use oc_core::fmt::TextBuf;
-use oc_core::modulation::{AssignLine, Source};
+use oc_core::modulation::Source;
 use oc_core::shared::cell::CellId;
 use oc_core::shared::clock::Ratio;
 use oc_probe::apps::{
-    INPUT_FIELDS, PortNames, edit_text, input_source_text, input_text, parse_input_field,
+    INPUT_FIELDS, PortNames, edit_text, input_source_text, input_text, op_text, parse_input_field,
     parse_value, source_text, value_text,
 };
 use oc_probe::client::{
@@ -764,34 +764,39 @@ impl AppView {
     }
 
     /// The fields of an input panel, the same for every assignable
-    /// parameter of every applet (journal/D-045): `input`, `scale`,
-    /// `shift`, `min`, `max`, `effect`.
+    /// parameter of every applet (journal/D-045): `input`, `mode`, and `op1`
+    /// to `op4`, the operations its signal goes through.
     #[must_use]
     pub fn input_fields() -> Vec<String> {
         INPUT_FIELDS.iter().map(|&field| field.to_owned()).collect()
     }
 
-    /// Field `field` of parameter `at`'s input as the module's submenu
-    /// writes it (`x0.50`, `+0.25V`, `ADD`), which reads back as typed.
+    /// Field `field` of parameter `at`'s input (`CV2`, `ADD`, `MULT 0.50`),
+    /// which reads back as typed.
     #[must_use]
     pub fn input_field_text(&self, at: usize, field: &str) -> String {
-        let Some((input, line)) = input(&self.description, at).zip(input_line(field)) else {
+        let Some(input) = input(&self.description, at) else {
             return String::new();
         };
-        match (line, input.input) {
-            (AssignLine::Input, Some(source)) => source_text(source, &self.ports),
-            _ => input.field(line).as_str().to_owned(),
+        match INPUT_FIELDS.iter().position(|&name| name == field) {
+            Some(0) => input.input.map_or_else(
+                || "--".to_owned(),
+                |source| source_text(source, &self.ports),
+            ),
+            Some(1) => input.effect.label().to_owned(),
+            Some(line) => op_text(input.ops.get(line - 2)),
+            None => String::new(),
         }
     }
 
     /// The values field `field` takes when it is a list (`--`, `CV1`… for
-    /// the input; `SET`, `ADD`, `MUL` for the effect), empty when it is
+    /// the input; `SET`, `ADD`, `MULT` for the mode), empty when it is
     /// typed.
     #[must_use]
     pub fn input_choices(field: &str) -> Vec<String> {
         let names: &[&str] = match field {
             "input" => &["--", "CV1", "CV2", "CV3", "CV4"],
-            "effect" => &["SET", "ADD", "MUL"],
+            "mode" => &["SET", "ADD", "MULT"],
             _ => &[],
         };
         names.iter().map(|&name| name.to_owned()).collect()
@@ -942,19 +947,6 @@ fn param(description: &AppDescription, at: usize) -> Option<&SpecEntry> {
 
 fn input(description: &AppDescription, at: usize) -> Option<&Assign> {
     param(description, at).and_then(|spec| spec.input.as_ref())
-}
-
-/// The submenu's field a panel field names.
-fn input_line(field: &str) -> Option<AssignLine> {
-    Some(match field {
-        "input" => AssignLine::Input,
-        "scale" => AssignLine::Scale,
-        "shift" => AssignLine::Shift,
-        "min" => AssignLine::Min,
-        "max" => AssignLine::Max,
-        "effect" => AssignLine::Effect,
-        _ => return None,
-    })
 }
 
 fn observable(description: &AppDescription, at: usize) -> Option<&SpecEntry> {
@@ -1117,38 +1109,36 @@ mod tests {
 
         // Every field reads back as the panel shows it.
         let fields = AppView::input_fields();
-        assert_eq!(fields, ["input", "scale", "shift", "min", "max", "effect"]);
+        assert_eq!(fields, ["input", "mode", "op1", "op2", "op3", "op4"]);
         for field in &fields {
             let shown = view.input_field_text(0, field);
             let request = view.assign_request(0, field, &shown).unwrap();
             let [message] = module.send(&request).try_into().unwrap();
-            assert_eq!(
-                view.absorb_input(0, &message),
-                "CV1 x1.00 +0.00V -10.0..+10.0 SET",
-                "{field} {shown}"
-            );
+            assert_eq!(view.absorb_input(0, &message), "CV1 SET", "{field} {shown}");
         }
-        assert_eq!(AppView::input_choices("effect"), ["SET", "ADD", "MUL"]);
-        assert_eq!(AppView::input_choices("scale"), Vec::<String>::new());
+        assert_eq!(AppView::input_choices("mode"), ["SET", "ADD", "MULT"]);
+        assert_eq!(AppView::input_choices("op1"), Vec::<String>::new());
 
-        for (field, text) in [("input", "CV3"), ("effect", "MUL"), ("shift", "+0.25V")] {
+        for (field, text) in [("input", "CV3"), ("mode", "MULT"), ("op2", "add +0.25V")] {
             let request = view.assign_request(1, field, text).unwrap();
             let [message] = module.send(&request).try_into().unwrap();
             view.absorb_input(1, &message);
         }
         assert_eq!(view.input_mark(1), "*CV3");
-        assert_eq!(view.input_text(1), "CV3 x1.00 +0.25V -10.0..+10.0 MUL");
+        assert_eq!(view.input_field_text(1, "op1"), "ADD +0.25", "closed up");
+        assert_eq!(view.input_field_text(1, "op2"), "--");
+        assert_eq!(view.input_text(1), "CV3 MULT add=+0.25");
         let detune = module
             .engine
             .app::<SupersawApp>()
             .assign(Setting::Detune, &module.engine.assigned::<SupersawApp>())
             .unwrap();
         assert_eq!(
-            (detune.input, detune.effect, detune.shift_mv),
-            (Some(CvChannel::Three.into()), Effect::Mul, 250)
+            (detune.input, detune.effect, detune.shape(1_000)),
+            (Some(CvChannel::Three.into()), Effect::Mul, 1_250)
         );
         assert!(
-            view.assign_request(1, "scale", "x2.5").is_ok(),
+            view.assign_request(1, "op1", "mult 2.5").is_ok(),
             "the module refuses it, not the page"
         );
         assert!(view.assign_request(1, "gain", "1").is_err());

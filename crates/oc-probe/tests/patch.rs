@@ -14,7 +14,7 @@ use oc_core::shared::cell::{CellId, CellKind};
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_probe::apps::{PortNames, edit_text, find_app, parse_input_field, parse_value};
 use oc_probe::client::{Client, ProbeError};
-use oc_probe::patch::{self, LoadError, Patch, StatePatch};
+use oc_probe::patch::{self, AssignPatch, LoadError, Patch, StatePatch};
 use oc_protocol::server::{Identity, Server};
 use oc_protocol::{
     Assign, CellSettings, ClockSettings, Effect, InputSource, ParamKind, ParamValue, Request,
@@ -443,7 +443,7 @@ fn every_input_sets_at_first_as_on_the_module() {
     }
     // One picked by hand stays, from an input to another.
     let added = parse_input_field(Assign::starting(Assign::NONE.input), "input", "g1", &ports);
-    let added = parse_input_field(added.unwrap(), "effect", "add", &ports).unwrap();
+    let added = parse_input_field(added.unwrap(), "mode", "add", &ports).unwrap();
     let moved = parse_input_field(added, "input", "g3", &ports).unwrap();
     assert_eq!(moved.effect, Effect::Add);
 }
@@ -474,46 +474,87 @@ fn what_the_module_does_not_know_is_passed_over() {
 
 #[test]
 fn a_file_of_another_layout_is_refused() {
-    assert!(Patch::from_toml("format = 3\nfocus = 1\n").is_err());
+    assert!(Patch::from_toml("format = 4\nfocus = 1\n").is_err());
     assert!(Patch::from_toml("format = 0\nfocus = 1\n").is_err());
 }
 
 #[test]
-fn a_format_1_file_sounds_as_before() {
-    // A port set its parameter then, whatever the fields beside it said; a
-    // jack was shaped by them.
-    let text = "format = 1\nfocus = 1\n\n\
+fn an_old_file_shapes_as_before() {
+    // In format 1 a port set its parameter, whatever the fields beside it
+    // said; a jack was shaped by them, as both were in format 2.
+    let shaped = [
+        "mult 0.50".to_owned(),
+        "add +1.00".to_owned(),
+        "min -2.00".to_owned(),
+        "max +2.00".to_owned(),
+    ]
+    .map(|op| op.to_uppercase());
+    for (format, port) in [(1, ("SET", &[][..])), (2, ("ADD", &shaped[..]))] {
+        let assigns = assigns_of_old_file(format);
+        let fields = |name: &str| {
+            let assign = &assigns[name];
+            let ops = assign.ops.clone();
+            (assign.input.clone(), assign.mode.clone(), ops)
+        };
+        let (mode, ops) = port;
+        assert_eq!(
+            fields("NOTE"),
+            ("2:NOTE".to_owned(), mode.to_owned(), ops.to_vec())
+        );
+        assert_eq!(
+            fields("DETUNE"),
+            ("CV3".to_owned(), "MULT".to_owned(), shaped.to_vec())
+        );
+    }
+}
+
+/// The inputs of `SUPERSAW` once a file of `format`, 1 or 2, is loaded: the
+/// same shaping on a port and on a jack.
+fn assigns_of_old_file(format: u32) -> BTreeMap<String, AssignPatch> {
+    let text = "focus = 1\n\n\
                 [[slot]]\nslot = 1\napp = \"SUPERSAW\"\n\n\
                 [slot.assigns.NOTE]\ninput = \"2:NOTE\"\nscale = \"x0.50\"\n\
                 shift = \"+1.00V\"\nmin = \"-2.0\"\nmax = \"+2.0\"\neffect = \"ADD\"\n\n\
                 [slot.assigns.DETUNE]\ninput = \"CV3\"\nscale = \"x0.50\"\n\
                 shift = \"+1.00V\"\nmin = \"-2.0\"\nmax = \"+2.0\"\neffect = \"MUL\"\n\n\
                 [[slot]]\nslot = 2\napp = \"MELODY\"\n";
-    let read = Patch::from_toml(text).unwrap();
+    let read = Patch::from_toml(&format!("format = {format}\n{text}")).unwrap();
     assert_eq!(read.format, patch::FORMAT, "brought up to date");
     let mut client = session();
     let skipped = patch::load(&mut client, &read).unwrap();
     assert!(skipped.is_empty(), "{skipped:?}");
-    let assigns = patch::save(&mut client).unwrap().slots.remove(0).assigns;
-    let fields = |name: &str| {
-        let assign = &assigns[name];
-        [
-            assign.input.as_str(),
-            &assign.scale,
-            &assign.shift,
-            &assign.min,
-            &assign.max,
-            &assign.effect,
-        ]
+    patch::save(&mut client).unwrap().slots.remove(0).assigns
+}
+
+#[test]
+fn a_files_operations_load_in_their_order() {
+    let load = |fields: &str| {
+        let text = format!(
+            "format = 3\nfocus = 1\n\n[[slot]]\nslot = 1\napp = \"SUPERSAW\"\n\n\
+             [slot.assigns.DETUNE]\ninput = \"CV3\"\nmode = \"ADD\"\n{fields}\n"
+        );
+        let mut client = session();
+        let skipped = patch::load(&mut client, &Patch::from_toml(&text).unwrap()).unwrap();
+        (skipped, patch::save(&mut client).unwrap())
     };
-    assert_eq!(
-        fields("NOTE"),
-        ["2:NOTE", "x1.00", "+0.00V", "-10.0", "+10.0", "SET"]
-    );
-    assert_eq!(
-        fields("DETUNE"),
-        ["CV3", "x0.50", "+1.00V", "-2.0", "+2.0", "MUL"]
-    );
+    let (skipped, saved) = load(r#"ops = ["max 5", "mult -0.5", "ADD +1.00V"]"#);
+    assert_eq!(skipped, Vec::<String>::new());
+    let text = saved.to_toml().unwrap();
+    let ops = ["MAX +5.00", "MULT -0.50", "ADD +1.00"];
+    assert_eq!(saved.slots[0].assigns["DETUNE"].ops, ops);
+    assert_eq!(Patch::from_toml(&text).unwrap(), saved);
+    assert!(!text.contains("scale"), "nothing of the layouts before");
+    // Said and passed over, the rest loaded.
+    for wrong in [
+        r#"ops = ["gain 2"]"#,
+        r#"ops = ["add 1", "add 1", "add 1", "add 1", "add 1"]"#,
+        "ops = [\"add 1\"]\nscale = \"x0.50\"",
+        "scale = \"half\"",
+    ] {
+        let (skipped, saved) = load(wrong);
+        assert_eq!(skipped.len(), 1, "{wrong}: {skipped:?}");
+        assert!(!saved.slots[0].assigns.contains_key("DETUNE"), "{wrong}");
+    }
 }
 
 #[test]
@@ -522,7 +563,7 @@ fn a_port_comes_back_with_its_shaping_and_its_effect() {
     let ports = PortNames::of(&client.instances().unwrap());
     let note = param(&mut client, 2, "NOTE");
     // Added, neutral otherwise: the effect a port does not take by default.
-    for (field, text) in [("effect", "add"), ("shift", "-1"), ("scale", "0.5")] {
+    for (field, text) in [("mode", "add"), ("op1", "add -1"), ("op2", "mult 0.5")] {
         let held = client
             .describe(Target::Instance(2))
             .unwrap()
@@ -536,7 +577,7 @@ fn a_port_comes_back_with_its_shaping_and_its_effect() {
             .set_assign(Target::Instance(2), note, assign)
             .unwrap();
         let saved = patch::save(&mut client).unwrap();
-        assert_eq!(saved.slots[2].assigns["NOTE"].effect, "ADD", "{field}");
+        assert_eq!(saved.slots[2].assigns["NOTE"].mode, "ADD", "{field}");
         assert_eq!(
             patch::load(&mut client, &saved).unwrap(),
             Vec::<String>::new()

@@ -23,6 +23,7 @@ use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::ToneApp;
 use oc_core::calibration::CV_OUT_MIN_MV;
 use oc_core::modulation::Source;
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::platform::{CvChannel, TriggerChannel};
 use oc_core::shared::cell::{CellId, CellKind};
 use oc_core::testing::adc_reading;
@@ -281,8 +282,7 @@ fn a_port_added_at_half_scale_leaves_the_note_on_the_screen() {
         Assign {
             input: Some(Source::Lane { slot: 0, port: 0 }),
             effect: Effect::Add,
-            scale_percent: 50,
-            ..Assign::NONE
+            ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
         }
     );
     assert_screen_matches(&mut simulator, "port_shaped");
@@ -558,11 +558,14 @@ fn ratchet_shows_the_input_submenu() {
     use oc_core::platform::CvChannel;
     let mut simulator = replay("ratchet_inputs");
     let ratchet = simulator.app::<RatchetApp>();
-    assert_eq!(ratchet.assigning(), Some(AssignLine::Scale));
+    assert_eq!(ratchet.assigning(), Some(AssignLine::Value(0)));
     let assign = RatchetApp::assign(Setting::Count, &simulator.assigned::<RatchetApp>()).unwrap();
     assert_eq!(
-        (assign.input, assign.scale_percent),
-        (Some(CvChannel::Two.into()), 50)
+        (assign.input, assign.ops),
+        (
+            Some(CvChannel::Two.into()),
+            Ops::of(&[Op::new(OpKind::Mult, 50)])
+        )
     );
     assert_screen_matches(&mut simulator, "ratchet_inputs");
 }

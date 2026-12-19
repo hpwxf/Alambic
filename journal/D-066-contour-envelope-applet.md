@@ -179,7 +179,7 @@ at the right edge.
   gate (one page more, a port named by neither), costs more than reusing a product that is 0 V with nothing to
   multiply. What is lost is `IN × ENV` and the gate at once on jacks under `SPAN` or `SYNC`; a second `CONTOUR` on the
   same `GATE`, `IN` at `OFF`, gives the gate (the same one under `SYNC`; under `SPAN`, its own `SPAN` set alike). Inside
-  the module `IN × ENV` is an assignment's `MUL` on `ENV` anyway. The gate rather than `ENV > 0`: a release outlasts
+  the module `IN × ENV` is an assignment's `MULT` on `ENV` anyway. The gate rather than `ENV > 0`: a release outlasts
   the span, and `DUCK` never rests at zero.
 * **No default CV assignments rather than pre-wired `CV1`–`CV4`:** avoids stray modulation from cables patched for
   other slots (D-061 R6).

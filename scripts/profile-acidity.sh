@@ -52,7 +52,7 @@ for slot in $(seq 1 "$instances"); do
   probe set "@$slot" shape 50 >/dev/null
   probe set "@$slot" slide "${SLIDE_MS:-60}" >/dev/null
   probe set "@$slot" legato "${LEGATO:-on}" >/dev/null
-  probe assign "@$slot" note input=cv1 effect=add >/dev/null
+  probe assign "@$slot" note input=cv1 mode=add >/dev/null
 done
 probe focus @1 >/dev/null
 

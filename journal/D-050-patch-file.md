@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-19 (last revision, [R-new-file-two](#r-new-file-two)) |
+| **Date** | 2026-12-19 (last revision, [R-new-file-three](#r-new-file-three)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R-new-file-two](#r-new-file-two): branch `shared-sources`, step 28 |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R-new-file-two](#r-new-file-two): branch `shared-sources`, step 28; [R-new-file-three](#r-new-file-three): branch `shared-sources`, step 28 |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -68,12 +68,14 @@ Everything, steps included; TOML by names; the four slots replaced, never the ca
 an own state per app. Commands `cargo probe save` and `cargo probe load`; the file's layout is in
 `crates/oc-probe/src/patch.rs`.
 
-**The file** (`format = 2`; `format = 1` is still read, its inputs on a port taken as a port just picked, [R-new-file-two](#r-new-file-two)):
+**The file** (`format = 3`; 2 and 1 are still read, [R-new-file-three](#r-new-file-three), in 1 an input on a port taken as a port just picked, [R-new-file-two](#r-new-file-two)):
 
 * keys by names, values written as the probe writes and reads them back (`"16"`, `"MAJOR"`, `"A4"`, `"1:THRU"`,
   `"x0.50"`);
 * `focus` first, then one `[[slot]]` per slot (`slot` 1 to 4, `app`), with its tables `outputs`, `inputs`,
   `params`, `assigns` and `state`;
+* an input in `assigns` with its `input`, its `mode` and its `ops`, a list in their order, `["MULT 0.50", "MAX +5.00"]`,
+  left out when there is none ([R-new-file-three](#r-new-file-three));
 * a table `[clock]` and one `[[global]]` per cell in use (`cell = "G1"`), each with the settings its page shows, under
   the names it gives them (`KIND = "ENV"`, `IN = "CLKx4"`, `HOLD = "80MS"`), a time, a rate or a level written whole
   where the page rounds it. A table left out, a setting left out, is as the module starts
@@ -218,3 +220,11 @@ patch saved on the module itself, a standing reserve, with the same content seri
   not for a table a later version adds; it is said with what is skipped.
 * The protocol moves to 18: a module from before would give the probe a port's inert fields, which a file of format 2
   would then bring to life.
+
+<a id="r-new-file-three"></a>
+
+### R-new-file-three — 2026-12-19: an input's operations
+
+Follows D-035's revision of the same day. `scale`, `shift`, `min`, `max` and `effect` give way to `mode` and `ops`. A file
+of format 1 or 2 is read as the module reads a patch of those formats (D-060); a file that mixes both ways for one input is
+mistaken, and that input passed over. A tool of before refuses format 3, rather than load inputs without their shaping.

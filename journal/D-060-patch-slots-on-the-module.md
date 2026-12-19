@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-19 (last revision, [R-new-patches-left](#r-new-patches-left)) |
+| **Date** | 2026-12-19 (last revision, [R-new-format-three](#r-new-format-three)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28; [R-new-patches-left](#r-new-patches-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28; [R-new-patches-left](#r-new-patches-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-format-three](#r-new-format-three): branch `shared-sources`, step 28 |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -91,16 +91,17 @@ collides with another of the same applet. A setting removed since is skipped on 
 **Record:** a sequence of `postcard` values (a header, then per slot the applet and four length-prefixed lists, then
 the own state; after the slots the clock, then the cells, each by its number), written straight into the store's
 buffer and read back in place, value by value. No whole structure is ever on the stack. A format byte comes first:
-`FORMAT`, 2.
+`FORMAT`, 3.
 
 **The clock and the cells** ([R-new-format-two](#r-new-format-two)) are each written with their length, field after field. A field this firmware
 does not have is passed over, one the patch does not have takes its default, and a kind of cell it does not know leaves
 the cell free and counts as passed over (`PARTIAL`): a kind or a setting added later asks for no new format. A source a
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
-**The format before** ([R-new-format-two](#r-new-format-two)): format 1 has the same slots and ends with them, and is still read, listed
-and renamed (`patch::reads`); the clock and the cells are then as the module starts. A port set its setting there whatever shaping the assignment held (D-048): such an assignment is
-loaded as a port just picked, so the patch sounds as it did. A patch saved again is in format 2.
+**The formats before** are still read, listed and renamed (`patch::reads`). Format 2 ([R-new-format-three](#r-new-format-three)) differs by its
+assignments, whose scale, shift and bounds become the operations that do the same (`modulation::ops::Shaping`). Format 1
+([R-new-format-two](#r-new-format-two)) has the same slots as 2 and ends with them; the clock and the cells are then as the module starts. A port set its setting there whatever shaping the assignment held (D-048): such an assignment is
+loaded as a port just picked, so the patch sounds as it did. A patch saved again is in format 3.
 
 **Storage:** `oc_core::patch::PatchStore`, a `sequential-storage` map as `SettingsStore` is (D-028):
 
@@ -173,6 +174,8 @@ The page's controls and the name editor are in the main `README.md` and in `crat
   one rule on one kind of assignment, a few lines. The patches saved on modules are worth more than that.
 * **The format raised rather than the meaning changed under the same number** ([R-new-format-two](#r-new-format-two)). An older
   firmware would play a shaped port unshaped without a word; it now shows the slot `????`.
+* **The format raised again rather than the operations written beside the old fields** ([R-new-format-three](#r-new-format-three)).
+  An operation between two others has no place in the old fields, and a firmware of before would misread it; it shows the slot `????`.
 * **Eight slots rather than 4 or 16.** Chosen at review; the reason is not recorded.
 * **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
   recycle.
@@ -331,3 +334,15 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   name editor, the left one leaves the page from any slot, and the editor, the name unchanged
   (D-new-encoder-switches).
 * The line `EXIT` under the slots goes: the left click leaves.
+
+<a id="r-new-format-three"></a>
+
+### R-new-format-three — 2026-12-19: an assignment's operations
+
+* Follows D-035's revision of the same day. An assignment is written with its source, its effect and its operations, each
+  a kind and a value.
+* Formats 1 and 2 are read as they sounded. One case differs: in format 2 an assignment on a cell that gives a number kept
+  a shift and bounds that did nothing there; as operations they count, in the setting's unit.
+* A bound or a shift saved to the millivolt is rounded to the hundredth of a volt; the submenu only made such values.
+* A record of format 2, written by the code before, is kept beside format 1's
+  (`crates/oc-core/tests/patches/format-2.record`).

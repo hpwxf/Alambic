@@ -25,7 +25,7 @@ The jacks are the defaults; the routing page moves each port as for any app
 the module's: `CLKx4`, a step per sixteenth, and `RESET` its `RST` (README,
 *The module's clock*). Every port carries a level, so another
 app's input can read it without a cable, routed to a jack or not
-(journal/D-048): in `SUPERSAW`'s `NOTE` submenu, turn `INPUT` past `CV4` to
+(journal/D-048): in `SUPERSAW`'s `NOTE` submenu, turn the source past `CV4` to
 `1:NOTE` (`MELODY` in slot 1) and the bank plays the melody's pitches
 themselves, to the millivolt: a port sets the setting to what it carries,
 until its scale, shift or effect is turned.
@@ -242,7 +242,7 @@ plays.
 | `CENTER`, `BIAS` | 20 % a volt | 0 % |
 | `DENSITY` | 20 % a volt | 0 % |
 
-`MUL` multiplies the panel's value by the input over 5 V. No setting has
+`MULT` multiplies the panel's value by the input over 5 V. No setting has
 an input at start, `TRANSPOSE` included. Give `TRANSPOSE` a `CV` with `ADD`
 and a keyboard's or a sequencer's V/oct on it transposes the melody, which
 stays in the scale. The screen marks an

@@ -249,14 +249,14 @@ ratio, its reset, an app's port, a cell. A line `RATIO` follows one that
 reads the clock. `SOURCE` reads what a CV input does: a `CV` jack, an app's
 port, a cell that gives a level. `KIND` starts at `OFF`: to the left is `NUM`,
 to the right are the kinds that give a level. A setting that reads the cell
-follows it, a number or a level, unless you give its input another `EFFECT`.
+follows it, a number or a level, unless you give its input another `MODE`.
 
 * **A number shared by several settings.** `MELODY`'s `LENGTH` and `WEAVE`'s
   both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and
-  `SCALE` at x0.50 gives one of them half the steps. A number is exact,
-  whatever the setting's volts; its submenu has only `INPUT`, `SCALE` and
-  `EFFECT`, and shows what they give (`=8`). Settings with decimals are not
-  offered one.
+  `MULT x0.50` on one of them gives it half the steps, `ADD +1` one more. A
+  number is exact, whatever the setting's volts: its operations count in the
+  setting's unit, and the page shows what they give (`=8`) in place of the
+  gauge. Settings with decimals are not offered one.
 * **A gate of a chosen length.** `ACIDITY`'s `GATE` on `G2`, an `ENV` whose
   `IN` is `CLKx4`: `HOLD` sets how long each note is held, the attack and the
   decay at 0. Held longer than the time to the next trigger, it still gives
@@ -275,7 +275,7 @@ follows it, a number or a level, unless you give its input another `EFFECT`.
   envelope is up, and as much as it is.
 
 **Making one where it is needed.** In an input's submenu, the last choice of
-`INPUT` is the first free cell, `G3:NEW`. The right click opens its page, where
+the first line is the first free cell, `G3:NEW`. The right click opens its page, where
 `KIND` makes it an LFO or a number; the left click comes back to the submenu,
 still open on the same setting. The same goes for a row of the routing page,
 and for `IN`, `SOURCE` or `RESET` on a cell's page. While the app is
@@ -315,11 +315,11 @@ goes to a jack or not.
 
 * **A jack, a port or a cell modulates** the setting the same way: scale,
   shift, bounds and effect.
-* **It sets at first**: the effect is `SET` until you pick another, so the
+* **It sets at first**: the mode is `SET` until you pick another, so the
   setting takes the value its input carries, and its own value no longer
   shows. `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the
   port's name; `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves,
-  C4 at 0 V. `EFFECT` turned to `ADD` adds them to the panel's note, which
+  C4 at 0 V. `MODE` turned to `ADD` adds them to the panel's note, which
   shows again, the port named beside it in two characters (`+1:NO`).
 * A port that carries sound (`SUPERSAW`'s, `TONE`'s, `ACIDITY`'s `OUT`) is
   not offered. The app's own ports are, for a setting or an input of the
@@ -419,9 +419,9 @@ over two pages, the right one changes it:
 
 Every setting but `STEREO` takes an input (*Assigning an input*,
 below), none at start. `NOTE` moves one octave a volt (`ADD` to the panel's
-note, `SET` from C4 at 0 V, `MUL` on the frequency). `DETUNE`, `MIX` and
+note, `SET` from C4 at 0 V, `MULT` on the frequency). `DETUNE`, `MIX` and
 `SHAPE` move 20 % a volt, `WIDTH` its whole course over 0–5 V, `LEVEL` 0–3 V
-over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
+over 0–5 V, `MULT` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
 (`A2`, `+ 0c`), each
 setting's input (`+CV1`) and the seven voices: where each sits in pitch and
 how loud.
@@ -576,21 +576,33 @@ Every model, setting, CV input and probe observable:
 ### Assigning an input
 
 In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`,
-`MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
-screen, the input of the highlighted setting (journal/D-035, D-036): which
-`CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
-`MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET`, as it
-starts (follows it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
-5 V leaving it unchanged, `*CVn`). A bar shows the input's signal (live, and
-the range seen), another the setting it moves. The left encoder's click
-closes it; the right one's opens the [shared cell](#the-shared-cells) the
-input reads, if it reads one. On the main screen, a setting that can take an
+`MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens the
+submenu of the highlighted setting's input, a page of its own
+(journal/D-035, D-036). The left encoder picks a line, the right one turns it:
+
+* **the source**: a `CV`, another app's port, a [shared cell](#the-shared-cells).
+  The right click opens the cell's page, if it is one;
+* **`MODE`**, what the input does to the panel's value: `SET`, as it starts
+  (follows it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MULT`
+  (multiplies it, 5 V leaving it unchanged, `*CVn`);
+* **up to four operations** on the input before that, applied from the top
+  down: `ADD` (±10 V), `MULT` (±2, below 0 to turn it over), `MIN` (no lower
+  than) and `MAX` (no higher than). A line `--` is always there for the next
+  one, until the fourth. The right encoder picks the operation; its click goes
+  to the value, which it then turns, and the left click comes back. An
+  operation turned to `--` goes. `MULT x0.50` then `ADD +1.00V` is not `ADD`
+  then `MULT`: the order is yours.
+
+Beside the source, a gauge shows the input above its line, once through the
+operations, and the setting under it: each has its cursor, and the line
+between them, the width of what the input has covered these last seconds. The
+left click closes the submenu. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 
 The module keeps the inputs of every app in one pool of 24 (journal/D-056):
 a setting takes a place only while it has an input. When all 24 are in use,
-the submenu does not take a new input and says `FULL` at its bottom edge;
+the submenu does not take a new input and says `FULL` in its bottom corner;
 free one elsewhere first. `cargo probe assign` is refused the same way
 (`Full`).
 
@@ -603,7 +615,7 @@ right encoder's acceleration and the trigger delay. `CALIBRATE`, the line
 under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
-the more values they have (`NOTE`, an input's `SHIFT` or bounds): turned
+the more values they have (`NOTE`, an input's `ADD`): turned
 slower than about 20 detents a second, or the other way, every detent is
 one step again at once. Lists of names always move one name a detent. `TRIG DELAY`, 0 to 31 ms by steps of one tick of the
 loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
@@ -980,7 +992,8 @@ cargo probe set ratchet prob 50  # as the panel would, within its bounds
 cargo probe get supersaw freq  # a parameter or what it plays now
 cargo probe act ratchet burst  # an action, here a burst as the left click starts one
 cargo probe select tone        # put it in the slot shown; `select tone @2` in slot 2 (slots count from 1)
-cargo probe assign supersaw detune input=cv2 effect=add  # a parameter's CV input, field by field
+cargo probe assign supersaw detune input=cv2 mode=add  # a parameter's CV input, field by field
+cargo probe assign supersaw detune mult=0.5 max=3  # its operations, in the order typed, instead of those it had; `ops=none`
 cargo probe assign @2 note input=1:note  # an app's port, as the submenu names it: slot 1, NOTE
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go

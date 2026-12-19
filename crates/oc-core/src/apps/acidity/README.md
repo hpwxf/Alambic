@@ -61,7 +61,7 @@ missing).
   slides apart.
 
 `MELODY` plays `ACIDITY` without a cable: assign `ACIDITY`'s `NOTE` to `1:NOTE` (the
-right encoder's click, `INPUT`), and plug its `GATE` into `1:GATE` on the
+right encoder's click, its first line), and plug its `GATE` into `1:GATE` on the
 routing page (`STRIKE`, at `=GATE`, follows); `MELODY`'s `LEGATO` then gives
 slides.
 

@@ -10,6 +10,7 @@
 use oc_core::apps::param::{Kind, ParamValue};
 use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, Port, STATE_MAX};
 use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
 use oc_core::patch::{
@@ -54,6 +55,17 @@ fn kept(host: &AppHost, position: usize) -> Kept {
             .collect(),
         state: state[..len].to_vec(),
     }
+}
+
+/// An operation of each kind: half of it inverted, 1.2 V up, between −2 V
+/// and 3 V.
+fn four_operations() -> Ops {
+    Ops::of(&[
+        Op::new(OpKind::Mult, -50),
+        Op::new(OpKind::Add, 120),
+        Op::new(OpKind::Min, -200),
+        Op::new(OpKind::Max, 300),
+    ])
 }
 
 fn all_kept(host: &AppHost) -> Vec<Kept> {
@@ -149,10 +161,7 @@ fn rich_engine() -> MockEngine {
     let shaped = Assign {
         input: Some(Source::Jack(CvChannel::Three)),
         effect: Effect::Mul,
-        scale_percent: -50,
-        shift_mv: 1_200,
-        min_mv: -2_000,
-        max_mv: 3_000,
+        ops: four_operations(),
     };
     host.set_assign(2, other, shaped).unwrap();
 
@@ -291,10 +300,7 @@ fn the_fullest_patch_fits_its_record() {
         let shaped = Assign {
             input: Some(Source::Jack(CvChannel::Four)),
             effect: Effect::Mul,
-            scale_percent: -1_000,
-            shift_mv: -10_000,
-            min_mv: -10_000,
-            max_mv: 10_000,
+            ops: Ops::of(&[Op::new(OpKind::Min, -400_000); MAX_OPS]),
         };
         for position in 0..MAX_INSTANCES {
             let count = host.at(position).unwrap().param_specs().len();
@@ -1046,14 +1052,69 @@ fn a_format_1_patch_sounds_as_before() {
         Assign {
             input: Some(Source::Jack(CvChannel::Three)),
             effect: Effect::Mul,
-            scale_percent: -50,
-            shift_mv: 1_200,
-            min_mv: -2_000,
-            max_mv: 3_000,
+            ops: four_operations(),
         }
     );
 
     // Saved again, it is of this format, its ports shaped as they say.
+    let saved = capture(&engine, "AGAIN");
+    assert_eq!(saved[0], FORMAT);
+    let before = all_kept(engine.apps());
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&saved).unwrap().skipped, 0);
+    assert_eq!(all_kept(other.apps()), before);
+}
+
+/// A patch captured by the firmware of format 2, by its own code: `MELODY`
+/// with `LENGTH` on `G1`, a number of 16, at half its scale; `SUPERSAW` with
+/// `NOTE` on `MELODY`'s `NOTE`, added at half its scale and 1 V up, and
+/// `DETUNE` on `CV3`, shaped by every field.
+const FORMAT_2: &[u8] = include_bytes!("patches/format-2.record");
+
+#[test]
+fn an_old_patch_shapes_as_before() {
+    // Format 1's, `a_format_1_patch_sounds_as_before`.
+    assert_eq!(FORMAT_2[0], 2);
+    assert_eq!(name_of(FORMAT_2).unwrap().as_str(), "FORMAT TWO");
+    let mut engine = mock_engine(0);
+    assert_eq!(engine.restore_patch(FORMAT_2).unwrap().skipped, 0);
+    let host = engine.apps();
+    let assign = |position: usize, name: &str| {
+        let specs = host.at(position).unwrap().param_specs();
+        let index = specs.iter().position(|spec| spec.name == name).unwrap();
+        host.assign(position, index).unwrap()
+    };
+    let half = Op::new(OpKind::Mult, 50);
+    let length = assign(0, "LENGTH");
+    assert_eq!(
+        length,
+        Assign {
+            ops: Ops::of(&[half]),
+            ..Assign::starting(Some(Source::Global(CellId::ALL[0])))
+        }
+    );
+    let note = assign(1, "NOTE");
+    assert_eq!(
+        note,
+        Assign {
+            input: Source::lane(0, 0),
+            effect: Effect::Add,
+            ops: Ops::of(&[half, Op::new(OpKind::Add, 100)]),
+        }
+    );
+    assert_eq!(note.reading(2_000), Some((2_000, Effect::Add)));
+    assert_eq!(
+        assign(1, "DETUNE"),
+        Assign {
+            input: Some(Source::Jack(CvChannel::Three)),
+            effect: Effect::Mul,
+            ops: four_operations(),
+        }
+    );
+    tick(&mut engine);
+    assert_eq!(length.number(&engine.apps().bus()), Some(8), "half of 16");
+
+    // Saved again, it is of this format.
     let saved = capture(&engine, "AGAIN");
     assert_eq!(saved[0], FORMAT);
     let before = all_kept(engine.apps());
@@ -1099,8 +1160,7 @@ fn a_port_shaped_by_hand_comes_back_shaped() {
     let shaped = Assign {
         input: Source::lane(2, 1),
         effect: Effect::Add,
-        scale_percent: 50,
-        ..Assign::NONE
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
     };
     engine.apps_mut().set_assign(2, note, shaped).unwrap();
     let bytes = capture(&engine, "SHAPED");

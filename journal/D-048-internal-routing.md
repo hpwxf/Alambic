@@ -67,7 +67,7 @@ Needs that appeared since:
 
 **What a port does to the setting** ([R1](#r1), [R-new-shaped-ports](#r-new-shaped-ports)):
 
-* **modulate it as a jack does** (`SCALE`, `SHIFT`, `MIN` / `MAX`, effect `SET` / `ADD` / `MUL`), and then either:
+* **modulate it as a jack does** (its operations and its effect, D-035), and then either:
   * `ADD` at start, as a jack;
   * **`SET` at start, as long as nothing else was set**;
 * assign it strictly, as `SET` reads it, the settings kept inert while a port is chosen, the second choice.
@@ -78,7 +78,7 @@ Needs that appeared since:
 * three letters of the name after the slot, `+1:NOT`, the value moved aside, tried first;
 * **the whole name once the value is hidden**, `=1:NOTE`.
 
-**And beside a value, under `ADD` or `MUL`** ([R-new-shaped-ports](#r-new-shaped-ports)), where five characters fit:
+**And beside a value, under `ADD` or `MULT`** ([R-new-shaped-ports](#r-new-shaped-ports)), where five characters fit:
 
 * the first two letters, which leave `OUT1` and `OUT2` the same;
 * **two characters, the last digit kept when there is one**, `+1:NO`, `+1:O2`.
@@ -140,7 +140,7 @@ Needs that appeared since:
 * The host holds the levels on a bus (`apps::bus`) passed to each instance in its `InputSnapshot`, with every slot's
   ports, so that the submenu knows what to offer.
 
-**A port is shaped as a jack is** ([R-new-shaped-ports](#r-new-shaped-ports)): scale, shift, bounds and effect, the same submenu.
+**A port is shaped as a jack is** ([R-new-shaped-ports](#r-new-shaped-ports)): the same operations, the same effect, the same submenu (D-035).
 
 * **It sets at start**, as every input (`Assign::starting`, D-035, [R-new-same-start](#r-new-same-start)), so that the
   setting takes the value it carries (for `NOTE`, C4 at 0 V, one volt per octave). The effect and the shaping stay from
@@ -150,11 +150,11 @@ Needs that appeared since:
 **Names** ([R1](#r1)): a port is named by its slot, 1 to 4, and its name, `1:NOTE`.
 
 * An output's name has four letters at most (`Port::NAME_LETTERS`), so no screen cuts it, but
-  for the two characters under `ADD` and `MUL` below
+  for the two characters under `ADD` and `MULT` below
   ([R-new-four-letters](#r-new-four-letters)). A longer one does not compile. An input's (`CLOCK`, `STRIKE`) is free: only
   its own app's routing page and `REPLACE` write it.
 * Under `SET`, the applet's screen writes `=1:NOTE` in the place of the panel's value, `=1:--` for a port that no longer exists.
-* Under `ADD` or `MUL` the value stays, and the name beside it takes two characters: its first two letters, or the
+* Under `ADD` or `MULT` the value stays, and the name beside it takes two characters: its first two letters, or the
   first and the digit it ends by (`+1:NO`, `*1:O2`, [R-new-shaped-ports](#r-new-shaped-ports)). The submenu gives it whole.
 * The probe reads `1:note` (case ignored) or `1:#1` by rank, and the other fields as a jack's.
 
@@ -220,7 +220,7 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
   turned over, a modulation added to the panel's value were asked for; a module's CV and another applet's level are
   the same thing to the setting that reads them. One submenu, one way to shape.
 * **`SET` at start rather than `ADD`** ([R-new-shaped-ports](#r-new-shaped-ports)). What a port is most often picked for is to be taken as it is (a
-  pitch, a step count), as [R1](#r1) had it; one turn of `EFFECT` makes it a modulation.
+  pitch, a step count), as [R1](#r1) had it; one turn of `MODE` makes it a modulation.
 * **The effect kept rather than brought by the source** ([R-new-same-start](#r-new-same-start)). A port's own default lost
   an effect picked by hand when the list was walked through a jack and back.
 * **`=1:NOTE` rather than `+1a` or `+1:NOT`** ([R1](#r1)). The letter said nothing of the signal and needed the

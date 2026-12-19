@@ -1,8 +1,8 @@
 //! Modulating a parameter by a CV input (journal/D-035, D-036): which
-//! input, how its signal is shaped (`clamp(cv × scale + shift, min, max)`),
-//! what it does to the panel's value (`SET`, `ADD`, `MUL`), and the range
-//! seen lately. The submenu that edits it is [`editor`]; the state an applet
-//! keeps of its inputs, [`slots`].
+//! input, the operations its signal goes through ([`ops`]), what it does to
+//! the panel's value (`SET`, `ADD`, `MULT`), and the range seen lately. The
+//! page that edits it is [`editor`]; the state an applet keeps of its inputs,
+//! [`slots`].
 //!
 //! The input is a [`Source`]: a CV jack, a port of an instance that
 //! carries a level (journal/D-048), or a cell of the module
@@ -10,20 +10,22 @@
 //! given with each tick, without the converters. Each is shaped and applied
 //! by its effect, [`Effect::Set`] until another is picked: the parameter
 //! takes the value its input carries. A cell that gives a whole number is
-//! not shaped: it is scaled, then applied in the parameter's own unit
+//! shaped in whole units, then applied in the parameter's own unit
 //! ([`NumberRate`]).
 //!
 //! What a parameter means stays with its applet: the signal that sweeps it
 //! end to end when it follows its input, by which a number is put in its unit
 //! ([`NumberRate`]), how an effect applies to its value (see [`multiplied`]
-//! for `MUL`), and how it shows.
+//! for `MULT`), and how it shows.
 
 pub mod editor;
+pub mod ops;
 pub mod pool;
 pub mod slots;
 
 use core::fmt::Write as _;
 
+use ops::Ops;
 use serde::{Deserialize, Serialize};
 
 use crate::acceleration::Turn;
@@ -179,20 +181,8 @@ impl NumberRate {
     }
 }
 
-/// Bound of `SHIFT`, `MIN` and `MAX` either side of 0 V.
+/// Bound of a shaped signal either side of 0 V.
 const ASSIGN_RANGE_MV: MilliVolts = 10_000;
-
-/// Bound of `SCALE` either side of 0 %.
-const SCALE_RANGE_PERCENT: i32 = 200;
-
-/// `SCALE` per detent.
-const SCALE_STEP_PERCENT: i32 = 5;
-
-/// `SHIFT` per detent.
-const SHIFT_STEP_MV: MilliVolts = 50;
-
-/// `MIN` and `MAX` per detent.
-const BOUND_STEP_MV: MilliVolts = 100;
 
 /// The values from `-range` to `range` by `step`: what a fast turn's steps
 /// scale by (journal/D-059).
@@ -430,43 +420,45 @@ fn inputs(bus: &Bus, numbers: bool) -> ([Option<Source>; MAX_INPUTS], usize) {
 /// The effects, in the order the right encoder turns them.
 const EFFECTS: [Effect; 3] = [Effect::Set, Effect::Add, Effect::Mul];
 
+impl Effect {
+    /// Its name on the page, and in a host's texts.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Set => "SET",
+            Self::Add => "ADD",
+            Self::Mul => "MULT",
+        }
+    }
+}
+
 /// The input a parameter takes and how its signal is shaped (journal/D-035):
-/// `clamp(cv × scale + shift, min, max)`, then the effect.
+/// its operations in order, within ±10 V, then the effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assign {
     /// The input, `None` for the panel's value alone.
     pub input: Option<Source>,
     /// What the shaped signal does to the panel's value.
     pub effect: Effect,
-    /// The input's gain, in percent; negative inverts it.
-    pub scale_percent: i32,
-    /// Added after the gain.
-    pub shift_mv: MilliVolts,
-    /// The shaped signal's lower bound.
-    pub min_mv: MilliVolts,
-    /// The shaped signal's upper bound, never below `min_mv`.
-    pub max_mv: MilliVolts,
+    /// What the signal goes through first.
+    pub ops: Ops,
 }
 
 impl Assign {
-    /// No input: the signal at unity, unshifted, unbounded, to set the
-    /// parameter.
+    /// No input: the signal as it comes, to set the parameter.
     pub const NONE: Self = Self {
         input: None,
         effect: Effect::Set,
-        scale_percent: 100,
-        shift_mv: 0,
-        min_mv: -ASSIGN_RANGE_MV,
-        max_mv: ASSIGN_RANGE_MV,
+        ops: Ops::NONE,
     };
 
-    /// `millivolts` as the parameter receives it: scaled, shifted, bounded.
+    /// `millivolts` as the parameter receives it: through the operations,
+    /// within ±10 V.
     #[must_use]
     pub fn shape(&self, millivolts: MilliVolts) -> MilliVolts {
-        let shaped =
-            i64::from(millivolts) * i64::from(self.scale_percent) / 100 + i64::from(self.shift_mv);
-        let bounded = shaped.clamp(i64::from(self.min_mv), i64::from(self.max_mv));
-        MilliVolts::try_from(bounded).unwrap_or(0)
+        self.ops
+            .level(millivolts)
+            .clamp(-ASSIGN_RANGE_MV, ASSIGN_RANGE_MV)
     }
 
     /// What its input reads now, unshaped, `None` without an input.
@@ -475,15 +467,14 @@ impl Assign {
         self.input.map(|source| source.read(&input.cv, &input.bus))
     }
 
-    /// The number the cell it reads gives on `bus`, scaled and rounded,
+    /// The number the cell it reads gives on `bus`, through the operations,
     /// `None` when it reads anything else.
     #[must_use]
     pub fn number(&self, bus: &Bus) -> Option<i32> {
         let Some(Source::Global(cell)) = self.input else {
             return None;
         };
-        let scaled = bus.cell(cell).number()? * self.scale_percent;
-        Some((scaled + scaled.signum() * 50) / 100)
+        Some(self.ops.number(bus.cell(cell).number()?))
     }
 
     /// `raw`, what its input reads, shaped, and the effect; `None` without
@@ -510,8 +501,8 @@ impl Assign {
         }
     }
 
-    /// `input` as it comes when it is picked: it sets the parameter, neither
-    /// scaled, shifted nor bounded.
+    /// `input` as it comes when it is picked: it sets the parameter, through
+    /// no operation.
     #[must_use]
     pub const fn starting(input: Option<Source>) -> Self {
         Self {
@@ -544,69 +535,18 @@ impl Assign {
         source.write_name(out, name);
     }
 
-    /// The value of `line` as the submenu shows it: the input (`CV1`; for a
-    /// port, `1:--`, its name being the caller's to give through
-    /// [`Source::write_name`]), the scale as a
-    /// factor (`x0.50`), the shift and the bounds in volts, the effect; a
-    /// host writes it the same way.
-    #[must_use]
-    pub fn field(&self, line: AssignLine) -> TextBuf<16> {
-        let mut out = TextBuf::<16>::new();
-        let _ = match line {
-            AssignLine::Input => match self.input {
-                Some(source) => {
-                    source.write_name(&mut out, None);
-                    Ok(())
-                }
-                None => write!(out, "--"),
-            },
-            AssignLine::Scale => {
-                let sign = if self.scale_percent < 0 { "-" } else { "" };
-                let magnitude = self.scale_percent.unsigned_abs();
-                write!(out, "x{sign}{}.{:02}", magnitude / 100, magnitude % 100)
-            }
-            AssignLine::Shift => {
-                write_volts(&mut out, self.shift_mv, 2);
-                write!(out, "V")
-            }
-            AssignLine::Min => {
-                write_volts(&mut out, self.min_mv, 1);
-                Ok(())
-            }
-            AssignLine::Max => {
-                write_volts(&mut out, self.max_mv, 1);
-                Ok(())
-            }
-            AssignLine::Effect => write!(
-                out,
-                "{}",
-                match self.effect {
-                    Effect::Set => "SET",
-                    Effect::Add => "ADD",
-                    Effect::Mul => "MUL",
-                }
-            ),
-        };
-        out
-    }
-
-    /// `self` if the submenu could have set it: the scale, the shift and the
-    /// bounds within the ranges the right encoder stops at, the lower bound
-    /// not above the upper. A value set from afar (journal/D-045) behaves as
-    /// one turned by hand, as [`ParamSpec::check`](crate::apps::param::ParamSpec::check)
+    /// `self` if the page could have set it: every operation's value within
+    /// the range the right encoder stops at, no blank line between two of
+    /// them. A value set from afar (journal/D-045) behaves as one turned by
+    /// hand, as [`ParamSpec::check`](crate::apps::param::ParamSpec::check)
     /// has it for a parameter; it need not fall on a detent.
     ///
     /// # Errors
     ///
-    /// [`Refused::OutOfRange`] for a value outside its range, or bounds the
-    /// wrong way round.
-    pub const fn check(self) -> Result<Self, Refused> {
-        let in_range = self.scale_percent.abs() <= SCALE_RANGE_PERCENT
-            && self.shift_mv.abs() <= ASSIGN_RANGE_MV
-            && -ASSIGN_RANGE_MV <= self.min_mv
-            && self.min_mv <= self.max_mv
-            && self.max_mv <= ASSIGN_RANGE_MV;
-        if in_range {
+    /// [`Refused::OutOfRange`] for a value outside its range.
+    pub fn check(mut self) -> Result<Self, Refused> {
+        self.ops.close_up();
+        if self.ops.in_range() {
             Ok(self)
         } else {
             Err(Refused::OutOfRange)
@@ -620,40 +560,23 @@ impl Assign {
         self.input.is_some() && matches!(self.effect, Effect::Set)
     }
 
-    /// Turns `line` by `turn`, each value stopping at its ends, the numbers
-    /// accelerated by their number of values (journal/D-059); the input,
-    /// through those `bus` offers a parameter that takes `numbers` or not,
-    /// and the effect step a name a detent.
+    /// Turns `line` by `turn`, each stopping at its ends, an operation's value
+    /// accelerated by its number of values (journal/D-059); the input, through
+    /// those `bus` offers a parameter that takes `numbers` or not, the effect
+    /// and the kind of an operation step a name a detent.
     fn turn(&mut self, line: AssignLine, turn: Turn, bus: &Bus, numbers: bool) {
-        let turns = turn.detents();
+        let units = numbers && self.number(bus).is_some();
         match line {
             AssignLine::Input => {
                 let (inputs, count) = inputs(bus, numbers);
-                let next = step_through(&inputs[..count], self.input, turns);
+                let next = step_through(&inputs[..count], self.input, turn.detents());
                 *self = self.plugged(next);
             }
-            AssignLine::Effect => self.effect = step_through(&EFFECTS, self.effect, turns),
-            AssignLine::Scale => {
-                self.scale_percent = (self.scale_percent
-                    + turn.over(values_within(SCALE_RANGE_PERCENT, SCALE_STEP_PERCENT))
-                        * SCALE_STEP_PERCENT)
-                    .clamp(-SCALE_RANGE_PERCENT, SCALE_RANGE_PERCENT);
+            AssignLine::Mode => {
+                self.effect = step_through(&EFFECTS, self.effect, turn.detents());
             }
-            AssignLine::Shift => {
-                self.shift_mv = (self.shift_mv
-                    + turn.over(values_within(ASSIGN_RANGE_MV, SHIFT_STEP_MV)) * SHIFT_STEP_MV)
-                    .clamp(-ASSIGN_RANGE_MV, ASSIGN_RANGE_MV);
-            }
-            AssignLine::Min => {
-                self.min_mv = (self.min_mv
-                    + turn.over(values_within(ASSIGN_RANGE_MV, BOUND_STEP_MV)) * BOUND_STEP_MV)
-                    .clamp(-ASSIGN_RANGE_MV, self.max_mv);
-            }
-            AssignLine::Max => {
-                self.max_mv = (self.max_mv
-                    + turn.over(values_within(ASSIGN_RANGE_MV, BOUND_STEP_MV)) * BOUND_STEP_MV)
-                    .clamp(self.min_mv, ASSIGN_RANGE_MV);
-            }
+            AssignLine::Op(at) => self.ops.turn_kind(at.into(), turn.detents(), units),
+            AssignLine::Value(at) => self.ops.turn_value(at.into(), turn, units),
         }
     }
 }
@@ -670,54 +593,39 @@ fn step_through<T: Copy + PartialEq>(values: &[T], current: T, turns: i32) -> T 
     values[usize::try_from(next).unwrap_or(0)]
 }
 
-/// The fields of the input submenu, in the order the left encoder picks
-/// them: the input, its scale and shift on the first line, read as a
-/// formula, the bounds on the second, the effect on the third.
+/// Where the cursor is on the page of an assignment: the input, what it does,
+/// then a line an operation (journal/D-035).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssignLine {
     /// Which input.
     Input,
-    /// The gain.
-    Scale,
-    /// The offset.
-    Shift,
-    /// The lower bound.
-    Min,
-    /// The upper bound.
-    Max,
     /// What the signal does to the panel's value.
-    Effect,
+    Mode,
+    /// What the operation of this line does, from 0.
+    Op(u8),
+    /// The value of the operation of this line.
+    Value(u8),
 }
 
 impl AssignLine {
-    /// Every line, top to bottom.
-    pub const ALL: [Self; 6] = [
-        Self::Input,
-        Self::Scale,
-        Self::Shift,
-        Self::Min,
-        Self::Max,
-        Self::Effect,
-    ];
+    /// The lines above the operations.
+    const HEAD: usize = 2;
 
-    /// The lines an input has, top to bottom: a number is only scaled and
-    /// applied.
-    const fn of(number: bool) -> &'static [Self] {
-        if number {
-            &[Self::Input, Self::Scale, Self::Effect]
-        } else {
-            &Self::ALL
+    /// The line at `row`, from the top.
+    fn at(row: usize) -> Self {
+        match row.checked_sub(Self::HEAD) {
+            Some(op) => Self::Op(u8::try_from(op).unwrap_or(0)),
+            None if row == 0 => Self::Input,
+            None => Self::Mode,
         }
     }
 
-    const fn label(self) -> &'static str {
+    /// Its row, from the top.
+    fn row(self) -> usize {
         match self {
-            Self::Input => "INPUT",
-            Self::Scale => "SCALE",
-            Self::Shift => "SHIFT",
-            Self::Min => "MIN",
-            Self::Max => "MAX",
-            Self::Effect => "EFFECT",
+            Self::Input => 0,
+            Self::Mode => 1,
+            Self::Op(op) | Self::Value(op) => Self::HEAD + usize::from(op),
         }
     }
 }

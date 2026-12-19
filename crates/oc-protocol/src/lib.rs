@@ -63,8 +63,9 @@ pub use oc_core::shared::clock::ClockSettings;
 /// the host's request (journal/D-new-shared-sources); 19 for [`Reply::Assign`]
 /// without the signal that sweeps its parameter, `CENTER` gone; 20 for the same
 /// without whether its parameter takes a cell's number, every input setting
-/// its parameter at first (journal/D-035).
-pub const VERSION: u16 = 20;
+/// its parameter at first (journal/D-035); 21 for an [`Assign`] that holds
+/// operations in place of a scale, a shift and two bounds (journal/D-035).
+pub const VERSION: u16 = 21;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;

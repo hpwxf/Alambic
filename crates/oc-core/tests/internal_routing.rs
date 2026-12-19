@@ -12,6 +12,7 @@ use oc_core::apps::common::note::frequency_from;
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};
 use oc_core::apps::supersaw::{Setting, SupersawApp};
 use oc_core::apps::{AppId, Port};
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::modulation::slots::slot_of;
 use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
@@ -165,7 +166,7 @@ fn a_port_added_at_half_scale_plays_half_the_intervals_around_the_panels_note() 
     let mut engine = melody_and_supersaw();
     let half = Assign {
         effect: Effect::Add,
-        scale_percent: 50,
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
         ..Assign::starting(Source::lane(0, 0))
     };
     let note = slot_of(engine.apps().focused().param_specs(), 0);
@@ -211,7 +212,7 @@ fn every_input_picked_in_the_submenu_sets() {
 
     // An effect picked by hand stays, from one input to the next.
     turn_input(&mut engine, 5);
-    while engine.app::<SupersawApp>().assigning() != Some(AssignLine::Effect) {
+    while engine.app::<SupersawApp>().assigning() != Some(AssignLine::Mode) {
         turn(&mut engine, 0, 1);
     }
     turn(&mut engine, 1, 1);

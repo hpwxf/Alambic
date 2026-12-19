@@ -748,9 +748,9 @@ impl AssignMenu {
 
     /// Follows the panel while the submenu is open; returns whether it was
     /// open, the panel's turns and clicks then spent. A change the pool has no
-    /// room for is not taken, and the submenu says so. The right switch asks
-    /// for the page of the cell the input reads, the submenu staying open to
-    /// come back to (journal/D-new-shared-sources); the left one closes it.
+    /// room for is not taken, and the submenu says so. On the input, the right
+    /// switch asks for the page of the cell it reads, the submenu staying open
+    /// to come back to (journal/D-new-shared-sources).
     pub fn follow(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> bool {
         let Some((slot, editor)) = &mut self.editor else {
             return false;
@@ -758,7 +758,8 @@ impl AssignMenu {
         let before = assigned.assign(*slot);
         let mut assign = before;
         let numbers = assigned.takes_numbers(*slot);
-        let enters = input.buttons.tapped(Button::RightEncoder);
+        let enters =
+            input.buttons.tapped(Button::RightEncoder) && editor.line() == AssignLine::Input;
         let open = editor.follow(&mut assign, input, numbers);
         if assign != before {
             self.full = assigned.set(*slot, assign).is_err();
@@ -803,7 +804,7 @@ impl AssignMenu {
         self.editor.as_ref().and_then(|(_, editor)| editor.range())
     }
 
-    /// Draws the submenu over what the frame holds, for `param`, and `FULL`
+    /// Draws the submenu in place of what the frame holds, for `param`, and `FULL`
     /// when its last change found no room; nothing while it is closed.
     pub fn render(&self, frame: &mut FrameBuffer, param: &Param<'_>, assigned: &Assignments<'_>) {
         if let Some((slot, editor)) = &self.editor {
@@ -832,6 +833,7 @@ impl Default for AssignMenu {
 mod tests {
     use super::{AssignPool, Full, Owner, POOL_ENTRIES};
     use crate::apps::supersaw::SupersawApp;
+    use crate::modulation::ops::{Op, OpKind, Ops};
     use crate::modulation::{Assign, Effect, Source};
     use crate::platform::CvChannel;
 
@@ -868,7 +870,7 @@ mod tests {
         pool.set(owner(3), 2, lane(1, 0)).unwrap();
         pool.set(Owner::EDITED, 0, lane(2, 1)).unwrap();
         let scaled = Assign {
-            scale_percent: 50,
+            ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
             ..lane(2, 2)
         };
         pool.set(owner(3), 0, scaled).unwrap();

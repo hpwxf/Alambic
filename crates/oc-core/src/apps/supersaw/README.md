@@ -20,7 +20,7 @@ is not prepared. Because the ports carry audio, they are not offered as
 internal CV sources to other apps.
 
 `SUPERSAW` has no trigger input and plays continuously: pair it with an
-external VCA or assign an envelope to `LEVEL` with `MUL` to shape its notes.
+external VCA or assign an envelope to `LEVEL` with `MULT` to shape its notes.
 
 ## The bank and its waveform
 
@@ -65,12 +65,12 @@ has one at start, so an unplugged jack moves nothing: to play it from a
 keyboard or a sequencer, give `NOTE` the jack its pitch comes on.
 
 * `NOTE`: 1 V/octave (`ADD` offsets the panel's note, `SET` follows from C4 at
-  0 V, `MUL` scales the frequency with 5 V leaving it unchanged).
+  0 V, `MULT` scales the frequency with 5 V leaving it unchanged).
 * `DETUNE`, `MIX`, `SHAPE`: 20 % per volt (0–100 % over 0–5 V).
 * `WIDTH`: its full course (5–50 %) over 0–5 V, 9 % per volt.
-* `LEVEL`: 0–3 V over 0–5 V; with `MUL`, a 0–5 V envelope acts as a VCA.
+* `LEVEL`: 0–3 V over 0–5 V; with `MULT`, a 0–5 V envelope acts as a VCA.
 
-`MELODY` plays `SUPERSAW` without a cable: in `NOTE`'s submenu, turn `INPUT`
+`MELODY` plays `SUPERSAW` without a cable: in `NOTE`'s submenu, turn the source
 past `CV4` to `1:NOTE` (`MELODY` in slot 1) so the bank tracks the melody's
 pitches directly.
 

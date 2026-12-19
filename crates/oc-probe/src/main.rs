@@ -261,8 +261,10 @@ struct AssignArgs {
     /// The parameter: its name or its index.
     param: String,
     /// Fields to change, as `field=value`: `input=cv2` (or `none`),
-    /// `effect=add` (`set`, `mul`), `scale=0.5`, `shift=-0.25`, `min=0`,
-    /// `max=5` (volts); the others are kept.
+    /// `mode=add` (`set`, `mult`); the others are kept. Then what the signal
+    /// goes through, up to four, in the order typed and in place of those it
+    /// had: `mult=0.5 add=-0.25 min=0 max=5` (volts, or whole units for a
+    /// cell that gives a number); `ops=none` for none.
     #[arg(allow_hyphen_values = true, value_name = "FIELD=VALUE")]
     fields: Vec<String>,
 }

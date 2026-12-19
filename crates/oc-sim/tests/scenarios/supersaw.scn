@@ -33,7 +33,7 @@ ticks 396
 316 button right down
 322 button right up
 336 encoder 2 +2
-338 encoder 1 -1
+338 encoder 1 +1
 340 encoder 2 +1
 346 button left down
 352 button left up

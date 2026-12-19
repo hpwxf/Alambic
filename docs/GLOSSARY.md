@@ -82,7 +82,9 @@ here when an entry or a guide first needs it (journal/D-063).
 | unplug (a link) | débrancher | set an input port reading the link to `OFF`, or an assignment's input to none (D-048) |
 | page `REPLACE` | page `REPLACE` | the page that lists a slot's links before the menu replaces its applet: `KEEP`, `UNPLUG`, `CANCEL` (D-048) |
 | range seen | plage vue | the lowest and highest reading of an assigned input over the last 2 to 4 s (D-035) |
-| shaped signal | signal mis en forme | an input after `SCALE`, `SHIFT`, `MIN` / `MAX` (D-035) |
+| shaped signal | signal mis en forme | an input once through its operations (D-035) |
+| mode (of an input) | mode (d'une entrée) | what an input does to the panel's value: `SET`, `ADD`, `MULT` (D-035) |
+| operation (on an input) | opération (sur une entrée) | one of the four steps, `ADD`, `MULT`, `MIN`, `MAX`, an input goes through before its mode (D-035) |
 | setup | `Setup` | what a generator's parameters decide, prepared outside the audio context (D-040) |
 | bank | banc | the supersaw's seven oscillators, rendered once per sample (D-037) |
 | part | part | what one output takes from a bank (`Mono`, `Left`, `Right`, `Sub`) |

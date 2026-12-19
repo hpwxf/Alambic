@@ -11,13 +11,15 @@
 //!
 //! Then the settings of the clock, and a list of the cells other than as they
 //! start, each its number and its settings (journal/D-new-shared-sources). A
-//! patch of [`FORMAT_PORTS_SET`] ends with the slots.
+//! patch of [`FORMAT_PORTS_SET`] ends with the slots, and until [`FORMAT`] an
+//! assignment held another shaping ([`ShapedEntry`]).
 
 use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use crate::apps::param::ParamValue;
+use crate::modulation::ops::Shaping;
 use crate::modulation::pool::Owner;
 use crate::modulation::slots::slot_of;
-use crate::modulation::{Assign, Source};
+use crate::modulation::{Assign, Effect, Source};
 use crate::patch::record::{self, Record as _};
 use crate::patch::{
     FORMAT, FORMAT_PORTS_SET, List, Malformed, NameKey, Overflow, PatchName, Reader, Restored,
@@ -56,6 +58,60 @@ struct AssignEntry {
     assign: Assign,
 }
 
+/// A setting and the input it takes, before its signal went through
+/// operations.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+struct ShapedEntry {
+    param: NameKey,
+    input: Option<Source>,
+    effect: Effect,
+    shaping: Shaping,
+}
+
+/// The assignments of a slot, in the layout of their patch's format.
+#[derive(Debug, Clone, Copy)]
+enum AssignList<'a> {
+    /// [`FORMAT`]'s.
+    Now(List<'a, AssignEntry>),
+    /// As in [`FORMAT_SHAPED`], and whether a port in it always set its
+    /// parameter to the level it carried, whatever else the assignment held
+    /// ([`FORMAT_PORTS_SET`]).
+    Shaped(List<'a, ShapedEntry>, bool),
+}
+
+impl<'a> AssignList<'a> {
+    /// The next list of `reader`, of a patch of `format`.
+    fn read(reader: &mut Reader<'a>, format: u8) -> Result<Self, Malformed> {
+        Ok(if format == FORMAT {
+            Self::Now(reader.take_list()?)
+        } else {
+            Self::Shaped(reader.take_list()?, format == FORMAT_PORTS_SET)
+        })
+    }
+
+    /// Gives each to `take`, as it is meant now.
+    fn for_each(&self, mut take: impl FnMut(AssignEntry)) {
+        match self {
+            Self::Now(list) => list.iter().for_each(take),
+            Self::Shaped(list, ports_set) => list.iter().for_each(|entry| {
+                let bare = Assign::starting(entry.input);
+                let assign = match entry.input {
+                    Some(Source::Lane { .. }) if *ports_set => bare,
+                    _ => Assign {
+                        effect: entry.effect,
+                        ops: entry.shaping.ops(),
+                        ..bare
+                    },
+                };
+                take(AssignEntry {
+                    param: entry.param,
+                    assign,
+                });
+            }),
+        }
+    }
+}
+
 /// One slot of a patch, read and checked, its lists walked as often as the
 /// load needs.
 #[derive(Debug, Clone, Copy)]
@@ -64,19 +120,19 @@ struct SlotView<'a> {
     outputs: List<'a, OutputEntry>,
     inputs: List<'a, InputEntry>,
     params: List<'a, ParamEntry>,
-    assigns: List<'a, AssignEntry>,
+    assigns: AssignList<'a>,
     state: &'a [u8],
 }
 
 impl<'a> SlotView<'a> {
-    /// The next slot of `reader`.
-    fn read(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
+    /// The next slot of `reader`, of a patch of `format`.
+    fn read(reader: &mut Reader<'a>, format: u8) -> Result<Self, Malformed> {
         Ok(Self {
             app: reader.take()?,
             outputs: reader.take_list()?,
             inputs: reader.take_list()?,
             params: reader.take_list()?,
-            assigns: reader.take_list()?,
+            assigns: AssignList::read(reader, format)?,
             state: reader.take_bytes()?,
         })
     }
@@ -162,15 +218,6 @@ fn app_of(key: NameKey) -> Option<AppId> {
     AppId::ALL
         .into_iter()
         .find(|id| NameKey::of(id.name()) == key)
-}
-
-/// `assign` as a patch of `format` means it: in [`FORMAT_PORTS_SET`], a port
-/// set its parameter whatever else the assignment held.
-const fn as_meant(assign: Assign, format: u8) -> Assign {
-    match assign.input {
-        Some(Source::Lane { .. }) if format == FORMAT_PORTS_SET => Assign::starting(assign.input),
-        _ => assign,
-    }
 }
 
 impl AppHost {
@@ -307,10 +354,10 @@ impl AppHost {
         let _name: PatchName = reader.take()?;
         let focus = usize::from(reader.take::<u8>()?);
         // Every slot read and checked before anything changes.
-        let first = SlotView::read(&mut reader)?;
+        let first = SlotView::read(&mut reader, format)?;
         let mut views = [first; MAX_INSTANCES];
         for view in views.iter_mut().skip(1) {
-            *view = SlotView::read(&mut reader)?;
+            *view = SlotView::read(&mut reader, format)?;
         }
         // Nothing is left of a patch of `FORMAT_PORTS_SET`.
         let shared = SharedView::read(&mut reader)?;
@@ -352,7 +399,7 @@ impl AppHost {
         }
         for (position, view) in views.iter().enumerate() {
             skipped += self.restore_inputs(position, view);
-            skipped += self.restore_assigns(position, view, format);
+            skipped += self.restore_assigns(position, view);
         }
         skipped += self.restore_shared(&shared);
         for (position, view) in views.iter().enumerate() {
@@ -488,24 +535,21 @@ impl AppHost {
         skipped
     }
 
-    /// Gives the settings of the slot at `position` their inputs, as a patch
-    /// of `format` means them: how many it passed over.
-    fn restore_assigns(&mut self, position: usize, view: &SlotView<'_>, format: u8) -> usize {
+    /// Gives the settings of the slot at `position` their inputs: how many it
+    /// passed over.
+    fn restore_assigns(&mut self, position: usize, view: &SlotView<'_>) -> usize {
         let specs = self.slots[position].instance.app().param_specs();
         let mut skipped = 0;
-        for entry in view.assigns.iter() {
+        view.assigns.for_each(|entry| {
             let set = specs
                 .iter()
                 .position(|spec| NameKey::of(spec.name) == entry.param)
                 .filter(|&index| slot_of(specs, index).is_some())
-                .is_some_and(|index| {
-                    let assign = as_meant(entry.assign, format);
-                    self.set_assign(position, index, assign).is_ok()
-                });
+                .is_some_and(|index| self.set_assign(position, index, entry.assign).is_ok());
             if !set {
                 skipped += 1;
             }
-        }
+        });
         skipped
     }
 }

@@ -14,6 +14,7 @@ use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::{AppHost, AppId, InputSource};
 use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
 use oc_core::gfx::Point;
+use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, MilliVolts, TriggerChannel};
 use oc_core::routing::RouteRow;
@@ -303,13 +304,13 @@ fn a_number_sets_every_integer_setting_exactly() {
             let Some(ParamValue::Number(base)) = app.get(index) else {
                 panic!("{}: a number", spec.name);
             };
-            let given = |value: i32, effect: Effect, scale_percent: i32| {
+            let given = |value: i32, effect: Effect, scale: i32| {
                 move |host: &mut AppHost| {
                     let value = i16::try_from(value).unwrap();
                     host.set_cell(cell(0), number(value)).unwrap();
                     let assign = Assign {
                         effect,
-                        scale_percent,
+                        ops: Ops::of(&[Op::new(OpKind::Mult, scale)]),
                         ..Assign::starting(Some(Source::Global(cell(0))))
                     };
                     host.set_assign(0, index, assign).unwrap();
@@ -338,7 +339,7 @@ fn a_number_sets_every_integer_setting_exactly() {
                 );
                 checked += 1;
             }
-            // `MUL` on a note multiplies its frequency, as from a jack.
+            // `MULT` on a note multiplies its frequency, as from a jack.
             let twice = if matches!(
                 spec.kind,
                 Kind::Number {
@@ -452,13 +453,13 @@ fn a_setting_with_decimals_is_left_as_it_was_by_a_number() {
     set_cell(&mut engine, 0, number(5));
     run(&mut engine, 5);
     assert_eq!(engine.apps().assign(0, detune).unwrap(), held, "0 V added");
-    // Its submenu is a level's: every field walked is one drawn.
-    let mut fields = Vec::new();
-    for _ in 0..6 {
-        fields.push(line(&engine).unwrap());
-        turn(&mut engine, 0, 1);
-    }
-    assert_eq!(fields, AssignLine::ALL);
+    // Its submenu is a level's: an operation counts in volts.
+    turn(&mut engine, 0, 2);
+    turn(&mut engine, 1, 3);
+    let least = engine.apps().assign(0, detune).unwrap().ops.get(0);
+    assert_eq!(least, Some(Op::new(OpKind::Min, -1_000)), "-10 V");
+    turn(&mut engine, 1, -3);
+    turn(&mut engine, 0, 1);
     assert_eq!(line(&engine), Some(AssignLine::Input), "round");
     // What was added stays so from a port picked next.
     engine.select_app_at(1, AppId::Melody);
@@ -514,7 +515,7 @@ fn one_number_sets_two_sequencers() {
     let host = engine.apps_mut();
     let length = param(host, 1, "LENGTH");
     let half = Assign {
-        scale_percent: 50,
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
         ..host.assign(1, length).unwrap()
     };
     host.set_assign(1, length, half).unwrap();
@@ -1381,28 +1382,25 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     turn(&mut engine, 1, 5);
     assert_eq!(note(&engine).input, Some(Source::Global(cell(0))));
     assert_eq!(note(&engine).effect, Effect::Set, "as any source picked");
-    // Whatever field is picked.
-    for picks in 0..3 {
-        let before = line(&engine);
-        click(&mut engine, Button::RightEncoder);
-        assert!(engine.shared_is_open());
-        assert_eq!(
-            engine.shared_page().shown(),
-            Some(SharedId::Cell(cell(0))),
-            "{picks}"
-        );
-        // Its settings, and none of the submenu's.
-        turn(&mut engine, 0, 4);
-        let assigned = note(&engine);
-        let rate = engine.apps().cells().settings(cell(0)).rate_mhz;
-        turn(&mut engine, 1, 2);
-        assert!(engine.apps().cells().settings(cell(0)).rate_mhz > rate);
-        click(&mut engine, Button::LeftEncoder);
-        assert!(!engine.shared_is_open() && !engine.global_is_open());
-        assert_eq!(line(&engine), before, "the submenu as it was left");
-        assert_eq!(note(&engine), assigned);
-        turn(&mut engine, 0, 2);
-    }
+    click(&mut engine, Button::RightEncoder);
+    assert!(engine.shared_is_open());
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(0))));
+    // Its settings, and none of the submenu's.
+    turn(&mut engine, 0, 4);
+    let assigned = note(&engine);
+    let rate = engine.apps().cells().settings(cell(0)).rate_mhz;
+    turn(&mut engine, 1, 2);
+    assert!(engine.apps().cells().settings(cell(0)).rate_mhz > rate);
+    click(&mut engine, Button::LeftEncoder);
+    assert!(!engine.shared_is_open() && !engine.global_is_open());
+    assert_eq!(line(&engine), Some(AssignLine::Input), "as it was left");
+    assert_eq!(note(&engine), assigned);
+    // An operation's click goes to its value, not to the cell.
+    turn(&mut engine, 0, 2);
+    turn(&mut engine, 1, 1);
+    click(&mut engine, Button::RightEncoder);
+    assert!(!engine.shared_is_open());
+    assert_eq!(line(&engine), Some(AssignLine::Value(0)));
     // A jack has no page.
     let mut engine = note_submenu();
     turn(&mut engine, 1, 1);
@@ -1443,11 +1441,11 @@ fn a_free_cell_is_made_from_the_submenu() {
 
     // One set by hand stays, whatever the cell becomes.
     for _ in 0..8 {
-        if line(&engine) != Some(AssignLine::Effect) {
+        if line(&engine) != Some(AssignLine::Mode) {
             turn(&mut engine, 0, 1);
         }
     }
-    assert_eq!(line(&engine), Some(AssignLine::Effect));
+    assert_eq!(line(&engine), Some(AssignLine::Mode));
     turn(&mut engine, 1, 2);
     assert_eq!(note(&engine).effect, Effect::Mul);
     set_cell(&mut engine, 2, number(1));
@@ -1456,22 +1454,49 @@ fn a_free_cell_is_made_from_the_submenu() {
 }
 
 #[test]
-fn the_submenu_of_a_number_has_three_fields() {
+fn an_operation_on_a_number_counts_in_whole_units() {
     let mut engine = note_submenu();
     set_cell(&mut engine, 0, number(60));
     turn(&mut engine, 1, 5);
-    let mut fields = Vec::new();
-    for _ in 0..4 {
-        fields.push(line(&engine).unwrap());
-        turn(&mut engine, 0, 1);
+    // MULT x0.50, then ADD +3, a detent a unit.
+    for (at, kind, turns) in [(0, 2, -10), (1, 1, 3)] {
+        let asked = Some(AssignLine::Op(at));
+        for _ in 0..2 + MAX_OPS {
+            if line(&engine) != asked {
+                turn(&mut engine, 0, 1);
+            }
+        }
+        assert_eq!(line(&engine), asked);
+        turn(&mut engine, 1, kind);
+        click(&mut engine, Button::RightEncoder);
+        // Slowly after the kind: a fast turn goes further a detent.
+        run(&mut engine, 500);
+        turn(&mut engine, 1, turns);
+        click(&mut engine, Button::LeftEncoder);
     }
-    let round = [
-        AssignLine::Input,
-        AssignLine::Scale,
-        AssignLine::Effect,
-        AssignLine::Input,
-    ];
-    assert_eq!(fields, round);
+    let (half, three) = (Op::new(OpKind::Mult, 50), Op::new(OpKind::Add, 300));
+    assert_eq!(note(&engine).ops, Ops::of(&[half, three]));
+    assert_eq!(three.value(true).as_str(), "+3");
+    tick(&mut engine);
+    let played = |engine: &MockEngine| note(engine).number(&engine.apps().bus());
+    assert_eq!(played(&engine), Some(33));
+    // Rounded at the end, not at each step.
+    set_cell(&mut engine, 0, number(5));
+    tick(&mut engine);
+    assert_eq!(played(&engine), Some(6), "2.5 + 3");
+    // MIN and MAX start past every setting, and bound it in its units.
+    let note_at = param(engine.apps(), 0, "NOTE");
+    for (kind, value, expected) in [(OpKind::Min, 4_000, 40), (OpKind::Max, 400, 4)] {
+        let start = Op::starting(kind, true);
+        assert_eq!(start.hundredths.abs(), 400_000, "4000 units");
+        let bounded = Assign {
+            ops: Ops::of(&[Op::new(kind, value)]),
+            ..note(&engine)
+        };
+        engine.apps_mut().set_assign(0, note_at, bounded).unwrap();
+        tick(&mut engine);
+        assert_eq!(played(&engine), Some(expected));
+    }
     // A fraction is offered none: past CV4, nothing but the free G2.
     let detune = param(engine.apps(), 0, "DETUNE");
     let mut engine = mock_engine(0);

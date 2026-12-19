@@ -2,10 +2,10 @@
 //! output A and starts a burst of triggers on output B.
 //!
 //! Each burst setting can take an input (not `PASSTHRU`, `SYNC`, `MODE`),
-//! assigned in a submenu (journal/D-035, [`Assign`]): the input's signal is
-//! scaled, shifted and bounded, then sets the setting (`SET`, shown `=CVn`),
-//! is added to the value set on the panel (`ADD`, `+CVn`) or multiplies it
-//! (`MUL`, `*CVn`, 5 V leaving it unchanged). The burst's settings are latched at the edge, inputs included, so a burst runs
+//! assigned in a submenu (journal/D-035, [`Assign`]): the input's signal
+//! goes through up to four operations, then sets the setting (`SET`, shown
+//! `=CVn`), is added to the value set on the panel (`ADD`, `+CVn`) or multiplies
+//! it (`MULT`, `*CVn`, 5 V leaving it unchanged). The burst's settings are latched at the edge, inputs included, so a burst runs
 //! as it started; a new edge restarts it. Triggers are 5 V for 5 ms, or
 //! half the interval when the repeats come faster. Times are counted in the
 //! ticks' elapsed microseconds: a repeat falls on the first tick at or past its

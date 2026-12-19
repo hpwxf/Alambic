@@ -78,7 +78,7 @@ and converts it with the default value, so that a module's calibration is not lo
 * **The interval rather than an accumulator.** The return to one step per detent is immediate at the first slow
   detent, as required, with no decay constant to tune.
 * **A cap by the number of values rather than a gain on every detent.** What is short stays precise, and long ranges
-  get a gain that grows with them (`NOTE` up to 5, `SHIFT` up to 25). A gain applied before the applets would make a
+  get a gain that grows with them (`NOTE` up to 5, an input's `ADD` up to 25). A gain applied before the applets would make a
   looping choice of names jump at random.
 * **Names one per detent rather than accelerated.** Acceleration was asked for numeric values only, never for
   enumerations.

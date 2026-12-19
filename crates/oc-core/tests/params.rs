@@ -7,6 +7,7 @@ use oc_core::apps::ratchet::{RatchetApp, Setting};
 use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::{Setting as ToneSetting, ToneApp};
 use oc_core::apps::{App, AppHost, AppId, InputSnapshot, Instance};
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::modulation::pool::Assignments;
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::platform::CvChannel;
@@ -226,6 +227,29 @@ fn ratchets_inactive_faces_follow_sync_and_gate() {
 }
 
 #[test]
+fn every_assignable_setting_is_a_number() {
+    // What lets the page always offer SET, ADD and MULT, and every value an
+    // operation makes: a choice or a toggle would want another mode.
+    for id in AppId::ALL {
+        let mut host = AppHost::new();
+        host.select_at(0, id);
+        let app = host.at(0).unwrap();
+        for (index, spec) in app.param_specs().iter().enumerate() {
+            let label = format!("{} {}", app.name(), spec.name);
+            let number = matches!(spec.kind, oc_core::apps::param::Kind::Number { .. });
+            assert!(number || !spec.assignable, "{label}");
+            // An operation on a cell's number reaches every value of it.
+            if let Some((least, most)) = app.number_bounds(index) {
+                assert!(
+                    least >= -4_000 && most <= 4_000,
+                    "{label}: {least} to {most}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn every_assignable_parameter_and_only_those_has_an_input_and_a_sweep() {
     for id in AppId::ALL {
         let mut host = AppHost::new();
@@ -284,20 +308,14 @@ fn an_input_the_submenu_could_not_set_is_refused_and_leaves_the_last() {
     let count = index_of(&*ratchet, "COUNT");
     let before = ratchet.assign(count);
     for refused in [
-        Assign {
-            scale_percent: 205,
-            ..Assign::NONE
-        },
-        Assign {
-            shift_mv: -10_001,
-            ..Assign::NONE
-        },
-        Assign {
-            min_mv: 1_000,
-            max_mv: 0,
-            ..Assign::NONE
-        },
+        Op::new(OpKind::Mult, 205),
+        Op::new(OpKind::Add, -400_001),
+        Op::new(OpKind::Max, 400_100),
     ] {
+        let refused = Assign {
+            ops: Ops::of(&[Op::new(OpKind::Add, 100), refused]),
+            ..Assign::NONE
+        };
         assert_eq!(
             ratchet.set_assign(count, refused),
             Err(Refused::OutOfRange),

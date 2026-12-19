@@ -8,6 +8,7 @@
 
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::{AppId, Instance, MAX_INSTANCES};
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_protocol::server::{Identity, Server};
 use oc_protocol::{
@@ -367,8 +368,7 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
     let wanted = Assign {
         input: Some(CvChannel::Three.into()),
         effect: Effect::Set,
-        scale_percent: 50,
-        ..Assign::NONE
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
     };
     assert!(matches!(
         ask(
@@ -413,8 +413,7 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
                 app: Target::App(RATCHET),
                 param: count,
                 assign: Assign {
-                    min_mv: 1_000,
-                    max_mv: 0,
+                    ops: Ops::of(&[Op::new(OpKind::Mult, 205)]),
                     ..wanted
                 },
             }

@@ -94,7 +94,7 @@ fn the_note_takes_cv1_through_its_submenu() {
         REFERENCE_NOTE,
         "the submenu has the encoders"
     );
-    turn_line(&mut engine, AssignLine::Effect, 1);
+    turn_line(&mut engine, AssignLine::Mode, 1);
     close(&mut engine);
     assert_eq!(engine.app::<ToneApp>().assigning(), None);
     let note = ToneApp::assign(Setting::Note, &engine.assigned::<ToneApp>());
@@ -118,8 +118,8 @@ fn the_level_takes_an_input_as_a_vca() {
     assert_eq!(engine.app::<ToneApp>().selected(), Setting::Level);
     click(&mut engine);
     turn_line(&mut engine, AssignLine::Input, 2);
-    // From SET, the default, MUL two detents up.
-    turn_line(&mut engine, AssignLine::Effect, 2);
+    // From SET, the default, MULT two detents up.
+    turn_line(&mut engine, AssignLine::Mode, 2);
     close(&mut engine);
     let assign = ToneApp::assign(Setting::Level, &engine.assigned::<ToneApp>());
     assert_eq!(

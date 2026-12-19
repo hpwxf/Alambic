@@ -874,7 +874,7 @@ function showMark(entry, at) {
   entry.mark.setAttribute("aria-expanded", String(open));
   entry.mark.title = open
     ? "Close the CV input panel: what is set stays on the module"
-    : "Open the CV input panel: input, scale, shift, bounds, effect";
+    : "Open the CV input panel: input, mode, operations";
 }
 
 /**
@@ -889,6 +889,7 @@ function inputEditor(field) {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "needs-probe input-field";
+    input.title = "ADD, MULT, MIN or MAX and its value, as MULT 0.5; -- for none";
     return input;
   }
   const select = document.createElement("select");

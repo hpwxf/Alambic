@@ -22,7 +22,7 @@ All four outputs are control voltages (`PortSignal::Cv`), so any other slot can
 read them without a cable (journal/D-048):
 
 * route `1:ENV` to `SUPERSAW`'s, `TONE`'s or `ENTROPIC`'s `LEVEL` (as `SET` or
-  `MUL`) to use `CONTOUR` as an internal audio VCA;
+  `MULT`) to use `CONTOUR` as an internal audio VCA;
 * route `1:EOC` to a second `CONTOUR` slot's `GATE` input to chain multi-stage
   envelopes in cascade, or, while it plays, to its own `GATE` to start it
   again at each end;

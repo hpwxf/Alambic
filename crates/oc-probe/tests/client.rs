@@ -254,18 +254,20 @@ fn an_input_is_described_and_set_by_its_fields() {
     let mut assign = input;
     for (field, text) in [
         ("input", "cv2"),
-        ("effect", "mul"),
-        ("scale", "0.5"),
-        ("shift", "-0.25"),
-        ("min", "0"),
-        ("max", "5"),
+        ("mode", "mult"),
+        ("op1", "mult 0.5"),
+        ("op2", "ADD -0.25V"),
+        ("op4", "max=5"),
     ] {
         assign = apps::parse_input_field(assign, field, text, &apps::PortNames::default()).unwrap();
     }
     let applied = client
         .set_assign(supersaw.index, detune.index, assign)
         .unwrap();
-    let text = "CV2 x0.50 -0.25V +0.0..+5.0 MUL";
+    // The line left blank before the last is closed up by the module.
+    assert_eq!(applied.ops.lines(), 4);
+    assign.ops.close_up();
+    let text = "CV2 MULT mult=0.50 add=-0.25 max=+5.00";
     assert_eq!(
         apps::input_text(&applied, &apps::PortNames::default()),
         text
@@ -281,12 +283,20 @@ fn an_input_is_described_and_set_by_its_fields() {
         assign
     );
     assert!(apps::parse_input_field(assign, "input", "cv5", &apps::PortNames::default()).is_err());
-    assert!(apps::parse_input_field(assign, "gain", "1", &apps::PortNames::default()).is_err());
+    for (field, text) in [
+        ("gain", "1"),
+        ("op5", "add 1"),
+        ("op1", "gain 1"),
+        ("op1", "add"),
+    ] {
+        let read = apps::parse_input_field(assign, field, text, &apps::PortNames::default());
+        assert!(read.is_err(), "{field}={text}");
+    }
     assert!(matches!(
         client.set_assign(
             supersaw.index,
             detune.index,
-            apps::parse_input_field(assign, "scale", "3", &apps::PortNames::default()).unwrap()
+            apps::parse_input_field(assign, "op1", "mult 3", &apps::PortNames::default()).unwrap()
         ),
         Err(ProbeError::Refused(Error::Refused(
             oc_protocol::Refused::OutOfRange

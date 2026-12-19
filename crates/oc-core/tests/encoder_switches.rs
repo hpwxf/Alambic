@@ -366,10 +366,10 @@ fn the_submenu_is_entered_by_the_right_switch_and_left_by_the_left_one() {
     left(&mut engine);
     assert_eq!(line(&engine), None);
     assert!(on_the_applet(&engine));
-    // Entered again, its last field is the effect: no field is an action.
+    // Entered again, its last line adds an operation: no line is an action.
     right(&mut engine);
     turn(&mut engine, 0, -1);
-    assert_eq!(line(&engine), Some(AssignLine::Effect));
+    assert_eq!(line(&engine), Some(AssignLine::Op(0)));
     left(&mut engine);
     assert_eq!(line(&engine), None);
 }
@@ -689,23 +689,16 @@ fn the_right_switch_opens_the_cell_read_from_every_field() {
     engine.apps_mut().set_assign(0, 0, read).unwrap();
     right(&mut engine);
     let line = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();
-    let mut fields = 0;
-    loop {
-        let field = line(&engine);
-        right(&mut engine);
-        assert_eq!(
-            engine.shared_page().shown(),
-            Some(SharedId::Cell(cell)),
-            "{field:?}"
-        );
-        left(&mut engine);
-        assert_eq!(line(&engine), field, "back to the field it left");
-        fields += 1;
+    right(&mut engine);
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
+    left(&mut engine);
+    assert_eq!(line(&engine), Some(AssignLine::Input), "back to the input");
+    // The other lines have no page: the cell is the input's.
+    for field in [AssignLine::Mode, AssignLine::Op(0)] {
         turn(&mut engine, 0, 1);
-        if line(&engine) == Some(AssignLine::Input) {
-            break;
-        }
+        right(&mut engine);
+        assert_eq!(engine.shared_page().shown(), None, "{field:?}");
+        assert_eq!(line(&engine), Some(field));
     }
-    assert_eq!(fields, AssignLine::ALL.len());
     assert_eq!(engine.apps().assign(0, 0).unwrap(), read, "nothing changed");
 }

@@ -1,6 +1,7 @@
 # oc-sim scenario v1
 # A port shaped as a jack is (journal/D-048): as internal_routing.scn, then
-# EFFECT turned from SET to ADD, SCALE to x0.50 and the submenu closed. The
+# MODE turned from SET to ADD, an operation MULT x0.50 and the submenu
+# closed. The
 # snapshot shows the NOTE row with the panel's note and, beside it, its
 # input in two letters, +1:NO.
 ticks 1176
@@ -45,12 +46,17 @@ ticks 1176
 636 button right down
 642 button right up
 676 encoder 2 +5
-686 encoder 1 +5
+686 encoder 1 +1
 696 encoder 2 +1
-706 encoder 1 -4
-716 encoder 2 -10
-736 button left down
-742 button left up
+706 encoder 1 +1
+716 encoder 2 +2
+736 button right down
+742 button right up
+746 encoder 2 -10
+748 button left down
+754 button left up
+760 button left down
+766 button left up
 776 trigger 1 high
 781 trigger 1 low
 876 trigger 1 high

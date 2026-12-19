@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-036 |
-| **Date** | 2026-12-19 (last revision, [R-new-no-sweep](#r-new-no-sweep)) |
+| **Date** | 2026-12-19 (last revision, [R-new-op-module](#r-new-op-module)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it); [R-new-no-sweep](#r-new-no-sweep): branch `shared-sources`, step 28 |
+| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it); [R-new-no-sweep](#r-new-no-sweep): branch `shared-sources`, step 28; [R-new-op-module](#r-new-op-module): branch `shared-sources`, step 28 |
 | **Relations** | takes D-035's mechanics out of `RATCHET` for other applets (D-021); `oc-core` as the only holder of behaviour (D-002); drawn with `gfx` / `text` (D-030); second user `SUPERSAW` (D-037); extended by D-045, D-048 and D-056 ([R1](#r1)) |
 
 ## 1. Context
@@ -37,16 +37,19 @@ value shown, positions on its bar) at each drawing.
 
 **`oc_core::modulation`** (`crates/oc-core/src/modulation/`) holds:
 
-* `Effect`, `UNIT_MV`, `multiplied` (`MUL` on an integer value);
-* `Assign`: input, `SCALE`, `SHIFT`, `MIN` / `MAX`, effect; shaping, reading;
+* `Effect`, `UNIT_MV`, `multiplied` (`MULT` on an integer value);
+* `Assign`: input, effect, operations; shaping, reading;
+* `Ops` (`modulation::ops`), the operations in their order, and `Shaping`, the formula of the patches saved before them
+  ([R-new-op-module](#r-new-op-module));
 * the range seen (`Window`);
 * `Rate`, a parameter's bounds, value at 0 V and volts-to-units ratio, for applets that describe their settings by it
   ([R1](#r1));
 * `Source`, the input: a CV jack or an instance's port (D-048, [R1](#r1));
 * the mark of a setting's input at the right of its row (`+CV1`, `=1:NOTE`, or a ring for none, [R1](#r1)).
 
-**`modulation::editor`**: `AssignEditor`, the open submenu's state (field picked, range seen); `follow` tracks the
-panel and says whether it stays open; `observe` adds a reading; `render` draws the frame, the fields and both bars.
+**`modulation::editor`**: `AssignEditor`, the open submenu's state (line picked, range seen); `follow` tracks the
+panel and says whether it stays open; `observe` adds a reading; `render` draws the whole page: frame, lines and gauge
+([R-new-op-module](#r-new-op-module)).
 
 **`modulation::slots`** and **`modulation::pool`** ([R1](#r1)): a parameter's slot is its rank among its applet's
 assignable parameters (D-045); the assignments of every instance live in the host's pool, and the applet keeps only
@@ -58,7 +61,7 @@ its submenu, an `AssignMenu` (D-056).
 * each one's `SET` range, its mapping from volts to value;
 * applying the effect to its value (`RATCHET`'s `count_from`, `time_from`, …);
 * the value's text and its position on the bar;
-* opening the submenu, and drawing its screen under the frame.
+* opening the submenu, and drawing its own screen while it is closed.
 
 The mechanics' tests are in `crates/oc-core/tests/modulation.rs`.
 
@@ -110,3 +113,10 @@ Changes made by other decisions without a revision of this entry:
 
 Follows D-035's revision of the same day: `CENTER` gone, the editor no longer takes `sweep`, and `usable_range` and
 `Assign::center` go. `App::assign_sweep` stays, for a cell's number in a setting's unit (D-new-shared-sources).
+
+<a id="r-new-op-module"></a>
+
+### R-new-op-module — 2026-12-19: the operations and the page that edits them
+
+Follows D-035's revision of the same day. `modulation::ops` holds the chain, apart from what reads an input; the editor
+draws over the whole screen. What an applet supplies does not change.

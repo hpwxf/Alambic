@@ -1,12 +1,12 @@
-# D-035 — CV input assignment submenu: scale, shift, bounds, effect
+# D-035 — CV input assignment submenu: a source, a mode, up to four operations
 
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-19 (last revision, [R-new-set-first](#r-new-set-first)) |
+| **Date** | 2026-12-19 (last revision, [R-new-op-chain](#r-new-op-chain)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28 |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain): branch `shared-sources`, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -25,8 +25,13 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 
 **Effects:**
 
-* **`SET` / `ADD` / `MUL`**: D-032's following kept, multiplication added;
-* `ADD` / `MUL` only.
+* **`SET` / `ADD` / `MULT`**: D-032's following kept, multiplication added;
+* `ADD` / `MULT` only.
+
+**What the signal goes through before its effect** ([R-new-op-chain](#r-new-op-chain)):
+
+* one formula, `clamp(cv × SCALE + SHIFT, MIN, MAX)`, its four fields always there, in that order;
+* **up to four operations, `ADD`, `MULT`, `MIN`, `MAX`, in the order the player gives**, none at first.
 
 **The effect an input starts with** ([R-new-set-first](#r-new-set-first)):
 
@@ -38,9 +43,9 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 
 * the minimum and maximum seen on the input, read only;
 * settable bounds that clamp the signal;
-* **both**.
+* **both** (since [R-new-op-chain](#r-new-op-chain), a bound is an operation, `MIN` or `MAX`).
 
-**Scope of scale and shift:**
+**Scope of what shapes the signal:**
 
 * **per setting**, each its own;
 * per CV input, shared by the settings that read it.
@@ -60,6 +65,17 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * a function, `CENTER`, fits them to the range seen, so that the signal sweeps the setting end to end;
 * **by hand**, from the range the bar shows.
 
+**Where the submenu is drawn** ([R-new-op-chain](#r-new-op-chain)):
+
+* a frame over the applet's screen, which shows around it;
+* **a frame over the whole screen**.
+
+**What the gauge shows** ([R-new-op-chain](#r-new-op-chain)):
+
+* two bars, `CV` and `VAL`, each with its frame and its axis, a line each;
+* **one gauge beside the source**: the upper half of the one over the lower half of the other, an axis between them only
+  where the signal has been.
+
 **How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
 
 * `down` or the right encoder's click;
@@ -68,33 +84,42 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 
 ## 3. Decision
 
-**The signal chain** (`crates/oc-core/src/modulation/mod.rs`): `s = clamp(cv × SCALE + SHIFT, MIN, MAX)`, in integer
-millivolts, then the effect:
+**The signal chain** (`crates/oc-core/src/modulation/mod.rs`, `modulation/ops.rs`): the signal goes through the
+operations from the first to the last, each on what the one before gave, in integer millivolts; what comes out, `s`, is
+kept within ±10 V; then the effect, `MODE` on the screen ([R-new-op-chain](#r-new-op-chain)):
 
 * `SET`: the setting follows `s`, with D-032's mappings and its value at 0 V;
 * `ADD`: `s` is added to the panel's value;
-* `MUL`: the panel's value is multiplied by `s / 5 V`, then bounded like any value. 5 V leaves it unchanged, 0 V
+* `MULT`: the panel's value is multiplied by `s / 5 V`, then bounded like any value. 5 V leaves it unchanged, 0 V
   makes it zero.
 
-**The fields**, per setting that takes an input: `INPUT`, `SCALE` (−200 % to +200 %, negative inverts), `SHIFT`
-(±10 V), `MIN` and `MAX` (±10 V, `MIN` never above `MAX`), `EFFECT`. With no input, the shaping is neutral (100 %,
-0 V, ±10 V) and the effect `SET`. Steps and drawing are in `modulation`.
+**The operations** ([R-new-op-chain](#r-new-op-chain)), four at most per setting:
+
+* `ADD` adds its value (±10 V); `MULT` multiplies by it (±2.00, negative inverts); `MIN` gives no less than it, `MAX` no
+  more (±10 V);
+* on a cell that gives a number (D-new-shared-sources), the values are in the setting's unit (±4 000) and the result is
+  rounded to a whole one;
+* one just picked changes nothing until its value is turned (`+0.00V`, `x1.00`, the two ends); one picked over another
+  starts so too, its value having another meaning.
 
 **The input** is a CV jack or, since D-048, an instance's port, shaped the same way
 ([R-new-ports-too](#r-new-ports-too)). Whatever it is, it starts with `SET`, and an effect picked by hand stays from one
 source to the next ([R-new-set-first](#r-new-set-first)).
 
-**The submenu** is a frame over the applet's screen, one page:
+**The submenu** is a frame over the whole screen ([R-new-op-chain](#r-new-op-chain)), one page:
 
 * its top edge names the setting and the value a burst started now would take;
-* the input, scale and shift read as a formula, the bounds on one line, the effect on the third;
-* a `CV` bar shows the shaped signal, the raw signal and the range seen; a `VAL` bar shows the setting's
-  modulation over its whole range;
-* the left encoder picks a field, the right one turns it; the left encoder's click closes it
-  ([R-new-submenu-left](#r-new-submenu-left));
-* the right encoder's click opens the page of the module's cell the input reads, from any field
-  ([R-new-no-center](#r-new-no-center)), which the left one closes, back to the submenu; a jack or a port has no page. For a cell that gives a
-  number, the submenu has `INPUT`, `SCALE` and `EFFECT` alone (D-new-shared-sources).
+* the first line is the source; the second `MODE`; then a line per operation, and after the last a blank one, `--`,
+  until there are four;
+* beside the source, a gauge on one axis: above it the shaped signal over ±10 V, under it the setting's value over its
+  range, a cursor each, and under `ADD` and `MULT` a stroke for the panel's own value. The axis is drawn only along the
+  range seen. For a cell that gives a number, the number is written instead, `=8`;
+* the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
+  left blank above others is closed up once the encoder leaves it;
+* on an operation, the right encoder's click goes to its value, and the left one's comes back to its line;
+* on the source, the right encoder's click opens the page of the module's cell it reads, which the left one closes, back
+  to the submenu; a jack or a port has no page;
+* anywhere else, the left encoder's click closes the submenu ([R-new-submenu-left](#r-new-submenu-left)).
 
 **On the main screen**, a setting's input reads as an operation on the panel's value: `+CVn`, `*CVn`, or `=CVn` alone
 when the panel's value no longer counts.
@@ -109,32 +134,40 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 
 ## 4. Why
 
-* **`SET` / `ADD` / `MUL` rather than `ADD` / `MUL` alone.** `SET` keeps D-032's following (`CVn=`).
+* **`SET` / `ADD` / `MULT` rather than `ADD` / `MULT` alone.** `SET` keeps D-032's following (`CVn=`).
 * **`SET` at start rather than `ADD` or the source's own** ([R-new-set-first](#r-new-set-first)). Asked for on use. One
   rule for every source, where the effect changed under the player's hand as the list was walked or a cell changed its
   kind; nothing is lost on the way, an effect picked by hand no longer being taken for a default.
-* **5 V for unity under `MUL` rather than another reference.** A unipolar envelope or LFO from 0 to 5 V then
-  attenuates; `SCALE` changes the reference when needed.
+* **5 V for unity under `MULT` rather than another reference.** A unipolar envelope or LFO from 0 to 5 V then
+  attenuates; an operation `MULT` changes the reference when needed.
+* **Operations in the player's order rather than one formula** ([R-new-op-chain](#r-new-op-chain)). Asked for on use. An
+  input taken as it comes, the common case, shows one blank line where the formula showed four neutral fields. A signal
+  can be bounded before it is scaled as well as after.
+* **Four operations.** Asked for; they are also the formula's four fields, so every older assignment still fits.
 * **Both kinds of bounds rather than one.** Not recorded at the time.
 * **Per setting rather than per input.** Two settings reading the same input with different scales is the use case:
   an LFO that speeds the burst up and lowers its count.
 * **The shaped signal rather than the raw one on the bar.** A first version showed the raw signal: a `SCALE` of 0.5
-  changed nothing on it.
+  changed nothing on it. The raw signal, kept as a stroke until [R-new-op-chain](#r-new-op-chain), went with the second bar.
 * **A sliding window rather than everything since opening.** A first version kept everything: after an LFO went from
   a sine to a narrower square on the same input, the range stayed the sine's. A slice of 2 s holds a whole cycle of an
   LFO down to 0.25 Hz.
 * **By hand rather than by `CENTER`** ([R-new-no-center](#r-new-no-center)). Asked for on use, the reason not
   recorded. What it took goes with it: a field of the submenu, the right click there, a message of the probe and a
   collection of readings on the web page.
-* **A frame over the screen rather than a page of its own.** It shows that the submenu is an overlay of the
-  applet's screen.
+* **The whole screen rather than a frame over the applet's** ([R-new-op-chain](#r-new-op-chain)). Asked for on use. The
+  source, the mode and four operations are six lines, all in sight without scrolling.
+* **One gauge rather than two bars** ([R-new-op-chain](#r-new-op-chain)). Asked for on use: it takes the place left on the
+  source's line.
+* **`MODE` always shown.** The request hides it for a setting that is on or off; none of those takes an input
+  (`every_assignable_setting_is_a_number`).
 * **The left encoder's click rather than the right one's, or `down`** ([R-new-submenu-left](#r-new-submenu-left)). `up`
   and `down` belong to the panel since D-046 ([R2](#r2)); the right one's opened the submenu and closed it, where every
   page now has one switch for the way in and the other for the way out (D-new-encoder-switches).
 
 ## 5. What would change our mind
 
-* `MUL` with 5 V for unity unsuited in practice (8 V envelopes, bipolar LFOs): change the reference, or make it
+* `MULT` with 5 V for unity unsuited in practice (8 V envelopes, bipolar LFOs): change the reference, or make it
   settable.
 
 ## Revisions
@@ -211,3 +244,18 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
 * What guessed the effect goes: `AssignPool`'s following of a cell that changes its kind, and the same on the host, which
   read the cells for it. The probe's `Assign` reply no longer says whether a parameter takes a number (protocol 20).
 * A patch or a file keeps the effects it was saved with; both write every one of them.
+
+<a id="r-new-op-chain"></a>
+
+### R-new-op-chain — 2026-12-19: a page of its own, up to four operations in the player's order
+
+* Asked for on use. `SCALE`, `SHIFT`, `MIN` and `MAX`, four fields in a fixed order, become operations: `MULT`, `ADD`,
+  `MIN`, `MAX`, each as many times as wanted up to four in all, in the order chosen. `EFFECT` reads `MODE`, and its `MUL`
+  `MULT`.
+* The right click no longer opens a cell's page from any field ([R-new-no-center](#r-new-no-center)) but from the source
+  alone: on an operation it goes to the value.
+* The values are finer or wider than the fields' were: a factor by 0.05, a shift by 0.05 V, a bound by 0.10 V, all over the
+  same ranges. In whole units, ±300 was first tried: `ACIDITY`'s `VCA DECAY` goes to 3 100 ms.
+* A patch saved before keeps its sound (D-060, [R-new-format-three](D-060-patch-slots-on-the-module.md#r-new-format-three)):
+  its formula becomes `MULT`, `ADD`, `MIN`, `MAX`, only those that changed something.
+* Tests: `crates/oc-core/tests/modulation.rs`.

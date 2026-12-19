@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-19 (last revision, [R7](#r7)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -129,11 +129,12 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
 * `NUM` is applied in the setting's unit: the host converts it into the millivolts that give that number
   through the setting's sweep and bounds (`App::assign_sweep`, `App::number_bounds`, whose default is the
   `ParamSpec`'s), so no applet computes it: the very number the panel gives, and a note's pitch within half a cent of
-  the panel's, the millivolt being whole. It is offered to settings that are whole numbers only, with `SCALE` and
-  `EFFECT` alone: `G1 x0.50` gives 8 steps where the other sequencer has 16. It is not offered to one a
+  the panel's, the millivolt being whole. It is offered to settings that are whole numbers only, with
+  operations in the setting's unit, the result rounded to a whole one ([R7](#r7)): `G1` through `MULT x0.50` gives 8
+  steps where the other sequencer has 16, through `ADD +1` 17. It is not offered to one a
   voltage does not move in proportion (`RATCHET`'s `FIRST`), nor to an input port; read there all the same, it is 0 V
   ([R2](#r2)).
-* Under `SET` the number is the setting's value; under `ADD` it is added, in the setting's unit; `MUL` multiplies by
+* Under `SET` the number is the setting's value; under `ADD` it is added, in the setting's unit; `MULT` multiplies by
   it. Every cell sets at first, as every input (D-035, [R6](#r6)), and an assignment stays as it is when its cell changes
   its kind. A setting that takes no number reads 0 V ([R2](#r2)).
 * `S&H` in `MODE SAMPLE` takes the trigger delay on its `IN`, to pair an edge with a CV converted after it, on the tick
@@ -172,8 +173,8 @@ it on this tick, itself and those after it on the previous one.
 * an input is offered the jacks, the clock and its reset for a trigger, the cells in use it can read, the ports, then
   the first free cell, `G3:NEW`, so that a cell is made from where it is needed. The submenu offers them in the same
   order ([R2](#r2));
-* the submenu names what a cell does, `G1:LFO`; for a number it has three fields, `INPUT`, `SCALE` and `EFFECT`, and
-  shows the number they give, `=8`, in place of the signal's bar ([R2](#r2));
+* the submenu names what a cell does, `G1:LFO`; for a number it writes the number the operations
+  give, `=8`, in place of the gauge ([R2](#r2), [R7](#r7));
 * the submenu is the applet's, so it asks through the host's pool (`AssignPool`), which the engine reads after the
   update. The left click no longer fires `RATCHET`'s burst while its submenu is open;
 * on the routing page, the ratio of a `CLK` row is a place of its own for the left encoder, after the row's source. The
@@ -352,3 +353,11 @@ be recorded here.
 
 Follows D-035's revision of the same day. An assignment no longer changes its effect with its cell's kind ([R2](#r2)), nor
 does the host read the cells to know it ([R4](#r4)).
+
+<a id="r7"></a>
+
+### R7 — 2026-12-19: a number goes through the same operations
+
+Follows D-035's revision of the same day. A number had `SCALE` alone, for a shift in volts meant nothing to it; an
+operation counts in the setting's unit, so all four serve. The cell's page opens from the source's line only, where
+[R5](#r5) had it open from any field but `CENTER`: on an operation, the right click goes to its value.

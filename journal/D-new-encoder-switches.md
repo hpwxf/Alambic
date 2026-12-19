@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-encoder-switches |
-| **Date** | 2026-12-19 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-19 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) and the fixes of each review in commits of their own |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1), [R2](#r2) and the fixes of each review in commits of their own |
 | **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R-new-global-left](D-054-global-settings-page.md#r-new-global-left)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-new-shared-sources; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
 
 ## 1. Context
@@ -80,7 +80,9 @@ removed.
 **In every applet:**
 
 * the right click on a setting opens the submenu of its input (D-035), or does the action the setting is (`REROLL`);
-  in the submenu it opens the page of the cell the input reads, and does nothing on a jack or a port, which has none; the left click closes the submenu;
+  in the submenu it opens, on the source, the page of the cell it reads, and does nothing on a jack or a port, which has
+  none; on an operation it goes to its value, and the left click comes back ([R2](#r2)); elsewhere the left click closes
+  the submenu;
 * the left click on the applet's screen opens its editor, if it has one (`MELODY`, `NOTES`, `WEAVE`, `RECORDER`),
   and closes it. An applet without one may give it a gesture of its own: `RATCHET`'s burst, `CONTOUR`'s gate,
   `DIAGNOSTIC`'s mode, the focus among `GFX DEMO`'s knobs.
@@ -151,3 +153,10 @@ submenu, which is the applet's, is closed on the release.
   `SETUP`. [R0](#r0) had kept it, for whoever reads the page rather than knows the rule.
 * A detent back from the first line is now the last thing a page does: `SCREENSAVER`, `G8`, the eighth slot, `SAVE`
   (`no_page_ends_on_a_line_that_only_leaves`).
+
+<a id="r2"></a>
+
+### R2 — 2026-12-19: one level more in the submenu
+
+Follows D-035's revision of the same day. An operation has a kind and a value on one line: the right click goes from the
+first to the second, the left one comes back, then closes the submenu. The rule is the same, two clicks undo two clicks.

@@ -5,6 +5,7 @@ use oc_core::apps::AppId;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::ratchet::burst::{Count, Model};
 use oc_core::apps::ratchet::{Setting, TRIGGER_MV, sweep};
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::modulation::{AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine_at_boot};
@@ -99,14 +100,14 @@ fn assign(engine: &mut MockEngine, setting: Setting, cv: i8, effect: Effect) {
         Some(AssignLine::Input)
     );
     turn_line(engine, AssignLine::Input, cv);
-    // From the first, whatever it was before: SET, ADD, MUL.
+    // From the first, whatever it was before: SET, ADD, MULT.
     let picked = match effect {
         Effect::Set => 0,
         Effect::Add => 1,
         Effect::Mul => 2,
     };
-    turn_line(engine, AssignLine::Effect, -2);
-    turn_line(engine, AssignLine::Effect, picked);
+    turn_line(engine, AssignLine::Mode, -2);
+    turn_line(engine, AssignLine::Mode, picked);
     close(engine);
     assert_eq!(engine.app::<RatchetApp>().assigning(), None);
 }
@@ -246,38 +247,49 @@ fn an_input_can_multiply_a_setting() {
     assert_eq!(b.len(), 1 + 2, "{b:?}");
 }
 
+/// In the open submenu, gives line `at` of the operations `kind`, its rank
+/// in the list (1 for `ADD`), and turns its value by `detents`.
+fn operation(engine: &mut MockEngine, at: u8, kind: i8, detents: i8) {
+    turn_line(engine, AssignLine::Op(at), -4);
+    turn_line(engine, AssignLine::Op(at), kind);
+    click(engine);
+    assert_eq!(
+        engine.app::<RatchetApp>().assigning(),
+        Some(AssignLine::Value(at))
+    );
+    // Slowly after the kind: a fast turn goes further a detent.
+    run(engine, 500, |_| false);
+    turn(engine, 1, detents);
+    close(engine);
+    assert_eq!(
+        engine.app::<RatchetApp>().assigning(),
+        Some(AssignLine::Op(at)),
+        "back to the operation"
+    );
+}
+
 #[test]
-fn the_signal_is_scaled_shifted_and_bounded_before_its_effect() {
+fn the_signal_goes_through_its_operations_before_its_effect() {
     let mut engine = ratchet();
     constant(&mut engine);
     set(&mut engine, Setting::Count, 0);
     click(&mut engine);
     turn_line(&mut engine, AssignLine::Input, 1);
-    turn_line(&mut engine, AssignLine::Effect, 1);
-    // SCALE 50 %, SHIFT +0.50 V: 1 V reads 1.0 V, four repeats added.
-    turn_line(&mut engine, AssignLine::Scale, -10);
-    turn_line(&mut engine, AssignLine::Shift, 10);
-    let shaped = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()).unwrap();
-    assert_eq!((shaped.scale_percent, shaped.shift_mv), (50, 500));
-    assert_eq!(shaped.shape(1_000), 1_000);
-    assert_eq!(shaped.shape(-1_000), 0, "the gain inverts nothing");
-    // MAX +0.5 V: four repeats plus two at most.
-    turn_line(&mut engine, AssignLine::Max, -95);
-    assert_eq!(
-        RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
-            .unwrap()
-            .max_mv,
-        500
-    );
-    // MIN never passes MAX.
-    turn_line(&mut engine, AssignLine::Min, 127);
-    assert_eq!(
-        RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
-            .unwrap()
-            .min_mv,
-        500
-    );
-    turn_line(&mut engine, AssignLine::Min, -100);
+    turn_line(&mut engine, AssignLine::Mode, 1);
+    // Halved, then 0.50 V up: 1 V reads 1.0 V, four repeats added.
+    operation(&mut engine, 0, 2, -10);
+    operation(&mut engine, 1, 1, 10);
+    let shaped = |engine: &MockEngine| {
+        RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()).unwrap()
+    };
+    let (half, up) = (Op::new(OpKind::Mult, 50), Op::new(OpKind::Add, 50));
+    assert_eq!(shaped(&engine).ops, Ops::of(&[half, up]));
+    assert_eq!(shaped(&engine).shape(1_000), 1_000);
+    assert_eq!(shaped(&engine).shape(-1_000), 0, "the gain inverts nothing");
+    // At most 0.5 V: four repeats plus two.
+    operation(&mut engine, 2, 4, -95);
+    let most = Op::new(OpKind::Max, 50);
+    assert_eq!(shaped(&engine).ops, Ops::of(&[half, up, most]));
     close(&mut engine);
     assert_eq!(
         engine.app::<RatchetApp>().assigning(),
@@ -491,7 +503,7 @@ fn the_timeline_follows_the_burst_under_way() {
 }
 
 #[test]
-fn the_submenu_is_a_frame_over_the_main_screen() {
+fn the_submenu_takes_the_whole_screen_in_a_frame() {
     use oc_core::platform::Display as _;
     let mut engine = ratchet();
     set(&mut engine, Setting::Count, 0);
@@ -503,53 +515,64 @@ fn the_submenu_is_a_frame_over_the_main_screen() {
     // No activity on top: the title bar's lights are covered; left of
     // them, the engine's marks of the slots (journal/D-046).
     assert!((oc_core::gfx::controls::TITLE_LEFT..128).all(|x| !frame.pixel(x, 0)));
-    // The frame's sides and bottom, and the edge broken by the title.
-    assert!(frame.pixel(0, 30) && frame.pixel(127, 30) && frame.pixel(64, 53));
+    // The frame's sides down to the last row, and the edge broken by the
+    // title.
+    assert!(frame.pixel(0, 30) && frame.pixel(127, 30));
+    assert!((0..128).all(|x| frame.pixel(x, 63)));
     assert!(frame.pixel(64, 3) && !frame.pixel(5, 3));
-    // Under it, the bottom of the timeline: its baseline.
-    assert!(frame.pixel(64, 63) && !frame.pixel(64, 54));
+    // Nothing of the applet's screen under the last line.
+    assert!((1..127).all(|x| (36..63).all(|y| !frame.pixel(x, y))));
 }
 
 #[test]
-fn the_bars_show_the_signal_and_the_setting_it_moves() {
+fn the_gauge_shows_the_signal_above_and_the_setting_under() {
     use oc_core::platform::Display as _;
     let mut engine = ratchet();
     assign(&mut engine, Setting::Count, 1, Effect::Add);
-    engine.parts_mut().0.patch(CvChannel::One, 5_000);
     set(&mut engine, Setting::Count, 0);
     click(&mut engine);
-    for millivolts in [1_000, 5_000] {
+    let frame_at = |engine: &mut MockEngine, millivolts| {
         engine.parts_mut().0.patch(CvChannel::One, millivolts);
         engine.clock().advance(1_000);
         engine.tick();
-    }
-    let frame = engine.parts_mut().4.frame_mut().clone();
-    // The signal bar, x 26 to 123 for -10 V to +10 V: 5 V near x 99, the
-    // reading a stroke taller than the bar, the signal (unscaled) a band from
-    // 0 V (x 74); the readings seen, 1 V to 5 V, a line along the top.
-    let stroke: Vec<i32> = (26..124).filter(|&x| frame.pixel(x, 32)).collect();
+        engine.parts_mut().4.frame_mut().clone()
+    };
+    let lit = |frame: &oc_core::framebuffer::FrameBuffer, y| {
+        (44..126)
+            .filter(|&x| frame.pixel(x, y))
+            .collect::<Vec<i32>>()
+    };
+    frame_at(&mut engine, 1_000);
+    let frame = frame_at(&mut engine, 5_000);
+    // Above the axis (row 12), x 46 to 122 for -10 V to +10 V: 5 V near
+    // x 103, a cursor of three pixels taller than the ends.
+    let above = lit(&frame, 8);
     assert!(
-        stroke.len() == 1 && (97..=99).contains(&stroke[0]),
-        "{stroke:?}"
+        above.len() == 3 && (102..=103).contains(&above[1]),
+        "{above:?}"
     );
-    assert!(frame.pixel(stroke[0], 40));
-    assert!(frame.pixel(76, 35) && frame.pixel(95, 37) && !frame.pixel(72, 35));
-    assert!(frame.pixel(85, 33) && !frame.pixel(76, 33));
-    // The setting's bar, x 26 to 123 for 1 to 33 (GATE) repeats: the
-    // panel's 4 a tick at x 35, 4 + 4 x 5 V (23 or 24 as the converter
-    // reads) a block near x 94, the stretch between a band.
-    assert!(frame.pixel(35, 43) && frame.pixel(35, 51));
-    let block: Vec<i32> = (36..123).filter(|&x| frame.pixel(x, 44)).collect();
-    assert!(
-        block.len() == 3 && (90..=97).contains(&block[1]),
-        "{block:?}"
+    // On it, nothing but the ends and the swing seen, 0 V to 5 V.
+    let axis = lit(&frame, 12);
+    assert_eq!((axis[0], axis[axis.len() - 1]), (46, 122), "{axis:?}");
+    let swing = &axis[1..axis.len() - 1];
+    assert!((83..=88).contains(&swing[0]), "{axis:?}");
+    assert!((102..=103).contains(&swing[swing.len() - 1]), "{axis:?}");
+    assert_eq!(
+        usize::try_from(swing[swing.len() - 1] - swing[0]).unwrap() + 1,
+        swing.len(),
+        "one stretch"
     );
-    assert!(frame.pixel(60, 46) && !frame.pixel(60, 44));
-    // Halved by SCALE, the signal ends near 2.5 V (x 86), the reading stays.
-    turn_line(&mut engine, AssignLine::Scale, -10);
-    let frame = engine.parts_mut().4.frame_mut().clone();
-    assert!(frame.pixel(80, 35) && !frame.pixel(92, 35));
-    assert!(frame.pixel(stroke[0], 32) && frame.pixel(stroke[0], 40));
+    // Under it, for 1 to 33 (GATE) repeats: the panel's 4 a stroke at x 53,
+    // 4 + 4 x 5 V (23 or 24 as the converter reads) a cursor near x 99.
+    let under = lit(&frame, 16);
+    assert_eq!(under.len(), 1 + 3, "{under:?}");
+    assert_eq!(under[0], 53);
+    assert!((97..=101).contains(&under[2]), "{under:?}");
+    // Halved, the signal still shows as it comes: the setting moves less.
+    operation(&mut engine, 0, 2, -10);
+    let frame = frame_at(&mut engine, 5_000);
+    assert_eq!(lit(&frame, 8), above);
+    assert!(lit(&frame, 16)[2] < 80);
 }
 
 #[test]
