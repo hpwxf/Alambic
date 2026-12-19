@@ -579,11 +579,7 @@ impl SupersawApp {
 /// The bank's two sides, all seven voices on each with `STEREO OFF`, and its
 /// sub-octave, on A to C by default; a route may turn one off to free the
 /// jack (journal/D-046). Named by what they carry, not by the jack.
-const PORTS: [Port; 3] = [
-    Port::audio("L/MONO"),
-    Port::audio("R/MONO"),
-    Port::audio("SUB"),
-];
+const PORTS: [Port; 3] = [Port::audio("L"), Port::audio("R"), Port::audio("SUB")];
 
 impl App for SupersawApp {
     /// Nothing computed at start: the constant is the applet.

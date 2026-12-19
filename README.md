@@ -140,9 +140,9 @@ name above it:
 
 ```
              1:ENTROPIC
-RESO      <- RANDOM        ACIDITY's RESO reads ENTROPIC's RANDOM
+RESO      <- RAND          ACIDITY's RESO reads ENTROPIC's RAND
              3:RATCHET
-GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
+GATE      <- BRST          ACIDITY's GATE reads RATCHET's BRST
 ```
 
 * The left encoder scrolls the list, the right one picks a choice on the
@@ -460,9 +460,9 @@ to violet, named where a colour is), `BAND` (a noise that plays notes),
 `BYTE` (bytebeats). The second page is its resonant filter (`OFF` at start,
 `LP`, `BP`, `HP`) and `CRUSH`; the third the envelope a trigger on `TRIG`
 starts (`DECAY`), the level, a `LOOP` that repeats the noise, and the rate
-of `RANDOM`. The noise comes out on `OUT` (A); `RANDOM` (B) is a random
+of `RAND`. The noise comes out on `OUT` (A); `RAND` (B) is a random
 control voltage, 0 to 5 V, which any other applet's setting can read
-without a cable (`1:RANDOM`). `CV1` moves the cutoff and `CV2` the
+without a cable (`1:RAND`). `CV1` moves the cutoff and `CV2` the
 frequency at start, at one volt per octave. Under the settings, the noise
 is drawn as it sounds: its spectrum in bands half an octave apart and the
 distribution of its levels.

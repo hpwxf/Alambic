@@ -10,8 +10,8 @@ width, mono or stereo spread, and a sub-octave sawtooth. It lives in the
 
 | Port | Default | What it carries |
 |---|---|---|
-| `L/MONO` | A | all seven voices with `STEREO OFF`, or the centre voice and three side voices (left half) with `STEREO ON` |
-| `R/MONO` | B | all seven voices with `STEREO OFF`, or the centre voice and the other three side voices (right half) with `STEREO ON` |
+| `L` | A | all seven voices with `STEREO OFF` (patch it alone for mono), or the centre voice and three side voices (left half) with `STEREO ON` |
+| `R` | B | all seven voices with `STEREO OFF`, or the centre voice and the other three side voices (right half) with `STEREO ON` |
 | `SUB` | C | a sawtooth an octave below the fundamental, whatever `SHAPE` is set to |
 
 Output D is left free at 0 V. Every output port can be routed to another jack
@@ -37,7 +37,7 @@ external VCA or assign an envelope to `LEVEL` with `MUL` to shape its notes.
   sawtooth, keeping the loudness steady; `WIDTH` sets that pulse's width from
   a square at 50 % down to 5 %. `SUB` stays a pure sawtooth throughout.
 * **Stereo**: with `STEREO ON`, the six side voices split evenly between
-  `L/MONO` and `R/MONO` (a wide, a middle and a narrow voice on each side, of
+  `L` and `R` (a wide, a middle and a narrow voice on each side, of
   mixed signs), with the centre voice present on both.
 
 ## Settings
@@ -55,7 +55,7 @@ scroll bar on the left.
 | 1 | `SHAPE` | 0–100 % | 0 % | blends each voice from a sawtooth into a pulse |
 | 1 | `WIDTH` | 5–50 % | 50 % | the pulse's width at `SHAPE` 100 %, a square at 50 % (PWM through its input) |
 | 2 | `LEVEL` | 0–3 V | 1.0 V | the peak level of one sawtooth, the bank scaled to match |
-| 2 | `STEREO` | `OFF` / `ON` | `OFF` | whether `L/MONO` and `R/MONO` carry all seven voices or left and right halves |
+| 2 | `STEREO` | `OFF` / `ON` | `OFF` | whether `L` and `R` carry all seven voices or left and right halves |
 
 ## CV inputs
 

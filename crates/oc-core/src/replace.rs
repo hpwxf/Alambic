@@ -276,7 +276,7 @@ impl ReplacePage {
             let top = row * ROW_HEIGHT;
             match line {
                 // Over the other's ends, so that its name reads with them:
-                // `1:ENTROPIC` above `RANDOM`; moved left if it would pass
+                // `1:ENTROPIC` above `RAND`; moved left if it would pass
                 // the right edge.
                 Row::Other(other) => {
                     let mut name = TextBuf::<16>::new();
@@ -344,7 +344,7 @@ mod tests {
     use crate::framebuffer::FrameBuffer;
     use crate::platform::Button;
 
-    /// `RATCHET` in slot 0, with the focus, its `BURST` clocking `MELODY`
+    /// `RATCHET` in slot 0, with the focus, its `BRST` clocking `MELODY`
     /// in slot 1 and `RATCHET` in slot 2, its own `CLOCK` reading slot 1's
     /// `GATE`.
     fn linked() -> AppHost {
@@ -375,7 +375,7 @@ mod tests {
             wire(2, End::Port(1), End::Input(0)),
         ];
         assert!(rows(&host, 0).eq(expected));
-        assert_eq!(End::Port(1).name(&host, Other::Slot(0)), "BURST");
+        assert_eq!(End::Port(1).name(&host, Other::Slot(0)), "BRST");
         assert_eq!(End::Input(0).name(&host, Other::Slot(1)), "CLOCK");
         assert_eq!(End::Port(3).name(&host, Other::Slot(1)), "GATE");
         assert_eq!(
@@ -392,7 +392,7 @@ mod tests {
         page.open(AppId::Tone);
         page.update(&ButtonEvents::default(), [9, 0], &host);
         assert_eq!(page.first, 0, "five rows fit: nothing to scroll");
-        // `MELODY` in slot 3 too, clocked and reset by `BURST`: eight rows.
+        // `MELODY` in slot 3 too, clocked and reset by `BRST`: eight rows.
         host.select_at(3, AppId::Melody);
         let burst = InputSource::Lane { slot: 0, port: 1 };
         host.set_input(3, 0, burst).unwrap();

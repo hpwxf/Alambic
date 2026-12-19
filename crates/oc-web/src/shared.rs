@@ -23,7 +23,7 @@ use crate::{Message, MessageKind, frame};
 pub struct SharedView {
     clock: Option<ClockEntry>,
     cells: Vec<CellEntry>,
-    /// The instances' port names, by which a setting names one (`1:BURST`).
+    /// The instances' port names, by which a setting names one (`1:BRST`).
     ports: PortNames,
     /// The ports that carry a level, as the settings name them.
     lanes: Vec<String>,
@@ -313,7 +313,7 @@ mod tests {
         let triggers = view.field_choices(2, "IN");
         assert_eq!(triggers[..3], ["OFF", "TR1", "TR2"]);
         let offered = |list: &[String], name: &str| list.iter().any(|choice| choice == name);
-        assert!(offered(&triggers, "CLKx4") && offered(&triggers, "1:BURST"));
+        assert!(offered(&triggers, "CLKx4") && offered(&triggers, "1:BRST"));
         let levels = view.field_choices(2, "SOURCE");
         assert!(offered(&levels, "CV1") && !offered(&levels, "CLKx4"));
         assert!(view.set_request(1, "VALUE", "many").is_err());

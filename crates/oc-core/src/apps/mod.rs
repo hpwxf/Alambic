@@ -127,29 +127,48 @@ impl PortSignal {
 /// to a jack or nowhere (journal/D-046).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Port {
-    /// The name its routing page shows.
+    /// The name its routing page shows, of [`Port::NAME_LETTERS`] at most.
     pub name: &'static str,
     /// What it carries.
     pub signal: PortSignal,
 }
 
 impl Port {
+    /// The most letters a port's name has, so that it is written whole after
+    /// its slot wherever an input names it (`=1:NOTE`, journal/D-048).
+    ///
+    /// A longer one does not compile:
+    ///
+    /// ```
+    /// # use oc_core::apps::Port;
+    /// const PORT: Port = Port::cv("RAND");
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use oc_core::apps::Port;
+    /// const PORT: Port = Port::cv("RANDOM");
+    /// ```
+    pub const NAME_LETTERS: usize = 4;
+
     /// A port named `name` that carries a level.
     #[must_use]
     pub const fn cv(name: &'static str) -> Self {
-        Self {
-            name,
-            signal: PortSignal::Cv,
-        }
+        Self::new(name, PortSignal::Cv)
     }
 
     /// A port named `name` that carries a sound.
     #[must_use]
     pub const fn audio(name: &'static str) -> Self {
-        Self {
-            name,
-            signal: PortSignal::Audio,
-        }
+        Self::new(name, PortSignal::Audio)
+    }
+
+    /// A port, its name within the bound.
+    const fn new(name: &'static str, signal: PortSignal) -> Self {
+        assert!(
+            name.len() <= Self::NAME_LETTERS,
+            "an output's name has four letters at most"
+        );
+        Self { name, signal }
     }
 }
 

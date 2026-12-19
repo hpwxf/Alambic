@@ -287,7 +287,7 @@ impl Instances {
     }
 
     /// How the routing page names what input `code` reads: an instance's
-    /// port by its slot and name, `1:BURST`, the module's clock by its ratio,
+    /// port by its slot and name, `1:BRST`, the module's clock by its ratio,
     /// `CLKx4`, one of its cells, `G1`.
     #[must_use]
     pub fn source_label(&self, code: u8) -> String {

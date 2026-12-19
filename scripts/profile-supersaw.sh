@@ -12,8 +12,8 @@
 # DETUNE, both added (journal/D-045): patch a signal into them, noise will
 # do. With INSTANCES above one, the instances run side by side
 # (`cargo probe add`), each set and assigned the same; with two, the first
-# keeps L/MONO, R/MONO and SUB on A to C and the second plays its L/MONO on
-# D; with more, each plays its L/MONO alone, on A, B, C and D in turn. The
+# keeps L, R and SUB on A to C and the second plays its L on
+# D; with more, each plays its L alone, on A, B, C and D in turn. The
 # other instances stop first: the profile is of these alone. A probe
 # command refused stops the script with the probe's error.
 set -euo pipefail

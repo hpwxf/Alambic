@@ -286,7 +286,6 @@ fn a_port_is_named_whole_where_it_sets_and_short_beside_a_value() {
     };
     // The panel's value gives its room to the name of what replaces it.
     assert_eq!(written(Effect::Set, Some("NOTE")), "=1:NOTE");
-    assert_eq!(written(Effect::Set, Some("L/MONO")), "=1:L/MON");
     assert_eq!(
         written(Effect::Set, None),
         "=1:--",

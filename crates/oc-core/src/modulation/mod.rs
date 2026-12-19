@@ -286,11 +286,6 @@ pub const fn usable_range(
 /// Radius of the mark of a setting that can take an input and has none.
 const INPUT_MARK_RADIUS: i32 = 2;
 
-/// The most letters of a port's name the main screen writes after `=` and
-/// its slot (`=1:NOTE`, journal/D-048): eight characters in all, in the
-/// room a setting's value leaves, which an input that sets does not show.
-pub const SCREEN_PORT_LETTERS: usize = 5;
-
 /// `name` in the two characters left beside a setting's value, for a port
 /// that adds or multiplies (`+1:NO`): its first two letters, or its first
 /// and the digit it ends by, which tells `OUT1` from `OUT2`.
@@ -404,21 +399,15 @@ impl Source {
         }
     }
 
-    /// Writes its name: `CV1`; the slot from 1 and the first `letters`
-    /// of `port_name`, the name of the port it reads (`1:NOTE`, `1:NOT`),
-    /// `1:--` without one, a port that is no more; or the cell and what it
-    /// does, if `port_name` says it (`G1:LFO`, `G1`).
-    pub fn write_name<const N: usize>(
-        self,
-        out: &mut TextBuf<N>,
-        port_name: Option<&str>,
-        letters: usize,
-    ) {
+    /// Writes its name: `CV1`; the slot from 1 and `port_name`, the name of
+    /// the port it reads (`1:NOTE`), `1:--` without one, a port that is no
+    /// more; or the cell and what it does, if `port_name` says it (`G1:LFO`,
+    /// `G1`).
+    pub fn write_name<const N: usize>(self, out: &mut TextBuf<N>, port_name: Option<&str>) {
         let _ = match self {
             Self::Jack(channel) => write!(out, "CV{}", channel.index() + 1),
             Self::Lane { slot, .. } => {
                 let name = port_name.unwrap_or("--");
-                let name = name.get(..letters).unwrap_or(name);
                 write!(out, "{}:{name}", u32::from(slot) + 1)
             }
             Self::Global(cell) => match port_name {
@@ -629,7 +618,7 @@ impl Assign {
         }
         let brief = port_name.filter(|_| !self.sets()).map(brief_name);
         let name = brief.as_ref().map(TextBuf::as_str).or(port_name);
-        source.write_name(out, name, SCREEN_PORT_LETTERS);
+        source.write_name(out, name);
     }
 
     /// The value of `line` as the submenu shows it: the input (`CV1`; for a
@@ -643,7 +632,7 @@ impl Assign {
         let _ = match line {
             AssignLine::Input => match self.input {
                 Some(source) => {
-                    source.write_name(&mut out, None, usize::MAX);
+                    source.write_name(&mut out, None);
                     Ok(())
                 }
                 None => write!(out, "--"),

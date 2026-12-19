@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-19 (last revision, [R-new-replace-left](#r-new-replace-left)) |
+| **Date** | 2026-12-19 (last revision, [R-new-four-letters](#r-new-four-letters)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-four-letters](#r-new-four-letters): branch `shared-sources`, step 28 |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058); the module's own sources beside the applets' ports (D-new-shared-sources); a patch saved before ports were shaped still reads (D-060, D-050) |
 
 ## 1. Context
@@ -83,6 +83,11 @@ Needs that appeared since:
 * the first two letters, which leave `OUT1` and `OUT2` the same;
 * **two characters, the last digit kept when there is one**, `+1:NO`, `+1:O2`.
 
+**How long a port's name may be** ([R-new-four-letters](#r-new-four-letters)):
+
+* any length, cut to five letters on the applet's screen and in the submenu, to six on the routing page;
+* **four letters, for every output of every applet**, refused by the compiler past that.
+
 **Where an input port reads an internal port** ([R2](#r2)):
 
 * **in the instance's input map**, each lane reading a jack or an internal port;
@@ -145,8 +150,10 @@ Needs that appeared since:
 
 **Names** ([R1](#r1)): a port is named by its slot, 1 to 4, and its name, `1:NOTE`.
 
-* Under `SET`, the applet's screen writes `=1:NOTE` in the place of the panel's value: eight characters, at most five
-  letters of the name (`SCREEN_PORT_LETTERS`), `=1:--` for a port that no longer exists.
+* An output's name has four letters at most (`Port::NAME_LETTERS`), so every screen writes it whole
+  ([R-new-four-letters](#r-new-four-letters)). A longer one does not compile. An input's (`CLOCK`, `STRIKE`) is free: only
+  its own app's routing page and `REPLACE` write it.
+* Under `SET`, the applet's screen writes `=1:NOTE` in the place of the panel's value, `=1:--` for a port that no longer exists.
 * Under `ADD` or `MUL` the value stays, and the name beside it takes two characters: its first two letters, or the
   first and the digit it ends by (`+1:NO`, `*1:O2`, [R-new-shaped-ports](#r-new-shaped-ports)). The submenu gives it whole.
 * The probe reads `1:note` (case ignored) or `1:#1` by rank, and the other fields as a jack's.
@@ -246,13 +253,17 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
   the slot's own end's; on each line it does not fit 128 pixels.
 * **Both ways rather than the others' links alone** ([R5](#r5)). The links the applet reads are
   lost on either choice; the page is where the player learns it.
+* **Four letters rather than a name cut where it does not fit** ([R-new-four-letters](#r-new-four-letters)). Cut, one
+  port read `RANDO` on the applet's screen and `RANDOM` on the routing page. A short name reads the same there, in the
+  submenu, in a file and in the probe.
 
 ## 5. What would change our mind
 
 * The bus passed to each instance costing visibly in ITCM or stack (`cargo xtask size`).
 * An effect with an audio input: route `Audio` ports in the voices' path, which will revise D-044 and D-046.
-* Two ports of one applet whose first five letters are the same, or whose two characters are: an abbreviation
-  declared by the port ([R1](#r1), [R-new-shaped-ports](#r-new-shaped-ports)).
+* Two ports of one applet whose two characters are the same: an abbreviation declared by the port
+  ([R-new-shaped-ports](#r-new-shaped-ports)).
+* An output no four letters name clearly: a longer name beside the short one, for the routing page.
 * A feedback of an applet on itself heard as a fault: its own ports named apart in the list ([R-new-shaped-ports](#r-new-shaped-ports)).
 * A source whose low level stays above 1 V (a pitch taken as a clock): a threshold per port ([R2](#r2)).
 * A wanted cycle whose cut surprises in use: a cut chosen on the routing page ([R3](#r3)).
@@ -379,3 +390,15 @@ Drifts between the text and the code, found on consolidation:
 
 * The left click, which did nothing on that page, leaves it as `CANCEL` does, whatever the choice picked, back to the
   applet kept (D-new-encoder-switches). The right click still does the choice picked.
+
+<a id="r-new-four-letters"></a>
+
+### R-new-four-letters — 2026-12-19: an output's name has four letters at most
+
+* Asked for on use. Four ports were longer: `ENTROPIC`'s `RANDOM` becomes `RAND` (D-061), `RATCHET`'s `BURST` `BRST`
+  (D-032), `SUPERSAW`'s `L/MONO` and `R/MONO` `L` and `R` (D-037). `SCREEN_PORT_LETTERS` and the two other cuts go, with the
+  `letters` argument of `Source::write_name`.
+* **No alias for the old names**, as asked. A patch finds an output by its name's hash (D-060): one saved before leaves the
+  renamed outputs at `OFF` and loads `IN PART`. What reads a port keeps its source there, kept by rank. A file names both
+  (D-050): the lines that cite an old name are skipped and said.
+* Tests: `every_output_has_a_name_of_four_letters_at_most`, a `compile_fail` example on `Port::NAME_LETTERS`.

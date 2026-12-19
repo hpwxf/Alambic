@@ -74,7 +74,7 @@ fn note_from(port: u8) -> Assign {
 }
 
 /// `RATCHET` in slot 0, with the focus; `MELODY` in slot 1, clocked by
-/// `RATCHET`'s `BURST`; `SUPERSAW` in slot 2, its `NOTE` set by
+/// `RATCHET`'s `BRST`; `SUPERSAW` in slot 2, its `NOTE` set by
 /// `RATCHET`'s `THRU`.
 fn linked() -> MockEngine {
     let mut engine = mock_engine(0);
@@ -268,8 +268,8 @@ fn a_host_replacing_the_applet_closes_the_page() {
 #[test]
 fn a_trigger_port_that_follows_a_linked_lane_is_listed_too() {
     let mut engine = linked();
-    // `ACIDITY` in slot 3, its `GATE` on `RATCHET`'s `BURST`: its `STRIKE`,
-    // at `OFF`, follows `GATE`, so strikes from `BURST` too.
+    // `ACIDITY` in slot 3, its `GATE` on `RATCHET`'s `BRST`: its `STRIKE`,
+    // at `OFF`, follows `GATE`, so strikes from `BRST` too.
     assert!(engine.select_app_at(3, AppId::Acidity));
     engine
         .apps_mut()

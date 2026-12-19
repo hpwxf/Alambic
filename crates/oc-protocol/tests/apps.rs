@@ -504,7 +504,7 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
             outputs: [Some(2), Some(3), None, None],
             inputs: [InputSource::Jack(0); 4],
             levels: [false; 4],
-            names: ["L/MONO", "R/MONO", "SUB", ""],
+            names: ["L", "R", "SUB", ""],
         }
     );
 
@@ -578,7 +578,7 @@ fn an_input_port_reads_its_own_ports_but_no_sound() {
         ),
         Reply::Done
     );
-    // RATCHET's CLOCK may read its own BURST, a tick late, but neither
+    // RATCHET's CLOCK may read its own BRST, a tick late, but neither
     // SUPERSAW's ports, which carry sound, nor one it has not (journal/D-048).
     assert!(matches!(
         ask(
@@ -841,7 +841,7 @@ fn a_description_ends_with_the_ports() {
         ports,
         [
             (true, "THRU".to_owned(), false),
-            (true, "BURST".to_owned(), false),
+            (true, "BRST".to_owned(), false),
             (false, "CLOCK".to_owned(), true),
         ]
     );
@@ -882,10 +882,10 @@ fn an_input_reads_only_a_level_port() {
             set(&mut server, &mut engine, 0, 1),
             Reply::Assign { assign, .. } if assign.input == Source::lane(0, 1)
         ),
-        "RATCHET's own BURST"
+        "RATCHET's own BRST"
     );
     for (slot, port, why) in [
-        (2, 0, "SUPERSAW's L/MONO, a sound"),
+        (2, 0, "SUPERSAW's L, a sound"),
         (1, 3 + 1, "past MELODY's last port"),
         (3, 0, "an empty slot"),
     ] {

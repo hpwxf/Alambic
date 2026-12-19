@@ -639,7 +639,7 @@ fn route(session: &mut Session, query: &str, routes: &[String]) -> anyhow::Resul
     let position = position(query)?;
     let description = session.describe(Target::Instance(position))?;
     let instances = session.instances()?;
-    // The instances' ports, by which an input names one (`1:BURST`).
+    // The instances' ports, by which an input names one (`1:BRST`).
     let ports = apps::PortNames::of(&instances);
     let mut instance = instances
         .into_iter()

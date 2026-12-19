@@ -1,4 +1,4 @@
-//! `ENTROPIC` in the engine (journal/D-061): its `RANDOM` port is a level
+//! `ENTROPIC` in the engine (journal/D-061): its `RAND` port is a level
 //! another instance's setting reads without a cable, which its audio `OUT`
 //! is not.
 
@@ -14,7 +14,7 @@ fn tick(engine: &mut MockEngine) {
     engine.tick();
 }
 
-/// `ENTROPIC` in the first slot (`OUT` on A, `RANDOM` on B), `ACIDITY` in
+/// `ENTROPIC` in the first slot (`OUT` on A, `RAND` on B), `ACIDITY` in
 /// the second.
 fn entropic_and_acidity() -> MockEngine {
     let mut engine = mock_engine(0);
@@ -53,9 +53,6 @@ fn acidity_s_resonance_follows_entropic_s_random() {
 fn the_audio_out_is_not_offered_the_random_is() {
     let engine = entropic_and_acidity();
     let offered: Vec<_> = engine.apps().bus().sources().collect();
-    assert!(
-        offered.contains(&Source::Lane { slot: 0, port: 1 }),
-        "RANDOM"
-    );
+    assert!(offered.contains(&Source::Lane { slot: 0, port: 1 }), "RAND");
     assert!(!offered.contains(&Source::Lane { slot: 0, port: 0 }), "OUT");
 }

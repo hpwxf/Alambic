@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-037 |
-| **Date** | 2026-12-06 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-19 (last revision, [R-new-left-right](#r-new-left-right)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `69e54f3` (ADR, plan `docs/plan/etape-8-supersaw.md`); implementation in the lots of step 8 (`d1aaa57`, `3502881`) and step 9; revisions: see [R1](#r1) to [R8](#r8) |
+| **Commits** | `69e54f3` (ADR, plan `docs/plan/etape-8-supersaw.md`); implementation in the lots of step 8 (`d1aaa57`, `3502881`) and step 9; revisions: see [R1](#r1) to [R8](#r8); [R-new-left-right](#r-new-left-right): branch `shared-sources`, step 28 |
 | **Relations** | the first oscillator on D-033's audio path; adds an applet to D-021; its inputs through D-036's `oc_core::modulation` ([R1](#r1)); computed in `f32` since D-039 ([R7](#r7)); a generator of D-044 ([R6](#r6)), its DSP in `oc-dsp`; outputs through D-027's calibration; ports routed by D-046; `SHAPE`, `WIDTH`, `NOTE` and `LEVEL` shared with `ACIDITY` (D-051, D-052); the study in `docs/audio/` |
 
 ## 1. Context
@@ -86,10 +86,10 @@ Facts for this choice:
 The applet's usage (settings, ranges, defaults, screen, probe) is in its guide,
 [`crates/oc-core/src/apps/supersaw/README.md`](../crates/oc-core/src/apps/supersaw/README.md).
 
-**Outputs:** three audio ports, `L/MONO` (A by default), `R/MONO` (B) and `SUB` (C), each routed to a jack or off
+**Outputs:** three audio ports, `L` (A by default), `R` (B) and `SUB` (C), each routed to a jack or off
 (D-046); D is left free.
 
-* `STEREO OFF` (at start): `L/MONO` and `R/MONO` carry all seven voices.
+* `STEREO OFF` (at start): `L` and `R` carry all seven voices.
 * `STEREO ON`: the centre voice on both, the six others split, a wide, a middle and a narrow one on each side, of
   mixed signs (left: −0.110, −0.020, +0.062; right: −0.063, +0.020, +0.107).
 * `SUB`: a PolyBLEP sawtooth an octave below, without the high-pass, at the same level.
@@ -296,3 +296,10 @@ Drifts between the text and the code, found on consolidation:
   with `ACIDITY` (D-051).
 * `SUPERSAW` sits in the menu's `SOUND` column (D-021, revision of 2026-11-26), no longer at the end of a list above
   `SETUP`.
+
+<a id="r-new-left-right"></a>
+
+### R-new-left-right — 2026-12-19: the ports `L/MONO` and `R/MONO` are named `L` and `R`
+
+* An output's name has four letters at most (D-048, its revision of the same day). That either one carries the whole bank
+  with `STEREO OFF` is the guide's to say.

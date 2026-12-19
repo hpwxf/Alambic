@@ -722,8 +722,8 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    Slots (journal/D-046, protocol 10): with `SUPERSAW` running,
    `cargo probe add ratchet` prints `@2 RATCHET` (the first empty slot; slots
    count from 1) and its mark appears left of the title; `cargo probe instances` lists the
-   four slots, `@1` with `L/MONO -> A`, `R/MONO -> B`, `SUB -> C`, `@2` with
-   `THRU -> D`, `BURST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `-`; `cargo probe select scope @4`
+   four slots, `@1` with `L -> A`, `R -> B`, `SUB -> C`, `@2` with
+   `THRU -> D`, `BRST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `-`; `cargo probe select scope @4`
    fills the last one, which gets no output (`SUPERSAW` and `RATCHET` hold
    them all);
    `cargo probe route @1 sub=off` frees C, `cargo probe route @2 burst=c`
@@ -1194,7 +1194,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    open and `EFFECT SET`. Closed: the row reads `=1:NOTE`, no note of its
    own.
 2. `MELODY`'s `NOTE` routed to A, a tuner on A and another on the jack
-   `SUPERSAW` is given (route `L/MONO` to B, freeing it on `MELODY`'s
+   `SUPERSAW` is given (route `L` to B, freeing it on `MELODY`'s
    page): the two show the same notes, step by step, with no lag heard;
    `SUPERSAW`'s own `NOTE` no longer matters.
 3. `MELODY`'s `NOTE` back to `OFF`: `SUPERSAW` still plays the melody.
@@ -1208,13 +1208,13 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    sine for a sound, a staircase for a level, a pulse for a trigger).
 
 6. Internal clock: `RATCHET` in slot 1 on `TR1`, `MELODY` in slot 2, its
-   routing page: `CLOCK` turned past `TR4` reads `1:THRU`, `1:BURST`, then
+   routing page: `CLOCK` turned past `TR4` reads `1:THRU`, `1:BRST`, then
    `MELODY`'s own `2:NOTE` to `2:GATE`. `CLOCK <- 1:THRU`, a clock on `TR1` only: `MELODY`
-   steps on each one; `1:BURST`, it steps on every trigger of the burst.
+   steps on each one; `1:BRST`, it steps on every trigger of the burst.
    `RATCHET` replaced by `-`: `MELODY` stops. `RESET` turned all the
    way down reads `OFF`: a trigger on `TR2` no longer resets `MELODY`.
    `cargo probe route @2 clock=1:burst` sets it; `instances` prints
-   `CLOCK <- 1:BURST`.
+   `CLOCK <- 1:BRST`.
 
 7. A port shaped: `MELODY` in slot 1 clocked, `SUPERSAW` in slot 2, `NOTE`
    on `1:NOTE`, `EFFECT` turned to `ADD` and `SCALE` to `x0.50`: the row
@@ -1440,8 +1440,8 @@ a scope.
    buzzing. `CRUSH`: the histogram in steps. `LOOP`: a pitch at its rate.
 7. `TRIG` and `DECAY`: a clock on `TR1`, `DECAY` 64 ms: a hat or a snare,
    no click at the strike; `DECAY` `OFF`: the noise plays on.
-8. `RANDOM` on B into a scope: a new level 0–5 V at `RND RATE`, or at each
-   `TRIG` at `TRIG`; `ACIDITY` in another slot, its `RESO` on `1:RANDOM`:
+8. `RAND` on B into a scope: a new level 0–5 V at `RND RATE`, or at each
+   `TRIG` at `TRIG`; `ACIDITY` in another slot, its `RESO` on `1:RAND`:
    the resonance follows.
 
 ### 9.3q — Recorder (journal/D-062)
@@ -1632,7 +1632,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 
 ### 9.3v — Shared sources (journal/D-new-shared-sources)
 
-1. The internal clock: `RATCHET` in slot 1, `BURST` on A, a scope on it. Its
+1. The internal clock: `RATCHET` in slot 1, `BRST` on A, a scope on it. Its
    routing page (long `up`): `CLOCK` turned past `TR4` reads `CLKx1`, then
    `RST`. On `CLK`, the left encoder's next detent lights `x1`; turned to
    `x4`, A gives eight bursts a second, with nothing plugged into `TR1`.

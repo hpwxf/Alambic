@@ -125,7 +125,7 @@ impl EntropicVoice {
         }
     }
 
-    /// The level `RANDOM` holds: the generator's second lane.
+    /// The level `RAND` holds: the generator's second lane.
     #[must_use]
     pub const fn random(&self) -> MilliVolts {
         self.coefficients.random

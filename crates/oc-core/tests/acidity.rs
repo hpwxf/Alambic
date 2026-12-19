@@ -169,7 +169,7 @@ fn env_is_read_by_another_instance_as_its_jack_carries_it() {
     assert_eq!(
         offered,
         [0, 1].map(|slot| Source::Lane { slot, port: 1 }),
-        "ENV, then ENTROPIC's RANDOM, never an OUT"
+        "ENV, then ENTROPIC's RAND, never an OUT"
     );
     let mut player = oc_core::playback::Player::new(48_000);
     let (mut highest, mut lowest) = (0, i32::MAX);

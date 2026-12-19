@@ -157,7 +157,7 @@ pub fn parse_input_source(
     }
     if text.contains(':') {
         let (slot, port) = parse_lane(&text.to_ascii_lowercase(), ports)
-            .ok_or_else(|| format!("{text}: a slot and a port's name, as 1:burst"))?;
+            .ok_or_else(|| format!("{text}: a slot and a port's name, as 1:brst"))?;
         return InputSource::lane(slot, port).ok_or_else(|| format!("{text}: no such port"));
     }
     if let Some(clock) = parse_clock(text) {
@@ -226,7 +226,7 @@ pub fn parse_jack(text: &str, trigger: bool) -> Result<u8, String> {
 }
 
 /// Where an instance's ports go, one per line: `SUB -> OFF`, `CLOCK <- TR2`,
-/// `CLOCK <- 1:BURST` for an instance's port `ports` names.
+/// `CLOCK <- 1:BRST` for an instance's port `ports` names.
 #[must_use]
 pub fn routing_text(
     description: &AppDescription,
@@ -263,7 +263,7 @@ pub fn routing_text(
 }
 
 /// What an input port reading `source` shows: its jack (`TR2`, `CV1`), the
-/// slot and name of the port it reads, `1:BURST` (journal/D-048), the
+/// slot and name of the port it reads, `1:BRST` (journal/D-048), the
 /// module's clock and its ratio, `CLKx4`, its reset, `RST`, one of its
 /// cells, `G1`, or `OFF`.
 #[must_use]
@@ -1035,12 +1035,12 @@ mod tests {
             outputs: [None; 4],
             inputs: [InputSource::Jack(0); 4],
             levels: [true, true, false, false],
-            names: ["THRU", "BURST", "", ""].map(str::to_owned),
+            names: ["THRU", "BRST", "", ""].map(str::to_owned),
         };
         let ports = PortNames::of(&[ratchet]);
         let parse = |text| parse_input_source(text, true, &ports);
         assert_eq!(parse("tr2"), Ok(InputSource::Jack(1)));
-        assert_eq!(parse("1:burst"), Ok(InputSource::Lane { slot: 0, port: 1 }));
+        assert_eq!(parse("1:brst"), Ok(InputSource::Lane { slot: 0, port: 1 }));
         assert_eq!(parse("1:#1"), Ok(InputSource::Lane { slot: 0, port: 0 }));
         assert_eq!(parse("OFF"), Ok(InputSource::Off));
         assert_eq!(parse("rst"), Ok(InputSource::ClockReset));
@@ -1072,7 +1072,7 @@ mod tests {
         }
         assert_eq!(
             input_source_text(InputSource::Lane { slot: 0, port: 1 }, true, &ports),
-            "1:BURST"
+            "1:BRST"
         );
         assert_eq!(input_source_text(InputSource::Jack(3), true, &ports), "TR4");
     }

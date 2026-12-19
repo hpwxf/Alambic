@@ -538,7 +538,7 @@ fn turn_clock(host: &mut AppHost, line: ClockLine, turn: Turn) {
     let _ = host.set_clock(settings);
 }
 
-/// Writes what the clock of `host` follows: `INT`, `TR1`, `1:BURST`.
+/// Writes what the clock of `host` follows: `INT`, `TR1`, `1:BRST`.
 fn clock_source(host: &AppHost, out: &mut TextBuf<16>) {
     let source = host.clock().settings().source;
     let _ = if source == InputSource::Off {

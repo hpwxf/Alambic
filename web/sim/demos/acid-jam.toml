@@ -7,7 +7,7 @@ app = "ENTROPIC"
 
 [slot.outputs]
 OUT = "A"
-RANDOM = "D"
+RAND = "D"
 
 [slot.inputs]
 TRIG = "TR1"
@@ -70,7 +70,7 @@ max = "+10.0"
 effect = "ADD"
 
 [slot.assigns.RESO]
-input = "1:RANDOM"
+input = "1:RAND"
 scale = "x1.00"
 shift = "+0.00V"
 min = "-10.0"

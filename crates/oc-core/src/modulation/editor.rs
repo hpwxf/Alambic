@@ -49,9 +49,6 @@ const SCALE_LEFT: i32 = 34;
 /// The gap between the input and the scale when a port's name is long.
 const SCALE_GAP: i32 = 4;
 
-/// The most letters of a port's name the submenu writes after its slot.
-const PORT_NAME_LETTERS: usize = 5;
-
 /// Left edge of the lower bound's value, after `MIN`.
 const MIN_VALUE_LEFT: i32 = 26;
 
@@ -316,7 +313,7 @@ fn render_number(frame: &mut FrameBuffer, number: i32) {
 fn input_text(assign: &Assign, port_name: Option<&str>) -> TextBuf<16> {
     let mut out = TextBuf::<16>::new();
     match assign.input {
-        Some(source) => source.write_name(&mut out, port_name, PORT_NAME_LETTERS),
+        Some(source) => source.write_name(&mut out, port_name),
         None => out = assign.field(AssignLine::Input),
     }
     out

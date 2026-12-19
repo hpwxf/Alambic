@@ -953,12 +953,19 @@ fn an_assignment_on_a_port_no_instance_can_have_is_passed_over() {
 /// that format kept but did not apply, and `DETUNE` on `CV3`, shaped.
 const FORMAT_1: &[u8] = include_bytes!("patches/format-1.record");
 
+/// What it loses: the routes of `SUPERSAW`'s `L/MONO` and `R/MONO`, named `L`
+/// and `R` since (journal/D-048), which a patch finds by their names.
+const RENAMED_OUTPUTS: usize = 2;
+
 #[test]
 fn a_format_1_patch_sounds_as_before() {
     assert_eq!(FORMAT_1[0], 1);
     assert_eq!(name_of(FORMAT_1).unwrap().as_str(), "FORMAT ONE");
     let mut engine = mock_engine(0);
-    assert_eq!(engine.restore_patch(FORMAT_1).unwrap().skipped, 0);
+    assert_eq!(
+        engine.restore_patch(FORMAT_1).unwrap().skipped,
+        RENAMED_OUTPUTS
+    );
 
     let host = engine.apps();
     let specs = host.at(1).unwrap().param_specs();
@@ -1011,7 +1018,8 @@ fn a_format_1_patch_is_listed_renamed_and_loaded_from_the_store() {
     engine.request_patch(PatchRequest::Load(slot));
     assert_eq!(
         serve(&mut engine, Some(&mut store)),
-        Some(PatchOutcome::Loaded)
+        Some(PatchOutcome::Partial),
+        "but for the outputs renamed since"
     );
     assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Supersaw);
 

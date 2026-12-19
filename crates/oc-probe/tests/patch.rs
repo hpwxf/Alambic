@@ -186,7 +186,7 @@ fn patched() -> Client<Loopback> {
         .set_assign(Target::Instance(2), note, assign)
         .unwrap();
     client.focus(2).unwrap();
-    // The clock on TR4, reset by RATCHET's BURST; G1 a number, G3 an envelope
+    // The clock on TR4, reset by RATCHET's BRST; G1 a number, G3 an envelope
     // of that port, G4 the CV it opens.
     let burst = InputSource::Lane { slot: 1, port: 1 };
     let clock = ClockSettings {
@@ -245,7 +245,7 @@ fn a_patch_saved_reads_back_as_toml() {
     assert_eq!(saved.slots[2].assigns["NOTE"].input, "1:NOTE");
 
     assert_eq!(saved.clock["SOURCE"], "TR4");
-    assert_eq!(saved.clock["RESET"], "2:BURST");
+    assert_eq!(saved.clock["RESET"], "2:BRST");
     let cells: Vec<_> = saved.cells.iter().map(|cell| cell.cell.as_str()).collect();
     assert_eq!(cells, ["G1", "G3", "G4"], "those in use");
     assert_eq!(saved.cells[1].settings["HOLD"], "1234MS");

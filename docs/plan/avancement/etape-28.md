@@ -16,6 +16,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28h | retouche demandée à l'usage : la ligne des sources partagées passe en tête de `GLOBAL` et s'appelle `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` (`SHARED` jusque-là) ; un pixel gagné à gauche de la page, sans quoi le dernier `S` était coupé (`every_name_fits_the_screen`) ; révision de D-054 | ✅ |
 | 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-new-encoder-switches` et neuf révisions | ✅ |
 | 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-new-encoder-switches` | ✅ |
+| 28k | retouche demandée à l'usage : le nom d'une sortie tient en quatre lettres, vérifié à la compilation ; `RAND`, `BRST`, `L` et `R` ; révisions de D-048, D-032, D-037 et D-061 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -29,6 +30,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28f | 311 084 o | 16 596 o | ≈ 12 376 o | 4 008 o | 57 416 o |
 | 28i | 311 448 o | 16 232 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 | 28j | 311 064 o | 16 616 o | ≈ 12 368 o | 4 016 o | 57 432 o |
+| 28k | 311 052 o | 16 628 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -419,3 +421,21 @@ d'abord : `no_page_ends_on_a_line_that_only_leaves`, qui échouait sur `GLOBAL`.
 * `CANCEL` reste sur `REPLACE` et dans l'éditeur de nom : il y répond à une question, et `REPLACE` s'ouvre dessus.
 * Quatre écrans de référence changent : la ligne de `GLOBAL`, et la barre de défilement des trois autres pages.
 * ITCM : 384 o rendus, au-dessus du seuil d'alerte de 16 Kio de 232 o.
+
+## Lot 28k — quatre lettres pour une sortie
+
+Demande de l'usage. Test d'abord : `every_output_has_a_name_of_four_letters_at_most`, qui échouait sur `RATCHET:BURST`.
+
+| App | Avant | Après |
+|---|---|---|
+| `ENTROPIC` | `RANDOM` | `RAND` |
+| `RATCHET` | `BURST` | `BRST` |
+| `SUPERSAW` | `L/MONO`, `R/MONO` | `L`, `R` |
+
+* La borne est dans `Port::cv` et `Port::audio` : une app dont une sortie dépasse ne compile pas. Les trois coupes du nom
+  (cinq lettres à l'écran et dans le sous-menu, six sur la page de routage) disparaissent.
+* Les entrées (`CLOCK`, `STRIKE`) ne sont pas concernées, ni l'action `BURST` de la sonde, ni sa lecture `RANDOM NOW`.
+* **Pas de rétrocompatibilité**, comme demandé. Un patch du module d'avant se charge `IN PART` : les sorties renommées
+  repartent sur `OFF`, à router de nouveau ; les liens qui les lisent tiennent, gardés par rang. Un fichier TOML cite les
+  noms : ses lignes sont passées et signalées. Le patch témoin au format 1 reste celui de l'ancien code ; le test dit les
+  deux sorties de `SUPERSAW` qu'il perd.

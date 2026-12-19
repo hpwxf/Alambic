@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-061 |
-| **Date** | 2026-12-10 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-19 (last revision, [R-new-rand](#r-new-rand)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day; [R7](#r7) issue #104 |
-| **Relations** | the fourth generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, `RANDOM` read by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); takes `approx` and the `strike` counter from D-051 |
+| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day; [R7](#r7) issue #104; [R-new-rand](#r-new-rand): branch `shared-sources`, step 28 |
+| **Relations** | the fourth generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, `RAND` read by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); takes `approx` and the `strike` counter from D-051 |
 
 ## 1. Context
 
@@ -55,7 +55,7 @@ trapezoidal state variable ("TPT", Simper), stable everywhere, a tangent and a d
 
 * four ports (two generators, the grit, the colour) ([R0](#r0));
 * three, one generator ([R1](#r1));
-* **one voice**, an algorithm selector, port `OUT` ([R2](#r2)), plus a held `RANDOM` level ([R4](#r4)).
+* **one voice**, an algorithm selector, port `OUT` ([R2](#r2)), plus a held `RAND` level ([R4](#r4)).
 
 **The filter for a colour** ([R2](#r2)): the filter page hidden for a colour; a filter mode `OFF`, the page kept.
 
@@ -63,7 +63,7 @@ trapezoidal state variable ("TPT", Simper), stable everywhere, a tangent and a d
 noise (rejected then, taken as `LOOP` in [R4](#r4)).
 
 **Modulating another applet from `ENTROPIC`** ([R4](#r4)): reading `OUT` through internal routing; a held level port,
-`RANDOM`.
+`RAND`.
 
 **The per-voice data** ([R5](#r5)): flat structures carrying every algorithm's fields; an enum per algorithm.
 
@@ -97,7 +97,7 @@ included ([R7](#r7)); per sample, neither division nor floating-point comparison
 its bits (`oc_dsp::approx::hold`), `CHAOS`'s escape decided on its bits ([R7](#r7)). Programs are deterministic (a
 fixed seed).
 
-**One voice** ([R2](#r2)): port `OUT` (an audio port, A at start), and `RANDOM` (a CV port, B at start), a level
+**One voice** ([R2](#r2)): port `OUT` (an audio port, A at start), and `RAND` (a CV port, B at start), a level
 drawn from 0 to 5 V at `RND RATE` or on each `TRIG` edge, held between ([R4](#r4)). Input `TRIG`.
 
 **`ALGO`** chooses among seventeen algorithms ([R2](#r2), [R3](#r3), [R4](#r4)): the ten of the first bank, `GRIT`,
@@ -142,8 +142,8 @@ instance analyses its voice, off screen too.
   be filtered. `OFF` by default so that a colour keeps its slope without thinking about it ([R3](#r3)).
 * **A continuous slope rather than five colours** ([R3](#r3)). The five colours are computed from the same draws and
   the slope blends the two named ones around it: an approximate slope, no click when it moves, a few additions.
-* **`RANDOM` rather than reading `OUT`** ([R4](#r4)). An audio port has no held level to publish (its samples are
-  rendered in the interrupt); `RANDOM` has. `Params::held_level` gives the held level of any voice that has one.
+* **`RAND` rather than reading `OUT`** ([R4](#r4)). An audio port has no held level to publish (its samples are
+  rendered in the interrupt); `RAND` has. `Params::held_level` gives the held level of any voice that has one.
 * **Levels held on their bits rather than by `max` and `min`** ([R7](#r7)). The target's FPv4 unit has no `VMAXNM` /
   `VMINNM`: a `max` then a `min` of `f32` is three `vcmp`, three `vmrs` and conditional moves with constant bounds, six
   with `WALK`'s, `PRIMES`'s five fades fifteen of each. On the bits the same values come out, NaN included, by integer
@@ -256,3 +256,10 @@ same reason. An instance already in place, or a saved patch, keeps what it had.
   analysis (`EntropicApp::update`) 25; none left. On the module (TLM, `7c606aa` against `cad5100`), `voice`:
   `PRIMES` 0.60 → 0.40 µs, `COLOR` 0.60 → 0.52, `METAL` 0.58 → 0.54, `BAND` 0.47 → 0.41; the others within 0.02 µs.
 * Field 5 gains a signal: `voice` on the module higher than with `max` and `min`.
+
+<a id="r-new-rand"></a>
+
+### R-new-rand — 2026-12-19: the port `RANDOM` is named `RAND`
+
+* An output's name has four letters at most (D-048, its revision of the same day). Nothing else changes: `RND RATE` still
+  sets its draws, and the probe's reading stays `RANDOM NOW`.

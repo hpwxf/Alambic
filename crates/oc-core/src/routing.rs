@@ -544,7 +544,7 @@ fn rest_text(ports: &[InputPort], port: &InputPort) -> TextBuf<16> {
 }
 
 /// What an input of `kind` reading `source` shows: its jack (`TR2`), the
-/// slot and name of the port it reads (`1:BURST`, journal/D-048), the clock
+/// slot and name of the port it reads (`1:BRST`, journal/D-048), the clock
 /// and its ratio (`CLKx4`), `RST`, a cell and what it does (`G1:ENV`), or
 /// `OFF`.
 pub(crate) fn source_text(
@@ -566,7 +566,7 @@ pub(crate) fn source_text(
                 .bus()
                 .port(usize::from(slot), usize::from(port))
                 .map(|port| port.name);
-            Source::Lane { slot, port }.write_name(&mut out, name, PORT_LETTERS);
+            Source::Lane { slot, port }.write_name(&mut out, name);
         }
         Some(InputSource::Off) => return text_of("OFF"),
         Some(InputSource::Clock(ratio)) => {
@@ -588,9 +588,6 @@ fn text_of(text: &str) -> TextBuf<16> {
     let _ = out.write_str(text);
     out
 }
-
-/// The most letters of a port's name an input's row writes after its slot.
-const PORT_LETTERS: usize = 6;
 
 #[cfg(test)]
 mod tests {
@@ -735,7 +732,7 @@ mod tests {
         assert_eq!(
             inputs.source(crate::apps::InputKind::Trigger, 0),
             crate::apps::InputSource::lane(1, 1),
-            "its own BURST"
+            "its own BRST"
         );
     }
 
@@ -746,7 +743,7 @@ mod tests {
         host.select(AppId::Entropic);
         let rows = [
             (RouteRow::Output(0), Pictogram::AUDIO, "OUT"),
-            (RouteRow::Output(1), Pictogram::CV, "RANDOM"),
+            (RouteRow::Output(1), Pictogram::CV, "RAND"),
             (RouteRow::Input(0), Pictogram::TRIGGER, "TRIG"),
         ];
         for (row, pictogram, name) in rows {

@@ -14,11 +14,11 @@ and cuts the one under way.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge starts a burst |
 | `THRU` | A | a copy of each clock trigger, 5 V for 5 ms |
-| `BURST` | B | the repeats, 5 V each; with `PASSTHRU ON`, the clock trigger too |
+| `BRST` | B | the repeats, 5 V each; with `PASSTHRU ON`, the clock trigger too |
 
 C and D stay free for another app. The jacks are the defaults; the routing
 page moves each port as for any app (README, *Apps and the app menu*). `THRU`
-and `BURST` can also be read by another app without a cable
+and `BRST` can also be read by another app without a cable
 (journal/D-048), and `CLOCK` can read another app's port: `MELODY`'s `CLOCK`
 on `1:THRU` steps with `RATCHET`'s clock.
 

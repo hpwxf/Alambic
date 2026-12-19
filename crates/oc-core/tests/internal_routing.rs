@@ -8,10 +8,10 @@
     reason = "a test's panic is its failure report, helpers included"
 )]
 
-use oc_core::apps::AppId;
 use oc_core::apps::common::note::frequency_from;
 use oc_core::apps::melody::{MelodyApp, Setting as MelodySetting};
 use oc_core::apps::supersaw::{Setting, SupersawApp};
+use oc_core::apps::{AppId, Port};
 use oc_core::modulation::slots::slot_of;
 use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
@@ -279,7 +279,7 @@ fn an_audio_port_is_offered_to_no_one() {
     // What the submenu offers, as a host sees it.
     let bus = engine.apps().bus();
     assert!(bus.offers(0, 0), "MELODY's NOTE, to MELODY too");
-    assert!(!bus.offers(1, 0), "SUPERSAW's L/MONO");
+    assert!(!bus.offers(1, 0), "SUPERSAW's L");
 }
 
 /// Holds `button` for `ticks`, then lets it go.
@@ -355,4 +355,24 @@ fn an_input_off_reads_nothing_and_leaves_its_jack_to_others() {
     clock(&mut engine);
     assert_ne!(position(&engine), Some(0), "no reset: the loop goes on");
     assert_ne!(position(&engine), played, "a step further");
+}
+
+#[test]
+fn every_output_has_a_name_of_four_letters_at_most() {
+    for id in AppId::ALL {
+        let mut engine = mock_engine(0);
+        engine.select_app(id);
+        let ports = engine.apps().focused().output_ports();
+        for (rank, port) in ports.iter().enumerate() {
+            let name = port.name;
+            assert!(
+                (1..=Port::NAME_LETTERS).contains(&name.len()) && name.is_ascii(),
+                "{id:?}: {name}"
+            );
+            assert!(
+                ports[..rank].iter().all(|other| other.name != name),
+                "{id:?}: {name} twice"
+            );
+        }
+    }
 }

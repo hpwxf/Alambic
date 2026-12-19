@@ -10,10 +10,10 @@
 //! and `CRUSH`, the bits taken from the levels. The third is the envelope's
 //! `DECAY`, which a rising edge on `TRIG` starts again (`OFF`: the level
 //! holds), the `LEVEL`, the `LOOP` that starts the noise again at a rate,
-//! and `RND RATE`, the rate of `RANDOM` (revisions of 2026-12-06 of
+//! and `RND RATE`, the rate of `RAND` (revisions of 2026-12-06 of
 //! journal/D-061).
 //!
-//! `RANDOM` (B at start) is a control voltage, not a sound: a level drawn
+//! `RAND` (B at start) is a control voltage, not a sound: a level drawn
 //! between 0 and 5 V at `RND RATE`, or at each trigger with `RND RATE` at
 //! `TRIG`, held in between. It is a port of levels, so that another
 //! applet's setting can read it without a cable (journal/D-048); `OUT`,
@@ -99,7 +99,7 @@ pub enum Setting {
     Level,
     /// How often the noise starts again, `OFF` at the bottom.
     Loop,
-    /// How often `RANDOM` draws, `TRIG` at the bottom.
+    /// How often `RAND` draws, `TRIG` at the bottom.
     RandomRate,
 }
 
@@ -232,7 +232,7 @@ const SHORTEST_DECAY_MICROS: u16 = 2_000;
 /// octaves up to 51 Hz; the bottom itself draws at each trigger.
 const SLOWEST_RANDOM_MILLIHERTZ: u16 = 50;
 
-/// The highest level `RANDOM` draws: 0 to 5 V, a CV's course.
+/// The highest level `RAND` draws: 0 to 5 V, a CV's course.
 pub const RANDOM_TOP_MV: MilliVolts = 5_000;
 
 /// The names of [`Program::ALL`], in its order.
@@ -291,7 +291,7 @@ pub const PARAM_SPECS: [ParamSpec; 18] = [
 
 /// What the lane plays once its inputs moved its settings: its frequency
 /// (the grit's density, the colour's rate) and its cutoff, in hertz; the
-/// level `RANDOM` holds.
+/// level `RAND` holds.
 pub const OBSERVABLES: [ParamSpec; 3] = [
     ParamSpec::number("FREQ NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
     ParamSpec::number("CUTOFF NOW", (0, 20_000_000), 1, 3, Unit::Hertz),
@@ -303,7 +303,7 @@ pub const OBSERVABLES: [ParamSpec; 3] = [
 /// picked, the grit at 1.3 kHz, the colour white and not held, uniform
 /// draws, a third of `BAND`'s width, half of `METAL`'s sustain, the first
 /// formula; the filter, once on, nearly open with a little resonance;
-/// `RANDOM` at 3.2 Hz.
+/// `RAND` at 3.2 Hz.
 const DEFAULTS: [i32; 18] = [
     0, 400, 500, 700, 0, TOP, 0, 300, 500, 0, // source
     0, 900, 200, 0, // filter
@@ -334,7 +334,7 @@ const FILTER_ROWS: [Setting; 4] = [
     Setting::Crush,
 ];
 
-/// The third page: the envelope, the level, the loop, `RANDOM`'s rate.
+/// The third page: the envelope, the level, the loop, `RAND`'s rate.
 const OUTPUT_ROWS: [Setting; 4] = [
     Setting::Decay,
     Setting::Level,
@@ -351,11 +351,11 @@ const LOOK: Look = Look::INVERTED;
 /// The most rows a page has: the picture takes the rest of the screen.
 pub const PAGE_ROWS: usize = 4;
 
-/// The noise on A at start, `RANDOM` on B. The noise is rendered at the
-/// audio rate, nothing another instance's assignment could read; `RANDOM`
+/// The noise on A at start, `RAND` on B. The noise is rendered at the
+/// audio rate, nothing another instance's assignment could read; `RAND`
 /// is a level held a tick, which can be (journal/D-048). Routed nowhere,
 /// the noise is not computed (journal/D-046).
-const PORTS: [Port; 2] = [Port::audio("OUT"), Port::cv("RANDOM")];
+const PORTS: [Port; 2] = [Port::audio("OUT"), Port::cv("RAND")];
 
 /// `TRIG` reads `TR1` at start.
 const INPUTS: [InputPort; 1] = [InputPort::new("TRIG", InputKind::Trigger, 0)];
@@ -377,13 +377,13 @@ pub struct EntropicApp {
     /// Whether `TRIG` was high on the last tick, and the triggers counted.
     triggered: bool,
     strike: u8,
-    /// `RANDOM`'s draws.
+    /// `RAND`'s draws.
     random: Random,
     /// The lane, played again for the picture.
     preview: Preview,
 }
 
-/// `RANDOM`: its random state, the level it holds, and the time since its
+/// `RAND`: its random state, the level it holds, and the time since its
 /// last draw, in millionths of a cycle of its rate.
 #[derive(Debug, Clone, Copy)]
 struct Random {
@@ -513,7 +513,7 @@ impl Shown {
 
 impl EntropicApp {
     /// A cluster, unfiltered; the first version's inputs on its cutoff and
-    /// its frequency; `RANDOM` drawing at 3.2 Hz.
+    /// its frequency; `RAND` drawing at 3.2 Hz.
     #[must_use]
     pub fn new() -> Self {
         fresh::blank(Self::blank).start()
@@ -614,7 +614,7 @@ impl EntropicApp {
     }
 
     /// The rows of `page`: the algorithm and what it takes; the filter and
-    /// the crush; the envelope, the level, the loop and `RANDOM`'s rate.
+    /// the crush; the envelope, the level, the loop and `RAND`'s rate.
     #[must_use]
     pub fn rows(&self, page: usize) -> &'static [Setting] {
         match page {
@@ -645,7 +645,7 @@ impl EntropicApp {
     }
 
     /// What the voice plays: the lane if it is routed somewhere, its
-    /// settings moved by their inputs, the envelope, and `RANDOM`'s level.
+    /// settings moved by their inputs, the envelope, and `RAND`'s level.
     #[must_use]
     pub fn entropic(&self, assigned: &Assignments<'_>) -> Entropic {
         let decay = u16::try_from(self.played(Setting::Decay, assigned)).unwrap_or(COURSE);
@@ -658,7 +658,7 @@ impl EntropicApp {
         }
     }
 
-    /// The level `RANDOM` holds.
+    /// The level `RAND` holds.
     #[must_use]
     pub const fn random(&self) -> MilliVolts {
         self.random.level
@@ -850,7 +850,7 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
 
 /// `lowest` times two to the `position` hundredths of an octave, in 16.16:
 /// what the voice computes in `f32`, here for the screen, the probe and
-/// `RANDOM`'s clock.
+/// `RAND`'s clock.
 fn scaled(lowest: u32, position: i32) -> u32 {
     let position = i64::from(position.clamp(0, TOP));
     let octaves = position * i64::from(fixed::ONE) / i64::from(UNITS_PER_OCTAVE);
@@ -971,7 +971,7 @@ impl App for EntropicApp {
 
     /// Keeps the setting the panel picked during a freeze and the input
     /// submenu as it was left (journal/D-049); the values came through the
-    /// parameter model. The picture, the envelope and `RANDOM` stay the
+    /// parameter model. The picture, the envelope and `RAND` stay the
     /// live one's.
     fn adopt(&mut self, edited: &dyn core::any::Any) {
         if let Some(edited) = edited.downcast_ref::<Self>() {

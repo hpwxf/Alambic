@@ -77,7 +77,7 @@ Needs that appeared since:
 
 * `Audio`, as rendered per sample: no other instance reads it;
 * `Cv`, its level a field of `Acidity`, which then changes every tick;
-* `Cv`, held at the tick's level on the jack too, as `ENTROPIC`'s `RANDOM`;
+* `Cv`, held at the tick's level on the jack too, as `ENTROPIC`'s `RAND`;
 * **`Cv`, rendered per sample on the jack, its level at the tick given by the applet** (`App::level`).
 
 **Name** ([R1](#r1), [R2](#r2)):

@@ -223,7 +223,7 @@ impl Params {
 
     /// The level `lane` holds through the tick, for a port that carries a
     /// level another instance may read (journal/D-048): a basic lane's
-    /// level, `ENTROPIC`'s `RANDOM`; `None` for a lane rendered at the
+    /// level, `ENTROPIC`'s `RAND`; `None` for a lane rendered at the
     /// audio rate, whose level, if it is one, the applet gives
     /// ([`App::level`](super::App::level)).
     #[must_use]

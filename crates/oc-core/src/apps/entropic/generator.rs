@@ -1,6 +1,6 @@
 //! `ENTROPIC`'s noise as a generator (journal/D-044, D-061): what the applet
 //! publishes, what the loop prepares from it, what the audio context runs.
-//! Lane 0 carries the noise, lane 1 `RANDOM`'s level; the others rest at
+//! Lane 0 carries the noise, lane 1 `RAND`'s level; the others rest at
 //! 0 V.
 
 use super::dsp::{Coefficients, Entropic, EntropicVoice};
