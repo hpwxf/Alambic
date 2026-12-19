@@ -225,13 +225,16 @@ and none of them takes a slot.
 | `VOLT` | a steady level, ±10 V | `LEVEL` |
 | `LFO` | a wave, 0 to 5 V or ±5 V (`SPAN`) | `SHAPE` (`SIN`, `TRI`, `SAW`, `SQR`, `RND`, a new value each cycle); `SYNC`: `FREE` at a `RATE` in hertz, started again by `RESET`, or `CLK` at a ratio of the clock, in phase with it |
 | `ENV` | an envelope, 0 to 5 V, started by `IN` | `MODE TRIG`: `ATTACK`, `HOLD`, `DECAY` from each trigger; `MODE GATE`: `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, held as long as the gate |
+| `S&H` | its `SOURCE`, held | `MODE SAMPLE`: taken on each trigger of `IN`; `MODE TRACK`: followed while `IN` is high, then held |
+| `VCA` | its `SOURCE`, let through by `IN` | `IN` a trigger, a gate or the clock: whole while it is high, 0 V otherwise; `IN` an app's port or another cell: times its level, 5 V leaving it as it is, 10 V doubling it, 0 V and under shutting it |
 
 `IN` and `RESET` read what any trigger input does: a jack, the clock at a
 ratio, its reset, an app's port, a cell. A line `RATIO` follows one that
-reads the clock. `KIND` starts at `OFF`: to the left is `NUM`, to the right
-are the kinds that give a level. A setting that reads the cell is set by a
-number and moved by a level, whichever it becomes, unless you have set its
-input otherwise.
+reads the clock. `SOURCE` reads what a CV input does: a `CV` jack, an app's
+port, a cell that gives a level. `KIND` starts at `OFF`: to the left is `NUM`,
+to the right are the kinds that give a level. A setting that reads the cell is
+set by a number and moved by a level, whichever it becomes, unless you have
+set its input otherwise.
 
 * **A number shared by several settings.** `MELODY`'s `LENGTH` and `WEAVE`'s
   both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and
@@ -245,12 +248,22 @@ input otherwise.
   each one: the gate drops for a millisecond.
 * **An envelope or an LFO on any setting**, shaped by the assignment as a CV
   is.
+* **A CV that moves on a trigger only.** `NOTE` on `G3`, an `S&H` of `CV1` by
+  `TR2`: the note changes with each trigger and holds between them. It takes
+  its CV once `TRIG DELAY` is over, on the tick the apps hear the same
+  trigger, and keeps it until the next whatever you turn on its page but
+  `KIND`. An app's port is read a tick late: on the trigger that steps the
+  app, an `S&H` of `1:NOTE` holds the note before; on the app's own gate (`IN`
+  on `1:GATE`), the note that has just come.
+* **A CV opened by a gate or an envelope.** `G1` an `ENV` on `TR2`, `G2` a
+  `VCA` of `CV1` by `G1`: `CUTOFF` on `G2` follows `CV1` only while the
+  envelope is up, and as much as it is.
 
 **Making one where it is needed.** In an input's submenu, the last choice of
 `INPUT` is the first free cell, `G3:NEW`. The left click opens its page, where
 `KIND` makes it an LFO or a number; the right click comes back to the submenu,
 still open on the same setting. The same goes for a row of the routing page,
-and for `IN` or `RESET` on a cell's page. While the app is
+and for `IN`, `SOURCE` or `RESET` on a cell's page. While the app is
 [frozen](#freezing-an-app), the click does nothing.
 
 `CLOCK + G1-G8` on the global page lists them all: the left encoder picks one,

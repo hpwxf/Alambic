@@ -220,8 +220,9 @@ impl AppHost {
     /// Unplugs every link the others have to the ports of the slot at
     /// `position`: their input ports reading one go to `OFF`, their
     /// assignments reading one go back to none; the module's clock goes back
-    /// to its own tempo, or to no reset, a cell to no trigger. What the slot reads itself, its own
-    /// ports included, is not this call's: replacing its applet drops it.
+    /// to its own tempo, or to no reset, a cell to no trigger or no source.
+    /// What the slot reads itself, its own ports included, is not this call's:
+    /// replacing its applet drops it.
     pub fn unplug(&mut self, position: usize) {
         for other in (0..MAX_INSTANCES).filter(|&other| other != position) {
             let ports = self.slots[other].instance.app().input_ports();
@@ -250,6 +251,7 @@ impl AppHost {
             let mut settings = *self.cells().settings(cell);
             unplugged(&mut settings.input);
             unplugged(&mut settings.reset);
+            unplugged(&mut settings.signal);
             if settings != *self.cells().settings(cell) {
                 let _ = self.set_cell(cell, settings);
             }

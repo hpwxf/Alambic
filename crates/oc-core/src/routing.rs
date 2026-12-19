@@ -414,12 +414,13 @@ pub(crate) struct Choices {
 }
 
 impl Choices {
-    /// What an input port of `kind` can read: `OFF` first, as an output's (a
+    /// What an input port of `kind`, or the setting of a cell that reads as one
+    /// does, can read: `OFF` first, as an output's (a
     /// quick turn down frees every jack), the four jacks of its kind, the
     /// clock and its reset for a trigger, the cells that give a level, then
     /// the ports the instances offer, its own included, slot by slot
     /// (journal/D-048), and last the first free cell, to be made from there.
-    fn for_port(host: &AppHost, kind: InputKind) -> Self {
+    pub(crate) fn for_port(host: &AppHost, kind: InputKind) -> Self {
         Self::of(host, kind == InputKind::Trigger)
     }
 
@@ -427,12 +428,6 @@ impl Choices {
     /// choices but its own pulses.
     pub(crate) fn for_clock(host: &AppHost) -> Self {
         Self::of(host, false)
-    }
-
-    /// What a cell can be started, held or reset by: a trigger input's
-    /// choices.
-    pub(crate) fn for_cell(host: &AppHost) -> Self {
-        Self::of(host, true)
     }
 
     /// `OFF`, the jacks, the clock and its reset if `clock`, the cells in

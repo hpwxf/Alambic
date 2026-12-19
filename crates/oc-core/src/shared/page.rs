@@ -465,7 +465,7 @@ impl Setting {
             Self::Cell(cell, line) => {
                 let settings = host.cells().settings(cell);
                 if let Some(source) = settings.source(line) {
-                    return source_text(host, InputKind::Trigger, Some(source));
+                    return source_text(host, line.reads(), Some(source));
                 }
                 settings.write(line, &mut out);
             }
@@ -480,7 +480,7 @@ impl Setting {
             Self::Cell(cell, line) => {
                 let mut settings = *host.cells().settings(cell);
                 if let Some(source) = settings.source(line) {
-                    let choices = Choices::for_cell(host);
+                    let choices = Choices::for_port(host, line.reads());
                     let next = choices.stepped_at(Some(source), turn.detents(), ratio);
                     settings.plug(line, next);
                 } else {

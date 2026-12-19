@@ -303,7 +303,7 @@ impl InputSource {
     /// The level it carries on `input`: a CV jack's, what the port
     /// published on its bus, or the cell's, 0 V for one not offered, or for
     /// the clock, which only a trigger input reads.
-    fn level(self, input: &InputSnapshot) -> MilliVolts {
+    pub(crate) fn level(self, input: &InputSnapshot) -> MilliVolts {
         match self {
             Self::Jack(jack) => input.cv.get(usize::from(jack)).copied().unwrap_or(0),
             Self::Lane { slot, port } => input.bus.level(usize::from(slot), usize::from(port)),
@@ -385,9 +385,15 @@ type Pulses = [PulseReader; TRIGGER_CHANNELS];
 /// clock's period keeps every edge.
 fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay: u8) {
     for (high, past) in seen.triggers.iter_mut().zip(history) {
-        *past = (*past << 1) | u64::from(*high);
-        *high = (*past >> delay.min(MAX_TRIGGER_DELAY)) & 1 != 0;
+        *high = delayed(past, *high, delay);
     }
+}
+
+/// Pushes `high`, a trigger on this tick, into `past`, bit `n` of which is
+/// what it was `n` ticks ago, and gives what it was `delay` ticks ago.
+pub(crate) fn delayed(past: &mut u64, high: bool, delay: u8) -> bool {
+    *past = (*past << 1) | u64::from(high);
+    (*past >> delay.min(MAX_TRIGGER_DELAY)) & 1 != 0
 }
 
 /// Which of an instance's input lanes read something
@@ -1769,6 +1775,15 @@ impl AppHost {
         }
     }
 
+    /// Whether a cell may take its level from `source`: a CV jack, a port that
+    /// carries a level, or a cell.
+    fn may_carry(&self, source: InputSource) -> bool {
+        match source {
+            InputSource::Jack(jack) => usize::from(jack) < CV_CHANNELS,
+            source => !source.is_clock() && self.may_trigger(source),
+        }
+    }
+
     /// The module's cells (journal/D-new-shared-sources).
     #[must_use]
     pub const fn cells(&self) -> &Cells {
@@ -1779,8 +1794,9 @@ impl AppHost {
     ///
     /// # Errors
     ///
-    /// [`Refused::NoSuch`] for a cell past the last, or a trigger it cannot
-    /// read, a jack or a port past the last, a port that carries sound;
+    /// [`Refused::NoSuch`] for a cell past the last, or a trigger or a level
+    /// it cannot read, a jack or a port past the last, a port that carries
+    /// sound, the clock for a level;
     /// [`Refused::OutOfRange`] for a value its line does not turn through.
     /// Nothing has changed then.
     pub fn set_cell(&mut self, cell: CellId, settings: CellSettings) -> Result<(), Refused> {
@@ -1791,6 +1807,8 @@ impl AppHost {
         ]
         .into_iter()
         .all(|(source, held)| source == held || self.may_trigger(source));
+        let readable =
+            readable && (settings.signal == before.signal || self.may_carry(settings.signal));
         if !cell.is_known() || !readable {
             return Err(Refused::NoSuch);
         }
@@ -1905,7 +1923,7 @@ impl AppHost {
         input.bus = Bus::new(*levels, outputs).with_cells(self.cells.readings());
         self.clock.advance(&input);
         let clock = &self.clock;
-        self.cells.advance(&mut input, clock);
+        self.cells.advance(&mut input, clock, delay);
         let cells = input.bus.cells;
         for index in order {
             let slot = &mut self.slots[index];

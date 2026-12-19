@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-19 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -120,7 +120,7 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
 | `LFO` | 0 to 5 V, or ±5 V | `SHAPE` (`SIN`, `TRI`, `SAW`, `SQR`, `RND`), `SPAN`, `SYNC`, `RATE` (0.01 to 100 Hz, or a ratio of `CLK`), `RESET` when free |
 | `ENV` | 0 to 5 V | `IN`; `MODE TRIG`: attack, hold, decay, from an edge; `MODE GATE`: attack, decay, sustain, release, while the gate is high |
 | `S&H` | its `SOURCE`, held | `SOURCE`, `IN`; `MODE SAMPLE`: taken on an edge; `MODE TRACK`: followed while `IN` is high, then held |
-| `VCA` | its `SOURCE` times `IN` | `SOURCE`, `IN`: a trigger or the clock opens or shuts it (0 V shut), the level of a port or a cell scales it, 5 V being one |
+| `VCA` | its `SOURCE` times `IN`, within ±10 V | `SOURCE`, `IN`: a trigger or the clock opens or shuts it (0 V shut), the level of a port or a cell scales it, 5 V being one, 10 V two, 0 V and under none ([R3](#r3)) |
 
 * `IN` reads what a trigger input reads: a jack, the clock, its reset, a port, a cell. `SOURCE` reads a CV jack,
   a port, or another cell that gives a level. The clock itself may follow a cell. A link to a port that is gone stays
@@ -138,13 +138,18 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
   reads a cell follows it when its kind changes, wherever that is done, as long as it is as it came when it was picked;
   an effect picked by hand that is the other sort's own default is taken for that default, as with a port (D-048). A
   setting that takes no number keeps its effect and reads 0 V ([R2](#r2)).
-* `S&H` takes the trigger delay on its `IN`, to pair an edge with a CV converted after it. The other kinds answer at
-  once: read as a gate, they are delayed once, at the reader's input.
+* `S&H` in `MODE SAMPLE` takes the trigger delay on its `IN`, to pair an edge with a CV converted after it, on the tick
+  an applet hears the same edge: for a port or a later cell, which it reads a tick late, the delay is that tick shorter,
+  and a delay of 0 leaves it a tick behind. `MODE TRACK` follows and holds at once, so that a CV that falls with its gate
+  is held as it was. The other kinds answer at once: read as a gate, they are delayed once, at the reader's input; an
+  `S&H` read as a trigger is therefore delayed twice ([R3](#r3)).
+* What an `S&H` holds stays until it takes another level, whatever changes but its kind ([R3](#r3)).
 * Times go from 0 to 10 s, in milliseconds, and are turned by a millisecond up to 100, by about a tenth past it, always
   onto a round value ([R2](#r2)). With `ATTACK` and `DECAY` at 0, a gate read off an envelope lasts exactly `HOLD`.
 * An envelope started again rises from where it is. Its falls slow down, squared, as a capacitor's do. One started
   again before it has fallen under a trigger's 1 V reads low for that tick to an input that reads it as a trigger, so
-  that every start is heard, a tick late; its level does not dip ([R2](#r2)).
+  that every start is heard, a tick late; its level does not dip, so a `VCA` it opens does not either, and whoever reads
+  that `VCA` as a trigger hears the first start only ([R2](#r2)).
 * A synced LFO reads its phase off the clock's position, so it stays where the beat is whatever the tempo does, and
   stops with it. A cell whose kind, mode or trigger changes starts afresh; any other setting bends it as it plays.
 * The settings of every kind are kept side by side: turning `KIND` past one loses nothing of it. It turns from `NUM`
@@ -159,7 +164,7 @@ it on this tick, itself and those after it on the previous one.
 
 * the global page opens `SHARED`: a line for the clock and one per cell, then `EXIT`, ten that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
-  its `RELEASE` under a gate); a free cell has none ([R2](#r2));
+  its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **left click opens the source read**, wherever `CLK` or a cell is named: in the assignment submenu, on a row of
   the routing page, on a cell's `IN` or `SOURCE`, on `SHARED`. The right click closes it and goes back to the very
   place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
@@ -281,3 +286,24 @@ be recorded here.
   (`CLK` from a cell that reads `CLK`) is cut by the order of the tick.
 * `IN` and `RESET` read the clock at a ratio, for which the right click of the routing page was taken by "back": the
   ratio has a line.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-19: `S&H` and `VCA`
+
+* **A level scales, a trigger opens.** `IN` reads one list of sources for both, and what a source is tells which it
+  does: a jack `TR` and the clock are high or low, a port and a cell have a level. An `ENV` shapes the `SOURCE`, a
+  port's 5 V gate opens it whole, and no mode is needed.
+* **0 V and under shut it.** A bipolar LFO on `IN` opens it half of its cycle rather than turn the `SOURCE` over.
+* **Within ±10 V**, what `VOLT` gives at most, so that a cell read through several others stays within the range every
+  reader takes.
+* **The delay of `S&H` is the applets'**, by the same function on the same bits: a note taken by a cell and a step
+  taken by an applet, off one clock, are of one tick. Off a port it was first a tick behind, and a sequencer clocked by
+  that port transposed each step by the CV of the step before.
+* **`TRACK` does not wait.** Delayed, the fall of its gate left it following a CV already gone to the next step, which it
+  then held. A gate is there for the CV to settle in; a short trigger is `SAMPLE`'s.
+* **A level held is not a function that plays**: turning the `RATIO` of its `IN` used to drop it to 0 V, for half a
+  minute on a slow clock.
+* Held by two cells on one trigger, `G1` reading `G2` takes what `G2` held before it: a shift register, which the order
+  of the cells gives for nothing. An applet's port taken on the trigger that steps the applet gives the step before, for
+  the same reason; on the applet's own gate, the step that has just come, both being of one tick.

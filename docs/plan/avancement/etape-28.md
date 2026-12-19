@@ -10,6 +10,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28b | une app lit ses propres ports, au tick précédent ; un port est mis en forme comme un jack (`SCALE`, `SHIFT`, `MIN` / `MAX`, `EFFECT`), `SET` au départ (`Assign::plugged`), nommé en deux caractères à côté d'une valeur (`+1:NO`) ; patch et fichier au format 2, le format 1 toujours lu ; révisions de D-048, D-060, D-050 et D-035 | ✅ |
 | 28c | horloge `CLK` (`oc_core::shared::clock`) et son `RST`, lus par toute entrée trigger, de `/64` à `x24` ; page `SHARED`, ouverte depuis `GLOBAL` (`CLOCK`) et d'un clic gauche depuis le routage ; `clkx4`, `rst` dans la sonde, la page web et le fichier ; liens de l'horloge sur `REPLACE` ; révisions de D-046, D-054 et D-new-shared-sources | ✅ |
 | 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-new-shared-sources, D-035, D-046, D-048, D-054 et D-056 | ✅ |
+| 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-new-shared-sources et D-053 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -19,6 +20,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28b | 294 324 o | 33 356 o | ≈ 12 224 o | 4 160 o | 56 240 o |
 | 28c | 296 220 o | 31 460 o | ≈ 12 008 o | 4 376 o | 56 480 o |
 | 28d | 305 872 o | 21 808 o | ≈ 12 336 o | 4 048 o | 57 224 o |
+| 28e | 307 584 o | 20 096 o | ≈ 12 328 o | 4 056 o | 57 416 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -146,7 +148,8 @@ une case redevenue `OFF` lit 0 V. À traiter en 28f, comme l'horloge.
 D'où viennent les 9,4 Kio de code (symboles comparés, 28c puis 28d) : la page des cases et ses textes 2,3 Kio, le
 sous-menu et la conversion d'un nombre 1,5 Kio, l'hôte (`set_cell`, ce qu'une source peut lire) 1,4 Kio, les cases
 elles-mêmes 1,9 Kio avec ce que `run` en reprend, les liens 0,8 Kio, les bornes d'un nombre par applet 0,6 Kio, le reste
-épars. La pile estimée prend 330 o environ : le bus porte huit lectures de plus, 64 o, et se copie dans chaque `InputSnapshot`.
+épars. La pile estimée prend 330 o environ : le bus porte huit lectures de plus, 64 o, et se copie dans chaque
+`InputSnapshot`.
 Rien n'est à reprendre avant 28e et 28f, à surveiller contre le seuil de 16 Kio.
 
 ### Revue
@@ -178,3 +181,49 @@ corrections éprouvées par neuf mutations, toutes prises.
 Vérifié aussi par la revue : chaque réglage entier de chaque app sur environ 400 valeurs, les LFO et l'horloge sans
 dérive sur 400 s, 900 suites de gestes et de réglages au hasard sans panique. Non vérifié : le module, Rack, la page web
 en marche, le coût par tick sur le module.
+
+## Lot 28e — cases `S&H` et `VCA`
+
+Types nouveaux, rien d'ancien à voir échouer : les tests (`tests/shared_cells.rs`) ont été éprouvés par treize mutations,
+une à une, toutes prises, puis par treize autres après la revue :
+
+| Mutation | Test qui échoue |
+|---|---|
+| CV pris sur le front même, sans `TRIG DELAY` ; trigger déjà haut pris pour un front | `a_sample_takes_the_cv_converted_after_its_edge` |
+| suivi qui ne tient jamais ; suivi sur le front seul | `a_gate_tracks_then_holds` |
+| pris tant que le trigger est haut ; `SOURCE` changée qui repart de zéro | `a_trigger_freezes_the_source_until_the_next` et d'autres |
+| niveau négatif qui ouvre ; plus de 10 V ; un niveau qui ouvre en entier | `an_envelope_scales_a_cv_through_a_cell` |
+| `IN` sur `OFF` qui laisse passer | `a_closed_gate_gives_zero_volts` |
+| `SOURCE` gardée quand son app est remplacée | `a_cell_that_reads_a_slot_is_listed_and_unplugged_with_it` |
+| `SOURCE` à qui l'on propose les triggers | `a_cells_source_is_picked_among_the_levels` |
+| `SOURCE` qui accepte l'horloge | `a_cell_refuses_what_it_cannot_read_or_hold` |
+
+Précisé en réalisant (D-new-shared-sources, R3) : 10 V à l'`IN` d'un `VCA` double, 0 V et moins ferment, la sortie reste
+dans ±10 V ; une `S&H` dont la `SOURCE` change garde ce qu'elle tient jusqu'au front suivant.
+
+### Revue
+
+Revue par un agent en contexte neuf, sur un checkout figé du commit, selon `docs/agents/review.md` : un point bloquant,
+six à corriger, trois remarques, tous traités dans le lot. Les tests ajoutés ont été vus échouer d'abord.
+
+1. Bloquant : une `S&H` dont l'`IN` est le port d'une app, ou une case qui la suit, échantillonnait un tick après les
+   apps : lue au tick précédent, puis retardée en entier. Un séquenceur sur ce même port transposait chaque pas par le CV
+   du pas d'avant. Corrigé : le retard y est plus court d'un tick (`Cells::advance`) ; à `TRIG DELAY` 0, le tick reste, et
+   l'ADR le dit. Test `a_sample_is_taken_as_the_applets_hear_a_port_or_a_cell`.
+2. `TRACK` retardait aussi la fin de sa gate et tenait un CV déjà parti. Corrigé : il suit et tient tout de suite ;
+   `a_gate_tracks_then_holds` passe à tous les retards.
+3. Cinq comportements sans test : `MODE` de `S&H` sur sa page, la valeur principale de `S&H` et `VCA`, `SOURCE` gardée
+   par `KEEP`, `VCA` sans retard, le redémarrage par `MODE`. Tests étendus ; le dernier n'a plus lieu d'être (point 5).
+4. Le port d'une app pris sur le trigger qui la fait avancer donne le pas d'avant. Conséquence de l'ordre du tick : le
+   README le dit et donne le remède, la gate de l'app ; test `a_ports_level_is_taken_on_its_own_gate`.
+5. Une `S&H` retombait à 0 V quand son `IN`, son `RATIO` ou son `MODE` changeait. Corrigé : elle garde ce qu'elle tient ;
+   test `a_held_level_outlasts_what_takes_it`.
+6. L'étape 9 de `TESTING.md` 9.3v ne marchait pas à la suite des précédentes (`GATE`, `ACC` et `RESET` mal placés, LFO
+   synchronisé). Réécrite.
+7. `SOURCE` propose aussi la case libre : le README ne le disait pas. Corrigé.
+8. Une enveloppe relancée avant de retomber ne s'entend plus à travers un `VCA`, et une `S&H` lue comme trigger est
+   retardée deux fois : dit dans l'ADR.
+9. Quatre commentaires en retard sur le lot. Corrigés.
+
+Vérifié aussi par la revue : 38 400 ticks contre un modèle à chaque retard, 7 927 fronts de `CLK` à `x24` et 300 BPM, 400
+suites au hasard sans panique. Non vérifié : le module, Rack, la page web en marche, le coût par tick sur le module.

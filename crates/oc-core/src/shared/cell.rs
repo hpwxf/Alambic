@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::clock::{PulseReader, Ratio, SharedClock};
 use crate::acceleration::Turn;
 use crate::apps::param::{ParamSpec, Unit};
-use crate::apps::{INTERNAL_TRIGGER_MV, InputSnapshot, InputSource};
+use crate::apps::{INTERNAL_TRIGGER_MV, InputKind, InputSnapshot, InputSource, delayed};
 use crate::audio::wave::{ONE, Waveform};
 use crate::fmt::TextBuf;
 use crate::platform::MilliVolts;
@@ -102,6 +102,11 @@ pub enum CellKind {
     Lfo,
     /// An envelope, started by a trigger or held by a gate.
     Env,
+    /// A level read elsewhere, held: taken on a trigger, or followed as long
+    /// as a gate is high.
+    Sample,
+    /// A level read elsewhere times another, or let through by a gate.
+    Vca,
 }
 
 impl CellKind {
@@ -109,7 +114,15 @@ impl CellKind {
     /// of `OFF`, what gives a level on the other. A setting that reads a cell
     /// as it is made would otherwise be set to its number, 0, for the time of
     /// a detent, on the way to every other kind.
-    pub const ALL: [Self; 5] = [Self::Number, Self::Off, Self::Volts, Self::Lfo, Self::Env];
+    pub const ALL: [Self; 7] = [
+        Self::Number,
+        Self::Off,
+        Self::Volts,
+        Self::Lfo,
+        Self::Env,
+        Self::Sample,
+        Self::Vca,
+    ];
 
     /// Its name on the screen.
     #[must_use]
@@ -120,6 +133,8 @@ impl CellKind {
             Self::Volts => "VOLT",
             Self::Lfo => "LFO",
             Self::Env => "ENV",
+            Self::Sample => "S&H",
+            Self::Vca => "VCA",
         }
     }
 
@@ -174,6 +189,16 @@ impl LfoShape {
     }
 }
 
+/// When `S&H` takes its level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Taking {
+    /// On each edge of its trigger.
+    #[default]
+    Sample,
+    /// As long as its gate is high.
+    Track,
+}
+
 /// What a cell does, the settings of every kind side by side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CellSettings {
@@ -198,7 +223,7 @@ pub struct CellSettings {
     pub bipolar: bool,
     /// `ENV`: whether a gate holds it rather than a trigger starting it.
     pub gated: bool,
-    /// `ENV`: the trigger or the gate.
+    /// `ENV`, `S&H`: the trigger or the gate. `VCA`: what opens it.
     pub input: InputSource,
     /// `ENV`: its rise, in milliseconds.
     pub attack_ms: u16,
@@ -210,6 +235,11 @@ pub struct CellSettings {
     pub sustain: u8,
     /// `ENV`, from a gate: its fall once the gate is low, in milliseconds.
     pub release_ms: u16,
+    /// `S&H`, `VCA`: the level it holds or lets through, read as a CV input
+    /// reads it.
+    pub signal: InputSource,
+    /// `S&H`: when it takes its level.
+    pub taking: Taking,
 }
 
 impl CellSettings {
@@ -231,6 +261,8 @@ impl CellSettings {
         decay_ms: 200,
         sustain: 100,
         release_ms: 200,
+        signal: InputSource::Jack(0),
+        taking: Taking::Sample,
     };
 
     /// Whether it gives a number rather than a level.
@@ -277,6 +309,8 @@ impl CellSettings {
                 Line::Hold,
                 Line::Decay,
             ],
+            CellKind::Sample => &[Line::Kind, Line::Mode, Line::Source, Line::In],
+            CellKind::Vca => &[Line::Kind, Line::Source, Line::In],
         };
         let mut shown = CellLines {
             list: [Line::Kind; MAX_LINES],
@@ -293,7 +327,7 @@ impl CellSettings {
         shown
     }
 
-    /// Its trigger: an LFO's reset, an envelope's input.
+    /// Its trigger: an LFO's reset, the input of the others.
     const fn trigger(&self) -> InputSource {
         match self.kind {
             CellKind::Lfo => self.reset,
@@ -312,6 +346,7 @@ impl CellSettings {
             CellKind::Lfo => Some(CellLine::Rate),
             CellKind::Env if self.gated => Some(CellLine::Release),
             CellKind::Env => Some(CellLine::Hold),
+            CellKind::Sample | CellKind::Vca => Some(CellLine::Source),
         }
     }
 
@@ -321,6 +356,7 @@ impl CellSettings {
         match line {
             CellLine::In => Some(self.input),
             CellLine::Reset => Some(self.reset),
+            CellLine::Source => Some(self.signal),
             _ => None,
         }
     }
@@ -330,6 +366,7 @@ impl CellSettings {
         match line {
             CellLine::In => self.input = source,
             CellLine::Reset => self.reset = source,
+            CellLine::Source => self.signal = source,
             _ => {}
         }
     }
@@ -363,13 +400,16 @@ impl CellSettings {
             CellLine::Sync => i32::from(self.synced),
             CellLine::Rate => i32::try_from(self.rate_mhz).unwrap_or(i32::MAX),
             CellLine::Span => i32::from(self.bipolar),
+            CellLine::Mode if self.kind == CellKind::Sample => {
+                i32::from(self.taking == Taking::Track)
+            }
             CellLine::Mode => i32::from(self.gated),
             CellLine::Attack => i32::from(self.attack_ms),
             CellLine::Hold => i32::from(self.hold_ms),
             CellLine::Decay => i32::from(self.decay_ms),
             CellLine::Sustain => i32::from(self.sustain),
             CellLine::Release => i32::from(self.release_ms),
-            CellLine::Reset | CellLine::In | CellLine::Ratio => 0,
+            CellLine::Reset | CellLine::In | CellLine::Source | CellLine::Ratio => 0,
         }
     }
 
@@ -385,6 +425,13 @@ impl CellSettings {
             CellLine::Shape => self.shape = stepped(&LfoShape::ALL, self.shape, detents),
             CellLine::Sync => self.synced = detents > 0,
             CellLine::Span => self.bipolar = detents > 0,
+            CellLine::Mode if self.kind == CellKind::Sample => {
+                self.taking = if detents > 0 {
+                    Taking::Track
+                } else {
+                    Taking::Sample
+                };
+            }
             CellLine::Mode => self.gated = detents > 0,
             CellLine::Rate if self.synced => self.ratio = self.ratio.stepped(detents),
             CellLine::Ratio => {
@@ -426,7 +473,7 @@ impl CellSettings {
                 };
                 *time = u16::try_from(turned).unwrap_or(*time);
             }
-            CellLine::Reset | CellLine::In => {}
+            CellLine::Reset | CellLine::In | CellLine::Source => {}
         }
     }
 
@@ -456,6 +503,10 @@ impl CellSettings {
                 _ => Ok(()),
             },
             CellLine::Span => out.write_str(if self.bipolar { "+-5V" } else { "0-5V" }),
+            CellLine::Mode if self.kind == CellKind::Sample => out.write_str(match self.taking {
+                Taking::Sample => "SAMPLE",
+                Taking::Track => "TRACK",
+            }),
             CellLine::Mode => out.write_str(if self.gated { "GATE" } else { "TRIG" }),
             CellLine::Sustain => write!(out, "{value}%"),
             CellLine::Attack | CellLine::Hold | CellLine::Decay | CellLine::Release => {
@@ -465,7 +516,7 @@ impl CellSettings {
                     write!(out, "{}.{}S", value / 1_000, value % 1_000 / 100)
                 }
             }
-            CellLine::Reset | CellLine::In => Ok(()),
+            CellLine::Reset | CellLine::In | CellLine::Source => Ok(()),
         };
     }
 }
@@ -522,9 +573,12 @@ pub enum CellLine {
     Reset,
     /// `LFO`: up from 0 V, or either side of it.
     Span,
-    /// `ENV`: from a trigger, or held by a gate.
+    /// `ENV`: from a trigger, or held by a gate. `S&H`: taken on a trigger, or
+    /// followed as long as a gate is high.
     Mode,
-    /// `ENV`'s trigger or gate.
+    /// The level `S&H` holds, or `VCA` lets through.
+    Source,
+    /// The trigger or the gate of `ENV` and `S&H`, what opens `VCA`.
     In,
     /// How fast the trigger above reads the clock.
     Ratio,
@@ -554,6 +608,7 @@ impl CellLine {
             Self::Reset => "RESET",
             Self::Span => "SPAN",
             Self::Mode => "MODE",
+            Self::Source => "SOURCE",
             Self::In => "IN",
             Self::Ratio => "RATIO",
             Self::Attack => "ATTACK",
@@ -561,6 +616,15 @@ impl CellLine {
             Self::Decay => "DECAY",
             Self::Sustain => "SUSTAIN",
             Self::Release => "RELEASE",
+        }
+    }
+
+    /// What one that reads a source reads: a level as a CV input does, or a
+    /// trigger.
+    pub(crate) const fn reads(self) -> InputKind {
+        match self {
+            Self::Source => InputKind::Cv,
+            _ => InputKind::Trigger,
         }
     }
 }
@@ -733,6 +797,9 @@ struct Function {
     level: MilliVolts,
     /// Whether an envelope has just started again, still high.
     again: bool,
+    /// Its trigger on its last ticks, as [`delayed`] keeps it, `None` before
+    /// the first.
+    past: Option<u64>,
 }
 
 impl Function {
@@ -748,6 +815,7 @@ impl Function {
         from: 0,
         level: 0,
         again: false,
+        past: None,
     };
 
     /// The level of `LFO` after `elapsed`, `drawn` the value `RND` takes
@@ -867,6 +935,24 @@ impl Function {
     }
 }
 
+/// `signal` times what `input` gives, 5 V being one: a trigger or the clock
+/// opens it whole or shuts it, the level of a port or of a cell scales it, one
+/// under 0 V shutting it.
+fn scaled(
+    signal: MilliVolts,
+    input: InputSource,
+    high: bool,
+    snapshot: &InputSnapshot,
+) -> MilliVolts {
+    let by = match input {
+        InputSource::Lane { .. } | InputSource::Global(_) => input.level(snapshot).max(0),
+        _ if high => TOP_MV,
+        _ => 0,
+    };
+    let (least, most) = VOLTS_BOUNDS;
+    (signal.clamp(least, most) * by.min(most) / TOP_MV).clamp(least, most)
+}
+
 /// One cell: what it does, and where its function is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Cell {
@@ -908,7 +994,8 @@ impl Cells {
     }
 
     /// Gives `id` its settings. A change of kind, of mode or of trigger
-    /// starts its function afresh, any other bends it as it plays.
+    /// starts its function afresh, any other bends it as it plays; what an
+    /// `S&H` holds is no function's, and stays until it takes another.
     pub fn set(&mut self, id: CellId, settings: CellSettings) {
         let Some(cell) = self.cells.get_mut(id.index()) else {
             return;
@@ -922,7 +1009,12 @@ impl Cells {
             )
         };
         if played(&settings) != played(&cell.settings) {
-            cell.function = Function::IDLE;
+            let holds = settings.kind == CellKind::Sample && cell.settings.kind == settings.kind;
+            let level = if holds { cell.function.level } else { 0 };
+            cell.function = Function {
+                level,
+                ..Function::IDLE
+            };
         }
         cell.settings = settings;
     }
@@ -943,13 +1035,24 @@ impl Cells {
 
     /// Lets the tick `input` describes pass, cell after cell, each one's new
     /// reading put on `input`'s bus for the next.
-    pub(crate) fn advance(&mut self, input: &mut InputSnapshot, clock: &SharedClock) {
+    ///
+    /// `delay` is how many ticks late the applets hear their triggers, which
+    /// an `S&H` waits too: less the one it already reads a port or a later
+    /// cell late by, so that it takes its level as they hear the same trigger.
+    /// Without a delay, that tick stays.
+    pub(crate) fn advance(&mut self, input: &mut InputSnapshot, clock: &SharedClock, delay: u8) {
         for (index, cell) in self.cells.iter_mut().enumerate() {
+            let late = match cell.settings.input {
+                InputSource::Lane { .. } => true,
+                InputSource::Global(read) => read.index() >= index,
+                _ => false,
+            };
+            let delay = delay.saturating_sub(u8::from(late));
             if cell.settings.kind == CellKind::Off {
                 continue;
             }
             self.seed = xorshift(self.seed);
-            cell.advance(input, clock, self.seed);
+            cell.advance(input, clock, delay, self.seed);
             input.bus.cells[index] = cell.reading();
         }
     }
@@ -967,7 +1070,7 @@ impl Cell {
             CellKind::Off => 0,
             CellKind::Number => i32::from(self.settings.number),
             CellKind::Volts => i32::from(self.settings.volts_mv),
-            CellKind::Lfo | CellKind::Env => self.function.level,
+            CellKind::Lfo | CellKind::Env | CellKind::Sample | CellKind::Vca => self.function.level,
         };
         CellReading {
             kind: self.settings.kind,
@@ -978,10 +1081,18 @@ impl Cell {
 
     /// Computes its level for the tick `input` describes, `random` a draw of
     /// its own.
-    fn advance(&mut self, input: &InputSnapshot, clock: &SharedClock, random: u32) {
+    fn advance(&mut self, input: &InputSnapshot, clock: &SharedClock, delay: u8, random: u32) {
         let settings = &self.settings;
         let function = &mut self.function;
-        let high = settings.trigger().pulse(input, clock, &mut function.pulses);
+        let now = settings.trigger().pulse(input, clock, &mut function.pulses);
+        let mut high = now;
+        if settings.kind == CellKind::Sample {
+            // The level it takes was converted after its edge (journal/D-053).
+            // Before the first tick, its trigger is taken to have been as it
+            // is.
+            let past = function.past.get_or_insert(if now { u64::MAX } else { 0 });
+            high = delayed(past, now, delay);
+        }
         let rose = high && !function.high;
         function.high = high;
         function.again =
@@ -992,6 +1103,20 @@ impl Cell {
                 function.wave(settings, clock, rose, input.elapsed_micros, drawn)
             }
             CellKind::Env => function.envelope(settings, high, rose, input.elapsed_micros),
+            CellKind::Sample => {
+                let takes = match settings.taking {
+                    Taking::Sample => rose,
+                    // At once: a level that falls with its gate would else be
+                    // the one held.
+                    Taking::Track => now,
+                };
+                if takes {
+                    settings.signal.level(input)
+                } else {
+                    function.level
+                }
+            }
+            CellKind::Vca => scaled(settings.signal.level(input), settings.input, high, input),
             CellKind::Off | CellKind::Number | CellKind::Volts => 0,
         };
     }

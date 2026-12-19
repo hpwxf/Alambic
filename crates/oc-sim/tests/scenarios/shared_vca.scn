@@ -1,0 +1,26 @@
+# oc-sim scenario v1
+# A CV opened by an envelope (journal/D-new-shared-sources): the global page,
+# CLOCK + G1-G8, G1 turned to ENV, started by TR1; then G2, KIND turned to VCA,
+# its SOURCE left on CV1, its IN turned past TR4, CLK and RST to G1. 3 V on CV1
+# and a trigger: at the end of its HOLD the envelope is at the top, and the
+# cell gives the 3 V, named in the title.
+ticks 2040
+0    cv 1 3000
+20   button down down
+1100 button down up
+1130 encoder 1 +2
+1150 button left down
+1156 button left up
+1200 encoder 1 +1
+1250 button left down
+1256 button left up
+1300 encoder 2 +3
+1400 button right down
+1406 button right up
+1450 encoder 1 +1
+1500 button left down
+1506 button left up
+1550 encoder 2 +5
+1650 encoder 1 +2
+1700 encoder 2 +6
+2000 trigger 1 high

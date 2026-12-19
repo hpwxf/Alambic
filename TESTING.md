@@ -1651,11 +1651,19 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    `G1` turned to 12 from `SHARED`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
-   lengthens each note, its port `ENV` on A shows it on a scope.
+   lengthens each note, its port `ENV` on A shows it on a scope. At 200 ms,
+   longer than a step, every note is still struck.
 8. A modulation made on the spot: `ACIDITY`'s `CUTOFF`, its submenu, the
    input turned to the free cell, `KIND` on `LFO`, `SYNC` on `CLK`, `RATE`
    `/4`: the filter sweeps once a bar; the right click is back in the submenu,
    `SCALE` then sets how deep.
+9. A CV held, then opened: the clock's `RESET` back to `OFF`, `ACIDITY`'s
+   `GATE` on `TR2` and its `ACC` on `OFF`; an external sequencer's CV on CV1
+   and its clock on TR2; `NOTE` on `G4`, an `S&H` of `CV1` by `TR2`,
+   `TRIG DELAY` at 1 ms: the same notes as `NOTE` on `CV1`, none taken from
+   the step before over 200 steps. Then `G5` an `ENV` on `TR2`, `G6` an `LFO`
+   with `SYNC` `FREE` at 8 Hz and `G7` a `VCA` of `G6` by `G5`, `CUTOFF` on
+   `G7`: the wobble comes and goes with each step.
 
 ### 9.4 — Calibration
 

@@ -17,10 +17,11 @@ use oc_core::gfx::Point;
 use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, MilliVolts, TriggerChannel};
 use oc_core::routing::RouteRow;
+use oc_core::settings::Settings;
 use oc_core::shared::SharedId;
-use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape};
+use oc_core::shared::cell::{CellId, CellKind, CellLine, CellSettings, LfoShape, Taking};
 use oc_core::shared::clock::{ClockSettings, Ratio};
-use oc_core::testing::{MockEngine, mock_engine};
+use oc_core::testing::{MockEngine, adc_reading, mock_engine};
 use oc_core::text::fonts::FONT_5X8;
 use oc_core::text::{self, TextStyle};
 
@@ -68,6 +69,33 @@ fn lfo(shape: LfoShape) -> CellSettings {
         shape,
         ..CellSettings::DEFAULT
     }
+}
+
+/// What CV input `CV1` is, read by a cell.
+const CV1: InputSource = InputSource::Jack(0);
+
+/// `signal` held, taken on each edge of `input`.
+fn sample(signal: InputSource, input: InputSource) -> CellSettings {
+    CellSettings {
+        kind: CellKind::Sample,
+        signal,
+        input,
+        ..CellSettings::DEFAULT
+    }
+}
+
+/// `signal` times `input`.
+fn vca(signal: InputSource, input: InputSource) -> CellSettings {
+    CellSettings {
+        kind: CellKind::Vca,
+        ..sample(signal, input)
+    }
+}
+
+/// Puts `level` on `CV1`, and gives what its converter reads of it.
+fn patch(engine: &mut MockEngine, level: MilliVolts) -> MilliVolts {
+    engine.parts_mut().0.patch(CvChannel::One, level);
+    adc_reading(level)
 }
 
 fn set_cell(engine: &mut MockEngine, index: usize, settings: CellSettings) {
@@ -787,7 +815,377 @@ fn a_free_lfo_goes_at_its_rate_and_starts_again_on_its_reset() {
     }
 }
 
+// --- A level held, or let through ----------------------------------------
+
+#[test]
+fn a_trigger_freezes_the_source_until_the_next() {
+    let mut engine = mock_engine(0);
+    set_cell(&mut engine, 0, sample(CV1, InputSource::Jack(0)));
+    patch(&mut engine, 1_000);
+    run(&mut engine, 10);
+    assert_eq!(level(&engine, 0), 0, "nothing taken yet");
+    for taken in [1_000, -3_000, 4_000] {
+        let expected = patch(&mut engine, taken);
+        set(&mut engine, TriggerChannel::One, true);
+        tick(&mut engine);
+        assert_eq!(level(&engine, 0), expected, "on the edge");
+        // Neither the rest of the trigger nor its end takes another.
+        for (high, moved) in [(true, 2_000), (false, -1_000)] {
+            patch(&mut engine, moved);
+            set(&mut engine, TriggerChannel::One, high);
+            for _ in 0..300 {
+                tick(&mut engine);
+                assert_eq!(level(&engine, 0), expected);
+            }
+        }
+    }
+    // Read elsewhere, it keeps what it holds until the next.
+    let held = level(&engine, 0);
+    let other = sample(InputSource::Jack(1), InputSource::Jack(0));
+    set_cell(&mut engine, 0, other);
+    tick(&mut engine);
+    assert_eq!(level(&engine, 0), held);
+    set(&mut engine, TriggerChannel::One, true);
+    tick(&mut engine);
+    assert_eq!(level(&engine, 0), adc_reading(0));
+    // The clock takes one as well, twice a second at 120 BPM.
+    set_cell(&mut engine, 0, sample(CV1, times(1)));
+    let mut taken = Vec::new();
+    for ms in 0..4_000 {
+        patch(&mut engine, ms);
+        tick(&mut engine);
+        taken.push(level(&engine, 0));
+    }
+    taken.dedup();
+    assert!((8..=9).contains(&taken.len()), "{taken:?}");
+}
+
+#[test]
+fn a_gate_tracks_then_holds() {
+    for delay in [0, 1, 5, 31] {
+        let mut engine = mock_engine(0);
+        engine.apply_settings(Settings {
+            trigger_delay_micros: delay * 1_000,
+            ..Settings::DEFAULT
+        });
+        let track = CellSettings {
+            taking: Taking::Track,
+            ..sample(CV1, InputSource::Jack(0))
+        };
+        set_cell(&mut engine, 0, track);
+        patch(&mut engine, 1_000);
+        run(&mut engine, 10);
+        assert_eq!(level(&engine, 0), 0, "shut since the cell was set");
+        let mut last = 0;
+        for _ in 0..3 {
+            set(&mut engine, TriggerChannel::One, true);
+            for ms in 0..200 {
+                last = patch(&mut engine, ms * 20);
+                tick(&mut engine);
+                assert_eq!(level(&engine, 0), last, "followed, {ms} ms");
+            }
+            // The level that falls with the gate is not the one held, however
+            // late the applets hear their triggers.
+            set(&mut engine, TriggerChannel::One, false);
+            for ms in 0..200 {
+                patch(&mut engine, ms * -20);
+                tick(&mut engine);
+                assert_eq!(level(&engine, 0), last, "held, {ms} ms");
+            }
+        }
+        assert!(last > 3_900);
+    }
+}
+
+#[test]
+fn a_sample_takes_the_cv_converted_after_its_edge() {
+    for delay in [0, 1, 3, 20] {
+        let mut engine = ratchet_on(InputSource::Jack(0));
+        engine.apply_settings(Settings {
+            trigger_delay_micros: delay * 1_000,
+            ..Settings::DEFAULT
+        });
+        set_cell(&mut engine, 0, sample(CV1, InputSource::Jack(0)));
+        set_cell(&mut engine, 1, gate(InputSource::Jack(0), 500));
+        set_cell(&mut engine, 2, vca(CV1, InputSource::Jack(0)));
+        let before = patch(&mut engine, 1_000);
+        // A trigger up already is no edge, however late it is heard.
+        set(&mut engine, TriggerChannel::One, true);
+        run(&mut engine, 100);
+        assert_eq!(level(&engine, 0), 0);
+        set(&mut engine, TriggerChannel::One, false);
+        run(&mut engine, 100);
+
+        set(&mut engine, TriggerChannel::One, true);
+        for tick_after in 0..delay {
+            tick(&mut engine);
+            assert_eq!(level(&engine, 0), 0, "{tick_after} of {delay}");
+            assert_eq!(level(&engine, 1), 5_000, "an envelope does not wait");
+            assert_eq!(level(&engine, 2), before, "nor does a VCA");
+            assert!(!is_high(&engine, 0));
+        }
+        let after = patch(&mut engine, 3_000);
+        assert_ne!(after, before);
+        tick(&mut engine);
+        assert_eq!(level(&engine, 0), after, "{delay}");
+        // On the tick an applet hears the same edge.
+        assert!(is_high(&engine, 0), "{delay}");
+    }
+}
+
+/// `RATCHET` in slots 1 and 2, the second reading the `THRU` of the first,
+/// which copies `TR1`, or `heard` for another source, with `delay` ticks of
+/// `TRIG DELAY`.
+fn ratchet_after(heard: Option<InputSource>, delay: u16) -> MockEngine {
+    let mut engine = ratchet_on(InputSource::Jack(0));
+    engine.apply_settings(Settings {
+        trigger_delay_micros: delay * 1_000,
+        ..Settings::DEFAULT
+    });
+    assert!(engine.select_app_at(1, AppId::Ratchet));
+    let thru = InputSource::lane(0, THRU).unwrap();
+    let host = engine.apps_mut();
+    host.set_input(1, CLOCK, heard.unwrap_or(thru)).unwrap();
+    engine
+}
+
+#[test]
+fn a_sample_is_taken_as_the_applets_hear_a_port_or_a_cell() {
+    let thru = InputSource::lane(0, THRU).unwrap();
+    // The cell's trigger: a port, a cell after it, one before it.
+    for (heard, by) in [(thru, None), (reads(3), Some(3)), (reads(0), Some(0))] {
+        for delay in [0, 1, 3, 31] {
+            let mut engine = ratchet_after(Some(heard), delay);
+            if let Some(index) = by {
+                set_cell(&mut engine, index, gate(InputSource::Jack(0), 20));
+            }
+            set_cell(&mut engine, 2, sample(CV1, heard));
+            run(&mut engine, 100);
+            set(&mut engine, TriggerChannel::One, true);
+            let mut heard_at = None;
+            let mut taken_at = None;
+            for ms in 0..100_u32 {
+                let now = patch(&mut engine, 1_000 + 10 * i32::try_from(ms).unwrap());
+                let held = level(&engine, 2);
+                tick(&mut engine);
+                if is_high(&engine, 1) {
+                    heard_at.get_or_insert(ms);
+                }
+                if level(&engine, 2) != held {
+                    assert_eq!(level(&engine, 2), now, "the level of that tick");
+                    assert_eq!(taken_at.replace(ms), None, "taken once");
+                }
+            }
+            let (heard_at, taken_at) = (heard_at.unwrap(), taken_at.unwrap());
+            // A port and a later cell reach it a tick late, which the delay
+            // makes up for; without one it stays.
+            let late = u32::from(delay == 0 && by != Some(0));
+            assert_eq!(taken_at, heard_at + late, "{heard:?}, {delay} ms");
+        }
+    }
+}
+
+#[test]
+fn a_ports_level_is_taken_on_its_own_gate() {
+    // MELODY's note as of the step it has just reached, where the trigger that
+    // steps it would give the note before.
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Melody);
+    let names: Vec<_> = engine
+        .apps()
+        .at(0)
+        .unwrap()
+        .output_ports()
+        .iter()
+        .map(|port| port.name)
+        .collect();
+    let at = |name| {
+        let port = names.iter().position(|port| *port == name).unwrap();
+        InputSource::lane(0, port).unwrap()
+    };
+    let (note, gate) = (at("NOTE"), at("GATE"));
+    set_cell(&mut engine, 0, sample(note, gate));
+    set_cell(&mut engine, 1, sample(note, InputSource::Jack(0)));
+    run(&mut engine, 50);
+    let played = |engine: &MockEngine| engine.apps().bus().level(0, 0);
+    let mut before = played(&engine);
+    let mut steps = 0;
+    for _ in 0..12 {
+        set(&mut engine, TriggerChannel::One, true);
+        run(&mut engine, 50);
+        let now = played(&engine);
+        assert_eq!(level(&engine, 1), before, "taken on TR1");
+        if now != before {
+            assert_eq!(level(&engine, 0), now, "taken on 1:GATE");
+            steps += 1;
+        }
+        before = now;
+        set(&mut engine, TriggerChannel::One, false);
+        run(&mut engine, 50);
+    }
+    assert!(steps > 5, "{steps}");
+}
+
+#[test]
+fn a_held_level_outlasts_what_takes_it() {
+    let mut engine = mock_engine(0);
+    let held = sample(CV1, times(1));
+    set_cell(&mut engine, 0, held);
+    let given = patch(&mut engine, 3_000);
+    run(&mut engine, 1_100);
+    assert_eq!(level(&engine, 0), given);
+    patch(&mut engine, -2_000);
+    // Turned to a ratio that gives its next pulse in half a minute, to a jack
+    // that is low, unplugged, from one mode to the other: it keeps it.
+    let slow = InputSource::Clock(Ratio::every(64).unwrap());
+    for settings in [
+        sample(CV1, slow),
+        sample(CV1, InputSource::Jack(0)),
+        sample(CV1, InputSource::Off),
+        CellSettings {
+            taking: Taking::Track,
+            ..sample(CV1, InputSource::Off)
+        },
+        CellSettings {
+            gated: true,
+            reset: InputSource::Jack(1),
+            ..held
+        },
+    ] {
+        set_cell(&mut engine, 0, settings);
+        run(&mut engine, 5);
+        assert_eq!(level(&engine, 0), given, "{settings:?}");
+    }
+    // Another kind starts with nothing of it, nor does it take what another
+    // gave.
+    set_cell(&mut engine, 0, gate(InputSource::Jack(0), 1_000));
+    tick(&mut engine);
+    assert_eq!(level(&engine, 0), 0);
+    set(&mut engine, TriggerChannel::One, true);
+    run(&mut engine, 5);
+    assert_eq!(level(&engine, 0), 5_000);
+    set_cell(&mut engine, 0, held);
+    assert_eq!(level(&engine, 0), 0);
+}
+
+#[test]
+fn a_closed_gate_gives_zero_volts() {
+    let mut engine = mock_engine(0);
+    set_cell(&mut engine, 0, vca(CV1, InputSource::Jack(0)));
+    for passed in [3_000, -4_000] {
+        let open = patch(&mut engine, passed);
+        for (high, expected) in [(false, 0), (true, open), (false, 0)] {
+            set(&mut engine, TriggerChannel::One, high);
+            tick(&mut engine);
+            assert_eq!(level(&engine, 0), expected);
+            run(&mut engine, 100);
+            assert_eq!(level(&engine, 0), expected, "as long as it lasts");
+        }
+    }
+    set_cell(&mut engine, 0, vca(CV1, InputSource::Off));
+    run(&mut engine, 10);
+    assert_eq!(level(&engine, 0), 0, "nothing opens it");
+    // The clock opens it for half of each of its periods, 250 ms of 500.
+    set_cell(&mut engine, 0, vca(CV1, times(1)));
+    let open = patch(&mut engine, 2_000);
+    run(&mut engine, 1_000);
+    let mut opened = 0;
+    for _ in 0..5_000 {
+        tick(&mut engine);
+        assert!([0, open].contains(&level(&engine, 0)));
+        opened += u32::from(level(&engine, 0) == open);
+    }
+    assert!((2_490..=2_510).contains(&opened), "{opened}");
+}
+
+#[test]
+fn an_envelope_scales_a_cv_through_a_cell() {
+    let mut engine = mock_engine(0);
+    let envelope = CellSettings {
+        attack_ms: 100,
+        decay_ms: 200,
+        ..gate(InputSource::Jack(1), 20)
+    };
+    set_cell(&mut engine, 0, envelope);
+    set_cell(&mut engine, 1, vca(CV1, reads(0)));
+    let cv = patch(&mut engine, 4_000);
+    run(&mut engine, 10);
+    set(&mut engine, TriggerChannel::Two, true);
+    let mut most = 0;
+    for _ in 0..400 {
+        tick(&mut engine);
+        let scaled = level(&engine, 1);
+        assert!((scaled - cv * level(&engine, 0) / 5_000).abs() <= 1);
+        most = scaled.max(most);
+    }
+    assert_eq!(most, cv, "5 V being one");
+    assert_eq!(level(&engine, 1), 0, "shut once it is over");
+
+    // A level by another: twice at 10 V, shut under 0 V, never past 10 V.
+    for (signal, by, expected) in [
+        (2_000, 2_500, 1_000),
+        (2_000, 10_000, 4_000),
+        (-3_000, 5_000, -3_000),
+        (3_000, -5_000, 0),
+        (8_000, 10_000, 10_000),
+        (-8_000, 10_000, -10_000),
+    ] {
+        let volts = |volts_mv| CellSettings {
+            kind: CellKind::Volts,
+            volts_mv,
+            ..CellSettings::DEFAULT
+        };
+        set_cell(&mut engine, 2, volts(signal));
+        set_cell(&mut engine, 3, volts(by));
+        set_cell(&mut engine, 4, vca(reads(2), reads(3)));
+        tick(&mut engine);
+        assert_eq!(level(&engine, 4), expected, "{signal} by {by}");
+    }
+}
+
 // --- The order of a tick ------------------------------------------------
+
+#[test]
+fn a_cell_reads_itself_a_tick_late() {
+    // A wave that starts itself again once past 1 V: its level then is of the
+    // tick before.
+    let mut engine = mock_engine(0);
+    let saw = CellSettings {
+        reset: reads(0),
+        ..lfo(LfoShape::Saw)
+    };
+    set_cell(&mut engine, 0, saw);
+    let mut levels = Vec::new();
+    for _ in 0..2_000 {
+        tick(&mut engine);
+        levels.push(level(&engine, 0));
+    }
+    let most = *levels.iter().max().unwrap();
+    assert!((1_000..1_010).contains(&most), "{most}");
+    for pair in levels.windows(2) {
+        assert_eq!(pair[0] >= 1_000, pair[1] < pair[0], "{pair:?}");
+    }
+
+    // On one trigger, a cell takes what the next held before it, and what the
+    // one before has just taken.
+    let mut engine = mock_engine(0);
+    let trigger = InputSource::Jack(0);
+    set_cell(&mut engine, 0, sample(reads(1), trigger));
+    set_cell(&mut engine, 1, sample(CV1, trigger));
+    set_cell(&mut engine, 2, sample(reads(1), trigger));
+    run(&mut engine, 10);
+    let mut held = 0;
+    for given in [1_000, 2_000, 3_000] {
+        let now = patch(&mut engine, given);
+        set(&mut engine, TriggerChannel::One, true);
+        run(&mut engine, 10);
+        let levels = [0, 1, 2].map(|index| level(&engine, index));
+        assert_eq!(levels, [held, now, now]);
+        held = now;
+        set(&mut engine, TriggerChannel::One, false);
+        run(&mut engine, 10);
+    }
+}
 
 #[test]
 fn cells_are_read_on_the_same_tick() {
@@ -870,6 +1268,16 @@ fn a_cell_refuses_what_it_cannot_read_or_hold() {
             |s| s.reset = InputSource::Lane { slot: 0, port: 0 },
             "a port that carries sound",
         ),
+        (|s| s.signal = InputSource::Jack(4), "a CV past the last"),
+        (
+            |s| s.signal = InputSource::Lane { slot: 0, port: 0 },
+            "a sound as a level",
+        ),
+        (|s| s.signal = times(1), "a level of the clock"),
+        (
+            |s| s.signal = InputSource::ClockReset,
+            "a level of its reset",
+        ),
     ] {
         assert_eq!(given(change), Err(Refused::NoSuch), "{why}");
     }
@@ -905,19 +1313,22 @@ fn a_cell_that_reads_a_slot_is_listed_and_unplugged_with_it() {
         ..free
     };
     set_cell(&mut engine, 6, synced);
+    set_cell(&mut engine, 7, vca(burst, CV1));
     let wires: Vec<_> = engine.apps().wires(1).collect();
     let wire = |index, theirs| Wire {
         other: Other::Shared(SharedId::Cell(cell(index))),
         own: End::Port(1),
         theirs: End::Setting(theirs),
     };
-    assert_eq!(wires, [wire(3, "IN"), wire(5, "RESET")]);
+    assert_eq!(wires, [wire(3, "IN"), wire(5, "RESET"), wire(7, "SOURCE")]);
     assert_eq!(engine.apps().wires(0).count(), 0);
 
     // `KEEP`: the cell can still be set. `UNPLUG`: it lets go.
     let host = engine.apps_mut();
     assert!(host.select_at(1, AppId::Supersaw));
     host.set_cell(cell(3), gate(burst, 20)).unwrap();
+    host.set_cell(cell(7), vca(burst, InputSource::Jack(1)))
+        .unwrap();
     assert_eq!(
         host.set_cell(cell(4), gate(burst, 20)),
         Err(Refused::NoSuch)
@@ -925,6 +1336,7 @@ fn a_cell_that_reads_a_slot_is_listed_and_unplugged_with_it() {
     host.unplug(1);
     assert_eq!(host.cells().settings(cell(3)).input, InputSource::Off);
     assert_eq!(host.cells().settings(cell(5)).reset, InputSource::Off);
+    assert_eq!(host.cells().settings(cell(7)).signal, InputSource::Off);
 }
 
 #[test]
@@ -1222,6 +1634,57 @@ fn a_source_read_by_another_opens_from_it_and_comes_back() {
 }
 
 #[test]
+fn a_cells_source_is_picked_among_the_levels() {
+    let mut engine = note_submenu();
+    assert!(engine.select_app_at(1, AppId::Ratchet));
+    set_cell(&mut engine, 0, vca(CV1, InputSource::Jack(0)));
+    set_cell(&mut engine, 1, number(3));
+    set_cell(&mut engine, 2, lfo(LfoShape::Sine));
+    turn(&mut engine, 1, 5);
+    click(&mut engine, Button::LeftEncoder);
+    pick(&mut engine, "SOURCE");
+    let signal = |engine: &MockEngine| engine.apps().cells().settings(cell(0)).signal;
+    turn(&mut engine, 1, -3);
+    let mut offered = vec![signal(&engine)];
+    for _ in 0..20 {
+        turn(&mut engine, 1, 1);
+        offered.push(signal(&engine));
+    }
+    offered.dedup();
+    let lane = |port| InputSource::Lane { slot: 1, port };
+    let jacks = [0, 1, 2, 3].map(InputSource::Jack);
+    // No clock, and no number.
+    let mut expected = vec![InputSource::Off];
+    expected.extend(jacks);
+    expected.extend([reads(0), reads(2), lane(0), lane(1), reads(3)]);
+    assert_eq!(offered, expected);
+    // The free one opens, as everywhere else.
+    click(&mut engine, Button::LeftEncoder);
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(3))));
+    click(&mut engine, Button::RightEncoder);
+    assert_eq!(engine.shared_page().setting(engine.apps()), Some("SOURCE"));
+    // `MODE` is that of the kind shown, not the one of `ENV`, kept beside.
+    set_cell(&mut engine, 0, sample(CV1, InputSource::Jack(0)));
+    pick(&mut engine, "MODE");
+    let mode = |engine: &MockEngine| {
+        let settings = engine.apps().cells().settings(cell(0));
+        let mut text = oc_core::fmt::TextBuf::<16>::new();
+        settings.write(CellLine::Mode, &mut text);
+        (settings.taking, settings.gated, text.as_str().to_owned())
+    };
+    assert_eq!(mode(&engine), (Taking::Sample, false, "SAMPLE".to_owned()));
+    turn(&mut engine, 1, 1);
+    assert_eq!(mode(&engine), (Taking::Track, false, "TRACK".to_owned()));
+    turn(&mut engine, 1, -1);
+    assert_eq!(mode(&engine).0, Taking::Sample);
+    // `IN` still reads any trigger, the clock among them.
+    pick(&mut engine, "IN");
+    turn(&mut engine, 1, 4);
+    assert_eq!(engine.apps().cells().settings(cell(0)).input, times(1));
+    pick(&mut engine, "RATIO");
+}
+
+#[test]
 fn two_cells_that_read_each_other_do_not_pile_up() {
     let mut engine = note_submenu();
     set_cell(&mut engine, 0, gate(reads(1), 20));
@@ -1266,6 +1729,16 @@ fn the_list_turns_the_main_value_of_every_source() {
         "a free cell has no value to turn"
     );
     assert_eq!(cells.settings(cell(2)).hold_ms, 55);
+    // What a cell holds or lets through, and a click opens its settings.
+    for settings in [
+        sample(CV1, InputSource::Jack(0)),
+        vca(CV1, InputSource::Jack(0)),
+    ] {
+        set_cell(&mut engine, 2, settings);
+        turn(&mut engine, 1, 1);
+        let turned = engine.apps().cells().settings(cell(2)).signal;
+        assert_eq!(turned, InputSource::Jack(1), "{:?}", settings.kind);
+    }
     click(&mut engine, Button::LeftEncoder);
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(2))));
     click(&mut engine, Button::RightEncoder);

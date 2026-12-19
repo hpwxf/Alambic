@@ -774,6 +774,22 @@ fn a_cell_is_set_on_its_own_page() {
 }
 
 #[test]
+fn a_cell_lets_a_cv_through_as_an_envelope_opens_it() {
+    use oc_core::apps::InputSource;
+
+    let mut simulator = replay("shared_vca");
+    let cells = simulator.apps().cells();
+    let [envelope, vca] = [0, 1].map(|index| CellId::ALL[index]);
+    assert_eq!(cells.settings(envelope).kind, CellKind::Env);
+    let settings = *cells.settings(vca);
+    assert_eq!(settings.kind, CellKind::Vca);
+    assert_eq!(settings.signal, InputSource::Jack(0));
+    assert_eq!(settings.input, InputSource::Global(envelope));
+    assert_eq!(cells.reading(vca).level(), adc_reading(3_000));
+    assert_screen_matches(&mut simulator, "shared_vca");
+}
+
+#[test]
 fn a_cell_is_made_from_the_submenu_that_will_read_it() {
     let mut simulator = replay("cell_from_submenu");
     assert!(!simulator.shared_is_open());
@@ -900,6 +916,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "port_shaped",
         "routing_clock",
         "shared_cell",
+        "shared_vca",
         "cell_from_submenu",
         "shared_clock",
         "shared_page",
