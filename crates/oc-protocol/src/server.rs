@@ -956,14 +956,16 @@ fn write_position(apps: &AppHost, target: Target) -> Option<usize> {
     }
 }
 
-/// Whether an instance may read `assign`'s input: a jack, or a port, its
-/// own or another's, that carries a level (journal/D-048).
+/// Whether an instance may read `assign`'s input: a jack, a port, its own or
+/// another's, that carries a level (journal/D-048), or one of the module's
+/// cells.
 fn source_offered(apps: &AppHost, assign: Assign) -> bool {
     match assign.input {
         Some(Source::Lane { slot, port }) => {
             apps.bus().offers(usize::from(slot), usize::from(port))
         }
-        _ => true,
+        Some(source) => source.is_known(),
+        None => true,
     }
 }
 

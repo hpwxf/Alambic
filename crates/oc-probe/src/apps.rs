@@ -14,6 +14,7 @@ use oc_core::apps::MAX_INSTANCES;
 use oc_core::apps::param::{Unit, write_number};
 use oc_core::modulation::{AssignLine, CENTER_MIN_SPAN_MV, Source, usable_range};
 use oc_core::platform::CvChannel;
+use oc_core::shared::cell::CellId;
 use oc_core::shared::clock::Ratio;
 use oc_protocol::{Assign, Effect, InputSource, ParamKind, ParamValue, Sample};
 
@@ -139,8 +140,8 @@ pub fn parse_output(text: &str) -> Result<Option<u8>, String> {
 /// `cv4` or `tr1` to `tr4` for a trigger, an instance's port by
 /// its slot and the name `ports` gives it, `1:burst`, or its rank, `1:#2`
 /// (journal/D-048), for a trigger the module's clock at a ratio, `clk`,
-/// `clkx4` or `clk/4`, or its reset, `rst` (journal/D-new-shared-sources), or
-/// nothing, `off`.
+/// `clkx4` or `clk/4`, or its reset, `rst`, one of its cells, `g1` to `g8`
+/// (journal/D-new-shared-sources), or nothing, `off`.
 ///
 /// # Errors
 ///
@@ -168,7 +169,18 @@ pub fn parse_input_source(
             ))
         };
     }
+    if let Some(cell) = parse_cell(text) {
+        return Ok(InputSource::Global(cell));
+    }
     parse_jack(text, trigger).map(InputSource::Jack)
+}
+
+/// The module's cell `text` names, `g1` to `g8`, case ignored.
+fn parse_cell(text: &str) -> Option<CellId> {
+    let text = text.trim();
+    CellId::ALL
+        .into_iter()
+        .find(|cell| cell.name().eq_ignore_ascii_case(text))
 }
 
 /// The module's clock at the ratio `text` gives, or its reset; `None` for
@@ -252,7 +264,8 @@ pub fn routing_text(
 
 /// What an input port reading `source` shows: its jack (`TR2`, `CV1`), the
 /// slot and name of the port it reads, `1:BURST` (journal/D-048), the
-/// module's clock and its ratio, `CLKx4`, its reset, `RST`, or `OFF`.
+/// module's clock and its ratio, `CLKx4`, its reset, `RST`, one of its
+/// cells, `G1`, or `OFF`.
 #[must_use]
 pub fn input_source_text(source: InputSource, trigger: bool, ports: &PortNames) -> String {
     match source {
@@ -267,6 +280,7 @@ pub fn input_source_text(source: InputSource, trigger: bool, ports: &PortNames) 
         InputSource::Off => "OFF".to_owned(),
         InputSource::Clock(ratio) => format!("CLK{ratio}"),
         InputSource::ClockReset => "RST".to_owned(),
+        InputSource::Global(cell) => source_text(Source::Global(cell), ports),
     }
 }
 
@@ -464,13 +478,14 @@ impl PortNames {
     }
 }
 
-/// How a host names `source`: `CV1`, or the slot from 1 and the port's name,
-/// `1:NOTE`, as the module's submenu does; `1:#1` by the port's rank when
-/// `ports` does not know its name.
+/// How a host names `source`: `CV1`, one of the module's cells, `G1`, or the
+/// slot from 1 and the port's name, `1:NOTE`, as the module's submenu does;
+/// `1:#1` by the port's rank when `ports` does not know its name.
 #[must_use]
 pub fn source_text(source: Source, ports: &PortNames) -> String {
     match source {
         Source::Jack(channel) => format!("CV{}", channel.index() + 1),
+        Source::Global(cell) => cell.name().to_owned(),
         Source::Lane { slot, port } => {
             let slot = usize::from(slot);
             let port = usize::from(port);
@@ -586,12 +601,16 @@ pub fn parse_input_field(
     Ok(assign)
 }
 
-/// The input `text` names, in lower case: `cv1` to `cv4`, or the slot from
-/// 1 of an instance and its port's name, `1:note`, or rank, `1:#1`.
+/// The input `text` names, in lower case: `cv1` to `cv4`, one of the module's
+/// cells, `g1` to `g8`, or the slot from 1 of an instance and its port's name,
+/// `1:note`, or rank, `1:#1`.
 fn parse_source(text: &str, ports: &PortNames) -> Option<Source> {
     if let Some(number) = text.strip_prefix("cv") {
         let index = number.parse::<usize>().ok()?.checked_sub(1)?;
         return CvChannel::ALL.get(index).copied().map(Source::Jack);
+    }
+    if let Some(cell) = parse_cell(text) {
+        return Some(Source::Global(cell));
     }
     let (slot, port) = parse_lane(text, ports)?;
     Source::lane(slot, port)
@@ -917,6 +936,7 @@ mod tests {
     fn an_input_is_a_jack_or_a_port_by_name() {
         use oc_core::modulation::{Assign, Source};
         use oc_core::platform::CvChannel;
+        use oc_core::shared::cell::CellId;
 
         use super::{PortNames, input_text, parse_input_field};
         use crate::client::InstanceEntry;
@@ -936,8 +956,11 @@ mod tests {
         assert_eq!(parse("2:gate"), Ok(Some(Source::Lane { slot: 1, port: 3 })));
         assert_eq!(parse("2:CH1"), Ok(Some(Source::Lane { slot: 1, port: 1 })));
         assert_eq!(parse("1:#2"), Ok(Some(Source::Lane { slot: 0, port: 1 })));
+        assert_eq!(parse("G8"), Ok(Some(Source::Global(CellId::ALL[7]))));
         assert_eq!(parse("none"), Ok(None));
-        for wrong in ["cv5", "2:sub", "1:note", "5:#1", "2:#5", "0:#1", "2", "1a"] {
+        for wrong in [
+            "g0", "g9", "cv5", "2:sub", "1:note", "5:#1", "2:#5", "0:#1", "2", "1a",
+        ] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
         let assign = parse_input_field(Assign::NONE, "input", "2:note", &ports).unwrap();
@@ -967,6 +990,7 @@ mod tests {
 
     #[test]
     fn an_input_port_reads_a_jack_or_a_port() {
+        use oc_core::shared::cell::CellId;
         use oc_core::shared::clock::Ratio;
         use oc_protocol::InputSource;
 
@@ -1007,8 +1031,13 @@ mod tests {
             "RST"
         );
         assert_eq!(input_source_text(InputSource::Off, true, &ports), "OFF");
-        for wrong in ["cv1", "1:sub", "5:#1", "1"] {
+        for wrong in ["cv1", "1:sub", "5:#1", "1", "g9"] {
             assert!(parse(wrong).is_err(), "{wrong}");
+        }
+        let cell = InputSource::Global(CellId::ALL[1]);
+        for trigger in [true, false] {
+            assert_eq!(parse_input_source("g2", trigger, &ports), Ok(cell));
+            assert_eq!(input_source_text(cell, trigger, &ports), "G2");
         }
         assert_eq!(
             input_source_text(InputSource::Lane { slot: 0, port: 1 }, true, &ports),

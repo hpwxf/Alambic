@@ -59,6 +59,7 @@ rationale behind each crate is in the journal entry cited.
 | The freeze: the copy the panel edits, its gesture, what is published | `crates/oc-core/src/apps/mod.rs` (`AppHost::follow_freeze`, `apply_freeze`, `adopt_edits`; `App::takes_long_right`, `App::adopt`), the title bar in `engine.rs` (journal/D-049) |
 | The app menu (`up`+`down`) | `crates/oc-core/src/menu.rs` |
 | The module's clock (`SharedClock`, its `Ratio`s, `PulseReader`, an input's own count of the pulses it gave) and the page `SHARED` with the clock's settings (`SharedPage`, `Origin`, where it goes back to) | `crates/oc-core/src/shared/clock.rs`, `shared/page.rs` (journal/D-new-shared-sources); owned and advanced by `AppHost`, before the slots |
+| The module's cells, `G1` to `G8` (`Cells`, `CellSettings`, what each `CellLine` turns, `CellReading` on the bus) | `crates/oc-core/src/shared/cell.rs`; a number in a setting's unit: `modulation/mod.rs` (`NumberRate`), `App::number_bounds`; the submenu's demand to open one: `AssignMenu::follow`, `AppHost::take_cell_asked`, read by the engine after the update |
 | The page `REPLACE`, before the menu replaces an applet that has links, and the links of a slot (`Wire`, `End`, `AppHost::wires`, `AppHost::unplug`) | `crates/oc-core/src/replace.rs`, `crates/oc-core/src/apps/wires.rs` (journal/D-048) |
 | Button debouncing and the `up`+`down` chord | `crates/oc-core/src/buttons.rs` |
 | The left encoder over a list: round on one screen, stopping at the ends across pages and on a view it scrolls (journal/D-069) | `crates/oc-core/src/walk.rs` (`Walk`) |

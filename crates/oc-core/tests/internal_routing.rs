@@ -217,13 +217,14 @@ fn an_applet_reads_its_own_port_a_tick_late() {
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Melody);
     // TRANSPOSE, turned past CV4 in its submenu: MELODY's own ports come
-    // next, NOTE then CH1, CH2 and GATE, the last.
+    // next, NOTE then CH1, CH2 and GATE, before a free cell, the last.
     turn(&mut engine, 0, -64);
     while engine.app::<MelodyApp>().selected() != MelodySetting::Transpose {
         turn(&mut engine, 0, 1);
     }
     click(&mut engine);
     turn(&mut engine, 1, 20);
+    turn(&mut engine, 1, -1);
     click(&mut engine);
     let specs = engine.apps().focused().param_specs();
     let transpose = specs.iter().position(|spec| spec.name == "TRANSPOSE");
@@ -250,10 +251,11 @@ fn an_applet_reads_its_own_port_a_tick_late() {
 fn an_audio_port_is_offered_to_no_one() {
     let mut engine = melody_and_supersaw();
     assert!(engine.apps_mut().set_focus(1));
-    // SUPERSAW's NOTE: past CV4 come MELODY's four ports, then nothing,
-    // SUPERSAW's own carrying sound.
+    // SUPERSAW's NOTE: past CV4 come MELODY's four ports, then a free cell,
+    // the last, SUPERSAW's own carrying sound.
     click(&mut engine);
     turn_input(&mut engine, 20);
+    turn_input(&mut engine, -1);
     assert_eq!(
         engine
             .app::<SupersawApp>()
@@ -261,7 +263,7 @@ fn an_audio_port_is_offered_to_no_one() {
             .unwrap()
             .input,
         Source::lane(0, 3),
-        "stops at MELODY's GATE"
+        "MELODY's GATE, the last port"
     );
 
     // What the submenu offers, as a host sees it.

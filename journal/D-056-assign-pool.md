@@ -58,7 +58,8 @@ could erase assignments with a full pool ([R1](#r1)).
 
 * `POOL_ENTRIES` entries, 24: four instances with four entries each, plus eight for the cells a freeze changes.
 * An entry holds its owner (the instance's slot, or the freeze's overlay), the setting's rank among the assignable
-  ones (D-045), the `Assign`, the last reading and the name of the port read.
+  ones (D-045), the `Assign`, the last reading, the number its cell gives if it gives one (D-new-shared-sources) and the
+  name of the port read.
 * It lives in `AppHost`, in the engine's static data (`ENGINE`): off the stack.
 * **An entry exists if and only if the assignment differs from `Assign::NONE`.** A setting without an entry reads
   `Assign::NONE`; setting an assignment back to `NONE` frees its entry.

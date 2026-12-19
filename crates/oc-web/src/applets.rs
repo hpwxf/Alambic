@@ -8,6 +8,7 @@
 use oc_core::apps::{InputKind, PortSignal};
 use oc_core::fmt::TextBuf;
 use oc_core::modulation::{AssignLine, Source};
+use oc_core::shared::cell::CellId;
 use oc_core::shared::clock::Ratio;
 use oc_probe::apps::{
     INPUT_FIELDS, PortNames, centered, edit_text, input_source_text, input_text, parse_input_field,
@@ -248,6 +249,17 @@ impl Instances {
             .collect()
     }
 
+    /// The codes of the module's cells, `G1` to `G8`
+    /// (journal/D-new-shared-sources).
+    #[must_use]
+    pub fn cell_codes() -> Vec<u8> {
+        CellId::ALL
+            .into_iter()
+            .map(InputSource::Global)
+            .map(source_code)
+            .collect()
+    }
+
     /// The codes of the ports an input can read besides the jacks, slot by
     /// slot: those that carry a level, its own instance's included
     /// (journal/D-048).
@@ -270,7 +282,7 @@ impl Instances {
 
     /// How the routing page names what input `code` reads: an instance's
     /// port by its slot and name, `1:BURST`, the module's clock by its ratio,
-    /// `CLKx4`.
+    /// `CLKx4`, one of its cells, `G1`.
     #[must_use]
     pub fn source_label(&self, code: u8) -> String {
         code_source(code).map_or_else(String::new, |source| {
@@ -278,23 +290,24 @@ impl Instances {
         })
     }
 
-    /// The ports an input can read, as the module's submenu names them
-    /// (`2:NOTE`): every output port that carries a level, slot by slot, its
-    /// own instance's included (journal/D-048).
+    /// What an assignment can read besides the jacks, as the module's submenu
+    /// names it: its cells (`G1`), then every output port that carries a level
+    /// (`2:NOTE`), slot by slot, its own instance's included (journal/D-048).
     #[must_use]
     pub fn sources(&self) -> Vec<String> {
         let ports = PortNames::of(&self.instances);
-        self.instances
-            .iter()
-            .flat_map(|instance| {
-                let at = usize::from(instance.position);
-                instance
-                    .levels
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &level)| level)
-                    .filter_map(move |(port, _)| Source::lane(at, port))
-            })
+        let cells = CellId::ALL.into_iter().map(Source::Global);
+        let lanes = self.instances.iter().flat_map(|instance| {
+            let at = usize::from(instance.position);
+            instance
+                .levels
+                .iter()
+                .enumerate()
+                .filter(|&(_, &level)| level)
+                .filter_map(move |(port, _)| Source::lane(at, port))
+        });
+        cells
+            .chain(lanes)
             .map(|source| source_text(source, &ports))
             .collect()
     }
@@ -352,21 +365,28 @@ impl Instances {
 /// The code of `OFF` (see [`source_code`]).
 const OFF_CODE: u8 = u8::MAX;
 
-/// The code of the clock's reset, past every port's (see [`source_code`]).
+/// The code of the module's first cell, past every port's (see
+/// [`source_code`]).
+const CELL_CODE: u8 = 48;
+
+/// The code of the clock's reset, past every cell's (see [`source_code`]).
 const RESET_CODE: u8 = 63;
 
 /// The code of the clock at its slowest ratio (see [`source_code`]).
 const CLOCK_CODE: u8 = 64;
 
 /// How the page names an input's source to the script, in one number: a
-/// jack 0 to 3, an instance's port 4 and up, four per slot, the clock's
-/// reset [`RESET_CODE`], the clock [`CLOCK_CODE`] and up, a ratio each,
-/// [`OFF_CODE`] for nothing.
+/// jack 0 to 3, an instance's port 4 and up, four per slot, a cell
+/// [`CELL_CODE`] and up, the clock's reset [`RESET_CODE`], the clock
+/// [`CLOCK_CODE`] and up, a ratio each, [`OFF_CODE`] for nothing.
 fn source_code(source: InputSource) -> u8 {
     match source {
         InputSource::Jack(jack) => jack,
         InputSource::Lane { slot, port } => 4 + slot * 4 + port,
         InputSource::Off => OFF_CODE,
+        InputSource::Global(cell) => {
+            u8::try_from(cell.index()).map_or(OFF_CODE, |index| CELL_CODE + index)
+        }
         InputSource::ClockReset => RESET_CODE,
         InputSource::Clock(ratio) => Ratio::ALL
             .iter()
@@ -384,6 +404,9 @@ fn code_source(code: u8) -> Option<InputSource> {
         CLOCK_CODE.. => {
             let ratio = Ratio::ALL.get(usize::from(code - CLOCK_CODE))?;
             return Some(InputSource::Clock(*ratio));
+        }
+        CELL_CODE.. => {
+            return CellId::new(usize::from(code - CELL_CODE)).map(InputSource::Global);
         }
         _ => {}
     }
@@ -1375,11 +1398,12 @@ mod tests {
     }
 
     #[test]
-    fn a_trigger_input_reads_the_clock_by_each_of_its_codes() {
+    fn a_trigger_input_reads_the_clock_and_the_cells_by_their_codes() {
         use super::Instances;
 
         let mut module = Module::running(AppId::Ratchet);
-        let codes = Instances::clock_codes();
+        let mut codes = Instances::cell_codes();
+        codes.extend(Instances::clock_codes());
         let mut labels = Vec::new();
         for &code in &codes {
             let [plugged] = module
@@ -1391,7 +1415,8 @@ mod tests {
             assert_eq!(instances.input(0, 0), code, "taken, and read back");
             labels.push(instances.source_label(code));
         }
-        assert_eq!(labels.first().map(String::as_str), Some("CLK/64"));
+        assert_eq!(labels[..8].join(" "), "G1 G2 G3 G4 G5 G6 G7 G8");
+        assert_eq!(labels[8], "CLK/64");
         assert!(labels.iter().any(|label| label == "CLKx4"));
         assert_eq!(labels.last().map(String::as_str), Some("RST"));
         let mut taken = codes;

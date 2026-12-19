@@ -8,6 +8,7 @@ use super::{AppHost, InputKind, InputSource, MAX_INSTANCES, Rest, owner_at};
 use crate::modulation::Source;
 use crate::modulation::slots::slot_of;
 use crate::shared::SharedId;
+use crate::shared::cell::CellId;
 use crate::shared::page::ClockLine;
 
 /// One end of a link, on the instance it belongs to.
@@ -88,7 +89,8 @@ pub struct Wires<'a> {
     host: &'a AppHost,
     /// The slot whose links they are.
     position: usize,
-    /// The other looked at: a slot, then the module's clock past the last.
+    /// The other looked at: a slot, then the module's shared sources past the
+    /// last.
     other: usize,
     /// Whether what `position` reads of the other is looked at, after what
     /// the other reads of it.
@@ -102,19 +104,23 @@ impl Iterator for Wires<'_> {
 
     #[inline(never)]
     fn next(&mut self) -> Option<Wire> {
-        while self.position < MAX_INSTANCES && self.other <= MAX_INSTANCES {
-            let is_clock = self.other == MAX_INSTANCES;
+        while self.position < MAX_INSTANCES && self.other < MAX_INSTANCES + SharedId::COUNT {
+            let shared = self
+                .other
+                .checked_sub(MAX_INSTANCES)
+                .and_then(SharedId::new);
             let (reader, source) = if self.own {
                 (self.position, self.other)
             } else {
                 (self.other, self.position)
             };
-            let read = match (is_clock, self.other == self.position) {
-                (true, _) if self.own => None,
-                (true, _) => self.host.clock_reads(self.at),
+            let read = match shared {
+                // What it reads of a shared source stays when its applet goes.
+                Some(_) if self.own => None,
+                Some(source) => self.host.shared_reads(source, self.at),
                 // A link to itself goes with the applet.
-                (false, true) => None,
-                (false, false) => self.host.reads(reader, self.at),
+                None if self.other == self.position => None,
+                None => self.host.reads(reader, self.at),
             };
             let Some((end, from)) = read else {
                 self.at = 0;
@@ -128,11 +134,7 @@ impl Iterator for Wires<'_> {
             {
                 let port = End::Port(usize::from(port));
                 let (own, theirs) = if self.own { (end, port) } else { (port, end) };
-                let other = if is_clock {
-                    Other::Shared(SharedId::Clock)
-                } else {
-                    Other::Slot(self.other)
-                };
+                let other = shared.map_or(Other::Slot(self.other), Other::Shared);
                 return Some(Wire { other, own, theirs });
             }
         }
@@ -148,7 +150,7 @@ impl AppHost {
     /// the other reads of it, then what it reads of the other; through the
     /// input ports first, a trigger port at `OFF` that follows another
     /// lane listed with the source it follows, then the assignments; last,
-    /// what the module's clock reads of it. Computed, not kept: the links
+    /// what the module's clock and its cells read of it. Computed, not kept: the links
     /// change with every route and assignment.
     #[must_use]
     pub const fn wires(&self, position: usize) -> Wires<'_> {
@@ -161,16 +163,27 @@ impl AppHost {
         }
     }
 
-    /// The `at`th setting the module's clock can read a port with, `None`
-    /// past the last.
-    fn clock_reads(&self, at: usize) -> Option<Read> {
-        let settings = self.clock().settings();
-        let (source, line) = match at {
-            0 => (settings.source, ClockLine::Source),
-            1 => (settings.reset, ClockLine::Reset),
-            _ => return None,
+    /// The `at`th setting the shared source `id` can read a port with,
+    /// `None` past the last.
+    fn shared_reads(&self, id: SharedId, at: usize) -> Option<Read> {
+        let (source, label) = match id {
+            SharedId::Clock => {
+                let settings = self.clock().settings();
+                match at {
+                    0 => (Some(settings.source), ClockLine::Source.label()),
+                    1 => (Some(settings.reset), ClockLine::Reset.label()),
+                    _ => return None,
+                }
+            }
+            SharedId::Cell(cell) => {
+                let settings = self.cells().settings(cell);
+                // A line its kind has not reads nothing.
+                let line = *settings.lines().get(at)?;
+                (settings.source(line), line.label())
+            }
         };
-        Some((End::Setting(line.label()), source.lane_read()))
+        let from = source.and_then(InputSource::lane_read);
+        Some((End::Setting(label), from))
     }
 
     /// The `at`th of the input ports then the parameters of the instance at
@@ -199,7 +212,7 @@ impl AppHost {
             slot_of(specs, index).and_then(|rank| self.assigns.get(owner_at(reader), rank).input);
         let from = match input {
             Some(Source::Lane { slot, port }) => Some((slot, port)),
-            Some(Source::Jack(_)) | None => None,
+            Some(Source::Jack(_) | Source::Global(_)) | None => None,
         };
         Some((End::Param(index), from))
     }
@@ -207,7 +220,7 @@ impl AppHost {
     /// Unplugs every link the others have to the ports of the slot at
     /// `position`: their input ports reading one go to `OFF`, their
     /// assignments reading one go back to none; the module's clock goes back
-    /// to its own tempo, or to no reset. What the slot reads itself, its own
+    /// to its own tempo, or to no reset, a cell to no trigger. What the slot reads itself, its own
     /// ports included, is not this call's: replacing its applet drops it.
     pub fn unplug(&mut self, position: usize) {
         for other in (0..MAX_INSTANCES).filter(|&other| other != position) {
@@ -222,14 +235,24 @@ impl AppHost {
             }
         }
         self.assigns.unplug(position);
-        let mut clock = *self.clock().settings();
-        for source in [&mut clock.source, &mut clock.reset] {
+        let unplugged = |source: &mut InputSource| {
             if matches!(source, InputSource::Lane { slot, .. } if usize::from(*slot) == position) {
                 *source = InputSource::Off;
             }
-        }
+        };
+        let mut clock = *self.clock().settings();
+        unplugged(&mut clock.source);
+        unplugged(&mut clock.reset);
         if clock != *self.clock().settings() {
             let _ = self.set_clock(clock);
+        }
+        for cell in CellId::ALL {
+            let mut settings = *self.cells().settings(cell);
+            unplugged(&mut settings.input);
+            unplugged(&mut settings.reset);
+            if settings != *self.cells().settings(cell) {
+                let _ = self.set_cell(cell, settings);
+            }
         }
     }
 }

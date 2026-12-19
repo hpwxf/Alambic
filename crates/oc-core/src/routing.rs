@@ -11,13 +11,14 @@
 //! `OFF` and `A` to `D`, skipping the jacks another port holds, an input
 //! through the four jacks of its kind, which any applet may share, then, for
 //! a trigger, the module's clock and its reset (`CLK`, `RST`,
-//! journal/D-new-shared-sources), then the instances' ports. The right
+//! journal/D-new-shared-sources), the module's cells that give a level, then
+//! the instances' ports, and last the first free cell (`G3:NEW`). The right
 //! encoder stops at the ends rather than wrapping round, so a quick turn
 //! down always lands on `OFF`, first, and one up on the last free jack.
 //!
 //! On a row that reads the clock, the right switch gives the right encoder
-//! to its ratio (`CLKx4`), and back; the left one opens the clock's own page
-//! ([`crate::shared::page`]).
+//! to its ratio (`CLKx4`), and back; the left one opens the own page of the
+//! clock or of the cell the row reads ([`crate::shared::page`]).
 //!
 //! Each row starts with a pictogram of the signal its port carries: a sine
 //! for a sound, a staircase for a control voltage, a pulse for a trigger
@@ -37,6 +38,7 @@ use crate::gfx::{Ink, Point, fill_rect};
 use crate::modulation::Source;
 use crate::platform::{Button, CV_CHANNELS, CvChannel};
 use crate::shared::SharedId;
+use crate::shared::cell::CELLS;
 use crate::shared::clock::Ratio;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
@@ -201,8 +203,7 @@ impl RoutingPage {
                 }
             }
             RouteRow::Input(port) => {
-                self.ratio = self.ratio(host).unwrap_or(self.ratio);
-                Self::step_input(host, port, i32::from(turns), self.ratio);
+                Self::step_input(host, port, i32::from(turns), &mut self.ratio);
             }
         }
     }
@@ -232,10 +233,10 @@ impl RoutingPage {
         }
     }
 
-    /// Moves input port `port` by `steps` through what it can read, the clock
-    /// at `ratio`, staying put at the first and the last
-    /// ([`Choices::for_port`]).
-    fn step_input(host: &mut AppHost, port: usize, steps: i32, ratio: Ratio) {
+    /// Moves input port `port` by `steps` through what it can read, staying put
+    /// at the first and the last ([`Choices::for_port`]); `ratio` as
+    /// [`Choices::stepped_at`] keeps it.
+    fn step_input(host: &mut AppHost, port: usize, steps: i32, ratio: &mut Ratio) {
         let position = host.focus();
         let Some(spec) = host.focused().input_ports().get(port).copied() else {
             return;
@@ -244,10 +245,7 @@ impl RoutingPage {
             return;
         };
         let current = inputs.source(spec.kind, spec.lane);
-        let next = match Choices::for_port(host, spec.kind).stepped(current, steps) {
-            InputSource::Clock(_) => InputSource::Clock(ratio),
-            next => next,
-        };
+        let next = Choices::for_port(host, spec.kind).stepped_at(current, steps, ratio);
         let _ = host.set_input(position, port, next);
     }
 
@@ -406,8 +404,8 @@ fn draw_turned(frame: &mut FrameBuffer, ratio: Ratio, at: Point) {
 const CLOCK_NAME: &str = "CLK";
 
 /// The most an input can read: nothing, the four jacks of its kind, the
-/// clock and its reset, and every lane of every instance.
-const MAX_CHOICES: usize = 1 + CV_CHANNELS + 2 + MAX_INSTANCES * CV_CHANNELS;
+/// clock and its reset, every lane of every instance, and every cell.
+const MAX_CHOICES: usize = 1 + CV_CHANNELS + 2 + MAX_INSTANCES * CV_CHANNELS + CELLS;
 
 /// What an input can read, in the order the right encoder turns them.
 pub(crate) struct Choices {
@@ -418,8 +416,9 @@ pub(crate) struct Choices {
 impl Choices {
     /// What an input port of `kind` can read: `OFF` first, as an output's (a
     /// quick turn down frees every jack), the four jacks of its kind, the
-    /// clock and its reset for a trigger, then the ports the instances
-    /// offer, its own included, slot by slot (journal/D-048).
+    /// clock and its reset for a trigger, the cells that give a level, then
+    /// the ports the instances offer, its own included, slot by slot
+    /// (journal/D-048), and last the first free cell, to be made from there.
     fn for_port(host: &AppHost, kind: InputKind) -> Self {
         Self::of(host, kind == InputKind::Trigger)
     }
@@ -430,27 +429,47 @@ impl Choices {
         Self::of(host, false)
     }
 
-    /// `OFF`, the jacks, the clock and its reset if `clock`, then the ports.
+    /// What a cell can be started, held or reset by: a trigger input's
+    /// choices.
+    pub(crate) fn for_cell(host: &AppHost) -> Self {
+        Self::of(host, true)
+    }
+
+    /// `OFF`, the jacks, the clock and its reset if `clock`, the cells in
+    /// use, the ports, the first free cell.
     fn of(host: &AppHost, clock: bool) -> Self {
         let mut choices = Self {
             list: [InputSource::Off; MAX_CHOICES],
             count: 1,
         };
-        let jacks = (0..CV_CHANNELS).filter_map(InputSource::jack);
-        let shared = [InputSource::Clock(Ratio::ONE), InputSource::ClockReset];
-        let shared = shared.into_iter().filter(|_| clock);
+        for jack in (0..CV_CHANNELS).filter_map(InputSource::jack) {
+            choices.offer(jack);
+        }
+        if clock {
+            choices.offer(InputSource::Clock(Ratio::ONE));
+            choices.offer(InputSource::ClockReset);
+        }
         let bus = host.bus();
-        let lanes = bus.sources().filter_map(|source| match source {
-            Source::Lane { slot, port } => InputSource::lane(usize::from(slot), usize::from(port)),
-            Source::Jack(_) => None,
-        });
-        for choice in jacks.chain(shared).chain(lanes) {
-            if let Some(place) = choices.list.get_mut(choices.count) {
-                *place = choice;
-                choices.count += 1;
+        for cell in bus.cells_in_use(false) {
+            choices.offer(InputSource::Global(cell));
+        }
+        for source in bus.sources() {
+            if let Source::Lane { slot, port } = source {
+                choices.offer(InputSource::Lane { slot, port });
             }
         }
+        if let Some(cell) = bus.free_cell() {
+            choices.offer(InputSource::Global(cell));
+        }
         choices
+    }
+
+    /// Adds `choice` after the others.
+    const fn offer(&mut self, choice: InputSource) {
+        if self.count < MAX_CHOICES {
+            self.list[self.count] = choice;
+            self.count += 1;
+        }
     }
 
     /// The choice `steps` after `current`, stopping at the ends; from the
@@ -467,6 +486,23 @@ impl Choices {
             .position(|&choice| Some(choice) == current)
             .unwrap_or(0);
         choices[Walk::stopping(choices.len()).moved(at, steps)]
+    }
+
+    /// The same, the clock at `ratio`, the one it was last read at: an encoder
+    /// that passes over it and comes back finds it as it was.
+    pub(crate) fn stepped_at(
+        &self,
+        current: Option<InputSource>,
+        steps: i32,
+        ratio: &mut Ratio,
+    ) -> InputSource {
+        if let Some(InputSource::Clock(read)) = current {
+            *ratio = read;
+        }
+        match self.stepped(current, steps) {
+            InputSource::Clock(_) => InputSource::Clock(*ratio),
+            next => next,
+        }
     }
 }
 
@@ -494,7 +530,8 @@ fn rest_text(ports: &[InputPort], port: &InputPort) -> TextBuf<16> {
 
 /// What an input of `kind` reading `source` shows: its jack (`TR2`), the
 /// slot and name of the port it reads (`1:BURST`, journal/D-048), the clock
-/// and its ratio (`CLKx4`), `RST`, or `OFF`.
+/// and its ratio (`CLKx4`), `RST`, a cell and what it does (`G1:ENV`), or
+/// `OFF`.
 pub(crate) fn source_text(
     host: &AppHost,
     kind: InputKind,
@@ -521,6 +558,10 @@ pub(crate) fn source_text(
             let _ = write!(out, "{CLOCK_NAME}{ratio}");
         }
         Some(InputSource::ClockReset) => return text_of("RST"),
+        Some(InputSource::Global(cell)) => {
+            let kind = host.cells().settings(cell).kind;
+            let _ = write!(out, "{cell}:{}", kind.offer());
+        }
         None => return text_of("--"),
     }
     out
@@ -543,6 +584,7 @@ mod tests {
     use crate::audio::Route;
     use crate::framebuffer::FrameBuffer;
     use crate::platform::CvChannel;
+    use crate::shared::cell::CellId;
 
     fn supersaw_and_ratchet() -> AppHost {
         let mut host = AppHost::new();
@@ -670,8 +712,15 @@ mod tests {
         let inputs = host.inputs_at(1).unwrap();
         assert_eq!(
             inputs.source(crate::apps::InputKind::Trigger, 0),
+            Some(crate::apps::InputSource::Global(CellId::ALL[0])),
+            "a free cell, the last"
+        );
+        page.update([0, -1], &mut host);
+        let inputs = host.inputs_at(1).unwrap();
+        assert_eq!(
+            inputs.source(crate::apps::InputKind::Trigger, 0),
             crate::apps::InputSource::lane(1, 1),
-            "its own BURST, the last"
+            "its own BURST"
         );
     }
 

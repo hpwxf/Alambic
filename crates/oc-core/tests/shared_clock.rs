@@ -15,7 +15,7 @@ use oc_core::routing::RouteRow;
 use oc_core::settings::Settings;
 use oc_core::shared::SharedId;
 use oc_core::shared::clock::{ClockSettings, Ratio};
-use oc_core::shared::page::{ClockLine, SharedLine};
+use oc_core::shared::page::SharedLine;
 use oc_core::testing::{MockEngine, mock_engine};
 
 /// `CLOCK`, the input port of `RATCHET` whose level its port `THRU` copies
@@ -343,7 +343,7 @@ fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
     turn(&mut engine, 1, 5);
     assert_eq!(engine.apps().clock().settings().bpm, 125);
     click(&mut engine, Button::LeftEncoder);
-    assert_eq!(engine.shared_page().clock_line(), ClockLine::Source);
+    assert_eq!(engine.shared_page().setting(engine.apps()), Some("SOURCE"));
     // TR1: the tempo is no longer its own to set, the pulses per beat are.
     turn(&mut engine, 1, 1);
     turn(&mut engine, 0, 1);

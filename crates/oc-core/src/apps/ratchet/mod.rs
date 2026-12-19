@@ -442,6 +442,10 @@ impl RatchetApp {
         input: &InputSnapshot,
         assigned: &mut AssignmentsMut<'_>,
     ) -> [MilliVolts; CV_CHANNELS] {
+        // By hand: the left switch, `up` and `down` being the panel's
+        // (journal/D-046); in the submenu it opens the page of the cell the
+        // setting reads (journal/D-new-shared-sources).
+        let by_hand = !self.assign_menu.is_open() && input.buttons.pressed(Button::LeftEncoder);
         self.follow_panel(input, assigned);
         let elapsed = input.elapsed_micros;
         self.pulse_a_micros = self.pulse_a_micros.saturating_sub(elapsed);
@@ -457,9 +461,7 @@ impl RatchetApp {
             self.tempo.edge();
         }
         self.advance(elapsed, gate);
-        // By hand: the left switch, `up` and `down` being the panel's
-        // (journal/D-046).
-        if rising || input.buttons.pressed(Button::LeftEncoder) {
+        if rising || by_hand {
             self.start(&assigned);
         }
 
@@ -1087,6 +1089,16 @@ impl App for RatchetApp {
             _ => return None,
         };
         sweep(setting, self.settings.model)
+    }
+
+    /// `COUNT` follows its input one for one; `PROB` from 0 %, below its least
+    /// value; `FIRST` halves with each volt, so no number gives it.
+    fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
+        match index {
+            0 => Some((1, i32::from(MAX_REPEATS))),
+            5 => Some((0, 100)),
+            _ => None,
+        }
     }
 
     fn actions(&self) -> &'static [&'static str] {

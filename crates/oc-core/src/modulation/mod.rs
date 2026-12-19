@@ -4,12 +4,14 @@
 //! seen lately that `CENTER` fits it to. The submenu that edits it is
 //! [`editor`]; the state an applet keeps of its inputs, [`slots`].
 //!
-//! The input is a [`Source`]: a CV jack, or a port of an instance that
-//! carries a level (journal/D-048), read off the [`Bus`] its applet is
-//! given with each tick, without the converters. Either is shaped and
+//! The input is a [`Source`]: a CV jack, a port of an instance that
+//! carries a level (journal/D-048), or a cell of the module
+//! (journal/D-new-shared-sources), read off the [`Bus`] its applet is
+//! given with each tick, without the converters. Each is shaped and
 //! applied by its effect; a port picked on an input left as it was takes
 //! [`Effect::Set`], so that the parameter takes the value it carries
-//! ([`Assign::plugged`]).
+//! ([`Assign::plugged`]). A cell that gives a whole number is not shaped: it
+//! is scaled, then applied in the parameter's own unit ([`NumberRate`]).
 //!
 //! What a parameter means stays with its applet: the signal that sweeps it
 //! end to end when it follows its input (the `sweep` this module takes), how
@@ -26,11 +28,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::acceleration::Turn;
 use crate::apps::param::Refused;
-use crate::apps::{Bus, InputSnapshot, MAX_INSTANCES};
+use crate::apps::{App, Bus, InputSnapshot, MAX_INSTANCES};
 use crate::fmt::TextBuf;
 use crate::framebuffer::FrameBuffer;
 use crate::gfx::{self, Point};
 use crate::platform::{CV_CHANNELS, CvChannel, MilliVolts};
+use crate::shared::cell::{CELLS, CellId};
 use crate::text::{self, Alignment, TextStyle};
 
 /// What an input does to the value its parameter has on the panel
@@ -83,6 +86,12 @@ impl Rate {
         }
     }
 
+    /// Its least and its most.
+    #[must_use]
+    pub const fn bounds(self) -> (i32, i32) {
+        self.bounds
+    }
+
     /// Its value at 0 V under `SET`.
     #[must_use]
     pub const fn zero(self) -> i32 {
@@ -125,6 +134,48 @@ impl Rate {
         let span = i64::from((high - low).max(1));
         let at = (i64::from(value) - i64::from(low)) * 1_000 / span;
         i32::try_from(at.clamp(0, 1_000)).unwrap_or(0)
+    }
+}
+
+/// How a whole number moves a parameter that counts in whole numbers: the
+/// signal its applet takes for it, so that the applet, which only knows
+/// signals, lands on the number itself (journal/D-new-shared-sources).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumberRate {
+    /// The values at the ends of `sweep`
+    /// ([`App::number_bounds`](crate::apps::App::number_bounds)).
+    pub bounds: (i32, i32),
+    /// The signal that gives them when the parameter follows its input
+    /// ([`App::assign_sweep`](crate::apps::App::assign_sweep)).
+    pub sweep: (MilliVolts, MilliVolts),
+}
+
+impl NumberRate {
+    /// How a number moves the parameter of `app` whose slot is `slot`, `None`
+    /// for one that takes none.
+    fn of(app: &dyn App, slot: usize) -> Option<Self> {
+        let index = slots::param_at(app.param_specs(), slot)?;
+        Some(Self {
+            bounds: app.number_bounds(index)?,
+            sweep: app.assign_sweep(index)?,
+        })
+    }
+
+    /// The signal that applies `number` under `effect`: the value itself, so
+    /// many more, or as many times the panel's.
+    #[must_use]
+    pub fn millivolts(self, number: i32, effect: Effect) -> MilliVolts {
+        let span = i64::from((self.bounds.1 - self.bounds.0).max(1));
+        let width = i64::from(self.sweep.1 - self.sweep.0);
+        let of_units = |units: i32| {
+            let product = i64::from(units) * width;
+            MilliVolts::try_from((product + product.signum() * span / 2) / span).unwrap_or(0)
+        };
+        match effect {
+            Effect::Set => self.sweep.0 + of_units(number - self.bounds.0),
+            Effect::Add => of_units(number),
+            Effect::Mul => number.saturating_mul(UNIT_MV),
+        }
     }
 }
 
@@ -284,10 +335,11 @@ pub fn draw_input(
     }
 }
 
-/// What an assignment reads (journal/D-048): a CV jack, or port `port` of
+/// What an assignment reads (journal/D-048): a CV jack, port `port` of
 /// the instance in slot `slot`, the reader's own included, which must carry
 /// a level ([`PortSignal::Cv`](crate::apps::PortSignal::Cv)), else it reads
-/// 0 V.
+/// 0 V, or a cell of the module (journal/D-new-shared-sources). A patch holds
+/// them: a new one goes last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     /// A CV input, `CV1` to `CV4`.
@@ -300,6 +352,8 @@ pub enum Source {
         /// The port's rank among the instance's output ports, from 0.
         port: u8,
     },
+    /// A cell of the module, `G1` to `G8`.
+    Global(CellId),
 }
 
 impl Source {
@@ -313,19 +367,47 @@ impl Source {
         })
     }
 
-    /// What it reads now, before any shaping: the jack's level in `cv`, or
-    /// the level the port published on `bus`.
+    /// Whether the module has it: a port of a slot and a lane it has, offered
+    /// or not, or a cell it has. One read off a patch or a message may be
+    /// past the last.
+    #[must_use]
+    pub fn is_known(self) -> bool {
+        match self {
+            Self::Jack(_) => true,
+            Self::Lane { slot, port } => Self::lane(usize::from(slot), usize::from(port)).is_some(),
+            Self::Global(cell) => cell.is_known(),
+        }
+    }
+
+    /// What it reads now, before any shaping: the jack's level in `cv`, the
+    /// level the port published on `bus`, or the cell's; 0 V for a cell that
+    /// gives a number ([`Assign::number`]).
     #[must_use]
     pub fn read(self, cv: &[MilliVolts; CV_CHANNELS], bus: &Bus) -> MilliVolts {
         match self {
             Self::Jack(channel) => cv[channel.index()],
             Self::Lane { slot, port } => bus.level(usize::from(slot), usize::from(port)),
+            Self::Global(cell) => bus.cell(cell).level(),
         }
     }
 
-    /// Writes its name: `CV1`, or the slot from 1 and the first `letters`
-    /// of `port_name`, the name of the port it reads (`1:NOTE`, `1:NOT`);
-    /// `1:--` without one, a port that is no more.
+    /// The name after its own of what it reads on `bus`: the port's, `None`
+    /// for one that is no more, or what the cell does.
+    #[must_use]
+    pub fn port_name(self, bus: &Bus) -> Option<&'static str> {
+        match self {
+            Self::Jack(_) => None,
+            Self::Lane { slot, port } => bus
+                .port(usize::from(slot), usize::from(port))
+                .map(|port| port.name),
+            Self::Global(cell) => Some(bus.cell(cell).kind.offer()),
+        }
+    }
+
+    /// Writes its name: `CV1`; the slot from 1 and the first `letters`
+    /// of `port_name`, the name of the port it reads (`1:NOTE`, `1:NOT`),
+    /// `1:--` without one, a port that is no more; or the cell and what it
+    /// does, if `port_name` says it (`G1:LFO`, `G1`).
     pub fn write_name<const N: usize>(
         self,
         out: &mut TextBuf<N>,
@@ -339,6 +421,10 @@ impl Source {
                 let name = name.get(..letters).unwrap_or(name);
                 write!(out, "{}:{name}", u32::from(slot) + 1)
             }
+            Self::Global(cell) => match port_name {
+                Some(name) => write!(out, "{cell}:{name}"),
+                None => write!(out, "{cell}"),
+            },
         };
     }
 }
@@ -349,26 +435,36 @@ impl From<CvChannel> for Source {
     }
 }
 
-/// The most inputs a parameter can be offered: none, the four jacks, and
-/// every lane of every instance.
-const MAX_INPUTS: usize = 1 + CV_CHANNELS + MAX_INSTANCES * CV_CHANNELS;
+/// The most inputs a parameter can be offered: none, the four jacks, every
+/// lane of every instance, and every cell.
+const MAX_INPUTS: usize = 1 + CV_CHANNELS + MAX_INSTANCES * CV_CHANNELS + CELLS;
 
 /// The inputs a parameter can take on `bus`, in the order the right encoder
-/// turns them: none, `CV1` to `CV4`, then the ports the instances offer,
-/// slot by slot; and how many.
-fn inputs(bus: &Bus) -> ([Option<Source>; MAX_INPUTS], usize) {
+/// turns them: none, `CV1` to `CV4`, the cells in use, those that give a
+/// number only if it takes `numbers`, then the ports the instances offer,
+/// slot by slot, and last the first free cell, to be made from here; and how
+/// many.
+fn inputs(bus: &Bus, numbers: bool) -> ([Option<Source>; MAX_INPUTS], usize) {
     let mut inputs = [None; MAX_INPUTS];
     let mut count = 1;
-    for source in CvChannel::ALL
-        .into_iter()
-        .map(Source::Jack)
-        .chain(bus.sources())
-    {
-        if count < MAX_INPUTS {
-            inputs[count] = Some(source);
+    let mut offer = |source| {
+        if let Some(place) = inputs.get_mut(count) {
+            *place = Some(source);
             count += 1;
         }
-    }
+    };
+    CvChannel::ALL
+        .into_iter()
+        .map(Source::Jack)
+        .for_each(&mut offer);
+    bus.cells_in_use(numbers)
+        .map(Source::Global)
+        .for_each(&mut offer);
+    bus.sources().for_each(&mut offer);
+    bus.free_cell()
+        .map(Source::Global)
+        .into_iter()
+        .for_each(&mut offer);
     (inputs, count)
 }
 
@@ -419,6 +515,17 @@ impl Assign {
         self.input.map(|source| source.read(&input.cv, &input.bus))
     }
 
+    /// The number the cell it reads gives on `bus`, scaled and rounded,
+    /// `None` when it reads anything else.
+    #[must_use]
+    pub fn number(&self, bus: &Bus) -> Option<i32> {
+        let Some(Source::Global(cell)) = self.input else {
+            return None;
+        };
+        let scaled = bus.cell(cell).number()? * self.scale_percent;
+        Some((scaled + scaled.signum() * 50) / 100)
+    }
+
     /// `raw`, what its input reads, shaped, and the effect; `None` without
     /// an input.
     #[must_use]
@@ -441,15 +548,56 @@ impl Assign {
         }
     }
 
+    /// [`Self::plugged`], where a cell on `bus` that gives a number sets the
+    /// parameter, as a port does, if the parameter takes `numbers`.
+    #[must_use]
+    pub fn plugged_on(self, input: Option<Source>, bus: &Bus, numbers: bool) -> Self {
+        let counted = |assign: Self| assign.counting(numbers && assign.counts(bus));
+        if self == counted(Self::starting(self.input)) {
+            counted(Self::starting(input))
+        } else {
+            Self { input, ..self }
+        }
+    }
+
+    /// Whether the cell it reads gives a number on `bus`.
+    fn counts(&self, bus: &Bus) -> bool {
+        self.number(bus).is_some()
+    }
+
+    /// An assignment as it comes, with the effect its cell calls for: a
+    /// number, if it `counts`, sets the parameter, a level adds to it.
+    const fn counting(self, counts: bool) -> Self {
+        match (self.input, counts) {
+            (Some(Source::Global(_)), true) => Self {
+                effect: Effect::Set,
+                ..self
+            },
+            _ => self,
+        }
+    }
+
+    /// The same once its cell has become one that gives a number, if it
+    /// `counts`, or has stopped being one, when nothing else was set: the
+    /// effect follows, as if the cell had been picked now.
+    fn recounted(self, counts: bool) -> Self {
+        let starting = Self::starting(self.input);
+        if self == starting.counting(!counts) {
+            starting.counting(counts)
+        } else {
+            self
+        }
+    }
+
     /// `input` as it comes when it is picked: neither scaled, shifted nor
-    /// bounded, a port setting the parameter, a jack adding to it.
+    /// bounded, a port setting the parameter, a jack or a cell adding to it.
     #[must_use]
     pub const fn starting(input: Option<Source>) -> Self {
         Self {
             input,
             effect: match input {
                 Some(Source::Lane { .. }) => Effect::Set,
-                Some(Source::Jack(_)) | None => Effect::Add,
+                Some(Source::Jack(_) | Source::Global(_)) | None => Effect::Add,
             },
             ..Self::NONE
         }
@@ -459,7 +607,7 @@ impl Assign {
     /// `=CV2`, `+CV2` or `*CV2`; a port by its slot and `port_name`, its
     /// name, whole when it sets, in the room of the value it replaces
     /// (`=1:NOTE`), in two characters beside the value otherwise (`+1:NO`;
-    /// journal/D-048).
+    /// journal/D-048); a cell by its own name alone (`+G1`).
     pub fn write(&self, out: &mut TextBuf<8>, port_name: Option<&str>) {
         let Some(source) = self.input else {
             return;
@@ -470,6 +618,10 @@ impl Assign {
             Effect::Mul => '*',
         };
         let _ = write!(out, "{symbol}");
+        if let Source::Global(cell) = source {
+            let _ = write!(out, "{cell}");
+            return;
+        }
         let brief = port_name.filter(|_| !self.sets()).map(brief_name);
         let name = brief.as_ref().map(TextBuf::as_str).or(port_name);
         source.write_name(out, name, SCREEN_PORT_LETTERS);
@@ -588,13 +740,15 @@ impl Assign {
 
     /// Turns `line` by `turn`, each value stopping at its ends, the numbers
     /// accelerated by their number of values (journal/D-059); the input,
-    /// through those `bus` offers, and the effect step a name a detent.
-    fn turn(&mut self, line: AssignLine, turn: Turn, bus: &Bus) {
+    /// through those `bus` offers a parameter that takes `numbers` or not,
+    /// and the effect step a name a detent.
+    fn turn(&mut self, line: AssignLine, turn: Turn, bus: &Bus, numbers: bool) {
         let turns = turn.detents();
         match line {
             AssignLine::Input => {
-                let (inputs, count) = inputs(bus);
-                *self = self.plugged(step_through(&inputs[..count], self.input, turns));
+                let (inputs, count) = inputs(bus, numbers);
+                let next = step_through(&inputs[..count], self.input, turns);
+                *self = self.plugged_on(next, bus, numbers);
             }
             AssignLine::Effect => self.effect = step_through(&EFFECTS, self.effect, turns),
             AssignLine::Center => {}
@@ -669,6 +823,16 @@ impl AssignLine {
         Self::Center,
     ];
 
+    /// The lines an input has, top to bottom: a number is only scaled and
+    /// applied.
+    const fn of(number: bool) -> &'static [Self] {
+        if number {
+            &[Self::Input, Self::Scale, Self::Effect]
+        } else {
+            &Self::ALL
+        }
+    }
+
     const fn label(self) -> &'static str {
         match self {
             Self::Input => "INPUT",
@@ -684,7 +848,11 @@ impl AssignLine {
 
 /// Writes `millivolts` as signed volts with `decimals` (1 or 2) digits after
 /// the point, truncated: `+1.23`, `-0.5`.
-fn write_volts<const N: usize>(out: &mut TextBuf<N>, millivolts: MilliVolts, decimals: u32) {
+pub(crate) fn write_volts<const N: usize>(
+    out: &mut TextBuf<N>,
+    millivolts: MilliVolts,
+    decimals: u32,
+) {
     let sign = if millivolts < 0 { '-' } else { '+' };
     let magnitude = millivolts.unsigned_abs();
     let _ = if decimals >= 2 {

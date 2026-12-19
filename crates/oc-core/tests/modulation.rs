@@ -7,6 +7,7 @@ use oc_core::buttons::ButtonReader;
 use oc_core::modulation::editor::AssignEditor;
 use oc_core::modulation::{Assign, AssignLine, Effect, Source, WINDOW_MICROS, usable_range};
 use oc_core::platform::{ControlEvents, CvChannel};
+use oc_core::shared::cell::CellId;
 
 /// A parameter swept by 0 V to 7.75 V when it follows its input.
 const SWEEP: (i32, i32) = (0, 7_750);
@@ -48,7 +49,7 @@ impl Panel {
             elapsed_micros: 1_000,
             ..InputSnapshot::default()
         };
-        self.open = self.editor.follow(&mut self.assign, &input, SWEEP);
+        self.open = self.editor.follow(&mut self.assign, &input, SWEEP, false);
         if let Some(reading) = self.assign.raw(&input) {
             self.editor.observe(reading, 1_000);
         }
@@ -120,8 +121,14 @@ fn the_editor_turns_each_field_within_its_bounds() {
     panel.turn_line(AssignLine::Input, 9);
     assert_eq!(
         panel.assign.input,
+        Some(Source::Global(CellId::ALL[0])),
+        "stops at the first free cell"
+    );
+    panel.turn_line(AssignLine::Input, -1);
+    assert_eq!(
+        panel.assign.input,
         Some(Source::Jack(CvChannel::Four)),
-        "stops at CV4: no other instance"
+        "CV4 before it: no instance"
     );
     panel.turn_line(AssignLine::Scale, 100);
     assert_eq!(panel.assign.scale_percent, 200);

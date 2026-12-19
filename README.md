@@ -165,6 +165,9 @@ stopping at the ends instead of wrapping round: a quick turn down lands on
   the ratio and gives it the right encoder, another click gives the encoder
   back to the source; the left click opens the clock's settings, and the
   right click there comes back to the row.
+* **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G8`:
+  those in use before the ports, the first free one, `G3:NEW`, at the end.
+  The left click on such a row opens the cell's page.
 * **Some inputs read something at `OFF`**, and the page says what: `OPEN`
   reads high (`ACIDITY`'s `GATE`), `=GATE` follows another input's source
   (`ACIDITY`'s `STRIKE`). With both, nothing strikes and `ACIDITY`'s VCA stays
@@ -178,7 +181,8 @@ its click opens it:
 
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
-* `CLOCK`: the [module's clock](#the-modules-clock);
+* `CLOCK + G1-G8`: the [module's clock](#the-modules-clock) and its
+  [cells](#the-shared-cells);
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
 * `SCREENSAVER`: the [screensaver](#screensaver);
@@ -191,14 +195,14 @@ any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
 share their phase, whenever they were plugged in. It plays from power-up at
 120 beats a minute; nothing hears it until an input reads it.
 
-Its settings open from the global page (`CLOCK`, then a left click on the
-`CLK` line), or straight from a row of the routing page that reads it, by a
+Its settings open from the global page (`CLOCK + G1-G8`, then a left click on
+the `CLK` line), or straight from a row of the routing page that reads it, by a
 left click. The left encoder picks a setting, the right one changes it, the
 right click closes the page and goes back where it was opened from.
 
 | Setting | What it does |
 |---|---|
-| `SOURCE` | `INT`, the tempo `BPM` gives; or a jack `TR1` to `TR4` or an app's port, whose pulses the clock then follows |
+| `SOURCE` | `INT`, the tempo `BPM` gives; or a jack `TR1` to `TR4`, an app's port or a cell, whose pulses the clock then follows |
 | `BPM` | 30 to 300, the internal tempo. `-` while a source is followed |
 | `PPB` | the pulses of that source that make a beat: 1, 2, 4, 8 or 24 |
 | `RUN` | `OFF` stops the clock, and every input that reads it; `ON` starts it again from the beginning of a beat |
@@ -207,6 +211,51 @@ right click closes the page and goes back where it was opened from.
 A beat is a quarter note: `CLKx4` is a sixteenth. Each ratio gives exactly
 its pulses every beat, even when the source followed is uneven. When that
 source stops, the clock stops.
+
+### The shared cells
+
+Eight cells, `G1` to `G8`, each a value or a small function that any app can
+read (journal/D-new-shared-sources): set once, heard everywhere it is read,
+and none of them takes a slot.
+
+| `KIND` | What it gives | Settings |
+|---|---|---|
+| `OFF` | nothing: the cell is free | |
+| `NUM` | a number, for a setting that counts: steps, a note, a percentage | `VALUE` |
+| `VOLT` | a steady level, ±10 V | `LEVEL` |
+| `LFO` | a wave, 0 to 5 V or ±5 V (`SPAN`) | `SHAPE` (`SIN`, `TRI`, `SAW`, `SQR`, `RND`, a new value each cycle); `SYNC`: `FREE` at a `RATE` in hertz, started again by `RESET`, or `CLK` at a ratio of the clock, in phase with it |
+| `ENV` | an envelope, 0 to 5 V, started by `IN` | `MODE TRIG`: `ATTACK`, `HOLD`, `DECAY` from each trigger; `MODE GATE`: `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, held as long as the gate |
+
+`IN` and `RESET` read what any trigger input does: a jack, the clock at a
+ratio, its reset, an app's port, a cell. A line `RATIO` follows one that
+reads the clock. `KIND` starts at `OFF`: to the left is `NUM`, to the right
+are the kinds that give a level. A setting that reads the cell is set by a
+number and moved by a level, whichever it becomes, unless you have set its
+input otherwise.
+
+* **A number shared by several settings.** `MELODY`'s `LENGTH` and `WEAVE`'s
+  both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and
+  `SCALE` at x0.50 gives one of them half the steps. A number is exact,
+  whatever the setting's volts; its submenu has only `INPUT`, `SCALE` and
+  `EFFECT`, and shows what they give (`=8`). Settings with decimals are not
+  offered one.
+* **A gate of a chosen length.** `ACIDITY`'s `GATE` on `G2`, an `ENV` whose
+  `IN` is `CLKx4`: `HOLD` sets how long each note is held, the attack and the
+  decay at 0. Held longer than the time to the next trigger, it still gives
+  each one: the gate drops for a millisecond.
+* **An envelope or an LFO on any setting**, shaped by the assignment as a CV
+  is.
+
+**Making one where it is needed.** In an input's submenu, the last choice of
+`INPUT` is the first free cell, `G3:NEW`. The left click opens its page, where
+`KIND` makes it an LFO or a number; the right click comes back to the submenu,
+still open on the same setting. The same goes for a row of the routing page,
+and for `IN` or `RESET` on a cell's page. While the app is
+[frozen](#freezing-an-app), the click does nothing.
+
+`CLOCK + G1-G8` on the global page lists them all: the left encoder picks one,
+the right one turns its main value there, the left click opens its settings.
+`PATCH RESET` frees every cell.
 
 ### Screensaver
 
@@ -231,9 +280,10 @@ step editor the long press still draws a new note, in `WEAVE`'s a new beat.
 ### An app's CV inputs
 
 Each setting that takes an input has its own submenu (below, *Assigning an
-input*). It reads one of the four `CV` jacks or, past `CV4`, an app's output
-port that carries a level (journal/D-048), read without a cable or a
-converter, whether that port goes to a jack or not.
+input*). It reads one of the four `CV` jacks or, past `CV4`, one of the
+module's [cells](#the-shared-cells) or an app's output port that carries a
+level (journal/D-048), read without a cable or a converter, whether that port
+goes to a jack or not.
 
 * **A jack or a port modulates** the setting the same way: scale, shift,
   bounds and effect.
@@ -498,8 +548,8 @@ Every model, setting, CV input and probe observable:
 
 ### Assigning an input
 
-In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
-In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
+In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`,
+`MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows
@@ -507,7 +557,8 @@ it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
 5 V leaving it unchanged, `*CVn`). A bar shows the input's signal (live, and
 the range seen), another the setting it moves; `CENTER` sets the scale and
 shift that carry the range seen onto the setting's usable range. The right
-encoder's click closes it. On the main screen, a setting that can take an
+encoder's click closes it; the left one's opens the
+[shared cell](#the-shared-cells) the input reads, if it reads one. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 

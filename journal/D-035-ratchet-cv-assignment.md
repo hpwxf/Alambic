@@ -78,7 +78,10 @@ with `ADD` ([R-new-ports-too](#r-new-ports-too)).
 * a `CV` bar shows the shaped signal, the raw signal and the range seen; a `VAL` bar shows the setting's
   modulation over its whole range;
 * the left encoder picks a field, the right one turns it; the right encoder's click closes it, or applies `CENTER`
-  when that field is picked ([R2](#r2)).
+  when that field is picked ([R2](#r2));
+* the left encoder's click opens the page of the module's cell the input reads, whatever the field, and the right one
+  there comes back; for a cell that gives a number, the submenu has `INPUT`, `SCALE` and `EFFECT` alone
+  (D-new-shared-sources).
 
 **On the main screen**, a setting's input reads as an operation on the panel's value: `+CVn`, `*CVn`, or `=CVn` alone
 when the panel's value no longer counts.

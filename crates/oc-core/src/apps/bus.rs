@@ -9,13 +9,17 @@
 //! (journal/D-048, revision of 2026-12-05, [`super::order`]). Only a port
 //! that carries a level ([`PortSignal::Cv`]) is offered; an audio port, or
 //! a port past the last or past the [`CV_CHANNELS`] lanes, reads 0 V.
+//!
+//! The module's cells are on it too (journal/D-new-shared-sources), as they
+//! were computed before the applets on this tick.
 
 use super::{MAX_INSTANCES, Port, PortSignal};
 use crate::modulation::Source;
 use crate::platform::{CV_CHANNELS, MilliVolts};
+use crate::shared::cell::{CELLS, CellId, CellKind, CellReading};
 
-/// The levels and the ports of every slot, as an instance sees them when
-/// its turn comes.
+/// The levels and the ports of every slot, and the module's cells, as an
+/// instance sees them when its turn comes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bus {
     /// The level each lane of each slot published: on this tick for a
@@ -23,6 +27,8 @@ pub struct Bus {
     levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
     /// The output ports of each slot's instance.
     ports: [&'static [Port]; MAX_INSTANCES],
+    /// What each cell gives.
+    pub(crate) cells: [CellReading; CELLS],
 }
 
 impl Bus {
@@ -30,15 +36,54 @@ impl Bus {
     pub const EMPTY: Self = Self {
         levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
         ports: [&[]; MAX_INSTANCES],
+        cells: [CellReading::FREE; CELLS],
     };
 
-    /// `levels` on the `ports` of each slot.
+    /// `levels` on the `ports` of each slot, every cell free.
     #[must_use]
     pub const fn new(
         levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
         ports: [&'static [Port]; MAX_INSTANCES],
     ) -> Self {
-        Self { levels, ports }
+        Self {
+            levels,
+            ports,
+            cells: Self::EMPTY.cells,
+        }
+    }
+
+    /// The same with `cells` on it.
+    #[must_use]
+    pub const fn with_cells(self, cells: [CellReading; CELLS]) -> Self {
+        Self { cells, ..self }
+    }
+
+    /// What `cell` gives, nothing past the last.
+    #[must_use]
+    pub fn cell(&self, cell: CellId) -> CellReading {
+        self.cells
+            .get(cell.index())
+            .copied()
+            .unwrap_or(CellReading::FREE)
+    }
+
+    /// The cells an input is offered, in order: those that give a level, and
+    /// those that give a number to one that takes `numbers`. Free ones are
+    /// not: the first is offered on its own ([`Self::free_cell`]).
+    pub fn cells_in_use(&self, numbers: bool) -> impl Iterator<Item = CellId> + '_ {
+        CellId::ALL.into_iter().filter(move |&cell| {
+            let reading = self.cell(cell);
+            reading.is_level() || (numbers && reading.number().is_some())
+        })
+    }
+
+    /// The first free cell, for an input to be plugged into before it is
+    /// made.
+    #[must_use]
+    pub fn free_cell(&self) -> Option<CellId> {
+        CellId::ALL
+            .into_iter()
+            .find(|&cell| self.cell(cell).kind == CellKind::Off)
     }
 
     /// Whether port `port` of slot `slot` can be read: it carries a level

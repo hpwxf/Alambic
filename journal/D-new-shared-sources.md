@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-19 (last revision, [R2](#r2)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
-| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); `CONTOUR`'s time scale shared (D-066, D-052); the left encoder's lists (D-069); no page during a freeze (D-049) |
+| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); no page during a freeze (D-049) |
 
 ## 1. Context
 
@@ -114,22 +114,42 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
 
 | Kind | Gives | Settings |
 |---|---|---|
-| `OFF` | nothing: not offered | |
-| `NUM` | a number, −999 to 999 | |
-| `VOLT` | a level, ±10 V | |
-| `LFO` | 0 to 5 V, or ±5 V | shape, rate (free or a ratio of `CLK`), `RESET`, polarity |
+| `OFF` | nothing: free | |
+| `NUM` | a number, −9999 to 9999 | `VALUE` |
+| `VOLT` | a level, ±10 V | `LEVEL` |
+| `LFO` | 0 to 5 V, or ±5 V | `SHAPE` (`SIN`, `TRI`, `SAW`, `SQR`, `RND`), `SPAN`, `SYNC`, `RATE` (0.01 to 100 Hz, or a ratio of `CLK`), `RESET` when free |
 | `ENV` | 0 to 5 V | `IN`; `MODE TRIG`: attack, hold, decay, from an edge; `MODE GATE`: attack, decay, sustain, release, while the gate is high |
 | `S&H` | its `SOURCE`, held | `SOURCE`, `IN`; `MODE SAMPLE`: taken on an edge; `MODE TRACK`: followed while `IN` is high, then held |
 | `VCA` | its `SOURCE` times `IN` | `SOURCE`, `IN`: a trigger or the clock opens or shuts it (0 V shut), the level of a port or a cell scales it, 5 V being one |
 
-* `IN` reads what a trigger input reads: a jack, the clock, its reset, a port, another cell. `SOURCE` reads a CV jack,
-  a port, or another cell that gives a level.
-* `NUM` is applied in the setting's unit: the host converts it through the setting's sweep and bounds
-  (`App::assign_sweep`, `ParamSpec`), so no applet changes. It is offered to settings that are whole numbers only,
-  with `SCALE` and `EFFECT` alone: `G1 x0.50` gives 8 steps where the other sequencer has 16.
+* `IN` reads what a trigger input reads: a jack, the clock, its reset, a port, a cell. `SOURCE` reads a CV jack,
+  a port, or another cell that gives a level. The clock itself may follow a cell. A link to a port that is gone stays
+  until it is unplugged, as the clock's does ([R2](#r2)).
+* A setting that reads the clock is followed by a line of its own for the ratio, `RATIO` ([R2](#r2)).
+* `NUM` is applied in the setting's unit: the host converts it into the millivolts that give that number
+  through the setting's sweep and bounds (`App::assign_sweep`, `App::number_bounds`, whose default is the
+  `ParamSpec`'s), so no applet computes it: the very number the panel gives, and a note's pitch within half a cent of
+  the panel's, the millivolt being whole. It is offered to settings that are whole numbers only, with `SCALE` and
+  `EFFECT` alone: `G1 x0.50` gives 8 steps where the other sequencer has 16. It is not offered to one a
+  voltage does not move in proportion (`RATCHET`'s `FIRST`), nor to an input port; read there all the same, it is 0 V
+  ([R2](#r2)).
+* Under `SET` the number is the setting's value; under `ADD` it is added, in the setting's unit; `MUL` multiplies by
+  it. A cell that gives a number sets at first, one that gives a level adds, as a jack does. Every assignment that
+  reads a cell follows it when its kind changes, wherever that is done, as long as it is as it came when it was picked;
+  an effect picked by hand that is the other sort's own default is taken for that default, as with a port (D-048). A
+  setting that takes no number keeps its effect and reads 0 V ([R2](#r2)).
 * `S&H` takes the trigger delay on its `IN`, to pair an edge with a CV converted after it. The other kinds answer at
   once: read as a gate, they are delayed once, at the reader's input.
-* The time scale is `CONTOUR`'s, moved to `apps::common`.
+* Times go from 0 to 10 s, in milliseconds, and are turned by a millisecond up to 100, by about a tenth past it, always
+  onto a round value ([R2](#r2)). With `ATTACK` and `DECAY` at 0, a gate read off an envelope lasts exactly `HOLD`.
+* An envelope started again rises from where it is. Its falls slow down, squared, as a capacitor's do. One started
+  again before it has fallen under a trigger's 1 V reads low for that tick to an input that reads it as a trigger, so
+  that every start is heard, a tick late; its level does not dip ([R2](#r2)).
+* A synced LFO reads its phase off the clock's position, so it stays where the beat is whatever the tempo does, and
+  stops with it. A cell whose kind, mode or trigger changes starts afresh; any other setting bends it as it plays.
+* The settings of every kind are kept side by side: turning `KIND` past one loses nothing of it. It turns from `NUM`
+  through `OFF` to the kinds that give a level, so that a setting being given an LFO is not set to a number on the way
+  ([R2](#r2)).
 
 **Order within a tick:** the clock, then `G1` to `G8`, then the slots in the order of their links (D-048). The clock
 and the cells reach the applets within the tick. A cell reads an applet's port as of the previous tick, a cell before
@@ -137,12 +157,19 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `SHARED`: a line for the clock and one per cell, then `EXIT`. The left encoder picks, the
-  right one turns the main value;
+* the global page opens `SHARED`: a line for the clock and one per cell, then `EXIT`, ten that scroll. The left encoder
+  picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
+  its `RELEASE` under a gate); a free cell has none ([R2](#r2));
 * the **left click opens the source read**, wherever `CLK` or a cell is named: in the assignment submenu, on a row of
   the routing page, on a cell's `IN` or `SOURCE`, on `SHARED`. The right click closes it and goes back to the very
-  place it was opened from, the submenu still open on its setting;
-* the inputs offered end with the first free cell, `G3:NEW`, so that a cell is made from where it is needed;
+  place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
+  already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
+  ([R2](#r2));
+* an input is offered the jacks, the clock and its reset for a trigger, the cells in use it can read, the ports, then
+  the first free cell, `G3:NEW`, so that a cell is made from where it is needed. The submenu offers them in the same
+  order ([R2](#r2));
+* the submenu names what a cell does, `G1:LFO`; for a number it has three fields, `INPUT`, `SCALE` and `EFFECT`, and
+  shows the number they give, `=8`, in place of the signal's bar ([R2](#r2));
 * the submenu is the applet's, so it asks through the host's pool (`AssignPool`), which the engine reads after the
   update. The left click no longer fires `RATCHET`'s burst while its submenu is open;
 * on the routing page, the right click on a `CLK` row gives the right encoder to the ratio, then back. The page the
@@ -224,3 +251,33 @@ be recorded here.
   `UNPLUG` puts `SOURCE` or `RESET` back to `INT` or `OFF`.
 * `SHARED` ends with `EXIT`, as every page of the global page's does (D-054).
 * The exchanged types change with `InputSource`: the protocol was already at 18 for this step (D-050).
+
+<a id="r2"></a>
+
+### R2 — 2026-12-19: what the first kinds of cells settled
+
+* **Times of their own rather than `CONTOUR`'s scale.** The entry moved that scale to `apps::common`. It counts in
+  octaves, for a CV to bend a time by ratios, and reads `12.4 ms` where a gate's length is wanted round; a cell's times
+  take no CV. `CONTOUR` keeps its scale, and nothing moves.
+* **`App::number_bounds`**, with a default every applet takes but two. The `ParamSpec`'s bounds are the panel's, and a
+  sweep does not always start there: `RATCHET`'s `PROB` goes from 0 under an input, `CATALYST`'s `PRIME` to the end of
+  its bank. `FIRST` moves by octaves, so no voltage gives "100 ms more".
+* **−9999 to 9999 rather than ±999.** `MORTAR`'s `DECAY` goes to 4000 ms. The right encoder turns a number as fast as it
+  is large, so that one near 16 is not thrown into the hundreds.
+* **The effect follows the kind** while nothing else was set. A cell is made from a submenu that reads it already, before
+  anything says whether it gives a number; added by default, `LENGTH` at 8 would have read 24 once `G1` was turned to
+  16. The host does it for every reader at once (`AssignPool::recount`): a first version left it to the open submenu,
+  so a second sequencer put on the same free cell stayed at 24.
+* **`NUM` apart from the levels.** Between `OFF` and `VOLT`, it set to 0, for the time of a detent, any setting about to
+  be given an LFO: `NOTE` fell five octaves and came back.
+* **An envelope heard each time it starts.** An `ENV` as it comes, on `CLKx4`, never falls under 1 V between two
+  triggers: an input that waits for an edge heard the first and no other. Low for a tick to such an input, as the
+  clock's readers already are, it gives every one, and `HOLD` past the period gives a gate that is renewed rather than
+  one that never ends.
+* **The free cell comes last**, after the ports: it is the rarest wanted, and in the middle it would have moved each
+  port by one as a cell is made.
+* **No page opens twice on the way back**, for two cells may read each other.
+* **The clock follows a cell** as it follows a port: an envelope shapes a noisy trigger, and the loop it allows
+  (`CLK` from a cell that reads `CLK`) is cut by the order of the tick.
+* `IN` and `RESET` read the clock at a ratio, for which the right click of the routing page was taken by "back": the
+  ratio has a line.

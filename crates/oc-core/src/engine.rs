@@ -40,6 +40,7 @@ use crate::replace::{Choice, ReplacePage};
 use crate::routing::RoutingPage;
 use crate::screensaver::Screensaver;
 use crate::settings::Settings;
+use crate::shared::SharedId;
 use crate::shared::page::{Origin, SharedPage};
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
@@ -468,6 +469,15 @@ where
         let mark = self.clock.fine_count();
         self.update_params(&snapshot, memory);
         self.record_since(Stage::Update, mark);
+        // The submenu of an assignment belongs to the applet, the page of the
+        // cell it reads to the engine: asked for during the update, it opens
+        // now (journal/D-new-shared-sources).
+        if let Some(cell) = self.apps.take_cell_asked()
+            && matches!(self.screen, Screen::App)
+        {
+            self.shared.open_on(SharedId::Cell(cell), Origin::Submenu);
+            self.screen = Screen::Shared;
+        }
         let outputs = self.played;
 
         // A tick either draws the screen or sends one page of it, never both:
@@ -1030,6 +1040,8 @@ where
             Some(Origin::Global) => self.screen = Screen::Global,
             // Not opened again: the row picked is the one it was left on.
             Some(Origin::Routing) => self.screen = Screen::Routing,
+            // The submenu stayed open behind the page.
+            Some(Origin::Submenu) => self.screen = Screen::App,
             None => {}
         }
     }

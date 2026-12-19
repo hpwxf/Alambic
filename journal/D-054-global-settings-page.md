@@ -78,14 +78,14 @@ page will need another gesture.
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
 * one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
-  `CLOCK` ([R-new-shared-line](#r-new-shared-line)), `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `SCREENSAVER`
+  `CLOCK + G1-G8` ([R-new-shared-line](#r-new-shared-line)), `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `SCREENSAVER`
   ([R6](#r6)), `EXIT` ([R4](#r4)); seven lines fill the screen without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
 * `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
-* `CLOCK` opens the page `SHARED`, whose `EXIT` and right click come back here (D-new-shared-sources)
+* `CLOCK + G1-G8` opens the page `SHARED`, whose `EXIT` and right click come back here (D-new-shared-sources)
   ([R-new-shared-line](#r-new-shared-line));
 * `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
 * `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
@@ -206,9 +206,10 @@ no title.
 
 <a id="r-new-shared-line"></a>
 
-### R-new-shared-line — 2026-12-19: `CLOCK` on the page
+### R-new-shared-line — 2026-12-19: `CLOCK + G1-G8` on the page
 
-* A `CLOCK` line, under `PATCH RESET`, opens the shared sources' page (D-new-shared-sources): what is saved with the
+* A `CLOCK + G1-G8` line, under `PATCH RESET`, opens the shared sources' page (D-new-shared-sources): what is saved with the
   patch sits together, above what belongs to the module.
 * Seven lines: one more would need the page to scroll, a signal field 5 already names.
-* It is not the only way to that page: a left click opens it from the routing page, on a row that reads the clock.
+* It is not the only way to that page: a left click opens it from the routing page, on a row that reads the clock or a
+  cell, and from the submenu of an assignment that reads a cell.

@@ -50,7 +50,7 @@ une case, pas dans l'assignation ; nombre exact ; tout est enregistré avec le p
 ### Cases `G1`–`G8`
 - Nouveau module `oc_core::shared::cell`. Types :
   - `OFF`
-  - `NUM` : −999 à 999
+  - `NUM` : −9999 à 9999 (28d : ±999 ne couvrait pas les durées en ms)
   - `VOLT` : ±10 V
   - `LFO` : `SIN`, `TRI`, `SAW`, `SQR`, `RND` ; fréquence libre ou rapport de `CLK` ; `RESET` ; unipolaire 0–5 V ou
     bipolaire ±5 V
@@ -66,10 +66,11 @@ une case, pas dans l'assignation ; nombre exact ; tout est enregistré avec le p
 - `S&H` applique le `TRIG DELAY` à son `IN`, pour figer un CV converti après le front (D-053, D-055). Les autres types
   réagissent tout de suite : lus comme gate, ils ne sont retardés qu'une fois, à l'entrée de l'app.
 - `Source` gagne `Global(u8)`. Écran : `=G1`, `+G1`, `*G1`.
-- `NUM` s'applique dans l'unité du réglage : l'hôte le convertit en millivolts avec `App::assign_sweep` et les bornes
-  du `ParamSpec`, sans toucher aux applets. Il n'est proposé qu'aux réglages entiers, avec `SCALE` et `EFFECT`
+- `NUM` s'applique dans l'unité du réglage : l'hôte le convertit en millivolts avec `App::assign_sweep` et
+  `App::number_bounds` (par défaut, les bornes du `ParamSpec`), sans toucher aux applets. Il n'est proposé qu'aux réglages entiers, avec `SCALE` et `EFFECT`
   seulement (`G1 x0.50` : 8 pas quand l'autre séquenceur en a 16).
-- L'échelle de temps de `CONTOUR` (`time_micros`, `micros_to_position`) passe dans `apps::common` et sert aux deux.
+- Durées en ms, de 0 à 10 s, sur une échelle de valeurs rondes propre aux cases ; l'échelle en octaves de `CONTOUR`
+  n'a pas bougé (D-new-shared-sources, R2).
 
 ### Ordre dans un tick
 Horloge, puis `G1` à `G8`, puis les slots dans l'ordre de `apps::order`. `CLK` et les cases arrivent dans le tick même.
@@ -125,8 +126,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
   `global.rs`, `engine.rs`, `patch/mod.rs`, nouveau `shared/{mod,clock,cell,page}.rs`
 - Hôte : `crates/oc-protocol/src/{lib,server}.rs`, `crates/oc-probe/src/{apps,patch}.rs`,
   `crates/oc-web/src/applets.rs`, `web/app.js`
-- Applets : `CONTOUR` cède son échelle de temps ; `RATCHET` ne lance plus de rafale depuis son sous-menu (guide mis à
-  jour)
+- Applets : `RATCHET` ne lance plus de rafale depuis son sous-menu (guide mis à jour)
 
 ## Risques
 

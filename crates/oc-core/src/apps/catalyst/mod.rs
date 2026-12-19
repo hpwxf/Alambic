@@ -865,6 +865,13 @@ impl App for CatalystApp {
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         sweep(*Setting::ALL.get(index)?, self.settings.bank)
     }
+
+    /// `PRIME`'s input reaches the last pattern of the bank, not of the
+    /// largest one.
+    fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
+        let setting = *Setting::ALL.get(index)?;
+        Some(setting.rate(self.settings.bank)?.bounds())
+    }
 }
 
 impl Default for CatalystApp {

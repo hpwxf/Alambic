@@ -27,7 +27,8 @@ faster, never less than 1 ms. A repeat falls on the first tick of the loop
 at or past its time: on the module, less than a millisecond late.
 
 A click on the **left encoder** starts a burst by hand, as a clock trigger
-would, A included.
+would, A included. Not while an input's submenu is open: there it opens the
+page of the shared cell the input reads, if it reads one.
 
 ## How a burst plays
 

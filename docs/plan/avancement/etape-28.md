@@ -9,6 +9,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28a | ADR `D-new-shared-sources`, index et glossaire, plan d'étape, `PLAN.md`, feuille de route | ✅ |
 | 28b | une app lit ses propres ports, au tick précédent ; un port est mis en forme comme un jack (`SCALE`, `SHIFT`, `MIN` / `MAX`, `EFFECT`), `SET` au départ (`Assign::plugged`), nommé en deux caractères à côté d'une valeur (`+1:NO`) ; patch et fichier au format 2, le format 1 toujours lu ; révisions de D-048, D-060, D-050 et D-035 | ✅ |
 | 28c | horloge `CLK` (`oc_core::shared::clock`) et son `RST`, lus par toute entrée trigger, de `/64` à `x24` ; page `SHARED`, ouverte depuis `GLOBAL` (`CLOCK`) et d'un clic gauche depuis le routage ; `clkx4`, `rst` dans la sonde, la page web et le fichier ; liens de l'horloge sur `REPLACE` ; révisions de D-046, D-054 et D-new-shared-sources | ✅ |
+| 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-new-shared-sources, D-035, D-046, D-048, D-054 et D-056 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -17,6 +18,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | avant 28b (`8e5a2c2`) | 292 960 o | 34 720 o | ≈ 12 272 o | 4 112 o | 56 240 o |
 | 28b | 294 324 o | 33 356 o | ≈ 12 224 o | 4 160 o | 56 240 o |
 | 28c | 296 220 o | 31 460 o | ≈ 12 008 o | 4 376 o | 56 480 o |
+| 28d | 305 872 o | 21 808 o | ≈ 12 336 o | 4 048 o | 57 224 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -108,3 +110,71 @@ bloquants, deux à corriger, quatre remarques, tous traités dans le lot. Les te
 
 Vérifié aussi par la revue : `Wires` donne les mêmes liens, dans le même ordre, que les itérateurs qu'il remplace (4 000
 configurations au hasard). Non vérifié : le module, Rack, la page web en marche, le coût par tick sur le module.
+
+## Lot 28d — cases `G1` à `G8`
+
+Module nouveau, rien d'ancien à voir échouer : les tests (`tests/shared_cells.rs`) ont été éprouvés par quatorze
+mutations, une à une, toutes prises par le test visé :
+
+| Mutation | Test qui échoue |
+|---|---|
+| un nombre pris pour des volts | `a_number_sets_every_integer_setting_exactly`, `one_number_sets_two_sequencers` |
+| `PROB` de `RATCHET` sans bornes à lui | `a_number_sets_every_integer_setting_exactly` |
+| `HOLD` trop long d'un tick | `an_envelope_holds_a_gate_for_its_hold` et un autre |
+| une GATE lâchée avant sa fin ; relâchement depuis le sommet | `a_gated_envelope_sustains_until_the_gate_falls` |
+| enveloppe relancée depuis zéro | `an_envelope_started_again_rises_from_where_it_is` |
+| LFO synchronisé qui compte seul | `an_lfo_synced_to_the_clock_keeps_its_phase` |
+| cases lues un tick plus tard | `cells_are_read_on_the_same_tick` |
+| clic gauche sans effet ; retour à `GLOBAL` | `the_submenu_opens_the_cell_it_reads_and_comes_back_to_it` et d'autres |
+| demande gardée pendant un freeze | `a_freeze_opens_no_cell` |
+| pas de case libre proposée ; effet qui ne suit pas le type | `a_free_cell_is_made_from_the_submenu` et d'autres |
+| rafale depuis le sous-menu de `RATCHET` | `ratchet_fires_no_burst_from_its_submenu` |
+
+Ce que la réalisation a changé au plan (D-new-shared-sources, R2) : durées en ms sur une échelle propre aux cases,
+celle de `CONTOUR` laissée où elle est ; nombres de −9999 à 9999 ; `App::number_bounds` pour les deux applets dont les
+bornes sous une entrée ne sont pas celles du panneau ; la case libre en fin de liste.
+
+`a_number_sets_every_integer_setting_exactly` compare l'écran : le sous-menu d'un réglage lisant le nombre affiche
+exactement ce qu'il affiche quand le panneau donne cette valeur, pour chaque réglage entier de chaque applet.
+
+Réserve : `cargo probe assign … input=g1` met `ADD` sur une case `NUM`, la sonde ne connaissant pas encore le type des
+cases ; `effect=set` le corrige. À traiter en 28f.
+
+Réserve : un patch garde les assignations qui lisent une case, pas encore les cases ; rechargé, un réglage en `SET` sur
+une case redevenue `OFF` lit 0 V. À traiter en 28f, comme l'horloge.
+
+D'où viennent les 9,4 Kio de code (symboles comparés, 28c puis 28d) : la page des cases et ses textes 2,3 Kio, le
+sous-menu et la conversion d'un nombre 1,5 Kio, l'hôte (`set_cell`, ce qu'une source peut lire) 1,4 Kio, les cases
+elles-mêmes 1,9 Kio avec ce que `run` en reprend, les liens 0,8 Kio, les bornes d'un nombre par applet 0,6 Kio, le reste
+épars. La pile estimée prend 330 o environ : le bus porte huit lectures de plus, 64 o, et se copie dans chaque `InputSnapshot`.
+Rien n'est à reprendre avant 28e et 28f, à surveiller contre le seuil de 16 Kio.
+
+### Revue
+
+Revue par un agent en contexte neuf, sur un checkout figé du commit, selon `docs/agents/review.md` : un point bloquant,
+quatre à corriger, huit remarques, tous traités dans le lot. Les tests ajoutés ont été vus échouer d'abord, et les
+corrections éprouvées par neuf mutations, toutes prises.
+
+1. Bloquant : seul le sous-menu ouvert suivait le type d'une case. Un second séquenceur déjà sur `G1` restait en `ADD`
+   quand elle devenait `NUM`, et jouait 24 pas au lieu de 16 ; de même pour un type tourné depuis `SHARED` ou le
+   routage. Corrigé : l'hôte fait suivre tous les lecteurs (`AssignPool::recount`), la copie d'un freeze comprise ; test
+   `every_setting_that_reads_a_cell_follows_what_it_becomes`.
+2. Un réglage à décimales passait en `SET`, donc à 0, sur une case devenue `NUM`, et son sous-menu dessinait des champs
+   que l'encodeur ne parcourait pas. Corrigé : `a_setting_with_decimals_is_left_as_it_was_by_a_number`.
+3. Une `ENV` relancée avant de retomber sous 1 V ne donnait plus aucun front : avec les réglages de départ, sur
+   `CLKx4`, une entrée n'entendait que le premier. Corrigé : elle se lit basse un tick à chaque relance, pour une
+   entrée trigger seulement ; test `an_envelope_started_again_is_heard_again`.
+4. Les bornes de `PRIME` (`CATALYST`) n'étaient vérifiées que dans la première banque. Test ajouté :
+   `a_number_sets_a_pattern_of_every_bank`.
+5. Le coût mémoire n'était pas expliqué. Ajouté ci-dessus.
+6. Un réglage entier sautait au passage de `KIND` par `NUM`, sur le chemin de `LFO`. Corrigé : `NUM` est de l'autre côté
+   de `OFF`.
+7. Un effet choisi à la main se perd en passant par l'autre sorte de case, s'il est le défaut de celle-ci. Comportement
+   voulu, celui des ports (D-048) ; l'ADR et le commentaire du test le disent maintenant.
+8. Un patch perd ses cases jusqu'à 28f : réserve ajoutée ci-dessus.
+9. Commentaires et textes inexacts (ligne orpheline, « un dixième au plus », `0.05HZ`, une case qui se lit elle-même).
+   Corrigés. « Exactement ce nombre » vaut au millivolt près : une note s'écarte d'un demi-cent au plus.
+
+Vérifié aussi par la revue : chaque réglage entier de chaque app sur environ 400 valeurs, les LFO et l'horloge sans
+dérive sur 400 s, 900 suites de gestes et de réglages au hasard sans panique. Non vérifié : le module, Rack, la page web
+en marche, le coût par tick sur le module.

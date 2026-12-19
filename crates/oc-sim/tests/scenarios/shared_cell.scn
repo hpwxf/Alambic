@@ -1,0 +1,21 @@
+# oc-sim scenario v1
+# A cell set on its own page (journal/D-new-shared-sources): the global page,
+# CLOCK + G1-G8, then G2 and its left click. KIND turned to ENV; IN turned
+# past TR4 to the clock, whose ratio then has a line of its own, turned to x4;
+# HOLD brought to 80 ms. Its seven settings just fit the page.
+ticks 2600
+20   button down down
+1100 button down up
+1130 encoder 1 +2
+1150 button left down
+1156 button left up
+1200 encoder 1 +2
+1250 button left down
+1256 button left up
+1300 encoder 2 +3
+1400 encoder 1 +2
+1500 encoder 2 +4
+1600 encoder 1 +1
+1700 encoder 2 +3
+1800 encoder 1 +2
+1900 encoder 2 +30

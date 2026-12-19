@@ -1631,8 +1631,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 2. The clock's page from there: the left click on the row opens `CLK`; `BPM`
    turned from 120 to 60 halves what A gives as it turns. The right click
    comes back to `RATCHET`'s routing page, the same row picked. The same page
-   from a long `down`, `CLOCK`, a left click on `CLK`: its right click goes
-   back to `SHARED`, then to the global page.
+   from a long `down`, `CLOCK + G1-G8`, a left click on `CLK`: its right
+   click goes back to `SHARED`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.
    The wave unplugged: A stops within four periods; plugged back, it starts
@@ -1645,6 +1645,17 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 5. No pulse lost: `SOURCE` on `TR1`, a clock at 24 pulses a beat and 120 BPM
    (48 Hz), `PPB` 24, `MELODY` 16 steps on `CLKx4` beside the source's own
    sixteenths on a scope: in phase after ten minutes.
+6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
+   `LENGTH` of each set to `G1:NEW` in its submenu, the left click there,
+   `KIND` on `NUM`, `VALUE` 16, the right click. Both loop over 16 steps;
+   `G1` turned to 12 from `SHARED`: both over 12.
+7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
+   on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
+   lengthens each note, its port `ENV` on A shows it on a scope.
+8. A modulation made on the spot: `ACIDITY`'s `CUTOFF`, its submenu, the
+   input turned to the free cell, `KIND` on `LFO`, `SYNC` on `CLK`, `RATE`
+   `/4`: the filter sweeps once a bar; the right click is back in the submenu,
+   `SCALE` then sets how deep.
 
 ### 9.4 — Calibration
 

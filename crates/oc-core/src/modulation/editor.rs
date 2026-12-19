@@ -6,8 +6,15 @@
 //!
 //! Panel: the left encoder picks a field, the right one turns it; the right
 //! encoder's click closes the submenu, or applies `CENTER` when that is
-//! picked (`down` is the panel's, journal/D-046). Opening it is the applet's (`RATCHET`: the
-//! right encoder's click on a setting).
+//! picked (`down` is the panel's, journal/D-046); the left one's opens the
+//! page of the cell the input reads (journal/D-new-shared-sources). Opening
+//! the submenu is the applet's (`RATCHET`: the right encoder's click on a
+//! setting).
+//!
+//! A cell that gives a whole number has fewer fields: it is scaled and
+//! applied, not shaped as a signal is.
+
+use core::fmt::Write as _;
 
 use super::{Assign, AssignLine, Window, usable_range};
 use crate::apps::InputSnapshot;
@@ -87,7 +94,7 @@ pub struct Param<'a> {
 /// seen lately.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AssignEditor {
-    line: usize,
+    line: AssignLine,
     seen: Window,
 }
 
@@ -96,7 +103,7 @@ impl AssignEditor {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            line: 0,
+            line: AssignLine::Input,
             seen: Window::new(),
         }
     }
@@ -104,7 +111,7 @@ impl AssignEditor {
     /// The field the right encoder turns.
     #[must_use]
     pub const fn line(&self) -> AssignLine {
-        AssignLine::ALL[self.line]
+        self.line
     }
 
     /// The lowest and highest reading of the input over the last
@@ -115,14 +122,21 @@ impl AssignEditor {
     }
 
     /// Follows the panel for `assign`, whose parameter `sweep` sweeps end to
-    /// end when it follows its input; returns whether the submenu stays
-    /// open.
+    /// end when it follows its input, and takes `numbers` or not; returns
+    /// whether the submenu stays open.
     pub fn follow(
         &mut self,
         assign: &mut Assign,
         input: &InputSnapshot,
         sweep: (MilliVolts, MilliVolts),
+        numbers: bool,
     ) -> bool {
+        // A setting that takes none shows the fields of a level even where the
+        // cell it reads has become a number, 0 V to it.
+        let lines = AssignLine::of(numbers && assign.counts(&input.bus));
+        if !lines.contains(&self.line) {
+            self.line = AssignLine::Input;
+        }
         let click = input.buttons.tapped(Button::RightEncoder);
         if click && self.line() == AssignLine::Center {
             if let Some(seen) = self.seen.range() {
@@ -136,12 +150,13 @@ impl AssignEditor {
             return false;
         }
         // On one screen: round (journal/D-069).
-        self.line =
-            Walk::round(AssignLine::ALL.len()).moved(self.line, i32::from(input.controls.delta(0)));
+        let at = lines.iter().position(|line| *line == self.line);
+        let picks = i32::from(input.controls.delta(0));
+        self.line = lines[Walk::round(lines.len()).moved(at.unwrap_or(0), picks)];
         let turn = input.turn(1);
         if !turn.is_still() {
             let before = assign.input;
-            assign.turn(self.line(), turn, &input.bus);
+            assign.turn(self.line(), turn, &input.bus, numbers);
             if assign.input != before {
                 self.seen = Window::new();
             }
@@ -156,13 +171,15 @@ impl AssignEditor {
     }
 
     /// Draws the submenu for `assign` over what the frame holds, its input
-    /// reading `reading`; `port_name` names the port it reads, if it reads
-    /// one (`1:NOTE`), `None` for one gone (`1:--`).
+    /// reading `reading`, or `number`, already scaled, from a cell that gives
+    /// one; `port_name` names the port it reads, if it reads one (`1:NOTE`),
+    /// `None` for one gone (`1:--`), or what the cell it reads does.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         assign: &Assign,
         reading: MilliVolts,
+        number: Option<i32>,
         port_name: Option<&str>,
         param: &Param<'_>,
     ) {
@@ -170,12 +187,15 @@ impl AssignEditor {
         let line = self.line();
         let lit = TextStyle::lit(&FONT_5X8);
         let source = input_text(assign, port_name);
+        let lines = AssignLine::of(number.is_some());
         for (shown, row, x) in [
             (AssignLine::Min, 1, OVERLAY_LEFT),
             (AssignLine::Max, 1, MAX_LABEL_LEFT),
             (AssignLine::Effect, 2, OVERLAY_LEFT),
         ] {
-            text::draw(frame, shown.label(), Point::new(x, overlay_row(row)), lit);
+            if lines.contains(&shown) {
+                text::draw(frame, shown.label(), Point::new(x, overlay_row(row)), lit);
+            }
         }
         let scale_left =
             SCALE_LEFT.max(OVERLAY_LEFT + FONT_5X8.width_of(source.as_str()) + SCALE_GAP);
@@ -188,6 +208,9 @@ impl AssignEditor {
             (AssignLine::Effect, 2, EFFECT_VALUE_LEFT, Alignment::Left),
             (AssignLine::Center, 2, OVERLAY_RIGHT, Alignment::Right),
         ] {
+            if !lines.contains(&shown) {
+                continue;
+            }
             let value = if shown == AssignLine::Input {
                 source
             } else {
@@ -214,7 +237,11 @@ impl AssignEditor {
             text::draw(frame, value.as_str(), Point::new(left, top), style);
         }
 
-        self.render_signal_bar(frame, assign, reading, SIGNAL_BAR_TOP);
+        if let Some(number) = number {
+            render_number(frame, number);
+        } else {
+            self.render_signal_bar(frame, assign, reading, SIGNAL_BAR_TOP);
+        }
         render_param_bar(frame, assign, param, SIGNAL_BAR_TOP + ROW_HEIGHT + 3);
     }
 
@@ -271,8 +298,22 @@ impl Default for AssignEditor {
     }
 }
 
+/// The number the input gives once scaled, at the right of the formula that
+/// makes it.
+fn render_number(frame: &mut FrameBuffer, number: i32) {
+    let mut result = TextBuf::<16>::new();
+    let _ = write!(result, "={number}");
+    text::draw(
+        frame,
+        result.as_str(),
+        Point::new(OVERLAY_RIGHT, overlay_row(0)),
+        TextStyle::lit(&FONT_5X8).aligned(Alignment::Right),
+    );
+}
+
 /// The input field as the submenu writes it: `CV1`, or a port by its slot
-/// and name, `1:NOTE` (journal/D-048), `1:--` for a port that is no more.
+/// and name, `1:NOTE` (journal/D-048), `1:--` for a port that is no more, or
+/// a cell and what it does, `G1:LFO`.
 fn input_text(assign: &Assign, port_name: Option<&str>) -> TextBuf<16> {
     let mut out = TextBuf::<16>::new();
     match assign.input {

@@ -16,6 +16,14 @@ pub fn slot_of(specs: &[ParamSpec], index: usize) -> Option<usize> {
         .then(|| specs[..index].iter().filter(|spec| spec.assignable).count())
 }
 
+/// The parameter among `specs` whose slot is `slot`, `None` past the last
+/// assignable one: [`slot_of`] the other way.
+#[must_use]
+pub fn param_at(specs: &[ParamSpec], slot: usize) -> Option<usize> {
+    let mut assignable = specs.iter().enumerate().filter(|(_, spec)| spec.assignable);
+    assignable.nth(slot).map(|(index, _)| index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::slot_of;

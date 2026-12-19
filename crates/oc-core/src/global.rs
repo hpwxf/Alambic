@@ -68,7 +68,7 @@ impl GlobalLine {
         match self {
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Reset => "PATCH RESET",
-            Self::Shared => "CLOCK",
+            Self::Shared => "CLOCK + G1-G8",
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
             Self::Screensaver => "SCREENSAVER",

@@ -704,14 +704,16 @@ impl<A: App> Standalone<A> {
     /// `app`, its default assignments taken.
     pub fn new(app: A) -> Self {
         let mut pool = AssignPool::new();
-        let _ = pool.seed(STANDALONE, app.default_assigns());
+        let _ = pool.seed(STANDALONE, &app);
         Self { app, pool }
     }
 
     /// Runs one tick, its inputs read off `input` first, as the host does.
     pub fn update(&mut self, input: &InputSnapshot) -> Params {
-        self.app
-            .update(input, &mut self.pool.read_view(STANDALONE, input))
+        self.app.update(
+            input,
+            &mut self.pool.read_view(STANDALONE, input, &self.app),
+        )
     }
 
     /// Draws its screen.
@@ -723,8 +725,11 @@ impl<A: App> Standalone<A> {
     /// Runs one tick with the arena lent or refused, as the host does for
     /// an applet that [uses it](App::uses_memory) (journal/D-062).
     pub fn update_with_memory(&mut self, input: &InputSnapshot, memory: Memory<'_>) -> Params {
-        self.app
-            .update_with_memory(input, &mut self.pool.read_view(STANDALONE, input), memory)
+        self.app.update_with_memory(
+            input,
+            &mut self.pool.read_view(STANDALONE, input, &self.app),
+            memory,
+        )
     }
 
     /// Works toward its next frame in `cache`, as the host does before
@@ -798,9 +803,7 @@ impl<A: App> Standalone<A> {
     pub fn set_assign(&mut self, index: usize, assign: Assign) -> Result<Assign, Refused> {
         let slot = slot_of(self.app.param_specs(), index).ok_or(Refused::NoSuch)?;
         let assign = assign.check()?;
-        if let Some(Source::Lane { slot, port }) = assign.input
-            && Source::lane(usize::from(slot), usize::from(port)).is_none()
-        {
+        if !assign.input.is_none_or(Source::is_known) {
             return Err(Refused::NoSuch);
         }
         self.pool

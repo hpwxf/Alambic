@@ -66,7 +66,7 @@ use crate::apps::mortar::MortarApp;
 use crate::apps::notes::NotesApp;
 use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
-use crate::apps::param::{ParamSpec, ParamValue, Refused};
+use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::recorder::RecorderApp;
 use crate::apps::scope::ScopeApp;
@@ -87,6 +87,7 @@ use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
 use crate::render_cache::RenderCache;
+use crate::shared::cell::{CellId, CellSettings, Cells};
 use crate::shared::clock::{ClockSettings, PulseReader, Ratio, SharedClock};
 
 /// The most bytes an applet's own state takes ([`App::save_state`],
@@ -254,9 +255,10 @@ pub const INTERNAL_TRIGGER_MV: MilliVolts = 1_000;
 /// What an input port reads (journal/D-046, D-048): a jack of its kind, by
 /// its index (0 for `CV1` or `TR1`), output port `port` of the instance in
 /// slot `slot`, its own included, which must carry a level, the module's
-/// clock or its reset for a trigger input (journal/D-new-shared-sources), or
-/// nothing: `OFF`, so that a port the patch does not use (a `RESET`) leaves
-/// every jack to the others. A patch holds them: a new one goes last.
+/// clock or its reset for a trigger input, one of its cells
+/// (journal/D-new-shared-sources), or nothing: `OFF`, so that a port the
+/// patch does not use (a `RESET`) leaves every jack to the others. A patch
+/// holds them: a new one goes last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputSource {
     /// A jack of the port's kind, from 0.
@@ -275,6 +277,8 @@ pub enum InputSource {
     /// `RST`, high just after the module's clock starts from its first beat:
     /// a trigger input's only.
     ClockReset,
+    /// A cell of the module: its level, 0 V for one that gives none.
+    Global(CellId),
 }
 
 impl InputSource {
@@ -296,19 +300,21 @@ impl InputSource {
         })
     }
 
-    /// The level it carries on `input`: a CV jack's, or what the port
-    /// published on its bus, 0 V for one not offered, or for the clock,
-    /// which only a trigger input reads.
+    /// The level it carries on `input`: a CV jack's, what the port
+    /// published on its bus, or the cell's, 0 V for one not offered, or for
+    /// the clock, which only a trigger input reads.
     fn level(self, input: &InputSnapshot) -> MilliVolts {
         match self {
             Self::Jack(jack) => input.cv.get(usize::from(jack)).copied().unwrap_or(0),
             Self::Lane { slot, port } => input.bus.level(usize::from(slot), usize::from(port)),
+            Self::Global(cell) => input.bus.cell(cell).level(),
             Self::Off | Self::Clock(_) | Self::ClockReset => 0,
         }
     }
 
-    /// Whether it is high on `input`: a trigger jack's state, or a port's
-    /// level from [`INTERNAL_TRIGGER_MV`]. The clock's pulses are its
+    /// Whether it is high on `input`: a trigger jack's state, or a port's or
+    /// a cell's level from [`INTERNAL_TRIGGER_MV`], a cell's low for a tick as
+    /// it starts again ([`CellReading::is_high`]). The clock's pulses are its
     /// readers' to count ([`PulseReader`]).
     pub(crate) fn high(self, input: &InputSnapshot) -> bool {
         match self {
@@ -318,7 +324,26 @@ impl InputSource {
                 .copied()
                 .unwrap_or(false),
             Self::Lane { .. } => self.level(input) >= INTERNAL_TRIGGER_MV,
+            Self::Global(cell) => input.bus.cell(cell).is_high(),
             Self::Off | Self::Clock(_) | Self::ClockReset => false,
+        }
+    }
+
+    /// Whether it is high on `input`, the clock's pulses included, `pulses`
+    /// counting those of `clock` it has given.
+    pub(crate) fn pulse(
+        self,
+        input: &InputSnapshot,
+        clock: &SharedClock,
+        pulses: &mut PulseReader,
+    ) -> bool {
+        if let Self::Clock(ratio) = self {
+            return pulses.read(clock, ratio);
+        }
+        *pulses = PulseReader::IDLE;
+        match self {
+            Self::ClockReset => clock.reset_is_high(),
+            source => source.high(input),
         }
     }
 
@@ -326,7 +351,7 @@ impl InputSource {
     const fn lane_read(self) -> Option<(u8, u8)> {
         match self {
             Self::Lane { slot, port } => Some((slot, port)),
-            Self::Jack(_) | Self::Off | Self::Clock(_) | Self::ClockReset => None,
+            Self::Jack(_) | Self::Off | Self::Clock(_) | Self::ClockReset | Self::Global(_) => None,
         }
     }
 
@@ -434,16 +459,8 @@ impl InputRoute {
         clock: &SharedClock,
         pulses: &mut Pulses,
     ) -> [bool; TRIGGER_CHANNELS] {
-        let read: [bool; TRIGGER_CHANNELS] = core::array::from_fn(|lane| {
-            if let InputSource::Clock(ratio) = self.triggers[lane] {
-                return pulses[lane].read(clock, ratio);
-            }
-            pulses[lane] = PulseReader::IDLE;
-            match self.triggers[lane] {
-                InputSource::ClockReset => clock.reset_is_high(),
-                source => source.high(input),
-            }
-        });
+        let read: [bool; TRIGGER_CHANNELS] =
+            core::array::from_fn(|lane| self.triggers[lane].pulse(input, clock, &mut pulses[lane]));
         core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
             (InputSource::Off, Rest::High) => true,
             (InputSource::Off, Rest::Follows(other)) => {
@@ -463,7 +480,7 @@ impl InputRoute {
     }
 
     /// The jack lane `lane` of `kind` reads, as its index; `None` for an
-    /// instance's port, or nothing.
+    /// instance's port, a shared source, or nothing.
     #[must_use]
     pub fn jack(&self, kind: InputKind, lane: usize) -> Option<usize> {
         match self.source(kind, lane)? {
@@ -471,13 +488,14 @@ impl InputRoute {
             InputSource::Lane { .. }
             | InputSource::Off
             | InputSource::Clock(_)
-            | InputSource::ClockReset => None,
+            | InputSource::ClockReset
+            | InputSource::Global(_) => None,
         }
     }
 
     /// Plugs lane `lane` of `kind` into `source`; `false`, and nothing
-    /// changes, for a lane, a jack or a port past the last, a ratio the
-    /// clock does not give, or the clock on a CV lane. Whether the port may
+    /// changes, for a lane, a jack, a port or a cell past the last, a ratio
+    /// the clock does not give, or the clock on a CV lane. Whether the port may
     /// be read is the caller's to check.
     pub fn set(&mut self, kind: InputKind, lane: usize, source: InputSource) -> bool {
         let valid = match source {
@@ -488,6 +506,7 @@ impl InputRoute {
             InputSource::Off => true,
             InputSource::Clock(ratio) => kind == InputKind::Trigger && ratio.is_known(),
             InputSource::ClockReset => kind == InputKind::Trigger,
+            InputSource::Global(cell) => cell.is_known(),
         };
         let lanes = match kind {
             InputKind::Cv => &mut self.cv,
@@ -532,7 +551,8 @@ impl InputRoute {
                 InputSource::Jack(_)
                 | InputSource::Off
                 | InputSource::Clock(_)
-                | InputSource::ClockReset => None,
+                | InputSource::ClockReset
+                | InputSource::Global(_) => None,
             })
     }
 
@@ -842,6 +862,28 @@ pub trait App: Any {
     /// `CENTER` does; `None` for one that takes no input.
     fn assign_sweep(&self, _index: usize) -> Option<(MilliVolts, MilliVolts)> {
         None
+    }
+
+    /// The values the ends of [`Self::assign_sweep`] give parameter `index`,
+    /// for one that counts in whole numbers: what a cell's number is
+    /// converted by (journal/D-new-shared-sources). `None` for any other, and
+    /// for one that does not follow its input in proportion, which no number
+    /// is offered to. By default, the bounds of a number without decimals.
+    fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
+        match self.param_specs().get(index)? {
+            ParamSpec {
+                kind:
+                    Kind::Number {
+                        min,
+                        max,
+                        decimals: 0,
+                        ..
+                    },
+                assignable: true,
+                ..
+            } => Some((*min, *max)),
+            _ => None,
+        }
     }
 
     /// Whether a long press of the right encoder is the applet's own now
@@ -1289,6 +1331,8 @@ pub struct AppHost {
     /// The module's clock, which any trigger input may read
     /// (journal/D-new-shared-sources).
     clock: SharedClock,
+    /// The module's cells, which any input or assignment may read.
+    cells: Cells,
 }
 
 impl AppHost {
@@ -1306,6 +1350,7 @@ impl AppHost {
         assigns: AssignPool::new(),
         lease: None,
         clock: SharedClock::new(),
+        cells: Cells::new(),
     };
 
     /// Every slot empty, as the module starts without a patch (journal/D-060,
@@ -1431,10 +1476,11 @@ impl AppHost {
     }
 
     /// Every slot's ports and the levels they published on the last tick
-    /// (journal/D-048), what a reader outside the tick sees.
+    /// (journal/D-048), and what the cells give, what a reader outside the
+    /// tick sees.
     #[must_use]
     pub fn bus(&self) -> Bus {
-        Bus::new(self.levels, self.ports())
+        Bus::new(self.levels, self.ports()).with_cells(self.cells.readings())
     }
 
     /// The output ports of every slot's instance.
@@ -1507,8 +1553,8 @@ impl AppHost {
         self.levels[position] = [0; CV_CHANNELS];
         // The old instance's assignments go with it; what does not fit of
         // the new one's is left without (journal/D-056).
-        let defaults = self.slots[position].instance.app().default_assigns();
-        let _ = self.assigns.seed(owner_at(position), defaults);
+        let app = self.slots[position].instance.app();
+        let _ = self.assigns.seed(owner_at(position), app);
         true
     }
 
@@ -1581,7 +1627,7 @@ impl AppHost {
     /// `assign`, as the submenu could have: what it applied. A port no
     /// submenu could ever offer is refused, so that a patch's restore
     /// counts it as passed over: one past the last slot or the last lane
-    /// ([`Source::lane`]). One the submenu offered
+    /// ([`Source::lane`]), or a cell past the last. One the submenu offered
     /// once and no longer does (a port that carries sound, past the
     /// applet's last, of an empty slot) is taken, and reads 0 V until a
     /// level is there, as an assignment left by its port stays
@@ -1603,11 +1649,8 @@ impl AppHost {
         let slot = slot_of(app.param_specs(), index).ok_or(Refused::NoSuch)?;
         let owner = Owner::instance(position).ok_or(Refused::NoSuch)?;
         let assign = assign.check()?;
-        if let Some(Source::Lane { slot, port }) = assign.input {
-            let (slot, port) = (usize::from(slot), usize::from(port));
-            if Source::lane(slot, port).is_none() {
-                return Err(Refused::NoSuch);
-            }
+        if !assign.input.is_none_or(Source::is_known) {
+            return Err(Refused::NoSuch);
         }
         self.assigns
             .set(owner, slot, assign)
@@ -1636,8 +1679,8 @@ impl AppHost {
     }
 
     /// Plugs input port `port` of the instance at `position` into `source`,
-    /// a jack of its kind or a port that carries a level, its own or another
-    /// instance's (journal/D-048): the map it now has. Jacks are shared: any
+    /// a jack of its kind, a port that carries a level, its own or another
+    /// instance's (journal/D-048), or a shared source: the map it now has. Jacks are shared: any
     /// instance may read any jack, and any port.
     ///
     /// # Errors
@@ -1699,16 +1742,9 @@ impl AppHost {
             (settings.source, before.source),
             (settings.reset, before.reset),
         ] {
-            let read = match source {
-                _ if source == held => true,
-                InputSource::Off => true,
-                InputSource::Jack(jack) => usize::from(jack) < TRIGGER_CHANNELS,
-                InputSource::Lane { slot, port } => {
-                    self.bus().offers(usize::from(slot), usize::from(port))
-                }
-                InputSource::Clock(_) | InputSource::ClockReset => false,
-            };
-            if !read {
+            // One it already reads stays, its port gone or not: its other
+            // settings must still turn.
+            if source != held && (source.is_clock() || !self.may_trigger(source)) {
                 return Err(Refused::NoSuch);
             }
         }
@@ -1719,11 +1755,69 @@ impl AppHost {
         Ok(())
     }
 
-    /// Puts the module's clock back as it starts without a patch: internal,
-    /// at 120 beats per minute, from its first beat.
-    fn reset_clock(&mut self) {
+    /// Whether a shared source may take `source` as its trigger: a jack, a
+    /// port that carries a level, the clock at a ratio it gives, or a cell.
+    fn may_trigger(&self, source: InputSource) -> bool {
+        match source {
+            InputSource::Off | InputSource::ClockReset => true,
+            InputSource::Jack(jack) => usize::from(jack) < TRIGGER_CHANNELS,
+            InputSource::Lane { slot, port } => {
+                self.bus().offers(usize::from(slot), usize::from(port))
+            }
+            InputSource::Clock(ratio) => ratio.is_known(),
+            InputSource::Global(cell) => cell.is_known(),
+        }
+    }
+
+    /// The module's cells (journal/D-new-shared-sources).
+    #[must_use]
+    pub const fn cells(&self) -> &Cells {
+        &self.cells
+    }
+
+    /// Gives `cell` its settings.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSuch`] for a cell past the last, or a trigger it cannot
+    /// read, a jack or a port past the last, a port that carries sound;
+    /// [`Refused::OutOfRange`] for a value its line does not turn through.
+    /// Nothing has changed then.
+    pub fn set_cell(&mut self, cell: CellId, settings: CellSettings) -> Result<(), Refused> {
+        let before = *self.cells.settings(cell);
+        let readable = [
+            (settings.input, before.input),
+            (settings.reset, before.reset),
+        ]
+        .into_iter()
+        .all(|(source, held)| source == held || self.may_trigger(source));
+        if !cell.is_known() || !readable {
+            return Err(Refused::NoSuch);
+        }
+        if !settings.in_range() {
+            return Err(Refused::OutOfRange);
+        }
+        self.cells.set(cell, settings);
+        if before.is_number() != settings.is_number() {
+            let frozen = self.frozen().and_then(Owner::instance);
+            self.assigns.recount(cell, settings.is_number(), frozen);
+        }
+        Ok(())
+    }
+
+    /// The cell the submenu of the instance with the focus has just asked to
+    /// open, once: the engine shows its page.
+    pub(crate) const fn take_cell_asked(&mut self) -> Option<CellId> {
+        self.assigns.take_cell_asked()
+    }
+
+    /// Puts the shared sources back as they start without a patch: the clock
+    /// internal, at 120 beats per minute, from its first beat, every cell
+    /// free.
+    fn reset_shared(&mut self) {
         self.clock.set(ClockSettings::DEFAULT);
         self.clock.restart();
+        self.cells = Cells::new();
     }
 
     /// The slot and port that reach `output`, if any.
@@ -1808,9 +1902,11 @@ impl AppHost {
         let lease = &mut self.lease;
         // Before the applets, so that its pulses reach them within the tick:
         // what it reads of their ports is the last tick's.
-        input.bus = Bus::new(*levels, outputs);
+        input.bus = Bus::new(*levels, outputs).with_cells(self.cells.readings());
         self.clock.advance(&input);
         let clock = &self.clock;
+        self.cells.advance(&mut input, clock);
+        let cells = input.bus.cells;
         for index in order {
             let slot = &mut self.slots[index];
             let frozen = edited.as_ref().is_some_and(|(at, _)| *at == index);
@@ -1820,7 +1916,7 @@ impl AppHost {
             } else {
                 quiet
             };
-            seen.bus = Bus::new(*levels, outputs);
+            seen.bus = Bus::new(*levels, outputs).with_cells(cells);
             // An assignment names the jack it reads, not the input map
             // (journal/D-046): the pool reads the jacks as they come.
             let jacks = seen;
@@ -1828,7 +1924,7 @@ impl AppHost {
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
             app.hold_draws(frozen);
-            let assigned = &mut pool.read_view(owner_at(index), &jacks);
+            let assigned = &mut pool.read_view(owner_at(index), &jacks, app);
             let params = if app.uses_memory() {
                 let granted = *lease.get_or_insert(index) == index;
                 let lent = if granted {
@@ -1847,10 +1943,10 @@ impl AppHost {
             };
             if frozen && let Some((_, copy)) = edited.as_mut() {
                 let edited_seen = edited_input(&input, &seen, index == focused);
-                copy.app_mut().update(
-                    &edited_seen,
-                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &jacks),
-                );
+                let app = copy.app_mut();
+                let assigned =
+                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &jacks, app);
+                app.update(&edited_seen, assigned);
             }
         }
         // The copy is taken once the applet has had this tick's panel: what

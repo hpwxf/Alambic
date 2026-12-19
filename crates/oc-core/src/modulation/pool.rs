@@ -10,10 +10,12 @@
 //! only the state of its submenu, an [`AssignMenu`].
 
 use super::editor::{AssignEditor, Param, render_full};
-use super::{Assign, AssignLine, Effect, Source};
-use crate::apps::{InputSnapshot, MAX_INSTANCES};
+use super::slots::slot_of;
+use super::{Assign, AssignLine, Effect, NumberRate, Source};
+use crate::apps::{App, InputSnapshot, MAX_INSTANCES};
 use crate::framebuffer::FrameBuffer;
-use crate::platform::MilliVolts;
+use crate::platform::{Button, MilliVolts};
+use crate::shared::cell::CellId;
 use crate::text::TextStyle;
 
 /// Entries the pool holds: four instances with four inputs each, and room
@@ -59,11 +61,16 @@ struct Entry {
     /// The parameter's slot.
     slot: u8,
     assign: Assign,
-    /// What its input read on the last tick, unshaped: a jack, or an
-    /// instance's port (journal/D-048).
+    /// What its input read on the last tick, unshaped: a jack, an
+    /// instance's port (journal/D-048), or a cell; for a number, the signal
+    /// that applies it, not to be shaped.
     raw: MilliVolts,
+    /// The number its cell gave on the last tick, scaled, for a parameter
+    /// that takes one.
+    number: Option<i32>,
     /// The name of the port its input reads, when it reads one that is
-    /// there: what the screen writes after its slot (`=1:NOTE`).
+    /// there: what the screen writes after its slot (`=1:NOTE`); or what the
+    /// cell it reads does.
     port_name: Option<&'static str>,
 }
 
@@ -74,12 +81,46 @@ impl Entry {
         slot: 0,
         assign: Assign::NONE,
         raw: 0,
+        number: None,
         port_name: None,
     };
 
     /// Where it sorts: by owner, then by slot.
     const fn key(&self) -> (Owner, u8) {
         (self.owner, self.slot)
+    }
+
+    /// Forgets what its input read, for an input just changed.
+    const fn forget(&mut self) {
+        self.raw = 0;
+        self.number = None;
+        self.port_name = None;
+    }
+
+    /// Reads its input off `input` for a parameter of `app`.
+    fn read(&mut self, input: &InputSnapshot, app: &dyn App) {
+        let applied = self.assign.number(&input.bus).and_then(|number| {
+            let rate = NumberRate::of(app, usize::from(self.slot))?;
+            Some((number, rate.millivolts(number, self.assign.effect)))
+        });
+        self.number = applied.map(|(number, _)| number);
+        self.raw = match applied {
+            Some((_, millivolts)) => millivolts,
+            None => self.assign.raw(input).unwrap_or(0),
+        };
+        self.port_name = self
+            .assign
+            .input
+            .and_then(|source| source.port_name(&input.bus));
+    }
+
+    /// The signal its parameter receives and its effect, `None` without an
+    /// input.
+    fn reading(&self) -> Option<(MilliVolts, Effect)> {
+        match self.number {
+            Some(_) => Some((self.raw, self.assign.effect)),
+            None => self.assign.reading(self.raw),
+        }
     }
 }
 
@@ -141,6 +182,37 @@ impl SlotIndex {
 pub struct AssignPool {
     entries: [Entry; POOL_ENTRIES],
     len: usize,
+    /// For each instance, the slots of the parameters a cell's number is
+    /// offered to, bit by bit: those [`App::number_bounds`] gives.
+    numbers: [SlotSet; MAX_INSTANCES],
+    /// The cell a submenu has just asked to open, for the engine to take.
+    cell_asked: Option<CellId>,
+}
+
+/// Slots of one instance, a bit each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct SlotSet(u16);
+
+const _: () = assert!(MAX_SLOTS <= 16, "a `SlotSet` has a bit per slot");
+
+impl SlotSet {
+    const EMPTY: Self = Self(0);
+
+    /// The slots of the parameters of `app` that count in whole numbers.
+    fn counting(app: &dyn App) -> Self {
+        let specs = app.param_specs();
+        let mut set = Self::EMPTY;
+        for index in (0..specs.len()).filter(|&index| app.number_bounds(index).is_some()) {
+            if let Some(slot) = slot_of(specs, index).filter(|&slot| slot < MAX_SLOTS) {
+                set.0 |= 1 << slot;
+            }
+        }
+        set
+    }
+
+    const fn has(self, slot: usize) -> bool {
+        slot < MAX_SLOTS && self.0 & (1 << slot) != 0
+    }
 }
 
 impl AssignPool {
@@ -150,6 +222,8 @@ impl AssignPool {
         Self {
             entries: [Entry::UNUSED; POOL_ENTRIES],
             len: 0,
+            numbers: [SlotSet::EMPTY; MAX_INSTANCES],
+            cell_asked: None,
         }
     }
 
@@ -230,8 +304,7 @@ impl AssignPool {
             (Ok(at), false) => {
                 let entry = &mut self.entries[at];
                 if entry.assign.input != assign.input {
-                    entry.raw = 0;
-                    entry.port_name = None;
+                    entry.forget();
                 }
                 entry.assign = assign;
             }
@@ -271,16 +344,20 @@ impl AssignPool {
     /// `None` without an input.
     #[must_use]
     pub fn reading(&self, owner: Owner, slot: usize) -> Option<(MilliVolts, Effect)> {
-        self.find(owner, slot)
-            .and_then(|entry| entry.assign.reading(entry.raw))
+        self.find(owner, slot).and_then(Entry::reading)
     }
 
-    /// Reads the input of each of `owner`'s entries off `input`, as the
-    /// instance sees it: a jack, or a port on its bus; then its part, to
-    /// change: what the host hands an applet's `update` every tick.
-    pub fn read_view(&mut self, owner: Owner, input: &InputSnapshot) -> AssignmentsMut<'_> {
+    /// Reads the input of each of `owner`'s entries off `input`, as `app`,
+    /// its instance, sees it: a jack, a port on its bus, or a cell; then its
+    /// part, to change: what the host hands an applet's `update` every tick.
+    pub fn read_view(
+        &mut self,
+        owner: Owner,
+        input: &InputSnapshot,
+        app: &dyn App,
+    ) -> AssignmentsMut<'_> {
         let mut index = SlotIndex::EMPTY;
-        self.read_span(owner, input, &mut index);
+        self.read_span(owner, input, app, &mut index);
         AssignmentsMut {
             pool: self,
             owner,
@@ -301,17 +378,18 @@ impl AssignPool {
             })
     }
 
-    /// [`Self::read_view`] for the copy a freeze edits: `overlay`'s entries
-    /// read off `input`, over `base`'s, which the live instance reads
+    /// [`Self::read_view`] for `app`, the copy a freeze edits: `overlay`'s
+    /// entries read off `input`, over `base`'s, which the live instance reads
     /// itself (journal/D-049); a change it makes goes to `overlay`.
     pub fn read_overlay_view(
         &mut self,
         base: Owner,
         overlay: Owner,
         input: &InputSnapshot,
+        app: &dyn App,
     ) -> AssignmentsMut<'_> {
         let mut index = self.index(&[self.span(base)]);
-        self.read_span(overlay, input, &mut index);
+        self.read_span(overlay, input, app, &mut index);
         AssignmentsMut {
             pool: self,
             owner: overlay,
@@ -320,28 +398,40 @@ impl AssignPool {
         }
     }
 
-    /// Reads the input of each of `owner`'s entries off `input` (see
-    /// [`Self::read_view`]).
-    pub fn read(&mut self, owner: Owner, input: &InputSnapshot) {
+    /// Reads the input of each of `owner`'s entries off `input` for `app`
+    /// (see [`Self::read_view`]).
+    pub fn read(&mut self, owner: Owner, input: &InputSnapshot, app: &dyn App) {
         let mut unused = SlotIndex::EMPTY;
-        self.read_span(owner, input, &mut unused);
+        self.read_span(owner, input, app, &mut unused);
     }
 
-    /// Reads `owner`'s entries off `input`, and notes in `index` where
-    /// each is: one walk for both.
-    fn read_span(&mut self, owner: Owner, input: &InputSnapshot, index: &mut SlotIndex) {
+    /// Reads `owner`'s entries off `input` for `app`, and notes in `index`
+    /// where each is: one walk for both.
+    fn read_span(
+        &mut self,
+        owner: Owner,
+        input: &InputSnapshot,
+        app: &dyn App,
+        index: &mut SlotIndex,
+    ) {
         let span = self.span(owner);
         for (at, entry) in span.indices().zip(&mut self.entries[span.indices()]) {
             index.set(entry.slot, at);
-            entry.raw = entry.assign.raw(input).unwrap_or(0);
-            entry.port_name = match entry.assign.input {
-                Some(Source::Lane { slot, port }) => input
-                    .bus
-                    .port(usize::from(slot), usize::from(port))
-                    .map(|port| port.name),
-                _ => None,
-            };
+            entry.read(input, app);
         }
+    }
+
+    /// Whether parameter `slot` of `owner`'s instance is offered a cell's
+    /// number.
+    fn takes_numbers(&self, owner: Owner, slot: usize) -> bool {
+        self.numbers
+            .get(usize::from(owner.0))
+            .is_some_and(|numbers| numbers.has(slot))
+    }
+
+    /// The cell a submenu has asked to open since the last call.
+    pub const fn take_cell_asked(&mut self) -> Option<CellId> {
+        self.cell_asked.take()
     }
 
     /// Frees every entry of `owner`.
@@ -368,8 +458,7 @@ impl AssignPool {
                 if usize::from(read) == slot)
             {
                 entry.assign = entry.assign.plugged(None);
-                entry.raw = 0;
-                entry.port_name = None;
+                entry.forget();
             }
             if entry.assign != Assign::NONE {
                 self.entries[kept] = entry;
@@ -378,6 +467,32 @@ impl AssignPool {
         }
         self.entries[kept..self.len].fill(Entry::UNUSED);
         self.len = kept;
+    }
+
+    /// Follows `cell`, which now gives a number if it `counts`, a level
+    /// before, or the other way round: every parameter that reads it, and
+    /// takes numbers, keeps the effect such a source starts with unless it was
+    /// set otherwise (journal/D-new-shared-sources). `frozen` is the owner a
+    /// freeze's changes, [`Owner::EDITED`]'s, are over.
+    pub fn recount(&mut self, cell: CellId, counts: bool, frozen: Option<Owner>) {
+        for at in 0..self.len {
+            let Entry {
+                owner,
+                slot,
+                assign,
+                ..
+            } = self.entries[at];
+            let base = if owner == Owner::EDITED {
+                frozen.unwrap_or(owner)
+            } else {
+                owner
+            };
+            if assign.input == Some(Source::Global(cell))
+                && self.takes_numbers(base, usize::from(slot))
+            {
+                self.entries[at].assign = assign.recounted(counts);
+            }
+        }
     }
 
     /// Applies `overlay`'s changes to `base`, slot by slot, and frees them:
@@ -396,16 +511,19 @@ impl AssignPool {
         }
     }
 
-    /// Gives `owner`, whose entries are cleared, the assignments `defaults`
-    /// asks for, by slot.
+    /// Gives `owner`, whose entries are cleared, the assignments `app`, the
+    /// instance it now has, starts with, by slot.
     ///
     /// # Errors
     ///
     /// [`Full`] when not all of them fit; those that do are taken.
-    pub fn seed(&mut self, owner: Owner, defaults: &[(usize, Assign)]) -> Result<(), Full> {
+    pub fn seed(&mut self, owner: Owner, app: &dyn App) -> Result<(), Full> {
         self.clear(owner);
+        if let Some(numbers) = self.numbers.get_mut(usize::from(owner.0)) {
+            *numbers = SlotSet::counting(app);
+        }
         let mut result = Ok(());
-        for &(slot, assign) in defaults {
+        for &(slot, assign) in app.default_assigns() {
             if self.set(owner, slot, assign).is_err() {
                 result = Err(Full);
             }
@@ -508,8 +626,14 @@ impl Assignments<'_> {
     /// an input.
     #[must_use]
     pub fn reading(&self, slot: usize) -> Option<(MilliVolts, Effect)> {
-        self.entry(slot)
-            .and_then(|entry| entry.assign.reading(entry.raw))
+        self.entry(slot).and_then(Entry::reading)
+    }
+
+    /// The number `slot`'s cell gave last, scaled, `None` when it reads
+    /// anything else.
+    #[must_use]
+    pub fn number(&self, slot: usize) -> Option<i32> {
+        self.entry(slot).and_then(|entry| entry.number)
     }
 
     /// What `slot`'s input read last, unshaped.
@@ -519,7 +643,7 @@ impl Assignments<'_> {
     }
 
     /// The name of the port `slot`'s input reads, if it reads one that is
-    /// there.
+    /// there, or what the cell it reads does.
     #[must_use]
     pub fn port_name(&self, slot: usize) -> Option<&'static str> {
         self.entry(slot).and_then(|entry| entry.port_name)
@@ -584,6 +708,21 @@ impl AssignmentsMut<'_> {
         self.as_ref().reading(slot)
     }
 
+    /// Whether parameter `slot` is offered a cell's number.
+    fn takes_numbers(&self, slot: usize) -> bool {
+        self.pool
+            .takes_numbers(self.overlaid.unwrap_or(self.owner), slot)
+    }
+
+    /// Asks the engine for the page of `cell`, which the submenu's input
+    /// reads; not during a freeze, when the panel edits a copy of the applet
+    /// and nothing else (journal/D-049).
+    const fn ask_cell(&mut self, cell: CellId) {
+        if self.overlaid.is_none() {
+            self.pool.cell_asked = Some(cell);
+        }
+    }
+
     /// Gives parameter `slot` the assignment `assign`, and indexes its
     /// entries again: an entry taken or freed moves those after it.
     ///
@@ -642,7 +781,9 @@ impl AssignMenu {
     /// sweeps its parameter end to end when it follows its input (`None`, a
     /// parameter without one, closes it); returns whether it was open, the
     /// panel's turns and clicks then spent. A change the pool has no room
-    /// for is not taken, and the submenu says so.
+    /// for is not taken, and the submenu says so. The left switch asks for
+    /// the page of the cell the input reads, the submenu staying open to come
+    /// back to (journal/D-new-shared-sources).
     pub fn follow(
         &mut self,
         input: &InputSnapshot,
@@ -654,9 +795,16 @@ impl AssignMenu {
         };
         let before = assigned.assign(*slot);
         let mut assign = before;
-        let open = sweep.is_some_and(|sweep| editor.follow(&mut assign, input, sweep));
+        let numbers = assigned.takes_numbers(*slot);
+        let open = sweep.is_some_and(|sweep| editor.follow(&mut assign, input, sweep, numbers));
         if assign != before {
             self.full = assigned.set(*slot, assign).is_err();
+        }
+        if open
+            && input.buttons.pressed(Button::LeftEncoder)
+            && let Some(Source::Global(cell)) = before.input
+        {
+            assigned.ask_cell(cell);
         }
         if !open {
             self.editor = None;
@@ -670,6 +818,7 @@ impl AssignMenu {
     pub fn read(&mut self, input: &InputSnapshot, assigned: &Assignments<'_>) {
         if let Some((slot, editor)) = &mut self.editor
             && assigned.assign(*slot).input.is_some()
+            && assigned.number(*slot).is_none()
         {
             editor.observe(assigned.raw(*slot), input.elapsed_micros);
         }
@@ -700,6 +849,7 @@ impl AssignMenu {
                 frame,
                 &assigned.assign(*slot),
                 assigned.raw(*slot),
+                assigned.number(*slot),
                 assigned.port_name(*slot),
                 param,
             );
@@ -719,6 +869,7 @@ impl Default for AssignMenu {
 #[cfg(test)]
 mod tests {
     use super::{AssignPool, Full, Owner, POOL_ENTRIES};
+    use crate::apps::supersaw::SupersawApp;
     use crate::modulation::{Assign, Effect, Source};
     use crate::platform::CvChannel;
 
@@ -809,9 +960,9 @@ mod tests {
         pool.set(owner(0), 1, on(CvChannel::Two)).unwrap();
         let mut input = crate::apps::InputSnapshot::default();
         input.cv[1] = 1_234;
-        pool.read(owner(1), &input);
+        pool.read(owner(1), &input, &SupersawApp::new());
         assert_eq!(pool.raw(owner(0), 1), 0, "only the owner's entries");
-        pool.read(owner(0), &input);
+        pool.read(owner(0), &input, &SupersawApp::new());
         assert_eq!(pool.reading(owner(0), 1), Some((1_234, Effect::Add)));
         assert_eq!(pool.view(owner(0)).raw(1), 1_234);
     }
@@ -849,6 +1000,7 @@ mod tests {
             owner(0),
             Owner::EDITED,
             &crate::apps::InputSnapshot::default(),
+            &SupersawApp::new(),
         );
         assert_eq!(view.assign(2), on(CvChannel::One), "the copy sees them all");
         assert_eq!(
@@ -865,9 +1017,9 @@ mod tests {
     fn seed_starts_an_owner_on_its_defaults() {
         let mut pool = AssignPool::new();
         pool.set(owner(2), 7, on(CvChannel::Three)).unwrap();
-        pool.seed(owner(2), &[(0, on(CvChannel::One))]).unwrap();
+        pool.seed(owner(2), &SupersawApp::new()).unwrap();
         assert_eq!(pool.get(owner(2), 7), Assign::NONE);
-        assert_eq!(pool.get(owner(2), 0), on(CvChannel::One));
+        assert_eq!(pool.get(owner(2), 0), on(CvChannel::One), "its NOTE");
     }
 
     #[test]

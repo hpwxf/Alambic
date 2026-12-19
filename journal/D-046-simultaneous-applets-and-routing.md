@@ -100,8 +100,8 @@ slots whose parameters changed (`Changes`); see D-040.
 receives. `App::input_ports` declares what the app reads itself (`InputPort`: name, kind, lane, starting source,
 `Rest`). A trigger input at `OFF` reads its declared `Rest`: `Low`, `High` (a gate left open) or `Follows(n)` (lane
 `n`'s source). A CV input at `OFF` reads 0 V. CV assignments read a `Source`, a jack or an instance's port
-(D-048), not the map. A trigger input also reads the module's clock at a ratio, or its reset (D-new-shared-sources,
-[R-new-clock-rows](#r-new-clock-rows)). `OFF` is a routing choice, not an empty jack: the module cannot tell (D-019,
+(D-048), not the map. Both kinds read one of the module's cells, and a trigger input its clock at a ratio, or the clock's
+reset (D-new-shared-sources, [R-new-clock-rows](#r-new-clock-rows)). `OFF` is a routing choice, not an empty jack: the module cannot tell (D-019,
 D-024).
 
 **Update:** every instance every tick; only the instance with the focus receives the panel and draws ([R2](#r2)).
@@ -113,8 +113,8 @@ D-024).
 * a long press (1 s, `LONG_PRESS_TICKS`) on `up` opens and closes the routing page;
 * a long press on `down` opens and closes the global settings page (D-054);
 * the chord opens the menu, which replaces the applet of the slot with the focus;
-* the apps lose `up` / `down`: `RATCHET`'s manual burst on the left encoder's click, the submenu closed by the right
-  click.
+* the apps lose `up` / `down`: `RATCHET`'s manual burst on the left encoder's click, outside its submenu, where that
+  click opens the cell read (D-new-shared-sources), the submenu closed by the right click.
 
 **The indicator** ([R4](#r4), [R8](#r8), [R10](#r10)): drawn by the engine after the app, always, at the title's
 common place, as wide as the scroll bar (`SCROLL_WIDTH`): the focus across the width, a dot for a slot running an
@@ -123,10 +123,10 @@ applet, nothing for `-`; on the routing page too. The title is at `LIST_LEFT` on
 **The routing page** ([R5](#r5), [R12](#r12), [R15](#r15)): an engine screen (`oc_core::routing`), `ROUTE <APP>`,
 one row per port, outputs then inputs; the left encoder picks the row (wrapping), the right one turns the value and
 stops at both ends. An output goes `OFF`, then the free jacks; an input goes `OFF`, showing its `Rest` (`OFF`,
-`OPEN`, `=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, then the instances' ports (D-048)
-([R-new-clock-rows](#r-new-clock-rows)). On a row that reads the clock, its ratio is drawn after it (`CLKx4`): the
+`OPEN`, `=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, the cells that give a level, the instances'
+ports (D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). On a row that reads the clock, its ratio is drawn after it (`CLKx4`): the
 right click gives the right encoder to the ratio, the ratio then lit, and another gives it back; the left click opens
-the clock's page, which comes back to the same row. A pictogram of the signal heads each row (`gfx::pictogram`): a sine for `Audio`, a
+the page of the clock or the cell read, which comes back to the same row. A pictogram of the signal heads each row (`gfx::pictogram`): a sine for `Audio`, a
 staircase for `Cv`, a pulse for a trigger input.
 
 **The probe** ([R6](#r6), [R10](#r10)): requests on an app name a target (`Target::App`, `Target::Instance`);
@@ -322,7 +322,7 @@ page or patches.
 
 <a id="r-new-clock-rows"></a>
 
-### R-new-clock-rows — 2026-12-19: the module's clock on the routing page
+### R-new-clock-rows — 2026-12-19: the module's clock and cells on the routing page
 
 * `InputSource` gains `Clock(Ratio)` and `ClockReset`, last, for trigger inputs only (`Refused::NoSuch` on a CV one).
 * They come after the jacks rather than after the ports: the clock is wanted more often than a port, and its place
@@ -330,6 +330,8 @@ page or patches.
 * The ratio is a second field of the row rather than 17 more entries of the list: `CLK` is one detent past `TR4`
   whatever its ratio. The right click switches the encoder between the two. The encoder passing over `CLK` and back
   finds the ratio it left, as long as the row stays picked.
-* The left click, which did nothing on this page, opens the clock's page (D-new-shared-sources).
+* The left click, which did nothing on this page, opens the clock's page (D-new-shared-sources), a cell's too.
+* `InputSource::Global` comes with the cells, for both kinds of input. Only a cell that gives a level is listed: a
+  number means nothing to a port.
 * The text wrote the list of an input as the jacks alone, `OFF` first or not being left unsaid; it now gives the
   whole order, with the ports of D-048.

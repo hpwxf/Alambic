@@ -22,7 +22,9 @@ use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::ToneApp;
 use oc_core::calibration::CV_OUT_MIN_MV;
+use oc_core::modulation::Source;
 use oc_core::platform::{CvChannel, TriggerChannel};
+use oc_core::shared::cell::{CellId, CellKind};
 use oc_core::testing::adc_reading;
 use oc_sim::braille;
 use oc_sim::scenario::Scenario;
@@ -758,6 +760,33 @@ fn the_shared_sources_turn_the_clocks_tempo_from_their_list() {
 }
 
 #[test]
+fn a_cell_is_set_on_its_own_page() {
+    use oc_core::apps::InputSource;
+    use oc_core::shared::clock::Ratio;
+
+    let mut simulator = replay("shared_cell");
+    let host = simulator.apps();
+    let cell = *host.cells().settings(CellId::ALL[1]);
+    assert_eq!(cell.kind, CellKind::Env);
+    assert_eq!(Some(cell.input), Ratio::times(4).map(InputSource::Clock));
+    assert_eq!(cell.hold_ms, 80);
+    assert_screen_matches(&mut simulator, "shared_cell");
+}
+
+#[test]
+fn a_cell_is_made_from_the_submenu_that_will_read_it() {
+    let mut simulator = replay("cell_from_submenu");
+    assert!(!simulator.shared_is_open());
+    let cell = CellId::ALL[0];
+    let host = simulator.apps();
+    assert_eq!(host.cells().settings(cell).kind, CellKind::Lfo);
+    assert_eq!(host.cells().settings(cell).rate_mhz, 3_000);
+    let detune = host.assign(0, 1).and_then(|assign| assign.input);
+    assert_eq!(detune, Some(Source::Global(cell)));
+    assert_screen_matches(&mut simulator, "cell_from_submenu");
+}
+
+#[test]
 fn the_clocks_page_shows_the_tempo_it_follows() {
     let mut simulator = replay("shared_clock");
     assert!(simulator.shared_is_open());
@@ -870,6 +899,8 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "patch_rename",
         "port_shaped",
         "routing_clock",
+        "shared_cell",
+        "cell_from_submenu",
         "shared_clock",
         "shared_page",
         "recorder",

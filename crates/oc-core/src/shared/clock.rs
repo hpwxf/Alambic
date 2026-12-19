@@ -389,6 +389,17 @@ impl SharedClock {
                 .is_some_and(|pulses| !pulses.second_half)
     }
 
+    /// How far it is between two pulses of `ratio`, the whole of a `u32` for
+    /// one to the next, `None` before its first beat: what an LFO cycles by.
+    #[must_use]
+    pub fn phase(&self, ratio: Ratio) -> Option<u32> {
+        let (pulses, beats) = ratio.pulses_in_beats();
+        let part = BEAT * beats;
+        let within = self.position? * pulses % part;
+        // The longest part, 64 beats, is under 2^32: no overflow.
+        u32::try_from((within << 32) / part).ok()
+    }
+
     /// Where the clock is among the pulses of `ratio`, `None` before its
     /// first beat.
     fn pulses(&self, ratio: Ratio) -> Option<Pulses> {
