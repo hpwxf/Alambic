@@ -200,7 +200,7 @@ impl Setting {
     }
 
     /// How an input moves it (journal/D-035), `PRIME` over the patterns of
-    /// `bank`, so that an input fitted to it sweeps that bank end to end.
+    /// `bank`, so that a cell's number counts them.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_possible_wrap,
@@ -956,7 +956,7 @@ mod tests {
         let latched = app.with_inputs(&app.assigned());
         assert_eq!(latched.prime, 29);
         assert_eq!(latched.prime(), Bank::Mother.pattern(29));
-        // Fitted to MOTHER: the sweep spans its thirty patterns.
+        // The sweep spans MOTHER's thirty patterns.
         let (low, high) = sweep(Setting::Prime, Bank::Mother).unwrap();
         assert_eq!((low, high), (0, 2_900));
     }

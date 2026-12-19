@@ -14,9 +14,9 @@
 //! is scaled, then applied in the parameter's own unit ([`NumberRate`]).
 //!
 //! What a parameter means stays with its applet: the signal that sweeps it
-//! end to end when it follows its input (the `sweep` this module takes), how
-//! an effect applies to its value (see [`multiplied`] for `MUL`), and how it
-//! shows.
+//! end to end when it follows its input, by which a number is put in its unit
+//! ([`NumberRate`]), how an effect applies to its value (see [`multiplied`]
+//! for `MUL`), and how it shows.
 
 pub mod editor;
 pub mod pool;

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-036 |
-| **Date** | 2026-12-06 (last revision, [R-new-no-sweep](#r-new-no-sweep)) |
+| **Date** | 2026-12-19 (last revision, [R-new-no-sweep](#r-new-no-sweep)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it) |
+| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it); [R-new-no-sweep](#r-new-no-sweep): branch `shared-sources`, step 28 |
 | **Relations** | takes D-035's mechanics out of `RATCHET` for other applets (D-021); `oc-core` as the only holder of behaviour (D-002); drawn with `gfx` / `text` (D-030); second user `SUPERSAW` (D-037); extended by D-045, D-048 and D-056 ([R1](#r1)) |
 
 ## 1. Context

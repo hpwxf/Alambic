@@ -135,7 +135,7 @@ A change acts on the next step.
 ## CV inputs
 
 Five settings take an input: `PRIME` (ten patterns a volt, `SET` 1 at 0 V,
-held within the bank, its fit spanning the bank's patterns) and `FACTOR 1` to `FACTOR 4` (three a volt, `SET` 0 at
+held within the bank) and `FACTOR 1` to `FACTOR 4` (three a volt, `SET` 0 at
 0 V). A right click on one opens its input submenu, shared with the other
 apps (README, *Assigning an input*). They are read at each clock. No setting
 has an input at start.

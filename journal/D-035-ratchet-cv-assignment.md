@@ -49,6 +49,11 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * everything since the submenu opened;
 * **a sliding window** of the last seconds.
 
+**How the scale and shift are found** ([R-new-no-center](#r-new-no-center)):
+
+* a function, `CENTER`, fits them to the range seen, so that the signal sweeps the setting end to end;
+* **by hand**, from the range the bar shows.
+
 **How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
 
 * `down` or the right encoder's click;
@@ -108,8 +113,9 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 * **A sliding window rather than everything since opening.** A first version kept everything: after an LFO went from
   a sine to a narrower square on the same input, the range stayed the sine's. A slice of 2 s holds a whole cycle of an
   LFO down to 0.25 Hz.
-* **No function that fits the scale and shift to the range seen** ([R-new-no-center](#r-new-no-center)). `CENTER` did.
-  The range seen shows on the bar, and the two values are set by hand from it.
+* **By hand rather than by `CENTER`** ([R-new-no-center](#r-new-no-center)). Asked for on use, the reason not
+  recorded. What it took goes with it: a field of the submenu, the right click there, a message of the probe and a
+  collection of readings on the web page.
 * **A frame over the screen rather than a page of its own.** It shows that the submenu is an overlay of the
   applet's screen.
 * **The left encoder's click rather than the right one's, or `down`** ([R-new-submenu-left](#r-new-submenu-left)). `up`

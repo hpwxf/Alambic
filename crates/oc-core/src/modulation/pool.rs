@@ -760,6 +760,12 @@ impl AssignMenu {
         self.full = false;
     }
 
+    /// Closes the submenu, its setting gone from the screen.
+    pub const fn close(&mut self) {
+        self.editor = None;
+        self.full = false;
+    }
+
     /// Whether the submenu is open, the panel then its own.
     #[must_use]
     pub const fn is_open(&self) -> bool {
@@ -790,8 +796,7 @@ impl AssignMenu {
             assigned.ask_cell(cell);
         }
         if !open {
-            self.editor = None;
-            self.full = false;
+            self.close();
         }
         true
     }

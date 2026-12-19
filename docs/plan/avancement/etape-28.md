@@ -484,6 +484,20 @@ Demande de l'usage, première étape de la page de modulation révisée. Tests d
 * Le clic droit n'a plus qu'un sens dans le sous-menu : ouvrir la page de la case lue.
 * **Gain** : 1 596 o de code, aucune RAM (la plage vue reste, pour la jauge) ; environ 630 lignes de source.
 * Cinq écrans de référence changent, du seul bouton.
+* À dire dans le `CHANGELOG.md` de la prochaine version : `CENTER`, `--center` et le bouton de la page web disparaissent.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : rien de bloquant, quatre points à corriger, trois
+remarques, tous traités dans un commit à part.
+
+* **Un défaut introduit par le lot** : le signal de balayage retiré servait aussi à fermer le sous-menu d'un réglage sans
+  entrée. Dans `CONTOUR`, `MODEL` changé par la sonde cache le réglage choisi, et la sélection passe à `MODEL` : le sous-menu
+  restait ouvert, au nom de `MODEL`, et assignait le réglage caché. `CONTOUR` le ferme
+  (`a_model_set_from_afar_closes_the_submenu_of_a_setting_it_hides`). C'est la seule app qui déplace sa sélection sans
+  l'encodeur.
+* Textes : le guide de `CATALYST` et deux commentaires parlaient encore d'une entrée ajustée ; l'en-tête de D-036 ; l'option
+  rejetée dans D-035 ; le renvoi de `D-new-shared-sources`.
 
 ## Lot 28m — aucune entrée d'office
 

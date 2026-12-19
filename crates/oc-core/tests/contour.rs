@@ -8,7 +8,7 @@ use oc_core::apps::param::ParamValue;
 use oc_core::apps::supersaw::{Setting as SawSetting, SupersawApp};
 use oc_core::apps::{AppId, InputSource};
 use oc_core::modulation::{Assign, Effect, Source};
-use oc_core::platform::{CvChannel, TriggerChannel};
+use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine};
 
 fn tick(engine: &mut MockEngine) {
@@ -420,4 +420,32 @@ fn mod_carries_the_gate_played_while_in_reads_nothing() {
     engine.apps_mut().set_input(0, 2, InputSource::Off).unwrap();
     tick(&mut engine);
     assert_eq!(engine.app::<ContourApp>().outputs().mod_mv, 5_000);
+}
+
+/// `MODEL` set by the host while the submenu is open on a setting it hides:
+/// the selection moves to `MODEL`, which takes no input.
+#[test]
+fn a_model_set_from_afar_closes_the_submenu_of_a_setting_it_hides() {
+    let mut engine = contour_engine();
+    let sustain = Setting::Sustain as usize;
+    while engine.app::<ContourApp>().selected() != Setting::Sustain {
+        engine.parts_mut().3.turn(0, 1);
+        run_ms(&mut engine, 60);
+    }
+    for held in [true, false] {
+        engine.parts_mut().3.hold(Button::RightEncoder, held);
+        run_ms(&mut engine, 60);
+    }
+    assert!(engine.app::<ContourApp>().assigning().is_some());
+    let contour = engine.app_mut(AppId::Contour).unwrap();
+    contour
+        .set(Setting::Model as usize, ParamValue::Choice(1))
+        .unwrap();
+    run_ms(&mut engine, 60);
+    assert_eq!(engine.app::<ContourApp>().selected(), Setting::Model);
+    assert_eq!(engine.app::<ContourApp>().assigning(), None);
+    engine.parts_mut().3.turn(1, 1);
+    run_ms(&mut engine, 60);
+    let hidden = engine.apps().assign(0, sustain).unwrap();
+    assert_eq!(hidden.input, None, "nothing given to what is not shown");
 }

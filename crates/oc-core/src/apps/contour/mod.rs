@@ -1303,9 +1303,12 @@ impl App for ContourApp {
             ParamValue::Choice(choice) => self.values[index] = i32::from(choice),
             ParamValue::Toggle(_) => {}
         }
-        // Keep selection valid if `MODEL` was changed remotely through the probe.
+        // Keep selection valid if `MODEL` was changed remotely through the
+        // probe; a submenu open on the setting now hidden would go on editing
+        // it under `MODEL`'s name.
         if self.shown().position(self.selected).is_none() {
             self.selected = Setting::Model;
+            self.assign_menu.close();
         }
         self.get(index).ok_or(Refused::NoSuch)
     }
