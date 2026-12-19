@@ -111,12 +111,12 @@ loaded as a port just picked, so the patch sounds as it did. A patch saved again
   names are read once (`directory()`, at power-up or when Rack reads its patch), then kept by the engine
   (`set_patch_directory`).
 
-**Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots and `EXIT`; the chosen
+**Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots; the chosen
 line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
 ([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: a later format, or a name
 it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
-action, `EXIT`, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor; the left one's leaves, the page for
+action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor; the left one's leaves, the page for
 `GLOBAL`, the editor as `CANCEL` does (D-new-encoder-switches, [R-new-patches-left](#r-new-patches-left)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
 **`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
@@ -328,3 +328,4 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * Reverses [R4](#r4)'s clicks with the rule they followed (D-054): the right switch does every line and every action of the
   name editor, the left one leaves the page from any slot, and the editor, the name unchanged
   (D-new-encoder-switches).
+* The line `EXIT` under the slots goes: the left click leaves.

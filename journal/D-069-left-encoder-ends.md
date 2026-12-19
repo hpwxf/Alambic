@@ -69,7 +69,7 @@ not, and `SETUP` goes on doing so, since it finds its `EXIT`, at the end, one de
   screen: the eye loses the line it was on, and a fast turn lands anywhere. Stopping keeps a fast turn at the end it
   went to.
 * **Round rather than stopping on one screen.** The whole list stays in view, so going round loses nothing, and the
-  last line, often `EXIT` or `SAVE`, is one detent back from the first.
+  last line, `SAVE` in `SETUP`, is one detent back from the first.
 * **One type rather than a rule in each list.** The choice is made once from what the list is, so a new applet or
   page that takes it cannot drift from it (`AGENTS.md` says to), and the copies going round go.
 * **`GFX DEMO` round rather than stopping.** Its pages are the list itself, not settings spread over pages: there is

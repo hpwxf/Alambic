@@ -126,11 +126,6 @@ fn the_click_that_launches_from_the_menu_stays_the_menu_s() {
 
 #[test]
 fn the_click_that_leaves_the_global_page_stays_the_page_s() {
-    let mut engine = running(AppId::Ratchet);
-    open_from_global(&mut engine, GlobalLine::Exit);
-    assert!(!engine.global_is_open());
-    ratchet_untouched(&engine);
-
     let mut engine = running(AppId::Diagnostic);
     let mode = engine.app::<DiagnosticApp>().mode();
     open_global(&mut engine);
@@ -155,7 +150,7 @@ fn the_click_that_loads_a_patch_from_the_patch_page_stays_the_page_s() {
     );
     open_from_global(&mut engine, GlobalLine::Patches);
     assert!(engine.patches_is_open());
-    assert_eq!(engine.patch_page().slot(), Some(slot));
+    assert_eq!(engine.patch_page().slot(), slot);
 
     // The slot holds a patch: `LOAD` is its first action.
     click(&mut engine, Button::RightEncoder, Some(&mut store));
@@ -165,17 +160,15 @@ fn the_click_that_loads_a_patch_from_the_patch_page_stays_the_page_s() {
 
 #[test]
 fn the_click_that_leaves_setup_stays_the_settings_screen_s() {
-    for line in [Line::Save, Line::Exit] {
-        let mut engine = running(AppId::Ratchet);
-        open_from_global(&mut engine, GlobalLine::Setup);
-        assert!(engine.system_is_open());
-        while engine.system().line() != line {
-            turn(&mut engine, 0, 1);
-        }
-        click(&mut engine, Button::RightEncoder, None);
-        assert!(!engine.system_is_open(), "{line:?} closes the screen");
-        ratchet_untouched(&engine);
+    let mut engine = running(AppId::Ratchet);
+    open_from_global(&mut engine, GlobalLine::Setup);
+    assert!(engine.system_is_open());
+    while engine.system().line() != Line::Save {
+        turn(&mut engine, 0, 1);
     }
+    click(&mut engine, Button::RightEncoder, None);
+    assert!(!engine.system_is_open(), "SAVE closes the screen");
+    ratchet_untouched(&engine);
     let mut engine = running(AppId::Diagnostic);
     let mode = engine.app::<DiagnosticApp>().mode();
     open_from_global(&mut engine, GlobalLine::Setup);

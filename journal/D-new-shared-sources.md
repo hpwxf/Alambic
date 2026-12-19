@@ -163,7 +163,7 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, then `EXIT`, ten that scroll. The left encoder
+* the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, nine that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
 * the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, but
@@ -346,3 +346,4 @@ be recorded here.
 * The two clicks swap, with the rule every page and applet now follows (D-new-encoder-switches). In the submenu, `CENTER`
   stays the right click's: picked, it is applied, and the cell's page opens from any other field.
 * The ratio of a `CLK` row, which took the right click, is reached by the left encoder.
+* `SHARED PARAMETERS` no longer ends with `EXIT` ([R1](#r1)): the left click leaves it.

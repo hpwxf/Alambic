@@ -97,8 +97,8 @@ Needs that appeared since:
   [R-new-menu-left](#r-new-menu-left)).
 * The slots' marks stay at the top left, as on an applet's screen, so the menu shows which slot it will replace.
 * The click that closes the menu is swallowed: it does not also reach the applet, and its release is not a tap
-  ([R1](#r1)). So is the click that closes any other page of the engine for the applet: `SAVE` or `EXIT` of
-  `SETUP`, the wizard's last step, `EXIT` of the global page, a patch loaded from the patch page ([R5](#r5)). A
+  ([R1](#r1)). So is the click that closes any other page of the engine for the applet: `SAVE` of
+  `SETUP`, the wizard's last step, the left click on the global page, a patch loaded from the patch page ([R5](#r5)). A
   button held when a host launches an applet over the menu, or when the boot splash ends, is swallowed too
   ([R6](#r6)). A switch swallowed reads as not held until it is released ([R-new-menu-left](#r-new-menu-left)).
 
@@ -259,5 +259,5 @@ Drifts between the text and the code, each caused by another decision:
   it, the slot's applet unchanged.
 * The click that closes a page with the left switch is followed by an applet that may read it as **held**: `CONTOUR`'s
   gate by hand. `ButtonReader` gave a swallowed button no tap and no long press, yet still read it as held. It no longer
-  does (`the_click_that_leaves_reaches_no_applet`). `EXIT` of `GLOBAL`, on the left switch until then, opened that gate.
+  does (`the_click_that_leaves_reaches_no_applet`). The line `EXIT` of `GLOBAL`, on the left switch until then, opened that gate.
 * Field 5's signal about a left click that launches goes: the left click has a use.

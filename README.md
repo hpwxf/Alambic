@@ -73,7 +73,7 @@ Each encoder keeps one role, in every app and on every page
 
 | | Turned | Clicked |
 |---|---|---|
-| **right encoder** | changes the value picked | opens what is picked, or does it: a setting's [input](#assigning-an-input), a page, `SAVE`, `EXIT` |
+| **right encoder** | changes the value picked | opens what is picked, or does it: a setting's [input](#assigning-an-input), a page, `SAVE` |
 | **left encoder** | picks a setting or a line | leaves, back to where the page or the submenu was opened from; on an app's screen, opens its editor if it has one (the steps of `MELODY`, `NOTES` and `WEAVE`, the range of `RECORDER`) |
 
 On their own screen, some apps without an editor give the left click a
@@ -192,8 +192,8 @@ round: a quick turn down lands on `OFF`, one up on the last free jack.
 ### The global page
 
 A long press of `down` (journal/D-054); the apps play on behind it. The left
-encoder picks a line, round the page (`EXIT` a detent back from the first),
-the right click opens it, and the left click goes back to the app:
+encoder picks a line, round the page, the right click opens it, and the left
+click goes back to the app:
 
 * `CLOCK & SHARED PARAMETERS`: the [module's clock](#the-modules-clock) and
   its [cells](#the-shared-cells);
@@ -201,8 +201,7 @@ the right click opens it, and the left click goes back to the app:
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
-* `SCREENSAVER`: the [screensaver](#screensaver);
-* `EXIT`: back to the app.
+* `SCREENSAVER`: the [screensaver](#screensaver).
 
 ### The module's clock
 
@@ -621,10 +620,11 @@ and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
 At `0.0ms` a warning sign follows the value: on the module, an edge may
 then meet the CV from before it. `up`/`down` or
 the left encoder move between lines, the right encoder changes the
-highlighted value, and pressing it runs `SAVE` or `EXIT`.
+highlighted value, and pressing it runs `SAVE`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
-`SETTINGS SAVED`, or `SAVE FAILED!`); `EXIT`, pressing the left encoder on any
-line, or `up` + `down` leaves and puts back what was in force, without asking. The apps play on behind the screen, so a changed
+`SETTINGS SAVED`, or `SAVE FAILED!`); pressing the left
+encoder on any line, or `up` + `down`, leaves and puts back what was in force,
+without asking. The apps play on behind the screen, so a changed
 `TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
 wired, whatever their direction setting, and without acceleration, so that
@@ -646,10 +646,10 @@ assignment, an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
 steps), the [clock](#the-modules-clock) and the [cells](#the-shared-cells),
 under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
-firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.
-The left encoder picks a line, round the list (`EXIT` a detent back from the
-first slot), and its click goes back to the global page from any of them; on a slot
-the right encoder picks what to do with it, shown at the right of the line,
+firmware cannot read (one a later firmware saved, or damaged).
+The left encoder picks a slot, round the list, and its click goes back to the
+global page; the right encoder picks what to do with it, shown at the right
+of the line,
 `LOAD` first on a slot holding a patch, and its click does it (a `????` slot
 offers `SAVE` and `DEL` alone):
 

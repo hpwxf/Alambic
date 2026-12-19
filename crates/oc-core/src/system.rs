@@ -9,14 +9,13 @@
 //! [`Settings`]: the engine runs
 //! with the draft while the screen is open, so a contrast, rotation or shift
 //! change shows at once, and either keeps it (`SAVE`, which also asks the
-//! backend to store it) or goes back to what was in force on entry (`EXIT`,
-//! the left encoder's click or the `up` + `down` chord).
+//! backend to store it) or goes back to what was in force on entry (the left
+//! encoder's click or the `up` + `down` chord).
 //!
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts
-//! the highlighted value, and its click runs the highlighted action (`SAVE`,
-//! `EXIT`); the left encoder's click leaves from any line
-//! (journal/D-new-encoder-switches). This screen always reads the encoders as
+//! the highlighted value, and its click runs the one action, `SAVE`; the left
+//! encoder's click leaves from any line (journal/D-new-encoder-switches). This screen always reads the encoders as
 //! wired, whatever their reversal setting, so that a wrong setting cannot make
 //! the very screen that fixes it unusable.
 
@@ -75,13 +74,11 @@ pub enum Line {
     TriggerDelay,
     /// Keep the draft and store it.
     Save,
-    /// Leave without keeping the draft.
-    Exit,
 }
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 8] = [
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
@@ -90,7 +87,6 @@ impl Line {
         Self::Acceleration,
         Self::TriggerDelay,
         Self::Save,
-        Self::Exit,
     ];
 
     /// Label in the left column.
@@ -104,7 +100,6 @@ impl Line {
             Self::Acceleration => "ENC ACCEL",
             Self::TriggerDelay => "TRIG DELAY",
             Self::Save => "SAVE",
-            Self::Exit => "EXIT",
         }
     }
 
@@ -156,7 +151,7 @@ pub enum SystemOutcome {
     /// Leave, keeping these settings in force and storing them.
     Save(Settings),
     /// Leave, going back to these settings (those in force on entry).
-    Exit(Settings),
+    Close(Settings),
 }
 
 /// The system settings screen.
@@ -275,20 +270,16 @@ impl SystemScreen {
         self.adjust(i32::from(deltas[1]));
 
         if buttons.pressed(Button::LeftEncoder) {
-            return Some(SystemOutcome::Exit(self.original));
+            return Some(SystemOutcome::Close(self.original));
         }
         if !buttons.pressed(Button::RightEncoder) {
             return None;
         }
-        match self.line() {
-            Line::Save => Some(SystemOutcome::Save(self.draft)),
-            Line::Exit => Some(SystemOutcome::Exit(self.original)),
-            _ => None,
-        }
+        (self.line() == Line::Save).then_some(SystemOutcome::Save(self.draft))
     }
 
     /// Moves the highlight, round the list: it scrolls on one screen, and
-    /// `EXIT`, the last line, is a detent back from the first
+    /// `SAVE`, the last line, is a detent back from the first
     /// (journal/D-069).
     fn move_by(&mut self, steps: i32) {
         self.cursor = Walk::round(Line::ALL.len()).moved(self.cursor, steps);
@@ -328,7 +319,7 @@ impl SystemScreen {
                     (i32::from(applied) + detents * i32::from(step)).clamp(0, i32::from(longest));
                 self.draft.trigger_delay_micros = u16::try_from(next).unwrap_or(0);
             }
-            Line::Save | Line::Exit => {}
+            Line::Save => {}
         }
     }
 
@@ -352,7 +343,7 @@ impl SystemScreen {
                 let micros = self.applied_delay(draft.trigger_delay_micros);
                 write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)
             }
-            Line::Save | Line::Exit => Ok(()),
+            Line::Save => Ok(()),
         };
     }
 
@@ -490,7 +481,7 @@ mod tests {
         screen.update(&press(Button::Up), [0, 0]);
         assert_eq!(screen.line(), Line::Shift);
         screen.update(&ButtonEvents::default(), [-3, 0]);
-        assert_eq!(screen.line(), Line::Exit, "the list wraps");
+        assert_eq!(screen.line(), Line::Save, "the list wraps");
     }
 
     #[test]
@@ -547,36 +538,24 @@ mod tests {
     }
 
     #[test]
-    fn save_keeps_the_draft_and_exit_restores_the_original() {
+    fn save_keeps_the_draft() {
         let mut screen = opened_at(Line::Rotate);
         screen.update(&ButtonEvents::default(), [0, 1]);
         let mut edited = Settings::DEFAULT;
         edited.display.rotated = true;
 
-        let mut saving = screen;
-        saving.update(&ButtonEvents::default(), [1, 0]);
-        // Rotate -> Shift; walk to SAVE.
-        while saving.line() != Line::Save {
-            saving.update(&ButtonEvents::default(), [1, 0]);
+        while screen.line() != Line::Save {
+            screen.update(&ButtonEvents::default(), [1, 0]);
         }
         assert_eq!(
-            saving.update(&press(Button::RightEncoder), [0, 0]),
+            screen.update(&press(Button::RightEncoder), [0, 0]),
             Some(SystemOutcome::Save(edited))
-        );
-
-        let mut leaving = screen;
-        while leaving.line() != Line::Exit {
-            leaving.update(&ButtonEvents::default(), [1, 0]);
-        }
-        assert_eq!(
-            leaving.update(&press(Button::RightEncoder), [0, 0]),
-            Some(SystemOutcome::Exit(Settings::DEFAULT))
         );
     }
 
     #[test]
     fn the_left_switch_leaves_from_any_line_and_keeps_nothing() {
-        for line in [Line::Rotate, Line::Save, Line::Exit] {
+        for line in [Line::Rotate, Line::Save] {
             let mut screen = opened_at(Line::Rotate);
             screen.update(&ButtonEvents::default(), [0, 1]);
             while screen.line() != line {
@@ -584,7 +563,7 @@ mod tests {
             }
             assert_eq!(
                 screen.update(&press(Button::LeftEncoder), [0, 0]),
-                Some(SystemOutcome::Exit(Settings::DEFAULT)),
+                Some(SystemOutcome::Close(Settings::DEFAULT)),
                 "{line:?}"
             );
         }
@@ -671,7 +650,7 @@ mod tests {
             (track.0, track.0 + length),
             "the share shown, from the top"
         );
-        let bottom = thumb(Line::Exit);
+        let bottom = thumb(Line::Save);
         assert_eq!(bottom.1, track.1, "the last window reaches the bottom");
         assert!(
             (bottom.1 - bottom.0 - length).abs() <= 1,

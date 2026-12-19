@@ -83,8 +83,8 @@ fn open_setup(engine: &mut MockEngine) {
     assert!(engine.system_is_open());
 }
 
-/// Opens the calibration wizard from the global page, the line above
-/// `EXIT` (journal/D-054, revision of 2026-12-05).
+/// Opens the calibration wizard from the global page (journal/D-054, revision
+/// of 2026-12-05).
 fn open_calibration(engine: &mut MockEngine) {
     long_down(engine);
     turn(engine, 0, 4);

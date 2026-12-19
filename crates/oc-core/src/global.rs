@@ -11,9 +11,9 @@
 //! (revision of 2026-12-06), on `SETUP` opens the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
-//! on `SCREENSAVER` starts the screensaver (journal/D-070),
-//! on `EXIT` closes the page, quicker than a long `down`; so does the left
-//! encoder's click, wherever it is (journal/D-new-encoder-switches).
+//! on `SCREENSAVER` starts the screensaver (journal/D-070). The left
+//! encoder's click closes the page from any line, quicker than a long `down`
+//! (journal/D-new-encoder-switches).
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -49,20 +49,17 @@ pub enum GlobalLine {
     Calibrate,
     /// Starts the screensaver (journal/D-070).
     Screensaver,
-    /// Closes the page, back to the applet.
-    Exit,
 }
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::Shared,
         Self::Patches,
         Self::Reset,
         Self::Setup,
         Self::Calibrate,
         Self::Screensaver,
-        Self::Exit,
     ];
 
     /// Its name on the page.
@@ -74,7 +71,6 @@ impl GlobalLine {
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
             Self::Screensaver => "SCREENSAVER",
-            Self::Exit => "EXIT",
         }
     }
 }
@@ -95,8 +91,8 @@ pub enum GlobalOutcome {
     OpenCalibration,
     /// `SCREENSAVER` was clicked: start the screensaver.
     StartScreensaver,
-    /// `EXIT` was clicked, or the page left: back to the applet.
-    Exit,
+    /// The page was left: back to the applet.
+    Close,
 }
 
 /// The global settings page.
@@ -142,11 +138,10 @@ impl GlobalPage {
         if deltas != [0, 0] {
             self.armed = false;
         }
-        // On one screen: round, `EXIT` a detent back from the first line
-        // (journal/D-069).
+        // On one screen: round (journal/D-069).
         self.cursor = Walk::round(GlobalLine::ALL.len()).moved(self.cursor, i32::from(deltas[0]));
         if buttons.pressed(Button::LeftEncoder) {
-            return Some(GlobalOutcome::Exit);
+            return Some(GlobalOutcome::Close);
         }
         if !buttons.pressed(Button::RightEncoder) {
             return None;
@@ -165,7 +160,6 @@ impl GlobalPage {
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
             GlobalLine::Screensaver => Some(GlobalOutcome::StartScreensaver),
-            GlobalLine::Exit => Some(GlobalOutcome::Exit),
         }
     }
 
@@ -218,12 +212,12 @@ mod tests {
         assert_eq!(page.update(&ButtonEvents::default(), [-1, 2]), None);
         assert_eq!(
             page.line(),
-            GlobalLine::Exit,
+            GlobalLine::Screensaver,
             "back from the first, the last"
         );
         page.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(page.line(), GlobalLine::Shared, "past the last, the first");
-        page.update(&ButtonEvents::default(), [8, 0]);
+        page.update(&ButtonEvents::default(), [7, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "round once more");
     }
 
@@ -256,26 +250,16 @@ mod tests {
         );
         assert_eq!(
             page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
-            Some(GlobalOutcome::Exit),
+            Some(GlobalOutcome::Close),
             "from any line"
-        );
-        page.update(&ButtonEvents::default(), [-1, 0]);
-        assert_eq!(
-            page.line(),
-            GlobalLine::Exit,
-            "a detent back from the first"
-        );
-        assert_eq!(
-            page.update(&crate::testing::press(Button::RightEncoder), [0, 0]),
-            Some(GlobalOutcome::Exit)
         );
     }
 
     #[test]
     fn screensaver_starts_on_a_click() {
         let mut page = GlobalPage::new();
-        page.update(&ButtonEvents::default(), [-2, 0]);
-        assert_eq!(page.line(), GlobalLine::Screensaver, "just above EXIT");
+        page.update(&ButtonEvents::default(), [-1, 0]);
+        assert_eq!(page.line(), GlobalLine::Screensaver, "the last");
         assert_eq!(
             page.update(
                 &crate::testing::press(crate::platform::Button::RightEncoder),

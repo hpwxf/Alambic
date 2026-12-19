@@ -54,26 +54,6 @@ const BEAT_SIDE: i32 = 5;
 /// The clock's tempo, as the right encoder turns it.
 const BPM: ParamSpec = ParamSpec::number("BPM", (MIN_BPM as i32, MAX_BPM as i32), 1, 0, Unit::Bpm);
 
-/// One line of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SharedLine {
-    /// A shared source.
-    Source(SharedId),
-    /// Closes the page, back to the global one.
-    Exit,
-}
-
-impl SharedLine {
-    /// How many there are.
-    pub const COUNT: usize = SharedId::COUNT + 1;
-
-    /// The one at `index`, in screen order: the sources, then `EXIT`.
-    #[must_use]
-    pub fn at(index: usize) -> Self {
-        SharedId::new(index).map_or(Self::Exit, Self::Source)
-    }
-}
-
 /// One setting of the clock, in screen order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClockLine {
@@ -207,10 +187,10 @@ impl SharedPage {
         self.place().map(|place| place.source)
     }
 
-    /// The line picked on the list.
+    /// The source picked on the list.
     #[must_use]
-    pub fn line(&self) -> SharedLine {
-        SharedLine::at(self.line)
+    pub fn line(&self) -> SharedId {
+        SharedId::new(self.line).unwrap_or(SharedId::Clock)
     }
 
     /// The name of the setting picked on the page of the source shown.
@@ -235,21 +215,17 @@ impl SharedPage {
         if input.buttons.pressed(Button::LeftEncoder) {
             return Some(self.origin);
         }
-        // One list scrolling on one screen: round, `EXIT` a detent back from
-        // the first line (journal/D-069).
+        // One list scrolling on one screen: round (journal/D-069).
         self.line =
-            Walk::round(SharedLine::COUNT).moved(self.line, i32::from(input.controls.delta(0)));
-        let opens = input.buttons.pressed(Button::RightEncoder);
-        let SharedLine::Source(source) = self.line() else {
-            return opens.then_some(self.origin);
-        };
+            Walk::round(SharedId::COUNT).moved(self.line, i32::from(input.controls.delta(0)));
+        let source = self.line();
         let turn = input.turn(1);
         if !turn.is_still()
             && let Some(setting) = Setting::main(host, source)
         {
             setting.turn(host, turn, &mut self.ratio);
         }
-        if opens {
+        if input.buttons.pressed(Button::RightEncoder) {
             self.enter(source);
         }
         None
@@ -308,11 +284,10 @@ impl SharedPage {
     /// value.
     fn render_list(&self, frame: &mut FrameBuffer, host: &AppHost) {
         draw_title(frame, TITLE);
-        for (top, index) in rows(frame, self.line, SharedLine::COUNT) {
+        for (top, index) in rows(frame, self.line, SharedId::COUNT) {
             let style = row_style(frame, top, index == self.line);
             let at = Point::new(TEXT_INSET, top);
-            let SharedLine::Source(source) = SharedLine::at(index) else {
-                text::draw(frame, "EXIT", at, style.proportional());
+            let Some(source) = SharedId::new(index) else {
                 continue;
             };
             text::draw(frame, source.name(), at, style);

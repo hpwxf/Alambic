@@ -15,6 +15,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route | ⏳ reste l'essai sur le module |
 | 28h | retouche demandée à l'usage : la ligne des sources partagées passe en tête de `GLOBAL` et s'appelle `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` (`SHARED` jusque-là) ; un pixel gagné à gauche de la page, sans quoi le dernier `S` était coupé (`every_name_fits_the_screen`) ; révision de D-054 | ✅ |
 | 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-new-encoder-switches` et neuf révisions | ✅ |
+| 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-new-encoder-switches` | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -27,6 +28,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28e | 307 584 o | 20 096 o | ≈ 12 328 o | 4 056 o | 57 416 o |
 | 28f | 311 084 o | 16 596 o | ≈ 12 376 o | 4 008 o | 57 416 o |
 | 28i | 311 448 o | 16 232 o | ≈ 12 368 o | 4 016 o | 57 432 o |
+| 28j | 311 064 o | 16 616 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -388,3 +390,16 @@ Ce que la règle change, par rapport aux gestes d'avant :
   (`ButtonEvents::touched` au lieu d'un parcours des boutons, une seule lecture du facteur).
 * Onze mutations du nouveau comportement, toutes prises ; deux ne l'étaient pas d'abord (une lecture de gain prise
   seule, `CENTER` sur une case), d'où deux tests de plus.
+
+## Lot 28j — plus de ligne `EXIT`
+
+Demande de l'usage, une fois 28i en main : le clic gauche sort de toute page, la ligne `EXIT` ne sert plus. Test
+d'abord : `no_page_ends_on_a_line_that_only_leaves`, qui échouait sur `GLOBAL`.
+
+* Lignes retirées de `GLOBAL` (six restent), `SHARED PARAMETERS` (neuf), `PATCHES` (huit) et `SETUP` (huit). La page de
+  routage et celle d'une source n'en avaient pas.
+* Un cran en arrière de la première ligne donne maintenant la dernière chose que fait la page : `SCREENSAVER`, `G8`, le
+  huitième slot, `SAVE`.
+* `CANCEL` reste sur `REPLACE` et dans l'éditeur de nom : il y répond à une question, et `REPLACE` s'ouvre dessus.
+* Quatre écrans de référence changent : la ligne de `GLOBAL`, et la barre de défilement des trois autres pages.
+* ITCM : 384 o rendus, au-dessus du seuil d'alerte de 16 Kio de 232 o.

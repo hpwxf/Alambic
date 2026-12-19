@@ -26,7 +26,6 @@ use oc_core::routing::RouteRow;
 use oc_core::shared::SharedId;
 use oc_core::shared::cell::{CellId, CellKind, CellSettings};
 use oc_core::shared::clock::Ratio;
-use oc_core::shared::page::SharedLine;
 use oc_core::system::Line;
 use oc_core::testing::{MockEngine, PatchMemoryFlash, mock_engine, mock_engine_at_boot};
 use oc_core::wizard::{AVERAGE_TICKS, SETTLE_TICKS, Step};
@@ -153,21 +152,37 @@ fn the_right_switch_opens_each_page_of_the_global_page_and_the_left_one_comes_ba
 }
 
 #[test]
-fn exit_is_the_right_switch_s_and_goes_where_the_left_one_does() {
-    let mut engine = running(AppId::Ratchet);
-    open_global(&mut engine, GlobalLine::Exit);
-    right(&mut engine);
-    assert!(on_the_applet(&engine));
-
-    // The last line of each page, a detent back from the first.
-    for line in [GlobalLine::Shared, GlobalLine::Patches, GlobalLine::Setup] {
+fn no_page_ends_on_a_line_that_only_leaves() {
+    // The left switch leaves: a detent back from the first line is the last
+    // thing the page does, not an `EXIT`.
+    let open = |line| {
         let mut engine = running(AppId::Ratchet);
         open_global(&mut engine, line);
         right(&mut engine);
         turn(&mut engine, 0, -1);
         right(&mut engine);
-        assert!(engine.global_is_open(), "{line:?}");
-    }
+        engine
+    };
+    let mut engine = running(AppId::Ratchet);
+    open_global(&mut engine, GlobalLine::Shared);
+    turn(&mut engine, 0, -1);
+    right(&mut engine);
+    assert!(engine.screensaver_is_on(), "GLOBAL: SCREENSAVER");
+
+    let engine = open(GlobalLine::Shared);
+    let last = SharedId::Cell(CellId::ALL[CellId::ALL.len() - 1]);
+    assert_eq!(engine.shared_page().shown(), Some(last), "G8");
+
+    let mut engine = open(GlobalLine::Patches);
+    let last = PatchSlot::ALL[PatchSlot::ALL.len() - 1];
+    assert_eq!(
+        engine.take_patch_request(),
+        Some(PatchRequest::Save(last, PatchName::default_for(last))),
+        "the last slot, empty"
+    );
+
+    let mut engine = open(GlobalLine::Setup);
+    assert!(engine.take_save_request(), "SETUP: SAVE");
 }
 
 #[test]
@@ -182,10 +197,7 @@ fn a_source_is_entered_from_the_list_and_left_back_to_it() {
     left(&mut engine);
     assert!(engine.shared_is_open());
     assert_eq!(engine.shared_page().shown(), None);
-    assert_eq!(
-        engine.shared_page().line(),
-        SharedLine::Source(shown.unwrap())
-    );
+    assert_eq!(engine.shared_page().line(), shown.unwrap());
 }
 
 /// `RATCHET` with its `CLOCK` on `input`, its routing page on that row.

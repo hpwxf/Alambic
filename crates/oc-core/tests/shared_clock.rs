@@ -15,7 +15,6 @@ use oc_core::routing::RouteRow;
 use oc_core::settings::Settings;
 use oc_core::shared::SharedId;
 use oc_core::shared::clock::{ClockSettings, Ratio};
-use oc_core::shared::page::SharedLine;
 use oc_core::testing::{MockEngine, mock_engine};
 
 /// `CLOCK`, the input port of `RATCHET` whose level its port `THRU` copies
@@ -339,10 +338,7 @@ fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
     hold(&mut engine, Button::Down);
     click(&mut engine, Button::RightEncoder);
     assert!(engine.shared_is_open());
-    assert_eq!(
-        engine.shared_page().line(),
-        SharedLine::Source(SharedId::Clock)
-    );
+    assert_eq!(engine.shared_page().line(), SharedId::Clock);
     // The main value from the list.
     turn(&mut engine, 1, 5);
     assert_eq!(engine.apps().clock().settings().bpm, 125);
@@ -372,7 +368,7 @@ fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
 }
 
 #[test]
-fn the_shared_page_is_left_by_exit_a_long_down_and_the_chord() {
+fn the_shared_page_is_left_by_the_left_click_a_long_down_and_the_chord() {
     let open = || {
         let mut engine = mock_engine(0);
         engine.select_app(AppId::Ratchet);
@@ -381,11 +377,8 @@ fn the_shared_page_is_left_by_exit_a_long_down_and_the_chord() {
         assert!(engine.shared_is_open(), "the first line");
         engine
     };
-    // `EXIT`, a detent back from the first line.
     let mut engine = open();
-    turn(&mut engine, 0, -1);
-    assert_eq!(engine.shared_page().line(), SharedLine::Exit);
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(engine.global_is_open());
 
     let mut engine = open();

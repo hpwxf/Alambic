@@ -78,7 +78,7 @@ Une case lit le port d'une app au tick précédent ; elle lit au tick même les 
 elle-même et les suivantes.
 
 ### Ergonomie
-- `GLOBAL` gagne une ligne, la première, `CLOCK & SHARED PARAMETERS` : sept lignes, toujours sans défilement.
+- `GLOBAL` gagne une ligne, la première, `CLOCK & SHARED PARAMETERS` , et perd `EXIT` (28j) : six lignes, toujours sans défilement.
 - Page `SHARED PARAMETERS` : une ligne par source (`CLK INT 120`, `G1 NUM 16`, `G2 LFO 0.5HZ`). L'encodeur gauche choisit, le
   droit tourne la valeur principale.
 - **Accès direct** : le clic droit ouvre le détail de la source lue, partout où `CLK` ou une case apparaît :
@@ -95,7 +95,8 @@ elle-même et les suivantes.
 - Page de routage : après les jacks viennent `CLK`, `RST`, les cases utilisables, puis les ports. Sur une ligne `CLK`,
   le facteur est une place de l'encodeur gauche, juste après la source.
 - **Un rôle par encodeur, partout** (28i, D-new-encoder-switches) : le droit tourné change la valeur, cliqué entre ou
-  fait l'action ; le gauche tourné choisit, cliqué sort, et sur l'écran d'une app ouvre son éditeur.
+  fait l'action ; le gauche tourné choisit, cliqué sort, et sur l'écran d'une app ouvre son éditeur. Plus de ligne `EXIT`
+  (28j).
 
 ### Sauvegarde
 - `patch::FORMAT` passe à 2 dès 28b, car une assignation sur un port y change de sens : le format 1 reste lu, ses
@@ -123,6 +124,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
 | 28g | Guides, `README.md`, `code-map.md`, `TESTING.md` 9.3v, mesures, essai sur le module, clôture | critères ci-dessous |
 | 28h | Retouche demandée à l'usage : la ligne des sources partagées en tête de `GLOBAL`, sous le nom `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` | `every_name_fits_the_screen`, `the_left_encoder_goes_round_the_page`, `the_pages_of_the_global_page_draw_their_titles_proportional` ; scénario `global_page` |
 | 28i | Retouche demandée à l'usage : un rôle par encodeur, dans toutes les pages et toutes les apps : clic droit pour entrer ou faire, clic gauche pour sortir ; ADR `D-new-encoder-switches`, révisions de D-021, D-026, D-027, D-035, D-046, D-048, D-054 et D-060 | `oc-core/tests/encoder_switches.rs`, dont `every_applet_enters_by_the_right_switch_and_leaves_by_the_left_one` (toutes les apps), `the_click_that_leaves_reaches_no_applet`, `the_wizard_asks_before_it_drops_what_was_measured` ; les scénarios aux nouveaux gestes, écrans inchangés ; sur le module, `TESTING.md` 9.3o, 9.3v, 9.5 (étape 6) et 9.5b |
+| 28j | Retouche demandée à l'usage : plus de ligne `EXIT` dans `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-new-encoder-switches` | `no_page_ends_on_a_line_that_only_leaves`, `the_list_goes_round_and_is_left_from_any_slot` ; scénarios `global_page`, `patch_page`, `setup_menu`, `shared_page` ; sur le module, `TESTING.md` 9.3o (étape 1) |
 
 ## Fichiers principaux
 

@@ -747,7 +747,7 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
 }
 
 #[test]
-fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
+fn the_left_click_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     let mut engine = mock_engine(0);
     long_press(&mut engine, Button::Down);
     turn(&mut engine, 0, 1);
@@ -757,27 +757,8 @@ fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     assert!(engine.global_is_open(), "from a slot, nothing done");
     click(&mut engine);
     assert!(engine.patches_is_open());
-    // `EXIT`, a detent back from the first slot, as the other lines: by the
-    // right click.
-    turn(&mut engine, 0, -1);
-    click(&mut engine);
-    assert!(engine.global_is_open());
-    click(&mut engine);
-    assert!(engine.patches_is_open());
     long_press(&mut engine, Button::Down);
     assert!(!engine.patches_is_open() && !engine.global_is_open());
-}
-
-#[test]
-fn the_global_page_exit_goes_back_to_the_applet() {
-    let mut engine = mock_engine(0);
-    long_press(&mut engine, Button::Down);
-    turn(&mut engine, 0, -1);
-    click(&mut engine);
-    assert!(!engine.global_is_open(), "back to the applet");
-    long_press(&mut engine, Button::Down);
-    left_click(&mut engine);
-    assert!(!engine.global_is_open(), "as the left click, on any line");
 }
 
 #[test]
@@ -908,7 +889,7 @@ fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
     turn(&mut engine, 0, 1);
     click(&mut engine);
     assert!(engine.patches_is_open());
-    assert_eq!(engine.patch_page().slot(), Some(slot));
+    assert_eq!(engine.patch_page().slot(), slot);
 
     click(&mut engine);
     assert_eq!(

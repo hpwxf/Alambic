@@ -733,8 +733,8 @@ where
     /// tick that opens the menu must not also move its highlight or close it
     /// again.
     ///
-    /// On the settings screen the chord leaves without keeping the draft, like
-    /// `EXIT`, rather than opening the menu over it.
+    /// On the settings screen the chord leaves without keeping the draft,
+    /// rather than opening the menu over it.
     fn route_panel(&mut self, snapshot: &InputSnapshot, wired: [i8; 2]) {
         // While the panel is frozen it edits the applet shown, and nothing
         // else: no menu, no other applet, no routing page (journal/D-049).
@@ -1003,9 +1003,8 @@ where
         }
     }
 
-    /// Drives the global settings page: a long `down`, its `EXIT` or the left
-    /// switch closes it, the right one opens the page of its line
-    /// (journal/D-054).
+    /// Drives the global settings page: a long `down` or the left switch
+    /// closes it, the right one opens the page of its line (journal/D-054).
     fn route_global(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
             self.screen = Screen::App;
@@ -1043,7 +1042,7 @@ where
             Some(GlobalOutcome::StartScreensaver) => {
                 self.screen = Screen::Screensaver(Screensaver::new());
             }
-            Some(GlobalOutcome::Exit) => self.screen = Screen::App,
+            Some(GlobalOutcome::Close) => self.screen = Screen::App,
             None => {}
         }
     }
@@ -1067,7 +1066,7 @@ where
     }
 
     /// Drives the patch page: a long `down` closes it as it does the global
-    /// page it opened from, `EXIT` and the left switch go back to that page
+    /// page it opened from, the left switch goes back to that page
     /// (journal/D-060).
     fn route_patches(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
@@ -1079,7 +1078,7 @@ where
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)
         {
             Some(PatchPageOutcome::Request(request)) => self.request_patch(request),
-            Some(PatchPageOutcome::Exit) => self.screen = Screen::Global,
+            Some(PatchPageOutcome::Close) => self.screen = Screen::Global,
             None => {}
         }
     }
@@ -1111,7 +1110,7 @@ where
                 self.save_requested = true;
                 self.screen = Screen::App;
             }
-            Some(SystemOutcome::Exit(settings)) => {
+            Some(SystemOutcome::Close(settings)) => {
                 self.settings = settings;
                 self.screen = self.opened_from;
             }

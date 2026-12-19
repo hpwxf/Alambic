@@ -85,8 +85,8 @@ Needs that appeared since:
 
 **Content** ([R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8)): contrast, 180° rotation, horizontal shift, the direction
 of each encoder, `ENC ACCEL` (D-059), `TRIG DELAY` (D-053; shown and set in milliseconds, to a tenth, held in
-microseconds since D-055), then `SAVE` and `EXIT`, run by the right encoder's click; the left one's leaves from any
-line as `EXIT` does (D-new-encoder-switches, [R-new-setup-left](#r-new-setup-left)). No start applet: the last patch is reloaded (D-060). The wizard is reached
+microseconds since D-055), then `SAVE`, run by the right encoder's click; the left one's leaves from any
+line (D-new-encoder-switches, [R-new-setup-left](#r-new-setup-left)). No start applet: the last patch is reloaded (D-060). The wizard is reached
 from the global settings page (D-054, D-027).
 
 **A draft** ([R1](#r1)):
@@ -94,9 +94,9 @@ from the global settings page (D-054, D-027).
 * the screen edits a copy of the `Settings`, which the `Engine` applies while it is open (immediate preview);
 * `SAVE` keeps the draft and raises a save request (`Engine::take_save_request`), served by the backend's
   `SettingsStore` (D-028);
-* `EXIT`, the left encoder's click or the `up` + `down` chord restores the settings in force on entry. No exit
+* the left encoder's click or the `up` + `down` chord restores the settings in force on entry. No exit
   confirmation;
-* `EXIT` and the left click go back to the global settings page when `SETUP` was opened from it, to the applet after the
+* the left click goes back to the global settings page when `SETUP` was opened from it, to the applet after the
   power-up gesture; `SAVE` and the chord always go to the applet ([R-new-setup-left](#r-new-setup-left)).
 
 **Encoders** ([R1](#r1)): the screen always reads them as wired, whatever their inversion.
@@ -222,9 +222,10 @@ wizard directly, as Phazerville's `[L] => Calibrate`; the `CALIBRATE` line opens
 
 <a id="r-new-setup-left"></a>
 
-### R-new-setup-left — 2026-12-19: `SAVE` and `EXIT` back on the right switch, the left one leaves
+### R-new-setup-left — 2026-12-19: `SAVE` back on the right switch, the left one leaves, no `EXIT`
 
 * Reverses [R8](#r8)'s first point with the rule it followed (D-054): the right switch does the line picked, the left
   one leaves from any line, the draft dropped (D-new-encoder-switches). A left click on `SAVE`, which kept the draft,
   now drops it.
+* The line `EXIT` goes, the left click doing as it did: eight lines, `SAVE` the last, a detent back from the first.
 * Left without saving, `SETUP` goes back to `GLOBAL` when it was opened from it, and no longer to the applet.

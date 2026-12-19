@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Identifier** | D-new-encoder-switches |
-| **Date** | 2026-12-19 |
+| **Date** | 2026-12-19 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
+| **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit |
 | **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R-new-global-left](D-054-global-settings-page.md#r-new-global-left)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-new-shared-sources; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
 
@@ -27,6 +27,8 @@ No gesture left a page everywhere, and the same click entered here and left ther
 
 The request (2026-12-19): one rule for every page and every applet.
 
+Once the left click left from any line, a line `EXIT` did nothing it did not ([R1](#r1)).
+
 ## 2. Options considered
 
 **Which switch enters, which one leaves:**
@@ -35,6 +37,9 @@ The request (2026-12-19): one rule for every page and every applet.
   form of the request, the same day);
 * **the right one enters and the left one leaves**, as the menu, the submenu's opening and the applets' editors did;
 * either enters, a line `EXIT` leaves.
+
+**The lines that only leave** ([R1](#r1)): kept, for whoever reads the page; **`EXIT` removed, `CANCEL` kept**; both
+removed.
 
 **A row that reads the clock, on the routing page,** whose right click turned the ratio:
 
@@ -65,11 +70,10 @@ The request (2026-12-19): one rule for every page and every applet.
   goes back to the applet. The ratio of a row that reads the clock is a place of its own for the left encoder, the
   next one after the row's source;
 * `GLOBAL` (D-054), `SHARED PARAMETERS` and the page of a source (D-new-shared-sources), `PATCHES` (D-060): the right
-  click does the line, `EXIT` included; the left one leaves from any line;
+  click does the line; the left one leaves from any line;
 * the name editor of `PATCHES`: the right click writes the letter or does the action, the left one leaves as `CANCEL`
   does;
-* `SETUP` (D-026): the right click does `SAVE` or `EXIT`; the left one leaves from any line as `EXIT` does, the draft
-  dropped;
+* `SETUP` (D-026): the right click does `SAVE`; the left one leaves from any line, the draft dropped;
 * the wizard (D-027): the right click as before; the left one leaves and puts back what was in force. Once a point was
   adjusted or a reading taken, it asks first, `PUSH L AGAIN TO LEAVE`: another left click leaves, anything else stays.
 
@@ -87,7 +91,10 @@ from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still go
 either after a power-up gesture.
 
 **What stays.** The long presses (the freeze, D-049, a step drawn anew in an editor), a long `down`, which closes
-`GLOBAL` and what it opened at once, and the menu chord. The lines `EXIT` and `CANCEL` stay too.
+`GLOBAL` and what it opened at once, and the menu chord.
+
+**No line `EXIT`** ([R1](#r1)): a page lists what it does, and the left click leaves it. `CANCEL` stays, on `REPLACE`
+and in the name editor, where it answers a question.
 
 **The click that leaves stays the page's.** A switch whose press closed a page reads as not held until it is released,
 besides firing no tap (D-021): `CONTOUR`'s gate by hand, which follows the switch, would otherwise open under it. The
@@ -101,8 +108,11 @@ submenu, which is the applet's, is closed on the release.
 * **One rule rather than the switch of the encoder that picked the line** (D-054). It spared the hand a move on
   `GLOBAL`, at the price of a page where the click that acts elsewhere did nothing. Entering with one hand and leaving
   with the other, the way in and the way out no longer depend on the page.
-* **The left switch leaves from any line rather than from `EXIT` alone.** `EXIT` is to be found; the click is not. The
-  lines stay for whoever reads the page rather than knows the rule.
+* **The left switch leaves from any line rather than from `EXIT` alone.** `EXIT` is to be found; the click is not.
+* **`EXIT` removed rather than kept beside the click** ([R1](#r1)). It said on four pages what the rule says everywhere,
+  and the pages without one (the routing page, a source's) are left the same way. The lists are a line shorter.
+* **`CANCEL` kept rather than removed with it** ([R1](#r1)). `REPLACE` asks what to do with the links of the applet that
+  goes, and opens on `CANCEL` so that a click by habit changes nothing; in the name editor it stands beside `RENAME`.
 * **The ratio as a place of the left encoder rather than a mode of the right click.** The right click opens what a row
   reads, the clock included. A place is also seen: the ratio alone is lit, and the next detent leaves it.
 * **The wizard asks rather than leaves at once.** A measurement takes a meter or a cable and minutes; a click by habit
@@ -114,6 +124,7 @@ submenu, which is the applet's, is closed on the release.
 
 * `SETUP` left by a left click that meant `SAVE`, as it did until then: ask before dropping a draft that changed.
 * An applet that needs both an editor and a gesture by hand on the left switch: a long press for one of them.
+* A page its user cannot find the way out of: a mark in its title saying which click leaves.
 * The right click of a jack in the submenu, which does nothing, read as a fault: have it close the submenu, or tell
   why nothing opens.
 
@@ -126,3 +137,12 @@ submenu, which is the applet's, is closed on the release.
 * The text above. The request first gave the left switch the entering and the right one the leaving, then the reverse,
   closer to what was there, before any code.
 * Tests: `crates/oc-core/tests/encoder_switches.rs`.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-19: the lines `EXIT` go
+
+* Asked for on use, the same day: the left click leaves, so `EXIT` goes from `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` and
+  `SETUP`. [R0](#r0) had kept it, for whoever reads the page rather than knows the rule.
+* A detent back from the first line is now the last thing a page does: `SCREENSAVER`, `G8`, the eighth slot, `SAVE`
+  (`no_page_ends_on_a_line_that_only_leaves`).

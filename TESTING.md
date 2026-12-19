@@ -912,8 +912,9 @@ in which case run it again:
 9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DELAY` turned to
    `20.0ms`: `MELODY` (point 8's patch) still steps once per clock, each step
    20 ms late (a scope on its `GATE` against `TR1`), at 120 BPM sixteenths
-   as well (a delay longer than half the period). `EXIT` puts back what was
-   in force; `SAVE` keeps it across a power cycle. The same clock routed
+   as well (a delay longer than half the period). The left click leaves
+   and puts back what was in force; `SAVE` keeps it across a power cycle. The
+   same clock routed
    internally (`RATCHET`'s `THRU` into `MELODY`'s `CLOCK`) is late by as
    much.
 10. **The CV inputs converted by the hardware** (journal/D-055). The boot
@@ -1349,12 +1350,12 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 
 1. Hold `down` one second: the global page lists
    `CLOCK & SHARED PARAMETERS`, whole to its last letter, `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`,
+   `PATCH RESET`, `SETUP`, `CALIBRATE` and `SCREENSAVER`, no `EXIT`,
    and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
-   goes back to the applet from any line, the right one's from `EXIT`. Click
-   `PATCH SAVE/LOAD` with the right encoder: eight lines `1 ----` to `8 ----`,
-   then `EXIT`; the left encoder's click goes back to the global page, from
-   a slot too, which it leaves as it was.
+   goes back to the applet from any line. Click
+   `PATCH SAVE/LOAD` with the right encoder: eight lines `1 ----` to `8 ----`;
+   the left encoder's click goes back to the global page and leaves the slot
+   as it was.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the

@@ -66,7 +66,7 @@ which exceeds a conversion's age ([R3](#r3)). The simulator and Rack read everyt
 
 * kept in time, `Settings::trigger_delay_micros`, from 0 to 31 ms (`MAX_TRIGGER_DELAY_MICROS`) ([R2](#r2));
 * set on the `TRIG DLY` row of `SETUP`, in steps of one tick, the value shown being the one applied ([R3](#r3)); a
-  draft while the screen is open, written to flash by `SAVE`, undone by `EXIT`; never in a patch file;
+  draft while the screen is open, written to flash by `SAVE`, undone by leaving it otherwise; never in a patch file;
 * 0 in the core (simulator, Rack), 1 ms on the module (`MODULE_TRIGGER_DELAY_MICROS`, D-055);
 * converted to ticks at the engine's tick period, rounded up, at most 63 ticks (`MAX_TRIGGER_DELAY`).
 
