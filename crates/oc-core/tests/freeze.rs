@@ -193,7 +193,12 @@ fn melody_keeps_stepping_while_its_steps_are_edited_then_takes_them() {
 fn an_assignment_edited_during_a_freeze_reaches_the_applet_once_published() {
     let mut engine = supersaw();
     let detune = Setting::Detune as usize;
+    // NOTE on CV1: an entry the copy must read, not take again.
+    click(&mut engine, Button::RightEncoder);
+    turn(&mut engine, 1, 1);
+    click(&mut engine, Button::LeftEncoder);
     let used = engine.apps().assigns_used();
+    assert_eq!(used, 1);
     long_right(&mut engine);
     // DETUNE's submenu, its input one detent on: CV1.
     turn(&mut engine, 0, 1);

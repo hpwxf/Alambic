@@ -88,7 +88,7 @@ and gives it back to the pool, which may refuse it.
 **The host reads the entries** on each tick, instance by instance, on the input as the instance sees it (its input
 map, D-046), before its `update`.
 
-**A replaced or removed instance** frees its entries; the new one receives its starting assignments.
+**A replaced or removed instance** frees its entries; the new one starts with none.
 
 **The freeze** (D-049), [R1](#r1):
 

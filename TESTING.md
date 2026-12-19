@@ -1409,7 +1409,8 @@ a scope.
    `WALK` wandering wider, `LFSR` from a buzz to a hiss, `DUST` from clicks
    to pings. No click when a setting moves. `GRIT`: crackle thickening with
    `DENSITY`. The first page shows only what each takes.
-3. Filter: `LP`, `BP`, `HP` swept by `CV1` (at one volt per octave), `RESO`
+3. Filter: `LP`, `BP`, `HP` swept by `CV1` (given to `CUTOFF`, its submenu's
+   `EFFECT` at `ADD`: one volt per octave), `RESO`
    from 0 to 100 %: the peak sharpens to a whistle, never blows up, never
    sticks once `RESO` comes down; the level of a noise stays about even.
 4. `COLOR`, `FILTER` at `OFF`: `SLOPE` from `BROWN` to `VIOLET`, the
@@ -1420,7 +1421,8 @@ a scope.
    it as it moves; a held colour shows its levels in steps; a band-pass
    stands as a hill that moves with `CV1`; a `CLUSTER` at `SHAPE` 0 shows
    two bars at the ends of the histogram, `GRIT` one in the middle.
-6. The new algorithms: `BAND` follows a V/oct sequence on `CV2` in tune,
+6. The new algorithms: `BAND` follows a V/oct sequence on `CV2`, given to
+   `FREQ` with `ADD`, in tune,
    `WIDTH` from a whistle to a hiss; `METAL` at `SUSTAIN` 100 % rings
    without blowing up at any `FREQ`; `CHAOS` from two levels to noise as
    `SHAPE` rises; `VELVET` smooth; `BYTE` with `FREQ` near 8 kHz plays its

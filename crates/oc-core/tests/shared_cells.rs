@@ -1223,9 +1223,6 @@ fn a_cell_moves_a_setting_as_a_jack_does() {
         let app = engine.app::<SupersawApp>();
         i64::from(app.frequency(&engine.assigned::<SupersawApp>()))
     };
-    let host = engine.apps_mut();
-    let note = param(host, 0, "NOTE");
-    host.set_assign(0, note, Assign::NONE).unwrap();
     let before = frequency(&mut engine);
     assign(&mut engine, 0, "NOTE", 4, Effect::Add);
     let after = frequency(&mut engine);
@@ -1347,9 +1344,6 @@ fn a_patch_reset_frees_every_cell() {
 fn note_submenu() -> MockEngine {
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Supersaw);
-    let host = engine.apps_mut();
-    let note = param(host, 0, "NOTE");
-    host.set_assign(0, note, Assign::NONE).unwrap();
     click(&mut engine, Button::RightEncoder);
     assert_eq!(line(&engine), Some(AssignLine::Input));
     engine

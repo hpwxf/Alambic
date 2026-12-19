@@ -13,7 +13,7 @@
 //! start, each its number and its settings (journal/D-new-shared-sources). A
 //! patch of [`FORMAT_PORTS_SET`] ends with the slots.
 
-use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX, owner_at};
+use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use crate::apps::param::ParamValue;
 use crate::modulation::pool::Owner;
 use crate::modulation::slots::slot_of;
@@ -331,7 +331,6 @@ impl AppHost {
             // playing is kept.
             self.select_at(position, AppId::Nothing);
             self.select_at(position, id);
-            self.assigns.clear(owner_at(position));
         }
         self.reset_shared();
         for position in 0..MAX_INSTANCES {

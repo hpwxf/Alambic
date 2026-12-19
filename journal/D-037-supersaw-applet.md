@@ -121,8 +121,8 @@ The applet's usage (settings, ranges, defaults, screen, probe) is in its guide,
 **Anti-aliasing:** PolyBLEP alone; the ×4 oversampling is not done, on measurement ([R1](#r1)).
 
 **Inputs** ([R1](#r1)): every setting but `STEREO` takes an input through `oc_core::modulation`'s submenu, none at
-start ([R-new-no-jack](#r-new-no-jack)), so that an unplugged input moves nothing. The assignments are kept in the host's pool (D-056) and saved in the patch (D-050,
-[R8](#r8)).
+start ([R-new-no-jack](#r-new-no-jack)), so that an unplugged input moves nothing. The assignments are kept in the
+host's pool (D-056) and saved in the patch (D-050, [R8](#r8)).
 
 **Measurement:** `cargo probe stats` (`audio`, `voice`) on the module, listening, and on the host the `aliasing`
 example, which renders the real bank and separates by FFT each voice's harmonics from what folded back.

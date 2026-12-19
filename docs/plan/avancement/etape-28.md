@@ -510,6 +510,20 @@ Demande de l'usage. Tests d'abord : `no_applet_starts_with_an_input`, qui échou
 * Un patch ou un fichier enregistré garde ses assignations, `+CV1` compris.
 * Deux écrans de référence changent, `supersaw` et `freeze` : l'anneau à la place de `+CV1`.
 
+### Revue
+
+Relue en contexte neuf : rien de bloquant, cinq points et trois remarques, tous traités.
+
+* `scripts/profile-acidity.sh` comptait sur `CV1` donné d'office à `NOTE` pour mesurer le glissé : le script l'assigne
+  désormais, comme celui de `SUPERSAW`. Sans cela, `LEGATO` `ON` et `OFF` mesuraient la même chose.
+* Deux tests avaient perdu ce qu'ils vérifiaient, faute d'entrée au départ : celui de l'édition pendant un freeze (la copie
+  lit les entrées de l'instance, elle n'en reprend pas) et le scénario `freeze` (l'écran gelé montre l'entrée de
+  l'instance, `=CV1`). Chacun donne maintenant une entrée à `NOTE` d'abord ; l'affichage de la seule surcouche, essayé,
+  fait échouer le scénario.
+* Textes : D-056 parlait encore d'assignations de départ ; le `README.md` et `TESTING.md` donnaient `CV1` et `CV2` d'office
+  à `ENTROPIC`, faux depuis D-061 R6.
+* Code devenu inutile retiré : le second vidage du pool à la relecture d'un patch, deux remises à zéro dans les tests.
+
 ## Lot 28n — `SET` par défaut
 
 Demande de l'usage, deuxième étape de la page de modulation révisée. Tests d'abord :

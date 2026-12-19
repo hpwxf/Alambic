@@ -461,9 +461,8 @@ to violet, named where a colour is), `BAND` (a noise that plays notes),
 starts (`DECAY`), the level, a `LOOP` that repeats the noise, and the rate
 of `RAND`. The noise comes out on `OUT` (A); `RAND` (B) is a random
 control voltage, 0 to 5 V, which any other applet's setting can read
-without a cable (`1:RAND`). `CV1` moves the cutoff and `CV2` the
-frequency at start, at one volt per octave. Under the settings, the noise
-is drawn as it sounds: its spectrum in bands half an octave apart and the
+without a cable (`1:RAND`). Under the settings, the noise is drawn as it
+sounds: its spectrum in bands half an octave apart and the
 distribution of its levels.
 
 How it plays, every algorithm, setting and input, and how to read the picture:

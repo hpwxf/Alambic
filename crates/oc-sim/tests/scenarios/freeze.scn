@@ -1,8 +1,10 @@
 # oc-sim scenario v1
-# The freeze (journal/D-049): launch SUPERSAW as in supersaw.scn, hold the
-# right encoder for a second: the panel now edits a copy while SUPERSAW plays
-# on. Pick DETUNE and raise it four detents. The snapshot shows the title bar
-# in inverse video and DETUNE at 70 % on the copy; SUPERSAW still plays 50 %.
+# The freeze (journal/D-049): launch SUPERSAW as in supersaw.scn, give NOTE
+# CV1 through its submenu, then hold the right encoder for a second: the panel
+# now edits a copy while SUPERSAW plays on. Pick DETUNE and raise it four
+# detents. The snapshot shows the title bar in inverse video, the instance's
+# input on the copy's NOTE (`=CV1`) and DETUNE at 70 % on the copy; SUPERSAW
+# still plays 50 %.
 ticks 1536
 20  button up down
 60  button down down
@@ -24,6 +26,11 @@ ticks 1536
 208 button down up
 226 button right down
 232 button right up
+242 button right down
+248 button right up
+254 encoder 2 +1
+260 button left down
+266 button left up
 286 button right down
 1336 button right up
 1386 encoder 1 +1

@@ -12,8 +12,8 @@
 # envelopes and the ladder every sample; DRIVE above 0 adds its tanh, a
 # slide under way (a gate held with LEGATO ON, or TR3 high) its exp2 and
 # its inverse. Patch a gate into TR1 to time those too: while it is held,
-# LEGATO ON slides to each pitch CV1's noise gives NOTE; compare with
-# LEGATO=off, the same gate without a slide.
+# LEGATO ON slides to each pitch the noise of CV1, which the script adds to
+# NOTE, gives it; compare with LEGATO=off, the same gate without a slide.
 # With INSTANCES above two, each plays OUT alone, on A, B, C and D in turn;
 # with two, the first takes A and B, the second C and D.
 set -euo pipefail
@@ -52,6 +52,7 @@ for slot in $(seq 1 "$instances"); do
   probe set "@$slot" shape 50 >/dev/null
   probe set "@$slot" slide "${SLIDE_MS:-60}" >/dev/null
   probe set "@$slot" legato "${LEGATO:-on}" >/dev/null
+  probe assign "@$slot" note input=cv1 effect=add >/dev/null
 done
 probe focus @1 >/dev/null
 
