@@ -329,10 +329,13 @@ const FACE_CORNER: Point = Point::new(
 );
 
 /// The sound and its filter envelope, on A and B by default; a route may
-/// turn either off to free the jack (journal/D-046). Both are rendered at
-/// the audio rate: nothing another instance's assignment could read
-/// (journal/D-048).
-const PORTS: [Port; 2] = [Port::audio("OUT"), Port::audio("ENV")];
+/// turn either off to free the jack (journal/D-046). The voice renders both
+/// at the audio rate, but `ENV` is a level: another instance reads it as
+/// the trace runs it, once a tick ([`App::level`], journal/D-048).
+const PORTS: [Port; 2] = [Port::audio("OUT"), Port::cv("ENV")];
+
+/// The lane of `ENV` among [`PORTS`].
+const ENV_LANE: usize = 1;
 
 /// `TR1` gates the notes and strikes them, `TR2` accents them, `TR3`
 /// slides them (revision of 2026-12-04 of journal/D-051). `GATE` rests
@@ -907,6 +910,12 @@ impl App for AcidityApp {
 
     fn output_ports(&self) -> &'static [Port] {
         &PORTS
+    }
+
+    /// `ENV` from the trace's envelope, the voice's own run at the tick
+    /// rate; the sound is no level.
+    fn level(&self, lane: usize) -> Option<MilliVolts> {
+        (lane == ENV_LANE).then(|| self.trace.level())
     }
 
     fn input_ports(&self) -> &'static [InputPort] {

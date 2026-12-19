@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-15 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-19 (last revision, [R-new-env-source](#r-new-env-source)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)) |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R-new-env-source](#r-new-env-source)) |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058) |
 
 ## 1. Context
@@ -120,6 +120,9 @@ Needs that appeared since:
   reader's own; `AppHost::set_input` refuses the others.
 * A source reads the level the applet publishes, before the calibration and the outputs a probe holds. An audio port,
   a port past the last, or one of an empty slot (`-`) reads 0 V; the assignment stays as it is.
+* That level is the one the published parameters hold (`Params::held_level`), or, for a port whose jack is rendered at
+  the audio rate, the one the applet gives at the tick (`App::level`, `ACIDITY`'s `ENV`:
+  [D-051](D-051-acid-applet.md), [R-new-env-source](#r-new-env-source)).
 * An applet computes its CV ports even when they are not routed; `set_routed` only spares audio.
 * The host holds the levels on a bus (`apps::bus`) passed to each instance in its `InputSnapshot`, with every slot's
   ports, so that the submenu knows what to offer.
@@ -315,3 +318,13 @@ Drifts between the text and the code, found on consolidation:
 * Found at review: a host's `select_app` left the page open, its choice then undoing the host's; a trigger port
   following a linked lane was not listed; freeing a whole entry lost the settings D-048 keeps for a jack picked
   again.
+
+<a id="r-new-env-source"></a>
+
+### R-new-env-source — 2026-12-19: a level the applet gives
+
+* `ACIDITY`'s `ENV` becomes a `Cv` port though its jack is rendered at the audio rate (D-051): its parameters hold no
+  level to read.
+* The host asks the applet first (`App::level`, nothing by default), then the parameters as before. A `Cv` port that
+  neither gives a level for would be offered and read 0 V: a test goes through every applet's
+  (`every_cv_port_of_every_applet_has_a_level`).

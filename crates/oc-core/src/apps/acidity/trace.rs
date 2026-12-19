@@ -4,7 +4,8 @@
 //! for the last second and a half, one column at a time. The applet never
 //! sees the voice a backend plays (journal/D-044); running the same
 //! envelope on the same parameters draws what it does, without a copy of
-//! its arithmetic, and whether `ENV` is routed to a jack or not.
+//! its arithmetic, and whether `ENV` is routed to a jack or not. Its level
+//! is also what another instance reads on `ENV` ([`Trace::level`]).
 //!
 //! The columns of an accented note are filled down to the bottom: a plain
 //! note and an accented one differ by a couple of pixels only in height,
@@ -103,6 +104,13 @@ impl Trace {
         }
     }
 
+    /// What the envelope puts out now, in millivolts: `ENV`'s level at the
+    /// tick, which the other instances read (journal/D-048).
+    #[must_use]
+    pub fn level(&self) -> MilliVolts {
+        self.envelope.output(&self.coefficients)
+    }
+
     /// Column `index`: its height, and whether it was accented.
     fn column(&self, index: usize) -> (u8, bool) {
         let height = self.heights[index / 2] >> (4 * (index % 2)) & 0x0f;
@@ -134,7 +142,7 @@ impl Trace {
         self.pending_micros %= STEP_MICROS;
         for _ in 0..steps {
             self.envelope.next(&self.coefficients);
-            let height = height(self.envelope.output(&self.coefficients));
+            let height = height(self.level());
             self.current = (self.current & ACCENTED) | (self.current & !ACCENTED).max(height);
             if played.note.accented && played.note.strike != 0 {
                 self.current |= ACCENTED;

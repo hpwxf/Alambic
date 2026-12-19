@@ -35,19 +35,18 @@ fn acidity(engine: &MockEngine) -> Acidity {
 }
 
 #[test]
-fn it_is_a_sound_applet_with_audio_ports_and_four_trigger_inputs() {
+fn it_is_a_sound_applet_with_a_sound_a_level_and_four_trigger_inputs() {
     assert_eq!(AppId::Acidity.index(), 8, "persisted: never moves");
     assert_eq!(AppId::Acidity.name(), "ACIDITY");
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Acidity);
     let app = engine.apps().at(0).unwrap();
-    let ports: Vec<_> = app.output_ports().iter().map(|port| port.name).collect();
-    assert_eq!(ports, ["OUT", "ENV"]);
-    assert!(
-        app.output_ports()
-            .iter()
-            .all(|port| port.signal == PortSignal::Audio)
-    );
+    let ports: Vec<_> = app
+        .output_ports()
+        .iter()
+        .map(|port| (port.name, port.signal))
+        .collect();
+    assert_eq!(ports, [("OUT", PortSignal::Audio), ("ENV", PortSignal::Cv)]);
     let inputs: Vec<_> = app.input_ports().iter().map(|port| port.name).collect();
     assert_eq!(inputs, ["GATE", "STRIKE", "ACC", "SLIDE"]);
 }
@@ -159,6 +158,53 @@ fn the_voice_sounds_on_a_and_its_envelope_on_b() {
     assert!(samples.iter().any(|lanes| lanes[0].abs() > 100), "a sound");
     assert!(samples.iter().any(|lanes| lanes[1] > 3_000), "an envelope");
     assert!(samples.iter().all(|lanes| lanes[2] == 0 && lanes[3] == 0));
+}
+
+#[test]
+fn env_is_read_by_another_instance_as_its_jack_carries_it() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Acidity);
+    assert!(engine.select_app_at(1, AppId::Entropic));
+    let offered: Vec<_> = engine.apps().bus(Some(1)).sources().collect();
+    assert_eq!(
+        offered,
+        [Source::Lane { slot: 0, port: 1 }],
+        "ENV, never OUT"
+    );
+    let mut player = oc_core::playback::Player::new(48_000);
+    let (mut highest, mut lowest) = (0, i32::MAX);
+    // Two notes, the second accented: each a gate of 50 ms every 400 ms.
+    for ms in 0..800 {
+        let at = ms % 400;
+        tick(&mut engine, at < 50, ms >= 400 && at < 50);
+        let jack = (0..48)
+            .map(|_| player.play(engine.patch())[1])
+            .last()
+            .unwrap();
+        let read = engine.apps().bus(Some(1)).level(0, 1);
+        // Past the 3 ms attack, whose steps are a volt each: the same
+        // envelope at the tick rate.
+        if at > 5 {
+            assert!((read - jack).abs() <= 60, "{ms} ms: {read} for {jack} mV");
+        }
+        highest = highest.max(read);
+        lowest = if at == 399 { lowest.min(read) } else { lowest };
+    }
+    assert!(highest > 4_000, "the accent's peak: {highest}");
+    assert!(lowest < 1_500, "it falls between notes: {lowest}");
+}
+
+#[test]
+fn env_is_published_when_routed_nowhere() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Acidity);
+    engine.apps_mut().set_route(0, 1, None).unwrap();
+    let mut highest = 0;
+    for _ in 0..10 {
+        tick(&mut engine, true, false);
+        highest = highest.max(engine.apps().bus(Some(1)).level(0, 1));
+    }
+    assert!(highest > 3_500, "{highest}");
 }
 
 /// `MELODY` in the first slot, all its steps tied (`LEGATO` 100 %), its

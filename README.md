@@ -208,8 +208,8 @@ a converter, whether that port goes to a jack or not.
   port carries, as `SET` reads it, and its own value no longer shows.
   `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the port's name;
   `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves, C4 at 0 V.
-* A port that carries sound (`SUPERSAW`, `TONE`, `ACIDITY`) and the app's
-  own ports are not offered.
+* A port that carries sound (`SUPERSAW`'s, `TONE`'s, `ACIDITY`'s `OUT`) and
+  the app's own ports are not offered.
 * Apps are updated in the order of these links, so the level read is the
   one the other app publishes on the same tick. In a loop of links, one is
   cut and reads the tick before, a CV assignment before a clock or trigger
@@ -317,8 +317,9 @@ How it plays, every setting and its input:
 
 One voice in the manner of the TB-303 (journal/D-051). `TR1` gates the
 notes, `TR2` accents them, `TR3` makes them slide; A carries the sound, B
-the filter envelope. A gate held from one note to the next ties them, and
-with `LEGATO ON` the pitch slides to the new note, as the TB-303's does:
+the filter envelope (`ENV`), a CV that another app's setting also takes
+without a cable (`1:ENV`). A gate held from one note to the next ties them,
+and with `LEGATO ON` the pitch slides to the new note, as the TB-303's does:
 `MELODY`'s `LEGATO` plays slides through it without a cable. `TR1` both
 strikes the notes (`STRIKE`) and opens the VCA (`GATE`); routed apart, with
 `GATE` at `OFF` (`OPEN`), the VCA stays open and `STRIKE` plucks a drone.
