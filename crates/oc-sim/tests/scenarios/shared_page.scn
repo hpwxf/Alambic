@@ -1,0 +1,12 @@
+# oc-sim scenario v1
+# The shared sources (journal/D-new-shared-sources): hold down for over a
+# second for the global page, pick CLOCK and click the left encoder. The
+# right one turns the main value of the line picked: the clock, from 120 to
+# 132 beats per minute.
+ticks 1300
+20   button down down
+1100 button down up
+1130 encoder 1 +2
+1150 button left down
+1156 button left up
+1200 encoder 2 +12

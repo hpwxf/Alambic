@@ -751,6 +751,13 @@ impl Simulator {
         self.engine.global_is_open()
     }
 
+    /// Whether the shared sources' page currently owns the screen
+    /// (journal/D-new-shared-sources).
+    #[must_use]
+    pub const fn shared_is_open(&self) -> bool {
+        self.engine.shared_is_open()
+    }
+
     /// Whether the patch page currently owns the screen (journal/D-060).
     #[must_use]
     pub const fn patches_is_open(&self) -> bool {

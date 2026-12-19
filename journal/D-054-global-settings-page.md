@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-17 (last revision, [R6](#r6)) |
+| **Date** | 2026-12-19 (last revision, [R-new-shared-line](#r-new-shared-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070 |
-| **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027 |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28 |
+| **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-new-shared-sources) |
 
 ## 1. Context
 
@@ -24,7 +24,9 @@ Needs that appeared since:
   the left encoder had picked, with nothing for the right encoder to choose ([R4](#r4));
 * the left encoder over a list got one rule (D-069): a list on one screen goes round, and `EXIT`,
   the last line, is then one detent back from the first ([R5](#r5));
-* a screensaver arrived (D-070), started by hand from the page ([R6](#r6)).
+* a screensaver arrived (D-070), started by hand from the page ([R6](#r6));
+* the module got a clock of its own, which belongs to no applet (D-new-shared-sources)
+  ([R-new-shared-line](#r-new-shared-line)).
 
 ## 2. Options considered
 
@@ -76,13 +78,15 @@ page will need another gesture.
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
 * one line per entry, top to bottom: `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05),
-  `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)), `EXIT` ([R4](#r4)); six
-  lines fit without scrolling;
+  `CLOCK` ([R-new-shared-line](#r-new-shared-line)), `SETUP`, `CALIBRATE` ([R2](#r2), [R3](#r3)), `SCREENSAVER`
+  ([R6](#r6)), `EXIT` ([R4](#r4)); seven lines fill the screen without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
 * `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
+* `CLOCK` opens the page `SHARED`, whose `EXIT` and right click come back here (D-new-shared-sources)
+  ([R-new-shared-line](#r-new-shared-line));
 * `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
 * `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
   from the power-up gesture ([R2](#r2));
@@ -96,8 +100,8 @@ applied at once, kept and written to flash by `SAVE`, dropped by `EXIT`.
 
 **The left switch acts where the left encoder picks** ([R4](#r4)). On the engine's pages, a line the left encoder
 picks and that has no value for the right encoder to choose is acted on by the left encoder's click alone: every line
-of this page, `SAVE` and `EXIT` of `SETUP` (D-026), `EXIT` of `PATCHES` and the name editor's actions (D-060). Where
-the right encoder chooses (a setting of `SETUP`, a slot's action, a letter), its click still acts. The calibration
+of this page, `SAVE` and `EXIT` of `SETUP` (D-026), `EXIT` of `PATCHES` and the name editor's actions (D-060), `EXIT` of
+`SHARED`. Where the right encoder chooses (a setting of `SETUP`, a slot's action, a letter), its click still acts. The calibration
 wizard, whose steps `up` and `down` walk, and the assignment submenu, inside an applet, keep the right switch.
 
 **`SETUP` leaves the app menu** (`MenuEntry::Setup` and `MenuOutcome::OpenSetup` removed). The power-up gesture
@@ -199,3 +203,12 @@ no title.
 * A `SCREENSAVER` line above `EXIT` starts the screensaver (D-070); six lines still fit without
   scrolling. Its click, the left encoder's, leaves the page for the screensaver, which any button stops, back to the
   applet rather than to this page.
+
+<a id="r-new-shared-line"></a>
+
+### R-new-shared-line — 2026-12-19: `CLOCK` on the page
+
+* A `CLOCK` line, under `PATCH RESET`, opens the shared sources' page (D-new-shared-sources): what is saved with the
+  patch sits together, above what belongs to the module.
+* Seven lines: one more would need the page to scroll, a signal field 5 already names.
+* It is not the only way to that page: a left click opens it from the routing page, on a row that reads the clock.

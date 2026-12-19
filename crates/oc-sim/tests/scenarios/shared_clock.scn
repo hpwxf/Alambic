@@ -1,0 +1,22 @@
+# oc-sim scenario v1
+# The clock's own page (journal/D-new-shared-sources): from the shared
+# sources, click the left encoder on CLK and turn SOURCE from INT to TR1.
+# Then a clock of 400 ms on TR1: the title shows the tempo it measures, 150,
+# a square beating with it; BPM, the internal clock's, reads -.
+ticks 2850
+20   button down down
+1100 button down up
+1130 encoder 1 +2
+1150 button left down
+1156 button left up
+1200 button left down
+1206 button left up
+1250 encoder 2 +1
+1500 trigger 1 high
+1505 trigger 1 low
+1900 trigger 1 high
+1905 trigger 1 low
+2300 trigger 1 high
+2305 trigger 1 low
+2700 trigger 1 high
+2705 trigger 1 low

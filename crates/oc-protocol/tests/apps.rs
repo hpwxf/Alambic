@@ -600,6 +600,42 @@ fn an_input_port_reads_its_own_ports_but_no_sound() {
 }
 
 #[test]
+fn a_trigger_input_reads_the_clock_and_a_cv_input_does_not() {
+    use oc_core::shared::clock::Ratio;
+
+    let (mut server, mut engine) = running_ratchet();
+    let contour = u8::try_from(AppId::Contour.index()).unwrap();
+    let placed = Request::SelectApp {
+        app: contour,
+        instance: Some(1),
+    };
+    assert_eq!(ask(&mut server, &mut engine, &placed), Reply::Done);
+    let ports = engine.apps().at(1).unwrap().input_ports();
+    let cv = ports.iter().position(|port| port.name == "IN").unwrap();
+    for source in [
+        InputSource::Clock(Ratio::times(4).unwrap()),
+        InputSource::ClockReset,
+    ] {
+        let mut plug = |instance, port| {
+            let request = Request::SetInput {
+                instance,
+                port,
+                source,
+            };
+            ask(&mut server, &mut engine, &request)
+        };
+        assert!(matches!(
+            plug(0, 0),
+            Reply::Instance { inputs, .. } if inputs[0] == source
+        ));
+        assert_eq!(
+            plug(1, u8::try_from(cv).unwrap()),
+            Reply::Error(Error::Refused(Refused::NoSuch))
+        );
+    }
+}
+
+#[test]
 fn nothing_empties_a_slot_and_a_slot_past_the_last_is_refused() {
     let (mut server, mut engine) = running_ratchet();
     let supersaw = u8::try_from(AppId::Supersaw.index()).unwrap();

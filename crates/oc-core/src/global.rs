@@ -6,7 +6,8 @@
 //! every applet keeps running behind it. The left encoder picks a line,
 //! stopping at the ends, and its click acts on it: on `PATCH SAVE/LOAD`
 //! opens the module's patches (journal/D-060), on `PATCH RESET`, clicked
-//! twice, empties every slot (revision of 2026-12-06), on `SETUP` the system
+//! twice, empties every slot (revision of 2026-12-06), on `CLOCK` the shared
+//! sources (journal/D-new-shared-sources), on `SETUP` the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
 //! on `SCREENSAVER` starts the screensaver (journal/D-070),
@@ -36,6 +37,9 @@ pub enum GlobalLine {
     /// Puts the module back as it starts without a patch, after `SURE?`
     /// (journal/D-060, revision of 2026-12-05).
     Reset,
+    /// Opens the shared sources, the module's clock among them
+    /// (journal/D-new-shared-sources).
+    Shared,
     /// Opens the system settings (journal/D-026), the trigger delay among
     /// them (journal/D-053).
     Setup,
@@ -49,9 +53,10 @@ pub enum GlobalLine {
 
 impl GlobalLine {
     /// Every line, in screen order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Patches,
         Self::Reset,
+        Self::Shared,
         Self::Setup,
         Self::Calibrate,
         Self::Screensaver,
@@ -63,6 +68,7 @@ impl GlobalLine {
         match self {
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Reset => "PATCH RESET",
+            Self::Shared => "CLOCK",
             Self::Setup => "SETUP",
             Self::Calibrate => "CALIBRATE",
             Self::Screensaver => "SCREENSAVER",
@@ -79,6 +85,8 @@ pub enum GlobalOutcome {
     /// `PATCH RESET` was clicked twice: empty every slot (journal/D-060,
     /// revision of 2026-12-06).
     ResetPatch,
+    /// `CLOCK` was clicked: open the shared sources.
+    OpenShared,
     /// `SETUP` was clicked: open the system settings.
     OpenSetup,
     /// `CALIBRATE` was clicked: open the calibration wizard.
@@ -148,6 +156,7 @@ impl GlobalPage {
                 self.armed = false;
                 Some(GlobalOutcome::ResetPatch)
             }
+            GlobalLine::Shared => Some(GlobalOutcome::OpenShared),
             GlobalLine::Setup => Some(GlobalOutcome::OpenSetup),
             GlobalLine::Calibrate => Some(GlobalOutcome::OpenCalibration),
             GlobalLine::Screensaver => Some(GlobalOutcome::StartScreensaver),
@@ -208,7 +217,7 @@ mod tests {
         );
         page.update(&ButtonEvents::default(), [1, 0]);
         assert_eq!(page.line(), GlobalLine::Patches, "past the last, the first");
-        page.update(&ButtonEvents::default(), [7, 0]);
+        page.update(&ButtonEvents::default(), [8, 0]);
         assert_eq!(page.line(), GlobalLine::Reset, "round once more");
     }
 

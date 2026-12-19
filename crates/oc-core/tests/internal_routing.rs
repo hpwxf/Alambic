@@ -294,11 +294,11 @@ fn melody_steps_on_ratchets_thru_once_its_clock_reads_it() {
     assert!(engine.select_app_at(1, AppId::Melody));
     assert!(engine.apps_mut().set_focus(1));
     // Its routing page (a long up): CLOCK is the first input, after its four
-    // outputs; past TR4 comes RATCHET's first port, THRU.
+    // outputs; past TR4, CLK and RST comes RATCHET's first port, THRU.
     hold(&mut engine, Button::Up, LONG_PRESS_TICKS + 10);
     assert!(engine.routing_is_open());
     turn(&mut engine, 0, 4);
-    turn(&mut engine, 1, 4);
+    turn(&mut engine, 1, 6);
     let plugged = engine
         .apps()
         .inputs_at(1)

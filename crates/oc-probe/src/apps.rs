@@ -14,6 +14,7 @@ use oc_core::apps::MAX_INSTANCES;
 use oc_core::apps::param::{Unit, write_number};
 use oc_core::modulation::{AssignLine, CENTER_MIN_SPAN_MV, Source, usable_range};
 use oc_core::platform::CvChannel;
+use oc_core::shared::clock::Ratio;
 use oc_protocol::{Assign, Effect, InputSource, ParamKind, ParamValue, Sample};
 
 use crate::client::{AppDescription, AppEntry, InputEntry, InstanceEntry, SpecEntry};
@@ -137,11 +138,14 @@ pub fn parse_output(text: &str) -> Result<Option<u8>, String> {
 /// What `text` plugs an input port into: a jack of its kind, `cv1` to
 /// `cv4` or `tr1` to `tr4` for a trigger, an instance's port by
 /// its slot and the name `ports` gives it, `1:burst`, or its rank, `1:#2`
-/// (journal/D-048), or nothing, `off`.
+/// (journal/D-048), for a trigger the module's clock at a ratio, `clk`,
+/// `clkx4` or `clk/4`, or its reset, `rst` (journal/D-new-shared-sources), or
+/// nothing, `off`.
 ///
 /// # Errors
 ///
-/// A jack of the other kind, or nothing it names.
+/// A jack of the other kind, the clock for a CV input, a ratio it does not
+/// give, or nothing it names.
 pub fn parse_input_source(
     text: &str,
     trigger: bool,
@@ -155,7 +159,38 @@ pub fn parse_input_source(
             .ok_or_else(|| format!("{text}: a slot and a port's name, as 1:burst"))?;
         return InputSource::lane(slot, port).ok_or_else(|| format!("{text}: no such port"));
     }
+    if let Some(clock) = parse_clock(text) {
+        return if trigger {
+            clock
+        } else {
+            Err(format!(
+                "{text}: a trigger input reads the clock, this one a CV"
+            ))
+        };
+    }
     parse_jack(text, trigger).map(InputSource::Jack)
+}
+
+/// The module's clock at the ratio `text` gives, or its reset; `None` for
+/// what names neither, an error for a ratio the clock does not give.
+fn parse_clock(text: &str) -> Option<Result<InputSource, String>> {
+    let text = text.trim().to_ascii_lowercase();
+    if text == "rst" {
+        return Some(Ok(InputSource::ClockReset));
+    }
+    let ratio = text.strip_prefix("clk")?;
+    let given = if ratio.is_empty() {
+        Some(Ratio::ONE)
+    } else if let Some(pulses) = ratio.strip_prefix('x') {
+        pulses.parse().ok().and_then(Ratio::times)
+    } else {
+        let beats = ratio.strip_prefix('/');
+        beats.and_then(|beats| beats.parse().ok().and_then(Ratio::every))
+    };
+    Some(given.map(InputSource::Clock).ok_or_else(|| {
+        let ratios: Vec<String> = Ratio::ALL.iter().map(ToString::to_string).collect();
+        format!("{text}: the clock's ratios are {}", ratios.join(" "))
+    }))
 }
 
 /// The jack `text` names among a port's kind: `cv1` to `cv4`, or `tr1` to
@@ -216,7 +251,8 @@ pub fn routing_text(
 }
 
 /// What an input port reading `source` shows: its jack (`TR2`, `CV1`), the
-/// slot and name of the port it reads, `1:BURST` (journal/D-048), or `OFF`.
+/// slot and name of the port it reads, `1:BURST` (journal/D-048), the
+/// module's clock and its ratio, `CLKx4`, its reset, `RST`, or `OFF`.
 #[must_use]
 pub fn input_source_text(source: InputSource, trigger: bool, ports: &PortNames) -> String {
     match source {
@@ -229,6 +265,8 @@ pub fn input_source_text(source: InputSource, trigger: bool, ports: &PortNames) 
         }
         InputSource::Lane { slot, port } => source_text(Source::Lane { slot, port }, ports),
         InputSource::Off => "OFF".to_owned(),
+        InputSource::Clock(ratio) => format!("CLK{ratio}"),
+        InputSource::ClockReset => "RST".to_owned(),
     }
 }
 
@@ -929,6 +967,7 @@ mod tests {
 
     #[test]
     fn an_input_port_reads_a_jack_or_a_port() {
+        use oc_core::shared::clock::Ratio;
         use oc_protocol::InputSource;
 
         use super::{PortNames, input_source_text, parse_input_source};
@@ -949,6 +988,24 @@ mod tests {
         assert_eq!(parse("1:burst"), Ok(InputSource::Lane { slot: 0, port: 1 }));
         assert_eq!(parse("1:#1"), Ok(InputSource::Lane { slot: 0, port: 0 }));
         assert_eq!(parse("OFF"), Ok(InputSource::Off));
+        assert_eq!(parse("rst"), Ok(InputSource::ClockReset));
+        for (text, ratio, shown) in [
+            ("clk", Ratio::times(1), "CLKx1"),
+            ("CLKx4", Ratio::times(4), "CLKx4"),
+            ("clk/64", Ratio::every(64), "CLK/64"),
+        ] {
+            let source = InputSource::Clock(ratio.unwrap());
+            assert_eq!(parse(text), Ok(source));
+            assert_eq!(input_source_text(source, true, &ports), shown);
+            assert!(parse_input_source(text, false, &ports).is_err(), "a CV");
+        }
+        for wrong in ["clkx5", "clk4", "clk/0", "clkx"] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!(
+            input_source_text(InputSource::ClockReset, true, &ports),
+            "RST"
+        );
         assert_eq!(input_source_text(InputSource::Off, true, &ports), "OFF");
         for wrong in ["cv1", "1:sub", "5:#1", "1"] {
             assert!(parse(wrong).is_err(), "{wrong}");

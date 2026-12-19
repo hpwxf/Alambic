@@ -175,7 +175,8 @@ Needs that appeared since:
 
 * When the menu's click picks another applet for a slot that has a link, through an input port or an assignment,
   either way, the page `REPLACE` opens in its place; nothing is replaced yet. A slot without a link is replaced at
-  once, as before; a link to itself goes with the applet and is not one to ask about.
+  once, as before; a link to itself goes with the applet and is not one to ask about. The module's clock reading a
+  port of the slot, as its source or its reset, is such a link too (D-new-shared-sources).
 * The title names the applet replaced and the one picked (`ACIDITY>SUPERSAW`), `LINKED` in inverse video at the top
   right. The page lists the links grouped by the other instance, each as the slot's end, an arrow and the other's end
   (`RESO <- RANDOM`), the other's slot and name (`1:ENTROPIC`) above its ends' column; a trigger port at `OFF` that

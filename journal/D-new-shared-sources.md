@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 |
+| **Date** | 2026-12-19 (last revision, [R1](#r1)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
+| **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
 | **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); `CONTOUR`'s time scale shared (D-066, D-052); the left encoder's lists (D-069); no page during a freeze (D-049) |
 
@@ -94,12 +94,21 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
 * `SOURCE` is `INT` or anything a trigger input reads; `BPM`, 30 to 300, sets the internal one; `PPB` (1, 2, 4, 8,
   24) says how many pulses of an external clock make a beat; `RUN` starts and stops it; `RESET` reads a trigger, or
   nothing;
-* a beat is a quarter note, so `CLKx4` is a sixteenth; the ratios go from `/64` to `x24`;
+* a beat is a quarter note, so `CLKx4` is a sixteenth; the ratios go from `/64` to `x24`: `/64 /32 /16 /8 /6 /4 /3
+  /2 x1 x2 x3 x4 x6 x8 x12 x16 x24` ([R1](#r1));
 * the position is an integer, without drift, common to every ratio, so they share their phase;
-* an external clock gives the period (`Tempo`), and each edge sets the position right; without edges the clock
-  stops;
+* an external clock gives the period (`Tempo`), and each edge sets the position right; `BPM` is the guess until two
+  edges have come. The position waits short of the next edge until it comes; after four periods without one the
+  clock is taken as stopped, the period kept, and the next edge starts it again; the edge after that one gives the
+  period, however late, so that a clock many times slower than expected is measured too ([R1](#r1));
+* a reset puts the position at the start of a beat: at once on the internal clock, at the next edge on an external
+  one, which then plays the first pulse, as an armed reset does in the sequencers. `RST` is high for 5 ms from it
+  ([R1](#r1));
 * a reader is high for half of its period; it counts its own pulses, so a beat gives exactly the pulses its ratio
-  asks for, whatever the jitter.
+  asks for, whatever the jitter: those an early edge leaves due come one every other tick. A reader asked for more than
+  that gives (`PPB` left at 1 for a source of 24) drops whole beats rather than owe two ([R1](#r1));
+* the clock cannot be read by a CV port, nor be its own source (`Refused::NoSuch`). A port it reads is kept when its
+  applet goes (`KEEP`, D-048), its other settings still turning ([R1](#r1)).
 
 **A cell** (`shared::cell`) is one of:
 
@@ -128,15 +137,18 @@ it on this tick, itself and those after it on the previous one.
 
 **On the panel:**
 
-* the global page opens `SHARED`: a line for the clock and one per cell. The left encoder picks, the right one turns
-  the main value;
+* the global page opens `SHARED`: a line for the clock and one per cell, then `EXIT`. The left encoder picks, the
+  right one turns the main value;
 * the **left click opens the source read**, wherever `CLK` or a cell is named: in the assignment submenu, on a row of
   the routing page, on a cell's `IN` or `SOURCE`, on `SHARED`. The right click closes it and goes back to the very
   place it was opened from, the submenu still open on its setting;
 * the inputs offered end with the first free cell, `G3:NEW`, so that a cell is made from where it is needed;
 * the submenu is the applet's, so it asks through the host's pool (`AssignPool`), which the engine reads after the
   update. The left click no longer fires `RATCHET`'s burst while its submenu is open;
-* on the routing page, the right click on a `CLK` row gives the right encoder to the ratio, then back;
+* on the routing page, the right click on a `CLK` row gives the right encoder to the ratio, then back. The page the
+  left click opened comes back to the same row (D-046);
+* a clock that reads a slot's port is a link of that slot, listed by `REPLACE` before the slot's applet is replaced
+  (D-048) ([R1](#r1));
 * during a freeze the gesture does nothing, as for every other page (D-049).
 
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
@@ -189,3 +201,26 @@ firmware does not know is passed over and counted, and one that is missing takes
 
 The text above. The whole step's plan was settled before its first line of code; what the implementation changes will
 be recorded here.
+
+<a id="r1"></a>
+
+### R1 — 2026-12-19: what the clock's implementation settled
+
+* The list of ratios, the triplets' among them; a ratio is kept as its own number (a division negative), not as its
+  rank, so that one added later does not move those a patch holds.
+* A position set right by each edge alone let a late edge give a pulse before it: the position now waits short of the
+  next edge. A fast ratio then gives its last pulses on time and holds, rather than running into the next beat.
+* Silence: four periods, then the clock is stopped, the period kept for the next start. A first version took every late
+  edge for a start, so a clock more than four times slower than the last period, or than `BPM` had it guess, was never
+  measured: only one start in a row is now.
+* A reader gives a pulse every other tick at most. One asked for more owed ever more, and played at full speed for
+  seconds once the clock was put right.
+* The tempo shown is timed over a whole beat past four pulses a beat: four intervals of a clock at 24 read 119 and 120
+  by turns, the ticks being a millisecond long.
+* A reset of an external clock waits for the next edge: at once, it would have given a first pulse of its own, then
+  another at the edge.
+* `RST` is a pulse of 5 ms, `CONTOUR`'s `EOC`, rather than a level as long as the trigger that asked for it.
+* The clock reads an applet's port as an input does, so it can keep a slot's port alive: `REPLACE` lists it, and
+  `UNPLUG` puts `SOURCE` or `RESET` back to `INT` or `OFF`.
+* `SHARED` ends with `EXIT`, as every page of the global page's does (D-054).
+* The exchanged types change with `InputSource`: the protocol was already at 18 for this step (D-050).

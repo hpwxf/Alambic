@@ -8,6 +8,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 |---|---|---|
 | 28a | ADR `D-new-shared-sources`, index et glossaire, plan d'étape, `PLAN.md`, feuille de route | ✅ |
 | 28b | une app lit ses propres ports, au tick précédent ; un port est mis en forme comme un jack (`SCALE`, `SHIFT`, `MIN` / `MAX`, `EFFECT`), `SET` au départ (`Assign::plugged`), nommé en deux caractères à côté d'une valeur (`+1:NO`) ; patch et fichier au format 2, le format 1 toujours lu ; révisions de D-048, D-060, D-050 et D-035 | ✅ |
+| 28c | horloge `CLK` (`oc_core::shared::clock`) et son `RST`, lus par toute entrée trigger, de `/64` à `x24` ; page `SHARED`, ouverte depuis `GLOBAL` (`CLOCK`) et d'un clic gauche depuis le routage ; `clkx4`, `rst` dans la sonde, la page web et le fichier ; liens de l'horloge sur `REPLACE` ; révisions de D-046, D-054 et D-new-shared-sources | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -15,6 +16,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 |---|---|---|---|---|---|
 | avant 28b (`8e5a2c2`) | 292 960 o | 34 720 o | ≈ 12 272 o | 4 112 o | 56 240 o |
 | 28b | 294 324 o | 33 356 o | ≈ 12 224 o | 4 160 o | 56 240 o |
+| 28c | 296 220 o | 31 460 o | ≈ 12 008 o | 4 376 o | 56 480 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -57,3 +59,52 @@ de bloquant, neuf points, tous traités dans le lot.
 
 Vérifié aussi par la revue : chaque app bouclée sur chacun de ses ports (`SET`, `ADD`, `MUL`, échelles et décalages
 extrêmes, freeze, remplacement) sans panique ni débordement. Non vérifié : le module, Rack, la page web en marche.
+
+## Lot 28c — horloge globale
+
+Les tests d'acceptation ont été écrits avec le module `clock`, nouveau : rien d'ancien à voir échouer. Ils ont donc été
+éprouvés par dix mutations du code, une à une, toutes prises par le test visé :
+
+| Mutation | Test qui échoue |
+|---|---|
+| temps compté par millisecondes entières (dérive) | `the_internal_clock_never_drifts` |
+| impulsions dues sautées | `every_ratio_gives_its_pulses_per_beat_under_jitter` |
+| phase propre à chaque lecteur | `ratios_share_their_phase` |
+| position non retenue avant le front suivant | `an_external_clock_is_followed_and_stops_with_it` et deux autres |
+| silence ignoré | `an_external_clock_is_followed_and_stops_with_it` et un autre |
+| reset non transmis aux lecteurs | `a_reset_realigns_every_ratio` et deux autres |
+| niveau haut trop long | `a_reset_realigns_every_ratio`, `every_ratio_gives_its_pulses_per_beat_under_jitter` |
+| `TRIG DELAY` appliqué aussi à la source | `the_clock_is_delayed_once` |
+| clic gauche sans effet | `a_left_click_on_a_clock_row_opens_it_and_comes_back` |
+| routage rouvert à neuf au retour | `a_left_click_on_a_clock_row_opens_it_and_comes_back` |
+
+Réserve jusqu'à 28f : un patch garde le rapport que lit une entrée, pas encore les réglages de l'horloge ; rechargé, il
+joue à 120 BPM sur `INT`.
+
+L'horloge pesait d'abord 7,9 Kio de plus : les liens d'un slot (`AppHost::wires`), une chaîne d'itérateurs parcourue
+quatre fois par la page `REPLACE`, y étaient recopiés à chaque usage, et `run` grossissait d'autant. `Wires`, un
+itérateur écrit à la main et non recopié, ramène le lot à 1,0 Kio, et rend de la pile.
+
+### Revue
+
+Revue par un agent en contexte neuf, sur un checkout figé du commit, selon `docs/agents/review.md` : deux points
+bloquants, deux à corriger, quatre remarques, tous traités dans le lot. Les tests ajoutés ont été vus échouer d'abord.
+
+1. Bloquant : une horloge externe plus de quatre fois plus lente que la période connue, ou que celle devinée d'après
+   `BPM`, n'était jamais remesurée ; `CLKx4` donnait ses quatre impulsions d'un coup. Corrigé : le front qui suit un
+   départ donne la période, même tardif ; test `a_source_many_times_slower_than_expected_is_measured_again`.
+2. Bloquant : une horloge gardant le port d'une app remplacée (`KEEP`) refusait en silence tout autre réglage, et
+   `UNPLUG` échouait de même. Corrigé : seul un lien nouveau est vérifié ; test
+   `a_clock_whose_port_is_gone_can_still_be_set_and_unplugged`.
+3. Une entrée à qui l'on demande plus d'une impulsion tous les deux ticks (`PPB` laissé à 1) accumulait une dette sans
+   limite. Corrigé : elle abandonne des temps entiers ; test `a_reader_too_slow_for_its_ratio_never_owes_two_beats`.
+4. « à un tick d'écart » : c'est un tick sur deux. Corrigé dans le code et l'ADR.
+5. Le rapport se perdait en passant sur `CLK`. Corrigé : `passing_over_the_clock_keeps_its_ratio`.
+6. Le tempo affiché oscillait entre 119 et 120 à 24 impulsions par temps. Corrigé : mesuré sur un temps entier ;
+   test `a_tempo_at_24_pulses_a_beat_reads_steady`.
+7. Comportements sans test : ajoutés (`EXIT`, `down` long et l'accord sur `SHARED`, source déjà haute, `RUN` sur une
+   horloge externe). Les aller-retour d'un rapport dans le patch et le fichier sont ceux de 28f.
+8. Écarts de textes (4 ou 7 Kio, `CLK x4`, liste des versions du protocole). Corrigés.
+
+Vérifié aussi par la revue : `Wires` donne les mêmes liens, dans le même ordre, que les itérateurs qu'il remplace (4 000
+configurations au hasard). Non vérifié : le module, Rack, la page web en marche, le coût par tick sur le module.

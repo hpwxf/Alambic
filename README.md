@@ -114,8 +114,8 @@ does.
 
 ### Replacing an app that has links
 
-When the app picked would replace one that another app reads, or that reads
-another (an input on the routing page such as `CLOCK <- 1:THRU`, or a
+When the app picked would replace one that another app or the module's clock
+reads, or that reads another (an input on the routing page such as `CLOCK <- 1:THRU`, or a
 setting's input in its submenu such as `=1:NOTE`), the menu does not replace
 it at once: the page `REPLACE` opens, titled with the app replaced and
 the one picked, `ACIDITY>SUPERSAW`, and `LINKED` in inverse video at the
@@ -158,6 +158,13 @@ stopping at the ends instead of wrapping round: a quick turn down lands on
   (journal/D-048). A trigger input is high from 1 V: `MELODY`'s
   `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of `TR1` on the same tick.
   `OFF` reads nothing, for a `RESET` the patch does not need.
+* **A trigger input also reads the module's clock**, after the jacks: `CLK`
+  with a ratio, `x4` for four pulses a beat, `/4` for one every four beats,
+  from `/64` to `x24`, then `RST`, the clock's reset
+  ([the clock](#the-modules-clock)). On a `CLK` row the right click lights
+  the ratio and gives it the right encoder, another click gives the encoder
+  back to the source; the left click opens the clock's settings, and the
+  right click there comes back to the row.
 * **Some inputs read something at `OFF`**, and the page says what: `OPEN`
   reads high (`ACIDITY`'s `GATE`), `=GATE` follows another input's source
   (`ACIDITY`'s `STRIKE`). With both, nothing strikes and `ACIDITY`'s VCA stays
@@ -171,10 +178,35 @@ its click opens it:
 
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
+* `CLOCK`: the [module's clock](#the-modules-clock);
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
 * `SCREENSAVER`: the [screensaver](#screensaver);
 * `EXIT`: back to the app.
+
+### The module's clock
+
+One clock for the whole module, `CLK` (journal/D-new-shared-sources), which
+any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
+share their phase, whenever they were plugged in. It plays from power-up at
+120 beats a minute; nothing hears it until an input reads it.
+
+Its settings open from the global page (`CLOCK`, then a left click on the
+`CLK` line), or straight from a row of the routing page that reads it, by a
+left click. The left encoder picks a setting, the right one changes it, the
+right click closes the page and goes back where it was opened from.
+
+| Setting | What it does |
+|---|---|
+| `SOURCE` | `INT`, the tempo `BPM` gives; or a jack `TR1` to `TR4` or an app's port, whose pulses the clock then follows |
+| `BPM` | 30 to 300, the internal tempo. `-` while a source is followed |
+| `PPB` | the pulses of that source that make a beat: 1, 2, 4, 8 or 24 |
+| `RUN` | `OFF` stops the clock, and every input that reads it; `ON` starts it again from the beginning of a beat |
+| `RESET` | a trigger that puts every ratio back at the start of a beat, and gives a pulse on `RST`. On a followed source, the next pulse is the first beat |
+
+A beat is a quarter note: `CLKx4` is a sixteenth. Each ratio gives exactly
+its pulses every beat, even when the source followed is uneven. When that
+source stops, the clock stops.
 
 ### Screensaver
 
@@ -554,7 +586,8 @@ shown and moves on; an action is done by the left encoder's click, `DEL`
 taking the last letter off. A name is ten characters at most.
 
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
-puts the module back as it starts without a patch: every slot empty (`-`).
+puts the module back as it starts without a patch: every slot empty (`-`),
+the [clock](#the-modules-clock) on its own 120 beats a minute.
 It writes nothing: the stored patches stay,
 and so does the one the module loads at power-up.
 
@@ -871,6 +904,7 @@ cargo probe assign @2 note input=1:note  # an app's port, as the submenu names i
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go
 cargo probe route @1 sub=off   # its routing page from afar: sub=off, burst=d, clock=tr2, clock=1:thru, reset=off
+cargo probe route @1 clock=clkx4  # the module's clock at a ratio (clk, clkx4, clk/2), its reset: rst
 cargo probe set @2 prob 50     # @N names the instance in slot N; a name, the first of that app
 cargo probe focus @2           # show it on the screen; `remove @2` empties the slot
 cargo probe save live.toml     # the whole patch to a file: applets, routes, settings, CV inputs, MELODY's steps

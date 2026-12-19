@@ -13,7 +13,7 @@
 
 use core::fmt::Write as _;
 
-use crate::apps::{AppHost, AppId, MAX_INSTANCES, Wire};
+use crate::apps::{AppHost, AppId, Other, Wire};
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -105,19 +105,20 @@ impl Choice {
 /// One row of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
-    /// The other instance of the links below, by its slot.
-    Other(usize),
+    /// The other end of the links below: an instance, or a shared source.
+    Other(Other),
     /// A link to it.
     Wire(Wire),
 }
 
-/// The rows the slot at `position` lists: each other instance it has a
-/// link with, then those links. [`AppHost::wires`] gives them slot by slot.
+/// The rows the slot at `position` lists: each other instance, or shared
+/// source, it has a link with, then those links. [`AppHost::wires`] gives
+/// them one other at a time.
 fn rows(host: &AppHost, position: usize) -> impl Iterator<Item = Row> + '_ {
-    let mut last = MAX_INSTANCES;
+    let mut last = None;
     host.wires(position).flat_map(move |wire| {
-        let header = (wire.other != last).then_some(Row::Other(wire.other));
-        last = wire.other;
+        let header = (last != Some(wire.other)).then_some(Row::Other(wire.other));
+        last = Some(wire.other);
         header.into_iter().chain(core::iter::once(Row::Wire(wire)))
     })
 }
@@ -261,7 +262,7 @@ impl ReplacePage {
         // every link reads the same way whatever the names.
         let longest = host
             .wires(position)
-            .map(|wire| FONT_5X8.proportional_width_of(wire.own.name(host, position)))
+            .map(|wire| FONT_5X8.proportional_width_of(wire.own.name(host, Other::Slot(position))))
             .max()
             .unwrap_or(0);
         let arrow_column = TEXT_INSET + longest + COLUMN_GAP;
@@ -275,8 +276,13 @@ impl ReplacePage {
                 // the right edge.
                 Row::Other(other) => {
                     let mut name = TextBuf::<16>::new();
-                    let app = host.at(other).map_or("--", |app| app.name());
-                    let _ = write!(name, "{}:{app}", other + 1);
+                    let _ = match other {
+                        Other::Slot(slot) => {
+                            let app = host.at(slot).map_or("--", |app| app.name());
+                            write!(name, "{}:{app}", slot + 1)
+                        }
+                        Other::Shared(source) => name.write_str(source.name()),
+                    };
                     let width = FONT_5X8.proportional_width_of(name.as_str());
                     let left = theirs_column.min(WIDTH_I32 - width).max(TEXT_INSET);
                     text::draw(
@@ -290,7 +296,7 @@ impl ReplacePage {
                     let arrow = if wire.own.is_port() { "->" } else { "<-" };
                     text::draw(
                         frame,
-                        wire.own.name(host, position),
+                        wire.own.name(host, Other::Slot(position)),
                         Point::new(TEXT_INSET, top),
                         style.proportional(),
                     );
@@ -329,7 +335,7 @@ fn step(index: usize, delta: i8, last: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{Choice, LIST_ROWS, ReplacePage, Row, rows};
-    use crate::apps::{AppHost, AppId, End, InputSource, Wire};
+    use crate::apps::{AppHost, AppId, End, InputSource, Other, Wire};
     use crate::buttons::ButtonEvents;
     use crate::framebuffer::FrameBuffer;
     use crate::platform::Button;
@@ -353,19 +359,26 @@ mod tests {
     #[test]
     fn the_links_are_grouped_by_the_other_instance() {
         let host = linked();
-        let wire = |other, own, theirs| Row::Wire(Wire { other, own, theirs });
+        let wire = |slot, own, theirs| {
+            let other = Other::Slot(slot);
+            Row::Wire(Wire { other, own, theirs })
+        };
         let expected = [
-            Row::Other(1),
+            Row::Other(Other::Slot(1)),
             wire(1, End::Port(1), End::Input(0)),
             wire(1, End::Input(0), End::Port(3)),
-            Row::Other(2),
+            Row::Other(Other::Slot(2)),
             wire(2, End::Port(1), End::Input(0)),
         ];
         assert!(rows(&host, 0).eq(expected));
-        assert_eq!(End::Port(1).name(&host, 0), "BURST");
-        assert_eq!(End::Input(0).name(&host, 1), "CLOCK");
-        assert_eq!(End::Port(3).name(&host, 1), "GATE");
-        assert_eq!(End::Port(3).name(&host, 0), "--", "RATCHET has two");
+        assert_eq!(End::Port(1).name(&host, Other::Slot(0)), "BURST");
+        assert_eq!(End::Input(0).name(&host, Other::Slot(1)), "CLOCK");
+        assert_eq!(End::Port(3).name(&host, Other::Slot(1)), "GATE");
+        assert_eq!(
+            End::Port(3).name(&host, Other::Slot(0)),
+            "--",
+            "RATCHET has two"
+        );
     }
 
     #[test]

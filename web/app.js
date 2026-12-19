@@ -587,11 +587,14 @@ function drawRouting() {
   }
   for (let port = 0; port < appView.input_port_count; port += 1) {
     const kind = appView.input_port_trigger(port) ? "TR" : "CV";
-    // OFF, the four jacks of its kind, then the ports that carry a level,
-    // its own included (`1:BURST`, journal/D-048).
+    // OFF, the four jacks of its kind, the module's clock and its reset for a
+    // trigger (`CLKx4`, `RST`), then the ports that carry a level, its own
+    // included (`1:BURST`, journal/D-048).
+    const named = (codes) => Array.from(codes, (code) => [instances.source_label(code), code]);
     const jacks = [["OFF", oc.Instances.off_code()]]
       .concat([0, 1, 2, 3].map((jack) => [`${kind}${jack + 1}`, jack]))
-      .concat(Array.from(instances.lane_codes(), (code) => [instances.source_label(code), code]));
+      .concat(kind === "TR" ? named(oc.Instances.clock_codes()) : [])
+      .concat(named(instances.lane_codes()));
     line(appView.input_pictogram(port), appView.input_port_name(port), "←", jacks,
       instances.input(at, port),
       (jack) => oc.Instances.input_request(at, port, jack));

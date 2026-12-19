@@ -55,7 +55,10 @@ pub use oc_core::profile::Profile;
 /// (journal/D-056); 15 for the module's patch slots and its settings
 /// stored at the host's request (journal/D-060, D-028); 16 for the
 /// screensaver started at the host's request (journal/D-070); 17 for the
-/// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073).
+/// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073); 18 for
+/// an assignment to a port, shaped from then on (journal/D-048), and a
+/// trigger input that reads the module's clock
+/// (journal/D-new-shared-sources).
 pub const VERSION: u16 = 18;
 
 /// The most state bytes one [`Request::SetState`] carries.
@@ -226,8 +229,9 @@ pub enum Request {
     },
     /// Plugs input port `port` of the instance at `instance` into a jack
     /// of its kind (0 for `CV1` or `TR1`) or a port that carries a level,
-    /// its own or another instance's (protocol 11, journal/D-048):
-    /// [`Reply::Instance`].
+    /// its own or another instance's (protocol 11, journal/D-048), or, for
+    /// a trigger input, the module's clock or its reset (protocol 18,
+    /// journal/D-new-shared-sources): [`Reply::Instance`].
     SetInput {
         /// Its position.
         instance: u8,

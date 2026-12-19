@@ -40,6 +40,7 @@ use crate::replace::{Choice, ReplacePage};
 use crate::routing::RoutingPage;
 use crate::screensaver::Screensaver;
 use crate::settings::Settings;
+use crate::shared::page::{Origin, SharedPage};
 use crate::splash::SplashScreen;
 use crate::system::{Line, SystemOutcome, SystemScreen};
 use crate::toast::{Notice, SaveOutcome, Toast};
@@ -147,6 +148,9 @@ enum Screen {
     Routing,
     /// The global settings page (journal/D-054).
     Global,
+    /// The shared sources, from the global page or from an input that reads
+    /// one (journal/D-new-shared-sources).
+    Shared,
     /// The module's patches, from the global page (journal/D-060).
     Patches,
     /// The system settings; the applets play on behind it (journal/D-026,
@@ -180,6 +184,7 @@ pub struct Engine<A, O, D, C, K, S> {
     replace: ReplacePage,
     routing: RoutingPage,
     global: GlobalPage,
+    shared: SharedPage,
     patches: PatchPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
@@ -314,6 +319,7 @@ where
             replace: ReplacePage::new(),
             routing: RoutingPage::new(),
             global: GlobalPage::new(),
+            shared: SharedPage::new(),
             patches: PatchPage::new(),
             system: SystemScreen::new(),
             wizard: CalibrationWizard::new(),
@@ -525,6 +531,7 @@ where
             | Screen::Replace
             | Screen::Routing
             | Screen::Global
+            | Screen::Shared
             | Screen::Patches
             | Screen::System
             | Screen::Screensaver(_)
@@ -723,6 +730,7 @@ where
                 | Screen::Replace
                 | Screen::Routing
                 | Screen::Global
+                | Screen::Shared
                 | Screen::Patches
                 | Screen::Screensaver(_) => {
                     self.screen = Screen::App;
@@ -787,6 +795,7 @@ where
                 }
             }
             Screen::Global => self.route_global(snapshot),
+            Screen::Shared => self.route_shared(snapshot),
             Screen::Patches => self.route_patches(snapshot),
             // Any button or a turn of either encoder wakes the screen, and
             // does nothing else: the applet gets the panel back once that
@@ -812,6 +821,9 @@ where
                     self.open_global();
                 } else if self.move_focus(&snapshot.buttons) {
                     self.routing.open();
+                } else if let Some(source) = self.routing.press(&snapshot.buttons, &self.apps) {
+                    self.shared.open_on(source, Origin::Routing);
+                    self.screen = Screen::Shared;
                 } else {
                     self.routing
                         .update(snapshot.controls.encoder_delta, &mut self.apps);
@@ -900,6 +912,7 @@ where
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
             }
             Screen::Global => self.global.render(self.display.frame_mut()),
+            Screen::Shared => self.shared.render(self.display.frame_mut(), &self.apps),
             Screen::Patches => self.patches.render(self.display.frame_mut()),
             Screen::System => self.system.render(self.display.frame_mut(), self.build_id),
             Screen::Calibration => self.wizard.render(self.display.frame_mut()),
@@ -932,6 +945,7 @@ where
                 | Screen::Replace
                 | Screen::Routing
                 | Screen::Global
+                | Screen::Shared
                 | Screen::Patches
                 | Screen::System
                 | Screen::Calibration
@@ -988,6 +1002,10 @@ where
                 self.toast = Some(Toast::new(Notice::Patch(PatchOutcome::Reset)));
                 self.screen = Screen::App;
             }
+            Some(GlobalOutcome::OpenShared) => {
+                self.shared.open();
+                self.screen = Screen::Shared;
+            }
             Some(GlobalOutcome::OpenPatches) => {
                 self.patches.open();
                 self.screen = Screen::Patches;
@@ -996,6 +1014,22 @@ where
                 self.screen = Screen::Screensaver(Screensaver::new());
             }
             Some(GlobalOutcome::Exit) => self.screen = Screen::App,
+            None => {}
+        }
+    }
+
+    /// Drives the shared sources' page: a long `down` closes it as it does
+    /// the global page, the right switch goes back to where it was opened
+    /// from (journal/D-new-shared-sources).
+    fn route_shared(&mut self, snapshot: &InputSnapshot) {
+        if snapshot.buttons.long_pressed(Button::Down) {
+            self.screen = Screen::App;
+            return;
+        }
+        match self.shared.update(snapshot, &mut self.apps) {
+            Some(Origin::Global) => self.screen = Screen::Global,
+            // Not opened again: the row picked is the one it was left on.
+            Some(Origin::Routing) => self.screen = Screen::Routing,
             None => {}
         }
     }
@@ -1346,6 +1380,12 @@ where
         matches!(self.screen, Screen::Routing)
     }
 
+    /// The routing page, for inspection by tests and host UIs.
+    #[must_use]
+    pub const fn routing_page(&self) -> &RoutingPage {
+        &self.routing
+    }
+
     /// The global settings page, for inspection by tests and host UIs.
     #[must_use]
     pub const fn global_page(&self) -> &GlobalPage {
@@ -1356,6 +1396,19 @@ where
     #[must_use]
     pub const fn global_is_open(&self) -> bool {
         matches!(self.screen, Screen::Global)
+    }
+
+    /// The shared sources' page, for inspection by tests and host UIs.
+    #[must_use]
+    pub const fn shared_page(&self) -> &SharedPage {
+        &self.shared
+    }
+
+    /// Whether the shared sources' page owns the screen
+    /// (journal/D-new-shared-sources).
+    #[must_use]
+    pub const fn shared_is_open(&self) -> bool {
+        matches!(self.screen, Screen::Shared)
     }
 
     /// Whether the screensaver has the screen (journal/D-070).

@@ -87,7 +87,7 @@ fn open_setup(engine: &mut MockEngine) {
 /// `EXIT` (journal/D-054, revision of 2026-12-05).
 fn open_calibration(engine: &mut MockEngine) {
     long_down(engine);
-    turn(engine, 0, 3);
+    turn(engine, 0, 4);
     assert_eq!(engine.global_page().line(), GlobalLine::Calibrate);
     tap(engine, Button::LeftEncoder);
     assert!(engine.calibration_is_open());

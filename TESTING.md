@@ -1342,10 +1342,10 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 ### 9.3o — Patches on the module (journal/D-060)
 
 1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`, and `SETUP`
-   no longer has a `CALIBRATE` line. The right encoder's click does nothing on this page;
-   the left encoder's on `EXIT` goes back to the applet. Click
-   `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
+   `PATCH RESET`, `CLOCK`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`,
+   and `SETUP` no longer has a `CALIBRATE` line. The right encoder's click
+   does nothing on this page; the left encoder's on `EXIT` goes back to the
+   applet. Click `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
    then `EXIT`, which the left encoder's click leaves and the right one's
    does not.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
@@ -1621,6 +1621,30 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 7. A patch saved with `MORTAR` in a slot, a few hits played, then the patch
    loaded again (`PATCHES`): no kick at the load, the next trigger plays.
    `LEVEL` under a fast LFO (`Mul`) during a long hit: no 1 kHz buzz.
+
+### 9.3v — Shared sources (journal/D-new-shared-sources)
+
+1. The internal clock: `RATCHET` in slot 1, `BURST` on A, a scope on it. Its
+   routing page (long `up`): `CLOCK` turned past `TR4` reads `CLKx1`, then
+   `RST`. On `CLK`, the right click lights `x1`; turned to `x4`, A gives
+   eight bursts a second, with nothing plugged into `TR1`.
+2. The clock's page from there: the left click on the row opens `CLK`; `BPM`
+   turned from 120 to 60 halves what A gives as it turns. The right click
+   comes back to `RATCHET`'s routing page, the same row picked. The same page
+   from a long `down`, `CLOCK`, a left click on `CLK`: its right click goes
+   back to `SHARED`, then to the global page.
+3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
+   `PPB` 1: the scope shows four bursts a period, the first on the edge.
+   The wave unplugged: A stops within four periods; plugged back, it starts
+   on an edge. The wave's rate moved slowly between 1 and 4 Hz for a minute:
+   still four bursts a period.
+4. Phase and reset: `MELODY` in slot 2 on `CLKx4`, `RATCHET` on `CLK`;
+   `RESET` of the clock on `TR2`, `MELODY`'s `RESET` on `RST`. A trigger on
+   `TR2` in the middle of a beat: both start again together, `MELODY` from
+   its first step.
+5. No pulse lost: `SOURCE` on `TR1`, a clock at 24 pulses a beat and 120 BPM
+   (48 Hz), `PPB` 24, `MELODY` 16 steps on `CLKx4` beside the source's own
+   sixteenths on a scope: in phase after ten minutes.
 
 ### 9.4 — Calibration
 

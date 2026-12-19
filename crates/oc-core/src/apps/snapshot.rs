@@ -213,6 +213,7 @@ impl AppHost {
             self.select_at(position, AppId::Nothing);
         }
         self.focus = 0;
+        self.reset_clock();
     }
 
     /// Puts the patch in `bytes` in the place of the one playing, in the
@@ -260,6 +261,7 @@ impl AppHost {
             self.select_at(position, id);
             self.assigns.clear(owner_at(position));
         }
+        self.reset_clock();
         for position in 0..MAX_INSTANCES {
             let ports = self.slots[position].instance.app().output_ports().len();
             for port in 0..ports {

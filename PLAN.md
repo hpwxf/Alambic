@@ -102,10 +102,9 @@ Les décisions actées sont listées par [l'index du journal](journal/README.md#
 
 Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
 
-* 28c — horloge `CLK`, page `SHARED` ;
 * 28d — cases `NUM`, `VOLT`, `LFO`, `ENV` ;
 * 28e — cases `S&H`, `VCA` ;
 * 28f — patch, fichier, protocole, sonde, page web ;
 * 28g — guides, essai sur le module, clôture.
 
-Faits (28a, 28b) : [avancement](docs/plan/avancement/etape-28.md).
+Faits (28a à 28c) : [avancement](docs/plan/avancement/etape-28.md).

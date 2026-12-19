@@ -8,7 +8,7 @@
 ticks 1320
 20   button down down
 1100 button down up
-1180 encoder 1 +3
+1180 encoder 1 +4
 1200 button left down
 1206 button left up
 1230 button down down

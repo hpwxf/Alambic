@@ -74,7 +74,7 @@ use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
 use crate::apps::weave::WeaveApp;
-pub use crate::apps::wires::{End, Wire};
+pub use crate::apps::wires::{End, Other, Wire};
 use crate::arena::Memory;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
@@ -87,6 +87,7 @@ use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
 use crate::render_cache::RenderCache;
+use crate::shared::clock::{ClockSettings, PulseReader, Ratio, SharedClock};
 
 /// The most bytes an applet's own state takes ([`App::save_state`],
 /// journal/D-050).
@@ -252,9 +253,10 @@ pub const INTERNAL_TRIGGER_MV: MilliVolts = 1_000;
 
 /// What an input port reads (journal/D-046, D-048): a jack of its kind, by
 /// its index (0 for `CV1` or `TR1`), output port `port` of the instance in
-/// slot `slot`, its own included, which must carry a level, or nothing:
-/// `OFF`, so that a port the patch does not use (a `RESET`) leaves every
-/// jack to the others.
+/// slot `slot`, its own included, which must carry a level, the module's
+/// clock or its reset for a trigger input (journal/D-new-shared-sources), or
+/// nothing: `OFF`, so that a port the patch does not use (a `RESET`) leaves
+/// every jack to the others. A patch holds them: a new one goes last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputSource {
     /// A jack of the port's kind, from 0.
@@ -268,6 +270,11 @@ pub enum InputSource {
     },
     /// Nothing: a CV input at 0 V, a trigger input low.
     Off,
+    /// The module's clock, at a ratio: a trigger input's only.
+    Clock(Ratio),
+    /// `RST`, high just after the module's clock starts from its first beat:
+    /// a trigger input's only.
+    ClockReset,
 }
 
 impl InputSource {
@@ -290,18 +297,20 @@ impl InputSource {
     }
 
     /// The level it carries on `input`: a CV jack's, or what the port
-    /// published on its bus, 0 V for one not offered.
+    /// published on its bus, 0 V for one not offered, or for the clock,
+    /// which only a trigger input reads.
     fn level(self, input: &InputSnapshot) -> MilliVolts {
         match self {
             Self::Jack(jack) => input.cv.get(usize::from(jack)).copied().unwrap_or(0),
             Self::Lane { slot, port } => input.bus.level(usize::from(slot), usize::from(port)),
-            Self::Off => 0,
+            Self::Off | Self::Clock(_) | Self::ClockReset => 0,
         }
     }
 
-    /// Whether it is high on `input`: a trigger jack's state, a port's
-    /// level from [`INTERNAL_TRIGGER_MV`], or `rest` for nothing.
-    fn high(self, input: &InputSnapshot, rest: bool) -> bool {
+    /// Whether it is high on `input`: a trigger jack's state, or a port's
+    /// level from [`INTERNAL_TRIGGER_MV`]. The clock's pulses are its
+    /// readers' to count ([`PulseReader`]).
+    pub(crate) fn high(self, input: &InputSnapshot) -> bool {
         match self {
             Self::Jack(jack) => input
                 .triggers
@@ -309,8 +318,22 @@ impl InputSource {
                 .copied()
                 .unwrap_or(false),
             Self::Lane { .. } => self.level(input) >= INTERNAL_TRIGGER_MV,
-            Self::Off => rest,
+            Self::Off | Self::Clock(_) | Self::ClockReset => false,
         }
+    }
+
+    /// The slot and the port it reads, if it reads one.
+    const fn lane_read(self) -> Option<(u8, u8)> {
+        match self {
+            Self::Lane { slot, port } => Some((slot, port)),
+            Self::Jack(_) | Self::Off | Self::Clock(_) | Self::ClockReset => None,
+        }
+    }
+
+    /// Whether it is one the module's clock gives.
+    #[must_use]
+    pub const fn is_clock(self) -> bool {
+        matches!(self, Self::Clock(_) | Self::ClockReset)
     }
 }
 
@@ -325,6 +348,10 @@ pub const MAX_TRIGGER_DELAY: u8 = 63;
 /// It moves on every tick whatever the delay, so that a delay changed while
 /// playing reads the past at once.
 type TriggerHistory = [u64; TRIGGER_CHANNELS];
+
+/// What each trigger lane of an instance has given of the module's clock
+/// (journal/D-new-shared-sources).
+type Pulses = [PulseReader; TRIGGER_CHANNELS];
 
 /// Pushes this tick's trigger levels of `seen` into `history`, then
 /// replaces each by its level `delay` ticks ago. The level is delayed, not
@@ -399,16 +426,31 @@ impl InputRoute {
         self.rests.get(lane).copied().unwrap_or(Rest::Low)
     }
 
-    /// Whether trigger lane `lane` is high on `input`.
-    fn trigger_high(&self, lane: usize, input: &InputSnapshot) -> bool {
-        let source = self.triggers[lane];
-        match (source, self.rests[lane]) {
-            (InputSource::Off, Rest::Follows(other)) => self
-                .triggers
-                .get(usize::from(other))
-                .is_some_and(|followed| followed.high(input, false)),
-            (source, rest) => source.high(input, rest == Rest::High),
-        }
+    /// Whether each trigger lane is high on `input`, `pulses` counting what
+    /// each has given of `clock`.
+    fn triggers_high(
+        &self,
+        input: &InputSnapshot,
+        clock: &SharedClock,
+        pulses: &mut Pulses,
+    ) -> [bool; TRIGGER_CHANNELS] {
+        let read: [bool; TRIGGER_CHANNELS] = core::array::from_fn(|lane| {
+            if let InputSource::Clock(ratio) = self.triggers[lane] {
+                return pulses[lane].read(clock, ratio);
+            }
+            pulses[lane] = PulseReader::IDLE;
+            match self.triggers[lane] {
+                InputSource::ClockReset => clock.reset_is_high(),
+                source => source.high(input),
+            }
+        });
+        core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
+            (InputSource::Off, Rest::High) => true,
+            (InputSource::Off, Rest::Follows(other)) => {
+                read.get(usize::from(other)).copied().unwrap_or(false)
+            }
+            _ => read[lane],
+        })
     }
 
     /// What lane `lane` of `kind` reads.
@@ -426,13 +468,17 @@ impl InputRoute {
     pub fn jack(&self, kind: InputKind, lane: usize) -> Option<usize> {
         match self.source(kind, lane)? {
             InputSource::Jack(jack) => Some(usize::from(jack)),
-            InputSource::Lane { .. } | InputSource::Off => None,
+            InputSource::Lane { .. }
+            | InputSource::Off
+            | InputSource::Clock(_)
+            | InputSource::ClockReset => None,
         }
     }
 
     /// Plugs lane `lane` of `kind` into `source`; `false`, and nothing
-    /// changes, for a lane, a jack or a port past the last. Whether the
-    /// port may be read is the caller's to check.
+    /// changes, for a lane, a jack or a port past the last, a ratio the
+    /// clock does not give, or the clock on a CV lane. Whether the port may
+    /// be read is the caller's to check.
     pub fn set(&mut self, kind: InputKind, lane: usize, source: InputSource) -> bool {
         let valid = match source {
             InputSource::Jack(jack) => usize::from(jack) < CV_CHANNELS,
@@ -440,6 +486,8 @@ impl InputRoute {
                 InputSource::lane(usize::from(slot), usize::from(port)).is_some()
             }
             InputSource::Off => true,
+            InputSource::Clock(ratio) => kind == InputKind::Trigger && ratio.is_known(),
+            InputSource::ClockReset => kind == InputKind::Trigger,
         };
         let lanes = match kind {
             InputKind::Cv => &mut self.cv,
@@ -481,18 +529,24 @@ impl InputRoute {
             .chain(&self.triggers)
             .filter_map(|source| match source {
                 InputSource::Lane { slot, .. } => Some(usize::from(*slot)),
-                InputSource::Jack(_) | InputSource::Off => None,
+                InputSource::Jack(_)
+                | InputSource::Off
+                | InputSource::Clock(_)
+                | InputSource::ClockReset => None,
             })
     }
 
-    /// `input` as an instance with this map sees it, its bus already the
-    /// instance's.
-    #[must_use]
-    pub fn apply(&self, input: &InputSnapshot) -> InputSnapshot {
-        let mut seen = *input;
-        seen.cv = self.cv.map(|source| source.level(input));
-        seen.triggers = core::array::from_fn(|lane| self.trigger_high(lane, input));
-        seen
+    /// `seen`, the module's inputs with the bus as the instance finds it,
+    /// becomes what an instance with this map reads, `pulses` counting what
+    /// each of its trigger lanes has given of `clock`.
+    fn apply(&self, seen: &mut InputSnapshot, clock: &SharedClock, pulses: &mut Pulses) {
+        if *self == Self::IDENTITY {
+            *pulses = [PulseReader::IDLE; TRIGGER_CHANNELS];
+            return;
+        }
+        let triggers = self.triggers_high(seen, clock, pulses);
+        seen.cv = self.cv.map(|source| source.level(seen));
+        seen.triggers = triggers;
     }
 }
 
@@ -1165,6 +1219,7 @@ struct Slot {
     instance: Instance,
     route: Route,
     inputs: InputRoute,
+    pulses: Pulses,
     history: TriggerHistory,
 }
 
@@ -1176,6 +1231,7 @@ impl Slot {
         instance: Instance::NOTHING,
         route: Route::OFF,
         inputs: InputRoute::IDENTITY,
+        pulses: [PulseReader::IDLE; TRIGGER_CHANNELS],
         history: [0; TRIGGER_CHANNELS],
     };
 
@@ -1230,6 +1286,9 @@ pub struct AppHost {
     /// The slot that holds the arena's lease, until its instance is
     /// replaced (journal/D-062).
     lease: Option<usize>,
+    /// The module's clock, which any trigger input may read
+    /// (journal/D-new-shared-sources).
+    clock: SharedClock,
 }
 
 impl AppHost {
@@ -1246,6 +1305,7 @@ impl AppHost {
         trigger_delay: 0,
         assigns: AssignPool::new(),
         lease: None,
+        clock: SharedClock::new(),
     };
 
     /// Every slot empty, as the module starts without a patch (journal/D-060,
@@ -1435,6 +1495,7 @@ impl AppHost {
         let slot = &mut self.slots[position];
         slot.route = Route::OFF;
         slot.history = [0; TRIGGER_CHANNELS];
+        slot.pulses = [PulseReader::IDLE; TRIGGER_CHANNELS];
         slot.instance.restart(id);
         slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
         slot.tell_inputs();
@@ -1615,6 +1676,56 @@ impl AppHost {
         Ok(inputs)
     }
 
+    /// The module's clock (journal/D-new-shared-sources).
+    #[must_use]
+    pub const fn clock(&self) -> &SharedClock {
+        &self.clock
+    }
+
+    /// Gives the module's clock its settings. A port it already reads is
+    /// kept, its applet gone or not (`KEEP` on the page `REPLACE`,
+    /// journal/D-048): its other settings must still turn.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSuch`] for a source or a reset it cannot newly read, a
+    /// jack or a port past the last, a port that carries sound, the clock
+    /// itself;
+    /// [`Refused::OutOfRange`] for a tempo or a count of pulses it cannot
+    /// take. Nothing has changed then.
+    pub fn set_clock(&mut self, settings: ClockSettings) -> Result<(), Refused> {
+        let before = *self.clock.settings();
+        for (source, held) in [
+            (settings.source, before.source),
+            (settings.reset, before.reset),
+        ] {
+            let read = match source {
+                _ if source == held => true,
+                InputSource::Off => true,
+                InputSource::Jack(jack) => usize::from(jack) < TRIGGER_CHANNELS,
+                InputSource::Lane { slot, port } => {
+                    self.bus().offers(usize::from(slot), usize::from(port))
+                }
+                InputSource::Clock(_) | InputSource::ClockReset => false,
+            };
+            if !read {
+                return Err(Refused::NoSuch);
+            }
+        }
+        if !settings.in_range() {
+            return Err(Refused::OutOfRange);
+        }
+        self.clock.set(settings);
+        Ok(())
+    }
+
+    /// Puts the module's clock back as it starts without a patch: internal,
+    /// at 120 beats per minute, from its first beat.
+    fn reset_clock(&mut self) {
+        self.clock.set(ClockSettings::DEFAULT);
+        self.clock.restart();
+    }
+
     /// The slot and port that reach `output`, if any.
     fn holder(&self, output: CvChannel) -> Option<(usize, usize)> {
         for (slot, held) in self.slots.iter().enumerate() {
@@ -1695,6 +1806,11 @@ impl AppHost {
         let pool = &mut self.assigns;
         let levels = &mut self.levels;
         let lease = &mut self.lease;
+        // Before the applets, so that its pulses reach them within the tick:
+        // what it reads of their ports is the last tick's.
+        input.bus = Bus::new(*levels, outputs);
+        self.clock.advance(&input);
+        let clock = &self.clock;
         for index in order {
             let slot = &mut self.slots[index];
             let frozen = edited.as_ref().is_some_and(|(at, _)| *at == index);
@@ -1708,9 +1824,7 @@ impl AppHost {
             // An assignment names the jack it reads, not the input map
             // (journal/D-046): the pool reads the jacks as they come.
             let jacks = seen;
-            if slot.inputs != InputRoute::IDENTITY {
-                seen = slot.inputs.apply(&seen);
-            }
+            slot.inputs.apply(&mut seen, clock, &mut slot.pulses);
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
             app.hold_draws(frozen);
@@ -1910,7 +2024,10 @@ mod tests {
 
     #[test]
     fn a_port_routed_nowhere_reads_its_rest() {
-        use super::{InputKind, InputPort, InputRoute, InputSource, Rest};
+        use super::{
+            InputKind, InputPort, InputRoute, InputSource, PulseReader, Rest, SharedClock,
+        };
+        use crate::platform::TRIGGER_CHANNELS;
         let ports = [
             InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
             InputPort::new("STRIKE", InputKind::Trigger, 3)
@@ -1921,21 +2038,26 @@ mod tests {
         let mut route = InputRoute::for_ports(&ports);
         let mut input = snapshot(0, 0);
         input.triggers = [true, true, false, false];
-        let seen = route.apply(&input);
+        let triggers = |route: &InputRoute, input: &InputSnapshot| {
+            let mut seen = *input;
+            let mut pulses = [PulseReader::IDLE; TRIGGER_CHANNELS];
+            route.apply(&mut seen, &SharedClock::new(), &mut pulses);
+            seen.triggers
+        };
         assert_eq!(
-            seen.triggers,
+            triggers(&route, &input),
             [true, false, false, true],
             "GATE on TR1, RESET off and low, STRIKE following GATE's TR1"
         );
         // STRIKE follows GATE wherever it goes; GATE at OFF reads high, but
         // STRIKE follows its source, which is nothing.
         route.set(InputKind::Trigger, 0, InputSource::Jack(2));
-        assert!(!route.apply(&input).triggers[3]);
+        assert!(!triggers(&route, &input)[3]);
         input.triggers[2] = true;
-        assert!(route.apply(&input).triggers[3]);
+        assert!(triggers(&route, &input)[3]);
         route.set(InputKind::Trigger, 0, InputSource::Off);
-        let seen = route.apply(&input);
-        assert!(seen.triggers[0] && !seen.triggers[3]);
+        let seen = triggers(&route, &input);
+        assert!(seen[0] && !seen[3]);
     }
 
     #[test]

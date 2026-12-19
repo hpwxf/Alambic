@@ -8,9 +8,10 @@
 use oc_core::apps::{InputKind, PortSignal};
 use oc_core::fmt::TextBuf;
 use oc_core::modulation::{AssignLine, Source};
+use oc_core::shared::clock::Ratio;
 use oc_probe::apps::{
-    INPUT_FIELDS, PortNames, centered, edit_text, input_text, parse_input_field, parse_value,
-    source_text, value_text,
+    INPUT_FIELDS, PortNames, centered, edit_text, input_source_text, input_text, parse_input_field,
+    parse_value, source_text, value_text,
 };
 use oc_probe::client::{
     AppDescription, AppEntry, InputEntry, InputPortEntry, InstanceEntry, OutputPortEntry, SpecEntry,
@@ -235,6 +236,18 @@ impl Instances {
         OFF_CODE
     }
 
+    /// The codes of what a trigger input can read of the module's clock: each
+    /// ratio, slowest first, then its reset (journal/D-new-shared-sources).
+    #[must_use]
+    pub fn clock_codes() -> Vec<u8> {
+        Ratio::ALL
+            .into_iter()
+            .map(InputSource::Clock)
+            .chain([InputSource::ClockReset])
+            .map(source_code)
+            .collect()
+    }
+
     /// The codes of the ports an input can read besides the jacks, slot by
     /// slot: those that carry a level, its own instance's included
     /// (journal/D-048).
@@ -255,16 +268,14 @@ impl Instances {
             .collect()
     }
 
-    /// How the routing page names what input `code` reads, for an
-    /// instance's port: its slot and name, `1:BURST`.
+    /// How the routing page names what input `code` reads: an instance's
+    /// port by its slot and name, `1:BURST`, the module's clock by its ratio,
+    /// `CLKx4`.
     #[must_use]
     pub fn source_label(&self, code: u8) -> String {
-        match code_source(code) {
-            Some(InputSource::Lane { slot, port }) => {
-                source_text(Source::Lane { slot, port }, &PortNames::of(&self.instances))
-            }
-            _ => String::new(),
-        }
+        code_source(code).map_or_else(String::new, |source| {
+            input_source_text(source, true, &PortNames::of(&self.instances))
+        })
     }
 
     /// The ports an input can read, as the module's submenu names them
@@ -341,21 +352,40 @@ impl Instances {
 /// The code of `OFF` (see [`source_code`]).
 const OFF_CODE: u8 = u8::MAX;
 
+/// The code of the clock's reset, past every port's (see [`source_code`]).
+const RESET_CODE: u8 = 63;
+
+/// The code of the clock at its slowest ratio (see [`source_code`]).
+const CLOCK_CODE: u8 = 64;
+
 /// How the page names an input's source to the script, in one number: a
-/// jack 0 to 3, an instance's port 4 and up, four per slot,
+/// jack 0 to 3, an instance's port 4 and up, four per slot, the clock's
+/// reset [`RESET_CODE`], the clock [`CLOCK_CODE`] and up, a ratio each,
 /// [`OFF_CODE`] for nothing.
 fn source_code(source: InputSource) -> u8 {
     match source {
         InputSource::Jack(jack) => jack,
         InputSource::Lane { slot, port } => 4 + slot * 4 + port,
         InputSource::Off => OFF_CODE,
+        InputSource::ClockReset => RESET_CODE,
+        InputSource::Clock(ratio) => Ratio::ALL
+            .iter()
+            .position(|&known| known == ratio)
+            .and_then(|rank| u8::try_from(rank).ok())
+            .map_or(OFF_CODE, |rank| CLOCK_CODE + rank),
     }
 }
 
 /// The source `code` names (see [`source_code`]), `None` past the last.
 fn code_source(code: u8) -> Option<InputSource> {
-    if code == OFF_CODE {
-        return Some(InputSource::Off);
+    match code {
+        OFF_CODE => return Some(InputSource::Off),
+        RESET_CODE => return Some(InputSource::ClockReset),
+        CLOCK_CODE.. => {
+            let ratio = Ratio::ALL.get(usize::from(code - CLOCK_CODE))?;
+            return Some(InputSource::Clock(*ratio));
+        }
+        _ => {}
     }
     match code.checked_sub(4) {
         None => Some(InputSource::Jack(code)),
@@ -1342,6 +1372,35 @@ mod tests {
         after.absorb(&routed);
         assert_eq!(after.output(0, 2), 1, "SUB on B");
         assert!(!after.is_whole(), "one slot is not the list");
+    }
+
+    #[test]
+    fn a_trigger_input_reads_the_clock_by_each_of_its_codes() {
+        use super::Instances;
+
+        let mut module = Module::running(AppId::Ratchet);
+        let codes = Instances::clock_codes();
+        let mut labels = Vec::new();
+        for &code in &codes {
+            let [plugged] = module
+                .send(&Instances::input_request(0, 0, code))
+                .try_into()
+                .unwrap();
+            let mut instances = Instances::new();
+            instances.absorb(&plugged);
+            assert_eq!(instances.input(0, 0), code, "taken, and read back");
+            labels.push(instances.source_label(code));
+        }
+        assert_eq!(labels.first().map(String::as_str), Some("CLK/64"));
+        assert!(labels.iter().any(|label| label == "CLKx4"));
+        assert_eq!(labels.last().map(String::as_str), Some("RST"));
+        let mut taken = codes;
+        taken.extend(0..20);
+        taken.push(Instances::off_code());
+        let count = taken.len();
+        taken.sort_unstable();
+        taken.dedup();
+        assert_eq!(taken.len(), count, "no code names two sources");
     }
 
     #[test]

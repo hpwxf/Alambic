@@ -9,9 +9,15 @@
 //! owning the outputs: every applet keeps running behind it. The left
 //! encoder picks a row, the right one turns it: an output steps through
 //! `OFF` and `A` to `D`, skipping the jacks another port holds, an input
-//! through the four jacks of its kind, which any applet may share. The
-//! right encoder stops at the ends rather than wrapping round, so a quick
-//! turn down always lands on `OFF`, first, and one up on the last free jack.
+//! through the four jacks of its kind, which any applet may share, then, for
+//! a trigger, the module's clock and its reset (`CLK`, `RST`,
+//! journal/D-new-shared-sources), then the instances' ports. The right
+//! encoder stops at the ends rather than wrapping round, so a quick turn
+//! down always lands on `OFF`, first, and one up on the last free jack.
+//!
+//! On a row that reads the clock, the right switch gives the right encoder
+//! to its ratio (`CLKx4`), and back; the left one opens the clock's own page
+//! ([`crate::shared::page`]).
 //!
 //! Each row starts with a pictogram of the signal its port carries: a sine
 //! for a sound, a staircase for a control voltage, a pulse for a trigger
@@ -20,15 +26,18 @@
 use core::fmt::Write as _;
 
 use crate::apps::{AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, PortSignal, Rest};
+use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
 use crate::gfx::controls::{
     LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track, scroll_window,
 };
 use crate::gfx::pictogram::Pictogram;
-use crate::gfx::{Ink, Point};
+use crate::gfx::{Ink, Point, fill_rect};
 use crate::modulation::Source;
-use crate::platform::{CV_CHANNELS, CvChannel};
+use crate::platform::{Button, CV_CHANNELS, CvChannel};
+use crate::shared::SharedId;
+use crate::shared::clock::Ratio;
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, TextStyle};
 use crate::walk::Walk;
@@ -70,21 +79,31 @@ pub enum RouteRow {
 }
 
 /// The routing page.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct RoutingPage {
     cursor: usize,
+    /// Whether the right encoder turns the ratio of the row picked, which
+    /// reads the clock, rather than what the row reads.
+    on_ratio: bool,
+    /// The ratio the row picked last read the clock at, for it to come back
+    /// to when the right encoder passes over the clock.
+    ratio: Ratio,
 }
 
 impl RoutingPage {
     /// A page with its first row picked.
     #[must_use]
     pub const fn new() -> Self {
-        Self { cursor: 0 }
+        Self {
+            cursor: 0,
+            on_ratio: false,
+            ratio: Ratio::ONE,
+        }
     }
 
     /// Opens on the first row.
     pub const fn open(&mut self) {
-        self.cursor = 0;
+        *self = Self::new();
     }
 
     /// How many rows the applet with the focus has: its outputs, then its
@@ -110,6 +129,45 @@ impl RoutingPage {
         Self::row(host, self.cursor)
     }
 
+    /// What input port `port` of the applet with the focus reads.
+    fn source(host: &AppHost, port: usize) -> Option<InputSource> {
+        let spec = host.focused().input_ports().get(port)?;
+        host.inputs_at(host.focus())?.source(spec.kind, spec.lane)
+    }
+
+    /// The ratio the row picked reads the clock at, if it reads it.
+    fn ratio(&self, host: &AppHost) -> Option<Ratio> {
+        match self.selected(host) {
+            RouteRow::Input(port) => match Self::source(host, port)? {
+                InputSource::Clock(ratio) => Some(ratio),
+                _ => None,
+            },
+            RouteRow::Output(_) => None,
+        }
+    }
+
+    /// Whether the right encoder turns the ratio of the row picked.
+    #[must_use]
+    pub const fn on_ratio(&self) -> bool {
+        self.on_ratio
+    }
+
+    /// Feeds one tick of the encoders' switches: the right one gives the
+    /// right encoder to the ratio of a row that reads the clock, and back;
+    /// the left one asks for the page of the shared source the row picked
+    /// reads.
+    pub fn press(&mut self, buttons: &ButtonEvents, host: &AppHost) -> Option<SharedId> {
+        if buttons.pressed(Button::RightEncoder) {
+            self.on_ratio = !self.on_ratio && self.ratio(host).is_some();
+        }
+        let RouteRow::Input(port) = self.selected(host) else {
+            return None;
+        };
+        Self::source(host, port)
+            .and_then(SharedId::of)
+            .filter(|_| buttons.pressed(Button::LeftEncoder))
+    }
+
     /// Feeds one tick of encoder movement: the left one picks a row,
     /// wrapping; the right one turns the row picked by as many steps.
     pub fn update(&mut self, deltas: [i8; 2], host: &mut AppHost) {
@@ -120,15 +178,31 @@ impl RoutingPage {
         // One list scrolling on one screen: round
         // (journal/D-069).
         self.cursor = Walk::round(len).moved(self.cursor, i32::from(deltas[0]));
+        if deltas[0] != 0 {
+            self.on_ratio = false;
+            self.ratio = Ratio::ONE;
+        }
         let turns = deltas[1];
         if turns == 0 {
             return;
         }
-        let step = if turns > 0 { 1 } else { -1 };
-        for _ in 0..turns.unsigned_abs() {
-            match Self::row(host, self.cursor) {
-                RouteRow::Output(port) => Self::step_output(host, port, step),
-                RouteRow::Input(port) => Self::step_input(host, port, step),
+        if self.on_ratio
+            && let RouteRow::Input(port) = Self::row(host, self.cursor)
+            && let Some(ratio) = self.ratio(host)
+        {
+            let turned = InputSource::Clock(ratio.stepped(i32::from(turns)));
+            let _ = host.set_input(host.focus(), port, turned);
+            return;
+        }
+        match Self::row(host, self.cursor) {
+            RouteRow::Output(port) => {
+                for _ in 0..turns.unsigned_abs() {
+                    Self::step_output(host, port, i32::from(turns.signum()));
+                }
+            }
+            RouteRow::Input(port) => {
+                self.ratio = self.ratio(host).unwrap_or(self.ratio);
+                Self::step_input(host, port, i32::from(turns), self.ratio);
             }
         }
     }
@@ -158,11 +232,10 @@ impl RoutingPage {
         }
     }
 
-    /// Moves input port `port` to the next of what it can read, staying put
-    /// at the first and the last: `OFF`, the four jacks of its kind, then the
-    /// ports the instances offer, its own included, slot by slot
-    /// (journal/D-048).
-    fn step_input(host: &mut AppHost, port: usize, step: i32) {
+    /// Moves input port `port` by `steps` through what it can read, the clock
+    /// at `ratio`, staying put at the first and the last
+    /// ([`Choices::for_port`]).
+    fn step_input(host: &mut AppHost, port: usize, steps: i32, ratio: Ratio) {
         let position = host.focus();
         let Some(spec) = host.focused().input_ports().get(port).copied() else {
             return;
@@ -170,15 +243,12 @@ impl RoutingPage {
         let Some(inputs) = host.inputs_at(position) else {
             return;
         };
-        let (choices, count) = input_choices(host);
         let current = inputs.source(spec.kind, spec.lane);
-        let index = choices[..count]
-            .iter()
-            .position(|&choice| Some(choice) == current)
-            .unwrap_or(0);
-        let last = i32::try_from(count).unwrap_or(1) - 1;
-        let next = (i32::try_from(index).unwrap_or(0) + step).clamp(0, last);
-        let _ = host.set_input(position, port, choices[usize::try_from(next).unwrap_or(0)]);
+        let next = match Choices::for_port(host, spec.kind).stepped(current, steps) {
+            InputSource::Clock(_) => InputSource::Clock(ratio),
+            next => next,
+        };
+        let _ = host.set_input(position, port, next);
     }
 
     /// First row shown, so that the one picked stays on screen.
@@ -305,33 +375,99 @@ impl RoutingPage {
             );
             text::draw(frame, arrow, Point::new(arrow_column, top), style);
             text::draw(frame, jack.as_str(), Point::new(jack_column, top), style);
+            if picked
+                && self.on_ratio
+                && let Some(ratio) = self.ratio(host)
+            {
+                let name = FONT_5X8.width_of(CLOCK_NAME);
+                draw_turned(frame, ratio, Point::new(jack_column + name, top));
+            }
         }
     }
 }
 
-/// The most an input port can read: nothing, the four jacks of its kind,
-/// and every lane of every instance.
-const MAX_CHOICES: usize = 1 + CV_CHANNELS + MAX_INSTANCES * CV_CHANNELS;
-
-/// What an input can read, in the order the right encoder turns them, and
-/// how many.
-fn input_choices(host: &AppHost) -> ([InputSource; MAX_CHOICES], usize) {
-    let mut choices = [InputSource::Off; MAX_CHOICES];
-    // `OFF` first, as an output's: a quick turn down frees every jack.
-    let mut count = 1;
-    let jacks = (0..CV_CHANNELS).filter_map(InputSource::jack);
-    let bus = host.bus();
-    let lanes = bus.sources().filter_map(|source| match source {
-        Source::Lane { slot, port } => InputSource::lane(usize::from(slot), usize::from(port)),
-        Source::Jack(_) => None,
-    });
-    for choice in jacks.chain(lanes) {
-        if count < MAX_CHOICES {
-            choices[count] = choice;
-            count += 1;
-        }
+impl Default for RoutingPage {
+    fn default() -> Self {
+        Self::new()
     }
-    (choices, count)
+}
+
+/// Draws `ratio` at `at` as what the right encoder turns: alone lit on its
+/// row's inverse video.
+fn draw_turned(frame: &mut FrameBuffer, ratio: Ratio, at: Point) {
+    let mut shown = TextBuf::<8>::new();
+    let _ = write!(shown, "{ratio}");
+    let width = FONT_5X8.width_of(shown.as_str()) + 1;
+    fill_rect(frame, at.x, at.y, width, ROW_HEIGHT, Ink::Dark);
+    text::draw(frame, shown.as_str(), at, TextStyle::lit(&FONT_5X8));
+}
+
+/// How the clock is named, its ratio after it.
+const CLOCK_NAME: &str = "CLK";
+
+/// The most an input can read: nothing, the four jacks of its kind, the
+/// clock and its reset, and every lane of every instance.
+const MAX_CHOICES: usize = 1 + CV_CHANNELS + 2 + MAX_INSTANCES * CV_CHANNELS;
+
+/// What an input can read, in the order the right encoder turns them.
+pub(crate) struct Choices {
+    list: [InputSource; MAX_CHOICES],
+    count: usize,
+}
+
+impl Choices {
+    /// What an input port of `kind` can read: `OFF` first, as an output's (a
+    /// quick turn down frees every jack), the four jacks of its kind, the
+    /// clock and its reset for a trigger, then the ports the instances
+    /// offer, its own included, slot by slot (journal/D-048).
+    fn for_port(host: &AppHost, kind: InputKind) -> Self {
+        Self::of(host, kind == InputKind::Trigger)
+    }
+
+    /// What the clock itself can follow, or be reset by: a trigger input's
+    /// choices but its own pulses.
+    pub(crate) fn for_clock(host: &AppHost) -> Self {
+        Self::of(host, false)
+    }
+
+    /// `OFF`, the jacks, the clock and its reset if `clock`, then the ports.
+    fn of(host: &AppHost, clock: bool) -> Self {
+        let mut choices = Self {
+            list: [InputSource::Off; MAX_CHOICES],
+            count: 1,
+        };
+        let jacks = (0..CV_CHANNELS).filter_map(InputSource::jack);
+        let shared = [InputSource::Clock(Ratio::ONE), InputSource::ClockReset];
+        let shared = shared.into_iter().filter(|_| clock);
+        let bus = host.bus();
+        let lanes = bus.sources().filter_map(|source| match source {
+            Source::Lane { slot, port } => InputSource::lane(usize::from(slot), usize::from(port)),
+            Source::Jack(_) => None,
+        });
+        for choice in jacks.chain(shared).chain(lanes) {
+            if let Some(place) = choices.list.get_mut(choices.count) {
+                *place = choice;
+                choices.count += 1;
+            }
+        }
+        choices
+    }
+
+    /// The choice `steps` after `current`, stopping at the ends; from the
+    /// first for one that is no longer among them. The clock keeps its
+    /// place whatever its ratio.
+    pub(crate) fn stepped(&self, current: Option<InputSource>, steps: i32) -> InputSource {
+        let current = match current {
+            Some(InputSource::Clock(_)) => Some(InputSource::Clock(Ratio::ONE)),
+            other => other,
+        };
+        let choices = &self.list[..self.count];
+        let at = choices
+            .iter()
+            .position(|&choice| Some(choice) == current)
+            .unwrap_or(0);
+        choices[Walk::stopping(choices.len()).moved(at, steps)]
+    }
 }
 
 /// What `port`, routed nowhere, shows: what it reads then (revision of
@@ -357,8 +493,13 @@ fn rest_text(ports: &[InputPort], port: &InputPort) -> TextBuf<16> {
 }
 
 /// What an input of `kind` reading `source` shows: its jack (`TR2`), the
-/// slot and name of the port it reads (`1:BURST`, journal/D-048), or `OFF`.
-fn source_text(host: &AppHost, kind: InputKind, source: Option<InputSource>) -> TextBuf<16> {
+/// slot and name of the port it reads (`1:BURST`, journal/D-048), the clock
+/// and its ratio (`CLKx4`), `RST`, or `OFF`.
+pub(crate) fn source_text(
+    host: &AppHost,
+    kind: InputKind,
+    source: Option<InputSource>,
+) -> TextBuf<16> {
     let mut out = TextBuf::<16>::new();
     let names = match kind {
         InputKind::Cv => &CV_INPUTS,
@@ -376,6 +517,10 @@ fn source_text(host: &AppHost, kind: InputKind, source: Option<InputSource>) -> 
             Source::Lane { slot, port }.write_name(&mut out, name, PORT_LETTERS);
         }
         Some(InputSource::Off) => return text_of("OFF"),
+        Some(InputSource::Clock(ratio)) => {
+            let _ = write!(out, "{CLOCK_NAME}{ratio}");
+        }
+        Some(InputSource::ClockReset) => return text_of("RST"),
         None => return text_of("--"),
     }
     out

@@ -7,11 +7,13 @@
     reason = "a test's panic is its failure report, helpers included"
 )]
 
-use oc_core::apps::{AppId, End, InputKind, InputSource, Wire};
+use oc_core::apps::{AppId, End, InputKind, InputSource, Other, Wire};
 use oc_core::menu::MenuEntry;
 use oc_core::modulation::{Assign, Source};
 use oc_core::platform::Button;
 use oc_core::replace::Choice;
+use oc_core::shared::SharedId;
+use oc_core::shared::clock::ClockSettings;
 use oc_core::testing::{MockEngine, mock_engine};
 
 /// Runs `count` ticks of one millisecond.
@@ -115,17 +117,17 @@ fn the_host_lists_every_link_of_a_slot_both_ways() {
         wires,
         [
             Wire {
-                other: 1,
+                other: Other::Slot(1),
                 own: End::Port(1),
                 theirs: End::Input(0)
             },
             Wire {
-                other: 1,
+                other: Other::Slot(1),
                 own: End::Input(0),
                 theirs: End::Port(3)
             },
             Wire {
-                other: 2,
+                other: Other::Slot(2),
                 own: End::Port(0),
                 theirs: End::Param(0)
             },
@@ -276,12 +278,49 @@ fn a_trigger_port_that_follows_a_linked_lane_is_listed_too() {
     let theirs: Vec<End> = engine
         .apps()
         .wires(0)
-        .filter(|wire| wire.other == 3)
+        .filter(|wire| wire.other == Other::Slot(3))
         .map(|wire| wire.theirs)
         .collect();
     assert_eq!(theirs, [End::Input(0), End::Input(1)], "GATE, then STRIKE");
     engine.apps_mut().unplug(0);
-    assert_eq!(engine.apps().wires(0).filter(|w| w.other == 3).count(), 0);
+    assert_eq!(
+        engine
+            .apps()
+            .wires(0)
+            .filter(|w| w.other == Other::Slot(3))
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn a_clock_that_follows_the_slot_is_listed_and_unplugged() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Ratchet);
+    let port = |port| InputSource::Lane { slot: 0, port };
+    let settings = ClockSettings {
+        source: port(0),
+        reset: port(1),
+        ..ClockSettings::DEFAULT
+    };
+    engine.apps_mut().set_clock(settings).unwrap();
+    let wires: Vec<Wire> = engine.apps().wires(0).collect();
+    let wire = |own, name| Wire {
+        other: Other::Shared(SharedId::Clock),
+        own: End::Port(own),
+        theirs: End::Setting(name),
+    };
+    assert_eq!(wires, [wire(0, "SOURCE"), wire(1, "RESET")]);
+    pick(&mut engine, AppId::Tone);
+    assert!(
+        engine.replace_is_open(),
+        "asks, though no instance reads it"
+    );
+    turn(&mut engine, 1, -1);
+    tap(&mut engine, Button::RightEncoder);
+    assert_eq!(engine.current_app(), AppId::Tone);
+    let clock = engine.apps().clock().settings();
+    assert_eq!(*clock, ClockSettings::DEFAULT, "internal again, no reset");
 }
 
 #[test]

@@ -735,6 +735,37 @@ fn a_long_down_opens_the_global_page() {
 }
 
 #[test]
+fn an_input_reads_the_clock_at_the_ratio_its_row_turns() {
+    use oc_core::apps::{InputKind, InputSource};
+    use oc_core::shared::clock::Ratio;
+    let mut simulator = replay("routing_clock");
+    assert!(simulator.routing_is_open());
+    let clock = simulator
+        .apps()
+        .inputs_at(0)
+        .unwrap()
+        .source(InputKind::Trigger, 0);
+    assert_eq!(clock, Ratio::times(4).map(InputSource::Clock));
+    assert_screen_matches(&mut simulator, "routing_clock");
+}
+
+#[test]
+fn the_shared_sources_turn_the_clocks_tempo_from_their_list() {
+    let mut simulator = replay("shared_page");
+    assert!(simulator.shared_is_open());
+    assert_eq!(simulator.apps().clock().settings().bpm, 132);
+    assert_screen_matches(&mut simulator, "shared_page");
+}
+
+#[test]
+fn the_clocks_page_shows_the_tempo_it_follows() {
+    let mut simulator = replay("shared_clock");
+    assert!(simulator.shared_is_open());
+    assert_eq!(simulator.apps().clock().bpm(), Some(150));
+    assert_screen_matches(&mut simulator, "shared_clock");
+}
+
+#[test]
 fn the_patch_page_saves_into_a_slot_and_offers_its_actions() {
     use oc_core::patch::{PatchName, PatchSlot};
 
@@ -838,6 +869,9 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "patch_page",
         "patch_rename",
         "port_shaped",
+        "routing_clock",
+        "shared_clock",
+        "shared_page",
         "recorder",
         "contour",
         "contour_bounce",
