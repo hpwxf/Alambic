@@ -350,12 +350,6 @@ impl CellSettings {
         taking: Taking::Sample,
     };
 
-    /// Whether it gives a number rather than a level.
-    #[must_use]
-    pub const fn is_number(&self) -> bool {
-        matches!(self.kind, CellKind::Number)
-    }
-
     /// The settings its kind has now, its kind first, top to bottom; one that
     /// reads the clock is followed by the ratio it reads it at.
     #[must_use]

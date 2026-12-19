@@ -127,6 +127,10 @@ A click on the right encoder opens the selected setting's input submenu
 Choices (`MODEL`, `MODE`, `TIME`, `RETRIG`, `DIV`) take no CV input.
 No CV input is assigned at start.
 
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V a
+time is at its shortest, `COUNT` at 1, `SHAPE` at 0 and the others at 0. `MODE`
+at `ADD` moves each from where the panel has it.
+
 ## The screen
 
 Below the four settings rows (`y = 40..64`), `CONTOUR` draws:

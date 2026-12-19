@@ -1000,8 +1000,9 @@ mod tests {
         assert_eq!(input_text(&jack, &ports), "CV1 SET");
         // Shaped as a jack is, it keeps its effect from one input to the next.
         let halved = parse_input_field(assign, "op1", "mult 0.5", &ports).unwrap();
-        let jack = parse_input_field(halved, "input", "cv1", &ports).unwrap();
-        assert_eq!(input_text(&jack, &ports), "CV1 SET mult=0.50");
+        let added = parse_input_field(halved, "mode", "add", &ports).unwrap();
+        let jack = parse_input_field(added, "input", "cv1", &ports).unwrap();
+        assert_eq!(input_text(&jack, &ports), "CV1 ADD mult=0.50");
     }
 
     #[test]

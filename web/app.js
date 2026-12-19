@@ -577,7 +577,6 @@ async function setShared(at, field, editor, text) {
     shared.absorb(item.message);
     release([item]);
     message = `${name}: ${shared.field_text(at, field)}`;
-    if (appView && field === "KIND") await refreshValues(shared.name(at));
   } catch (error) {
     sharedFailed.push(`${name}: ${error.message ?? error}`);
   }

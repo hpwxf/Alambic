@@ -101,6 +101,11 @@ course over 0–5 V, `VCA DECAY` reaching `HOLD` at 5 V; `LEVEL` 0–3 V over
 0–5 V. `CUTOFF` moves one octave a volt, so that a pitch
 assigned to it tracks the keyboard.
 
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V
+`NOTE` is C4 and every other setting at the bottom of its course, `CUTOFF`
+included. Turn `MODE` to `ADD` to move either from where the panel has it, the
+bass line from its C2.
+
 ## The screen
 
 The title and the pitch played, as its nearest note over `NOTE`'s value and

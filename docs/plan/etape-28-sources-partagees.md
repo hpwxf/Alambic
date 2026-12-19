@@ -32,8 +32,8 @@ une case, pas dans l'assignation ; nombre exact ; tout est enregistré avec le p
   liens d'un slot vers lui-même : ils lisent donc le tick précédent, sans changer l'ordre.
 - `Assign::shaped` et `Assign::reading` mettent un port en forme comme un jack ; `assigns()` et l'affichage `ASSIGNED`
   disparaissent de l'éditeur.
-- Choisir un port sur une assignation encore neutre met `EFFECT` à `SET` : `=1:NOTE` reste le comportement par défaut.
-  Un jack garde `ADD`.
+- Toute source choisie commence en `SET` (28n) : `=1:NOTE` reste le comportement par défaut. Un port seul le faisait
+  jusque-là, un jack commençant en `ADD`.
 
 ### Horloge `CLK`
 - Nouveau module `oc_core::shared::clock`. Réglages : `SOURCE` (`INT` ou un trigger), `BPM` 30–300, `PPB` (impulsions
@@ -116,7 +116,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
 | Lot | Contenu | Fait quand |
 |---|---|---|
 | 28a | ADR `D-new-shared-sources`, plan d'étape, `PLAN.md`, index, glossaire | `cargo xtask adr check` passe |
-| 28b | Ports propres, ports mis en forme, lecture du format 1 ; révisions D-048, D-060 | `an_applet_reads_its_own_port_a_tick_late`, `a_port_is_shaped_as_a_jack_is`, `picking_a_port_sets_by_default`, `a_format_1_patch_sounds_as_before` |
+| 28b | Ports propres, ports mis en forme, lecture du format 1 ; révisions D-048, D-060 | `an_applet_reads_its_own_port_a_tick_late`, `a_port_is_shaped_as_a_jack_is`, `picking_a_port_sets_by_default` (depuis 28n, `every_input_picked_in_the_submenu_sets`), `a_format_1_patch_sounds_as_before` |
 | 28c | Horloge, rapports, `RST`, page `SHARED PARAMETERS` (ligne `CLK`), facteur et accès direct à `CLK` sur la page de routage ; révisions D-046, D-054 | `the_internal_clock_never_drifts`, `every_ratio_gives_its_pulses_per_beat_under_jitter`, `ratios_share_their_phase`, `an_external_clock_is_followed_and_stops_with_it`, `a_reset_realigns_every_ratio`, `the_clock_is_delayed_once`, `a_right_click_on_a_clock_row_opens_it_and_the_left_one_comes_back` ; scénarios `routing_clock`, `shared_page` |
 | 28d | Cases `NUM`, `VOLT`, `LFO`, `ENV`, page de détail, accès direct depuis le sous-menu et le routage, case créée sur place | `a_number_sets_every_integer_setting_exactly` (toutes les applets), `one_number_sets_two_sequencers`, `an_envelope_holds_a_gate_for_its_hold`, `a_gated_envelope_sustains_until_the_gate_falls`, `an_lfo_synced_to_the_clock_keeps_its_phase`, `cells_are_read_on_the_same_tick`, `the_submenu_opens_the_cell_it_reads_and_comes_back_to_it`, `a_free_cell_is_made_from_the_submenu`, `ratchet_fires_no_burst_from_its_submenu`, `a_freeze_opens_no_cell` ; scénarios `shared_cell`, `cell_from_submenu` |
 | 28e | Cases `S&H` et `VCA`, `SOURCE` et `IN` sur la page de détail | `a_trigger_freezes_the_source_until_the_next`, `a_gate_tracks_then_holds`, `a_sample_takes_the_cv_converted_after_its_edge`, `a_closed_gate_gives_zero_volts`, `an_envelope_scales_a_cv_through_a_cell`, `a_cell_reads_itself_a_tick_late` ; scénario `shared_vca` |
@@ -128,7 +128,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
 | 28k | Retouche demandée à l'usage : le nom d'une sortie d'app a quatre lettres au plus ; `RANDOM` devient `RAND`, `BURST` `BRST`, `L/MONO` et `R/MONO` `L` et `R`, sans alias ; révisions de D-048, D-032, D-037 et D-061 | `every_output_has_a_name_of_four_letters_at_most`, l'exemple `compile_fail` de `Port::NAME_LETTERS`, `a_format_1_patch_sounds_as_before` ; scénarios `routing`, `routing_clock` |
 | 28l | Retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | `the_submenu_is_entered_by_the_right_switch_and_left_by_the_left_one` (le dernier champ est `EFFECT`), `the_right_switch_opens_the_cell_read_from_every_field` ; scénarios `ratchet_inputs`, `supersaw_inputs`, `tone_inputs`, `internal_routing`, `cell_from_submenu` |
 | 28m | Retouche demandée à l'usage : plus d'entrée assignée d'office (`NOTE` sur `CV1` dans `SUPERSAW` et `ACIDITY`) ; révisions de D-037, D-051 et D-056 | `no_applet_starts_with_an_input`, `an_input_nobody_assigned_moves_nothing` ; scénarios `supersaw`, `freeze` |
-| 28n | Retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035 et D-048 | `every_source_sets_when_it_is_picked`, `an_input_taken_away_leaves_nothing_in_the_pool` |
+| 28n | Retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035, D-048 et `D-new-shared-sources` | `every_source_sets_when_it_is_picked`, `an_input_taken_away_leaves_nothing_in_the_pool` |
 | 28o | Retouche demandée à l'usage : la page de modulation prend tout l'écran : source, mode (`SET`, `ADD`, `MULT`), puis jusqu'à quatre opérations (`ADD`, `MULT`, `MIN`, `MAX`) appliquées dans l'ordre, une ligne `--` toujours libre avant la quatrième ; jauge `CV` / `VAL` à côté de la source ; format de patch 3, protocole 21, fichier TOML ; révisions de D-035, D-036, D-045, D-050, D-060 et `D-new-shared-sources` | `the_operations_apply_in_their_order`, `a_free_line_is_offered_until_the_fourth`, `the_right_switch_goes_to_the_value_and_the_left_one_back`, `an_old_patch_shapes_as_before` (formats 1 et 2), `every_assignable_setting_is_a_number` (aucun ON/OFF : le mode s'affiche toujours) ; scénarios des sous-menus ; sur le module, `TESTING.md` 9.2 |
 
 ## Fichiers principaux

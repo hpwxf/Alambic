@@ -135,9 +135,9 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 ## 4. Why
 
 * **`SET` / `ADD` / `MULT` rather than `ADD` / `MULT` alone.** `SET` keeps D-032's following (`CVn=`).
-* **`SET` at start rather than `ADD` or the source's own** ([R-new-set-first](#r-new-set-first)). Asked for on use. One
-  rule for every source, where the effect changed under the player's hand as the list was walked or a cell changed its
-  kind; nothing is lost on the way, an effect picked by hand no longer being taken for a default.
+* **`SET` at start rather than `ADD` or the source's own** ([R-new-set-first](#r-new-set-first)). Asked for on use, the
+  reason not recorded. It also makes one rule for every source: the effect no longer changes under the player's hand as
+  the list is walked or a cell changes its kind.
 * **5 V for unity under `MULT` rather than another reference.** A unipolar envelope or LFO from 0 to 5 V then
   attenuates; an operation `MULT` changes the reference when needed.
 * **Operations in the player's order rather than one formula** ([R-new-op-chain](#r-new-op-chain)). Asked for on use. An

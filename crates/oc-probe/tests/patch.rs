@@ -438,8 +438,10 @@ fn every_input_sets_at_first_as_on_the_module() {
         let assign = parse_input_field(Assign::NONE, "input", input, &ports).unwrap();
         assert_eq!(assign, Assign::starting(assign.input), "{input}");
         assert_eq!(assign.effect, Effect::Set, "{input}");
-        let gone = parse_input_field(assign, "input", "--", &ports).unwrap();
-        assert_eq!(gone, Assign::NONE);
+        // Taken away, it leaves nothing, an effect picked by hand included.
+        let added = parse_input_field(assign, "mode", "add", &ports).unwrap();
+        let gone = parse_input_field(added, "input", "--", &ports).unwrap();
+        assert_eq!(gone, Assign::NONE, "{input}");
     }
     // One picked by hand stays, from an input to another.
     let added = parse_input_field(Assign::starting(Assign::NONE.input), "input", "g1", &ports);

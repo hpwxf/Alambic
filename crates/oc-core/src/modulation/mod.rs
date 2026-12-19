@@ -485,8 +485,8 @@ impl Assign {
     }
 
     /// `self` reading `input` instead, everything set by hand kept, the
-    /// effect too. Without an input nor any shaping, an effect means nothing:
-    /// [`Self::NONE`], so that an input taken away takes no room in the pool.
+    /// effect too. An input taken away with no operation to keep takes its
+    /// effect with it, [`Self::NONE`], and so takes no room in the pool.
     #[must_use]
     pub fn plugged(self, input: Option<Source>) -> Self {
         let plugged = Self { input, ..self };

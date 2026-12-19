@@ -19,7 +19,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28k | retouche demandée à l'usage : le nom d'une sortie tient en quatre lettres, vérifié à la compilation ; `RAND`, `BRST`, `L` et `R` ; révisions de D-048, D-032, D-037 et D-061 | ✅ |
 | 28l | retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde (`--center`) et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | ✅ |
 | 28m | retouche demandée à l'usage : plus aucune entrée assignée d'office ; `NOTE` de `SUPERSAW` et d'`ACIDITY` part sans `CV1` ; révisions de D-037, D-051 et D-056 | ✅ |
-| 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035 et D-048 | ✅ |
+| 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035, D-048 et `D-new-shared-sources` | ✅ |
 | 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-new-shared-sources` et `D-new-encoder-switches` | ✅ |
 
 ## Empreinte (`cargo xtask size`)
@@ -538,6 +538,24 @@ qui échouait sur une case devenue un nombre.
   page web, qui lisait les cases pour cela. La réponse `Assign` ne dit plus si un réglage prend un nombre : protocole 20.
 * Un patch ou un fichier garde ses effets : les deux les écrivent tous.
 * Un écran de référence change, `cell_from_submenu` : `SET`, et la valeur que la case donne au lieu de celle du réglage.
+* `cargo probe load` ne vide plus, réglage par réglage, les entrées qu'un fichier ne nomme pas : il vide les quatre slots
+  d'abord, et depuis 28m aucune app ne part avec une entrée.
+* À dire dans le `CHANGELOG.md` de la prochaine version : un jack choisi commence en `SET`, et non plus en `ADD`.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : rien de bloquant, six points à corriger, sept
+remarques, traités dans un commit à part, après 28o.
+
+* **Ce que le nouveau départ changeait sans que rien le dise** : une assignation faite pour osciller autour de la valeur du
+  panneau part désormais du bas de sa course. Les guides d'`ACIDITY`, `MORTAR`, `ENTROPIC` et `CONTOUR` disent la valeur à
+  0 V sous `SET`, et deux étapes de `TESTING.md` demandent `ADD`.
+* **Code mort** : `CellSettings::is_number` et, sur la page web, une relecture de l'app quand une case change de genre.
+* **Trou de test** : un lien débranché sous `ADD` devait libérer sa place, rien ne le vérifiait
+  (`unplugging_a_slot_takes_the_input_of_every_entry_that_reads_it_alone`). Deux tests de la sonde partaient de `SET`, où
+  ils ne prouvaient rien.
+* Textes : l'option rejetée dans D-048, la raison de D-035, la conception du plan d'étape, la place qu'un réglage prend dans
+  la réserve (`README.md`).
 
 ## Lot 28o — la page de modulation
 

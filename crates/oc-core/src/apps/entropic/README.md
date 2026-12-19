@@ -138,6 +138,10 @@ an octave a volt; `CRUSH` three bits a volt; `LEVEL` 0 to 3 V over 0 to
 in its submenu, so that a cable meant for another applet moves nothing
 here.
 
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V
+`SLOPE` is white and every other setting at the bottom of its course, `FREQ`
+and `CUTOFF` at 20 Hz. `MODE` at `ADD` moves each from where the panel has it.
+
 ## The screen
 
 Under the settings, the noise is drawn as it sounds. Here `COLOR` at

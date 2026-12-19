@@ -81,6 +81,10 @@ the amounts 20 % a volt; `DECAY`, `SWEEP` and `BEND` their whole course over
 0–5 V; `LEVEL` 0–3 V over 0–5 V. An input is read every millisecond, the
 hit under way following it.
 
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V
+`NOTE` is C4, high for a kick, and every other setting at the bottom of its
+course. `MODE` at `ADD` moves each from where the panel has it.
+
 ## The screen
 
 The title and the pitch played, as its nearest note over `NOTE`'s value and

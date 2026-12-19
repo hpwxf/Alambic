@@ -869,6 +869,11 @@ mod tests {
         pool.set(owner(1), 3, lane(2, 3)).unwrap();
         pool.set(owner(3), 2, lane(1, 0)).unwrap();
         pool.set(Owner::EDITED, 0, lane(2, 1)).unwrap();
+        let added = Assign {
+            effect: Effect::Add,
+            ..lane(2, 1)
+        };
+        pool.set(owner(2), 0, added).unwrap();
         let scaled = Assign {
             ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
             ..lane(2, 2)
@@ -877,6 +882,7 @@ mod tests {
         pool.unplug(2);
         assert_eq!(pool.used(), 3);
         assert_eq!(pool.get(owner(0), 1), Assign::NONE, "its entry freed");
+        assert_eq!(pool.get(owner(2), 0), Assign::NONE, "under ADD too");
         assert_eq!(
             pool.get(owner(3), 0),
             Assign {

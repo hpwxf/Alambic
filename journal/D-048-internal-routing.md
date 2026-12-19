@@ -68,8 +68,10 @@ Needs that appeared since:
 **What a port does to the setting** ([R1](#r1), [R-new-shaped-ports](#r-new-shaped-ports)):
 
 * **modulate it as a jack does** (its operations and its effect, D-035), and then either:
-  * `ADD` at start, as a jack;
-  * **`SET` at start, as long as nothing else was set**;
+  * `ADD` at start, as a jack did then;
+  * `SET` at start, as long as nothing else was set, where a jack kept `ADD`: the effect brought by the source;
+  * **`SET` at start, as every input, and the effect kept from one source to the next**
+    ([R-new-same-start](#r-new-same-start));
 * assign it strictly, as `SET` reads it, the settings kept inert while a port is chosen, the second choice.
 
 **How the screen names a port** ([R1](#r1)):

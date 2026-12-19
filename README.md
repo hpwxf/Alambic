@@ -271,8 +271,9 @@ follows it, a number or a level, unless you give its input another `MODE`.
   app, an `S&H` of `1:NOTE` holds the note before; on the app's own gate (`IN`
   on `1:GATE`), the note that has just come.
 * **A CV opened by a gate or an envelope.** `G1` an `ENV` on `TR2`, `G2` a
-  `VCA` of `CV1` by `G1`: `CUTOFF` on `G2` follows `CV1` only while the
-  envelope is up, and as much as it is.
+  `VCA` of `CV1` by `G1`: `CUTOFF` on `G2`, its `MODE` at `ADD`, moves
+  with `CV1` only while the envelope is up, and as much as it is, and comes
+  back to the panel's value.
 
 **Making one where it is needed.** In an input's submenu, the last choice of
 the first line is the first free cell, `G3:NEW`. The right click opens its page, where
@@ -601,7 +602,8 @@ input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 
 The module keeps the inputs of every app in one pool of 24 (journal/D-056):
-a setting takes a place only while it has an input. When all 24 are in use,
+a setting takes a place only while its submenu holds something, an input, a
+`MODE` other than `SET` or an operation. When all 24 are in use,
 the submenu does not take a new input and says `FULL` in its bottom corner;
 free one elsewhere first. `cargo probe assign` is refused the same way
 (`Full`).

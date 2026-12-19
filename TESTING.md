@@ -1599,8 +1599,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    `HARD` with `TONE` 100 %, a buzzing, folded kick; `LAYER` with `TONE`
    from 0 to 100 %, the punch climbing from one octave to four above the
    sub; `SIMMONS` with `CLICK` 50 % and `TONE` 100 %, a falling "pew".
-   `BASS` with `DECAY` 2 s, `NOTE` moved between hits by a sequencer's CV:
-   each hit glides from the last pitch; after a pause, it starts on its own.
+   `BASS` with `DECAY` 2 s, `NOTE` moved between hits by a sequencer's CV
+   (`MODE` at `ADD`, or its notes are counted from C4): each hit glides from the last pitch; after a pause, it starts on its own.
    `RESONANT`, `DECAY` 2 s, triggers at 16 Hz: the hits swell rather than
    restart, never past `LEVEL`.
 3. `DECAY` 20 ms to 4 s; `SWEEP` 0 to 48 ST: the picture redraws within a
@@ -1667,7 +1667,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    `TRIG DELAY` at 1 ms: the same notes as `NOTE` on `CV1`, none taken from
    the step before over 200 steps. Then `G5` an `ENV` on `TR2`, `G6` an `LFO`
    with `SYNC` `FREE` at 8 Hz and `G7` a `VCA` of `G6` by `G5`, `CUTOFF` on
-   `G7`: the wobble comes and goes with each step.
+   `G7`, `MODE` at `ADD`: the wobble comes and goes with each step, round the
+   panel's cutoff.
 10. Saved and reached from the host: `PATCH SAVE/LOAD`, `SAVE`, `PATCH RESET`
    (`cargo probe global` lists eight `KIND=OFF`, `cargo probe clock` says
    `120 BPM`), then `LOAD`: both list what they did before, and the module
