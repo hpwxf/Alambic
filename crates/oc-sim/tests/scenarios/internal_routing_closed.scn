@@ -44,7 +44,7 @@ ticks 1176
 592 button right up
 636 button right down
 642 button right up
-676 encoder 2 +4
+676 encoder 2 +5
 716 button left down
 722 button left up
 776 trigger 1 high

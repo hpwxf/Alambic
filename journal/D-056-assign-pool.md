@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-056 |
-| **Date** | 2026-12-06 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-19 (last revision, [R-new-none-at-start](#r-new-none-at-start)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the entry alone: `c1aefc6` (branch `assign-pool`); implementation: `05c336a` and the commits after it; revisions: see [R1](#r1) and [R2](#r2) |
+| **Commits** | the entry alone: `c1aefc6` (branch `assign-pool`); implementation: `05c336a` and the commits after it; revisions: see [R1](#r1) and [R2](#r2); [R-new-none-at-start](#r-new-none-at-start): branch `shared-sources`, step 28 |
 | **Relations** | revises D-045 (where the shared submenu's state and the assignments live) and D-036 (the assignment submenu); relies on D-046 (instance slots) and D-048 (assigning another instance's port); touches D-049 (the freeze copies the applet); the memory budget of D-038; the protocol of D-043 |
 
 ## 1. Context
@@ -79,8 +79,8 @@ removed: only a *new* one is refused.
 * `Assignments::none()` is an empty view, for an applet built outside a host and for the probe describing an applet
   that is not running ([R1](#r1)).
 * `assign` / `set_assign` belong to `AppHost`, which knows where the entries are.
-* An applet declares its starting assignments (`App::default_assigns`): `SUPERSAW` and `ACIDITY` take `NOTE` on
-  `CV1`; the others none ([R2](#r2)).
+* No applet starts with an assignment ([R-new-none-at-start](#r-new-none-at-start)): what moves a setting was put
+  there by the player, or by the patch loaded.
 
 **The submenu stays in the applet** (`AssignMenu`): it is the state of its panel. It edits a copy of the assignment
 and gives it back to the pool, which may refuse it.
@@ -179,3 +179,11 @@ refused. Option 2 (cells in the applet, K = 4 or 6) was the cheapest to make and
 R0 gave `NOTE` on `CV1` as the starting assignment "for the sounds". In the code only `SUPERSAW` and `ACIDITY`
 declare it. `TONE` declares none. `ENTROPIC` declares none since D-061, revision of 2026-12-06: a jack carries what
 the rest of the patch put there.
+
+<a id="r-new-none-at-start"></a>
+
+### R-new-none-at-start — 2026-12-19: no starting assignment
+
+Asked for on use. `App::default_assigns` goes, with `NOTE` on `CV1` in `SUPERSAW` and `ACIDITY`, the two applets that
+declared one ([R2](#r2)). A patch keeps the assignments it was saved with. An applet's first tick no longer depends on
+what the pool has left.

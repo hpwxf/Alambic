@@ -70,7 +70,7 @@ fn scenes(app: &mut dyn App, changes: &[(usize, ParamValue)]) -> Vec<Params> {
     // Its assignments as a host's first slot would hold them (journal/D-056).
     let owner = Owner::instance(0).unwrap();
     let mut pool = AssignPool::new();
-    pool.seed(owner, app).unwrap();
+    pool.start(owner, app);
     let mut update = |app: &mut dyn App| {
         let input = tick();
         pool.read(owner, &input, app);

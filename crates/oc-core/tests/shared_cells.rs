@@ -1753,22 +1753,3 @@ fn the_list_turns_the_main_value_of_every_source() {
     assert!(engine.shared_is_open(), "the list again");
     assert_eq!(engine.shared_page().shown(), None);
 }
-
-#[test]
-fn a_cell_is_offered_to_no_jack_by_default() {
-    // The assignments an applet starts with, and its input ports, read jacks:
-    // a patch made before the cells plays the same.
-    for id in AppId::ALL {
-        let mut host = AppHost::new();
-        host.select_at(0, id);
-        let app = host.at(0).unwrap();
-        for index in 0..app.param_specs().len() {
-            let input = host.assign(0, index).and_then(|assign| assign.input);
-            assert!(!matches!(input, Some(Source::Global(_))), "{id:?}");
-        }
-        let one = Some(Source::Jack(CvChannel::One));
-        if id == AppId::Supersaw {
-            assert_eq!(host.assign(0, 0).unwrap().input, one);
-        }
-    }
-}

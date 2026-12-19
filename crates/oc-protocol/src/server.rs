@@ -891,7 +891,7 @@ struct Shown<'a> {
 }
 
 /// The answer to a request about the input of parameter `param` of `app`: the
-/// host's assignment where it runs at `position`, its default for a fresh one
+/// host's assignment where it runs at `position`, none for a fresh one
 /// (journal/D-056).
 fn input_reply(
     apps: &AppHost,
@@ -903,14 +903,9 @@ fn input_reply(
     let Some(slot) = slot_of(app.param_specs(), index) else {
         return Reply::Error(Error::Refused(Refused::NoSuch));
     };
-    let assign = match position.and_then(|position| apps.assignments(position)) {
-        Some(assigned) => assigned.assign(slot),
-        None => app
-            .default_assigns()
-            .iter()
-            .find(|(default, _)| *default == slot)
-            .map_or(Assign::NONE, |(_, assign)| *assign),
-    };
+    let assign = position
+        .and_then(|position| apps.assignments(position))
+        .map_or(Assign::NONE, |assigned| assigned.assign(slot));
     Reply::Assign {
         index: param,
         assign,

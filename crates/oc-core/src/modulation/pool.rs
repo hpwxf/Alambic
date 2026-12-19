@@ -511,24 +511,13 @@ impl AssignPool {
         }
     }
 
-    /// Gives `owner`, whose entries are cleared, the assignments `app`, the
-    /// instance it now has, starts with, by slot.
-    ///
-    /// # Errors
-    ///
-    /// [`Full`] when not all of them fit; those that do are taken.
-    pub fn seed(&mut self, owner: Owner, app: &dyn App) -> Result<(), Full> {
+    /// Readies `owner` for `app`, the instance it now has: no assignment,
+    /// which of its parameters take a cell's number noted.
+    pub fn start(&mut self, owner: Owner, app: &dyn App) {
         self.clear(owner);
         if let Some(numbers) = self.numbers.get_mut(usize::from(owner.0)) {
             *numbers = SlotSet::counting(app);
         }
-        let mut result = Ok(());
-        for &(slot, assign) in app.default_assigns() {
-            if self.set(owner, slot, assign).is_err() {
-                result = Err(Full);
-            }
-        }
-        result
     }
 
     /// How many entries are taken.
@@ -1008,12 +997,12 @@ mod tests {
     }
 
     #[test]
-    fn seed_starts_an_owner_on_its_defaults() {
+    fn an_owner_starts_without_an_assignment() {
         let mut pool = AssignPool::new();
         pool.set(owner(2), 7, on(CvChannel::Three)).unwrap();
-        pool.seed(owner(2), &SupersawApp::new()).unwrap();
+        pool.start(owner(2), &SupersawApp::new());
         assert_eq!(pool.get(owner(2), 7), Assign::NONE);
-        assert_eq!(pool.get(owner(2), 0), on(CvChannel::One), "its NOTE");
+        assert_eq!(pool.used(), 0);
     }
 
     #[test]

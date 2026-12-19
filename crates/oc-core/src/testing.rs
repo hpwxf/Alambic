@@ -701,10 +701,10 @@ pub struct Standalone<A> {
 }
 
 impl<A: App> Standalone<A> {
-    /// `app`, its default assignments taken.
+    /// `app`, without any assignment.
     pub fn new(app: A) -> Self {
         let mut pool = AssignPool::new();
-        let _ = pool.seed(STANDALONE, &app);
+        pool.start(STANDALONE, &app);
         Self { app, pool }
     }
 

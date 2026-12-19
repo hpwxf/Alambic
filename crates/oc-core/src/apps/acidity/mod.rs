@@ -20,9 +20,9 @@
 //! The sound comes out on `OUT` (A by default), the filter envelope, accent
 //! included, on `ENV` (B). The left encoder picks a setting, the right one
 //! changes it; every setting but `LEGATO` takes an input, chosen in the
-//! submenu its click opens (journal/D-036). `NOTE` takes `CV1` at start,
-//! added at one volt per octave, as `SUPERSAW`'s; `CUTOFF` follows its input
-//! at one volt per octave too, so that a pitch tracks it.
+//! submenu its click opens (journal/D-036), none at start. `NOTE`
+//! and `CUTOFF` both follow theirs at one volt per octave, so that the filter
+//! tracks a pitch.
 
 pub mod dsp;
 pub mod face;
@@ -60,8 +60,8 @@ use crate::gfx::controls::{SCROLL_WIDTH, TITLE_LEFT, draw_title, scroll_bar};
 use crate::gfx::{self, Ink, Point};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use crate::modulation::{Assign, AssignLine, Rate, Source};
-use crate::platform::{Button, CvChannel, MilliVolts};
+use crate::modulation::{Assign, AssignLine, Rate};
+use crate::platform::{Button, MilliVolts};
 use crate::text::fonts::FONT_4X6;
 use crate::text::{self, TextStyle};
 use crate::walk::Walk;
@@ -256,17 +256,6 @@ pub const OBSERVABLES: [ParamSpec; 5] = [
     ParamSpec::toggle("GLIDE"),
 ];
 
-/// What each setting takes at start: `CV1` added to the note, the V/oct an
-/// oscillator is patched by; nothing for the others, so that an unplugged
-/// input's noise moves nothing (journal/D-037, revision of 2026-11-18).
-const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
-    0,
-    Assign {
-        input: Some(Source::Jack(CvChannel::One)),
-        ..Assign::NONE
-    },
-)];
-
 /// The panel's value of each setting at start, `NOTE` to `DRIVE`, then
 /// `LEGATO` as 1 and `VCA DECAY`: C2, a sawtooth, 1.5 V, a cutoff near
 /// 400 Hz, some resonance and envelope, half an accent, the TB-303's 60 ms
@@ -397,8 +386,7 @@ pub struct AcidityApp {
 }
 
 impl AcidityApp {
-    /// C2, a sawtooth through a resonant filter; `CV1` on the note, no note
-    /// struck.
+    /// C2, a sawtooth through a resonant filter, no note struck.
     #[must_use]
     pub fn new() -> Self {
         fresh::blank(Self::blank).start()
@@ -899,10 +887,6 @@ impl App for AcidityApp {
 
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         sweep(*Setting::ALL.get(index)?)
-    }
-
-    fn default_assigns(&self) -> &'static [(usize, Assign)] {
-        &DEFAULT_ASSIGNS
     }
 
     fn output_ports(&self) -> &'static [Port] {

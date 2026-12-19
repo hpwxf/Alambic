@@ -797,13 +797,6 @@ pub trait App: Any {
         Err(Refused::NoSuch)
     }
 
-    /// The CV assignments a new instance starts with, by slot ([`slot_of`]):
-    /// `NOTE` on `CV1` for a sound. The host keeps them in its pool, with
-    /// every later one (journal/D-056).
-    fn default_assigns(&self) -> &'static [(usize, Assign)] {
-        &[]
-    }
-
     /// What a fresh applet computes once in place, from the constant its
     /// `blank` gives (`MELODY` draws its sequence): an empty body for an
     /// applet with nothing to compute, but every applet writes one. Only
@@ -1505,10 +1498,10 @@ impl AppHost {
         slot.route = route;
         slot.tell_route();
         self.levels[position] = [0; CV_CHANNELS];
-        // The old instance's assignments go with it; what does not fit of
-        // the new one's is left without (journal/D-056).
+        // The old instance's assignments go with it; the new one starts
+        // without any (journal/D-056).
         let app = self.slots[position].instance.app();
-        let _ = self.assigns.seed(owner_at(position), app);
+        self.assigns.start(owner_at(position), app);
         true
     }
 
@@ -2151,17 +2144,25 @@ mod tests {
     }
 
     #[test]
-    fn a_new_instance_takes_its_default_assignments_and_frees_the_olds() {
+    fn no_applet_starts_with_an_input() {
+        for id in AppId::ALL {
+            let mut host = AppHost::new();
+            assert!(host.select_at(0, id));
+            assert_eq!(host.assigns_used(), 0, "{id:?}");
+        }
+    }
+
+    #[test]
+    fn a_new_instance_frees_the_inputs_of_the_old() {
         use crate::modulation::{Assign, Source};
         let mut host = AppHost::new();
         assert!(host.select_at(1, AppId::Supersaw));
-        assert_eq!(host.assigns_used(), 1, "NOTE on CV1");
         let cv2 = Assign {
             input: Some(Source::Jack(CvChannel::Two)),
             ..Assign::NONE
         };
         host.set_assign(1, 1, cv2).unwrap();
-        assert_eq!(host.assigns_used(), 2);
+        assert_eq!(host.assigns_used(), 1);
         assert!(host.select_at(1, AppId::Ratchet));
         assert_eq!(host.assigns_used(), 0, "SUPERSAW's went with it");
         assert_eq!(host.assign(1, 0), Some(Assign::NONE));

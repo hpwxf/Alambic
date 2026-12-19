@@ -419,8 +419,8 @@ over two pages, the right one changes it:
 * page 2: `LEVEL` (0–3 V) and `STEREO`.
 
 Every setting but `STEREO` takes an input (*Assigning an input*,
-below). `NOTE` takes `CV1` at start, added at one volt per octave (`SET` from
-C4 at 0 V, `MUL` on the frequency); the others none. `DETUNE`, `MIX` and
+below), none at start. `NOTE` moves one octave a volt (`ADD` to the panel's
+note, `SET` from C4 at 0 V, `MUL` on the frequency). `DETUNE`, `MIX` and
 `SHAPE` move 20 % a volt, `WIDTH` its whole course over 0–5 V, `LEVEL` 0–3 V
 over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
 (`A2`, `+ 0c`), each

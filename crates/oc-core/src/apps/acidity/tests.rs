@@ -24,9 +24,13 @@ fn turn(left: i8, right: i8) -> InputSnapshot {
 }
 
 #[test]
-fn it_starts_on_c2_silent_with_cv1_on_the_note() {
+fn it_starts_on_c2_silent_whatever_the_inputs_read() {
     let mut app = Standalone::new(AcidityApp::new());
-    let params = app.update(&InputSnapshot::default());
+    let levels = InputSnapshot {
+        cv: [1_000, -22, 500, 2_000],
+        ..InputSnapshot::default()
+    };
+    let params = app.update(&levels);
     let acidity = params.as_acidity().copied().unwrap();
     assert_eq!(app.value(Setting::Note), i32::from(DEFAULT_NOTE));
     assert_eq!(acidity.frequency, 65_406, "C2");
@@ -36,16 +40,6 @@ fn it_starts_on_c2_silent_with_cv1_on_the_note() {
         "no note struck"
     );
     assert!(app.legato());
-    let one_volt = InputSnapshot {
-        cv: [1_000, 0, 0, 0],
-        ..InputSnapshot::default()
-    };
-    let acidity = app.update(&one_volt).as_acidity().copied().unwrap();
-    assert_eq!(
-        acidity.frequency,
-        crate::apps::common::note::frequency(DEFAULT_NOTE + 12, 0),
-        "one volt, one octave"
-    );
 }
 
 #[test]

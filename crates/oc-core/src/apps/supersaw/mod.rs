@@ -14,10 +14,9 @@
 //!
 //! Every setting but `STEREO` can take an input, chosen in the submenu the
 //! right encoder's click opens (journal/D-036, [`Assign`]): it sets the
-//! setting, adds to the panel's value or multiplies it. `NOTE` takes `CV1`
-//! at start, added at one volt per octave; the others take none, so that an
-//! unplugged input, which reads a few millivolts of noise on the module,
-//! moves nothing (journal/D-037, revision of 2026-11-18).
+//! setting, adds to the panel's value or multiplies it. None has
+//! one at start: an unplugged input reads a few millivolts of noise on the
+//! module, which would move the note (journal/D-037).
 
 pub mod dsp;
 pub mod generator;
@@ -47,8 +46,8 @@ use crate::gfx::controls::{SCROLL_WIDTH, TITLE_LEFT, draw_title, scroll_bar};
 use crate::gfx::{self, Ink};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use crate::modulation::{Assign, AssignLine, Effect, Rate, Source};
-use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
+use crate::modulation::{Assign, AssignLine, Effect, Rate};
+use crate::platform::{Button, CV_CHANNELS, MilliVolts};
 use crate::walk::Walk;
 
 /// The note at start, A2: a supersaw is a bass or a pad more than a lead.
@@ -167,16 +166,6 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     }
 }
 
-/// What the settings take at start, by slot: `CV1` added to the note, the
-/// V/oct an oscillator is patched by; nothing for the others.
-const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
-    0,
-    Assign {
-        input: Some(Source::Jack(CvChannel::One)),
-        ..Assign::NONE
-    },
-)];
-
 /// How the settings' rows are laid out; the title's pitch keeps to their
 /// columns, the note over `NOTE`'s value, the cents over the inputs'.
 const LOOK: Look = Look::INVERTED;
@@ -226,7 +215,7 @@ pub struct SupersawApp {
 }
 
 impl SupersawApp {
-    /// A2, half detuned, half mixed, 1 V, mono; `CV1` on the note.
+    /// A2, half detuned, half mixed, 1 V, mono.
     #[must_use]
     pub fn new() -> Self {
         fresh::blank(Self::blank).start()
@@ -651,10 +640,6 @@ impl App for SupersawApp {
         sweep(*Setting::ALL.get(index)?)
     }
 
-    fn default_assigns(&self) -> &'static [(usize, Assign)] {
-        &DEFAULT_ASSIGNS
-    }
-
     fn output_ports(&self) -> &'static [Port] {
         &PORTS
     }
@@ -823,7 +808,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_note_takes_an_input_at_start() {
+    fn no_input_moves_a_setting_at_start() {
         let mut app = Standalone::new(SupersawApp::new());
         let input = InputSnapshot {
             cv: [1_000, 500, -500, 2_000],
@@ -832,8 +817,8 @@ mod tests {
         let params = app.update(&input);
         assert_eq!(
             params.as_supersaw().unwrap().saw.frequency,
-            220_000,
-            "one volt, one octave"
+            110_000,
+            "A2, whatever CV1 reads"
         );
         assert_eq!(params.as_supersaw().unwrap().saw.detune, DEFAULT_AMOUNT);
         assert_eq!(params.as_supersaw().unwrap().saw.mix, DEFAULT_AMOUNT);

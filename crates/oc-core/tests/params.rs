@@ -314,14 +314,6 @@ fn an_input_the_submenu_could_not_set_is_refused_and_leaves_the_last() {
 }
 
 #[test]
-fn supersaws_note_takes_cv1_at_start_through_the_model() {
-    let supersaw = Standalone::new(SupersawApp::new());
-    let note = index_of(&*supersaw, "NOTE");
-    let assign = supersaw.assign(note).expect("NOTE takes an input");
-    assert_eq!(assign.input, Some(Source::Jack(CvChannel::One)));
-}
-
-#[test]
 fn no_applet_has_more_assignable_parameters_than_a_view_indexes() {
     use oc_core::modulation::pool::MAX_SLOTS;
     for id in AppId::ALL {

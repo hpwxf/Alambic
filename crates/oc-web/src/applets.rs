@@ -1115,8 +1115,11 @@ mod tests {
         }
         assert!(!view.broken());
         assert_eq!(view.param_name(0), "NOTE");
-        assert_eq!(view.input_mark(0), "+CV1", "CV1 on NOTE at start");
-        assert_eq!(view.input_mark(1), "CV", "DETUNE takes one, none yet");
+        assert_eq!(view.input_mark(0), "CV", "NOTE takes one, none yet");
+        let request = view.assign_request(0, "input", "cv1").unwrap();
+        let [message] = module.send(&request).try_into().unwrap();
+        view.absorb_input(0, &message);
+        assert_eq!(view.input_mark(0), "+CV1");
         let stereo = view.param_count() - 1;
         assert_eq!(view.input_mark(stereo), "", "STEREO takes none");
         assert!(view.assign_request(stereo, "input", "cv2").is_err());

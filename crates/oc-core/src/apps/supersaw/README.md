@@ -49,7 +49,7 @@ scroll bar on the left.
 
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|
-| 1 | `NOTE` | C1–C8 | A2 | the pitch; takes `CV1` at start, added at one volt per octave |
+| 1 | `NOTE` | C1–C8 | A2 | the pitch |
 | 1 | `DETUNE` | 0–100 % | 50 % | how far the six side voices spread from the fundamental |
 | 1 | `MIX` | 0–100 % | 50 % | how loud the side voices are against the centre |
 | 1 | `SHAPE` | 0–100 % | 0 % | blends each voice from a sawtooth into a pulse |
@@ -60,9 +60,9 @@ scroll bar on the left.
 ## CV inputs
 
 Every setting but `STEREO` takes an input, chosen in the submenu the right
-encoder's click opens (*Assigning an input* in the main `README.md`). At
-start, only `NOTE` has one (`CV1`, `ADD` at 1 V/octave); the others take none
-so an unplugged jack moves nothing.
+encoder's click opens (*Assigning an input* in the main `README.md`). None
+has one at start, so an unplugged jack moves nothing: to play it from a
+keyboard or a sequencer, give `NOTE` the jack its pitch comes on.
 
 * `NOTE`: 1 V/octave (`ADD` offsets the panel's note, `SET` follows from C4 at
   0 V, `MUL` scales the frequency with 5 V leaving it unchanged).

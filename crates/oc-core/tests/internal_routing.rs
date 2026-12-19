@@ -78,10 +78,10 @@ fn turn_input(engine: &mut MockEngine, detents: i8) {
 #[test]
 fn supersaw_plays_the_notes_of_melody_through_its_note_input() {
     let mut engine = melody_and_supersaw();
-    // NOTE, the first setting, takes CV1 at start: four detents further,
-    // past CV2 to CV4, the first port of the instance in slot 1.
+    // NOTE, the first setting, takes none at start: five detents further,
+    // past CV1 to CV4, the first port of the instance in slot 1.
     click(&mut engine);
-    turn_input(&mut engine, 4);
+    turn_input(&mut engine, 5);
     close(&mut engine);
     let assign = engine
         .app::<SupersawApp>()

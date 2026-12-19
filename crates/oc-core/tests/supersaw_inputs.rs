@@ -102,11 +102,12 @@ fn an_input_nobody_assigned_moves_nothing() {
     select(&mut engine, Setting::Detune);
     turn(&mut engine, 1, 60);
     for millivolts in NOISE_MV {
-        for channel in [CvChannel::Two, CvChannel::Three, CvChannel::Four] {
+        for channel in CvChannel::ALL {
             engine.parts_mut().0.patch(channel, millivolts);
         }
         step(&mut engine);
         let played = engine.params().as_supersaw().unwrap().saw;
+        assert_eq!(played.frequency, 110_000, "{millivolts} mV");
         assert_eq!(played.detune, FULL, "{millivolts} mV");
         assert_eq!(played.mix, DEFAULT_AMOUNT, "{millivolts} mV");
         assert_eq!(played.amplitude, DEFAULT_LEVEL_MV, "{millivolts} mV");
@@ -116,6 +117,7 @@ fn an_input_nobody_assigned_moves_nothing() {
 #[test]
 fn the_note_takes_cv1_at_one_volt_per_octave_until_it_is_removed() {
     let mut engine = supersaw();
+    assign(&mut engine, Setting::Note, 1, Effect::Add);
     engine.parts_mut().0.patch(CvChannel::One, 1_000);
     step(&mut engine);
     let octave_up = engine.params().as_supersaw().unwrap().saw.frequency;

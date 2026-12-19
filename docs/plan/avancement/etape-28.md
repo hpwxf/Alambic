@@ -18,6 +18,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-new-encoder-switches` | ✅ |
 | 28k | retouche demandée à l'usage : le nom d'une sortie tient en quatre lettres, vérifié à la compilation ; `RAND`, `BRST`, `L` et `R` ; révisions de D-048, D-032, D-037 et D-061 | ✅ |
 | 28l | retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde (`--center`) et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | ✅ |
+| 28m | retouche demandée à l'usage : plus aucune entrée assignée d'office ; `NOTE` de `SUPERSAW` et d'`ACIDITY` part sans `CV1` ; révisions de D-037, D-051 et D-056 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -34,6 +35,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28k | 311 052 o | 16 628 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 | revues de 28j et 28k | 311 088 o | 16 592 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28l | 309 492 o | 18 188 o | ≈ 12 376 o | 4 008 o | 57 432 o |
+| 28m | 309 400 o | 18 280 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -482,3 +484,12 @@ Demande de l'usage, première étape de la page de modulation révisée. Tests d
 * Le clic droit n'a plus qu'un sens dans le sous-menu : ouvrir la page de la case lue.
 * **Gain** : 1 596 o de code, aucune RAM (la plage vue reste, pour la jauge) ; environ 630 lignes de source.
 * Cinq écrans de référence changent, du seul bouton.
+
+## Lot 28m — aucune entrée d'office
+
+Demande de l'usage. Tests d'abord : `no_applet_starts_with_an_input`, qui échouait sur `SUPERSAW`.
+
+* `NOTE` de `SUPERSAW` et d'`ACIDITY` prenait `CV1` en `ADD` au départ : il part sans entrée, comme tous les autres réglages.
+  `App::default_assigns` disparaît. Un jack sans câble ne fait donc plus bouger la hauteur (±14 cents mesurés en D-037).
+* Un patch ou un fichier enregistré garde ses assignations, `+CV1` compris.
+* Deux écrans de référence changent, `supersaw` et `freeze` : l'anneau à la place de `+CV1`.

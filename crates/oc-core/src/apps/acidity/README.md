@@ -73,7 +73,7 @@ fourth.
 
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|
-| 1 | `NOTE` | C1–C8 | C2 | the pitch; takes `CV1` at start, added at one volt per octave |
+| 1 | `NOTE` | C1–C8 | C2 | the pitch |
 | 1 | `SHAPE` | 0–100 % | 0 % | from the sawtooth to a pulse, its waveform drawn beside it, as `SUPERSAW`'s |
 | 1 | `WIDTH` | 5–50 % | 50 % | the pulse's width at `SHAPE` 100 %, a square at 50 % (PWM through its input) |
 | 1 | `LEVEL` | 0–3 V | 1.5 V | the peak level into the filter |
@@ -93,8 +93,9 @@ rises, as on the TB-303: accents close together climb.
 ## CV inputs
 
 Every setting but `LEGATO` takes an input, chosen in the submenu the right
-encoder's click opens (*Assigning an input* in the main `README.md`). At
-start, only `NOTE` has one (`CV1`, added at one volt per octave). Amounts
+encoder's click opens (*Assigning an input* in the main `README.md`). None
+has one at start: to play it from a sequencer, give `NOTE` the jack its pitch
+comes on. `NOTE` moves one octave a volt. Amounts
 move 20 % a volt; `WIDTH`, `DECAY`, `SLIDE` and `VCA DECAY` their whole
 course over 0–5 V, `VCA DECAY` reaching `HOLD` at 5 V; `LEVEL` 0–3 V over
 0–5 V. `CUTOFF` moves one octave a volt, so that a pitch

@@ -254,18 +254,6 @@ fn an_input_is_described_and_set_by_its_fields() {
         apps::input_text(&input.assign, &apps::PortNames::default()),
         "--"
     );
-    let note = apps::find_spec(&description.params, "note").unwrap();
-    let text = apps::input_text(&note.input.unwrap().assign, &apps::PortNames::default());
-    assert_eq!(
-        text, "CV1 x1.00 +0.00V -10.0..+10.0 ADD",
-        "CV1 on NOTE at start"
-    );
-    assert!(
-        apps::description_text(&supersaw, &description, &apps::PortNames::default())
-            .contains("CV CV1 x1.00"),
-        "the description shows it"
-    );
-
     let mut assign = input.assign;
     for (field, text) in [
         ("input", "cv2"),
@@ -280,9 +268,16 @@ fn an_input_is_described_and_set_by_its_fields() {
     let applied = client
         .set_assign(supersaw.index, detune.index, assign)
         .unwrap();
+    let text = "CV2 x0.50 -0.25V +0.0..+5.0 MUL";
     assert_eq!(
         apps::input_text(&applied.assign, &apps::PortNames::default()),
-        "CV2 x0.50 -0.25V +0.0..+5.0 MUL"
+        text
+    );
+    let description = client.describe(supersaw.index).unwrap();
+    assert!(
+        apps::description_text(&supersaw, &description, &apps::PortNames::default())
+            .contains(&format!("CV {text}")),
+        "the description shows it"
     );
     assert_eq!(
         client

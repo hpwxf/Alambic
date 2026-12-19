@@ -712,8 +712,8 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    set ratchet first 5000` prints `FIRST 2000 MS`, narrowed by `MODE FIRST`;
    `cargo probe act ratchet burst` sends a burst on B, as the left click does;
    `cargo probe get ratchet rate` reads `--` until `TR1` has had two edges.
-   CV inputs (journal/D-045): `cargo probe app supersaw` shows `CV CV1 x1.00
-   ...` on `NOTE`; `cargo probe assign supersaw detune input=cv2 effect=add`
+   CV inputs (journal/D-045): `cargo probe app supersaw` shows `CV --` on
+   `NOTE`, as on every setting but `STEREO`; `cargo probe assign supersaw detune input=cv2 effect=add`
    prints `DETUNE CV CV2 x1.00 +0.00V -10.0..+10.0 ADD` and the screen shows
    `+CV2` on `DETUNE` at once, and the submenu opened on the panel the same
    fields;
@@ -789,8 +789,8 @@ still takes a value.
 *BURST* sends a burst on B; *Read what it plays* reads `RATE` (`--` until
 `TR1` has had two edges) and `SENT`.
 
-CV inputs (journal/D-045): pick `SUPERSAW`. `NOTE`'s button reads `+CV1 ▸`,
-the others `CV ▸`, `STEREO` has none. Open `DETUNE`'s (its arrow turns to
+CV inputs (journal/D-045): pick `SUPERSAW`. Every button reads `CV ▸`,
+`STEREO` has none. Open `DETUNE`'s (its arrow turns to
 `▾`, and no column above or below moves): the panel shows
 `INPUT --`, `SCALE x1.00`, `SHIFT +0.00V`, `MIN -10.0`, `MAX +10.0`,
 `EFFECT ADD`. Choose `CV2`: the button reads `+CV2` and the module's screen
@@ -1064,7 +1064,8 @@ step's end) and `docs/plan/avancement/etape-7.md`.
    50 down to 5 %: from the square to a thin, nasal pulse, about as loud.
    `LEVEL` is on the second page.
 4. Inputs unplugged, `DETUNE` at 100 %: the seven bars stay still (an input
-   nobody assigned moves nothing). `NOTE`'s `CV1`: a volt raises the pitch
+   nobody assigned moves nothing), and the pitch too. Give `NOTE` `CV1`
+   (right encoder's click, `INPUT` to `CV1`, `ADD`): a volt raises the pitch
    an octave (the header's note an octave up, its cents unchanged); a tenth
    of a volt, 120 cents (`A2 + 0c` becomes `A#2 +20c`). Assign `CV2` to
    `DETUNE` (right encoder's click, `INPUT` to `CV2`): a volt adds 20 %:
