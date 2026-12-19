@@ -2,7 +2,7 @@
 # The TONE applet (journal/D-033): open the app menu, move the highlight down
 # six times to TONE, launch it, then raise the note by three semitones (C5),
 # pick LEVEL and raise it by five steps (1.5 V), go back to NOTE and give it
-# CV1 through its submenu (ADD). CV1 adds half a volt: half an octave above
+# CV1 through its submenu, EFFECT, up from INPUT, turned to ADD. CV1 adds half a volt: half an octave above
 # C5, 739.99 Hz in the title row. The snapshot shows NOTE highlighted with
 # +CV1, LEVEL, the empty scroll bar's place, the four waveforms.
 ticks 376
@@ -31,6 +31,8 @@ ticks 376
 276 button right down
 282 button right up
 296 encoder 2 +1
+298 encoder 1 -1
+300 encoder 2 +1
 306 button left down
 312 button left up
 326 cv 1 500

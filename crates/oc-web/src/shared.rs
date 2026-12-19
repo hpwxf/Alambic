@@ -183,11 +183,6 @@ impl SharedView {
 }
 
 impl SharedView {
-    /// The cells, as listed.
-    pub(crate) fn cells(&self) -> &[CellEntry] {
-        &self.cells
-    }
-
     /// The cell of row `row`, `None` for the clock's.
     fn cell(&self, row: usize) -> Option<&CellEntry> {
         self.cells.get(row.checked_sub(1)?)
@@ -239,11 +234,9 @@ fn cell_name(cell: &CellEntry) -> &'static str {
 #[cfg(test)]
 mod tests {
     use oc_core::apps::AppId;
-    use oc_core::modulation::{Assign, Effect};
-    use oc_core::shared::cell::CellId;
 
     use super::SharedView;
-    use crate::applets::{AppView, Instances};
+    use crate::applets::Instances;
     use crate::testing::Module;
     use crate::{Message, MessageKind};
 
@@ -318,28 +311,5 @@ mod tests {
         assert!(offered(&levels, "CV1") && !offered(&levels, "CLKx4"));
         assert!(view.set_request(1, "VALUE", "many").is_err());
         assert!(view.set_request(1, "HOLD", "80").is_err());
-    }
-
-    #[test]
-    fn an_input_read_from_a_number_sets_its_parameter_at_first() {
-        let mut module = Module::running(AppId::Ratchet);
-        let mut view = listed(&mut module);
-        set(&mut module, &mut view, 1, "KIND", "NUM");
-        let mut app = AppView::of_instance(0, u8::try_from(AppId::Ratchet.index()).unwrap());
-        app.take_cells(&view);
-        for message in module.send(&app.describe_request()) {
-            app.absorb(&message);
-        }
-        let at = (0..app.param_count())
-            .find(|&at| app.param_assignable(at))
-            .unwrap();
-        for (input, effect) in [("G1", Effect::Set), ("G2", Effect::Add)] {
-            module.send(&app.assign_request(at, "input", "--").unwrap());
-            module.send(&app.assign_request(at, "input", input).unwrap());
-            let cell = CellId::ALL[usize::from(input == "G2")];
-            let held: Assign = module.engine.apps().assign(0, at).unwrap();
-            assert_eq!(held.input, Some(oc_core::modulation::Source::Global(cell)));
-            assert_eq!(held.effect, effect, "{input}");
-        }
     }
 }

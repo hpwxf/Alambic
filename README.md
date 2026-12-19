@@ -248,9 +248,8 @@ and none of them takes a slot.
 ratio, its reset, an app's port, a cell. A line `RATIO` follows one that
 reads the clock. `SOURCE` reads what a CV input does: a `CV` jack, an app's
 port, a cell that gives a level. `KIND` starts at `OFF`: to the left is `NUM`,
-to the right are the kinds that give a level. A setting that reads the cell is
-set by a number and moved by a level, whichever it becomes, unless you have
-set its input otherwise.
+to the right are the kinds that give a level. A setting that reads the cell
+follows it, a number or a level, unless you give its input another `EFFECT`.
 
 * **A number shared by several settings.** `MELODY`'s `LENGTH` and `WEAVE`'s
   both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and
@@ -314,11 +313,11 @@ module's [cells](#the-shared-cells) or an app's output port that carries a
 level (journal/D-048), read without a cable or a converter, whether that port
 goes to a jack or not.
 
-* **A jack or a port modulates** the setting the same way: scale, shift,
-  bounds and effect.
-* **A port sets at first**: picked on an input left as it was, it takes the
-  effect `SET`, so the setting takes the value the port carries, and its own
-  value no longer shows. `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the
+* **A jack, a port or a cell modulates** the setting the same way: scale,
+  shift, bounds and effect.
+* **It sets at first**: the effect is `SET` until you pick another, so the
+  setting takes the value its input carries, and its own value no longer
+  shows. `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the
   port's name; `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves,
   C4 at 0 V. `EFFECT` turned to `ADD` adds them to the panel's note, which
   shows again, the port named beside it in two characters (`+1:NO`).
@@ -581,8 +580,8 @@ In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`,
 `MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
 screen, the input of the highlighted setting (journal/D-035, D-036): which
 `CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
-`MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows
-it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
+`MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET`, as it
+starts (follows it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
 5 V leaving it unchanged, `*CVn`). A bar shows the input's signal (live, and
 the range seen), another the setting it moves. The left encoder's click
 closes it; the right one's opens the [shared cell](#the-shared-cells) the

@@ -793,11 +793,11 @@ CV inputs (journal/D-045): pick `SUPERSAW`. Every button reads `CV ▸`,
 `STEREO` has none. Open `DETUNE`'s (its arrow turns to
 `▾`, and no column above or below moves): the panel shows
 `INPUT --`, `SCALE x1.00`, `SHIFT +0.00V`, `MIN -10.0`, `MAX +10.0`,
-`EFFECT ADD`. Choose `CV2`: the button reads `+CV2` and the module's screen
-marks `DETUNE` `+CV2` at once; type `x0.50` in `SCALE`, Enter: `set`;
+`EFFECT SET`. Choose `CV2`: the button reads `=CV2` and the module's screen
+marks `DETUNE` `=CV2` at once; type `x0.50` in `SCALE`, Enter: `set`;
 `-12` in `MIN`, Enter: `error`, refused (the submenu stops at −10 V), the
 field back at its value. Open the module's own submenu on `DETUNE`: the
-same fields. Close the panel with its button: the screen keeps `+CV2`, and
+same fields. Close the panel with its button: the screen keeps `=CV2`, and
 reopening it shows the same fields. Do the same on one of `RATCHET`'s and
 one of `TONE`'s settings: the same panel.
 
@@ -957,7 +957,7 @@ at `0.0`, crowding towards its end below 0, towards its start above; compare
 both modes by ear. Then check `GATE` (repeats only while `TR1` stays high),
 `PASSTHRU OFF` (four edges on `TR3`), `PROB 50%` (about half the repeats, on
 their places), and an input: click the right encoder on `FIRST`, turn
-`INPUT` to `CV2`, then put a volt on `CV2`: the `CV` bar's block moves to
+`INPUT` to `CV2` and `EFFECT` to `ADD`, then put a volt on `CV2`: the `CV` bar's block moves to
 +1 V, the frame's top edge shows the interval halved (and so do the repeats
 once the submenu is closed, by the left encoder's click), the `VAL` bar a band
 from the panel's 100 ms to it. In the submenu, set `SCALE` to x0.50 (the
@@ -1041,7 +1041,7 @@ longer touches the bus. `cargo xtask flash`, then:
 5. `TONE`, by ear then with a tuner on the sine (A): every note from C1 to
    C8 sounds at its own pitch, C5 and above included. Inputs unplugged, the
    sine is clean (no input at start). Give `NOTE` `CV1` (right encoder's
-   click, `INPUT` to `CV1`): a volt raises the pitch an octave, the title
+   click, `INPUT` to `CV1`, `ADD`): a volt raises the pitch an octave, the title
    row's note an octave up, its cents unchanged.
 
 Record the values; with `oled-spi-8mhz`, repeat 1 and 2 (`frame` longer).
@@ -1068,7 +1068,7 @@ step's end) and `docs/plan/avancement/etape-7.md`.
    (right encoder's click, `INPUT` to `CV1`, `ADD`): a volt raises the pitch
    an octave (the header's note an octave up, its cents unchanged); a tenth
    of a volt, 120 cents (`A2 + 0c` becomes `A#2 +20c`). Assign `CV2` to
-   `DETUNE` (right encoder's click, `INPUT` to `CV2`): a volt adds 20 %:
+   `DETUNE` (right encoder's click, `INPUT` to `CV2`, `ADD`): a volt adds 20 %:
    the line shows the
    panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MUL`: A follows it.
 

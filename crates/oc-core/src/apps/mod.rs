@@ -1759,10 +1759,6 @@ impl AppHost {
             return Err(Refused::OutOfRange);
         }
         self.cells.set(cell, settings);
-        if before.is_number() != settings.is_number() {
-            let frozen = self.frozen().and_then(Owner::instance);
-            self.assigns.recount(cell, settings.is_number(), frozen);
-        }
         Ok(())
     }
 

@@ -19,6 +19,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28k | retouche demandée à l'usage : le nom d'une sortie tient en quatre lettres, vérifié à la compilation ; `RAND`, `BRST`, `L` et `R` ; révisions de D-048, D-032, D-037 et D-061 | ✅ |
 | 28l | retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde (`--center`) et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | ✅ |
 | 28m | retouche demandée à l'usage : plus aucune entrée assignée d'office ; `NOTE` de `SUPERSAW` et d'`ACIDITY` part sans `CV1` ; révisions de D-037, D-051 et D-056 | ✅ |
+| 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035 et D-048 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -36,6 +37,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | revues de 28j et 28k | 311 088 o | 16 592 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28l | 309 492 o | 18 188 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28m | 309 400 o | 18 280 o | ≈ 12 376 o | 4 008 o | 57 432 o |
+| 28n | 308 832 o | 18 848 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -507,3 +509,16 @@ Demande de l'usage. Tests d'abord : `no_applet_starts_with_an_input`, qui échou
   `App::default_assigns` disparaît. Un jack sans câble ne fait donc plus bouger la hauteur (±14 cents mesurés en D-037).
 * Un patch ou un fichier enregistré garde ses assignations, `+CV1` compris.
 * Deux écrans de référence changent, `supersaw` et `freeze` : l'anneau à la place de `+CV1`.
+
+## Lot 28n — `SET` par défaut
+
+Demande de l'usage, deuxième étape de la page de modulation révisée. Tests d'abord :
+`every_source_sets_when_it_is_picked`, qui échouait sur un jack (`ADD`), et `the_effect_stays_whatever_the_cell_read_becomes`,
+qui échouait sur une case devenue un nombre.
+
+* Un jack ou une case qui donne un niveau partait en `ADD`, un port ou un nombre en `SET` ; tout part en `SET`. Un effet
+  choisi à la main reste, quelle que soit la source ensuite.
+* **Ce qui devinait l'effet disparaît** : le suivi d'une case qui change de genre, dans le module comme dans la sonde et la
+  page web, qui lisait les cases pour cela. La réponse `Assign` ne dit plus si un réglage prend un nombre : protocole 20.
+* Un patch ou un fichier garde ses effets : les deux les écrivent tous.
+* Un écran de référence change, `cell_from_submenu` : `SET`, et la valeur que la case donne au lieu de celle du réglage.

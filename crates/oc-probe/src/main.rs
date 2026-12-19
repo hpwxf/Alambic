@@ -509,22 +509,18 @@ fn load_patch(session: &mut Session, file: &std::path::Path) -> anyhow::Result<(
 fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
     let (app, description) = described(session, &args.app)?;
     // The instances' ports, by which an input names one (`1:NOTE`).
-    let ports = apps::PortNames::of(&session.instances()?).with_cells(&session.shared()?.cells);
+    let ports = apps::PortNames::of(&session.instances()?);
     let spec = apps::find_spec(&description.params, &args.param)
         .with_context(|| format!("{} has no parameter {}", app.entry.name, args.param))?;
     let mut input = spec
         .input
         .with_context(|| format!("{} {} takes no CV input", app.entry.name, spec.label))?;
     if !args.fields.is_empty() {
-        let assign = apps::parse_input_fields(input.assign, &args.fields, &ports.seen_by(&input))
-            .map_err(anyhow::Error::msg)?;
+        let assign =
+            apps::parse_input_fields(input, &args.fields, &ports).map_err(anyhow::Error::msg)?;
         input = session.set_assign(app.target, spec.index, assign)?;
     }
-    println!(
-        "{} CV {}",
-        spec.label,
-        apps::input_text(&input.assign, &ports)
-    );
+    println!("{} CV {}", spec.label, apps::input_text(&input, &ports));
     Ok(())
 }
 

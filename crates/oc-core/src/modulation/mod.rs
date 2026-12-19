@@ -7,11 +7,11 @@
 //! The input is a [`Source`]: a CV jack, a port of an instance that
 //! carries a level (journal/D-048), or a cell of the module
 //! (journal/D-new-shared-sources), read off the [`Bus`] its applet is
-//! given with each tick, without the converters. Each is shaped and
-//! applied by its effect; a port picked on an input left as it was takes
-//! [`Effect::Set`], so that the parameter takes the value it carries
-//! ([`Assign::plugged`]). A cell that gives a whole number is not shaped: it
-//! is scaled, then applied in the parameter's own unit ([`NumberRate`]).
+//! given with each tick, without the converters. Each is shaped and applied
+//! by its effect, [`Effect::Set`] until another is picked: the parameter
+//! takes the value its input carries. A cell that gives a whole number is
+//! not shaped: it is scaled, then applied in the parameter's own unit
+//! ([`NumberRate`]).
 //!
 //! What a parameter means stays with its applet: the signal that sweeps it
 //! end to end when it follows its input, by which a number is put in its unit
@@ -449,10 +449,11 @@ pub struct Assign {
 }
 
 impl Assign {
-    /// No input: the signal at unity, unshifted, unbounded, added.
+    /// No input: the signal at unity, unshifted, unbounded, to set the
+    /// parameter.
     pub const NONE: Self = Self {
         input: None,
-        effect: Effect::Add,
+        effect: Effect::Set,
         scale_percent: 100,
         shift_mv: 0,
         min_mv: -ASSIGN_RANGE_MV,
@@ -492,77 +493,29 @@ impl Assign {
         self.input.map(|_| (self.shape(raw), self.effect))
     }
 
-    /// `self` reading `input` instead, with the effect such an input starts
-    /// with as long as nothing else was set (journal/D-048): a port sets
-    /// the parameter to the value it carries, a jack, or none, adds to the
-    /// panel's. An input shaped by hand keeps everything. One with only its
-    /// effect picked against that default keeps it as long as no source of
-    /// the other sort is walked through, whose own default it then is.
+    /// `self` reading `input` instead, everything set by hand kept, the
+    /// effect too. Without an input nor any shaping, an effect means nothing:
+    /// [`Self::NONE`], so that an input taken away takes no room in the pool.
     #[must_use]
     pub fn plugged(self, input: Option<Source>) -> Self {
-        if self == Self::starting(self.input) {
-            Self::starting(input)
-        } else {
-            Self { input, ..self }
-        }
-    }
-
-    /// [`Self::plugged`], where a cell on `bus` that gives a number sets the
-    /// parameter, as a port does, if the parameter takes `numbers`.
-    #[must_use]
-    pub fn plugged_on(self, input: Option<Source>, bus: &Bus, numbers: bool) -> Self {
-        self.plugged_where(input, |cell| numbers && bus.cell(cell).number().is_some())
-    }
-
-    /// [`Self::plugged`], where a cell that gives a number, as `counts` tells,
-    /// sets the parameter: for a host, which has no bus.
-    #[must_use]
-    pub fn plugged_where(self, input: Option<Source>, counts: impl Fn(CellId) -> bool) -> Self {
-        let counted = |assign: Self| {
-            let number = matches!(assign.input, Some(Source::Global(cell)) if counts(cell));
-            assign.counting(number)
+        let plugged = Self { input, ..self };
+        let unused = Self {
+            effect: Self::NONE.effect,
+            ..plugged
         };
-        if self == counted(Self::starting(self.input)) {
-            counted(Self::starting(input))
+        if unused == Self::NONE {
+            Self::NONE
         } else {
-            Self { input, ..self }
+            plugged
         }
     }
 
-    /// An assignment as it comes, with the effect its cell calls for: a
-    /// number, if it `counts`, sets the parameter, a level adds to it.
-    const fn counting(self, counts: bool) -> Self {
-        match (self.input, counts) {
-            (Some(Source::Global(_)), true) => Self {
-                effect: Effect::Set,
-                ..self
-            },
-            _ => self,
-        }
-    }
-
-    /// The same once its cell has become one that gives a number, if it
-    /// `counts`, or has stopped being one, when nothing else was set: the
-    /// effect follows, as if the cell had been picked now.
-    fn recounted(self, counts: bool) -> Self {
-        let starting = Self::starting(self.input);
-        if self == starting.counting(!counts) {
-            starting.counting(counts)
-        } else {
-            self
-        }
-    }
-
-    /// `input` as it comes when it is picked: neither scaled, shifted nor
-    /// bounded, a port setting the parameter, a jack or a cell adding to it.
+    /// `input` as it comes when it is picked: it sets the parameter, neither
+    /// scaled, shifted nor bounded.
     #[must_use]
     pub const fn starting(input: Option<Source>) -> Self {
         Self {
             input,
-            effect: match input {
-                Some(Source::Lane { .. }) => Effect::Set,
-                Some(Source::Jack(_) | Source::Global(_)) | None => Effect::Add,
-            },
             ..Self::NONE
         }
     }
@@ -677,7 +630,7 @@ impl Assign {
             AssignLine::Input => {
                 let (inputs, count) = inputs(bus, numbers);
                 let next = step_through(&inputs[..count], self.input, turns);
-                *self = self.plugged_on(next, bus, numbers);
+                *self = self.plugged(next);
             }
             AssignLine::Effect => self.effect = step_through(&EFFECTS, self.effect, turns),
             AssignLine::Scale => {

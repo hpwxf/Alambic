@@ -61,8 +61,10 @@ pub use oc_core::shared::clock::ClockSettings;
 /// an assignment to a port, shaped from then on (journal/D-048), and for the
 /// module's clock and its cells, read by an input or an assignment and set at
 /// the host's request (journal/D-new-shared-sources); 19 for [`Reply::Assign`]
-/// without the signal that sweeps its parameter, `CENTER` gone (journal/D-035).
-pub const VERSION: u16 = 19;
+/// without the signal that sweeps its parameter, `CENTER` gone; 20 for the same
+/// without whether its parameter takes a cell's number, every input setting
+/// its parameter at first (journal/D-035).
+pub const VERSION: u16 = 20;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -534,10 +536,6 @@ pub enum Reply<'a> {
         index: u8,
         /// Its input.
         assign: Assign,
-        /// Whether it takes the number of a cell that gives one (protocol 18,
-        /// journal/D-new-shared-sources), which then sets it at first; any
-        /// other reads 0 V there.
-        numbers: bool,
     },
     /// The request was carried out and has nothing else to say.
     Done,

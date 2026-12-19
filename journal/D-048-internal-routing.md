@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-19 (last revision, [R-new-four-letters](#r-new-four-letters)) |
+| **Date** | 2026-12-19 (last revision, [R-new-same-start](#r-new-same-start)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-four-letters](#r-new-four-letters): branch `shared-sources`, step 28 |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-four-letters](#r-new-four-letters), [R-new-same-start](#r-new-same-start): branch `shared-sources`, step 28 |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058); the module's own sources beside the applets' ports (D-new-shared-sources); a patch saved before ports were shaped still reads (D-060, D-050) |
 
 ## 1. Context
@@ -142,9 +142,9 @@ Needs that appeared since:
 
 **A port is shaped as a jack is** ([R-new-shaped-ports](#r-new-shaped-ports)): scale, shift, bounds and effect, the same submenu.
 
-* **It sets at start** (`Assign::plugged`, `Assign::starting`): picked on an input left as it was, a port takes `SET`,
-  so that the setting takes the value it carries (for `NOTE`, C4 at 0 V, one volt per octave); a jack, or none, goes
-  back to `ADD`. An input shaped by hand keeps its effect and its shaping from one source to the next.
+* **It sets at start**, as every input (`Assign::starting`, D-035, [R-new-same-start](#r-new-same-start)), so that the
+  setting takes the value it carries (for `NOTE`, C4 at 0 V, one volt per octave). The effect and the shaping stay from
+  one source to the next (`Assign::plugged`).
 * The same function serves the submenu, the unplugging of a link and the probe's `input=`.
 
 **Names** ([R1](#r1)): a port is named by its slot, 1 to 4, and its name, `1:NOTE`.
@@ -221,10 +221,8 @@ carries a level, and `Request::SetInput` and `Reply::Instance::inputs` carry an 
   the same thing to the setting that reads them. One submenu, one way to shape.
 * **`SET` at start rather than `ADD`** ([R-new-shaped-ports](#r-new-shaped-ports)). What a port is most often picked for is to be taken as it is (a
   pitch, a step count), as [R1](#r1) had it; one turn of `EFFECT` makes it a modulation.
-* **The effect brought by the source rather than kept** ([R-new-shaped-ports](#r-new-shaped-ports)). Walking the list from `CV4` to `1:NOTE` and back
-  must leave the input as it was; only an input nothing was set on follows. An effect picked against the default, on an
-  input otherwise left as it was (`SET` on a jack, `ADD` on a port), is lost if the list is walked through a source of
-  the other sort and back: the price of keeping no memory of it.
+* **The effect kept rather than brought by the source** ([R-new-same-start](#r-new-same-start)). A port's own default lost
+  an effect picked by hand when the list was walked through a jack and back.
 * **`=1:NOTE` rather than `+1a` or `+1:NOT`** ([R1](#r1)). The letter said nothing of the signal and needed the
   routing page to translate it; with the panel's value hidden, the whole name fits.
 * **Two characters beside a value rather than the value moved aside** ([R-new-shaped-ports](#r-new-shaped-ports)). The value keeps its column, the same on
@@ -405,3 +403,10 @@ Drifts between the text and the code, found on consolidation:
 * Tests: `every_output_has_a_name_of_four_letters_at_most`, `a_patch_saved_before_an_output_was_renamed_loses_its_route_alone`, a
   `compile_fail` example on `Port::NAME_LETTERS`. `Port` sits in a module of its own, its fields private: an applet,
   below `apps`, could otherwise write one around the bound.
+
+<a id="r-new-same-start"></a>
+
+### R-new-same-start — 2026-12-19: a port starts as any other input
+
+Follows D-035's revision of the same day: every input starts with `SET`, and keeps its effect from one source to the
+next. [R-new-shaped-ports](#r-new-shaped-ports) had a jack go back to `ADD`.

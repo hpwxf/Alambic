@@ -10,7 +10,7 @@ use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
 use crate::framebuffer::FrameBuffer;
 use crate::modulation::slots::slot_of;
-use crate::modulation::{Assign, Source};
+use crate::modulation::{Assign, Effect, Source};
 use crate::platform::CvChannel;
 use crate::testing::Standalone;
 
@@ -340,6 +340,7 @@ fn the_colour_takes_its_slope_and_its_rate_and_a_volt_moves_three_decibels() {
     );
     let on_cv3 = Assign {
         input: Some(Source::Jack(CvChannel::Three)),
+        effect: Effect::Add,
         ..Assign::NONE
     };
     assert!(app.set_assign(Setting::Slope as usize, on_cv3).is_ok());

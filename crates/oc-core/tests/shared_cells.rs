@@ -410,50 +410,33 @@ fn a_number_sets_a_pattern_of_every_bank() {
 }
 
 #[test]
-fn every_setting_that_reads_a_cell_follows_what_it_becomes() {
+fn the_effect_stays_whatever_the_cell_read_becomes() {
     let mut engine = mock_engine(0);
     for (slot, id) in [AppId::Melody, AppId::Weave].into_iter().enumerate() {
         assert!(engine.select_app_at(slot, id));
         engine.apps_mut().set_input(slot, 0, times(4)).unwrap();
-        // As it comes when it is picked, before anything says what G3 is.
-        assign(&mut engine, slot, "LENGTH", 2, Effect::Add);
     }
-    let effect = |engine: &MockEngine, slot: usize, name: &str| {
+    assign(&mut engine, 0, "LENGTH", 2, Effect::Set);
+    assign(&mut engine, 1, "LENGTH", 2, Effect::Add);
+    let effects = |engine: &MockEngine| {
         let host = engine.apps();
-        host.assign(slot, param(host, slot, name)).unwrap().effect
+        [0, 1].map(|slot| {
+            let length = param(host, slot, "LENGTH");
+            host.assign(slot, length).unwrap().effect
+        })
     };
+    set_cell(&mut engine, 2, number(-4));
+    run(&mut engine, 5);
     set_cell(&mut engine, 2, number(12));
-    assert_eq!(lengths(&mut engine), [12; 2], "set, not added to 16");
-    set_cell(&mut engine, 2, lfo(LfoShape::Sine));
-    for slot in 0..2 {
-        assert_eq!(effect(&engine, slot, "LENGTH"), Effect::Add, "a level");
+    assert_eq!(
+        lengths(&mut engine),
+        [12, 20],
+        "set, and added to WEAVE's 8"
+    );
+    for settings in [lfo(LfoShape::Sine), number(3)] {
+        set_cell(&mut engine, 2, settings);
+        assert_eq!(effects(&engine), [Effect::Set, Effect::Add]);
     }
-    // One set by hand keeps all of it, and one that reads another cell.
-    let host = engine.apps_mut();
-    let length = param(host, 0, "LENGTH");
-    let half = Assign {
-        scale_percent: 50,
-        ..host.assign(0, length).unwrap()
-    };
-    host.set_assign(0, length, half).unwrap();
-    assign(&mut engine, 1, "LENGTH", 4, Effect::Add);
-    set_cell(&mut engine, 2, number(12));
-    assert_eq!(engine.apps().assign(0, length).unwrap(), half);
-    assert_eq!(effect(&engine, 1, "LENGTH"), Effect::Add);
-
-    // What a freeze holds back is a setting of the same applet.
-    let mut engine = mock_engine(0);
-    engine.select_app(AppId::Supersaw);
-    hold(&mut engine, Button::RightEncoder);
-    click(&mut engine, Button::RightEncoder);
-    turn(&mut engine, 1, 5);
-    let frozen = engine.apps().frozen();
-    assert_eq!(frozen, Some(0));
-    set_cell(&mut engine, 0, number(57));
-    click(&mut engine, Button::LeftEncoder);
-    hold(&mut engine, Button::RightEncoder);
-    assert_eq!(note(&engine).input, Some(Source::Global(cell(0))));
-    assert_eq!(note(&engine).effect, Effect::Set);
 }
 
 #[test]
@@ -477,12 +460,12 @@ fn a_setting_with_decimals_is_left_as_it_was_by_a_number() {
     }
     assert_eq!(fields, AssignLine::ALL);
     assert_eq!(line(&engine), Some(AssignLine::Input), "round");
-    // A port picked next sets, as it does from any input left as it came.
+    // What was added stays so from a port picked next.
     engine.select_app_at(1, AppId::Melody);
     turn(&mut engine, 1, 5);
     let picked = engine.apps().assign(0, detune).unwrap();
     assert!(matches!(picked.input, Some(Source::Lane { .. })));
-    assert_eq!(picked.effect, Effect::Set);
+    assert_eq!(picked.effect, Effect::Add);
 }
 
 #[test]
@@ -1403,7 +1386,7 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     // Past CV4, the cells in use.
     turn(&mut engine, 1, 5);
     assert_eq!(note(&engine).input, Some(Source::Global(cell(0))));
-    assert_eq!(note(&engine).effect, Effect::Add, "a level, as a jack");
+    assert_eq!(note(&engine).effect, Effect::Set, "as any source picked");
     // Whatever field is picked.
     for picks in 0..3 {
         let before = line(&engine);
@@ -1448,33 +1431,30 @@ fn a_free_cell_is_made_from_the_submenu() {
     click(&mut engine, Button::RightEncoder);
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(free)));
     assert_eq!(engine.shared_page().setting(engine.apps()), Some("KIND"));
-    // To the right, what gives a level: on the way to LFO, no number sets the
-    // note, for a moment, to another.
+    // To the right, what gives a level; whatever it is, it sets the note.
     for kind in [CellKind::Volts, CellKind::Lfo] {
         turn(&mut engine, 1, 1);
         assert_eq!(engine.apps().cells().settings(free).kind, kind);
-        assert_eq!(note(&engine).effect, Effect::Add);
+        assert_eq!(note(&engine).effect, Effect::Set);
     }
-    // To the left of OFF, NUM: the note it gives, not so many more.
+    // To the left of OFF, NUM.
     turn(&mut engine, 1, -3);
     assert_eq!(engine.apps().cells().settings(free).kind, CellKind::Number);
     assert_eq!(note(&engine).effect, Effect::Set);
     turn(&mut engine, 1, 3);
     assert_eq!(engine.apps().cells().settings(free).kind, CellKind::Lfo);
-    assert_eq!(note(&engine).effect, Effect::Add);
     click(&mut engine, Button::LeftEncoder);
     assert_eq!(line(&engine), Some(AssignLine::Input));
     assert_eq!(note(&engine).input, Some(Source::Global(free)));
 
-    // An effect neither sort of source starts with stays, whatever the cell
-    // becomes.
+    // One set by hand stays, whatever the cell becomes.
     for _ in 0..8 {
         if line(&engine) != Some(AssignLine::Effect) {
             turn(&mut engine, 0, 1);
         }
     }
     assert_eq!(line(&engine), Some(AssignLine::Effect));
-    turn(&mut engine, 1, 1);
+    turn(&mut engine, 1, 2);
     assert_eq!(note(&engine).effect, Effect::Mul);
     set_cell(&mut engine, 2, number(1));
     run(&mut engine, 5);

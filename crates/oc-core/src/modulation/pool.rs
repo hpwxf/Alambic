@@ -469,32 +469,6 @@ impl AssignPool {
         self.len = kept;
     }
 
-    /// Follows `cell`, which now gives a number if it `counts`, a level
-    /// before, or the other way round: every parameter that reads it, and
-    /// takes numbers, keeps the effect such a source starts with unless it was
-    /// set otherwise (journal/D-new-shared-sources). `frozen` is the owner a
-    /// freeze's changes, [`Owner::EDITED`]'s, are over.
-    pub fn recount(&mut self, cell: CellId, counts: bool, frozen: Option<Owner>) {
-        for at in 0..self.len {
-            let Entry {
-                owner,
-                slot,
-                assign,
-                ..
-            } = self.entries[at];
-            let base = if owner == Owner::EDITED {
-                frozen.unwrap_or(owner)
-            } else {
-                owner
-            };
-            if assign.input == Some(Source::Global(cell))
-                && self.takes_numbers(base, usize::from(slot))
-            {
-                self.entries[at].assign = assign.recounted(counts);
-            }
-        }
-    }
-
     /// Applies `overlay`'s changes to `base`, slot by slot, and frees them:
     /// what a freeze publishes. The others of `base` stay as they were. It
     /// always fits: the changes are freed before they are applied.
@@ -951,7 +925,7 @@ mod tests {
         pool.read(owner(1), &input, &SupersawApp::new());
         assert_eq!(pool.raw(owner(0), 1), 0, "only the owner's entries");
         pool.read(owner(0), &input, &SupersawApp::new());
-        assert_eq!(pool.reading(owner(0), 1), Some((1_234, Effect::Add)));
+        assert_eq!(pool.reading(owner(0), 1), Some((1_234, Effect::Set)));
         assert_eq!(pool.view(owner(0)).raw(1), 1_234);
     }
 

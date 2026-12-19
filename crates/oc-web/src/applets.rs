@@ -15,13 +15,12 @@ use oc_probe::apps::{
     parse_value, source_text, value_text,
 };
 use oc_probe::client::{
-    AppDescription, AppEntry, CellEntry, ClockEntry, InputEntry, InputPortEntry, InstanceEntry,
+    AppDescription, AppEntry, CellEntry, ClockEntry, InputPortEntry, InstanceEntry,
     OutputPortEntry, SpecEntry,
 };
-use oc_protocol::{Group, InputSource, ParamKind, ParamValue, Request, Target};
+use oc_protocol::{Assign, Group, InputSource, ParamKind, ParamValue, Request, Target};
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::shared::SharedView;
 use crate::{Message, MessageKind, frame};
 
 /// What an applet message carried, kept beside its text for the views.
@@ -44,7 +43,7 @@ pub(crate) enum Applet {
     /// An observable's value, `None` while unknown.
     Observed(Option<ParamValue>),
     /// The CV input of the parameter at that index (journal/D-045).
-    Input(u8, InputEntry),
+    Input(u8, Assign),
     /// One port of a description: an output, or an input the applet reads
     /// by itself (journal/D-046).
     Port {
@@ -485,13 +484,6 @@ impl AppView {
         self.ports = PortNames::of(&instances.instances);
     }
 
-    /// Takes which of the module's cells give a number, an input read from
-    /// one setting its parameter at first (journal/D-new-shared-sources);
-    /// after [`Self::take_ports`].
-    pub fn take_cells(&mut self, shared: &SharedView) {
-        self.ports = std::mem::take(&mut self.ports).with_cells(shared.cells());
-    }
-
     /// The output ports it writes, in the order of its lanes.
     #[wasm_bindgen(getter)]
     #[must_use]
@@ -748,13 +740,13 @@ impl AppView {
         };
         let mut mark = TextBuf::<8>::new();
         if let Some(input) = &spec.input {
-            let port_name = match input.assign.input {
+            let port_name = match input.input {
                 Some(Source::Lane { slot, port }) => {
                     self.ports.name(usize::from(slot), usize::from(port))
                 }
                 _ => None,
             };
-            input.assign.write(&mut mark, port_name);
+            input.write(&mut mark, port_name);
         }
         if mark.as_str().is_empty() {
             "CV".to_owned()
@@ -768,7 +760,7 @@ impl AppView {
     #[must_use]
     pub fn input_text(&self, at: usize) -> String {
         input(&self.description, at)
-            .map_or_else(String::new, |input| input_text(&input.assign, &self.ports))
+            .map_or_else(String::new, |input| input_text(input, &self.ports))
     }
 
     /// The fields of an input panel, the same for every assignable
@@ -786,9 +778,9 @@ impl AppView {
         let Some((input, line)) = input(&self.description, at).zip(input_line(field)) else {
             return String::new();
         };
-        match (line, input.assign.input) {
+        match (line, input.input) {
             (AssignLine::Input, Some(source)) => source_text(source, &self.ports),
-            _ => input.assign.field(line).as_str().to_owned(),
+            _ => input.field(line).as_str().to_owned(),
         }
     }
 
@@ -816,8 +808,7 @@ impl AppView {
     pub fn assign_request(&self, at: usize, field: &str, text: &str) -> Result<Vec<u8>, String> {
         let spec = param(&self.description, at).ok_or("no such parameter")?;
         let input = spec.input.ok_or("it takes no CV input")?;
-        let ports = self.ports.seen_by(&input);
-        let assign = parse_input_field(input.assign, field, text, &ports)?;
+        let assign = parse_input_field(input, field, text, &self.ports)?;
         Ok(frame(&Request::SetAssign {
             app: self.target,
             param: spec.index,
@@ -835,7 +826,7 @@ impl AppView {
             return String::new();
         };
         spec.input = Some(input);
-        input_text(&input.assign, &self.ports)
+        input_text(&input, &self.ports)
     }
 
     /// The request that sets parameter `at` to what `text` says, as
@@ -949,7 +940,7 @@ fn param(description: &AppDescription, at: usize) -> Option<&SpecEntry> {
     description.params.get(at)
 }
 
-fn input(description: &AppDescription, at: usize) -> Option<&InputEntry> {
+fn input(description: &AppDescription, at: usize) -> Option<&Assign> {
     param(description, at).and_then(|spec| spec.input.as_ref())
 }
 
@@ -1119,7 +1110,7 @@ mod tests {
         let request = view.assign_request(0, "input", "cv1").unwrap();
         let [message] = module.send(&request).try_into().unwrap();
         view.absorb_input(0, &message);
-        assert_eq!(view.input_mark(0), "+CV1");
+        assert_eq!(view.input_mark(0), "=CV1", "as the submenu picks it");
         let stereo = view.param_count() - 1;
         assert_eq!(view.input_mark(stereo), "", "STEREO takes none");
         assert!(view.assign_request(stereo, "input", "cv2").is_err());
@@ -1133,7 +1124,7 @@ mod tests {
             let [message] = module.send(&request).try_into().unwrap();
             assert_eq!(
                 view.absorb_input(0, &message),
-                "CV1 x1.00 +0.00V -10.0..+10.0 ADD",
+                "CV1 x1.00 +0.00V -10.0..+10.0 SET",
                 "{field} {shown}"
             );
         }

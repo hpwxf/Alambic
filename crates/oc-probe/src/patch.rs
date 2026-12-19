@@ -400,9 +400,9 @@ fn save_slot<T: Read + Write>(
                 .insert(spec.name.clone(), edit_text(spec, value));
         }
         // A parameter without an input is left out: loading gives it none.
-        if let Some(input) = spec.input.filter(|input| input.assign != Assign::NONE) {
+        if let Some(input) = spec.input.filter(|input| *input != Assign::NONE) {
             slot.assigns
-                .insert(spec.name.clone(), assign_patch(&input.assign, ports));
+                .insert(spec.name.clone(), assign_patch(&input, ports));
         }
     }
     slot.state = client
@@ -699,17 +699,6 @@ fn load_slot<T: Read + Write>(
             skip(format!("no setting {name}"));
         }
     }
-    // An assignable parameter the file leaves out takes no input, whatever
-    // its applet gives it at start (`SUPERSAW`'s `NOTE` on `CV1`).
-    for spec in &description.params {
-        if spec.assignable
-            && !slot.assigns.contains_key(&spec.name)
-            && spec.input.is_some_and(|input| input.assign != Assign::NONE)
-            && let Some(error) = refusal(client.set_assign(target, spec.index, Assign::NONE))?
-        {
-            skip(format!("{}'s input: {error}", spec.name));
-        }
-    }
     for (name, fields) in &slot.assigns {
         let Some(spec) = description.params.iter().find(|spec| &spec.name == name) else {
             skip(format!("no setting {name} for an input"));
@@ -784,8 +773,7 @@ fn refusal<V>(outcome: crate::client::Result<V>) -> crate::client::Result<Option
     }
 }
 
-/// A CV input from its fields: the input first, since it brings the effect
-/// it starts with ([`Assign::plugged`]), which the file's replaces.
+/// A CV input from its fields, the input first ([`Assign::plugged`]).
 fn assign_from(fields: &AssignPatch, ports: &PortNames) -> Result<Assign, String> {
     let mut assign = Assign::NONE;
     let values = [

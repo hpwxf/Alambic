@@ -30,9 +30,7 @@ pub use shared::SharedView;
 use oc_core::framebuffer::LEN;
 use oc_halfkay::Report;
 use oc_image::flash::{FlashImage, Format, firmware_image};
-use oc_probe::client::{
-    AppEntry, CellEntry, ClockEntry, InputEntry, InstanceEntry, ProbeError, SpecEntry,
-};
+use oc_probe::client::{AppEntry, CellEntry, ClockEntry, InstanceEntry, ProbeError, SpecEntry};
 use oc_probe::{apps, render, shared as text};
 use oc_protocol::{Error, FrameReader, MAX_FRAME, Reply, Request, Target, VERSION, decode, encode};
 
@@ -378,16 +376,12 @@ impl Message {
     /// (journal/D-046), or a piece of an applet's own state (journal/D-050).
     fn from_routing(reply: &Reply<'_>) -> Self {
         match *reply {
-            Reply::Assign {
-                index,
-                assign,
-                numbers,
-            } => Self::applet(
+            Reply::Assign { index, assign } => Self::applet(
                 format!(
                     "  {index} CV {}",
                     apps::input_text(&assign, &apps::PortNames::default())
                 ),
-                Applet::Input(index, InputEntry { assign, numbers }),
+                Applet::Input(index, assign),
             ),
             Reply::Port {
                 output,

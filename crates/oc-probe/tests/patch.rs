@@ -430,32 +430,21 @@ fn a_table_this_tool_does_not_know_is_said() {
 }
 
 #[test]
-fn an_input_on_a_number_sets_and_one_on_a_level_adds() {
+fn every_input_sets_at_first_as_on_the_module() {
     let mut client = patched();
-    let cells = client.shared().unwrap().cells;
-    let ports = PortNames::of(&client.instances().unwrap()).with_cells(&cells);
-    let effect = |input: &str| {
+    let ports = PortNames::of(&client.instances().unwrap());
+    // G1 a number, G3 a level, G2 free.
+    for input in ["cv2", "1:#1", "g1", "g3", "g2"] {
         let assign = parse_input_field(Assign::NONE, "input", input, &ports).unwrap();
-        assign.effect
-    };
-    assert_eq!(effect("g1"), Effect::Set, "a number");
-    assert_eq!(effect("g3"), Effect::Add, "a level");
-    assert_eq!(effect("g2"), Effect::Add, "free");
-    // Not where no number is taken: RATCHET's SHAPE is in tenths.
-    let described = client.describe(Target::Instance(1)).unwrap();
-    let input = |name: &str| {
-        let specs = &described.params;
-        let spec = specs.iter().find(|spec| spec.name == name).unwrap();
-        ports.seen_by(&spec.input.unwrap())
-    };
-    for (name, effect) in [("COUNT", Effect::Set), ("SHAPE", Effect::Add)] {
-        let ports = input(name);
-        let assign = parse_input_field(Assign::NONE, "input", "g1", &ports).unwrap();
-        assert_eq!(assign.effect, effect, "{name}");
+        assert_eq!(assign, Assign::starting(assign.input), "{input}");
+        assert_eq!(assign.effect, Effect::Set, "{input}");
+        let gone = parse_input_field(assign, "input", "--", &ports).unwrap();
+        assert_eq!(gone, Assign::NONE);
     }
-    // From the number to a level, as the submenu does.
-    let set = parse_input_field(Assign::NONE, "input", "g1", &ports).unwrap();
-    let moved = parse_input_field(set, "input", "g3", &ports).unwrap();
+    // One picked by hand stays, from an input to another.
+    let added = parse_input_field(Assign::starting(Assign::NONE.input), "input", "g1", &ports);
+    let added = parse_input_field(added.unwrap(), "effect", "add", &ports).unwrap();
+    let moved = parse_input_field(added, "input", "g3", &ports).unwrap();
     assert_eq!(moved.effect, Effect::Add);
 }
 
@@ -542,7 +531,7 @@ fn a_port_comes_back_with_its_shaping_and_its_effect() {
             .find(|spec| spec.index == note)
             .and_then(|spec| spec.input)
             .unwrap();
-        let assign = parse_input_field(held.assign, field, text, &ports).unwrap();
+        let assign = parse_input_field(held, field, text, &ports).unwrap();
         client
             .set_assign(Target::Instance(2), note, assign)
             .unwrap();

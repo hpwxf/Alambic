@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-19 (last revision, [R-new-no-center](#r-new-no-center)) |
+| **Date** | 2026-12-19 (last revision, [R-new-set-first](#r-new-set-first)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center): same branch, step 28 |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -27,6 +27,12 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 
 * **`SET` / `ADD` / `MUL`**: D-032's following kept, multiplication added;
 * `ADD` / `MUL` only.
+
+**The effect an input starts with** ([R-new-set-first](#r-new-set-first)):
+
+* `ADD`, so that the panel's value still counts;
+* the source's own: `SET` for a port or a number, `ADD` for a jack or a level;
+* **`SET`, whatever the source**.
 
 **Bounds:**
 
@@ -72,10 +78,11 @@ millivolts, then the effect:
 
 **The fields**, per setting that takes an input: `INPUT`, `SCALE` (−200 % to +200 %, negative inverts), `SHIFT`
 (±10 V), `MIN` and `MAX` (±10 V, `MIN` never above `MAX`), `EFFECT`. With no input, the shaping is neutral (100 %,
-0 V, ±10 V) and the effect `ADD`. Steps and drawing are in `modulation`.
+0 V, ±10 V) and the effect `SET`. Steps and drawing are in `modulation`.
 
-**The input** is a CV jack or, since D-048, an instance's port, shaped the same way; a port starts with `SET`, a jack
-with `ADD` ([R-new-ports-too](#r-new-ports-too)).
+**The input** is a CV jack or, since D-048, an instance's port, shaped the same way
+([R-new-ports-too](#r-new-ports-too)). Whatever it is, it starts with `SET`, and an effect picked by hand stays from one
+source to the next ([R-new-set-first](#r-new-set-first)).
 
 **The submenu** is a frame over the applet's screen, one page:
 
@@ -103,6 +110,9 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 ## 4. Why
 
 * **`SET` / `ADD` / `MUL` rather than `ADD` / `MUL` alone.** `SET` keeps D-032's following (`CVn=`).
+* **`SET` at start rather than `ADD` or the source's own** ([R-new-set-first](#r-new-set-first)). Asked for on use. One
+  rule for every source, where the effect changed under the player's hand as the list was walked or a cell changed its
+  kind; nothing is lost on the way, an effect picked by hand no longer being taken for a default.
 * **5 V for unity under `MUL` rather than another reference.** A unipolar envelope or LFO from 0 to 5 V then
   attenuates; `SCALE` changes the reference when needed.
 * **Both kinds of bounds rather than one.** Not recorded at the time.
@@ -189,3 +199,15 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
   (protocol 19).
 * 1 596 B of `.text` back, no RAM: the range seen stays, for the bar.
 * The right click has one meaning in the submenu: it enters the cell the input reads.
+
+<a id="r-new-set-first"></a>
+
+### R-new-set-first — 2026-12-19: every input starts with `SET`
+
+* Asked for on use, with the page of operations that takes the submenu's place next. A jack and a level started with
+  `ADD`, a port and a number with `SET` ([R-new-ports-too](#r-new-ports-too), D-new-shared-sources).
+* `Assign::NONE` is `SET`; `Assign::plugged` keeps everything but the source. An input taken away with nothing but its
+  effect set goes back to `NONE`, and frees its place in the pool.
+* What guessed the effect goes: `AssignPool`'s following of a cell that changes its kind, and the same on the host, which
+  read the cells for it. The probe's `Assign` reply no longer says whether a parameter takes a number (protocol 20).
+* A patch or a file keeps the effects it was saved with; both write every one of them.

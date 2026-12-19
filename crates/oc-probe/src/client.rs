@@ -127,17 +127,7 @@ pub struct SpecEntry {
     pub value: Option<ParamValue>,
     /// Its CV input when described; `None` for a parameter that takes none
     /// and for an observable (journal/D-045).
-    pub input: Option<InputEntry>,
-}
-
-/// The CV input of an assignable parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InputEntry {
-    /// The input and how its signal is shaped.
-    pub assign: Assign,
-    /// Whether the parameter takes the number of a cell that gives one
-    /// (journal/D-new-shared-sources).
-    pub numbers: bool,
+    pub input: Option<Assign>,
 }
 
 /// One output an applet writes, which its routing sends to a jack or
@@ -267,11 +257,7 @@ impl AppDescription {
     /// # Errors
     ///
     /// When it does not follow that parameter, the order the module keeps.
-    pub fn add_input(
-        &mut self,
-        index: u8,
-        input: InputEntry,
-    ) -> std::result::Result<(), &'static str> {
+    pub fn add_input(&mut self, index: u8, input: Assign) -> std::result::Result<(), &'static str> {
         match self.params.last_mut() {
             Some(spec) if spec.index == index && spec.assignable => {
                 spec.input = Some(input);
@@ -301,7 +287,7 @@ enum Answer {
     Action(String),
     Value(ParamValue),
     Observed(Option<ParamValue>),
-    Input(u8, InputEntry),
+    Input(u8, Assign),
     Port {
         output: bool,
         name: String,
@@ -600,7 +586,7 @@ impl<T: Read + Write> Client<T> {
     /// # Errors
     ///
     /// As [`Self::get_param`]; a parameter that takes none.
-    pub fn get_assign(&mut self, app: impl Into<Target>, param: u8) -> Result<InputEntry> {
+    pub fn get_assign(&mut self, app: impl Into<Target>, param: u8) -> Result<Assign> {
         match self.ask(&Request::GetAssign {
             app: app.into(),
             param,
@@ -693,7 +679,7 @@ impl<T: Read + Write> Client<T> {
         app: impl Into<Target>,
         param: u8,
         assign: Assign,
-    ) -> Result<InputEntry> {
+    ) -> Result<Assign> {
         match self.ask(&Request::SetAssign {
             app: app.into(),
             param,
@@ -1083,11 +1069,7 @@ impl<T: Read + Write> Client<T> {
             Reply::Action { name, .. } => Answer::Action(name.to_owned()),
             Reply::Value(value) => Answer::Value(value),
             Reply::Observed(value) => Answer::Observed(value),
-            Reply::Assign {
-                index,
-                assign,
-                numbers,
-            } => Answer::Input(index, InputEntry { assign, numbers }),
+            Reply::Assign { index, assign } => Answer::Input(index, assign),
             reply @ (Reply::Port { .. } | Reply::Instance { .. } | Reply::State { .. }) => {
                 instance_answer(&reply)
             }

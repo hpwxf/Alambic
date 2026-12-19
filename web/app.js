@@ -455,9 +455,6 @@ async function listShared(probe) {
   }
   shared?.free();
   shared = view;
-  // A cell that became a number, or stopped being one, changes the effect an
-  // input put on it starts with.
-  appView?.take_cells(shared);
   drawShared();
 }
 
@@ -580,7 +577,6 @@ async function setShared(at, field, editor, text) {
     shared.absorb(item.message);
     release([item]);
     message = `${name}: ${shared.field_text(at, field)}`;
-    appView?.take_cells(shared);
     if (appView && field === "KIND") await refreshValues(shared.name(at));
   } catch (error) {
     sharedFailed.push(`${name}: ${error.message ?? error}`);
@@ -682,7 +678,6 @@ async function showApp(probe, app) {
 async function describe(probe, view) {
   // The instances' port names, by which an input names one (`1:NOTE`).
   if (instances) view.take_ports(instances);
-  if (shared) view.take_cells(shared);
   const items = await probe.ask(view.describe_request(), UNTIL_DONE, true);
   for (const item of items) view.absorb(item.message);
   release(items);

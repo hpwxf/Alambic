@@ -188,7 +188,7 @@ fn a_port_added_at_half_scale_plays_half_the_intervals_around_the_panels_note() 
 }
 
 #[test]
-fn picking_a_port_sets_by_default() {
+fn every_input_picked_in_the_submenu_sets() {
     let mut engine = melody_and_supersaw();
     let assign = |engine: &MockEngine| {
         engine
@@ -202,16 +202,14 @@ fn picking_a_port_sets_by_default() {
     click(&mut engine);
     turn_input(&mut engine, 4);
     assert_eq!(assign(&engine).input, Some(Source::Jack(CvChannel::Four)));
-    assert_eq!(assign(&engine).effect, Effect::Add, "a jack adds");
+    assert_eq!(assign(&engine).effect, Effect::Set, "a jack sets");
     turn_input(&mut engine, 1);
     assert_eq!(assign(&engine).input, Source::lane(0, 0), "MELODY's NOTE");
-    assert_eq!(assign(&engine).effect, Effect::Set, "a port sets");
-    turn_input(&mut engine, -1);
-    assert_eq!(assign(&engine).effect, Effect::Add, "the jack again");
-    turn_input(&mut engine, -4);
+    assert_eq!(assign(&engine).effect, Effect::Set, "a port too");
+    turn_input(&mut engine, -5);
     assert_eq!(assign(&engine), Assign::NONE);
 
-    // An effect picked on a port stays, from one port to the next.
+    // An effect picked by hand stays, from one input to the next.
     turn_input(&mut engine, 5);
     while engine.app::<SupersawApp>().assigning() != Some(AssignLine::Effect) {
         turn(&mut engine, 0, 1);

@@ -352,37 +352,17 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
 
     let (mut server, mut engine) = running_ratchet();
     let count = 0;
-    let Reply::Assign {
-        index,
-        assign,
-        numbers,
-    } = ask(
+    let Reply::Assign { index, assign } = ask(
         &mut server,
         &mut engine,
         &Request::GetAssign {
             app: Target::App(RATCHET),
             param: count,
         },
-    )
-    else {
+    ) else {
         panic!("COUNT takes an input");
     };
     assert_eq!((index, assign), (count, Assign::NONE));
-    assert!(numbers, "COUNT counts in whole numbers");
-    let specs = RatchetApp::new();
-    let specs = oc_core::apps::App::param_specs(&specs);
-    let first = specs.iter().position(|spec| spec.name == "FIRST");
-    let rate = Request::GetAssign {
-        app: Target::App(RATCHET),
-        param: u8::try_from(first.unwrap()).unwrap(),
-    };
-    assert!(
-        matches!(
-            ask(&mut server, &mut engine, &rate),
-            Reply::Assign { numbers: false, .. }
-        ),
-        "FIRST, halved by each volt, takes no number"
-    );
 
     let wanted = Assign {
         input: Some(CvChannel::Three.into()),

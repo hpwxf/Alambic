@@ -81,13 +81,14 @@ fn assign(engine: &mut MockEngine, setting: Setting, cv: i8, effect: Effect) {
     // Down to none, then up to the input wanted.
     turn_line(engine, AssignLine::Input, -4);
     turn_line(engine, AssignLine::Input, cv);
-    // From ADD, the default: SET one detent down, MUL one up.
-    let effect_turns = match effect {
-        Effect::Set => -1,
-        Effect::Add => 0,
-        Effect::Mul => 1,
+    // From the first, whatever it was before: SET, ADD, MUL.
+    let picked = match effect {
+        Effect::Set => 0,
+        Effect::Add => 1,
+        Effect::Mul => 2,
     };
-    turn_line(engine, AssignLine::Effect, effect_turns);
+    turn_line(engine, AssignLine::Effect, -2);
+    turn_line(engine, AssignLine::Effect, picked);
     close(engine);
     assert_eq!(engine.app::<SupersawApp>().assigning(), None);
 }

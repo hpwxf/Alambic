@@ -1,7 +1,7 @@
 //! Modulating a parameter by a CV input (journal/D-035, D-036): the shaped
 //! signal and the submenu's panel, apart from any applet.
 
-use oc_core::apps::InputSnapshot;
+use oc_core::apps::{AppHost, AppId, InputSnapshot};
 use oc_core::buttons::ButtonReader;
 use oc_core::modulation::editor::AssignEditor;
 use oc_core::modulation::{Assign, AssignLine, Effect, Source, WINDOW_MICROS};
@@ -81,7 +81,7 @@ fn the_signal_is_scaled_shifted_then_bounded() {
     assert_eq!(assign.shape(6_000), 2_000, "bounded after the shift");
     assign.scale_percent = -100;
     assert_eq!(assign.shape(1_000), -500, "a negative scale inverts");
-    assert_eq!(assign.reading(1_000), Some((-500, Effect::Add)));
+    assert_eq!(assign.reading(1_000), Some((-500, Effect::Set)));
     assert_eq!(Assign::NONE.reading(1_000), None);
 }
 
@@ -108,7 +108,7 @@ fn the_editor_turns_each_field_within_its_bounds() {
     panel.turn_line(AssignLine::Max, -120);
     panel.turn_line(AssignLine::Min, 127);
     assert_eq!(panel.assign.min_mv, panel.assign.max_mv, "MIN stops at MAX");
-    panel.turn_line(AssignLine::Effect, 1);
+    panel.turn_line(AssignLine::Effect, 9);
     assert_eq!(panel.assign.effect, Effect::Mul);
     // The left encoder wraps round, from the last field to the first.
     panel.step([false; 4], [1, 0], 0);
@@ -194,36 +194,65 @@ fn the_submenu_shapes_a_port() {
 }
 
 #[test]
-fn plugging_a_port_sets_and_unplugging_it_adds_unless_shaped() {
-    let port = Source::lane(0, 3);
-    let jack = Some(Source::Jack(CvChannel::Two));
-    let set = Assign::NONE.plugged(port);
-    assert_eq!((set.input, set.effect), (port, Effect::Set));
-    assert_eq!(set.plugged(Source::lane(1, 0)).effect, Effect::Set);
-    assert_eq!(
-        set.plugged(jack),
-        Assign {
-            input: jack,
-            ..Assign::NONE
-        },
-        "a jack adds, as it does at start"
-    );
-    assert_eq!(set.plugged(None), Assign::NONE, "nothing left to keep");
-    // Shaped by hand, it stays as it was set, whatever it is plugged into.
-    for input in [port, jack, None] {
+fn every_source_sets_when_it_is_picked() {
+    let sources = [
+        Source::Jack(CvChannel::Two),
+        Source::Lane { slot: 0, port: 3 },
+        Source::Global(CellId::ALL[0]),
+    ];
+    for source in sources {
+        let picked = Assign::NONE.plugged(Some(source));
         assert_eq!(
-            SHAPED_PORT.plugged(input),
+            picked,
             Assign {
-                input,
-                ..SHAPED_PORT
+                input: Some(source),
+                effect: Effect::Set,
+                ..Assign::NONE
             }
         );
+        // What is set by hand stays, whatever the source is turned to.
+        let added = Assign {
+            effect: Effect::Add,
+            ..picked
+        };
+        for other in sources {
+            assert_eq!(added.plugged(Some(other)).effect, Effect::Add);
+            assert_eq!(
+                SHAPED_PORT.plugged(Some(other)),
+                Assign {
+                    input: Some(other),
+                    ..SHAPED_PORT
+                }
+            );
+        }
     }
-    let added = Assign {
+    // From the panel too, whatever is walked through.
+    let mut panel = Panel::new();
+    for _ in 0..5 {
+        panel.turn_line(AssignLine::Input, 1);
+        assert!(panel.assign.sets(), "{:?}", panel.assign.input);
+    }
+}
+
+#[test]
+fn an_input_taken_away_leaves_nothing_in_the_pool() {
+    let mut host = AppHost::new();
+    host.select_at(0, AppId::Supersaw);
+    let used = |host: &AppHost| host.assigns_used();
+    // Added by hand: an effect nothing reads is not kept.
+    let note = Assign {
         effect: Effect::Add,
-        ..SHAPED_PORT
+        ..Assign::starting(SHAPED_PORT.input)
     };
-    assert_eq!(added.plugged(jack).plugged(port).effect, Effect::Add);
+    host.set_assign(0, 0, note).unwrap();
+    assert_eq!(used(&host), 1);
+    host.set_assign(0, 0, note.plugged(None)).unwrap();
+    assert_eq!((host.assign(0, 0), used(&host)), (Some(Assign::NONE), 0));
+    // A shaping set by hand stays, for an input picked again.
+    host.set_assign(0, 0, SHAPED_PORT.plugged(None)).unwrap();
+    assert_eq!(used(&host), 1);
+    let again = host.assign(0, 0).unwrap().plugged(SHAPED_PORT.input);
+    assert_eq!(again, SHAPED_PORT);
 }
 
 #[test]

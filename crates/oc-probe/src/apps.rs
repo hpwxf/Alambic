@@ -18,7 +18,7 @@ use oc_core::shared::cell::CellId;
 use oc_core::shared::clock::Ratio;
 use oc_protocol::{Assign, Effect, InputSource, ParamKind, ParamValue};
 
-use crate::client::{AppDescription, AppEntry, CellEntry, InputEntry, InstanceEntry, SpecEntry};
+use crate::client::{AppDescription, AppEntry, InstanceEntry, SpecEntry};
 
 /// A name as the user may type it: case and anything but letters and
 /// digits ignored, so `gfx-demo` finds `GFX DEMO`.
@@ -440,12 +440,10 @@ fn note_number(text: &str) -> Option<i32> {
 
 /// The output ports' names of every slot, as the instances list them: what
 /// names an instance's port as an input, `1:NOTE` (journal/D-048).
-/// Empty, a port reads by its rank instead, `1:#1`. With them, which of the
-/// module's cells give a number, if told ([`Self::with_cells`]).
+/// Empty, a port reads by its rank instead, `1:#1`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PortNames {
     slots: Vec<[String; 4]>,
-    numbers: Vec<CellId>,
 }
 
 impl PortNames {
@@ -460,33 +458,7 @@ impl PortNames {
             }
             slots[at].clone_from(&instance.names);
         }
-        Self {
-            slots,
-            numbers: Vec::new(),
-        }
-    }
-
-    /// The same, told what the module's `cells` are: an input plugged into one
-    /// that gives a number sets its parameter at first, as on the module
-    /// (journal/D-new-shared-sources).
-    #[must_use]
-    pub fn with_cells(mut self, cells: &[CellEntry]) -> Self {
-        let numbers = cells.iter().filter(|cell| cell.settings.is_number());
-        self.numbers = numbers
-            .filter_map(|cell| CellId::new(usize::from(cell.index)))
-            .collect();
-        self
-    }
-
-    /// The same as a parameter whose input is `input` has them: one that takes
-    /// no number reads 0 V from a cell that gives one, and is not set by it.
-    #[must_use]
-    pub fn seen_by(&self, input: &InputEntry) -> Self {
-        let mut seen = self.clone();
-        if !input.numbers {
-            seen.numbers.clear();
-        }
-        seen
+        Self { slots }
     }
 
     /// The name of port `port` of slot `slot`, if known.
@@ -548,9 +520,7 @@ pub fn input_text(assign: &Assign, ports: &PortNames) -> String {
 /// them.
 pub const INPUT_FIELDS: [&str; 6] = ["input", "scale", "shift", "min", "max", "effect"];
 
-/// `assign` with each of `fields`, as `effect=add`, changed, its input
-/// first: the input brings the effect it starts with (journal/D-048), which
-/// one typed before it must still replace.
+/// `assign` with each of `fields`, as `effect=add`, changed.
 ///
 /// # Errors
 ///
@@ -560,13 +530,10 @@ pub fn parse_input_fields(
     fields: &[String],
     ports: &PortNames,
 ) -> Result<Assign, String> {
-    let mut split = Vec::with_capacity(fields.len());
     for field in fields {
-        let pair = field.split_once('=');
-        split.push(pair.ok_or_else(|| format!("{field}: write it field=value"))?);
-    }
-    split.sort_by_key(|(name, _)| !name.eq_ignore_ascii_case("input"));
-    for (name, text) in split {
+        let (name, text) = field
+            .split_once('=')
+            .ok_or_else(|| format!("{field}: write it field=value"))?;
         assign = parse_input_field(assign, name, text, ports)?;
     }
     Ok(assign)
@@ -574,9 +541,8 @@ pub fn parse_input_fields(
 
 /// `assign` with `field` (one of [`INPUT_FIELDS`]) read from `text`: the
 /// input `cv1` to `cv4`, an instance's port by its slot and the name `ports`
-/// gives it (`1:note`) or its rank (`1:#1`, journal/D-048), or `none`, with
-/// the effect such an input starts with, as the submenu does
-/// ([`Assign::plugged_where`]); the scale as a factor (`0.5`, `-1`); the shift and
+/// gives it (`1:note`) or its rank (`1:#1`, journal/D-048), or `none`, as
+/// the submenu picks it ([`Assign::plugged`]); the scale as a factor (`0.5`, `-1`); the shift and
 /// the bounds in volts (`-2.5`); the effect `set`, `add` or `mul`. Whether
 /// the module takes it is the module's to say.
 ///
@@ -603,7 +569,7 @@ pub fn parse_input_field(
                     )
                 })?),
             };
-            assign = assign.plugged_where(input, |cell| ports.numbers.contains(&cell));
+            assign = assign.plugged(input);
         }
         "scale" => {
             let factor = lower.trim_start_matches('x');
@@ -767,7 +733,7 @@ pub fn description_text(app: &AppEntry, description: &AppDescription, ports: &Po
 /// parameter or an observable that takes none.
 fn input_column(spec: &SpecEntry, ports: &PortNames) -> String {
     match (spec.assignable, &spec.input) {
-        (true, Some(input)) => format!("CV {}", input_text(&input.assign, ports)),
+        (true, Some(input)) => format!("CV {}", input_text(input, ports)),
         (true, None) => "CV ?".to_owned(),
         (false, _) => String::new(),
     }
@@ -964,7 +930,7 @@ mod tests {
         assert_eq!(
             input_text(&assign, &ports),
             "2:NOTE x1.00 +0.00V -10.0..+10.0 SET",
-            "a port sets, as the submenu picks it"
+            "it sets, as the submenu picks it"
         );
         assert_eq!(
             input_text(&assign, &PortNames::default()),
@@ -974,7 +940,7 @@ mod tests {
         let jack = parse_input_field(assign, "input", "cv1", &ports).unwrap();
         assert_eq!(
             input_text(&jack, &ports),
-            "CV1 x1.00 +0.00V -10.0..+10.0 ADD"
+            "CV1 x1.00 +0.00V -10.0..+10.0 SET"
         );
         // Shaped as a jack is, it keeps its effect from one input to the next.
         let halved = parse_input_field(assign, "scale", "0.5", &ports).unwrap();
@@ -1088,7 +1054,7 @@ mod tests {
         use oc_protocol::Assign;
 
         use super::description_text;
-        use crate::client::{AppEntry, InputEntry};
+        use crate::client::AppEntry;
 
         let mut long = spec(
             "LONG",
@@ -1099,18 +1065,12 @@ mod tests {
         let mut cv = spec("CV", number(0, Unit::None), &[]);
         cv.index = 1;
         cv.assignable = true;
-        cv.input = Some(InputEntry {
-            assign: Assign::NONE,
-            numbers: false,
-        });
+        cv.input = Some(Assign::NONE);
         let mut set = cv.clone();
         set.index = 2;
-        set.input = Some(InputEntry {
-            assign: Assign {
-                input: Some(oc_core::platform::CvChannel::Two.into()),
-                ..Assign::NONE
-            },
-            numbers: false,
+        set.input = Some(Assign {
+            input: Some(oc_core::platform::CvChannel::Two.into()),
+            ..Assign::NONE
         });
         let description = AppDescription {
             params: vec![long, cv, set],

@@ -250,11 +250,8 @@ fn an_input_is_described_and_set_by_its_fields() {
     let description = client.describe(supersaw.index).unwrap();
     let detune = apps::find_spec(&description.params, "detune").unwrap();
     let input = detune.input.expect("DETUNE takes an input");
-    assert_eq!(
-        apps::input_text(&input.assign, &apps::PortNames::default()),
-        "--"
-    );
-    let mut assign = input.assign;
+    assert_eq!(apps::input_text(&input, &apps::PortNames::default()), "--");
+    let mut assign = input;
     for (field, text) in [
         ("input", "cv2"),
         ("effect", "mul"),
@@ -270,7 +267,7 @@ fn an_input_is_described_and_set_by_its_fields() {
         .unwrap();
     let text = "CV2 x0.50 -0.25V +0.0..+5.0 MUL";
     assert_eq!(
-        apps::input_text(&applied.assign, &apps::PortNames::default()),
+        apps::input_text(&applied, &apps::PortNames::default()),
         text
     );
     let description = client.describe(supersaw.index).unwrap();
@@ -280,10 +277,7 @@ fn an_input_is_described_and_set_by_its_fields() {
         "the description shows it"
     );
     assert_eq!(
-        client
-            .get_assign(supersaw.index, detune.index)
-            .unwrap()
-            .assign,
+        client.get_assign(supersaw.index, detune.index).unwrap(),
         assign
     );
     assert!(apps::parse_input_field(assign, "input", "cv5", &apps::PortNames::default()).is_err());

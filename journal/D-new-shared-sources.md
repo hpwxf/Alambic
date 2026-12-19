@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-19 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -134,10 +134,8 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
   voltage does not move in proportion (`RATCHET`'s `FIRST`), nor to an input port; read there all the same, it is 0 V
   ([R2](#r2)).
 * Under `SET` the number is the setting's value; under `ADD` it is added, in the setting's unit; `MUL` multiplies by
-  it. A cell that gives a number sets at first, one that gives a level adds, as a jack does. Every assignment that
-  reads a cell follows it when its kind changes, wherever that is done, as long as it is as it came when it was picked;
-  an effect picked by hand that is the other sort's own default is taken for that default, as with a port (D-048). A
-  setting that takes no number keeps its effect and reads 0 V ([R2](#r2)).
+  it. Every cell sets at first, as every input (D-035, [R6](#r6)), and an assignment stays as it is when its cell changes
+  its kind. A setting that takes no number reads 0 V ([R2](#r2)).
 * `S&H` in `MODE SAMPLE` takes the trigger delay on its `IN`, to pair an edge with a CV converted after it, on the tick
   an applet hears the same edge: for a port or a later cell, which it reads a tick late, the delay is that tick shorter,
   and a delay of 0 leaves it a tick behind. `MODE TRACK` follows and holds at once, so that a CV that falls with its gate
@@ -347,3 +345,10 @@ be recorded here.
   stays the right click's: picked, it is applied, and the cell's page opens from any other field.
 * The ratio of a `CLK` row, which took the right click, is reached by the left encoder.
 * `SHARED PARAMETERS` no longer ends with `EXIT` ([R1](#r1)): the left click leaves it.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-19: a cell starts with `SET`, whatever it gives
+
+Follows D-035's revision of the same day. An assignment no longer changes its effect with its cell's kind ([R2](#r2)), nor
+does the host read the cells to know it ([R4](#r4)).

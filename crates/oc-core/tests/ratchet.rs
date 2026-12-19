@@ -99,13 +99,14 @@ fn assign(engine: &mut MockEngine, setting: Setting, cv: i8, effect: Effect) {
         Some(AssignLine::Input)
     );
     turn_line(engine, AssignLine::Input, cv);
-    // From ADD, the default: SET one detent down, MUL one up.
-    let effect_turns = match effect {
-        Effect::Set => -1,
-        Effect::Add => 0,
-        Effect::Mul => 1,
+    // From the first, whatever it was before: SET, ADD, MUL.
+    let picked = match effect {
+        Effect::Set => 0,
+        Effect::Add => 1,
+        Effect::Mul => 2,
     };
-    turn_line(engine, AssignLine::Effect, effect_turns);
+    turn_line(engine, AssignLine::Effect, -2);
+    turn_line(engine, AssignLine::Effect, picked);
     close(engine);
     assert_eq!(engine.app::<RatchetApp>().assigning(), None);
 }
@@ -252,6 +253,7 @@ fn the_signal_is_scaled_shifted_and_bounded_before_its_effect() {
     set(&mut engine, Setting::Count, 0);
     click(&mut engine);
     turn_line(&mut engine, AssignLine::Input, 1);
+    turn_line(&mut engine, AssignLine::Effect, 1);
     // SCALE 50 %, SHIFT +0.50 V: 1 V reads 1.0 V, four repeats added.
     turn_line(&mut engine, AssignLine::Scale, -10);
     turn_line(&mut engine, AssignLine::Shift, 10);
