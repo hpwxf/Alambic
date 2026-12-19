@@ -563,10 +563,7 @@ impl EntropicApp {
     /// encoder walks the settings shown, the right one changes the selected
     /// one, and its click opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.walk(i32::from(input.controls.delta(0)));

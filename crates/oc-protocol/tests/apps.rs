@@ -355,7 +355,6 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
     let Reply::Assign {
         index,
         assign,
-        sweep,
         numbers,
     } = ask(
         &mut server,
@@ -369,8 +368,7 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
         panic!("COUNT takes an input");
     };
     assert_eq!((index, assign), (count, Assign::NONE));
-    assert!(sweep.is_some(), "COUNT says what sweeps it");
-    assert!(numbers, "and counts in whole numbers");
+    assert!(numbers, "COUNT counts in whole numbers");
     let specs = RatchetApp::new();
     let specs = oc_core::apps::App::param_specs(&specs);
     let first = specs.iter().position(|spec| spec.name == "FIRST");

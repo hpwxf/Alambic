@@ -3,8 +3,8 @@
 # pick LEVEL, open its submenu and give it CV2 (ADD), left open, CV2 at one
 # volt. The snapshot shows the frame over the main screen: LEVEL and the
 # 1.6 V played in its top edge; CV2 in a lit box, the scale and the shift;
-# MIN, MAX, EFFECT ADD, CENTER; the CV bar, 1 V as a band from 0 V; the VAL
-# bar, the panel's 1 V a tick and 1.6 V a block.
+# MIN, MAX, EFFECT ADD; the CV bar, 1 V as a band from 0 V; the VAL bar, the
+# panel's 1 V a tick and 1.6 V a block.
 ticks 336
 20  button up down
 60  button down down

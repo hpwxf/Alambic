@@ -265,10 +265,6 @@ struct AssignArgs {
     /// `max=5` (volts); the others are kept.
     #[arg(allow_hyphen_values = true, value_name = "FIELD=VALUE")]
     fields: Vec<String>,
-    /// Then fits the scale and shift to what the input carries over this
-    /// many seconds, as the submenu's `CENTER` does.
-    #[arg(long, value_name = "SECONDS")]
-    center: Option<u64>,
 }
 
 /// What `sweep` steps through.
@@ -509,8 +505,7 @@ fn load_patch(session: &mut Session, file: &std::path::Path) -> anyhow::Result<(
     Ok(())
 }
 
-/// Prints a parameter's CV input, after changing the fields given and
-/// fitting it to its signal when asked.
+/// Prints a parameter's CV input, after changing the fields given.
 fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
     let (app, description) = described(session, &args.app)?;
     // The instances' ports, by which an input names one (`1:NOTE`).
@@ -523,14 +518,6 @@ fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
     if !args.fields.is_empty() {
         let assign = apps::parse_input_fields(input.assign, &args.fields, &ports.seen_by(&input))
             .map_err(anyhow::Error::msg)?;
-        input = session.set_assign(app.target, spec.index, assign)?;
-    }
-    if let Some(seconds) = args.center {
-        session.stream(1)?;
-        eprintln!("reading the input for {seconds} s of the module's clock");
-        let samples = collect(session, seconds * 1_000_000)?;
-        session.stream(0)?;
-        let assign = apps::centered(&input, &samples).map_err(anyhow::Error::msg)?;
         input = session.set_assign(app.target, spec.index, assign)?;
     }
     println!(

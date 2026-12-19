@@ -908,10 +908,7 @@ impl ContourApp {
 
     /// Handles encoders and switches: submenu when open, else setting navigation and editing.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.walk(i32::from(input.controls.delta(0)));

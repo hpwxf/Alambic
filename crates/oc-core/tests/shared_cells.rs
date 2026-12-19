@@ -471,12 +471,11 @@ fn a_setting_with_decimals_is_left_as_it_was_by_a_number() {
     assert_eq!(engine.apps().assign(0, detune).unwrap(), held, "0 V added");
     // Its submenu is a level's: every field walked is one drawn.
     let mut fields = Vec::new();
-    for _ in 0..7 {
+    for _ in 0..6 {
         fields.push(line(&engine).unwrap());
         turn(&mut engine, 0, 1);
     }
-    assert_eq!(fields.len(), 7);
-    assert!(fields.contains(&AssignLine::Shift) && fields.contains(&AssignLine::Center));
+    assert_eq!(fields, AssignLine::ALL);
     assert_eq!(line(&engine), Some(AssignLine::Input), "round");
     // A port picked next sets, as it does from any input left as it came.
     engine.select_app_at(1, AppId::Melody);

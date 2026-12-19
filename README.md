@@ -584,11 +584,9 @@ screen, the input of the highlighted setting (journal/D-035, D-036): which
 `MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows
 it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
 5 V leaving it unchanged, `*CVn`). A bar shows the input's signal (live, and
-the range seen), another the setting it moves; `CENTER` sets the scale and
-shift that carry the range seen onto the setting's usable range. The left
-encoder's click closes it; the right one's applies `CENTER` when that is
-picked, else opens the [shared cell](#the-shared-cells) the input reads, if
-it reads one. On the main screen, a setting that can take an
+the range seen), another the setting it moves. The left encoder's click
+closes it; the right one's opens the [shared cell](#the-shared-cells) the
+input reads, if it reads one. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 
@@ -985,7 +983,6 @@ cargo probe get supersaw freq  # a parameter or what it plays now
 cargo probe act ratchet burst  # an action, here a burst as the left click starts one
 cargo probe select tone        # put it in the slot shown; `select tone @2` in slot 2 (slots count from 1)
 cargo probe assign supersaw detune input=cv2 effect=add  # a parameter's CV input, field by field
-cargo probe assign supersaw detune --center 5  # fit it to what CV2 carries, as CENTER does
 cargo probe assign @2 note input=1:note  # an app's port, as the submenu names it: slot 1, NOTE
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go
@@ -1032,11 +1029,9 @@ It needs Chrome or Edge on a desktop (Web Serial and WebHID; neither Firefox
 nor Safari has them) and a secure context: `localhost` or https. The probe
 side does what `cargo probe` does: screen capture (live too), profile, sample
 stream, held outputs, and an *Apps* panel that reads and sets each applet's
-settings and their CV inputs as `cargo probe set` and `assign` do, `CENTER`
-included: it reads the input from the stream for a few seconds and fits the
-scale and shift with the module's own function. Under it, *Clock and cells*
-shows and sets the module's clock and `G1` to `G8`, as `cargo probe clock` and
-`global` do. The flash side takes the firmware **ELF**, with the
+settings and their CV inputs as `cargo probe set` and `assign` do. Under it,
+*Clock and cells* shows and sets the module's clock and `G1` to `G8`, as
+`cargo probe clock` and `global` do. The flash side takes the firmware **ELF**, with the
 same checks as `cargo xtask flash`, or an Intel **HEX** (the CI artefact,
 say) with reduced checks ([ELF or HEX](#elf-or-hex)); it shows the file's
 SHA-256 and writes it through the bootloader (HalfKay) after an explicit

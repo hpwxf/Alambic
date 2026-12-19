@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-19 (last revision, [R-new-submenu-left](#r-new-submenu-left)) |
+| **Date** | 2026-12-19 (last revision, [R-new-no-center](#r-new-no-center)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center): same branch, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -44,7 +44,7 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * the raw signal received;
 * **the shaped signal**, what the setting receives.
 
-**The range seen, which `CENTER` fits:**
+**The range seen on the input:**
 
 * everything since the submenu opened;
 * **a sliding window** of the last seconds.
@@ -75,22 +75,17 @@ with `ADD` ([R-new-ports-too](#r-new-ports-too)).
 **The submenu** is a frame over the applet's screen, one page:
 
 * its top edge names the setting and the value a burst started now would take;
-* the input, scale and shift read as a formula, the bounds on one line, the effect and `CENTER` on the third;
+* the input, scale and shift read as a formula, the bounds on one line, the effect on the third;
 * a `CV` bar shows the shaped signal, the raw signal and the range seen; a `VAL` bar shows the setting's
   modulation over its whole range;
 * the left encoder picks a field, the right one turns it; the left encoder's click closes it
   ([R-new-submenu-left](#r-new-submenu-left));
-* the right encoder's click applies `CENTER` when that field is picked, else opens the page of the module's cell the
-  input reads, which the left one closes, back to the submenu; a jack or a port has no page. For a cell that gives a
+* the right encoder's click opens the page of the module's cell the input reads, from any field
+  ([R-new-no-center](#r-new-no-center)), which the left one closes, back to the submenu; a jack or a port has no page. For a cell that gives a
   number, the submenu has `INPUT`, `SCALE` and `EFFECT` alone (D-new-shared-sources).
 
 **On the main screen**, a setting's input reads as an operation on the panel's value: `+CVn`, `*CVn`, or `=CVn` alone
 when the panel's value no longer counts.
-
-**`CENTER`** sets `SCALE` and `SHIFT` so that the range seen maps onto the setting's **usable range**: the shaped
-signal that sweeps it end to end under `SET`; the same width centred on 0 V under `ADD`; 0 to 10 V under `MUL`. The
-middles meet, the widths too within `SCALE`'s range; nothing happens below 100 mV of range seen. `MIN` and `MAX` do
-not change.
 
 **The range seen** is the minimum and maximum over two slices of 2 s, the current and the previous one; it is reset
 when the submenu opens and when the input changes.
@@ -111,8 +106,10 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 * **The shaped signal rather than the raw one on the bar.** A first version showed the raw signal: a `SCALE` of 0.5
   changed nothing on it.
 * **A sliding window rather than everything since opening.** A first version kept everything: after an LFO went from
-  a sine to a narrower square on the same input, `CENTER` found the same scale again. A slice of 2 s holds a whole
-  cycle of an LFO down to 0.25 Hz.
+  a sine to a narrower square on the same input, the range stayed the sine's. A slice of 2 s holds a whole cycle of an
+  LFO down to 0.25 Hz.
+* **No function that fits the scale and shift to the range seen** ([R-new-no-center](#r-new-no-center)). `CENTER` did.
+  The range seen shows on the bar, and the two values are set by hand from it.
 * **A frame over the screen rather than a page of its own.** It shows that the submenu is an overlay of the
   applet's screen.
 * **The left encoder's click rather than the right one's, or `down`** ([R-new-submenu-left](#r-new-submenu-left)). `up`
@@ -175,3 +172,14 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
   other way round. `CENTER` stays on the right click, as an action.
 * Both act on the release: the right one because a long press is the freeze (D-049), the left one so that the applet
   under the submenu never sees it down (`CONTOUR`'s gate by hand).
+
+<a id="r-new-no-center"></a>
+
+### R-new-no-center — 2026-12-19: `CENTER` goes
+
+* Asked for on use, with the page of operations that takes the submenu's place next. `CENTER` set `SCALE` and `SHIFT` so
+  that the range seen swept the setting end to end; it goes from the submenu, `cargo probe assign --center` and the web
+  page, with `Assign::center`, `usable_range` and the signal that sweeps a parameter from the probe's `Assign` reply
+  (protocol 19).
+* 1 596 B of `.text` back, no RAM: the range seen stays, for the bar.
+* The right click has one meaning in the submenu: it enters the cell the input reads.

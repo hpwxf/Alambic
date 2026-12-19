@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-036 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-06 (last revision, [R-new-no-sweep](#r-new-no-sweep)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it) |
@@ -33,14 +33,12 @@ instance's port (D-048), the assignments kept outside the applets (D-056).
 ## 3. Decision
 
 **The module, without a trait.** The applet hands the editor a description of its parameter by value (`Param`: name,
-value shown, positions on its bar) at each drawing, and the signal that sweeps it (`sweep`) at each tick.
+value shown, positions on its bar) at each drawing.
 
 **`oc_core::modulation`** (`crates/oc-core/src/modulation/`) holds:
 
 * `Effect`, `UNIT_MV`, `multiplied` (`MUL` on an integer value);
-* `Assign`: input, `SCALE`, `SHIFT`, `MIN` / `MAX`, effect; shaping, reading, `center`;
-* `usable_range(sweep, effect)`, which derives from a parameter's `SET` range those of `ADD` (the same width centred
-  on 0 V) and `MUL` (0 to 10 V);
+* `Assign`: input, `SCALE`, `SHIFT`, `MIN` / `MAX`, effect; shaping, reading;
 * the range seen (`Window`);
 * `Rate`, a parameter's bounds, value at 0 V and volts-to-units ratio, for applets that describe their settings by it
   ([R1](#r1));
@@ -105,3 +103,10 @@ Changes made by other decisions without a revision of this entry:
 * D-056 (2026-12-05): the assignments move to the host's pool (`modulation::pool`); the applet keeps only its
   `AssignMenu`.
 * `Assign` is serialised in the patch (D-050). The signal "persist assignments" is obsolete.
+
+<a id="r-new-no-sweep"></a>
+
+### R-new-no-sweep — 2026-12-19: the editor without the signal that sweeps its parameter
+
+Follows D-035's revision of the same day: `CENTER` gone, the editor no longer takes `sweep`, and `usable_range` and
+`Assign::center` go. `App::assign_sweep` stays, for a cell's number in a setting's unit (D-new-shared-sources).

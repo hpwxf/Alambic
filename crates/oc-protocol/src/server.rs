@@ -914,7 +914,6 @@ fn input_reply(
     Reply::Assign {
         index: param,
         assign,
-        sweep: app.assign_sweep(index),
         numbers: app.number_bounds(index).is_some(),
     }
 }

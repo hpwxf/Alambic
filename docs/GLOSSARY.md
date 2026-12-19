@@ -83,7 +83,6 @@ here when an entry or a guide first needs it (journal/D-063).
 | page `REPLACE` | page `REPLACE` | the page that lists a slot's links before the menu replaces its applet: `KEEP`, `UNPLUG`, `CANCEL` (D-048) |
 | range seen | plage vue | the lowest and highest reading of an assigned input over the last 2 to 4 s (D-035) |
 | shaped signal | signal mis en forme | an input after `SCALE`, `SHIFT`, `MIN` / `MAX` (D-035) |
-| usable range | plage utile | the shaped signal that sweeps a setting end to end under its effect, which `CENTER` targets |
 | setup | `Setup` | what a generator's parameters decide, prepared outside the audio context (D-040) |
 | bank | banc | the supersaw's seven oscillators, rendered once per sample (D-037) |
 | part | part | what one output takes from a bank (`Mono`, `Left`, `Right`, `Sub`) |

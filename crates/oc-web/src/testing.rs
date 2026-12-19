@@ -48,19 +48,4 @@ impl Module {
         queue.consume(waiting.len());
         self.reader.push(&waiting)
     }
-
-    /// What the page receives over one tick of a millisecond, `CV2` at
-    /// `millivolts`: a sample when a stream asks for one.
-    pub(crate) fn tick(&mut self, millivolts: i32) -> Vec<Message> {
-        use oc_core::platform::CvChannel;
-
-        self.engine.parts_mut().0.patch(CvChannel::Two, millivolts);
-        self.engine.clock().advance(1_000);
-        let report = self.engine.tick();
-        self.server.after_tick(&report, &mut self.engine);
-        let queue = self.server.outgoing();
-        let waiting = queue.peek(usize::MAX).to_vec();
-        queue.consume(waiting.len());
-        self.reader.push(&waiting)
-    }
 }

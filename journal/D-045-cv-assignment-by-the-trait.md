@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-045 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-19 (last revision, [R-new-fit-by-hand](#r-new-fit-by-hand)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `cab6b5d` (entry and plan); `fc4c04c` (core, 12b), `06c97b8` (protocol 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (web page, 12e), `e25b47d` (stack, 12f); adopted in `1a6d35b`; [R1](#r1) `169b13d`; [R2](#r2) `c1aefc6` |
+| **Commits** | `cab6b5d` (entry and plan); `fc4c04c` (core, 12b), `06c97b8` (protocol 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (web page, 12e), `e25b47d` (stack, 12f); adopted in `1a6d35b`; [R1](#r1) `169b13d`; [R2](#r2) `c1aefc6`; [R-new-fit-by-hand](#r-new-fit-by-hand): branch `shared-sources`, step 28 |
 | **Relations** | extends D-035 (the assignment submenu) and D-036 (its mechanics in `oc_core::modulation`); extends D-043's model (the `App` trait, the probe's protocol); revised by D-056 (the assignments in the host's pool); its `Assign` reads another instance's port since D-048; assignments saved in the patch by D-050 and D-060 |
 
 ## 1. Context
@@ -44,9 +44,6 @@ Later, the assignments left the applets' state for a pool kept by the host ([R2]
 **Where `assign` / `set_assign` live:** default methods of the trait; methods of `dyn App` (12b); methods of
 `AppHost`, once the host keeps the assignments ([R2](#r2)).
 
-**Where `CENTER` runs for the probe:** on the module, with a window of readings kept per slot; or on the host, from
-the readings of `Stream`.
-
 ## 3. Decision
 
 **B.**
@@ -66,9 +63,7 @@ the readings of `Stream`.
 * `GetAssign` and `SetAssign` (`crates/oc-protocol/src/lib.rs`); `DescribeApp` sends each assignable parameter's
   `Assign` after its `Spec`, so the page needs one exchange.
 * The CLI: `cargo probe assign`.
-* `CENTER` runs on the host: the CLI and the page read the CVs in `Stream` and fit the input with
-  `oc_probe::apps::centered`, which calls the module's own `Assign::center` with the range from `assign_sweep`
-  ([R1](#r1)).
+* Neither fits an input to its signal: `CENTER` is gone ([R-new-fit-by-hand](#r-new-fit-by-hand)).
 
 **The web page** builds one CV subpanel, instantiated under each assignable setting.
 
@@ -83,15 +78,11 @@ the readings of `Stream`.
 * **Not default methods of the trait.** Each app's vtable would carry a copy: about 1.9 KiB of `.text` for seven
   apps, measured in 12b.
 * **The host's pool rather than each applet's array** ([R2](#r2)). The reasoning is D-056's.
-* **`CENTER` on the host rather than on the module.** It needs the readings seen; the module would have to keep a
-  window of readings outside the submenu.
 
 ## 5. What would change our mind
 
 * An app whose assignment does not follow the rank among the `assignable` (two parameters sharing an input, a
   parameter with two inputs): an explicit table from parameter to slot.
-* `CENTER` on the host too imprecise (the probe samples `Stream` less often than the module reads its CVs): a
-  `Center` action on the module, with a window kept per slot.
 
 ## Revisions
 
@@ -136,3 +127,12 @@ span of the module's clock as `cargo probe` does, and fits the input by `oc_prob
 * Internal routing (D-048, 2026-11-27) gave `Assign::input` a `Source`: a jack or another instance's port.
 * The signal of [R0](#r0) was met without C: the assignment gained a more general source, and the app still decides
   what it does to its values.
+
+<a id="r-new-fit-by-hand"></a>
+
+### R-new-fit-by-hand — 2026-12-19: no `CENTER` from the host either
+
+Follows D-035's revision of the same day. [R1](#r1)'s button and `cargo probe assign --center` go, with the readings the
+page collected for them; the `Assign` reply no longer carries the signal that sweeps its parameter (protocol 19). Field 2
+weighed where `CENTER` ran for the probe: on the module, with a window of readings per slot, or on the host, which was
+taken.

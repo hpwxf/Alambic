@@ -258,8 +258,7 @@ const DEFAULT_DIVISION: usize = 8;
 /// The range of the signal that sweeps `setting` over all its values when
 /// it follows its input (journal/D-035), from the signal that gives its
 /// least value to the one that gives its most; `None` for a setting that
-/// takes no input. [`crate::modulation::usable_range`] derives from it the ranges of the other
-/// effects.
+/// takes no input.
 #[must_use]
 pub fn sweep(setting: Setting, model: Model) -> Option<(MilliVolts, MilliVolts)> {
     // How many times `longer` halves down to `shorter`, as millivolts: a
@@ -571,10 +570,7 @@ impl RatchetApp {
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected(), self.settings.model), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         let picks = i32::from(input.controls.delta(0));

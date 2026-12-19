@@ -812,8 +812,8 @@ pub trait App: Any {
     fn start(&mut self, token: &fresh::Blank);
 
     /// The signal that sweeps parameter `index` end to end when it follows
-    /// its input (journal/D-036), from which a host fits an input to it as
-    /// `CENTER` does; `None` for one that takes no input.
+    /// its input (journal/D-036), by which a cell's number is converted
+    /// ([`Self::number_bounds`]); `None` for one that takes no input.
     fn assign_sweep(&self, _index: usize) -> Option<(MilliVolts, MilliVolts)> {
         None
     }

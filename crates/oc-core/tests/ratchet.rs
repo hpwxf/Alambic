@@ -64,8 +64,7 @@ fn press(engine: &mut MockEngine, button: Button) {
     }
 }
 
-/// Clicks the right encoder: its switch opens the input submenu, and applies
-/// `CENTER` there.
+/// Clicks the right encoder: its switch opens the input submenu.
 fn click(engine: &mut MockEngine) {
     press(engine, Button::RightEncoder);
 }
@@ -586,70 +585,4 @@ fn each_setting_is_swept_end_to_end_by_its_own_range() {
     assert!((-4_330..=-4_310).contains(&slow) && (7_630..=7_650).contains(&fast));
     // The options take no input.
     assert_eq!(sweep(Setting::Mode, Model::First), None);
-}
-
-#[test]
-fn center_is_a_click_in_the_submenu() {
-    let mut engine = ratchet();
-    set(&mut engine, Setting::Count, 0);
-    click(&mut engine);
-    turn_line(&mut engine, AssignLine::Input, 1);
-    // Within the converter's reach (about -3.3 V to +6.7 V).
-    for millivolts in [-3_000, 4_900, 0] {
-        engine.parts_mut().0.patch(CvChannel::One, millivolts);
-        engine.clock().advance(1_000);
-        engine.tick();
-    }
-    turn_line(&mut engine, AssignLine::Center, 0);
-    click(&mut engine);
-    let ratchet = engine.app::<RatchetApp>();
-    assert_eq!(ratchet.assigning(), Some(AssignLine::Center), "still open");
-    // The readings seen, once shaped, sit centred on 0 V and span about the
-    // usable +-3.875 V, to the steps' rounding.
-    let assign = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>()).unwrap();
-    let (low, high) = ratchet.observed().unwrap();
-    let (low, high) = (assign.shape(low), assign.shape(high));
-    assert!((low + high).abs() <= 100, "{low} {high}");
-    assert!((7_400..=8_100).contains(&(high - low)), "{low} {high}");
-    turn_line(&mut engine, AssignLine::Input, 0);
-    close(&mut engine);
-    assert_eq!(engine.app::<RatchetApp>().assigning(), None);
-}
-
-#[test]
-fn center_follows_a_signal_that_changes_on_the_same_input() {
-    let mut engine = ratchet();
-    set(&mut engine, Setting::Count, 0);
-    click(&mut engine);
-    turn_line(&mut engine, AssignLine::Input, 1);
-    turn_line(&mut engine, AssignLine::Center, 0);
-    // A wave between -3 V and +3 V for a second, then a square between -1 V
-    // and +1 V on the same input: the first one leaves the range within
-    // twice the window.
-    let swing = |engine: &mut MockEngine, millivolts: i32, ticks: u32| {
-        for tick in 0..ticks {
-            let level = if tick % 200 < 100 {
-                millivolts
-            } else {
-                -millivolts
-            };
-            engine.parts_mut().0.patch(CvChannel::One, level);
-            engine.clock().advance(1_000);
-            engine.tick();
-        }
-    };
-    swing(&mut engine, 3_000, 1_000);
-    click(&mut engine);
-    let wide = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
-        .unwrap()
-        .scale_percent;
-    swing(&mut engine, 1_000, 4_100);
-    let (low, high) = engine.app::<RatchetApp>().observed().unwrap();
-    assert!(low > -1_100 && high < 1_100, "{low} {high}");
-    click(&mut engine);
-    let narrow = RatchetApp::assign(Setting::Count, &engine.assigned::<RatchetApp>())
-        .unwrap()
-        .scale_percent;
-    // 6 V, then 2 V, onto 7.75 V: x1.30, then x2.00 (the most).
-    assert_eq!((wide, narrow), (130, 200));
 }

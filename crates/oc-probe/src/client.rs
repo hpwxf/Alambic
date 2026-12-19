@@ -135,9 +135,6 @@ pub struct SpecEntry {
 pub struct InputEntry {
     /// The input and how its signal is shaped.
     pub assign: Assign,
-    /// The signal that sweeps the parameter end to end when it follows its
-    /// input, from which `CENTER` fits an input to it.
-    pub sweep: Option<(MilliVolts, MilliVolts)>,
     /// Whether the parameter takes the number of a cell that gives one
     /// (journal/D-new-shared-sources).
     pub numbers: bool,
@@ -1089,16 +1086,8 @@ impl<T: Read + Write> Client<T> {
             Reply::Assign {
                 index,
                 assign,
-                sweep,
                 numbers,
-            } => Answer::Input(
-                index,
-                InputEntry {
-                    assign,
-                    sweep,
-                    numbers,
-                },
-            ),
+            } => Answer::Input(index, InputEntry { assign, numbers }),
             reply @ (Reply::Port { .. } | Reply::Instance { .. } | Reply::State { .. }) => {
                 instance_answer(&reply)
             }

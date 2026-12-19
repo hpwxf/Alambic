@@ -1,8 +1,8 @@
 //! Modulating a parameter by a CV input (journal/D-035, D-036): which
 //! input, how its signal is shaped (`clamp(cv × scale + shift, min, max)`),
 //! what it does to the panel's value (`SET`, `ADD`, `MUL`), and the range
-//! seen lately that `CENTER` fits it to. The submenu that edits it is
-//! [`editor`]; the state an applet keeps of its inputs, [`slots`].
+//! seen lately. The submenu that edits it is [`editor`]; the state an applet
+//! keeps of its inputs, [`slots`].
 //!
 //! The input is a [`Source`]: a CV jack, a port of an instance that
 //! carries a level (journal/D-048), or a cell of the module
@@ -251,36 +251,6 @@ fn widened(
     other: (MilliVolts, MilliVolts),
 ) -> (MilliVolts, MilliVolts) {
     range.map_or(other, |(low, high)| (low.min(other.0), high.max(other.1)))
-}
-
-/// The least span of readings `CENTER` works from.
-pub const CENTER_MIN_SPAN_MV: MilliVolts = 100;
-
-/// `numerator / denominator` rounded to the nearest multiple of `step`.
-fn rounded(numerator: i64, denominator: i64, step: i64) -> i64 {
-    let unit = denominator * step;
-    let half = unit / 2 * numerator.signum();
-    (numerator + half) / unit * step
-}
-
-/// The range of the shaped signal that sweeps a parameter over all its
-/// values under `effect`: `sweep` itself when the parameter follows it (from
-/// the signal that gives its least value to the one that gives its most);
-/// the same width centred on 0 V, so around the panel's value, when it is
-/// added; 0 to 10 V (x0 to x2, x1 in the middle) when it multiplies.
-#[must_use]
-pub const fn usable_range(
-    sweep: (MilliVolts, MilliVolts),
-    effect: Effect,
-) -> (MilliVolts, MilliVolts) {
-    match effect {
-        Effect::Set => sweep,
-        Effect::Add => {
-            let half = (sweep.1 - sweep.0) / 2;
-            (-half, half)
-        }
-        Effect::Mul => (0, 2 * UNIT_MV),
-    }
 }
 
 /// Radius of the mark of a setting that can take an input and has none.
@@ -654,7 +624,6 @@ impl Assign {
                 write_volts(&mut out, self.max_mv, 1);
                 Ok(())
             }
-            AssignLine::Center => write!(out, "{}", line.label()),
             AssignLine::Effect => write!(
                 out,
                 "{}",
@@ -666,40 +635,6 @@ impl Assign {
             ),
         };
         out
-    }
-
-    /// Sets the scale and shift that carry `seen`, the lowest and highest
-    /// reading, onto `target`, the range of the shaped signal the parameter can
-    /// use: the middles meet, the spans too as far as the scale's range
-    /// allows; both rounded to their steps. Leaves them as they are and
-    /// returns `false` when the readings span less than [`CENTER_MIN_SPAN_MV`],
-    /// a signal too still to measure.
-    pub fn center(
-        &mut self,
-        seen: (MilliVolts, MilliVolts),
-        target: (MilliVolts, MilliVolts),
-    ) -> bool {
-        let span = i64::from(seen.1) - i64::from(seen.0);
-        if span < i64::from(CENTER_MIN_SPAN_MV) {
-            return false;
-        }
-        let wanted = i64::from(target.1) - i64::from(target.0);
-        let scale = rounded(wanted * 100, span, i64::from(SCALE_STEP_PERCENT)).clamp(
-            i64::from(SCALE_STEP_PERCENT),
-            i64::from(SCALE_RANGE_PERCENT),
-        );
-        // Twice the middles, to stay in whole millivolts.
-        let seen_middle = i64::from(seen.0) + i64::from(seen.1);
-        let target_middle = i64::from(target.0) + i64::from(target.1);
-        let shift = rounded(
-            target_middle * 100 - seen_middle * scale,
-            200,
-            i64::from(SHIFT_STEP_MV),
-        )
-        .clamp(-i64::from(ASSIGN_RANGE_MV), i64::from(ASSIGN_RANGE_MV));
-        self.scale_percent = i32::try_from(scale).unwrap_or(100);
-        self.shift_mv = MilliVolts::try_from(shift).unwrap_or(0);
-        true
     }
 
     /// `self` if the submenu could have set it: the scale, the shift and the
@@ -745,7 +680,6 @@ impl Assign {
                 *self = self.plugged_on(next, bus, numbers);
             }
             AssignLine::Effect => self.effect = step_through(&EFFECTS, self.effect, turns),
-            AssignLine::Center => {}
             AssignLine::Scale => {
                 self.scale_percent = (self.scale_percent
                     + turn.over(values_within(SCALE_RANGE_PERCENT, SCALE_STEP_PERCENT))
@@ -785,7 +719,7 @@ fn step_through<T: Copy + PartialEq>(values: &[T], current: T, turns: i32) -> T 
 
 /// The fields of the input submenu, in the order the left encoder picks
 /// them: the input, its scale and shift on the first line, read as a
-/// formula, the bounds on the second, the effect and `CENTER` on the third.
+/// formula, the bounds on the second, the effect on the third.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssignLine {
     /// Which input.
@@ -800,21 +734,17 @@ pub enum AssignLine {
     Max,
     /// What the signal does to the panel's value.
     Effect,
-    /// An action, not a value: the right encoder's click sets the scale and
-    /// shift that carry the readings seen onto the parameter's usable range.
-    Center,
 }
 
 impl AssignLine {
     /// Every line, top to bottom.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::Input,
         Self::Scale,
         Self::Shift,
         Self::Min,
         Self::Max,
         Self::Effect,
-        Self::Center,
     ];
 
     /// The lines an input has, top to bottom: a number is only scaled and
@@ -835,7 +765,6 @@ impl AssignLine {
             Self::Min => "MIN",
             Self::Max => "MAX",
             Self::Effect => "EFFECT",
-            Self::Center => "CENTER",
         }
     }
 }

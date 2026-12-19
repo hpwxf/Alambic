@@ -1,16 +1,12 @@
 //! Modulating a parameter by a CV input (journal/D-035, D-036): the shaped
-//! signal, `CENTER`, the usable ranges and the submenu's panel, apart from
-//! any applet.
+//! signal and the submenu's panel, apart from any applet.
 
 use oc_core::apps::InputSnapshot;
 use oc_core::buttons::ButtonReader;
 use oc_core::modulation::editor::AssignEditor;
-use oc_core::modulation::{Assign, AssignLine, Effect, Source, WINDOW_MICROS, usable_range};
+use oc_core::modulation::{Assign, AssignLine, Effect, Source, WINDOW_MICROS};
 use oc_core::platform::{ControlEvents, CvChannel};
 use oc_core::shared::cell::CellId;
-
-/// A parameter swept by 0 V to 7.75 V when it follows its input.
-const SWEEP: (i32, i32) = (0, 7_750);
 
 /// Drives an editor tick by tick, its buttons debounced.
 struct Panel {
@@ -49,7 +45,7 @@ impl Panel {
             elapsed_micros: 1_000,
             ..InputSnapshot::default()
         };
-        self.open = self.editor.follow(&mut self.assign, &input, SWEEP, false);
+        self.open = self.editor.follow(&mut self.assign, &input, false);
         if let Some(reading) = self.assign.raw(&input) {
             self.editor.observe(reading, 1_000);
         }
@@ -90,31 +86,6 @@ fn the_signal_is_scaled_shifted_then_bounded() {
 }
 
 #[test]
-fn the_usable_range_follows_the_effect() {
-    // Followed, the sweep itself; added, its width centred on 0 V;
-    // multiplying, x0 to x2 around x1.
-    assert_eq!(usable_range(SWEEP, Effect::Set), (0, 7_750));
-    assert_eq!(usable_range(SWEEP, Effect::Add), (-3_875, 3_875));
-    assert_eq!(usable_range(SWEEP, Effect::Mul), (0, 10_000));
-}
-
-#[test]
-fn center_carries_the_readings_seen_onto_the_usable_range() {
-    let mut assign = Assign::NONE;
-    // -3.6 V to 4.9 V onto +-3.875 V: x0.90 (8.5 V to 7.65 V), the middle,
-    // 0.65 V, brought to 0 V by -0.60 V; the steps round both.
-    assert!(assign.center((-3_600, 4_900), (-3_875, 3_875)));
-    assert_eq!((assign.scale_percent, assign.shift_mv), (90, -600));
-    assert_eq!((assign.shape(-3_600), assign.shape(4_900)), (-3_840, 3_810));
-    // A narrow signal is scaled up as far as x2.00, then centred.
-    assert!(assign.center((1_000, 2_000), (0, 10_000)));
-    assert_eq!((assign.scale_percent, assign.shift_mv), (200, 2_000));
-    // Too still to measure: left as it is.
-    assert!(!assign.center((1_000, 1_050), (-3_875, 3_875)));
-    assert_eq!((assign.scale_percent, assign.shift_mv), (200, 2_000));
-}
-
-#[test]
 fn the_editor_turns_each_field_within_its_bounds() {
     let mut panel = Panel::new();
     assert_eq!(panel.editor.line(), AssignLine::Input);
@@ -140,39 +111,23 @@ fn the_editor_turns_each_field_within_its_bounds() {
     panel.turn_line(AssignLine::Effect, 1);
     assert_eq!(panel.assign.effect, Effect::Mul);
     // The left encoder wraps round, from the last field to the first.
-    panel.turn_line(AssignLine::Center, 0);
     panel.step([false; 4], [1, 0], 0);
     assert_eq!(panel.editor.line(), AssignLine::Input);
     assert!(panel.open);
 }
 
 #[test]
-fn the_left_click_closes_the_editor_the_right_one_centres() {
+fn the_left_click_closes_the_editor_and_no_other_switch_does() {
     let mut panel = Panel::new();
     panel.turn_line(AssignLine::Input, 1);
-    for cv in [-3_600, 4_900] {
-        panel.step([false; 4], [0, 0], cv);
-    }
-    panel.turn_line(AssignLine::Center, 0);
+    let before = panel.assign;
     panel.press(1);
-    assert!(panel.open, "CENTER applies and stays");
-    // Added (the default): onto +-3.875 V.
-    assert_eq!(
-        (panel.assign.scale_percent, panel.assign.shift_mv),
-        (90, -600)
-    );
+    assert!(panel.open, "a right click closes nothing");
     panel.press(3);
     assert!(panel.open, "down is the panel's (journal/D-046)");
-    panel.turn_line(AssignLine::Input, 0);
-    panel.press(1);
-    assert!(panel.open, "a right click off CENTER closes nothing");
     panel.press(0);
     assert!(!panel.open, "a left click closes");
-    let mut panel = Panel::new();
-    panel.turn_line(AssignLine::Center, 0);
-    panel.press(0);
-    assert!(!panel.open, "on CENTER too");
-    assert_eq!(panel.assign.scale_percent, 100, "and applies nothing");
+    assert_eq!(panel.assign, before, "and changes nothing");
 }
 
 #[test]

@@ -777,29 +777,20 @@ impl AssignMenu {
         self.editor.is_some()
     }
 
-    /// Follows the panel while the submenu is open, `sweep` the signal that
-    /// sweeps its parameter end to end when it follows its input (`None`, a
-    /// parameter without one, closes it); returns whether it was open, the
-    /// panel's turns and clicks then spent. A change the pool has no room
-    /// for is not taken, and the submenu says so. The right switch, off
-    /// `CENTER`, asks for the page of the cell the input reads, the submenu
-    /// staying open to come back to (journal/D-new-shared-sources); the left
-    /// one closes it.
-    pub fn follow(
-        &mut self,
-        input: &InputSnapshot,
-        sweep: Option<(MilliVolts, MilliVolts)>,
-        assigned: &mut AssignmentsMut<'_>,
-    ) -> bool {
+    /// Follows the panel while the submenu is open; returns whether it was
+    /// open, the panel's turns and clicks then spent. A change the pool has no
+    /// room for is not taken, and the submenu says so. The right switch asks
+    /// for the page of the cell the input reads, the submenu staying open to
+    /// come back to (journal/D-new-shared-sources); the left one closes it.
+    pub fn follow(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> bool {
         let Some((slot, editor)) = &mut self.editor else {
             return false;
         };
         let before = assigned.assign(*slot);
         let mut assign = before;
         let numbers = assigned.takes_numbers(*slot);
-        let enters =
-            input.buttons.tapped(Button::RightEncoder) && editor.line() != AssignLine::Center;
-        let open = sweep.is_some_and(|sweep| editor.follow(&mut assign, input, sweep, numbers));
+        let enters = input.buttons.tapped(Button::RightEncoder);
+        let open = editor.follow(&mut assign, input, numbers);
         if assign != before {
             self.full = assigned.set(*slot, assign).is_err();
         }
@@ -1040,13 +1031,12 @@ mod tests {
         menu.open(0);
         let mut turn = InputSnapshot::default();
         turn.controls.encoder_delta = [0, 1];
-        let sweep = Some((0, 5_000));
-        assert!(menu.follow(&turn, sweep, &mut pool.view_mut(owner(0))));
+        assert!(menu.follow(&turn, &mut pool.view_mut(owner(0))));
         assert!(menu.full, "the input it turned to was refused");
         assert_eq!(pool.get(owner(0), 0), Assign::NONE);
         // Room again: the same turn is taken.
         pool.set(owner(1), 0, Assign::NONE).unwrap();
-        assert!(menu.follow(&turn, sweep, &mut pool.view_mut(owner(0))));
+        assert!(menu.follow(&turn, &mut pool.view_mut(owner(0))));
         assert!(!menu.full);
         assert!(pool.get(owner(0), 0).input.is_some());
     }

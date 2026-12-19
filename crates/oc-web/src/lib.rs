@@ -24,7 +24,7 @@ mod testing;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use applets::Applet;
-pub use applets::{AppList, AppView, Editor, Instances, Readings};
+pub use applets::{AppList, AppView, Editor, Instances};
 pub use shared::SharedView;
 
 use oc_core::framebuffer::LEN;
@@ -34,9 +34,7 @@ use oc_probe::client::{
     AppEntry, CellEntry, ClockEntry, InputEntry, InstanceEntry, ProbeError, SpecEntry,
 };
 use oc_probe::{apps, render, shared as text};
-use oc_protocol::{
-    Error, FrameReader, MAX_FRAME, Reply, Request, Sample, Target, VERSION, decode, encode,
-};
+use oc_protocol::{Error, FrameReader, MAX_FRAME, Reply, Request, Target, VERSION, decode, encode};
 
 /// The probe port's USB vendor identifier, for the Web Serial port filter.
 #[wasm_bindgen]
@@ -195,8 +193,6 @@ pub struct Message {
     bytes: Vec<u8>,
     /// What an applet message carried, for [`AppList`] and [`AppView`].
     applet: Option<Applet>,
-    /// What a sample carried, for [`Readings`].
-    sample: Option<Sample>,
 }
 
 #[wasm_bindgen]
@@ -238,7 +234,6 @@ impl Message {
             page: 0,
             bytes: Vec::new(),
             applet: None,
-            sample: None,
         }
     }
 
@@ -274,12 +269,10 @@ impl Message {
                 page,
                 bytes: bytes.to_vec(),
                 applet: None,
-                sample: None,
             },
-            Reply::Sample(sample) => Self {
-                sample: Some(sample),
-                ..Self::with_text(MessageKind::Sample, render::sample_line(&sample))
-            },
+            Reply::Sample(sample) => {
+                Self::with_text(MessageKind::Sample, render::sample_line(&sample))
+            }
             Reply::Done => Self::with_text(MessageKind::Done, String::new()),
             Reply::Error(error) => Self::refused(error),
             Reply::App {
@@ -388,21 +381,13 @@ impl Message {
             Reply::Assign {
                 index,
                 assign,
-                sweep,
                 numbers,
             } => Self::applet(
                 format!(
                     "  {index} CV {}",
                     apps::input_text(&assign, &apps::PortNames::default())
                 ),
-                Applet::Input(
-                    index,
-                    InputEntry {
-                        assign,
-                        sweep,
-                        numbers,
-                    },
-                ),
+                Applet::Input(index, InputEntry { assign, numbers }),
             ),
             Reply::Port {
                 output,

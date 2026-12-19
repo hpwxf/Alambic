@@ -332,10 +332,7 @@ impl MortarApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected()), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.selected = Walk::paged(Setting::ALL.len(), PAGES)

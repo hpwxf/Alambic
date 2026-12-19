@@ -17,6 +17,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-new-encoder-switches` et neuf révisions | ✅ |
 | 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-new-encoder-switches` | ✅ |
 | 28k | retouche demandée à l'usage : le nom d'une sortie tient en quatre lettres, vérifié à la compilation ; `RAND`, `BRST`, `L` et `R` ; révisions de D-048, D-032, D-037 et D-061 | ✅ |
+| 28l | retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde (`--center`) et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -31,6 +32,8 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28i | 311 448 o | 16 232 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 | 28j | 311 064 o | 16 616 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 | 28k | 311 052 o | 16 628 o | ≈ 12 368 o | 4 016 o | 57 432 o |
+| revues de 28j et 28k | 311 088 o | 16 592 o | ≈ 12 376 o | 4 008 o | 57 432 o |
+| 28l | 309 492 o | 18 188 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -467,3 +470,15 @@ remarques, tous traités dans un commit à part.
 * Textes : le patch témoin ne perdait rien (ses deux sorties étaient sur `OFF`) ; D-048 montrait encore `RANDOM` ; le
   `README.md` nommait `A` et `B` les sorties de `SUPERSAW`, et ne disait pas ce que devient une sortie renommée. À
   dire aussi dans le `CHANGELOG.md` de la prochaine version : `IN PART`, les sorties renommées sur `OFF`.
+
+## Lot 28l — `CENTER` retiré
+
+Demande de l'usage, première étape de la page de modulation révisée. Tests d'abord :
+`the_submenu_is_entered_by_the_right_switch_and_left_by_the_left_one` et
+`the_right_switch_opens_the_cell_read_from_every_field`, qui échouaient sur le champ `CENTER`.
+
+* Retiré partout : le champ du sous-menu, `cargo probe assign --center`, le bouton de la page web et la collecte des mesures
+  qui le servait. La réponse `Assign` de la sonde ne porte plus le signal qui balaie le réglage : protocole 19.
+* Le clic droit n'a plus qu'un sens dans le sous-menu : ouvrir la page de la case lue.
+* **Gain** : 1 596 o de code, aucune RAM (la plage vue reste, pour la jauge) ; environ 630 lignes de source.
+* Cinq écrans de référence changent, du seul bouton.

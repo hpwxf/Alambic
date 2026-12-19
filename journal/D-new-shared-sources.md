@@ -166,8 +166,8 @@ it on this tick, itself and those after it on the previous one.
 * the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, nine that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
-* the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, but
-  on `CENTER`, which it applies, on a row of the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The
+* the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, from
+  any field, on a row of the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The
   left click closes it and goes back to the very place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
   already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
   ([R2](#r2));

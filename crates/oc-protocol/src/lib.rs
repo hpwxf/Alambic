@@ -60,8 +60,9 @@ pub use oc_core::shared::clock::ClockSettings;
 /// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073); 18 for
 /// an assignment to a port, shaped from then on (journal/D-048), and for the
 /// module's clock and its cells, read by an input or an assignment and set at
-/// the host's request (journal/D-new-shared-sources).
-pub const VERSION: u16 = 18;
+/// the host's request (journal/D-new-shared-sources); 19 for [`Reply::Assign`]
+/// without the signal that sweeps its parameter, `CENTER` gone (journal/D-035).
+pub const VERSION: u16 = 19;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -533,9 +534,6 @@ pub enum Reply<'a> {
         index: u8,
         /// Its input.
         assign: Assign,
-        /// The signal that sweeps the parameter end to end when it follows
-        /// its input, from which a host fits an input as `CENTER` does.
-        sweep: Option<(MilliVolts, MilliVolts)>,
         /// Whether it takes the number of a cell that gives one (protocol 18,
         /// journal/D-new-shared-sources), which then sets it at first; any
         /// other reads 0 V there.

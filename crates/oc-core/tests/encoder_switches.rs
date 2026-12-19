@@ -23,7 +23,7 @@ use oc_core::global::GlobalLine;
 use oc_core::modulation::{Assign, AssignLine, Source};
 use oc_core::patch::{PatchBuffers, PatchName, PatchRequest, PatchSlot, PatchStore, serve};
 use oc_core::patches::NameFocus;
-use oc_core::platform::{Button, CvChannel};
+use oc_core::platform::Button;
 use oc_core::routing::RouteRow;
 use oc_core::shared::SharedId;
 use oc_core::shared::cell::{CellId, CellKind, CellSettings};
@@ -366,12 +366,10 @@ fn the_submenu_is_entered_by_the_right_switch_and_left_by_the_left_one() {
     left(&mut engine);
     assert_eq!(line(&engine), None);
     assert!(on_the_applet(&engine));
-    // Entered again, `CENTER`, the last field, is the right switch's.
+    // Entered again, its last field is the effect: no field is an action.
     right(&mut engine);
     turn(&mut engine, 0, -1);
-    assert_eq!(line(&engine), Some(AssignLine::Center));
-    right(&mut engine);
-    assert_eq!(line(&engine), Some(AssignLine::Center));
+    assert_eq!(line(&engine), Some(AssignLine::Effect));
     left(&mut engine);
     assert_eq!(line(&engine), None);
 }
@@ -679,11 +677,10 @@ fn a_long_down_leaves_neither_setup_nor_the_wizard() {
 }
 
 #[test]
-fn center_is_applied_to_a_cell_whose_page_stays_shut() {
+fn the_right_switch_opens_the_cell_read_from_every_field() {
     let mut engine = running(AppId::Ratchet);
     let lfo = CellSettings {
         kind: CellKind::Lfo,
-        rate_mhz: 5_000,
         ..CellSettings::DEFAULT
     };
     let cell = CellId::ALL[0];
@@ -691,38 +688,24 @@ fn center_is_applied_to_a_cell_whose_page_stays_shut() {
     let read = Assign::starting(Some(Source::Global(cell)));
     engine.apps_mut().set_assign(0, 0, read).unwrap();
     right(&mut engine);
-    run(&mut engine, 500);
-    turn(&mut engine, 0, -1);
     let line = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();
-    assert_eq!(line(&engine), Some(AssignLine::Center));
-    right(&mut engine);
-    assert!(!engine.shared_is_open());
-    assert_ne!(engine.apps().assign(0, 0).unwrap(), read, "centred");
-    // From any other field, its page.
-    turn(&mut engine, 0, -1);
-    right(&mut engine);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
-}
-
-#[test]
-fn a_volt_on_a_jack_is_still_centred_from_the_submenu() {
-    let mut engine = running(AppId::Ratchet);
-    right(&mut engine);
-    turn(&mut engine, 1, 1);
-    for level in [0, 3_000, 0, 3_000] {
-        engine.parts_mut().0.patch(CvChannel::One, level);
-        run(&mut engine, 200);
+    let mut fields = 0;
+    loop {
+        let field = line(&engine);
+        right(&mut engine);
+        assert_eq!(
+            engine.shared_page().shown(),
+            Some(SharedId::Cell(cell)),
+            "{field:?}"
+        );
+        left(&mut engine);
+        assert_eq!(line(&engine), field, "back to the field it left");
+        fields += 1;
+        turn(&mut engine, 0, 1);
+        if line(&engine) == Some(AssignLine::Input) {
+            break;
+        }
     }
-    let shift = |engine: &MockEngine| {
-        let host = engine.apps();
-        host.assign(0, 0).unwrap().shift_mv
-    };
-    let before = shift(&engine);
-    turn(&mut engine, 0, -1);
-    assert_eq!(
-        engine.app::<RatchetApp>().assigning(),
-        Some(AssignLine::Center)
-    );
-    right(&mut engine);
-    assert_ne!(shift(&engine), before);
+    assert_eq!(fields, AssignLine::ALL.len());
+    assert_eq!(engine.apps().assign(0, 0).unwrap(), read, "nothing changed");
 }

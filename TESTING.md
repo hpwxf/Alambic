@@ -715,9 +715,8 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    CV inputs (journal/D-045): `cargo probe app supersaw` shows `CV CV1 x1.00
    ...` on `NOTE`; `cargo probe assign supersaw detune input=cv2 effect=add`
    prints `DETUNE CV CV2 x1.00 +0.00V -10.0..+10.0 ADD` and the screen shows
-   `+CV2` on `DETUNE` at once; with an LFO on CV2, `cargo probe assign
-   supersaw detune --center 5` sets the scale and shift that `CENTER` would,
-   and the submenu opened on the panel shows the same fields;
+   `+CV2` on `DETUNE` at once, and the submenu opened on the panel the same
+   fields;
    `cargo probe assign supersaw stereo` says it takes no CV input.
    Slots (journal/D-046, protocol 10): with `SUPERSAW` running,
    `cargo probe add ratchet` prints `@2 RATCHET` (the first empty slot; slots
@@ -801,16 +800,6 @@ field back at its value. Open the module's own submenu on `DETUNE`: the
 same fields. Close the panel with its button: the screen keeps `+CV2`, and
 reopening it shows the same fields. Do the same on one of `RATCHET`'s and
 one of `TONE`'s settings: the same panel.
-
-`CENTER` in the panel: put an LFO on `CV2` (a few volts, under 1 Hz), set
-`DETUNE`'s `INPUT` to `CV2` and `EFFECT` to `SET`, leave `5` s and click
-`CENTER`. The button greys for five seconds, then the status reads
-`centered on … readings` and `SCALE` and `SHIFT` show new values, the same
-ones the module's own submenu shows; the `CV` bar of the submenu now spans
-the setting's range. `cargo probe assign supersaw detune --center 5` under
-the same LFO gives the same values within a step. Unpatch the LFO and click
-again: `error: CV2 moved … mV, less than the 100 mV CENTER needs`, and
-nothing changes. A stream started from the page stops after a `CENTER`.
 
 ### 9.2 — CV inputs
 
@@ -977,12 +966,10 @@ from the panel's 100 ms to it. In the submenu, set `SCALE` to x0.50 (the
 near 71 ms whatever the volt above), then `SCALE` back to x1.00, `MAX` to
 +10 V and `EFFECT MUL` (with 5 V on `CV2` the interval stays 100 ms; with
 2.5 V, 50 ms); the main screen shows `100 MS *CV2`, and with `SET`, `=CV2`
-alone. Then `CENTER`: back to `ADD`, put an LFO on `CV2`, reopen the
-submenu, let it swing a few cycles, pick `CENTER` and click: the `CV` bar's
-signal swings about 0 V, the `VAL` bar's band either side of the panel's
-value. Halve the LFO's level (or change its waveform to a narrower one),
-wait 4 s for the range seen (the line along the top of the `CV` bar) to
-shrink, and click again: the scale doubles. Note the readings at the LFO's extremes: the inputs read about
+alone. Then back to `ADD`, put an LFO on `CV2` and reopen the submenu: the
+range seen, the line along the top of the `CV` bar, grows to its swing. Halve
+the LFO's level (or change its waveform to a narrower one): within 4 s the
+line shrinks to it. Note the readings at the LFO's extremes: the inputs read about
 −3.3 V to +6.7 V with the factory calibration, so a wider LFO is clipped
 there before any `SCALE`. With a
 steady clock on `TR1`, the title bar shows its rate (120 BPM for a trigger

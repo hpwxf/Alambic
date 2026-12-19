@@ -128,7 +128,6 @@ table.apps tr.input-panel .row {
 table.apps input.input-field { width: 5em; }
 table.apps .shared-field { display: inline-block; margin: 1px 10px 1px 0; }
 table.apps .shared-field input { width: 5em; }
-table.apps input.input-seconds { width: 3.5em; }
 /* Room for the longest mark (`+CV4 ▾`), so that a change of input moves
    no column. */
 table.apps button.input-mark { min-width: 6.5em; text-align: left; }

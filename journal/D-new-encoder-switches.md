@@ -80,8 +80,7 @@ removed.
 **In every applet:**
 
 * the right click on a setting opens the submenu of its input (D-035), or does the action the setting is (`REROLL`);
-  in the submenu it applies `CENTER` when that is picked, else opens the page of the cell the input reads, and does
-  nothing on a jack or a port, which has none; the left click closes the submenu;
+  in the submenu it opens the page of the cell the input reads, and does nothing on a jack or a port, which has none; the left click closes the submenu;
 * the left click on the applet's screen opens its editor, if it has one (`MELODY`, `NOTES`, `WEAVE`, `RECORDER`),
   and closes it. An applet without one may give it a gesture of its own: `RATCHET`'s burst, `CONTOUR`'s gate,
   `DIAGNOSTIC`'s mode, the focus among `GFX DEMO`'s knobs.

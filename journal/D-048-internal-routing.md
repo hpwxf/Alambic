@@ -140,8 +140,7 @@ Needs that appeared since:
 * The host holds the levels on a bus (`apps::bus`) passed to each instance in its `InputSnapshot`, with every slot's
   ports, so that the submenu knows what to offer.
 
-**A port is shaped as a jack is** ([R-new-shaped-ports](#r-new-shaped-ports)): scale, shift, bounds and effect, the same submenu,
-`CENTER` included.
+**A port is shaped as a jack is** ([R-new-shaped-ports](#r-new-shaped-ports)): scale, shift, bounds and effect, the same submenu.
 
 * **It sets at start** (`Assign::plugged`, `Assign::starting`): picked on an input left as it was, a port takes `SET`,
   so that the setting takes the value it carries (for `NOTE`, C4 at 0 V, one volt per octave); a jack, or none, goes

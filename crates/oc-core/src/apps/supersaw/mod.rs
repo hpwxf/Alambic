@@ -158,8 +158,6 @@ impl Setting {
 /// The range of the signal that sweeps `setting` over all its values when
 /// it follows its input (journal/D-036), from the signal that gives its
 /// least value to the one that gives its most; `None` for `STEREO`.
-/// [`crate::modulation::usable_range`] derives from it the ranges of the
-/// other effects.
 #[must_use]
 pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     match setting {
@@ -266,10 +264,7 @@ impl SupersawApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected()), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.selected = Walk::paged(Setting::ALL.len(), PAGES)

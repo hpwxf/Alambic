@@ -1,22 +1,21 @@
 //! The submenu that edits an [`Assign`] (journal/D-035, D-036): a frame
 //! over the applet's screen, its top edge carrying the parameter and its
 //! value now; the input, scale and shift read as a formula, the bounds on
-//! one line, the effect and a `CENTER` button; a bar of the input's signal
-//! and one of the parameter it moves.
+//! one line, the effect; a bar of the input's signal and one of the parameter
+//! it moves.
 //!
 //! Panel: the left encoder picks a field, the right one turns it; the left
 //! encoder's click closes the submenu (`down` is the panel's,
 //! journal/D-046); the right one's opens the page of the cell the input reads
-//! (journal/D-new-shared-sources), or applies `CENTER` when that is picked
-//! (journal/D-new-encoder-switches). Opening the submenu is the applet's, by
-//! the right encoder's click on a setting.
+//! (journal/D-new-shared-sources). Opening the submenu is the applet's, by
+//! the right encoder's click on a setting (journal/D-new-encoder-switches).
 //!
 //! A cell that gives a whole number has fewer fields: it is scaled and
 //! applied, not shaped as a signal is.
 
 use core::fmt::Write as _;
 
-use super::{Assign, AssignLine, Window, usable_range};
+use super::{Assign, AssignLine, Window};
 use crate::apps::InputSnapshot;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -118,16 +117,9 @@ impl AssignEditor {
         self.seen.range()
     }
 
-    /// Follows the panel for `assign`, whose parameter `sweep` sweeps end to
-    /// end when it follows its input, and takes `numbers` or not; returns
-    /// whether the submenu stays open.
-    pub fn follow(
-        &mut self,
-        assign: &mut Assign,
-        input: &InputSnapshot,
-        sweep: (MilliVolts, MilliVolts),
-        numbers: bool,
-    ) -> bool {
+    /// Follows the panel for `assign`, whose parameter takes `numbers` or not;
+    /// returns whether the submenu stays open.
+    pub fn follow(&mut self, assign: &mut Assign, input: &InputSnapshot, numbers: bool) -> bool {
         // A setting that takes none shows the fields of a level even where the
         // cell it reads has become a number, 0 V to it.
         let lines = AssignLine::of(numbers && assign.number(&input.bus).is_some());
@@ -138,12 +130,6 @@ impl AssignEditor {
         // down once it is closed (`CONTOUR`'s gate by hand).
         if input.buttons.tapped(Button::LeftEncoder) {
             return false;
-        }
-        if input.buttons.tapped(Button::RightEncoder) && self.line() == AssignLine::Center {
-            if let Some(seen) = self.seen.range() {
-                assign.center(seen, usable_range(sweep, assign.effect));
-            }
-            return true;
         }
         // On one screen: round (journal/D-069).
         let at = lines.iter().position(|line| *line == self.line);
@@ -202,7 +188,6 @@ impl AssignEditor {
             (AssignLine::Min, 1, MIN_VALUE_LEFT, Alignment::Left),
             (AssignLine::Max, 1, OVERLAY_RIGHT, Alignment::Right),
             (AssignLine::Effect, 2, EFFECT_VALUE_LEFT, Alignment::Left),
-            (AssignLine::Center, 2, OVERLAY_RIGHT, Alignment::Right),
         ] {
             if !lines.contains(&shown) {
                 continue;
@@ -224,10 +209,6 @@ impl AssignEditor {
                 gfx::fill_rect(frame, left - 2, top, width + 4, ROW_HEIGHT, Ink::Lit);
                 TextStyle::dark(&FONT_5X8)
             } else {
-                if shown == AssignLine::Center {
-                    // An action: a button, outlined.
-                    gfx::rect(frame, left - 2, top, width + 4, ROW_HEIGHT, Ink::Lit);
-                }
                 lit
             };
             text::draw(frame, value.as_str(), Point::new(left, top), style);
