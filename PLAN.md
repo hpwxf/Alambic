@@ -102,7 +102,6 @@ Les décisions actées sont listées par [l'index du journal](journal/README.md#
 
 Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
 
-* 28f — patch, fichier, protocole, sonde, page web ;
 * 28g — guides, essai sur le module, clôture.
 
-Faits (28a à 28c) : [avancement](docs/plan/avancement/etape-28.md).
+Faits (28a à 28f) : [avancement](docs/plan/avancement/etape-28.md).

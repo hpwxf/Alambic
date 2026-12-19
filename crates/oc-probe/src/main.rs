@@ -15,7 +15,7 @@ use oc_core::toast::SaveOutcome;
 use oc_probe::client::ProbeError;
 use oc_probe::client::{AppDescription, AppEntry, InstanceEntry};
 use oc_probe::port::{self, Session};
-use oc_probe::{apps, measure, render, slots};
+use oc_probe::{apps, measure, render, shared, slots};
 use oc_protocol::{Sample, SlotOp, Stored, Target};
 
 /// Talks to a running Ornament & Crime module (Alambic firmware) over the
@@ -164,9 +164,27 @@ enum Command {
         #[arg(value_name = "PORT=JACK")]
         routes: Vec<String>,
     },
+    /// Prints the module's clock, after setting the fields given, as its page
+    /// does: `source=tr1`, `bpm=96`, `ppb=4`, `run=off`, `reset=1:eoc`
+    /// (journal/D-new-shared-sources).
+    Clock {
+        /// Fields to change, as `field=value`; the others are kept.
+        #[arg(value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+    },
+    /// Lists the module's cells, or prints one after setting the fields
+    /// given, as its page does: `global g1 kind=num value=16`, `global g2
+    /// kind=env in=clkx4 hold=80ms` (journal/D-new-shared-sources).
+    Global {
+        /// The cell, `g1` to `g8`; all of them when left out.
+        cell: Option<String>,
+        /// Fields to change, as `field=value`; the others are kept.
+        #[arg(allow_hyphen_values = true, value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+    },
     /// Saves the module's patch to a TOML file: each slot's applet, its
-    /// routes, settings, CV inputs and steps; never the calibration
-    /// (journal/D-050).
+    /// routes, settings, CV inputs and steps, the clock and the cells; never
+    /// the calibration (journal/D-050).
     Save {
         /// The file to write.
         file: std::path::PathBuf,
@@ -341,6 +359,8 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Command::Route { instance, routes } => route(&mut session, &instance, &routes),
+        Command::Clock { fields } => clock(&mut session, &fields),
+        Command::Global { cell, fields } => global(&mut session, cell.as_deref(), &fields),
         Command::Save { file } => save_patch(&mut session, &file),
         Command::Load { file } => load_patch(&mut session, &file),
         Command::Slots => print_slots(&mut session),
@@ -494,14 +514,14 @@ fn load_patch(session: &mut Session, file: &std::path::Path) -> anyhow::Result<(
 fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
     let (app, description) = described(session, &args.app)?;
     // The instances' ports, by which an input names one (`1:NOTE`).
-    let ports = apps::PortNames::of(&session.instances()?);
+    let ports = apps::PortNames::of(&session.instances()?).with_cells(&session.shared()?.cells);
     let spec = apps::find_spec(&description.params, &args.param)
         .with_context(|| format!("{} has no parameter {}", app.entry.name, args.param))?;
     let mut input = spec
         .input
         .with_context(|| format!("{} {} takes no CV input", app.entry.name, spec.label))?;
     if !args.fields.is_empty() {
-        let assign = apps::parse_input_fields(input.assign, &args.fields, &ports)
+        let assign = apps::parse_input_fields(input.assign, &args.fields, &ports.seen_by(&input))
             .map_err(anyhow::Error::msg)?;
         input = session.set_assign(app.target, spec.index, assign)?;
     }
@@ -644,6 +664,56 @@ fn route(session: &mut Session, query: &str, routes: &[String]) -> anyhow::Resul
     }
     print!("{}", apps::routing_text(&description, &instance, &ports));
     Ok(())
+}
+
+/// Prints the module's clock, once `fields` are set.
+fn clock(session: &mut Session, fields: &[String]) -> anyhow::Result<()> {
+    let ports = apps::PortNames::of(&session.instances()?);
+    let mut clock = session.shared()?.clock;
+    if !fields.is_empty() {
+        let settings = shared::set_clock_fields(clock.settings, split_fields(fields)?, &ports)
+            .map_err(anyhow::Error::msg)?;
+        clock = session.set_clock(settings)?;
+    }
+    println!("{}", shared::clock_line(&clock, &ports));
+    Ok(())
+}
+
+/// Lists the module's cells, or prints the one `query` names once `fields` are
+/// set.
+fn global(session: &mut Session, query: Option<&str>, fields: &[String]) -> anyhow::Result<()> {
+    let ports = apps::PortNames::of(&session.instances()?);
+    let cells = session.shared()?.cells;
+    let Some(query) = query else {
+        for cell in &cells {
+            println!("{}", shared::cell_line(cell, &ports));
+        }
+        return Ok(());
+    };
+    let named = shared::cell_named(query).map_err(anyhow::Error::msg)?;
+    let mut cell = *cells
+        .iter()
+        .find(|cell| usize::from(cell.index) == named.index())
+        .with_context(|| format!("the module has no {}", named.name()))?;
+    if !fields.is_empty() {
+        let settings = shared::set_cell_fields(cell.settings, split_fields(fields)?, &ports)
+            .map_err(anyhow::Error::msg)?;
+        cell = session.set_cell(cell.index, settings)?;
+    }
+    println!("{}", shared::cell_line(&cell, &ports));
+    Ok(())
+}
+
+/// Each of `fields`, `field=value`, split.
+fn split_fields(fields: &[String]) -> anyhow::Result<Vec<(&str, &str)>> {
+    fields
+        .iter()
+        .map(|field| {
+            field
+                .split_once('=')
+                .with_context(|| format!("{field}: write it field=value"))
+        })
+        .collect()
 }
 
 /// Prints a parameter's value, or an observable's, read now.

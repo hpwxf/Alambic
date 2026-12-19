@@ -11,6 +11,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28c | horloge `CLK` (`oc_core::shared::clock`) et son `RST`, lus par toute entrée trigger, de `/64` à `x24` ; page `SHARED`, ouverte depuis `GLOBAL` (`CLOCK`) et d'un clic gauche depuis le routage ; `clkx4`, `rst` dans la sonde, la page web et le fichier ; liens de l'horloge sur `REPLACE` ; révisions de D-046, D-054 et D-new-shared-sources | ✅ |
 | 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-new-shared-sources, D-035, D-046, D-048, D-054 et D-056 | ✅ |
 | 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-new-shared-sources et D-053 | ✅ |
+| 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-new-shared-sources | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -21,6 +22,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28c | 296 220 o | 31 460 o | ≈ 12 008 o | 4 376 o | 56 480 o |
 | 28d | 305 872 o | 21 808 o | ≈ 12 336 o | 4 048 o | 57 224 o |
 | 28e | 307 584 o | 20 096 o | ≈ 12 328 o | 4 056 o | 57 416 o |
+| 28f | 311 084 o | 16 596 o | ≈ 12 376 o | 4 008 o | 57 416 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -82,8 +84,8 @@ Les tests d'acceptation ont été écrits avec le module `clock`, nouveau : rien
 | clic gauche sans effet | `a_left_click_on_a_clock_row_opens_it_and_comes_back` |
 | routage rouvert à neuf au retour | `a_left_click_on_a_clock_row_opens_it_and_comes_back` |
 
-Réserve jusqu'à 28f : un patch garde le rapport que lit une entrée, pas encore les réglages de l'horloge ; rechargé, il
-joue à 120 BPM sur `INT`.
+Réserve, levée par 28f : un patch garde le rapport que lit une entrée, pas encore les réglages de l'horloge ; rechargé,
+il joue à 120 BPM sur `INT`.
 
 L'horloge pesait d'abord 7,9 Kio de plus : les liens d'un slot (`AppHost::wires`), une chaîne d'itérateurs parcourue
 quatre fois par la page `REPLACE`, y étaient recopiés à chaque usage, et `run` grossissait d'autant. `Wires`, un
@@ -139,11 +141,11 @@ bornes sous une entrée ne sont pas celles du panneau ; la case libre en fin de 
 `a_number_sets_every_integer_setting_exactly` compare l'écran : le sous-menu d'un réglage lisant le nombre affiche
 exactement ce qu'il affiche quand le panneau donne cette valeur, pour chaque réglage entier de chaque applet.
 
-Réserve : `cargo probe assign … input=g1` met `ADD` sur une case `NUM`, la sonde ne connaissant pas encore le type des
-cases ; `effect=set` le corrige. À traiter en 28f.
+Réserve, levée par 28f : `cargo probe assign … input=g1` met `ADD` sur une case `NUM`, la sonde ne connaissant pas encore
+le type des cases ; `effect=set` le corrige.
 
-Réserve : un patch garde les assignations qui lisent une case, pas encore les cases ; rechargé, un réglage en `SET` sur
-une case redevenue `OFF` lit 0 V. À traiter en 28f, comme l'horloge.
+Réserve, levée par 28f : un patch garde les assignations qui lisent une case, pas encore les cases ; rechargé, un réglage
+en `SET` sur une case redevenue `OFF` lit 0 V.
 
 D'où viennent les 9,4 Kio de code (symboles comparés, 28c puis 28d) : la page des cases et ses textes 2,3 Kio, le
 sous-menu et la conversion d'un nombre 1,5 Kio, l'hôte (`set_cell`, ce qu'une source peut lire) 1,4 Kio, les cases
@@ -227,3 +229,68 @@ six à corriger, trois remarques, tous traités dans le lot. Les tests ajoutés 
 
 Vérifié aussi par la revue : 38 400 ticks contre un modèle à chaque retard, 7 927 fronts de `CLK` à `x24` et 300 BPM, 400
 suites au hasard sans panique. Non vérifié : le module, Rack, la page web en marche, le coût par tick sur le module.
+
+## Lot 28f — patch, fichier, sonde, page web
+
+Les allers-retours (`oc-core/tests/patch.rs`, `oc-probe/tests/patch.rs`, `oc-protocol/tests/apps.rs`) ont été étendus avant
+le code et vus échouer : les cases et l'horloge revenaient comme au démarrage, le fichier refusait `[clock]`. Tests
+nouveaux : `an_unknown_cell_kind_is_passed_over`, `a_cells_settings_may_grow_without_a_new_format`,
+`a_shared_source_keeps_a_link_to_a_port_that_is_gone`, `a_clock_the_module_could_not_have_is_not_taken`,
+`the_clock_and_the_cells_are_listed_and_set_from_afar`, `a_cell_a_file_gets_wrong_is_said_and_left_free`,
+`an_input_on_a_number_sets_and_one_on_a_level_adds`, et ceux de `oc-probe/src/shared.rs` et `oc-web/src/shared.rs`.
+
+Quinze mutations. Trois ont d'abord survécu : les bornes de l'horloge et une horloge alimentée par elle-même (test ajouté),
+et une branche de lecture du format 1 qui ne servait à rien (retirée). Les autres :
+
+| Mutation | Test qui échoue |
+|---|---|
+| horloge et cases non remises à zéro avant ; case libre écrite aussi | `a_patch_comes_back_whole_in_a_module_that_played_another` et d'autres |
+| type inconnu lu comme une case libre | `an_unknown_cell_kind_is_passed_over` |
+| champ absent refusé | `a_cells_settings_may_grow_without_a_new_format` |
+| lien vers un port disparu lâché ; bornes d'une case ignorées ; effets refaits comme si le type avait tourné | `a_shared_source_keeps_a_link_to_a_port_that_is_gone` |
+| tout réglage dit accepter un nombre | `an_input_is_read_and_set_from_afar_by_its_parameters_index` |
+| valeur d'un nombre envoyée comme un niveau | `the_clock_and_the_cells_are_listed_and_set_from_afar` |
+| la sonde met `SET` sur un réglage à décimales | `an_input_on_a_number_sets_and_one_on_a_level_adds` |
+
+Le lot ajoutait d'abord 7,3 Kio de code et laissait 13,0 Kio d'ITCM, sous le seuil d'alerte de 16. Symboles comparés :
+chaque structure était écrite par deux sérialiseurs (patch, protocole) et relue par deux lecteurs. Une seule forme pour
+les deux, le *record* (`patch::record`), des types de case numérotés dans le code et quelques boucles resserrées
+ramènent le lot à 4,0 Kio, et la marge à 16,1 Kio. Elle est mince : la prochaine applet devra donner des bancs à l'ITCM
+(D-038, `FLEXRAM_BANKS` ; la DTCM n'a besoin que de 2 de ses 6 bancs).
+
+Mesuré : le patch le plus plein qu'un test sache faire prend 1 624 o, hors états propres (256 o par slot au plus), sur les
+3 584 d'un enregistrement ; une case, 32 o au plus.
+
+Levées par ce lot : les réserves de 28c et 28d sur l'horloge et les cases absentes des patchs, et celle de 28d sur l'effet
+que la sonde donnait à une assignation sur une case `NUM`.
+
+Réserve : la page web a tourné dans Chrome contre le vrai serveur du protocole et un moteur simulé (voir la revue), pas
+reliée au module (`TESTING.md` 9.3v, étape 10).
+
+### Revue
+
+Revue par un agent en contexte neuf, sur un checkout figé du commit, selon `docs/agents/review.md` : rien de bloquant,
+neuf points à corriger, sept remarques, tous traités dans le lot. Tests écrits d'abord.
+
+1. La page web renvoyait la case entière telle que lue au dernier *Read* : changer `HOLD` défaisait ce que le panneau avait
+   changé depuis. Elle relit maintenant le module avant chaque envoi, un changement après l'autre, et oublie tout à la
+   déconnexion.
+2. `every_setting_of_a_cell_reads_back_whole` ne comparait que l'attaque d'une `ENV`. Il compare tous les réglages montrés.
+3. Le tableau de la page était refait à chaque réponse : le champ atteint par Tab perdait le focus et sa saisie. Une ligne
+   n'est refaite que si ses réglages changent.
+4. `RATE` et `SYNC` contradictoires passaient, le dernier lu gagnant. C'est une erreur, dans les deux ordres.
+5. Un lien vers un port disparu faisait perdre toute l'horloge ou toute la case au chargement d'un fichier. Seul ce réglage
+   est perdu, et nommé (`a_link_to_a_port_that_is_gone_costs_itself_alone`).
+6. *Read* ne disait pas à la page qu'une case était devenue un nombre : une entrée y partait en `ADD`. Corrigé.
+7. `mode=gate` sur un `NUM` conseillait `SAMPLE, TRACK`. Le réglage est refusé pour ce qu'il est.
+8. `[clok]` se chargeait sans un mot. Dit avec le reste (`a_table_this_tool_does_not_know_is_said`).
+9. La liste `INPUT` montrait `G1` sans son contenu à l'ouverture. Corrigé.
+10. Remarques : l'aide de `cargo probe clock` donnait un port qui n'existe pas ; erreurs de `SOURCE` et `RESET` nommées ;
+    `X4` et `clkx4` acceptés pour `RATE` ; une case ou un réglage nommé deux fois refusé, casse et espaces ignorés ; états
+    « stopped » et « waiting » testés ; ordre de chargement et version du protocole redits dans D-050 et l'ADR.
+
+La page n'a pas de test dans le dépôt. Pour ces points, elle a été pilotée une fois dans Chrome sans fenêtre, par un faux
+port série relié au serveur du protocole : 18 vérifications passent, dont onze échouent sur la page d'avant.
+
+Vérifié aussi par la revue : tous les débuts d'un patch de 1 272 o et 60 000 altérations au hasard sans panique ni
+changement quand il est refusé ; l'empreinte. Non vérifié : le module, les écritures en flash.

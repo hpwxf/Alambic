@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-19 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -184,8 +184,13 @@ it on this tick, itself and those after it on the previous one.
 * during a freeze the gesture does nothing, as for every other page (D-049).
 
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
-firmware does not know is passed over and counted, and one that is missing takes its default. `PATCH RESET` gives
-`INT`, 120 BPM and every cell `OFF`.
+firmware does not know is passed over and counted, and one that is missing takes its default (D-060); in its file, as
+`[clock]` and `[[global]]` (D-050). `PATCH RESET` gives `INT`, 120 BPM and every cell `OFF`.
+
+**From the host** ([R4](#r4)), protocol 18: `ListShared` answers the clock with the tempo it goes at, then each cell with
+what it gives; `SetClock` and `SetCell` set all the settings of one at a time, within what the page allows, and answer
+it as it now is. `cargo probe clock` and `global` take its settings under the names of its page, in any order; the web
+page shows them all, each list offering what the module takes.
 
 ## 4. Why
 
@@ -307,3 +312,27 @@ be recorded here.
 * Held by two cells on one trigger, `G1` reading `G2` takes what `G2` held before it: a shift register, which the order
   of the cells gives for nothing. An applet's port taken on the trigger that steps the applet gives the step before, for
   the same reason; on the applet's own gate, the step that has just come, both being of one tick.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-19: saved, and reached from the host
+
+* **One written form for the patch and the protocol.** Each had its own at first, the same structure through two
+  serialisers and two readers: 7.3 KiB of code for the lot, which left the ITCM under its warning (D-038). A record, its
+  fields in order after their length, written and read in one place (`patch::record`), costs 4. Kinds and shapes are held
+  by a number given in the code, which moving them in a list does not change. A patch written before a setting was added
+  still reads; the protocol's version is raised all the same for a longer record, for a host that does not know the new
+  setting would send the others back without it, and the module put it back to its default.
+* **Whole settings rather than one field a request.** A cell's fields bound each other (a kind, its mode, its source);
+  the host reads them, changes what is asked and sends them back, and the module takes all or nothing. It reads them just
+  before: the web page first sent back what it had listed, and undid what the panel had changed since.
+* **Texts of their own rather than the page's.** The page rounds a time to a tenth of a second and a rate to two digits;
+  a file that did would not give back what it was saved from.
+* **`RATIO` is not a field there.** A source names its own ratio, `CLKx4`, as an input's does; on the page it is a line
+  because an encoder turns one value at a time. `rate=x4` likewise says `SYNC CLK` by itself; with a `SYNC` that says
+  otherwise it is an error, for the one read last would win, and a file sorts them by name.
+* **`S&H` is taken as `sh` too**, for a shell would split it.
+* **A setting the kind does not have is an error**, rather than set out of sight: a file or a command that names `HOLD` on
+  an LFO is mistaken about the cell.
+* An input put on a cell from the host starts with the effect its kind calls for, as from the submenu: the tool reads the
+  cells first.

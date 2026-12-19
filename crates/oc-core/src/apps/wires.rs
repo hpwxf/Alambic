@@ -241,20 +241,17 @@ impl AppHost {
                 *source = InputSource::Off;
             }
         };
+        // Set to what they are, the others play on as they were.
         let mut clock = *self.clock().settings();
         unplugged(&mut clock.source);
         unplugged(&mut clock.reset);
-        if clock != *self.clock().settings() {
-            let _ = self.set_clock(clock);
-        }
+        let _ = self.set_clock(clock);
         for cell in CellId::ALL {
             let mut settings = *self.cells().settings(cell);
             unplugged(&mut settings.input);
             unplugged(&mut settings.reset);
             unplugged(&mut settings.signal);
-            if settings != *self.cells().settings(cell) {
-                let _ = self.set_cell(cell, settings);
-            }
+            let _ = self.set_cell(cell, settings);
         }
     }
 }

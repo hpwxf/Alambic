@@ -552,17 +552,22 @@ impl Assign {
     /// parameter, as a port does, if the parameter takes `numbers`.
     #[must_use]
     pub fn plugged_on(self, input: Option<Source>, bus: &Bus, numbers: bool) -> Self {
-        let counted = |assign: Self| assign.counting(numbers && assign.counts(bus));
+        self.plugged_where(input, |cell| numbers && bus.cell(cell).number().is_some())
+    }
+
+    /// [`Self::plugged`], where a cell that gives a number, as `counts` tells,
+    /// sets the parameter: for a host, which has no bus.
+    #[must_use]
+    pub fn plugged_where(self, input: Option<Source>, counts: impl Fn(CellId) -> bool) -> Self {
+        let counted = |assign: Self| {
+            let number = matches!(assign.input, Some(Source::Global(cell)) if counts(cell));
+            assign.counting(number)
+        };
         if self == counted(Self::starting(self.input)) {
             counted(Self::starting(input))
         } else {
             Self { input, ..self }
         }
-    }
-
-    /// Whether the cell it reads gives a number on `bus`.
-    fn counts(&self, bus: &Bus) -> bool {
-        self.number(bus).is_some()
     }
 
     /// An assignment as it comes, with the effect its cell calls for: a

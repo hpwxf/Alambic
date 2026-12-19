@@ -320,6 +320,7 @@ async function closeSession() {
   setProbeEnabled(false);
   appView?.free();
   appView = null;
+  clearShared();
   stopScreenLive();
   if (closing) await closing.close();
 }
@@ -424,6 +425,14 @@ let appNames = new Map();
 let instances = null;
 /** The position of the instance on show, or null for an app by its kind. */
 let shownInstance = null;
+/** The module's clock and its cells, or null before the first listing. */
+let shared = null;
+/** The row of each: what it was built for, its editors, its value's cell. */
+let sharedRows = [];
+/** The last change sent to them, settled once the module answered it. */
+let sharedTurn = Promise.resolve();
+/** How many changes of each editor wait for that answer. */
+const sharedSending = new Map();
 
 /**
  * Lists the applets in the chooser and the instances running, and shows the
@@ -454,7 +463,7 @@ async function listApps(probe) {
   return `${count} apps, ${running} of ${instances.len} slots running`;
 }
 
-/** Lists the slots and draws a button for each. */
+/** Lists the slots and draws a button for each, then the clock and the cells. */
 async function listInstances(probe) {
   const items = await probe.ask(oc.Instances.list_request(), UNTIL_DONE, true);
   const list = new oc.Instances();
@@ -468,6 +477,163 @@ async function listInstances(probe) {
   instances?.free();
   instances = list;
   drawInstances();
+  // An applet placed or removed changes the ports they can read.
+  await listShared(probe);
+}
+
+/** Lists the module's clock and its cells (journal/D-new-shared-sources). */
+async function listShared(probe) {
+  const items = await probe.ask(oc.SharedView.list_request(), UNTIL_DONE, true);
+  const view = new oc.SharedView(instances);
+  for (const item of items) view.absorb(item.message);
+  release(items);
+  if (!view.is_whole()) {
+    // A cell missing would give every one after it the wrong name.
+    view.free();
+    throw new Error("incomplete list of cells, list again");
+  }
+  shared?.free();
+  shared = view;
+  // A cell that became a number, or stopped being one, changes the effect an
+  // input put on it starts with.
+  appView?.take_cells(shared);
+  drawShared();
+}
+
+/** Forgets the clock and the cells of a module that is gone. */
+function clearShared() {
+  shared?.free();
+  shared = null;
+  sharedRows = [];
+  $("shared-rows").replaceChildren();
+  $("shared").hidden = true;
+  $("shared-status").textContent = "";
+}
+
+/**
+ * Shows the clock and each cell: what it gives, its settings. A row is built
+ * again only when its settings are others, so that the field being typed in, or
+ * the one just reached, stays where it is.
+ */
+function drawShared() {
+  const body = $("shared-rows");
+  $("shared").hidden = false;
+  for (let at = 0; at < shared.len; at += 1) {
+    const fields = shared.fields(at);
+    const choices = fields.map((field) => shared.field_choices(at, field));
+    const built = JSON.stringify([fields, choices]);
+    if (sharedRows[at]?.built !== built) {
+      const row = sharedRow(at, fields, choices, built);
+      const before = sharedRows[at];
+      sharedRows[at] = row;
+      if (before) {
+        const held = [...before.editors].find(([, editor]) => editor === document.activeElement);
+        before.row.replaceWith(row.row);
+        if (held) row.editors.get(held[0])?.focus();
+      } else {
+        body.append(row.row);
+      }
+    }
+    const { editors, now } = sharedRows[at];
+    for (const [field, editor] of editors) {
+      const { shown } = editor.dataset;
+      // What is being typed, or on its way, is not the module's yet.
+      const typed = editor === document.activeElement && editor.value !== shown;
+      if (shown !== undefined && (typed || sharedSending.get(editor))) continue;
+      editor.value = shared.field_text(at, field);
+      editor.dataset.shown = editor.value;
+    }
+    now.textContent = shared.now(at);
+  }
+  labelSources();
+}
+
+/** Builds the row of the clock or of a cell, its values left to be shown. */
+function sharedRow(at, fields, choices, built) {
+  const row = document.createElement("tr");
+  const settings = document.createElement("td");
+  const editors = new Map();
+  fields.forEach((field, rank) => {
+    const editor = sharedEditor(at, field, choices[rank]);
+    editors.set(field, editor);
+    const label = document.createElement("label");
+    label.className = "shared-field";
+    label.append(`${field} `, editor);
+    settings.append(label);
+  });
+  const now = cell("", "status");
+  row.append(cell(shared.name(at)), settings, now);
+  return { built, row, editors, now };
+}
+
+/** The editor of setting `field` of row `at`: a list, or what one types. */
+function sharedEditor(at, field, choices) {
+  const editor = document.createElement(choices.length === 0 ? "input" : "select");
+  editor.className = "needs-probe";
+  if (choices.length === 0) editor.type = "text";
+  else choices.forEach((name) => editor.add(sourceOption(name, name)));
+  editor.addEventListener("change", () => {
+    const text = editor.value;
+    sharedSending.set(editor, (sharedSending.get(editor) ?? 0) + 1);
+    // One after the other: each reads the module, then sends back what it
+    // read with its own change in it.
+    sharedTurn = sharedTurn.then(() => setShared(at, field, editor, text));
+  });
+  return editor;
+}
+
+/**
+ * Sets `field` of the clock or a cell, and shows what the module applied. The
+ * module is read first: its panel, or a patch, may have changed the rest of
+ * what is sent back.
+ */
+async function setShared(at, field, editor, text) {
+  if (!session || !shared) {
+    sharedSending.delete(editor);
+    return;
+  }
+  const probe = session;
+  const status = $("shared-status");
+  const name = `${shared.name(at)} ${field}`;
+  let message = "";
+  try {
+    await listShared(probe);
+    const [item] = await probe.ask(shared.set_request(at, field, text), 1, true);
+    shared.absorb(item.message);
+    release([item]);
+    message = `${name}: ${shared.field_text(at, field)}`;
+    appView?.take_cells(shared);
+    if (appView && field === "KIND") await refreshValues(shared.name(at));
+  } catch (error) {
+    message = `${name}: ${error.message ?? error}`;
+  }
+  const left = sharedSending.get(editor) - 1;
+  if (left > 0) sharedSending.set(editor, left);
+  else sharedSending.delete(editor);
+  // The module left meanwhile.
+  if (!shared) return;
+  // The field takes what the module holds, unless typed in again since.
+  if (editor.value === text) editor.dataset.shown = text;
+  status.textContent = message;
+  // Its kind, or `SYNC`, changes which settings it has and what they take.
+  drawShared();
+}
+
+/**
+ * An option of a list of sources, `name` being how the module names it: a
+ * cell says what it is too, kept current by `labelSources`.
+ */
+function sourceOption(name, value) {
+  const option = new Option(shared?.label(name) ?? name, value);
+  option.dataset.source = name;
+  return option;
+}
+
+/** Writes each listed cell with what it is now: `G1 (NUM 16)`. */
+function labelSources() {
+  for (const option of document.querySelectorAll("option[data-source]")) {
+    option.textContent = shared?.label(option.dataset.source) ?? option.dataset.source;
+  }
 }
 
 /** The slot shown on the module, -1 before the slots are listed. */
@@ -537,6 +703,7 @@ async function showApp(probe, app) {
 async function describe(probe, view) {
   // The instances' port names, by which an input names one (`1:NOTE`).
   if (instances) view.take_ports(instances);
+  if (shared) view.take_cells(shared);
   const items = await probe.ask(view.describe_request(), UNTIL_DONE, true);
   for (const item of items) view.absorb(item.message);
   release(items);
@@ -546,6 +713,7 @@ async function describe(probe, view) {
   drawObservables();
   drawActions();
   drawRouting();
+  labelSources();
 }
 
 const OUTPUT_JACKS = ["A", "B", "C", "D"];
@@ -563,7 +731,7 @@ function drawRouting() {
     tr.append(label, cell(arrow));
     const select = document.createElement("select");
     select.className = "needs-probe";
-    options.forEach(([label, option]) => select.add(new Option(label, option)));
+    options.forEach(([label, option]) => select.add(sourceOption(label, option)));
     select.value = String(value);
     select.addEventListener("change", () => run(async (probe) => {
       try {
@@ -573,6 +741,7 @@ function drawRouting() {
       }
       await listInstances(probe);
       drawRouting();
+      labelSources();
     }));
     const td = document.createElement("td");
     td.append(select);
@@ -766,7 +935,7 @@ function inputEditor(field) {
   }
   const select = document.createElement("select");
   select.className = "needs-probe";
-  for (const name of choices) select.add(new Option(name, name));
+  for (const name of choices) select.add(sourceOption(name, name));
   return select;
 }
 
@@ -1209,6 +1378,12 @@ async function main() {
       await probe.ask(active < 0 ? appView.select_request()
         : oc.Instances.place_request(app, active));
       return listApps(probe);
+    },
+  ));
+  $("shared-list").addEventListener("click", (event) => request(
+    event.currentTarget, "shared-status", "reading…", async (probe) => {
+      await listShared(probe);
+      return "read";
     },
   ));
   $("apps-refresh").addEventListener("click", (event) => request(

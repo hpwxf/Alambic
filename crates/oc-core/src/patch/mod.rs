@@ -15,6 +15,7 @@
 //! a setting added or moved by a firmware update leaves the patches saved
 //! before it readable, and one removed is passed over.
 
+pub(crate) mod record;
 pub mod store;
 
 use core::fmt::Write as _;
@@ -34,13 +35,16 @@ pub const NAME_LEN: usize = 10;
 /// reader of the last one would misread, which then says it cannot read the
 /// patch. [`FORMAT_PORTS_SET`] is still read ([`reads`]).
 ///
-/// After the slots the stream is open: what a later version of this format
-/// adds goes there, and a patch that ends before it takes its defaults.
+/// After the slots and the module's shared sources the stream is open: what a
+/// later version of this format adds goes there, and a patch that ends before
+/// it takes its defaults. The clock and each cell are written with their
+/// length ([`record`]), so that a setting or a kind added to them
+/// needs no new format (journal/D-new-shared-sources).
 pub const FORMAT: u8 = 2;
 
 /// The format before, in which a port always set its parameter to the level
 /// it carried, whatever shaping and effect the assignment held: the same
-/// bytes, whose assignments on a port read so
+/// slots, whose assignments on a port read so, and nothing after them
 /// ([`AppHost::restore`](crate::apps::AppHost::restore), journal/D-060).
 pub const FORMAT_PORTS_SET: u8 = 1;
 
@@ -506,6 +510,36 @@ impl<'a> Reader<'a> {
         let (value, rest) = postcard::take_from_bytes(self.rest).map_err(|_| Malformed)?;
         self.rest = rest;
         Ok(value)
+    }
+
+    /// Whether nothing is left.
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.rest.is_empty()
+    }
+
+    /// The next field of a record, `default` past its end: the firmware that
+    /// wrote it did not have it. One that has more than is read says nothing
+    /// here.
+    #[inline(never)]
+    pub(crate) fn take_or<T: DeserializeOwned>(&mut self, default: T) -> Result<T, Malformed> {
+        if self.is_empty() {
+            Ok(default)
+        } else {
+            self.take()
+        }
+    }
+
+    /// The next field of a record, the one of `all` whose `number` it holds,
+    /// as [`Self::take_or`].
+    pub(crate) fn take_one_of<T: Copy>(
+        &mut self,
+        all: &[T],
+        number: impl Fn(T) -> u8,
+        default: T,
+    ) -> Result<T, Malformed> {
+        let held = self.take_or(number(default))?;
+        let named = all.iter().copied().find(|value| number(*value) == held);
+        named.ok_or(Malformed)
     }
 
     /// The next bytes written by [`Writer::put_bytes`].

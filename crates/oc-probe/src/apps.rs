@@ -18,12 +18,12 @@ use oc_core::shared::cell::CellId;
 use oc_core::shared::clock::Ratio;
 use oc_protocol::{Assign, Effect, InputSource, ParamKind, ParamValue, Sample};
 
-use crate::client::{AppDescription, AppEntry, InputEntry, InstanceEntry, SpecEntry};
+use crate::client::{AppDescription, AppEntry, CellEntry, InputEntry, InstanceEntry, SpecEntry};
 use crate::measure;
 
 /// A name as the user may type it: case and anything but letters and
 /// digits ignored, so `gfx-demo` finds `GFX DEMO`.
-fn folded(name: &str) -> String {
+pub(crate) fn folded(name: &str) -> String {
     name.chars()
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
@@ -176,7 +176,7 @@ pub fn parse_input_source(
 }
 
 /// The module's cell `text` names, `g1` to `g8`, case ignored.
-fn parse_cell(text: &str) -> Option<CellId> {
+pub(crate) fn parse_cell(text: &str) -> Option<CellId> {
     let text = text.trim();
     CellId::ALL
         .into_iter()
@@ -396,7 +396,7 @@ pub fn parse_value(spec: &SpecEntry, text: &str) -> Result<ParamValue, String> {
 
 /// `text`, a decimal number, as an integer with `decimals` digits after the
 /// point: `-1.5` with one decimal is −15; `None` with more digits than that.
-fn fixed(text: &str, decimals: u8) -> Option<i32> {
+pub(crate) fn fixed(text: &str, decimals: u8) -> Option<i32> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
@@ -441,10 +441,12 @@ fn note_number(text: &str) -> Option<i32> {
 
 /// The output ports' names of every slot, as the instances list them: what
 /// names an instance's port as an input, `1:NOTE` (journal/D-048).
-/// Empty, a port reads by its rank instead, `1:#1`.
+/// Empty, a port reads by its rank instead, `1:#1`. With them, which of the
+/// module's cells give a number, if told ([`Self::with_cells`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PortNames {
     slots: Vec<[String; 4]>,
+    numbers: Vec<CellId>,
 }
 
 impl PortNames {
@@ -459,7 +461,33 @@ impl PortNames {
             }
             slots[at].clone_from(&instance.names);
         }
-        Self { slots }
+        Self {
+            slots,
+            numbers: Vec::new(),
+        }
+    }
+
+    /// The same, told what the module's `cells` are: an input plugged into one
+    /// that gives a number sets its parameter at first, as on the module
+    /// (journal/D-new-shared-sources).
+    #[must_use]
+    pub fn with_cells(mut self, cells: &[CellEntry]) -> Self {
+        let numbers = cells.iter().filter(|cell| cell.settings.is_number());
+        self.numbers = numbers
+            .filter_map(|cell| CellId::new(usize::from(cell.index)))
+            .collect();
+        self
+    }
+
+    /// The same as a parameter whose input is `input` has them: one that takes
+    /// no number reads 0 V from a cell that gives one, and is not set by it.
+    #[must_use]
+    pub fn seen_by(&self, input: &InputEntry) -> Self {
+        let mut seen = self.clone();
+        if !input.numbers {
+            seen.numbers.clear();
+        }
+        seen
     }
 
     /// The name of port `port` of slot `slot`, if known.
@@ -549,7 +577,7 @@ pub fn parse_input_fields(
 /// input `cv1` to `cv4`, an instance's port by its slot and the name `ports`
 /// gives it (`1:note`) or its rank (`1:#1`, journal/D-048), or `none`, with
 /// the effect such an input starts with, as the submenu does
-/// ([`Assign::plugged`]); the scale as a factor (`0.5`, `-1`); the shift and
+/// ([`Assign::plugged_where`]); the scale as a factor (`0.5`, `-1`); the shift and
 /// the bounds in volts (`-2.5`); the effect `set`, `add` or `mul`. Whether
 /// the module takes it is the module's to say.
 ///
@@ -568,12 +596,15 @@ pub fn parse_input_field(
         || fixed(lower.trim_end_matches('v'), 3).ok_or_else(|| format!("{field}: volts, as -2.5"));
     match field.to_ascii_lowercase().as_str() {
         "input" => {
-            assign = assign.plugged(match lower.as_str() {
+            let input = match lower.as_str() {
                 "none" | "--" | "" => None,
                 source => Some(parse_source(source, ports).ok_or_else(|| {
-                    format!("{field}: cv1 to cv4, a slot and a port's name (1:note), or none")
+                    format!(
+                        "{field}: cv1 to cv4, g1 to g8, a slot and a port's name (1:note), or none"
+                    )
                 })?),
-            });
+            };
+            assign = assign.plugged_where(input, |cell| ports.numbers.contains(&cell));
         }
         "scale" => {
             let factor = lower.trim_start_matches('x');
@@ -1101,6 +1132,7 @@ mod tests {
                 ..Assign::NONE
             },
             sweep: Some((0, 4_000)),
+            numbers: true,
         };
         // CV2 swings from 1 V to 3 V; the other inputs do not matter.
         let samples: Vec<Sample> = (0..=20)
@@ -1146,6 +1178,7 @@ mod tests {
         cv.input = Some(InputEntry {
             assign: Assign::NONE,
             sweep: None,
+            numbers: false,
         });
         let mut set = cv.clone();
         set.index = 2;
@@ -1155,6 +1188,7 @@ mod tests {
                 ..Assign::NONE
             },
             sweep: None,
+            numbers: false,
         });
         let description = AppDescription {
             params: vec![long, cv, set],

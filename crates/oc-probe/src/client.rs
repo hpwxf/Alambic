@@ -19,9 +19,9 @@ use std::io::{self, Read, Write};
 use oc_core::framebuffer::LEN;
 use oc_core::platform::{CvChannel, MilliVolts};
 use oc_protocol::{
-    Assign, Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind, ParamValue, Profile,
-    Reply, Request, SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent, SlotOp, Stored, Target,
-    VERSION, decode, encode,
+    Assign, CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
+    ParamKind, ParamValue, Profile, Reply, Request, SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent,
+    SlotOp, Stored, Target, VERSION, decode, encode,
 };
 
 /// How many of the port's timeouts a write to the module's flash may take
@@ -138,6 +138,9 @@ pub struct InputEntry {
     /// The signal that sweeps the parameter end to end when it follows its
     /// input, from which `CENTER` fits an input to it.
     pub sweep: Option<(MilliVolts, MilliVolts)>,
+    /// Whether the parameter takes the number of a cell that gives one
+    /// (journal/D-new-shared-sources).
+    pub numbers: bool,
 }
 
 /// One output an applet writes, which its routing sends to a jack or
@@ -196,6 +199,37 @@ pub struct InstanceEntry {
     /// Each output port's name, empty past the last: what another
     /// instance's input names it by (`1:NOTE`).
     pub names: [String; 4],
+}
+
+/// The module's clock (journal/D-new-shared-sources).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockEntry {
+    /// What it is set to.
+    pub settings: ClockSettings,
+    /// The tempo it goes at, in beats per minute, once known.
+    pub bpm: Option<u32>,
+    /// Whether it runs.
+    pub running: bool,
+}
+
+/// One of the module's cells (journal/D-new-shared-sources).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellEntry {
+    /// Which one, 0 for `G1`.
+    pub index: u8,
+    /// What it is set to.
+    pub settings: CellSettings,
+    /// What it gives now: its number, or its level in millivolts.
+    pub value: i32,
+}
+
+/// What the module's applets share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedEntry {
+    /// Its clock.
+    pub clock: ClockEntry,
+    /// Its cells, in order.
+    pub cells: Vec<CellEntry>,
 }
 
 impl AppDescription {
@@ -285,6 +319,8 @@ enum Answer {
     },
     Slot(u8, SlotContent),
     Stored(Stored),
+    Clock(ClockEntry),
+    Cell(CellEntry),
 }
 
 /// A session with one module.
@@ -840,6 +876,50 @@ impl<T: Read + Write> Client<T> {
         })
     }
 
+    /// The module's clock and its cells (journal/D-new-shared-sources).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`].
+    pub fn shared(&mut self) -> Result<SharedEntry> {
+        let Answer::Clock(clock) = self.ask(&Request::ListShared)? else {
+            return Err(self.unexpected("the clock"));
+        };
+        let mut cells = Vec::new();
+        loop {
+            match self.next_answer()? {
+                Answer::Cell(cell) if usize::from(cell.index) == cells.len() => cells.push(cell),
+                Answer::Done => return Ok(SharedEntry { clock, cells }),
+                _ => return Err(self.unexpected("a cell")),
+            }
+        }
+    }
+
+    /// Sets the module's clock: the clock as it now is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`]; a source it cannot read, a tempo it does not go at.
+    pub fn set_clock(&mut self, settings: ClockSettings) -> Result<ClockEntry> {
+        match self.ask(&Request::SetClock(settings))? {
+            Answer::Clock(clock) => Ok(clock),
+            _ => Err(self.unexpected("the clock")),
+        }
+    }
+
+    /// Sets cell `cell` of the module, 0 for `G1`: the cell as it now is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`]; no such cell, a source it cannot read, a value out
+    /// of its bounds.
+    pub fn set_cell(&mut self, cell: u8, settings: CellSettings) -> Result<CellEntry> {
+        match self.ask(&Request::SetCell { cell, settings })? {
+            Answer::Cell(cell) => Ok(cell),
+            _ => Err(self.unexpected("a cell")),
+        }
+    }
+
     fn instance_answer(&mut self, request: &Request) -> Result<InstanceEntry> {
         match self.ask(request)? {
             Answer::Instance(instance) => Ok(instance),
@@ -1010,12 +1090,21 @@ impl<T: Read + Write> Client<T> {
                 index,
                 assign,
                 sweep,
-            } => Answer::Input(index, InputEntry { assign, sweep }),
+                numbers,
+            } => Answer::Input(
+                index,
+                InputEntry {
+                    assign,
+                    sweep,
+                    numbers,
+                },
+            ),
             reply @ (Reply::Port { .. } | Reply::Instance { .. } | Reply::State { .. }) => {
                 instance_answer(&reply)
             }
             Reply::Slot { slot, content } => Answer::Slot(slot, content),
             Reply::Stored(stored) => Answer::Stored(stored),
+            reply @ (Reply::Clock { .. } | Reply::Cell { .. }) => shared_answer(&reply),
         };
         Ok(Some(answer))
     }
@@ -1041,6 +1130,31 @@ impl<T: Read + Write> Client<T> {
             }
             self.received.extend(&chunk[..count]);
         }
+    }
+}
+
+/// What a reply about the module's clock or one of its cells says.
+fn shared_answer(reply: &Reply<'_>) -> Answer {
+    match *reply {
+        Reply::Clock {
+            settings,
+            bpm,
+            running,
+        } => Answer::Clock(ClockEntry {
+            settings,
+            bpm: (bpm > 0).then_some(bpm),
+            running,
+        }),
+        Reply::Cell {
+            cell,
+            settings,
+            value,
+        } => Answer::Cell(CellEntry {
+            index: cell,
+            settings,
+            value,
+        }),
+        _ => Answer::Done,
     }
 }
 

@@ -133,7 +133,7 @@ impl AssignEditor {
     ) -> bool {
         // A setting that takes none shows the fields of a level even where the
         // cell it reads has become a number, 0 V to it.
-        let lines = AssignLine::of(numbers && assign.counts(&input.bus));
+        let lines = AssignLine::of(numbers && assign.number(&input.bus).is_some());
         if !lines.contains(&self.line) {
             self.line = AssignLine::Input;
         }

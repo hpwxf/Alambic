@@ -17,6 +17,7 @@ pub mod patch;
 #[cfg(feature = "cli")]
 pub mod port;
 pub mod render;
+pub mod shared;
 pub mod slots;
 
 /// The module's USB identifiers: the pair of the Rust embedded USB crates'

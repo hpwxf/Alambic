@@ -15,9 +15,11 @@
 
 use core::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::apps::{InputSnapshot, InputSource};
+use crate::patch::record::{self, Record};
+use crate::patch::{Malformed, Overflow, Reader, Writer};
 use crate::tempo::Tempo;
 
 /// A beat, a quarter note, in parts of position: the microseconds of a
@@ -157,8 +159,9 @@ impl PulsesPerBeat {
     }
 }
 
-/// The clock's settings, saved with the patch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The clock's settings. A patch and the protocol hold them in the order they
+/// are declared ([`crate::patch::record`]): a new one goes last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockSettings {
     /// What it follows: any source of a trigger input, or itself for `Off`.
     pub source: InputSource,
@@ -171,6 +174,39 @@ pub struct ClockSettings {
     pub run: bool,
     /// What starts it again from its first beat, `Off` for nothing.
     pub reset: InputSource,
+}
+
+impl Record for ClockSettings {
+    fn write_fields(&self, fields: &mut Writer<'_>) -> Result<(), Overflow> {
+        fields.put(&self.source)?;
+        fields.put(&self.bpm)?;
+        fields.put(&self.ppb)?;
+        fields.put(&self.run)?;
+        fields.put(&self.reset)
+    }
+
+    fn read_fields(fields: &mut Reader<'_>) -> Result<Self, Malformed> {
+        let default = Self::DEFAULT;
+        Ok(Self {
+            source: fields.take_or(default.source)?,
+            bpm: fields.take_or(default.bpm)?,
+            ppb: fields.take_or(default.ppb)?,
+            run: fields.take_or(default.run)?,
+            reset: fields.take_or(default.reset)?,
+        })
+    }
+}
+
+impl Serialize for ClockSettings {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        record::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ClockSettings {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        record::deserialize(deserializer)
+    }
 }
 
 impl ClockSettings {

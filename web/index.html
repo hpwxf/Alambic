@@ -125,6 +125,29 @@
         </details>
       </div>
 
+      <div class="panel" id="shared" hidden>
+        <h3>Clock and cells</h3>
+        <div class="row">
+          <button class="needs-probe" id="shared-list" disabled>Read</button>
+          <span id="shared-status" class="status"></span>
+        </div>
+        <p class="hint">What every app can read, as the module's page <em>CLOCK + G1-G8</em> sets
+          it: a clock, its own or one that follows a trigger, and eight cells, each a number, a
+          voltage, an LFO, an envelope, a voltage held (<em>S&amp;H</em>) or let through
+          (<em>VCA</em>). An app's trigger input can read the clock, faster or slower
+          (<code>CLKx4</code>, <code>CLK/2</code>), or a cell; a setting's input can read a cell, so
+          that one number sets the length of two sequencers. Pick a cell's kind first: its other
+          settings follow it. They are saved with the patch. On the right, what each gave when the
+          page last read it.</p>
+        <table class="apps"><tbody id="shared-rows"></tbody></table>
+        <details class="dev">
+          <summary>For developers</summary>
+          <p><code>cargo probe clock</code>, <code>cargo probe clock source=tr1 ppb=4</code>,
+            <code>cargo probe global</code>, <code>cargo probe global g1 kind=num value=16</code>
+            (journal/D-new-shared-sources).</p>
+        </details>
+      </div>
+
       <div class="panel">
         <h3>Timing</h3>
         <div class="row">

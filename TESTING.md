@@ -1664,6 +1664,16 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    the step before over 200 steps. Then `G5` an `ENV` on `TR2`, `G6` an `LFO`
    with `SYNC` `FREE` at 8 Hz and `G7` a `VCA` of `G6` by `G5`, `CUTOFF` on
    `G7`: the wobble comes and goes with each step.
+10. Saved and reached from the host: `PATCH SAVE/LOAD`, `SAVE`, `PATCH RESET`
+   (`cargo probe global` lists eight `KIND=OFF`, `cargo probe clock` says
+   `120 BPM`), then `LOAD`: both list what they did before, and the module
+   plays as before. The same through `cargo probe save shared.toml`, a reset
+   and `cargo probe load shared.toml`, with nothing said skipped; `[clock]` and
+   a `[[global]]` per cell in use read as their pages do. `cargo probe global
+   g1 value=8` changes both sequencers of step 6 at once. The web page's
+   *Clock and cells*: the same values, one changed there heard at once, its
+   `KIND` changing the settings beside it. A patch saved by the firmware
+   before this one still loads, its clock and cells as the module starts.
 
 ### 9.4 — Calibration
 

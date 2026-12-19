@@ -45,6 +45,8 @@ pub use oc_core::modulation::{Assign, Effect};
 pub use oc_core::patch::{PatchName, SlotContent};
 use oc_core::platform::{CV_CHANNELS, MilliVolts};
 pub use oc_core::profile::Profile;
+pub use oc_core::shared::cell::CellSettings;
+pub use oc_core::shared::clock::ClockSettings;
 
 /// Protocol version, raised on any change to a message's encoding: 11 for
 /// an input that reads an instance's port and a port that says
@@ -56,9 +58,9 @@ pub use oc_core::profile::Profile;
 /// stored at the host's request (journal/D-060, D-028); 16 for the
 /// screensaver started at the host's request (journal/D-070); 17 for the
 /// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073); 18 for
-/// an assignment to a port, shaped from then on (journal/D-048), and a
-/// trigger input that reads the module's clock
-/// (journal/D-new-shared-sources).
+/// an assignment to a port, shaped from then on (journal/D-048), and for the
+/// module's clock and its cells, read by an input or an assignment and set at
+/// the host's request (journal/D-new-shared-sources).
 pub const VERSION: u16 = 18;
 
 /// The most state bytes one [`Request::SetState`] carries.
@@ -230,8 +232,8 @@ pub enum Request {
     /// Plugs input port `port` of the instance at `instance` into a jack
     /// of its kind (0 for `CV1` or `TR1`) or a port that carries a level,
     /// its own or another instance's (protocol 11, journal/D-048), or, for
-    /// a trigger input, the module's clock or its reset (protocol 18,
-    /// journal/D-new-shared-sources): [`Reply::Instance`].
+    /// a trigger input, the module's clock or its reset, or one of its cells
+    /// (protocol 18, journal/D-new-shared-sources): [`Reply::Instance`].
     SetInput {
         /// Its position.
         instance: u8,
@@ -279,6 +281,21 @@ pub enum Request {
     /// (protocol 16, journal/D-070): [`Reply::Done`];
     /// [`Error::Busy`] while the settings screen or the wizard is open.
     StartScreensaver,
+    /// The module's shared sources (protocol 18,
+    /// journal/D-new-shared-sources): a [`Reply::Clock`], one
+    /// [`Reply::Cell`] each, then [`Reply::Done`].
+    ListShared,
+    /// Sets the module's clock, within the bounds its page stops at
+    /// (protocol 18): [`Reply::Clock`].
+    SetClock(ClockSettings),
+    /// Sets one of the module's cells, within the bounds its page stops at
+    /// (protocol 18): [`Reply::Cell`].
+    SetCell {
+        /// The cell, 0 for `G1`.
+        cell: u8,
+        /// Everything it is set to, its kind first.
+        settings: CellSettings,
+    },
 }
 
 /// What [`Request::SlotOp`] does with a patch slot, numbered from 0.
@@ -519,6 +536,10 @@ pub enum Reply<'a> {
         /// The signal that sweeps the parameter end to end when it follows
         /// its input, from which a host fits an input as `CENTER` does.
         sweep: Option<(MilliVolts, MilliVolts)>,
+        /// Whether it takes the number of a cell that gives one (protocol 18,
+        /// journal/D-new-shared-sources), which then sets it at first; any
+        /// other reads 0 V there.
+        numbers: bool,
     },
     /// The request was carried out and has nothing else to say.
     Done,
@@ -545,6 +566,27 @@ pub enum Reply<'a> {
     /// How a write the host asked for went, answering [`Request::SlotOp`]
     /// or [`Request::SaveSettings`] (protocol 15).
     Stored(Stored),
+    /// The module's clock, answering [`Request::ListShared`] or
+    /// [`Request::SetClock`] (protocol 18).
+    Clock {
+        /// What it is set to.
+        settings: ClockSettings,
+        /// The tempo it goes at, in beats per minute, 0 until the source it
+        /// follows tells: not an `Option`, whose code no other reply uses.
+        bpm: u32,
+        /// Whether it runs: not stopped, nor its source silent.
+        running: bool,
+    },
+    /// One of the module's cells, answering [`Request::ListShared`] or
+    /// [`Request::SetCell`] (protocol 18).
+    Cell {
+        /// The cell, 0 for `G1`.
+        cell: u8,
+        /// What it is set to.
+        settings: CellSettings,
+        /// What it gives now: its number, or its level in millivolts.
+        value: i32,
+    },
 }
 
 /// The state of the module on one tick.

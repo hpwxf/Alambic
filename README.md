@@ -624,8 +624,9 @@ them at the bottom):
 
 The module keeps eight patches of its own (journal/D-060): what each slot
 runs, where its outputs go, what its inputs read, every setting, every CV
-assignment and an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
-steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
+assignment, an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
+steps), the [clock](#the-modules-clock) and the [cells](#the-shared-cells),
+under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.
 The left encoder picks a line, round the list (`EXIT` a detent back from the
@@ -651,7 +652,8 @@ taking the last letter off. A name is ten characters at most.
 
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
 puts the module back as it starts without a patch: every slot empty (`-`),
-the [clock](#the-modules-clock) on its own 120 beats a minute.
+the [clock](#the-modules-clock) on its own 120 beats a minute, every
+[cell](#the-shared-cells) free.
 It writes nothing: the stored patches stay,
 and so does the one the module loads at power-up.
 
@@ -968,10 +970,15 @@ cargo probe assign @2 note input=1:note  # an app's port, as the submenu names i
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go
 cargo probe route @1 sub=off   # its routing page from afar: sub=off, burst=d, clock=tr2, clock=1:thru, reset=off
-cargo probe route @1 clock=clkx4  # the module's clock at a ratio (clk, clkx4, clk/2), its reset: rst
+cargo probe route @1 clock=clkx4  # the module's clock at a ratio (clk, clkx4, clk/2), its reset: rst, or a cell: g1
+cargo probe clock              # the module's clock; `clock bpm=96`, `clock source=tr1 ppb=4`, `clock run=off`
+cargo probe global             # its cells, G1 to G8, and what each gives
+cargo probe global g1 kind=num value=16  # one set field by field, named as on its page
+cargo probe global g2 kind=env in=clkx4 hold=80ms decay=0  # also kind=lfo rate=0.5hz (or rate=x4, the clock's), kind=sh source=cv1 in=tr2
+cargo probe assign @1 length input=g1  # a setting on a cell
 cargo probe set @2 prob 50     # @N names the instance in slot N; a name, the first of that app
 cargo probe focus @2           # show it on the screen; `remove @2` empties the slot
-cargo probe save live.toml     # the whole patch to a file: applets, routes, settings, CV inputs, MELODY's steps
+cargo probe save live.toml     # the whole patch to a file: applets, routes, settings, CV inputs, MELODY's steps, clock and cells
 cargo probe load live.toml     # back onto the module, in place of everything; never the calibration
 cargo probe slots              # the module's own patch slots, 1 to 8, as its patch page lists them
 cargo probe slot save 3 --name live  # the patch playing into slot 3, in the module's flash; also load, rename, delete
@@ -1007,7 +1014,9 @@ side does what `cargo probe` does: screen capture (live too), profile, sample
 stream, held outputs, and an *Apps* panel that reads and sets each applet's
 settings and their CV inputs as `cargo probe set` and `assign` do, `CENTER`
 included: it reads the input from the stream for a few seconds and fits the
-scale and shift with the module's own function. The flash side takes the firmware **ELF**, with the
+scale and shift with the module's own function. Under it, *Clock and cells*
+shows and sets the module's clock and `G1` to `G8`, as `cargo probe clock` and
+`global` do. The flash side takes the firmware **ELF**, with the
 same checks as `cargo xtask flash`, or an Intel **HEX** (the CI artefact,
 say) with reduced checks ([ELF or HEX](#elf-or-hex)); it shows the file's
 SHA-256 and writes it through the bootloader (HalfKay) after an explicit

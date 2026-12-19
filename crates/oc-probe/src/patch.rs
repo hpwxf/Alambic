@@ -1,6 +1,8 @@
 //! The module's patch in a file (journal/D-050): which applet runs in each
 //! slot, where its ports go, its settings, its CV inputs and what it keeps
-//! beside them, read through the probe and written back the same way.
+//! beside them, then the module's clock and cells
+//! (journal/D-new-shared-sources), read through the probe and written back the
+//! same way.
 //!
 //! Everything is keyed by name and written as the probe writes it (`"16"`,
 //! `"MAJOR"`, `"1:THRU"`, `"x0.50"`), so that a person can read and edit the
@@ -14,14 +16,18 @@ use std::io::{Read, Write};
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
 use oc_core::modulation::{Assign, AssignLine};
-use oc_protocol::{Error, InputSource, Target};
+use oc_core::shared::cell::{CellId, CellKind, CellLine};
+use oc_protocol::{CellSettings, ClockSettings, Error, InputSource, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{
     INPUT_FIELDS, PortNames, edit_text, find_app, input_source_text, parse_input_field,
     parse_input_source, parse_output, parse_value, source_text,
 };
-use crate::client::{AppEntry, Client, InstanceEntry, ProbeError, SpecEntry};
+use crate::client::{AppEntry, CellEntry, Client, InstanceEntry, ProbeError, SpecEntry};
+use crate::shared::{
+    Field, cell_fields, cell_named, clock_fields, rank, set_cell_fields, set_clock_fields,
+};
 
 /// The version of the file's layout, raised on a change a reader of the
 /// last one would misread.
@@ -30,6 +36,7 @@ pub const FORMAT: u32 = 2;
 /// The layout before, in which a port always set its parameter to the level
 /// it carried, whatever the other fields of its input said: still read, and
 /// brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
+#[cfg(feature = "cli")]
 const FORMAT_PORTS_SET: u32 = 1;
 
 /// The applets' slots, as the file numbers them, from 1.
@@ -48,9 +55,35 @@ pub struct Patch {
     pub format: u32,
     /// The slot shown, from 1.
     pub focus: u8,
+    /// The module's clock, each setting by the name its page gives it; one
+    /// left out, or the whole, is as the module starts.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub clock: BTreeMap<String, String>,
+    /// Each of the module's cells in use; the others are free.
+    #[serde(rename = "global", default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<CellPatch>,
     /// Each slot that runs an applet; the others are empty.
     #[serde(rename = "slot", default)]
     pub slots: Vec<SlotPatch>,
+    /// The tables of the file this tool does not know, most likely misspelt:
+    /// said on loading.
+    #[serde(skip)]
+    pub unknown: Vec<String>,
+}
+
+/// The tables and the values at the top of the file.
+#[cfg(feature = "cli")]
+const TOP: [&str; 5] = ["format", "focus", "clock", "global", "slot"];
+
+/// One of the module's cells.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CellPatch {
+    /// Which one, `G1` to `G8`.
+    pub cell: String,
+    /// Its settings, each by the name its page gives it, `KIND` among them;
+    /// one left out is as a free cell keeps it.
+    #[serde(flatten)]
+    pub settings: BTreeMap<String, String>,
 }
 
 /// One slot and its applet.
@@ -116,6 +149,19 @@ pub enum StatePatch {
 }
 
 impl Patch {
+    /// The patch of a module where nothing runs.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            format: FORMAT,
+            focus: 1,
+            clock: BTreeMap::new(),
+            cells: Vec::new(),
+            slots: Vec::new(),
+            unknown: Vec::new(),
+        }
+    }
+
     /// The patch as TOML.
     ///
     /// # Errors
@@ -146,6 +192,11 @@ impl Patch {
             }
         }
         patch.check()?;
+        // Read again for the names alone: kept by `serde`, what it does not
+        // know would cost every other error its line.
+        let table: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+        let names = table.keys().filter(|name| !TOP.contains(&name.as_str()));
+        patch.unknown = names.cloned().collect();
         Ok(patch)
     }
 
@@ -176,8 +227,8 @@ impl Patch {
     ///
     /// # Errors
     ///
-    /// A slot named twice: which of the two entries is meant cannot be
-    /// told, and loading both would give the first's settings to the
+    /// A slot or a cell named twice: which of the two entries is meant cannot
+    /// be told, and loading both would give the first slot's settings to the
     /// second's applet.
     pub fn check(&self) -> Result<(), String> {
         let twice = self.slots.iter().enumerate().find_map(|(at, slot)| {
@@ -186,8 +237,16 @@ impl Patch {
                 .any(|earlier| earlier.slot == slot.slot)
                 .then_some(slot.slot)
         });
+        if let Some(slot) = twice {
+            return Err(format!("slot {slot} is named twice"));
+        }
+        let twice = self.cells.iter().enumerate().find(|(at, cell)| {
+            let named = |cell: &CellPatch| cell.cell.trim().to_ascii_lowercase();
+            let same = |earlier: &CellPatch| named(earlier) == named(cell);
+            self.cells[..*at].iter().any(same)
+        });
         match twice {
-            Some(slot) => Err(format!("slot {slot} is named twice")),
+            Some((_, cell)) => Err(format!("cell {} is named twice", cell.cell)),
             None => Ok(()),
         }
     }
@@ -237,10 +296,28 @@ pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Pa
     let apps = client.apps()?;
     let instances = client.instances()?;
     let ports = PortNames::of(&instances);
+    let shared = client.shared()?;
+    let table = |fields: Vec<Field>| -> BTreeMap<String, String> {
+        let pairs = fields.into_iter();
+        pairs
+            .map(|field| (field.name.to_owned(), field.text))
+            .collect()
+    };
+    let used = |cell: &&CellEntry| cell.settings.kind != CellKind::Off;
     let mut patch = Patch {
-        format: FORMAT,
-        focus: 1,
-        slots: Vec::new(),
+        clock: table(clock_fields(&shared.clock.settings, &ports)),
+        cells: shared
+            .cells
+            .iter()
+            .filter(used)
+            .map(|cell| CellPatch {
+                cell: CellId::new(usize::from(cell.index))
+                    .map_or("", CellId::name)
+                    .to_owned(),
+                settings: table(cell_fields(&cell.settings, &ports)),
+            })
+            .collect(),
+        ..Patch::empty()
     };
     for instance in &instances {
         if instance.focused {
@@ -390,12 +467,15 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
 }
 
 /// Writes `patch` onto the module, in place of everything that runs: each
-/// slot's applet, every output cut then routed, the settings twice round,
-/// then the inputs and the CV inputs once every applet is there, the
-/// applets' own state, the focus last.
+/// slot's applet, every output cut, the clock and the cells once the ports
+/// they read are there, then slot by slot the routes, the settings twice
+/// round, the inputs and the CV inputs, the applets' own state; the focus
+/// last.
 ///
-/// Passed over and said in the list returned, the rest loaded: a slot
-/// outside 1 to 4; an applet, a port or a setting the module does not know
+/// Passed over and said in the list returned, the rest loaded: a table this
+/// tool does not know; a setting of the clock or of a cell that does not read
+/// or is refused, left as the module starts, the whole cell if it is its kind;
+/// a slot outside 1 to 4; an applet, a port or a setting the module does not know
 /// (a setting since removed); a text that does not read as its value; a
 /// value, route, input, CV input or state the module refuses
 /// ([`oc_protocol::Error::Refused`]), a value only if refused in the second
@@ -412,7 +492,8 @@ pub fn load<T: Read + Write>(
     patch: &Patch,
 ) -> Result<Vec<String>, LoadError> {
     patch.check().map_err(LoadError::Patch)?;
-    let mut skipped = Vec::new();
+    let unknown = patch.unknown.iter();
+    let mut skipped: Vec<_> = unknown.map(|name| format!("no table {name}")).collect();
     let apps = client.apps()?;
     let nothing = find_app(&apps, AppId::Nothing.name())
         .map(|app| app.index)
@@ -446,6 +527,7 @@ pub fn load<T: Read + Write>(
         }
     }
     let ports = PortNames::of(&client.instances()?);
+    load_shared(client, patch, &ports, &mut skipped)?;
     for &(position, slot) in &placed {
         load_slot(client, position, slot, &ports, &mut skipped)?;
     }
@@ -453,6 +535,94 @@ pub fn load<T: Read + Write>(
         client.focus(focus)?;
     }
     Ok(skipped)
+}
+
+/// The module's clock and its cells, every one: those the file leaves out are
+/// put back as the module starts.
+fn load_shared<T: Read + Write>(
+    client: &mut Client<T>,
+    patch: &Patch,
+    ports: &PortNames,
+    skipped: &mut Vec<String>,
+) -> crate::client::Result<()> {
+    client.set_clock(ClockSettings::DEFAULT)?;
+    for cell in CellId::ALL {
+        client.set_cell(port_index(cell.index()), CellSettings::DEFAULT)?;
+    }
+    set_by_fields(
+        "clock",
+        ClockSettings::DEFAULT,
+        &patch.clock,
+        |settings, fields| set_clock_fields(settings, fields.iter().copied(), ports),
+        |settings| refusal(client.set_clock(settings)),
+        skipped,
+    )?;
+    for entry in &patch.cells {
+        let cell = match cell_named(&entry.cell) {
+            Ok(cell) => port_index(cell.index()),
+            Err(error) => {
+                skipped.push(error);
+                continue;
+            }
+        };
+        set_by_fields(
+            &entry.cell,
+            CellSettings::DEFAULT,
+            &entry.settings,
+            |settings, fields| set_cell_fields(settings, fields.iter().copied(), ports),
+            |settings| refusal(client.set_cell(cell, settings)),
+            skipped,
+        )?;
+    }
+    Ok(())
+}
+
+/// Sends what `fields` make of `start`, the clock or a cell, named `name`.
+/// What does not read or is refused whole is sent again a setting at a time,
+/// in the order of its page: one the module cannot take, a link to a port
+/// that is gone, is then said by its name and costs itself alone.
+fn set_by_fields<S: Copy>(
+    name: &str,
+    start: S,
+    fields: &BTreeMap<String, String>,
+    read: impl Fn(S, &[(&str, &str)]) -> Result<S, String>,
+    mut send: impl FnMut(S) -> crate::client::Result<Option<ProbeError>>,
+    skipped: &mut Vec<String>,
+) -> crate::client::Result<()> {
+    let fields = fields.iter();
+    let mut fields: Vec<_> = fields.map(|(name, text)| (&**name, &**text)).collect();
+    fields.sort_by_key(|(name, _)| rank(name));
+    let whole = match read(start, &fields) {
+        Ok(settings) => match send(settings)? {
+            None => return Ok(()),
+            Some(error) => error.to_string(),
+        },
+        Err(why) => why,
+    };
+    let before = skipped.len();
+    let mut held = start;
+    for &(field, text) in &fields {
+        let failed = match read(held, &[(field, text)]) {
+            Ok(next) => match send(next)? {
+                None => {
+                    held = next;
+                    continue;
+                }
+                Some(error) => format!("{field} <- {text}: {error}"),
+            },
+            Err(why) => why,
+        };
+        skipped.push(format!("{name}: {failed}"));
+        if field.eq_ignore_ascii_case(CellLine::Kind.label()) {
+            // Of no known kind, it has no other setting.
+            break;
+        }
+    }
+    if skipped.len() == before {
+        // Each reads alone, not together.
+        skipped.push(format!("{name}: {whole}"));
+    }
+    Ok(())
 }
 
 /// One slot's routes, settings, inputs and state.

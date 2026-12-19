@@ -21,8 +21,8 @@ each assignable parameter's input. It lacked what is not a parameter: `MELODY`'s
 A file saved did not always load back as it was ([R3](#r3)): which errors of the module or the port a load passes
 over, and which end it, had to be settled, and a file could name a slot twice.
 
-A port read by a setting can now be shaped (D-048): the fields a file kept beside it without effect would act
-([R-new-file-two](#r-new-file-two)).
+A port read by a setting can now be shaped (D-048): the fields a file kept beside it without effect would act. The
+module has a clock and cells of its own, which its applets read (D-new-shared-sources) ([R-new-file-two](#r-new-file-two)).
 
 ## 2. Options considered
 
@@ -73,7 +73,11 @@ an own state per app. Commands `cargo probe save` and `cargo probe load`; the fi
 * keys by names, values written as the probe writes and reads them back (`"16"`, `"MAJOR"`, `"A4"`, `"1:THRU"`,
   `"x0.50"`);
 * `focus` first, then one `[[slot]]` per slot (`slot` 1 to 4, `app`), with its tables `outputs`, `inputs`,
-  `params`, `assigns` and `state`.
+  `params`, `assigns` and `state`;
+* a table `[clock]` and one `[[global]]` per cell in use (`cell = "G1"`), each with the settings its page shows, under
+  the names it gives them (`KIND = "ENV"`, `IN = "CLKx4"`, `HOLD = "80MS"`), a time, a rate or a level written whole
+  where the page rounds it. A table left out, a setting left out, is as the module starts
+  ([R-new-file-two](#r-new-file-two)).
 
 **Own state:**
 
@@ -92,22 +96,27 @@ target than the first piece, is refused and starts nothing ([R4](#r4)). New vari
 **Loading:**
 
 1. the four slots take the file's apps (`-` for an absent one, [R2](#r2));
-2. every output is cut, then the file's routes are set;
-3. the parameters are set twice (crossed bounds);
-4. the assignments and the inputs, once every app is there (they may read another's port);
-5. the own state;
-6. the focus last.
+2. every output is cut;
+3. the clock and the eight cells, put back as the module starts then set, now that the apps whose ports they may read
+   are there ([R-new-file-two](#r-new-file-two)); then, slot by slot, the file's routes;
+4. the parameters are set twice (crossed bounds);
+5. the assignments and the inputs, once every app is there (they may read another's port);
+6. the own state;
+7. the focus last.
 
 What is skipped, reported in a list, the rest loaded ([R3](#r3)):
 
 * a slot outside 1 to 4, an app, a port or a setting the module does not know (a setting removed since);
 * a text that does not read as its value;
+* a setting of the clock or of a cell that does not read, or that the module refuses (a link to a port that is gone): it
+  stays as the module starts, the others loaded; the whole cell if it is its `KIND`;
+* a table the tool does not know, most likely misspelt;
 * a value, a route, an input, an assignment or a state the module refuses; a value refused in the first of the two
   rounds is set again in the second, and reported only if refused there too.
 
 What ends the load, as an error ([R3](#r3)):
 
-* a patch naming a slot twice, refused before the module is touched, and by `Patch::from_toml` on reading;
+* a patch naming a slot or a cell twice, refused before the module is touched, and by `Patch::from_toml` on reading;
 * the port failing or not answering in time;
 * any other refusal of the module.
 
@@ -199,5 +208,12 @@ patch saved on the module itself, a standing reserve, with the same content seri
   the fields beside a port become neutral, with `effect = "SET"`, which is what they did.
 * The input is now read before its other fields: it brings the effect such an input starts with, which the file's
   `effect` then replaces; the command line does the same, whatever the order its fields are typed in.
+* `[clock]` and `[[global]]` (D-new-shared-sources), in the same format: a file without them, and so any of before, reads
+  as a module whose clock and cells are as it starts. `cargo probe clock` and `global` set them one by one, with the
+  same names and texts (`oc_probe::shared`).
+* A clock or a cell is sent whole, then a setting at a time if that fails. At first one link to a port that was gone lost
+  the tempo with it, where the module's own patch keeps the link.
+* `[clok]` used to load in silence, the clock as it starts. Refusing the file would do as well for a typing error, but
+  not for a table a later version adds; it is said with what is skipped.
 * The protocol moves to 18: a module from before would give the probe a port's inert fields, which a file of format 2
   would then bring to life.

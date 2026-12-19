@@ -7,14 +7,19 @@
     reason = "a test's panic is its failure report, helpers included"
 )]
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 
+use oc_core::shared::cell::{CellId, CellKind};
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_probe::apps::{PortNames, edit_text, find_app, parse_input_field, parse_value};
 use oc_probe::client::{Client, ProbeError};
 use oc_probe::patch::{self, LoadError, Patch, StatePatch};
 use oc_protocol::server::{Identity, Server};
-use oc_protocol::{Assign, InputSource, ParamKind, ParamValue, Request, Target, decode};
+use oc_protocol::{
+    Assign, CellSettings, ClockSettings, Effect, InputSource, ParamKind, ParamValue, Request,
+    Target, decode,
+};
 
 /// How the cable fails one request.
 #[derive(Clone, Copy, Debug)]
@@ -181,6 +186,37 @@ fn patched() -> Client<Loopback> {
         .set_assign(Target::Instance(2), note, assign)
         .unwrap();
     client.focus(2).unwrap();
+    // The clock on TR4, reset by RATCHET's BURST; G1 a number, G3 an envelope
+    // of that port, G4 the CV it opens.
+    let burst = InputSource::Lane { slot: 1, port: 1 };
+    let clock = ClockSettings {
+        source: InputSource::Jack(3),
+        bpm: 97,
+        reset: burst,
+        ..ClockSettings::DEFAULT
+    };
+    client.set_clock(clock).unwrap();
+    let cell = |kind| CellSettings {
+        kind,
+        ..CellSettings::DEFAULT
+    };
+    let number = CellSettings {
+        number: 12,
+        ..cell(CellKind::Number)
+    };
+    let envelope = CellSettings {
+        input: burst,
+        hold_ms: 1_234,
+        ..cell(CellKind::Env)
+    };
+    let opened = CellSettings {
+        signal: InputSource::Jack(1),
+        input: InputSource::Global(CellId::ALL[2]),
+        ..cell(CellKind::Vca)
+    };
+    for (index, settings) in [(0, number), (2, envelope), (3, opened)] {
+        client.set_cell(index, settings).unwrap();
+    }
     client
 }
 
@@ -208,7 +244,15 @@ fn a_patch_saved_reads_back_as_toml() {
     );
     assert_eq!(saved.slots[2].assigns["NOTE"].input, "1:NOTE");
 
+    assert_eq!(saved.clock["SOURCE"], "TR4");
+    assert_eq!(saved.clock["RESET"], "2:BURST");
+    let cells: Vec<_> = saved.cells.iter().map(|cell| cell.cell.as_str()).collect();
+    assert_eq!(cells, ["G1", "G3", "G4"], "those in use");
+    assert_eq!(saved.cells[1].settings["HOLD"], "1234MS");
+    assert_eq!(saved.cells[2].settings["IN"], "G3");
+
     let text = saved.to_toml().unwrap();
+    assert!(text.contains("[clock]") && text.contains("[[global]]"));
     assert!(text.contains("[[slot]]") && text.contains("app = \"MELODY\""));
     assert_eq!(Patch::from_toml(&text).unwrap(), saved);
 }
@@ -225,11 +269,174 @@ fn a_patch_loaded_brings_the_module_back_as_it_was() {
     client.select_app(tone, Some(1)).unwrap();
     client.select_app(nothing, Some(2)).unwrap();
     client.focus(0).unwrap();
+    client.set_clock(ClockSettings::DEFAULT).unwrap();
+    let playing = CellSettings {
+        kind: CellKind::Lfo,
+        ..CellSettings::DEFAULT
+    };
+    for cell in [0, 7] {
+        client.set_cell(cell, playing).unwrap();
+    }
     assert_ne!(patch::save(&mut client).unwrap(), saved);
 
     let skipped = patch::load(&mut client, &saved).unwrap();
     assert!(skipped.is_empty(), "{skipped:?}");
     assert_eq!(patch::save(&mut client).unwrap(), saved);
+
+    // A file without them, one written before: as the module starts.
+    let older = Patch {
+        clock: BTreeMap::new(),
+        cells: Vec::new(),
+        ..saved
+    };
+    let text = older.to_toml().unwrap();
+    assert!(!text.contains("clock") && !text.contains("global"));
+    let read = Patch::from_toml(&text).unwrap();
+    assert_eq!(
+        patch::load(&mut client, &read).unwrap(),
+        Vec::<String>::new()
+    );
+    let shared = client.shared().unwrap();
+    assert_eq!(shared.clock.settings, ClockSettings::DEFAULT);
+    assert!(
+        shared
+            .cells
+            .iter()
+            .all(|cell| cell.settings == CellSettings::DEFAULT)
+    );
+}
+
+#[test]
+fn what_a_file_gets_wrong_of_a_shared_source_is_said_and_left_alone() {
+    let mut client = patched();
+    let mut saved = patch::save(&mut client).unwrap();
+    saved.clock.insert("BPM".to_owned(), "9999".to_owned());
+    saved.cells[0].cell = "G9".to_owned();
+    let set = |cell: &mut patch::CellPatch, name: &str, text: &str| {
+        cell.settings.insert(name.to_owned(), text.to_owned());
+    };
+    set(&mut saved.cells[1], "KIND", "SLEW");
+    set(&mut saved.cells[2], "SOURCE", "3:OUT1");
+    let before = client.shared().unwrap();
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    // Each by the setting it is, and nothing else: a cell of no known kind
+    // has none.
+    let starts = ["clock: BPM <- 9999: ", "G9: ", "G3: KIND", "G4: SOURCE"];
+    assert_eq!(skipped.len(), starts.len(), "{skipped:?}");
+    for (line, start) in skipped.iter().zip(starts) {
+        assert!(line.starts_with(start), "{line}");
+    }
+    let shared = client.shared().unwrap();
+    let clock = ClockSettings {
+        bpm: ClockSettings::DEFAULT.bpm,
+        ..before.clock.settings
+    };
+    assert_eq!(shared.clock.settings, clock, "the rest of it loaded");
+    let mut cells = [CellSettings::DEFAULT; 8];
+    cells[3] = CellSettings {
+        signal: CellSettings::DEFAULT.signal,
+        ..before.cells[3].settings
+    };
+    assert_eq!(
+        shared
+            .cells
+            .iter()
+            .map(|cell| cell.settings)
+            .collect::<Vec<_>>(),
+        cells
+    );
+    // Twice the same: which is meant cannot be told.
+    let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\n[[global]]\ncell = \"g1\"\n";
+    let refused = Patch::from_toml(text).unwrap_err();
+    assert!(refused.contains("twice"), "{refused}");
+    let spaced = text.replace("\"g1\"", "\" g1 \"");
+    assert!(Patch::from_toml(&spaced).unwrap_err().contains("twice"));
+}
+
+#[test]
+fn a_link_to_a_port_that_is_gone_costs_itself_alone() {
+    let mut client = patched();
+    let mut saved = patch::save(&mut client).unwrap();
+    let gone = || "4:#1".to_owned();
+    saved.clock.insert("RESET".to_owned(), gone());
+    let envelope = [
+        ("KIND", "ENV"),
+        ("MODE", "GATE"),
+        ("IN", "4:#1"),
+        ("RELEASE", "8765MS"),
+    ];
+    saved.cells[1].settings = envelope
+        .map(|(name, text)| (name.to_owned(), text.to_owned()))
+        .into();
+    let before = client.shared().unwrap();
+    let skipped = patch::load(&mut client, &saved).unwrap();
+    assert_eq!(skipped.len(), 2, "{skipped:?}");
+    assert!(
+        skipped[0].starts_with("clock: RESET <- 4:#1: "),
+        "{skipped:?}"
+    );
+    assert!(skipped[1].starts_with("G3: IN <- 4:#1: "), "{skipped:?}");
+    let shared = client.shared().unwrap();
+    let clock = ClockSettings {
+        reset: InputSource::Off,
+        ..before.clock.settings
+    };
+    assert_eq!(shared.clock.settings, clock);
+    let held = shared.cells[2].settings;
+    assert_eq!((held.kind, held.gated), (CellKind::Env, true));
+    // As the module starts, like the input of an applet that is refused.
+    let start = CellSettings::DEFAULT.input;
+    assert_eq!((held.input, held.release_ms), (start, 8_765));
+}
+
+#[test]
+fn settings_that_contradict_each_other_are_said() {
+    let text = "format = 2\nfocus = 1\n[[global]]\ncell = \"G1\"\nKIND = \"LFO\"\n\
+                RATE = \"2.5HZ\"\nSYNC = \"CLK\"\n";
+    let read = Patch::from_toml(text).unwrap();
+    let skipped = patch::load(&mut patched(), &read).unwrap();
+    assert_eq!(
+        skipped,
+        ["G1: RATE: 2.5HZ is hertz, SYNC CLK takes a ratio"]
+    );
+}
+
+#[test]
+fn a_table_this_tool_does_not_know_is_said() {
+    let text = "format = 2\nfocus = 1\n[clok]\nBPM = \"97\"\n[[globals]]\ncell = \"G1\"\n";
+    let read = Patch::from_toml(text).unwrap();
+    let skipped = patch::load(&mut patched(), &read).unwrap();
+    assert_eq!(skipped, ["no table clok", "no table globals"]);
+}
+
+#[test]
+fn an_input_on_a_number_sets_and_one_on_a_level_adds() {
+    let mut client = patched();
+    let cells = client.shared().unwrap().cells;
+    let ports = PortNames::of(&client.instances().unwrap()).with_cells(&cells);
+    let effect = |input: &str| {
+        let assign = parse_input_field(Assign::NONE, "input", input, &ports).unwrap();
+        assign.effect
+    };
+    assert_eq!(effect("g1"), Effect::Set, "a number");
+    assert_eq!(effect("g3"), Effect::Add, "a level");
+    assert_eq!(effect("g2"), Effect::Add, "free");
+    // Not where no number is taken: RATCHET's SHAPE is in tenths.
+    let described = client.describe(Target::Instance(1)).unwrap();
+    let input = |name: &str| {
+        let specs = &described.params;
+        let spec = specs.iter().find(|spec| spec.name == name).unwrap();
+        ports.seen_by(&spec.input.unwrap())
+    };
+    for (name, effect) in [("COUNT", Effect::Set), ("SHAPE", Effect::Add)] {
+        let ports = input(name);
+        let assign = parse_input_field(Assign::NONE, "input", "g1", &ports).unwrap();
+        assert_eq!(assign.effect, effect, "{name}");
+    }
+    // From the number to a level, as the submenu does.
+    let set = parse_input_field(Assign::NONE, "input", "g1", &ports).unwrap();
+    let moved = parse_input_field(set, "input", "g3", &ports).unwrap();
+    assert_eq!(moved.effect, Effect::Add);
 }
 
 #[test]

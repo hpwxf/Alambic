@@ -28,7 +28,8 @@ Needs that appeared since:
   the page showed empty and `SAVE` overwrote without asking ([R6](#r6));
 * driving the slots and the settings save from the host, to automate the checks of flash writes with the data cache
   on (D-067, `TESTING.md` 9.3o) ([R7](#r7));
-* an assignment on a port that changes meaning (D-048), in patches already saved ([R-new-format-two](#r-new-format-two)).
+* an assignment on a port that changes meaning (D-048), in patches already saved, and the module's clock and cells
+  (D-new-shared-sources), which a patch that reads them means nothing without ([R-new-format-two](#r-new-format-two)).
 
 ## 2. Options considered
 
@@ -79,17 +80,24 @@ backend's outcome**.
 * A name (`PatchName`, 10 characters of the font, `PATCH 1` by default) and the slot with the focus.
 * Per applet slot: the applet, each output port and its jack, each input port and its source, each setting and its
   value, each assignment other than `Assign::NONE`, the own state (`App::save_state`, 256 bytes at most).
+* The module's clock, and each of its cells that is not as it starts (D-new-shared-sources, [R-new-format-two](#r-new-format-two)).
 
 **Keys:** `NameKey`, the 32-bit FNV-1a of the name of the applet, the setting or the port. A test checks that no name
 collides with another of the same applet. A setting removed since is skipped on loading, and the toast says so
 (`PARTIAL`). A choice's value stays its rank; an internal source (`1:NOTE`) stays its slot and its port's rank.
 
 **Record:** a sequence of `postcard` values (a header, then per slot the applet and four length-prefixed lists, then
-the own state), written straight into the store's buffer and read back in place, value by value. No whole structure
-is ever on the stack. A format byte comes first: `FORMAT`, 2.
+the own state; after the slots the clock, then the cells, each by its number), written straight into the store's
+buffer and read back in place, value by value. No whole structure is ever on the stack. A format byte comes first:
+`FORMAT`, 2.
 
-**The format before** ([R-new-format-two](#r-new-format-two)): format 1 has the same layout, and is still read, listed and renamed
-(`patch::reads`). A port set its setting there whatever shaping the assignment held (D-048): such an assignment is
+**The clock and the cells** ([R-new-format-two](#r-new-format-two)) are each written with their length, field after field. A field this firmware
+does not have is passed over, one the patch does not have takes its default, and a kind of cell it does not know leaves
+the cell free and counts as passed over (`PARTIAL`): a kind or a setting added later asks for no new format. A source a
+patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
+
+**The format before** ([R-new-format-two](#r-new-format-two)): format 1 has the same slots and ends with them, and is still read, listed
+and renamed (`patch::reads`); the clock and the cells are then as the module starts. A port set its setting there whatever shaping the assignment held (D-048): such an assignment is
 loaded as a port just picked, so the patch sounds as it did. A patch saved again is in format 2.
 
 **Storage:** `oc_core::patch::PatchStore`, a `sequential-storage` map as `SettingsStore` is (D-028):
@@ -155,7 +163,10 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **A stream of small values rather than one `PatchRecord`.** A whole structure (four slots, their settings,
   assignments and states) weighs about 7 KiB. `postcard` and `sequential-storage` return it by value, on a 16 KiB
   stack with 4 to 5 KiB free. The stream costs some reading code and keeps the stack safe.
-* **Format 1 read rather than shown unreadable** ([R-new-format-two](#r-new-format-two)). The layout is the same; what differs is
+* **The clock and the cells with their length rather than as values of fixed shape** ([R-new-format-two](#r-new-format-two)). Kinds of
+  cells are the likeliest thing to be added; each would otherwise make every patch saved since unreadable to the
+  firmware before, and need a format of its own.
+* **Format 1 read rather than shown unreadable** ([R-new-format-two](#r-new-format-two)). The slots are the same; what differs is
   one rule on one kind of assignment, a few lines. The patches saved on modules are worth more than that.
 * **The format raised rather than the meaning changed under the same number** ([R-new-format-two](#r-new-format-two)). An older
   firmware would play a shaped port unshaped without a word; it now shows the slot `????`.
@@ -303,5 +314,8 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   `Assign::starting`, the level set as it comes, its inert shaping dropped.
 * `patch::reads` says which formats are read, for the directory, `rename_in`, `PatchStore::import` and
   `AppHost::restore`. A patch of format 1 renamed stays in format 1.
+* The clock and the cells (D-new-shared-sources) go in the same format, after the slots, which ends where format 1 did:
+  both changes land together. A cell with every setting moved weighs 32 bytes; the fullest patch a test could make
+  1.6 KiB beside the applets' own states, of the 3.5 a record takes.
 * A record of format 1, written by the code before, is kept as a test's fixture
   (`crates/oc-core/tests/patches/format-1.record`).

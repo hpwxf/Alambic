@@ -11,8 +11,8 @@ use oc_core::apps::{AppId, Instance, MAX_INSTANCES};
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_protocol::server::{Identity, Server};
 use oc_protocol::{
-    Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind, ParamValue, Refused, Reply,
-    Request, Target, VERSION, decode, encode,
+    CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind,
+    ParamValue, Refused, Reply, Request, Target, VERSION, decode, encode,
 };
 
 const IDENTITY: Identity = Identity {
@@ -356,6 +356,7 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
         index,
         assign,
         sweep,
+        numbers,
     } = ask(
         &mut server,
         &mut engine,
@@ -369,6 +370,21 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
     };
     assert_eq!((index, assign), (count, Assign::NONE));
     assert!(sweep.is_some(), "COUNT says what sweeps it");
+    assert!(numbers, "and counts in whole numbers");
+    let specs = RatchetApp::new();
+    let specs = oc_core::apps::App::param_specs(&specs);
+    let first = specs.iter().position(|spec| spec.name == "FIRST");
+    let rate = Request::GetAssign {
+        app: Target::App(RATCHET),
+        param: u8::try_from(first.unwrap()).unwrap(),
+    };
+    assert!(
+        matches!(
+            ask(&mut server, &mut engine, &rate),
+            Reply::Assign { numbers: false, .. }
+        ),
+        "FIRST, halved by each volt, takes no number"
+    );
 
     let wanted = Assign {
         input: Some(CvChannel::Three.into()),
@@ -633,6 +649,143 @@ fn a_trigger_input_reads_the_clock_and_a_cv_input_does_not() {
             Reply::Error(Error::Refused(Refused::NoSuch))
         );
     }
+}
+
+#[test]
+fn the_clock_and_the_cells_are_listed_and_set_from_afar() {
+    use oc_core::shared::cell::{CellId, CellKind, LfoShape};
+    use oc_core::shared::clock::{PulsesPerBeat, Ratio};
+
+    let (mut server, mut engine) = running_ratchet();
+    let burst = InputSource::Lane { slot: 0, port: 1 };
+    let clock = ClockSettings {
+        source: InputSource::Jack(3),
+        bpm: 97,
+        ppb: PulsesPerBeat::new(24).unwrap(),
+        run: false,
+        reset: burst,
+    };
+    let set = ask(&mut server, &mut engine, &Request::SetClock(clock));
+    assert_eq!(
+        set,
+        Reply::Clock {
+            settings: clock,
+            bpm: 0,
+            running: false,
+        }
+    );
+    // Every setting of the cell, whatever its kind shows.
+    let cell = CellSettings {
+        kind: CellKind::Number,
+        number: -9_999,
+        shape: LfoShape::Random,
+        rate_mhz: 99_000,
+        ratio: Ratio::every(64).unwrap(),
+        input: burst,
+        signal: InputSource::Global(CellId::ALL[6]),
+        ..CellSettings::DEFAULT
+    };
+    let request = Request::SetCell {
+        cell: 7,
+        settings: cell,
+    };
+    let number = Reply::Cell {
+        cell: 7,
+        settings: cell,
+        value: -9_999,
+    };
+    assert_eq!(ask(&mut server, &mut engine, &request), number);
+    let level = CellSettings {
+        kind: CellKind::Volts,
+        volts_mv: 1_250,
+        ..cell
+    };
+    let request = Request::SetCell {
+        cell: 0,
+        settings: level,
+    };
+    ask(&mut server, &mut engine, &request);
+
+    let host = engine.apps();
+    assert_eq!(*host.clock().settings(), clock);
+    assert_eq!(*host.cells().settings(CellId::ALL[7]), cell);
+    let mut listed = replies(&mut server, &mut engine, &Request::ListShared);
+    let listed: Vec<Reply<'_>> = listed
+        .iter_mut()
+        .map(|frame| decode(frame).unwrap())
+        .collect();
+    assert_eq!(listed.len(), 1 + 8 + 1);
+    assert_eq!(listed[0], set);
+    assert!(
+        matches!(listed[1], Reply::Cell { cell: 0, settings, value: 1_250 } if settings == level)
+    );
+    assert!(matches!(
+        listed[2],
+        Reply::Cell { cell: 1, settings, value: 0 } if settings == CellSettings::DEFAULT
+    ));
+    assert_eq!(listed[8], number);
+    assert_eq!(listed[9], Reply::Done);
+}
+
+#[test]
+fn a_clock_or_a_cell_its_page_would_not_set_is_refused() {
+    use oc_core::shared::cell::{CellId, CellKind};
+
+    let (mut server, mut engine) = running_ratchet();
+    let clock = ClockSettings::DEFAULT;
+    let cell = CellSettings {
+        kind: CellKind::Vca,
+        ..CellSettings::DEFAULT
+    };
+    let refused = |refused| Reply::Error(Error::Refused(refused));
+    for (request, why) in [
+        (
+            Request::SetClock(ClockSettings {
+                source: InputSource::ClockReset,
+                ..clock
+            }),
+            Refused::NoSuch,
+        ),
+        (
+            Request::SetClock(ClockSettings { bpm: 301, ..clock }),
+            Refused::OutOfRange,
+        ),
+        (
+            Request::SetCell {
+                cell: 8,
+                settings: cell,
+            },
+            Refused::NoSuch,
+        ),
+        (
+            Request::SetCell {
+                cell: 1,
+                settings: CellSettings {
+                    signal: InputSource::Jack(4),
+                    ..cell
+                },
+            },
+            Refused::NoSuch,
+        ),
+        (
+            Request::SetCell {
+                cell: 1,
+                settings: CellSettings {
+                    sustain: 101,
+                    ..cell
+                },
+            },
+            Refused::OutOfRange,
+        ),
+    ] {
+        assert_eq!(ask(&mut server, &mut engine, &request), refused(why));
+    }
+    let host = engine.apps();
+    assert_eq!(*host.clock().settings(), clock);
+    assert_eq!(
+        *host.cells().settings(CellId::ALL[1]),
+        CellSettings::DEFAULT
+    );
 }
 
 #[test]

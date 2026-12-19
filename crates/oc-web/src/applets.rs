@@ -15,11 +15,13 @@ use oc_probe::apps::{
     parse_value, source_text, value_text,
 };
 use oc_probe::client::{
-    AppDescription, AppEntry, InputEntry, InputPortEntry, InstanceEntry, OutputPortEntry, SpecEntry,
+    AppDescription, AppEntry, CellEntry, ClockEntry, InputEntry, InputPortEntry, InstanceEntry,
+    OutputPortEntry, SpecEntry,
 };
 use oc_protocol::{Group, InputSource, ParamKind, ParamValue, Request, Sample, Target};
 use wasm_bindgen::prelude::wasm_bindgen;
 
+use crate::shared::SharedView;
 use crate::{Message, MessageKind, frame};
 
 /// What an applet message carried, kept beside its text for the views.
@@ -58,6 +60,10 @@ pub(crate) enum Applet {
     },
     /// One running instance (journal/D-046).
     Instance(InstanceEntry),
+    /// The module's clock (journal/D-new-shared-sources).
+    Clock(ClockEntry),
+    /// One of its cells.
+    Cell(CellEntry),
 }
 
 /// How the page edits a parameter.
@@ -362,6 +368,13 @@ impl Instances {
     }
 }
 
+impl Instances {
+    /// How the instances name their ports.
+    pub(crate) fn ports(&self) -> PortNames {
+        PortNames::of(&self.instances)
+    }
+}
+
 /// The code of `OFF` (see [`source_code`]).
 const OFF_CODE: u8 = u8::MAX;
 
@@ -470,6 +483,13 @@ impl AppView {
     /// an input names one (`1:NOTE`, journal/D-048).
     pub fn take_ports(&mut self, instances: &Instances) {
         self.ports = PortNames::of(&instances.instances);
+    }
+
+    /// Takes which of the module's cells give a number, an input read from
+    /// one setting its parameter at first (journal/D-new-shared-sources);
+    /// after [`Self::take_ports`].
+    pub fn take_cells(&mut self, shared: &SharedView) {
+        self.ports = std::mem::take(&mut self.ports).with_cells(shared.cells());
     }
 
     /// The output ports it writes, in the order of its lanes.
@@ -796,7 +816,8 @@ impl AppView {
     pub fn assign_request(&self, at: usize, field: &str, text: &str) -> Result<Vec<u8>, String> {
         let spec = param(&self.description, at).ok_or("no such parameter")?;
         let input = spec.input.ok_or("it takes no CV input")?;
-        let assign = parse_input_field(input.assign, field, text, &self.ports)?;
+        let ports = self.ports.seen_by(&input);
+        let assign = parse_input_field(input.assign, field, text, &ports)?;
         Ok(frame(&Request::SetAssign {
             app: self.target,
             param: spec.index,
@@ -1044,68 +1065,11 @@ fn range(spec: &SpecEntry) -> String {
 mod tests {
     use oc_core::apps::ratchet::RatchetApp;
     use oc_core::apps::{AppId, MAX_INSTANCES};
-    use oc_core::testing::{MockEngine, mock_engine};
-    use oc_protocol::server::{Identity, Server};
-    use oc_protocol::{Request, VERSION};
+    use oc_protocol::Request;
 
     use super::{AppList, AppView, Editor, Readings};
-    use crate::{Message, ProbeReader, frame};
-
-    /// A module end: the server over a mock engine, and the page's reader.
-    struct Module {
-        server: Server,
-        engine: MockEngine,
-        reader: ProbeReader,
-    }
-
-    impl Module {
-        fn new() -> Self {
-            let mut module = Self {
-                server: Server::new(Identity {
-                    firmware: "0.6.0",
-                    build: "abc1234",
-                    can_reboot: false,
-                    can_store: false,
-                }),
-                engine: mock_engine(0),
-                reader: ProbeReader::new(),
-            };
-            module.send(&frame(&Request::Hello { protocol: VERSION }));
-            module
-        }
-
-        /// A module running `app`: an applet is set only while it runs
-        /// (journal/D-046).
-        fn running(app: AppId) -> Self {
-            let mut module = Self::new();
-            module.engine.select_app(app);
-            module
-        }
-
-        /// What the page receives for `bytes`.
-        fn send(&mut self, bytes: &[u8]) -> Vec<Message> {
-            self.server.receive(bytes, &mut self.engine);
-            let queue = self.server.outgoing();
-            let waiting = queue.peek(usize::MAX).to_vec();
-            queue.consume(waiting.len());
-            self.reader.push(&waiting)
-        }
-
-        /// What the page receives over one tick of a millisecond, `CV2` at
-        /// `millivolts`: a sample when a stream asks for one.
-        fn tick(&mut self, millivolts: i32) -> Vec<Message> {
-            use oc_core::platform::CvChannel;
-
-            self.engine.parts_mut().0.patch(CvChannel::Two, millivolts);
-            self.engine.clock().advance(1_000);
-            let report = self.engine.tick();
-            self.server.after_tick(&report, &mut self.engine);
-            let queue = self.server.outgoing();
-            let waiting = queue.peek(usize::MAX).to_vec();
-            queue.consume(waiting.len());
-            self.reader.push(&waiting)
-        }
-    }
+    use crate::frame;
+    use crate::testing::Module;
 
     #[test]
     fn the_list_names_every_applet_and_the_running_one() {

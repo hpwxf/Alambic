@@ -13,7 +13,7 @@
 use core::fmt::{self, Write as _};
 use core::ops::Deref;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::clock::{PulseReader, Ratio, SharedClock};
 use crate::acceleration::Turn;
@@ -21,6 +21,8 @@ use crate::apps::param::{ParamSpec, Unit};
 use crate::apps::{INTERNAL_TRIGGER_MV, InputKind, InputSnapshot, InputSource, delayed};
 use crate::audio::wave::{ONE, Waveform};
 use crate::fmt::TextBuf;
+use crate::patch::record::{self, Record};
+use crate::patch::{Malformed, Overflow, Reader, Writer};
 use crate::platform::MilliVolts;
 use crate::walk::Walk;
 
@@ -88,25 +90,27 @@ impl fmt::Display for CellId {
     }
 }
 
-/// What a cell does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// What a cell does. A patch and the protocol hold the number given here,
+/// which never changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
 pub enum CellKind {
     /// Nothing: a free cell.
     #[default]
-    Off,
+    Off = 0,
     /// A whole number, applied in the setting's own unit.
-    Number,
+    Number = 1,
     /// A level.
-    Volts,
+    Volts = 2,
     /// A wave, at its own rate or the clock's.
-    Lfo,
+    Lfo = 3,
     /// An envelope, started by a trigger or held by a gate.
-    Env,
+    Env = 4,
     /// A level read elsewhere, held: taken on a trigger, or followed as long
     /// as a gate is high.
-    Sample,
+    Sample = 5,
     /// A level read elsewhere times another, or let through by a gate.
-    Vca,
+    Vca = 6,
 }
 
 impl CellKind {
@@ -149,20 +153,21 @@ impl CellKind {
     }
 }
 
-/// The shape of an LFO.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// The shape of an LFO, numbered as [`CellKind`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
 pub enum LfoShape {
     /// A sine, from its middle up.
     #[default]
-    Sine,
+    Sine = 0,
     /// A triangle, from its bottom up.
-    Triangle,
+    Triangle = 1,
     /// A ramp from the bottom to the top.
-    Saw,
+    Saw = 2,
     /// The top for half the cycle, then the bottom.
-    Square,
+    Square = 3,
     /// A level drawn at each cycle and held.
-    Random,
+    Random = 4,
 }
 
 impl LfoShape {
@@ -174,6 +179,18 @@ impl LfoShape {
         Self::Square,
         Self::Random,
     ];
+
+    /// Its name on the screen.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sine => "SIN",
+            Self::Triangle => "TRI",
+            Self::Saw => "SAW",
+            Self::Square => "SQR",
+            Self::Random => "RND",
+        }
+    }
 
     /// Its value at `phase`, in `-ONE..=ONE`, `held` for the one drawn.
     fn at(self, phase: u32, held: i32) -> i32 {
@@ -189,18 +206,27 @@ impl LfoShape {
     }
 }
 
-/// When `S&H` takes its level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// When `S&H` takes its level, numbered as [`CellKind`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
 pub enum Taking {
     /// On each edge of its trigger.
     #[default]
-    Sample,
+    Sample = 0,
     /// As long as its gate is high.
-    Track,
+    Track = 1,
+}
+
+impl Taking {
+    /// Both, in the order the encoder turns them.
+    pub const ALL: [Self; 2] = [Self::Sample, Self::Track];
 }
 
 /// What a cell does, the settings of every kind side by side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// A patch and the protocol hold its fields in the order they are declared
+/// ([`crate::patch::record`]): a new one goes last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CellSettings {
     /// Which kind it is now.
     pub kind: CellKind,
@@ -240,6 +266,65 @@ pub struct CellSettings {
     pub signal: InputSource,
     /// `S&H`: when it takes its level.
     pub taking: Taking,
+}
+
+impl Record for CellSettings {
+    fn write_fields(&self, fields: &mut Writer<'_>) -> Result<(), Overflow> {
+        fields.put(&(self.kind as u8))?;
+        fields.put(&self.number)?;
+        fields.put(&self.volts_mv)?;
+        fields.put(&(self.shape as u8))?;
+        fields.put(&self.synced)?;
+        fields.put(&self.rate_mhz)?;
+        fields.put(&self.ratio)?;
+        fields.put(&self.reset)?;
+        fields.put(&self.bipolar)?;
+        fields.put(&self.gated)?;
+        fields.put(&self.input)?;
+        fields.put(&self.attack_ms)?;
+        fields.put(&self.hold_ms)?;
+        fields.put(&self.decay_ms)?;
+        fields.put(&self.sustain)?;
+        fields.put(&self.release_ms)?;
+        fields.put(&self.signal)?;
+        fields.put(&(self.taking as u8))
+    }
+
+    fn read_fields(fields: &mut Reader<'_>) -> Result<Self, Malformed> {
+        let default = Self::DEFAULT;
+        Ok(Self {
+            kind: fields.take_one_of(&CellKind::ALL, |kind| kind as u8, default.kind)?,
+            number: fields.take_or(default.number)?,
+            volts_mv: fields.take_or(default.volts_mv)?,
+            shape: fields.take_one_of(&LfoShape::ALL, |shape| shape as u8, default.shape)?,
+            synced: fields.take_or(default.synced)?,
+            rate_mhz: fields.take_or(default.rate_mhz)?,
+            ratio: fields.take_or(default.ratio)?,
+            reset: fields.take_or(default.reset)?,
+            bipolar: fields.take_or(default.bipolar)?,
+            gated: fields.take_or(default.gated)?,
+            input: fields.take_or(default.input)?,
+            attack_ms: fields.take_or(default.attack_ms)?,
+            hold_ms: fields.take_or(default.hold_ms)?,
+            decay_ms: fields.take_or(default.decay_ms)?,
+            sustain: fields.take_or(default.sustain)?,
+            release_ms: fields.take_or(default.release_ms)?,
+            signal: fields.take_or(default.signal)?,
+            taking: fields.take_one_of(&Taking::ALL, |taking| taking as u8, default.taking)?,
+        })
+    }
+}
+
+impl Serialize for CellSettings {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        record::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for CellSettings {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        record::deserialize(deserializer)
+    }
 }
 
 impl CellSettings {
@@ -325,6 +410,16 @@ impl CellSettings {
             at += 1;
         }
         shown
+    }
+
+    /// What it gives whatever happens, for a kind that only holds a value.
+    const fn fixed(&self) -> Option<i32> {
+        match self.kind {
+            CellKind::Off => Some(0),
+            CellKind::Number => Some(self.number as i32),
+            CellKind::Volts => Some(self.volts_mv as i32),
+            CellKind::Lfo | CellKind::Env | CellKind::Sample | CellKind::Vca => None,
+        }
     }
 
     /// Its trigger: an LFO's reset, the input of the others.
@@ -421,8 +516,8 @@ impl CellSettings {
         let value = self.value(line);
         let detents = turn.detents();
         match line {
-            CellLine::Kind => self.kind = stepped(&CellKind::ALL, self.kind, detents),
-            CellLine::Shape => self.shape = stepped(&LfoShape::ALL, self.shape, detents),
+            CellLine::Kind => self.kind = stepped(&CellKind::ALL, value, detents),
+            CellLine::Shape => self.shape = stepped(&LfoShape::ALL, value, detents),
             CellLine::Sync => self.synced = detents > 0,
             CellLine::Span => self.bipolar = detents > 0,
             CellLine::Mode if self.kind == CellKind::Sample => {
@@ -488,13 +583,7 @@ impl CellSettings {
                 crate::modulation::write_volts(out, value, 2);
                 out.write_str("V")
             }
-            CellLine::Shape => out.write_str(match self.shape {
-                LfoShape::Sine => "SIN",
-                LfoShape::Triangle => "TRI",
-                LfoShape::Saw => "SAW",
-                LfoShape::Square => "SQR",
-                LfoShape::Random => "RND",
-            }),
+            CellLine::Shape => out.write_str(self.shape.name()),
             CellLine::Sync => out.write_str(if self.synced { "CLK" } else { "FREE" }),
             CellLine::Rate if self.synced => write!(out, "{}", self.ratio),
             CellLine::Rate => write_rate(out, self.rate_mhz),
@@ -661,10 +750,11 @@ fn place_of<T: Copy + PartialEq>(values: &[T], value: T) -> i32 {
     i32::try_from(place.unwrap_or(0)).unwrap_or(0)
 }
 
-/// The value `detents` from `current` in `values`, stopping at the ends.
-fn stepped<T: Copy + PartialEq>(values: &[T], current: T, detents: i32) -> T {
-    let at = values.iter().position(|value| *value == current);
-    values[Walk::stopping(values.len()).moved(at.unwrap_or(0), detents)]
+/// The value `detents` from the one at `place` in `values`, stopping at the
+/// ends.
+fn stepped<T: Copy>(values: &[T], place: i32, detents: i32) -> T {
+    let place = usize::try_from(place).unwrap_or(0);
+    values[Walk::stopping(values.len()).moved(place, detents)]
 }
 
 /// The steps from one power of ten to the next: 10, 11, 12 up to 99.
@@ -678,8 +768,13 @@ const fn value_at(step: u32) -> u32 {
     if step < 10 {
         return step;
     }
-    let decades = (step - 10) / STEPS_A_DECADE;
-    (10 + (step - 10) % STEPS_A_DECADE) * 10_u32.pow(decades)
+    let mut value = 10 + (step - 10) % STEPS_A_DECADE;
+    let mut decades = (step - 10) / STEPS_A_DECADE;
+    while decades > 0 {
+        value *= 10;
+        decades -= 1;
+    }
+    value
 }
 
 /// The step of [`value_at`] at `value` or just under.
@@ -695,11 +790,9 @@ const fn step_of(value: u32) -> u32 {
 
 /// `value` turned by `turn` along [`value_at`], within `bounds`.
 fn turned_by_tenths(value: i32, bounds: (i32, i32), turn: Turn) -> i32 {
-    let step = |value: i32| step_of(value.unsigned_abs());
-    let (least, most) = (step(bounds.0), step(bounds.1));
-    let turned = i64::from(step(value)) + i64::from(turn.over(most - least + 1));
-    let step = turned.clamp(i64::from(least), i64::from(most));
-    i32::try_from(value_at(u32::try_from(step).unwrap_or(least))).unwrap_or(value)
+    let [least, most, at] = [bounds.0, bounds.1, value].map(|value| step_of(value.unsigned_abs()));
+    let turned = at.saturating_add_signed(turn.over(most - least + 1));
+    i32::try_from(value_at(turned.clamp(least, most))).unwrap_or(value)
 }
 
 /// Writes a rate in hertz, its two digits and what places them: `0.050HZ`,
@@ -1042,15 +1135,15 @@ impl Cells {
     /// Without a delay, that tick stays.
     pub(crate) fn advance(&mut self, input: &mut InputSnapshot, clock: &SharedClock, delay: u8) {
         for (index, cell) in self.cells.iter_mut().enumerate() {
+            if cell.settings.kind == CellKind::Off {
+                continue;
+            }
             let late = match cell.settings.input {
                 InputSource::Lane { .. } => true,
                 InputSource::Global(read) => read.index() >= index,
                 _ => false,
             };
             let delay = delay.saturating_sub(u8::from(late));
-            if cell.settings.kind == CellKind::Off {
-                continue;
-            }
             self.seed = xorshift(self.seed);
             cell.advance(input, clock, delay, self.seed);
             input.bus.cells[index] = cell.reading();
@@ -1066,15 +1159,9 @@ impl Default for Cells {
 
 impl Cell {
     fn reading(&self) -> CellReading {
-        let value = match self.settings.kind {
-            CellKind::Off => 0,
-            CellKind::Number => i32::from(self.settings.number),
-            CellKind::Volts => i32::from(self.settings.volts_mv),
-            CellKind::Lfo | CellKind::Env | CellKind::Sample | CellKind::Vca => self.function.level,
-        };
         CellReading {
             kind: self.settings.kind,
-            value,
+            value: self.settings.fixed().unwrap_or(self.function.level),
             again: self.function.again,
         }
     }
@@ -1117,7 +1204,7 @@ impl Cell {
                 }
             }
             CellKind::Vca => scaled(settings.signal.level(input), settings.input, high, input),
-            CellKind::Off | CellKind::Number | CellKind::Volts => 0,
+            CellKind::Off | CellKind::Number | CellKind::Volts => return,
         };
     }
 }

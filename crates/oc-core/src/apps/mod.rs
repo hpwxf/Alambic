@@ -87,7 +87,7 @@ use crate::platform::{
     BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
 use crate::render_cache::RenderCache;
-use crate::shared::cell::{CellId, CellSettings, Cells};
+use crate::shared::cell::{CellId, CellLine, CellSettings, Cells};
 use crate::shared::clock::{ClockSettings, PulseReader, Ratio, SharedClock};
 
 /// The most bytes an applet's own state takes ([`App::save_state`],
@@ -1775,12 +1775,13 @@ impl AppHost {
         }
     }
 
-    /// Whether a cell may take its level from `source`: a CV jack, a port that
-    /// carries a level, or a cell.
-    fn may_carry(&self, source: InputSource) -> bool {
-        match source {
-            InputSource::Jack(jack) => usize::from(jack) < CV_CHANNELS,
-            source => !source.is_clock() && self.may_trigger(source),
+    /// Whether setting `line` of a cell may read `source`: as a trigger, or,
+    /// for a level, a CV jack, a port that carries one, or a cell.
+    fn may_read(&self, line: CellLine, source: InputSource) -> bool {
+        match (line.reads(), source) {
+            (InputKind::Cv, InputSource::Jack(jack)) => usize::from(jack) < CV_CHANNELS,
+            (InputKind::Cv, source) if source.is_clock() => false,
+            _ => self.may_trigger(source),
         }
     }
 
@@ -1801,16 +1802,17 @@ impl AppHost {
     /// Nothing has changed then.
     pub fn set_cell(&mut self, cell: CellId, settings: CellSettings) -> Result<(), Refused> {
         let before = *self.cells.settings(cell);
-        let readable = [
-            (settings.input, before.input),
-            (settings.reset, before.reset),
-        ]
-        .into_iter()
-        .all(|(source, held)| source == held || self.may_trigger(source));
-        let readable =
-            readable && (settings.signal == before.signal || self.may_carry(settings.signal));
-        if !cell.is_known() || !readable {
+        if !cell.is_known() {
             return Err(Refused::NoSuch);
+        }
+        for (line, source, held) in [
+            (CellLine::In, settings.input, before.input),
+            (CellLine::Reset, settings.reset, before.reset),
+            (CellLine::Source, settings.signal, before.signal),
+        ] {
+            if source != held && !self.may_read(line, source) {
+                return Err(Refused::NoSuch);
+            }
         }
         if !settings.in_range() {
             return Err(Refused::OutOfRange);
