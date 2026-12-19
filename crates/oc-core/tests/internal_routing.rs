@@ -364,13 +364,13 @@ fn every_output_has_a_name_of_four_letters_at_most() {
         engine.select_app(id);
         let ports = engine.apps().focused().output_ports();
         for (rank, port) in ports.iter().enumerate() {
-            let name = port.name;
+            let name = port.name();
             assert!(
                 (1..=Port::NAME_LETTERS).contains(&name.len()) && name.is_ascii(),
                 "{id:?}: {name}"
             );
             assert!(
-                ports[..rank].iter().all(|other| other.name != name),
+                ports[..rank].iter().all(|other| other.name() != name),
                 "{id:?}: {name} twice"
             );
         }

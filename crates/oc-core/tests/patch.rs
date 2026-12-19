@@ -8,7 +8,7 @@
 )]
 
 use oc_core::apps::param::{Kind, ParamValue};
-use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
+use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, Port, STATE_MAX};
 use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
@@ -255,7 +255,7 @@ fn no_two_names_of_an_applet_share_a_key() {
                 .iter()
                 .map(|spec| spec.name)
                 .collect::<Vec<_>>(),
-            app.output_ports().iter().map(|port| port.name).collect(),
+            app.output_ports().iter().map(Port::name).collect(),
             app.input_ports().iter().map(|port| port.name).collect(),
         ] {
             let mut keys: Vec<String> = names
@@ -948,13 +948,71 @@ fn an_assignment_on_a_port_no_instance_can_have_is_passed_over() {
     assert_ne!(other.apps().assign(2, note).unwrap().input, past.input);
 }
 
+#[test]
+fn a_patch_saved_before_an_output_was_renamed_loses_its_route_alone() {
+    let mut engine = mock_engine(0);
+    let host = engine.apps_mut();
+    let ids = [
+        AppId::Entropic,
+        AppId::Ratchet,
+        AppId::Acidity,
+        AppId::Melody,
+    ];
+    for (slot, id) in ids.into_iter().enumerate() {
+        host.select_at(slot, id);
+    }
+    for slot in 0..MAX_INSTANCES {
+        for port in 0..host.at(slot).unwrap().output_ports().len() {
+            host.set_route(slot, port, None).unwrap();
+        }
+    }
+    // `RAND` and `BRST` on a jack each, beside an output of their own app,
+    // and read: a setting, an input, the clock.
+    let jacks = [(0, 0), (0, 1), (1, 0), (1, 1)];
+    for ((slot, port), jack) in jacks.into_iter().zip(CvChannel::ALL) {
+        host.set_route(slot, port, Some(jack)).unwrap();
+    }
+    let burst = InputSource::Lane { slot: 1, port: 1 };
+    let reso = host.at(2).unwrap().param_specs();
+    let reso = reso.iter().position(|spec| spec.name == "RESO").unwrap();
+    host.set_assign(2, reso, Assign::starting(Source::lane(0, 1)))
+        .unwrap();
+    host.set_input(3, 0, burst).unwrap();
+    host.set_clock(ClockSettings {
+        source: burst,
+        ..ClockSettings::DEFAULT
+    })
+    .unwrap();
+
+    // As a firmware that named them otherwise wrote it.
+    let mut bytes = capture(&engine, "BEFORE");
+    for (now, before) in [("RAND", "RANDOM"), ("BRST", "BURST")] {
+        let (now, before) = (written(&NameKey::of(now)), written(&NameKey::of(before)));
+        assert_eq!(now.len(), before.len());
+        let found: Vec<_> = (0..bytes.len())
+            .filter(|&at| bytes[at..].starts_with(&now))
+            .collect();
+        assert_eq!(found.len(), 1);
+        bytes[found[0]..][..now.len()].copy_from_slice(&before);
+    }
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 2);
+
+    let host = engine.apps_mut();
+    host.set_route(0, 1, None).unwrap();
+    host.set_route(1, 1, None).unwrap();
+    assert_eq!(all_kept(other.apps()), all_kept(engine.apps()));
+    assert_eq!(shared_kept(other.apps()), shared_kept(engine.apps()));
+    assert_eq!(shared_kept(other.apps()).0.source, burst);
+}
+
 /// A patch captured by the firmware before format 2, by its own code:
 /// `MELODY`, and `SUPERSAW` with `NOTE` on `MELODY`'s `NOTE` under a shaping
 /// that format kept but did not apply, and `DETUNE` on `CV3`, shaped.
 const FORMAT_1: &[u8] = include_bytes!("patches/format-1.record");
 
-/// What it loses: the routes of `SUPERSAW`'s `L/MONO` and `R/MONO`, named `L`
-/// and `R` since (journal/D-048), which a patch finds by their names.
+/// What is passed over in it: `SUPERSAW`'s `L/MONO` and `R/MONO`, named `L`
+/// and `R` since (journal/D-048). Nothing is lost, both being at `OFF`.
 const RENAMED_OUTPUTS: usize = 2;
 
 #[test]

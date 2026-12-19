@@ -437,5 +437,19 @@ Demande de l'usage. Test d'abord : `every_output_has_a_name_of_four_letters_at_m
 * Les entrées (`CLOCK`, `STRIKE`) ne sont pas concernées, ni l'action `BURST` de la sonde, ni sa lecture `RANDOM NOW`.
 * **Pas de rétrocompatibilité**, comme demandé. Un patch du module d'avant se charge `IN PART` : les sorties renommées
   repartent sur `OFF`, à router de nouveau ; les liens qui les lisent tiennent, gardés par rang. Un fichier TOML cite les
-  noms : ses lignes sont passées et signalées. Le patch témoin au format 1 reste celui de l'ancien code ; le test dit les
-  deux sorties de `SUPERSAW` qu'il perd.
+  noms : ses lignes sont passées et signalées, et ce qu'elles réglaient reste comme dans une app neuve. Le patch témoin au
+  format 1 reste celui de l'ancien code : deux sorties de `SUPERSAW` y sont passées, déjà sur `OFF`.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : deux points bloquants, cinq à corriger, trois
+remarques, tous traités dans un commit à part.
+
+* **Anciens noms en minuscules**, que le recensement n'avait pas cherchés : `scripts/profile-supersaw.sh` s'arrêtait à sa
+  première commande (`l/mono=a`), deux étapes de `TESTING.md`, l'aide de la sonde et le `README.md` donnaient des commandes
+  refusées (`burst=c`).
+* **La borne se contournait** : les champs de `Port` étaient publics, et même privés ils restaient à la portée des apps,
+  sous-modules d'`apps`. `Port` a son module, ses champs privés ; `RATCHET` écrit avec un littéral ne compile plus.
+* **Ce que devient un patch d'avant n'était pas testé** : `a_patch_saved_before_an_output_was_renamed_loses_its_route_alone`.
+* Textes : le patch témoin ne perdait rien (ses deux sorties étaient sur `OFF`) ; D-048 montrait encore `RANDOM` ; le
+  `README.md` nommait `A` et `B` les sorties de `SUPERSAW`, et ne disait pas ce que devient une sortie renommée.

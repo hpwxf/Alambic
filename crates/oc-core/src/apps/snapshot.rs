@@ -216,7 +216,7 @@ impl AppHost {
         let mut outputs = Counted::start(writer)?;
         for (lane, port) in app.output_ports().iter().enumerate() {
             let entry = OutputEntry {
-                port: NameKey::of(port.name),
+                port: NameKey::of(port.name()),
                 jack: slot.route.output(lane),
             };
             outputs.put(writer, &entry)?;
@@ -446,7 +446,7 @@ impl AppHost {
         for entry in view.outputs.iter() {
             let routed = ports
                 .iter()
-                .position(|port| NameKey::of(port.name) == entry.port)
+                .position(|port| NameKey::of(port.name()) == entry.port)
                 .is_some_and(|port| self.set_route(position, port, entry.jack).is_ok());
             if !routed {
                 skipped += 1;

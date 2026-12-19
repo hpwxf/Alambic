@@ -94,7 +94,7 @@ impl Bus {
         port < CV_CHANNELS
             && self
                 .port(slot, port)
-                .is_some_and(|port| port.signal == PortSignal::Cv)
+                .is_some_and(|port| port.signal() == PortSignal::Cv)
     }
 
     /// The level port `port` of slot `slot` published, 0 V for one it does

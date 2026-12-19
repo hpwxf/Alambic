@@ -46,20 +46,20 @@ probe select supersaw >/dev/null
 # them first; with more than two, each then takes its own jack, A to D.
 # `select` keeps the slot's routing: set it whole.
 if [ "$instances" -gt 2 ]; then
-  probe route @1 l/mono=a r/mono=off sub=off >/dev/null
+  probe route @1 l=a r=off sub=off >/dev/null
 else
-  probe route @1 l/mono=a r/mono=b sub=c >/dev/null
+  probe route @1 l=a r=b sub=c >/dev/null
 fi
 for slot in $(seq 2 "$instances"); do
   probe add supersaw >/dev/null
   if [ "$instances" -gt 2 ]; then
-    probe route "@$slot" l/mono=off r/mono=off sub=off >/dev/null
+    probe route "@$slot" l=off r=off sub=off >/dev/null
   fi
 done
 if [ "$instances" -gt 2 ]; then
   jacks=(a b c d)
   for slot in $(seq 2 "$instances"); do
-    probe route "@$slot" "l/mono=${jacks[$((slot - 1))]}" >/dev/null
+    probe route "@$slot" "l=${jacks[$((slot - 1))]}" >/dev/null
   done
 fi
 for slot in $(seq 1 "$instances"); do

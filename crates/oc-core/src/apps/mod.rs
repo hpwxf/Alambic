@@ -39,6 +39,7 @@ pub mod notes;
 pub mod nothing;
 pub mod order;
 pub mod param;
+mod port;
 pub mod ratchet;
 pub mod recorder;
 pub mod scope;
@@ -67,6 +68,7 @@ use crate::apps::notes::NotesApp;
 use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused};
+pub use crate::apps::port::{Port, PortSignal};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::recorder::RecorderApp;
 use crate::apps::scope::ScopeApp;
@@ -98,79 +100,6 @@ pub const STATE_MAX: usize = 256;
 /// when empty, that takes some of the outputs (journal/D-046): four, one
 /// per output at most.
 pub const MAX_INSTANCES: usize = 4;
-
-/// What an output port carries (journal/D-048).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PortSignal {
-    /// A level: a pitch, a gate, a modulation. An assignment or an input
-    /// port can read it, as it is at the tick. Its jack holds it from one
-    /// tick to the next, or carries it smoother, rendered at the audio rate
-    /// (`ACIDITY`'s `ENV`, [`App::level`]).
-    Cv,
-    /// A sound, rendered at the audio rate: nothing for a control to read.
-    Audio,
-}
-
-impl PortSignal {
-    /// The pictogram the routing page shows beside an output carrying it,
-    /// on the module and in the browser page alike.
-    #[must_use]
-    pub const fn pictogram(self) -> Pictogram {
-        match self {
-            Self::Cv => Pictogram::CV,
-            Self::Audio => Pictogram::AUDIO,
-        }
-    }
-}
-
-/// One output an applet writes: a lane of its sound, which its route sends
-/// to a jack or nowhere (journal/D-046).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Port {
-    /// The name its routing page shows, of [`Port::NAME_LETTERS`] at most.
-    pub name: &'static str,
-    /// What it carries.
-    pub signal: PortSignal,
-}
-
-impl Port {
-    /// The most letters a port's name has, so that it is written whole after
-    /// its slot wherever an input names it (`=1:NOTE`, journal/D-048).
-    ///
-    /// A longer one does not compile:
-    ///
-    /// ```
-    /// # use oc_core::apps::Port;
-    /// const PORT: Port = Port::cv("RAND");
-    /// ```
-    ///
-    /// ```compile_fail
-    /// # use oc_core::apps::Port;
-    /// const PORT: Port = Port::cv("RANDOM");
-    /// ```
-    pub const NAME_LETTERS: usize = 4;
-
-    /// A port named `name` that carries a level.
-    #[must_use]
-    pub const fn cv(name: &'static str) -> Self {
-        Self::new(name, PortSignal::Cv)
-    }
-
-    /// A port named `name` that carries a sound.
-    #[must_use]
-    pub const fn audio(name: &'static str) -> Self {
-        Self::new(name, PortSignal::Audio)
-    }
-
-    /// A port, its name within the bound.
-    const fn new(name: &'static str, signal: PortSignal) -> Self {
-        assert!(
-            name.len() <= Self::NAME_LETTERS,
-            "an output's name has four letters at most"
-        );
-        Self { name, signal }
-    }
-}
 
 /// Four ports named after the jacks they go to by default, each a level: an
 /// applet that writes every output.
@@ -2122,7 +2051,7 @@ fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> I
 /// for the others: what the instances read of it.
 fn published(app: &dyn App, params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
     core::array::from_fn(|lane| match ports.get(lane) {
-        Some(port) if port.signal == PortSignal::Cv => app
+        Some(port) if port.signal() == PortSignal::Cv => app
             .level(lane)
             .or_else(|| params.held_level(lane))
             .unwrap_or(0),
@@ -2394,10 +2323,10 @@ mod tests {
                 let level = app.level(lane).or_else(|| params.held_level(lane));
                 assert_eq!(
                     level.is_some(),
-                    port.signal == PortSignal::Cv,
+                    port.signal() == PortSignal::Cv,
                     "{}: {}",
                     id.name(),
-                    port.name
+                    port.name()
                 );
             }
         }

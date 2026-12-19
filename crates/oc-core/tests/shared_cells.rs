@@ -997,7 +997,7 @@ fn a_ports_level_is_taken_on_its_own_gate() {
         .unwrap()
         .output_ports()
         .iter()
-        .map(|port| port.name)
+        .map(oc_core::apps::Port::name)
         .collect();
     let at = |name| {
         let port = names.iter().position(|port| *port == name).unwrap();

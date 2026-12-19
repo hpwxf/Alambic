@@ -194,7 +194,7 @@ fn the_routing_page_sends_the_gate_elsewhere_or_nowhere() {
     let ports: Vec<&str> = app(&engine)
         .output_ports()
         .iter()
-        .map(|port| port.name)
+        .map(oc_core::apps::Port::name)
         .collect();
     assert_eq!(
         ports,

@@ -394,7 +394,7 @@ impl Source {
             Self::Jack(_) => None,
             Self::Lane { slot, port } => bus
                 .port(usize::from(slot), usize::from(port))
-                .map(|port| port.name),
+                .map(|port| port.name()),
             Self::Global(cell) => Some(bus.cell(cell).kind.offer()),
         }
     }

@@ -1,0 +1,90 @@
+//! An applet's output ports (journal/D-046), their names bounded.
+//!
+//! In a module of its own so that an applet, which could reach the private
+//! fields of `apps`, builds one through its constructors only.
+
+use crate::gfx::pictogram::Pictogram;
+
+/// What an output port carries (journal/D-048).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortSignal {
+    /// A level: a pitch, a gate, a modulation. An assignment or an input
+    /// port can read it, as it is at the tick. Its jack holds it from one
+    /// tick to the next, or carries it smoother, rendered at the audio rate
+    /// (`ACIDITY`'s `ENV`, [`App::level`](super::App::level)).
+    Cv,
+    /// A sound, rendered at the audio rate: nothing for a control to read.
+    Audio,
+}
+
+impl PortSignal {
+    /// The pictogram the routing page shows beside an output carrying it,
+    /// on the module and in the browser page alike.
+    #[must_use]
+    pub const fn pictogram(self) -> Pictogram {
+        match self {
+            Self::Cv => Pictogram::CV,
+            Self::Audio => Pictogram::AUDIO,
+        }
+    }
+}
+
+/// One output an applet writes: a lane of its sound, which its route sends
+/// to a jack or nowhere (journal/D-046).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Port {
+    name: &'static str,
+    signal: PortSignal,
+}
+
+impl Port {
+    /// The most letters a port's name has, so that no screen has to cut it
+    /// (`=1:NOTE`, journal/D-048); beside a setting's value there is only
+    /// room for two characters (`+1:NO`).
+    ///
+    /// A longer one does not compile, in a constant as every applet's are:
+    ///
+    /// ```
+    /// # use oc_core::apps::Port;
+    /// const PORT: Port = Port::cv("RAND");
+    /// ```
+    ///
+    /// ```compile_fail
+    /// # use oc_core::apps::Port;
+    /// const PORT: Port = Port::cv("RANDOM");
+    /// ```
+    pub const NAME_LETTERS: usize = 4;
+
+    /// A port named `name` that carries a level.
+    #[must_use]
+    pub const fn cv(name: &'static str) -> Self {
+        Self::new(name, PortSignal::Cv)
+    }
+
+    /// A port named `name` that carries a sound.
+    #[must_use]
+    pub const fn audio(name: &'static str) -> Self {
+        Self::new(name, PortSignal::Audio)
+    }
+
+    /// The name its routing page shows, of [`Self::NAME_LETTERS`] at most.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// What it carries.
+    #[must_use]
+    pub const fn signal(&self) -> PortSignal {
+        self.signal
+    }
+
+    /// A port, its name within the bound.
+    const fn new(name: &'static str, signal: PortSignal) -> Self {
+        assert!(
+            name.len() <= Self::NAME_LETTERS,
+            "an output's name has four letters at most"
+        );
+        Self { name, signal }
+    }
+}

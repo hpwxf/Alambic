@@ -138,7 +138,7 @@ pub fn parse_output(text: &str) -> Result<Option<u8>, String> {
 
 /// What `text` plugs an input port into: a jack of its kind, `cv1` to
 /// `cv4` or `tr1` to `tr4` for a trigger, an instance's port by
-/// its slot and the name `ports` gives it, `1:burst`, or its rank, `1:#2`
+/// its slot and the name `ports` gives it, `1:brst`, or its rank, `1:#2`
 /// (journal/D-048), for a trigger the module's clock at a ratio, `clk`,
 /// `clkx4` or `clk/4`, or its reset, `rst`, one of its cells, `g1` to `g8`
 /// (journal/D-new-shared-sources), or nothing, `off`.

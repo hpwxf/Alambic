@@ -118,7 +118,7 @@ Needs that appeared since:
 **Where the other instance's name goes on that page** ([R5](#r5)):
 
 * above its links, at the left, the first choice;
-* on each link's line, `RESO <- 1:ENTROPIC:RANDOM`;
+* on each link's line, `RESO <- 1:ENTROPIC:RAND`;
 * **above the column of the other's ends**.
 
 ## 3. Decision
@@ -150,7 +150,8 @@ Needs that appeared since:
 
 **Names** ([R1](#r1)): a port is named by its slot, 1 to 4, and its name, `1:NOTE`.
 
-* An output's name has four letters at most (`Port::NAME_LETTERS`), so every screen writes it whole
+* An output's name has four letters at most (`Port::NAME_LETTERS`), so no screen cuts it, but
+  for the two characters under `ADD` and `MUL` below
   ([R-new-four-letters](#r-new-four-letters)). A longer one does not compile. An input's (`CLOCK`, `STRIKE`) is free: only
   its own app's routing page and `REPLACE` write it.
 * Under `SET`, the applet's screen writes `=1:NOTE` in the place of the panel's value, `=1:--` for a port that no longer exists.
@@ -187,7 +188,7 @@ Needs that appeared since:
   its cells reading a port of the slot is such a link too (D-new-shared-sources).
 * The title names the applet replaced and the one picked (`ACIDITY>SUPERSAW`), `LINKED` in inverse video at the top
   right. The page lists the links grouped by the other instance, each as the slot's end, an arrow and the other's end
-  (`RESO <- RANDOM`), the other's slot and name (`1:ENTROPIC`) above its ends' column; a trigger port at `OFF` that
+  (`RESO <- RAND`), the other's slot and name (`1:ENTROPIC`) above its ends' column; a trigger port at `OFF` that
   follows a linked lane is included. Then three choices, `KEEP`, `UNPLUG` and `CANCEL`, `CANCEL` first picked.
 * `KEEP` replaces the applet: the others' links stay and read the new applet's ports of the same rank, as before.
   `UNPLUG` replaces it and unplugs those links: an input port to `OFF` (`AppHost::unplug`), an assignment's input to
@@ -400,5 +401,8 @@ Drifts between the text and the code, found on consolidation:
   `letters` argument of `Source::write_name`.
 * **No alias for the old names**, as asked. A patch finds an output by its name's hash (D-060): one saved before leaves the
   renamed outputs at `OFF` and loads `IN PART`. What reads a port keeps its source there, kept by rank. A file names both
-  (D-050): the lines that cite an old name are skipped and said.
-* Tests: `every_output_has_a_name_of_four_letters_at_most`, a `compile_fail` example on `Port::NAME_LETTERS`.
+  (D-050): the lines that cite an old name are skipped and said, and what they set starts as in a fresh applet, its
+  input on the jack of its rank.
+* Tests: `every_output_has_a_name_of_four_letters_at_most`, `a_patch_saved_before_an_output_was_renamed_loses_its_route_alone`, a
+  `compile_fail` example on `Port::NAME_LETTERS`. `Port` sits in a module of its own, its fields private: an applet,
+  below `apps`, could otherwise write one around the bound.

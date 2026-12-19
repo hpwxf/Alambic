@@ -20,7 +20,7 @@ use oc_core::TickReport;
 use oc_core::apps::InputSource;
 use oc_core::apps::param::{Kind, ParamSpec, Refused};
 use oc_core::apps::{
-    App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, PortSignal, STATE_MAX,
+    App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, Port, PortSignal, STATE_MAX,
 };
 use oc_core::engine::Busy;
 use oc_core::framebuffer::FrameBuffer;
@@ -718,9 +718,9 @@ impl Server {
             self.send(&Reply::Port {
                 output: true,
                 index: count(index),
-                name: port.name,
+                name: port.name(),
                 trigger: false,
-                level: port.signal == PortSignal::Cv,
+                level: port.signal() == PortSignal::Cv,
             });
         }
         for (index, port) in app.input_ports().iter().enumerate() {
@@ -1022,9 +1022,9 @@ fn instance_reply(apps: &AppHost, position: usize) -> Option<Reply<'static>> {
         levels: core::array::from_fn(|port| {
             outputs
                 .get(port)
-                .is_some_and(|port| port.signal == PortSignal::Cv)
+                .is_some_and(|port| port.signal() == PortSignal::Cv)
         }),
-        names: core::array::from_fn(|port| outputs.get(port).map_or("", |port| port.name)),
+        names: core::array::from_fn(|port| outputs.get(port).map_or("", Port::name)),
     })
 }
 

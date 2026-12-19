@@ -166,7 +166,7 @@ The left encoder picks a row, round the list, and its click goes back to the
 app; the right one changes the row, stopping at the ends instead of wrapping
 round: a quick turn down lands on `OFF`, one up on the last free jack.
 
-* **An output** (`A`, `B`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
+* **An output** (`L`, `R`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
   the jacks `A` to `D`, skipping those another app holds.
 * **An input** the app reads by itself (`RATCHET`'s `CLOCK`, `SCOPE`'s `IN`)
   reads `OFF`, one of the four jacks of its kind (apps may share a jack), or
@@ -678,10 +678,10 @@ and so does the one the module loads at power-up.
 
 At power-up the module loads the patch last loaded or saved; with none, it
 starts with every slot empty, the app menu (`up` + `down`) a gesture away. Applets and settings are found again by
-name, so a patch saved before a firmware update loads after it; a setting
-the update removed is passed over, and the message says `IN PART`. The
-calibration and the system settings are never part of a patch. A save or a
-load rests the outputs for a few milliseconds while the flash is written.
+name, so a patch saved before a firmware update loads after it; a setting or
+an output the update removed or renamed is passed over, the output left at
+`OFF`, and the message says `IN PART`. The calibration and the system
+settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
 
 The module keeps them in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its
@@ -990,7 +990,7 @@ cargo probe assign supersaw detune --center 5  # fit it to what CV2 carries, as 
 cargo probe assign @2 note input=1:note  # an app's port, as the submenu names it: slot 1, NOTE
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go
-cargo probe route @1 sub=off   # its routing page from afar: sub=off, burst=d, clock=tr2, clock=1:thru, reset=off
+cargo probe route @1 sub=off   # its routing page from afar: sub=off, brst=d, clock=tr2, clock=1:thru, reset=off
 cargo probe route @1 clock=clkx4  # the module's clock at a ratio (clk, clkx4, clk/2), its reset: rst, or a cell: g1
 cargo probe clock              # the module's clock; `clock bpm=96`, `clock source=tr1 ppb=4`, `clock run=off`
 cargo probe global             # its cells, G1 to G8, and what each gives

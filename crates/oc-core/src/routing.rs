@@ -27,7 +27,9 @@
 
 use core::fmt::Write as _;
 
-use crate::apps::{AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, PortSignal, Rest};
+use crate::apps::{
+    AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, Port, PortSignal, Rest,
+};
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
@@ -287,7 +289,7 @@ impl RoutingPage {
             RouteRow::Output(port) => app
                 .output_ports()
                 .get(port)
-                .map_or(PortSignal::Cv, |port| port.signal)
+                .map_or(PortSignal::Cv, Port::signal)
                 .pictogram(),
             RouteRow::Input(port) => app
                 .input_ports()
@@ -338,7 +340,7 @@ impl RoutingPage {
         let longest = app
             .output_ports()
             .iter()
-            .map(|port| port.name)
+            .map(Port::name)
             .chain(app.input_ports().iter().map(|port| port.name))
             .map(|name| FONT_5X8.width_of(name))
             .max()
@@ -366,7 +368,7 @@ impl RoutingPage {
             );
             let (name, arrow, jack) = match row {
                 RouteRow::Output(port) => (
-                    app.output_ports()[port].name,
+                    app.output_ports()[port].name(),
                     "->",
                     text_of(
                         route
@@ -565,7 +567,7 @@ pub(crate) fn source_text(
             let name = host
                 .bus()
                 .port(usize::from(slot), usize::from(port))
-                .map(|port| port.name);
+                .map(|port| port.name());
             Source::Lane { slot, port }.write_name(&mut out, name);
         }
         Some(InputSource::Off) => return text_of("OFF"),

@@ -44,7 +44,7 @@ fn it_is_a_sound_applet_with_a_sound_a_level_and_four_trigger_inputs() {
     let ports: Vec<_> = app
         .output_ports()
         .iter()
-        .map(|port| (port.name, port.signal))
+        .map(|port| (port.name(), port.signal()))
         .collect();
     assert_eq!(ports, [("OUT", PortSignal::Audio), ("ENV", PortSignal::Cv)]);
     let inputs: Vec<_> = app.input_ports().iter().map(|port| port.name).collect();

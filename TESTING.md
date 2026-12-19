@@ -726,7 +726,7 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    `THRU -> D`, `BRST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `-`; `cargo probe select scope @4`
    fills the last one, which gets no output (`SUPERSAW` and `RATCHET` hold
    them all);
-   `cargo probe route @1 sub=off` frees C, `cargo probe route @2 burst=c`
+   `cargo probe route @1 sub=off` frees C, `cargo probe route @2 brst=c`
    takes it, `cargo probe route @2 thru=b` is refused (`Taken`);
    `cargo probe set @2 prob 50` reaches the second app alone; `focus @1`
    shows `SUPERSAW` again, `remove @2` puts `-` in its slot and C and
@@ -1213,7 +1213,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    steps on each one; `1:BRST`, it steps on every trigger of the burst.
    `RATCHET` replaced by `-`: `MELODY` stops. `RESET` turned all the
    way down reads `OFF`: a trigger on `TR2` no longer resets `MELODY`.
-   `cargo probe route @2 clock=1:burst` sets it; `instances` prints
+   `cargo probe route @2 clock=1:brst` sets it; `instances` prints
    `CLOCK <- 1:BRST`.
 
 7. A port shaped: `MELODY` in slot 1 clocked, `SUPERSAW` in slot 2, `NOTE`

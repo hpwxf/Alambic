@@ -63,7 +63,11 @@ fn it_starts_with_a_cluster_unfiltered_on_a_and_random_on_b() {
     assert_eq!((lane.crush, lane.looping), (0, 0));
     assert_eq!(sound.decay, COURSE, "no envelope");
     assert_eq!(sound.amplitude, 1_500);
-    let ports: Vec<_> = app.output_ports().iter().map(|port| port.name).collect();
+    let ports: Vec<_> = app
+        .output_ports()
+        .iter()
+        .map(crate::apps::Port::name)
+        .collect();
     assert_eq!(ports, ["OUT", "RAND"]);
     assert_eq!(app.input_ports().len(), 1, "TRIG");
 }

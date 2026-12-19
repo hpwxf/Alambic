@@ -58,7 +58,7 @@ impl End {
         };
         let name = match self {
             Self::Setting(name) => Some(name),
-            Self::Port(index) => app.output_ports().get(index).map(|port| port.name),
+            Self::Port(index) => app.output_ports().get(index).map(super::Port::name),
             Self::Input(index) => app.input_ports().get(index).map(|port| port.name),
             Self::Param(index) => app.param_specs().get(index).map(|spec| spec.name),
         };
