@@ -9,7 +9,7 @@ VCA, an accent and a slide. It lives in the `SOUND` column of the app menu.
 | Port | Default | What it carries or reads |
 |---|---|---|
 | `OUT` | A | the sound |
-| `ENV` | B | the filter envelope, 0 to 4 V at its peak, up to 1 V more under a full accent: a filter or a VCA elsewhere can follow it |
+| `ENV` | B | the filter envelope, a CV: 0 to 4 V at its peak, up to 1 V more under a full accent. A filter or a VCA elsewhere can follow it, and so can another app's setting, without a cable (`1:ENV`), whether it reaches a jack or not |
 | `GATE` | `TR1` | while high, the VCA is open and the note held; low, the sound fades out in about 8 ms. At `OFF`, shown `OPEN`, it reads high |
 | `STRIKE` | `OFF`, shown `=GATE` | a rising edge strikes a note: the envelopes start again and the accent is read. At `OFF` it follows `GATE`'s source, so that a gate routed elsewhere strikes too; plugged into a jack of its own, it strikes alone |
 | `ACC` | `TR2` | high when the note is struck (or within the next 2 ms), the note is accented |

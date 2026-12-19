@@ -1260,7 +1260,11 @@ playing it (`NOTE` assigned to `1:NOTE`, `GATE` plugged into `1:GATE`).
 3. Slides: `MELODY` with `LEGATO` 50 %: tied steps glide over `SLIDE`'s time,
    the others jump; `LEGATO OFF`: none glides. `SLIDE` high on `TR3`: every
    note glides.
-4. `ENV` on B: up to 4 V at the top of each note, 5 V under a full accent.
+4. `ENV` on B: up to 4 V at the top of each note, 5 V under a full accent;
+   the routing page shows it as a CV, `OUT` as a sound. `SUPERSAW` in
+   another slot, its `LEVEL` assigned to `ACIDITY`'s `ENV` (`1:ENV` with
+   `ACIDITY` in slot 1, `2:ENV` in slot 2): it swells and falls with each
+   note, up to 2.4 V at its top, 3 V under a full accent.
    `SHAPE` 100 %, `WIDTH` swept by an LFO on its input: PWM without clicks.
 
 ### 9.3n — Rhythm and Notes (journal/D-058)
@@ -1845,9 +1849,10 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost
-  measured and the voice heard. The browser page's routing pictograms are
-  unchecked. The other sections have been, on the TLM module; their results
-  are in the progress files of their steps.
+  measured and the voice heard; `ENV` shown as a CV and read by another app
+  (9.3m point 4) came later and has not been seen there. The browser page's
+  routing pictograms are unchecked. The other sections have been, on the TLM
+  module; their results are in the progress files of their steps.
 * **What the module does with records it did not write** (issue #77): a
   patch slot shown `????` (journal/D-060), a stored calibration replaced
   by the factory one, the wizard's `REFUSED: CHECK DAC` (journal/D-006).

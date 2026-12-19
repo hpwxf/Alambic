@@ -100,8 +100,10 @@ pub const MAX_INSTANCES: usize = 4;
 /// What an output port carries (journal/D-048).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortSignal {
-    /// A level, held from one tick to the next: a pitch, a gate, a
-    /// modulation. Another instance's assignment can read it.
+    /// A level: a pitch, a gate, a modulation. Another instance's
+    /// assignment can read it, as it is at the tick. Its jack holds it from
+    /// one tick to the next, or carries it smoother, rendered at the audio
+    /// rate (`ACIDITY`'s `ENV`, [`App::level`]).
     Cv,
     /// A sound, rendered at the audio rate: nothing for a control to read.
     Audio,
@@ -662,6 +664,16 @@ pub trait App: Any {
     /// instance (`no_applet_has_more_output_ports_than_lanes` checks it).
     fn output_ports(&self) -> &'static [Port] {
         &PORTS_A_TO_D
+    }
+
+    /// The level its [`PortSignal::Cv`] port `lane` carries after this
+    /// tick's update, for a lane whose sound renders that level at the audio
+    /// rate (`ACIDITY`'s `ENV`, journal/D-051): the parameters it publishes
+    /// hold none, and putting it there would prepare the sound again every
+    /// tick (journal/D-040). `None` by default: the level the parameters
+    /// hold ([`held_level`](Params::held_level)).
+    fn level(&self, _lane: usize) -> Option<MilliVolts> {
+        None
     }
 
     /// The inputs it reads by itself, which its routing page can plug into
@@ -1717,7 +1729,7 @@ impl AppHost {
             } else {
                 app.update(&seen, assigned)
             };
-            levels[index] = published(&params, outputs[index]);
+            levels[index] = published(app, &params, outputs[index]);
             parts[index] = Routed {
                 params,
                 route: slot.route,
@@ -1859,11 +1871,15 @@ fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> I
     copy
 }
 
-/// The level each lane of `params` carries on its [`PortSignal::Cv`] port
-/// among `ports`, 0 V for the others: what the other instances read of it.
-fn published(params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
-    core::array::from_fn(|lane| match (ports.get(lane), params.held_level(lane)) {
-        (Some(port), Some(level)) if port.signal == PortSignal::Cv => level,
+/// The level each [`PortSignal::Cv`] port among `ports` carries, as `app`
+/// gives it ([`App::level`]) or as the `params` it published hold it, 0 V
+/// for the others: what the other instances read of it.
+fn published(app: &dyn App, params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
+    core::array::from_fn(|lane| match ports.get(lane) {
+        Some(port) if port.signal == PortSignal::Cv => app
+            .level(lane)
+            .or_else(|| params.held_level(lane))
+            .unwrap_or(0),
         _ => 0,
     })
 }
@@ -1879,7 +1895,7 @@ mod tests {
     use super::diagnostic::DiagnosticApp;
     use super::param::Refused;
     use super::scope::ScopeApp;
-    use super::{App, AppHost, AppId, InputSnapshot, Instance, MAX_INSTANCES};
+    use super::{App, AppHost, AppId, InputSnapshot, Instance, MAX_INSTANCES, PortSignal};
     use crate::apps::sound::Params;
     use crate::audio::Route;
     use crate::audio::basic::Channel;
@@ -2108,6 +2124,28 @@ mod tests {
         for id in AppId::ALL {
             let ports = Instance::new(id).app().output_ports().len();
             assert!(ports <= CV_CHANNELS, "{}: {ports}", id.name());
+        }
+    }
+
+    #[test]
+    fn every_cv_port_of_every_applet_has_a_level() {
+        // A port declared a level that neither the applet nor its
+        // parameters give would be offered, and read 0 V without a word.
+        for id in AppId::ALL {
+            let mut host = AppHost::new();
+            assert!(host.select_at(0, id), "{}", id.name());
+            let params = host.update(&snapshot(0, 0))[0].params;
+            let app = host.at(0).unwrap();
+            for (lane, port) in app.output_ports().iter().enumerate() {
+                let level = app.level(lane).or_else(|| params.held_level(lane));
+                assert_eq!(
+                    level.is_some(),
+                    port.signal == PortSignal::Cv,
+                    "{}: {}",
+                    id.name(),
+                    port.name
+                );
+            }
         }
     }
 
