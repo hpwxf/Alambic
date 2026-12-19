@@ -64,9 +64,15 @@ fn press(engine: &mut MockEngine, button: Button) {
     }
 }
 
-/// Clicks the right encoder: the switch opens and closes the input submenu.
+/// Clicks the right encoder: its switch opens the input submenu, and applies
+/// `CENTER` there.
 fn click(engine: &mut MockEngine) {
     press(engine, Button::RightEncoder);
+}
+
+/// Clicks the left encoder, whose switch closes the input submenu.
+fn close(engine: &mut MockEngine) {
+    press(engine, Button::LeftEncoder);
 }
 
 /// Turns encoder `index` by `detents`, one tick.
@@ -101,7 +107,7 @@ fn assign(engine: &mut MockEngine, setting: Setting, cv: i8, effect: Effect) {
         Effect::Mul => 1,
     };
     turn_line(engine, AssignLine::Effect, effect_turns);
-    click(engine);
+    close(engine);
     assert_eq!(engine.app::<RatchetApp>().assigning(), None);
 }
 
@@ -271,11 +277,11 @@ fn the_signal_is_scaled_shifted_and_bounded_before_its_effect() {
         500
     );
     turn_line(&mut engine, AssignLine::Min, -100);
-    click(&mut engine);
+    close(&mut engine);
     assert_eq!(
         engine.app::<RatchetApp>().assigning(),
         None,
-        "a click closes it"
+        "the left click closes it"
     );
     engine.parts_mut().0.patch(CvChannel::One, 4_000);
     let (_, b) = run(&mut engine, 1_000, pulse(10));
@@ -606,7 +612,7 @@ fn center_is_a_click_in_the_submenu() {
     assert!((low + high).abs() <= 100, "{low} {high}");
     assert!((7_400..=8_100).contains(&(high - low)), "{low} {high}");
     turn_line(&mut engine, AssignLine::Input, 0);
-    click(&mut engine);
+    close(&mut engine);
     assert_eq!(engine.app::<RatchetApp>().assigning(), None);
 }
 

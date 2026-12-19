@@ -132,14 +132,16 @@ fn the_menu_launches_the_highlighted_app() {
 }
 
 #[test]
-fn only_the_right_encoder_press_launches_the_highlighted_app() {
+fn the_right_encoder_press_launches_the_highlighted_app_the_left_one_closes() {
     let mut engine = mock_engine(0);
     chord(&mut engine);
     tap(&mut engine, Button::Down);
     tap(&mut engine, Button::LeftEncoder);
-    assert!(engine.menu_is_open(), "the left click confirms nothing");
-    assert_eq!(engine.current_app(), AppId::Diagnostic);
+    assert!(!engine.menu_is_open(), "the left click closes the menu");
+    assert_eq!(engine.current_app(), AppId::Diagnostic, "and picks nothing");
 
+    chord(&mut engine);
+    tap(&mut engine, Button::Down);
     tap(&mut engine, Button::RightEncoder);
     assert_eq!(engine.current_app(), AppId::Scope);
 }

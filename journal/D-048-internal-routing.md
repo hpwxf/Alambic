@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-19 (last revision, [R-new-shaped-ports](#r-new-shaped-ports)) |
+| **Date** | 2026-12-19 (last revision, [R-new-replace-left](#r-new-replace-left)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)) |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058); the module's own sources beside the applets' ports (D-new-shared-sources); a patch saved before ports were shaped still reads (D-060, D-050) |
 
 ## 1. Context
@@ -186,7 +186,8 @@ Needs that appeared since:
   `UNPLUG` replaces it and unplugs those links: an input port to `OFF` (`AppHost::unplug`), an assignment's input to
   none as the submenu's none, a shaping set by hand kept inert, an entry left equal to none freed
   (`AssignPool::unplug`).
-  `CANCEL`, or the menu chord, changes nothing.
+  `CANCEL`, the left encoder's click or the menu chord changes nothing (D-new-encoder-switches,
+  [R-new-replace-left](#r-new-replace-left)).
 * The links the replaced applet read itself go with it whatever the choice: the new one starts from its own defaults.
   When nothing reads the slot, `KEEP` and `UNPLUG` do the same, and the page says so.
 * The probe (`select_at`) and a patch loaded replace without asking: they say the whole patch. A host replacing the
@@ -371,3 +372,10 @@ Drifts between the text and the code, found on consolidation:
 * The same bytes now mean something else: the shaping kept beside a port, without effect until now, would act. The
   patch's format moves to 2 on the module (D-060) and in the file (D-050); format 1 still reads, a port setting there.
 * The probe shapes a port as a jack; the browser's lists offer an app its own ports.
+
+<a id="r-new-replace-left"></a>
+
+### R-new-replace-left — 2026-12-19: `REPLACE` left by the left click
+
+* The left click, which did nothing on that page, leaves it as `CANCEL` does, whatever the choice picked, back to the
+  applet kept (D-new-encoder-switches). The right click still does the choice picked.

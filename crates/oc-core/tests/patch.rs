@@ -697,13 +697,13 @@ fn press(engine: &mut MockEngine, button: Button) {
     }
 }
 
-/// Clicks the right encoder: the action it picked on a slot.
+/// Clicks the right encoder: it opens a line of the global page, and does
+/// the action it picked on a slot.
 fn click(engine: &mut MockEngine) {
     press(engine, Button::RightEncoder);
 }
 
-/// Clicks the left encoder: a line of the global page, `EXIT`, which have
-/// nothing for the right encoder to choose.
+/// Clicks the left encoder: it leaves the page.
 fn left_click(engine: &mut MockEngine) {
     press(engine, Button::LeftEncoder);
 }
@@ -716,7 +716,7 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
     long_press(&mut engine, Button::Down);
     assert!(engine.global_is_open());
     turn(&mut engine, 0, 1);
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(
         engine.patches_is_open(),
         "PATCH SAVE/LOAD is the second line"
@@ -751,14 +751,18 @@ fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     let mut engine = mock_engine(0);
     long_press(&mut engine, Button::Down);
     turn(&mut engine, 0, 1);
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(engine.patches_is_open());
+    left_click(&mut engine);
+    assert!(engine.global_is_open(), "from a slot, nothing done");
+    click(&mut engine);
+    assert!(engine.patches_is_open());
+    // `EXIT`, a detent back from the first slot, as the other lines: by the
+    // right click.
     turn(&mut engine, 0, -1);
     click(&mut engine);
-    assert!(engine.patches_is_open(), "the right switch does not exit");
-    left_click(&mut engine);
     assert!(engine.global_is_open());
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(engine.patches_is_open());
     long_press(&mut engine, Button::Down);
     assert!(!engine.patches_is_open() && !engine.global_is_open());
@@ -770,9 +774,10 @@ fn the_global_page_exit_goes_back_to_the_applet() {
     long_press(&mut engine, Button::Down);
     turn(&mut engine, 0, -1);
     click(&mut engine);
-    assert!(engine.global_is_open(), "the right switch does nothing");
-    left_click(&mut engine);
     assert!(!engine.global_is_open(), "back to the applet");
+    long_press(&mut engine, Button::Down);
+    left_click(&mut engine);
+    assert!(!engine.global_is_open(), "as the left click, on any line");
 }
 
 #[test]
@@ -832,10 +837,10 @@ fn patch_reset_empties_the_module_but_keeps_the_stored_patches() {
     );
     long_press(&mut engine, Button::Down);
     turn(&mut engine, 0, 2);
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(engine.global_is_open(), "SURE? first");
     assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Notes);
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(!engine.global_is_open(), "back to the applet");
     assert_eq!(engine.toast(), Some(Notice::Patch(PatchOutcome::Reset)));
     let fresh = bare_mock_engine_at_boot(0);
@@ -901,7 +906,7 @@ fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
     assert_eq!(start(&mut engine, &mut store), Started::Fresh);
     long_press(&mut engine, Button::Down);
     turn(&mut engine, 0, 1);
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(engine.patches_is_open());
     assert_eq!(engine.patch_page().slot(), Some(slot));
 

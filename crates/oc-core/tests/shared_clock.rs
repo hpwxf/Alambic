@@ -269,7 +269,8 @@ fn the_routing_page_offers_the_clock_and_turns_its_ratio() {
     // TR1, then TR2 to TR4, CLK, RST, and RATCHET's own ports.
     turn(&mut engine, 1, 4);
     assert_eq!(source(&engine, 0), Some(times(1)));
-    click(&mut engine, Button::RightEncoder);
+    // The ratio is the left encoder's next place, on the row.
+    turn(&mut engine, 0, 1);
     turn(&mut engine, 1, 3);
     assert_eq!(source(&engine, 0), Some(times(4)), "x2, x3, x4");
     turn(&mut engine, 1, -4);
@@ -277,11 +278,15 @@ fn the_routing_page_offers_the_clock_and_turns_its_ratio() {
         source(&engine, 0),
         Some(InputSource::Clock(Ratio::every(2).unwrap()))
     );
-    click(&mut engine, Button::RightEncoder);
+    turn(&mut engine, 0, -1);
     turn(&mut engine, 1, 1);
     assert_eq!(source(&engine, 0), Some(InputSource::ClockReset));
-    // Nothing to turn on RST: the encoder keeps its list.
-    click(&mut engine, Button::RightEncoder);
+    // Nothing to turn on RST: the next place is the next row.
+    let clock = engine.routing_page().selected(engine.apps());
+    turn(&mut engine, 0, 1);
+    assert_ne!(engine.routing_page().selected(engine.apps()), clock);
+    turn(&mut engine, 0, -1);
+    assert_eq!(engine.routing_page().selected(engine.apps()), clock);
     turn(&mut engine, 1, 1);
     assert_eq!(
         source(&engine, 0),
@@ -308,16 +313,16 @@ fn passing_over_the_clock_keeps_its_ratio() {
 }
 
 #[test]
-fn a_left_click_on_a_clock_row_opens_it_and_comes_back() {
+fn a_right_click_on_a_clock_row_opens_it_and_the_left_one_comes_back() {
     let mut engine = routing_on_clock();
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert!(engine.routing_is_open(), "TR1 has no page");
     for source in [times(1), InputSource::ClockReset] {
         engine.apps_mut().set_input(0, CLOCK, source).unwrap();
-        click(&mut engine, Button::LeftEncoder);
+        click(&mut engine, Button::RightEncoder);
         assert!(engine.shared_is_open());
         assert_eq!(engine.shared_page().shown(), Some(SharedId::Clock));
-        click(&mut engine, Button::RightEncoder);
+        click(&mut engine, Button::LeftEncoder);
         assert!(engine.routing_is_open());
         let host = engine.apps();
         assert_eq!(
@@ -332,7 +337,7 @@ fn a_left_click_on_a_clock_row_opens_it_and_comes_back() {
 fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
     let mut engine = ratchet_on(times(1));
     hold(&mut engine, Button::Down);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert!(engine.shared_is_open());
     assert_eq!(
         engine.shared_page().line(),
@@ -341,7 +346,7 @@ fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
     // The main value from the list.
     turn(&mut engine, 1, 5);
     assert_eq!(engine.apps().clock().settings().bpm, 125);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert_eq!(engine.shared_page().setting(engine.apps()), Some("SOURCE"));
     // TR1: the tempo is no longer its own to set, the pulses per beat are.
     turn(&mut engine, 1, 1);
@@ -359,10 +364,10 @@ fn the_global_page_opens_the_shared_sources_and_the_clock_is_set_there() {
     assert!(!settings.run);
     assert_eq!(settings.reset, InputSource::Jack(1));
     // Back to the list, then to the global page.
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(engine.shared_is_open());
     assert_eq!(engine.shared_page().shown(), None);
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(engine.global_is_open());
 }
 
@@ -372,7 +377,7 @@ fn the_shared_page_is_left_by_exit_a_long_down_and_the_chord() {
         let mut engine = mock_engine(0);
         engine.select_app(AppId::Ratchet);
         hold(&mut engine, Button::Down);
-        click(&mut engine, Button::LeftEncoder);
+        click(&mut engine, Button::RightEncoder);
         assert!(engine.shared_is_open(), "the first line");
         engine
     };
@@ -380,7 +385,7 @@ fn the_shared_page_is_left_by_exit_a_long_down_and_the_chord() {
     let mut engine = open();
     turn(&mut engine, 0, -1);
     assert_eq!(engine.shared_page().line(), SharedLine::Exit);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert!(engine.global_is_open());
 
     let mut engine = open();

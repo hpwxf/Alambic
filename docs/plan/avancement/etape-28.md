@@ -14,6 +14,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-new-shared-sources | ✅ |
 | 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route | ⏳ reste l'essai sur le module |
 | 28h | retouche demandée à l'usage : la ligne des sources partagées passe en tête de `GLOBAL` et s'appelle `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` (`SHARED` jusque-là) ; un pixel gagné à gauche de la page, sans quoi le dernier `S` était coupé (`every_name_fits_the_screen`) ; révision de D-054 | ✅ |
+| 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-new-encoder-switches` et neuf révisions | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -25,6 +26,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28d | 305 872 o | 21 808 o | ≈ 12 336 o | 4 048 o | 57 224 o |
 | 28e | 307 584 o | 20 096 o | ≈ 12 328 o | 4 056 o | 57 416 o |
 | 28f | 311 084 o | 16 596 o | ≈ 12 376 o | 4 008 o | 57 416 o |
+| 28i | 311 448 o | 16 232 o | ≈ 12 368 o | 4 016 o | 57 432 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -357,3 +359,32 @@ remarques. Tous traités dans ce lot, sauf le dernier `S`, à voir sur le module
 l'ancien ordre ; D-054 ne disait la raison du nouvel ordre que dans sa révision, et comparait la page à toutes les listes au lieu des autres pages du moteur ;
 `PLAN.md` et le plan oubliaient le lot ; la page web nommait la ligne au lieu de la page. Vérifié aussi : le nom tient
 pixel par pixel, son dernier `S` sur la dernière colonne de l'écran, sans marge : `TESTING.md` 9.3o, étape 1.
+
+## Lot 28i — un rôle par encodeur
+
+Demande de l'usage, en deux temps le même jour : d'abord le gauche pour entrer et le droit pour sortir, puis l'inverse,
+plus proche de l'existant, avant tout code. Tests d'abord : `oc-core/tests/encoder_switches.rs`, quinze au départ, dont
+quatorze échouaient sur les anciens gestes ; le quinzième garde `CENTER`.
+
+Ce que la règle change, par rapport aux gestes d'avant :
+
+| Endroit | Clic droit | Clic gauche |
+|---|---|---|
+| sous-menu d'assignation | `CENTER`, ou la page de la case lue (refermait) | referme (ouvrait la case) |
+| `GLOBAL`, `SHARED PARAMETERS`, `PATCHES`, éditeur de nom | fait la ligne, `EXIT` compris (rien, ou refermait) | sort, depuis toute ligne (faisait la ligne) |
+| `SETUP` | `SAVE`, `EXIT` (rien) | sort sans garder (faisait `SAVE` ou `EXIT`) |
+| assistant de calibration | inchangé | sort ; redemande si quelque chose a été mesuré (rien) |
+| menu, `REPLACE` | inchangé | referme, comme `CANCEL` (rien) |
+| routage | ouvre la source lue (allait au facteur) | sort (ouvrait la source) |
+
+* Le facteur d'une ligne `CLK` du routage perdait son clic : c'est une place de l'encodeur gauche, après la source.
+* `SETUP` et l'assistant, ouverts depuis `GLOBAL` et quittés sans garder, y reviennent au lieu d'aller à l'app.
+* Les éditeurs de `MELODY`, `NOTES`, `WEAVE` et `RECORDER` suivaient déjà la règle : rien n'y change.
+* **Défaut trouvé en route** : un bouton dont l'appui ferme une page ne donnait ni clic ni appui long à l'app, mais s'y
+  lisait encore tenu ; la gate à la main de `CONTOUR` s'ouvrait donc sous le clic qui sortait de `GLOBAL`. Il ne se lit
+  plus tenu avant d'être relâché (`ButtonReader`, D-021).
+* Quatorze scénarios rejoués aux nouveaux gestes : aucun écran de référence ne change.
+* ITCM : 364 o de plus, sous le seuil d'alerte de 16 Kio de 152 o. Deux écritures plus courtes en ont rendu 192
+  (`ButtonEvents::touched` au lieu d'un parcours des boutons, une seule lecture du facteur).
+* Onze mutations du nouveau comportement, toutes prises ; deux ne l'étaient pas d'abord (une lecture de gain prise
+  seule, `CENTER` sur une case), d'où deux tests de plus.

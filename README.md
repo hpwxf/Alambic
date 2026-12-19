@@ -68,6 +68,18 @@ saved; without one, every slot is empty (journal/D-060).
 
 ### The panel
 
+Each encoder keeps one role, in every app and on every page
+(journal/D-new-encoder-switches):
+
+| | Turned | Clicked |
+|---|---|---|
+| **right encoder** | changes the value picked | opens what is picked, or does it: a setting's [input](#assigning-an-input), a page, `SAVE`, `EXIT` |
+| **left encoder** | picks a setting or a line | leaves, back to where the page or the submenu was opened from; on an app's screen, opens its editor if it has one (the steps of `MELODY`, `NOTES` and `WEAVE`, the range of `RECORDER`) |
+
+On their own screen, some apps without an editor give the left click a
+gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
+`DIAGNOSTIC` changes mode.
+
 | Gesture | What it does |
 |---|---|
 | `up` or `down`, short | shows the slot to the left or right, empty ones included, round from the last to the first (on the routing page too) |
@@ -75,8 +87,11 @@ saved; without one, every slot is empty (journal/D-060).
 | `up`, long (one second) | opens or closes the shown app's **routing page** |
 | `down`, long | opens or closes the **global page** |
 | right encoder, long | **freezes** the shown app, then publishes its changes |
-| right encoder, click | acts on its release, so that a long press never also opens a submenu |
-| left encoder | picks a line: round a list on one screen, scrolling or not, stopping at the first and the last line of an app's settings shown a page at a time (journal/D-069); where the line has no value for the right encoder, the left click does what it says |
+
+On an app's screen the right click acts on its release, so that a long press
+never also opens a submenu. The left encoder goes round a list on one screen,
+scrolling or not, and stops at the first and the last line of an app's
+settings shown a page at a time (journal/D-069).
 
 Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of
@@ -106,7 +121,7 @@ does.
 * The left encoder picks the category, the right one the app; `up` and
   `down` step to the previous or next app across the categories.
 * A right click puts the highlighted app in the shown slot, started afresh;
-  the chord again closes the menu and changes nothing.
+  a left click, or the chord again, closes the menu and changes nothing.
 * A new app takes the outputs no other app uses, in order (`RATCHET` beside
   `SUPERSAW` gets D); `-` frees the slot's outputs, which go to 0 V.
 * Every app keeps reading its inputs and driving its outputs while the menu
@@ -138,7 +153,8 @@ GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
 * `UNPLUG` replaces the app and unplugs what the others read of it: their
   inputs go to `OFF`, their settings' inputs to none, as the submenu's none
   (the scale, shift and bounds kept for a jack picked again).
-* `CANCEL`, picked when the page opens, or the chord, changes nothing.
+* `CANCEL`, picked when the page opens, the left click or the chord changes
+  nothing.
 * What the replaced app read itself goes with it whichever the choice: the
   new one starts with its own inputs. When nothing reads the app, `KEEP` and
   `UNPLUG` do the same, and the hint says `ITS INPUTS GO WITH IT`.
@@ -146,9 +162,9 @@ GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
 
 ### The routing page
 
-The left encoder picks a row, round the list; the right one changes it,
-stopping at the ends instead of wrapping round: a quick turn down lands on
-`OFF`, one up on the last free jack.
+The left encoder picks a row, round the list, and its click goes back to the
+app; the right one changes the row, stopping at the ends instead of wrapping
+round: a quick turn down lands on `OFF`, one up on the last free jack.
 
 * **An output** (`A`, `B`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
   the jacks `A` to `D`, skipping those another app holds.
@@ -161,13 +177,13 @@ stopping at the ends instead of wrapping round: a quick turn down lands on
 * **A trigger input also reads the module's clock**, after the jacks: `CLK`
   with a ratio, `x4` for four pulses a beat, `/4` for one every four beats,
   from `/64` to `x24`, then `RST`, the clock's reset
-  ([the clock](#the-modules-clock)). On a `CLK` row the right click lights
-  the ratio and gives it the right encoder, another click gives the encoder
-  back to the source; the left click opens the clock's settings, and the
-  right click there comes back to the row.
+  ([the clock](#the-modules-clock)). On a `CLK` row the ratio is a place of
+  its own: the left encoder's next detent lights it, and the right one then
+  turns it. The right click opens the clock's settings, and the left click
+  there comes back to the row.
 * **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G8`:
   those in use before the ports, the first free one, `G3:NEW`, at the end.
-  The left click on such a row opens the cell's page.
+  The right click on such a row opens the cell's page.
 * **Some inputs read something at `OFF`**, and the page says what: `OPEN`
   reads high (`ACIDITY`'s `GATE`), `=GATE` follows another input's source
   (`ACIDITY`'s `STRIKE`). With both, nothing strikes and `ACIDITY`'s VCA stays
@@ -177,7 +193,7 @@ stopping at the ends instead of wrapping round: a quick turn down lands on
 
 A long press of `down` (journal/D-054); the apps play on behind it. The left
 encoder picks a line, round the page (`EXIT` a detent back from the first),
-its click opens it:
+the right click opens it, and the left click goes back to the app:
 
 * `CLOCK & SHARED PARAMETERS`: the [module's clock](#the-modules-clock) and
   its [cells](#the-shared-cells);
@@ -196,9 +212,10 @@ share their phase, whenever they were plugged in. It plays from power-up at
 120 beats a minute; nothing hears it until an input reads it.
 
 Its settings open from the global page (`CLOCK & SHARED PARAMETERS`, then a
-left click on the `CLK` line), or straight from a row of the routing page that
-reads it, by a left click. The left encoder picks a setting, the right one changes it, the
-right click closes the page and goes back where it was opened from.
+right click on the `CLK` line), or straight from a row of the routing page that
+reads it, by a right click. The left encoder picks a setting, the right one
+changes it, the left click closes the page and goes back where it was opened
+from.
 
 | Setting | What it does |
 |---|---|
@@ -260,14 +277,14 @@ set its input otherwise.
   envelope is up, and as much as it is.
 
 **Making one where it is needed.** In an input's submenu, the last choice of
-`INPUT` is the first free cell, `G3:NEW`. The left click opens its page, where
-`KIND` makes it an LFO or a number; the right click comes back to the submenu,
+`INPUT` is the first free cell, `G3:NEW`. The right click opens its page, where
+`KIND` makes it an LFO or a number; the left click comes back to the submenu,
 still open on the same setting. The same goes for a row of the routing page,
 and for `IN`, `SOURCE` or `RESET` on a cell's page. While the app is
 [frozen](#freezing-an-app), the click does nothing.
 
 `CLOCK & SHARED PARAMETERS` on the global page lists them all: the left
-encoder picks one, the right one turns its main value there, the left click
+encoder picks one, the right one turns its main value there, the right click
 opens its settings. `PATCH RESET` frees every cell.
 
 ### Screensaver
@@ -569,9 +586,10 @@ screen, the input of the highlighted setting (journal/D-035, D-036): which
 it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
 5 V leaving it unchanged, `*CVn`). A bar shows the input's signal (live, and
 the range seen), another the setting it moves; `CENTER` sets the scale and
-shift that carry the range seen onto the setting's usable range. The right
-encoder's click closes it; the left one's opens the
-[shared cell](#the-shared-cells) the input reads, if it reads one. On the main screen, a setting that can take an
+shift that carry the range seen onto the setting's usable range. The left
+encoder's click closes it; the right one's applies `CENTER` when that is
+picked, else opens the [shared cell](#the-shared-cells) the input reads, if
+it reads one. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 
@@ -603,10 +621,10 @@ and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
 At `0.0ms` a warning sign follows the value: on the module, an edge may
 then meet the CV from before it. `up`/`down` or
 the left encoder move between lines, the right encoder changes the
-highlighted value, and pressing the left encoder runs `SAVE` or `EXIT`.
+highlighted value, and pressing it runs `SAVE` or `EXIT`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
-`SETTINGS SAVED`, or `SAVE FAILED!`), `EXIT` or `up` + `down` leaves and puts
-back what was in force. The apps play on behind the screen, so a changed
+`SETTINGS SAVED`, or `SAVE FAILED!`); `EXIT`, pressing the left encoder on any
+line, or `up` + `down` leaves and puts back what was in force, without asking. The apps play on behind the screen, so a changed
 `TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
 wired, whatever their direction setting, and without acceleration, so that
@@ -630,7 +648,7 @@ under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.
 The left encoder picks a line, round the list (`EXIT` a detent back from the
-first slot), and its click on `EXIT` goes back to the global page; on a slot
+first slot), and its click goes back to the global page from any of them; on a slot
 the right encoder picks what to do with it, shown at the right of the line,
 `LOAD` first on a slot holding a patch, and its click does it (a `????` slot
 offers `SAVE` and `DEL` alone):
@@ -647,8 +665,9 @@ editor the left encoder walks the letters, the place after the last, then
 `RENAME`, `CANCEL` and `DEL`, round (`DEL` a detent back from the first
 letter); on a letter the right encoder runs through
 the symbols (`A`–`Z`, `0`–`9`, a few signs) and its click writes the one
-shown and moves on; an action is done by the left encoder's click, `DEL`
-taking the last letter off. A name is ten characters at most.
+shown and moves on; on an action its click does it, `DEL` taking the last
+letter off. The left click leaves the name as it was, as `CANCEL` does. A name
+is ten characters at most.
 
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
 puts the module back as it starts without a patch: every slot empty (`-`),
@@ -681,7 +700,9 @@ cargo xtask patches export patches.bin out/   # out/01-acid-jam.toml…, one per
 encoder switch at power-up. The steps are those of the Phazerville firmware, so they will be familiar.
 `up`/`down` go to the previous/next step, the right encoder adjusts or
 chooses, pressing it toggles coarse steps on a DAC point or captures on an ADC
-step; `up` + `down` abandons the wizard.
+step. Pressing the left encoder abandons the wizard; once something was
+measured it asks first, `PUSH L AGAIN TO LEAVE`. `up` + `down` abandons it at
+once.
 
 1. **Start fresh?** `YES` starts from the factory calibration.
 2. **DAC A to D**, two points each: every output is driven to −3 V, then to

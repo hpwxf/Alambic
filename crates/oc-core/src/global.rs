@@ -4,7 +4,7 @@
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line, going
-//! round, and its click acts on it: on `CLOCK & SHARED PARAMETERS`, the first
+//! round, and the right one's click acts on it: on `CLOCK & SHARED PARAMETERS`, the first
 //! because it is used often, opens the shared sources
 //! (journal/D-new-shared-sources), on `PATCH SAVE/LOAD` the module's patches
 //! (journal/D-060), on `PATCH RESET`, clicked twice, empties every slot
@@ -12,8 +12,8 @@
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
 //! on `SCREENSAVER` starts the screensaver (journal/D-070),
-//! on `EXIT` closes the page, quicker than a long `down`. No line has a value
-//! for the right encoder to choose, so its switch does nothing here.
+//! on `EXIT` closes the page, quicker than a long `down`; so does the left
+//! encoder's click, wherever it is (journal/D-new-encoder-switches).
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -95,7 +95,7 @@ pub enum GlobalOutcome {
     OpenCalibration,
     /// `SCREENSAVER` was clicked: start the screensaver.
     StartScreensaver,
-    /// `EXIT` was clicked: back to the applet.
+    /// `EXIT` was clicked, or the page left: back to the applet.
     Exit,
 }
 
@@ -136,7 +136,7 @@ impl GlobalPage {
     }
 
     /// Feeds one tick of panel input: the left encoder picks a line, its
-    /// click acts on it. `PATCH RESET` asks first, as the patch
+    /// click leaves, the right one's acts on the line. `PATCH RESET` asks first, as the patch
     /// page's `DEL` does: a turn of either encoder thinks better of it.
     pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<GlobalOutcome> {
         if deltas != [0, 0] {
@@ -145,7 +145,10 @@ impl GlobalPage {
         // On one screen: round, `EXIT` a detent back from the first line
         // (journal/D-069).
         self.cursor = Walk::round(GlobalLine::ALL.len()).moved(self.cursor, i32::from(deltas[0]));
-        if !buttons.pressed(Button::LeftEncoder) {
+        if buttons.pressed(Button::LeftEncoder) {
+            return Some(GlobalOutcome::Exit);
+        }
+        if !buttons.pressed(Button::RightEncoder) {
             return None;
         }
         match self.line() {
@@ -226,7 +229,7 @@ mod tests {
 
     #[test]
     fn patch_reset_asks_first_and_a_turn_thinks_better_of_it() {
-        let click = crate::testing::press(crate::platform::Button::LeftEncoder);
+        let click = crate::testing::press(crate::platform::Button::RightEncoder);
         let mut page = GlobalPage::new();
         page.update(&ButtonEvents::default(), [2, 0]);
         assert_eq!(page.line(), GlobalLine::Reset);
@@ -243,13 +246,18 @@ mod tests {
     }
 
     #[test]
-    fn the_left_switch_clicks_and_exit_closes() {
+    fn the_right_switch_opens_and_the_left_one_leaves() {
         use crate::platform::Button;
         let mut page = GlobalPage::new();
         assert_eq!(
-            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
+            page.update(&crate::testing::press(Button::RightEncoder), [0, 0]),
             Some(GlobalOutcome::OpenShared),
             "the sources, used often, are the first"
+        );
+        assert_eq!(
+            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
+            Some(GlobalOutcome::Exit),
+            "from any line"
         );
         page.update(&ButtonEvents::default(), [-1, 0]);
         assert_eq!(
@@ -259,11 +267,6 @@ mod tests {
         );
         assert_eq!(
             page.update(&crate::testing::press(Button::RightEncoder), [0, 0]),
-            None,
-            "the right switch no longer clicks"
-        );
-        assert_eq!(
-            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
             Some(GlobalOutcome::Exit)
         );
     }
@@ -275,7 +278,7 @@ mod tests {
         assert_eq!(page.line(), GlobalLine::Screensaver, "just above EXIT");
         assert_eq!(
             page.update(
-                &crate::testing::press(crate::platform::Button::LeftEncoder),
+                &crate::testing::press(crate::platform::Button::RightEncoder),
                 [0, 0]
             ),
             Some(GlobalOutcome::StartScreensaver)

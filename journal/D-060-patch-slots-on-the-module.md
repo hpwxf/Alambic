@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-19 (last revision, [R-new-format-two](#r-new-format-two)) |
+| **Date** | 2026-12-19 (last revision, [R-new-patches-left](#r-new-patches-left)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28 |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28; [R-new-patches-left](#r-new-patches-left): branch `shared-sources`, with D-new-encoder-switches |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -115,8 +115,9 @@ loaded as a port just picked, so the patch sounds as it did. A patch saved again
 line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
 ([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: a later format, or a name
-it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). `EXIT` and the name editor's actions (`RENAME`, `CANCEL`, `DEL`) take the left encoder's click, a slot's
-action and a letter the right one's (D-054, revision of 2026-12-06). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
+it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
+action, `EXIT`, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor; the left one's leaves, the page for
+`GLOBAL`, the editor as `CANCEL` does (D-new-encoder-switches, [R-new-patches-left](#r-new-patches-left)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
 **`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
 `AppHost::reset_patch` puts the module back as it starts without a patch. Nothing is written to flash: the saved
@@ -319,3 +320,11 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   1.6 KiB beside the applets' own states, of the 3.5 a record takes.
 * A record of format 1, written by the code before, is kept as a test's fixture
   (`crates/oc-core/tests/patches/format-1.record`).
+
+<a id="r-new-patches-left"></a>
+
+### R-new-patches-left — 2026-12-19: the right click acts, the left one leaves
+
+* Reverses [R4](#r4)'s clicks with the rule they followed (D-054): the right switch does every line and every action of the
+  name editor, the left one leaves the page from any slot, and the editor, the name unchanged
+  (D-new-encoder-switches).

@@ -9,7 +9,8 @@
 //! owning the outputs: every applet keeps running behind it. The left
 //! encoder scrolls the list, the right one picks a choice, stopping at the
 //! ends, and its click confirms it, as it confirmed the menu's entry; the
-//! menu chord cancels.
+//! left one's click cancels, as the menu chord does
+//! (journal/D-new-encoder-switches).
 
 use core::fmt::Write as _;
 
@@ -175,7 +176,7 @@ impl ReplacePage {
 
     /// Feeds one tick of panel input for the slot with the focus of `host`:
     /// the left encoder scrolls, the right one picks, stopping at the ends,
-    /// and its click confirms the choice picked.
+    /// and its click confirms the choice picked; the left one's is `CANCEL`.
     pub fn update(
         &mut self,
         buttons: &ButtonEvents,
@@ -187,6 +188,9 @@ impl ReplacePage {
         let last = rows(host, host.focus()).count().saturating_sub(LIST_ROWS);
         self.first = Walk::stopping(last + 1).moved(self.first, i32::from(deltas[0]));
         self.choice = Choice::ALL[step(self.choice.index(), deltas[1], Choice::ALL.len() - 1)];
+        if buttons.pressed(Button::LeftEncoder) {
+            return Some(Choice::Cancel);
+        }
         buttons.pressed(Button::RightEncoder).then_some(self.choice)
     }
 
@@ -412,8 +416,8 @@ mod tests {
         assert_eq!(page.update(&click, [0, -1], &host), Some(Choice::Unplug));
         assert_eq!(
             page.update(&crate::testing::press(Button::LeftEncoder), [0, -1], &host),
-            None,
-            "the left click confirms nothing"
+            Some(Choice::Cancel),
+            "the left click leaves, whatever is picked"
         );
         assert_eq!(page.choice(), Choice::Keep);
     }

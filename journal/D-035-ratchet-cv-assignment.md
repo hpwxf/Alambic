@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-19 (last revision, [R-new-ports-too](#r-new-ports-too)) |
+| **Date** | 2026-12-19 (last revision, [R-new-submenu-left](#r-new-submenu-left)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28 |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -49,10 +49,11 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * everything since the submenu opened;
 * **a sliding window** of the last seconds.
 
-**How the submenu closes** ([R2](#r2)):
+**How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
 
 * `down` or the right encoder's click;
-* **the right encoder's click only**.
+* the right encoder's click only;
+* **the left encoder's click**.
 
 ## 3. Decision
 
@@ -77,11 +78,11 @@ with `ADD` ([R-new-ports-too](#r-new-ports-too)).
 * the input, scale and shift read as a formula, the bounds on one line, the effect and `CENTER` on the third;
 * a `CV` bar shows the shaped signal, the raw signal and the range seen; a `VAL` bar shows the setting's
   modulation over its whole range;
-* the left encoder picks a field, the right one turns it; the right encoder's click closes it, or applies `CENTER`
-  when that field is picked ([R2](#r2));
-* the left encoder's click opens the page of the module's cell the input reads, whatever the field, and the right one
-  there comes back; for a cell that gives a number, the submenu has `INPUT`, `SCALE` and `EFFECT` alone
-  (D-new-shared-sources).
+* the left encoder picks a field, the right one turns it; the left encoder's click closes it
+  ([R-new-submenu-left](#r-new-submenu-left));
+* the right encoder's click applies `CENTER` when that field is picked, else opens the page of the module's cell the
+  input reads, which the left one closes, back to the submenu; a jack or a port has no page. For a cell that gives a
+  number, the submenu has `INPUT`, `SCALE` and `EFFECT` alone (D-new-shared-sources).
 
 **On the main screen**, a setting's input reads as an operation on the panel's value: `+CVn`, `*CVn`, or `=CVn` alone
 when the panel's value no longer counts.
@@ -114,8 +115,9 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
   cycle of an LFO down to 0.25 Hz.
 * **A frame over the screen rather than a page of its own.** It shows that the submenu is an overlay of the
   applet's screen.
-* **The right encoder's click alone rather than `down` too** ([R2](#r2)). `up` and `down` belong to the panel since
-  D-046.
+* **The left encoder's click rather than the right one's, or `down`** ([R-new-submenu-left](#r-new-submenu-left)). `up`
+  and `down` belong to the panel since D-046 ([R2](#r2)); the right one's opened the submenu and closed it, where every
+  page now has one switch for the way in and the other for the way out (D-new-encoder-switches).
 
 ## 5. What would change our mind
 
@@ -164,3 +166,12 @@ Changes made by other decisions without a revision of this entry:
 Follows D-048's revision of the same day: a port's signal goes through `SCALE`, `SHIFT`, `MIN`, `MAX` and `EFFECT` as a
 jack's does, the applet's own ports included. Picked on an input left as it was, a port takes `SET` and a jack `ADD`
 (`Assign::plugged`).
+
+<a id="r-new-submenu-left"></a>
+
+### R-new-submenu-left — 2026-12-19: closed by the left click
+
+* The left click closes the submenu, the right one opens what its input reads (D-new-encoder-switches): the two were the
+  other way round. `CENTER` stays on the right click, as an action.
+* Both act on the release: the right one because a long press is the freeze (D-049), the left one so that the applet
+  under the submenu never sees it down (`CONTOUR`'s gate by hand).

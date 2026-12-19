@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-19 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
-| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); no page during a freeze (D-049) |
+| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); no page during a freeze (D-049); the switch that enters and the one that leaves (D-new-encoder-switches) |
 
 ## 1. Context
 
@@ -166,9 +166,9 @@ it on this tick, itself and those after it on the previous one.
 * the global page opens `SHARED PARAMETERS` from its first line: a line for the clock and one per cell, then `EXIT`, ten that scroll. The left encoder
   picks, the right one turns the main value (`BPM`, a number, a level, an LFO's rate, an envelope's `HOLD`, or
   its `RELEASE` under a gate, the `SOURCE` of `S&H` and `VCA`); a free cell has none ([R2](#r2));
-* the **left click opens the source read**, wherever `CLK` or a cell is named: in the assignment submenu, on a row of
-  the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The right click closes it and goes back to the very
-  place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
+* the **right click opens the source read** ([R5](#r5)), wherever `CLK` or a cell is named: in the assignment submenu, but
+  on `CENTER`, which it applies, on a row of the routing page, on a cell's `IN` or `SOURCE`, on `SHARED PARAMETERS`. The
+  left click closes it and goes back to the very place it was opened from, the submenu still open on its setting. A source opened from another goes back to it; one
   already on that way is gone back to rather than opened again, so two cells that read each other do not pile up
   ([R2](#r2));
 * an input is offered the jacks, the clock and its reset for a trigger, the cells in use it can read, the ports, then
@@ -178,8 +178,8 @@ it on this tick, itself and those after it on the previous one.
   shows the number they give, `=8`, in place of the signal's bar ([R2](#r2));
 * the submenu is the applet's, so it asks through the host's pool (`AssignPool`), which the engine reads after the
   update. The left click no longer fires `RATCHET`'s burst while its submenu is open;
-* on the routing page, the right click on a `CLK` row gives the right encoder to the ratio, then back. The page the
-  left click opened comes back to the same row (D-046);
+* on the routing page, the ratio of a `CLK` row is a place of its own for the left encoder, after the row's source. The
+  page the right click opened comes back to the same row (D-046);
 * a clock that reads a slot's port is a link of that slot, listed by `REPLACE` before the slot's applet is replaced
   (D-048) ([R1](#r1));
 * during a freeze the gesture does nothing, as for every other page (D-049).
@@ -213,7 +213,8 @@ page shows them all, each list offering what the module takes.
 * **The page opened from where a cell is read rather than from `GLOBAL` alone.** Setting a modulation goes back and
   forth between its depth, in the submenu, and its source. A copy of the settings in each submenu would be the popup
   again.
-* **The left click rather than the right one.** The right click closes the submenu, or applies `CENTER`.
+* **The right click rather than the left one** ([R5](#r5)). The right switch enters on every page, the left one leaves
+  (D-new-encoder-switches); the first version had it the other way round, the right click closing the submenu then.
 * **Cells before the slots rather than among them.** A link order per cell would add eight nodes to the graph for a
   tick saved on a modulation; the clock and an envelope started by a jack reach the applets on the tick as it is.
 * **In the patch rather than in the system settings.** A patch that reads `G1` means nothing without it.
@@ -337,3 +338,11 @@ be recorded here.
   an LFO is mistaken about the cell.
 * An input put on a cell from the host starts with the effect its kind calls for, as from the submenu: the tool reads the
   cells first.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-19: opened by the right click, left by the left one
+
+* The two clicks swap, with the rule every page and applet now follows (D-new-encoder-switches). In the submenu, `CENTER`
+  stays the right click's: picked, it is applied, and the cell's page opens from any other field.
+* The ratio of a `CLK` row, which took the right click, is reached by the left encoder.

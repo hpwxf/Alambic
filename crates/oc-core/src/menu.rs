@@ -7,7 +7,8 @@
 //! (journal/D-021, revision of 2026-11-26). The left encoder picks the
 //! category, the right one the app in it; `up` and `down` step through every
 //! entry, category after category, as the single list did; the right
-//! encoder's click confirms.
+//! encoder's click confirms, the left one's leaves the menu and launches
+//! nothing (journal/D-new-encoder-switches).
 //!
 //! Like [`SplashScreen`](crate::splash::SplashScreen), this is a screen that
 //! owns the display without owning the outputs: while it is up the running
@@ -211,6 +212,8 @@ pub enum MenuOutcome {
     /// The highlighted app was confirmed: it takes the place of the one with
     /// the focus.
     Launch(AppId),
+    /// The menu was left: nothing changes.
+    Close,
 }
 
 /// The app picker.
@@ -291,7 +294,8 @@ impl Menu {
     /// The left encoder picks the category and the right one the app in it,
     /// each column under its own encoder; `up` and `down` step through every
     /// entry. Clockwise moves *down* a list. Pressing the right encoder
-    /// confirms, after the detents of the same tick.
+    /// confirms, after the detents of the same tick; pressing the left one
+    /// leaves.
     pub fn update(
         &mut self,
         buttons: &ButtonEvents,
@@ -309,6 +313,9 @@ impl Menu {
         }
         self.move_by(steps);
 
+        if buttons.pressed(Button::LeftEncoder) {
+            return Some(MenuOutcome::Close);
+        }
         if buttons.pressed(Button::RightEncoder) {
             return match self.selected() {
                 MenuEntry::App(id) => Some(MenuOutcome::Launch(id)),
@@ -544,11 +551,13 @@ mod tests {
     }
 
     #[test]
-    fn the_left_encoder_press_launches_nothing() {
+    fn the_left_encoder_press_closes_the_menu_and_launches_nothing() {
         let mut menu = Menu::new();
         menu.open(AppId::Scope);
-        assert_eq!(menu.update(&press(Button::LeftEncoder), STILL), None);
-        assert_eq!(menu.selected(), MenuEntry::App(AppId::Scope));
+        assert_eq!(
+            menu.update(&press(Button::LeftEncoder), STILL),
+            Some(MenuOutcome::Close)
+        );
     }
 
     #[test]

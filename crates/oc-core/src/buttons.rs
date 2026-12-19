@@ -127,7 +127,8 @@ pub struct ButtonReader {
     /// Whether each button's long press fired since it went down.
     long_fired: [bool; BUTTONS],
     /// Whether each button's press was taken by something else (the page
-    /// it closed), so its long press and its tap fire nothing.
+    /// it closed), so its long press and its tap fire nothing, and it is
+    /// not held for anyone.
     swallowed: [bool; BUTTONS],
 }
 
@@ -146,7 +147,8 @@ impl ButtonReader {
     }
 
     /// Gives every button held now to whatever acted on it: until released,
-    /// none fires a long press, a tap or, for `up` and `down`, its action.
+    /// none fires a long press, a tap or, for `up` and `down`, its action,
+    /// nor reads as held (`CONTOUR`'s gate by hand).
     /// The engine calls it when one of its pages closes on a click, so the
     /// click that launched an applet from the menu, or closed any other
     /// page, does not also reach the applet shown after it.
@@ -251,6 +253,7 @@ impl ButtonReader {
                 self.long_fired[index] = false;
                 self.swallowed[index] = false;
             }
+            events.held[index] &= !self.swallowed[index];
         }
 
         events

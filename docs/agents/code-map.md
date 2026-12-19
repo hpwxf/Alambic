@@ -65,6 +65,7 @@ rationale behind each crate is in the journal entry cited.
 | Button debouncing and the `up`+`down` chord | `crates/oc-core/src/buttons.rs` |
 | The left encoder over a list: round on one screen, stopping at the ends across pages and on a view it scrolls (journal/D-069) | `crates/oc-core/src/walk.rs` (`Walk`) |
 | The system settings screen (`SETUP`, boot gestures) | `crates/oc-core/src/system.rs` (routing in `engine.rs`) |
+| What each encoder's switch does: no code of its own, each page's `update`, tested together in `crates/oc-core/tests/encoder_switches.rs` (journal/D-new-encoder-switches) | `menu.rs`, `replace.rs`, `routing.rs`, `global.rs`, `shared/page.rs`, `patches.rs`, `system.rs`, `wizard.rs`, `modulation/editor.rs` |
 | The global settings page (a long `down`, journal/D-054) | `crates/oc-core/src/global.rs` |
 | The screensaver (journal/D-070): its state and a frame's steps paced a tick each (`mod.rs`), the picture drawn a band at a time (`scene/mod.rs`), the fire (`scene/fire.rs`), the liquid and its bubbles (`scene/boil.rs`), the integer arithmetic (`scene/fixed.rs`); started in `engine.rs` (`Screen::Screensaver`), its wear measured in `crates/oc-core/tests/screensaver.rs`; the frame last presented, which the probe captures, through `Display::copy_shown` (`platform.rs`); its calculations explained, with figures, a demo and the Python prototype, in `docs/screensaver/` | `crates/oc-core/src/screensaver/` |
 | Patches kept on the module (journal/D-060): names, keys by name hash, the stream codec | `crates/oc-core/src/patch/mod.rs` |

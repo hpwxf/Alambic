@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-19 (last revision, [R-new-shared-line](#r-new-shared-line)) |
+| **Date** | 2026-12-19 (last revision, [R-new-global-left](#r-new-global-left)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28 |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28; [R-new-global-left](#r-new-global-left): branch `shared-sources`, with D-new-encoder-switches |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-new-shared-sources) |
 
 ## 1. Context
@@ -22,6 +22,8 @@ Needs that appeared since:
 * the calibration wizard, reached from `SETUP`, carried a draft of `SETUP` that was not saved ([R2](#r2));
 * leaving the page took a long press of `down`, slower than a click; and the right encoder's click acted on lines
   the left encoder had picked, with nothing for the right encoder to choose ([R4](#r4));
+* every page and applet got one rule for the two switches (D-new-encoder-switches), which is not the one
+  [R4](#r4) had chosen here ([R-new-global-left](#r-new-global-left));
 * the left encoder over a list got one rule (D-069): a list on one screen goes round, and `EXIT`,
   the last line, is then one detent back from the first ([R5](#r5));
 * a screensaver arrived (D-070), started by hand from the page ([R6](#r6));
@@ -62,10 +64,10 @@ Needs that appeared since:
 
 **The left encoder at the ends of the page** ([R5](#r5)): stopping; **round**.
 
-**Which switch acts on a line** ([R4](#r4)):
+**Which switch acts on a line** ([R4](#r4), [R-new-global-left](#r-new-global-left)):
 
-* the right encoder's, everywhere;
-* **the left encoder's where the left encoder picks a line that has no value for the right encoder to choose**, the
+* **the right encoder's, everywhere**, the left one's leaving the page;
+* the left encoder's where the left encoder picks a line that has no value for the right encoder to choose, the
   right one's then doing nothing;
 * either.
 
@@ -81,15 +83,17 @@ page will need another gesture.
   `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
   ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)), `EXIT` ([R4](#r4)); seven lines fill the screen without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
-  [R5](#r5)); a click of the left encoder acts on it, the right one's does nothing ([R4](#r4));
-* `EXIT` goes back to the applet, as a long `down` does ([R4](#r4));
+  [R5](#r5)); a click of the right encoder acts on it, the left one's leaves the page
+  ([R-new-global-left](#r-new-global-left));
+* `EXIT` goes back to the applet, as a long `down` does ([R4](#r4)), and the left click from any line;
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose `EXIT` comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
-* `CLOCK & SHARED PARAMETERS` opens the page `SHARED PARAMETERS`, whose `EXIT` and right click come back
+* `CLOCK & SHARED PARAMETERS` opens the page `SHARED PARAMETERS`, whose `EXIT` and left click come back
   here (D-new-shared-sources) ([R-new-shared-line](#r-new-shared-line));
-* `SETUP` opens the system settings, whose `SAVE` and `EXIT` go back to the applet;
+* `SETUP` opens the system settings, whose `SAVE` goes back to the applet, and `EXIT` here
+  ([R-new-global-left](#r-new-global-left));
 * `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
-  from the power-up gesture ([R2](#r2));
+  from the power-up gesture ([R2](#r2)); left without saving, it comes back here too;
 * `SCREENSAVER` starts the screensaver, which any button stops, back to the applet (D-070,
   [R6](#r6));
 * short presses of `up` and `down` do nothing there;
@@ -98,11 +102,8 @@ page will need another gesture.
 **The trigger delay** is a line of `SETUP`, `TRIG DELAY`, up to 31 ms (D-053, D-055). It is in the screen's draft,
 applied at once, kept and written to flash by `SAVE`, dropped by `EXIT`.
 
-**The left switch acts where the left encoder picks** ([R4](#r4)). On the engine's pages, a line the left encoder
-picks and that has no value for the right encoder to choose is acted on by the left encoder's click alone: every line
-of this page, `SAVE` and `EXIT` of `SETUP` (D-026), `EXIT` of `PATCHES` and the name editor's actions (D-060), `EXIT` of
-`SHARED PARAMETERS`. Where the right encoder chooses (a setting of `SETUP`, a slot's action, a letter), its click
-still acts. The calibration wizard, whose steps `up` and `down` walk, and the assignment submenu, inside an applet, keep the right switch.
+**The switches** follow D-new-encoder-switches, as on every page: the right one does the line, the left one leaves
+([R-new-global-left](#r-new-global-left)).
 
 **`SETUP` leaves the app menu** (`MenuEntry::Setup` and `MenuOutcome::OpenSetup` removed). The power-up gesture
 `up` + `down` (safe mode) still opens it.
@@ -124,9 +125,9 @@ no title.
   `EXIT`.
 * **`-` everywhere rather than in the menu only.** `-` says the slot is empty without naming it as an app. A file
   that still says `NOTHING` loads as if the slot were missing, which gives the same result.
-* **The left switch rather than the right one where the left encoder picks** ([R4](#r4)). The hand that picked the
-  line clicks it without moving to the other encoder; the right one's click doing nothing there rather than acting
-  too keeps one gesture per line, asked for by the user.
+* **The right switch rather than the left one where the left encoder picks** ([R-new-global-left](#r-new-global-left)).
+  [R4](#r4) had chosen the left one, which spares the hand a move to the other encoder. It made this page and three
+  others act by the switch that enters nothing elsewhere; one rule everywhere is worth that move.
 * **An `EXIT` line rather than the long `down` alone** ([R4](#r4)). A click is quicker than a one-second press.
 * **Round rather than stopping at the ends** ([R5](#r5)). The page fits on one screen, so going
   round loses nothing, and `EXIT` is one detent back from the first line; D-069 gives the rule.
@@ -140,8 +141,6 @@ no title.
 * The need for an applet's options page on the same gesture: one more gesture (a long press of an encoder), or a line
   of the global page that opens the focused applet's.
 * A global page longer than the screen (more patch lines, MIDI): scrolling, as on the routing page.
-* Use showing the right switch's click missed where it no longer acts (a habit from the reference firmware): let
-  either switch act there.
 * Old patch files to reload as they are: accept `NOTHING` as an alias of `-` when reading.
 
 ## Revisions
@@ -218,3 +217,13 @@ no title.
 * Seven lines: one more would need the page to scroll, a signal field 5 already names.
 * It is not the only way to that page: a left click opens it from the routing page, on a row that reads the clock or a
   cell, and from the submenu of an assignment that reads a cell.
+
+<a id="r-new-global-left"></a>
+
+### R-new-global-left — 2026-12-19: the right switch acts, the left one leaves
+
+* Reverses [R4](#r4), whose rule this entry carried for `SETUP`, `PATCHES` and its name editor too. D-new-encoder-switches
+  now gives one for every page and applet, and says why.
+* The left click leaves the page from any line, back to the applet, as `EXIT` does and a long `down`.
+* `EXIT` of `SETUP` and the wizard left without saving come back to this page, the line they were opened by still picked.
+* Field 5's signal about the right switch's click missed goes: it acts again.

@@ -129,7 +129,7 @@ fn a_short_right_click_acts_on_its_release_and_a_long_one_does_not() {
         Some(AssignLine::Input),
         "NOTE's input submenu, on the release"
     );
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     long_right(&mut engine);
     assert_eq!(
         engine.app::<SupersawApp>().assigning(),
@@ -204,7 +204,7 @@ fn an_assignment_edited_during_a_freeze_reaches_the_applet_once_published() {
         "the live applet's submenu stays shut"
     );
     turn(&mut engine, 1, 1);
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(
         engine.apps().assign(0, detune).unwrap().input.is_none(),
         "unpublished: the live applet's input is untouched"

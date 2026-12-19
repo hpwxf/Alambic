@@ -37,7 +37,8 @@ read them without a cable (journal/D-048):
   reads 0 V, and `MOD` is then 0 V.
 
 Holding the left encoder switch fires a manual gate (or a trigger under `MODE SPAN` or `SYNC`)
-for auditioning without a cable.
+for auditioning without a cable. Not while an input's submenu is open: there it
+closes the submenu.
 
 ## Settings
 

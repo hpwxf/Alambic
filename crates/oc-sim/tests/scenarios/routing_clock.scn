@@ -2,9 +2,9 @@
 # The module's clock on an input (journal/D-new-shared-sources): launch
 # RATCHET (the menu, three detents down), hold up for a second for its
 # routing page, pick CLOCK under its two outputs and turn it four detents:
-# past TR2 to TR4, to CLK. Click the right encoder, which then turns the
-# ratio: three detents, to x4. The snapshot shows CLKx4, the ratio alone lit
-# on the row's inverse video.
+# past TR2 to TR4, to CLK. The left encoder's next detent is the ratio, on the
+# same row; the right one turns it three detents, to x4. The snapshot shows
+# CLKx4, the ratio alone lit on the row's inverse video.
 ticks 1500
 20  button up down
 60  button down down
@@ -22,6 +22,5 @@ ticks 1500
 1250 button up up
 1270 encoder 1 +2
 1300 encoder 2 +4
-1330 button right down
-1336 button right up
+1330 encoder 1 +1
 1400 encoder 2 +3

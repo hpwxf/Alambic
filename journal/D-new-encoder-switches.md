@@ -1,0 +1,128 @@
+# D-new-encoder-switches — One role per encoder: the right one changes and enters, the left one picks and leaves
+
+| | |
+|---|---|
+| **Identifier** | D-new-encoder-switches |
+| **Date** | 2026-12-19 |
+| **Author** | Pascal Havé |
+| **Status** | adopted |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit |
+| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R-new-global-left](D-054-global-settings-page.md#r-new-global-left)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-new-shared-sources; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
+
+## 1. Context
+
+What an encoder's switch did was each page's own choice:
+
+* the submenu of an assignment was opened by the right click and closed by the right click;
+* `GLOBAL` was acted on by the left click, the right one doing nothing (D-054, since 2026-12-06); so were `SAVE` and
+  `EXIT` of `SETUP`, `EXIT` of `PATCHES` and the actions of its name editor; a slot's action and a letter took the
+  right one;
+* the menu launched on the right click, the left one doing nothing;
+* a shared source was opened by the left click and closed by the right one;
+* on the routing page, the right click gave the right encoder to a ratio, and gave it back;
+* `MELODY`, `NOTES`, `WEAVE` and `RECORDER` opened their editor with the left click, acted in it with the right one
+  and left it with the left one.
+
+No gesture left a page everywhere, and the same click entered here and left there.
+
+The request (2026-12-19): one rule for every page and every applet.
+
+## 2. Options considered
+
+**Which switch enters, which one leaves:**
+
+* the left one enters and the right one leaves, the hand that picked a line clicking it, as `GLOBAL` did (the first
+  form of the request, the same day);
+* **the right one enters and the left one leaves**, as the menu, the submenu's opening and the applets' editors did;
+* either enters, a line `EXIT` leaves.
+
+**A row that reads the clock, on the routing page,** whose right click turned the ratio:
+
+* the right click still goes to the ratio, the clock's page opened otherwise;
+* **the ratio is a place of its own for the left encoder**, a detent after the row's source;
+* a row more for each ratio.
+
+**Leaving the calibration wizard,** which the left switch had never done:
+
+* at once, as `SETUP`, whatever was measured;
+* **at once while nothing was measured, on a second press otherwise**;
+* not at all.
+
+**Where `SETUP` and the wizard are left for:** the applet, as before; **the page they were opened from**.
+
+## 3. Decision
+
+| | turned | clicked |
+|---|---|---|
+| **right encoder** | changes the value picked | enters what is picked, or does it |
+| **left encoder** | picks | leaves, to where the page was opened from; on an applet's own screen, opens its editor |
+
+**On the engine's pages:**
+
+* the menu (D-021): the right click launches the app highlighted, the left one closes the menu;
+* `REPLACE` (D-048): the right click does the choice picked, the left one leaves as `CANCEL` does;
+* the routing page (D-046): the right click opens the page of the clock or of the cell the row reads, the left one
+  goes back to the applet. The ratio of a row that reads the clock is a place of its own for the left encoder, the
+  next one after the row's source;
+* `GLOBAL` (D-054), `SHARED PARAMETERS` and the page of a source (D-new-shared-sources), `PATCHES` (D-060): the right
+  click does the line, `EXIT` included; the left one leaves from any line;
+* the name editor of `PATCHES`: the right click writes the letter or does the action, the left one leaves as `CANCEL`
+  does;
+* `SETUP` (D-026): the right click does `SAVE` or `EXIT`; the left one leaves from any line as `EXIT` does, the draft
+  dropped;
+* the wizard (D-027): the right click as before; the left one leaves and puts back what was in force. Once a point was
+  adjusted or a reading taken, it asks first, `PUSH L AGAIN TO LEAVE`: another left click leaves, anything else stays.
+
+**In every applet:**
+
+* the right click on a setting opens the submenu of its input (D-035), or does the action the setting is (`REROLL`);
+  in the submenu it applies `CENTER` when that is picked, else opens the page of the cell the input reads, and does
+  nothing on a jack or a port, which has none; the left click closes the submenu;
+* the left click on the applet's screen opens its editor, if it has one (`MELODY`, `NOTES`, `WEAVE`, `RECORDER`),
+  and closes it. An applet without one may give it a gesture of its own: `RATCHET`'s burst, `CONTOUR`'s gate,
+  `DIAGNOSTIC`'s mode, the focus among `GFX DEMO`'s knobs.
+
+**Where it leaves to.** The page it was opened from, on the line it was opened by. `SETUP` and the wizard, opened
+from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still goes back to the applet, and so does
+either after a power-up gesture.
+
+**What stays.** The long presses (the freeze, D-049, a step drawn anew in an editor), a long `down`, which closes
+`GLOBAL` and what it opened at once, and the menu chord. The lines `EXIT` and `CANCEL` stay too.
+
+**The click that leaves stays the page's.** A switch whose press closed a page reads as not held until it is released,
+besides firing no tap (D-021): `CONTOUR`'s gate by hand, which follows the switch, would otherwise open under it. The
+submenu, which is the applet's, is closed on the release.
+
+## 4. Why
+
+* **The right switch to enter rather than the left one.** It is the rule the applets already had: the submenu is
+  opened from a setting by the encoder that turns it, and the editors by the left one. The other way round, every
+  applet's main gesture changed, and the left click of `MELODY`, `RATCHET` or `CONTOUR` had to find another place.
+* **One rule rather than the switch of the encoder that picked the line** (D-054). It spared the hand a move on
+  `GLOBAL`, at the price of a page where the click that acts elsewhere did nothing. Entering with one hand and leaving
+  with the other, the way in and the way out no longer depend on the page.
+* **The left switch leaves from any line rather than from `EXIT` alone.** `EXIT` is to be found; the click is not. The
+  lines stay for whoever reads the page rather than knows the rule.
+* **The ratio as a place of the left encoder rather than a mode of the right click.** The right click opens what a row
+  reads, the clock included. A place is also seen: the ratio alone is lit, and the next detent leaves it.
+* **The wizard asks rather than leaves at once.** A measurement takes a meter or a cable and minutes; a click by habit
+  must not drop it. `SETUP` does not ask: its draft is a few detents, and D-026 chose to have no confirmation there.
+* **Back to the page it was opened from rather than to the applet.** Leaving goes up one level everywhere, so two
+  clicks always undo two clicks; a long `down` goes straight to the applet.
+
+## 5. What would change our mind
+
+* `SETUP` left by a left click that meant `SAVE`, as it did until then: ask before dropping a draft that changed.
+* An applet that needs both an editor and a gesture by hand on the left switch: a long press for one of them.
+* The right click of a jack in the submenu, which does nothing, read as a fault: have it close the submenu, or tell
+  why nothing opens.
+
+## Revisions
+
+<a id="r0"></a>
+
+### R0 — 2026-12-19: initial decision
+
+* The text above. The request first gave the left switch the entering and the right one the leaving, then the reverse,
+  closer to what was there, before any code.
+* Tests: `crates/oc-core/tests/encoder_switches.rs`.

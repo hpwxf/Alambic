@@ -781,9 +781,10 @@ impl AssignMenu {
     /// sweeps its parameter end to end when it follows its input (`None`, a
     /// parameter without one, closes it); returns whether it was open, the
     /// panel's turns and clicks then spent. A change the pool has no room
-    /// for is not taken, and the submenu says so. The left switch asks for
-    /// the page of the cell the input reads, the submenu staying open to come
-    /// back to (journal/D-new-shared-sources).
+    /// for is not taken, and the submenu says so. The right switch, off
+    /// `CENTER`, asks for the page of the cell the input reads, the submenu
+    /// staying open to come back to (journal/D-new-shared-sources); the left
+    /// one closes it.
     pub fn follow(
         &mut self,
         input: &InputSnapshot,
@@ -796,12 +797,14 @@ impl AssignMenu {
         let before = assigned.assign(*slot);
         let mut assign = before;
         let numbers = assigned.takes_numbers(*slot);
+        let enters =
+            input.buttons.tapped(Button::RightEncoder) && editor.line() != AssignLine::Center;
         let open = sweep.is_some_and(|sweep| editor.follow(&mut assign, input, sweep, numbers));
         if assign != before {
             self.full = assigned.set(*slot, assign).is_err();
         }
         if open
-            && input.buttons.pressed(Button::LeftEncoder)
+            && enters
             && let Some(Source::Global(cell)) = before.input
         {
             assigned.ask_cell(cell);

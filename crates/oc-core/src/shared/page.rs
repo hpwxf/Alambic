@@ -1,12 +1,12 @@
-//! The page `SHARED PARAMETERS` (journal/D-new-shared-sources): the shared sources, a
-//! line each, and the settings of one at a time.
+//! The page `SHARED PARAMETERS` (journal/D-new-shared-sources): the shared
+//! sources, a line each, and the settings of one at a time.
 //!
 //! Opened on its list from the global page, or straight on the settings of
 //! the source an input reads, from wherever that source is named: a row of
 //! the routing page ([`crate::routing`]), the submenu of an assignment
-//! ([`crate::modulation::editor`]), or a source that reads another. The right
-//! encoder's switch closes what the left one's opened and goes back to the
-//! very place it was opened from.
+//! ([`crate::modulation::editor`]), or a source that reads another. The left
+//! encoder's switch closes what the right one's opened and goes back to the
+//! very place it was opened from (journal/D-new-encoder-switches).
 //!
 //! Like the menu, a screen of the engine that owns the display without
 //! owning the outputs: every applet keeps running behind it. The left
@@ -116,7 +116,7 @@ impl ClockLine {
     }
 }
 
-/// Where the page was opened from, for the right switch to go back to.
+/// Where the page was opened from, for the left switch to go back to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// The global page.
@@ -229,17 +229,17 @@ impl SharedPage {
         }
     }
 
-    /// The list: the left encoder picks a line, its switch opens it; the
-    /// right one turns the line's main value, its switch closes the page.
+    /// The list: the left encoder picks a line, its switch closes the page;
+    /// the right one turns the line's main value, its switch opens the line.
     fn update_list(&mut self, input: &InputSnapshot, host: &mut AppHost) -> Option<Origin> {
-        if input.buttons.pressed(Button::RightEncoder) {
+        if input.buttons.pressed(Button::LeftEncoder) {
             return Some(self.origin);
         }
         // One list scrolling on one screen: round, `EXIT` a detent back from
         // the first line (journal/D-069).
         self.line =
             Walk::round(SharedLine::COUNT).moved(self.line, i32::from(input.controls.delta(0)));
-        let opens = input.buttons.pressed(Button::LeftEncoder);
+        let opens = input.buttons.pressed(Button::RightEncoder);
         let SharedLine::Source(source) = self.line() else {
             return opens.then_some(self.origin);
         };
@@ -256,15 +256,15 @@ impl SharedPage {
     }
 
     /// The settings of a source, `place` the one picked: the left encoder
-    /// picks another, its switch opens the source it reads, the right one
-    /// turns it, its switch goes back to where the page was opened from.
+    /// picks another, its switch goes back to where the page was opened from,
+    /// the right one turns it, its switch opens the source it reads.
     fn update_settings(
         &mut self,
         place: Place,
         input: &InputSnapshot,
         host: &mut AppHost,
     ) -> Option<Origin> {
-        if input.buttons.pressed(Button::RightEncoder) {
+        if input.buttons.pressed(Button::LeftEncoder) {
             self.depth -= 1;
             self.ratio = Ratio::ONE;
             let closed = self.depth == 0 && self.origin != Origin::Global;
@@ -287,7 +287,7 @@ impl SharedPage {
         if !turn.is_still() {
             setting.turn(host, turn, &mut self.ratio);
         }
-        if input.buttons.pressed(Button::LeftEncoder)
+        if input.buttons.pressed(Button::RightEncoder)
             && let Some(read) = setting.source(host).and_then(SharedId::of)
         {
             self.enter(read);

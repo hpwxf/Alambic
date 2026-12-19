@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-021 |
-| **Date** | 2026-12-18 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-19 (last revision, [R-new-menu-left](#r-new-menu-left)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R7](#r7)) |
+| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R7](#r7)); [R-new-menu-left](#r-new-menu-left): branch `shared-sources`, with D-new-encoder-switches |
 | **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the freeze of D-049 blocks the menu; the debounce of D-019; the Rack menu item of D-015; the pages that hand the panel back as the menu does: `SETUP` and the calibration wizard (D-026, D-027), the patch page (D-060) |
 
 ## 1. Context
@@ -61,7 +61,8 @@ Needs that appeared since:
 * a summary on the bottom row, the lists a row shorter;
 * a summary in place of the title, the title row's other use being the slots' marks and the name `SELECT APP`.
 
-**Which click launches** ([R2](#r2)): either encoder's, or the right one's only.
+**Which click launches** ([R2](#r2)): either encoder's, or the right one's only. **What the left one does then**
+([R-new-menu-left](#r-new-menu-left)): nothing, or closes the menu.
 
 **Which closings swallow the click** ([R5](#r5), [R6](#r6)):
 
@@ -91,13 +92,15 @@ Needs that appeared since:
 * A category is a property of the app (`AppId::category`), declared with it; the list is in the code ([R4](#r4)).
   Categories come in a fixed order, each listing its apps in the order of `AppId::ALL`.
 * The left encoder changes category and highlights its first app; the right encoder moves within the category; both
-  wrap. `up` / `down` step to the previous or next entry across categories. **Only the right click launches.**
+  wrap. `up` / `down` step to the previous or next entry across categories. **Only the right click launches**; the left
+  one closes the menu and changes nothing, as on every page (D-new-encoder-switches,
+  [R-new-menu-left](#r-new-menu-left)).
 * The slots' marks stay at the top left, as on an applet's screen, so the menu shows which slot it will replace.
 * The click that closes the menu is swallowed: it does not also reach the applet, and its release is not a tap
   ([R1](#r1)). So is the click that closes any other page of the engine for the applet: `SAVE` or `EXIT` of
   `SETUP`, the wizard's last step, `EXIT` of the global page, a patch loaded from the patch page ([R5](#r5)). A
   button held when a host launches an applet over the menu, or when the boot splash ends, is swallowed too
-  ([R6](#r6)).
+  ([R6](#r6)). A switch swallowed reads as not held until it is released ([R-new-menu-left](#r-new-menu-left)).
 
 **Buttons** ([R1](#r1)):
 
@@ -132,7 +135,8 @@ The simulator presses both buttons in one tick (key `m`); VCV Rack's context men
 * **Two columns rather than one list** ([R2](#r2)). The single list overflowed the screen and grows with each applet.
 * **Both columns active rather than one at a time** ([R2](#r2)). One active column doubles the gestures to reach an
   app, while the panel has two encoders for two columns.
-* **The right click only** ([R2](#r2)). Each encoder stays with its column.
+* **The right click only** ([R2](#r2)). Each encoder stays with its column; the left one's leaves, the rule of every
+  page ([R-new-menu-left](#r-new-menu-left)).
 * **The categories' order** ([R2](#r2)). `TOOLS` comes first so that the flattened order stays the single list's: the
   simulator's scenarios and the learned gestures did not change.
 * **`-` alone, first** ([R3](#r3)). The empty right column, rejected in [R2](#r2) for `-` and `SETUP`, is admitted
@@ -144,7 +148,6 @@ The simulator presses both buttons in one tick (key `m`); VCV Rack's context men
   instead.
 * A category with more than six entries: the scroll bar copes, but the right encoder's wrap gets long ([R2](#r2),
   [R7](#r7)).
-* A left click asked for by use to launch an app ([R2](#r2)).
 * An app whose summary a row of the small font cannot hold: a shorter summary, never a second row
   ([R7](#r7)).
 
@@ -247,3 +250,14 @@ Drifts between the text and the code, each caused by another decision:
   categories and the longest category.
 * Tests in `crates/oc-core/src/menu.rs`: the summary of the highlighted app on the bottom row, the lists above it,
   every summary within the row.
+
+<a id="r-new-menu-left"></a>
+
+### R-new-menu-left — 2026-12-19: the left click closes the menu
+
+* D-new-encoder-switches gives the left switch one role on every page, leaving. In the menu it did nothing; it now closes
+  it, the slot's applet unchanged.
+* The click that closes a page with the left switch is followed by an applet that may read it as **held**: `CONTOUR`'s
+  gate by hand. `ButtonReader` gave a swallowed button no tap and no long press, yet still read it as held. It no longer
+  does (`the_click_that_leaves_reaches_no_applet`). `EXIT` of `GLOBAL`, on the left switch until then, opened that gate.
+* Field 5's signal about a left click that launches goes: the left click has a use.

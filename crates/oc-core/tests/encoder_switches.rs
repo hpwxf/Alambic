@@ -1,0 +1,642 @@
+//! One role per encoder switch (journal/D-new-encoder-switches): the right
+//! one enters what the left encoder picked, or does it; the left one leaves
+//! to where the page was opened from. Every page of the engine keeps it, and
+//! the submenu every applet shares.
+//!
+//! Each test drives the engine as the backends do: a tick per millisecond,
+//! a switch released some ticks after its press.
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test's panic is its failure report, helpers included"
+)]
+
+use oc_core::apps::contour::ContourApp;
+use oc_core::apps::diagnostic::DiagnosticApp;
+use oc_core::apps::melody::MelodyApp;
+use oc_core::apps::ratchet::RatchetApp;
+use oc_core::apps::{AppId, InputSource};
+use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::global::GlobalLine;
+use oc_core::modulation::{Assign, AssignLine, Source};
+use oc_core::patch::{PatchBuffers, PatchName, PatchRequest, PatchSlot, PatchStore, serve};
+use oc_core::patches::NameFocus;
+use oc_core::platform::{Button, CvChannel};
+use oc_core::routing::RouteRow;
+use oc_core::shared::SharedId;
+use oc_core::shared::cell::{CellId, CellKind, CellSettings};
+use oc_core::shared::clock::Ratio;
+use oc_core::shared::page::SharedLine;
+use oc_core::system::Line;
+use oc_core::testing::{MockEngine, PatchMemoryFlash, mock_engine, mock_engine_at_boot};
+use oc_core::wizard::{AVERAGE_TICKS, SETTLE_TICKS, Step};
+
+/// Ticks a switch stays down, and then up: past the debounce, short of a
+/// long press.
+const CLICK_TICKS: u32 = 5;
+
+/// Presses `button` for `down` ticks, then releases it: the highest level A
+/// carried meanwhile.
+fn press(engine: &mut MockEngine, button: Button, down: u32) -> i32 {
+    let mut highest = i32::MIN;
+    for (held, ticks) in [(true, down), (false, CLICK_TICKS)] {
+        engine.parts_mut().3.hold(button, held);
+        highest = highest.max(run(engine, ticks));
+    }
+    highest
+}
+
+/// Runs `ticks` ticks: the highest level A carried.
+fn run(engine: &mut MockEngine, ticks: u32) -> i32 {
+    let mut highest = i32::MIN;
+    for _ in 0..ticks {
+        engine.clock().advance(1_000);
+        highest = highest.max(engine.tick().cv_out[0]);
+    }
+    highest
+}
+
+fn right(engine: &mut MockEngine) {
+    press(engine, Button::RightEncoder, CLICK_TICKS);
+}
+
+fn left(engine: &mut MockEngine) {
+    press(engine, Button::LeftEncoder, CLICK_TICKS);
+}
+
+fn turn(engine: &mut MockEngine, encoder: usize, detents: i8) {
+    engine.parts_mut().3.turn(encoder, detents);
+    run(engine, 1);
+}
+
+fn running(id: AppId) -> MockEngine {
+    let mut engine = mock_engine(0);
+    engine.select_app(id);
+    run(&mut engine, 1);
+    engine
+}
+
+/// Opens the menu by its chord.
+fn open_menu(engine: &mut MockEngine) {
+    for down in [true, false] {
+        engine.parts_mut().3.hold(Button::Up, down);
+        engine.parts_mut().3.hold(Button::Down, down);
+        run(engine, CLICK_TICKS);
+    }
+    assert!(engine.menu_is_open());
+}
+
+/// Opens the routing page by a long `up`.
+fn open_routing(engine: &mut MockEngine) {
+    press(engine, Button::Up, LONG_PRESS_TICKS + 5);
+    assert!(engine.routing_is_open());
+}
+
+/// Opens the global page by a long `down`, its line `line` picked.
+fn open_global(engine: &mut MockEngine, line: GlobalLine) {
+    press(engine, Button::Down, LONG_PRESS_TICKS + 5);
+    assert!(engine.global_is_open());
+    while engine.global_page().line() != line {
+        turn(engine, 0, 1);
+    }
+}
+
+/// Whether the applet with the focus has the screen.
+fn on_the_applet(engine: &MockEngine) -> bool {
+    !(engine.menu_is_open()
+        || engine.replace_is_open()
+        || engine.routing_is_open()
+        || engine.global_is_open()
+        || engine.shared_is_open()
+        || engine.patches_is_open()
+        || engine.system_is_open()
+        || engine.calibration_is_open())
+}
+
+#[test]
+fn the_left_switch_leaves_the_menu_the_routing_page_and_the_global_page() {
+    type Open = fn(&mut MockEngine);
+    let pages: [(&str, Open); 3] = [
+        ("menu", open_menu),
+        ("routing", open_routing),
+        ("global", |engine| open_global(engine, GlobalLine::Setup)),
+    ];
+    for (name, open) in pages {
+        let mut engine = running(AppId::Ratchet);
+        open(&mut engine);
+        left(&mut engine);
+        assert!(on_the_applet(&engine), "{name}");
+        assert_eq!(engine.current_app(), AppId::Ratchet, "{name}");
+    }
+}
+
+#[test]
+fn the_right_switch_opens_each_page_of_the_global_page_and_the_left_one_comes_back() {
+    type IsOpen = fn(&MockEngine) -> bool;
+    let pages: [(GlobalLine, IsOpen); 4] = [
+        (GlobalLine::Shared, |engine| engine.shared_is_open()),
+        (GlobalLine::Patches, |engine| engine.patches_is_open()),
+        (GlobalLine::Setup, |engine| engine.system_is_open()),
+        (GlobalLine::Calibrate, |engine| engine.calibration_is_open()),
+    ];
+    for (line, is_open) in pages {
+        let mut engine = running(AppId::Ratchet);
+        open_global(&mut engine, line);
+        right(&mut engine);
+        assert!(is_open(&engine), "{line:?}");
+        left(&mut engine);
+        assert!(!is_open(&engine) && engine.global_is_open(), "{line:?}");
+        assert_eq!(engine.global_page().line(), line, "on the line it left");
+        left(&mut engine);
+        assert!(on_the_applet(&engine), "{line:?}");
+    }
+}
+
+#[test]
+fn exit_is_the_right_switch_s_and_goes_where_the_left_one_does() {
+    let mut engine = running(AppId::Ratchet);
+    open_global(&mut engine, GlobalLine::Exit);
+    right(&mut engine);
+    assert!(on_the_applet(&engine));
+
+    // The last line of each page, a detent back from the first.
+    for line in [GlobalLine::Shared, GlobalLine::Patches, GlobalLine::Setup] {
+        let mut engine = running(AppId::Ratchet);
+        open_global(&mut engine, line);
+        right(&mut engine);
+        turn(&mut engine, 0, -1);
+        right(&mut engine);
+        assert!(engine.global_is_open(), "{line:?}");
+    }
+}
+
+#[test]
+fn a_source_is_entered_from_the_list_and_left_back_to_it() {
+    let mut engine = running(AppId::Ratchet);
+    open_global(&mut engine, GlobalLine::Shared);
+    right(&mut engine);
+    turn(&mut engine, 0, 2);
+    right(&mut engine);
+    let shown = engine.shared_page().shown();
+    assert!(matches!(shown, Some(SharedId::Cell(_))), "{shown:?}");
+    left(&mut engine);
+    assert!(engine.shared_is_open());
+    assert_eq!(engine.shared_page().shown(), None);
+    assert_eq!(
+        engine.shared_page().line(),
+        SharedLine::Source(shown.unwrap())
+    );
+}
+
+/// `RATCHET` with its `CLOCK` on `input`, its routing page on that row.
+fn on_the_clock_row(input: InputSource) -> MockEngine {
+    let mut engine = running(AppId::Ratchet);
+    engine.apps_mut().set_input(0, 0, input).unwrap();
+    open_routing(&mut engine);
+    while engine.routing_page().selected(engine.apps()) != RouteRow::Input(0) {
+        turn(&mut engine, 0, 1);
+    }
+    engine
+}
+
+#[test]
+fn the_left_encoder_reaches_the_ratio_of_a_row_that_reads_the_clock() {
+    let ratio = |engine: &MockEngine| {
+        let spec = engine.apps().focused().input_ports()[0];
+        engine
+            .apps()
+            .inputs_at(0)
+            .unwrap()
+            .source(spec.kind, spec.lane)
+    };
+    let times = |pulses| InputSource::Clock(Ratio::times(pulses).unwrap());
+
+    let mut engine = on_the_clock_row(times(1));
+    assert!(
+        !engine.routing_page().on_ratio(),
+        "what the row reads first"
+    );
+    // A detent on: the ratio, the same row.
+    turn(&mut engine, 0, 1);
+    assert!(engine.routing_page().on_ratio());
+    let row = |engine: &MockEngine| engine.routing_page().selected(engine.apps());
+    assert_eq!(row(&engine), RouteRow::Input(0));
+    turn(&mut engine, 1, 3);
+    assert_eq!(ratio(&engine), Some(times(4)));
+    // Another: the next row. And back: the ratio, then what the row reads.
+    turn(&mut engine, 0, 1);
+    assert!(!engine.routing_page().on_ratio());
+    assert_ne!(row(&engine), RouteRow::Input(0));
+    turn(&mut engine, 0, -1);
+    assert!(engine.routing_page().on_ratio());
+    assert_eq!(row(&engine), RouteRow::Input(0));
+    turn(&mut engine, 0, -1);
+    assert!(!engine.routing_page().on_ratio());
+    assert_eq!(row(&engine), RouteRow::Input(0));
+    turn(&mut engine, 1, 1);
+    assert_eq!(ratio(&engine), Some(InputSource::ClockReset), "the source");
+
+    // A row that reads a jack has no such place, and a fast turn counts it
+    // where there is one: round the page, back where it started.
+    let mut engine = on_the_clock_row(InputSource::Jack(0));
+    turn(&mut engine, 0, 1);
+    assert!(!engine.routing_page().on_ratio());
+    assert_ne!(row(&engine), RouteRow::Input(0));
+    let mut engine = on_the_clock_row(times(1));
+    let app = engine.apps().focused();
+    let places = app.output_ports().len() + app.input_ports().len() + 1;
+    turn(&mut engine, 0, i8::try_from(places).unwrap());
+    assert_eq!(row(&engine), RouteRow::Input(0));
+    assert!(!engine.routing_page().on_ratio());
+
+    // Come back to from below, a row that reads a jack is on its source, and
+    // stays there as it is turned to the clock, then past it.
+    let mut engine = on_the_clock_row(InputSource::Jack(3));
+    turn(&mut engine, 0, 1);
+    turn(&mut engine, 0, -1);
+    assert_eq!(row(&engine), RouteRow::Input(0));
+    assert!(!engine.routing_page().on_ratio());
+    turn(&mut engine, 1, 1);
+    assert_eq!(ratio(&engine), Some(times(1)));
+    turn(&mut engine, 1, 1);
+    assert_eq!(ratio(&engine), Some(InputSource::ClockReset));
+
+    // Nor does a ratio left under the encoder outlive the clock it was of: a
+    // host gives the row a jack meanwhile.
+    let mut engine = on_the_clock_row(times(1));
+    turn(&mut engine, 0, 1);
+    engine
+        .apps_mut()
+        .set_input(0, 0, InputSource::Jack(3))
+        .unwrap();
+    turn(&mut engine, 1, 1);
+    turn(&mut engine, 1, 1);
+    assert_eq!(ratio(&engine), Some(InputSource::ClockReset));
+}
+
+#[test]
+fn the_right_switch_opens_what_a_row_reads_from_either_of_its_places() {
+    for detents in [0, 1] {
+        let mut engine = on_the_clock_row(InputSource::Clock(Ratio::ONE));
+        turn(&mut engine, 0, detents);
+        right(&mut engine);
+        assert!(engine.shared_is_open());
+        assert_eq!(engine.shared_page().shown(), Some(SharedId::Clock));
+        left(&mut engine);
+        assert!(engine.routing_is_open());
+        assert_eq!(engine.routing_page().on_ratio(), detents == 1);
+    }
+    // Nothing to enter on a jack.
+    let mut engine = on_the_clock_row(InputSource::Jack(0));
+    right(&mut engine);
+    assert!(engine.routing_is_open());
+}
+
+#[test]
+fn the_submenu_is_entered_by_the_right_switch_and_left_by_the_left_one() {
+    let mut engine = running(AppId::Ratchet);
+    let line = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();
+    right(&mut engine);
+    assert_eq!(line(&engine), Some(AssignLine::Input));
+    // A jack has no page to enter, and the submenu stays.
+    right(&mut engine);
+    assert_eq!(line(&engine), Some(AssignLine::Input));
+    left(&mut engine);
+    assert_eq!(line(&engine), None);
+    assert!(on_the_applet(&engine));
+    // Entered again, `CENTER`, the last field, is the right switch's.
+    right(&mut engine);
+    turn(&mut engine, 0, -1);
+    assert_eq!(line(&engine), Some(AssignLine::Center));
+    right(&mut engine);
+    assert_eq!(line(&engine), Some(AssignLine::Center));
+    left(&mut engine);
+    assert_eq!(line(&engine), None);
+}
+
+#[test]
+fn every_applet_enters_by_the_right_switch_and_leaves_by_the_left_one() {
+    // Every input reads a cell, whose page the right switch opens from the
+    // submenu: how deep a click went shows on any applet alike.
+    let cell = CellId::ALL[0];
+    let lfo = CellSettings {
+        kind: CellKind::Lfo,
+        ..CellSettings::DEFAULT
+    };
+    for id in AppId::ALL {
+        let mut engine = running(id);
+        engine.apps_mut().set_cell(cell, lfo).unwrap();
+        let read = Assign::starting(Some(Source::Global(cell)));
+        let count = engine.apps().focused().param_specs().len();
+        let inputs = (0..count)
+            .filter(|&index| engine.apps_mut().set_assign(0, index, read).is_ok())
+            .count();
+        let mut found = 0;
+        for line in 0..count {
+            right(&mut engine);
+            assert!(!engine.shared_is_open(), "{id:?} {line}");
+            right(&mut engine);
+            if engine.shared_is_open() {
+                found += 1;
+                left(&mut engine);
+                right(&mut engine);
+                assert!(engine.shared_is_open(), "{id:?} {line}: the submenu again");
+                left(&mut engine);
+                left(&mut engine);
+                right(&mut engine);
+                assert!(!engine.shared_is_open(), "{id:?} {line}: it was closed");
+                left(&mut engine);
+            }
+            assert!(on_the_applet(&engine), "{id:?} {line}");
+            turn(&mut engine, 0, 1);
+        }
+        assert_eq!(found > 0, inputs > 0, "{id:?}: {found} of {inputs}");
+    }
+}
+
+#[test]
+fn the_click_that_leaves_reaches_no_applet() {
+    // Held a while, as a hand does, short of a long press.
+    const HELD: u32 = 300;
+    type Open = fn(&mut MockEngine);
+    let pages: [(&str, Open); 4] = [
+        ("menu", open_menu),
+        ("routing", open_routing),
+        ("global", |engine| open_global(engine, GlobalLine::Setup)),
+        ("submenu", right),
+    ];
+    for (name, open) in pages {
+        // A burst by hand.
+        let mut engine = running(AppId::Ratchet);
+        open(&mut engine);
+        press(&mut engine, Button::LeftEncoder, HELD);
+        let ratchet = engine.app::<RatchetApp>();
+        assert_eq!(ratchet.assigning(), None, "{name}");
+        assert_eq!(ratchet.repeats_sent(), None, "{name}: a burst");
+        // A gate held by hand.
+        let mut engine = running(AppId::Contour);
+        // From `MODEL`, which has no submenu, to `ATTACK`.
+        turn(&mut engine, 0, 1);
+        let rest = run(&mut engine, 1);
+        open(&mut engine);
+        let highest = press(&mut engine, Button::LeftEncoder, HELD);
+        assert_eq!(engine.app::<ContourApp>().assigning(), None, "{name}");
+        assert_eq!(highest, rest, "{name}: a gate");
+        // The step editor.
+        let mut engine = running(AppId::Melody);
+        open(&mut engine);
+        press(&mut engine, Button::LeftEncoder, HELD);
+        assert!(!engine.app::<MelodyApp>().assigning(), "{name}");
+        assert_eq!(engine.app::<MelodyApp>().editing(), None, "{name}");
+    }
+    // And it does reach it once the page is gone.
+    let mut engine = running(AppId::Contour);
+    let rest = run(&mut engine, 1);
+    assert!(press(&mut engine, Button::LeftEncoder, HELD) > rest);
+    let mut engine = running(AppId::Diagnostic);
+    let mode = engine.app::<DiagnosticApp>().mode();
+    left(&mut engine);
+    assert_ne!(engine.app::<DiagnosticApp>().mode(), mode);
+}
+
+#[test]
+fn the_page_replace_is_left_as_cancel_does() {
+    let mut engine = running(AppId::Ratchet);
+    // Read by its neighbour: a link that a replacement would cut.
+    assert!(engine.select_app_at(1, AppId::Ratchet));
+    let read = InputSource::Lane { slot: 0, port: 0 };
+    engine.apps_mut().set_input(1, 0, read).unwrap();
+    assert_eq!(engine.apps().focus(), 0);
+    open_menu(&mut engine);
+    turn(&mut engine, 1, 1);
+    right(&mut engine);
+    assert!(engine.replace_is_open());
+    // `KEEP`, which the right switch would do.
+    turn(&mut engine, 1, -2);
+    left(&mut engine);
+    assert!(on_the_applet(&engine));
+    assert_eq!(engine.current_app(), AppId::Ratchet, "nothing replaced");
+}
+
+#[test]
+fn a_name_is_written_by_the_right_switch_and_left_by_the_left_one() {
+    let mut store = PatchStore::new(PatchMemoryFlash::erased(), Box::<PatchBuffers>::default());
+    let mut engine = running(AppId::Ratchet);
+    let (slot, name) = (PatchSlot::ALL[0], PatchName::from_text("AB"));
+    engine.request_patch(PatchRequest::Save(slot, name));
+    serve(&mut engine, Some(&mut store));
+    let edit = |engine: &mut MockEngine| {
+        open_global(engine, GlobalLine::Patches);
+        right(engine);
+        // `RENAME`, the last of its actions.
+        turn(engine, 1, 5);
+        right(engine);
+        assert!(engine.patch_page().editor().is_some());
+    };
+    edit(&mut engine);
+    // The letter shown is written, then left with the editor.
+    turn(&mut engine, 1, 1);
+    right(&mut engine);
+    let editor = engine.patch_page().editor().unwrap();
+    assert_eq!(editor.name(), PatchName::from_text("BB"));
+    assert_eq!(editor.focus(), NameFocus::Letter(1));
+    left(&mut engine);
+    assert!(engine.patch_page().editor().is_none());
+    assert!(engine.patches_is_open(), "back to the slots");
+    assert_eq!(
+        serve(&mut engine, Some(&mut store)),
+        None,
+        "nothing renamed"
+    );
+    left(&mut engine);
+    left(&mut engine);
+    assert!(on_the_applet(&engine));
+    // `DEL`, the last action, then `RENAME`, the first after the letters.
+    edit(&mut engine);
+    turn(&mut engine, 0, -1);
+    right(&mut engine);
+    let editor = engine.patch_page().editor().unwrap();
+    assert_eq!(editor.name(), PatchName::from_text("A"));
+    turn(&mut engine, 0, -2);
+    right(&mut engine);
+    assert!(engine.patch_page().editor().is_none());
+    assert!(serve(&mut engine, Some(&mut store)).is_some(), "renamed");
+}
+
+#[test]
+fn a_patch_is_acted_on_by_the_right_switch_alone() {
+    let mut engine = running(AppId::Ratchet);
+    open_global(&mut engine, GlobalLine::Patches);
+    right(&mut engine);
+    left(&mut engine);
+    assert_eq!(engine.take_patch_request(), None, "nothing saved");
+    assert!(engine.global_is_open());
+    right(&mut engine);
+    right(&mut engine);
+    assert!(
+        matches!(engine.take_patch_request(), Some(PatchRequest::Save(..))),
+        "SAVE, all an empty slot offers"
+    );
+    assert!(engine.patches_is_open());
+}
+
+#[test]
+fn setup_is_saved_by_the_right_switch_and_left_as_it_was_by_the_left_one() {
+    let mut engine = running(AppId::Ratchet);
+    let contrast = engine.settings().display.contrast;
+    let change = |engine: &mut MockEngine| {
+        open_global(engine, GlobalLine::Setup);
+        right(engine);
+        assert_eq!(engine.system().line(), Line::Contrast);
+        turn(engine, 1, -2);
+        assert_ne!(engine.settings().display.contrast, contrast);
+        while engine.system().line() != Line::Save {
+            turn(engine, 0, 1);
+        }
+    };
+    change(&mut engine);
+    left(&mut engine);
+    assert!(engine.global_is_open());
+    assert_eq!(engine.settings().display.contrast, contrast);
+    assert!(!engine.take_save_request());
+    left(&mut engine);
+    change(&mut engine);
+    right(&mut engine);
+    assert!(on_the_applet(&engine), "a save goes back to the applet");
+    assert_ne!(engine.settings().display.contrast, contrast);
+    assert!(engine.take_save_request());
+}
+
+/// The wizard, opened from the global page.
+fn wizard() -> MockEngine {
+    let mut engine = running(AppId::Ratchet);
+    open_global(&mut engine, GlobalLine::Calibrate);
+    right(&mut engine);
+    assert!(engine.calibration_is_open());
+    engine
+}
+
+#[test]
+fn the_wizard_asks_before_it_drops_what_was_measured() {
+    // Nothing measured: left at once, whatever the step.
+    let mut engine = wizard();
+    press(&mut engine, Button::Down, CLICK_TICKS);
+    assert_eq!(engine.wizard().step(), Step::DacLow(0));
+    left(&mut engine);
+    assert!(engine.global_is_open());
+
+    let mut engine = wizard();
+    let before = *engine.settings();
+    press(&mut engine, Button::Down, CLICK_TICKS);
+    turn(&mut engine, 1, 3);
+    let adjusted = *engine.settings();
+    assert_ne!(adjusted, before);
+    left(&mut engine);
+    assert!(engine.calibration_is_open(), "asked first");
+    assert_eq!(*engine.settings(), adjusted, "and nothing lost");
+    // Anything else thinks better of it.
+    for think in [
+        |engine: &mut MockEngine| turn(engine, 1, 1),
+        |engine: &mut MockEngine| turn(engine, 0, 1),
+        right,
+        |engine: &mut MockEngine| {
+            press(engine, Button::Down, CLICK_TICKS);
+        },
+        |engine: &mut MockEngine| {
+            press(engine, Button::Up, CLICK_TICKS);
+        },
+    ] {
+        think(&mut engine);
+        left(&mut engine);
+        assert!(engine.calibration_is_open(), "asked again");
+    }
+    left(&mut engine);
+    assert!(engine.global_is_open());
+    assert_eq!(*engine.settings(), before, "what was in force");
+    assert!(!engine.take_save_request());
+
+    // A first reading of the gain sets nothing yet, and took a cable.
+    let mut engine = wizard();
+    while engine.wizard().step() != Step::AdcLow {
+        press(&mut engine, Button::Down, CLICK_TICKS);
+    }
+    run(&mut engine, SETTLE_TICKS + AVERAGE_TICKS);
+    right(&mut engine);
+    assert_eq!(*engine.settings(), before);
+    left(&mut engine);
+    assert!(engine.calibration_is_open(), "asked for a reading too");
+    left(&mut engine);
+    assert!(engine.global_is_open());
+}
+
+#[test]
+fn a_page_opened_at_power_up_is_left_for_the_applet() {
+    for buttons in [&[Button::LeftEncoder][..], &[Button::Up, Button::Down]] {
+        let mut engine = mock_engine_at_boot(0);
+        for &button in buttons {
+            engine.parts_mut().3.hold(button, true);
+        }
+        while !(engine.calibration_is_open() || engine.system_is_open()) {
+            run(&mut engine, 100);
+        }
+        for &button in buttons {
+            engine.parts_mut().3.hold(button, false);
+        }
+        run(&mut engine, CLICK_TICKS);
+        assert!(
+            !on_the_applet(&engine),
+            "{buttons:?}: the gesture's release"
+        );
+        left(&mut engine);
+        assert!(on_the_applet(&engine), "{buttons:?}");
+    }
+}
+
+#[test]
+fn center_is_applied_to_a_cell_whose_page_stays_shut() {
+    let mut engine = running(AppId::Ratchet);
+    let lfo = CellSettings {
+        kind: CellKind::Lfo,
+        rate_mhz: 5_000,
+        ..CellSettings::DEFAULT
+    };
+    let cell = CellId::ALL[0];
+    engine.apps_mut().set_cell(cell, lfo).unwrap();
+    let read = Assign::starting(Some(Source::Global(cell)));
+    engine.apps_mut().set_assign(0, 0, read).unwrap();
+    right(&mut engine);
+    run(&mut engine, 500);
+    turn(&mut engine, 0, -1);
+    let line = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();
+    assert_eq!(line(&engine), Some(AssignLine::Center));
+    right(&mut engine);
+    assert!(!engine.shared_is_open());
+    assert_ne!(engine.apps().assign(0, 0).unwrap(), read, "centred");
+    // From any other field, its page.
+    turn(&mut engine, 0, -1);
+    right(&mut engine);
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
+}
+
+#[test]
+fn a_volt_on_a_jack_is_still_centred_from_the_submenu() {
+    let mut engine = running(AppId::Ratchet);
+    right(&mut engine);
+    turn(&mut engine, 1, 1);
+    for level in [0, 3_000, 0, 3_000] {
+        engine.parts_mut().0.patch(CvChannel::One, level);
+        run(&mut engine, 200);
+    }
+    let shift = |engine: &MockEngine| {
+        let host = engine.apps();
+        host.assign(0, 0).unwrap().shift_mv
+    };
+    let before = shift(&engine);
+    turn(&mut engine, 0, -1);
+    assert_eq!(
+        engine.app::<RatchetApp>().assigning(),
+        Some(AssignLine::Center)
+    );
+    right(&mut engine);
+    assert_ne!(shift(&engine), before);
+}

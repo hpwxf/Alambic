@@ -443,8 +443,8 @@ impl RatchetApp {
         assigned: &mut AssignmentsMut<'_>,
     ) -> [MilliVolts; CV_CHANNELS] {
         // By hand: the left switch, `up` and `down` being the panel's
-        // (journal/D-046); in the submenu it opens the page of the cell the
-        // setting reads (journal/D-new-shared-sources).
+        // (journal/D-046); in the submenu it closes it
+        // (journal/D-new-encoder-switches).
         let by_hand = !self.assign_menu.is_open() && input.buttons.pressed(Button::LeftEncoder);
         self.follow_panel(input, assigned);
         let elapsed = input.elapsed_micros;

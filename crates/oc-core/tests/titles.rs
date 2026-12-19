@@ -113,7 +113,7 @@ fn the_pages_of_the_global_page_draw_their_titles_proportional() {
             engine.parts_mut().3.turn(0, 1);
             settle(&mut engine);
         }
-        hold(&mut engine, &[Button::LeftEncoder], 5);
+        hold(&mut engine, &[Button::RightEncoder], 5);
         assert!(
             engine.patches_is_open()
                 || engine.shared_is_open()

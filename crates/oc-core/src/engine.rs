@@ -37,7 +37,7 @@ use crate::playback::Patch;
 use crate::profile::{Profile, Stage};
 use crate::render_cache::RenderCache;
 use crate::replace::{Choice, ReplacePage};
-use crate::routing::RoutingPage;
+use crate::routing::{RoutingOutcome, RoutingPage};
 use crate::screensaver::Screensaver;
 use crate::settings::Settings;
 use crate::shared::SharedId;
@@ -189,6 +189,10 @@ pub struct Engine<A, O, D, C, K, S> {
     patches: PatchPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
+    /// What the settings screen and the wizard are left for, nothing kept: the
+    /// global page they were opened from, its line still picked, or the applet
+    /// after a power-up gesture.
+    opened_from: Screen,
     /// Raw ADC code of each input on the last tick, for the wizard.
     raw_codes: [u16; CV_CHANNELS],
     buttons: ButtonReader,
@@ -324,6 +328,7 @@ where
             patches: PatchPage::new(),
             system: SystemScreen::new(),
             wizard: CalibrationWizard::new(),
+            opened_from: Screen::App,
             raw_codes: [0; CV_CHANNELS],
             buttons: ButtonReader::new(),
             boot_buttons: ButtonEvents::default(),
@@ -782,6 +787,7 @@ where
                         self.apps.select(chosen);
                         self.screen = Screen::App;
                     }
+                    Some(MenuOutcome::Close) => self.screen = Screen::App,
                     None => {}
                 }
             }
@@ -831,12 +837,8 @@ where
                     self.open_global();
                 } else if self.move_focus(&snapshot.buttons) {
                     self.routing.open();
-                } else if let Some(source) = self.routing.press(&snapshot.buttons, &self.apps) {
-                    self.shared.open_on(source, Origin::Routing);
-                    self.screen = Screen::Shared;
                 } else {
-                    self.routing
-                        .update(snapshot.controls.encoder_delta, &mut self.apps);
+                    self.route_routing(snapshot);
                 }
             }
             Screen::Splash => {}
@@ -986,8 +988,24 @@ where
         }
     }
 
-    /// Drives the global settings page: a long `down` or its `EXIT` closes
-    /// it, a click opens the page of its line (journal/D-054).
+    /// Drives the routing page: the left switch closes it, the right one
+    /// opens the shared source its row reads (journal/D-new-encoder-switches).
+    fn route_routing(&mut self, snapshot: &InputSnapshot) {
+        match self.routing.press(&snapshot.buttons, &self.apps) {
+            Some(RoutingOutcome::Open(source)) => {
+                self.shared.open_on(source, Origin::Routing);
+                self.screen = Screen::Shared;
+            }
+            Some(RoutingOutcome::Close) => self.screen = Screen::App,
+            None => self
+                .routing
+                .update(snapshot.controls.encoder_delta, &mut self.apps),
+        }
+    }
+
+    /// Drives the global settings page: a long `down`, its `EXIT` or the left
+    /// switch closes it, the right one opens the page of its line
+    /// (journal/D-054).
     fn route_global(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
             self.screen = Screen::App;
@@ -999,12 +1017,14 @@ where
         {
             Some(GlobalOutcome::OpenSetup) => {
                 self.system.open(self.settings, Line::Contrast);
+                self.opened_from = Screen::Global;
                 self.screen = Screen::System;
             }
             // From the settings in force; discarding goes back to them
             // (journal/D-054, revision of 2026-12-05).
             Some(GlobalOutcome::OpenCalibration) => {
                 self.wizard.open(self.settings, self.settings);
+                self.opened_from = Screen::Global;
                 self.screen = Screen::Calibration;
             }
             Some(GlobalOutcome::ResetPatch) => {
@@ -1029,7 +1049,7 @@ where
     }
 
     /// Drives the shared sources' page: a long `down` closes it as it does
-    /// the global page, the right switch goes back to where it was opened
+    /// the global page, the left switch goes back to where it was opened
     /// from (journal/D-new-shared-sources).
     fn route_shared(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
@@ -1047,7 +1067,8 @@ where
     }
 
     /// Drives the patch page: a long `down` closes it as it does the global
-    /// page it opened from, `EXIT` goes back to that page (journal/D-060).
+    /// page it opened from, `EXIT` and the left switch go back to that page
+    /// (journal/D-060).
     fn route_patches(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
             self.screen = Screen::App;
@@ -1092,7 +1113,7 @@ where
             }
             Some(SystemOutcome::Exit(settings)) => {
                 self.settings = settings;
-                self.screen = Screen::App;
+                self.screen = self.opened_from;
             }
             None => self.settings = *self.system.draft(),
         }
@@ -1109,7 +1130,7 @@ where
             }
             Some(WizardOutcome::Discard(settings)) => {
                 self.settings = settings;
-                self.screen = Screen::App;
+                self.screen = self.opened_from;
             }
             None => self.settings = *self.wizard.draft(),
         }

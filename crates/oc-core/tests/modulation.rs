@@ -147,7 +147,7 @@ fn the_editor_turns_each_field_within_its_bounds() {
 }
 
 #[test]
-fn a_click_closes_the_editor_or_centres_on_center() {
+fn the_left_click_closes_the_editor_the_right_one_centres() {
     let mut panel = Panel::new();
     panel.turn_line(AssignLine::Input, 1);
     for cv in [-3_600, 4_900] {
@@ -165,10 +165,14 @@ fn a_click_closes_the_editor_or_centres_on_center() {
     assert!(panel.open, "down is the panel's (journal/D-046)");
     panel.turn_line(AssignLine::Input, 0);
     panel.press(1);
-    assert!(!panel.open, "a click off CENTER closes");
+    assert!(panel.open, "a right click off CENTER closes nothing");
+    panel.press(0);
+    assert!(!panel.open, "a left click closes");
     let mut panel = Panel::new();
-    panel.press(1);
-    assert!(!panel.open, "a click elsewhere closes");
+    panel.turn_line(AssignLine::Center, 0);
+    panel.press(0);
+    assert!(!panel.open, "on CENTER too");
+    assert_eq!(panel.assign.scale_percent, 100, "and applies nothing");
 }
 
 #[test]

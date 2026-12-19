@@ -93,11 +93,11 @@ fn go_to_global(engine: &mut MockEngine, line: GlobalLine) {
     }
 }
 
-/// Opens the global page's `line` with a left click.
+/// Opens the global page's `line` with a right click.
 fn open_from_global(engine: &mut MockEngine, line: GlobalLine) {
     open_global(engine);
     go_to_global(engine, line);
-    click(engine, Button::LeftEncoder, None);
+    click(engine, Button::RightEncoder, None);
 }
 
 /// Whether `RATCHET`'s CV submenu stayed shut: nothing reached it.
@@ -125,10 +125,16 @@ fn the_click_that_launches_from_the_menu_stays_the_menu_s() {
 }
 
 #[test]
-fn the_click_on_the_global_page_s_exit_stays_the_page_s() {
+fn the_click_that_leaves_the_global_page_stays_the_page_s() {
+    let mut engine = running(AppId::Ratchet);
+    open_from_global(&mut engine, GlobalLine::Exit);
+    assert!(!engine.global_is_open());
+    ratchet_untouched(&engine);
+
     let mut engine = running(AppId::Diagnostic);
     let mode = engine.app::<DiagnosticApp>().mode();
-    open_from_global(&mut engine, GlobalLine::Exit);
+    open_global(&mut engine);
+    click(&mut engine, Button::LeftEncoder, None);
     assert!(!engine.global_is_open());
     assert_eq!(
         engine.app::<DiagnosticApp>().mode(),
@@ -160,21 +166,28 @@ fn the_click_that_loads_a_patch_from_the_patch_page_stays_the_page_s() {
 #[test]
 fn the_click_that_leaves_setup_stays_the_settings_screen_s() {
     for line in [Line::Save, Line::Exit] {
-        let mut engine = running(AppId::Diagnostic);
-        let mode = engine.app::<DiagnosticApp>().mode();
+        let mut engine = running(AppId::Ratchet);
         open_from_global(&mut engine, GlobalLine::Setup);
         assert!(engine.system_is_open());
         while engine.system().line() != line {
             turn(&mut engine, 0, 1);
         }
-        click(&mut engine, Button::LeftEncoder, None);
+        click(&mut engine, Button::RightEncoder, None);
         assert!(!engine.system_is_open(), "{line:?} closes the screen");
-        assert_eq!(
-            engine.app::<DiagnosticApp>().mode(),
-            mode,
-            "the left tap on {line:?} changed the applet's mode"
-        );
+        ratchet_untouched(&engine);
     }
+    let mut engine = running(AppId::Diagnostic);
+    let mode = engine.app::<DiagnosticApp>().mode();
+    open_from_global(&mut engine, GlobalLine::Setup);
+    click(&mut engine, Button::LeftEncoder, None);
+    assert!(!engine.system_is_open());
+    click(&mut engine, Button::LeftEncoder, None);
+    assert!(!engine.global_is_open(), "back to the applet, page by page");
+    assert_eq!(
+        engine.app::<DiagnosticApp>().mode(),
+        mode,
+        "a left tap that left a page changed the applet's mode"
+    );
 }
 
 #[test]

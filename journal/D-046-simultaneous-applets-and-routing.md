@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-19 (last revision, [R-new-clock-rows](#r-new-clock-rows)) |
+| **Date** | 2026-12-19 (last revision, [R-new-routing-left](#r-new-routing-left)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28 |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
 
 ## 1. Context
@@ -113,8 +113,8 @@ D-024).
 * a long press (1 s, `LONG_PRESS_TICKS`) on `up` opens and closes the routing page;
 * a long press on `down` opens and closes the global settings page (D-054);
 * the chord opens the menu, which replaces the applet of the slot with the focus;
-* the apps lose `up` / `down`: `RATCHET`'s manual burst on the left encoder's click, outside its submenu, where that
-  click opens the cell read (D-new-shared-sources), the submenu closed by the right click.
+* the apps lose `up` / `down`: `RATCHET`'s manual burst on the left encoder's click, outside its submenu, which that
+  click closes (D-035).
 
 **The indicator** ([R4](#r4), [R8](#r8), [R10](#r10)): drawn by the engine after the app, always, at the title's
 common place, as wide as the scroll bar (`SCROLL_WIDTH`): the focus across the width, a dot for a slot running an
@@ -124,9 +124,10 @@ applet, nothing for `-`; on the routing page too. The title is at `LIST_LEFT` on
 one row per port, outputs then inputs; the left encoder picks the row (wrapping), the right one turns the value and
 stops at both ends. An output goes `OFF`, then the free jacks; an input goes `OFF`, showing its `Rest` (`OFF`,
 `OPEN`, `=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, the cells that give a level, the instances'
-ports (D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). On a row that reads the clock, its ratio is drawn after it (`CLKx4`): the
-right click gives the right encoder to the ratio, the ratio then lit, and another gives it back; the left click opens
-the page of the clock or the cell read, which comes back to the same row. A pictogram of the signal heads each row (`gfx::pictogram`): a sine for `Audio`, a
+ports (D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). On a row that reads the clock, its ratio is drawn after it (`CLKx4`),
+a place of its own for the left encoder, the next one after the row's source, the ratio then lit alone and turned by
+the right encoder. The right click opens the page of the clock or the cell read, which comes back to the same row; the
+left one closes the routing page (D-new-encoder-switches, [R-new-routing-left](#r-new-routing-left)). A pictogram of the signal heads each row (`gfx::pictogram`): a sine for `Audio`, a
 staircase for `Cv`, a pulse for a trigger input.
 
 **The probe** ([R6](#r6), [R10](#r10)): requests on an app name a target (`Target::App`, `Target::Instance`);
@@ -335,3 +336,12 @@ page or patches.
   number means nothing to a port.
 * The text wrote the list of an input as the jacks alone, `OFF` first or not being left unsaid; it now gives the
   whole order, with the ports of D-048.
+
+<a id="r-new-routing-left"></a>
+
+### R-new-routing-left — 2026-12-19: the left click leaves the routing page, the ratio has its place
+
+* The left click opened the source a row reads, the right one switched the right encoder between the row's source and its
+  ratio. The right click now opens, the left one leaves (D-new-encoder-switches), so the ratio is reached by the left
+  encoder instead: a detent after the source of a row that reads the clock, one before the next row. Back from the next
+  row, the ratio comes first.

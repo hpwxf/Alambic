@@ -43,10 +43,20 @@ fn select(engine: &mut MockEngine, setting: Setting) {
     }
 }
 
-/// Clicks the right encoder: the switch opens and closes the input submenu.
+/// Clicks the right encoder, whose switch opens the input submenu.
 fn click(engine: &mut MockEngine) {
+    press(engine, Button::RightEncoder);
+}
+
+/// Clicks the left encoder, whose switch closes the input submenu.
+fn close(engine: &mut MockEngine) {
+    press(engine, Button::LeftEncoder);
+}
+
+/// Presses `button` and releases it.
+fn press(engine: &mut MockEngine, button: Button) {
     for down in [true, true, true, true, false, false, false, false] {
-        engine.parts_mut().3.hold(Button::RightEncoder, down);
+        engine.parts_mut().3.hold(button, down);
         step(engine);
     }
 }
@@ -78,7 +88,7 @@ fn assign(engine: &mut MockEngine, setting: Setting, cv: i8, effect: Effect) {
         Effect::Mul => 1,
     };
     turn_line(engine, AssignLine::Effect, effect_turns);
-    click(engine);
+    close(engine);
     assert_eq!(engine.app::<SupersawApp>().assigning(), None);
 }
 

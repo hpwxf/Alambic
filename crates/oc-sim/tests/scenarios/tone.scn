@@ -31,6 +31,6 @@ ticks 376
 276 button right down
 282 button right up
 296 encoder 2 +1
-306 button right down
-312 button right up
+306 button left down
+312 button left up
 326 cv 1 500

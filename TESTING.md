@@ -136,7 +136,8 @@ Covers, from `crates/oc-core/tests/`:
   `Engine::tick`: the `up`+`down` chord opens and closes it without either
   button firing its own action, navigation with the buttons (across the
   categories), the left encoder (the category) and the right one (the app in
-  it), launching from the right encoder press only, the running applet keeping its
+  it), launching from the right encoder press and closing from the left one, the
+  running applet keeping its
   outputs live while the menu is up, menu input never reaching that applet, and
   app state surviving a switch away and back.
 * `replace.rs` — the page `REPLACE` through `Engine::tick` (journal/D-048):
@@ -144,6 +145,11 @@ Covers, from `crates/oc-core/tests/`:
   slot with links and on no other, `CANCEL` picked first, `KEEP` leaving the
   others reading the slot, `UNPLUG` setting their inputs to `OFF` and
   freeing their assignments, `CANCEL` and the chord changing nothing.
+* `encoder_switches.rs` — one role per encoder switch (journal/
+  D-new-encoder-switches), through `Engine::tick`: on every page of the engine
+  and in the submenu of every applet, the right one enters or does what is
+  picked, the left one leaves to where the page was opened from; the click
+  that leaves never reaches the applet, not even as a switch held.
 * `splash.rs` — the boot animation and the gate that holds the outputs at rest
   until it finishes.
 * `audio.rs` — the voice against `f64` (the sine within one step of 2^15, the
@@ -963,7 +969,7 @@ both modes by ear. Then check `GATE` (repeats only while `TR1` stays high),
 their places), and an input: click the right encoder on `FIRST`, turn
 `INPUT` to `CV2`, then put a volt on `CV2`: the `CV` bar's block moves to
 +1 V, the frame's top edge shows the interval halved (and so do the repeats
-once the submenu is closed: click again), the `VAL` bar a band
+once the submenu is closed, by the left encoder's click), the `VAL` bar a band
 from the panel's 100 ms to it. In the submenu, set `SCALE` to x0.50 (the
 `CV` bar's block and band shrink to +0.5 V, the reading's stroke stays at
 +1 V; the interval now about 71 ms), `MAX` to +0.5 V (a bracket on the `CV` bar; back
@@ -1344,11 +1350,11 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 1. Hold `down` one second: the global page lists
    `CLOCK & SHARED PARAMETERS`, whole to its last letter, `PATCH SAVE/LOAD`,
    `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`,
-   and `SETUP` no longer has a `CALIBRATE` line. The right encoder's click
-   does nothing on this page; the left encoder's on `EXIT` goes back to the
-   applet. Click `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
-   then `EXIT`, which the left encoder's click leaves and the right one's
-   does not.
+   and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
+   goes back to the applet from any line, the right one's from `EXIT`. Click
+   `PATCH SAVE/LOAD` with the right encoder: eight lines `1 ----` to `8 ----`,
+   then `EXIT`; the left encoder's click goes back to the global page, from
+   a slot too, which it leaves as it was.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
@@ -1359,14 +1365,14 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
    second click writes. `DEL` asks the same way and empties the line.
 5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
-   video; turn the right encoder and click it to write letters; the actions
-   take the left encoder's click, the right one's doing nothing there: `DEL`
-   takes the last letter off, `RENAME` stores the name, `CANCEL` leaves it as
-   it was.
+   video; turn the right encoder and click it to write letters; its click does
+   the actions too: `DEL` takes the last letter off, `RENAME` stores the name,
+   `CANCEL` leaves it as it was, and so does the left encoder's click, from
+   `RENAME` as from a letter.
 6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
    it starts with every slot empty.
-7. `PATCH RESET` on the global page, clicked with the left encoder: `SURE?`,
+7. `PATCH RESET` on the global page, clicked with the right encoder: `SURE?`,
    a turn cancels it, a second click empties every slot (`-`), `PATCH RESET`
    shown on screen; the patch page still lists every patch, and a power cycle loads
    the last one again.
@@ -1554,7 +1560,7 @@ into drum voices or a scope.
 A patch of several applets playing (outputs into a scope, clocks on the
 trigger inputs), the screensaver started over it.
 
-1. Hold `down`, pick `SCREENSAVER` with the left encoder, click: the still's
+1. Hold `down`, pick `SCREENSAVER` with the left encoder, click the right one: the still's
    gourd, its liquid and the fire, moving smoothly at 20 frames a second, no
    tearing, no band out of step. The outputs and their timing on the scope do
    not change from what they were under the applet's screen.
@@ -1627,13 +1633,14 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 
 1. The internal clock: `RATCHET` in slot 1, `BURST` on A, a scope on it. Its
    routing page (long `up`): `CLOCK` turned past `TR4` reads `CLKx1`, then
-   `RST`. On `CLK`, the right click lights `x1`; turned to `x4`, A gives
-   eight bursts a second, with nothing plugged into `TR1`.
-2. The clock's page from there: the left click on the row opens `CLK`; `BPM`
-   turned from 120 to 60 halves what A gives as it turns. The right click
-   comes back to `RATCHET`'s routing page, the same row picked. The same page
-   from a long `down`, `CLOCK & SHARED PARAMETERS`, a left click on `CLK`:
-   its right click goes back to `SHARED PARAMETERS`, then to the global page.
+   `RST`. On `CLK`, the left encoder's next detent lights `x1`; turned to
+   `x4`, A gives eight bursts a second, with nothing plugged into `TR1`.
+2. The clock's page from there: the right click on the row opens `CLK`; `BPM`
+   turned from 120 to 60 halves what A gives as it turns. The left click
+   comes back to `RATCHET`'s routing page, the same row picked, and another to
+   its screen, no burst fired. The same page from a long `down`,
+   `CLOCK & SHARED PARAMETERS`, a right click on `CLK`: its left click goes
+   back to `SHARED PARAMETERS`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.
    The wave unplugged: A stops within four periods; plugged back, it starts
@@ -1647,8 +1654,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    (48 Hz), `PPB` 24, `MELODY` 16 steps on `CLKx4` beside the source's own
    sixteenths on a scope: in phase after ten minutes.
 6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
-   `LENGTH` of each set to `G1:NEW` in its submenu, the left click there,
-   `KIND` on `NUM`, `VALUE` 16, the right click. Both loop over 16 steps;
+   `LENGTH` of each set to `G1:NEW` in its submenu, the right click there,
+   `KIND` on `NUM`, `VALUE` 16, the left click. Both loop over 16 steps;
    `G1` turned to 12 from `SHARED PARAMETERS`: both over 12.
 7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
    on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
@@ -1656,7 +1663,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    200 ms, longer than a step, every note is still struck.
 8. A modulation made on the spot: `ACIDITY`'s `CUTOFF`, its submenu, the
    input turned to the free cell, `KIND` on `LFO`, `SYNC` on `CLK`, `RATE`
-   `/4`: the filter sweeps once a bar; the right click is back in the submenu,
+   `/4`: the filter sweeps once a bar; the left click is back in the submenu,
    `SCALE` then sets how deep.
 9. A CV held, then opened: the clock's `RESET` back to `OFF`, `ACIDITY`'s
    `GATE` on `TR2` and its `ACC` on `OFF`; an external sequencer's CV on CV1
@@ -1723,28 +1730,38 @@ its sleeve, so the sign reads directly.
 5. In **RAMP** mode, confirm on a scope or by ear (through a VCA/audio
    interface) that the four outputs are a saw wave roughly a quarter-period
    apart, per Level 1's `the_four_ramp_channels_are_a_quarter_period_apart`.
+6. The switches' roles (journal/D-new-encoder-switches): `CONTOUR` in a slot,
+   `ENV` on A, a scope on it. The right encoder's click on `ATTACK` opens its
+   submenu, the left one's closes it. Open the app menu, the routing page, then
+   the global page, and leave each with the left encoder, held half a second as
+   it closes the page: A stays at rest. Pressed again on `CONTOUR`'s screen, it
+   opens the gate.
 
 ### 9.5b — System settings
 
 1. Hold `down` one second: the global settings page opens (journal/D-054),
    the app still playing; hold it again, it closes; the app menu no longer
-   lists `SETUP`. Open the page again and click the left encoder on
+   lists `SETUP`. Open the page again and click the right encoder on
    `SETUP`: the settings screen opens and the app keeps playing behind it
    (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
    a few milliseconds while it writes the flash, no more.
 2. On `CONTRAST`, turn the right encoder: the panel brightens and dims at
    once. On `SCR ROTATE`, one detent turns the whole picture upside down; on
    `SCR SHIFT`, the picture moves sideways one column per detent.
-3. On `ENC LEFT`, reverse the left encoder, click `EXIT` with the left
-   encoder (the right one's click does nothing there): nothing is kept.
-   Do it again and click `SAVE`: in the diagnostic applet (picked from the
+3. On `ENC LEFT`, reverse the left encoder, then click it there: the global
+   page is back, and nothing is kept. Do it again, and click `SAVE` with the
+   right encoder: in the diagnostic applet (picked from the
    app menu) the left encoder
    now moves the channel selection the other way, the screen shows
    `SETTINGS SAVED` for a second and a half, and the USB log prints
    `settings saved`. Power-cycle: the setting is still there, and the boot
    log reads `settings: Loaded`.
 4. Power-cycle holding the left encoder switch until the splash screen ends:
-   the calibration wizard opens. Power-cycle holding `up` + `down`: they
+   the calibration wizard opens, and stays open as the switch is let go; a
+   click of it then goes to the applet. From `CALIBRATE` on the global page,
+   step to output A's −3 V and turn the right encoder: the left one's click
+   asks, `PUSH L AGAIN TO LEAVE`, a turn stays, two clicks in a row go back to
+   the global page, the output as before. Power-cycle holding `up` + `down`: they
    open in `SAFE MODE`, upright and with the encoders as wired, and the app
    menu does not open.
 

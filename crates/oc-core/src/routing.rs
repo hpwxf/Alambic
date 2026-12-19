@@ -16,9 +16,10 @@
 //! encoder stops at the ends rather than wrapping round, so a quick turn
 //! down always lands on `OFF`, first, and one up on the last free jack.
 //!
-//! On a row that reads the clock, the right switch gives the right encoder
-//! to its ratio (`CLKx4`), and back; the left one opens the own page of the
-//! clock or of the cell the row reads ([`crate::shared::page`]).
+//! A row that reads the clock has a second place, its ratio (`CLKx4`), a
+//! detent on for the left encoder. The right switch opens the own page of the
+//! clock or of the cell the row reads ([`crate::shared::page`]), the left one
+//! leaves (journal/D-new-encoder-switches).
 //!
 //! Each row starts with a pictogram of the signal its port carries: a sine
 //! for a sound, a staircase for a control voltage, a pulse for a trigger
@@ -78,6 +79,15 @@ pub enum RouteRow {
     Output(usize),
     /// Input port `n` of the applet.
     Input(usize),
+}
+
+/// What a click asks the engine to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoutingOutcome {
+    /// Open the page of the shared source the row picked reads.
+    Open(SharedId),
+    /// Close the page, back to the applet.
+    Close,
 }
 
 /// The routing page.
@@ -154,35 +164,44 @@ impl RoutingPage {
         self.on_ratio
     }
 
-    /// Feeds one tick of the encoders' switches: the right one gives the
-    /// right encoder to the ratio of a row that reads the clock, and back;
-    /// the left one asks for the page of the shared source the row picked
-    /// reads.
-    pub fn press(&mut self, buttons: &ButtonEvents, host: &AppHost) -> Option<SharedId> {
-        if buttons.pressed(Button::RightEncoder) {
-            self.on_ratio = !self.on_ratio && self.ratio(host).is_some();
+    /// Feeds one tick of the encoders' switches: the left one closes the
+    /// page, the right one opens the shared source the row picked reads.
+    #[must_use]
+    pub fn press(&self, buttons: &ButtonEvents, host: &AppHost) -> Option<RoutingOutcome> {
+        if buttons.pressed(Button::LeftEncoder) {
+            return Some(RoutingOutcome::Close);
         }
         let RouteRow::Input(port) = self.selected(host) else {
             return None;
         };
         Self::source(host, port)
             .and_then(SharedId::of)
-            .filter(|_| buttons.pressed(Button::LeftEncoder))
+            .filter(|_| buttons.pressed(Button::RightEncoder))
+            .map(RoutingOutcome::Open)
     }
 
-    /// Feeds one tick of encoder movement: the left one picks a row,
-    /// wrapping; the right one turns the row picked by as many steps.
+    /// Moves a place on, or back: from a row that reads the clock to its
+    /// ratio, else to the next row, round (journal/D-069).
+    fn walk(&mut self, step: i32, host: &AppHost) {
+        let on = step > 0;
+        if self.on_ratio == on || self.ratio(host).is_none() {
+            self.cursor = Walk::round(Self::len(host)).moved(self.cursor, step);
+            self.ratio = Ratio::ONE;
+            // From the next row, its ratio comes first.
+            self.on_ratio = !on && self.ratio(host).is_some();
+        } else {
+            self.on_ratio = on;
+        }
+    }
+
+    /// Feeds one tick of encoder movement: the left one picks a row, or the
+    /// ratio of one, wrapping; the right one turns it by as many steps.
     pub fn update(&mut self, deltas: [i8; 2], host: &mut AppHost) {
-        let len = Self::len(host);
-        if len == 0 {
+        if Self::len(host) == 0 {
             return;
         }
-        // One list scrolling on one screen: round
-        // (journal/D-069).
-        self.cursor = Walk::round(len).moved(self.cursor, i32::from(deltas[0]));
-        if deltas[0] != 0 {
-            self.on_ratio = false;
-            self.ratio = Ratio::ONE;
+        for _ in 0..deltas[0].unsigned_abs() {
+            self.walk(i32::from(deltas[0].signum()), host);
         }
         let turns = deltas[1];
         if turns == 0 {
@@ -203,6 +222,7 @@ impl RoutingPage {
                 }
             }
             RouteRow::Input(port) => {
+                self.on_ratio = false;
                 Self::step_input(host, port, i32::from(turns), &mut self.ratio);
             }
         }

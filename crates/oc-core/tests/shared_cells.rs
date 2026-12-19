@@ -450,7 +450,7 @@ fn every_setting_that_reads_a_cell_follows_what_it_becomes() {
     let frozen = engine.apps().frozen();
     assert_eq!(frozen, Some(0));
     set_cell(&mut engine, 0, number(57));
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     hold(&mut engine, Button::RightEncoder);
     assert_eq!(note(&engine).input, Some(Source::Global(cell(0))));
     assert_eq!(note(&engine).effect, Effect::Set);
@@ -1408,7 +1408,7 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     // Whatever field is picked.
     for picks in 0..3 {
         let before = line(&engine);
-        click(&mut engine, Button::LeftEncoder);
+        click(&mut engine, Button::RightEncoder);
         assert!(engine.shared_is_open());
         assert_eq!(
             engine.shared_page().shown(),
@@ -1421,7 +1421,7 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
         let rate = engine.apps().cells().settings(cell(0)).rate_mhz;
         turn(&mut engine, 1, 2);
         assert!(engine.apps().cells().settings(cell(0)).rate_mhz > rate);
-        click(&mut engine, Button::RightEncoder);
+        click(&mut engine, Button::LeftEncoder);
         assert!(!engine.shared_is_open() && !engine.global_is_open());
         assert_eq!(line(&engine), before, "the submenu as it was left");
         assert_eq!(note(&engine), assigned);
@@ -1430,7 +1430,7 @@ fn the_submenu_opens_the_cell_it_reads_and_comes_back_to_it() {
     // A jack has no page.
     let mut engine = note_submenu();
     turn(&mut engine, 1, 1);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert!(!engine.shared_is_open());
     assert_eq!(line(&engine), Some(AssignLine::Input));
 }
@@ -1446,7 +1446,7 @@ fn a_free_cell_is_made_from_the_submenu() {
     }
     let free = cell(2);
     assert_eq!(note(&engine).input, Some(Source::Global(free)));
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(free)));
     assert_eq!(engine.shared_page().setting(engine.apps()), Some("KIND"));
     // To the right, what gives a level: on the way to LFO, no number sets the
@@ -1463,7 +1463,7 @@ fn a_free_cell_is_made_from_the_submenu() {
     turn(&mut engine, 1, 3);
     assert_eq!(engine.apps().cells().settings(free).kind, CellKind::Lfo);
     assert_eq!(note(&engine).effect, Effect::Add);
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert_eq!(line(&engine), Some(AssignLine::Input));
     assert_eq!(note(&engine).input, Some(Source::Global(free)));
 
@@ -1526,21 +1526,25 @@ fn ratchet_fires_no_burst_from_its_submenu() {
         high
     };
     assert!(bursts(&mut engine) > 0, "by hand, its own gesture");
-    // COUNT, its first setting.
+    // COUNT, its first setting: the left click closes its submenu, and fires
+    // nothing on its way out.
+    let assigning = |engine: &MockEngine| engine.app::<RatchetApp>().assigning();
     click(&mut engine, Button::RightEncoder);
-    assert_eq!(
-        engine.app::<RatchetApp>().assigning(),
-        Some(AssignLine::Input)
-    );
+    assert_eq!(assigning(&engine), Some(AssignLine::Input));
+    assert_eq!(bursts(&mut engine), 0);
+    assert_eq!(assigning(&engine), None);
+    assert!(bursts(&mut engine) > 0);
+    // Nor on the way out of a cell's page opened from it.
+    set_cell(&mut engine, 0, number(3));
+    click(&mut engine, Button::RightEncoder);
+    turn(&mut engine, 1, 5);
+    click(&mut engine, Button::RightEncoder);
+    assert!(engine.shared_is_open());
     assert_eq!(bursts(&mut engine), 0);
     assert!(!engine.shared_is_open());
-    set_cell(&mut engine, 0, number(3));
-    turn(&mut engine, 1, 5);
+    assert_eq!(assigning(&engine), Some(AssignLine::Input));
     assert_eq!(bursts(&mut engine), 0);
-    assert!(engine.shared_is_open());
-    click(&mut engine, Button::RightEncoder);
-    click(&mut engine, Button::RightEncoder);
-    assert_eq!(engine.app::<RatchetApp>().assigning(), None);
+    assert_eq!(assigning(&engine), None);
     assert!(bursts(&mut engine) > 0);
 }
 
@@ -1553,17 +1557,17 @@ fn a_freeze_opens_no_cell() {
     hold(&mut engine, Button::RightEncoder);
     assert_eq!(engine.apps().frozen(), Some(0));
     click(&mut engine, Button::RightEncoder);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     run(&mut engine, 50);
     assert!(!engine.shared_is_open());
     assert_eq!(engine.apps().frozen(), Some(0));
     // Published, the gesture is back, and the one made meanwhile forgotten.
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     hold(&mut engine, Button::RightEncoder);
     assert_eq!(engine.apps().frozen(), None);
     assert!(!engine.shared_is_open());
     click(&mut engine, Button::RightEncoder);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert!(engine.shared_is_open());
 }
 
@@ -1587,10 +1591,10 @@ fn a_row_of_the_routing_page_offers_the_cells_and_opens_them() {
     assert_eq!(source(&engine), reads(2));
     turn(&mut engine, 1, 5);
     assert_eq!(source(&engine), reads(2), "the last");
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert!(engine.shared_is_open());
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(2))));
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(engine.routing_is_open());
     assert_eq!(
         engine.routing_page().selected(engine.apps()),
@@ -1604,17 +1608,17 @@ fn a_source_read_by_another_opens_from_it_and_comes_back() {
     set_cell(&mut engine, 0, gate(reads(1), 20));
     set_cell(&mut engine, 1, gate(times(4), 20));
     turn(&mut engine, 1, 5);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     let shown = |engine: &MockEngine| engine.shared_page().shown();
     let setting = |engine: &MockEngine| engine.shared_page().setting(engine.apps());
     let cells = [0, 1].map(|index| Some(SharedId::Cell(cell(index))));
     assert_eq!(shown(&engine), cells[0]);
     // KIND, MODE, IN: only IN reads something.
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert_eq!(shown(&engine), cells[0]);
     turn(&mut engine, 0, 2);
     assert_eq!(setting(&engine), Some("IN"));
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert_eq!(shown(&engine), cells[1]);
     // IN reads the clock there: its ratio has a line of its own.
     turn(&mut engine, 0, 3);
@@ -1627,14 +1631,14 @@ fn a_source_read_by_another_opens_from_it_and_comes_back() {
     assert_ne!(engine.apps().cells().settings(cell(1)).input, times(8));
     turn(&mut engine, 1, -2);
     assert_eq!(engine.apps().cells().settings(cell(1)).input, times(8));
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     assert_eq!(shown(&engine), Some(SharedId::Clock));
     // Back, one at a time, each on the line it was left on.
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert_eq!((shown(&engine), setting(&engine)), (cells[1], Some("IN")));
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert_eq!((shown(&engine), setting(&engine)), (cells[0], Some("IN")));
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(!engine.shared_is_open());
     assert_eq!(line(&engine), Some(AssignLine::Input));
 }
@@ -1647,7 +1651,7 @@ fn a_cells_source_is_picked_among_the_levels() {
     set_cell(&mut engine, 1, number(3));
     set_cell(&mut engine, 2, lfo(LfoShape::Sine));
     turn(&mut engine, 1, 5);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     pick(&mut engine, "SOURCE");
     let signal = |engine: &MockEngine| engine.apps().cells().settings(cell(0)).signal;
     turn(&mut engine, 1, -3);
@@ -1665,9 +1669,9 @@ fn a_cells_source_is_picked_among_the_levels() {
     expected.extend([reads(0), reads(2), lane(0), lane(1), reads(3)]);
     assert_eq!(offered, expected);
     // The free one opens, as everywhere else.
-    click(&mut engine, Button::LeftEncoder);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(3))));
     click(&mut engine, Button::RightEncoder);
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(3))));
+    click(&mut engine, Button::LeftEncoder);
     assert_eq!(engine.shared_page().setting(engine.apps()), Some("SOURCE"));
     // `MODE` is that of the kind shown, not the one of `ENV`, kept beside.
     set_cell(&mut engine, 0, sample(CV1, InputSource::Jack(0)));
@@ -1696,17 +1700,17 @@ fn two_cells_that_read_each_other_do_not_pile_up() {
     set_cell(&mut engine, 0, gate(reads(1), 20));
     set_cell(&mut engine, 1, gate(reads(0), 20));
     turn(&mut engine, 1, 5);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     turn(&mut engine, 0, 2);
     for _ in 0..21 {
         pick(&mut engine, "IN");
-        click(&mut engine, Button::LeftEncoder);
+        click(&mut engine, Button::RightEncoder);
     }
     turn(&mut engine, 0, 2);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     // From G2, G1 is the one it was opened from.
     assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(0))));
-    click(&mut engine, Button::RightEncoder);
+    click(&mut engine, Button::LeftEncoder);
     assert!(!engine.shared_is_open(), "back to the submenu at once");
 }
 
@@ -1716,7 +1720,7 @@ fn the_list_turns_the_main_value_of_every_source() {
     set_cell(&mut engine, 0, number(16));
     set_cell(&mut engine, 2, gate(InputSource::Jack(0), 50));
     hold(&mut engine, Button::Down);
-    click(&mut engine, Button::LeftEncoder);
+    click(&mut engine, Button::RightEncoder);
     turn(&mut engine, 0, 1);
     turn(&mut engine, 1, -4);
     turn(&mut engine, 0, 1);
@@ -1744,9 +1748,9 @@ fn the_list_turns_the_main_value_of_every_source() {
         let turned = engine.apps().cells().settings(cell(2)).signal;
         assert_eq!(turned, InputSource::Jack(1), "{:?}", settings.kind);
     }
-    click(&mut engine, Button::LeftEncoder);
-    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(2))));
     click(&mut engine, Button::RightEncoder);
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell(2))));
+    click(&mut engine, Button::LeftEncoder);
     assert!(engine.shared_is_open(), "the list again");
     assert_eq!(engine.shared_page().shown(), None);
 }

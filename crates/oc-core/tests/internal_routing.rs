@@ -37,10 +37,20 @@ fn turn(engine: &mut MockEngine, index: usize, detents: i8) {
     tick(engine, false);
 }
 
-/// Clicks the right encoder: it opens and closes the input submenu.
+/// Clicks the right encoder, whose switch opens the input submenu.
 fn click(engine: &mut MockEngine) {
+    press(engine, Button::RightEncoder);
+}
+
+/// Clicks the left encoder, whose switch closes the input submenu.
+fn close(engine: &mut MockEngine) {
+    press(engine, Button::LeftEncoder);
+}
+
+/// Presses `button` and releases it.
+fn press(engine: &mut MockEngine, button: Button) {
     for down in [true, true, true, true, false, false, false, false] {
-        engine.parts_mut().3.hold(Button::RightEncoder, down);
+        engine.parts_mut().3.hold(button, down);
         tick(engine, false);
     }
 }
@@ -72,7 +82,7 @@ fn supersaw_plays_the_notes_of_melody_through_its_note_input() {
     // past CV2 to CV4, the first port of the instance in slot 1.
     click(&mut engine);
     turn_input(&mut engine, 4);
-    click(&mut engine);
+    close(&mut engine);
     let assign = engine
         .app::<SupersawApp>()
         .assign(Setting::Note, &engine.assigned::<SupersawApp>())
@@ -225,7 +235,7 @@ fn an_applet_reads_its_own_port_a_tick_late() {
     click(&mut engine);
     turn(&mut engine, 1, 20);
     turn(&mut engine, 1, -1);
-    click(&mut engine);
+    close(&mut engine);
     let specs = engine.apps().focused().param_specs();
     let transpose = specs.iter().position(|spec| spec.name == "TRANSPOSE");
     let slot = slot_of(specs, transpose.unwrap()).unwrap();

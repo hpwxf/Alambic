@@ -4,12 +4,12 @@
 //! one line, the effect and a `CENTER` button; a bar of the input's signal
 //! and one of the parameter it moves.
 //!
-//! Panel: the left encoder picks a field, the right one turns it; the right
-//! encoder's click closes the submenu, or applies `CENTER` when that is
-//! picked (`down` is the panel's, journal/D-046); the left one's opens the
-//! page of the cell the input reads (journal/D-new-shared-sources). Opening
-//! the submenu is the applet's (`RATCHET`: the right encoder's click on a
-//! setting).
+//! Panel: the left encoder picks a field, the right one turns it; the left
+//! encoder's click closes the submenu (`down` is the panel's,
+//! journal/D-046); the right one's opens the page of the cell the input reads
+//! (journal/D-new-shared-sources), or applies `CENTER` when that is picked
+//! (journal/D-new-encoder-switches). Opening the submenu is the applet's, by
+//! the right encoder's click on a setting.
 //!
 //! A cell that gives a whole number has fewer fields: it is scaled and
 //! applied, not shaped as a signal is.
@@ -137,17 +137,16 @@ impl AssignEditor {
         if !lines.contains(&self.line) {
             self.line = AssignLine::Input;
         }
-        let click = input.buttons.tapped(Button::RightEncoder);
-        if click && self.line() == AssignLine::Center {
+        // On its release: the applet under the submenu never sees the switch
+        // down once it is closed (`CONTOUR`'s gate by hand).
+        if input.buttons.tapped(Button::LeftEncoder) {
+            return false;
+        }
+        if input.buttons.tapped(Button::RightEncoder) && self.line() == AssignLine::Center {
             if let Some(seen) = self.seen.range() {
                 assign.center(seen, usable_range(sweep, assign.effect));
             }
             return true;
-        }
-        // Closed by the right switch alone: `down` is the panel's
-        // (journal/D-046).
-        if click {
-            return false;
         }
         // On one screen: round (journal/D-069).
         let at = lines.iter().position(|line| *line == self.line);
