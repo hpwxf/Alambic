@@ -48,7 +48,9 @@ use crate::apps::common::row::{self, Look, Row};
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
+use crate::apps::{
+    App, AppId, InputKind, InputPort, InputSnapshot, MAX_OUTPUT_PORTS, Port, TickContext,
+};
 use crate::fixed;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT};
@@ -56,7 +58,7 @@ use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Rate};
-use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::platform::{Button, MilliVolts};
 use crate::render_cache::RenderCache;
 use crate::walk::Walk;
 
@@ -1017,7 +1019,7 @@ impl App for EntropicApp {
         &INPUTS
     }
 
-    fn set_routed(&mut self, routed: [bool; CV_CHANNELS]) {
+    fn set_routed(&mut self, routed: [bool; MAX_OUTPUT_PORTS]) {
         self.routed = routed[0];
     }
 

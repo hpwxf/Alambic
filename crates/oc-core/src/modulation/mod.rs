@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acceleration::Turn;
 use crate::apps::param::Refused;
-use crate::apps::{App, Bus, InputSnapshot, MAX_INSTANCES};
+use crate::apps::{App, Bus, InputSnapshot, MAX_INSTANCES, MAX_OUTPUT_PORTS};
 use crate::fmt::TextBuf;
 use crate::framebuffer::FrameBuffer;
 use crate::gfx::{self, Point};
@@ -261,10 +261,10 @@ pub enum Source {
 
 impl Source {
     /// Port `port` of the instance in slot `slot`, `None` past the last slot
-    /// or the last lane.
+    /// or the last port a slot may have.
     #[must_use]
     pub fn lane(slot: usize, port: usize) -> Option<Self> {
-        (slot < MAX_INSTANCES && port < CV_CHANNELS).then(|| Self::Lane {
+        (slot < MAX_INSTANCES && port < MAX_OUTPUT_PORTS).then(|| Self::Lane {
             slot: u8::try_from(slot).unwrap_or(0),
             port: u8::try_from(port).unwrap_or(0),
         })
@@ -333,8 +333,8 @@ impl From<CvChannel> for Source {
 }
 
 /// The most inputs a parameter can be offered: none, the four jacks, every
-/// lane of every instance, and every cell.
-const MAX_INPUTS: usize = 1 + CV_CHANNELS + MAX_INSTANCES * CV_CHANNELS + CELLS;
+/// port of every instance, and every cell.
+const MAX_INPUTS: usize = 1 + CV_CHANNELS + MAX_INSTANCES * MAX_OUTPUT_PORTS + CELLS;
 
 /// The inputs a parameter can take on `bus`, in the order the right encoder
 /// turns them: none, `CV1` to `CV4`, the cells in use, those that give a

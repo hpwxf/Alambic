@@ -64,6 +64,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | revue de 28u | 310 660 o | 17 020 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28v | 299 168 o | 28 512 o | ≈ 11 856 o | 4 528 o | 57 200 o |
 | 28aa | 300 796 o | 26 884 o | ≈ 11 856 o | 4 528 o | 57 200 o |
+| 28ab | 300 828 o | 26 852 o | ≈ 11 856 o | 4 528 o | 57 360 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -1021,3 +1022,22 @@ sortes de case. `TESTING.md` ne regardait pas la page d'une case : ajouté.
 
 * **Réserve** : sur la page de routage, une longue liste peut défiler jusqu'à mettre `RATIO` en première ligne ; le coude
   part alors du titre, l'entrée étant hors écran (`ACIDITY`, ses quatre entrées sur l'horloge, la dernière choisie).
+
+## Lot 28ab — douze sorties par app
+
+Préparation des sorties fixes de `WEAVE` et `CATALYST`, sans changer un réglage : une app publie jusqu'à douze niveaux,
+lus par les autres apps, l'audio en garde quatre.
+
+* Seules les sorties routées vers un jack arrivent à l'audio. Vu échouer d'abord : `DIAGNOSTIC`, sa sortie `B` routée
+  nulle part, faisait quand même repréparer le son à chaque changement de `CV2`.
+* Taille selon le nombre de sorties, avant la correction de la pile :
+
+| Sorties | `.text` | Pile | DTCM |
+|---|---|---|---|
+| 4 | 300 512 o | ≈ 11 856 o | 57 200 o |
+| 9 | 301 196 o | ≈ 11 864 o | 57 312 o |
+| 12 | 301 084 o | ≈ 12 048 o | 57 360 o |
+
+* **Douze retenu** : trois signaux pour chacune des quatre voix de `WEAVE`, 48 o de DTCM de plus que neuf. La pile ne
+  montait que parce que valider une entrée recopiait tous les niveaux ; elle ne le fait plus, et revient à 11 856 o.
+* Tick sur l'hôte, quatre apps : 4,24 µs au lieu de 4,16 à 4,20. **Réserve** : pas mesuré sur le module.

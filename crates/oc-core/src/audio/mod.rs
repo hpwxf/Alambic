@@ -97,31 +97,32 @@ impl<G: Generator> Params<G> {
     }
 }
 
-/// Where each lane of a generator goes: an output, or nowhere (journal/D-046).
-/// A generator renders [`CV_CHANNELS`] lanes; an instance declares how many
-/// it uses as its output ports, and the route sends each to a jack.
+/// Where each lane goes: an output, or nowhere (journal/D-046). A generator
+/// renders [`CV_CHANNELS`] lanes, what a voice plays; an instance's ports,
+/// which may be more ([`crate::apps::PortRoute`]), each go somewhere the same
+/// way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Route {
-    lanes: [Option<CvChannel>; CV_CHANNELS],
+pub struct Route<const LANES: usize = CV_CHANNELS> {
+    lanes: [Option<CvChannel>; LANES],
 }
 
-impl Route {
-    /// Every lane to the output of the same rank: what one instance alone
-    /// had before routes.
-    pub const IDENTITY: Self = Self::first(CV_CHANNELS);
+impl<const LANES: usize> Route<LANES> {
+    /// Every lane to the output of the same rank, while there is one: what
+    /// one instance alone had before routes.
+    pub const IDENTITY: Self = Self::first(LANES);
 
     /// No lane goes anywhere: an empty slot.
     pub const OFF: Self = Self {
-        lanes: [None; CV_CHANNELS],
+        lanes: [None; LANES],
     };
 
     /// The first `count` lanes to the outputs of the same rank, the others
     /// nowhere: the default route of an instance with `count` ports.
     #[must_use]
     pub const fn first(count: usize) -> Self {
-        let mut lanes = [None; CV_CHANNELS];
+        let mut lanes = [None; LANES];
         let mut lane = 0;
-        while lane < CV_CHANNELS && lane < count {
+        while lane < LANES && lane < count {
             lanes[lane] = CvChannel::from_index(lane);
             lane += 1;
         }
@@ -131,18 +132,14 @@ impl Route {
     /// The output `lane` goes to, if any.
     #[must_use]
     pub const fn output(&self, lane: usize) -> Option<CvChannel> {
-        if lane < CV_CHANNELS {
-            self.lanes[lane]
-        } else {
-            None
-        }
+        if lane < LANES { self.lanes[lane] } else { None }
     }
 
-    /// Sends `lane` to `output`, or nowhere; a lane past the generator's is
+    /// Sends `lane` to `output`, or nowhere; a lane past the last is
     /// ignored. Whether another lane or instance holds `output` already is
     /// the caller's to check.
     pub const fn set(&mut self, lane: usize, output: Option<CvChannel>) {
-        if lane < CV_CHANNELS {
+        if lane < LANES {
             self.lanes[lane] = output;
         }
     }
@@ -151,7 +148,7 @@ impl Route {
     #[must_use]
     pub const fn is_off(&self) -> bool {
         let mut lane = 0;
-        while lane < CV_CHANNELS {
+        while lane < LANES {
             if self.lanes[lane].is_some() {
                 return false;
             }
@@ -690,9 +687,10 @@ mod tests {
         let mut player = Player::new(4_000);
         let patch = Patch::<Basic, 1>::single(params, route);
         assert_eq!(player.play(&patch), [3, 0, 0, 1], "unrouted outputs at 0 V");
-        assert_eq!(Route::first(2).output(1), Some(CvChannel::Two));
-        assert_eq!(Route::first(2).output(2), None);
-        assert!(Route::OFF.is_off() && !Route::first(1).is_off());
+        let two: Route = Route::first(2);
+        assert_eq!(two.output(1), Some(CvChannel::Two));
+        assert_eq!(two.output(2), None);
+        assert!(<Route>::OFF.is_off() && !two.is_off());
     }
 
     #[test]

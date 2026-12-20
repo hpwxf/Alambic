@@ -29,7 +29,8 @@
 use core::fmt::Write as _;
 
 use crate::apps::{
-    AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, Port, PortSignal, Rest,
+    AppHost, InputKind, InputPort, InputSource, MAX_INSTANCES, MAX_OUTPUT_PORTS, Port, PortSignal,
+    Rest,
 };
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
@@ -441,8 +442,8 @@ const CLOCK_NAME: &str = "CLK";
 const RATIO_NAME: &str = crate::shared::cell::CellLine::Ratio.label();
 
 /// The most an input can read: nothing, the four jacks of its kind, the
-/// clock and its reset, every lane of every instance, and every cell.
-const MAX_CHOICES: usize = 1 + CV_CHANNELS + 2 + MAX_INSTANCES * CV_CHANNELS + CELLS;
+/// clock and its reset, every port of every instance, and every cell.
+const MAX_CHOICES: usize = 1 + CV_CHANNELS + 2 + MAX_INSTANCES * MAX_OUTPUT_PORTS + CELLS;
 
 /// What an input can read, in the order the right encoder turns them.
 pub(crate) struct Choices {

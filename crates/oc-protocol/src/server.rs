@@ -986,9 +986,7 @@ fn write_position(apps: &AppHost, target: Target) -> Option<usize> {
 /// cells.
 fn source_offered(apps: &AppHost, assign: Assign) -> bool {
     match assign.input {
-        Some(Source::Lane { slot, port }) => {
-            apps.bus().offers(usize::from(slot), usize::from(port))
-        }
+        Some(Source::Lane { slot, port }) => apps.offers(usize::from(slot), usize::from(port)),
         Some(source) => source.is_known(),
         None => true,
     }

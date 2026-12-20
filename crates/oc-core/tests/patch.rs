@@ -33,7 +33,7 @@ fn tick(engine: &mut MockEngine) {
 #[derive(Debug, PartialEq)]
 struct Kept {
     app: AppId,
-    route: Option<oc_core::audio::Route>,
+    route: Option<oc_core::apps::PortRoute>,
     inputs: Option<oc_core::apps::InputRoute>,
     params: Vec<Option<ParamValue>>,
     assigns: Vec<Option<Assign>>,

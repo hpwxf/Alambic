@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-048 |
-| **Date** | 2026-12-19 (last revision, [R-new-same-start](#r-new-same-start)) |
+| **Date** | 2026-12-20 (last revision, [R-new-every-port](#r-new-every-port)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-four-letters](#r-new-four-letters), [R-new-same-start](#r-new-same-start): branch `shared-sources`, step 28 |
+| **Commits** | `48f3689` (ADR, plan `docs/plan/etape-15-routage-interne.md`); implementation `1d868b9`; `0d40cb2` ([R1](#r1)); `c439365`, `e029434`, `a37eab3` ([R2](#r2)); `e61cc5d` ([R3](#r3), issue #43); branch `replace-warning` ([R5](#r5)); branch `acidity-env-cv` ([R6](#r6)); branch `shared-sources`, step 28 ([R-new-shaped-ports](#r-new-shaped-ports)); [R-new-replace-left](#r-new-replace-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-four-letters](#r-new-four-letters), [R-new-same-start](#r-new-same-start), [R-new-every-port](#r-new-every-port): branch `shared-sources`, step 28 |
 | **Relations** | extends D-035 / D-036's `Assign` and its assignment through the trait (D-045); reads the ports of D-046's instances; input ports of D-046's input map read an internal port too ([R2](#r2)); a trigger port routed to `OFF` reads what it declares for it, its `Rest` (D-046, revision of 2026-12-04, [R4](#r4)); assignments kept in the host's pool (D-056); the trigger delay applies to internal trigger inputs too (D-053); D-005's millivolts; the first step of the "future routing" D-043 announced; used by `NOTES` and `RHYTHM` (D-058); the module's own sources beside the applets' ports (D-new-shared-sources); a patch saved before ports were shaped still reads (D-060, D-050) |
 
 ## 1. Context
@@ -137,8 +137,10 @@ Needs that appeared since:
   a port past the last, or one of an empty slot (`-`) reads 0 V; the assignment stays as it is.
 * That level is the one the published parameters hold (`Params::held_level`), or, for a port whose jack is rendered at
   the audio rate, the one the applet gives at the tick (`App::level`, `ACIDITY`'s `ENV`:
-  [D-051](D-051-acid-applet.md), [R6](#r6)).
+  [D-051](D-051-acid-applet.md), [R6](#r6)), as for every port of an applet that has more than four.
 * An applet computes its CV ports even when they are not routed; `set_routed` only spares audio.
+* An applet may have more ports than there are jacks, twelve at most, all offered
+  ([R-new-every-port](#r-new-every-port), D-046).
 * The host holds the levels on a bus (`apps::bus`) passed to each instance in its `InputSnapshot`, with every slot's
   ports, so that the submenu knows what to offer.
 
@@ -412,3 +414,12 @@ Drifts between the text and the code, found on consolidation:
 
 Follows D-035's revision of the same day: every input starts with `SET`, and keeps its effect from one source to the
 next. [R-new-shaped-ports](#r-new-shaped-ports) had a jack go back to `ADD`.
+
+<a id="r-new-every-port"></a>
+
+### R-new-every-port — 2026-12-20: a port is read whether or not a jack is left for it
+
+* A slot published four levels, one per lane of its sound: an applet could offer no more signals than there are jacks.
+  It publishes twelve (D-046), each read as any other.
+* An input's list grows with the ports: up to 48 of them with four applets of twelve, where 16 was the most. It stops at
+  both ends as before, the jacks, the clock and the cells ahead of the ports.

@@ -10,8 +10,8 @@
 
 use std::fmt::Write as _;
 
-use oc_core::apps::MAX_INSTANCES;
 use oc_core::apps::param::{Unit, write_number};
+use oc_core::apps::{MAX_INSTANCES, MAX_OUTPUT_PORTS};
 use oc_core::modulation::Source;
 use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::platform::CvChannel;
@@ -444,14 +444,14 @@ fn note_number(text: &str) -> Option<i32> {
 /// Empty, a port reads by its rank instead, `1:#1`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PortNames {
-    slots: Vec<[String; 4]>,
+    slots: Vec<[String; MAX_OUTPUT_PORTS]>,
 }
 
 impl PortNames {
     /// The names `instances` give their ports, by their positions.
     #[must_use]
     pub fn of(instances: &[InstanceEntry]) -> Self {
-        let mut slots: Vec<[String; 4]> = Vec::new();
+        let mut slots: Vec<[String; MAX_OUTPUT_PORTS]> = Vec::new();
         for instance in instances {
             let at = usize::from(instance.position);
             if slots.len() <= at {
@@ -826,8 +826,13 @@ mod tests {
     use oc_core::apps::param::Unit;
     use oc_protocol::{ParamKind, ParamValue};
 
-    use super::{find_spec, fixed, note_number, parse_value, value_text};
+    use super::{MAX_OUTPUT_PORTS, find_spec, fixed, note_number, parse_value, value_text};
     use crate::client::{AppDescription, SpecEntry};
+
+    /// The ports' names of an instance that has `first` alone.
+    fn names(first: &[&str]) -> [String; MAX_OUTPUT_PORTS] {
+        core::array::from_fn(|port| first.get(port).copied().unwrap_or_default().to_owned())
+    }
 
     fn spec(name: &str, kind: ParamKind, choices: &[&str]) -> SpecEntry {
         SpecEntry {
@@ -967,10 +972,10 @@ mod tests {
             position: 1,
             app: 7,
             focused: false,
-            outputs: [None; 4],
+            outputs: [None; MAX_OUTPUT_PORTS],
             inputs: [oc_protocol::InputSource::Jack(0); oc_protocol::MAX_INPUT_PORTS],
-            levels: [true; 4],
-            names: ["NOTE", "CH1", "CH2", "GATE"].map(str::to_owned),
+            levels: [true; MAX_OUTPUT_PORTS],
+            names: names(&["NOTE", "CH1", "CH2", "GATE"]),
         };
         let ports = PortNames::of(&[melody]);
         let parse = |text| parse_input_field(Assign::NONE, "input", text, &ports).map(|a| a.input);
@@ -981,7 +986,7 @@ mod tests {
         assert_eq!(parse("G8"), Ok(Some(Source::Global(CellId::ALL[7]))));
         assert_eq!(parse("none"), Ok(None));
         for wrong in [
-            "g0", "g9", "cv5", "2:sub", "1:note", "5:#1", "2:#5", "0:#1", "2", "1a",
+            "g0", "g9", "cv5", "2:sub", "1:note", "5:#1", "2:#13", "0:#1", "2", "1a",
         ] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
@@ -1018,10 +1023,10 @@ mod tests {
             position: 0,
             app: 3,
             focused: false,
-            outputs: [None; 4],
+            outputs: [None; MAX_OUTPUT_PORTS],
             inputs: [InputSource::Jack(0); oc_protocol::MAX_INPUT_PORTS],
-            levels: [true, true, false, false],
-            names: ["THRU", "BRST", "", ""].map(str::to_owned),
+            levels: core::array::from_fn(|port| port < 2),
+            names: names(&["THRU", "BRST"]),
         };
         let ports = PortNames::of(&[ratchet]);
         let parse = |text| parse_input_source(text, true, &ports);
@@ -1213,12 +1218,12 @@ mod tests {
             position: 1,
             app: 3,
             focused: true,
-            outputs: [Some(3), None, None, None],
+            outputs: core::array::from_fn(|port| (port == 0).then_some(3)),
             inputs: core::array::from_fn(|port| {
                 oc_protocol::InputSource::Jack(u8::from(port == 0))
             }),
-            levels: [true, true, false, false],
-            names: ["A", "B", "", ""].map(str::to_owned),
+            levels: core::array::from_fn(|port| port < 2),
+            names: names(&["A", "B"]),
         };
         assert_eq!(
             routing_text(&description, &instance, &super::PortNames::default()),

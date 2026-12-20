@@ -356,7 +356,7 @@ fn the_colour_takes_its_slope_and_its_rate_and_a_volt_moves_three_decibels() {
 #[test]
 fn a_lane_routed_nowhere_is_not_prepared() {
     let mut app = Standalone::new(EntropicApp::new());
-    app.set_routed([false, true, true, true]);
+    app.set_routed(core::array::from_fn(|port| port != 0));
     let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
     assert_eq!(sound.map(|sound| sound.lane.is_some()), Some(false));
 }

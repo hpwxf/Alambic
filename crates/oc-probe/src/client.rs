@@ -20,8 +20,9 @@ use oc_core::framebuffer::LEN;
 use oc_core::platform::{CvChannel, MilliVolts};
 use oc_protocol::{
     Assign, CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
-    MAX_INPUT_PORTS, ParamKind, ParamValue, Profile, Reply, Request, SCREEN_PAGES, STATE_CHUNK,
-    Sample, SlotContent, SlotOp, Stored, Target, VERSION, decode, encode,
+    MAX_INPUT_PORTS, MAX_OUTPUT_PORTS, ParamKind, ParamValue, Profile, Reply, Request,
+    SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent, SlotOp, Stored, Target, VERSION, decode,
+    encode,
 };
 
 /// How many of the port's timeouts a write to the module's flash may take
@@ -176,16 +177,16 @@ pub struct InstanceEntry {
     /// Whether it has the screen and the panel.
     pub focused: bool,
     /// The output each output port goes to (0 for A), `None` for nowhere.
-    pub outputs: [Option<u8>; 4],
+    pub outputs: [Option<u8>; MAX_OUTPUT_PORTS],
     /// What each input port reads: a jack (0 for `CV1` or `TR1`) or a port
     /// of an instance (journal/D-048).
     pub inputs: [InputSource; MAX_INPUT_PORTS],
     /// Whether each output port carries a level an instance can read
     /// (journal/D-048).
-    pub levels: [bool; 4],
+    pub levels: [bool; MAX_OUTPUT_PORTS],
     /// Each output port's name, empty past the last: what another
     /// instance's input names it by (`1:NOTE`).
-    pub names: [String; 4],
+    pub names: [String; MAX_OUTPUT_PORTS],
 }
 
 /// The module's clock (journal/D-new-shared-sources).
@@ -294,7 +295,7 @@ enum Answer {
         trigger: bool,
         level: bool,
     },
-    Instance(InstanceEntry),
+    Instance(Box<InstanceEntry>),
     State {
         total: u16,
         offset: u16,
@@ -774,7 +775,7 @@ impl<T: Read + Write> Client<T> {
         let mut instances = Vec::new();
         loop {
             match self.next_answer()? {
-                Answer::Instance(instance) => instances.push(instance),
+                Answer::Instance(instance) => instances.push(*instance),
                 Answer::Done => return Ok(instances),
                 _ => return Err(self.unexpected("an instance")),
             }
@@ -905,7 +906,7 @@ impl<T: Read + Write> Client<T> {
 
     fn instance_answer(&mut self, request: &Request) -> Result<InstanceEntry> {
         match self.ask(request)? {
-            Answer::Instance(instance) => Ok(instance),
+            Answer::Instance(instance) => Ok(*instance),
             _ => Err(self.unexpected("an instance")),
         }
     }
@@ -1153,7 +1154,7 @@ fn instance_answer(reply: &Reply<'_>) -> Answer {
             inputs,
             levels,
             names,
-        } => Answer::Instance(InstanceEntry {
+        } => Answer::Instance(Box::new(InstanceEntry {
             position,
             app,
             focused,
@@ -1161,7 +1162,7 @@ fn instance_answer(reply: &Reply<'_>) -> Answer {
             inputs,
             levels,
             names: names.map(str::to_owned),
-        }),
+        })),
         Reply::State {
             total,
             offset,

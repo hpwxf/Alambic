@@ -5,10 +5,10 @@
 //! `oc-probe`'s own code, the command line's, so the page shows and accepts
 //! what `cargo probe` does.
 
-use oc_core::apps::{InputKind, PortSignal};
+use oc_core::apps::{InputKind, MAX_INSTANCES, MAX_OUTPUT_PORTS, PortSignal};
 use oc_core::fmt::TextBuf;
 use oc_core::modulation::Source;
-use oc_core::shared::cell::CellId;
+use oc_core::shared::cell::{CELLS, CellId};
 use oc_core::shared::clock::Ratio;
 use oc_probe::apps::{
     INPUT_FIELDS, PortNames, edit_text, input_source_text, input_text, op_text, parse_input_field,
@@ -58,7 +58,7 @@ pub(crate) enum Applet {
         level: bool,
     },
     /// One running instance (journal/D-046).
-    Instance(InstanceEntry),
+    Instance(Box<InstanceEntry>),
     /// The module's clock (journal/D-new-shared-sources).
     Clock(ClockEntry),
     /// One of its cells.
@@ -168,7 +168,7 @@ impl Instances {
     /// Takes one message of the answer; true once it is complete.
     pub fn absorb(&mut self, message: &Message) -> bool {
         if let Some(Applet::Instance(instance)) = &message.applet {
-            self.instances.push(instance.clone());
+            self.instances.push((**instance).clone());
         }
         message.kind == MessageKind::Done
     }
@@ -377,9 +377,16 @@ impl Instances {
 /// The code of `OFF` (see [`source_code`]).
 const OFF_CODE: u8 = u8::MAX;
 
+/// The most ports an instance has, as a code counts them.
+#[expect(clippy::cast_possible_truncation, reason = "a dozen")]
+const SLOT_CODES: u8 = MAX_OUTPUT_PORTS as u8;
+
 /// The code of the module's first cell, past every port's (see
 /// [`source_code`]).
-const CELL_CODE: u8 = 48;
+#[expect(clippy::cast_possible_truncation, reason = "four slots")]
+const CELL_CODE: u8 = 4 + MAX_INSTANCES as u8 * SLOT_CODES;
+
+const _: () = assert!(CELL_CODE as usize + CELLS <= RESET_CODE as usize);
 
 /// The code of the clock's reset, past every cell's (see [`source_code`]).
 const RESET_CODE: u8 = 63;
@@ -388,13 +395,13 @@ const RESET_CODE: u8 = 63;
 const CLOCK_CODE: u8 = 64;
 
 /// How the page names an input's source to the script, in one number: a
-/// jack 0 to 3, an instance's port 4 and up, four per slot, a cell
+/// jack 0 to 3, an instance's port 4 and up, [`SLOT_CODES`] per slot, a cell
 /// [`CELL_CODE`] and up, the clock's reset [`RESET_CODE`], the clock
 /// [`CLOCK_CODE`] and up, a ratio each, [`OFF_CODE`] for nothing.
 fn source_code(source: InputSource) -> u8 {
     match source {
         InputSource::Jack(jack) => jack,
-        InputSource::Lane { slot, port } => 4 + slot * 4 + port,
+        InputSource::Lane { slot, port } => 4 + slot * SLOT_CODES + port,
         InputSource::Off => OFF_CODE,
         InputSource::Global(cell) => {
             u8::try_from(cell.index()).map_or(OFF_CODE, |index| CELL_CODE + index)
@@ -424,7 +431,10 @@ fn code_source(code: u8) -> Option<InputSource> {
     }
     match code.checked_sub(4) {
         None => Some(InputSource::Jack(code)),
-        Some(lane) => InputSource::lane(usize::from(lane / 4), usize::from(lane % 4)),
+        Some(lane) => InputSource::lane(
+            usize::from(lane / SLOT_CODES),
+            usize::from(lane % SLOT_CODES),
+        ),
     }
 }
 

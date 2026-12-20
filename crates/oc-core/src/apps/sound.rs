@@ -21,8 +21,8 @@ use crate::apps::mortar::generator::MortarGenerator;
 use crate::apps::supersaw::generator::{
     SupersawGenerator, SupersawParams, SupersawSetup, SupersawState,
 };
-use crate::audio::basic::{Basic, BasicParams, BasicSetup, BasicState};
-use crate::audio::{self, Generator};
+use crate::audio::basic::{Basic, BasicParams, BasicSetup, BasicState, Channel};
+use crate::audio::{self, Generator, Route};
 use crate::platform::{CV_CHANNELS, MilliVolts};
 
 /// What the outputs carry, as the running applet publishes it.
@@ -230,12 +230,35 @@ impl Params {
     pub const fn held_level(&self, lane: usize) -> Option<MilliVolts> {
         match &self.sound {
             SoundParams::Basic(sound) if lane < CV_CHANNELS => match sound.channels[lane] {
-                crate::audio::basic::Channel::Level(level) => Some(level),
-                crate::audio::basic::Channel::Tone(_) => None,
+                Channel::Level(level) => Some(level),
+                Channel::Tone(_) => None,
             },
             SoundParams::Entropic(sound) if lane == 1 => Some(sound.random),
             _ => None,
         }
+    }
+
+    /// The same along `route`, where a level whose lane reaches no jack is
+    /// 0 V: nobody hears it, and a change of it must not prepare the sound
+    /// again (journal/D-040). A lane that sounds is left as it is: its phase
+    /// goes on.
+    #[must_use]
+    pub fn heard_along(mut self, route: &Route) -> Self {
+        match &mut self.sound {
+            SoundParams::Basic(sound) => {
+                for (lane, channel) in sound.channels.iter_mut().enumerate() {
+                    if matches!(channel, Channel::Level(_)) && route.output(lane).is_none() {
+                        *channel = Channel::Level(0);
+                    }
+                }
+            }
+            SoundParams::Entropic(sound) if route.output(1).is_none() => sound.random = 0,
+            SoundParams::Supersaw(_)
+            | SoundParams::Acidity(_)
+            | SoundParams::Entropic(_)
+            | SoundParams::Mortar(_) => {}
+        }
+        self
     }
 
     /// The levels and tones it plays, if that is its kind.
@@ -322,10 +345,10 @@ impl SoundState {
 
 #[cfg(test)]
 mod tests {
-    use super::Params;
+    use super::{Channel, Params};
     use crate::apps::supersaw::dsp::Part;
     use crate::apps::supersaw::generator::SupersawParams;
-    use crate::audio::basic::{BasicParams, Channel};
+    use crate::audio::basic::BasicParams;
     use crate::playback::Voice;
 
     #[test]

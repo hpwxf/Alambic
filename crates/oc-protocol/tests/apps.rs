@@ -13,8 +13,8 @@ use oc_core::testing::{MockEngine, mock_engine};
 use oc_protocol::server::{Identity, Server};
 use oc_protocol::{
     CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
-    MAX_INPUT_PORTS, ParamKind, ParamValue, Refused, Reply, Request, Target, VERSION, decode,
-    encode,
+    MAX_INPUT_PORTS, MAX_OUTPUT_PORTS, ParamKind, ParamValue, Refused, Reply, Request, Target,
+    VERSION, decode, encode,
 };
 
 const IDENTITY: Identity = Identity {
@@ -479,10 +479,10 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
             position: 1,
             app: supersaw,
             focused: false,
-            outputs: [Some(2), Some(3), None, None],
+            outputs: core::array::from_fn(|port| [2, 3].get(port).copied()),
             inputs: [InputSource::Jack(0); MAX_INPUT_PORTS],
-            levels: [false; 4],
-            names: ["L", "R", "SUB", ""],
+            levels: [false; MAX_OUTPUT_PORTS],
+            names: core::array::from_fn(|port| ["L", "R", "SUB"].get(port).copied().unwrap_or("")),
         }
     );
 
@@ -879,7 +879,7 @@ fn an_input_reads_only_a_level_port() {
             decode::<Reply<'_>>(&mut frames[1]).unwrap(),
             Reply::Instance {
                 position: 1,
-                levels: [true, true, true, true],
+                levels: [true, true, true, true, false, ..],
                 ..
             }
         ),

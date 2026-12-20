@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-20 (last revision, [R-new-tied-ratio](#r-new-tied-ratio)) |
+| **Date** | 2026-12-20 (last revision, [R-new-more-ports](#r-new-more-ports)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input), [R-new-tied-ratio](#r-new-tied-ratio): branch `shared-sources` |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input), [R-new-tied-ratio](#r-new-tied-ratio), [R-new-more-ports](#r-new-more-ports): branch `shared-sources` |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
 
 ## 1. Context
@@ -88,10 +88,16 @@ setting). `select_at` replaces a slot's applet with a fresh one: the old one's o
 take the free outputs in order. The pool starts from `Slot::EMPTY`, a constant. `AppId` is the **kind** (the image's
 catalogue); the instance is a slot. Large buffers go in the arena (D-038, D-062), not in the slots.
 
-**Outputs: B** ([R1](#r1)). `App::output_ports` declares the ports, a port's index being its lane. A `Route` per
-instance sends each lane to `A`–`D` or nowhere, **without overlap**: an output held by another instance is refused
-(`Refused::Taken`); an output nobody holds is at 0 V. The app learns which ports reach a jack (`App::set_routed`) and
-does not prepare the others. The probe's hold applies to the physical outputs, after routing.
+**Outputs: B** ([R1](#r1)). `App::output_ports` declares the ports, up to `MAX_OUTPUT_PORTS`, twelve
+([R-new-more-ports](#r-new-more-ports)). A `Route` per instance sends each to `A`–`D` or nowhere, **without overlap**: an
+output held by another instance is refused (`Refused::Taken`); an output nobody holds is at 0 V. The app learns which
+ports reach a jack (`App::set_routed`) and does not prepare the others. The probe's hold applies to the physical
+outputs, after routing.
+
+* Up to four ports are the lanes of the sound the app publishes, a port's index being its lane.
+* With more, every port carries a level the app gives (`App::level`), and the host plays the ones routed to a jack: four
+  at most, as there are jacks.
+* Either way only what a jack gets reaches the audio side: a level routed nowhere changes nothing there.
 
 **Voices** ([R1](#r1)): a `Voice` per slot (`Voices`); one `Follower` per patch, which redoes only the setups of the
 slots whose parameters changed (`Changes`); see D-040.
@@ -149,6 +155,8 @@ the web page follow (`@N`, one tab per instance).
   slot, no add / remove, the menu only replaces. Requested after the step.
 * **Ports and routes rather than a mask or `k`-lane generators.** The generators stay as D-044 made them; a route is
   data per instance.
+* **More ports than lanes by the levels rather than by a wider generator** ([R-new-more-ports](#r-new-more-ports)). The
+  audio side stays as it is, four lanes a voice, whatever an applet publishes; only levels need more ports than jacks.
 * **Every instance every tick rather than the focus only.** They all play.
 * **Gestures a rather than b.** The short press, the more frequent gesture, changes instance; the long press, the
   less frequent, opens the routing page. The "no timer" rule of D-021 falls, replaced by a tick count, deterministic
@@ -381,3 +389,18 @@ page or patches.
   one more setting.
 * An elbow from the row over it heads the line, `Pictogram::UNDER`, in the place of a port's pictogram: the names and
   the columns stay where they were.
+
+<a id="r-new-more-ports"></a>
+
+### R-new-more-ports — 2026-12-20: an applet has more output ports than there are jacks
+
+* `WEAVE` and `CATALYST` have twelve and nine signals for four ports, hence an `OUTn` setting per port to pick one. A
+  signal no port picked could not be read by another applet, and a port's name said nothing of what it carried. The limit
+  came from the sound's four lanes, though a port read by another applet needs no lane.
+* Twelve ports at most, `MAX_OUTPUT_PORTS`: three signals for each of `WEAVE`'s four voices. The routes, the levels an
+  instance publishes and the probe's answer have that many places; the audio side keeps four.
+* **What no jack gets no longer reaches the audio side.** The whole sound was handed over before: a level that changed
+  prepared it again, routed or not (D-040). `Params::heard_along` leaves those levels out, `ENTROPIC`'s `RAND` too.
+* Protocol 23: `Reply::Instance` lists twelve output ports.
+* Cost, against four ports: `.text` +0.3 KiB, DTCM +160 bytes, the stack unchanged, as checking an input no longer copies
+  every level (`AppHost::offers`). Nine ports would save 48 bytes of DTCM.

@@ -38,7 +38,7 @@ use crate::apps::common::note::{
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
+use crate::apps::{App, AppId, InputSnapshot, MAX_OUTPUT_PORTS, Port, TickContext};
 use crate::audio::MilliHertz;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -47,7 +47,7 @@ use crate::gfx::{self, Ink};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use crate::modulation::{Assign, AssignLine, Effect, Rate};
-use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::platform::{Button, MilliVolts};
 use crate::walk::Walk;
 
 /// The note at start, A2: a supersaw is a bass or a pad more than a lead.
@@ -600,7 +600,7 @@ impl App for SupersawApp {
         &PORTS
     }
 
-    fn set_routed(&mut self, routed: [bool; CV_CHANNELS]) {
+    fn set_routed(&mut self, routed: [bool; MAX_OUTPUT_PORTS]) {
         self.routed = [routed[0], routed[1], routed[2]];
     }
 

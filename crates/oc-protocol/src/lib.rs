@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 
 use oc_core::apps::param::{Kind, ParamSpec, Unit};
 pub use oc_core::apps::param::{ParamValue, Refused};
-pub use oc_core::apps::{InputSource, MAX_INPUT_PORTS};
+pub use oc_core::apps::{InputSource, MAX_INPUT_PORTS, MAX_OUTPUT_PORTS};
 pub use oc_core::engine::Stored;
 pub use oc_core::modulation::{Assign, Effect};
 pub use oc_core::patch::{PatchName, SlotContent};
@@ -66,8 +66,9 @@ pub use oc_core::shared::clock::ClockSettings;
 /// its parameter at first (journal/D-035); 21 for an [`Assign`] that holds
 /// operations in place of a scale, a shift and two bounds (journal/D-035); 22
 /// for a [`Reply::Instance`] with every input port of its applet, four until
-/// then (journal/D-046).
-pub const VERSION: u16 = 22;
+/// then (journal/D-046); 23 for the same with every output port, an applet's
+/// being no longer one per jack at most (journal/D-046).
+pub const VERSION: u16 = 23;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -512,18 +513,18 @@ pub enum Reply<'a> {
         focused: bool,
         /// The output each output port goes to (0 for A), `None` for one
         /// routed nowhere or past its last port.
-        outputs: [Option<u8>; CV_CHANNELS],
+        outputs: [Option<u8>; MAX_OUTPUT_PORTS],
         /// What each input port reads: a jack (0 for `CV1` or `TR1`) or an
         /// instance's port (protocol 11); past its last port jack 0.
         inputs: [InputSource; MAX_INPUT_PORTS],
         /// Whether each output port carries a level, which an input can
         /// read; past its last port `false`
         /// (protocol 11, journal/D-048).
-        levels: [bool; CV_CHANNELS],
+        levels: [bool; MAX_OUTPUT_PORTS],
         /// Each output port's name, by which an input names it (`1:NOTE`);
         /// past its last port empty (protocol 11).
         #[serde(borrow)]
-        names: [&'a str; CV_CHANNELS],
+        names: [&'a str; MAX_OUTPUT_PORTS],
     },
     /// A parameter's value, answering [`Request::GetParam`] or
     /// [`Request::SetParam`].

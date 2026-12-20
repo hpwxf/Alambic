@@ -309,7 +309,9 @@ Details per crate: `docs/agents/code-map.md`.
 * **An applet publishes what each output carries, not samples**: the
   parameters of a generator (`oc_core::apps::sound::Params`: levels and
   tones, or `SUPERSAW`'s bank), on the lanes of its declared output ports
-  (`App::output_ports`); a `Route` sends each lane to a jack or nowhere. A
+  (`App::output_ports`); with more ports than the four lanes, the level of
+  each (`App::level`). A `Route` sends each port to a jack or nowhere, and
+  only what a jack gets reaches the audio side. A
   `Voice` per instance slot renders them one sample at a time at its
   backend's rate, keeping the generator's state across changes, and
   `Voices` places the lanes on the outputs (journal/D-033, D-042, D-044,

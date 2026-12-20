@@ -416,7 +416,7 @@ impl Message {
                     "instance {position}: app {app}{}",
                     if focused { " (focused)" } else { "" }
                 ),
-                Applet::Instance(InstanceEntry {
+                Applet::Instance(Box::new(InstanceEntry {
                     position,
                     app,
                     focused,
@@ -424,7 +424,7 @@ impl Message {
                     inputs,
                     levels,
                     names: names.map(str::to_owned),
-                }),
+                })),
             ),
             // The page does not save patches yet (journal/D-050).
             Reply::State {
