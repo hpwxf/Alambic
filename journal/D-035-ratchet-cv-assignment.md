@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-20 (last revision, [R-new-own-scales](#r-new-own-scales)) |
+| **Date** | 2026-12-20 (last revision, [R-new-whole-line](#r-new-whole-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain), [R-new-traces](#r-new-traces), [R-new-fitted-scale](#r-new-fitted-scale), [R-new-own-scales](#r-new-own-scales): branch `shared-sources`, step 28 |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain), [R-new-traces](#r-new-traces), [R-new-fitted-scale](#r-new-fitted-scale), [R-new-own-scales](#r-new-own-scales), [R-new-whole-line](#r-new-whole-line): branch `shared-sources`, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -89,6 +89,18 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * as many volts a row for both, each around its own signal;
 * **fitted to each signal on its own**, wherever 0 V falls.
 
+**How the cursor shows** ([R-new-whole-line](#r-new-whole-line)):
+
+* the field the right encoder turns, alone in inverse video;
+* the line from end to end, then, on an operation's value:
+  * the value dark in the lit line, as a ratio on the routing page (D-046);
+  * the line framed, its value lit;
+  * **the value alone lit**.
+
+**What says that the right click goes on** ([R-new-whole-line](#r-new-whole-line)): nothing; a frame around the value; the
+ring of an applet's setting without an input; **an arrow before the value**, which once on the value stays, goes, or
+**gives way to one up and one down**.
+
 **How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
 
 * `down` or the right encoder's click;
@@ -135,7 +147,11 @@ source to the next ([R-new-set-first](#r-new-set-first)).
 * under them, the setting's value over its range, a cursor, and under `ADD` and `MULT` a stroke for the panel's own value;
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
   left blank above others is closed up once the encoder leaves it;
-* on an operation, the right encoder's click goes to its value, and the left one's comes back to its line;
+* the line picked is in inverse video from end to end ([R-new-whole-line](#r-new-whole-line)). An arrow before its value
+  says that the right encoder's click goes on from there; on the other lines, and where the click does nothing, there is
+  none;
+* on an operation, that click goes to its value, then alone in inverse video, an arrow up and one down before it, and the
+  left one's comes back to its line;
 * on the source, the right encoder's click opens the page of the module's cell it reads, which the left one closes, back
   to the submenu; a jack or a port has no page;
 * anywhere else, the left encoder's click closes the submenu ([R-new-submenu-left](#r-new-submenu-left)).
@@ -182,7 +198,14 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
   of the three, for something useful and visual in the right half of the page, which the gauge left empty. The traces
   alone show the rhythm of the signal; the curve says what the operations do to any signal, but not what this one does;
   the bars hold no shape either.
-* **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would touch the label, its lit box overlap it.
+* **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would touch the label and leave the arrow no room.
+* **The whole line lit rather than the field alone** ([R-new-whole-line](#r-new-whole-line)). Asked for on use: the page
+  read unlike the applets' lists, whose picked line is lit from end to end.
+* **An arrow before the value.** Asked for on use: nothing hinted that a click of the right encoder reaches an operation's
+  value. A frame touches the letters, and the ring reads as a letter and already means a setting without an input.
+* **The value alone lit once reached.** The cursor is seen to move to the right. Dark at the end of a line otherwise lit, as
+  on the routing page, where the line goes on after it, the value reads as what is not picked. A framed line sticks to
+  its letters. The arrows up and down, asked for on the mock-ups, say that the right encoder now turns.
 * **A fitted scale rather than ±5 V or ±10 V** ([R-new-fitted-scale](#r-new-fitted-scale)). Asked for on use, to see the
   details: the module's inputs read −3.3 to +6.7 V, which ±5 V does not hold, and ±10 V drew on half of the 15 rows.
 * **One scale each rather than one for both** ([R-new-own-scales](#r-new-own-scales)). Asked for on use. Each signal fills
@@ -339,3 +362,13 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
   [R-new-fitted-scale](#r-new-fitted-scale), applied to each signal on its own.
 * Test: `each_signal_has_its_own_scale` (`crates/oc-core/tests/input_page.rs`), in place of
   `both_signals_share_one_scale`.
+
+<a id="r-new-whole-line"></a>
+
+### R-new-whole-line — 2026-12-20: the line picked lit whole, an arrow where the click goes on
+
+* Asked for on use, both. Six ways to show them were drawn on the page with the firmware's fonts.
+* The arrow stands where the right encoder's click does something, the source included when it is a cell of the module
+  (D-new-shared-sources). What the encoders do does not change.
+* Tests: `the_cursor_is_the_whole_line_then_the_value_alone`, `an_arrow_shows_where_the_right_click_goes_on`
+  (`crates/oc-core/tests/input_page.rs`).

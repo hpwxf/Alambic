@@ -26,6 +26,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28r | demandé à l'usage : le module ne lit plus les patches des formats 1 et 2, la sonde lit toujours leurs fichiers ; révisions de D-050, D-058 et D-060 | ✅ |
 | 28s | retouche demandée à l'usage : l'échelle des traces de la page de modulation s'ajuste au signal ; révision de D-035 | ✅ |
 | 28t | retouche demandée à l'usage : `IN` et `OUT` ont chacun leur échelle ; révision de D-035 | ✅ |
+| 28u | retouche demandée à l'usage : sur la page de modulation, la ligne choisie allumée en entier, et une flèche là où le clic droit mène plus loin ; révision de D-035 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -53,6 +54,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28s | 310 068 o | 17 612 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28s, sa revue | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28t | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
+| 28u | 310 560 o | 17 120 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -807,3 +809,21 @@ introduites, cinq que rien ne voyait.
 * **Des textes trop affirmatifs** : `OUT` ne prend toute sa hauteur qu'au-dessus d'un volt d'amplitude ; l'échelle ne
   bouge plus jusqu'à 8 s de période, et non 16 ; le nombre de changements à 10 s ; un reste de l'échelle commune dans D-035.
   `TESTING.md` 9.3c prévient qu'un niveau fixe qu'on décale monte puis saute, son échelle avançant par demi-volts.
+
+## Lot 28u — la ligne choisie allumée en entier
+
+Demande de l'usage : la page de modulation ne se lisait pas comme les listes des apps, la sélection n'y couvrant que le champ,
+et rien n'indiquait qu'un clic droit mène à la valeur d'une opération. Six dessins ont été maquettés avec les polices du
+firmware. Quatre tests de `oc-core/tests/input_page.rs`, dont les deux du plan, ont été vus échouer sur l'ancienne page.
+
+* **La ligne choisie est allumée d'un bout à l'autre**, jusqu'aux traces ; la barre de la liste reste à côté.
+* **Une flèche devant la valeur** de la ligne choisie, là où le clic droit mène plus loin : une opération, ou une source qui
+  est une case. Pas sur `MODE`, un jack, un port ou la ligne `--`. Un test compare la flèche à ce que fait vraiment le clic.
+* **Sur la valeur**, elle seule est allumée, et la flèche devient un symbole haut-bas : l'encodeur droit la tourne. Le clic
+  gauche revient à la ligne entière. Les gestes ne changent pas.
+* **Écartés** : un cadre autour de la valeur, qui touche les caractères ; le rond des réglages sans entrée, qui se lit comme
+  une lettre ; la valeur en creux dans la ligne allumée, comme sur la page de routage, qui en bout de ligne se lit comme ce
+  qui n'est pas choisi.
+* **Coût** : 240 o de code. Six écrans de référence changent.
+* **Réserve** : pendant un freeze, la flèche d'une case s'affiche alors que le clic droit n'y ouvre rien ; à reprendre avec
+  le freeze.

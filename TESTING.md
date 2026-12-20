@@ -963,11 +963,13 @@ and the interval. Turn the source to `CV2` and, a line below, `MODE` to
 top edge shows the interval halved (and so do the repeats once the page is
 closed, by the left encoder's click), and at the bottom the cursor leaves the
 stroke that marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
-(a new `--` appears below), click it: the highlight goes to the value; turn it
+(a new `--` appears below): the line is lit from end to end, an arrow before its
+value, which `MODE` and a `CV` do not have. Click it: the value alone is lit, the
+arrow now pointing up and down; turn it
 to `x0.50`: `IN` still reads +1.0, `OUT` +0.5, the interval about 71 ms. The line
 of `OUT` does not come down with it: each has its own scale, fitted to it, and a
 steady level that is turned goes one way, then jumps back as its scale moves on.
-Click the left encoder: the highlight is back on `MULT`, the page still open.
+Click the left encoder: the whole line is lit again, the page still open.
 On the next line, `MAX` at +0.50V: still about 71 ms whatever the volt
 above. Turn both back to `--`, the lines closing up, and `MODE` to `MULT`
 (with 5 V on `CV2` the interval stays 100 ms; with 2.5 V, 50 ms); the main

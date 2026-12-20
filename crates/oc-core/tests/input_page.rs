@@ -136,6 +136,56 @@ fn reads(
         .all(|x| (at.y..at.y + height).all(|y| frame.pixel(x, y) == wanted.pixel(x, y)))
 }
 
+/// Whether `frame` is the page of an input, by its one line the cursor never
+/// takes.
+fn is_page(frame: &FrameBuffer) -> bool {
+    let words = "MODIFIERS:";
+    reads(frame, words, &FONT_5X8, Point::new(4, 26), false)
+}
+
+/// What is lit of a line at the left of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Picked {
+    Nothing,
+    Line,
+    Value,
+}
+
+/// Whether the line at `at` holds `name` then `value`, in inverse video where
+/// it is `picked`, and nothing else but, with `arrow`, a mark before its value:
+/// an arrow to it, or once on it one up and one down.
+fn line_reads(
+    frame: &FrameBuffer,
+    at: Point,
+    (name, value): (&str, &str),
+    picked: Picked,
+    arrow: bool,
+) -> bool {
+    let mut wanted = FrameBuffer::new();
+    let lit = TextStyle::lit(&FONT_5X8);
+    text::draw(&mut wanted, name, at, lit);
+    let end = Point::new(VALUES_END, at.y);
+    text::draw(&mut wanted, value, end, lit.aligned(Alignment::Right));
+    let value_left = VALUES_END + 1 - FONT_5X8.width_of(value);
+    let (from, to) = (at.x - 2, VALUES_END + 1);
+    let inverse = match picked {
+        Picked::Nothing => to + 1,
+        Picked::Line => from,
+        Picked::Value => value_left - 2,
+    };
+    (from..=to).all(|x| {
+        (at.y..at.y + 8).all(|y| {
+            let (along, across) = (x - (value_left - 6), (y - at.y - 3).abs());
+            let in_mark = match picked {
+                Picked::Value => across > 0 && along.abs() + across <= 3,
+                _ => along >= 0 && along + across < 3,
+            };
+            let lit = wanted.pixel(x, y) || arrow && in_mark;
+            frame.pixel(x, y) == (lit != (x >= inverse))
+        })
+    })
+}
+
 /// The lowest and highest levels written over a signal, at `top`.
 fn ends(frame: &FrameBuffer, top: i32, low: &str, high: &str) -> bool {
     reads(frame, low, &FONT_4X6, Point::new(105, top), true)
@@ -187,15 +237,86 @@ fn the_page_names_its_source_its_mode_and_its_modifiers() {
     let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Mult, 50)]));
     turn(&mut engine, 0, 2);
     let frame = screen(&mut engine);
-    let at = |words, x, y| reads(&frame, words, &FONT_5X8, Point::new(x, y), false);
-    // Every value ends on the same column, beside the signal.
-    let ends = |words, y| reads(&frame, words, &FONT_5X8, Point::new(VALUES_END, y), true);
-    assert!(at("SRC ", 4, 8) && ends("CV1", 8));
-    assert!(at("MODE ", 4, 17) && ends("SET", 17));
-    assert!(at("MODIFIERS:", 4, 26));
-    // The first one picked, dark on lit; its value and the free line after.
-    assert!(frame.pixel(8, LIST[0] + 7) && !at("MULT", 9, LIST[0]));
-    assert!(ends("x0.50", LIST[0]) && at("--", 9, LIST[1]));
+    let plain = |x, y, text| line_reads(&frame, Point::new(x, y), text, Picked::Nothing, false);
+    assert!(plain(4, 8, ("SRC", "CV1")) && plain(4, 17, ("MODE", "SET")));
+    assert!(plain(4, 26, ("MODIFIERS:", "")));
+    // The first one picked, an arrow to its value; the free line after.
+    let first = Point::new(9, LIST[0]);
+    let text = ("MULT", "x0.50");
+    assert!(line_reads(&frame, first, text, Picked::Line, true));
+    assert!(plain(9, LIST[1], ("--", "")));
+}
+
+#[test]
+fn the_cursor_is_the_whole_line_then_the_value_alone() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Add, -1_000)]));
+    let lines = [
+        (Point::new(4, 8), ("SRC", "CV1")),
+        (Point::new(4, 17), ("MODE", "SET")),
+        // The longest value there is.
+        (Point::new(9, LIST[0]), ("ADD", "-10.00V")),
+        (Point::new(9, LIST[1]), ("--", "")),
+    ];
+    let check = |engine: &mut MockEngine, at: usize, picked: Picked| {
+        let frame = screen(engine);
+        for (index, &(place, text)) in lines.iter().enumerate() {
+            let picked = if index == at { picked } else { Picked::Nothing };
+            let arrow = index == at && index == 2;
+            let reads = line_reads(&frame, place, text, picked, arrow);
+            assert!(reads, "{text:?} while line {at} is picked");
+        }
+    };
+    for at in 0..lines.len() {
+        check(&mut engine, at, Picked::Line);
+        if at == 2 {
+            click(&mut engine, Button::RightEncoder);
+            check(&mut engine, at, Picked::Value);
+            click(&mut engine, Button::LeftEncoder);
+            check(&mut engine, at, Picked::Line);
+        }
+        turn(&mut engine, 0, 1);
+    }
+}
+
+#[test]
+fn an_arrow_shows_where_the_right_click_goes_on() {
+    let lfo = CellSettings {
+        kind: CellKind::Lfo,
+        ..CellSettings::DEFAULT
+    };
+    let cell = Source::Global(CellId::ALL[0]);
+    let jack = Source::Jack(CvChannel::One);
+    let mult = [Op::new(OpKind::Mult, 50)];
+    for (source, name, ops) in [
+        (Some(jack), "CV1", &mult[..]),
+        (Some(cell), "G1:LFO", &mult[..]),
+        (Some(jack), "CV1", &[]),
+        (None, "--", &[]),
+    ] {
+        for at in 0..3_u8 {
+            let mut engine = ratchet_page(Assign {
+                ops: Ops::of(ops),
+                ..Assign::starting(source)
+            });
+            engine.apps_mut().set_cell(CellId::ALL[0], lfo).unwrap();
+            run(&mut engine, 20);
+            turn(&mut engine, 0, i8::try_from(at).unwrap());
+            let (place, text) = match at {
+                0 => (Point::new(4, 8), ("SRC", name)),
+                1 => (Point::new(4, 17), ("MODE", "SET")),
+                _ if ops.is_empty() => (Point::new(9, LIST[0]), ("--", "")),
+                _ => (Point::new(9, LIST[0]), ("MULT", "x0.50")),
+            };
+            let frame = screen(&mut engine);
+            let shows = |arrow| line_reads(&frame, place, text, Picked::Line, arrow);
+            assert!(shows(true) != shows(false), "{text:?}");
+            let before = engine.app::<RatchetApp>().assigning();
+            click(&mut engine, Button::RightEncoder);
+            let goes_on = engine.app::<RatchetApp>().assigning() != before
+                || engine.shared_page().shown().is_some();
+            assert_eq!(shows(true), goes_on, "{text:?}");
+        }
+    }
 }
 
 #[test]
@@ -208,10 +329,9 @@ fn the_modifiers_scroll_three_at_a_time_beside_their_bar() {
     ];
     let mut engine = ratchet_page(jack(CvChannel::One, &ops.map(|(op, ..)| op)));
     let shows = |frame: &FrameBuffer, line: usize, (_, kind, value): (Op, &str, &str)| {
-        // The kind picked is dark on lit: its value tells it all the same.
-        let top = LIST[line];
-        reads(frame, value, &FONT_5X8, Point::new(VALUES_END, top), true)
-            && (reads(frame, kind, &FONT_5X8, Point::new(9, top), false) || frame.pixel(8, top + 7))
+        let at = Point::new(9, LIST[line]);
+        let reads = |picked, arrow| line_reads(frame, at, (kind, value), picked, arrow);
+        reads(Picked::Nothing, false) || reads(Picked::Line, true)
     };
     let thumb = |frame: &FrameBuffer| {
         (35..61)
@@ -540,9 +660,7 @@ fn every_applet_traces_the_input_of_its_page() {
         for _ in 0..count {
             click(&mut engine, Button::RightEncoder);
             run(&mut engine, 40);
-            let opened = |engine: &mut MockEngine| {
-                reads(&screen(engine), "SRC ", &FONT_5X8, Point::new(4, 8), false)
-            };
+            let opened = |engine: &mut MockEngine| is_page(&screen(engine));
             if opened(&mut engine) {
                 run(&mut engine, SPAN_TICKS);
                 let frame = screen(&mut engine);
@@ -745,8 +863,7 @@ fn the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it() {
         let mut frame = FrameBuffer::new();
         let ready = app.prepare(&mut cache);
         app.render_with_cache(&mut frame, &TickContext::default(), &mut cache);
-        let page = reads(&frame, "SRC ", &FONT_5X8, Point::new(4, 8), false);
-        (ready, page, app.prepared.get(), app.drawn.get())
+        (ready, is_page(&frame), app.prepared.get(), app.drawn.get())
     };
     assert_eq!(drawn(AssignMenu::new()), (false, false, 1, 1), "closed");
     let mut open = AssignMenu::new();

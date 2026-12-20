@@ -44,8 +44,13 @@ const LEFT: i32 = 4;
 const LIST_LEFT: i32 = 9;
 
 /// Right edge of the values, excluded, one for every line: beside the signal,
-/// the lit box of the one picked two pixels clear of it.
+/// the band of the line picked two pixels clear of it.
 const VALUE_RIGHT: i32 = PANEL_LEFT - 3;
+
+/// From a value to the mark before it: the tail of an arrow three columns
+/// long, or the middle of the two that point up and down, five wide. Either
+/// ends a column clear of the value's own band.
+const MARK_DROP: i32 = 6;
 
 /// Left edge of the list's scroll bar.
 const BAR_LEFT: i32 = 3;
@@ -107,6 +112,36 @@ const COURSE_TOP: i32 = 57;
 
 /// Rows of the parameter's course.
 const COURSE_ROWS: i32 = 4;
+
+/// A line of the left half of the page.
+struct Line<'a> {
+    /// The top left corner of its name.
+    at: Point,
+    name: &'a str,
+    value: &'a str,
+    picked: Picked,
+    /// Whether the right encoder's click goes on to its value, or to the page
+    /// of what it names.
+    goes_on: bool,
+}
+
+/// Where the cursor is on a line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Picked {
+    /// On another.
+    Nothing,
+    /// On the line, in inverse video from end to end as in an applet's list.
+    Line,
+    /// On its value, alone in inverse video: the right encoder turns it.
+    Value,
+}
+
+impl Picked {
+    /// On the line, when the cursor `is_on` it.
+    const fn line(is_on: bool) -> Self {
+        if is_on { Self::Line } else { Self::Nothing }
+    }
+}
 
 /// Where the page draws one of its two signals.
 struct Place {
@@ -286,21 +321,24 @@ impl AssignEditor {
         param: &Param,
     ) {
         render_frame(frame, param.name, param.now.as_str());
-        let lit = TextStyle::lit(&FONT_5X8);
-        for (row, name) in (0..).zip(["SRC", "MODE", "MODIFIERS:"]) {
-            let top = LINES_TOP + row * LINE_PITCH;
-            text::draw(frame, name, Point::new(LEFT, top), lit);
-        }
         let source = input_text(assign, port_name);
-        let picked = |line| line == self.line;
+        let line = |row: i32, name, value, picked, goes_on| Line {
+            at: Point::new(LEFT, LINES_TOP + row * LINE_PITCH),
+            name,
+            value,
+            picked,
+            goes_on,
+        };
+        let on = |line| Picked::line(line == self.line);
+        let opens = matches!(assign.input, Some(Source::Global(_)));
         let mode = assign.effect.label();
-        draw_value(frame, LINES_TOP, source.as_str(), picked(AssignLine::Input));
-        draw_value(
-            frame,
-            LINES_TOP + LINE_PITCH,
-            mode,
-            picked(AssignLine::Mode),
-        );
+        for line in [
+            line(0, "SRC", source.as_str(), on(AssignLine::Input), opens),
+            line(1, "MODE", mode, on(AssignLine::Mode), false),
+            line(2, "MODIFIERS:", "", Picked::Nothing, false),
+        ] {
+            draw_line(frame, &line);
+        }
         self.render_list(frame, assign, matches!(signal, Signal::Number(_)));
         match *signal {
             Signal::None => {}
@@ -331,14 +369,18 @@ impl AssignEditor {
         for line in first..lines.min(first + LIST_ROWS) {
             let op = assign.ops.get(line);
             let at = u8::try_from(line).unwrap_or(0);
-            let kind = op.map_or("--", |op| op.kind.label());
-            let on_kind = self.line == AssignLine::Op(at);
-            draw_field(frame, Point::new(LIST_LEFT, top), kind, on_kind);
-            if let Some(op) = op {
-                let value = op.value(units);
-                let on_value = self.line == AssignLine::Value(at);
-                draw_value(frame, top, value.as_str(), on_value);
-            }
+            let value = op.map(|op| op.value(units));
+            let line = Line {
+                at: Point::new(LIST_LEFT, top),
+                name: op.map_or("--", |op| op.kind.label()),
+                value: value.as_ref().map_or("", TextBuf::as_str),
+                picked: match self.line {
+                    AssignLine::Value(line) if line == at => Picked::Value,
+                    line => Picked::line(line == AssignLine::Op(at)),
+                },
+                goes_on: op.is_some(),
+            };
+            draw_line(frame, &line);
             top += LINE_PITCH;
         }
         scroll_window(
@@ -360,23 +402,44 @@ impl Default for AssignEditor {
     }
 }
 
-/// Writes `value` at the end of the line at `top`, as [`draw_field`] does.
-fn draw_value(frame: &mut FrameBuffer, top: i32, value: &str, picked: bool) {
-    let left = VALUE_RIGHT - FONT_5X8.width_of(value);
-    draw_field(frame, Point::new(left, top), value, picked);
-}
-
-/// Writes `value` at `at`: in a lit box where the cursor is, `picked`.
-fn draw_field(frame: &mut FrameBuffer, at: Point, value: &str, picked: bool) {
-    let style = if picked {
-        // Two pixels clear either side, the last letter's own gap one of them.
-        let width = FONT_5X8.width_of(value) + 3;
-        gfx::fill_rect(frame, at.x - 2, at.y, width, ROW_HEIGHT, Ink::Lit);
-        TextStyle::dark(&FONT_5X8)
-    } else {
-        TextStyle::lit(&FONT_5X8)
+/// Draws `line`, its value ending where every value does. The mark before it
+/// says what the right encoder does next, on the line picked alone: an arrow
+/// to the value where its click goes on from there, then, on the value, one up
+/// and one down, for turning it.
+fn draw_line(frame: &mut FrameBuffer, line: &Line<'_>) {
+    let Point { x: left, y: top } = line.at;
+    let value_left = VALUE_RIGHT - FONT_5X8.width_of(line.value);
+    // Two pixels clear at the left, at the right one and the last letter's gap.
+    let band = match line.picked {
+        Picked::Nothing => VALUE_RIGHT + 1,
+        Picked::Line => left - 2,
+        Picked::Value => value_left - 2,
     };
-    text::draw(frame, value, at, style);
+    let width = VALUE_RIGHT + 1 - band;
+    gfx::fill_rect(frame, band, top, width, ROW_HEIGHT, Ink::Lit);
+    for (words, x) in [(line.name, left), (line.value, value_left)] {
+        let style = if x < band {
+            TextStyle::lit(&FONT_5X8)
+        } else {
+            TextStyle::dark(&FONT_5X8)
+        };
+        text::draw(frame, words, Point::new(x, top), style);
+    }
+    let mark = value_left - MARK_DROP;
+    for step in 0..3 {
+        match line.picked {
+            Picked::Line if line.goes_on => {
+                let height = 5 - 2 * step;
+                gfx::vline(frame, mark + step, top + 1 + step, height, Ink::Dark);
+            }
+            Picked::Value => {
+                for row in [step, 6 - step] {
+                    gfx::hline(frame, mark - step, top + row, 2 * step + 1, Ink::Lit);
+                }
+            }
+            Picked::Line | Picked::Nothing => {}
+        }
+    }
 }
 
 /// The signal `trace` holds at `place`, through `assign`'s operations: its

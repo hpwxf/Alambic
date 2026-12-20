@@ -582,7 +582,9 @@ Every model, setting, CV input and probe observable:
 In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`,
 `MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens the
 submenu of the highlighted setting's input, a page of its own
-(journal/D-035, D-036). The left encoder picks a line, the right one turns it:
+(journal/D-035, D-036). The left encoder picks a line, lit from end to end, and
+the right one turns it. An arrow before the value of that line says that the right
+click goes on from there:
 
 * **`SRC`**, the source: a `CV`, another app's port, a [shared cell](#the-shared-cells).
   The right click opens the cell's page, if it is one;
@@ -593,7 +595,8 @@ submenu of the highlighted setting's input, a page of its own
   the top down: `ADD` (±10 V), `MULT` (±2, below 0 to turn it over), `MIN` (no lower
   than) and `MAX` (no higher than). A line `--` is always there for the next
   one, until the fourth. The right encoder picks the operation; its click goes
-  to the value, which it then turns, and the left click comes back. An
+  to the value, then lit alone, an up-and-down arrow before it, for the encoder
+  to turn; the left click comes back. An
   operation turned to `--` goes. `MULT x0.50` then `ADD +1.00V` is not `ADD`
   then `MULT`: the order is yours. Three of them show at a time, the bar at
   their left saying where you are in the list.
