@@ -93,7 +93,7 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 
 * the field the right encoder turns, alone in inverse video;
 * the line from end to end, then, on an operation's value:
-  * the value dark in the lit line, as a ratio on the routing page (D-046);
+  * the value dark in the lit line, as a ratio on the routing page then was (D-046);
   * the line framed, its value lit;
   * **the value alone lit**.
 

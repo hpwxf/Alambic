@@ -939,5 +939,20 @@ sauter sur `x2` au lieu de passer à la ligne suivante.
 * Une entrée qui lit l'horloge est suivie d'une ligne `RATIO x2`, comme sur la page d'une case : un cran de l'encodeur
   gauche est toujours une ligne, le droit tourne ce qui est allumé. La ligne vient et part avec `CLK`, sans que la ligne
   choisie ni les colonnes bougent. Le clic droit ouvre la page de l'horloge depuis les deux lignes, et on y revient.
-* `WEAVE`, ses deux entrées sur l'horloge, a huit lignes : une de plus que l'écran, la page défile.
+* `WEAVE`, ses deux entrées sur l'horloge, a huit lignes : une de plus que l'écran, la page défile ; d'autres apps en
+  ont davantage. Une entrée choisie sur la dernière ligne de l'écran remonte d'un cran, pour que son facteur se voie.
 * L'entrée garde son facteur écrit (`CLKx2`), comme la page d'une case : il reste lisible quand sa ligne est hors écran.
+
+### Revue
+
+Agent en contexte neuf, 2026-12-20 : aucun comportement faux ; 6 000 parcours au hasard comparés à un modèle, 399
+scénarios comparés au commit d'avant. Corrigé dans un commit à part :
+
+* Une entrée mise sur l'horloge depuis la dernière ligne de l'écran avait son facteur hors écran :
+  `a_ratio_comes_on_screen_with_the_row_turned_onto_the_clock`.
+* Les colonnes n'ont pas besoin de place pour `RATIO`, qui n'a pas de flèche : celles d'`ENTROPIC` et de `MORTAR`
+  reviennent où elles étaient.
+* D-new-encoder-switches et son résumé dans l'index décrivaient encore l'ancienne place ; deux commentaires de test,
+  D-035 et `TESTING.md` corrigés.
+* **Réserve**, d'avant ce lot : si la sonde remplace l'app pendant que la page est ouverte, et que la nouvelle a moins de
+  ports, aucune ligne n'est allumée jusqu'au prochain cran de l'encodeur gauche.

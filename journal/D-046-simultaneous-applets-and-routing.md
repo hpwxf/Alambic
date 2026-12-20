@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-19 (last revision, [R-new-ratio-line](#r-new-ratio-line)) |
+| **Date** | 2026-12-20 (last revision, [R-new-ratio-line](#r-new-ratio-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line): branch `shared-sources` |
@@ -355,7 +355,7 @@ page or patches.
   than go to the next line. A row held two places, seen only once the second was lit.
 * A row that reads the clock is now followed by a line, `RATIO x2`, which a detent of the left encoder picks as any
   other. The page of a cell already did so ([R2](D-new-shared-sources.md#r2) of D-new-shared-sources).
-* The line comes and goes as the input is turned onto the clock and off it; the row picked stays picked. The columns do
-  not move: they always leave room for `RATIO` on an applet with a trigger input.
+* The line comes and goes as the input is turned onto the clock and off it; the row picked stays picked, and the columns
+  do not move. Picked on the last line of the screen, the row goes up by one, so that its ratio shows with it.
 * The row still names the ratio, as everywhere an input is named, and as a cell's page does.
 * `RoutingPage::on_ratio` goes; `RouteRow::Ratio` names the line.

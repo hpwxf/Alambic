@@ -288,10 +288,10 @@ impl RoutingPage {
         let _ = host.set_input(position, port, next);
     }
 
-    /// First of `len` lines shown, so that `picked` stays on screen.
-    const fn first_visible(picked: usize, len: usize) -> usize {
+    /// First of `len` lines shown, so that all down to `last` are on screen.
+    const fn first_visible(last: usize, len: usize) -> usize {
         let last_start = len.saturating_sub(VISIBLE);
-        let first = picked.saturating_sub(VISIBLE - 1);
+        let first = last.saturating_sub(VISIBLE - 1);
         if first < last_start {
             first
         } else {
@@ -365,7 +365,10 @@ impl RoutingPage {
         let picked = Self::lines(host)
             .position(|row| row == selected)
             .unwrap_or(0);
-        let first = Self::first_visible(picked, len);
+        // The ratio under the row picked is shown with it: it says how the
+        // clock just turned to is set.
+        let last = picked + usize::from(Self::under(host, selected).is_some());
+        let first = Self::first_visible(last, len);
         let rows = i32::try_from(VISIBLE).unwrap_or(1);
         if len > VISIBLE {
             scroll_window(
@@ -388,21 +391,14 @@ impl RoutingPage {
                 shown * ROW_HEIGHT,
             );
         }
-        // The arrows and the jacks in two columns right of the longest
-        // name, so that every row reads the same way whatever the names.
+        // The arrows and the jacks in two columns right of the longest name,
+        // so that every row reads the same way whatever the names. A port's
+        // name: a ratio has no arrow, and `RATIO` may run into that column.
         let longest = app
             .output_ports()
             .iter()
             .map(Port::name)
             .chain(app.input_ports().iter().map(|port| port.name))
-            // Counted before there is one, so that the columns stay put as a
-            // trigger input is turned past the clock.
-            .chain(
-                app.input_ports()
-                    .iter()
-                    .any(|port| port.kind == InputKind::Trigger)
-                    .then_some(RATIO_NAME),
-            )
             .map(|name| FONT_5X8.width_of(name))
             .max()
             .unwrap_or(0);

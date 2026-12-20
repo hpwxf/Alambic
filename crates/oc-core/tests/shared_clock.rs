@@ -268,7 +268,7 @@ fn the_routing_page_offers_the_clock_and_turns_its_ratio() {
     // TR1, then TR2 to TR4, CLK, RST, and RATCHET's own ports.
     turn(&mut engine, 1, 4);
     assert_eq!(source(&engine, 0), Some(times(1)));
-    // The ratio is the left encoder's next place, on the row.
+    // Its ratio is the next line.
     turn(&mut engine, 0, 1);
     turn(&mut engine, 1, 3);
     assert_eq!(source(&engine, 0), Some(times(4)), "x2, x3, x4");
@@ -280,7 +280,7 @@ fn the_routing_page_offers_the_clock_and_turns_its_ratio() {
     turn(&mut engine, 0, -1);
     turn(&mut engine, 1, 1);
     assert_eq!(source(&engine, 0), Some(InputSource::ClockReset));
-    // Nothing to turn on RST: the next place is the next row.
+    // No ratio on RST: the next line is another row.
     let clock = engine.routing_page().selected(engine.apps());
     turn(&mut engine, 0, 1);
     assert_ne!(engine.routing_page().selected(engine.apps()), clock);

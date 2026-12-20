@@ -365,7 +365,12 @@ fn every_line_of_the_routing_page_comes_on_screen_ratios_included() {
     for (index, line) in lines.iter().enumerate() {
         assert_eq!(picked(&engine), *line);
         let shown = i32::try_from(index).unwrap() + 1;
-        assert_eq!(band(&mut engine), shown.min(ROWS - 1), "{line:?}");
+        // The last line of the screen is left to the ratio of the row picked.
+        let last = match line {
+            RouteRow::Input(_) => ROWS - 2,
+            RouteRow::Output(_) | RouteRow::Ratio(_) => ROWS - 1,
+        };
+        assert_eq!(band(&mut engine), shown.min(last), "{line:?}");
         turn(&mut engine, 0, 1);
     }
     assert_eq!(picked(&engine), lines[0], "round");
@@ -397,6 +402,29 @@ fn the_columns_stay_put_as_an_input_is_turned_onto_the_clock() {
     let on_a_jack = outputs(InputSource::Jack(3));
     assert!(on_a_jack.iter().any(|line| line.contains('#')));
     assert_eq!(on_a_jack, outputs(InputSource::Clock(Ratio::ONE)));
+}
+
+/// `WEAVE`, `RESET` on the last line of the screen, under `CLOCK` and its
+/// ratio.
+#[test]
+fn a_ratio_comes_on_screen_with_the_row_turned_onto_the_clock() {
+    let mut engine = running(AppId::Weave);
+    for (port, source) in [InputSource::Clock(Ratio::ONE), InputSource::Jack(3)]
+        .into_iter()
+        .enumerate()
+    {
+        engine.apps_mut().set_input(0, port, source).unwrap();
+    }
+    open_routing(&mut engine);
+    turn(&mut engine, 0, -1);
+    assert_eq!(picked(&engine), RouteRow::Input(1));
+    assert_eq!(band(&mut engine), ROWS - 1);
+    turn(&mut engine, 1, 1);
+    assert_eq!(picked(&engine), RouteRow::Input(1));
+    assert_eq!(band(&mut engine), ROWS - 2, "room for its ratio");
+    turn(&mut engine, 0, 1);
+    assert_eq!(picked(&engine), RouteRow::Ratio(1));
+    assert_eq!(band(&mut engine), ROWS - 1, "which was there");
 }
 
 #[test]
