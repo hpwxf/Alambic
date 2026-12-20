@@ -542,6 +542,8 @@ struct Gate {
     /// Whether it is kept low on this tick, so that a new gate after a held
     /// one shows its rising edge.
     gap: bool,
+    /// Whether it was open on the last tick.
+    was_open: bool,
 }
 
 impl Gate {
@@ -550,11 +552,27 @@ impl Gate {
         micros: 0,
         held: false,
         gap: false,
+        was_open: false,
     };
 
     /// Whether it is open now.
     const fn open(self) -> bool {
         !self.gap && (self.held || self.micros > 0)
+    }
+
+    /// Lets `elapsed` microseconds pass: the gap lasts a tick.
+    const fn advance(&mut self, elapsed: u32) {
+        self.was_open = self.open();
+        self.micros = self.micros.saturating_sub(elapsed);
+        self.gap = false;
+    }
+
+    /// Opens it for `micros`, a tick low first if it was open on the last
+    /// tick, so that a reader sees its rising edge. The last tick rather than
+    /// the time left: a gate that ended within this one was never seen low.
+    const fn raise(&mut self, micros: u32) {
+        self.gap = self.was_open;
+        self.micros = micros;
     }
 }
 
@@ -675,8 +693,7 @@ impl MelodyApp {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
         let elapsed = input.elapsed_micros;
-        self.gate.micros = self.gate.micros.saturating_sub(elapsed);
-        self.gate.gap = false;
+        self.gate.advance(elapsed);
         self.rerolled = self.rerolled.and_then(|(setting, micros)| {
             let left = micros.saturating_sub(elapsed);
             (left > 0).then_some((setting, left))
@@ -720,7 +737,7 @@ impl MelodyApp {
     ///
     /// A silent step leaves the note and the gate as they were, a held gate
     /// closed; a step that plays takes the note, ties to a held gate or
-    /// opens a new one (a tick low first after a held one), and holds it
+    /// opens a new one (a tick low first after an open one), and holds it
     /// to the next clock when the next step ties to it.
     fn step(&mut self, assigned: &Assignments<'_>) {
         let latched = self.with_inputs(assigned);
@@ -739,9 +756,6 @@ impl MelodyApp {
         self.playing = step;
         self.transpose = i32::from(latched.transpose);
         let tied = beat.ties(rhythm) && self.gate.held;
-        if !tied && (self.gate.held || self.gate.micros > 0) {
-            self.gate.gap = true;
-        }
         self.gate.held = self.sequence.beat(self.sequence.after(step)).ties(rhythm);
         let gate = self
             .tempo
@@ -750,7 +764,12 @@ impl MelodyApp {
                 let part = u64::from(period) * u64::from(self.settings.gate_percent) / 100;
                 u32::try_from(part).unwrap_or(u32::MAX)
             });
-        self.gate.micros = gate.max(MIN_GATE_MICROS);
+        let gate = gate.max(MIN_GATE_MICROS);
+        if tied {
+            self.gate.micros = gate;
+        } else {
+            self.gate.raise(gate);
+        }
     }
 
     /// Whether the gate is open now.
@@ -1494,6 +1513,7 @@ mod tests {
     use crate::apps::{App, InputSnapshot};
     use crate::fmt::TextBuf;
     use crate::modulation::slots::slot_of;
+    use crate::platform::TRIGGER_CHANNELS;
     use crate::testing::Standalone;
 
     #[test]
@@ -1508,6 +1528,35 @@ mod tests {
         assert_eq!(millivolts(Pitch { cents: 1 }), 1, "a cent rounds up");
         assert_eq!(millivolts(Pitch { cents: 150 }), 125);
         assert_eq!(millivolts(Pitch { cents: -150 }), -125);
+    }
+
+    /// `LEGATO` 0, every step played: the gate rises on each clock, a tick
+    /// low first even when that tick is all that was left of the period.
+    #[test]
+    fn the_gate_rises_on_every_step_however_long_the_one_before() {
+        for (period, percent) in [(125, 50), (125, 99), (50, 99), (10, 95)] {
+            let mut app = Standalone::new(MelodyApp::new());
+            for (name, value) in [("DENSITY", 100), ("LEGATO", 0), ("GATE", percent)] {
+                let index = PARAM_SPECS.iter().position(|spec| spec.name == name);
+                app.set(index.unwrap(), ParamValue::Number(value)).unwrap();
+            }
+            let mut was = 0;
+            let mut rises = 0;
+            // The rate known from the second clock on.
+            for ms in 0..period * 34 {
+                let mut triggers = [false; TRIGGER_CHANNELS];
+                triggers[0] = ms % period < 2;
+                app.update(&InputSnapshot {
+                    triggers,
+                    elapsed_micros: 1_000,
+                    ..InputSnapshot::default()
+                });
+                let gate = app.outputs()[3];
+                rises += u32::from(ms >= 2 * period && gate > was);
+                was = gate;
+            }
+            assert_eq!(rises, 32, "{period} ms, GATE {percent}");
+        }
     }
 
     #[test]

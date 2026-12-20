@@ -568,7 +568,8 @@ impl Gate {
     }
 
     /// Opens it for `micros`, a tick low first if it was open on the last
-    /// tick, so that a reader sees its rising edge: a trigger.
+    /// tick, so that a reader sees its rising edge. The last tick rather than
+    /// the time left: a gate that ended within this one was never seen low.
     const fn raise(&mut self, micros: u32) {
         if self.was_open {
             self.gap = true;
@@ -1254,15 +1255,12 @@ impl WeaveApp {
         state.trigger.raise(trigger);
         state.since_trigger = 0;
         state.accent = beat.accented(rhythm);
-        if state.gate.micros > 0 {
-            state.gate.gap = true;
-        }
         let gate = period.map_or(UNKNOWN_GATE_MICROS, |period| {
             let duration = u64::from(plan.duration_micros(index, period));
             let part = duration * u64::from(latched.gate_percent) / 100;
             u32::try_from(part).unwrap_or(u32::MAX)
         });
-        state.gate.micros = gate.max(MIN_GATE_MICROS);
+        state.gate.raise(gate.max(MIN_GATE_MICROS));
     }
 
     /// Starts step `index` of the group with the settings its inputs give
@@ -1307,9 +1305,6 @@ impl WeaveApp {
         self.since_trigger = 0;
         self.accent = beat.accented(rhythm);
         let tied = beat.ties(rhythm) && self.gate.held;
-        if !tied && (self.gate.held || self.gate.micros > 0) {
-            self.gate.gap = true;
-        }
         let next = match plan.next_played(index) {
             Some(next) => plan.first() + next,
             None => self.pattern.after(plan.first() + plan.count() - 1),
@@ -1323,7 +1318,12 @@ impl WeaveApp {
                 let part = duration * u64::from(latched.gate_percent) / 100;
                 u32::try_from(part).unwrap_or(u32::MAX)
             });
-        self.gate.micros = gate.max(MIN_GATE_MICROS);
+        let gate = gate.max(MIN_GATE_MICROS);
+        if tied {
+            self.gate.micros = gate;
+        } else {
+            self.gate.raise(gate);
+        }
     }
 
     /// How long a trigger stays high on a step of `duration` microseconds
@@ -2470,6 +2470,39 @@ mod tests {
         (0..clocks * 10)
             .map(|ms| tick(app, ms % 10 < 2)[1] > 0)
             .collect()
+    }
+
+    /// Nothing ties at `LEGATO` 0: a gate rises with every trigger of its
+    /// voice, one that lasts to the next step's a tick low first, even when
+    /// that tick is all that was left of the step.
+    #[test]
+    fn a_gate_rises_on_every_step_however_long_the_one_before() {
+        for voice in 0..4 {
+            for (period, percent, variation) in
+                [(125, 50, 0), (125, 99, 100), (50, 99, 0), (10, 95, 0)]
+            {
+                let mut app = Standalone::new(WeaveApp::new());
+                for (name, value) in [("LEGATO", 0), ("GATE", percent), ("VARIATION", variation)] {
+                    let index = PARAM_SPECS.iter().position(|spec| spec.name == name);
+                    app.set(index.unwrap(), ParamValue::Number(value)).unwrap();
+                }
+                let [trigger, gate] = [super::Signal::Trig(voice), super::Signal::Gate(voice)];
+                app.settings.outs = [trigger, gate, trigger, gate];
+                let mut was = [0; 4];
+                let mut rises = [0; 4];
+                // The rate known from the second clock on.
+                for ms in 0..period * 64 {
+                    let outputs = tick(&mut app, ms % period < 2);
+                    for (lane, rises) in rises.iter_mut().enumerate() {
+                        *rises += u32::from(ms >= 2 * period && outputs[lane] > was[lane]);
+                    }
+                    was = outputs;
+                }
+                let case = (voice, period, percent, variation);
+                assert!(rises[0] > 20, "{case:?}: {rises:?}");
+                assert_eq!(rises[1], rises[0], "{case:?}");
+            }
+        }
     }
 
     #[test]

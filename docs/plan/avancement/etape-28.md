@@ -956,3 +956,14 @@ scénarios comparés au commit d'avant. Corrigé dans un commit à part :
   D-035 et `TESTING.md` corrigés.
 * **Réserve**, d'avant ce lot : si la sonde remplace l'app pendant que la page est ouverte, et que la nouvelle a moins de
   ports, aucune ligne n'est allumée jusqu'au prochain cran de l'encodeur gauche.
+
+## Lot 28y — une gate longue garde ses fronts
+
+Défaut d'avant l'étape. Une gate qui finit dans le tick où la suivante commence n'était jamais vue basse : le creux d'un
+tick n'était posé que s'il restait du temps à la gate, ce qui n'est plus vrai une fois ce tick décompté. Sur des pas de
+50 ms avec `GATE` à 99 %, ou de 10 ms à 95 %, `WEAVE` et `MELODY` ne donnaient plus aucun front : une enveloppe, ou
+`NOTES`, qui lisait la gate restait sur la première note. À 125 ms et 99 %, `VARIATION` à 100 % en perdait la moitié.
+
+* Le creux suit maintenant l'état du tick d'avant, comme le font déjà les triggers de `WEAVE` (D-073). Une liaison
+  (`LEGATO`) garde la gate ouverte, comme avant ; aucun écran des scénarios ne change.
+* Vu échouer d'abord : 0 front sur 62 pas dans `WEAVE`, 0 sur 32 dans `MELODY`.
