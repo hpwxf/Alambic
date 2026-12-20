@@ -788,11 +788,11 @@ impl AssignMenu {
     /// Reads the open submenu's input for its trace, `input.elapsed_micros`
     /// after the last.
     pub fn read(&mut self, input: &InputSnapshot, assigned: &Assignments<'_>) {
-        if let Some((slot, editor)) = &mut self.editor
-            && assigned.assign(*slot).input.is_some()
-            && assigned.number(*slot).is_none()
-        {
-            editor.observe(assigned.raw(*slot), input.elapsed_micros);
+        if let Some((slot, editor)) = &mut self.editor {
+            // A number has no level to trace.
+            let source = assigned.assign(*slot).input;
+            let source = source.filter(|_| assigned.number(*slot).is_none());
+            editor.observe(source, assigned.raw(*slot), input.elapsed_micros);
         }
     }
 
@@ -828,6 +828,7 @@ impl AssignMenu {
                 let of = Traced {
                     owner: assigned.owner,
                     slot: *slot,
+                    source: assign.input,
                 };
                 trace.follow(of, editor.readings());
                 Signal::Level(trace)

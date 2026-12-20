@@ -603,8 +603,7 @@ impl AcidityApp {
     }
 
     /// Draws the title, a page of settings and their inputs, the cutoff
-    /// played as it moved, the face and the lamps of the note under way;
-    /// the selected setting's input submenu over them while it is open.
+    /// played as it moved, the face and the lamps of the note under way.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,

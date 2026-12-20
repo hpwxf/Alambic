@@ -201,12 +201,12 @@ struct RatchetPanel {
 }
 
 impl RatchetPanel {
-    /// One tick: the right encoder's switch down or up, the right encoder
-    /// turned, `CV1` at `cv`.
-    fn step(&mut self, switch: bool, turns: i8, cv: i32) {
+    /// One tick: the encoders' switches down or up, the left one first, the
+    /// right encoder turned, `CV1` at `cv`.
+    fn step(&mut self, switches: [bool; 2], turns: i8, cv: i32) {
         let controls = ControlEvents {
             encoder_delta: [0, turns],
-            button_down: [false, switch, false, false],
+            button_down: [switches[0], switches[1], false, false],
         };
         let snapshot = InputSnapshot {
             cv: [cv, 0, 0, 0],
@@ -219,30 +219,41 @@ impl RatchetPanel {
         self.app.update(&snapshot);
     }
 
-    fn click(&mut self) {
-        for down in [true, true, true, true, false, false, false, false] {
-            self.step(down, 0, 0);
+    /// Clicks the encoders `switches` names.
+    fn click(&mut self, switches: [bool; 2]) {
+        for down in [switches, [false; 2]] {
+            for _ in 0..4 {
+                self.step(down, 0, 0);
+            }
         }
     }
 }
 
 /// A Ratchet with `CV1` on `COUNT`, its input submenu open when `submenu`,
-/// `CV1` swinging so that both bars have a range to draw.
-fn ratchet_app(submenu: bool) -> Standalone<RatchetApp> {
+/// `CV1` swinging over the whole span of the page's traces, and the render
+/// cache that holds them.
+fn ratchet_app(submenu: bool) -> (Standalone<RatchetApp>, RenderCache) {
     let mut panel = RatchetPanel {
         app: Standalone::new(RatchetApp::new()),
         reader: ButtonReader::new(),
     };
-    panel.click();
-    panel.step(false, 1, 0);
-    for cv in [-3_000, 4_500, 1_200] {
-        panel.step(false, 0, cv);
+    // The right click opens the submenu, the left one closes it.
+    panel.click([false, true]);
+    panel.step([false; 2], 1, 0);
+    let mut cache = RenderCache::Empty;
+    let mut frame = FrameBuffer::new();
+    for tick in 0..4_200 {
+        panel.step([false; 2], 0, (tick % 1_000 - 500_i32).abs() * 16 - 3_500);
+        let context = TickContext::default();
+        panel
+            .app
+            .render_with_cache(&mut frame, &context, &mut cache);
     }
     if !submenu {
-        panel.click();
+        panel.click([true, false]);
     }
     assert_eq!(panel.app.assigning().is_some(), submenu);
-    panel.app
+    (panel.app, cache)
 }
 
 fn ratchet(criterion: &mut Criterion) {
@@ -251,7 +262,7 @@ fn ratchet(criterion: &mut Criterion) {
     // compare with `applet/render`, whose module cost is measured.
     for (name, submenu) in [("render_main", false), ("render_submenu", true)] {
         group.bench_function(name, |bencher| {
-            let app = ratchet_app(submenu);
+            let (app, mut cache) = ratchet_app(submenu);
             let mut frame = FrameBuffer::new();
             let context = TickContext {
                 tick_count: 0,
@@ -260,7 +271,7 @@ fn ratchet(criterion: &mut Criterion) {
                 outputs_forced: false,
             };
             bencher.iter(|| {
-                app.render(&mut frame, &context);
+                app.render_with_cache(&mut frame, &context, &mut cache);
                 black_box(frame.lit_pixels())
             });
         });

@@ -81,7 +81,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | link (between slots) | lien | one slot reading another's port, by an input port or an assignment (D-048) |
 | unplug (a link) | débrancher | set an input port reading the link to `OFF`, or an assignment's input to none (D-048) |
 | page `REPLACE` | page `REPLACE` | the page that lists a slot's links before the menu replaces its applet: `KEEP`, `UNPLUG`, `CANCEL` (D-048) |
-| range seen | plage vue | the lowest and highest reading of an assigned input over the last 2 to 4 s (D-035) |
+| range seen | plage vue | the lowest and highest level of an assigned input over the four seconds its page draws, before and after its operations (D-035) |
 | shaped signal | signal mis en forme | an input once through its operations (D-035) |
 | mode (of an input) | mode (d'une entrée) | what an input does to the panel's value: `SET`, `ADD`, `MULT` (D-035) |
 | operation (on an input) | opération (sur une entrée) | one of the four steps, `ADD`, `MULT`, `MIN`, `MAX`, an input goes through before its mode (D-035) |

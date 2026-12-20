@@ -978,7 +978,9 @@ and fills the width in 4 s, its lowest and highest level written over it.
 Add `MAX` at +1.00V: the crests of `OUT` are cut flat, its highest level reads
 +1.0. Halve the LFO's level (or change its waveform to a narrower one): within
 4 s the levels of `IN` follow. With a trigger of a few milliseconds in place of
-the LFO, every pulse shows, one column wide. On `WEAVE` too the trace fills the
+the LFO, every pulse shows, one column wide, or two when it falls across their
+edge. Turn `SRC` to another input: its trace starts alone, at its own level,
+with no stroke down to 0 V. On `WEAVE` too the trace fills the
 width (its steps share the memory the trace is kept in). Say whether the traces
 and their levels read at a glance on the module's screen. Note the readings at the LFO's extremes: the inputs read about
 −3.3 V to +6.7 V with the factory calibration, so a wider LFO is clipped

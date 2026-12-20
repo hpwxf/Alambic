@@ -16,7 +16,7 @@
 use core::fmt::Write as _;
 
 use super::trace::{COLUMNS, Readings, Trace};
-use super::{ASSIGN_RANGE_MV, Assign, AssignLine};
+use super::{ASSIGN_RANGE_MV, Assign, AssignLine, Source};
 use crate::apps::InputSnapshot;
 use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
@@ -145,6 +145,8 @@ pub struct Param {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AssignEditor {
     line: AssignLine,
+    /// What `readings` are of, `None` for nothing that has a level.
+    source: Option<Source>,
     readings: Readings,
 }
 
@@ -154,6 +156,7 @@ impl AssignEditor {
     pub const fn new() -> Self {
         Self {
             line: AssignLine::Input,
+            source: None,
             readings: Readings::new(),
         }
     }
@@ -202,11 +205,7 @@ impl AssignEditor {
         }
         let turn = input.turn(1);
         if !turn.is_still() {
-            let before = assign.input;
             assign.turn(self.line, turn, &input.bus, numbers);
-            if assign.input != before {
-                self.readings = Readings::new();
-            }
         }
         true
     }
@@ -225,9 +224,17 @@ impl AssignEditor {
         self.line = AssignLine::at(next);
     }
 
-    /// Adds `reading`, what the input reads now, `elapsed` after the last.
-    pub fn observe(&mut self, reading: MilliVolts, elapsed: u32) {
-        self.readings.add(reading, elapsed);
+    /// Adds `reading`, the level `source` gives now, `elapsed` after the last.
+    /// Another source than the last starts them anew, from the next tick:
+    /// whoever picked it, the encoder here or the probe, the host may not have
+    /// read it yet on this one.
+    pub fn observe(&mut self, source: Option<Source>, reading: MilliVolts, elapsed: u32) {
+        if source != self.source {
+            self.source = source;
+            self.readings = Readings::new();
+        } else if source.is_some() {
+            self.readings.add(reading, elapsed);
+        }
     }
 
     /// Draws the page for `assign`, its input giving `signal`; `port_name`

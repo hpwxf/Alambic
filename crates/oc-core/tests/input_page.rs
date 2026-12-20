@@ -6,7 +6,6 @@
 
 use std::cell::Cell;
 
-use oc_core::apps::contour::ContourApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
 use oc_core::apps::{App, AppId, InputSnapshot, TickContext, fresh};
@@ -75,21 +74,32 @@ fn jack(channel: CvChannel, ops: &[Op]) -> Assign {
     }
 }
 
+/// Gives `assign` to every setting of the instance in `slot` that takes an
+/// input, as the probe would.
+fn assign_all(engine: &mut MockEngine, slot: usize, assign: Assign) {
+    for index in 0..engine.apps().at(slot).expect("a slot").param_specs().len() {
+        let _ = engine.apps_mut().set_assign(slot, index, assign);
+    }
+}
+
 /// `RATCHET`, the page of its first setting that takes an input open on it,
 /// reading `assign`.
 fn ratchet_page(assign: Assign) -> MockEngine {
     let mut engine = mock_engine(0);
     engine.select_app(AppId::Ratchet);
-    let count = engine.apps().focused().param_specs().len();
-    for index in 0..count {
-        let _ = engine.apps_mut().set_assign(0, index, assign);
-    }
-    for _ in 0..count {
-        click(&mut engine, Button::RightEncoder);
+    assign_all(&mut engine, 0, assign);
+    open_page(&mut engine);
+    engine
+}
+
+/// Opens the page of the first setting of the `RATCHET` in front that has one.
+fn open_page(engine: &mut MockEngine) {
+    for _ in 0..engine.apps().focused().param_specs().len() {
+        click(engine, Button::RightEncoder);
         if engine.app::<RatchetApp>().assigning().is_some() {
-            return engine;
+            return;
         }
-        turn(&mut engine, 0, 1);
+        turn(engine, 0, 1);
     }
     panic!("no page opened");
 }
@@ -263,6 +273,53 @@ fn a_pulse_shorter_than_a_frame_is_traced_then_forgotten() {
 }
 
 #[test]
+fn a_source_just_picked_is_traced_alone() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    patch(&mut engine, CvChannel::One, 3_000);
+    patch(&mut engine, CvChannel::Two, 4_000);
+    // Until the 0 V before is gone.
+    run(&mut engine, SPAN_TICKS + 200);
+    let levels = |engine: &mut MockEngine, level: &str| {
+        let frame = screen(engine);
+        ends(&frame, 9, level, level) && ends(&frame, 33, level, level)
+    };
+    assert!(levels(&mut engine, "+3.0"));
+    // Turned on the page: neither the source before nor a 0 V it never gave.
+    turn(&mut engine, 1, 1);
+    run(&mut engine, 500);
+    assert!(levels(&mut engine, "+4.0"));
+    // Picked from afar, as the probe does, the page open.
+    let first = jack(CvChannel::One, &[]);
+    assign_all(&mut engine, 0, first);
+    run(&mut engine, 500);
+    assert!(levels(&mut engine, "+3.0"));
+    // Taken away, then picked again: what it read before is gone.
+    assign_all(&mut engine, 0, Assign::NONE);
+    run(&mut engine, 20);
+    patch(&mut engine, CvChannel::One, -2_000);
+    assign_all(&mut engine, 0, first);
+    run(&mut engine, 500);
+    assert!(levels(&mut engine, "-2.0"));
+}
+
+#[test]
+fn a_source_changed_behind_another_screen_is_traced_alone() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    patch(&mut engine, CvChannel::One, 3_000);
+    patch(&mut engine, CvChannel::Two, 4_000);
+    run(&mut engine, 300);
+    assert!(ends(&screen(&mut engine), 9, "+0.0", "+3.0"));
+    // Long enough for the new readings to pass the columns drawn before.
+    engine.apps_mut().select_at(1, AppId::Nothing);
+    engine.apps_mut().set_focus(1);
+    assign_all(&mut engine, 0, jack(CvChannel::Two, &[]));
+    run(&mut engine, 1_500);
+    engine.apps_mut().set_focus(0);
+    run(&mut engine, 100);
+    assert!(ends(&screen(&mut engine), 9, "+4.0", "+4.0"));
+}
+
+#[test]
 fn a_step_is_joined_wherever_it_falls_in_a_column() {
     // A column lasts 77 ticks: one of these steps falls between two of them,
     // neither holding both levels.
@@ -295,10 +352,23 @@ fn a_signal_past_five_volts_takes_twice_the_range() {
 }
 
 #[test]
+fn both_signals_take_the_range_of_the_one_that_goes_further() {
+    // 2 V, and as much with an `ADD` after it: past 5.25 V, the second alone
+    // makes both half as high.
+    for (added, middle_to_first) in [(300, 3), (320, 3), (330, 1)] {
+        let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Add, added)]));
+        patch(&mut engine, CvChannel::One, 2_000);
+        run(&mut engine, 200);
+        let row = lit(&screen(&mut engine), 123, BEFORE);
+        assert_eq!(row, [23 - middle_to_first], "2 V, then {added} more");
+    }
+}
+
+#[test]
 fn a_number_is_shown_before_and_after_its_operations() {
     let cell = CellId::ALL[0];
     let mut engine = ratchet_page(Assign {
-        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50), Op::new(OpKind::Add, 300)]),
         ..Assign::starting(Some(Source::Global(cell)))
     });
     let sixteen = CellSettings {
@@ -310,7 +380,10 @@ fn a_number_is_shown_before_and_after_its_operations() {
     run(&mut engine, 50);
     let frame = screen(&mut engine);
     let number = |words, top| reads(&frame, words, &FONT_9X15, Point::new(124, top), true);
-    assert!(number("16", 15) && number("8", 39));
+    assert!(number("16", 15) && number("11", 39));
+    // In whole units, where a level counts in volts.
+    let added = Point::new(VALUES_END, LIST[1]);
+    assert!(reads(&frame, "+3", &FONT_5X8, added, true));
 }
 
 #[test]
@@ -360,36 +433,25 @@ fn every_applet_traces_the_input_of_its_page() {
 
 #[test]
 fn two_pages_open_at_once_keep_their_signals_apart() {
+    // The same setting of two instances, reading the same jack: whose page it
+    // is, alone, tells their traces apart.
     let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    run(&mut engine, 2_000);
+    assert!(ends(&screen(&mut engine), 9, "+0.0", "+0.0"));
+    engine.apps_mut().select_at(1, AppId::Ratchet);
+    assign_all(&mut engine, 1, jack(CvChannel::One, &[]));
+    engine.apps_mut().set_focus(1);
     patch(&mut engine, CvChannel::One, 4_000);
-    run(&mut engine, 500);
-    // Another applet beside it, the page of its own input open, at 0 V.
-    engine.apps_mut().select_at(1, AppId::Contour);
-    let still = jack(CvChannel::Two, &[]);
-    for index in 0..engine.apps().at(1).unwrap().param_specs().len() {
-        let _ = engine.apps_mut().set_assign(1, index, still);
-    }
-    let highest = |engine: &mut MockEngine| {
-        let frame = screen(engine);
-        PANEL
-            .flat_map(|x| lit(&frame, x, BEFORE))
-            .min()
-            .expect("a trace")
-    };
-    assert_eq!(highest(&mut engine), row_of(4_000, &BEFORE));
-    engine.apps_mut().set_focus(1);
-    // From `MODEL`, which takes no input, to `ATTACK`.
-    turn(&mut engine, 0, 1);
-    click(&mut engine, Button::RightEncoder);
-    assert!(engine.app::<ContourApp>().assigning().is_some());
+    run(&mut engine, 100);
+    open_page(&mut engine);
     run(&mut engine, 300);
-    assert_eq!(highest(&mut engine), row_of(0, &BEFORE), "its own");
+    assert!(ends(&screen(&mut engine), 9, "+4.0", "+4.0"), "its own");
+    patch(&mut engine, CvChannel::One, 0);
+    run(&mut engine, 300);
     engine.apps_mut().set_focus(0);
-    run(&mut engine, 300);
-    assert_eq!(highest(&mut engine), row_of(4_000, &BEFORE), "the first's");
-    engine.apps_mut().set_focus(1);
-    run(&mut engine, 300);
-    assert_eq!(highest(&mut engine), row_of(0, &BEFORE), "and back");
+    run(&mut engine, 100);
+    // What the other drew meanwhile is not taken for its own.
+    assert!(ends(&screen(&mut engine), 9, "+0.0", "+0.0"), "the first's");
 }
 
 /// An applet that counts what the host asks of it.

@@ -47,6 +47,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28p | 311 576 o | 16 104 o | ≈ 12 688 o | 3 696 o | 57 816 o |
 | 28q | 311 432 o | 16 248 o | ≈ 12 712 o | 3 672 o | 57 816 o |
 | 28r | 309 412 o | 18 268 o | ≈ 12 712 o | 3 672 o | 57 816 o |
+| 28p, sa revue | 309 848 o | 17 832 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -633,11 +634,34 @@ retenues. Les huit premiers tests de `oc-core/tests/input_page.rs` ont été vus
   colonnes non jointes sur un front : `a_step_is_joined_wherever_it_falls_in_a_column` la couvre.
 * **Coût** : 968 o de code, 64 o de pile en moins, la DTCM inchangée. **L'ITCM passe sous le seuil d'alerte de 16 Kio**, à
   16 104 o libres : `cargo xtask size` avertit, sans échouer.
-* **Réserves** : la trace repart de rien au retour de la page d'une case, et n'avance pas pendant un freeze, dont la copie
-  ne reçoit pas de temps (D-049) ; le freeze sera repris à part. Sa lisibilité est à juger sur l'écran du module
-  (`TESTING.md` 9.3c).
+* **Réserves** : un freeze fait repartir la trace de rien, puis l'arrête : sa copie ne reçoit pas de temps (D-049), et la
+  dernière colonne prend toutes les lectures ; le freeze sera repris à part. Au retour de la page d'une case, la trace
+  reprend, vieillie du temps passé, avec un trou. Sa lisibilité est à juger sur l'écran du module (`TESTING.md` 9.3c), et le
+  temps de dessin n'y est pas mesuré.
 * Cinq écrans de référence changent (`ratchet_inputs`, `supersaw_inputs`, `tone_inputs`, `internal_routing`,
   `cell_from_submenu`), un s'ajoute, `input_page`.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : un point bloquant, six à corriger, quatre remarques,
+tous traités dans un commit à part.
+
+* **Une source tout juste choisie commençait sa trace par un 0 V qu'elle n'avait jamais donné** (`+0.0 +4.0` pour un 4 V
+  fixe), pendant quatre secondes : la page la lisait dans le tick du changement, avant l'hôte. Et une source changée depuis
+  la sonde, page ouverte, prolongeait la trace de la précédente. Les lectures retiennent désormais leur source, et repartent
+  au tick d'après quand elle change (`a_source_just_picked_is_traced_alone`, vu échouer d'abord). En le corrigeant, un cas
+  voisin est apparu : une source changée derrière un autre écran gardait d'anciennes colonnes ; la trace retient donc aussi
+  sa source (`a_source_changed_behind_another_screen_is_traced_alone`, vu échouer d'abord). Deux écrans de référence
+  changent d'un point ou deux, ceux de ce faux départ.
+* **Des fautes que rien ne voyait** : deux pages mêlées (`two_pages_open_at_once_keep_their_signals_apart` fait lire
+  le même jack aux deux), l'échelle choisie sur `IN` seul et sa marge de 0,25 V
+  (`both_signals_take_the_range_of_the_one_that_goes_further`), les valeurs en unités entières de la liste.
+* **Des textes inexacts** : ce que devient la trace après un autre écran et pendant un freeze (D-035, D-071, les réserves
+  ci-dessus), la plage vue du glossaire, les commentaires de `render` de trois apps, la raison de `SRC`, une impulsion à
+  cheval sur deux colonnes.
+* **Le banc `render_submenu`** dessinait une trace presque vide : il en dessine une pleine. Les deux bancs de `RATCHET`
+  s'arrêtaient d'ailleurs sur une erreur depuis le lot 28i, le clic droit ne refermant plus la page ; la CI ne fait que les
+  compiler. Sur l'ordinateur, la page se dessine en 4,9 µs, contre 4,4 µs pour l'écran d'`applet/render`.
 
 ## Lot 28q — la page dessinée par l'hôte
 

@@ -58,7 +58,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   figé après son front, le coût d'un tick avec huit cases ; les gestes de 28i et 28j non plus (9.3o étapes 1, 5 et 7, 9.5
   étape 6, 9.5b étapes 1, 3 et 4) ; ni le panneau *Clock and cells* relié au module, ni Rack ;
   `docs/plan/avancement/etape-28.md`.
-* ITCM : 17,8 Kio libres à l'étape 28 (lot 28r), 1 884 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
+* ITCM : 17,4 Kio libres à l'étape 28 (lot 28r et revue de 28p), 1 448 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
   à l'ITCM (`FLEXRAM_BANKS`, D-038 : la DTCM n'a besoin que de 2 de ses 6 bancs) ou reprendre la liste des économies
   ci-dessous.
 

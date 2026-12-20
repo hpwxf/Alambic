@@ -134,9 +134,10 @@ source to the next ([R-new-set-first](#r-new-set-first)).
 **On the main screen**, a setting's input reads as an operation on the panel's value: `+CVn`, `*CVn`, or `=CVn` alone
 when the panel's value no longer counts.
 
-**The range seen** is that of the columns drawn. The trace starts again when the submenu opens, when the input changes, and
-when the page comes back from another screen, the columns no drawing saw staying empty; during a freeze (D-049), whose
-copy is given no time, it does not move on.
+**The range seen** is that of the columns drawn. The trace starts again when the submenu opens and when its source changes,
+whoever changed it, the encoder or the probe. Back from another screen it goes on, older by the time spent there: the
+columns no drawing saw stay empty. A freeze (D-049) starts it again, for it is the copy's, then holds it: the copy is given
+no time, so the newest column takes in every reading.
 
 **The assignments** live in the host's pool (D-056) and are saved with the patch (D-050), no longer with the applet
 ([R2](#r2)).
@@ -172,7 +173,7 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
   of the three, for something useful and visual in the right half of the page, which the gauge left empty. The traces
   alone show the rhythm of the signal; the curve says what the operations do to any signal, but not what this one does;
   the bars hold no shape either.
-* **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would run into the trace.
+* **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would touch the label, its lit box overlap it.
 * **Three operations in sight rather than four** ([R-new-traces](#r-new-traces)). `MODIFIERS:` takes a line, and the
   list scrolls.
 * **`MODE` always shown.** The request hides it for a setting that is on or off; none of those takes an input

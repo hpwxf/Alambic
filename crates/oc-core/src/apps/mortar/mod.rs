@@ -487,8 +487,7 @@ impl MortarApp {
     }
 
     /// Draws the title, a page of settings and their inputs, and the hit
-    /// as it will sound with the playhead of the one under way; the
-    /// selected setting's input submenu over them while it is open.
+    /// as it will sound with the playhead of the one under way.
     pub fn render(&self, frame: &mut FrameBuffer, _: &TickContext, assigned: &Assignments<'_>) {
         frame.clear();
         draw_title(frame, AppId::Mortar.name());

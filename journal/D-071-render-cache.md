@@ -128,5 +128,6 @@ flames and a band's field of fire.
 * The submenu of an input draws its signal over the last four seconds (D-035), 52 columns of 4 bytes, which only the
   drawing in front reads. In the submenu's state they would have been in every instance.
 * The first part that is not computed from the applet's state: what it holds cannot be found again once it is lost, so a
-  trace starts anew after another user, which is what the player sees after another screen. The readings of the column
+  trace starts anew after another user of the cache: the screensaver, `WEAVE`'s steps, the page of another input. The menu,
+  the routing, the global settings and the page of a cell use none of it. The readings of the column
   under way are taken on every tick in the applet's own state, for a frame may come less often than a pulse lasts.

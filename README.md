@@ -604,7 +604,7 @@ lowest and highest level in volts. Both share one scale, ±5 V, or ±10 V once
 either goes further, so that a swing halved or a crest cut by `MAX` shows at a
 glance. The bar under them is the setting's course: a cursor at its value now
 and, unless `MODE` is `SET`, a stroke at the panel's own value. The trace starts
-again each time the page opens. The left click closes the submenu. On the main screen, a setting that can take an
+again each time the page opens or its source changes. The left click closes the submenu. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 

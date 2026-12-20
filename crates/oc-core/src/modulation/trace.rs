@@ -10,7 +10,7 @@
 //! follows an operation being turned.
 
 use super::pool::Owner;
-use super::{ASSIGN_RANGE_MV, Assign};
+use super::{ASSIGN_RANGE_MV, Assign, Source};
 use crate::platform::MilliVolts;
 
 /// The columns of a trace.
@@ -114,13 +114,16 @@ impl Default for Readings {
     }
 }
 
-/// The parameter whose input a trace holds.
+/// The input a trace holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Traced {
-    /// Its instance.
+    /// The instance whose parameter takes it.
     pub owner: Owner,
-    /// Its slot.
+    /// That parameter's slot.
     pub slot: usize,
+    /// What it reads: changed while another screen is drawn, the columns
+    /// before are another signal's.
+    pub source: Option<Source>,
 }
 
 /// The last [`COLUMNS`] columns of one input.
@@ -147,9 +150,9 @@ impl Trace {
     }
 
     /// Takes in `readings`, the input of `of`'s. What it held stays only if
-    /// it is the same input's: another parameter's goes, and so does what the
-    /// page read before it was last opened, or before another input was
-    /// picked, its ranks past the one under way.
+    /// it is the same input's: another parameter's or another source's goes,
+    /// and so does what the page read before it was last opened, its ranks
+    /// past the one under way.
     pub fn follow(&mut self, of: Traced, readings: &Readings) {
         if self.of != Some(of) || readings.rank < self.rank {
             self.of = Some(of);
@@ -201,6 +204,7 @@ mod tests {
     const FIRST: Traced = Traced {
         owner: Owner::EDITED,
         slot: 0,
+        source: None,
     };
     const SECOND: Traced = Traced { slot: 1, ..FIRST };
 

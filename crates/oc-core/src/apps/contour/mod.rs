@@ -983,7 +983,7 @@ impl ContourApp {
         };
     }
 
-    /// Draws the title bar, settings page, envelope silhouette and optional CV submenu.
+    /// Draws the title bar, the settings page and the envelope's silhouette.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,

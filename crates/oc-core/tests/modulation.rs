@@ -48,7 +48,7 @@ impl Panel {
         };
         self.open = self.editor.follow(&mut self.assign, &input, false);
         if let Some(reading) = self.assign.raw(&input) {
-            self.editor.observe(reading, 1_000);
+            self.editor.observe(self.assign.input, reading, 1_000);
         }
     }
 
