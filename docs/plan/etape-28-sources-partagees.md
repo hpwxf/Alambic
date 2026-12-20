@@ -78,7 +78,7 @@ Une case lit le port d'une app au tick précédent ; elle lit au tick même les 
 elle-même et les suivantes.
 
 ### Ergonomie
-- `GLOBAL` gagne une ligne, la première, `CLOCK & SHARED PARAMETERS`, et perd `EXIT` (28j) : six lignes, toujours sans défilement.
+- `GLOBAL` gagne une ligne, la première, `CLOCK & PARAMETERS` (28ae), et perd `EXIT` (28j) : six lignes, toujours sans défilement.
 - Page `SHARED PARAMETERS` : une ligne par source (`CLK INT 120`, `G1 NUM 16`, `G2 LFO 0.5HZ`). L'encodeur gauche choisit, le
   droit tourne la valeur principale.
 - **Accès direct** : le clic droit ouvre le détail de la source lue, partout où `CLK` ou une case apparaît :
@@ -146,6 +146,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
 | 28ab | Demandé à l'usage : des sorties fixes pour `WEAVE` et `CATALYST`, sans réglage `OUT1`–`OUT4`. D'abord la limite : une app a jusqu'à douze sorties, lues par les autres qu'un jack leur reste ou non ; un niveau qu'aucun jack ne reçoit n'arrive plus à l'audio ; aucun réglage ne change ; protocole 23 ; révisions de D-046 et D-048 | `the_ports_of_every_applet_fit`, `a_port_past_the_lanes_is_heard_on_its_jack`, `a_level_no_jack_gets_prepares_no_sound`, `a_port_past_the_jacks_is_read_and_one_past_the_places_is_not`, `every_port_of_every_slot_has_a_code_of_its_own` (page web) ; `cargo xtask size` avant et après ; sur le module, `cargo probe stats` (`TESTING.md` 9.3v, pas 11) |
 | 28ac | Demandé à l'usage : chaque signal de `WEAVE` et de `CATALYST` a sa sortie, sous son nom ; les réglages `OUT1`–`OUT4` disparaissent ; `WEAVE` : déclenchement, gate et accent de chaque voix (douze), quatre pages au lieu de cinq ; `CATALYST` : quatre voies, leurs accents et `LOOP` (neuf), deux pages au lieu de trois ; les quatre premières sorties sont celles de départ d'avant ; le format des patchs ne change pas, les démos sont converties ; révisions de D-058, D-066, D-068 et D-073 | `every_signal_of_every_voice_has_a_port_of_its_own`, `each_voice_is_heard_on_its_ports` (`WEAVE`), `every_signal_has_a_port_of_its_own`, `each_port_follows_its_signal`, `loop_resets_notes_on_prime_s_first_step` (`CATALYST`), `every_line_of_the_routing_page_comes_on_screen_ratios_included` avec douze sorties ; les démos jouent à l'identique ; sur le module, `TESTING.md` 9.3n, pas 1 et 8, et 9.3s, pas 4 et 5 |
 | 28ad | Demandé à l'usage : les sorties de `CATALYST` groupées par voie, comme celles de `WEAVE` le sont par voix : `TRG1`, `ACC1`, `TRG2`, `ACC2`…, `LOOP` ; au départ, la première voie seule sur les jacks, `TRG1` sur A et `ACC1` sur B : une sortie peut commencer à `OFF` ; révisions de D-046 et D-068 | `every_signal_has_a_port_of_its_own`, `each_port_follows_its_signal` (`CATALYST`), `catalyst_starts_with_one_lane_on_the_jacks` ; sur le module, `TESTING.md` 9.3s, pas 1 et 4 |
+| 28ae | Demandé à l'usage : dans `GLOBAL`, la ligne `CLOCK & SHARED PARAMETERS` devient `CLOCK & PARAMETERS`, mieux proportionnée aux autres lignes ; la page qu'elle ouvre garde son titre ; les noms recommencent au même pixel que sur les autres pages ; révision de D-054 | scénario `global_page`, `every_name_fits_the_screen` ; sur le module, `TESTING.md` 9.3o, pas 1 |
 
 ## Fichiers principaux
 

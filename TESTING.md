@@ -1361,7 +1361,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 ### 9.3o — Patches on the module (journal/D-060)
 
 1. Hold `down` one second: the global page lists
-   `CLOCK & SHARED PARAMETERS`, whole to its last letter, `PATCH SAVE/LOAD`,
+   `CLOCK & PARAMETERS`, `PATCH SAVE/LOAD`,
    `PATCH RESET`, `SETUP`, `CALIBRATE` and `SCREENSAVER`, no `EXIT`,
    and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
    goes back to the applet from any line. Click
@@ -1660,7 +1660,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    turned from 120 to 60 halves what A gives as it turns. The left click
    comes back to `RATCHET`'s routing page, the same row picked, and another to
    its screen, no burst fired. The same page from a long `down`,
-   `CLOCK & SHARED PARAMETERS`, a right click on `CLK`: its left click goes
+   `CLOCK & PARAMETERS`, a right click on `CLK`: its left click goes
    back to `SHARED PARAMETERS`, then to the global page.
 3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
    `PPB` 1: the scope shows four bursts a period, the first on the edge.

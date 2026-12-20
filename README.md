@@ -197,7 +197,7 @@ A long press of `down` (journal/D-054); the apps play on behind it. The left
 encoder picks a line, round the page, the right click opens it, and the left
 click goes back to the app:
 
-* `CLOCK & SHARED PARAMETERS`: the [module's clock](#the-modules-clock) and
+* `CLOCK & PARAMETERS`: the [module's clock](#the-modules-clock) and
   its [cells](#the-shared-cells);
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
@@ -212,7 +212,7 @@ any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
 share their phase, whenever they were plugged in. It plays from power-up at
 120 beats a minute; nothing hears it until an input reads it.
 
-Its settings open from the global page (`CLOCK & SHARED PARAMETERS`, then a
+Its settings open from the global page (`CLOCK & PARAMETERS`, then a
 right click on the `CLK` line), or straight from a row of the routing page that
 reads it, by a right click. The left encoder picks a setting, the right one
 changes it, the left click closes the page and goes back where it was opened
@@ -287,7 +287,7 @@ the first line is the first free cell, `G3:NEW`. The right click opens its page,
 still open on the same setting. The same goes for a row of the routing page,
 and for `IN`, `SOURCE` or `RESET` on a cell's page.
 
-`CLOCK & SHARED PARAMETERS` on the global page lists them all: the left
+`CLOCK & PARAMETERS` on the global page lists them all: the left
 encoder picks one, the right one turns its main value there, the right click
 opens its settings. `PATCH RESET` frees every cell.
 

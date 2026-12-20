@@ -36,6 +36,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28ab | demandé à l'usage : jusqu'à douze sorties par app ; protocole 23 ; révisions de D-046, D-047 et D-048 | ✅ |
 | 28ac | demandé à l'usage : chaque signal de `WEAVE` et de `CATALYST` a sa sortie, plus de réglages `OUT1`–`OUT4` ; révisions de D-058, D-066, D-068 et D-073 | ✅ |
 | 28ad | demandé à l'usage : les sorties de `CATALYST` groupées par voie, une seule sur les jacks au départ ; révisions de D-046 et D-068 | ✅ |
+| 28ae | demandé à l'usage : `CLOCK & SHARED PARAMETERS` devient `CLOCK & PARAMETERS` dans `GLOBAL` ; révision de D-054 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -1106,3 +1107,9 @@ identiques, à l'octet. Corrigé :
   ensemble (mesuré, 320 horloges). Dit dans le guide.
 * **Patchs de cette branche** enregistrés avant ce lot : une app qui lisait une sortie de `CATALYST` la lit toujours par son
   rang, donc `ACC1` au lieu de `TRG2`. Ses jacks et les fichiers vont par le nom et ne changent pas.
+
+## Lot 28ae — `CLOCK & PARAMETERS` dans `GLOBAL`
+
+L'ancien nom prenait toute la largeur de l'écran, à côté de noms bien plus courts. La page ouverte reste `SHARED PARAMETERS`.
+Les noms de `GLOBAL` commençaient un pixel plus à gauche que sur les autres pages, pour que l'ancien tienne : ils s'alignent
+de nouveau.

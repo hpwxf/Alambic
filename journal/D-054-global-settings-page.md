@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-20 (last revision, [R-new-global-any-time](#r-new-global-any-time)) |
+| **Date** | 2026-12-20 (last revision, [R-new-shorter-line](#r-new-shorter-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28; [R-new-global-left](#r-new-global-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-global-any-time](#r-new-global-any-time): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28; [R-new-global-left](#r-new-global-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-global-any-time](#r-new-global-any-time): branch `shared-sources`, with the end of the freeze (D-049); [R-new-shorter-line](#r-new-shorter-line): same branch, step 28 |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-new-shared-sources) |
 
 ## 1. Context
@@ -81,7 +81,7 @@ as from its routing page. The menu chord closes it too. It opens at any time
 
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
-* one line per entry, top to bottom: `CLOCK & SHARED PARAMETERS` ([R-new-shared-line](#r-new-shared-line)),
+* one line per entry, top to bottom: `CLOCK & PARAMETERS` ([R-new-shorter-line](#r-new-shorter-line)),
   `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
   ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)); six lines, without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
@@ -90,7 +90,7 @@ as from its routing page. The menu chord closes it too. It opens at any time
 * the left click and a long `down` go back to the applet, from any line;
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose left click comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
-* `CLOCK & SHARED PARAMETERS` opens the page `SHARED PARAMETERS`, whose left click comes back
+* `CLOCK & PARAMETERS` opens the page `SHARED PARAMETERS`, whose left click comes back
   here (D-new-shared-sources) ([R-new-shared-line](#r-new-shared-line));
 * `SETUP` opens the system settings, whose `SAVE` goes back to the applet, and whose left click here
   ([R-new-global-left](#r-new-global-left));
@@ -237,3 +237,12 @@ no title.
 ### R-new-global-any-time — 2026-12-20: the page opens at any time
 
 * The freeze, during which a long `down` did nothing, is gone (D-049).
+
+<a id="r-new-shorter-line"></a>
+
+### R-new-shorter-line — 2026-12-20: `CLOCK & PARAMETERS`
+
+* Asked for on use: the line `CLOCK & SHARED PARAMETERS` of [R-new-shared-line](#r-new-shared-line) filled the screen's
+  width beside names of five to fifteen letters, and everything on this page is shared already. The page it opens keeps
+  its title, `SHARED PARAMETERS`.
+* The names start where the engine's other pages start theirs again: the pixel was lent to the longest name.

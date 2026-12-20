@@ -4,8 +4,8 @@
 //!
 //! A screen of the engine that owns the display without owning the outputs:
 //! every applet keeps running behind it. The left encoder picks a line, going
-//! round, and the right one's click acts on it: on `CLOCK & SHARED PARAMETERS`, the first
-//! because it is used often, opens the shared sources
+//! round, and the right one's click acts on it: on `CLOCK & PARAMETERS`, the
+//! first because it is used often, opens the shared sources
 //! (journal/D-new-shared-sources), on `PATCH SAVE/LOAD` the module's patches
 //! (journal/D-060), on `PATCH RESET`, clicked twice, empties every slot
 //! (revision of 2026-12-06), on `SETUP` opens the system
@@ -27,9 +27,9 @@ use crate::walk::Walk;
 /// Title, at the left of the top row.
 const TITLE: &str = "GLOBAL";
 
-/// Where a line's name starts, right of the scroll track: a pixel nearer than
-/// on the engine's other pages, for the longest name to end on the screen's last column.
-const TEXT_INSET: i32 = LIST_LEFT + 1;
+/// Where a line's name starts, right of the scroll track, as on the engine's
+/// other pages.
+const TEXT_INSET: i32 = LIST_LEFT + 2;
 
 /// One line of the page, top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,7 @@ impl GlobalLine {
     /// Its name on the page.
     const fn label(self) -> &'static str {
         match self {
-            Self::Shared => "CLOCK & SHARED PARAMETERS",
+            Self::Shared => "CLOCK & PARAMETERS",
             Self::Patches => "PATCH SAVE/LOAD",
             Self::Reset => "PATCH RESET",
             Self::Setup => "SETUP",
@@ -78,7 +78,7 @@ impl GlobalLine {
 /// What the page asks the engine to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalOutcome {
-    /// `CLOCK & SHARED PARAMETERS` was clicked: open the shared sources.
+    /// `CLOCK & PARAMETERS` was clicked: open the shared sources.
     OpenShared,
     /// `PATCH SAVE/LOAD` was clicked: open the patch page.
     OpenPatches,

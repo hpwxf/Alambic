@@ -1,6 +1,6 @@
 # oc-sim scenario v1
 # Hold down for over a second: the global settings page (journal/D-054),
-# CLOCK & SHARED PARAMETERS picked, PATCH SAVE/LOAD (journal/D-060), PATCH
+# CLOCK & PARAMETERS picked, PATCH SAVE/LOAD (journal/D-060), PATCH
 # RESET, SETUP, CALIBRATE and SCREENSAVER under it; the applet runs on behind
 # it.
 ticks 1200
