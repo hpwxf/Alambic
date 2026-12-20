@@ -37,17 +37,19 @@ pub mod server;
 
 use serde::{Deserialize, Serialize};
 
-pub use oc_core::apps::InputSource;
 use oc_core::apps::param::{Kind, ParamSpec, Unit};
 pub use oc_core::apps::param::{ParamValue, Refused};
+pub use oc_core::apps::{InputSource, MAX_INPUT_PORTS, MAX_OUTPUT_PORTS};
 pub use oc_core::engine::Stored;
 pub use oc_core::modulation::{Assign, Effect};
 pub use oc_core::patch::{PatchName, SlotContent};
 use oc_core::platform::{CV_CHANNELS, MilliVolts};
 pub use oc_core::profile::Profile;
+pub use oc_core::shared::cell::CellSettings;
+pub use oc_core::shared::clock::ClockSettings;
 
 /// Protocol version, raised on any change to a message's encoding: 11 for
-/// an input that reads a port of another instance and a port that says
+/// an input that reads an instance's port and a port that says
 /// whether it carries a level (journal/D-048); 12 for an applet's own
 /// state, read and written for a patch file (journal/D-050); 13 for the age
 /// of the CV conversions in the profile (journal/D-055); 14 for
@@ -55,8 +57,18 @@ pub use oc_core::profile::Profile;
 /// (journal/D-056); 15 for the module's patch slots and its settings
 /// stored at the host's request (journal/D-060, D-028); 16 for the
 /// screensaver started at the host's request (journal/D-070); 17 for the
-/// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073).
-pub const VERSION: u16 = 17;
+/// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073); 18 for
+/// an assignment to a port, shaped from then on (journal/D-048), and for the
+/// module's clock and its cells, read by an input or an assignment and set at
+/// the host's request (journal/D-074); 19 for [`Reply::Assign`]
+/// without the signal that sweeps its parameter, `CENTER` gone; 20 for the same
+/// without whether its parameter takes a cell's number, every input setting
+/// its parameter at first (journal/D-035); 21 for an [`Assign`] that holds
+/// operations in place of a scale, a shift and two bounds (journal/D-035); 22
+/// for a [`Reply::Instance`] with every input port of its applet, four until
+/// then (journal/D-046); 23 for the same with every output port, an applet's
+/// being no longer one per jack at most (journal/D-046).
+pub const VERSION: u16 = 23;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -225,9 +237,10 @@ pub enum Request {
         output: Option<u8>,
     },
     /// Plugs input port `port` of the instance at `instance` into a jack
-    /// of its kind (0 for `CV1` or `TR1`) or a port of another instance
-    /// that carries a level (protocol 11, journal/D-048):
-    /// [`Reply::Instance`].
+    /// of its kind (0 for `CV1` or `TR1`) or a port that carries a level,
+    /// its own or another instance's (protocol 11, journal/D-048), or, for
+    /// a trigger input, the module's clock or its reset, or one of its cells
+    /// (protocol 18, journal/D-074): [`Reply::Instance`].
     SetInput {
         /// Its position.
         instance: u8,
@@ -275,6 +288,21 @@ pub enum Request {
     /// (protocol 16, journal/D-070): [`Reply::Done`];
     /// [`Error::Busy`] while the settings screen or the wizard is open.
     StartScreensaver,
+    /// The module's shared sources (protocol 18,
+    /// journal/D-074): a [`Reply::Clock`], one
+    /// [`Reply::Cell`] each, then [`Reply::Done`].
+    ListShared,
+    /// Sets the module's clock, within the bounds its page stops at
+    /// (protocol 18): [`Reply::Clock`].
+    SetClock(ClockSettings),
+    /// Sets one of the module's cells, within the bounds its page stops at
+    /// (protocol 18): [`Reply::Cell`].
+    SetCell {
+        /// The cell, 0 for `G1`.
+        cell: u8,
+        /// Everything it is set to, its kind first.
+        settings: CellSettings,
+    },
 }
 
 /// What [`Request::SlotOp`] does with a patch slot, numbered from 0.
@@ -485,19 +513,18 @@ pub enum Reply<'a> {
         focused: bool,
         /// The output each output port goes to (0 for A), `None` for one
         /// routed nowhere or past its last port.
-        outputs: [Option<u8>; CV_CHANNELS],
-        /// What each input port reads: a jack (0 for `CV1` or `TR1`) or a
-        /// port of another instance (protocol 11); past its last port jack
-        /// 0.
-        inputs: [InputSource; CV_CHANNELS],
-        /// Whether each output port carries a level, which another
-        /// instance's input can read; past its last port `false`
+        outputs: [Option<u8>; MAX_OUTPUT_PORTS],
+        /// What each input port reads: a jack (0 for `CV1` or `TR1`) or an
+        /// instance's port (protocol 11); past its last port jack 0.
+        inputs: [InputSource; MAX_INPUT_PORTS],
+        /// Whether each output port carries a level, which an input can
+        /// read; past its last port `false`
         /// (protocol 11, journal/D-048).
-        levels: [bool; CV_CHANNELS],
-        /// Each output port's name, by which another instance's input
-        /// names it (`1:NOTE`); past its last port empty (protocol 11).
+        levels: [bool; MAX_OUTPUT_PORTS],
+        /// Each output port's name, by which an input names it (`1:NOTE`);
+        /// past its last port empty (protocol 11).
         #[serde(borrow)]
-        names: [&'a str; CV_CHANNELS],
+        names: [&'a str; MAX_OUTPUT_PORTS],
     },
     /// A parameter's value, answering [`Request::GetParam`] or
     /// [`Request::SetParam`].
@@ -513,9 +540,6 @@ pub enum Reply<'a> {
         index: u8,
         /// Its input.
         assign: Assign,
-        /// The signal that sweeps the parameter end to end when it follows
-        /// its input, from which a host fits an input as `CENTER` does.
-        sweep: Option<(MilliVolts, MilliVolts)>,
     },
     /// The request was carried out and has nothing else to say.
     Done,
@@ -542,6 +566,27 @@ pub enum Reply<'a> {
     /// How a write the host asked for went, answering [`Request::SlotOp`]
     /// or [`Request::SaveSettings`] (protocol 15).
     Stored(Stored),
+    /// The module's clock, answering [`Request::ListShared`] or
+    /// [`Request::SetClock`] (protocol 18).
+    Clock {
+        /// What it is set to.
+        settings: ClockSettings,
+        /// The tempo it goes at, in beats per minute, 0 until the source it
+        /// follows tells: not an `Option`, whose code no other reply uses.
+        bpm: u32,
+        /// Whether it runs: not stopped, nor its source silent.
+        running: bool,
+    },
+    /// One of the module's cells, answering [`Request::ListShared`] or
+    /// [`Request::SetCell`] (protocol 18).
+    Cell {
+        /// The cell, 0 for `G1`.
+        cell: u8,
+        /// What it is set to.
+        settings: CellSettings,
+        /// What it gives now: its number, or its level in millivolts.
+        value: i32,
+    },
 }
 
 /// The state of the module on one tick.

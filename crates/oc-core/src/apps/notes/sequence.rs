@@ -126,12 +126,6 @@ impl Sequence {
         self.places = places.places;
     }
 
-    /// Takes `edited`'s places, keeping the step playing and the draws to
-    /// come: what a freeze publishes (journal/D-049).
-    pub const fn adopt_places(&mut self, edited: &Self) {
-        self.places = edited.places;
-    }
-
     /// Steps in the loop.
     #[must_use]
     pub const fn length(&self) -> u8 {

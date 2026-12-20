@@ -19,9 +19,10 @@ use std::io::{self, Read, Write};
 use oc_core::framebuffer::LEN;
 use oc_core::platform::{CvChannel, MilliVolts};
 use oc_protocol::{
-    Assign, Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind, ParamValue, Profile,
-    Reply, Request, SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent, SlotOp, Stored, Target,
-    VERSION, decode, encode,
+    Assign, CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
+    MAX_INPUT_PORTS, MAX_OUTPUT_PORTS, ParamKind, ParamValue, Profile, Reply, Request,
+    SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent, SlotOp, Stored, Target, VERSION, decode,
+    encode,
 };
 
 /// How many of the port's timeouts a write to the module's flash may take
@@ -127,17 +128,7 @@ pub struct SpecEntry {
     pub value: Option<ParamValue>,
     /// Its CV input when described; `None` for a parameter that takes none
     /// and for an observable (journal/D-045).
-    pub input: Option<InputEntry>,
-}
-
-/// The CV input of an assignable parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InputEntry {
-    /// The input and how its signal is shaped.
-    pub assign: Assign,
-    /// The signal that sweeps the parameter end to end when it follows its
-    /// input, from which `CENTER` fits an input to it.
-    pub sweep: Option<(MilliVolts, MilliVolts)>,
+    pub input: Option<Assign>,
 }
 
 /// One output an applet writes, which its routing sends to a jack or
@@ -146,7 +137,7 @@ pub struct InputEntry {
 pub struct OutputPortEntry {
     /// Its name, as the routing page shows it.
     pub name: String,
-    /// Whether it carries a level, which another instance's input can read
+    /// Whether it carries a level, which an instance's input can read
     /// (journal/D-048).
     pub level: bool,
 }
@@ -170,7 +161,7 @@ pub struct AppDescription {
     pub observables: Vec<SpecEntry>,
     /// What it can be asked to do, by index.
     pub actions: Vec<String>,
-    /// The outputs it writes, in the order of its lanes.
+    /// The outputs it writes, in their order.
     pub outputs: Vec<OutputPortEntry>,
     /// The inputs it reads by itself.
     pub inputs: Vec<InputPortEntry>,
@@ -186,16 +177,47 @@ pub struct InstanceEntry {
     /// Whether it has the screen and the panel.
     pub focused: bool,
     /// The output each output port goes to (0 for A), `None` for nowhere.
-    pub outputs: [Option<u8>; 4],
+    pub outputs: [Option<u8>; MAX_OUTPUT_PORTS],
     /// What each input port reads: a jack (0 for `CV1` or `TR1`) or a port
-    /// of another instance (journal/D-048).
-    pub inputs: [InputSource; 4],
-    /// Whether each output port carries a level another instance can read
+    /// of an instance (journal/D-048).
+    pub inputs: [InputSource; MAX_INPUT_PORTS],
+    /// Whether each output port carries a level an instance can read
     /// (journal/D-048).
-    pub levels: [bool; 4],
+    pub levels: [bool; MAX_OUTPUT_PORTS],
     /// Each output port's name, empty past the last: what another
     /// instance's input names it by (`1:NOTE`).
-    pub names: [String; 4],
+    pub names: [String; MAX_OUTPUT_PORTS],
+}
+
+/// The module's clock (journal/D-074).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockEntry {
+    /// What it is set to.
+    pub settings: ClockSettings,
+    /// The tempo it goes at, in beats per minute, once known.
+    pub bpm: Option<u32>,
+    /// Whether it runs.
+    pub running: bool,
+}
+
+/// One of the module's cells (journal/D-074).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellEntry {
+    /// Which one, 0 for `G1`.
+    pub index: u8,
+    /// What it is set to.
+    pub settings: CellSettings,
+    /// What it gives now: its number, or its level in millivolts.
+    pub value: i32,
+}
+
+/// What the module's applets share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedEntry {
+    /// Its clock.
+    pub clock: ClockEntry,
+    /// Its cells, in order.
+    pub cells: Vec<CellEntry>,
 }
 
 impl AppDescription {
@@ -236,11 +258,7 @@ impl AppDescription {
     /// # Errors
     ///
     /// When it does not follow that parameter, the order the module keeps.
-    pub fn add_input(
-        &mut self,
-        index: u8,
-        input: InputEntry,
-    ) -> std::result::Result<(), &'static str> {
+    pub fn add_input(&mut self, index: u8, input: Assign) -> std::result::Result<(), &'static str> {
         match self.params.last_mut() {
             Some(spec) if spec.index == index && spec.assignable => {
                 spec.input = Some(input);
@@ -270,14 +288,14 @@ enum Answer {
     Action(String),
     Value(ParamValue),
     Observed(Option<ParamValue>),
-    Input(u8, InputEntry),
+    Input(u8, Assign),
     Port {
         output: bool,
         name: String,
         trigger: bool,
         level: bool,
     },
-    Instance(InstanceEntry),
+    Instance(Box<InstanceEntry>),
     State {
         total: u16,
         offset: u16,
@@ -285,6 +303,8 @@ enum Answer {
     },
     Slot(u8, SlotContent),
     Stored(Stored),
+    Clock(ClockEntry),
+    Cell(CellEntry),
 }
 
 /// A session with one module.
@@ -567,7 +587,7 @@ impl<T: Read + Write> Client<T> {
     /// # Errors
     ///
     /// As [`Self::get_param`]; a parameter that takes none.
-    pub fn get_assign(&mut self, app: impl Into<Target>, param: u8) -> Result<InputEntry> {
+    pub fn get_assign(&mut self, app: impl Into<Target>, param: u8) -> Result<Assign> {
         match self.ask(&Request::GetAssign {
             app: app.into(),
             param,
@@ -660,7 +680,7 @@ impl<T: Read + Write> Client<T> {
         app: impl Into<Target>,
         param: u8,
         assign: Assign,
-    ) -> Result<InputEntry> {
+    ) -> Result<Assign> {
         match self.ask(&Request::SetAssign {
             app: app.into(),
             param,
@@ -755,7 +775,7 @@ impl<T: Read + Write> Client<T> {
         let mut instances = Vec::new();
         loop {
             match self.next_answer()? {
-                Answer::Instance(instance) => instances.push(instance),
+                Answer::Instance(instance) => instances.push(*instance),
                 Answer::Done => return Ok(instances),
                 _ => return Err(self.unexpected("an instance")),
             }
@@ -821,7 +841,7 @@ impl<T: Read + Write> Client<T> {
     }
 
     /// Plugs input port `port` of the instance at `instance` into `source`,
-    /// a jack of its kind or a port of another instance: the instance as it
+    /// a jack of its kind or an instance's port: the instance as it
     /// now is.
     ///
     /// # Errors
@@ -840,9 +860,53 @@ impl<T: Read + Write> Client<T> {
         })
     }
 
+    /// The module's clock and its cells (journal/D-074).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`].
+    pub fn shared(&mut self) -> Result<SharedEntry> {
+        let Answer::Clock(clock) = self.ask(&Request::ListShared)? else {
+            return Err(self.unexpected("the clock"));
+        };
+        let mut cells = Vec::new();
+        loop {
+            match self.next_answer()? {
+                Answer::Cell(cell) if usize::from(cell.index) == cells.len() => cells.push(cell),
+                Answer::Done => return Ok(SharedEntry { clock, cells }),
+                _ => return Err(self.unexpected("a cell")),
+            }
+        }
+    }
+
+    /// Sets the module's clock: the clock as it now is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`]; a source it cannot read, a tempo it does not go at.
+    pub fn set_clock(&mut self, settings: ClockSettings) -> Result<ClockEntry> {
+        match self.ask(&Request::SetClock(settings))? {
+            Answer::Clock(clock) => Ok(clock),
+            _ => Err(self.unexpected("the clock")),
+        }
+    }
+
+    /// Sets cell `cell` of the module, 0 for `G1`: the cell as it now is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::hello`]; no such cell, a source it cannot read, a value out
+    /// of its bounds.
+    pub fn set_cell(&mut self, cell: u8, settings: CellSettings) -> Result<CellEntry> {
+        match self.ask(&Request::SetCell { cell, settings })? {
+            Answer::Cell(cell) => Ok(cell),
+            _ => Err(self.unexpected("a cell")),
+        }
+    }
+
     fn instance_answer(&mut self, request: &Request) -> Result<InstanceEntry> {
         match self.ask(request)? {
-            Answer::Instance(instance) => Ok(instance),
+            Answer::Instance(instance) => Ok(*instance),
             _ => Err(self.unexpected("an instance")),
         }
     }
@@ -1006,16 +1070,13 @@ impl<T: Read + Write> Client<T> {
             Reply::Action { name, .. } => Answer::Action(name.to_owned()),
             Reply::Value(value) => Answer::Value(value),
             Reply::Observed(value) => Answer::Observed(value),
-            Reply::Assign {
-                index,
-                assign,
-                sweep,
-            } => Answer::Input(index, InputEntry { assign, sweep }),
+            Reply::Assign { index, assign } => Answer::Input(index, assign),
             reply @ (Reply::Port { .. } | Reply::Instance { .. } | Reply::State { .. }) => {
                 instance_answer(&reply)
             }
             Reply::Slot { slot, content } => Answer::Slot(slot, content),
             Reply::Stored(stored) => Answer::Stored(stored),
+            reply @ (Reply::Clock { .. } | Reply::Cell { .. }) => shared_answer(&reply),
         };
         Ok(Some(answer))
     }
@@ -1044,6 +1105,31 @@ impl<T: Read + Write> Client<T> {
     }
 }
 
+/// What a reply about the module's clock or one of its cells says.
+fn shared_answer(reply: &Reply<'_>) -> Answer {
+    match *reply {
+        Reply::Clock {
+            settings,
+            bpm,
+            running,
+        } => Answer::Clock(ClockEntry {
+            settings,
+            bpm: (bpm > 0).then_some(bpm),
+            running,
+        }),
+        Reply::Cell {
+            cell,
+            settings,
+            value,
+        } => Answer::Cell(CellEntry {
+            index: cell,
+            settings,
+            value,
+        }),
+        _ => Answer::Done,
+    }
+}
+
 /// What a reply about the instances says: a port of a description, an
 /// instance and where its ports go, or a piece of an applet's own state.
 fn instance_answer(reply: &Reply<'_>) -> Answer {
@@ -1068,7 +1154,7 @@ fn instance_answer(reply: &Reply<'_>) -> Answer {
             inputs,
             levels,
             names,
-        } => Answer::Instance(InstanceEntry {
+        } => Answer::Instance(Box::new(InstanceEntry {
             position,
             app,
             focused,
@@ -1076,7 +1162,7 @@ fn instance_answer(reply: &Reply<'_>) -> Answer {
             inputs,
             levels,
             names: names.map(str::to_owned),
-        }),
+        })),
         Reply::State {
             total,
             offset,

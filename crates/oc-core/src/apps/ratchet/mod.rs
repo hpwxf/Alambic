@@ -2,10 +2,10 @@
 //! output A and starts a burst of triggers on output B.
 //!
 //! Each burst setting can take an input (not `PASSTHRU`, `SYNC`, `MODE`),
-//! assigned in a submenu (journal/D-035, [`Assign`]): the input's signal is
-//! scaled, shifted and bounded, then sets the setting (`SET`, shown `=CVn`),
-//! is added to the value set on the panel (`ADD`, `+CVn`) or multiplies it
-//! (`MUL`, `*CVn`, 5 V leaving it unchanged). The burst's settings are latched at the edge, inputs included, so a burst runs
+//! assigned in a submenu (journal/D-035, [`Assign`]): the input's signal
+//! goes through up to four operations, then sets the setting (`SET`, shown
+//! `=CVn`), is added to the value set on the panel (`ADD`, `+CVn`) or multiplies
+//! it (`MULT`, `*CVn`, 5 V leaving it unchanged). The burst's settings are latched at the edge, inputs included, so a burst runs
 //! as it started; a new edge restarts it. Triggers are 5 V for 5 ms, or
 //! half the interval when the repeats come faster. Times are counted in the
 //! ticks' elapsed microseconds: a repeat falls on the first tick at or past its
@@ -29,9 +29,9 @@
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; its
 //! switch opens the setting's input submenu, where the left encoder picks a
-//! line, the right one changes it, and its switch closes it; the left
-//! switch starts a burst by hand, `up` and `down` being the panel's
-//! (journal/D-046). How to use it: `README.md` beside this file.
+//! line, the right one changes it, and the left one's switch closes it; on
+//! the applet's screen the left switch starts a burst by hand, `up` and
+//! `down` being the panel's (journal/D-046). How to use it: `README.md` beside this file.
 
 pub mod burst;
 
@@ -258,8 +258,7 @@ const DEFAULT_DIVISION: usize = 8;
 /// The range of the signal that sweeps `setting` over all its values when
 /// it follows its input (journal/D-035), from the signal that gives its
 /// least value to the one that gives its most; `None` for a setting that
-/// takes no input. [`crate::modulation::usable_range`] derives from it the ranges of the other
-/// effects.
+/// takes no input.
 #[must_use]
 pub fn sweep(setting: Setting, model: Model) -> Option<(MilliVolts, MilliVolts)> {
     // How many times `longer` halves down to `shorter`, as millivolts: a
@@ -421,14 +420,6 @@ impl RatchetApp {
         self.assign_menu.line()
     }
 
-    /// The lowest and highest reading of the submenu's input lately (see
-    /// [`AssignMenu::seen`]), `None` while it is closed or before the
-    /// first.
-    #[must_use]
-    pub fn observed(&self) -> Option<(MilliVolts, MilliVolts)> {
-        self.assign_menu.seen()
-    }
-
     /// Repeats sent by the burst under way, `None` when none runs.
     #[must_use]
     pub fn repeats_sent(&self) -> Option<u32> {
@@ -442,6 +433,10 @@ impl RatchetApp {
         input: &InputSnapshot,
         assigned: &mut AssignmentsMut<'_>,
     ) -> [MilliVolts; CV_CHANNELS] {
+        // By hand: the left switch, `up` and `down` being the panel's
+        // (journal/D-046); in the submenu it closes it
+        // (journal/D-075).
+        let by_hand = !self.assign_menu.is_open() && input.buttons.pressed(Button::LeftEncoder);
         self.follow_panel(input, assigned);
         let elapsed = input.elapsed_micros;
         self.pulse_a_micros = self.pulse_a_micros.saturating_sub(elapsed);
@@ -457,9 +452,7 @@ impl RatchetApp {
             self.tempo.edge();
         }
         self.advance(elapsed, gate);
-        // By hand: the left switch, `up` and `down` being the panel's
-        // (journal/D-046).
-        if rising || input.buttons.pressed(Button::LeftEncoder) {
+        if rising || by_hand {
             self.start(&assigned);
         }
 
@@ -569,10 +562,7 @@ impl RatchetApp {
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected(), self.settings.model), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         let picks = i32::from(input.controls.delta(0));
@@ -690,9 +680,6 @@ impl RatchetApp {
     ) {
         frame.clear();
         self.render_main(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The main screen: the title bar, the page of settings, the timeline.
@@ -764,26 +751,6 @@ impl RatchetApp {
         } else {
             gfx::circle(frame, centre, CLOCK_RADIUS, Ink::Lit);
         }
-    }
-
-    /// The selected setting's input submenu over the main screen: the
-    /// setting, the value a burst would take now and where both sit in its
-    /// range (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
-        let latched = self.latched(assigned);
-        let mut now = TextBuf::<16>::new();
-        self.write_value(setting, &latched, None, &mut now);
-        let param = Param {
-            name: self.label(setting),
-            now: now.as_str(),
-            // A bipolar setting is marked at its middle, the others at
-            // their start.
-            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
-            panel_permille: position(setting, &self.synced()),
-            now_permille: position(setting, &latched),
-        };
-        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// The value of `setting` in `settings`, as the screen shows it; the
@@ -925,10 +892,10 @@ fn position(setting: Setting, burst: &Burst) -> i32 {
     i32::try_from(permille.clamp(0, 1_000)).unwrap_or(0)
 }
 
-/// `THRU` copies `TR1`, `BURST` bursts, on A and B by default: C and D stay
+/// `THRU` copies `TR1`, `BRST` bursts, on A and B by default: C and D stay
 /// free for another applet (journal/D-046). Named by what they carry, not
 /// by the jack, which their routing page sets.
-const PORTS: [Port; 2] = [Port::cv("THRU"), Port::cv("BURST")];
+const PORTS: [Port; 2] = [Port::cv("THRU"), Port::cv("BRST")];
 
 /// `TR1` clocks the bursts; its routing page may plug another trigger in
 /// (journal/D-046).
@@ -937,16 +904,6 @@ const INPUTS: [InputPort; 1] = [InputPort::new("CLOCK", InputKind::Trigger, 0)];
 impl App for RatchetApp {
     /// Nothing computed at start: the constant is the applet.
     fn start(&mut self, _: &Blank) {}
-
-    /// Keeps the setting the panel picked during a freeze and the input
-    /// submenu as it was left (journal/D-049); the values came through the
-    /// parameter model.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
 
     fn input_ports(&self) -> &'static [InputPort] {
         &INPUTS
@@ -972,6 +929,26 @@ impl App for RatchetApp {
         _cache: &mut RenderCache,
     ) {
         RatchetApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let latched = self.latched(assigned);
+        let mut now = TextBuf::<16>::new();
+        self.write_value(setting, &latched, None, &mut now);
+        Some(Param {
+            name: self.label(setting),
+            now,
+            // A bipolar setting is marked at its middle, the others at
+            // their start.
+            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
+            panel_permille: position(setting, &self.synced()),
+            now_permille: position(setting, &latched),
+        })
     }
 
     fn param_specs(&self) -> &'static [ParamSpec] {
@@ -1087,6 +1064,16 @@ impl App for RatchetApp {
             _ => return None,
         };
         sweep(setting, self.settings.model)
+    }
+
+    /// `COUNT` follows its input one for one; `PROB` from 0 %, below its least
+    /// value; `FIRST` halves with each volt, so no number gives it.
+    fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
+        match index {
+            0 => Some((1, i32::from(MAX_REPEATS))),
+            5 => Some((0, 100)),
+            _ => None,
+        }
     }
 
     fn actions(&self) -> &'static [&'static str] {

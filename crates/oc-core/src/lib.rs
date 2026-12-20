@@ -60,6 +60,7 @@ pub mod replace;
 pub mod routing;
 pub mod screensaver;
 pub mod settings;
+pub mod shared;
 pub mod signal;
 pub mod splash;
 pub mod system;

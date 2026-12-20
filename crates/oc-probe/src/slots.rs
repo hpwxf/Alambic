@@ -165,11 +165,7 @@ fn rounds_on<T: Read + Write>(
     done: &mut impl FnMut(u32),
 ) -> Result<(), CheckError> {
     let at = usize::from(slot);
-    let empty = Patch {
-        format: patch::FORMAT,
-        focus: 1,
-        slots: Vec::new(),
-    };
+    let empty = Patch::empty();
     for round in 1..=rounds {
         let mismatch = |what: String| CheckError::Mismatch { round, what };
         let saved_as = round_name("CHK", round);
@@ -251,11 +247,18 @@ fn listed<T: Read + Write>(
     }
 }
 
-/// The slots of the two patches that differ, one line each.
+/// What differs between the two patches: the focus, the clock, the cells, and
+/// the slots, one line each.
 fn differences(saved: &Patch, loaded: &Patch) -> String {
     let mut text = String::new();
     if saved.focus != loaded.focus {
         let _ = writeln!(text, "focus {} then {}", saved.focus, loaded.focus);
+    }
+    if saved.clock != loaded.clock {
+        let _ = writeln!(text, "clock {:?} then {:?}", saved.clock, loaded.clock);
+    }
+    if saved.cells != loaded.cells {
+        let _ = writeln!(text, "cells {:?} then {:?}", saved.cells, loaded.cells);
     }
     let longest = saved.slots.len().max(loaded.slots.len());
     for index in 0..longest {

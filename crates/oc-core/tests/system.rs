@@ -68,7 +68,7 @@ fn long_down(engine: &mut MockEngine) {
 }
 
 /// Opens the settings from the global page: a long `down`, then a click of
-/// the left encoder, which picked the line, on `SETUP`.
+/// the right encoder on `SETUP`.
 fn open_setup(engine: &mut MockEngine) {
     long_down(engine);
     assert!(engine.global_is_open());
@@ -79,17 +79,17 @@ fn open_setup(engine: &mut MockEngine) {
             turn(engine, 0, 1);
         }
     }
-    tap(engine, Button::LeftEncoder);
+    tap(engine, Button::RightEncoder);
     assert!(engine.system_is_open());
 }
 
-/// Opens the calibration wizard from the global page, the line above
-/// `EXIT` (journal/D-054, revision of 2026-12-05).
+/// Opens the calibration wizard from the global page (journal/D-054, revision
+/// of 2026-12-05).
 fn open_calibration(engine: &mut MockEngine) {
     long_down(engine);
-    turn(engine, 0, 3);
+    turn(engine, 0, 4);
     assert_eq!(engine.global_page().line(), GlobalLine::Calibrate);
-    tap(engine, Button::LeftEncoder);
+    tap(engine, Button::RightEncoder);
     assert!(engine.calibration_is_open());
 }
 
@@ -149,7 +149,7 @@ fn save_keeps_the_edit_asks_the_backend_to_store_it_and_resumes_the_applet() {
     go_to(&mut engine, Line::Rotate);
     turn(&mut engine, 1, 1);
     go_to(&mut engine, Line::Save);
-    tap(&mut engine, Button::LeftEncoder);
+    tap(&mut engine, Button::RightEncoder);
 
     assert!(!engine.system_is_open());
     assert!(engine.settings().display.rotated);
@@ -375,7 +375,7 @@ fn a_reported_save_shows_a_message_that_goes_away() {
     let mut engine = mock_engine(0);
     open_setup(&mut engine);
     go_to(&mut engine, Line::Save);
-    tap(&mut engine, Button::LeftEncoder);
+    tap(&mut engine, Button::RightEncoder);
     assert!(engine.take_save_request());
 
     engine.report_save(SaveOutcome::Stored);
@@ -485,7 +485,7 @@ fn the_trigger_delay_is_set_in_setup_and_saved_with_it() {
         "in force while open"
     );
     go_to(&mut engine, Line::Save);
-    tap(&mut engine, Button::LeftEncoder);
+    tap(&mut engine, Button::RightEncoder);
     assert!(!engine.system_is_open());
     assert!(engine.take_save_request());
     assert_eq!(engine.settings().trigger_delay_micros, 4_000);

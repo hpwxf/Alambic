@@ -24,11 +24,13 @@
 //!
 //! `up` and `down` go to the previous and next step, the right encoder adjusts
 //! or chooses, and pressing it toggles coarse adjustment on a DAC point or
-//! captures on an ADC step. The wizard drives the outputs itself; the engine
-//! runs with its draft, so a DAC code takes effect on the jack immediately.
-//! A capture outside a plausible window around the factory values is refused
-//! with a message rather than stored, and so is `YES` on a table that does
-//! not fall: the store would not read it back (journal/D-006).
+//! captures on an ADC step. Pressing the left encoder leaves and puts back
+//! what was in force (journal/D-075): at once while nothing
+//! was measured, on a second press otherwise. The wizard drives the outputs
+//! itself; the engine runs with its draft, so a DAC code takes effect on the
+//! jack immediately. A capture outside a plausible window around the factory
+//! values is refused with a message rather than stored, and so is `YES` on a
+//! table that does not fall: the store would not read it back (journal/D-006).
 
 use core::fmt::Write as _;
 
@@ -155,6 +157,9 @@ enum Notice {
     /// calibration no module has, which the store would not read back
     /// ([`Calibration::is_plausible`]).
     TableRefused,
+    /// The left encoder pressed once, with something measured to lose: a
+    /// second press leaves, anything else stays.
+    Leaving,
 }
 
 /// Running average of the raw ADC codes, in blocks of [`AVERAGE_TICKS`].
@@ -255,6 +260,13 @@ impl CalibrationWizard {
         WizardOutcome::Discard(self.original)
     }
 
+    /// Whether leaving now would lose a point adjusted, a capture, a reading
+    /// taken for one, or the factory calibration taken to start afresh.
+    fn measured(&self) -> bool {
+        self.draft.calibration != self.original.calibration
+            || self.readings.iter().any(Option::is_some)
+    }
+
     /// The settings being edited, which the engine runs with while open.
     #[must_use]
     pub const fn draft(&self) -> &Settings {
@@ -292,6 +304,17 @@ impl CalibrationWizard {
         self.average.push(codes);
         let detents = i32::from(deltas[1]);
         let press = buttons.pressed(Button::RightEncoder);
+
+        if buttons.pressed(Button::LeftEncoder) {
+            if self.notice == Notice::Leaving || !self.measured() {
+                return Some(self.discard());
+            }
+            self.notice = Notice::Leaving;
+            return None;
+        }
+        if self.notice == Notice::Leaving && (deltas != [0, 0] || buttons.touched()) {
+            self.notice = Notice::None;
+        }
 
         match self.step() {
             Step::StartFresh => {
@@ -502,6 +525,7 @@ impl CalibrationWizard {
             Notice::GainOutOfRange => "REFUSED: CHECK PATCH",
             Notice::GainIncomplete => "NOW THE OTHER LEVEL",
             Notice::TableRefused => "REFUSED: CHECK DAC",
+            Notice::Leaving => "PUSH L AGAIN TO LEAVE",
         });
 
         // The title proportional, as every page's, its step counter after it

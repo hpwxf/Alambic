@@ -14,25 +14,23 @@ the `TRIGGERS` column of the app menu, after `RATCHET`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge reaches the next step |
 | `RESET` (input) | `TR2` | a rising edge arms the lanes: the next clock plays step 1 |
-| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*): a lane, its accents or `LOOP` |
+| `TRG1` | the first free jack | lane 1's hits |
+| `ACC1` | the next free jack | lane 1's accented hits alone: a sparser rhythm of its own, for a second sound, an accent input, or a filter to open |
+| `TRG2`, `ACC2` to `TRG4`, `ACC4` | none | the same for lanes 2 to 4 |
+| `LOOP` | none | step 1 of `PRIME`'s loop, to reset another app (`NOTES`'s `RESET`) |
 
 A port is high, 5 V, from the clock's rising edge that reaches a step it
 plays until the clock falls: a clock of 50 % gives gates of half a step, a
 trigger clock gives triggers as short as its own. Every pulse ends before
 the next edge, so another app reading the port sees each one (journal/D-048).
 
-What a port may carry:
-
-* `TRIG1` to `TRIG4`: the hits of lane 1 to 4;
-* `ACC1` to `ACC4`: the accented hits of lane 1 to 4 alone, a sparser rhythm of
-  its own, for a second sound, an accent input, or a filter to open;
-* `LOOP`: step 1 of `PRIME`'s loop, to reset another app (`NOTES`'s
-  `RESET`).
-
-The ports keep their names whatever they carry: a patch, or another app's
-routing page, finds `OUT2` whether it carries `TRIG2` or `ACC1`. To clock
-`NOTES` with lane 3, on `NOTES`'s routing page: `CLOCK <- n:OUT3`, where
-`n` is `CATALYST`'s slot and `OUT3` picks `TRIG3`.
+Lane 1 alone starts on the jacks, so that another app finds some left. The
+routing page sends the others: `TRG2` to C, for instance. A jack taken is
+freed first: the port that has it goes to `OFF`, then the one wanted takes it. Another app
+reads any port without a cable, routed to a jack or not (journal/D-048). To
+clock `NOTES` with lane 3, on `NOTES`'s routing page: `CLOCK <- n:TRG3`,
+where `n` is `CATALYST`'s slot. With no clock in the rack, `CLOCK` reads the
+module's, `CLKx4` for a step per sixteenth (README, *The module's clock*).
 
 ## Patterns and lanes
 
@@ -111,11 +109,14 @@ polymeter.
 **Accents** (`ACCENT`). With `NEXT`, a hit of a lane is accented when the
 next lane (the first, for lane 4) hits on the same step; with `PREV`, the
 previous lane (the fourth, for lane 1). A lane is never accented on two hits
-in a row: the hit after an accent is plain. `OFF`: no accent.
+in a row: the hit after an accent is plain. `OFF`: no accent. With the
+settings of the start, four lanes a step apart, no two lanes hit together:
+the `ACC` ports stay low until a `FACTOR`, a pattern or `MODIFY` brings two
+on one step.
 
 ## Settings
 
-Three pages of four rows; the scroll bar left of the list shows which page
+Two pages of four rows; the scroll bar left of the list shows which page
 is on screen. The left encoder picks a row, stopping at the first and the
 last; the right one changes it.
 
@@ -126,14 +127,13 @@ last; the right one changes it.
 | 1 | `MODIFY` | `SHIFT`, `MULT`, `MASK`, `SWAP` | `SHIFT` | how each `FACTOR` derives its lane |
 | 1 | `ACCENT` | `OFF`, `NEXT`, `PREV` | `PREV` | which lane a lane's accents follow |
 | 2 | `FACTOR 1` to `FACTOR 4` | 0–15 | 0, 1, 2, 3 | each lane's factor: at start, four lanes a step apart |
-| 3 | `OUT1` to `OUT4` | `TRIG1`–`TRIG4`, `ACC1`–`ACC4`, `LOOP` | `TRIG1` to `TRIG4` | what each port carries |
 
 A change acts on the next step.
 
 ## CV inputs
 
 Five settings take an input: `PRIME` (ten patterns a volt, `SET` 1 at 0 V,
-held within the bank, its fit spanning the bank's patterns) and `FACTOR 1` to `FACTOR 4` (three a volt, `SET` 0 at
+held within the bank) and `FACTOR 1` to `FACTOR 4` (three a volt, `SET` 0 at
 0 V). A right click on one opens its input submenu, shared with the other
 apps (README, *Assigning an input*). They are read at each clock. No setting
 has an input at start.
@@ -154,13 +154,13 @@ has an input at start.
 
 ## Through the probe
 
-The parameters are those of the table above, by name (`factor1`, `out3`),
+The parameters are those of the table above, by name (`factor1`),
 choices by name. `STEP` (`PRIME`'s, from 1) can be read; `RESET` is an
 action.
 
 ```sh
 cargo probe app catalyst
 cargo probe set catalyst bank euclid
-cargo probe set catalyst out2 acc1
+cargo probe route @1 acc1=off trg2=b  # CATALYST in slot 1
 cargo probe act catalyst reset
 ```

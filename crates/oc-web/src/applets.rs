@@ -5,17 +5,20 @@
 //! `oc-probe`'s own code, the command line's, so the page shows and accepts
 //! what `cargo probe` does.
 
-use oc_core::apps::{InputKind, PortSignal};
+use oc_core::apps::{InputKind, MAX_INSTANCES, MAX_OUTPUT_PORTS, PortSignal};
 use oc_core::fmt::TextBuf;
-use oc_core::modulation::{AssignLine, Source};
+use oc_core::modulation::Source;
+use oc_core::shared::cell::{CELLS, CellId};
+use oc_core::shared::clock::Ratio;
 use oc_probe::apps::{
-    INPUT_FIELDS, PortNames, centered, edit_text, input_text, parse_input_field, parse_value,
-    source_text, value_text,
+    INPUT_FIELDS, PortNames, edit_text, input_source_text, input_text, op_text, parse_input_field,
+    parse_value, source_text, value_text,
 };
 use oc_probe::client::{
-    AppDescription, AppEntry, InputEntry, InputPortEntry, InstanceEntry, OutputPortEntry, SpecEntry,
+    AppDescription, AppEntry, CellEntry, ClockEntry, InputPortEntry, InstanceEntry,
+    OutputPortEntry, SpecEntry,
 };
-use oc_protocol::{Group, InputSource, ParamKind, ParamValue, Request, Sample, Target};
+use oc_protocol::{Assign, Group, InputSource, ParamKind, ParamValue, Request, Target};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{Message, MessageKind, frame};
@@ -40,7 +43,7 @@ pub(crate) enum Applet {
     /// An observable's value, `None` while unknown.
     Observed(Option<ParamValue>),
     /// The CV input of the parameter at that index (journal/D-045).
-    Input(u8, InputEntry),
+    Input(u8, Assign),
     /// One port of a description: an output, or an input the applet reads
     /// by itself (journal/D-046).
     Port {
@@ -50,12 +53,16 @@ pub(crate) enum Applet {
         name: String,
         /// For an input, whether it reads a trigger.
         trigger: bool,
-        /// For an output, whether it carries a level another instance can
-        /// read (journal/D-048).
+        /// For an output, whether it carries a level an input can read
+        /// (journal/D-048).
         level: bool,
     },
     /// One running instance (journal/D-046).
-    Instance(InstanceEntry),
+    Instance(Box<InstanceEntry>),
+    /// The module's clock (journal/D-074).
+    Clock(ClockEntry),
+    /// One of its cells.
+    Cell(CellEntry),
 }
 
 /// How the page edits a parameter.
@@ -161,7 +168,7 @@ impl Instances {
     /// Takes one message of the answer; true once it is complete.
     pub fn absorb(&mut self, message: &Message) -> bool {
         if let Some(Applet::Instance(instance)) = &message.applet {
-            self.instances.push(instance.clone());
+            self.instances.push((**instance).clone());
         }
         message.kind == MessageKind::Done
     }
@@ -219,7 +226,7 @@ impl Instances {
     }
 
     /// What input port `port` of instance `at` reads, as a code: a jack,
-    /// 0 to 3, a port of another instance, or nothing (see [`source_code`]).
+    /// 0 to 3, an instance's port, or nothing (see [`source_code`]).
     #[must_use]
     pub fn input(&self, at: usize, port: usize) -> u8 {
         self.instances
@@ -235,15 +242,36 @@ impl Instances {
         OFF_CODE
     }
 
-    /// The codes of the ports an input of the instance at `own` (-1: none)
-    /// can read besides the jacks, slot by slot: those of the other
-    /// instances that carry a level (journal/D-048).
+    /// The codes of what a trigger input can read of the module's clock: each
+    /// ratio, slowest first, then its reset (journal/D-074).
     #[must_use]
-    pub fn lane_codes(&self, own: i32) -> Vec<u8> {
-        let own = usize::try_from(own).ok();
+    pub fn clock_codes() -> Vec<u8> {
+        Ratio::ALL
+            .into_iter()
+            .map(InputSource::Clock)
+            .chain([InputSource::ClockReset])
+            .map(source_code)
+            .collect()
+    }
+
+    /// The codes of the module's cells, `G1` to `G8`
+    /// (journal/D-074).
+    #[must_use]
+    pub fn cell_codes() -> Vec<u8> {
+        CellId::ALL
+            .into_iter()
+            .map(InputSource::Global)
+            .map(source_code)
+            .collect()
+    }
+
+    /// The codes of the ports an input can read besides the jacks, slot by
+    /// slot: those that carry a level, its own instance's included
+    /// (journal/D-048).
+    #[must_use]
+    pub fn lane_codes(&self) -> Vec<u8> {
         self.instances
             .iter()
-            .filter(|instance| Some(usize::from(instance.position)) != own)
             .flat_map(|instance| {
                 let at = usize::from(instance.position);
                 instance
@@ -257,39 +285,34 @@ impl Instances {
             .collect()
     }
 
-    /// How the routing page names what input `code` reads, for a port of
-    /// another instance: its slot and name, `1:BURST`.
+    /// How the routing page names what input `code` reads: an instance's
+    /// port by its slot and name, `1:BRST`, the module's clock by its ratio,
+    /// `CLKx4`, one of its cells, `G1`.
     #[must_use]
     pub fn source_label(&self, code: u8) -> String {
-        match code_source(code) {
-            Some(InputSource::Lane { slot, port }) => {
-                source_text(Source::Lane { slot, port }, &PortNames::of(&self.instances))
-            }
-            _ => String::new(),
-        }
+        code_source(code).map_or_else(String::new, |source| {
+            input_source_text(source, true, &PortNames::of(&self.instances))
+        })
     }
 
-    /// The ports of the other instances an input of the instance at `own`
-    /// (-1: none) can read, as the module's submenu names them (`2:NOTE`):
-    /// every output port that carries a level, slot by slot
-    /// (journal/D-048).
+    /// What an assignment can read besides the jacks, as the module's submenu
+    /// names it: its cells (`G1`), then every output port that carries a level
+    /// (`2:NOTE`), slot by slot, its own instance's included (journal/D-048).
     #[must_use]
-    pub fn sources(&self, own: i32) -> Vec<String> {
-        let own = usize::try_from(own).ok();
+    pub fn sources(&self) -> Vec<String> {
         let ports = PortNames::of(&self.instances);
-        self.instances
-            .iter()
-            .enumerate()
-            .filter(|&(_, instance)| Some(usize::from(instance.position)) != own)
-            .flat_map(|(_, instance)| {
-                let at = usize::from(instance.position);
-                instance
-                    .levels
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &level)| level)
-                    .filter_map(move |(port, _)| Source::lane(at, port))
-            })
+        let cells = CellId::ALL.into_iter().map(Source::Global);
+        let lanes = self.instances.iter().flat_map(|instance| {
+            let at = usize::from(instance.position);
+            instance
+                .levels
+                .iter()
+                .enumerate()
+                .filter(|&(_, &level)| level)
+                .filter_map(move |(port, _)| Source::lane(at, port))
+        });
+        cells
+            .chain(lanes)
             .map(|source| source_text(source, &ports))
             .collect()
     }
@@ -333,7 +356,7 @@ impl Instances {
     }
 
     /// Plugs input port `port` of the instance at `position` into what
-    /// `code` names: a jack, 0 to 3, or a port of another instance.
+    /// `code` names: a jack, 0 to 3, or an instance's port.
     #[must_use]
     pub fn input_request(position: u8, port: u8, code: u8) -> Vec<u8> {
         frame(&Request::SetInput {
@@ -344,28 +367,74 @@ impl Instances {
     }
 }
 
+impl Instances {
+    /// How the instances name their ports.
+    pub(crate) fn ports(&self) -> PortNames {
+        PortNames::of(&self.instances)
+    }
+}
+
 /// The code of `OFF` (see [`source_code`]).
 const OFF_CODE: u8 = u8::MAX;
 
+/// The most ports an instance has, as a code counts them.
+#[expect(clippy::cast_possible_truncation, reason = "a dozen")]
+const SLOT_CODES: u8 = MAX_OUTPUT_PORTS as u8;
+
+/// The code of the module's first cell, past every port's (see
+/// [`source_code`]).
+#[expect(clippy::cast_possible_truncation, reason = "four slots")]
+const CELL_CODE: u8 = 4 + MAX_INSTANCES as u8 * SLOT_CODES;
+
+const _: () = assert!(CELL_CODE as usize + CELLS <= RESET_CODE as usize);
+
+/// The code of the clock's reset, past every cell's (see [`source_code`]).
+const RESET_CODE: u8 = 63;
+
+/// The code of the clock at its slowest ratio (see [`source_code`]).
+const CLOCK_CODE: u8 = 64;
+
 /// How the page names an input's source to the script, in one number: a
-/// jack 0 to 3, a port of another instance 4 and up, four per slot,
-/// [`OFF_CODE`] for nothing.
+/// jack 0 to 3, an instance's port 4 and up, [`SLOT_CODES`] per slot, a cell
+/// [`CELL_CODE`] and up, the clock's reset [`RESET_CODE`], the clock
+/// [`CLOCK_CODE`] and up, a ratio each, [`OFF_CODE`] for nothing.
 fn source_code(source: InputSource) -> u8 {
     match source {
         InputSource::Jack(jack) => jack,
-        InputSource::Lane { slot, port } => 4 + slot * 4 + port,
+        InputSource::Lane { slot, port } => 4 + slot * SLOT_CODES + port,
         InputSource::Off => OFF_CODE,
+        InputSource::Global(cell) => {
+            u8::try_from(cell.index()).map_or(OFF_CODE, |index| CELL_CODE + index)
+        }
+        InputSource::ClockReset => RESET_CODE,
+        InputSource::Clock(ratio) => Ratio::ALL
+            .iter()
+            .position(|&known| known == ratio)
+            .and_then(|rank| u8::try_from(rank).ok())
+            .map_or(OFF_CODE, |rank| CLOCK_CODE + rank),
     }
 }
 
 /// The source `code` names (see [`source_code`]), `None` past the last.
 fn code_source(code: u8) -> Option<InputSource> {
-    if code == OFF_CODE {
-        return Some(InputSource::Off);
+    match code {
+        OFF_CODE => return Some(InputSource::Off),
+        RESET_CODE => return Some(InputSource::ClockReset),
+        CLOCK_CODE.. => {
+            let ratio = Ratio::ALL.get(usize::from(code - CLOCK_CODE))?;
+            return Some(InputSource::Clock(*ratio));
+        }
+        CELL_CODE.. => {
+            return CellId::new(usize::from(code - CELL_CODE)).map(InputSource::Global);
+        }
+        _ => {}
     }
     match code.checked_sub(4) {
         None => Some(InputSource::Jack(code)),
-        Some(lane) => InputSource::lane(usize::from(lane / 4), usize::from(lane % 4)),
+        Some(lane) => InputSource::lane(
+            usize::from(lane / SLOT_CODES),
+            usize::from(lane % SLOT_CODES),
+        ),
     }
 }
 
@@ -386,8 +455,8 @@ pub struct AppView {
     requested: Option<ParamValue>,
     /// Whether the last value absorbed differs from the one asked for.
     narrowed: bool,
-    /// The other instances' port names, by which an input names one
-    /// (`1:NOTE`, journal/D-048).
+    /// The instances' port names, by which an input names one (`1:NOTE`,
+    /// journal/D-048).
     ports: PortNames,
 }
 
@@ -409,17 +478,6 @@ impl AppView {
         }
     }
 
-    /// The slot of the instance its requests reach, -1 for the first
-    /// instance of its applet, wherever it runs.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn position(&self) -> i32 {
-        match self.target {
-            Target::Instance(position) => i32::from(position),
-            Target::App(_) => -1,
-        }
-    }
-
     /// The instance at `position`, of applet `app`, nothing described yet:
     /// its requests reach that instance alone (journal/D-046).
     #[must_use]
@@ -431,12 +489,12 @@ impl AppView {
     }
 
     /// Takes the port names of the instances `instances` lists, by which
-    /// an input names another instance's port (`1:NOTE`, journal/D-048).
+    /// an input names one (`1:NOTE`, journal/D-048).
     pub fn take_ports(&mut self, instances: &Instances) {
         self.ports = PortNames::of(&instances.instances);
     }
 
-    /// The output ports it writes, in the order of its lanes.
+    /// The output ports it writes, in their order.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn output_count(&self) -> usize {
@@ -692,13 +750,13 @@ impl AppView {
         };
         let mut mark = TextBuf::<8>::new();
         if let Some(input) = &spec.input {
-            let port_name = match input.assign.input {
+            let port_name = match input.input {
                 Some(Source::Lane { slot, port }) => {
                     self.ports.name(usize::from(slot), usize::from(port))
                 }
                 _ => None,
             };
-            input.assign.write(&mut mark, port_name);
+            input.write(&mut mark, port_name);
         }
         if mark.as_str().is_empty() {
             "CV".to_owned()
@@ -712,38 +770,43 @@ impl AppView {
     #[must_use]
     pub fn input_text(&self, at: usize) -> String {
         input(&self.description, at)
-            .map_or_else(String::new, |input| input_text(&input.assign, &self.ports))
+            .map_or_else(String::new, |input| input_text(input, &self.ports))
     }
 
     /// The fields of an input panel, the same for every assignable
-    /// parameter of every applet (journal/D-045): `input`, `scale`,
-    /// `shift`, `min`, `max`, `effect`.
+    /// parameter of every applet (journal/D-045): `input`, `mode`, and `op1`
+    /// to `op4`, the operations its signal goes through.
     #[must_use]
     pub fn input_fields() -> Vec<String> {
         INPUT_FIELDS.iter().map(|&field| field.to_owned()).collect()
     }
 
-    /// Field `field` of parameter `at`'s input as the module's submenu
-    /// writes it (`x0.50`, `+0.25V`, `ADD`), which reads back as typed.
+    /// Field `field` of parameter `at`'s input (`CV2`, `ADD`, `MULT 0.50`),
+    /// which reads back as typed.
     #[must_use]
     pub fn input_field_text(&self, at: usize, field: &str) -> String {
-        let Some((input, line)) = input(&self.description, at).zip(input_line(field)) else {
+        let Some(input) = input(&self.description, at) else {
             return String::new();
         };
-        match (line, input.assign.input) {
-            (AssignLine::Input, Some(source)) => source_text(source, &self.ports),
-            _ => input.assign.field(line).as_str().to_owned(),
+        match INPUT_FIELDS.iter().position(|&name| name == field) {
+            Some(0) => input.input.map_or_else(
+                || "--".to_owned(),
+                |source| source_text(source, &self.ports),
+            ),
+            Some(1) => input.effect.label().to_owned(),
+            Some(line) => op_text(input.ops.get(line - 2)),
+            None => String::new(),
         }
     }
 
     /// The values field `field` takes when it is a list (`--`, `CV1`… for
-    /// the input; `SET`, `ADD`, `MUL` for the effect), empty when it is
+    /// the input; `SET`, `ADD`, `MULT` for the mode), empty when it is
     /// typed.
     #[must_use]
     pub fn input_choices(field: &str) -> Vec<String> {
         let names: &[&str] = match field {
             "input" => &["--", "CV1", "CV2", "CV3", "CV4"],
-            "effect" => &["SET", "ADD", "MUL"],
+            "mode" => &["SET", "ADD", "MULT"],
             _ => &[],
         };
         names.iter().map(|&name| name.to_owned()).collect()
@@ -760,27 +823,7 @@ impl AppView {
     pub fn assign_request(&self, at: usize, field: &str, text: &str) -> Result<Vec<u8>, String> {
         let spec = param(&self.description, at).ok_or("no such parameter")?;
         let input = spec.input.ok_or("it takes no CV input")?;
-        let assign = parse_input_field(input.assign, field, text, &self.ports)?;
-        Ok(frame(&Request::SetAssign {
-            app: self.target,
-            param: spec.index,
-            assign,
-        }))
-    }
-
-    /// The request that sets parameter `at`'s input to carry what it read
-    /// over `readings` onto the range the parameter uses, as the submenu's
-    /// `CENTER` and `cargo probe assign --center` do: the same
-    /// [`centered`], from the stream (journal/D-045).
-    ///
-    /// # Errors
-    ///
-    /// A parameter without an input, or readings `CENTER` cannot work from:
-    /// none, or a signal that hardly moves.
-    pub fn center_request(&self, at: usize, readings: &Readings) -> Result<Vec<u8>, String> {
-        let spec = param(&self.description, at).ok_or("no such parameter")?;
-        let input = spec.input.as_ref().ok_or("it takes no CV input")?;
-        let assign = centered(input, &readings.samples)?;
+        let assign = parse_input_field(input, field, text, &self.ports)?;
         Ok(frame(&Request::SetAssign {
             app: self.target,
             param: spec.index,
@@ -798,7 +841,7 @@ impl AppView {
             return String::new();
         };
         spec.input = Some(input);
-        input_text(&input.assign, &self.ports)
+        input_text(&input, &self.ports)
     }
 
     /// The request that sets parameter `at` to what `text` says, as
@@ -908,77 +951,12 @@ impl AppView {
     }
 }
 
-/// What the stream carried while an input panel's `CENTER` listened: the
-/// samples over so many seconds of the module's clock, kept as
-/// `cargo probe assign --center` keeps them.
-#[wasm_bindgen]
-#[derive(Debug, Clone, Default)]
-pub struct Readings {
-    micros: u64,
-    samples: Vec<Sample>,
-}
-
-#[wasm_bindgen]
-impl Readings {
-    /// Nothing read yet, to listen for `seconds` of the module's clock.
-    #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(seconds: u32) -> Self {
-        Self {
-            micros: u64::from(seconds) * 1_000_000,
-            samples: Vec::new(),
-        }
-    }
-
-    /// Takes one message of the stream; true once the samples span the
-    /// time asked for, measured on the module's clock as `cargo probe`
-    /// measures it. The sample that reaches the end is not kept.
-    pub fn absorb(&mut self, message: &Message) -> bool {
-        let Some(sample) = message.sample else {
-            return false;
-        };
-        if let Some(first) = self.samples.first()
-            && sample.micros.saturating_sub(first.micros) >= self.micros
-        {
-            return true;
-        }
-        self.samples.push(sample);
-        false
-    }
-
-    /// How many samples were kept.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.samples.len()
-    }
-
-    /// Whether none was.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.samples.is_empty()
-    }
-}
-
 fn param(description: &AppDescription, at: usize) -> Option<&SpecEntry> {
     description.params.get(at)
 }
 
-fn input(description: &AppDescription, at: usize) -> Option<&InputEntry> {
+fn input(description: &AppDescription, at: usize) -> Option<&Assign> {
     param(description, at).and_then(|spec| spec.input.as_ref())
-}
-
-/// The submenu's field a panel field names.
-fn input_line(field: &str) -> Option<AssignLine> {
-    Some(match field {
-        "input" => AssignLine::Input,
-        "scale" => AssignLine::Scale,
-        "shift" => AssignLine::Shift,
-        "min" => AssignLine::Min,
-        "max" => AssignLine::Max,
-        "effect" => AssignLine::Effect,
-        _ => return None,
-    })
 }
 
 fn observable(description: &AppDescription, at: usize) -> Option<&SpecEntry> {
@@ -1007,69 +985,13 @@ fn range(spec: &SpecEntry) -> String {
 #[cfg(test)]
 mod tests {
     use oc_core::apps::ratchet::RatchetApp;
-    use oc_core::apps::{AppId, MAX_INSTANCES};
-    use oc_core::testing::{MockEngine, mock_engine};
-    use oc_protocol::server::{Identity, Server};
-    use oc_protocol::{Request, VERSION};
+    use oc_core::apps::{AppId, MAX_INSTANCES, MAX_OUTPUT_PORTS};
+    use oc_core::platform::TRIGGER_CHANNELS;
+    use oc_protocol::{InputSource, Request};
 
-    use super::{AppList, AppView, Editor, Readings};
-    use crate::{Message, ProbeReader, frame};
-
-    /// A module end: the server over a mock engine, and the page's reader.
-    struct Module {
-        server: Server,
-        engine: MockEngine,
-        reader: ProbeReader,
-    }
-
-    impl Module {
-        fn new() -> Self {
-            let mut module = Self {
-                server: Server::new(Identity {
-                    firmware: "0.6.0",
-                    build: "abc1234",
-                    can_reboot: false,
-                    can_store: false,
-                }),
-                engine: mock_engine(0),
-                reader: ProbeReader::new(),
-            };
-            module.send(&frame(&Request::Hello { protocol: VERSION }));
-            module
-        }
-
-        /// A module running `app`: an applet is set only while it runs
-        /// (journal/D-046).
-        fn running(app: AppId) -> Self {
-            let mut module = Self::new();
-            module.engine.select_app(app);
-            module
-        }
-
-        /// What the page receives for `bytes`.
-        fn send(&mut self, bytes: &[u8]) -> Vec<Message> {
-            self.server.receive(bytes, &mut self.engine);
-            let queue = self.server.outgoing();
-            let waiting = queue.peek(usize::MAX).to_vec();
-            queue.consume(waiting.len());
-            self.reader.push(&waiting)
-        }
-
-        /// What the page receives over one tick of a millisecond, `CV2` at
-        /// `millivolts`: a sample when a stream asks for one.
-        fn tick(&mut self, millivolts: i32) -> Vec<Message> {
-            use oc_core::platform::CvChannel;
-
-            self.engine.parts_mut().0.patch(CvChannel::Two, millivolts);
-            self.engine.clock().advance(1_000);
-            let report = self.engine.tick();
-            self.server.after_tick(&report, &mut self.engine);
-            let queue = self.server.outgoing();
-            let waiting = queue.peek(usize::MAX).to_vec();
-            queue.consume(waiting.len());
-            self.reader.push(&waiting)
-        }
-    }
+    use super::{AppList, AppView, Editor};
+    use crate::frame;
+    use crate::testing::Module;
 
     #[test]
     fn the_list_names_every_applet_and_the_running_one() {
@@ -1187,105 +1109,50 @@ mod tests {
         }
         assert!(!view.broken());
         assert_eq!(view.param_name(0), "NOTE");
-        assert_eq!(view.input_mark(0), "+CV1", "CV1 on NOTE at start");
-        assert_eq!(view.input_mark(1), "CV", "DETUNE takes one, none yet");
+        assert_eq!(view.input_mark(0), "CV", "NOTE takes one, none yet");
+        let request = view.assign_request(0, "input", "cv1").unwrap();
+        let [message] = module.send(&request).try_into().unwrap();
+        view.absorb_input(0, &message);
+        assert_eq!(view.input_mark(0), "=CV1", "as the submenu picks it");
         let stereo = view.param_count() - 1;
         assert_eq!(view.input_mark(stereo), "", "STEREO takes none");
         assert!(view.assign_request(stereo, "input", "cv2").is_err());
 
         // Every field reads back as the panel shows it.
         let fields = AppView::input_fields();
-        assert_eq!(fields, ["input", "scale", "shift", "min", "max", "effect"]);
+        assert_eq!(fields, ["input", "mode", "op1", "op2", "op3", "op4"]);
         for field in &fields {
             let shown = view.input_field_text(0, field);
             let request = view.assign_request(0, field, &shown).unwrap();
             let [message] = module.send(&request).try_into().unwrap();
-            assert_eq!(
-                view.absorb_input(0, &message),
-                "CV1 x1.00 +0.00V -10.0..+10.0 ADD",
-                "{field} {shown}"
-            );
+            assert_eq!(view.absorb_input(0, &message), "CV1 SET", "{field} {shown}");
         }
-        assert_eq!(AppView::input_choices("effect"), ["SET", "ADD", "MUL"]);
-        assert_eq!(AppView::input_choices("scale"), Vec::<String>::new());
+        assert_eq!(AppView::input_choices("mode"), ["SET", "ADD", "MULT"]);
+        assert_eq!(AppView::input_choices("op1"), Vec::<String>::new());
 
-        for (field, text) in [("input", "CV3"), ("effect", "MUL"), ("shift", "+0.25V")] {
+        for (field, text) in [("input", "CV3"), ("mode", "MULT"), ("op2", "add +0.25V")] {
             let request = view.assign_request(1, field, text).unwrap();
             let [message] = module.send(&request).try_into().unwrap();
             view.absorb_input(1, &message);
         }
         assert_eq!(view.input_mark(1), "*CV3");
-        assert_eq!(view.input_text(1), "CV3 x1.00 +0.25V -10.0..+10.0 MUL");
+        assert_eq!(view.input_field_text(1, "op1"), "ADD +0.25", "closed up");
+        assert_eq!(view.input_field_text(1, "op2"), "--");
+        assert_eq!(view.input_text(1), "CV3 MULT add=+0.25");
         let detune = module
             .engine
             .app::<SupersawApp>()
             .assign(Setting::Detune, &module.engine.assigned::<SupersawApp>())
             .unwrap();
         assert_eq!(
-            (detune.input, detune.effect, detune.shift_mv),
-            (Some(CvChannel::Three.into()), Effect::Mul, 250)
+            (detune.input, detune.effect, detune.shape(1_000)),
+            (Some(CvChannel::Three.into()), Effect::Mul, 1_250)
         );
         assert!(
-            view.assign_request(1, "scale", "x2.5").is_ok(),
+            view.assign_request(1, "op1", "mult 2.5").is_ok(),
             "the module refuses it, not the page"
         );
         assert!(view.assign_request(1, "gain", "1").is_err());
-    }
-
-    #[test]
-    fn center_fits_an_input_as_the_command_line_does() {
-        use oc_core::apps::supersaw::{Setting, SupersawApp};
-        use oc_probe::apps::centered;
-
-        /// A second of the stream, `CV2` at `level(tick)`.
-        fn listen(module: &mut Module, level: impl Fn(i32) -> i32) -> Readings {
-            module.send(&frame(&Request::Stream { every_ticks: 1 }));
-            let mut readings = Readings::new(1);
-            let mut full = false;
-            for step in 0.. {
-                for message in module.tick(level(step)) {
-                    full |= readings.absorb(&message);
-                }
-                if full {
-                    break;
-                }
-            }
-            module.send(&frame(&Request::Stream { every_ticks: 0 }));
-            readings
-        }
-
-        let mut module = Module::running(AppId::Supersaw);
-        let mut view = AppView::new(u8::try_from(AppId::Supersaw.index()).unwrap());
-        for message in module.send(&view.describe_request()) {
-            if view.absorb(&message) {
-                break;
-            }
-        }
-        let detune = 1;
-        for (field, text) in [("input", "CV2"), ("effect", "SET")] {
-            let request = view.assign_request(detune, field, text).unwrap();
-            let [message] = module.send(&request).try_into().unwrap();
-            view.absorb_input(detune, &message);
-        }
-
-        // A triangle from 1 V to 3 V: the fit is the command line's.
-        let readings = listen(&mut module, |step| 1_000 + (step % 200 - 100).abs() * 20);
-        let before = view.description.params[detune].input.unwrap();
-        let fitted = centered(&before, &readings.samples).unwrap();
-        assert_ne!(fitted, before.assign);
-        let request = view.center_request(detune, &readings).unwrap();
-        let [message] = module.send(&request).try_into().unwrap();
-        view.absorb_input(detune, &message);
-        let applied = module
-            .engine
-            .app::<SupersawApp>()
-            .assign(Setting::Detune, &module.engine.assigned::<SupersawApp>());
-        assert_eq!(applied, Some(fitted));
-
-        // A still input is refused, as on the module.
-        let still = listen(&mut module, |_| 2_000);
-        let refused = view.center_request(detune, &still).unwrap_err();
-        assert!(refused.contains("moved 0 mV"), "{refused}");
     }
 
     #[test]
@@ -1359,6 +1226,54 @@ mod tests {
         after.absorb(&routed);
         assert_eq!(after.output(0, 2), 1, "SUB on B");
         assert!(!after.is_whole(), "one slot is not the list");
+    }
+
+    #[test]
+    fn a_trigger_input_reads_the_clock_and_the_cells_by_their_codes() {
+        use super::Instances;
+
+        let mut module = Module::running(AppId::Ratchet);
+        let mut codes = Instances::cell_codes();
+        codes.extend(Instances::clock_codes());
+        let mut labels = Vec::new();
+        for &code in &codes {
+            let [plugged] = module
+                .send(&Instances::input_request(0, 0, code))
+                .try_into()
+                .unwrap();
+            let mut instances = Instances::new();
+            instances.absorb(&plugged);
+            assert_eq!(instances.input(0, 0), code, "taken, and read back");
+            labels.push(instances.source_label(code));
+        }
+        assert_eq!(labels[..8].join(" "), "G1 G2 G3 G4 G5 G6 G7 G8");
+        assert_eq!(labels[8], "CLK/64");
+        assert!(labels.iter().any(|label| label == "CLKx4"));
+        assert_eq!(labels.last().map(String::as_str), Some("RST"));
+        let mut taken = codes;
+        taken.extend(0..super::CELL_CODE);
+        taken.push(Instances::off_code());
+        let count = taken.len();
+        taken.sort_unstable();
+        taken.dedup();
+        assert_eq!(taken.len(), count, "no code names two sources");
+    }
+
+    #[test]
+    fn every_port_of_every_slot_has_a_code_of_its_own() {
+        use super::{CELL_CODE, code_source, source_code};
+
+        let ports = (0..MAX_INSTANCES)
+            .flat_map(|slot| (0..MAX_OUTPUT_PORTS).map(move |port| InputSource::lane(slot, port)));
+        let jacks = u8::try_from(TRIGGER_CHANNELS).unwrap();
+        let mut codes = jacks..;
+        for source in ports {
+            let source = source.unwrap();
+            let code = source_code(source);
+            assert_eq!(Some(code), codes.next(), "{source:?}, after the one before");
+            assert_eq!(code_source(code), Some(source));
+        }
+        assert_eq!(codes.next(), Some(CELL_CODE), "then the cells");
     }
 
     #[test]

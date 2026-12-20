@@ -11,7 +11,9 @@ behaviour runs on hardware, in a native simulator, and inside VCV Rack 2.
 
 * **[The simulator, with sound](https://hpwxf.github.io/Alambic/sim/)**: the
   firmware running in the page, its outputs on your speakers, with demos
-  ([*Acid jam*](https://hpwxf.github.io/Alambic/sim/?demo=acid-jam),
+  ([*Ambient*](https://hpwxf.github.io/Alambic/sim/?demo=ambient),
+  [*Electro*](https://hpwxf.github.io/Alambic/sim/?demo=electro),
+  [*Groove*](https://hpwxf.github.io/Alambic/sim/?demo=groove),
   [*Tone*](https://hpwxf.github.io/Alambic/sim/?demo=tone)). No module needed.
 * **[The module tool](https://hpwxf.github.io/Alambic/)**: flashes a module
   over USB and controls it from afar (screen, apps, settings, routing, CV
@@ -68,15 +70,31 @@ saved; without one, every slot is empty (journal/D-060).
 
 ### The panel
 
+Each encoder keeps one role, in every app and on every page
+(journal/D-075):
+
+| | Turned | Clicked |
+|---|---|---|
+| **right encoder** | changes the value picked | opens what is picked, or does it: a setting's [input](#assigning-an-input), a page, `SAVE` |
+| **left encoder** | picks a setting or a line | leaves, back to where the page or the submenu was opened from; on an app's screen, opens its editor if it has one (the steps of `MELODY`, `NOTES` and `WEAVE`, the range of `RECORDER`) |
+
+On their own screen, some apps without an editor give the left click a
+gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
+`DIAGNOSTIC` changes mode.
+
 | Gesture | What it does |
 |---|---|
 | `up` or `down`, short | shows the slot to the left or right, empty ones included, round from the last to the first (on the routing page too) |
 | `up` + `down` held together | opens or closes the **app menu** |
 | `up`, long (one second) | opens or closes the shown app's **routing page** |
 | `down`, long | opens or closes the **global page** |
-| right encoder, long | **freezes** the shown app, then publishes its changes |
-| right encoder, click | acts on its release, so that a long press never also opens a submenu |
-| left encoder | picks a line: round a list on one screen, scrolling or not, stopping at the first and the last line of an app's settings shown a page at a time (journal/D-069); where the line has no value for the right encoder, the left click does what it says |
+| right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; on an app's other screens, nothing |
+
+On an app's screen the right click acts on its release, so that a long press
+never also opens a submenu; in `DIAGNOSTIC`, which counts the presses, it acts
+at once, however long. On a page it does too. The left encoder goes round a list on one screen,
+scrolling or not, and stops at the first and the last line of an app's
+settings shown a page at a time (journal/D-069).
 
 Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of
@@ -106,16 +124,17 @@ does.
 * The left encoder picks the category, the right one the app; `up` and
   `down` step to the previous or next app across the categories.
 * A right click puts the highlighted app in the shown slot, started afresh;
-  the chord again closes the menu and changes nothing.
+  a left click, or the chord again, closes the menu and changes nothing.
 * A new app takes the outputs no other app uses, in order (`RATCHET` beside
-  `SUPERSAW` gets D); `-` frees the slot's outputs, which go to 0 V.
+  `SUPERSAW` gets D); `CATALYST` takes two at most, for the first of its
+  lanes. `-` frees the slot's outputs, which go to 0 V.
 * Every app keeps reading its inputs and driving its outputs while the menu
   is open: opening it never interrupts a patch.
 
 ### Replacing an app that has links
 
-When the app picked would replace one that another app reads, or that reads
-another (an input on the routing page such as `CLOCK <- 1:THRU`, or a
+When the app picked would replace one that another app or the module's clock
+reads, or that reads another (an input on the routing page such as `CLOCK <- 1:THRU`, or a
 setting's input in its submenu such as `=1:NOTE`), the menu does not replace
 it at once: the page `REPLACE` opens, titled with the app replaced and
 the one picked, `ACIDITY>SUPERSAW`, and `LINKED` in inverse video at the
@@ -125,9 +144,9 @@ name above it:
 
 ```
              1:ENTROPIC
-RESO      <- RANDOM        ACIDITY's RESO reads ENTROPIC's RANDOM
+RESO      <- RAND          ACIDITY's RESO reads ENTROPIC's RAND
              3:RATCHET
-GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
+GATE      <- BRST          ACIDITY's GATE reads RATCHET's BRST
 ```
 
 * The left encoder scrolls the list, the right one picks a choice on the
@@ -137,8 +156,9 @@ GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
   sound).
 * `UNPLUG` replaces the app and unplugs what the others read of it: their
   inputs go to `OFF`, their settings' inputs to none, as the submenu's none
-  (the scale, shift and bounds kept for a jack picked again).
-* `CANCEL`, picked when the page opens, or the chord, changes nothing.
+  (the operations kept for a jack picked again).
+* `CANCEL`, picked when the page opens, the left click or the chord changes
+  nothing.
 * What the replaced app read itself goes with it whichever the choice: the
   new one starts with its own inputs. When nothing reads the app, `KEEP` and
   `UNPLUG` do the same, and the hint says `ITS INPUTS GO WITH IT`.
@@ -146,18 +166,28 @@ GATE      <- BURST         ACIDITY's GATE reads RATCHET's BURST
 
 ### The routing page
 
-The left encoder picks a row, round the list; the right one changes it,
-stopping at the ends instead of wrapping round: a quick turn down lands on
-`OFF`, one up on the last free jack.
+The left encoder picks a row, round the list, and its click goes back to the
+app; the right one changes the row, stopping at the ends instead of wrapping
+round: a quick turn down lands on `OFF`, one up on the last free jack.
 
-* **An output** (`A`, `B`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
+* **An output** (`L`, `R`, `SUB` for `SUPERSAW`) goes to `OFF` or to one of
   the jacks `A` to `D`, skipping those another app holds.
 * **An input** the app reads by itself (`RATCHET`'s `CLOCK`, `SCOPE`'s `IN`)
   reads `OFF`, one of the four jacks of its kind (apps may share a jack), or
-  the port of another app that carries a level, such as `1:THRU`
+  an app's port that carries a level, its own included, such as `1:THRU`
   (journal/D-048). A trigger input is high from 1 V: `MELODY`'s
   `CLOCK <- 1:THRU` steps on `RATCHET`'s copy of `TR1` on the same tick.
   `OFF` reads nothing, for a `RESET` the patch does not need.
+* **A trigger input also reads the module's clock**, after the jacks: `CLK`
+  with a ratio, `x4` for four pulses a beat, `/4` for one every four beats,
+  from `/64` to `x24`, then `RST`, the clock's reset
+  ([the clock](#the-modules-clock)). While an input reads `CLK`, a line for
+  its ratio, `RATIO x4`, comes under it, tied to it by an elbow, which the
+  right encoder turns. The right click on either opens the clock's settings,
+  and the left click there comes back to the line it left.
+* **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G8`:
+  those in use before the ports, the first free one, `G3:NEW`, at the end.
+  The right click on such a row opens the cell's page.
 * **Some inputs read something at `OFF`**, and the page says what: `OPEN`
   reads high (`ACIDITY`'s `GATE`), `=GATE` follows another input's source
   (`ACIDITY`'s `STRIKE`). With both, nothing strikes and `ACIDITY`'s VCA stays
@@ -166,15 +196,102 @@ stopping at the ends instead of wrapping round: a quick turn down lands on
 ### The global page
 
 A long press of `down` (journal/D-054); the apps play on behind it. The left
-encoder picks a line, round the page (`EXIT` a detent back from the first),
-its click opens it:
+encoder picks a line, round the page, the right click opens it, and the left
+click goes back to the app:
 
+* `CLOCK & PARAMETERS`: the [module's clock](#the-modules-clock) and
+  its [cells](#the-shared-cells);
 * `PATCH SAVE/LOAD`: the module's [patches](#patches);
 * `PATCH RESET`: empties the patch playing;
 * `SETUP`: the [system settings](#system-settings);
 * `CALIBRATE`: the [calibration wizard](#calibration-wizard);
-* `SCREENSAVER`: the [screensaver](#screensaver);
-* `EXIT`: back to the app.
+* `SCREENSAVER`: the [screensaver](#screensaver).
+
+### The module's clock
+
+One clock for the whole module, `CLK` (journal/D-074), which
+any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
+share their phase, whenever they were plugged in. It plays from power-up at
+120 beats a minute; nothing hears it until an input reads it.
+
+Its settings open from the global page (`CLOCK & PARAMETERS`, then a
+right click on the `CLK` line), or straight from a row of the routing page that
+reads it, by a right click. The left encoder picks a setting, the right one
+changes it, the left click closes the page and goes back where it was opened
+from.
+
+| Setting | What it does |
+|---|---|
+| `SOURCE` | `INT`, the tempo `BPM` gives; or a jack `TR1` to `TR4`, an app's port or a cell, whose pulses the clock then follows |
+| `BPM` | 30 to 300, the internal tempo. `-` while a source is followed |
+| `PPB` | the pulses of that source that make a beat: 1, 2, 4, 8 or 24 |
+| `RUN` | `OFF` stops the clock, and every input that reads it; `ON` starts it again from the beginning of a beat |
+| `RESET` | a trigger that puts every ratio back at the start of a beat, and gives a pulse on `RST`. On a followed source, the next pulse is the first beat |
+
+A beat is a quarter note: `CLKx4` is a sixteenth. Each ratio gives exactly
+its pulses every beat, even when the source followed is uneven. When that
+source stops, the clock stops.
+
+### The shared cells
+
+Eight cells, `G1` to `G8`, each a value or a small function that any app can
+read (journal/D-074): set once, heard everywhere it is read,
+and none of them takes a slot.
+
+| `KIND` | What it gives | Settings |
+|---|---|---|
+| `OFF` | nothing: the cell is free | |
+| `NUM` | a number, for a setting that counts: steps, a note, a percentage | `VALUE` |
+| `VOLT` | a steady level, ±10 V | `LEVEL` |
+| `LFO` | a wave, 0 to 5 V or ±5 V (`SPAN`) | `SHAPE` (`SIN`, `TRI`, `SAW`, `SQR`, `RND`, a new value each cycle); `SYNC`: `FREE` at a `RATE` in hertz, started again by `RESET`, or `CLK` at a ratio of the clock, in phase with it |
+| `ENV` | an envelope, 0 to 5 V, started by `IN` | `MODE TRIG`: `ATTACK`, `HOLD`, `DECAY` from each trigger; `MODE GATE`: `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, held as long as the gate |
+| `S&H` | its `SOURCE`, held | `MODE SAMPLE`: taken on each trigger of `IN`; `MODE TRACK`: followed while `IN` is high, then held |
+| `VCA` | its `SOURCE`, let through by `IN` | `IN` a trigger, a gate or the clock: whole while it is high, 0 V otherwise; `IN` an app's port or another cell: times its level, 5 V leaving it as it is, 10 V doubling it, 0 V and under shutting it |
+
+`IN` and `RESET` read what any trigger input does: a jack, the clock at a
+ratio, its reset, an app's port, a cell. A line `RATIO`, set in, follows one
+that reads the clock. `SOURCE` reads what a CV input does: a `CV` jack, an
+app's port, a cell that gives a level. `KIND` starts at `OFF`: to the left is
+`NUM`, to the right are the kinds that give a level. A setting that reads the
+cell follows it, a number or a level, unless you give its input another
+`MODE`.
+
+* **A number shared by several settings.** `MELODY`'s `LENGTH` and `WEAVE`'s
+  both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and
+  `MULT x0.50` on one of them gives it half the steps, `ADD +1` one more. A
+  number is exact, whatever the setting's volts: its operations count in the
+  setting's unit, and the page shows the number before and after them
+  (`IN 16`, `OUT 8`). They keep their values if you turn the cell into
+  something else:
+  `MAX +10` becomes `MAX +10.00V`, and back. Settings with decimals are not
+  offered one.
+* **A gate of a chosen length.** `ACIDITY`'s `GATE` on `G2`, an `ENV` whose
+  `IN` is `CLKx4`: `HOLD` sets how long each note is held, the attack and the
+  decay at 0. Held longer than the time to the next trigger, it still gives
+  each one: the gate drops for a millisecond.
+* **An envelope or an LFO on any setting**, shaped by the assignment as a CV
+  is.
+* **A CV that moves on a trigger only.** `NOTE` on `G3`, an `S&H` of `CV1` by
+  `TR2`: the note changes with each trigger and holds between them. It takes
+  its CV once `TRIG DELAY` is over, on the tick the apps hear the same
+  trigger, and keeps it until the next whatever you turn on its page but
+  `KIND`. An app's port is read a tick late: on the trigger that steps the
+  app, an `S&H` of `1:NOTE` holds the note before; on the app's own gate (`IN`
+  on `1:GATE`), the note that has just come.
+* **A CV opened by a gate or an envelope.** `G1` an `ENV` on `TR2`, `G2` a
+  `VCA` of `CV1` by `G1`: `CUTOFF` on `G2`, its `MODE` at `ADD`, moves
+  with `CV1` only while the envelope is up, and as much as it is, and comes
+  back to the panel's value.
+
+**Making one where it is needed.** In an input's submenu, the last choice of
+the first line is the first free cell, `G3:NEW`. The right click opens its page, where
+`KIND` makes it an LFO or a number; the left click comes back to the submenu,
+still open on the same setting. The same goes for a row of the routing page,
+and for `IN`, `SOURCE` or `RESET` on a cell's page.
+
+`CLOCK & PARAMETERS` on the global page lists them all: the left
+encoder picks one, the right one turns its main value there, the right click
+opens its settings. `PATCH RESET` frees every cell.
 
 ### Screensaver
 
@@ -185,33 +302,29 @@ turned. The apps play on behind it, their inputs and outputs live. The press
 or the turn that stops it does nothing else: the app's screen comes back as
 it was. No pixel stays lit over the loop, which spares the OLED.
 
-### Freezing an app
-
-A long press of the right encoder **freezes** the shown app
-(journal/D-049): its title bar turns to inverse video and it plays on as it
-was, while the panel goes through its settings, its CV inputs and, for
-`MELODY`, `NOTES` and `WEAVE`, its steps, unheard. `NOTES` and `WEAVE`
-draw nothing at random meanwhile, playing on the steps they had drawn. The
-release of the next long press publishes every change at once. While frozen,
-`up`, `down`, the app menu and the routing page do nothing. In `MELODY`'s
-step editor the long press still draws a new note, in `WEAVE`'s a new beat.
-
 ### An app's CV inputs
 
 Each setting that takes an input has its own submenu (below, *Assigning an
-input*). It reads one of the four `CV` jacks or, past `CV4`, an output port
-of another app that carries a level (journal/D-048), read without a cable or
-a converter, whether that port goes to a jack or not.
+input*). It reads one of the four `CV` jacks or, past `CV4`, one of the
+module's [cells](#the-shared-cells) or an app's output port that carries a
+level (journal/D-048), read without a cable or a converter, whether that port
+goes to a jack or not.
 
-* **A jack modulates** the setting: scale, shift, bounds and effect.
-* **A port is an assignment**, strictly: the setting takes the value the
-  port carries, as `SET` reads it, and its own value no longer shows.
-  `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the port's name;
-  `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves, C4 at 0 V.
-* A port that carries sound (`SUPERSAW`'s, `TONE`'s, `ACIDITY`'s `OUT`) and
-  the app's own ports are not offered.
+* **A jack, a port or a cell modulates** the setting the same way: the
+  same `MODE`, the same operations.
+* **It sets at first**: the mode is `SET` until you pick another, so the
+  setting takes the value its input carries, and its own value no longer
+  shows. `SUPERSAW`'s `NOTE` assigned `1:NOTE` (slot 1, the
+  port's name; `=1:NOTE` on its screen) plays `MELODY`'s pitches themselves,
+  C4 at 0 V. `MODE` turned to `ADD` adds them to the panel's note, which
+  shows again, the port named beside it in two characters (`+1:NO`).
+* A port that carries sound (`SUPERSAW`'s, `TONE`'s, `ACIDITY`'s `OUT`) is
+  not offered. The app's own ports are, for a setting or an input of the
+  same app: `CONTOUR`'s `GATE` on its own `EOC`, plugged while it plays,
+  starts it again at each end.
 * Apps are updated in the order of these links, so the level read is the
-  one the other app publishes on the same tick. In a loop of links, one is
+  one the other app publishes on the same tick; an app reads its own ports a
+  tick late. In a loop of links, one is
   cut and reads the tick before, a CV assignment before a clock or trigger
   input (journal/D-048, revision of 2026-12-05).
 
@@ -222,8 +335,8 @@ a converter, whether that port goes to a jack or not.
 | `DIAGNOSTIC` | the I/O diagnostic screen; a development tool, its guide: [`crates/oc-core/src/apps/diagnostic/README.md`](crates/oc-core/src/apps/diagnostic/README.md) |
 | `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs; its guide: [`crates/oc-core/src/apps/scope/README.md`](crates/oc-core/src/apps/scope/README.md) |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
-| `CATALYST`   | four trigger lanes derived from one pattern, with accents, in the style of the Multi Repetitor: the four outputs each pick a lane, its accents or the loop's start (below) |
-| `WEAVE`      | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: triggers, gates, accents and a trigger per pass, for `NOTES` or any app to read (below) |
+| `CATALYST`   | four trigger lanes derived from one pattern, with accents, in the style of the Multi Repetitor: an output for each lane, for its accents and for the loop's start (below) |
+| `WEAVE`      | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: an output for the trigger, the gate and the accent of each, for `NOTES` or any app to read (below) |
 | `TONE`       | a test tone at one pitch on the four outputs: a sine on A, a triangle on B, a sawtooth on C and a square on D; `NOTE` and `LEVEL`, the pitch played in the title as its nearest note and cents; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`    | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |
@@ -280,9 +393,11 @@ settings give the same groove.
   another pattern of the bank.
 * `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
   hits too, never twice in a row.
-* `OUT1` to `OUT4` pick what each output carries: a lane (`TRIG1`–`TRIG4`),
-  its accented hits alone (`ACC1`–`ACC4`), or `LOOP`. A hit is high while the clock
-  is.
+* Nine outputs, read by the other applets whether or not a jack is left for
+  them, lane by lane: `TRG1`, the hits, `ACC1`, the accented ones alone,
+  `TRG2` and so on to `ACC4`; then `LOOP`, step 1 of the base pattern. Lane 1
+  alone is on the jacks at start, `TRG1` on A and `ACC1` on B; the routing
+  page sends the others. A hit is high while the clock is.
 
 `PRIME` and the factors can take an input. Every setting, the banks and the
 screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);
@@ -302,10 +417,10 @@ over two pages, the right one changes it:
 * page 2: `LEVEL` (0–3 V) and `STEREO`.
 
 Every setting but `STEREO` takes an input (*Assigning an input*,
-below). `NOTE` takes `CV1` at start, added at one volt per octave (`SET` from
-C4 at 0 V, `MUL` on the frequency); the others none. `DETUNE`, `MIX` and
+below), none at start. `NOTE` moves one octave a volt (`ADD` to the panel's
+note, `SET` from C4 at 0 V, `MULT` on the frequency). `DETUNE`, `MIX` and
 `SHAPE` move 20 % a volt, `WIDTH` its whole course over 0–5 V, `LEVEL` 0–3 V
-over 0–5 V, `MUL` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
+over 0–5 V, `MULT` on it a VCA. The screen shows the pitch played, as its nearest note and the cents off it
 (`A2`, `+ 0c`), each
 setting's input (`+CV1`) and the seven voices: where each sits in pitch and
 how loud.
@@ -343,11 +458,10 @@ to violet, named where a colour is), `BAND` (a noise that plays notes),
 `BYTE` (bytebeats). The second page is its resonant filter (`OFF` at start,
 `LP`, `BP`, `HP`) and `CRUSH`; the third the envelope a trigger on `TRIG`
 starts (`DECAY`), the level, a `LOOP` that repeats the noise, and the rate
-of `RANDOM`. The noise comes out on `OUT` (A); `RANDOM` (B) is a random
+of `RAND`. The noise comes out on `OUT` (A); `RAND` (B) is a random
 control voltage, 0 to 5 V, which any other applet's setting can read
-without a cable (`1:RANDOM`). `CV1` moves the cutoff and `CV2` the
-frequency at start, at one volt per octave. Under the settings, the noise
-is drawn as it sounds: its spectrum in bands half an octave apart and the
+without a cable (`1:RAND`). Under the settings, the noise is drawn as it
+sounds: its spectrum in bands half an octave apart and the
 distribution of its levels.
 
 How it plays, every algorithm, setting and input, and how to read the picture:
@@ -393,13 +507,14 @@ How it plays, every setting and its input:
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
 `FLOW`), and which are accented (`ACCENTS`). Three more voices read the
 first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),
-so that their notes start at other times within a group. Its four ports,
-`OUT1` to `OUT4`, each pick what they carry: at start `TRIG1` (a trigger, as wide as the clock's pulses, per
-step that plays), `GATE1`, `ACC1` (5 V while the step that played last was
-accented) and `TRIG2`.
+so that their notes start at other times within a group. Each voice has three
+outputs, read by the other applets whether or not a jack is left for them: for
+the first, `TRG1` (a trigger, as wide as the clock's pulses, per step that
+plays), `GAT1` and `ACC1` (5 V while the step that played last was accented),
+on A to C at start, with `TRG2` on D.
 `NOTES` makes the pitches, as `MELODY` does, a step per rising edge on its
-`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- TR2`
-and `GATE <- 1:OUT2` (`WEAVE` in slot 1) make the pair play a note per
+`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:TRG1`, `RESET <- TR2`
+and `GATE <- 1:GAT1` (`WEAVE` in slot 1) make the pair play a note per
 step that plays, the pitch and its gate on the same tick: what `MELODY`
 plays when every step does. Alone, `NOTES` takes a clock on `TR1`, its gate as wide as the
 clock's pulses.
@@ -460,22 +575,46 @@ Every model, setting, CV input and probe observable:
 
 ### Assigning an input
 
-In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`, `MELODY`, `RHYTHM`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
-In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens, over the main
-screen, the input of the highlighted setting (journal/D-035, D-036): which
-`CV`, a `SCALE` (−200 to +200 %) and a `SHIFT` (±10 V) applied to it,
-`MIN` / `MAX` bounds, and its `EFFECT` on the panel's value: `SET` (follows
-it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MUL` (multiplies it,
-5 V leaving it unchanged, `*CVn`). A bar shows the input's signal (live, and
-the range seen), another the setting it moves; `CENTER` sets the scale and
-shift that carry the range seen onto the setting's usable range. The right
-encoder's click closes it. On the main screen, a setting that can take an
-input shows it at the right of its row (`+CV2`), or a small ring while it
-has none, so those an input can move stand out at a glance.
+In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`,
+`MELODY`, `WEAVE`, `NOTES` and `CONTOUR`, a click on the right encoder opens the
+submenu of the highlighted setting's input, a page of its own
+(journal/D-035, D-036). The left encoder picks a line, lit from end to end, and
+the right one turns it. Where the right click goes further, to a value or to a
+cell's page, an arrow says so before the value of that line. The lines are:
+
+* **`SRC`**, the source: a `CV`, another app's port, a [shared cell](#the-shared-cells).
+  The right click opens the cell's page, if it is one;
+* **`MODE`**, what the input does to the panel's value: `SET`, as it starts
+  (follows it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MULT`
+  (multiplies it, 5 V leaving it unchanged, `*CVn`);
+* **`MODIFIERS:`**, up to four operations on the input before that, applied from
+  the top down: `ADD` (±10 V), `MULT` (±2, below 0 to turn it over), `MIN` (no lower
+  than) and `MAX` (no higher than). A line `--` is always there for the next
+  one, until the fourth. The right encoder picks the operation; its click goes
+  to the value, then lit alone, an up-and-down arrow before it, for the encoder
+  to turn; the left click comes back. An operation turned to `--` goes.
+  `MULT x0.50` then `ADD +1.00V` is not `ADD` then `MULT`: the order is yours.
+  Three of them show at a time, the bar at their left saying where you are in
+  the list.
+
+The right half draws the input over the last four seconds: `IN` as it comes,
+`OUT` once through the operations, as the setting receives it, each with its
+lowest and highest level in volts. Each has its own scale, fitted to it, a volt at
+least, so that the details of both show. A crest cut by `MAX` shows at a glance;
+a swing halved by `MULT` is drawn about as high as before, and its levels tell.
+0 V is dotted when it is in sight. A scale follows an operation as you turn it;
+it widens with its signal at once, and narrows some ten seconds later. The bar
+under them is the setting's course: a cursor at its value now and, unless `MODE`
+is `SET`, a stroke at the panel's own value. The trace starts again each time
+the page opens or its source changes. The left click closes the submenu. On the
+main screen, a setting that can take an input shows it at the right of its row
+(`+CV2`), or a small ring while it has none, so those an input can move stand
+out at a glance.
 
 The module keeps the inputs of every app in one pool of 24 (journal/D-056):
-a setting takes a place only while it has an input. When all 24 are in use,
-the submenu does not take a new input and says `FULL` at its bottom edge;
+a setting takes a place only while its submenu holds something, an input, a
+`MODE` other than `SET` or an operation. When all 24 are in use,
+the submenu does not take a new input and says `FULL` in its bottom corner;
 free one elsewhere first. `cargo probe assign` is refused the same way
 (`Full`).
 
@@ -488,7 +627,7 @@ right encoder's acceleration and the trigger delay. `CALIBRATE`, the line
 under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
-the more values they have (`NOTE`, an input's `SHIFT` or bounds): turned
+the more values they have (`NOTE`, an input's `ADD`): turned
 slower than about 20 detents a second, or the other way, every detent is
 one step again at once. Lists of names always move one name a detent. `TRIG DELAY`, 0 to 31 ms by steps of one tick of the
 loop, 1 ms (journal/D-053, D-055), makes every app see its trigger inputs that much
@@ -501,10 +640,11 @@ and VCV Rack read triggers and CVs at the same instant and start at 0 ms.
 At `0.0ms` a warning sign follows the value: on the module, an edge may
 then meet the CV from before it. `up`/`down` or
 the left encoder move between lines, the right encoder changes the
-highlighted value, and pressing the left encoder runs `SAVE` or `EXIT`.
+highlighted value, and pressing it runs `SAVE`.
 Changes show at once; `SAVE` keeps and stores them (the screen confirms with
-`SETTINGS SAVED`, or `SAVE FAILED!`), `EXIT` or `up` + `down` leaves and puts
-back what was in force. The apps play on behind the screen, so a changed
+`SETTINGS SAVED`, or `SAVE FAILED!`); pressing the left
+encoder on any line, or `up` + `down`, leaves and puts back what was in force,
+without asking. The apps play on behind the screen, so a changed
 `TRIG DELAY` is heard at once; `SAVE` may cut the sound for a few
 milliseconds while it writes the flash. The screen always reads the encoders as
 wired, whatever their direction setting, and without acceleration, so that
@@ -522,15 +662,15 @@ them at the bottom):
 
 The module keeps eight patches of its own (journal/D-060): what each slot
 runs, where its outputs go, what its inputs read, every setting, every CV
-assignment and an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
-steps), under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
+assignment, an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
+steps), the [clock](#the-modules-clock) and the [cells](#the-shared-cells),
+under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
-firmware cannot read (one a later firmware saved, or damaged), then `EXIT`.
-The left encoder picks a line, round the list (`EXIT` a detent back from the
-first slot), and its click on `EXIT` goes back to the global page; on a slot
-the right encoder picks what to do with it, shown at the right of the line,
-`LOAD` first on a slot holding a patch, and its click does it (a `????` slot
-offers `SAVE` and `DEL` alone):
+firmware cannot read (one of another format, or damaged; see below).
+The left encoder picks a slot, round the list, and its click goes back to the
+global page; the right encoder picks what to do with it, shown at the right
+of the line, `LOAD` first on a slot holding a patch, and its click does it (a
+`????` slot offers `SAVE` and `DEL` alone):
 
 | Action   | What it does |
 |----------|--------------|
@@ -544,22 +684,56 @@ editor the left encoder walks the letters, the place after the last, then
 `RENAME`, `CANCEL` and `DEL`, round (`DEL` a detent back from the first
 letter); on a letter the right encoder runs through
 the symbols (`A`–`Z`, `0`–`9`, a few signs) and its click writes the one
-shown and moves on; an action is done by the left encoder's click, `DEL`
-taking the last letter off. A name is ten characters at most.
+shown and moves on; on an action its click does it, `DEL` taking the last
+letter off. The left click leaves the name as it was, as `CANCEL` does. A name
+is ten characters at most.
 
 `PATCH RESET`, under `PATCH SAVE/LOAD`, asks `SURE?` and on a second click
-puts the module back as it starts without a patch: every slot empty (`-`).
+puts the module back as it starts without a patch: every slot empty (`-`),
+the [clock](#the-modules-clock) on its own 120 beats a minute, every
+[cell](#the-shared-cells) free.
 It writes nothing: the stored patches stay,
 and so does the one the module loads at power-up.
 
 At power-up the module loads the patch last loaded or saved; with none, it
 starts with every slot empty, the app menu (`up` + `down`) a gesture away. Applets and settings are found again by
-name, so a patch saved before a firmware update loads after it; a setting
-the update removed is passed over, and the message says `IN PART`. The
-calibration and the system settings are never part of a patch. A save or a
-load rests the outputs for a few milliseconds while the flash is written.
+name, so a patch saved before a firmware update loads after it, if its format
+is the same (below); a setting or an output the update removed or renamed is
+passed over, the output left at `OFF`, and the message says `IN PART`. The calibration and the system
+settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
 
-The module keeps them in the eleven 4 KiB sectors above its settings
+An update that changes the format of the patches, as the one after version
+0.8.0 does, shows those saved before as `????`. They stay in their slots: the
+firmware that wrote them still loads them. To bring one over:
+
+1. before the update, load it on the module and save it to a file with the
+   `cargo probe save` of that version;
+2. in the file, write the names changed since 0.8.0 as they are now, in a
+   slot's `app`, its `[slot.outputs]` and where another app reads its output
+   (`"1:BURST"`):
+
+   | App | In a file of 0.8.0 | Now |
+   |-----|--------------------|-----|
+   | `SUPERSAW` | `L/MONO`, `R/MONO` | `L`, `R` |
+   | `RATCHET`  | `BURST` | `BRST` |
+   | `ENTROPIC` | `RANDOM` | `RAND` |
+   | `RHYTHM`   | `TRIG`, `GATE`, `ACCENT`, `LOOP` | `WEAVE`, with `TRG1`, `GAT1`, `ACC1`; `LOOP` is gone |
+
+   A `RECORDER` needs its `IN1` and `IN2` written by hand, in its
+   `[slot.inputs]`, as its routing page shows them: that version's
+   `cargo probe save`, and the export below, write `CV1` for both whatever
+   they read;
+3. after the update, load it with the new version's `cargo probe load`, which
+   reads the files of every format and lists what it passed over. From
+   `RHYTHM`, that is its beats and its `SKEW`: `WEAVE` draws beats of its own.
+
+VCV Rack and the simulators keep the patches of 0.8.0 in the same way, shown
+as `????`, and start empty if the last one is among them; that version has no
+command to turn them into files. For a patches image of a simulator, the
+`cargo xtask patches export` of commit `8e5a2c2` is the last that reads them;
+this one says `left out (unreadable)`.
+
+The module keeps its patches in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its
 patch. `cargo probe save` and `load` (below) still exchange a patch with a
 computer, as a TOML file. A patches image, the simulator's `--patches` file
@@ -567,7 +741,7 @@ or the browser simulator's *Download patches*, gives its patches as such
 files:
 
 ```sh
-cargo xtask patches export patches.bin out/   # out/01-acid-jam.toml…, one per slot, for cargo probe load; same names replaced
+cargo xtask patches export patches.bin out/   # out/01-my-patch.toml…, one per slot, for cargo probe load; same names replaced
 ```
 
 ### Calibration wizard
@@ -576,7 +750,9 @@ cargo xtask patches export patches.bin out/   # out/01-acid-jam.toml…, one per
 encoder switch at power-up. The steps are those of the Phazerville firmware, so they will be familiar.
 `up`/`down` go to the previous/next step, the right encoder adjusts or
 chooses, pressing it toggles coarse steps on a DAC point or captures on an ADC
-step; `up` + `down` abandons the wizard.
+step. Pressing the left encoder abandons the wizard; once something was
+measured it asks first, `PUSH L AGAIN TO LEAVE`. `up` + `down` abandons it at
+once.
 
 1. **Start fresh?** `YES` starts from the factory calibration.
 2. **DAC A to D**, two points each: every output is driven to −3 V, then to
@@ -713,7 +889,7 @@ one:
 | `e`            | turn the left encoder clockwise (`Shift` for ten detents) |
 | `r` / `t`      | turn the right encoder anticlockwise / clockwise (`Shift` for ten detents) |
 | `y`            | press the right encoder                           |
-| `Y`            | hold the right encoder, again to release: held a second, a long press (the freeze) |
+| `Y`            | hold the right encoder, again to release: held a second, a long press |
 | `1` `2` `3`    | paused, real time, 50x                            |
 | `Space`        | run a single tick while paused                    |
 | `o` / `0`      | reset the module (replays the boot splash screen) |
@@ -820,13 +996,36 @@ start audio only after a click.
   module.
 * **Record a session**: every gesture and input change, generators
   included, downloaded as a scenario that `cargo sim replay` plays.
-* **Demos**: *Play the demo* starts the module on one of three patches:
-  *Acid jam*, captured on a real module (TR1 on the page's clock), *Tone*
-  (`TONE` alone) and *Empty* (every slot empty). The address
-  `sim/?demo=<id>` (`acid-jam`, `tone`, `empty`) makes *Power on* start it. A demo's patches stay for
-  the session; *Download patches* keeps them. A new demo is the module's
-  patch saved with `cargo probe save web/sim/demos/<id>.toml` and an entry
-  in `web/sim/demos/index.json`.
+* **Demos**: *Play the demo* starts the module on one of five patches, the
+  first three on the [module's own clock](#the-modules-clock), nothing
+  plugged in: *Ambient*, two pads and a breath of noise that swell and fade
+  with no beat; *Electro*, an electro loop; *Groove*, a drum groove on three
+  `MORTAR`s; *Tone* (`TONE` alone) and *Empty* (every slot empty). The
+  address `sim/?demo=<id>` (`ambient`, `electro`, `groove`, `tone`, `empty`)
+  makes *Power on* start it. A demo's patches stay for
+  the session; *Download patches* keeps them. A new demo is a patch file,
+  the module's saved with `cargo probe save web/sim/demos/<id>.toml` or one
+  written by hand, and an entry in `web/sim/demos/index.json`.
+
+  *Ambient* and *Electro* show what the [shared cells](#the-shared-cells) are
+  for. In *Ambient*, each `SUPERSAW` pad's `LEVEL` follows an envelope of
+  seconds, started by a slow square `LFO` of its own, and its `NOTE` is an
+  `S&H` of `NOTES` taken as that envelope starts again: a pad takes its next
+  note while it is silent, and the two swell together only once every 50 s.
+  In *Electro*,
+  an envelope on `CATALYST`'s first rhythm, through `MULT x-0.90` and
+  `ADD +5.00V`, ducks `ACIDITY`'s `LEVEL`; another one, read by five of
+  `MORTAR`'s settings, makes it a kick while it is high and a hat while it
+  is low, and as `CATALYST` plays it stays high on every strike. In *Groove*,
+  `WEAVE`'s four voices play the hats, the kick and the snare, each its own
+  rhythm drawn from one beat; the accents of the kick, the snare and the
+  hats are heard each their own way: harder and, through an assignment that
+  reads them, driven on the kick and bent from higher on the snare; harder on
+  the hats. The second voice opens the hats, an envelope on their `DECAY`. The links are listed at the top of each file,
+  [`ambient.toml`](web/sim/demos/ambient.toml),
+  [`electro.toml`](web/sim/demos/electro.toml) and
+  [`groove.toml`](web/sim/demos/groove.toml), which `cargo probe load` puts on
+  a module.
 
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.
@@ -859,15 +1058,21 @@ cargo probe set ratchet prob 50  # as the panel would, within its bounds
 cargo probe get supersaw freq  # a parameter or what it plays now
 cargo probe act ratchet burst  # an action, here a burst as the left click starts one
 cargo probe select tone        # put it in the slot shown; `select tone @2` in slot 2 (slots count from 1)
-cargo probe assign supersaw detune input=cv2 effect=add  # a parameter's CV input, field by field
-cargo probe assign supersaw detune --center 5  # fit it to what CV2 carries, as CENTER does
-cargo probe assign @2 note input=1:note  # another app's port, as the submenu names it: slot 1, NOTE
+cargo probe assign supersaw detune input=cv2 mode=add  # a parameter's CV input, field by field
+cargo probe assign supersaw detune mult=0.5 max=3  # its operations, in the order typed, instead of those it had; `ops=none`
+cargo probe assign @2 note input=1:note  # an app's port, as the submenu names it: slot 1, NOTE
 cargo probe add ratchet        # put RATCHET in the first empty slot, on the free outputs
 cargo probe instances          # the four slots, @1 to @4, where their ports go
-cargo probe route @1 sub=off   # its routing page from afar: sub=off, burst=d, clock=tr2, clock=1:thru, reset=off
+cargo probe route @1 sub=off   # its routing page from afar: sub=off, brst=d, clock=tr2, clock=1:thru, reset=off
+cargo probe route @1 clock=clkx4  # the module's clock at a ratio (clk, clkx4, clk/2), its reset: rst, or a cell: g1
+cargo probe clock              # the module's clock; `clock bpm=96`, `clock source=tr1 ppb=4`, `clock run=off`
+cargo probe global             # its cells, G1 to G8, and what each gives
+cargo probe global g1 kind=num value=16  # one set field by field, named as on its page
+cargo probe global g2 kind=env in=clkx4 hold=80ms decay=0  # also kind=lfo rate=0.5hz (or rate=x4, the clock's), kind=sh source=cv1 in=tr2
+cargo probe assign @1 length input=g1  # a setting on a cell
 cargo probe set @2 prob 50     # @N names the instance in slot N; a name, the first of that app
 cargo probe focus @2           # show it on the screen; `remove @2` empties the slot
-cargo probe save live.toml     # the whole patch to a file: applets, routes, settings, CV inputs, MELODY's steps
+cargo probe save live.toml     # the whole patch to a file: applets, routes, settings, CV inputs, MELODY's steps, clock and cells
 cargo probe load live.toml     # back onto the module, in place of everything; never the calibration
 cargo probe slots              # the module's own patch slots, 1 to 8, as its patch page lists them
 cargo probe slot save 3 --name live  # the patch playing into slot 3, in the module's flash; also load, rename, delete
@@ -901,9 +1106,9 @@ It needs Chrome or Edge on a desktop (Web Serial and WebHID; neither Firefox
 nor Safari has them) and a secure context: `localhost` or https. The probe
 side does what `cargo probe` does: screen capture (live too), profile, sample
 stream, held outputs, and an *Apps* panel that reads and sets each applet's
-settings and their CV inputs as `cargo probe set` and `assign` do, `CENTER`
-included: it reads the input from the stream for a few seconds and fits the
-scale and shift with the module's own function. The flash side takes the firmware **ELF**, with the
+settings and their CV inputs as `cargo probe set` and `assign` do. Under it,
+*Clock and cells* shows and sets the module's clock and `G1` to `G8`, as
+`cargo probe clock` and `global` do. The flash side takes the firmware **ELF**, with the
 same checks as `cargo xtask flash`, or an Intel **HEX** (the CI artefact,
 say) with reduced checks ([ELF or HEX](#elf-or-hex)); it shows the file's
 SHA-256 and writes it through the bootloader (HalfKay) after an explicit

@@ -2,7 +2,7 @@
 
 A noise in the manner of a noise plethora (journal/D-061): one algorithm
 picked among seventeen, through a resonant filter, crushed and looped if
-wanted, shaped by an envelope a trigger starts; and beside it `RANDOM`, a
+wanted, shaped by an envelope a trigger starts; and beside it `RAND`, a
 random control voltage. It lives in the `SOUND` column of the app menu.
 
 ## Patching
@@ -10,15 +10,15 @@ random control voltage. It lives in the `SOUND` column of the app menu.
 | Port | Default | What it carries or reads |
 |---|---|---|
 | `OUT` | A | the noise, at the audio rate |
-| `RANDOM` | B | a level drawn between 0 and 5 V at `RND RATE`, or at each trigger, held in between |
-| `TRIG` | `TR1` | a rising edge starts the envelope again (`DECAY`), and draws `RANDOM` when `RND RATE` is at `TRIG` |
+| `RAND` | B | a level drawn between 0 and 5 V at `RND RATE`, or at each trigger, held in between |
+| `TRIG` | `TR1` | a rising edge starts the envelope again (`DECAY`), and draws `RAND` when `RND RATE` is at `TRIG` |
 
 `OUT` is a sound: rendered sample by sample, it reaches a jack, never
-another applet's setting. `RANDOM` is a control voltage, a level held a
+another applet's setting. `RAND` is a control voltage, a level held a
 tick: another applet can read it without a cable, as a jack, in the input
-submenu of any of its settings (`1:RANDOM` for `ENTROPIC` in the first slot;
+submenu of any of its settings (`1:RAND` for `ENTROPIC` in the first slot;
 journal/D-048). To move `ACIDITY`'s `RESO` at random, for example, pick
-`1:RANDOM` as its input. Every port can be routed elsewhere on the routing
+`1:RAND` as its input. Every port can be routed elsewhere on the routing
 page (a long press of `up`); `OUT` at `OFF` is not computed at all.
 
 ## Settings
@@ -41,7 +41,7 @@ keeps its own settings: `FREQ` and `SHAPE` wait while `GRIT` plays on its
 does; one the algorithm does not take is shown inactive there.
 
 At start: `CLUSTER` at 160 Hz, half detuned, unfiltered (`FILTER OFF`), not
-crushed, no envelope (`DECAY OFF`), `LEVEL` 1.5 V, no loop, `RANDOM` drawn
+crushed, no envelope (`DECAY OFF`), `LEVEL` 1.5 V, no loop, `RAND` drawn
 at 3.2 Hz. An algorithm picked for the first time starts from its own
 defaults: `GRIT` at 1.3 kHz, `COLOR` white and not held, uniform draws, a
 third of `BAND`'s width, half of `METAL`'s sustain, `BYTE`'s first formula;
@@ -112,7 +112,7 @@ so that a noise through them does not swell.
 (`8BIT`, `1BIT`), three bits a volt on an input. The histogram shows the
 steps.
 
-## Envelope, loop and `RANDOM`
+## Envelope, loop and `RAND`
 
 * `DECAY`: a rising edge on `TRIG` opens the level at once and lets it fall
   to a tenth in `DECAY`, from 2 ms to 2 s; at the top of its course, `OFF`
@@ -123,7 +123,7 @@ steps.
   to 10 kHz (one volt per octave); `OFF` at the bottom (at start). A slow
   loop repeats a stretch of noise, a fast one becomes a pitch; an
   oscillator algorithm is reset, as by a hard sync.
-* `RND RATE` sets how often `RANDOM` draws, from 0.05 to 51 Hz at one volt
+* `RND RATE` sets how often `RAND` draws, from 0.05 to 51 Hz at one volt
   per octave; at the bottom, `TRIG`, it draws at each rising edge of
   `TRIG` instead, a sample and hold of random levels.
 
@@ -137,6 +137,10 @@ an octave a volt; `CRUSH` three bits a volt; `LEVEL` 0 to 3 V over 0 to
 5 V. Names take none. At start, no setting takes an input: one is picked
 in its submenu, so that a cable meant for another applet moves nothing
 here.
+
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V
+`SLOPE` is white and every other setting at the bottom of its course, `FREQ`
+and `CUTOFF` at 20 Hz. `MODE` at `ADD` moves each from where the panel has it.
 
 ## The screen
 

@@ -260,8 +260,8 @@ const PICTURE_LEFT: i32 = (WIDTH_I32 - picture::WIDTH) / 2;
 const PICTURE_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
 /// The hit, on A by default; a route may turn it off to free the jack
-/// (journal/D-046). One port: every port takes a free jack at start, and
-/// four kicks get one each.
+/// (journal/D-046). One port, which takes a free jack at start: four kicks
+/// get one each.
 const PORTS: [Port; 1] = [Port::audio("OUT")];
 
 /// `TR1` strikes, `TR2` accents.
@@ -332,10 +332,7 @@ impl MortarApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected()), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.selected = Walk::paged(Setting::ALL.len(), PAGES)
@@ -490,8 +487,7 @@ impl MortarApp {
     }
 
     /// Draws the title, a page of settings and their inputs, and the hit
-    /// as it will sound with the playhead of the one under way; the
-    /// selected setting's input submenu over them while it is open.
+    /// as it will sound with the playhead of the one under way.
     pub fn render(&self, frame: &mut FrameBuffer, _: &TickContext, assigned: &Assignments<'_>) {
         frame.clear();
         draw_title(frame, AppId::Mortar.name());
@@ -533,40 +529,6 @@ impl MortarApp {
             .then_some((self.since_strike_micros, self.hit.accented));
         self.picture
             .draw(frame, PICTURE_LEFT, PICTURE_TOP, playhead);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
-    }
-
-    /// The selected setting's input submenu over the main screen: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
-        let (now, panel, played) = if setting == Setting::Note {
-            let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
-            (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(note::frequency(note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            )
-        } else {
-            let played = self.played(setting, assigned);
-            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-            (
-                Self::value_text(setting, played),
-                permille(self.value(setting)),
-                permille(played),
-            )
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// `value` of `setting` as the screen shows it.
@@ -613,16 +575,6 @@ impl App for MortarApp {
     /// Nothing computed at start: the constant is the applet, and the
     /// picture starts at the first update.
     fn start(&mut self, _: &Blank) {}
-
-    /// Keeps the setting the panel picked during a freeze and the input
-    /// submenu as it was left (journal/D-049); the values came through the
-    /// parameter model. The hit under way stays the live one's.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
 
     fn id(&self) -> AppId {
         AppId::Mortar
@@ -689,6 +641,37 @@ impl App for MortarApp {
         _cache: &mut RenderCache,
     ) {
         MortarApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = if setting == Setting::Note {
+            let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
+            (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(note::frequency(note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            )
+        } else {
+            let played = self.played(setting, assigned);
+            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+            (
+                Self::value_text(setting, played),
+                permille(self.value(setting)),
+                permille(played),
+            )
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 

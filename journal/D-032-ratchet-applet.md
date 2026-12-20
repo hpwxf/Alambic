@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-032 |
-| **Date** | 2026-12-06 (last revision, [R5](#r5)) |
+| **Date** | 2026-12-19 (last revision, [R6](#r6)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `3009f84` (this entry, plan); implementation in `19e4f3e` (`docs/plan/etape-6-ratchet.md`); revisions: see [R1](#r1) to [R5](#r5) |
+| **Commits** | `3009f84` (this entry, plan); implementation in `19e4f3e` (`docs/plan/etape-6-ratchet.md`); revisions: see [R1](#r1) to [R5](#r5); [R6](#r6): branch `shared-sources`, step 28 |
 | **Relations** | adds an applet to D-021; first musical use of C+ (D-023: 1 kHz, edges captured, D-019); outputs through D-027's calibration; screen through `gfx` / `text` (D-030); no floating point (D-005); inputs assigned through D-035, then D-036 and D-056; ports routed by D-046 and D-048; the user guide, `crates/oc-core/src/apps/ratchet/README.md` (D-063) |
 
 ## 1. Context
@@ -61,9 +61,9 @@ Needs that appeared later:
 
 * `CLOCK`, an input port on `TR1` by default;
 * `THRU` on A: one trigger per clock edge;
-* `BURST` on B: the repeats, with the clock trigger copied first when `PASSTHRU ON` (the default).
+* `BRST` on B: the repeats, with the clock trigger copied first when `PASSTHRU ON` (the default).
 * C and D stay free for another applet; every port is routed like any applet's (D-046), and can be read by, or
-  read, another instance's port (D-048).
+  read, an instance's port (D-048).
 
 **Triggers:** 5 V for 5 ms through the calibration (D-027), half the interval when repeats come closer, at least
 1 ms.
@@ -205,3 +205,10 @@ Drifts between the text and the code, found when the entry moved to English:
   and `CLOCK` can read another instance's port (D-048).
 * The tempo is computed in `oc_core::tempo`, shared with `MELODY` (D-047, 2026-11-26), not inside the applet.
 * The assignments live in the host's pool, not in the applet (D-056); `RATCHET` keeps only its submenu.
+
+<a id="r6"></a>
+
+### R6 — 2026-12-19: the port `BURST` is named `BRST`
+
+* An output's name has four letters at most (D-048, its revision of the same day). The probe's action, which starts a
+  burst by hand, stays `BURST`.

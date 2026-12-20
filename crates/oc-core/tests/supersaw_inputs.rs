@@ -43,10 +43,20 @@ fn select(engine: &mut MockEngine, setting: Setting) {
     }
 }
 
-/// Clicks the right encoder: the switch opens and closes the input submenu.
+/// Clicks the right encoder, whose switch opens the input submenu.
 fn click(engine: &mut MockEngine) {
+    press(engine, Button::RightEncoder);
+}
+
+/// Clicks the left encoder, whose switch closes the input submenu.
+fn close(engine: &mut MockEngine) {
+    press(engine, Button::LeftEncoder);
+}
+
+/// Presses `button` and releases it.
+fn press(engine: &mut MockEngine, button: Button) {
     for down in [true, true, true, true, false, false, false, false] {
-        engine.parts_mut().3.hold(Button::RightEncoder, down);
+        engine.parts_mut().3.hold(button, down);
         step(engine);
     }
 }
@@ -71,14 +81,15 @@ fn assign(engine: &mut MockEngine, setting: Setting, cv: i8, effect: Effect) {
     // Down to none, then up to the input wanted.
     turn_line(engine, AssignLine::Input, -4);
     turn_line(engine, AssignLine::Input, cv);
-    // From ADD, the default: SET one detent down, MUL one up.
-    let effect_turns = match effect {
-        Effect::Set => -1,
-        Effect::Add => 0,
-        Effect::Mul => 1,
+    // From the first, whatever it was before: SET, ADD, MULT.
+    let picked = match effect {
+        Effect::Set => 0,
+        Effect::Add => 1,
+        Effect::Mul => 2,
     };
-    turn_line(engine, AssignLine::Effect, effect_turns);
-    click(engine);
+    turn_line(engine, AssignLine::Mode, -2);
+    turn_line(engine, AssignLine::Mode, picked);
+    close(engine);
     assert_eq!(engine.app::<SupersawApp>().assigning(), None);
 }
 
@@ -92,11 +103,12 @@ fn an_input_nobody_assigned_moves_nothing() {
     select(&mut engine, Setting::Detune);
     turn(&mut engine, 1, 60);
     for millivolts in NOISE_MV {
-        for channel in [CvChannel::Two, CvChannel::Three, CvChannel::Four] {
+        for channel in CvChannel::ALL {
             engine.parts_mut().0.patch(channel, millivolts);
         }
         step(&mut engine);
         let played = engine.params().as_supersaw().unwrap().saw;
+        assert_eq!(played.frequency, 110_000, "{millivolts} mV");
         assert_eq!(played.detune, FULL, "{millivolts} mV");
         assert_eq!(played.mix, DEFAULT_AMOUNT, "{millivolts} mV");
         assert_eq!(played.amplitude, DEFAULT_LEVEL_MV, "{millivolts} mV");
@@ -106,6 +118,7 @@ fn an_input_nobody_assigned_moves_nothing() {
 #[test]
 fn the_note_takes_cv1_at_one_volt_per_octave_until_it_is_removed() {
     let mut engine = supersaw();
+    assign(&mut engine, Setting::Note, 1, Effect::Add);
     engine.parts_mut().0.patch(CvChannel::One, 1_000);
     step(&mut engine);
     let octave_up = engine.params().as_supersaw().unwrap().saw.frequency;

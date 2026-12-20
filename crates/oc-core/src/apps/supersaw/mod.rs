@@ -14,10 +14,9 @@
 //!
 //! Every setting but `STEREO` can take an input, chosen in the submenu the
 //! right encoder's click opens (journal/D-036, [`Assign`]): it sets the
-//! setting, adds to the panel's value or multiplies it. `NOTE` takes `CV1`
-//! at start, added at one volt per octave; the others take none, so that an
-//! unplugged input, which reads a few millivolts of noise on the module,
-//! moves nothing (journal/D-037, revision of 2026-11-18).
+//! setting, adds to the panel's value or multiplies it. None has
+//! one at start: an unplugged input reads a few millivolts of noise on the
+//! module, which would move the note (journal/D-037).
 
 pub mod dsp;
 pub mod generator;
@@ -39,7 +38,7 @@ use crate::apps::common::note::{
 use crate::apps::common::shape::{self, SHAPE_RATE, SHAPE_SPEC, WIDTH_RATE, WIDTH_SPEC};
 use crate::apps::param::{ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::{App, AppId, InputSnapshot, Port, TickContext};
+use crate::apps::{App, AppId, InputSnapshot, MAX_OUTPUT_PORTS, Port, TickContext};
 use crate::audio::MilliHertz;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -47,8 +46,8 @@ use crate::gfx::controls::{SCROLL_WIDTH, TITLE_LEFT, draw_title, scroll_bar};
 use crate::gfx::{self, Ink};
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use crate::modulation::{Assign, AssignLine, Effect, Rate, Source};
-use crate::platform::{Button, CV_CHANNELS, CvChannel, MilliVolts};
+use crate::modulation::{Assign, AssignLine, Effect, Rate};
+use crate::platform::{Button, MilliVolts};
 use crate::walk::Walk;
 
 /// The note at start, A2: a supersaw is a bass or a pad more than a lead.
@@ -158,8 +157,6 @@ impl Setting {
 /// The range of the signal that sweeps `setting` over all its values when
 /// it follows its input (journal/D-036), from the signal that gives its
 /// least value to the one that gives its most; `None` for `STEREO`.
-/// [`crate::modulation::usable_range`] derives from it the ranges of the
-/// other effects.
 #[must_use]
 pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
     match setting {
@@ -168,16 +165,6 @@ pub fn sweep(setting: Setting) -> Option<(MilliVolts, MilliVolts)> {
         setting => setting.rate().map(Rate::sweep),
     }
 }
-
-/// What the settings take at start, by slot: `CV1` added to the note, the
-/// V/oct an oscillator is patched by; nothing for the others.
-const DEFAULT_ASSIGNS: [(usize, Assign); 1] = [(
-    0,
-    Assign {
-        input: Some(Source::Jack(CvChannel::One)),
-        ..Assign::NONE
-    },
-)];
 
 /// How the settings' rows are laid out; the title's pitch keeps to their
 /// columns, the note over `NOTE`'s value, the cents over the inputs'.
@@ -228,7 +215,7 @@ pub struct SupersawApp {
 }
 
 impl SupersawApp {
-    /// A2, half detuned, half mixed, 1 V, mono; `CV1` on the note.
+    /// A2, half detuned, half mixed, 1 V, mono.
     #[must_use]
     pub fn new() -> Self {
         fresh::blank(Self::blank).start()
@@ -266,10 +253,7 @@ impl SupersawApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected()), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.selected = Walk::paged(Setting::ALL.len(), PAGES)
@@ -466,8 +450,7 @@ impl SupersawApp {
     }
 
     /// Draws the pitch, the settings and their inputs, the one being
-    /// changed, and the seven voices: where each sits in pitch and how loud;
-    /// the selected setting's input submenu over them while it is open.
+    /// changed, and the seven voices: where each sits in pitch and how loud.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -521,39 +504,6 @@ impl SupersawApp {
             );
         }
         self.draw_spread(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
-    }
-
-    /// The selected setting's input submenu over the main screen: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
-        let (now, panel, played) = if setting == Setting::Note {
-            (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(note::frequency(self.note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            )
-        } else {
-            let played = self.played(setting, assigned);
-            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-            (
-                value_text(setting, played),
-                permille(self.value(setting)),
-                permille(played),
-            )
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// One bar per voice, at its offset from the fundamental as played, as
@@ -579,25 +529,11 @@ impl SupersawApp {
 /// The bank's two sides, all seven voices on each with `STEREO OFF`, and its
 /// sub-octave, on A to C by default; a route may turn one off to free the
 /// jack (journal/D-046). Named by what they carry, not by the jack.
-const PORTS: [Port; 3] = [
-    Port::audio("L/MONO"),
-    Port::audio("R/MONO"),
-    Port::audio("SUB"),
-];
+const PORTS: [Port; 3] = [Port::audio("L"), Port::audio("R"), Port::audio("SUB")];
 
 impl App for SupersawApp {
     /// Nothing computed at start: the constant is the applet.
     fn start(&mut self, _: &Blank) {}
-
-    /// Keeps the setting the panel picked during a freeze and the input
-    /// submenu as it was left (journal/D-049); the values came through the
-    /// parameter model.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
 
     fn id(&self) -> AppId {
         AppId::Supersaw
@@ -660,15 +596,11 @@ impl App for SupersawApp {
         sweep(*Setting::ALL.get(index)?)
     }
 
-    fn default_assigns(&self) -> &'static [(usize, Assign)] {
-        &DEFAULT_ASSIGNS
-    }
-
     fn output_ports(&self) -> &'static [Port] {
         &PORTS
     }
 
-    fn set_routed(&mut self, routed: [bool; CV_CHANNELS]) {
+    fn set_routed(&mut self, routed: [bool; MAX_OUTPUT_PORTS]) {
         self.routed = [routed[0], routed[1], routed[2]];
     }
 
@@ -684,6 +616,36 @@ impl App for SupersawApp {
         _cache: &mut RenderCache,
     ) {
         SupersawApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = if setting == Setting::Note {
+            (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(note::frequency(self.note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            )
+        } else {
+            let played = self.played(setting, assigned);
+            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+            (
+                value_text(setting, played),
+                permille(self.value(setting)),
+                permille(played),
+            )
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 
@@ -832,7 +794,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_note_takes_an_input_at_start() {
+    fn no_input_moves_a_setting_at_start() {
         let mut app = Standalone::new(SupersawApp::new());
         let input = InputSnapshot {
             cv: [1_000, 500, -500, 2_000],
@@ -841,8 +803,8 @@ mod tests {
         let params = app.update(&input);
         assert_eq!(
             params.as_supersaw().unwrap().saw.frequency,
-            220_000,
-            "one volt, one octave"
+            110_000,
+            "A2, whatever CV1 reads"
         );
         assert_eq!(params.as_supersaw().unwrap().saw.detune, DEFAULT_AMOUNT);
         assert_eq!(params.as_supersaw().unwrap().saw.mix, DEFAULT_AMOUNT);

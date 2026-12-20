@@ -20,7 +20,7 @@ use oc_core::TickReport;
 use oc_core::apps::InputSource;
 use oc_core::apps::param::{Kind, ParamSpec, Refused};
 use oc_core::apps::{
-    App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, PortSignal, STATE_MAX,
+    App, AppHost, AppId, InputKind, Instance, MAX_INSTANCES, Port, PortSignal, STATE_MAX,
 };
 use oc_core::engine::Busy;
 use oc_core::framebuffer::FrameBuffer;
@@ -29,9 +29,10 @@ use oc_core::modulation::pool::Assignments;
 use oc_core::modulation::slots::slot_of;
 use oc_core::patch::{PatchRequest, PatchSlot};
 use oc_core::platform::{
-    AnalogIn, AnalogOut, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display, MilliVolts,
+    AnalogIn, AnalogOut, CV_CHANNELS, Clock, Controls, CvChannel, DigitalIn, Display,
     TriggerChannel,
 };
+use oc_core::shared::cell::CellId;
 
 use crate::queue::ByteQueue;
 use crate::{
@@ -47,8 +48,8 @@ pub const OUTGOING_BYTES: usize = 5_120;
 /// The most one request's replies take in the outgoing queue, with a
 /// margin: a request is served only once this much is free, and a sample is
 /// queued only if it leaves this much free. The largest today is
-/// `WEAVE`'s description, about 1.5 KiB, its four ports picking among
-/// thirteen signals (`tests/server.rs` checks every applet's).
+/// `CONTOUR`'s description, about 1.35 KiB (`tests/server.rs` checks every
+/// applet's).
 pub const REPLY_ROOM: usize = 1_792;
 
 /// The largest piece a backend reads from the host at once: a USB
@@ -313,6 +314,33 @@ impl Server {
         self.awaiting = None;
     }
 
+    /// Opens a session with a host that speaks `protocol`, if it is this
+    /// one's.
+    fn greet<A, O, D, C, K, S>(&mut self, protocol: u16, engine: &mut Engine<A, O, D, C, K, S>)
+    where
+        A: AnalogIn,
+        O: AnalogOut,
+        D: DigitalIn,
+        C: Controls,
+        K: Clock,
+        S: Display,
+    {
+        if protocol == VERSION {
+            self.session = true;
+            self.send(&Reply::Hello {
+                protocol: VERSION,
+                firmware: self.identity.firmware,
+                build: self.identity.build,
+            });
+        } else {
+            // Another host, or another version of it, took the port: an
+            // open session ends rather than serve it in a layout it does
+            // not speak. The replies queued before stay, in order.
+            self.end_session(engine);
+            self.send(&Reply::Error(Error::Version(VERSION)));
+        }
+    }
+
     fn serve<A, O, D, C, K, S>(&mut self, request: Request, engine: &mut Engine<A, O, D, C, K, S>)
     where
         A: AnalogIn,
@@ -323,20 +351,7 @@ impl Server {
         S: Display,
     {
         if let Request::Hello { protocol } = request {
-            if protocol == VERSION {
-                self.session = true;
-                self.send(&Reply::Hello {
-                    protocol: VERSION,
-                    firmware: self.identity.firmware,
-                    build: self.identity.build,
-                });
-            } else {
-                // Another host, or another version of it, took the port: an
-                // open session ends rather than serve it in a layout it does
-                // not speak. The replies queued before stay, in order.
-                self.end_session(engine);
-                self.send(&Reply::Error(Error::Version(VERSION)));
-            }
+            self.greet(protocol, engine);
             return;
         }
         if !self.session {
@@ -395,6 +410,9 @@ impl Server {
                 Some(reply) => reply,
                 None => return,
             },
+            Request::ListShared | Request::SetClock(_) | Request::SetCell { .. } => {
+                self.serve_shared(request, engine.apps_mut())
+            }
             Request::ListSlots => {
                 let directory = engine.patch_directory();
                 for slot in PatchSlot::ALL {
@@ -540,9 +558,7 @@ impl Server {
                 Some((app, position)) => input_reply(engine.apps(), app, position, param),
                 None => Reply::Error(Error::NoSuchApp),
             },
-            Request::SetAssign { app, assign, .. }
-                if !source_offered(engine.apps(), app, assign) =>
-            {
+            Request::SetAssign { assign, .. } if !source_offered(engine.apps(), assign) => {
                 Reply::Error(Error::Refused(Refused::NoSuch))
             }
             Request::SetAssign { app, param, assign } => {
@@ -612,6 +628,34 @@ impl Server {
         }
     }
 
+    /// Serves a request about the module's clock and its cells
+    /// (journal/D-074).
+    fn serve_shared(&mut self, request: Request, apps: &mut AppHost) -> Reply<'static> {
+        match request {
+            Request::ListShared => {
+                self.send(&clock_reply(apps));
+                for cell in CellId::ALL {
+                    self.send(&cell_reply(apps, cell));
+                }
+                Reply::Done
+            }
+            Request::SetClock(settings) => match apps.set_clock(settings) {
+                Ok(()) => clock_reply(apps),
+                Err(refused) => Reply::Error(Error::Refused(refused)),
+            },
+            Request::SetCell { cell, settings } => {
+                let Some(cell) = CellId::new(usize::from(cell)) else {
+                    return Reply::Error(Error::Refused(Refused::NoSuch));
+                };
+                match apps.set_cell(cell, settings) {
+                    Ok(()) => cell_reply(apps, cell),
+                    Err(refused) => Reply::Error(Error::Refused(refused)),
+                }
+            }
+            _ => Reply::Error(Error::Unsupported),
+        }
+    }
+
     /// One [`Reply::App`] per applet, then [`Reply::Done`].
     fn send_apps<A, O, D, C, K, S>(&mut self, engine: &Engine<A, O, D, C, K, S>)
     where
@@ -674,9 +718,9 @@ impl Server {
             self.send(&Reply::Port {
                 output: true,
                 index: count(index),
-                name: port.name,
+                name: port.name(),
                 trigger: false,
-                level: port.signal == PortSignal::Cv,
+                level: port.signal() == PortSignal::Cv,
             });
         }
         for (index, port) in app.input_ports().iter().enumerate() {
@@ -722,12 +766,8 @@ impl Server {
     /// deepest path of the main stack.
     #[inline(never)]
     fn send_input(&mut self, apps: &AppHost, app: &dyn App, position: Option<usize>, param: u8) {
-        if let Some((assign, sweep)) = input_of(apps, app, position, param) {
-            self.send(&Reply::Assign {
-                index: param,
-                assign,
-                sweep,
-            });
+        if slot_of(app.param_specs(), usize::from(param)).is_some() {
+            self.send(&input_reply(apps, app, position, param));
         }
     }
 
@@ -850,42 +890,25 @@ struct Shown<'a> {
     value: Option<oc_core::apps::param::ParamValue>,
 }
 
-/// The input parameter `param` of `app` takes and the signal that sweeps
-/// it, `None` for one that takes none: the host's assignment where it runs
-/// at `position`, its default for a fresh one (journal/D-056).
-fn input_of(
-    apps: &AppHost,
-    app: &dyn App,
-    position: Option<usize>,
-    param: u8,
-) -> Option<(Assign, Option<(MilliVolts, MilliVolts)>)> {
-    let index = usize::from(param);
-    let slot = slot_of(app.param_specs(), index)?;
-    let assign = match position.and_then(|position| apps.assignments(position)) {
-        Some(assigned) => assigned.assign(slot),
-        None => app
-            .default_assigns()
-            .iter()
-            .find(|(default, _)| *default == slot)
-            .map_or(Assign::NONE, |(_, assign)| *assign),
-    };
-    Some((assign, app.assign_sweep(index)))
-}
-
-/// The answer to a request about parameter `param`'s input.
+/// The answer to a request about the input of parameter `param` of `app`: the
+/// host's assignment where it runs at `position`, none for a fresh one
+/// (journal/D-056).
 fn input_reply(
     apps: &AppHost,
     app: &dyn App,
     position: Option<usize>,
     param: u8,
 ) -> Reply<'static> {
-    match input_of(apps, app, position, param) {
-        Some((assign, sweep)) => Reply::Assign {
-            index: param,
-            assign,
-            sweep,
-        },
-        None => Reply::Error(Error::Refused(Refused::NoSuch)),
+    let index = usize::from(param);
+    let Some(slot) = slot_of(app.param_specs(), index) else {
+        return Reply::Error(Error::Refused(Refused::NoSuch));
+    };
+    let assign = position
+        .and_then(|position| apps.assignments(position))
+        .map_or(Assign::NONE, |assigned| assigned.assign(slot));
+    Reply::Assign {
+        index: param,
+        assign,
     }
 }
 
@@ -958,21 +981,15 @@ fn write_position(apps: &AppHost, target: Target) -> Option<usize> {
     }
 }
 
-/// Whether the instance `target` names may read `assign`'s input: a jack,
-/// or a port of another instance that carries a level (journal/D-048). A
-/// target that runs nowhere is the write's to refuse.
-fn source_offered(apps: &AppHost, target: Target, assign: Assign) -> bool {
-    let Some(Source::Lane { slot, port }) = assign.input else {
-        return true;
-    };
-    let reader = match target {
-        Target::Instance(position) => Some(usize::from(position)),
-        Target::App(app) => app_id(app).and_then(|id| apps.position_of(id)),
-    };
-    reader.is_none_or(|reader| {
-        apps.bus(Some(reader))
-            .offers(usize::from(slot), usize::from(port))
-    })
+/// Whether an instance may read `assign`'s input: a jack, a port, its own or
+/// another's, that carries a level (journal/D-048), or one of the module's
+/// cells.
+fn source_offered(apps: &AppHost, assign: Assign) -> bool {
+    match assign.input {
+        Some(Source::Lane { slot, port }) => apps.offers(usize::from(slot), usize::from(port)),
+        Some(source) => source.is_known(),
+        None => true,
+    }
 }
 
 /// What the instance at `position` runs and where its ports go.
@@ -996,10 +1013,29 @@ fn instance_reply(apps: &AppHost, position: usize) -> Option<Reply<'static>> {
         levels: core::array::from_fn(|port| {
             outputs
                 .get(port)
-                .is_some_and(|port| port.signal == PortSignal::Cv)
+                .is_some_and(|port| port.signal() == PortSignal::Cv)
         }),
-        names: core::array::from_fn(|port| outputs.get(port).map_or("", |port| port.name)),
+        names: core::array::from_fn(|port| outputs.get(port).map_or("", Port::name)),
     })
+}
+
+/// The module's clock as it travels.
+fn clock_reply(apps: &AppHost) -> Reply<'static> {
+    Reply::Clock {
+        settings: *apps.clock().settings(),
+        bpm: apps.clock().bpm().unwrap_or(0),
+        running: apps.clock().is_running(),
+    }
+}
+
+/// One of the module's cells as it travels.
+fn cell_reply(apps: &AppHost, cell: CellId) -> Reply<'static> {
+    let reading = apps.cells().reading(cell);
+    Reply::Cell {
+        cell: count(cell.index()),
+        settings: *apps.cells().settings(cell),
+        value: reading.number().unwrap_or_else(|| reading.level()),
+    }
 }
 
 fn app_id(app: u8) -> Option<AppId> {

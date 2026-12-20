@@ -1,15 +1,13 @@
 //! Modulating a parameter by a CV input (journal/D-035, D-036): the shaped
-//! signal, `CENTER`, the usable ranges and the submenu's panel, apart from
-//! any applet.
+//! signal and the panel of the page that edits it, apart from any applet.
 
-use oc_core::apps::InputSnapshot;
+use oc_core::apps::{AppHost, AppId, InputSnapshot};
 use oc_core::buttons::ButtonReader;
 use oc_core::modulation::editor::AssignEditor;
-use oc_core::modulation::{Assign, AssignLine, Effect, Source, WINDOW_MICROS, usable_range};
+use oc_core::modulation::ops::{Op, OpKind, Ops};
+use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{ControlEvents, CvChannel};
-
-/// A parameter swept by 0 V to 7.75 V when it follows its input.
-const SWEEP: (i32, i32) = (0, 7_750);
+use oc_core::shared::cell::CellId;
 
 /// Drives an editor tick by tick, its buttons debounced.
 struct Panel {
@@ -48,9 +46,9 @@ impl Panel {
             elapsed_micros: 1_000,
             ..InputSnapshot::default()
         };
-        self.open = self.editor.follow(&mut self.assign, &input, SWEEP);
+        self.open = self.editor.follow(&mut self.assign, &input, false);
         if let Some(reading) = self.assign.raw(&input) {
-            self.editor.observe(reading, 1_000);
+            self.editor.observe(self.assign.input, reading, 1_000);
         }
     }
 
@@ -62,163 +60,390 @@ impl Panel {
         }
     }
 
+    /// Clicks the left encoder.
+    fn left(&mut self) {
+        self.press(0);
+    }
+
+    /// Clicks the right encoder.
+    fn right(&mut self) {
+        self.press(1);
+    }
+
+    /// Turns the left encoder by `turns` and gives the line it lands on.
+    fn pick(&mut self, turns: i8) -> AssignLine {
+        self.step([false; 4], [turns, 0], 0);
+        self.editor.line()
+    }
+
+    /// Turns the right encoder by `turns`.
+    fn turn(&mut self, turns: i8) {
+        self.step([false; 4], [0, turns], 0);
+    }
+
     /// Picks `line` with the left encoder, then turns it by `turns`.
     fn turn_line(&mut self, line: AssignLine, turns: i8) {
         while self.editor.line() != line {
-            self.step([false; 4], [1, 0], 0);
+            self.pick(1);
         }
-        self.step([false; 4], [0, turns], 0);
+        self.turn(turns);
+    }
+
+    /// The operations, as the page writes them.
+    fn ops(&self) -> Vec<String> {
+        self.assign
+            .ops
+            .iter()
+            .map(|op| format!("{} {}", op.kind.label(), op.value(false).as_str()))
+            .collect()
+    }
+}
+
+/// `CV1` through `ops`.
+fn through(ops: &[Op]) -> Assign {
+    Assign {
+        input: Some(Source::Jack(CvChannel::One)),
+        ops: Ops::of(ops),
+        ..Assign::NONE
     }
 }
 
 #[test]
-fn the_signal_is_scaled_shifted_then_bounded() {
-    let mut assign = Assign {
-        input: Some(Source::Jack(CvChannel::One)),
-        scale_percent: 50,
-        shift_mv: 500,
-        max_mv: 2_000,
-        ..Assign::NONE
-    };
-    assert_eq!(assign.shape(1_000), 1_000);
-    assert_eq!(assign.shape(6_000), 2_000, "bounded after the shift");
-    assign.scale_percent = -100;
-    assert_eq!(assign.shape(1_000), -500, "a negative scale inverts");
-    assert_eq!(assign.reading(1_000), Some((-500, Effect::Add)));
+fn the_operations_apply_in_their_order() {
+    let (half, up) = (Op::new(OpKind::Mult, 50), Op::new(OpKind::Add, 100));
+    assert_eq!(through(&[half, up]).shape(4_000), 3_000, "halved, then 1 V");
+    assert_eq!(through(&[up, half]).shape(4_000), 2_500, "1 V, then halved");
+    let invert = Op::new(OpKind::Mult, -100);
+    let (floor, ceiling) = (Op::new(OpKind::Min, 0), Op::new(OpKind::Max, 200));
+    assert_eq!(through(&[floor, invert]).shape(1_500), -1_500);
+    assert_eq!(through(&[invert, floor]).shape(1_500), 0);
+    assert_eq!(through(&[ceiling, up]).shape(5_000), 3_000);
+    // The same one twice.
+    let quadruple = [Op::new(OpKind::Mult, 200); 2];
+    assert_eq!(through(&quadruple).shape(2_000), 8_000);
+    // Whatever they give, the parameter receives a jack's range.
+    assert_eq!(through(&quadruple).shape(4_000), 10_000);
+    assert_eq!(
+        through(&[Op::new(OpKind::Mult, -200); 3]).shape(4_000),
+        -10_000
+    );
+    assert_eq!(through(&[]).shape(1_234), 1_234);
+    assert_eq!(
+        through(&[half, up]).reading(4_000),
+        Some((3_000, Effect::Set))
+    );
     assert_eq!(Assign::NONE.reading(1_000), None);
 }
 
 #[test]
-fn the_usable_range_follows_the_effect() {
-    // Followed, the sweep itself; added, its width centred on 0 V;
-    // multiplying, x0 to x2 around x1.
-    assert_eq!(usable_range(SWEEP, Effect::Set), (0, 7_750));
-    assert_eq!(usable_range(SWEEP, Effect::Add), (-3_875, 3_875));
-    assert_eq!(usable_range(SWEEP, Effect::Mul), (0, 10_000));
-}
-
-#[test]
-fn center_carries_the_readings_seen_onto_the_usable_range() {
-    let mut assign = Assign::NONE;
-    // -3.6 V to 4.9 V onto +-3.875 V: x0.90 (8.5 V to 7.65 V), the middle,
-    // 0.65 V, brought to 0 V by -0.60 V; the steps round both.
-    assert!(assign.center((-3_600, 4_900), (-3_875, 3_875)));
-    assert_eq!((assign.scale_percent, assign.shift_mv), (90, -600));
-    assert_eq!((assign.shape(-3_600), assign.shape(4_900)), (-3_840, 3_810));
-    // A narrow signal is scaled up as far as x2.00, then centred.
-    assert!(assign.center((1_000, 2_000), (0, 10_000)));
-    assert_eq!((assign.scale_percent, assign.shift_mv), (200, 2_000));
-    // Too still to measure: left as it is.
-    assert!(!assign.center((1_000, 1_050), (-3_875, 3_875)));
-    assert_eq!((assign.scale_percent, assign.shift_mv), (200, 2_000));
-}
-
-#[test]
-fn the_editor_turns_each_field_within_its_bounds() {
+fn a_free_line_is_offered_until_the_fourth() {
     let mut panel = Panel::new();
     assert_eq!(panel.editor.line(), AssignLine::Input);
+    assert_eq!(panel.pick(1), AssignLine::Mode);
+    for at in 0..4 {
+        // The blank line, ready to be turned, and nothing under it.
+        assert_eq!(panel.pick(1), AssignLine::Op(at));
+        assert_eq!(panel.assign.ops.get(at.into()), None);
+        assert_eq!(panel.pick(1), AssignLine::Input, "round");
+        assert_eq!(panel.pick(-1), AssignLine::Op(at));
+        panel.turn(1);
+        assert_eq!(panel.assign.ops.lines(), usize::from(at + 2).min(4));
+    }
+    assert_eq!(panel.pick(1), AssignLine::Input, "no fifth");
+    assert_eq!(panel.ops(), ["ADD +0.00V"; 4]);
+}
+
+#[test]
+fn an_operation_is_picked_by_name_and_starts_changing_nothing() {
+    let mut panel = Panel::new();
+    panel.turn_line(AssignLine::Op(0), 0);
+    for written in ["ADD +0.00V", "MULT x1.00", "MIN -10.00V", "MAX +10.00V"] {
+        panel.turn(1);
+        assert_eq!(panel.ops(), [written]);
+        for signal in [-10_000, -1, 0, 4_321, 10_000] {
+            assert_eq!(panel.assign.shape(signal), signal, "{written}");
+        }
+    }
+    panel.turn(9);
+    assert_eq!(panel.ops(), ["MAX +10.00V"], "stops at the last");
+    panel.turn(-9);
+    assert_eq!(panel.ops(), [""; 0], "and at none");
+}
+
+#[test]
+fn the_right_switch_goes_to_the_value_and_the_left_one_back() {
+    let mut panel = Panel::new();
+    // Nothing to open on a blank line, nor on the mode.
+    for line in [AssignLine::Mode, AssignLine::Op(0)] {
+        panel.turn_line(line, 0);
+        panel.right();
+        assert_eq!((panel.editor.line(), panel.open), (line, true));
+    }
+    panel.turn(2);
+    panel.right();
+    assert_eq!(panel.editor.line(), AssignLine::Value(0));
+    panel.turn(-10);
+    assert_eq!(panel.ops(), ["MULT x0.50"]);
+    panel.right();
+    assert_eq!(panel.editor.line(), AssignLine::Value(0), "no further");
+    panel.left();
+    assert_eq!(panel.editor.line(), AssignLine::Op(0), "one step back");
+    assert!(panel.open);
+    // The left encoder leaves the value for the next line.
+    panel.right();
+    assert_eq!(panel.pick(1), AssignLine::Op(1));
+    let before = panel.assign;
+    panel.press(3);
+    assert!(panel.open, "down is the panel's (journal/D-046)");
+    panel.left();
+    assert!(!panel.open, "a left click closes");
+    assert_eq!(panel.assign, before, "and changes nothing");
+}
+
+#[test]
+fn each_value_stops_at_its_ends() {
+    for (kind, least, most) in [
+        (1, "ADD -10.00V", "ADD +10.00V"),
+        (2, "MULT x-2.00", "MULT x2.00"),
+        (3, "MIN -10.00V", "MIN +10.00V"),
+        (4, "MAX -10.00V", "MAX +10.00V"),
+    ] {
+        let mut panel = Panel::new();
+        panel.turn_line(AssignLine::Op(0), kind);
+        panel.right();
+        for _ in 0..4 {
+            panel.turn(-120);
+        }
+        assert_eq!(panel.ops(), [least]);
+        for _ in 0..8 {
+            panel.turn(120);
+        }
+        assert_eq!(panel.ops(), [most]);
+        // One set from afar comes back onto a detent.
+        panel.assign.ops.set(0, Some(Op::new(OpKind::Add, 33)));
+        panel.turn(1);
+        assert_eq!(panel.ops(), ["ADD +0.35V"]);
+    }
+}
+
+#[test]
+fn a_value_off_the_detents_takes_the_next_one_either_way() {
+    for (from, turns, lands) in [
+        (105, -1, "MIN +1.00V"),
+        (105, 1, "MIN +1.10V"),
+        (-105, -1, "MIN -1.10V"),
+        (-105, 1, "MIN -1.00V"),
+        (100, -1, "MIN +0.90V"),
+        (5, -1, "MIN +0.00V"),
+    ] {
+        let mut panel = Panel::new();
+        panel.assign = through(&[Op::new(OpKind::Min, from)]);
+        panel.turn_line(AssignLine::Op(0), 0);
+        panel.right();
+        panel.turn(turns);
+        assert_eq!(panel.ops(), [lands], "{from} by {turns}");
+    }
+}
+
+#[test]
+fn a_line_left_blank_is_closed_up_once_left() {
+    let ops = [
+        Op::new(OpKind::Add, 100),
+        Op::new(OpKind::Mult, 50),
+        Op::new(OpKind::Max, 300),
+    ];
+    for (turns, lands) in [
+        // Down, to the operation that was under it, now in its place.
+        (1, AssignLine::Op(1)),
+        (2, AssignLine::Op(2)),
+        (3, AssignLine::Input),
+        (-1, AssignLine::Op(0)),
+        (-2, AssignLine::Mode),
+    ] {
+        let mut panel = Panel::new();
+        panel.assign = through(&ops);
+        panel.turn_line(AssignLine::Op(1), -9);
+        assert_eq!(panel.assign.ops.get(1), None, "blank under the cursor");
+        assert_eq!(panel.assign.ops.get(2), Some(ops[2]), "the next stays");
+        assert_eq!(panel.assign.shape(4_000), 3_000, "passed over at once");
+        assert_eq!(panel.pick(turns), lands, "{turns}");
+        assert_eq!(panel.assign, through(&[ops[0], ops[2]]));
+    }
+    // Closing the page leaves it too.
+    let mut panel = Panel::new();
+    panel.assign = through(&ops);
+    panel.turn_line(AssignLine::Op(0), -9);
+    panel.left();
+    assert!(!panel.open);
+    assert_eq!(panel.assign, through(&ops[1..]));
+}
+
+#[test]
+fn the_cursor_follows_operations_taken_away_from_afar() {
+    let mut panel = Panel::new();
+    panel.assign = through(&[Op::new(OpKind::Add, 100); 3]);
+    panel.turn_line(AssignLine::Op(2), 0);
+    panel.right();
+    assert_eq!(panel.editor.line(), AssignLine::Value(2));
+    panel.assign.ops = Ops::of(&[Op::new(OpKind::Add, 100); 2]);
+    panel.turn(0);
+    assert_eq!(
+        panel.editor.line(),
+        AssignLine::Op(2),
+        "its line, blank now"
+    );
+    panel.assign.ops = Ops::NONE;
+    panel.turn(0);
+    assert_eq!(panel.editor.line(), AssignLine::Input, "its line is gone");
+}
+
+#[test]
+fn the_source_and_the_mode_stop_at_their_ends() {
+    let mut panel = Panel::new();
     panel.turn_line(AssignLine::Input, 9);
     assert_eq!(
         panel.assign.input,
-        Some(Source::Jack(CvChannel::Four)),
-        "stops at CV4: no other instance"
+        Some(Source::Global(CellId::ALL[0])),
+        "stops at the first free cell"
     );
-    panel.turn_line(AssignLine::Scale, 100);
-    assert_eq!(panel.assign.scale_percent, 200);
-    panel.turn_line(AssignLine::Shift, -3);
-    assert_eq!(panel.assign.shift_mv, -150);
-    panel.turn_line(AssignLine::Max, -120);
-    panel.turn_line(AssignLine::Min, 127);
-    assert_eq!(panel.assign.min_mv, panel.assign.max_mv, "MIN stops at MAX");
-    panel.turn_line(AssignLine::Effect, 1);
-    assert_eq!(panel.assign.effect, Effect::Mul);
-    // The left encoder wraps round, from the last field to the first.
-    panel.turn_line(AssignLine::Center, 0);
-    panel.step([false; 4], [1, 0], 0);
-    assert_eq!(panel.editor.line(), AssignLine::Input);
-    assert!(panel.open);
-}
-
-#[test]
-fn a_click_closes_the_editor_or_centres_on_center() {
-    let mut panel = Panel::new();
-    panel.turn_line(AssignLine::Input, 1);
-    for cv in [-3_600, 4_900] {
-        panel.step([false; 4], [0, 0], cv);
-    }
-    panel.turn_line(AssignLine::Center, 0);
-    panel.press(1);
-    assert!(panel.open, "CENTER applies and stays");
-    // Added (the default): onto +-3.875 V.
+    panel.turn(-1);
     assert_eq!(
-        (panel.assign.scale_percent, panel.assign.shift_mv),
-        (90, -600)
+        panel.assign.input,
+        Some(Source::Jack(CvChannel::Four)),
+        "CV4 before it: no instance"
     );
-    panel.press(3);
-    assert!(panel.open, "down is the panel's (journal/D-046)");
-    panel.turn_line(AssignLine::Input, 0);
-    panel.press(1);
-    assert!(!panel.open, "a click off CENTER closes");
-    let mut panel = Panel::new();
-    panel.press(1);
-    assert!(!panel.open, "a click elsewhere closes");
+    let mode = |panel: &Panel| panel.assign.effect.label();
+    assert_eq!(mode(&panel), "SET");
+    panel.turn_line(AssignLine::Mode, 1);
+    assert_eq!(mode(&panel), "ADD");
+    panel.turn(9);
+    assert_eq!(mode(&panel), "MULT");
 }
 
-#[test]
-fn the_range_seen_forgets_what_is_older_than_two_windows() {
-    let mut panel = Panel::new();
-    panel.turn_line(AssignLine::Input, 1);
-    panel.step([false; 4], [0, 0], 5_000);
-    assert_eq!(panel.editor.range(), Some((0, 5_000)));
-    let ticks = 2 * WINDOW_MICROS / 1_000 + 1;
-    for _ in 0..ticks {
-        panel.step([false; 4], [0, 0], 1_000);
+/// An assignment on the first port of slot 1, every field away from its
+/// default.
+fn shaped_port() -> Assign {
+    Assign {
+        input: Some(Source::Lane { slot: 0, port: 0 }),
+        effect: Effect::Mul,
+        ..through(&[
+            Op::new(OpKind::Mult, 50),
+            Op::new(OpKind::Add, 100),
+            Op::new(OpKind::Max, 200),
+        ])
     }
-    assert_eq!(panel.editor.range(), Some((1_000, 1_000)));
-    // A new input starts the range again.
-    panel.turn_line(AssignLine::Input, 1);
-    assert_eq!(panel.editor.range(), Some((0, 0)));
 }
 
 #[test]
-fn a_port_of_another_instance_is_assigned_as_it_comes() {
+fn a_port_is_shaped_as_a_jack_is() {
+    for effect in [Effect::Set, Effect::Add, Effect::Mul] {
+        let port = Assign {
+            effect,
+            ..shaped_port()
+        };
+        let jack = Assign {
+            input: Some(Source::Jack(CvChannel::One)),
+            ..port
+        };
+        for reading in [-4_250, 0, 1_500, 4_250] {
+            assert_eq!(port.reading(reading), jack.reading(reading), "{effect:?}");
+            assert_eq!(port.sets(), jack.sets(), "{effect:?}");
+        }
+    }
+    assert_eq!(
+        shaped_port().reading(1_500),
+        Some((1_750, Effect::Mul)),
+        "half of it, 1 V up"
+    );
+    assert_eq!(shaped_port().reading(4_250), Some((2_000, Effect::Mul)));
+}
+
+#[test]
+fn every_source_sets_when_it_is_picked() {
+    let sources = [
+        Source::Jack(CvChannel::Two),
+        Source::Lane { slot: 0, port: 3 },
+        Source::Global(CellId::ALL[0]),
+    ];
+    for source in sources {
+        let picked = Assign::NONE.plugged(Some(source));
+        assert_eq!(
+            picked,
+            Assign {
+                input: Some(source),
+                effect: Effect::Set,
+                ..Assign::NONE
+            }
+        );
+        // What is set by hand stays, whatever the source is turned to.
+        let added = Assign {
+            effect: Effect::Add,
+            ..picked
+        };
+        for other in sources {
+            assert_eq!(added.plugged(Some(other)).effect, Effect::Add);
+            assert_eq!(
+                shaped_port().plugged(Some(other)),
+                Assign {
+                    input: Some(other),
+                    ..shaped_port()
+                }
+            );
+        }
+    }
+    // From the panel too, whatever is walked through.
+    let mut panel = Panel::new();
+    for _ in 0..5 {
+        panel.turn_line(AssignLine::Input, 1);
+        assert!(panel.assign.sets(), "{:?}", panel.assign.input);
+    }
+}
+
+#[test]
+fn an_input_taken_away_leaves_nothing_in_the_pool() {
+    let mut host = AppHost::new();
+    host.select_at(0, AppId::Supersaw);
+    let used = |host: &AppHost| host.assigns_used();
+    // Added by hand: an effect nothing reads is not kept.
+    let note = Assign {
+        effect: Effect::Add,
+        ..Assign::starting(shaped_port().input)
+    };
+    host.set_assign(0, 0, note).unwrap();
+    assert_eq!(used(&host), 1);
+    host.set_assign(0, 0, note.plugged(None)).unwrap();
+    assert_eq!((host.assign(0, 0), used(&host)), (Some(Assign::NONE), 0));
+    // A shaping set by hand stays, for an input picked again.
+    host.set_assign(0, 0, shaped_port().plugged(None)).unwrap();
+    assert_eq!(used(&host), 1);
+    let again = host.assign(0, 0).unwrap().plugged(shaped_port().input);
+    assert_eq!(again, shaped_port());
+}
+
+#[test]
+fn a_port_is_named_whole_where_it_sets_and_short_beside_a_value() {
     use oc_core::fmt::TextBuf;
 
-    // Scale, shift, bounds and effect as a jack would have them...
-    let assign = Assign {
-        input: Source::lane(0, 0),
-        effect: Effect::Mul,
-        scale_percent: 50,
-        shift_mv: 1_000,
-        max_mv: 2_000,
-        ..Assign::NONE
+    let written = |effect, name| {
+        let mut out = TextBuf::<8>::new();
+        Assign {
+            effect,
+            ..shaped_port()
+        }
+        .write(&mut out, name);
+        out.as_str().to_owned()
     };
-    // ...act on nothing: the port sets the parameter, unshaped.
-    assert!(assign.assigns() && assign.sets());
-    assert_eq!(assign.reading(4_250), Some((4_250, Effect::Set)));
-    assert_eq!(assign.shaped(4_250), 4_250);
-    let jack = Assign {
-        input: Some(Source::Jack(CvChannel::One)),
-        ..assign
-    };
-    assert!(!jack.assigns());
+    // The panel's value gives its room to the name of what replaces it.
+    assert_eq!(written(Effect::Set, Some("NOTE")), "=1:NOTE");
     assert_eq!(
-        jack.reading(4_250),
-        Some((2_000, Effect::Mul)),
-        "kept for a jack"
+        written(Effect::Set, None),
+        "=1:--",
+        "a port that is no more"
     );
-
-    // Assigned: `=`, the slot and the port's name.
-    let mut name = TextBuf::<8>::new();
-    assign.write(&mut name, Some("NOTE"));
-    assert_eq!(name.as_str(), "=1:NOTE", "the main screen");
-    let mut long = TextBuf::<8>::new();
-    assign.write(&mut long, Some("L/MONO"));
-    assert_eq!(long.as_str(), "=1:L/MON", "five letters at most");
-    let mut gone = TextBuf::<8>::new();
-    assign.write(&mut gone, None);
-    assert_eq!(gone.as_str(), "=1:--", "a port that is no more");
-    let mut cv = TextBuf::<8>::new();
-    jack.write(&mut cv, None);
-    assert_eq!(cv.as_str(), "*CV1");
+    // Beside the value there is room for two characters; a digit at the end
+    // tells `TRG1` from `TRG2`.
+    assert_eq!(written(Effect::Add, Some("NOTE")), "+1:NO");
+    assert_eq!(written(Effect::Mul, Some("TRG2")), "*1:T2");
+    assert_eq!(written(Effect::Add, Some("A")), "+1:A");
+    assert_eq!(written(Effect::Add, None), "+1:--");
 }

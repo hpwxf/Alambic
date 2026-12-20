@@ -1,5 +1,5 @@
-//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRIG1` on
-//! `CLOCK`, `GATE1` on `GATE`, the two updated in the order of that link
+//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRG1` on
+//! `CLOCK`, `GAT1` on `GATE`, the two updated in the order of that link
 //! (journal/D-048, revision of 2026-12-05).
 
 #![expect(
@@ -50,7 +50,7 @@ fn run(engine: &mut MockEngine, ticks: usize) -> Vec<(i32, i32, i32)> {
             tick(engine, ms % 20 < 5);
             let notes = engine.app::<NotesApp>().outputs();
             let rhythm = engine.app::<WeaveApp>().outputs();
-            (notes[0], notes[3], rhythm[0])
+            (notes[0], notes[3], rhythm.get(0))
         })
         .collect()
 }
@@ -108,8 +108,9 @@ fn notes_moves_only_on_the_steps_that_play() {
         .windows(2)
         .filter(|pair| pair[1].2 > 0 && pair[0].2 == 0)
         .count();
-    // Forty steps reached, a clock each. With `GATE` under 100 % and no
-    // legato, as at start, a trigger never comes in a gate's tick-low gap.
+    // Forty steps reached, a clock each. With `GATE` at 50 % and no
+    // legato, as at start, no gate lasts to the next step, so a trigger never
+    // comes in a gate's tick-low gap.
     assert!((1..40).contains(&trigs), "some steps play: {trigs}");
     for (ms, &(_, gate, trig)) in played.iter().enumerate() {
         assert!(trig == 0 || gate > 0, "a trigger with its gate, at {ms} ms");

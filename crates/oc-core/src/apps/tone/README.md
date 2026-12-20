@@ -38,11 +38,11 @@ right encoder changes it.
 
 Both settings take an input. A click on the right encoder opens the input
 submenu of the highlighted setting, shared with the other apps (README,
-*Assigning an input*): which `CV`, its scale, shift, bounds and effect.
+*Assigning an input*): its source, its mode and its operations.
 Neither has an input at start: an unplugged input reads a few millivolts of
 noise on the module, and a test tone must not wobble with it.
 
-| Setting | With `ADD` | `SET` at 0 V | With `MUL` |
+| Setting | With `ADD` | `SET` at 0 V | With `MULT` |
 |---|---|---|---|
 | `NOTE` | 1 V/octave | C4, at 1 V/octave (−3 V gives C1, +4 V C8) | the frequency times the input over 5 V: 5 V leaves it, 10 V is an octave up |
 | `LEVEL` | 0.6 V a volt (3 V over 5 V) | 0 V | the level times the input over 5 V: a VCA |

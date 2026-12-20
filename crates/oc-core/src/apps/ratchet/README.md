@@ -14,11 +14,11 @@ and cuts the one under way.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge starts a burst |
 | `THRU` | A | a copy of each clock trigger, 5 V for 5 ms |
-| `BURST` | B | the repeats, 5 V each; with `PASSTHRU ON`, the clock trigger too |
+| `BRST` | B | the repeats, 5 V each; with `PASSTHRU ON`, the clock trigger too |
 
 C and D stay free for another app. The jacks are the defaults; the routing
 page moves each port as for any app (README, *Apps and the app menu*). `THRU`
-and `BURST` can also be read by another app without a cable
+and `BRST` can also be read by another app without a cable
 (journal/D-048), and `CLOCK` can read another app's port: `MELODY`'s `CLOCK`
 on `1:THRU` steps with `RATCHET`'s clock.
 
@@ -27,7 +27,8 @@ faster, never less than 1 ms. A repeat falls on the first tick of the loop
 at or past its time: on the module, less than a millisecond late.
 
 A click on the **left encoder** starts a burst by hand, as a clock trigger
-would, A included.
+would, A included. Not while an input's submenu is open: there it closes the
+submenu.
 
 ## How a burst plays
 
@@ -85,7 +86,7 @@ right encoder flips `PASSTHRU`, `SYNC` and `MODE`, whichever way it turns.
 `COUNT`, `FIRST` (or `SPAN`), `SHAPE` and `PROB` take an input; `PASSTHRU`,
 `SYNC` and `MODE` do not. A click on the right encoder opens the input
 submenu of the highlighted setting, shared with the other apps (README,
-*Assigning an input*): which `CV`, its scale, shift, bounds and effect. No
+*Assigning an input*): its source, its mode and its operations. No
 setting has an input at start.
 
 | Setting | With `ADD` | `SET` at 0 V |
@@ -95,9 +96,9 @@ setting has an input at start.
 | `SHAPE` | 1.0 a volt | 0.0 |
 | `PROB` | 20 % a volt | 0 % (100 % at 5 V) |
 
-`MUL` multiplies the panel's value by the input over 5 V. An input can take
+`MULT` multiplies the panel's value by the input over 5 V. An input can take
 `PROB` down to 0 %, which the panel cannot. A `COUNT GATE` stays a gate
-burst under `ADD` and `MUL`; only `SET` turns it into a count.
+burst under `ADD` and `MULT`; only `SET` turns it into a count.
 
 The inputs are read when a burst starts, like the panel's values: turning
 an input during a burst changes the next one.

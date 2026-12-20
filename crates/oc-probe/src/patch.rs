@@ -1,6 +1,8 @@
 //! The module's patch in a file (journal/D-050): which applet runs in each
 //! slot, where its ports go, its settings, its CV inputs and what it keeps
-//! beside them, read through the probe and written back the same way.
+//! beside them, then the module's clock and cells
+//! (journal/D-074), read through the probe and written back the
+//! same way.
 //!
 //! Everything is keyed by name and written as the probe writes it (`"16"`,
 //! `"MAJOR"`, `"1:THRU"`, `"x0.50"`), so that a person can read and edit the
@@ -13,19 +15,37 @@ use std::io::{Read, Write};
 
 use oc_core::apps::AppId;
 use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
-use oc_core::modulation::{Assign, AssignLine};
-use oc_protocol::{Error, InputSource, Target};
+use oc_core::modulation::Assign;
+use oc_core::modulation::ops::MAX_OPS;
+use oc_core::shared::cell::{CellId, CellKind, CellLine};
+use oc_protocol::{CellSettings, ClockSettings, Error, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{
-    INPUT_FIELDS, PortNames, edit_text, find_app, input_source_text, parse_input_field,
-    parse_input_source, parse_output, parse_value, source_text,
+    PortNames, edit_text, find_app, fixed, input_source_text, op_text, parse_input_field,
+    parse_input_source, parse_op, parse_output, parse_value, source_text,
 };
-use crate::client::{AppEntry, Client, InstanceEntry, ProbeError, SpecEntry};
+use crate::client::{AppEntry, CellEntry, Client, InstanceEntry, ProbeError, SpecEntry};
+use crate::shaping::Shaping;
+use crate::shared::{
+    Field, cell_fields, cell_named, clock_fields, rank, set_cell_fields, set_clock_fields,
+};
 
 /// The version of the file's layout, raised on a change a reader of the
 /// last one would misread.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 3;
+
+/// The layout before, in which an input had a scale, a shift and two bounds
+/// in place of its operations: still read ([`AssignPatch::shaping`],
+/// journal/D-050).
+#[cfg(feature = "cli")]
+const FORMAT_SHAPED: u32 = 2;
+
+/// The layout before that one, in which a port always set its parameter to
+/// the level it carried, whatever the other fields of its input said: still
+/// read, and brought up to [`FORMAT`] ([`Patch::from_toml`], journal/D-050).
+#[cfg(feature = "cli")]
+const FORMAT_PORTS_SET: u32 = 1;
 
 /// The applets' slots, as the file numbers them, from 1.
 const SLOTS: u8 = 4;
@@ -43,9 +63,41 @@ pub struct Patch {
     pub format: u32,
     /// The slot shown, from 1.
     pub focus: u8,
+    /// The module's clock, each setting by the name its page gives it; one
+    /// left out, or the whole, is as the module starts.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub clock: BTreeMap<String, String>,
+    /// Each of the module's cells in use; the others are free.
+    #[serde(rename = "global", default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<CellPatch>,
     /// Each slot that runs an applet; the others are empty.
     #[serde(rename = "slot", default)]
     pub slots: Vec<SlotPatch>,
+    /// What to say on loading of the tables of the file this tool does not
+    /// know, most likely misspelt.
+    #[serde(skip)]
+    pub unknown: Vec<String>,
+}
+
+/// The tables and the values at the top of the file.
+#[cfg(feature = "cli")]
+const TOP: [&str; 5] = ["format", "focus", "clock", "global", "slot"];
+
+/// Those of a slot.
+#[cfg(feature = "cli")]
+const IN_SLOT: [&str; 7] = [
+    "slot", "app", "outputs", "inputs", "params", "assigns", "state",
+];
+
+/// One of the module's cells.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CellPatch {
+    /// Which one, `G1` to `G8`.
+    pub cell: String,
+    /// Its settings, each by the name its page gives it, `KIND` among them;
+    /// one left out is as a free cell keeps it.
+    #[serde(flatten)]
+    pub settings: BTreeMap<String, String>,
 }
 
 /// One slot and its applet.
@@ -58,7 +110,7 @@ pub struct SlotPatch {
     /// Each output port's jack, `A` to `D` or `OFF`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, String>,
-    /// What each input port reads: a jack, another applet's port, `OFF`.
+    /// What each input port reads: a jack, an applet's port, `OFF`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub inputs: BTreeMap<String, String>,
     /// Each parameter's value, as typed.
@@ -72,21 +124,54 @@ pub struct SlotPatch {
     pub state: Option<StatePatch>,
 }
 
-/// A parameter's CV input, its fields as the submenu writes them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A parameter's CV input.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssignPatch {
-    /// `--`, `CV1` to `CV4`, or another applet's port, `1:NOTE`.
+    /// `--`, `CV1` to `CV4`, or an applet's port, `1:NOTE`.
     pub input: String,
-    /// The gain, `x1.00`.
-    pub scale: String,
-    /// The offset, `+0.00V`.
-    pub shift: String,
-    /// The lower bound, `-10.0`.
-    pub min: String,
-    /// The upper bound, `+10.0`.
-    pub max: String,
-    /// `SET`, `ADD` or `MUL`.
-    pub effect: String,
+    /// `SET`, `ADD` or `MULT`; `effect` in the layouts before.
+    #[serde(alias = "effect")]
+    pub mode: String,
+    /// What its signal goes through, in order: `MULT 0.50`, `ADD +1.00`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ops: Vec<String>,
+    /// The gain of the layouts before, `x1.00`, never written.
+    #[serde(default, skip_serializing)]
+    pub scale: Option<String>,
+    /// Their offset, `+0.00V`.
+    #[serde(default, skip_serializing)]
+    pub shift: Option<String>,
+    /// Their lower bound, `-10.0`.
+    #[serde(default, skip_serializing)]
+    pub min: Option<String>,
+    /// Their upper bound, `+10.0`.
+    #[serde(default, skip_serializing)]
+    pub max: Option<String>,
+}
+
+impl AssignPatch {
+    /// What the layouts before shaped the signal with, if anything of it is
+    /// there.
+    fn shaping(&self) -> Result<Option<Shaping>, String> {
+        let fields = [&self.scale, &self.shift, &self.min, &self.max];
+        if fields.iter().all(|field| field.is_none()) {
+            return Ok(None);
+        }
+        let read = |name: &str, field: &Option<String>, neutral: i32, decimals: u8| {
+            let Some(text) = field else {
+                return Ok(neutral);
+            };
+            fixed(text.trim_matches(['x', 'X', 'v', 'V']), decimals)
+                .ok_or_else(|| format!("{name}: {text} does not read"))
+        };
+        let neutral = Shaping::NONE;
+        Ok(Some(Shaping {
+            scale_percent: read("scale", &self.scale, neutral.scale_percent, 2)?,
+            shift_mv: read("shift", &self.shift, neutral.shift_mv, 3)?,
+            min_mv: read("min", &self.min, neutral.min_mv, 3)?,
+            max_mv: read("max", &self.max, neutral.max_mv, 3)?,
+        }))
+    }
 }
 
 /// An applet's own state: `MELODY`'s steps, readable; any other's bytes.
@@ -111,6 +196,19 @@ pub enum StatePatch {
 }
 
 impl Patch {
+    /// The patch of a module where nothing runs.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            format: FORMAT,
+            focus: 1,
+            clock: BTreeMap::new(),
+            cells: Vec::new(),
+            slots: Vec::new(),
+            unknown: Vec::new(),
+        }
+    }
+
     /// The patch as TOML.
     ///
     /// # Errors
@@ -121,7 +219,8 @@ impl Patch {
         toml::to_string(self).map_err(|error| error.to_string())
     }
 
-    /// A patch read from TOML.
+    /// A patch read from TOML, brought up to [`FORMAT`] from the layout
+    /// before.
     ///
     /// # Errors
     ///
@@ -129,23 +228,67 @@ impl Patch {
     /// a slot named twice: which of the two the file meant cannot be told.
     #[cfg(feature = "cli")]
     pub fn from_toml(text: &str) -> Result<Self, String> {
-        let patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
-        if patch.format != FORMAT {
-            return Err(format!(
-                "format {} is not this tool's ({FORMAT})",
-                patch.format
-            ));
+        let mut patch: Self = toml::from_str(text).map_err(|error| error.to_string())?;
+        match patch.format {
+            FORMAT | FORMAT_SHAPED => patch.format = FORMAT,
+            FORMAT_PORTS_SET => patch.set_by_ports(),
+            other => {
+                return Err(format!(
+                    "format {other} is not this tool's ({FORMAT_PORTS_SET} to {FORMAT})"
+                ));
+            }
         }
         patch.check()?;
+        // Read again for the names alone: kept by `serde`, what it does not
+        // know would cost every other error its line.
+        let table: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+        let unknown = |table: &toml::Table, known: &[&str]| -> Vec<String> {
+            let names = table.keys().filter(|name| !known.contains(&name.as_str()));
+            names.map(|name| format!("no table {name}")).collect()
+        };
+        patch.unknown = unknown(&table, &TOP);
+        let slots = table.get("slot").and_then(toml::Value::as_array);
+        let slots = slots
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_table);
+        for (slot, table) in patch.slots.iter().zip(slots) {
+            let said = unknown(table, &IN_SLOT).into_iter();
+            let said = said.map(|what| format!("slot {}: {what}", slot.slot));
+            patch.unknown.extend(said);
+        }
         Ok(patch)
+    }
+
+    /// Brings a patch of [`FORMAT_PORTS_SET`] up to [`FORMAT`]: each input
+    /// on an applet's port written as what it did, the level set as it
+    /// came.
+    #[cfg(feature = "cli")]
+    fn set_by_ports(&mut self) {
+        let neutral = Assign::starting(oc_core::modulation::Source::lane(0, 0));
+        let inputs = self
+            .slots
+            .iter_mut()
+            .flat_map(|slot| slot.assigns.values_mut());
+        for fields in inputs {
+            // A port alone is named with its slot, `1:NOTE`.
+            if fields.input.contains(':') {
+                let input = std::mem::take(&mut fields.input);
+                *fields = AssignPatch {
+                    input,
+                    ..assign_patch(&neutral, &PortNames::default())
+                };
+            }
+        }
+        self.format = FORMAT;
     }
 
     /// Whether the module could take the patch as it is meant.
     ///
     /// # Errors
     ///
-    /// A slot named twice: which of the two entries is meant cannot be
-    /// told, and loading both would give the first's settings to the
+    /// A slot or a cell named twice: which of the two entries is meant cannot
+    /// be told, and loading both would give the first slot's settings to the
     /// second's applet.
     pub fn check(&self) -> Result<(), String> {
         let twice = self.slots.iter().enumerate().find_map(|(at, slot)| {
@@ -154,8 +297,16 @@ impl Patch {
                 .any(|earlier| earlier.slot == slot.slot)
                 .then_some(slot.slot)
         });
+        if let Some(slot) = twice {
+            return Err(format!("slot {slot} is named twice"));
+        }
+        let twice = self.cells.iter().enumerate().find(|(at, cell)| {
+            let named = |cell: &CellPatch| cell.cell.trim().to_ascii_lowercase();
+            let same = |earlier: &CellPatch| named(earlier) == named(cell);
+            self.cells[..*at].iter().any(same)
+        });
         match twice {
-            Some(slot) => Err(format!("slot {slot} is named twice")),
+            Some((_, cell)) => Err(format!("cell {} is named twice", cell.cell)),
             None => Ok(()),
         }
     }
@@ -205,10 +356,28 @@ pub fn save<T: Read + Write>(client: &mut Client<T>) -> crate::client::Result<Pa
     let apps = client.apps()?;
     let instances = client.instances()?;
     let ports = PortNames::of(&instances);
+    let shared = client.shared()?;
+    let table = |fields: Vec<Field>| -> BTreeMap<String, String> {
+        let pairs = fields.into_iter();
+        pairs
+            .map(|field| (field.name.to_owned(), field.text))
+            .collect()
+    };
+    let used = |cell: &&CellEntry| cell.settings.kind != CellKind::Off;
     let mut patch = Patch {
-        format: FORMAT,
-        focus: 1,
-        slots: Vec::new(),
+        clock: table(clock_fields(&shared.clock.settings, &ports)),
+        cells: shared
+            .cells
+            .iter()
+            .filter(used)
+            .map(|cell| CellPatch {
+                cell: CellId::new(usize::from(cell.index))
+                    .map_or("", CellId::name)
+                    .to_owned(),
+                settings: table(cell_fields(&cell.settings, &ports)),
+            })
+            .collect(),
+        ..Patch::empty()
     };
     for instance in &instances {
         if instance.focused {
@@ -260,7 +429,7 @@ fn save_slot<T: Read + Write>(
             .inputs
             .get(index)
             .copied()
-            .unwrap_or(InputSource::Jack(0));
+            .ok_or(ProbeError::Unexpected("a source for every input"))?;
         slot.inputs.insert(
             port.name.clone(),
             input_source_text(source, port.trigger, ports),
@@ -272,9 +441,9 @@ fn save_slot<T: Read + Write>(
                 .insert(spec.name.clone(), edit_text(spec, value));
         }
         // A parameter without an input is left out: loading gives it none.
-        if let Some(input) = spec.input.filter(|input| input.assign != Assign::NONE) {
+        if let Some(input) = spec.input.filter(|input| *input != Assign::NONE) {
             slot.assigns
-                .insert(spec.name.clone(), assign_patch(&input.assign, ports));
+                .insert(spec.name.clone(), assign_patch(&input, ports));
         }
     }
     slot.state = client
@@ -285,16 +454,13 @@ fn save_slot<T: Read + Write>(
 
 /// An input's fields as the file writes them.
 fn assign_patch(assign: &Assign, ports: &PortNames) -> AssignPatch {
-    let field = |line| assign.field(line).as_str().to_owned();
     AssignPatch {
         input: assign
             .input
             .map_or_else(|| "--".to_owned(), |source| source_text(source, ports)),
-        scale: field(AssignLine::Scale),
-        shift: field(AssignLine::Shift),
-        min: field(AssignLine::Min),
-        max: field(AssignLine::Max),
-        effect: field(AssignLine::Effect),
+        mode: assign.effect.label().to_owned(),
+        ops: assign.ops.iter().map(|op| op_text(Some(op))).collect(),
+        ..AssignPatch::default()
     }
 }
 
@@ -358,11 +524,15 @@ fn state_bytes(state: &StatePatch) -> Result<Vec<u8>, String> {
 }
 
 /// Writes `patch` onto the module, in place of everything that runs: each
-/// slot's applet, every output cut then routed, the settings twice round,
-/// then the inputs and the CV inputs once every applet is there, the
-/// applets' own state, the focus last.
+/// slot's applet, every output cut, the clock and the cells once the ports
+/// they read are there, then slot by slot the routes, the settings twice
+/// round, the inputs and the CV inputs, the applets' own state; the focus
+/// last.
 ///
-/// Passed over and said in the list returned, the rest loaded: a slot
+/// Passed over and said in the list returned, the rest loaded: a table this
+/// tool does not know; a setting of the clock or of a cell that does not read
+/// or is refused, left as the module starts, the whole cell if it is its kind,
+/// and two that contradict each other, the last on the page taken; a slot
 /// outside 1 to 4; an applet, a port or a setting the module does not know
 /// (a setting since removed); a text that does not read as its value; a
 /// value, route, input, CV input or state the module refuses
@@ -380,7 +550,7 @@ pub fn load<T: Read + Write>(
     patch: &Patch,
 ) -> Result<Vec<String>, LoadError> {
     patch.check().map_err(LoadError::Patch)?;
-    let mut skipped = Vec::new();
+    let mut skipped = patch.unknown.clone();
     let apps = client.apps()?;
     let nothing = find_app(&apps, AppId::Nothing.name())
         .map(|app| app.index)
@@ -414,6 +584,7 @@ pub fn load<T: Read + Write>(
         }
     }
     let ports = PortNames::of(&client.instances()?);
+    load_shared(client, patch, &ports, &mut skipped)?;
     for &(position, slot) in &placed {
         load_slot(client, position, slot, &ports, &mut skipped)?;
     }
@@ -421,6 +592,93 @@ pub fn load<T: Read + Write>(
         client.focus(focus)?;
     }
     Ok(skipped)
+}
+
+/// The module's clock and its cells, every one: those the file leaves out are
+/// put back as the module starts.
+fn load_shared<T: Read + Write>(
+    client: &mut Client<T>,
+    patch: &Patch,
+    ports: &PortNames,
+    skipped: &mut Vec<String>,
+) -> crate::client::Result<()> {
+    client.set_clock(ClockSettings::DEFAULT)?;
+    for cell in CellId::ALL {
+        client.set_cell(port_index(cell.index()), CellSettings::DEFAULT)?;
+    }
+    set_by_fields(
+        "clock",
+        ClockSettings::DEFAULT,
+        &patch.clock,
+        |settings, fields| set_clock_fields(settings, fields.iter().copied(), ports),
+        |settings| refusal(client.set_clock(settings)),
+        skipped,
+    )?;
+    for entry in &patch.cells {
+        let cell = match cell_named(&entry.cell) {
+            Ok(cell) => port_index(cell.index()),
+            Err(error) => {
+                skipped.push(error);
+                continue;
+            }
+        };
+        set_by_fields(
+            &entry.cell,
+            CellSettings::DEFAULT,
+            &entry.settings,
+            |settings, fields| set_cell_fields(settings, fields.iter().copied(), ports),
+            |settings| refusal(client.set_cell(cell, settings)),
+            skipped,
+        )?;
+    }
+    Ok(())
+}
+
+/// Sends what `fields` make of `start`, the clock or a cell, named `name`.
+/// What does not read or is refused whole is sent again a setting at a time,
+/// in the order of its page: one the module cannot take, a link to a port
+/// that is gone, is then said by its name and costs itself alone; those that
+/// read alone and not together are said as well.
+fn set_by_fields<S: Copy>(
+    name: &str,
+    start: S,
+    fields: &BTreeMap<String, String>,
+    read: impl Fn(S, &[(&str, &str)]) -> Result<S, String>,
+    mut send: impl FnMut(S) -> crate::client::Result<Option<ProbeError>>,
+    skipped: &mut Vec<String>,
+) -> crate::client::Result<()> {
+    let fields = fields.iter();
+    let mut fields: Vec<_> = fields.map(|(name, text)| (&**name, &**text)).collect();
+    fields.sort_by_key(|(name, _)| rank(name));
+    if let Ok(settings) = read(start, &fields)
+        && send(settings)?.is_none()
+    {
+        return Ok(());
+    }
+    let mut held = start;
+    let mut taken = Vec::new();
+    for &(field, text) in &fields {
+        let failed = match read(held, &[(field, text)]) {
+            Ok(next) => match send(next)? {
+                None => {
+                    held = next;
+                    taken.push((field, text));
+                    continue;
+                }
+                Some(error) => format!("{field} <- {text}: {error}"),
+            },
+            Err(why) => why,
+        };
+        skipped.push(format!("{name}: {failed}"));
+        if field.trim().eq_ignore_ascii_case(CellLine::Kind.label()) {
+            // Of no known kind, it has no other setting.
+            break;
+        }
+    }
+    if let Err(why) = read(start, &taken) {
+        skipped.push(format!("{name}: {why}"));
+    }
+    Ok(())
 }
 
 /// One slot's routes, settings, inputs and state.
@@ -477,17 +735,6 @@ fn load_slot<T: Read + Write>(
     for name in slot.params.keys() {
         if !description.params.iter().any(|spec| &spec.name == name) {
             skip(format!("no setting {name}"));
-        }
-    }
-    // An assignable parameter the file leaves out takes no input, whatever
-    // its applet gives it at start (`SUPERSAW`'s `NOTE` on `CV1`).
-    for spec in &description.params {
-        if spec.assignable
-            && !slot.assigns.contains_key(&spec.name)
-            && spec.input.is_some_and(|input| input.assign != Assign::NONE)
-            && let Some(error) = refusal(client.set_assign(target, spec.index, Assign::NONE))?
-        {
-            skip(format!("{}'s input: {error}", spec.name));
         }
     }
     for (name, fields) in &slot.assigns {
@@ -564,22 +811,24 @@ fn refusal<V>(outcome: crate::client::Result<V>) -> crate::client::Result<Option
     }
 }
 
-/// A CV input from its fields: the shaping first, then the input, since a
-/// port of another applet takes no shaping (journal/D-048).
+/// A CV input from its fields, the input first ([`Assign::plugged`]).
 fn assign_from(fields: &AssignPatch, ports: &PortNames) -> Result<Assign, String> {
-    let mut assign = Assign::NONE;
-    let values = [
-        &fields.scale,
-        &fields.shift,
-        &fields.min,
-        &fields.max,
-        &fields.effect,
-    ];
-    // `INPUT_FIELDS` is input, then these five in this order.
-    for (field, text) in INPUT_FIELDS[1..].iter().zip(values) {
-        assign = parse_input_field(assign, field, text, ports)?;
+    let mut assign = parse_input_field(Assign::NONE, "input", &fields.input, ports)?;
+    assign = parse_input_field(assign, "mode", &fields.mode, ports)?;
+    if let Some(shaping) = fields.shaping()? {
+        if !fields.ops.is_empty() {
+            return Err("ops, or scale, shift, min and max, not both".to_owned());
+        }
+        assign.ops = shaping.ops();
     }
-    parse_input_field(assign, "input", &fields.input, ports)
+    for op in &fields.ops {
+        if let Some(op) = parse_op(op)?
+            && !assign.ops.push(op)
+        {
+            return Err(format!("{MAX_OPS} operations at most"));
+        }
+    }
+    Ok(assign)
 }
 
 /// A port's index as the protocol takes it.

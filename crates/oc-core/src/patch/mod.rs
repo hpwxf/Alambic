@@ -15,6 +15,7 @@
 //! a setting added or moved by a firmware update leaves the patches saved
 //! before it readable, and one removed is passed over.
 
+pub(crate) mod record;
 pub mod store;
 
 use core::fmt::Write as _;
@@ -31,9 +32,16 @@ pub const PATCH_SLOTS: usize = 8;
 pub const NAME_LEN: usize = 10;
 
 /// The version of a patch's layout, its first byte: raised on a change a
-/// reader of the last one would misread, which then reads the patch as
-/// empty.
-pub const FORMAT: u8 = 1;
+/// reader of the last one would misread, which then says it cannot read the
+/// patch. The only one this firmware reads: the probe reads a patch's file of
+/// the ones before (journal/D-050, D-060).
+///
+/// After the slots and the module's shared sources the stream is open: what a
+/// later version of this format adds goes there, and a patch that ends before
+/// it takes its defaults. The clock and each cell are written with their
+/// length ([`record`]), so that a setting or a kind added to them
+/// needs no new format (journal/D-074).
+pub const FORMAT: u8 = 3;
 
 /// The symbols a name is spelt with, in the order the right encoder runs
 /// through them: what the screen's font draws, the space first.
@@ -266,8 +274,8 @@ pub enum SlotContent {
     Empty,
     /// A patch this firmware reads, under its name.
     Patch(PatchName),
-    /// A record this firmware does not read: of another [`FORMAT`] (a
-    /// later firmware's), or damaged. Not empty for all that: a `SAVE`
+    /// A record this firmware does not read: another format's (an earlier
+    /// firmware's or a later one's), or damaged. Not empty for all that: a `SAVE`
     /// asks before it writes over it (journal/D-060).
     Unreadable,
 }
@@ -493,6 +501,36 @@ impl<'a> Reader<'a> {
         Ok(value)
     }
 
+    /// Whether nothing is left.
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.rest.is_empty()
+    }
+
+    /// The next field of a record, `default` past its end: the firmware that
+    /// wrote it did not have it. One that has more than is read says nothing
+    /// here.
+    #[inline(never)]
+    pub(crate) fn take_or<T: DeserializeOwned>(&mut self, default: T) -> Result<T, Malformed> {
+        if self.is_empty() {
+            Ok(default)
+        } else {
+            self.take()
+        }
+    }
+
+    /// The next field of a record, the one of `all` whose `number` it holds,
+    /// as [`Self::take_or`].
+    pub(crate) fn take_one_of<T: Copy>(
+        &mut self,
+        all: &[T],
+        number: impl Fn(T) -> u8,
+        default: T,
+    ) -> Result<T, Malformed> {
+        let held = self.take_or(number(default))?;
+        let named = all.iter().copied().find(|value| number(*value) == held);
+        named.ok_or(Malformed)
+    }
+
     /// The next bytes written by [`Writer::put_bytes`].
     pub(crate) fn take_bytes(&mut self) -> Result<&'a [u8], Malformed> {
         let len = usize::from(self.take::<u16>()?);
@@ -598,8 +636,10 @@ mod tests {
         assert!(used < 31);
         assert!(rename_in(&mut bytes, &PatchName::from_text("NEW ONE")));
         assert_eq!(name_of(&bytes).unwrap().as_str(), "NEW ONE");
-        bytes[0] = super::FORMAT + 1;
-        assert_eq!(name_of(&bytes), None, "another format");
+        for another in [super::FORMAT - 1, super::FORMAT + 1] {
+            bytes[0] = another;
+            assert_eq!(name_of(&bytes), None, "format {another}");
+        }
     }
 
     /// A name as the stream holds it: the format, its length, its ten

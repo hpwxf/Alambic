@@ -21,8 +21,8 @@ use crate::apps::mortar::generator::MortarGenerator;
 use crate::apps::supersaw::generator::{
     SupersawGenerator, SupersawParams, SupersawSetup, SupersawState,
 };
-use crate::audio::basic::{Basic, BasicParams, BasicSetup, BasicState};
-use crate::audio::{self, Generator};
+use crate::audio::basic::{Basic, BasicParams, BasicSetup, BasicState, Channel};
+use crate::audio::{self, Generator, Route};
 use crate::platform::{CV_CHANNELS, MilliVolts};
 
 /// What the outputs carry, as the running applet publishes it.
@@ -223,19 +223,42 @@ impl Params {
 
     /// The level `lane` holds through the tick, for a port that carries a
     /// level another instance may read (journal/D-048): a basic lane's
-    /// level, `ENTROPIC`'s `RANDOM`; `None` for a lane rendered at the
+    /// level, `ENTROPIC`'s `RAND`; `None` for a lane rendered at the
     /// audio rate, whose level, if it is one, the applet gives
     /// ([`App::level`](super::App::level)).
     #[must_use]
     pub const fn held_level(&self, lane: usize) -> Option<MilliVolts> {
         match &self.sound {
             SoundParams::Basic(sound) if lane < CV_CHANNELS => match sound.channels[lane] {
-                crate::audio::basic::Channel::Level(level) => Some(level),
-                crate::audio::basic::Channel::Tone(_) => None,
+                Channel::Level(level) => Some(level),
+                Channel::Tone(_) => None,
             },
             SoundParams::Entropic(sound) if lane == 1 => Some(sound.random),
             _ => None,
         }
+    }
+
+    /// The same along `route`, where a level whose lane reaches no jack is
+    /// 0 V: nobody hears it, and a change of it must not prepare the sound
+    /// again (journal/D-040). A lane that sounds is left as it is: its phase
+    /// goes on.
+    #[must_use]
+    pub fn heard_along(mut self, route: &Route) -> Self {
+        match &mut self.sound {
+            SoundParams::Basic(sound) => {
+                for (lane, channel) in sound.channels.iter_mut().enumerate() {
+                    if matches!(channel, Channel::Level(_)) && route.output(lane).is_none() {
+                        *channel = Channel::Level(0);
+                    }
+                }
+            }
+            SoundParams::Entropic(sound) if route.output(1).is_none() => sound.random = 0,
+            SoundParams::Supersaw(_)
+            | SoundParams::Acidity(_)
+            | SoundParams::Entropic(_)
+            | SoundParams::Mortar(_) => {}
+        }
+        self
     }
 
     /// The levels and tones it plays, if that is its kind.
@@ -322,11 +345,35 @@ impl SoundState {
 
 #[cfg(test)]
 mod tests {
-    use super::Params;
+    use super::{Channel, Params};
     use crate::apps::supersaw::dsp::Part;
     use crate::apps::supersaw::generator::SupersawParams;
-    use crate::audio::basic::{BasicParams, Channel};
+    use crate::audio::Route;
+    use crate::audio::basic::{BasicParams, Tone};
+    use crate::audio::wave::Waveform;
+    use crate::platform::CvChannel;
     use crate::playback::Voice;
+
+    #[test]
+    fn a_tone_no_jack_gets_is_kept_and_a_level_is_not() {
+        let tone = Channel::Tone(Tone {
+            wave: Waveform::Sine,
+            frequency: 440_000,
+            amplitude: 5_000,
+        });
+        let params = Params::basic(BasicParams {
+            channels: [tone, Channel::Level(1_000), tone, Channel::Level(2_000)],
+        });
+        let mut route = Route::OFF;
+        route.set(2, Some(CvChannel::One));
+        route.set(3, Some(CvChannel::Two));
+        let heard = params.heard_along(&route);
+        assert_eq!(
+            heard.as_basic().map(|basic| basic.channels),
+            Some([tone, Channel::Level(0), tone, Channel::Level(2_000)]),
+            "a tone's phase goes on while no jack gets it"
+        );
+    }
 
     #[test]
     fn a_change_of_kind_starts_the_new_kind_afresh() {

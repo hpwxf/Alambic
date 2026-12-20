@@ -99,6 +99,7 @@ fn the_engine_s_pages_draw_their_titles_proportional() {
 fn the_pages_of_the_global_page_draw_their_titles_proportional() {
     let lines = [
         (GlobalLine::Patches, "PATCHES"),
+        (GlobalLine::Shared, "SHARED PARAMETERS"),
         (GlobalLine::Setup, "SETUP"),
         (GlobalLine::Calibrate, "CALIBRATE"),
     ];
@@ -112,14 +113,17 @@ fn the_pages_of_the_global_page_draw_their_titles_proportional() {
             engine.parts_mut().3.turn(0, 1);
             settle(&mut engine);
         }
-        hold(&mut engine, &[Button::LeftEncoder], 5);
+        hold(&mut engine, &[Button::RightEncoder], 5);
         assert!(
-            engine.patches_is_open() || engine.system_is_open() || engine.calibration_is_open(),
+            engine.patches_is_open()
+                || engine.shared_is_open()
+                || engine.system_is_open()
+                || engine.calibration_is_open(),
             "{title} opened"
         );
         // SETUP and the wizard have no slot marks: their titles start at
         // the left edge.
-        let left = if line == GlobalLine::Patches {
+        let left = if matches!(line, GlobalLine::Patches | GlobalLine::Shared) {
             TITLE_LEFT
         } else {
             0

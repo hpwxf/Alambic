@@ -8,11 +8,13 @@
 
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::{AppId, Instance, MAX_INSTANCES};
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_protocol::server::{Identity, Server};
 use oc_protocol::{
-    Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind, ParamValue, Refused, Reply,
-    Request, Target, VERSION, decode, encode,
+    CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
+    MAX_INPUT_PORTS, MAX_OUTPUT_PORTS, ParamKind, ParamValue, Refused, Reply, Request, Target,
+    VERSION, decode, encode,
 };
 
 const IDENTITY: Identity = Identity {
@@ -352,29 +354,22 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
 
     let (mut server, mut engine) = running_ratchet();
     let count = 0;
-    let Reply::Assign {
-        index,
-        assign,
-        sweep,
-    } = ask(
+    let Reply::Assign { index, assign } = ask(
         &mut server,
         &mut engine,
         &Request::GetAssign {
             app: Target::App(RATCHET),
             param: count,
         },
-    )
-    else {
+    ) else {
         panic!("COUNT takes an input");
     };
     assert_eq!((index, assign), (count, Assign::NONE));
-    assert!(sweep.is_some(), "COUNT says what sweeps it");
 
     let wanted = Assign {
         input: Some(CvChannel::Three.into()),
         effect: Effect::Set,
-        scale_percent: 50,
-        ..Assign::NONE
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
     };
     assert!(matches!(
         ask(
@@ -419,8 +414,7 @@ fn an_input_is_read_and_set_from_afar_by_its_parameters_index() {
                 app: Target::App(RATCHET),
                 param: count,
                 assign: Assign {
-                    min_mv: 1_000,
-                    max_mv: 0,
+                    ops: Ops::of(&[Op::new(OpKind::Mult, 205)]),
                     ..wanted
                 },
             }
@@ -485,10 +479,10 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
             position: 1,
             app: supersaw,
             focused: false,
-            outputs: [Some(2), Some(3), None, None],
-            inputs: [InputSource::Jack(0); 4],
-            levels: [false; 4],
-            names: ["L/MONO", "R/MONO", "SUB", ""],
+            outputs: core::array::from_fn(|port| [2, 3].get(port).copied()),
+            inputs: [InputSource::Jack(0); MAX_INPUT_PORTS],
+            levels: [false; MAX_OUTPUT_PORTS],
+            names: core::array::from_fn(|port| ["L", "R", "SUB"].get(port).copied().unwrap_or("")),
         }
     );
 
@@ -520,26 +514,6 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
             ..
         }
     ));
-    // RATCHET's CLOCK may read SUPERSAW's ports no more than its own: they
-    // carry sound, and its own are its own (journal/D-048).
-    for source in [
-        InputSource::Lane { slot: 1, port: 0 },
-        InputSource::Lane { slot: 0, port: 1 },
-    ] {
-        assert_eq!(
-            ask(
-                &mut server,
-                &mut engine,
-                &Request::SetInput {
-                    instance: 0,
-                    port: 0,
-                    source,
-                }
-            ),
-            Reply::Error(Error::Refused(Refused::NoSuch)),
-            "{source:?}"
-        );
-    }
     // A parameter of the instance at a position, not of the first of a kind.
     let level = 5;
     assert_eq!(
@@ -565,6 +539,231 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
         Reply::Done
     );
     assert_eq!(engine.current_app(), AppId::Ratchet);
+}
+
+#[test]
+fn an_input_port_reads_its_own_ports_but_no_sound() {
+    let (mut server, mut engine) = running_ratchet();
+    let supersaw = u8::try_from(AppId::Supersaw.index()).unwrap();
+    assert_eq!(
+        ask(
+            &mut server,
+            &mut engine,
+            &Request::SelectApp {
+                app: supersaw,
+                instance: Some(1)
+            }
+        ),
+        Reply::Done
+    );
+    // RATCHET's CLOCK may read its own BRST, a tick late, but neither
+    // SUPERSAW's ports, which carry sound, nor one it has not (journal/D-048).
+    assert!(matches!(
+        ask(
+            &mut server,
+            &mut engine,
+            &Request::SetInput {
+                instance: 0,
+                port: 0,
+                source: InputSource::Lane { slot: 0, port: 1 },
+            }
+        ),
+        Reply::Instance {
+            inputs: [InputSource::Lane { slot: 0, port: 1 }, ..],
+            ..
+        }
+    ));
+    for source in [
+        InputSource::Lane { slot: 1, port: 0 },
+        InputSource::Lane { slot: 0, port: 2 },
+    ] {
+        assert_eq!(
+            ask(
+                &mut server,
+                &mut engine,
+                &Request::SetInput {
+                    instance: 0,
+                    port: 0,
+                    source,
+                }
+            ),
+            Reply::Error(Error::Refused(Refused::NoSuch)),
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
+fn a_trigger_input_reads_the_clock_and_a_cv_input_does_not() {
+    use oc_core::shared::clock::Ratio;
+
+    let (mut server, mut engine) = running_ratchet();
+    let contour = u8::try_from(AppId::Contour.index()).unwrap();
+    let placed = Request::SelectApp {
+        app: contour,
+        instance: Some(1),
+    };
+    assert_eq!(ask(&mut server, &mut engine, &placed), Reply::Done);
+    let ports = engine.apps().at(1).unwrap().input_ports();
+    let cv = ports.iter().position(|port| port.name == "IN").unwrap();
+    for source in [
+        InputSource::Clock(Ratio::times(4).unwrap()),
+        InputSource::ClockReset,
+    ] {
+        let mut plug = |instance, port| {
+            let request = Request::SetInput {
+                instance,
+                port,
+                source,
+            };
+            ask(&mut server, &mut engine, &request)
+        };
+        assert!(matches!(
+            plug(0, 0),
+            Reply::Instance { inputs, .. } if inputs[0] == source
+        ));
+        assert_eq!(
+            plug(1, u8::try_from(cv).unwrap()),
+            Reply::Error(Error::Refused(Refused::NoSuch))
+        );
+    }
+}
+
+#[test]
+fn the_clock_and_the_cells_are_listed_and_set_from_afar() {
+    use oc_core::shared::cell::{CellId, CellKind, LfoShape};
+    use oc_core::shared::clock::{PulsesPerBeat, Ratio};
+
+    let (mut server, mut engine) = running_ratchet();
+    let burst = InputSource::Lane { slot: 0, port: 1 };
+    let clock = ClockSettings {
+        source: InputSource::Jack(3),
+        bpm: 97,
+        ppb: PulsesPerBeat::new(24).unwrap(),
+        run: false,
+        reset: burst,
+    };
+    let set = ask(&mut server, &mut engine, &Request::SetClock(clock));
+    assert_eq!(
+        set,
+        Reply::Clock {
+            settings: clock,
+            bpm: 0,
+            running: false,
+        }
+    );
+    // Every setting of the cell, whatever its kind shows.
+    let cell = CellSettings {
+        kind: CellKind::Number,
+        number: -9_999,
+        shape: LfoShape::Random,
+        rate_mhz: 99_000,
+        ratio: Ratio::every(64).unwrap(),
+        input: burst,
+        signal: InputSource::Global(CellId::ALL[6]),
+        ..CellSettings::DEFAULT
+    };
+    let request = Request::SetCell {
+        cell: 7,
+        settings: cell,
+    };
+    let number = Reply::Cell {
+        cell: 7,
+        settings: cell,
+        value: -9_999,
+    };
+    assert_eq!(ask(&mut server, &mut engine, &request), number);
+    let level = CellSettings {
+        kind: CellKind::Volts,
+        volts_mv: 1_250,
+        ..cell
+    };
+    let request = Request::SetCell {
+        cell: 0,
+        settings: level,
+    };
+    ask(&mut server, &mut engine, &request);
+
+    let host = engine.apps();
+    assert_eq!(*host.clock().settings(), clock);
+    assert_eq!(*host.cells().settings(CellId::ALL[7]), cell);
+    let mut listed = replies(&mut server, &mut engine, &Request::ListShared);
+    let listed: Vec<Reply<'_>> = listed
+        .iter_mut()
+        .map(|frame| decode(frame).unwrap())
+        .collect();
+    assert_eq!(listed.len(), 1 + 8 + 1);
+    assert_eq!(listed[0], set);
+    assert!(
+        matches!(listed[1], Reply::Cell { cell: 0, settings, value: 1_250 } if settings == level)
+    );
+    assert!(matches!(
+        listed[2],
+        Reply::Cell { cell: 1, settings, value: 0 } if settings == CellSettings::DEFAULT
+    ));
+    assert_eq!(listed[8], number);
+    assert_eq!(listed[9], Reply::Done);
+}
+
+#[test]
+fn a_clock_or_a_cell_its_page_would_not_set_is_refused() {
+    use oc_core::shared::cell::{CellId, CellKind};
+
+    let (mut server, mut engine) = running_ratchet();
+    let clock = ClockSettings::DEFAULT;
+    let cell = CellSettings {
+        kind: CellKind::Vca,
+        ..CellSettings::DEFAULT
+    };
+    let refused = |refused| Reply::Error(Error::Refused(refused));
+    for (request, why) in [
+        (
+            Request::SetClock(ClockSettings {
+                source: InputSource::ClockReset,
+                ..clock
+            }),
+            Refused::NoSuch,
+        ),
+        (
+            Request::SetClock(ClockSettings { bpm: 301, ..clock }),
+            Refused::OutOfRange,
+        ),
+        (
+            Request::SetCell {
+                cell: 8,
+                settings: cell,
+            },
+            Refused::NoSuch,
+        ),
+        (
+            Request::SetCell {
+                cell: 1,
+                settings: CellSettings {
+                    signal: InputSource::Jack(4),
+                    ..cell
+                },
+            },
+            Refused::NoSuch,
+        ),
+        (
+            Request::SetCell {
+                cell: 1,
+                settings: CellSettings {
+                    sustain: 101,
+                    ..cell
+                },
+            },
+            Refused::OutOfRange,
+        ),
+    ] {
+        assert_eq!(ask(&mut server, &mut engine, &request), refused(why));
+    }
+    let host = engine.apps();
+    assert_eq!(*host.clock().settings(), clock);
+    assert_eq!(
+        *host.cells().settings(CellId::ALL[1]),
+        CellSettings::DEFAULT
+    );
 }
 
 #[test]
@@ -620,14 +819,14 @@ fn a_description_ends_with_the_ports() {
         ports,
         [
             (true, "THRU".to_owned(), false),
-            (true, "BURST".to_owned(), false),
+            (true, "BRST".to_owned(), false),
             (false, "CLOCK".to_owned(), true),
         ]
     );
 }
 
 #[test]
-fn an_input_reads_only_a_level_port_of_another_instance() {
+fn an_input_reads_only_a_level_port() {
     use oc_core::modulation::Source;
     use oc_protocol::Assign;
 
@@ -656,9 +855,15 @@ fn an_input_reads_only_a_level_port_of_another_instance() {
         ),
         "MELODY's GATE, though no jack is left for it"
     );
+    assert!(
+        matches!(
+            set(&mut server, &mut engine, 0, 1),
+            Reply::Assign { assign, .. } if assign.input == Source::lane(0, 1)
+        ),
+        "RATCHET's own BRST"
+    );
     for (slot, port, why) in [
-        (0, 0, "RATCHET's own THRU"),
-        (2, 0, "SUPERSAW's L/MONO, a sound"),
+        (2, 0, "SUPERSAW's L, a sound"),
         (1, 3 + 1, "past MELODY's last port"),
         (3, 0, "an empty slot"),
     ] {
@@ -674,7 +879,7 @@ fn an_input_reads_only_a_level_port_of_another_instance() {
             decode::<Reply<'_>>(&mut frames[1]).unwrap(),
             Reply::Instance {
                 position: 1,
-                levels: [true, true, true, true],
+                levels: [true, true, true, true, false, ..],
                 ..
             }
         ),

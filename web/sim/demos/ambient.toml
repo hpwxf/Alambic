@@ -1,0 +1,241 @@
+# Two pads and a breath of noise that swell and fade on their own, with no
+# beat to follow: composed for the page, nothing plugged in.
+#
+#   CLK      50 BPM, only to space NOTES's line.
+#   NOTES    a slow line in D major pentatonic, a note every two beats
+#            (CLK/2), open chords (SUS2), drawn anew a third of the time
+#            (CHANGE 30): no two notes held together can clash.
+#   SUPERSAW slot 2, the low pad: NOTES's NOTE, taken as its envelope starts
+#            again (G3), its LEVEL shaped by G1.
+#   SUPERSAW slot 3, the high pad, an octave up: the chord's upper tone,
+#            taken as its own envelope starts (G4), its LEVEL shaped by G2.
+#   ENTROPIC a band of noise on the low pad's note (G3), from a whistle to a
+#            hiss (G6), coming and going like a tide (G8).
+#
+#   G5, G7   slow square LFOs, free of the clock, that start the swells:
+#            every 10 s for the low pad, every 7.1 s for the high one,
+#            together again every 50 s.
+#   G1, G2   the pads' envelopes, seconds long, each back near 0 V before it
+#            starts again: a pad changes its note while it is silent.
+#   G3, G4   the pads' notes, held from one swell to the next.
+#   G6, G8   slow sine LFOs: the band's width and the pads' detune, the
+#            band's level.
+#
+# To start this again as a patch: `cargo probe load web/sim/demos/ambient.toml`.
+format = 3
+focus = 2
+
+[clock]
+BPM = "50"
+PPB = "1"
+RESET = "OFF"
+RUN = "ON"
+SOURCE = "INT"
+
+[[global]]
+cell = "G1"
+ATTACK = "3500MS"
+DECAY = "4000MS"
+HOLD = "1500MS"
+IN = "G5"
+KIND = "ENV"
+MODE = "TRIG"
+
+[[global]]
+cell = "G2"
+ATTACK = "2500MS"
+DECAY = "3500MS"
+HOLD = "1000MS"
+IN = "G7"
+KIND = "ENV"
+MODE = "TRIG"
+
+[[global]]
+cell = "G3"
+IN = "G5"
+KIND = "S&H"
+MODE = "SAMPLE"
+SOURCE = "1:NOTE"
+
+[[global]]
+cell = "G4"
+IN = "G7"
+KIND = "S&H"
+MODE = "SAMPLE"
+SOURCE = "1:CH2"
+
+[[global]]
+cell = "G5"
+KIND = "LFO"
+RATE = "0.1HZ"
+RESET = "OFF"
+SHAPE = "SQR"
+SPAN = "0-5V"
+SYNC = "FREE"
+
+[[global]]
+cell = "G6"
+KIND = "LFO"
+RATE = "0.07HZ"
+RESET = "OFF"
+SHAPE = "SIN"
+SPAN = "0-5V"
+SYNC = "FREE"
+
+[[global]]
+cell = "G7"
+KIND = "LFO"
+RATE = "0.14HZ"
+RESET = "OFF"
+SHAPE = "SQR"
+SPAN = "0-5V"
+SYNC = "FREE"
+
+[[global]]
+cell = "G8"
+KIND = "LFO"
+RATE = "0.031HZ"
+RESET = "OFF"
+SHAPE = "SIN"
+SPAN = "0-5V"
+SYNC = "FREE"
+
+[[slot]]
+slot = 1
+app = "NOTES"
+
+[slot.outputs]
+CH1 = "OFF"
+CH2 = "OFF"
+GATE = "OFF"
+NOTE = "OFF"
+
+[slot.inputs]
+CLOCK = "CLK/2"
+GATE = "OFF"
+RESET = "OFF"
+
+[slot.params]
+BIAS = "0"
+CENTER = "0"
+CHANGE = "30"
+CHORD = "SUS2"
+INVERT = "0"
+JUMP = "2"
+LENGTH = "5"
+OCTAVE = "-2"
+ROOT = "D"
+SCALE = "PENTA MAJ"
+SPREAD = "14"
+TRANSPOSE = "0"
+
+[slot.state]
+hex = "8ca201aec003b9f7018303b3cc0389f303a5f402fbf903c5d102daea02883598f203c5db01af8e019818e18701f81c9dec01ca1de7eb03d48902b6ca02aff301e905c8e7028e63b5a203cfa001d6f203eaf603add902d08702"
+
+[[slot]]
+slot = 2
+app = "SUPERSAW"
+
+[slot.outputs]
+L = "A"
+R = "B"
+SUB = "OFF"
+
+[slot.params]
+DETUNE = "40.0"
+LEVEL = "1.300"
+MIX = "55.0"
+NOTE = "A2"
+SHAPE = "0.0"
+STEREO = "ON"
+WIDTH = "50.0"
+
+[slot.assigns.DETUNE]
+input = "G6"
+mode = "ADD"
+ops = ["MULT 0.15"]
+
+[slot.assigns.LEVEL]
+input = "G1"
+mode = "MULT"
+
+[slot.assigns.NOTE]
+input = "G3"
+mode = "SET"
+
+[[slot]]
+slot = 3
+app = "SUPERSAW"
+
+[slot.outputs]
+L = "C"
+R = "OFF"
+SUB = "OFF"
+
+[slot.params]
+DETUNE = "30.0"
+LEVEL = "1.000"
+MIX = "50.0"
+NOTE = "A2"
+SHAPE = "40.0"
+STEREO = "OFF"
+WIDTH = "30.0"
+
+[slot.assigns.DETUNE]
+input = "G6"
+mode = "ADD"
+ops = ["MULT 0.15"]
+
+[slot.assigns.LEVEL]
+input = "G2"
+mode = "MULT"
+
+[slot.assigns.NOTE]
+input = "G4"
+mode = "SET"
+ops = ["ADD +1.00"]
+
+[[slot]]
+slot = 4
+app = "ENTROPIC"
+
+[slot.outputs]
+OUT = "D"
+RAND = "OFF"
+
+[slot.inputs]
+TRIG = "OFF"
+
+[slot.params]
+ALGO = "BAND"
+CRUSH = "0"
+CUTOFF = "7.23"
+DECAY = "10.00"
+DENSITY = "7.00"
+DIST = "0.0"
+FILTER = "LP"
+FORMULA = "1"
+FREQ = "4.71"
+LEVEL = "0.800"
+LOOP = "0.00"
+RATE = "10.00"
+RESO = "10.0"
+"RND RATE" = "6.00"
+SHAPE = "50.0"
+SLOPE = "0.0"
+SUSTAIN = "50.0"
+WIDTH = "30.0"
+
+[slot.assigns.FREQ]
+input = "G3"
+mode = "ADD"
+
+[slot.assigns.LEVEL]
+input = "G8"
+mode = "MULT"
+ops = ["MULT 0.60", "ADD +2.00"]
+
+[slot.assigns.WIDTH]
+input = "G6"
+mode = "ADD"
+ops = ["MULT 0.40"]

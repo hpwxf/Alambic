@@ -1,22 +1,28 @@
 //! The patch playing, written down and put back (journal/D-060): every
-//! slot's applet, routes, inputs, settings, assignments and own state, as a
-//! stream of small values ([`crate::patch`]).
+//! slot's applet, routes, inputs, settings, assignments and own state, then
+//! the module's clock and cells, as a stream of small values
+//! ([`crate::patch`]).
 //!
 //! The layout, after the format byte, the name and the slot with the focus,
 //! for each of the [`MAX_INSTANCES`] slots: the applet's [`NameKey`]; its
 //! output ports and their jacks; its input ports and their sources; its
 //! settings and their values; its assignments other than [`Assign::NONE`];
 //! its own state. A list is its count, then its entries.
+//!
+//! Then the settings of the clock, and a list of the cells other than as they
+//! start, each its number and its settings (journal/D-074).
 
-use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX, owner_at};
+use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use crate::apps::param::ParamValue;
 use crate::modulation::Assign;
-use crate::modulation::pool::Owner;
 use crate::modulation::slots::slot_of;
+use crate::patch::record::{self, Record as _};
 use crate::patch::{
     FORMAT, List, Malformed, NameKey, Overflow, PatchName, Reader, Restored, Writer,
 };
 use crate::platform::CvChannel;
+use crate::shared::cell::{CellId, CellLine, CellSettings};
+use crate::shared::clock::ClockSettings;
 use serde::{Deserialize, Serialize};
 
 /// An output port and the jack it goes to.
@@ -73,6 +79,42 @@ impl<'a> SlotView<'a> {
     }
 }
 
+/// The module's clock and cells of a patch, their records found but not read.
+#[derive(Debug, Clone, Copy)]
+struct SharedView<'a> {
+    clock: &'a [u8],
+    cells: Reader<'a>,
+    count: u8,
+}
+
+impl<'a> SharedView<'a> {
+    /// What is left of `reader` after the slots.
+    fn read(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
+        let clock = reader.take_bytes()?;
+        let count = reader.take()?;
+        let cells = *reader;
+        for _ in 0..count {
+            Self::next_cell(reader)?;
+        }
+        Ok(Self {
+            clock,
+            cells,
+            count,
+        })
+    }
+
+    /// The next cell of `reader` and its record.
+    fn next_cell(reader: &mut Reader<'a>) -> Result<(CellId, &'a [u8]), Malformed> {
+        Ok((reader.take()?, reader.take_bytes()?))
+    }
+
+    /// Each cell and its record.
+    fn cells(&self) -> impl Iterator<Item = (CellId, &'a [u8])> + use<'a> {
+        let mut reader = self.cells;
+        (0..self.count).filter_map(move |_| Self::next_cell(&mut reader).ok())
+    }
+}
+
 /// Counts the entries a list writes into the byte kept for them.
 struct Counted {
     at: usize,
@@ -113,7 +155,7 @@ fn app_of(key: NameKey) -> Option<AppId> {
 
 impl AppHost {
     /// Writes the patch playing, named `name`, into `out`: how many bytes
-    /// it took. The live applets, not the copy a freeze edits.
+    /// it took.
     ///
     /// # Errors
     ///
@@ -126,7 +168,23 @@ impl AppHost {
         for position in 0..MAX_INSTANCES {
             self.capture_slot(position, &mut writer)?;
         }
+        self.capture_shared(&mut writer)?;
         Ok(writer.used())
+    }
+
+    /// Writes the module's clock and the cells that are not as they start.
+    fn capture_shared(&self, writer: &mut Writer<'_>) -> Result<(), Overflow> {
+        record::put(writer, self.clock().settings())?;
+        let mut cells = Counted::start(writer)?;
+        for cell in CellId::ALL {
+            let settings = self.cells().settings(cell);
+            if *settings != CellSettings::DEFAULT {
+                cells.put(writer, &cell)?;
+                record::put(writer, settings)?;
+            }
+        }
+        cells.finish(writer);
+        Ok(())
     }
 
     /// Writes the slot at `position`.
@@ -138,7 +196,7 @@ impl AppHost {
         let mut outputs = Counted::start(writer)?;
         for (lane, port) in app.output_ports().iter().enumerate() {
             let entry = OutputEntry {
-                port: NameKey::of(port.name),
+                port: NameKey::of(port.name()),
                 jack: slot.route.output(lane),
             };
             outputs.put(writer, &entry)?;
@@ -190,32 +248,31 @@ impl AppHost {
     }
 
     /// Puts the module back as it starts without a patch: every slot
-    /// empty, the focus on the first, a freeze dropped (journal/D-060,
-    /// revisions of 2026-12-05 and 2026-12-06). The stored patches are not
-    /// touched.
+    /// empty, the focus on the first (journal/D-060, revisions of 2026-12-05
+    /// and 2026-12-06). The stored patches are not touched.
     pub fn reset_patch(&mut self) {
-        self.edited = None;
-        self.assigns.clear(Owner::EDITED);
-        self.long_right = false;
-        self.apply_on_release = false;
         for position in 0..MAX_INSTANCES {
             self.select_at(position, AppId::Nothing);
         }
         self.focus = 0;
+        self.reset_shared();
     }
 
     /// Puts the patch in `bytes` in the place of the one playing, in the
     /// order the probe's file loads (journal/D-050): every applet first,
     /// every output freed and then routed, the settings twice round for
     /// the bounds one sets for another, the inputs and assignments once
-    /// every applet is there to be read, the own states, the focus. A name
+    /// every applet is there to be read, the own states, the focus. The
+    /// clock and the cells come last where the file sets them before the
+    /// routes, which changes nothing: each is restored as it was saved,
+    /// whatever the others hold. A name
     /// this firmware no longer knows is passed over and counted. The
     /// calibration and the module's settings are not a patch's.
     ///
     /// # Errors
     ///
-    /// [`Malformed`] for bytes that are not a patch in this [`FORMAT`];
-    /// nothing has changed then.
+    /// [`Malformed`] for bytes that are not a patch of [`FORMAT`]; nothing has
+    /// changed then.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<Restored, Malformed> {
         let mut reader = Reader::new(bytes);
         if reader.take::<u8>()? != FORMAT {
@@ -229,13 +286,8 @@ impl AppHost {
         for view in views.iter_mut().skip(1) {
             *view = SlotView::read(&mut reader)?;
         }
+        let shared = SharedView::read(&mut reader)?;
         let mut skipped = 0;
-
-        // A freeze edits an applet about to go.
-        self.edited = None;
-        self.assigns.clear(Owner::EDITED);
-        self.long_right = false;
-        self.apply_on_release = false;
 
         for (position, view) in views.iter().enumerate() {
             let id = app_of(view.app).unwrap_or_else(|| {
@@ -246,8 +298,8 @@ impl AppHost {
             // playing is kept.
             self.select_at(position, AppId::Nothing);
             self.select_at(position, id);
-            self.assigns.clear(owner_at(position));
         }
+        self.reset_shared();
         for position in 0..MAX_INSTANCES {
             let ports = self.slots[position].instance.app().output_ports().len();
             for port in 0..ports {
@@ -269,6 +321,7 @@ impl AppHost {
             skipped += self.restore_inputs(position, view);
             skipped += self.restore_assigns(position, view);
         }
+        skipped += self.restore_shared(&shared);
         for (position, view) in views.iter().enumerate() {
             if !view.state.is_empty()
                 && self.slots[position]
@@ -286,6 +339,68 @@ impl AppHost {
         Ok(Restored { skipped })
     }
 
+    /// Sets the module's clock and cells: how many it passed over, or links
+    /// it let go of.
+    fn restore_shared(&mut self, view: &SharedView<'_>) -> usize {
+        let mut skipped =
+            ClockSettings::from_record(view.clock).map_or(1, |clock| self.restore_clock(clock));
+        for (cell, record) in view.cells() {
+            skipped += CellSettings::from_record(record)
+                .map_or(1, |settings| self.restore_cell(cell, settings));
+        }
+        skipped
+    }
+
+    /// Sets the clock to `settings`, a source no module has unplugged.
+    fn restore_clock(&mut self, mut settings: ClockSettings) -> usize {
+        let mut lost = 0;
+        for source in [&mut settings.source, &mut settings.reset] {
+            if source.is_clock() || !self.may_hold(CellLine::In, *source) {
+                *source = InputSource::Off;
+                lost += 1;
+            }
+        }
+        if !settings.in_range() {
+            return lost + 1;
+        }
+        self.clock.set(settings);
+        lost
+    }
+
+    /// Sets `cell` to `settings`, a source no module has unplugged, which
+    /// only counts if its kind reads it.
+    fn restore_cell(&mut self, cell: CellId, mut settings: CellSettings) -> usize {
+        let mut lost = 0;
+        let lines = settings.lines();
+        for (line, source) in [
+            (CellLine::In, &mut settings.input),
+            (CellLine::Reset, &mut settings.reset),
+            (CellLine::Source, &mut settings.signal),
+        ] {
+            if !self.may_hold(line, *source) {
+                lost += usize::from(lines.contains(&line));
+                *source = InputSource::Off;
+            }
+        }
+        if !cell.is_known() || !settings.in_range() {
+            return lost + 1;
+        }
+        self.cells.set(cell, settings);
+        lost
+    }
+
+    /// Whether setting `line` of a shared source may hold `source`: one it
+    /// could be given, or a port that is gone, or carries sound since: the
+    /// link stays and reads 0 V, as an assignment's does (journal/D-048).
+    fn may_hold(&self, line: CellLine, source: InputSource) -> bool {
+        match source {
+            InputSource::Lane { slot, port } => {
+                InputSource::lane(usize::from(slot), usize::from(port)).is_some()
+            }
+            source => self.may_read(line, source),
+        }
+    }
+
     /// Routes the output ports of the slot at `position`: how many entries
     /// it passed over.
     fn restore_outputs(&mut self, position: usize, view: &SlotView<'_>) -> usize {
@@ -294,7 +409,7 @@ impl AppHost {
         for entry in view.outputs.iter() {
             let routed = ports
                 .iter()
-                .position(|port| NameKey::of(port.name) == entry.port)
+                .position(|port| NameKey::of(port.name()) == entry.port)
                 .is_some_and(|port| self.set_route(position, port, entry.jack).is_ok());
             if !routed {
                 skipped += 1;
@@ -337,8 +452,8 @@ impl AppHost {
         skipped
     }
 
-    /// Gives the settings of the slot at `position` their inputs: how many
-    /// it passed over.
+    /// Gives the settings of the slot at `position` their inputs: how many it
+    /// passed over.
     fn restore_assigns(&mut self, position: usize, view: &SlotView<'_>) -> usize {
         let specs = self.slots[position].instance.app().param_specs();
         let mut skipped = 0;

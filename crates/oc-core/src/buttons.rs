@@ -38,7 +38,8 @@ const CHORD_BUTTONS: [Button; 2] = [Button::Up, Button::Down];
 ///
 /// `pressed` is the *action* of a button, true for exactly one tick; an applet
 /// reacts to it and never to a raw level. `held` is the debounced level, for the
-/// rare case where an applet wants to know a button is still down.
+/// rare case where an applet wants to know a button is still down; a button
+/// whose press was a page's reads as not held until it is released.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ButtonEvents {
     pressed: [bool; BUTTONS],
@@ -57,7 +58,8 @@ impl ButtonEvents {
         self.pressed.get(button.index()).copied().unwrap_or(false)
     }
 
-    /// Whether this button is currently held, after debouncing.
+    /// Whether this button is currently held, after debouncing, its press not
+    /// swallowed by the page it closed.
     #[must_use]
     pub fn held(&self, button: Button) -> bool {
         self.held.get(button.index()).copied().unwrap_or(false)
@@ -69,14 +71,6 @@ impl ButtonEvents {
     #[must_use]
     pub fn long_pressed(&self, button: Button) -> bool {
         self.long.get(button.index()).copied().unwrap_or(false)
-    }
-
-    /// Forgets `button`'s long press on this tick: another part of the
-    /// panel took it (the freeze, journal/D-049).
-    pub fn forget_long(&mut self, button: Button) {
-        if let Some(long) = self.long.get_mut(button.index()) {
-            *long = false;
-        }
     }
 
     /// Whether this button was released on this tick before its long press
@@ -127,7 +121,8 @@ pub struct ButtonReader {
     /// Whether each button's long press fired since it went down.
     long_fired: [bool; BUTTONS],
     /// Whether each button's press was taken by something else (the page
-    /// it closed), so its long press and its tap fire nothing.
+    /// it closed), so its long press and its tap fire nothing, and it is
+    /// not held for anyone.
     swallowed: [bool; BUTTONS],
 }
 
@@ -146,7 +141,8 @@ impl ButtonReader {
     }
 
     /// Gives every button held now to whatever acted on it: until released,
-    /// none fires a long press, a tap or, for `up` and `down`, its action.
+    /// none fires a long press, a tap or, for `up` and `down`, its action,
+    /// nor reads as held (`CONTOUR`'s gate by hand).
     /// The engine calls it when one of its pages closes on a click, so the
     /// click that launched an applet from the menu, or closed any other
     /// page, does not also reach the applet shown after it.
@@ -251,6 +247,7 @@ impl ButtonReader {
                 self.long_fired[index] = false;
                 self.swallowed[index] = false;
             }
+            events.held[index] &= !self.swallowed[index];
         }
 
         events

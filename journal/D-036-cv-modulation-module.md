@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-036 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-20 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it) |
+| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it); [R2](#r2): branch `shared-sources`, step 28; [R3](#r3), [R4](#r4), [R5](#r5): branch `shared-sources`, step 28 |
 | **Relations** | takes D-035's mechanics out of `RATCHET` for other applets (D-021); `oc-core` as the only holder of behaviour (D-002); drawn with `gfx` / `text` (D-030); second user `SUPERSAW` (D-037); extended by D-045, D-048 and D-056 ([R1](#r1)) |
 
 ## 1. Context
@@ -30,25 +30,38 @@ instance's port (D-048), the assignments kept outside the applets (D-056).
 * a trait every parameter implements (name, value, range, applying the effect), and a generic editor over it;
 * nothing, until a second applet needs it.
 
+**Who draws the submenu's page** ([R5](#r5)):
+
+* each applet, at the head of its own `render`;
+* **the host**, in place of the applet's screen, from what the applet says of its parameter;
+* the applet under a page the host lays over it.
+
 ## 3. Decision
 
 **The module, without a trait.** The applet hands the editor a description of its parameter by value (`Param`: name,
-value shown, positions on its bar) at each drawing, and the signal that sweeps it (`sweep`) at each tick.
+value shown, positions on its bar) at each drawing.
+
+**The host draws the page** ([R5](#r5)). An applet gives its submenu (`App::assign_menu`) and
+the description of the parameter it is open on (`App::input_param`); `AppHost` draws either the page or the applet's
+screen, and prepares the next frame of the one it draws. The choice is written once, in `dyn App`'s `draw` and
+`make_ready`, which `testing::Standalone` goes through too.
 
 **`oc_core::modulation`** (`crates/oc-core/src/modulation/`) holds:
 
-* `Effect`, `UNIT_MV`, `multiplied` (`MUL` on an integer value);
-* `Assign`: input, `SCALE`, `SHIFT`, `MIN` / `MAX`, effect; shaping, reading, `center`;
-* `usable_range(sweep, effect)`, which derives from a parameter's `SET` range those of `ADD` (the same width centred
-  on 0 V) and `MUL` (0 to 10 V);
-* the range seen (`Window`);
+* `Effect`, `UNIT_MV`, `multiplied` (`MULT` on an integer value);
+* `Assign`: input, effect, operations; shaping, reading;
+* `Ops` (`modulation::ops`), the operations in their order ([R3](#r3)); the formula before them is
+  the probe's, for its older files (D-050);
+* `modulation::trace`, the input's signal over the last seconds: what its applet gathers on every tick (`Readings`) and
+  the columns the drawing keeps (`Trace`, [R4](#r4));
 * `Rate`, a parameter's bounds, value at 0 V and volts-to-units ratio, for applets that describe their settings by it
   ([R1](#r1));
-* `Source`, the input: a CV jack or another instance's port (D-048, [R1](#r1));
+* `Source`, the input: a CV jack or an instance's port (D-048, [R1](#r1));
 * the mark of a setting's input at the right of its row (`+CV1`, `=1:NOTE`, or a ring for none, [R1](#r1)).
 
-**`modulation::editor`**: `AssignEditor`, the open submenu's state (field picked, range seen); `follow` tracks the
-panel and says whether it stays open; `observe` adds a reading; `render` draws the frame, the fields and both bars.
+**`modulation::editor`**: `AssignEditor`, the open submenu's state (line picked, readings since the last column);
+`follow` tracks the panel and says whether it stays open; `observe` adds a reading; `render` draws the whole page: frame,
+lines, signal and course ([R3](#r3), [R4](#r4)).
 
 **`modulation::slots`** and **`modulation::pool`** ([R1](#r1)): a parameter's slot is its rank among its applet's
 assignable parameters (D-045); the assignments of every instance live in the host's pool, and the applet keeps only
@@ -60,7 +73,8 @@ its submenu, an `AssignMenu` (D-056).
 * each one's `SET` range, its mapping from volts to value;
 * applying the effect to its value (`RATCHET`'s `count_from`, `time_from`, …);
 * the value's text and its position on the bar;
-* opening the submenu, and drawing its screen under the frame.
+* opening the submenu, following it and reading its input in `update`, and drawing its own screen, which it is never
+  asked for while the submenu is open ([R5](#r5)).
 
 The mechanics' tests are in `crates/oc-core/tests/modulation.rs`.
 
@@ -72,6 +86,10 @@ The mechanics' tests are in `crates/oc-core/tests/modulation.rs`.
   (D-037).
 * **The meaning of a parameter left to its applet rather than to the module.** The engine would otherwise have to
   know what every parameter means (D-045).
+
+* **The page drawn by the host rather than by each applet** ([R5](#r5)). The page takes the
+  whole screen and the render cache the applet may keep its own drawing in (D-071): drawing both loses the one or the
+  other. Left to the applets, that rule was the same test written eleven times, twice in `WEAVE`.
 
 ## 5. What would change our mind
 
@@ -105,3 +123,36 @@ Changes made by other decisions without a revision of this entry:
 * D-056 (2026-12-05): the assignments move to the host's pool (`modulation::pool`); the applet keeps only its
   `AssignMenu`.
 * `Assign` is serialised in the patch (D-050). The signal "persist assignments" is obsolete.
+
+<a id="r2"></a>
+
+### R2 — 2026-12-19: the editor without the signal that sweeps its parameter
+
+Follows D-035's revision of the same day: `CENTER` gone, the editor no longer takes `sweep`, and `usable_range` and
+`Assign::center` go. `App::assign_sweep` stays, for a cell's number in a setting's unit (D-074).
+
+<a id="r3"></a>
+
+### R3 — 2026-12-19: the operations and the page that edits them
+
+Follows D-035's revision of the same day. `modulation::ops` holds the chain, apart from what reads an input; the editor
+draws over the whole screen. What an applet supplies does not change.
+
+<a id="r4"></a>
+
+### R4 — 2026-12-20: the signal kept in the render cache
+
+Follows D-035's revision of the same day. An applet hands `AssignMenu::render` the render cache it is lent (D-071), and
+draws nothing under the submenu: `WEAVE`, which keeps its steps' layout there, would otherwise have taken it back on every
+frame. `Window` goes.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-20: the host draws the page
+
+* Asked for on reading the change before it, where eleven applets each gained the same lines to draw the page in place of
+  their screen. Nothing changes on the screen.
+* An applet's `render` is its own screen alone again, and uses `RenderCache` only if it keeps something there.
+* `Param` holds its value's text rather than borrowing it, so that an applet can return it.
+* Tests: `the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it`,
+  `every_setting_has_a_page_that_follows_its_input` (`crates/oc-core/tests/input_page.rs`).

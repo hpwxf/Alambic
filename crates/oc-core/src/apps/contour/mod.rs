@@ -908,10 +908,7 @@ impl ContourApp {
 
     /// Handles encoders and switches: submenu when open, else setting navigation and editing.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.walk(i32::from(input.controls.delta(0)));
@@ -986,7 +983,7 @@ impl ContourApp {
         };
     }
 
-    /// Draws the title bar, settings page, envelope silhouette and optional CV submenu.
+    /// Draws the title bar, the settings page and the envelope's silhouette.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -1061,10 +1058,6 @@ impl ContourApp {
             self.outputs.env_mv,
             self.contour.eoc_high(),
         );
-
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// Writes the time at `position`: in milliseconds, or under
@@ -1127,28 +1120,6 @@ impl ContourApp {
             _ => write_percent(&mut line, value),
         }
         line
-    }
-
-    /// Renders the CV assignment submenu for the selected setting.
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected;
-        let played = self.played(setting, assigned);
-        let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-        let now = if setting == Setting::Span && self.synced() {
-            let mut text = TextBuf::<16>::new();
-            write_time(&mut text, self.effective_span_us(assigned));
-            text
-        } else {
-            self.value_text(setting, played)
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
-            panel_permille: permille(self.value(setting)),
-            now_permille: permille(played),
-        };
-        self.assign_menu.render(frame, &param, assigned);
     }
 }
 
@@ -1250,13 +1221,6 @@ fn write_shape<const N: usize>(line: &mut TextBuf<N>, curve: i32) {
 impl App for ContourApp {
     fn start(&mut self, _: &Blank) {}
 
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
-
     fn id(&self) -> AppId {
         AppId::Contour
     }
@@ -1306,9 +1270,12 @@ impl App for ContourApp {
             ParamValue::Choice(choice) => self.values[index] = i32::from(choice),
             ParamValue::Toggle(_) => {}
         }
-        // Keep selection valid if `MODEL` was changed remotely through the probe.
+        // Keep selection valid if `MODEL` was changed remotely through the
+        // probe; a submenu open on the setting now hidden would go on editing
+        // it under `MODEL`'s name.
         if self.shown().position(self.selected).is_none() {
             self.selected = Setting::Model;
+            self.assign_menu.close();
         }
         self.get(index).ok_or(Refused::NoSuch)
     }
@@ -1368,6 +1335,30 @@ impl App for ContourApp {
         _cache: &mut RenderCache,
     ) {
         ContourApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected;
+        let played = self.played(setting, assigned);
+        let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+        let now = if setting == Setting::Span && self.synced() {
+            let mut text = TextBuf::<16>::new();
+            write_time(&mut text, self.effective_span_us(assigned));
+            text
+        } else {
+            self.value_text(setting, played)
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
+            panel_permille: permille(self.value(setting)),
+            now_permille: permille(played),
+        })
     }
 }
 

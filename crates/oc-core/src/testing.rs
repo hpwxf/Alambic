@@ -701,36 +701,40 @@ pub struct Standalone<A> {
 }
 
 impl<A: App> Standalone<A> {
-    /// `app`, its default assignments taken.
+    /// `app`, without any assignment.
     pub fn new(app: A) -> Self {
         let mut pool = AssignPool::new();
-        let _ = pool.seed(STANDALONE, app.default_assigns());
+        pool.start(STANDALONE, &app);
         Self { app, pool }
     }
 
     /// Runs one tick, its inputs read off `input` first, as the host does.
     pub fn update(&mut self, input: &InputSnapshot) -> Params {
-        self.app
-            .update(input, &mut self.pool.read_view(STANDALONE, input))
+        self.app.update(
+            input,
+            &mut self.pool.read_view(STANDALONE, input, &self.app),
+        )
     }
 
     /// Draws its screen.
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        self.app
-            .render(frame, context, &self.assigned(), &mut RenderCache::Empty);
+        self.render_with_cache(frame, context, &mut RenderCache::Empty);
     }
 
     /// Runs one tick with the arena lent or refused, as the host does for
     /// an applet that [uses it](App::uses_memory) (journal/D-062).
     pub fn update_with_memory(&mut self, input: &InputSnapshot, memory: Memory<'_>) -> Params {
-        self.app
-            .update_with_memory(input, &mut self.pool.read_view(STANDALONE, input), memory)
+        self.app.update_with_memory(
+            input,
+            &mut self.pool.read_view(STANDALONE, input, &self.app),
+            memory,
+        )
     }
 
     /// Works toward its next frame in `cache`, as the host does before
-    /// drawing it: whether it is ready ([`App::prepare`]).
+    /// drawing it: whether it is ready.
     pub fn prepare(&self, cache: &mut RenderCache) -> bool {
-        self.app.prepare(&self.assigned(), cache)
+        self.shown().make_ready(&self.assigned(), cache)
     }
 
     /// Draws its screen with the render cache `cache`, as the host draws
@@ -741,7 +745,8 @@ impl<A: App> Standalone<A> {
         context: &TickContext,
         cache: &mut RenderCache,
     ) {
-        self.app.render(frame, context, &self.assigned(), cache);
+        let assigned = self.assigned();
+        self.shown().draw(frame, context, &assigned, None, cache);
     }
 
     /// Draws its screen, the arena to read.
@@ -751,13 +756,18 @@ impl<A: App> Standalone<A> {
         context: &TickContext,
         memory: Option<&[i16]>,
     ) {
-        self.app.render_with_memory(
+        self.shown().draw(
             frame,
             context,
             &self.assigned(),
             memory,
             &mut RenderCache::Empty,
         );
+    }
+
+    /// The applet as the host sees it.
+    fn shown(&self) -> &dyn App {
+        &self.app
     }
 
     /// Observable `index` now.
@@ -798,9 +808,7 @@ impl<A: App> Standalone<A> {
     pub fn set_assign(&mut self, index: usize, assign: Assign) -> Result<Assign, Refused> {
         let slot = slot_of(self.app.param_specs(), index).ok_or(Refused::NoSuch)?;
         let assign = assign.check()?;
-        if let Some(Source::Lane { slot, port }) = assign.input
-            && Source::lane(usize::from(slot), usize::from(port)).is_none()
-        {
+        if !assign.input.is_none_or(Source::is_known) {
             return Err(Refused::NoSuch);
         }
         self.pool
@@ -830,7 +838,4 @@ impl<A> DerefMut for Standalone<A> {
 }
 
 /// The owner a [`Standalone`] applet's assignments have: the first slot.
-const STANDALONE: Owner = match Owner::instance_const(0) {
-    Some(owner) => owner,
-    None => Owner::EDITED,
-};
+const STANDALONE: Owner = Owner::FIRST;

@@ -1,0 +1,38 @@
+# oc-sim scenario v1
+# A cell made where it is needed (journal/D-074): launch
+# SUPERSAW from the menu, pick DETUNE and open its submenu, the input turned
+# past CV4 and the ports to the first free cell; the right click opens its
+# page, KIND is turned to LFO and RATE up, and the left click goes back to the
+# submenu, still open on DETUNE.
+ticks 1982
+20  button up down
+60  button down down
+70  button up up
+70  button down up
+90  button down down
+100 button down up
+110 button down down
+120 button down up
+130 button down down
+140 button down up
+150 button down down
+160 button down up
+170 button down down
+176 button down up
+186 button down down
+196 button down up
+202 button down down
+208 button down up
+226 button right down
+232 button right up
+302  encoder 1 +1
+342  button right down
+348  button right up
+382  encoder 2 +9
+482  button right down
+488  button right up
+582  encoder 2 +2
+682  encoder 1 +4
+782  encoder 2 +20
+1782 button left down
+1788 button left up

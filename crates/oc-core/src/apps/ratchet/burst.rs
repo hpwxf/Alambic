@@ -190,11 +190,11 @@ pub const fn follow_time_micros(model: Model) -> u32 {
 /// unless the count follows the input.
 #[must_use]
 pub fn count_from(base: Count, millivolts: MilliVolts, effect: Effect) -> Count {
-    let added = millivolts * 4 / 1_000;
+    let added = i64::from(millivolts) * 4 / 1_000;
     let total = match (base, effect) {
-        (_, Effect::Set) => i64::from(1 + added),
+        (_, Effect::Set) => 1 + added,
         (Count::Gate, _) => return Count::Gate,
-        (Count::Repeats(count), Effect::Add) => i64::from(i32::from(count) + added),
+        (Count::Repeats(count), Effect::Add) => i64::from(count) + added,
         (Count::Repeats(count), Effect::Mul) => multiplied(i64::from(count), millivolts),
     };
     let bounded = total.clamp(1, i64::from(MAX_REPEATS));

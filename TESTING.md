@@ -136,7 +136,8 @@ Covers, from `crates/oc-core/tests/`:
   `Engine::tick`: the `up`+`down` chord opens and closes it without either
   button firing its own action, navigation with the buttons (across the
   categories), the left encoder (the category) and the right one (the app in
-  it), launching from the right encoder press only, the running applet keeping its
+  it), launching from the right encoder press and closing from the left one, the
+  running applet keeping its
   outputs live while the menu is up, menu input never reaching that applet, and
   app state surviving a switch away and back.
 * `replace.rs` — the page `REPLACE` through `Engine::tick` (journal/D-048):
@@ -144,6 +145,11 @@ Covers, from `crates/oc-core/tests/`:
   slot with links and on no other, `CANCEL` picked first, `KEEP` leaving the
   others reading the slot, `UNPLUG` setting their inputs to `OFF` and
   freeing their assignments, `CANCEL` and the chord changing nothing.
+* `encoder_switches.rs` — one role per encoder switch (journal/
+  D-075), through `Engine::tick`: on every page of the engine
+  and in the submenu of every applet, the right one enters or does what is
+  picked, the left one leaves to where the page was opened from; the click
+  that leaves never reaches the applet, not even as a switch held.
 * `splash.rs` — the boot animation and the gate that holds the outputs at rest
   until it finishes.
 * `audio.rs` — the voice against `f64` (the sine within one step of 2^15, the
@@ -220,7 +226,7 @@ cargo bench -p oc-core
 ```
 
 `crates/oc-core/benches/engine.rs` benchmarks, by group: `engine/` (a tick
-idle and busy), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
+idle and busy, and of four applets on the jacks or on the shared sources), `applet/` (`DIAGNOSTIC`'s update and render), `ratchet/`
 (`RATCHET`'s screen with and without the submenu), `menu/render`, `conversions/` (an ADC
 code to millivolts and millivolts to a DAC code), and `voice/`: one sample of
 each generator (`TONE`, `SUPERSAW` routed or not, `ACIDITY`, `ENTROPIC`'s
@@ -372,11 +378,19 @@ menu, the guide's frame passing its keys on. Browse the panel (the list,
 button stays where it was (`history.length` unchanged); the panel's *Back*
 walks the pages left, then shows the list of the guides, where it is
 disabled; *open in a new tab* follows the page shown.
-Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
-`ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
-on A; reload: the patches kept before the demo are still listed.
+Open `sim/?demo=ambient` and *Power on: Ambient*, every input left at
+`hand`, and **listen**: no beat, a low pad on both sides and a high one in
+the middle, each swelling over seconds and fading out before it changes its
+note, never together for long, over a breath of noise that never stops;
+reload: the patches kept before the demo are still listed.
+Open `sim/?demo=electro` and *Power on: Electro*: a kick on every eighth,
+louder where `CATALYST`'s fourth rhythm accents it, no hat; `ACIDITY`'s line
+on the sixteenths, ducking under the first rhythm.
+Open `sim/?demo=groove` and *Power on: Groove*: kick, snare on the backbeat
+and hats, the same every bar, accented hits louder, some hats left open.
 `cargo test -p xtask` builds every demo through the probe server over the
-simulator and checks it comes back from its image.
+simulator and checks it comes back from its image, steps redrawn as it plays
+included. What a demo plays is heard here, not tested.
 
 **Proves:** the simulator runs and plays in a browser, its inputs, outputs
 and storage work end to end.
@@ -706,21 +720,20 @@ With the module running and the USB cable on the Teensy (journal/D-029):
    set ratchet first 5000` prints `FIRST 2000 MS`, narrowed by `MODE FIRST`;
    `cargo probe act ratchet burst` sends a burst on B, as the left click does;
    `cargo probe get ratchet rate` reads `--` until `TR1` has had two edges.
-   CV inputs (journal/D-045): `cargo probe app supersaw` shows `CV CV1 x1.00
-   ...` on `NOTE`; `cargo probe assign supersaw detune input=cv2 effect=add`
-   prints `DETUNE CV CV2 x1.00 +0.00V -10.0..+10.0 ADD` and the screen shows
-   `+CV2` on `DETUNE` at once; with an LFO on CV2, `cargo probe assign
-   supersaw detune --center 5` sets the scale and shift that `CENTER` would,
-   and the submenu opened on the panel shows the same fields;
+   CV inputs (journal/D-045): `cargo probe app supersaw` shows `CV --` on
+   `NOTE`, as on every setting but `STEREO`; `cargo probe assign supersaw detune input=cv2 mode=add max=5`
+   prints `DETUNE CV CV2 ADD max=+5.00` and the screen shows
+   `+CV2` on `DETUNE` at once, and the submenu opened on the panel the same
+   fields;
    `cargo probe assign supersaw stereo` says it takes no CV input.
    Slots (journal/D-046, protocol 10): with `SUPERSAW` running,
    `cargo probe add ratchet` prints `@2 RATCHET` (the first empty slot; slots
    count from 1) and its mark appears left of the title; `cargo probe instances` lists the
-   four slots, `@1` with `L/MONO -> A`, `R/MONO -> B`, `SUB -> C`, `@2` with
-   `THRU -> D`, `BURST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `-`; `cargo probe select scope @4`
+   four slots, `@1` with `L -> A`, `R -> B`, `SUB -> C`, `@2` with
+   `THRU -> D`, `BRST -> OFF`, `CLOCK <- TR1`, `@3` and `@4` `-`; `cargo probe select scope @4`
    fills the last one, which gets no output (`SUPERSAW` and `RATCHET` hold
    them all);
-   `cargo probe route @1 sub=off` frees C, `cargo probe route @2 burst=c`
+   `cargo probe route @1 sub=off` frees C, `cargo probe route @2 brst=c`
    takes it, `cargo probe route @2 thru=b` is refused (`Taken`);
    `cargo probe set @2 prob 50` reaches the second app alone; `focus @1`
    shows `SUPERSAW` again, `remove @2` puts `-` in its slot and C and
@@ -784,27 +797,17 @@ still takes a value.
 *BURST* sends a burst on B; *Read what it plays* reads `RATE` (`--` until
 `TR1` has had two edges) and `SENT`.
 
-CV inputs (journal/D-045): pick `SUPERSAW`. `NOTE`'s button reads `+CV1 ▸`,
-the others `CV ▸`, `STEREO` has none. Open `DETUNE`'s (its arrow turns to
+CV inputs (journal/D-045): pick `SUPERSAW`. Every button reads `CV ▸`,
+`STEREO` has none. Open `DETUNE`'s (its arrow turns to
 `▾`, and no column above or below moves): the panel shows
-`INPUT --`, `SCALE x1.00`, `SHIFT +0.00V`, `MIN -10.0`, `MAX +10.0`,
-`EFFECT ADD`. Choose `CV2`: the button reads `+CV2` and the module's screen
-marks `DETUNE` `+CV2` at once; type `x0.50` in `SCALE`, Enter: `set`;
-`-12` in `MIN`, Enter: `error`, refused (the submenu stops at −10 V), the
+`INPUT --`, `MODE SET` and four operations, `OP1` to `OP4`, at `--`. Choose
+`CV2`: the button reads `=CV2` and the module's screen marks `DETUNE` `=CV2`
+at once; type `mult 0.5` in `OP1`, Enter: `set`, and `MULT 0.50` there;
+`mult 3` in `OP2`, Enter: `error`, refused (the submenu stops at ×2), the
 field back at its value. Open the module's own submenu on `DETUNE`: the
-same fields. Close the panel with its button: the screen keeps `+CV2`, and
+same fields. Close the panel with its button: the screen keeps `=CV2`, and
 reopening it shows the same fields. Do the same on one of `RATCHET`'s and
 one of `TONE`'s settings: the same panel.
-
-`CENTER` in the panel: put an LFO on `CV2` (a few volts, under 1 Hz), set
-`DETUNE`'s `INPUT` to `CV2` and `EFFECT` to `SET`, leave `5` s and click
-`CENTER`. The button greys for five seconds, then the status reads
-`centered on … readings` and `SCALE` and `SHIFT` show new values, the same
-ones the module's own submenu shows; the `CV` bar of the submenu now spans
-the setting's range. `cargo probe assign supersaw detune --center 5` under
-the same LFO gives the same values within a step. Unpatch the LFO and click
-again: `error: CV2 moved … mV, less than the 100 mV CENTER needs`, and
-nothing changes. A stream started from the page stops after a `CENTER`.
 
 ### 9.2 — CV inputs
 
@@ -906,8 +909,9 @@ in which case run it again:
 9. **The trigger delay** (journal/D-053). In `SETUP`, `TRIG DELAY` turned to
    `20.0ms`: `MELODY` (point 8's patch) still steps once per clock, each step
    20 ms late (a scope on its `GATE` against `TR1`), at 120 BPM sixteenths
-   as well (a delay longer than half the period). `EXIT` puts back what was
-   in force; `SAVE` keeps it across a power cycle. The same clock routed
+   as well (a delay longer than half the period). The left click leaves
+   and puts back what was in force; `SAVE` keeps it across a power cycle. The
+   same clock routed
    internally (`RATCHET`'s `THRU` into `MELODY`'s `CLOCK`) is late by as
    much.
 10. **The CV inputs converted by the hardware** (journal/D-055). The boot
@@ -960,24 +964,45 @@ SPAN` with `SYNC ON` and `SPAN ×1`: the repeats sit within each step, evenly
 at `0.0`, crowding towards its end below 0, towards its start above; compare
 both modes by ear. Then check `GATE` (repeats only while `TR1` stays high),
 `PASSTHRU OFF` (four edges on `TR3`), `PROB 50%` (about half the repeats, on
-their places), and an input: click the right encoder on `FIRST`, turn
-`INPUT` to `CV2`, then put a volt on `CV2`: the `CV` bar's block moves to
-+1 V, the frame's top edge shows the interval halved (and so do the repeats
-once the submenu is closed: click again), the `VAL` bar a band
-from the panel's 100 ms to it. In the submenu, set `SCALE` to x0.50 (the
-`CV` bar's block and band shrink to +0.5 V, the reading's stroke stays at
-+1 V; the interval now about 71 ms), `MAX` to +0.5 V (a bracket on the `CV` bar; back
-near 71 ms whatever the volt above), then `SCALE` back to x1.00, `MAX` to
-+10 V and `EFFECT MUL` (with 5 V on `CV2` the interval stays 100 ms; with
-2.5 V, 50 ms); the main screen shows `100 MS *CV2`, and with `SET`, `=CV2`
-alone. Then `CENTER`: back to `ADD`, put an LFO on `CV2`, reopen the
-submenu, let it swing a few cycles, pick `CENTER` and click: the `CV` bar's
-signal swings about 0 V, the `VAL` bar's band either side of the panel's
-value. Halve the LFO's level (or change its waveform to a narrower one),
-wait 4 s for the range seen (the line along the top of the `CV` bar) to
-shrink, and click again: the scale doubles. Note the readings at the LFO's extremes: the inputs read about
+their places), and an input (journal/D-035): click the right encoder on
+`FIRST`. The page takes the whole screen, its frame's top edge reading `FIRST`
+and the interval. Turn the source to `CV2` and, a line below, `MODE` to
+`ADD`, then put a volt on `CV2`: at the right, `IN` and `OUT` rise to +1 V, the
+top edge shows the interval halved (and so do the repeats once the page is
+closed, by the left encoder's click), and at the bottom the cursor leaves the
+stroke that marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
+(a new `--` appears below): the line is lit from end to end, an arrow before its
+value, which `MODE` and a `CV` do not have. Click it: the value alone is lit, the
+arrow now pointing up and down; turn it
+to `x0.50`: `IN` still reads +1.0, `OUT` +0.5, the interval about 71 ms. The line
+of `OUT` does not come down with it: each has its own scale, fitted to it, and a
+steady level that is turned goes one way, then jumps back as its scale moves on.
+Click the left encoder: the whole line is lit again, the page still open.
+On the next line, `MAX` at +0.50V: still about 71 ms whatever the volt
+above. Turn both back to `--`, the lines closing up, and `MODE` to `MULT`
+(with 5 V on `CV2` the interval stays 100 ms; with 2.5 V, 50 ms); the main
+screen shows `100 MS *CV2`, and with `SET`, `=CV2` alone. Fill the four
+operations: no fifth line is offered, the list shows three of them and scrolls
+to the fourth, the bar at its left following. Then, none left and back to
+`ADD`, put an LFO on `CV2` and reopen the page: its wave enters from the right
+and fills the width in 4 s, its lowest and highest level written over it. It
+fills the height too: all of it but a row or two for an LFO over the inputs'
+whole range, at least half for one that swings over a volt, and so does `OUT`
+whatever `MULT` or `ADD` you give it, as long as it swings over a volt itself
+(reopen the page after changing the LFO's level: the scale narrows only 8 to
+16 s later). Slow the LFO down to a cycle of 6 s: once the first is over, the
+scale, which the dotted 0 V line shows, stays put. A steady level is a still line about the middle, up to a
+quarter of the height off it: note if it trembles or jumps.
+Add `MAX` at +1.00V: the crests of `OUT` are cut flat, its highest level reads
++1.0. Halve the LFO's level (or change its waveform to a narrower one): within
+4 s the levels of `IN` follow. With a trigger of a few milliseconds in place of
+the LFO, every pulse shows, one column wide, or two when it falls across their
+edge. Turn `SRC` to another input: its trace starts alone, at its own level,
+with no stroke down to 0 V. On `WEAVE` too the trace fills the
+width (its steps share the memory the trace is kept in). Say whether the traces
+and their levels read at a glance on the module's screen. Note the readings at the LFO's extremes: the inputs read about
 −3.3 V to +6.7 V with the factory calibration, so a wider LFO is clipped
-there before any `SCALE`. With a
+there before any operation. With a
 steady clock on `TR1`, the title bar shows its rate (120 BPM for a trigger
 every 500 ms); set `SYNC ON` and `FIRST` to `/4`: the repeats on `TR3` come a
 quarter of the clock's period apart from the second trigger on. On the
@@ -1047,7 +1072,7 @@ longer touches the bus. `cargo xtask flash`, then:
 5. `TONE`, by ear then with a tuner on the sine (A): every note from C1 to
    C8 sounds at its own pitch, C5 and above included. Inputs unplugged, the
    sine is clean (no input at start). Give `NOTE` `CV1` (right encoder's
-   click, `INPUT` to `CV1`): a volt raises the pitch an octave, the title
+   click, the source to `CV1`, `ADD`): a volt raises the pitch an octave, the title
    row's note an octave up, its cents unchanged.
 
 Record the values; with `oled-spi-8mhz`, repeat 1 and 2 (`frame` longer).
@@ -1070,12 +1095,13 @@ step's end) and `docs/plan/avancement/etape-7.md`.
    50 down to 5 %: from the square to a thin, nasal pulse, about as loud.
    `LEVEL` is on the second page.
 4. Inputs unplugged, `DETUNE` at 100 %: the seven bars stay still (an input
-   nobody assigned moves nothing). `NOTE`'s `CV1`: a volt raises the pitch
+   nobody assigned moves nothing), and the pitch too. Give `NOTE` `CV1`
+   (right encoder's click, the source to `CV1`, `ADD`): a volt raises the pitch
    an octave (the header's note an octave up, its cents unchanged); a tenth
    of a volt, 120 cents (`A2 + 0c` becomes `A#2 +20c`). Assign `CV2` to
-   `DETUNE` (right encoder's click, `INPUT` to `CV2`): a volt adds 20 %:
+   `DETUNE` (right encoder's click, the source to `CV2`, `ADD`): a volt adds 20 %:
    the line shows the
-   panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MUL`: A follows it.
+   panel's `60%` and `+CV2`, the submenu's top edge the `80%` played. Assign an envelope on `CV4` to `LEVEL` with `MULT`: A follows it.
 
 Before the module, `cargo run -p oc-core --example aliasing --release -- <dir>`
 gives the folding, the clipping and the difference from an ideal supersaw,
@@ -1089,7 +1115,7 @@ Results on the TLM module: `docs/plan/avancement/etape-8.md`.
 
 1. `scripts/profile-supersaw.sh` (or `cargo probe stats`) just after a
    restart, in three cases: **A**, A2, `DETUNE` 0 %, `NOTE` without an input
-   (its `INPUT` at `NONE`); **B**, C8, `DETUNE` 100 %, `NOTE` without an
+   (its source at `NONE`); **B**, C8, `DETUNE` 100 %, `NOTE` without an
    input (the worst case per sample: the `PolyBLEP` correction runs on about
    2 f / fs of the samples of each voice); **C**, as B with a fast LFO or
    noise into `CV1` on `NOTE` (`ADD`), so the parameters change every tick.
@@ -1160,7 +1186,7 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 6. `TR2`: a trigger arms the sequence (`--` in the title, the note held),
    the next clock plays step 01.
 7. `CV1` at +1 V: A does not move (no input at start). Give `TRANSPOSE`
-   `CV1` in its submenu (right click, `INPUT` to `CV1`, `ADD`): from the
+   `CV1` in its submenu (right click, the source to `CV1`, `ADD`): from the
    next clock A plays an octave up, `+CV1` beside `TRANSPOSE`.
 8. Left encoder click: `EDIT`; turn the left encoder to a step, the right
    one: its mark moves and, when it plays, A follows.
@@ -1180,49 +1206,52 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
 1. `MELODY` in slot 1, a clock on `TR1`; the focus stepped to slot 2 and
    `SUPERSAW` picked in the menu there; its routing page: no jack left,
    every port `OFF`. On `SUPERSAW`'s screen,
-   the right click on `NOTE`, `INPUT` turned past `CV4`: `1:NOTE`, then
+   the right click on `NOTE`, the source turned past `CV4`: `1:NOTE`, then
    `1:CH1`, `1:CH2`, `1:GATE`, and no further: `SUPERSAW`'s own ports, which
    carry sound, are not offered.
-   `1:NOTE` picked: the submenu shows `INPUT` alone and `ASSIGNED`, the
-   left encoder picks nothing else. Closed: the row reads `=1:NOTE`, no
-   note of its own.
+   `1:NOTE` picked: the submenu shows `1:NOTE`, `MODE SET` and a line `--`.
+   Closed: the row reads `=1:NOTE`, no note of its
+   own.
 2. `MELODY`'s `NOTE` routed to A, a tuner on A and another on the jack
-   `SUPERSAW` is given (route `L/MONO` to B, freeing it on `MELODY`'s
+   `SUPERSAW` is given (route `L` to B, freeing it on `MELODY`'s
    page): the two show the same notes, step by step, with no lag heard;
    `SUPERSAW`'s own `NOTE` no longer matters.
 3. `MELODY`'s `NOTE` back to `OFF`: `SUPERSAW` still plays the melody.
 4. `MELODY` replaced by `-`: `SUPERSAW` holds its panel note (the
    input reads 0 V: C4), the row `=1:--`.
 5. From the host: `cargo probe assign @2 note input=1:note` sets it and prints
-   `1:NOTE`, `scale=0.5` is refused (nothing to shape), `input=2:sub` (its
-   own slot) is refused; the browser page's
+   `1:NOTE SET`, `mult=0.5` halves it,
+   `input=2:sub` (a sound) is refused; the browser page's
    input list offers `1:NOTE` to `1:GATE` for `SUPERSAW`, and its routing
    table draws each port's pictogram as the module's routing page does (a
    sine for a sound, a staircase for a level, a pulse for a trigger).
 
 6. Internal clock: `RATCHET` in slot 1 on `TR1`, `MELODY` in slot 2, its
-   routing page: `CLOCK` turned past `TR4` reads `1:THRU`, then `1:BURST`,
-   and no further. `CLOCK <- 1:THRU`, a clock on `TR1` only: `MELODY`
-   steps on each one; `1:BURST`, it steps on every trigger of the burst.
+   routing page: `CLOCK` turned past `TR4` reads `1:THRU`, `1:BRST`, then
+   `MELODY`'s own `2:NOTE` to `2:GATE`. `CLOCK <- 1:THRU`, a clock on `TR1` only: `MELODY`
+   steps on each one; `1:BRST`, it steps on every trigger of the burst.
    `RATCHET` replaced by `-`: `MELODY` stops. `RESET` turned all the
    way down reads `OFF`: a trigger on `TR2` no longer resets `MELODY`.
-   `cargo probe route @2 clock=1:burst` sets it; `instances` prints
-   `CLOCK <- 1:BURST`.
+   `cargo probe route @2 clock=1:brst` sets it; `instances` prints
+   `CLOCK <- 1:BRST`.
 
-### 9.3k — Freeze (journal/D-049)
+7. A port shaped: `MELODY` in slot 1 clocked, `SUPERSAW` in slot 2, `NOTE`
+   on `1:NOTE`, `MODE` turned to `ADD` and an operation `MULT x0.50`: the row
+   reads the panel's note and `+1:NO` beside it; the melody is heard around
+   that note, its intervals halved.
+8. An app on itself: `CONTOUR` alone, `MODEL AD`, `DECAY` about a second,
+   a trigger on `TR1`: it plays once. Another, and before its end the routing
+   page's `GATE` turned past `TR4` to `1:EOC`: it starts again at each end,
+   with nothing on `TR1`.
+
+### 9.3k — The right encoder's long press (journal/D-049)
 
 1. `SUPERSAW` on A, listened to. A short right click opens `NOTE`'s submenu
-   on its release, not on the press; held, nothing opens.
-2. Right encoder held a second: the title bar turns to inverse video, the
-   sound does not change. `DETUNE`, `MIX` and `LEVEL` turned far: still
-   unheard; `down`, the menu chord and a long `up` do nothing.
-3. Right encoder held again: nothing changes while held; on its release
-   every change is heard at once, the title bar back to normal, the
-   setting picked as it was left.
-4. `MELODY` clocked: frozen, into the step editor (left click), a few notes
-   turned and a long right press there draws a note (no publishing); out of
-   the editor, the melody plays on unchanged; the next long press publishes
-   the steps, the loop going on from where it was.
+   on its release, not on the press. Held a second, then released: nothing
+   opens, nothing changes on the screen nor in the sound.
+2. `MELODY` clocked, into the step editor (left click): a long right press
+   draws a note, heard when the step comes round. The same in `NOTES` and
+   `WEAVE`.
 
 ### 9.3l — Patch file (journal/D-050)
 
@@ -1273,9 +1302,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
 1. `WEAVE` in slot 1, a clock on `TR1`, a pulse a beat; `NOTES` in slot 2,
-   its routing page: `CLOCK <- 1:OUT1`, `RESET <- TR2`, `GATE <- 1:OUT2`
-   (`WEAVE`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
-   `TRIG2`).
+   its routing page: `CLOCK <- 1:TRG1`, `RESET <- TR2`, `GATE <- 1:GAT1`.
    `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
    `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
    note for note (`MELODY` beside it, on the same clock, to compare).
@@ -1284,7 +1311,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    200 Hz. Same with a quantiser or a digital voice that samples on the
    gate.
 3. `WEAVE`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
-   no `TRIG1` pulse on a rest and `ACC1` still while `GATE1` is shut; `LEGATO
+   no `TRG1` pulse on a rest and `ACC1` still while `GAT1` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
 4. `VARIATION 100%`, `GRID 1/2`: some steps absorbed; `NOTES` falls behind
@@ -1295,32 +1322,32 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
-7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `WEAVE` keeps drawing
-   (`CHANGE 100%` on it too): the rhythm still changes.
-8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
+7. `NOTES` at `CHANGE 0%`: its notes repeat; `WEAVE` at `CHANGE 100%` keeps
+   drawing: the rhythm still changes.
+8. `WEAVE`'s `TRG1` on A and `TRG2` on D, as at start, on a two-channel scope,
    `DENSITY 50%`, `VARIATION 100%`, `GRID 1/16`: at start (`SHIFT`,
-   `FACTOR 2` 1) `TRIG2` takes `TRIG1`'s durations one step later within
-   each group, about as many pulses as `TRIG1`, its rests elsewhere;
-   `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` on an even grid, some of its
-   pulses between two of `TRIG1`'s, the group's first clock for both when
-   both play there; `MODIFY FILL`, `FACTOR 2` 0: `TRIG2` pulses on every
-   step `TRIG1` leaves, never with it; `FACTOR 2` 15: on a few of them;
-   `FACTOR 3` 0 too, `OUT3` `TRIG3`: `TRIG2` and `TRIG3` the same rests at
+   `FACTOR 2` 1) `TRG2` takes `TRG1`'s durations one step later within
+   each group, about as many pulses as `TRG1`, its rests elsewhere;
+   `MODIFY CONTRAST`, `FACTOR 2` 0: `TRG2` on an even grid, some of its
+   pulses between two of `TRG1`'s, the group's first clock for both when
+   both play there; `MODIFY FILL`, `FACTOR 2` 0: `TRG2` pulses on every
+   step `TRG1` leaves, never with it; `FACTOR 2` 15: on a few of them;
+   `FACTOR 3` 0 too, `ACC1` to `OFF` and `TRG3` on C: `TRG2` and `TRG3` the same rests at
    0, other ones at 8. A tempo up to a clock of 200 Hz:
    no step lost but those absorbed less than 2 ms after the last on their
    own port.
-9. A clock of 50 % on `TR1`: each `TRIG1` pulse as wide as the clock's,
+9. A clock of 50 % on `TR1`: each `TRG1` pulse as wide as the clock's,
    falling before the next step on every step, the short ones of
-   `VARIATION 100%` included; a trigger clock of 1 ms: `TRIG1` 1 ms wide.
+   `VARIATION 100%` included; a trigger clock of 1 ms: `TRG1` 1 ms wide.
 10. In the editor, a step's duration turned down past one unit: the title
-    reads `0/4` (at `GRID 1/4`), the step's column narrows to a pixel, no `TRIG1` nor
-    `GATE1` on it, the group still ending on the clock; every step of a
+    reads `0/4` (at `GRID 1/4`), the step's column narrows to a pixel, no `TRG1` nor
+    `GAT1` on it, the group still ending on the clock; every step of a
     group at `0/4`: the group silent, no bar over it.
 11. In the editor, a step clicked round: `ACCENT`, `SILENCE`, `NORMAL`
     from a plain step, then a fourth click gives it back as drawn, at any
-    `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
-    for `TRIG1` leaves `TRIG2` there more often silent, never every time
-    across the steps; at `DENSITY 100%` `TRIG2` still plays it.
+    `DENSITY`. `TRG2` on D, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
+    for `TRG1` leaves `TRG2` there more often silent, never every time
+    across the steps; at `DENSITY 100%` `TRG2` still plays it.
 12. The heaviest load (journal/D-073, R13): four `WEAVE` on one
     clock, aligned by loading their patch, each `LENGTH 32`, `GROUP 32`,
     `GRID 1/64T`, `FLOW 60%`, `MODIFY CONTRAST`, `CHANGE 100%`;
@@ -1332,13 +1359,14 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 
 ### 9.3o — Patches on the module (journal/D-060)
 
-1. Hold `down` one second: the global page lists `PATCH SAVE/LOAD`,
-   `PATCH RESET`, `SETUP`, `CALIBRATE`, `SCREENSAVER` and `EXIT`, and `SETUP`
-   no longer has a `CALIBRATE` line. The right encoder's click does nothing on this page;
-   the left encoder's on `EXIT` goes back to the applet. Click
-   `PATCH SAVE/LOAD` with the left encoder: eight lines `1 ----` to `8 ----`,
-   then `EXIT`, which the left encoder's click leaves and the right one's
-   does not.
+1. Hold `down` one second: the global page lists
+   `CLOCK & PARAMETERS`, `PATCH SAVE/LOAD`,
+   `PATCH RESET`, `SETUP`, `CALIBRATE` and `SCREENSAVER`, no `EXIT`,
+   and `SETUP` no longer has a `CALIBRATE` line. The left encoder's click
+   goes back to the applet from any line. Click
+   `PATCH SAVE/LOAD` with the right encoder: eight lines `1 ----` to `8 ----`;
+   the left encoder's click goes back to the global page and leaves the slot
+   as it was.
 2. Set a patch by hand (two applets routed into each other, a CV assignment,
    `MELODY` or `NOTES` steps edited). On slot 1, `SAVE`: `PATCH SAVED`, the
    line reads `1 PATCH 1`; the outputs rest a few milliseconds, no more; the
@@ -1349,14 +1377,14 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
    second click writes. `DEL` asks the same way and empties the line.
 5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
-   video; turn the right encoder and click it to write letters; the actions
-   take the left encoder's click, the right one's doing nothing there: `DEL`
-   takes the last letter off, `RENAME` stores the name, `CANCEL` leaves it as
-   it was.
+   video; turn the right encoder and click it to write letters; its click does
+   the actions too: `DEL` takes the last letter off, `RENAME` stores the name,
+   `CANCEL` leaves it as it was, and so does the left encoder's click, from
+   `RENAME` as from a letter.
 6. Power-cycle: the boot log reads `patch 1 loaded` and
    the module plays the patch last loaded or saved. With every slot deleted,
    it starts with every slot empty.
-7. `PATCH RESET` on the global page, clicked with the left encoder: `SURE?`,
+7. `PATCH RESET` on the global page, clicked with the right encoder: `SURE?`,
    a turn cancels it, a second click empties every slot (`-`), `PATCH RESET`
    shown on screen; the patch page still lists every patch, and a power cycle loads
    the last one again.
@@ -1404,7 +1432,8 @@ a scope.
    `WALK` wandering wider, `LFSR` from a buzz to a hiss, `DUST` from clicks
    to pings. No click when a setting moves. `GRIT`: crackle thickening with
    `DENSITY`. The first page shows only what each takes.
-3. Filter: `LP`, `BP`, `HP` swept by `CV1` (at one volt per octave), `RESO`
+3. Filter: `LP`, `BP`, `HP` swept by `CV1` (given to `CUTOFF`, its submenu's
+   `MODE` at `ADD`: one volt per octave), `RESO`
    from 0 to 100 %: the peak sharpens to a whistle, never blows up, never
    sticks once `RESO` comes down; the level of a noise stays about even.
 4. `COLOR`, `FILTER` at `OFF`: `SLOPE` from `BROWN` to `VIOLET`, the
@@ -1415,7 +1444,8 @@ a scope.
    it as it moves; a held colour shows its levels in steps; a band-pass
    stands as a hill that moves with `CV1`; a `CLUSTER` at `SHAPE` 0 shows
    two bars at the ends of the histogram, `GRIT` one in the middle.
-6. The new algorithms: `BAND` follows a V/oct sequence on `CV2` in tune,
+6. The new algorithms: `BAND` follows a V/oct sequence on `CV2`, given to
+   `FREQ` with `ADD`, in tune,
    `WIDTH` from a whistle to a hiss; `METAL` at `SUSTAIN` 100 % rings
    without blowing up at any `FREQ`; `CHAOS` from two levels to noise as
    `SHAPE` rises; `VELVET` smooth; `BYTE` with `FREQ` near 8 kHz plays its
@@ -1423,8 +1453,8 @@ a scope.
    buzzing. `CRUSH`: the histogram in steps. `LOOP`: a pitch at its rate.
 7. `TRIG` and `DECAY`: a clock on `TR1`, `DECAY` 64 ms: a hat or a snare,
    no click at the strike; `DECAY` `OFF`: the noise plays on.
-8. `RANDOM` on B into a scope: a new level 0–5 V at `RND RATE`, or at each
-   `TRIG` at `TRIG`; `ACIDITY` in another slot, its `RESO` on `1:RANDOM`:
+8. `RAND` on B into a scope: a new level 0–5 V at `RND RATE`, or at each
+   `TRIG` at `TRIG`; `ACIDITY` in another slot, its `RESO` on `1:RAND`:
    the resonance follows.
 
 ### 9.3q — Recorder (journal/D-062)
@@ -1507,7 +1537,11 @@ or voltmeter, a gate/clock source on `TR1`.
 `RATCHET`'s source at 120 BPM in sixteenths, gates of about 50 %), A to D
 into drum voices or a scope.
 
-1. Defaults: four on the floor on lane 1, lanes 2 to 4 one, two and three
+1. Defaults: the routing page lists `TRG1`, `ACC1`, `TRG2`, `ACC2` and so on,
+   `LOOP` last; `TRG1` is on A and `ACC1` on B, where it stays low (no two
+   lanes hit together yet), the others `OFF`. There,
+   `ACC1` to `OFF`, then `TRG2` to B, `TRG3` to C and `TRG4` to D, for the
+   steps below. Four on the floor on lane 1, lanes 2 to 4 one, two and three
    steps later: A to D fire in turn, a sixteenth each, each gate as long as
    the clock is high. The title reads the step (`01/16` to `16/16`) and the
    tempo; the lanes at the bottom show each hit, the reached step in inverse
@@ -1525,12 +1559,12 @@ into drum voices or a scope.
    `MODIFY MASK`, `BANK NUMERIC`, `PRIME 72`, every `FACTOR` at 0: lanes 1
    and 2 play the pattern, lane 3 only its hits on steps 1–4 and 9–12, lane 4
    on steps 1–2 and 13–16.
-4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; `OUT4` to
-   `ACC2`: D fires on the backbeat's first hit of each bar only (it meets four
+4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; on the
+   routing page, `TRG4` to `OFF`, then `ACC2` to D: D fires on the backbeat's first hit of each bar only (it meets four
    on the floor; the next is plain). The lanes show the accented hits as full
    bars. `ACCENT OFF`: D stays silent.
-5. Internal clock: `NOTES` in slot 2, `CLOCK <- 1:OUT3`, `RESET <- 1:OUT4`
-   with `OUT4` on `LOOP`: `NOTES` moves on lane 3's hits only and returns to
+5. Internal clock: `NOTES` in slot 2, `CLOCK <- 1:TRG3`, `RESET <- 1:LOOP`,
+   which no jack gets: `NOTES` moves on lane 3's hits only and returns to
    its first step with `PRIME`'s.
 6. CV: assign `FACTOR 1` to `CV1` (`SET`) and sweep 0 to 5 V: lane 1 walks
    through the sixteen factors, three a volt. `PRIME` on `CV2`: ten patterns
@@ -1544,7 +1578,7 @@ into drum voices or a scope.
 A patch of several applets playing (outputs into a scope, clocks on the
 trigger inputs), the screensaver started over it.
 
-1. Hold `down`, pick `SCREENSAVER` with the left encoder, click: the still's
+1. Hold `down`, pick `SCREENSAVER` with the left encoder, click the right one: the still's
    gourd, its liquid and the fire, moving smoothly at 20 frames a second, no
    tearing, no band out of step. The outputs and their timing on the scope do
    not change from what they were under the applet's screen.
@@ -1574,7 +1608,7 @@ trigger inputs), the screensaver started over it.
 ### 9.3u — Mortar (journal/D-072)
 
 `MORTAR` from the app menu (`SOUND`), A into a mixer or headphones amp,
-triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
+triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 
 1. Defaults (`808`, G1, `DECAY` 0.8 s): each trigger a round kick on A, no
    click on a retrigger, silent between hits. The picture under the settings
@@ -1587,8 +1621,8 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    `HARD` with `TONE` 100 %, a buzzing, folded kick; `LAYER` with `TONE`
    from 0 to 100 %, the punch climbing from one octave to four above the
    sub; `SIMMONS` with `CLICK` 50 % and `TONE` 100 %, a falling "pew".
-   `BASS` with `DECAY` 2 s, `NOTE` moved between hits by a sequencer's CV:
-   each hit glides from the last pitch; after a pause, it starts on its own.
+   `BASS` with `DECAY` 2 s, `NOTE` moved between hits by a sequencer's CV
+   (`MODE` at `ADD`, or its notes are counted from C4): each hit glides from the last pitch; after a pause, it starts on its own.
    `RESONANT`, `DECAY` 2 s, triggers at 16 Hz: the hits swell rather than
    restart, never past `LEVEL`.
 3. `DECAY` 20 ms to 4 s; `SWEEP` 0 to 48 ST: the picture redraws within a
@@ -1597,9 +1631,9 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 4. Accent: `ACCENT` 100 %, accents every other hit: the plain ones half as
    loud. A scope on A: no peak above `LEVEL`, `DRIVE` and `CLICK` at 100 %
    included.
-5. Three drums: `CATALYST` in slot 1, its `OUT1` to `OUT4` routed `OFF` on
+5. Three drums: `CATALYST` in slot 1, its `TRG1` and `ACC1` routed `OFF` on
    the routing page (other instances still read them); three `MORTAR` in
-   slots 2 to 4, `OUT` on A to C, `TRIG` on `1:OUT1`, `1:OUT2`, `1:OUT3`:
+   slots 2 to 4, `OUT` on A to C, `TRIG` on `1:TRG1`, `1:TRG2`, `1:TRG3`:
    three lanes of kicks, in time with the clock.
 6. Cost: `cargo probe stats --fresh 6` with one `MORTAR`, then four, on
    `SIMMONS` (the costliest per sample) then `HARD`: `voice` under 2 µs per
@@ -1612,6 +1646,74 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 7. A patch saved with `MORTAR` in a slot, a few hits played, then the patch
    loaded again (`PATCHES`): no kick at the load, the next trigger plays.
    `LEVEL` under a fast LFO (`Mul`) during a long hit: no 1 kHz buzz.
+
+### 9.3v — Shared sources (journal/D-074)
+
+1. The internal clock: `RATCHET` in slot 1, `BRST` on A, a scope on it. Its
+   routing page (long `up`): `CLOCK` turned past `TR4` reads `CLKx1`, then
+   `RST`. On `CLK`, a line `RATIO x1` comes under the row, an elbow tying it
+   to that row, gone again on `RST`. The left encoder's next detent picks it;
+   turned to `x4`, A gives eight bursts a second, with nothing plugged into
+   `TR1`.
+2. The clock's page from there: the right click on the row opens `CLK`; `BPM`
+   turned from 120 to 60 halves what A gives as it turns. The left click
+   comes back to `RATCHET`'s routing page, the same row picked, and another to
+   its screen, no burst fired. The same page from a long `down`,
+   `CLOCK & PARAMETERS`, a right click on `CLK`: its left click goes
+   back to `SHARED PARAMETERS`, then to the global page.
+3. An external clock: a square wave at 2 Hz on `TR1`, `SOURCE` on `TR1`,
+   `PPB` 1: the scope shows four bursts a period, the first on the edge.
+   The wave unplugged: A stops within four periods; plugged back, it starts
+   on an edge. The wave's rate moved slowly between 1 and 4 Hz for a minute:
+   still four bursts a period.
+4. Phase and reset: `MELODY` in slot 2 on `CLKx4`, `RATCHET` on `CLK`;
+   `RESET` of the clock on `TR2`, `MELODY`'s `RESET` on `RST`. A trigger on
+   `TR2` in the middle of a beat: both start again together, `MELODY` from
+   its first step.
+5. No pulse lost: `SOURCE` on `TR1`, a clock at 24 pulses a beat and 120 BPM
+   (48 Hz), `PPB` 24, `MELODY` 16 steps on `CLKx4` beside the source's own
+   sixteenths on a scope: in phase after ten minutes.
+6. A number shared: `MELODY` and `WEAVE` in slots 1 and 2, both on `CLKx4`,
+   `LENGTH` of each set to `G1:NEW` in its submenu, the right click there,
+   `KIND` on `NUM`, `VALUE` 16, the left click. Both loop over 16 steps;
+   `G1` turned to 12 from `SHARED PARAMETERS`: both over 12.
+7. A gate's length: `ACIDITY`'s `GATE` on `G2`, an `ENV` in `MODE TRIG`, `IN`
+   on `CLKx4`, `ATTACK` and `DECAY` at 0: `HOLD` turned from 20 to 100 ms
+   lengthens each note, heard, and seen on its port `OUT` with a scope. At
+   200 ms, longer than a step, every note is still struck. On the page of
+   `G2`, `RATIO` is set in under `IN`, tied to it by an elbow.
+8. A modulation made on the spot: `ACIDITY`'s `CUTOFF`, its submenu, the
+   input turned to the free cell, `KIND` on `LFO`, `SYNC` on `CLK`, `RATE`
+   `/4`: the filter sweeps once a bar; the left click is back in the submenu,
+   an operation `MULT` then sets how deep.
+9. A CV held, then opened: the clock's `RESET` back to `OFF`, `ACIDITY`'s
+   `GATE` on `TR2` and its `ACC` on `OFF`; an external sequencer's CV on CV1
+   and its clock on TR2; `NOTE` on `G4`, an `S&H` of `CV1` by `TR2`,
+   `TRIG DELAY` at 1 ms: the same notes as `NOTE` on `CV1`, none taken from
+   the step before over 200 steps. Then `G5` an `ENV` on `TR2`, `G6` an `LFO`
+   with `SYNC` `FREE` at 8 Hz and `G7` a `VCA` of `G6` by `G5`, `CUTOFF` on
+   `G7`, `MODE` at `ADD`: the wobble comes and goes with each step, round the
+   panel's cutoff.
+10. Saved and reached from the host: `PATCH SAVE/LOAD`, `SAVE`, `PATCH RESET`
+   (`cargo probe global` lists eight `KIND=OFF`, `cargo probe clock` says
+   `120 BPM`), then `LOAD`: both list what they did before, and the module
+   plays as before. The same through `cargo probe save shared.toml`, a reset
+   and `cargo probe load shared.toml`, with nothing said skipped; `[clock]` and
+   a `[[global]]` per cell in use read as their pages do. `cargo probe global
+   g1 value=8` changes both sequencers of step 6 at once. The web page's
+   *Clock and cells*: the same values, one changed there heard at once, its
+   `KIND` changing the settings beside it. A patch saved on the module by
+   version 0.8.0 reads `????`, `LOAD` not offered, and stays in its slot; the
+   file that version's `cargo probe save` made of it loads with this one's,
+   its names changed and `RECORDER`'s two inputs written as `README.md`
+   ("Patches") says, with nothing skipped but what it names.
+11. The cost: four apps playing (`MELODY`, `WEAVE`, `ACIDITY`, `CONTOUR`),
+   first on the jacks: a clock on TR1 for their `CLOCK`s and `GATE`s, eight
+   settings assigned to the CV inputs; `cargo probe stats`. Then the same on
+   the shared sources: `CLKx4`, and those settings on the eight cells, an
+   `LFO` on `CLK`, an `ENV`, an `S&H` and a `VCA` among them;
+   `cargo probe stats` again. The longest tick stays under 1 ms, no tick late,
+   no audio dropout; note the difference.
 
 ### 9.4 — Calibration
 
@@ -1653,28 +1755,38 @@ its sleeve, so the sign reads directly.
 5. In **RAMP** mode, confirm on a scope or by ear (through a VCA/audio
    interface) that the four outputs are a saw wave roughly a quarter-period
    apart, per Level 1's `the_four_ramp_channels_are_a_quarter_period_apart`.
+6. The switches' roles (journal/D-075): `CONTOUR` in a slot,
+   `ENV` on A, a scope on it. The right encoder's click on `ATTACK` opens its
+   submenu, the left one's closes it. Open the app menu, the routing page, then
+   the global page, and leave each with the left encoder, held half a second as
+   it closes the page: A stays at rest. Pressed again on `CONTOUR`'s screen, it
+   opens the gate.
 
 ### 9.5b — System settings
 
 1. Hold `down` one second: the global settings page opens (journal/D-054),
    the app still playing; hold it again, it closes; the app menu no longer
-   lists `SETUP`. Open the page again and click the left encoder on
+   lists `SETUP`. Open the page again and click the right encoder on
    `SETUP`: the settings screen opens and the app keeps playing behind it
    (journal/D-026, revision of 2026-12-04). `SAVE` may cut the outputs for
    a few milliseconds while it writes the flash, no more.
 2. On `CONTRAST`, turn the right encoder: the panel brightens and dims at
    once. On `SCR ROTATE`, one detent turns the whole picture upside down; on
    `SCR SHIFT`, the picture moves sideways one column per detent.
-3. On `ENC LEFT`, reverse the left encoder, click `EXIT` with the left
-   encoder (the right one's click does nothing there): nothing is kept.
-   Do it again and click `SAVE`: in the diagnostic applet (picked from the
+3. On `ENC LEFT`, reverse the left encoder, then click it there: the global
+   page is back, and nothing is kept. Do it again, and click `SAVE` with the
+   right encoder: in the diagnostic applet (picked from the
    app menu) the left encoder
    now moves the channel selection the other way, the screen shows
    `SETTINGS SAVED` for a second and a half, and the USB log prints
    `settings saved`. Power-cycle: the setting is still there, and the boot
    log reads `settings: Loaded`.
 4. Power-cycle holding the left encoder switch until the splash screen ends:
-   the calibration wizard opens. Power-cycle holding `up` + `down`: they
+   the calibration wizard opens, and stays open as the switch is let go; a
+   click of it then goes to the applet. From `CALIBRATE` on the global page,
+   step to output A's −3 V and turn the right encoder: the left one's click
+   asks, `PUSH L AGAIN TO LEAVE`, a turn stays, two clicks in a row go back to
+   the global page, the output as before. Power-cycle holding `up` + `down`: they
    open in `SAFE MODE`, upright and with the encoders as wired, and the app
    menu does not open.
 
@@ -1687,8 +1799,8 @@ its sleeve, so the sign reads directly.
    values): a quick spin of the right encoder crosses the range in a turn
    or two, a slow turn moves a semitone a detent, and slowing down mid-spin
    gives single steps at once. `LEVEL` (31 values) and any list of names
-   (`MELODY`'s `SCALE`, an input's `INPUT`) move one value a detent however
-   fast; an input's `SHIFT` accelerates. With
+   (`MELODY`'s `SCALE`, an input's source) move one value a detent however
+   fast; the value of an input's `ADD` accelerates. With
    `ENC ACCEL` at `OFF`, every detent is one step; at `4`, a spin is faster than
    at `1`.
 
@@ -1845,12 +1957,14 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068), 9.3k as it is now and 9.5d; 9.3i, 9.3j, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost
   measured and the voice heard; `ENV` shown as a CV and read by another app
-  (9.3m point 4) came later and has not been seen there. The browser page's
+  (9.3m point 4) came later and has not been seen there. Nor have the gestures
+  of journal/D-075: 9.3o points 1, 5 and 7, 9.5 point 6 and
+  9.5b points 1, 3 and 4 were rewritten for them since. The browser page's
   routing pictograms are unchecked. The other sections have been, on the TLM
   module; their results are in the progress files of their steps.
 * **What the module does with records it did not write** (issue #77): a

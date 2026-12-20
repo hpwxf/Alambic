@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-051 |
-| **Date** | 2026-12-19 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-19 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)), the fix of issue #80 ([R8](#r8)), and branch `acidity-env-cv` ([R9](#r9)) |
+| **Commits** | `816f168` (entry, plan `docs/plan/etape-18-acid.md`); DSP `a753c79`; applet `5b54937`; docs and scenario `b41a61e`; measurements on the module `48bcd94`, `6db6aaa`, step closed `8d227b8`; revisions: `e3fbc6a` ([R1](#r1)), `2557b04` ([R2](#r2)), `4693e9c` ([R3](#r3)), `2344614` ([R4](#r4)), `5088d76` ([R5](#r5)), `46321f7` ([R7](#r7)), the fix of issue #80 ([R8](#r8)), branch `acidity-env-cv` ([R9](#r9)), and branch `shared-sources`, step 28 ([R10](#r10)) |
 | **Relations** | the third generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet of D-043; ports routed by D-046 and D-048 (`GATE` and `STRIKE`: D-046, revision of 2026-12-04); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); `SHAPE` and `WIDTH` shared in `apps::common` (D-052); `MELODY` (D-047) and `RHYTHM` (D-058) as internal sequencers |
 
 ## 1. Context
@@ -77,7 +77,7 @@ Needs that appeared since:
 
 * `Audio`, as rendered per sample: no other instance reads it;
 * `Cv`, its level a field of `Acidity`, which then changes every tick;
-* `Cv`, held at the tick's level on the jack too, as `ENTROPIC`'s `RANDOM`;
+* `Cv`, held at the tick's level on the jack too, as `ENTROPIC`'s `RAND`;
 * **`Cv`, rendered per sample on the jack, its level at the tick given by the applet** (`App::level`).
 
 **Name** ([R1](#r1), [R2](#r2)):
@@ -180,7 +180,7 @@ held on the same note: nothing starts again. No change of note is detected.
 **Applet** `ACIDITY` ([R2](#r2)), category `SOUND`, `AppId::Acidity` at index 8:
 
 * thirteen settings on four pages, `VCA DECAY` alone on the fourth, last so the others keep their rank
-  ([R4](#r4)); every one takes an input but `LEGATO`, and `NOTE` takes `CV1` at start, as `SUPERSAW`'s does;
+  ([R4](#r4)); every one takes an input but `LEGATO`, none at start ([R10](#r10));
 * `SHAPE` and `WIDTH` are `SUPERSAW`'s, from `oc_core::apps::common::shape`: spec, `Rate`, and the waveform drawn
   beside `SHAPE` ([R1](#r1));
 * input ports `GATE` (`TR1`), `STRIKE` (off, following `GATE`), `ACC` (`TR2`), `SLIDE` (`TR3`);
@@ -413,3 +413,9 @@ The settings, their ranges, the screen and the probe's names are in the guide,
 * Its jack, the sound and the coefficients prepared are unchanged.
 * Past the attack, what another instance reads stays within 60 mV of the jack (`crates/oc-core/tests/acidity.rs`).
 * A link kept onto a slot's second port when `ACIDITY` replaces its applet (D-048) now reads `ENV`, where it read 0 V.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-19: `NOTE` starts without an input
+
+As `SUPERSAW`'s (D-037, revision of the same day): `NOTE` no longer takes `CV1` at start.

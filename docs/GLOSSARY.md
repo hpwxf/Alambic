@@ -62,23 +62,28 @@ here when an entry or a guide first needs it (journal/D-063).
 | instance, slot | instance, emplacement | one of the four places an applet runs in |
 | focus | focus | the instance the panel edits |
 | port | port | an input or output an applet declares |
-| lane | voie | one of a route's four channels, one per jack |
+| lane | voie | one of the four channels of what an instance plays, one per jack; its ports are its lanes up to four, and may be twelve (D-046) |
 | routing page | page de routage | where ports are sent to jacks |
 | setting | réglage | a parameter shown on an applet's page |
-| assignment | assignation | a CV input attached to a setting |
-| freeze | freeze, gel | editing a copy of the focused app while it plays (D-049) |
+| assignment | assignation | an input (a jack, an instance's port) attached to a setting, shaped, and what it does to its value (D-035, D-048) |
 | patch | patch | the whole module state saved by name |
 | arena | arena | the shared buffer lent to one instance (D-062) |
 | lease | bail | the arena held by one instance |
 | input map | carte d'entrées | an instance's input ports sent to jacks, internal ports or `OFF` (`InputRoute`, D-046) |
 | normalisation | normalisation | what a trigger port reads when routed to `OFF` (`Rest`, D-046) |
-| internal routing | routage interne | an applet's CV port read by another instance without a cable (D-048) |
+| internal routing | routage interne | an applet's CV port read by an instance, itself included, without a cable (D-048) |
+| shared source | source partagée | what belongs to the module and any input can read: `CLK`, `RST`, the cells (D-074) |
+| cell | case | one of `G1` to `G8`: a number, a level or a function set once, free while its kind is `OFF` (D-074) |
+| shared number | nombre partagé | what a cell `NUM` gives: a number in the unit of the setting that reads it, not a voltage (D-074) |
+| `CLK`, ratio | `CLK`, rapport | the module's clock, and how many pulses a beat (`x4`) or beats a pulse (`/4`) an input reads of it (D-074) |
+| beat | temps | a quarter note of `CLK` |
 | link (between slots) | lien | one slot reading another's port, by an input port or an assignment (D-048) |
 | unplug (a link) | débrancher | set an input port reading the link to `OFF`, or an assignment's input to none (D-048) |
 | page `REPLACE` | page `REPLACE` | the page that lists a slot's links before the menu replaces its applet: `KEEP`, `UNPLUG`, `CANCEL` (D-048) |
-| range seen | plage vue | the lowest and highest reading of an assigned input over the last 2 to 4 s (D-035) |
-| shaped signal | signal mis en forme | an input after `SCALE`, `SHIFT`, `MIN` / `MAX` (D-035) |
-| usable range | plage utile | the shaped signal that sweeps a setting end to end under its effect, which `CENTER` targets |
+| range seen | plage vue | the lowest and highest level of an assigned input over the four seconds its page draws, before and after its operations (D-035) |
+| shaped signal | signal mis en forme | an input once through its operations (D-035) |
+| mode (of an input) | mode (d'une entrée) | what an input does to the panel's value: `SET`, `ADD`, `MULT` (D-035) |
+| operation (on an input) | opération (sur une entrée) | one of the four steps, `ADD`, `MULT`, `MIN`, `MAX`, an input goes through before its mode (D-035) |
 | setup | `Setup` | what a generator's parameters decide, prepared outside the audio context (D-040) |
 | bank | banc | the supersaw's seven oscillators, rendered once per sample (D-037) |
 | part | part | what one output takes from a bank (`Mono`, `Left`, `Right`, `Sub`) |

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-053 |
-| **Date** | 2026-12-06 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-19 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | triggers read before the ADC: `057fb66`; the global delay, entry and implementation: `5dd01b9` (the delay per port, tried on the branch the same day, was removed from the history before publication); [R2](#r2) `a9472a5` |
+| **Commits** | triggers read before the ADC: `057fb66`; the global delay, entry and implementation: `5dd01b9` (the delay per port, tried on the branch the same day, was removed from the history before publication); [R2](#r2) `a9472a5`; [R4](#r4): branch `shared-sources`, step 28 |
 | **Relations** | issue #42; applies to the input map of D-046 and its internal ports (D-048, revision of 2026-11-27); the captured edge of D-019 and D-023; a row of `SETUP` (D-026), reached from the global settings page (D-054); kept in the system settings (D-028); in time, and the CV conversions made continuous, by D-055 |
 
 ## 1. Context
@@ -66,11 +66,11 @@ which exceeds a conversion's age ([R3](#r3)). The simulator and Rack read everyt
 
 * kept in time, `Settings::trigger_delay_micros`, from 0 to 31 ms (`MAX_TRIGGER_DELAY_MICROS`) ([R2](#r2));
 * set on the `TRIG DLY` row of `SETUP`, in steps of one tick, the value shown being the one applied ([R3](#r3)); a
-  draft while the screen is open, written to flash by `SAVE`, undone by `EXIT`; never in a patch file;
+  draft while the screen is open, written to flash by `SAVE`, undone by leaving it otherwise; never in a patch file;
 * 0 in the core (simulator, Rack), 1 ms on the module (`MODULE_TRIGGER_DELAY_MICROS`, D-055);
 * converted to ticks at the engine's tick period, rounded up, at most 63 ticks (`MAX_TRIGGER_DELAY`).
 
-**On every trigger input port**, jack or another instance's port:
+**On every trigger input port**, jack or instance's port:
 
 * each slot keeps a history per trigger lane, a `u64` with one bit per tick (`TriggerHistory`) ([R3](#r3)), and
   reads the bit of the shared delay (`AppHost::set_trigger_delay`, which the engine sets from the setting each tick);
@@ -79,13 +79,17 @@ which exceeds a conversion's age ([R3](#r3)). The simulator and Rack read everyt
 * the level is delayed, not only the edges: a pulse shorter than a tick, captured (D-019), stays high one tick and
   comes out as it went in, and a delay longer than the clock's period keeps every edge.
 
+**On the `IN` of a cell `S&H`** too (D-074, [R4](#r4)), by the same function
+on a `u64` of its own: it takes a CV on an edge, as an applet does. The other cells and the module's clock hear their
+triggers at once.
+
 **Not reached by the probe** nor the web page; it is set on the panel.
 
 ## 4. Why
 
 * **Triggers first rather than a delay alone.** It fixed the common case for nothing.
 * **A delay at the input rather than in each applet.** The applet need not know it; everything stays in `oc-core`
-  (D-002), tested once, deterministic for the freeze, the probe and the scenarios.
+  (D-002), tested once, deterministic for the probe and the scenarios.
 * **Global rather than per port** ([R1](#r1)). The delay per port was rejected at review, after comparison with
   squares-and-circles' global setting, and withdrawn before publication.
 * **In the system settings rather than in the patch** ([R1](#r1)). Asked for at review: in `SETUP`, with its saving
@@ -163,3 +167,13 @@ The text had not followed D-055; the code had.
 * The CVs are converted continuously by the hardware; the triggers are still read first, and the delay, above a
   conversion's age, pairs an edge with a CV converted after it.
 * Settings formats 1 and 2 are no longer read; the format is 5 today (D-059, D-060).
+
+<a id="r4"></a>
+
+### R4 — 2026-12-19: a cell that takes a CV waits too
+
+* A sample and hold outside the applets (D-074) meets the same conversion, a tick older than the edge.
+  Delayed as they are, it takes its CV on the tick they hear the same trigger. A port, which it reads a tick after the
+  applets do, is delayed a tick less.
+* One that follows a CV as long as a gate is high does not wait: delayed, it would hold the CV of after the fall.
+* A trigger already high when the cell is set is taken to have been high before: no edge, whatever the delay.

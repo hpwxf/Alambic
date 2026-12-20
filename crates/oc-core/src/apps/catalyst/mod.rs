@@ -8,10 +8,12 @@
 //! in a row ([`lanes`]). Each rising edge on `CLOCK` reaches the next step;
 //! one on `RESET` arms the lanes, so the next clock plays step 1.
 //!
-//! The four ports, `OUT1` to `OUT4`, each carry what its setting picks: a
-//! lane, its accented hits, or `LOOP`, step 1 of `PRIME`'s loop. A signal is
-//! high from the clock's rising edge that reaches its step until the clock
-//! falls, so it needs no tempo and every pulse ends before the next.
+//! Each signal has a port of its own ([`Signal`]), lane by lane: `TRG1`, a
+//! lane's hits, `ACC1`, the accented ones alone, `TRG2` and so on to `ACC4`;
+//! then `LOOP`, step 1 of `PRIME`'s loop. Lane 1 alone starts on the jacks.
+//! A signal is high from the clock's rising edge that reaches its step until
+//! the clock falls, so it needs no tempo and every pulse ends before the
+//! next.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the input submenu of a setting that takes one.
@@ -32,7 +34,7 @@ use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
+use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, PortLevels, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
@@ -40,7 +42,7 @@ use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::platform::{Button, MilliVolts};
 use crate::render_cache::RenderCache;
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
@@ -87,7 +89,7 @@ const _: () = assert!(
 // Every lane fits under the settings: four of them.
 const _: () = assert!(LANES == 4 && LANES_TOP + 3 * LANE_PITCH + CELL_HEIGHT <= HEIGHT_I32);
 
-/// What a port carries.
+/// What a port carries: every signal has its own (journal/D-068).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     /// Lane `0` to `3`'s hits.
@@ -98,36 +100,31 @@ pub enum Signal {
     Loop,
 }
 
-/// The signals' names, in the order of their indices.
-pub const SIGNAL_NAMES: [&str; 9] = [
-    "TRIG1", "TRIG2", "TRIG3", "TRIG4", "ACC1", "ACC2", "ACC3", "ACC4", "LOOP",
-];
-
 impl Signal {
-    /// Its index in [`SIGNAL_NAMES`].
+    /// The signals a lane has.
+    const PER_LANE: usize = 2;
+
+    /// Its port's index: the ports go lane by lane, as `WEAVE`'s voice by
+    /// voice, then the loop.
     #[must_use]
-    pub const fn index(self) -> usize {
+    pub const fn port(self) -> usize {
         match self {
-            Self::Hits(lane) => lane as usize,
-            Self::Accents(lane) => LANES + lane as usize,
-            Self::Loop => 2 * LANES,
+            Self::Hits(lane) => lane as usize * Self::PER_LANE,
+            Self::Accents(lane) => lane as usize * Self::PER_LANE + 1,
+            Self::Loop => LANES * Self::PER_LANE,
         }
     }
 
-    /// The signal at `index`, `LOOP` past the others.
-    #[must_use]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a lane is below `LANES`, four"
-    )]
-    pub const fn from_index(index: usize) -> Self {
-        if index < LANES {
-            Self::Hits(index as u8)
-        } else if index < 2 * LANES {
-            Self::Accents((index - LANES) as u8)
-        } else {
-            Self::Loop
+    /// What port `port` carries, `None` past the last.
+    fn at(port: usize) -> Option<Self> {
+        let lane = u8::try_from(port / Self::PER_LANE).ok()?;
+        if usize::from(lane) >= LANES {
+            return (port == Self::Loop.port()).then_some(Self::Loop);
         }
+        Some(match port % Self::PER_LANE {
+            0 => Self::Hits(lane),
+            _ => Self::Accents(lane),
+        })
     }
 
     /// Whether it is high on `beat`.
@@ -155,13 +152,11 @@ pub enum Setting {
     Accent,
     /// Lane `0` to `3`'s factor.
     Factor(u8),
-    /// What port `0` to `3` carries.
-    Out(u8),
 }
 
 impl Setting {
     /// Every setting, in the order of the parameters.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 8] = [
         Self::Bank,
         Self::Prime,
         Self::Modify,
@@ -170,10 +165,6 @@ impl Setting {
         Self::Factor(1),
         Self::Factor(2),
         Self::Factor(3),
-        Self::Out(0),
-        Self::Out(1),
-        Self::Out(2),
-        Self::Out(3),
     ];
 
     /// Its parameter's index.
@@ -185,7 +176,6 @@ impl Setting {
             Self::Modify => 2,
             Self::Accent => 3,
             Self::Factor(lane) => 4 + lane as usize,
-            Self::Out(port) => 8 + port as usize,
         }
     }
 
@@ -200,7 +190,7 @@ impl Setting {
     }
 
     /// How an input moves it (journal/D-035), `PRIME` over the patterns of
-    /// `bank`, so that an input fitted to it sweeps that bank end to end.
+    /// `bank`, so that a cell's number counts them.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_possible_wrap,
@@ -225,8 +215,8 @@ impl Setting {
 }
 
 /// The fields in the order the left encoder walks them and the screen lists
-/// them, four a page: the pattern and its accents; the factors; the ports.
-pub const FIELDS: [Setting; 12] = Setting::ALL;
+/// them, four a page: the pattern and its accents; the factors.
+pub const FIELDS: [Setting; 8] = Setting::ALL;
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input, `PRIME` over `bank`'s patterns; `None` for a setting that takes no
@@ -242,7 +232,7 @@ pub fn sweep(setting: Setting, bank: Bank) -> Option<(MilliVolts, MilliVolts)> {
     clippy::cast_possible_truncation,
     reason = "every bound here is below a hundred; `From` is not `const`"
 )]
-pub const PARAM_SPECS: [ParamSpec; 12] = [
+pub const PARAM_SPECS: [ParamSpec; 8] = [
     ParamSpec::choice("BANK", &BANK_NAMES),
     ParamSpec::number("PRIME", (1, MAX_PATTERNS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::choice("MODIFY", &MODIFY_NAMES),
@@ -251,10 +241,6 @@ pub const PARAM_SPECS: [ParamSpec; 12] = [
     ParamSpec::number("FACTOR 2", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("FACTOR 3", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("FACTOR 4", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
-    ParamSpec::choice("OUT1", &SIGNAL_NAMES),
-    ParamSpec::choice("OUT2", &SIGNAL_NAMES),
-    ParamSpec::choice("OUT3", &SIGNAL_NAMES),
-    ParamSpec::choice("OUT4", &SIGNAL_NAMES),
 ];
 
 /// What `CATALYST` can be read for: `PRIME`'s step reached last, from 1.
@@ -282,31 +268,22 @@ pub struct Settings {
     pub accent: Accent,
     /// Each lane's factor, 0 to [`MAX_FACTOR`].
     pub factors: [u8; LANES],
-    /// What each port carries.
-    pub outs: [Signal; CV_CHANNELS],
 }
 
 impl Settings {
     /// The settings at start: four on the floor, four lanes a step apart,
-    /// the accents following the previous lane, the four lanes on the
-    /// four ports.
+    /// the accents following the previous lane.
     pub const DEFAULT: Self = Self {
         bank: Bank::Numeric,
         prime: 0,
         modify: Modify::Shift,
         accent: Accent::Prev,
         factors: [0, 1, 2, 3],
-        outs: [
-            Signal::Hits(0),
-            Signal::Hits(1),
-            Signal::Hits(2),
-            Signal::Hits(3),
-        ],
     };
 
     /// The value of a setting that takes an input, as a number: `PRIME`
     /// from 1.
-    fn number(&self, setting: Setting) -> i32 {
+    fn number(self, setting: Setting) -> i32 {
         match setting {
             Setting::Prime => i32::from(self.prime) + 1,
             Setting::Factor(lane) => i32::from(self.factors[usize::from(lane) % LANES]),
@@ -328,7 +305,7 @@ impl Settings {
     }
 
     /// `index` held within the bank, from 0.
-    fn narrowed(&self, index: i32) -> u8 {
+    fn narrowed(self, index: i32) -> u8 {
         let last = i32::try_from(self.bank.size()).unwrap_or(1) - 1;
         u8::try_from(index.clamp(0, last)).unwrap_or(0)
     }
@@ -371,7 +348,8 @@ pub struct CatalystApp {
     selected: usize,
     /// `CLOCK` and `RESET` on the last tick, for their rising edges.
     high: [bool; 2],
-    outputs: [MilliVolts; CV_CHANNELS],
+    /// Whether the signals of the step reached last are high.
+    playing: bool,
 }
 
 impl CatalystApp {
@@ -397,7 +375,7 @@ impl CatalystApp {
                 assign_menu: AssignMenu::new(),
                 selected: 0,
                 high: [false; 2],
-                outputs: [0; CV_CHANNELS],
+                playing: false,
             },
             token,
         )
@@ -433,10 +411,19 @@ impl CatalystApp {
         self.assign_menu.is_open()
     }
 
-    /// The levels of the four ports now.
+    /// The levels of the ports now, in their order ([`Signal::port`]).
     #[must_use]
-    pub const fn outputs(&self) -> [MilliVolts; CV_CHANNELS] {
-        self.outputs
+    pub fn outputs(&self) -> PortLevels {
+        PortLevels::of(|port| Signal::at(port).map_or(0, |signal| self.carried(signal)))
+    }
+
+    /// The level of `signal` now.
+    const fn carried(&self, signal: Signal) -> MilliVolts {
+        if self.playing && signal.on(&self.beat) {
+            HIGH_MV
+        } else {
+            0
+        }
     }
 
     /// `PRIME`'s step reached last, from 0, `None` while armed.
@@ -446,12 +433,8 @@ impl CatalystApp {
         Some(step % usize::from(self.prime_length.max(1)))
     }
 
-    /// Follows the panel, `CLOCK` and `RESET`, sets the outputs.
-    pub fn update(
-        &mut self,
-        input: &InputSnapshot,
-        assigned: &mut AssignmentsMut<'_>,
-    ) -> [MilliVolts; CV_CHANNELS] {
+    /// Follows the panel, `CLOCK` and `RESET`.
+    pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
         self.assign_menu.read(input, assigned);
@@ -472,15 +455,7 @@ impl CatalystApp {
         }
         self.high = [clock, reset];
 
-        let playing = clock && self.lanes.step().is_some();
-        self.outputs = core::array::from_fn(|port| {
-            if playing && self.settings.outs[port].on(&self.beat) {
-                HIGH_MV
-            } else {
-                0
-            }
-        });
-        self.outputs
+        self.playing = clock && self.lanes.step().is_some();
     }
 
     /// The panel's settings, each input applied as it reads now.
@@ -505,10 +480,7 @@ impl CatalystApp {
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected(), self.settings.bank), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         let picks = i32::from(input.controls.delta(0));
@@ -551,7 +523,7 @@ impl CatalystApp {
     }
 
     /// The value of `setting` in `settings`, as the screen shows it.
-    fn write_value(setting: Setting, settings: &Settings, out: &mut TextBuf<16>) {
+    fn write_value(setting: Setting, settings: Settings, out: &mut TextBuf<16>) {
         let _ = match setting {
             Setting::Bank => write!(out, "{}", BANK_NAMES[settings.bank.index()]),
             Setting::Prime => write!(out, "{}", u16::from(settings.prime) + 1),
@@ -560,15 +532,10 @@ impl CatalystApp {
             Setting::Factor(lane) => {
                 write!(out, "{}", settings.factors[usize::from(lane) % LANES])
             }
-            Setting::Out(port) => write!(
-                out,
-                "{}",
-                SIGNAL_NAMES[settings.outs[usize::from(port) % CV_CHANNELS].index()]
-            ),
         };
     }
 
-    /// Draws the settings, the lanes and, open, the input submenu.
+    /// Draws the settings and the lanes.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -579,9 +546,6 @@ impl CatalystApp {
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_lanes(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The title bar: the applet, `PRIME`'s step reached of its length, the
@@ -626,7 +590,7 @@ impl CatalystApp {
             let hidden = slot.is_some_and(|slot| assigned.assign(slot).sets());
             let value = (!hidden).then(|| {
                 let mut value = TextBuf::<16>::new();
-                Self::write_value(setting, &self.settings, &mut value);
+                Self::write_value(setting, self.settings, &mut value);
                 value
             });
             row::draw(
@@ -700,26 +664,6 @@ impl CatalystApp {
             }
         }
     }
-
-    /// The selected setting's input submenu over the main screen
-    /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
-        let Some(rate) = setting.rate(self.settings.bank) else {
-            return;
-        };
-        let latched = self.with_inputs(assigned);
-        let mut now = TextBuf::<16>::new();
-        Self::write_value(setting, &latched, &mut now);
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: rate.permille(rate.zero()),
-            panel_permille: rate.permille(self.settings.number(setting)),
-            now_permille: rate.permille(latched.number(setting)),
-        };
-        self.assign_menu.render(frame, &param, assigned);
-    }
 }
 
 /// Right edge a pattern's name, in place of `PRIME`'s label, stays left
@@ -731,14 +675,19 @@ fn name_right() -> i32 {
     LOOK.value_right - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
 }
 
-/// Four ports, each carrying what its setting picks: their names stay
-/// fixed, so a patch keeps them whatever they carry
-/// (journal/D-068).
-const PORTS: [Port; 4] = [
-    Port::cv("OUT1"),
-    Port::cv("OUT2"),
-    Port::cv("OUT3"),
-    Port::cv("OUT4"),
+/// A port per signal, in the order of [`Signal::port`]: lane 1's two start on
+/// the first free jacks, the others nowhere (journal/D-046); another applet
+/// reads any of them, with or without a jack (journal/D-048).
+const PORTS: [Port; Signal::PER_LANE * LANES + 1] = [
+    Port::cv("TRG1"),
+    Port::cv("ACC1"),
+    Port::cv("TRG2").unrouted(),
+    Port::cv("ACC2").unrouted(),
+    Port::cv("TRG3").unrouted(),
+    Port::cv("ACC3").unrouted(),
+    Port::cv("TRG4").unrouted(),
+    Port::cv("ACC4").unrouted(),
+    Port::cv("LOOP").unrouted(),
 ];
 
 /// `TR1` reaches the steps, `TR2` arms step 1.
@@ -751,21 +700,18 @@ impl App for CatalystApp {
     /// Nothing to compute: the lanes follow the settings.
     fn start(&mut self, _: &Blank) {}
 
-    /// Keeps, after a freeze, the setting picked and the input submenu
-    /// (journal/D-049); the settings come back as parameters.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
-
     fn id(&self) -> AppId {
         AppId::Catalyst
     }
 
+    /// No sound of its own: [`Self::level`] gives its ports.
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
-        CatalystApp::update(self, input, assigned).into()
+        CatalystApp::update(self, input, assigned);
+        Params::REST
+    }
+
+    fn level(&self, port: usize) -> Option<MilliVolts> {
+        Signal::at(port).map(|signal| self.carried(signal))
     }
 
     fn render(
@@ -776,6 +722,25 @@ impl App for CatalystApp {
         _cache: &mut RenderCache,
     ) {
         CatalystApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let rate = setting.rate(self.settings.bank)?;
+        let latched = self.with_inputs(assigned);
+        let mut now = TextBuf::<16>::new();
+        Self::write_value(setting, latched, &mut now);
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: rate.permille(rate.zero()),
+            panel_permille: rate.permille(self.settings.number(setting)),
+            now_permille: rate.permille(latched.number(setting)),
+        })
     }
 
     fn output_ports(&self) -> &'static [Port] {
@@ -801,7 +766,6 @@ impl App for CatalystApp {
             Setting::Factor(lane) => Some(ParamValue::Number(i32::from(
                 settings.factors[usize::from(lane) % LANES],
             ))),
-            Setting::Out(port) => choice(settings.outs[usize::from(port) % CV_CHANNELS].index()),
         }
     }
 
@@ -827,10 +791,6 @@ impl App for CatalystApp {
             }
             (Setting::Factor(lane), ParamValue::Number(factor)) => {
                 settings.set_number(Setting::Factor(lane), factor);
-            }
-            (Setting::Out(port), ParamValue::Choice(signal)) => {
-                settings.outs[usize::from(port) % CV_CHANNELS] =
-                    Signal::from_index(usize::from(signal));
             }
             _ => {}
         }
@@ -865,6 +825,13 @@ impl App for CatalystApp {
     fn assign_sweep(&self, index: usize) -> Option<(MilliVolts, MilliVolts)> {
         sweep(*Setting::ALL.get(index)?, self.settings.bank)
     }
+
+    /// `PRIME`'s input reaches the last pattern of the bank, not of the
+    /// largest one.
+    fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
+        let setting = *Setting::ALL.get(index)?;
+        Some(setting.rate(self.settings.bank)?.bounds())
+    }
 }
 
 impl Default for CatalystApp {
@@ -878,18 +845,15 @@ mod tests {
     extern crate std;
     use std::vec::Vec;
 
-    use super::{
-        CatalystApp, FIELDS, PAGES, PARAM_SPECS, SIGNAL_NAMES, Setting, Settings, Signal, sweep,
-    };
+    use super::{CatalystApp, FIELDS, PAGES, PARAM_SPECS, PORTS, Setting, Settings, Signal, sweep};
     use crate::apps::catalyst::bank::{BANK_NAMES, Bank, MAX_PATTERNS};
     use crate::apps::catalyst::lanes::{ACCENT_NAMES, MAX_FACTOR, MODIFY_NAMES};
     use crate::apps::param::ParamValue;
-    use crate::apps::{App, InputSnapshot};
+    use crate::apps::{App, InputSnapshot, MAX_OUTPUT_PORTS, Port};
     use crate::fmt::TextBuf;
     use crate::modulation::slots::slot_of;
     use crate::modulation::{Assign, Source};
-    use crate::platform::CvChannel;
-    use crate::platform::TRIGGER_CHANNELS;
+    use crate::platform::{CvChannel, MilliVolts, TRIGGER_CHANNELS};
     use crate::testing::Standalone;
 
     #[test]
@@ -909,17 +873,13 @@ mod tests {
                 "{index}"
             );
         }
-        assert_eq!(PAGES, 3);
+        assert_eq!(PAGES, 2);
         assert_eq!(FIELDS.len(), PARAM_SPECS.len());
     }
 
     #[test]
     fn every_value_fits_its_column() {
-        let names = BANK_NAMES
-            .iter()
-            .chain(&MODIFY_NAMES)
-            .chain(&ACCENT_NAMES)
-            .chain(&SIGNAL_NAMES);
+        let names = BANK_NAMES.iter().chain(&MODIFY_NAMES).chain(&ACCENT_NAMES);
         for name in names {
             assert!(name.len() <= 7, "{name}");
         }
@@ -928,7 +888,7 @@ mod tests {
         widest.factors = [MAX_FACTOR; 4];
         for setting in Setting::ALL {
             let mut value = TextBuf::<16>::new();
-            CatalystApp::write_value(setting, &widest, &mut value);
+            CatalystApp::write_value(setting, widest, &mut value);
             assert!(value.as_str().len() <= 7, "{setting:?}: {}", value.as_str());
         }
     }
@@ -952,7 +912,7 @@ mod tests {
         let latched = app.with_inputs(&app.assigned());
         assert_eq!(latched.prime, 29);
         assert_eq!(latched.prime(), Bank::Mother.pattern(29));
-        // Fitted to MOTHER: the sweep spans its thirty patterns.
+        // The sweep spans MOTHER's thirty patterns.
         let (low, high) = sweep(Setting::Prime, Bank::Mother).unwrap();
         assert_eq!((low, high), (0, 2_900));
     }
@@ -996,8 +956,17 @@ mod tests {
         assert_eq!(app.settings().bank, Bank::Mother);
     }
 
-    /// A tick of 1 ms, `CLOCK` and `RESET` as given: the four ports.
-    fn tick(app: &mut Standalone<CatalystApp>, clock: bool, reset: bool) -> [i32; 4] {
+    /// The level of each port the four lanes' hits go to.
+    fn hits(levels: [MilliVolts; MAX_OUTPUT_PORTS]) -> [i32; 4] {
+        [0, 1, 2, 3].map(|lane| levels[Signal::Hits(lane).port()])
+    }
+
+    /// A tick of 1 ms, `CLOCK` and `RESET` as given: every port's level.
+    fn tick(
+        app: &mut Standalone<CatalystApp>,
+        clock: bool,
+        reset: bool,
+    ) -> [MilliVolts; MAX_OUTPUT_PORTS] {
         let mut triggers = [false; TRIGGER_CHANNELS];
         triggers[0] = clock;
         triggers[1] = reset;
@@ -1006,7 +975,7 @@ mod tests {
             elapsed_micros: 1_000,
             ..InputSnapshot::default()
         });
-        app.outputs()
+        app.outputs().to_array()
     }
 
     #[test]
@@ -1015,7 +984,7 @@ mod tests {
         // Four on the floor, lanes a step apart: lane 1 on step 1, lane 2
         // on step 2.
         let seen: Vec<[i32; 4]> = (0..20)
-            .map(|ms| tick(&mut app, ms % 10 < 3, false))
+            .map(|ms| hits(tick(&mut app, ms % 10 < 3, false)))
             .collect();
         for (ms, levels) in seen.iter().enumerate() {
             let (step, high) = (ms / 10, ms % 10 < 3);
@@ -1035,7 +1004,7 @@ mod tests {
         let _ = tick(&mut app, false, true);
         assert_eq!(app.step(), None, "armed");
         assert_eq!(
-            tick(&mut app, true, false),
+            hits(tick(&mut app, true, false)),
             [5_000, 0, 0, 0],
             "step 1 again"
         );
@@ -1043,37 +1012,69 @@ mod tests {
     }
 
     #[test]
-    fn each_out_carries_its_pick() {
-        let mut app = Standalone::new(CatalystApp::new());
-        // Every lane four on the floor, accents from the next lane.
+    fn every_signal_has_a_port_of_its_own() {
+        let names: Vec<&str> = PORTS.iter().map(Port::name).collect();
+        assert_eq!(
+            names,
+            [
+                "TRG1", "ACC1", "TRG2", "ACC2", "TRG3", "ACC3", "TRG4", "ACC4", "LOOP"
+            ],
+            "lane by lane"
+        );
         for lane in 0..4 {
-            app.set(Setting::Factor(lane).param(), ParamValue::Number(0))
+            assert_eq!(Signal::Hits(lane).port(), 2 * usize::from(lane));
+            assert_eq!(Signal::Accents(lane).port(), 2 * usize::from(lane) + 1);
+        }
+        for port in 0..PORTS.len() {
+            assert_eq!(Signal::at(port).map(Signal::port), Some(port));
+        }
+        assert_eq!(Signal::at(PORTS.len()), None);
+    }
+
+    /// The ports high on each of the first five steps, four on the floor in
+    /// every lane, each as many steps late as its factor, accents from the
+    /// next lane.
+    fn high_by_step(factors: [i32; 4]) -> [Vec<&'static str>; 5] {
+        let mut app = Standalone::new(CatalystApp::new());
+        for (lane, factor) in (0..).zip(factors) {
+            app.set(Setting::Factor(lane).param(), ParamValue::Number(factor))
                 .unwrap();
         }
         app.set(Setting::Accent.param(), ParamValue::Choice(1))
             .unwrap();
-        let picks = [
-            Signal::Hits(0),
-            Signal::Accents(0),
-            Signal::Loop,
-            Signal::Hits(3),
-        ];
-        for (port, pick) in (0..).zip(picks) {
-            app.set(
-                Setting::Out(port).param(),
-                ParamValue::Choice(u8::try_from(pick.index()).unwrap()),
-            )
-            .unwrap();
-        }
-        // Step 1: a hit, accented, PRIME's first.
-        assert_eq!(tick(&mut app, true, false), [5_000; 4]);
-        let _ = tick(&mut app, false, false);
-        // Steps 2 to 4: rests.
-        for _ in 1..4 {
-            assert_eq!(tick(&mut app, true, false), [0; 4]);
-            let _ = tick(&mut app, false, false);
-        }
-        // Step 5: a hit, not accented after an accent, not the first.
-        assert_eq!(tick(&mut app, true, false), [5_000, 0, 0, 5_000]);
+        let mut high = |clock| {
+            let levels = tick(&mut app, clock, false);
+            for (port, &level) in levels.iter().enumerate().take(PORTS.len()) {
+                assert_eq!(app.level(port), Some(level));
+            }
+            let names = PORTS.iter().zip(levels);
+            let high = names.filter(|&(_, level)| level > 0);
+            high.map(|(port, _)| port.name()).collect::<Vec<_>>()
+        };
+        [(); 5].map(|()| {
+            let reached = high(true);
+            assert!(high(false).is_empty(), "low with the clock");
+            reached
+        })
+    }
+
+    #[test]
+    fn each_port_follows_its_signal() {
+        // A lane is accented where the next one hits too: 1 and 2 here.
+        let steps = high_by_step([0, 0, 0, 1]);
+        assert_eq!(steps[0], ["TRG1", "ACC1", "TRG2", "ACC2", "TRG3", "LOOP"]);
+        assert_eq!(steps[1], ["TRG4"]);
+        assert!(steps[2].is_empty() && steps[3].is_empty());
+        // Step 5: hits, not accented after an accent, not the loop's first.
+        assert_eq!(steps[4], ["TRG1", "TRG2", "TRG3"]);
+        // Then 3 alone, and 4 alone, whose next is 1.
+        let steps = high_by_step([0, 2, 1, 1]);
+        assert_eq!(steps[0], ["TRG1", "LOOP"]);
+        assert_eq!(steps[1], ["TRG3", "ACC3", "TRG4"]);
+        assert_eq!(steps[2], ["TRG2"]);
+        let steps = high_by_step([0, 2, 1, 0]);
+        assert_eq!(steps[0], ["TRG1", "TRG4", "ACC4", "LOOP"]);
+        assert_eq!(steps[1], ["TRG3"]);
+        assert_eq!(steps[2], ["TRG2"]);
     }
 }

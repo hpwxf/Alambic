@@ -16,7 +16,7 @@ the applets. It was not the only overlap:
 
 * `NOTE` (C1 to C8, one volt per octave, `SET` from C4) was declared identically in `TONE`, `SUPERSAW` and
   `ACIDITY`;
-* so was `LEVEL` (0 to 3 V in steps of 100 mV, 0 to 3 V over 0 to 5 V, `MUL` as a VCA);
+* so was `LEVEL` (0 to 3 V in steps of 100 mV, 0 to 3 V over 0 to 5 V, `MULT` as a VCA);
 * amounts from 0 to 100 % (steps of 1 %, 20 % a volt) were copied into `SUPERSAW` and `ACIDITY`, with their display;
 * the note helpers (`frequency`, `note_name`, `frequency_from`…) lived in the `TONE` applet, which `SUPERSAW`,
   `ACIDITY`, `MELODY` and the parameter model imported;
@@ -77,7 +77,7 @@ Later, `xtask size` listed `SNAPSHOT` as an applet: a shared module added flat u
   settings they share.
 * **One `Rate` per setting.** An input moves a setting by one computation, whichever applet carries it.
   Behaviour changed by less than a millivolt or a permille: `Rate` rounds to nearest where `SUPERSAW` and `TONE`
-  truncated, and `MUL` on `SUPERSAW`'s `WIDTH` multiplies the whole width (D-051). Reference screens unchanged;
+  truncated, and `MULT` on `SUPERSAW`'s `WIDTH` multiplies the whole width (D-051). Reference screens unchanged;
   firmware `.text` 161 668 → 160 756 bytes.
 * **Drawing once** ([R3](#r3)). Each applet's `render` inlined its own copy of the same row and
   title bar, a few hundred bytes of ITCM each: drawn once, firmware `.text` fell by 1 452 bytes, screens unchanged.

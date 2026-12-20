@@ -39,6 +39,7 @@ pub mod notes;
 pub mod nothing;
 pub mod order;
 pub mod param;
+mod port;
 pub mod ratchet;
 pub mod recorder;
 pub mod scope;
@@ -66,7 +67,8 @@ use crate::apps::mortar::MortarApp;
 use crate::apps::notes::NotesApp;
 use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
-use crate::apps::param::{ParamSpec, ParamValue, Refused};
+use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused};
+pub use crate::apps::port::{Port, PortLevels, PortSignal};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::recorder::RecorderApp;
 use crate::apps::scope::ScopeApp;
@@ -74,19 +76,22 @@ use crate::apps::sound::{Params, Sound};
 use crate::apps::supersaw::SupersawApp;
 use crate::apps::tone::ToneApp;
 use crate::apps::weave::WeaveApp;
-pub use crate::apps::wires::{End, Wire};
+pub use crate::apps::wires::{End, Other, Wire};
 use crate::arena::Memory;
 use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
 use crate::gfx::pictogram::Pictogram;
-use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
+use crate::modulation::editor::Param;
+use crate::modulation::pool::{AssignMenu, AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
 use crate::modulation::{Assign, Source};
 use crate::platform::{
-    BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
+    BUTTONS, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
 use crate::render_cache::RenderCache;
+use crate::shared::cell::{CellId, CellLine, CellSettings, Cells};
+use crate::shared::clock::{ClockSettings, PulseReader, Ratio, SharedClock};
 
 /// The most bytes an applet's own state takes ([`App::save_state`],
 /// journal/D-050).
@@ -97,59 +102,20 @@ pub const STATE_MAX: usize = 256;
 /// per output at most.
 pub const MAX_INSTANCES: usize = 4;
 
-/// What an output port carries (journal/D-048).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PortSignal {
-    /// A level: a pitch, a gate, a modulation. Another instance's
-    /// assignment can read it, as it is at the tick. Its jack holds it from
-    /// one tick to the next, or carries it smoother, rendered at the audio
-    /// rate (`ACIDITY`'s `ENV`, [`App::level`]).
-    Cv,
-    /// A sound, rendered at the audio rate: nothing for a control to read.
-    Audio,
-}
+/// The most input ports an applet reads: one per lane of its
+/// [`InputSnapshot`], its triggers and its CVs.
+pub const MAX_INPUT_PORTS: usize = TRIGGER_CHANNELS + CV_CHANNELS;
 
-impl PortSignal {
-    /// The pictogram the routing page shows beside an output carrying it,
-    /// on the module and in the browser page alike.
-    #[must_use]
-    pub const fn pictogram(self) -> Pictogram {
-        match self {
-            Self::Cv => Pictogram::CV,
-            Self::Audio => Pictogram::AUDIO,
-        }
-    }
-}
+/// The most output ports an applet has, whatever the jacks: a port no jack
+/// is left for is read by the inputs of the module all the same
+/// (journal/D-048). Only those routed to a jack, four at most, are played.
+pub const MAX_OUTPUT_PORTS: usize = 12;
 
-/// One output an applet writes: a lane of its sound, which its route sends
-/// to a jack or nowhere (journal/D-046).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Port {
-    /// The name its routing page shows.
-    pub name: &'static str,
-    /// What it carries.
-    pub signal: PortSignal,
-}
+/// The jack each output port of an instance goes to, if any
+/// (journal/D-046).
+pub type PortRoute = Route<MAX_OUTPUT_PORTS>;
 
-impl Port {
-    /// A port named `name` that carries a level.
-    #[must_use]
-    pub const fn cv(name: &'static str) -> Self {
-        Self {
-            name,
-            signal: PortSignal::Cv,
-        }
-    }
-
-    /// A port named `name` that carries a sound.
-    #[must_use]
-    pub const fn audio(name: &'static str) -> Self {
-        Self {
-            name,
-            signal: PortSignal::Audio,
-        }
-    }
-}
+const _: () = assert!(MAX_OUTPUT_PORTS >= CV_CHANNELS, "a port per lane");
 
 /// Four ports named after the jacks they go to by default, each a level: an
 /// applet that writes every output.
@@ -252,14 +218,16 @@ pub const INTERNAL_TRIGGER_MV: MilliVolts = 1_000;
 
 /// What an input port reads (journal/D-046, D-048): a jack of its kind, by
 /// its index (0 for `CV1` or `TR1`), output port `port` of the instance in
-/// slot `slot`, which must carry a level and belong to another instance, or
-/// nothing: `OFF`, so that a port the patch does not use (a `RESET`) leaves
-/// every jack to the others.
+/// slot `slot`, its own included, which must carry a level, the module's
+/// clock or its reset for a trigger input, one of its cells
+/// (journal/D-074), or nothing: `OFF`, so that a port the
+/// patch does not use (a `RESET`) leaves every jack to the others. A patch
+/// holds them: a new one goes last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputSource {
     /// A jack of the port's kind, from 0.
     Jack(u8),
-    /// An output port of another instance, by its slot and rank, from 0.
+    /// An output port of an instance, by its slot and rank, from 0.
     Lane {
         /// The instance's slot, from 0.
         slot: u8,
@@ -268,6 +236,13 @@ pub enum InputSource {
     },
     /// Nothing: a CV input at 0 V, a trigger input low.
     Off,
+    /// The module's clock, at a ratio: a trigger input's only.
+    Clock(Ratio),
+    /// `RST`, high just after the module's clock starts from its first beat:
+    /// a trigger input's only.
+    ClockReset,
+    /// A cell of the module: its level, 0 V for one that gives none.
+    Global(CellId),
 }
 
 impl InputSource {
@@ -280,28 +255,32 @@ impl InputSource {
     }
 
     /// Port `port` of the instance in slot `slot`, `None` past the last slot
-    /// or lane.
+    /// or the last port one may have.
     #[must_use]
     pub fn lane(slot: usize, port: usize) -> Option<Self> {
-        (slot < MAX_INSTANCES && port < CV_CHANNELS).then(|| Self::Lane {
+        (slot < MAX_INSTANCES && port < MAX_OUTPUT_PORTS).then(|| Self::Lane {
             slot: u8::try_from(slot).unwrap_or(0),
             port: u8::try_from(port).unwrap_or(0),
         })
     }
 
-    /// The level it carries on `input`: a CV jack's, or what the port
-    /// published on its bus, 0 V for one not offered.
-    fn level(self, input: &InputSnapshot) -> MilliVolts {
+    /// The level it carries on `input`: a CV jack's, what the port
+    /// published on its bus, or the cell's, 0 V for one not offered, or for
+    /// the clock, which only a trigger input reads.
+    pub(crate) fn level(self, input: &InputSnapshot) -> MilliVolts {
         match self {
             Self::Jack(jack) => input.cv.get(usize::from(jack)).copied().unwrap_or(0),
             Self::Lane { slot, port } => input.bus.level(usize::from(slot), usize::from(port)),
-            Self::Off => 0,
+            Self::Global(cell) => input.bus.cell(cell).level(),
+            Self::Off | Self::Clock(_) | Self::ClockReset => 0,
         }
     }
 
-    /// Whether it is high on `input`: a trigger jack's state, a port's
-    /// level from [`INTERNAL_TRIGGER_MV`], or `rest` for nothing.
-    fn high(self, input: &InputSnapshot, rest: bool) -> bool {
+    /// Whether it is high on `input`: a trigger jack's state, or a port's or
+    /// a cell's level from [`INTERNAL_TRIGGER_MV`], a cell's low for a tick as
+    /// it starts again ([`CellReading::is_high`]). The clock's pulses are its
+    /// readers' to count ([`PulseReader`]).
+    pub(crate) fn high(self, input: &InputSnapshot) -> bool {
         match self {
             Self::Jack(jack) => input
                 .triggers
@@ -309,8 +288,41 @@ impl InputSource {
                 .copied()
                 .unwrap_or(false),
             Self::Lane { .. } => self.level(input) >= INTERNAL_TRIGGER_MV,
-            Self::Off => rest,
+            Self::Global(cell) => input.bus.cell(cell).is_high(),
+            Self::Off | Self::Clock(_) | Self::ClockReset => false,
         }
+    }
+
+    /// Whether it is high on `input`, the clock's pulses included, `pulses`
+    /// counting those of `clock` it has given.
+    pub(crate) fn pulse(
+        self,
+        input: &InputSnapshot,
+        clock: &SharedClock,
+        pulses: &mut PulseReader,
+    ) -> bool {
+        if let Self::Clock(ratio) = self {
+            return pulses.read(clock, ratio);
+        }
+        *pulses = PulseReader::IDLE;
+        match self {
+            Self::ClockReset => clock.reset_is_high(),
+            source => source.high(input),
+        }
+    }
+
+    /// The slot and the port it reads, if it reads one.
+    const fn lane_read(self) -> Option<(u8, u8)> {
+        match self {
+            Self::Lane { slot, port } => Some((slot, port)),
+            Self::Jack(_) | Self::Off | Self::Clock(_) | Self::ClockReset | Self::Global(_) => None,
+        }
+    }
+
+    /// Whether it is one the module's clock gives.
+    #[must_use]
+    pub const fn is_clock(self) -> bool {
+        matches!(self, Self::Clock(_) | Self::ClockReset)
     }
 }
 
@@ -326,6 +338,10 @@ pub const MAX_TRIGGER_DELAY: u8 = 63;
 /// playing reads the past at once.
 type TriggerHistory = [u64; TRIGGER_CHANNELS];
 
+/// What each trigger lane of an instance has given of the module's clock
+/// (journal/D-074).
+type Pulses = [PulseReader; TRIGGER_CHANNELS];
+
 /// Pushes this tick's trigger levels of `seen` into `history`, then
 /// replaces each by its level `delay` ticks ago. The level is delayed, not
 /// the edges alone, so that a pulse shorter than a tick, captured
@@ -333,9 +349,15 @@ type TriggerHistory = [u64; TRIGGER_CHANNELS];
 /// clock's period keeps every edge.
 fn delay_triggers(history: &mut TriggerHistory, seen: &mut InputSnapshot, delay: u8) {
     for (high, past) in seen.triggers.iter_mut().zip(history) {
-        *past = (*past << 1) | u64::from(*high);
-        *high = (*past >> delay.min(MAX_TRIGGER_DELAY)) & 1 != 0;
+        *high = delayed(past, *high, delay);
     }
+}
+
+/// Pushes `high`, a trigger on this tick, into `past`, bit `n` of which is
+/// what it was `n` ticks ago, and gives what it was `delay` ticks ago.
+pub(crate) fn delayed(past: &mut u64, high: bool, delay: u8) -> bool {
+    *past = (*past << 1) | u64::from(high);
+    (*past >> delay.min(MAX_TRIGGER_DELAY)) & 1 != 0
 }
 
 /// Which of an instance's input lanes read something
@@ -350,9 +372,9 @@ pub struct Sourced {
 }
 
 /// What each lane of an instance's [`InputSnapshot`] reads: a jack, every
-/// lane its own unless a port says otherwise (journal/D-046), a port of
-/// another instance (journal/D-048), or nothing; and what each trigger lane
-/// reads then, its port's rest.
+/// lane its own unless a port says otherwise (journal/D-046), an output
+/// port of an instance (journal/D-048), or nothing; and what each trigger
+/// lane reads then, its port's rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InputRoute {
     cv: [InputSource; CV_CHANNELS],
@@ -399,16 +421,23 @@ impl InputRoute {
         self.rests.get(lane).copied().unwrap_or(Rest::Low)
     }
 
-    /// Whether trigger lane `lane` is high on `input`.
-    fn trigger_high(&self, lane: usize, input: &InputSnapshot) -> bool {
-        let source = self.triggers[lane];
-        match (source, self.rests[lane]) {
-            (InputSource::Off, Rest::Follows(other)) => self
-                .triggers
-                .get(usize::from(other))
-                .is_some_and(|followed| followed.high(input, false)),
-            (source, rest) => source.high(input, rest == Rest::High),
-        }
+    /// Whether each trigger lane is high on `input`, `pulses` counting what
+    /// each has given of `clock`.
+    fn triggers_high(
+        &self,
+        input: &InputSnapshot,
+        clock: &SharedClock,
+        pulses: &mut Pulses,
+    ) -> [bool; TRIGGER_CHANNELS] {
+        let read: [bool; TRIGGER_CHANNELS] =
+            core::array::from_fn(|lane| self.triggers[lane].pulse(input, clock, &mut pulses[lane]));
+        core::array::from_fn(|lane| match (self.triggers[lane], self.rests[lane]) {
+            (InputSource::Off, Rest::High) => true,
+            (InputSource::Off, Rest::Follows(other)) => {
+                read.get(usize::from(other)).copied().unwrap_or(false)
+            }
+            _ => read[lane],
+        })
     }
 
     /// What lane `lane` of `kind` reads.
@@ -420,19 +449,24 @@ impl InputRoute {
         }
     }
 
-    /// The jack lane `lane` of `kind` reads, as its index; `None` for a
-    /// port of another instance, or nothing.
+    /// The jack lane `lane` of `kind` reads, as its index; `None` for an
+    /// instance's port, a shared source, or nothing.
     #[must_use]
     pub fn jack(&self, kind: InputKind, lane: usize) -> Option<usize> {
         match self.source(kind, lane)? {
             InputSource::Jack(jack) => Some(usize::from(jack)),
-            InputSource::Lane { .. } | InputSource::Off => None,
+            InputSource::Lane { .. }
+            | InputSource::Off
+            | InputSource::Clock(_)
+            | InputSource::ClockReset
+            | InputSource::Global(_) => None,
         }
     }
 
     /// Plugs lane `lane` of `kind` into `source`; `false`, and nothing
-    /// changes, for a lane, a jack or a port past the last. Whether the
-    /// port may be read is the caller's to check.
+    /// changes, for a lane, a jack, a port or a cell past the last, a ratio
+    /// the clock does not give, or the clock on a CV lane. Whether the port may
+    /// be read is the caller's to check.
     pub fn set(&mut self, kind: InputKind, lane: usize, source: InputSource) -> bool {
         let valid = match source {
             InputSource::Jack(jack) => usize::from(jack) < CV_CHANNELS,
@@ -440,6 +474,9 @@ impl InputRoute {
                 InputSource::lane(usize::from(slot), usize::from(port)).is_some()
             }
             InputSource::Off => true,
+            InputSource::Clock(ratio) => kind == InputKind::Trigger && ratio.is_known(),
+            InputSource::ClockReset => kind == InputKind::Trigger,
+            InputSource::Global(cell) => cell.is_known(),
         };
         let lanes = match kind {
             InputKind::Cv => &mut self.cv,
@@ -481,18 +518,25 @@ impl InputRoute {
             .chain(&self.triggers)
             .filter_map(|source| match source {
                 InputSource::Lane { slot, .. } => Some(usize::from(*slot)),
-                InputSource::Jack(_) | InputSource::Off => None,
+                InputSource::Jack(_)
+                | InputSource::Off
+                | InputSource::Clock(_)
+                | InputSource::ClockReset
+                | InputSource::Global(_) => None,
             })
     }
 
-    /// `input` as an instance with this map sees it, its bus already the
-    /// instance's.
-    #[must_use]
-    pub fn apply(&self, input: &InputSnapshot) -> InputSnapshot {
-        let mut seen = *input;
-        seen.cv = self.cv.map(|source| source.level(input));
-        seen.triggers = core::array::from_fn(|lane| self.trigger_high(lane, input));
-        seen
+    /// `seen`, the module's inputs with the bus as the instance finds it,
+    /// becomes what an instance with this map reads, `pulses` counting what
+    /// each of its trigger lanes has given of `clock`.
+    fn apply(&self, seen: &mut InputSnapshot, clock: &SharedClock, pulses: &mut Pulses) {
+        if *self == Self::IDENTITY {
+            *pulses = [PulseReader::IDLE; TRIGGER_CHANNELS];
+            return;
+        }
+        let triggers = self.triggers_high(seen, clock, pulses);
+        seen.cv = self.cv.map(|source| source.level(seen));
+        seen.triggers = triggers;
     }
 }
 
@@ -512,9 +556,9 @@ pub struct InputSnapshot {
     pub buttons: ButtonEvents,
     /// Microseconds since the previous tick.
     pub elapsed_micros: u32,
-    /// What the other instances published, on this tick for those already
-    /// updated, for an input that reads one of their ports (journal/D-048,
-    /// revision of 2026-12-05).
+    /// What the instances published, on this tick for those already
+    /// updated, on the last for the others and for itself, for an input that
+    /// reads one of their ports (journal/D-048, revision of 2026-12-05).
     pub bus: Bus,
 }
 
@@ -565,9 +609,9 @@ pub struct TickContext {
     pub tick_count: u64,
     /// Duration of the previous tick, in microseconds.
     pub duration_micros: u32,
-    /// The levels its lanes reached the outputs at on this tick, lane by
-    /// lane: its own, unless something else holds an output; 0 V for a lane
-    /// its route sends nowhere (journal/D-046).
+    /// The levels its first ports, one per jack, reached the outputs at on
+    /// this tick: its own, unless something else holds an output; 0 V for a
+    /// port its route sends nowhere (journal/D-046).
     pub cv_out: [MilliVolts; CV_CHANNELS],
     /// Whether a host probe holds any output (journal/D-029), so the screen
     /// can say its levels are not the applet's.
@@ -621,6 +665,23 @@ pub trait App: Any {
         true
     }
 
+    /// The submenu of its inputs, `None` for an applet none of whose
+    /// parameters takes one. While it is open, the host draws its page in
+    /// place of the applet's screen, which it neither prepares nor draws
+    /// (journal/D-036).
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        None
+    }
+
+    /// What that page shows of the parameter selected, its CV assignments as
+    /// `assigned` holds them; `None` for one that takes no input. Never
+    /// `None` while the submenu is open: the panel would turn a page the
+    /// screen does not show (`every_setting_has_a_page_that_follows_its_input`,
+    /// `tests/input_page.rs`).
+    fn input_param(&self, _assigned: &Assignments<'_>) -> Option<Param> {
+        None
+    }
+
     /// Whether the applet borrows the arena (journal/D-062): the host then
     /// calls [`Self::update_with_memory`] and [`Self::render_with_memory`]
     /// in place of [`Self::update`] and [`Self::render`]. None does by
@@ -654,25 +715,29 @@ pub trait App: Any {
         self.render(frame, context, assigned, cache);
     }
 
-    /// The outputs it writes, in the order of the lanes of the sound it
-    /// publishes: port `i` is lane `i`, and a lane past the last port is
-    /// never heard (journal/D-046). Every output by default, each a level.
-    /// A [`PortSignal::Cv`] port publishes a level whether or not its route
-    /// sends it anywhere: another instance may read it (journal/D-048).
-    /// At most [`CV_CHANNELS`](crate::platform::CV_CHANNELS) ports, one per
-    /// lane: a port past them is neither heard nor offered to another
-    /// instance (`no_applet_has_more_output_ports_than_lanes` checks it).
+    /// The outputs it writes. Every output by default, each a level. A
+    /// [`PortSignal::Cv`] port publishes a level whether or not its route
+    /// sends it anywhere: an input may read it (journal/D-048).
+    ///
+    /// Up to [`CV_CHANNELS`](crate::platform::CV_CHANNELS) ports are the
+    /// lanes of the sound it publishes, in their order: port `i` is lane
+    /// `i`, and a lane past the last port is never heard (journal/D-046).
+    /// With more, up to [`MAX_OUTPUT_PORTS`], every port is a level that
+    /// [`Self::level`] gives, whatever the sound it publishes: the host plays
+    /// those its route sends to a jack. `the_ports_of_every_applet_fit`
+    /// checks both.
     fn output_ports(&self) -> &'static [Port] {
         &PORTS_A_TO_D
     }
 
-    /// The level its [`PortSignal::Cv`] port `lane` carries after this
+    /// The level its [`PortSignal::Cv`] port `port` carries after this
     /// tick's update, for a lane whose sound renders that level at the audio
     /// rate (`ACIDITY`'s `ENV`, journal/D-051): the parameters it publishes
     /// hold none, and putting it there would prepare the sound again every
-    /// tick (journal/D-040). `None` by default: the level the parameters
-    /// hold ([`held_level`](Params::held_level)).
-    fn level(&self, _lane: usize) -> Option<MilliVolts> {
+    /// tick (journal/D-040); and for every port of an applet that has more
+    /// than a sound has lanes ([`Self::output_ports`]). `None` by default:
+    /// the level the parameters hold ([`held_level`](Params::held_level)).
+    fn level(&self, _port: usize) -> Option<MilliVolts> {
         None
     }
 
@@ -685,9 +750,9 @@ pub trait App: Any {
 
     /// Which of its ports reach a jack now, told whenever its route
     /// changes: an applet may stop preparing an audio lane nobody hears
-    /// (`SUPERSAW`'s `SUB`), never a level another instance may read. Ignored by default; the lane then plays into
-    /// nothing (journal/D-046).
-    fn set_routed(&mut self, _routed: [bool; CV_CHANNELS]) {}
+    /// (`SUPERSAW`'s `SUB`), never a level an input may read. Ignored by
+    /// default; the lane then plays into nothing (journal/D-046).
+    fn set_routed(&mut self, _routed: [bool; MAX_OUTPUT_PORTS]) {}
 
     /// Which of its input lanes read something now
     /// ([`InputRoute::sourced`]), told whenever its input map changes: a
@@ -769,13 +834,6 @@ pub trait App: Any {
         Err(Refused::NoSuch)
     }
 
-    /// The CV assignments a new instance starts with, by slot ([`slot_of`]):
-    /// `NOTE` on `CV1` for a sound. The host keeps them in its pool, with
-    /// every later one (journal/D-056).
-    fn default_assigns(&self) -> &'static [(usize, Assign)] {
-        &[]
-    }
-
     /// What a fresh applet computes once in place, from the constant its
     /// `blank` gives (`MELODY` draws its sequence): an empty body for an
     /// applet with nothing to compute, but every applet writes one. Only
@@ -784,17 +842,32 @@ pub trait App: Any {
     fn start(&mut self, token: &fresh::Blank);
 
     /// The signal that sweeps parameter `index` end to end when it follows
-    /// its input (journal/D-036), from which a host fits an input to it as
-    /// `CENTER` does; `None` for one that takes no input.
+    /// its input (journal/D-036), by which a cell's number is converted
+    /// ([`Self::number_bounds`]); `None` for one that takes no input.
     fn assign_sweep(&self, _index: usize) -> Option<(MilliVolts, MilliVolts)> {
         None
     }
 
-    /// Whether a long press of the right encoder is the applet's own now
-    /// (a step editor, `MELODY`'s, `NOTES`' or `WEAVE`'s, draws the step
-    /// anew with it), rather than the freeze's (journal/D-049).
-    fn takes_long_right(&self) -> bool {
-        false
+    /// The values the ends of [`Self::assign_sweep`] give parameter `index`,
+    /// for one that counts in whole numbers: what a cell's number is
+    /// converted by (journal/D-074). `None` for any other, and
+    /// for one that does not follow its input in proportion, which no number
+    /// is offered to. By default, the bounds of a number without decimals.
+    fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
+        match self.param_specs().get(index)? {
+            ParamSpec {
+                kind:
+                    Kind::Number {
+                        min,
+                        max,
+                        decimals: 0,
+                        ..
+                    },
+                assignable: true,
+                ..
+            } => Some((*min, *max)),
+            _ => None,
+        }
     }
 
     /// Writes into `out` what the applet keeps beside its parameters and
@@ -815,39 +888,42 @@ pub trait App: Any {
     fn load_state(&mut self, _bytes: &[u8]) -> Result<(), Refused> {
         Err(Refused::NoSuch)
     }
-
-    /// Whether the applet holds its random draws this tick: `true` while it
-    /// is frozen, so that it plays on what it drew before rather than
-    /// drawing anew (journal/D-049, revision of 2026-11-27). Called on every
-    /// slot before each [`Self::update`]. Nothing by default.
-    fn hold_draws(&mut self, _held: bool) {}
-
-    /// Takes from `edited`, a copy of itself the panel edited during a
-    /// freeze, what the parameter model and the host's assignments do not
-    /// carry:
-    /// the setting picked, an open submenu, `MELODY`'s steps (journal/D-049).
-    /// Its own running state (a step playing, a burst under way) stays.
-    /// Nothing by default.
-    fn adopt(&mut self, _edited: &dyn Any) {}
 }
 
-/// What a freeze leaves unpublished, then publishes on the live applet
-/// (journal/D-049): each parameter that differs, set as the probe would,
-/// twice round for the bounds one setting moves for another, and what the
-/// applet itself carries over ([`App::adopt`]). The host publishes the
-/// assignments, which it keeps (journal/D-056).
-fn adopt_edits(live: &mut dyn App, edited: &dyn App) {
-    for _ in 0..2 {
-        for index in 0..edited.param_specs().len() {
-            if let Some(value) = edited.get(index)
-                && live.get(index) != Some(value)
-            {
-                let _ = live.set(index, value);
-            }
+/// What the panel shows of an applet: its screen, or the page of one of its
+/// inputs. The one place that chooses, for the host and for
+/// [`Standalone`](crate::testing::Standalone).
+impl dyn App {
+    /// Draws the page of the input the panel has open, the applet's own
+    /// screen otherwise ([`App::render_with_memory`]).
+    pub fn draw(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        memory: Option<&[i16]>,
+        cache: &mut RenderCache,
+    ) {
+        if let Some(menu) = self.open_menu()
+            && let Some(param) = self.input_param(assigned)
+        {
+            menu.render(frame, &param, assigned, cache);
+        } else {
+            self.render_with_memory(frame, context, assigned, memory, cache);
         }
     }
-    let edited: &dyn Any = edited;
-    live.adopt(edited);
+
+    /// Works toward what [`Self::draw`] draws next, whether it is ready
+    /// ([`App::prepare`]): the page of an input has nothing to prepare, and
+    /// the render cache is then its own.
+    pub fn make_ready(&self, assigned: &Assignments<'_>, cache: &mut RenderCache) -> bool {
+        self.open_menu().is_some() || self.prepare(assigned, cache)
+    }
+
+    /// The submenu of its inputs while it is open.
+    fn open_menu(&self) -> Option<&AssignMenu> {
+        self.assign_menu().filter(|menu| menu.is_open())
+    }
 }
 
 /// One of the applets the module can run.
@@ -908,9 +984,9 @@ pub enum AppId {
     /// (journal/D-072).
     Mortar,
     /// `MELODY`'s rhythm alone, its durations shared over groups of clock
-    /// periods, in four voices, three derived from the first: triggers,
-    /// gates, accents and the loop's start, for `NOTES` or any applet to
-    /// read (journal/D-058, D-073).
+    /// periods, in four voices, three derived from the first: the trigger,
+    /// the gate and the accent of each, for `NOTES` or any applet to read
+    /// (journal/D-058, D-073).
     Weave,
 }
 
@@ -1159,12 +1235,13 @@ impl Instance {
     }
 }
 
-/// An instance and where its lanes go.
+/// An instance and where its ports go.
 #[derive(Debug, Clone)]
 struct Slot {
     instance: Instance,
-    route: Route,
+    route: PortRoute,
     inputs: InputRoute,
+    pulses: Pulses,
     history: TriggerHistory,
 }
 
@@ -1174,15 +1251,16 @@ impl Slot {
     /// the stack (journal/D-038).
     const EMPTY: Self = Self {
         instance: Instance::NOTHING,
-        route: Route::OFF,
+        route: PortRoute::OFF,
         inputs: InputRoute::IDENTITY,
+        pulses: [PulseReader::IDLE; TRIGGER_CHANNELS],
         history: [0; TRIGGER_CHANNELS],
     };
 
     /// Tells the applet which of its ports its route sends somewhere.
     fn tell_route(&mut self) {
         let route = self.route;
-        let routed = core::array::from_fn(|lane| route.output(lane).is_some());
+        let routed = core::array::from_fn(|port| route.output(port).is_some());
         self.instance.app_mut().set_routed(routed);
     }
 
@@ -1209,27 +1287,23 @@ pub struct AppHost {
     slots: [Slot; MAX_INSTANCES],
     /// Position of the instance with the focus.
     focus: usize,
-    /// While the panel is frozen, the slot frozen and the copy of its
-    /// instance the panel edits (journal/D-049).
-    edited: Option<(usize, Instance)>,
-    /// Whether a long press of the right encoder is under way, fired and not
-    /// yet released.
-    long_right: bool,
-    /// Whether the edits are published once that long press is released.
-    apply_on_release: bool,
-    /// The level each lane of each slot published, for the others to read
+    /// The level each port of each slot published, for the others to read
     /// (journal/D-048): on the last tick between ticks, and during one, on
     /// this tick for the slots already updated.
-    levels: [[MilliVolts; CV_CHANNELS]; MAX_INSTANCES],
+    levels: [PortLevels; MAX_INSTANCES],
     /// How many ticks late every instance sees its trigger inputs, whatever
     /// they read: a global setting (journal/D-053).
     trigger_delay: u8,
-    /// The CV assignments of every instance, and of the copy a freeze
-    /// edits (journal/D-056).
+    /// The CV assignments of every instance (journal/D-056).
     assigns: AssignPool,
     /// The slot that holds the arena's lease, until its instance is
     /// replaced (journal/D-062).
     lease: Option<usize>,
+    /// The module's clock, which any trigger input may read
+    /// (journal/D-074).
+    clock: SharedClock,
+    /// The module's cells, which any input or assignment may read.
+    cells: Cells,
 }
 
 impl AppHost {
@@ -1239,13 +1313,12 @@ impl AppHost {
     pub const EMPTY: Self = Self {
         slots: [Slot::EMPTY; MAX_INSTANCES],
         focus: 0,
-        edited: None,
-        long_right: false,
-        apply_on_release: false,
-        levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
+        levels: [PortLevels::REST; MAX_INSTANCES],
         trigger_delay: 0,
         assigns: AssignPool::new(),
         lease: None,
+        clock: SharedClock::new(),
+        cells: Cells::new(),
     };
 
     /// Every slot empty, as the module starts without a patch (journal/D-060,
@@ -1331,7 +1404,7 @@ impl AppHost {
 
     /// The route of the instance at `position`, if there is such a slot.
     #[must_use]
-    pub fn route_at(&self, position: usize) -> Option<Route> {
+    pub fn route_at(&self, position: usize) -> Option<PortRoute> {
         self.slots.get(position).map(|slot| slot.route)
     }
 
@@ -1346,9 +1419,9 @@ impl AppHost {
         self.slots[self.focus].instance.app_mut()
     }
 
-    /// Where the lanes of the instance with the focus go.
+    /// Where the ports of the instance with the focus go.
     #[must_use]
-    pub fn route(&self) -> Route {
+    pub fn route(&self) -> PortRoute {
         self.slots[self.focus].route
     }
 
@@ -1370,12 +1443,20 @@ impl AppHost {
             .position(|slot| slot.instance.app().id() == id)
     }
 
-    /// What the instance at `reader` (`None`: no instance) reads of the
-    /// others' ports: the levels they published on the last tick
-    /// (journal/D-048), what a reader outside the tick sees.
+    /// Every slot's ports and the levels they published on the last tick
+    /// (journal/D-048), and what the cells give, what a reader outside the
+    /// tick sees.
     #[must_use]
-    pub fn bus(&self, reader: Option<usize>) -> Bus {
-        Bus::new(self.levels, self.ports(), reader)
+    pub fn bus(&self) -> Bus {
+        Bus::new(self.levels, self.ports()).with_cells(self.cells.readings())
+    }
+
+    /// Whether port `port` of slot `slot` can be read, as [`Bus::offers`]
+    /// says: without a bus, whose every level would be copied to the stack.
+    #[must_use]
+    pub fn offers(&self, slot: usize, port: usize) -> bool {
+        self.at(slot)
+            .is_some_and(|app| bus::offered(app.output_ports(), port))
     }
 
     /// The output ports of every slot's instance.
@@ -1412,18 +1493,14 @@ impl AppHost {
     /// Puts a fresh applet of kind `id` in the slot at `position`, unless it
     /// already is of that kind: idempotent. The old one's outputs are freed
     /// first; the new one's ports take the free outputs in order, one left
-    /// without going nowhere until routed. [`AppId::Nothing`] empties the
-    /// slot. `false`, and nothing changes, past the last slot.
+    /// without, or that starts so ([`Port::unrouted`]), going nowhere until
+    /// routed. [`AppId::Nothing`] empties the slot. `false`, and nothing changes, past the last slot.
     pub fn select_at(&mut self, position: usize, id: AppId) -> bool {
         let Some(slot) = self.slots.get(position) else {
             return false;
         };
         if slot.instance.app().id() == id {
             return true;
-        }
-        if self.frozen() == Some(position) {
-            self.edited = None;
-            self.assigns.clear(Owner::EDITED);
         }
         // Written into the slot rather than built beside it and moved in:
         // an instance and a slot as temporaries cost this frame as much
@@ -1434,21 +1511,22 @@ impl AppHost {
             self.lease = None;
         }
         let slot = &mut self.slots[position];
-        slot.route = Route::OFF;
+        slot.route = PortRoute::OFF;
         slot.history = [0; TRIGGER_CHANNELS];
+        slot.pulses = [PulseReader::IDLE; TRIGGER_CHANNELS];
         slot.instance.restart(id);
         slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
         slot.tell_inputs();
-        let ports = slot.instance.app().output_ports().len();
+        let ports = slot.instance.app().output_ports();
         let route = self.free_route(ports);
         let slot = &mut self.slots[position];
         slot.route = route;
         slot.tell_route();
-        self.levels[position] = [0; CV_CHANNELS];
-        // The old instance's assignments go with it; what does not fit of
-        // the new one's is left without (journal/D-056).
-        let defaults = self.slots[position].instance.app().default_assigns();
-        let _ = self.assigns.seed(owner_at(position), defaults);
+        self.levels[position] = PortLevels::REST;
+        // The old instance's assignments go with it; the new one starts
+        // without any (journal/D-056).
+        let app = self.slots[position].instance.app();
+        self.assigns.start(owner_at(position), app);
         true
     }
 
@@ -1465,7 +1543,7 @@ impl AppHost {
         position: usize,
         port: usize,
         output: Option<CvChannel>,
-    ) -> Result<Route, Refused> {
+    ) -> Result<PortRoute, Refused> {
         let slot = position;
         let ports = self
             .at(position)
@@ -1520,8 +1598,8 @@ impl AppHost {
     /// Gives parameter `index` of the instance at `position` the input
     /// `assign`, as the submenu could have: what it applied. A port no
     /// submenu could ever offer is refused, so that a patch's restore
-    /// counts it as passed over: the instance's own, or one past the last
-    /// slot or the last lane ([`Source::lane`]). One the submenu offered
+    /// counts it as passed over: one past the last slot or the last port one
+    /// may have ([`Source::lane`]), or a cell past the last. One the submenu offered
     /// once and no longer does (a port that carries sound, past the
     /// applet's last, of an empty slot) is taken, and reads 0 V until a
     /// level is there, as an assignment left by its port stays
@@ -1543,11 +1621,8 @@ impl AppHost {
         let slot = slot_of(app.param_specs(), index).ok_or(Refused::NoSuch)?;
         let owner = Owner::instance(position).ok_or(Refused::NoSuch)?;
         let assign = assign.check()?;
-        if let Some(Source::Lane { slot, port }) = assign.input {
-            let (slot, port) = (usize::from(slot), usize::from(port));
-            if slot == position || Source::lane(slot, port).is_none() {
-                return Err(Refused::NoSuch);
-            }
+        if !assign.input.is_none_or(Source::is_known) {
+            return Err(Refused::NoSuch);
         }
         self.assigns
             .set(owner, slot, assign)
@@ -1576,14 +1651,14 @@ impl AppHost {
     }
 
     /// Plugs input port `port` of the instance at `position` into `source`,
-    /// a jack of its kind or another instance's port that carries a level
-    /// (journal/D-048): the map it now has. Jacks are shared: any instance
-    /// may read any jack, and any port.
+    /// a jack of its kind, a port that carries a level, its own or another
+    /// instance's (journal/D-048), or a shared source: the map it now has. Jacks are shared: any
+    /// instance may read any jack, and any port.
     ///
     /// # Errors
     ///
     /// [`Refused::NoSuch`] for no such instance, port or jack, or a port it
-    /// may not read: its own, one that carries sound, one past the last.
+    /// may not read: one that carries sound, one past the last.
     pub fn set_input(
         &mut self,
         position: usize,
@@ -1591,9 +1666,7 @@ impl AppHost {
         source: InputSource,
     ) -> Result<InputRoute, Refused> {
         if let InputSource::Lane { slot, port } = source
-            && !self
-                .bus(Some(position))
-                .offers(usize::from(slot), usize::from(port))
+            && !self.offers(usize::from(slot), usize::from(port))
         {
             return Err(Refused::NoSuch);
         }
@@ -1608,51 +1681,154 @@ impl AppHost {
             return Err(Refused::NoSuch);
         }
         held.tell_inputs();
-        let inputs = held.inputs;
-        // The copy the panel edits during a freeze shows the same mode.
-        if let Some((at, copy)) = &mut self.edited
-            && *at == position
-        {
-            copy.app_mut().set_sourced(inputs.sourced());
+        Ok(held.inputs)
+    }
+
+    /// The module's clock (journal/D-074).
+    #[must_use]
+    pub const fn clock(&self) -> &SharedClock {
+        &self.clock
+    }
+
+    /// Gives the module's clock its settings. A port it already reads is
+    /// kept, its applet gone or not (`KEEP` on the page `REPLACE`,
+    /// journal/D-048): its other settings must still turn.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSuch`] for a source or a reset it cannot newly read, a
+    /// jack or a port past the last, a port that carries sound, the clock
+    /// itself;
+    /// [`Refused::OutOfRange`] for a tempo or a count of pulses it cannot
+    /// take. Nothing has changed then.
+    pub fn set_clock(&mut self, settings: ClockSettings) -> Result<(), Refused> {
+        let before = *self.clock.settings();
+        for (source, held) in [
+            (settings.source, before.source),
+            (settings.reset, before.reset),
+        ] {
+            // One it already reads stays, its port gone or not: its other
+            // settings must still turn.
+            if source != held && (source.is_clock() || !self.may_trigger(source)) {
+                return Err(Refused::NoSuch);
+            }
         }
-        Ok(inputs)
+        if !settings.in_range() {
+            return Err(Refused::OutOfRange);
+        }
+        self.clock.set(settings);
+        Ok(())
+    }
+
+    /// Whether a shared source may take `source` as its trigger: a jack, a
+    /// port that carries a level, the clock at a ratio it gives, or a cell.
+    fn may_trigger(&self, source: InputSource) -> bool {
+        match source {
+            InputSource::Off | InputSource::ClockReset => true,
+            InputSource::Jack(jack) => usize::from(jack) < TRIGGER_CHANNELS,
+            InputSource::Lane { slot, port } => self.offers(usize::from(slot), usize::from(port)),
+            InputSource::Clock(ratio) => ratio.is_known(),
+            InputSource::Global(cell) => cell.is_known(),
+        }
+    }
+
+    /// Whether setting `line` of a cell may read `source`: as a trigger, or,
+    /// for a level, a CV jack, a port that carries one, or a cell.
+    fn may_read(&self, line: CellLine, source: InputSource) -> bool {
+        match (line.reads(), source) {
+            (InputKind::Cv, InputSource::Jack(jack)) => usize::from(jack) < CV_CHANNELS,
+            (InputKind::Cv, source) if source.is_clock() => false,
+            _ => self.may_trigger(source),
+        }
+    }
+
+    /// The module's cells (journal/D-074).
+    #[must_use]
+    pub const fn cells(&self) -> &Cells {
+        &self.cells
+    }
+
+    /// Gives `cell` its settings.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::NoSuch`] for a cell past the last, or a trigger or a level
+    /// it cannot read, a jack or a port past the last, a port that carries
+    /// sound, the clock for a level;
+    /// [`Refused::OutOfRange`] for a value its line does not turn through.
+    /// Nothing has changed then.
+    pub fn set_cell(&mut self, cell: CellId, settings: CellSettings) -> Result<(), Refused> {
+        let before = *self.cells.settings(cell);
+        if !cell.is_known() {
+            return Err(Refused::NoSuch);
+        }
+        for (line, source, held) in [
+            (CellLine::In, settings.input, before.input),
+            (CellLine::Reset, settings.reset, before.reset),
+            (CellLine::Source, settings.signal, before.signal),
+        ] {
+            if source != held && !self.may_read(line, source) {
+                return Err(Refused::NoSuch);
+            }
+        }
+        if !settings.in_range() {
+            return Err(Refused::OutOfRange);
+        }
+        self.cells.set(cell, settings);
+        Ok(())
+    }
+
+    /// The cell the submenu of the instance with the focus has just asked to
+    /// open, once: the engine shows its page.
+    pub(crate) const fn take_cell_asked(&mut self) -> Option<CellId> {
+        self.assigns.take_cell_asked()
+    }
+
+    /// Puts the shared sources back as they start without a patch: the clock
+    /// internal, at 120 beats per minute, from its first beat, every cell
+    /// free.
+    fn reset_shared(&mut self) {
+        self.clock.set(ClockSettings::DEFAULT);
+        self.clock.restart();
+        self.cells = Cells::new();
     }
 
     /// The slot and port that reach `output`, if any.
     fn holder(&self, output: CvChannel) -> Option<(usize, usize)> {
         for (slot, held) in self.slots.iter().enumerate() {
-            for lane in 0..CV_CHANNELS {
-                if held.route.output(lane) == Some(output) {
-                    return Some((slot, lane));
+            for port in 0..MAX_OUTPUT_PORTS {
+                if held.route.output(port) == Some(output) {
+                    return Some((slot, port));
                 }
             }
         }
         None
     }
 
-    /// A route for `ports` ports over the outputs no instance reaches, in
-    /// order: every port to the jack of its rank while one applet runs.
-    fn free_route(&self, ports: usize) -> Route {
+    /// A route for `ports` over the outputs no instance reaches, in order,
+    /// but those that start routed nowhere ([`Port::unrouted`]).
+    fn free_route(&self, ports: &[Port]) -> PortRoute {
         let mut taken = [false; CV_CHANNELS];
         for held in &self.slots {
-            for lane in 0..CV_CHANNELS {
-                if let Some(output) = held.route.output(lane) {
+            for port in 0..MAX_OUTPUT_PORTS {
+                if let Some(output) = held.route.output(port) {
                     taken[output.index()] = true;
                 }
             }
         }
-        let mut route = Route::OFF;
-        let mut port = 0;
-        for output in CvChannel::ALL {
-            if port < ports && !taken[output.index()] {
-                route.set(port, Some(output));
-                port += 1;
+        let mut free = CvChannel::ALL
+            .into_iter()
+            .filter(|output| !taken[output.index()]);
+        let mut route = PortRoute::OFF;
+        for (rank, port) in ports.iter().enumerate() {
+            if port.starts_routed() {
+                route.set(rank, free.next());
             }
         }
         route
     }
 
-    /// How each slot reads the others' ports, through its input ports or
+    /// How each slot reads the instances' ports, through its input ports or
     /// its assignments.
     fn links(&self) -> Links {
         let mut links = Links::NONE;
@@ -1667,11 +1843,11 @@ impl AppHost {
         links
     }
 
-    /// Runs one tick of every instance: what each slot's lanes carry and
-    /// where they go. Only the one with the focus sees the panel. The slots
+    /// Runs one tick of every instance: what each slot plays on the jacks its
+    /// ports go to, and where. Only the one with the focus sees the panel. The slots
     /// go in the order of their links, each reading the levels of a slot
-    /// already updated as they are on this tick, the others' as on the last
-    /// (journal/D-048, revision of 2026-12-05).
+    /// already updated as they are on this tick, the others' and its own as
+    /// on the last (journal/D-048, revision of 2026-12-05).
     pub fn update(&mut self, input: &InputSnapshot) -> [Routed<Sound>; MAX_INSTANCES] {
         self.update_with_memory(input, &mut [])
     }
@@ -1686,7 +1862,6 @@ impl AppHost {
         memory: &mut [i16],
     ) -> [Routed<Sound>; MAX_INSTANCES] {
         let mut input = *input;
-        let freezing = self.follow_freeze(&mut input);
         let mut quiet = input;
         quiet.silence_controls();
         let focused = self.focused_slot();
@@ -1694,30 +1869,27 @@ impl AppHost {
         let order = self.links().order();
         let delay = self.trigger_delay;
         let mut parts = [Routed::OFF; MAX_INSTANCES];
-        let edited = &mut self.edited;
         let pool = &mut self.assigns;
         let levels = &mut self.levels;
         let lease = &mut self.lease;
+        // Before the applets, so that its pulses reach them within the tick:
+        // what it reads of their ports is the last tick's.
+        input.bus = Bus::new(*levels, outputs).with_cells(self.cells.readings());
+        self.clock.advance(&input);
+        let clock = &self.clock;
+        self.cells.advance(&mut input, clock, delay);
+        let cells = input.bus.cells;
         for index in order {
             let slot = &mut self.slots[index];
-            let frozen = edited.as_ref().is_some_and(|(at, _)| *at == index);
-            // A frozen applet plays on without the panel; its copy takes it.
-            let mut seen = if index == focused && !frozen {
-                input
-            } else {
-                quiet
-            };
-            seen.bus = Bus::new(*levels, outputs, Some(index));
+            let mut seen = if index == focused { input } else { quiet };
+            seen.bus = Bus::new(*levels, outputs).with_cells(cells);
             // An assignment names the jack it reads, not the input map
             // (journal/D-046): the pool reads the jacks as they come.
             let jacks = seen;
-            if slot.inputs != InputRoute::IDENTITY {
-                seen = slot.inputs.apply(&seen);
-            }
+            slot.inputs.apply(&mut seen, clock, &mut slot.pulses);
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
-            app.hold_draws(frozen);
-            let assigned = &mut pool.read_view(owner_at(index), &jacks);
+            let assigned = &mut pool.read_view(owner_at(index), &jacks, app);
             let params = if app.uses_memory() {
                 let granted = *lease.get_or_insert(index) == index;
                 let lent = if granted {
@@ -1730,77 +1902,14 @@ impl AppHost {
                 app.update(&seen, assigned)
             };
             levels[index] = published(app, &params, outputs[index]);
-            parts[index] = Routed {
-                params,
-                route: slot.route,
-            };
-            if frozen && let Some((_, copy)) = edited.as_mut() {
-                let edited_seen = edited_input(&input, &seen, index == focused);
-                copy.app_mut().update(
-                    &edited_seen,
-                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &jacks),
-                );
-            }
-        }
-        // The copy is taken once the applet has had this tick's panel: what
-        // the press that freezes came with still reaches it.
-        if freezing {
-            // Its assignments are not copied: the copy sees the live
-            // one's, and what the panel changes goes over them
-            // (journal/D-056).
-            self.edited = Some((focused, self.slots[focused].instance.clone()));
+            parts[index] = heard(&params, &levels[index], outputs[index].len(), &slot.route);
         }
         parts
     }
 
-    /// The slot frozen, if the panel edits a copy of its applet
-    /// (journal/D-049).
-    #[must_use]
-    pub fn frozen(&self) -> Option<usize> {
-        self.edited.as_ref().map(|(at, _)| *at)
-    }
-
-    /// Follows the freeze's gesture on `input`, the panel's this tick: a long
-    /// press of the right encoder freezes the applet with the focus, unless
-    /// the applet takes it; the release of the next one publishes the edits.
-    /// The long press the freeze takes is forgotten from `input`. Whether
-    /// the freeze begins after this tick.
-    fn follow_freeze(&mut self, input: &mut InputSnapshot) -> bool {
-        let buttons = &mut input.buttons;
-        let panel_app = match &self.edited {
-            Some((_, copy)) => copy.app(),
-            None => self.focused(),
-        };
-        if buttons.long_pressed(Button::RightEncoder) && !panel_app.takes_long_right() {
-            buttons.forget_long(Button::RightEncoder);
-            self.long_right = true;
-            if self.edited.is_none() {
-                return true;
-            }
-            self.apply_on_release = true;
-        }
-        if self.long_right && !buttons.held(Button::RightEncoder) {
-            self.long_right = false;
-            if core::mem::take(&mut self.apply_on_release) {
-                self.apply_freeze();
-            }
-        }
-        false
-    }
-
-    /// Publishes what the panel edited during the freeze on the live
-    /// applet, and ends the freeze (journal/D-049).
-    pub fn apply_freeze(&mut self) {
-        if let Some((at, copy)) = self.edited.take() {
-            adopt_edits(self.slots[at].instance.app_mut(), copy.app());
-            self.assigns.publish(Owner::EDITED, owner_at(at));
-        }
-        self.apply_on_release = false;
-    }
-
-    /// Draws the screen of the instance with the focus, the copy the panel
-    /// edits while it is frozen: the arena `memory` to read if it holds the
-    /// lease (journal/D-062), the render `cache` to use (journal/D-071).
+    /// Draws the screen of the instance with the focus: the arena `memory` to
+    /// read if it holds the lease (journal/D-062), the render `cache` to use
+    /// (journal/D-071).
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -1809,39 +1918,15 @@ impl AppHost {
         cache: &mut RenderCache,
     ) {
         let lent = (self.lease == Some(self.focus)).then_some(memory);
-        match &self.edited {
-            Some((at, copy)) if *at == self.focus => {
-                copy.app().render_with_memory(
-                    frame,
-                    context,
-                    &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
-                    lent,
-                    cache,
-                );
-            }
-            _ => self.focused().render_with_memory(
-                frame,
-                context,
-                &self.assigns.view(owner_at(self.focus)),
-                lent,
-                cache,
-            ),
-        }
+        let assigned = self.assigns.view(owner_at(self.focus));
+        self.focused().draw(frame, context, &assigned, lent, cache);
     }
 
-    /// Works toward the next frame of the instance with the focus, the copy
-    /// the panel edits while it is frozen: whether it is ready to draw
-    /// ([`App::prepare`]).
+    /// Works toward the next frame of the instance with the focus: whether it
+    /// is ready to draw.
     pub fn prepare(&self, cache: &mut RenderCache) -> bool {
-        match &self.edited {
-            Some((at, copy)) if *at == self.focus => copy.app().prepare(
-                &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
-                cache,
-            ),
-            _ => self
-                .focused()
-                .prepare(&self.assigns.view(owner_at(self.focus)), cache),
-        }
+        self.focused()
+            .make_ready(&self.assigns.view(owner_at(self.focus)), cache)
     }
 
     /// The slot that holds the arena's lease, if any (journal/D-062).
@@ -1854,34 +1939,55 @@ impl AppHost {
 /// The owner of the pool's entries for the instance at `index`, below
 /// [`MAX_INSTANCES`].
 fn owner_at(index: usize) -> Owner {
-    Owner::instance(index).unwrap_or(Owner::EDITED)
-}
-
-/// What the copy of a frozen applet sees: the panel, when it has the focus,
-/// and the inputs `seen` gives the live one, but no trigger and no time, so
-/// that it neither steps nor draws (journal/D-049).
-fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> InputSnapshot {
-    let mut copy = *seen;
-    if focused {
-        copy.controls = panel.controls;
-        copy.buttons = panel.buttons;
-    }
-    copy.triggers = [false; TRIGGER_CHANNELS];
-    copy.elapsed_micros = 0;
-    copy
+    debug_assert!(index < MAX_INSTANCES, "no slot {index}");
+    Owner::instance(index).unwrap_or(Owner::FIRST)
 }
 
 /// The level each [`PortSignal::Cv`] port among `ports` carries, as `app`
 /// gives it ([`App::level`]) or as the `params` it published hold it, 0 V
-/// for the others: what the other instances read of it.
-fn published(app: &dyn App, params: &Params, ports: &[Port]) -> [MilliVolts; CV_CHANNELS] {
-    core::array::from_fn(|lane| match ports.get(lane) {
-        Some(port) if port.signal == PortSignal::Cv => app
-            .level(lane)
-            .or_else(|| params.held_level(lane))
+/// for the others: what the instances read of it.
+fn published(app: &dyn App, params: &Params, ports: &[Port]) -> PortLevels {
+    PortLevels::of(|index| match ports.get(index) {
+        Some(port) if port.signal() == PortSignal::Cv => app
+            .level(index)
+            .or_else(|| params.held_level(index))
             .unwrap_or(0),
         _ => 0,
     })
+}
+
+/// What the audio side plays of an instance: `params` and `levels`, what it
+/// published, and the `route` of its `ports` (journal/D-046).
+///
+/// With a port per lane at most, its sound, a level no jack gets left out
+/// ([`Params::heard_along`]). With more, the level of each port routed to a
+/// jack, on the lane of that jack's rank: four at most, as there are jacks.
+/// Either way a level that reaches no jack changes nothing here, so that the
+/// sound is not prepared again for it (journal/D-040); what makes a sound is
+/// kept, heard or not.
+fn heard(params: &Params, levels: &PortLevels, ports: usize, route: &PortRoute) -> Routed<Sound> {
+    if ports <= CV_CHANNELS {
+        let mut lanes = Route::OFF;
+        for lane in 0..CV_CHANNELS {
+            lanes.set(lane, route.output(lane));
+        }
+        return Routed {
+            params: params.heard_along(&lanes),
+            route: lanes,
+        };
+    }
+    let mut played = [0; CV_CHANNELS];
+    let mut lanes = Route::OFF;
+    for (port, level) in levels.to_array().into_iter().enumerate() {
+        if let Some(jack) = route.output(port) {
+            played[jack.index()] = level;
+            lanes.set(jack.index(), Some(jack));
+        }
+    }
+    Routed {
+        params: Params::levels(played),
+        route: lanes,
+    }
 }
 
 impl Default for AppHost {
@@ -1895,7 +2001,10 @@ mod tests {
     use super::diagnostic::DiagnosticApp;
     use super::param::Refused;
     use super::scope::ScopeApp;
-    use super::{App, AppHost, AppId, InputSnapshot, Instance, MAX_INSTANCES, PortSignal};
+    use super::{
+        App, AppHost, AppId, InputSnapshot, Instance, MAX_INPUT_PORTS, MAX_INSTANCES,
+        MAX_OUTPUT_PORTS, Port, PortLevels, PortRoute, PortSignal, heard,
+    };
     use crate::apps::sound::Params;
     use crate::audio::Route;
     use crate::audio::basic::Channel;
@@ -1913,7 +2022,10 @@ mod tests {
 
     #[test]
     fn a_port_routed_nowhere_reads_its_rest() {
-        use super::{InputKind, InputPort, InputRoute, InputSource, Rest};
+        use super::{
+            InputKind, InputPort, InputRoute, InputSource, PulseReader, Rest, SharedClock,
+        };
+        use crate::platform::TRIGGER_CHANNELS;
         let ports = [
             InputPort::new("GATE", InputKind::Trigger, 0).resting(Rest::High),
             InputPort::new("STRIKE", InputKind::Trigger, 3)
@@ -1924,21 +2036,26 @@ mod tests {
         let mut route = InputRoute::for_ports(&ports);
         let mut input = snapshot(0, 0);
         input.triggers = [true, true, false, false];
-        let seen = route.apply(&input);
+        let triggers = |route: &InputRoute, input: &InputSnapshot| {
+            let mut seen = *input;
+            let mut pulses = [PulseReader::IDLE; TRIGGER_CHANNELS];
+            route.apply(&mut seen, &SharedClock::new(), &mut pulses);
+            seen.triggers
+        };
         assert_eq!(
-            seen.triggers,
+            triggers(&route, &input),
             [true, false, false, true],
             "GATE on TR1, RESET off and low, STRIKE following GATE's TR1"
         );
         // STRIKE follows GATE wherever it goes; GATE at OFF reads high, but
         // STRIKE follows its source, which is nothing.
         route.set(InputKind::Trigger, 0, InputSource::Jack(2));
-        assert!(!route.apply(&input).triggers[3]);
+        assert!(!triggers(&route, &input)[3]);
         input.triggers[2] = true;
-        assert!(route.apply(&input).triggers[3]);
+        assert!(triggers(&route, &input)[3]);
         route.set(InputKind::Trigger, 0, InputSource::Off);
-        let seen = route.apply(&input);
-        assert!(seen.triggers[0] && !seen.triggers[3]);
+        let seen = triggers(&route, &input);
+        assert!(seen[0] && !seen[3]);
     }
 
     #[test]
@@ -1968,17 +2085,25 @@ mod tests {
     }
 
     #[test]
-    fn a_new_instance_takes_its_default_assignments_and_frees_the_olds() {
+    fn no_applet_starts_with_an_input() {
+        for id in AppId::ALL {
+            let mut host = AppHost::new();
+            assert!(host.select_at(0, id));
+            assert_eq!(host.assigns_used(), 0, "{id:?}");
+        }
+    }
+
+    #[test]
+    fn a_new_instance_frees_the_inputs_of_the_old() {
         use crate::modulation::{Assign, Source};
         let mut host = AppHost::new();
         assert!(host.select_at(1, AppId::Supersaw));
-        assert_eq!(host.assigns_used(), 1, "NOTE on CV1");
         let cv2 = Assign {
             input: Some(Source::Jack(CvChannel::Two)),
             ..Assign::NONE
         };
         host.set_assign(1, 1, cv2).unwrap();
-        assert_eq!(host.assigns_used(), 2);
+        assert_eq!(host.assigns_used(), 1);
         assert!(host.select_at(1, AppId::Ratchet));
         assert_eq!(host.assigns_used(), 0, "SUPERSAW's went with it");
         assert_eq!(host.assign(1, 0), Some(Assign::NONE));
@@ -2009,11 +2134,13 @@ mod tests {
             ..Assign::NONE
         };
         let supersaw = assignable(&host, 0);
+        let past_the_ports = u8::try_from(MAX_OUTPUT_PORTS).unwrap();
         // What the submenu offered once, or a port that has gone since:
         // kept, reading 0 V until a level is there (journal/D-048).
         for (slot, port, why) in [
             (1, 0, "MELODY's NOTE"),
             (2, 0, "TONE's port carries sound"),
+            (1, 4, "past MELODY's last, one an applet may have"),
             (3, 0, "an empty slot"),
         ] {
             assert_eq!(
@@ -2023,7 +2150,7 @@ mod tests {
             );
         }
         for (slot, port, why) in [
-            (1, 4, "past the last port any instance has"),
+            (1, past_the_ports, "past the last port any instance has"),
             (4, 0, "past the last slot"),
             (u8::MAX, u8::MAX, "far past"),
         ] {
@@ -2036,8 +2163,8 @@ mod tests {
         let melody = assignable(&host, 1);
         assert_eq!(
             host.set_assign(1, melody, reading(1, 0)),
-            Err(Refused::NoSuch),
-            "its own port"
+            Ok(reading(1, 0)),
+            "its own port, read a tick late"
         );
         assert_eq!(
             host.assign(0, supersaw).unwrap().input,
@@ -2118,12 +2245,70 @@ mod tests {
     }
 
     #[test]
-    fn no_applet_has_more_output_ports_than_lanes() {
-        // Port `i` publishes lane `i`, and the bus keeps `CV_CHANNELS`
-        // lanes per slot: a port past them would publish nothing.
+    fn the_ports_of_every_applet_fit() {
+        // A sound has a lane per jack: with more ports than that, every one
+        // must be a level the applet itself gives, or it is never heard.
         for id in AppId::ALL {
-            let ports = Instance::new(id).app().output_ports().len();
-            assert!(ports <= CV_CHANNELS, "{}: {ports}", id.name());
+            let instance = Instance::new(id);
+            let app = instance.app();
+            let ports = app.output_ports();
+            assert!(ports.len() <= MAX_OUTPUT_PORTS, "{}", id.name());
+            if ports.len() > CV_CHANNELS {
+                for (index, port) in ports.iter().enumerate() {
+                    let name = port.name();
+                    assert_eq!(port.signal(), PortSignal::Cv, "{}: {name}", id.name());
+                    assert!(app.level(index).is_some(), "{}: {name}", id.name());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_port_past_the_lanes_is_heard_on_its_jack() {
+        let levels = PortLevels::of(|port| 100 * (i32::try_from(port).unwrap() + 1));
+        let mut route = PortRoute::OFF;
+        route.set(7, Some(CvChannel::One));
+        route.set(2, Some(CvChannel::Four));
+        let played = heard(&Params::REST, &levels, MAX_OUTPUT_PORTS, &route);
+        assert_eq!(played.params, Params::levels([800, 0, 0, 300]));
+        let outputs = [0, 1, 2, 3].map(|lane| played.route.output(lane));
+        let [one, _, _, four] = CvChannel::ALL.map(Some);
+        assert_eq!(outputs, [one, None, None, four]);
+    }
+
+    /// `DIAGNOSTIC` mirrors each input: `CV2` moves its second port alone.
+    /// `ENTROPIC` draws `RAND` at its own rate, more than once a second.
+    #[test]
+    fn a_level_no_jack_gets_prepares_no_sound() {
+        let played = |host: &mut AppHost, cv2| host.update(&snapshot(1_000, cv2))[0];
+        let mut host = AppHost::new();
+        host.select(AppId::Diagnostic);
+        assert_ne!(played(&mut host, 0), played(&mut host, 2_000), "on B");
+        host.set_route(0, 1, None).unwrap();
+        assert_eq!(played(&mut host, 0), played(&mut host, 2_000), "nowhere");
+        assert_eq!(host.bus().level(0, 1), 2_000, "still there to be read");
+
+        host.select(AppId::Entropic);
+        let drawn = |host: &mut AppHost| {
+            let mut second = snapshot(0, 0);
+            second.elapsed_micros = 1_000_000;
+            (host.update(&second)[0], host.bus().level(0, 1))
+        };
+        for routed in [true, false] {
+            let jack = routed.then_some(CvChannel::Two);
+            host.set_route(0, 1, jack).unwrap();
+            let (first, second) = (drawn(&mut host), drawn(&mut host));
+            assert_ne!(first.1, second.1, "a new level each time");
+            assert_eq!(first.0 != second.0, routed);
+        }
+    }
+
+    #[test]
+    fn no_applet_has_more_input_ports_than_lanes() {
+        // The probe's list of what each reads has that many places.
+        for id in AppId::ALL {
+            let ports = Instance::new(id).app().input_ports().len();
+            assert!(ports <= MAX_INPUT_PORTS, "{}: {ports}", id.name());
         }
     }
 
@@ -2140,10 +2325,10 @@ mod tests {
                 let level = app.level(lane).or_else(|| params.held_level(lane));
                 assert_eq!(
                     level.is_some(),
-                    port.signal == PortSignal::Cv,
+                    port.signal() == PortSignal::Cv,
                     "{}: {}",
                     id.name(),
-                    port.name
+                    port.name()
                 );
             }
         }
@@ -2222,7 +2407,7 @@ mod tests {
         host.select(AppId::Ratchet);
         assert_eq!(host.route(), Route::first(2), "A and B");
         assert!(host.select_at(1, AppId::Ratchet));
-        let mut second = Route::OFF;
+        let mut second = PortRoute::OFF;
         second.set(0, Some(CvChannel::Three));
         second.set(1, Some(CvChannel::Four));
         assert_eq!(host.route_at(1), Some(second), "C and D");
@@ -2232,6 +2417,68 @@ mod tests {
             assert!(host.route_at(position).unwrap().is_off(), "no output left");
         }
         assert!(!host.select_at(MAX_INSTANCES, AppId::Tone), "no such slot");
+    }
+
+    #[test]
+    fn catalyst_starts_with_one_lane_on_the_jacks() {
+        let held = |host: &AppHost, slot: usize| {
+            let ports = host.at(slot).unwrap().output_ports();
+            let route = host.route_at(slot).unwrap();
+            CvChannel::ALL.map(|jack| {
+                let holder = (0..ports.len()).find(|&port| route.output(port) == Some(jack));
+                holder.map(|port| ports[port].name())
+            })
+        };
+        let mut host = AppHost::new();
+        host.select(AppId::Catalyst);
+        assert_eq!(held(&host, 0), [Some("TRG1"), Some("ACC1"), None, None]);
+        // C and D are left to the next applet, and a busy jack passed over.
+        assert!(host.select_at(1, AppId::Ratchet));
+        assert_eq!(held(&host, 1), [None, None, Some("THRU"), Some("BRST")]);
+        host.select(AppId::Tone);
+        host.set_route(0, 0, None).unwrap();
+        assert!(host.select_at(2, AppId::Catalyst));
+        let one = held(&host, 2);
+        assert_eq!(one, [Some("TRG1"), None, None, None], "{one:?}");
+    }
+
+    #[test]
+    fn a_port_that_starts_nowhere_leaves_its_jack_to_the_next() {
+        let ports = [
+            Port::cv("A").unrouted(),
+            Port::cv("B"),
+            Port::cv("C").unrouted(),
+            Port::cv("D"),
+        ];
+        let route = AppHost::new().free_route(&ports);
+        let outputs = [0, 1, 2, 3].map(|port| route.output(port));
+        let [one, two, ..] = CvChannel::ALL.map(Some);
+        assert_eq!(outputs, [None, one, None, two]);
+    }
+
+    #[test]
+    fn a_jack_a_late_port_holds_is_no_one_elses() {
+        let mut host = AppHost::new();
+        host.select(AppId::Weave);
+        for port in 0..CV_CHANNELS {
+            host.set_route(0, port, None).unwrap();
+        }
+        // The last of its twelve ports, past the lanes of a sound.
+        let last = MAX_OUTPUT_PORTS - 1;
+        host.set_route(0, last, Some(CvChannel::Two)).unwrap();
+        assert!(host.select_at(1, AppId::Diagnostic));
+        let outputs = [0, 1, 2, 3].map(|port| host.route_at(1).unwrap().output(port));
+        let [one, _, three, four] = CvChannel::ALL.map(Some);
+        assert_eq!(outputs, [one, three, four, None], "B passed over");
+        assert_eq!(
+            host.set_route(1, 3, Some(CvChannel::Two)),
+            Err(Refused::Taken)
+        );
+        assert_eq!(
+            host.set_route(0, 0, Some(CvChannel::Two)),
+            Err(Refused::Taken),
+            "its own ports no more than another's"
+        );
     }
 
     #[test]

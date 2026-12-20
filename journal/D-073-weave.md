@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-073 |
-| **Date** | 2026-12-18 (last revision, [R17](#r17)) |
+| **Date** | 2026-12-20 (last revision, [R18](#r18)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column; [R17](#r17): branch `weave-flow-cv` |
-| **Relations** | reworks `RHYTHM` ([D-058](D-058-notes-and-rhythm.md), its revisions on this line included); takes `CATALYST`'s `MODIFY` / `FACTOR` and its ports' picks ([D-068](D-068-catalyst-applet.md)); at most four ports per instance (D-046), readable by other instances (D-048), found in a patch by name (D-050, D-060) |
+| **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column; [R17](#r17): branch `weave-flow-cv`; [R18](#r18): branch `shared-sources`, step 28 |
+| **Relations** | reworks `RHYTHM` ([D-058](D-058-notes-and-rhythm.md), its revisions on this line included); takes `CATALYST`'s `MODIFY` / `FACTOR` ([D-068](D-068-catalyst-applet.md)); a port per signal, twelve, the most an instance may have (D-046), readable by other instances (D-048), found in a patch by name (D-050, D-060) |
 
 ## 1. Context
 
@@ -50,7 +50,9 @@ group, they realign on the clock. Editing several voices by hand is not wanted.
 **The ports:**
 
 * `TRIG`, `GATE`, `ACCENT`, `LOOP` of the first voice, the others unheard but by another applet;
-* **four ports picking what they carry**, as `CATALYST`'s `OUT1` to `OUT4`.
+* four ports picking what they carry, as `CATALYST`'s `OUT1` to `OUT4` did, the first choice;
+* **a port per signal of each voice**, twelve ([R18](#r18)), voice by voice; or nine, the
+  triggers of voices 2 to 4 left out, their gates rising with them.
 
 **How long a trigger stays high:**
 
@@ -115,17 +117,18 @@ durations' shape) are kept once for the three, since a step reached is redrawn u
 durations are read as they are, an edit under the group heard from a voice's next slot. Every applet instance being
 as large as the largest (D-038), three plans kept would make `WEAVE` the largest by about 100 bytes.
 
-**The probe**: `WEAVE`'s description, its four ports picking among twelve signals, is the largest, about 1.5 KiB;
+**The probe**: `WEAVE`'s description, its four ports picking among twelve signals, was the largest, about 1.5 KiB
+(`CONTOUR`'s is now, under 1.4 KiB);
 the room kept for a reply (`REPLY_ROOM`, D-029) grows to 1.75 KiB, and the outgoing queue to 5 KiB, so that the
 stream still fills more than half of it.
 
 **At start** `MODIFY` is `SHIFT` and the factors 1, 2, 3: each voice a step later than the one before, within the
 group.
 
-**The ports**: `OUT1` to `OUT4` each pick one of `TRIG1` to `TRIG4`, `GATE1` to `GATE4` and `ACC1` to `ACC4`, no
-loop's start (D-058, [R10](D-058-notes-and-rhythm.md#r10)); at start `TRIG1`, `GATE1`, `ACC1`,
-`TRIG2`, the first three on the lanes `RHYTHM`'s ports had. A port keeps its
-name whatever it carries: another instance reads it by lane, a patch finds it by name. A trigger stays high as long as
+**The ports** ([R18](#r18)): each voice's trigger, gate and accent, voice by voice, `TRG1`,
+`GAT1`, `ACC1`, `TRG2`, and so on to `ACC4`; no loop's start (D-058, [R10](D-058-notes-and-rhythm.md#r10)). The first
+four take the free jacks, the first three on the lanes `RHYTHM`'s ports had. Another instance reads a port by its rank,
+a patch finds it by name. A trigger stays high as long as
 the clock's last pulse did, 1 ms until it has fallen once, and falls two ticks before its step ends, a tick at least;
 the next trigger, should it come while one is high, starts a tick low.
 
@@ -186,9 +189,12 @@ saved before, which names the applet `RHYTHM`, does not find it.
   sets the width, so the two applets drive the same modules alike, and a level-reading input gets a usable pulse. A
   gate per note would repeat `GATE` but for the ties. Two ticks before the step's end keep a tick low before the next
   step, which may start a tick after its time.
-* **Ports picking their signal rather than the first voice's four.** Three voices more give twelve signals for four
-  jacks; picking, as `CATALYST`, keeps `RHYTHM`'s four at start, on the same lanes, so another instance reading them
-  reads the same.
+* **A port per signal rather than four picking theirs** ([R18](#r18)). Its name says what it
+  carries wherever it is read, every voice is there to be read at once, and a page of settings goes. The order by voice
+  keeps at start what the four ports picked, on the same jacks.
+* **Twelve rather than nine.** A step tied to the one before gives a trigger and no edge of the gate: the first voice needs
+  both. The others never tie, so their triggers repeat their gates' edges, but with the clock's width; they were there,
+  they are kept, for 48 bytes.
 
 * **No former name rather than `RHYTHM` kept as an alias.** The request (2026-12-16) wants no backward compatibility:
   an alias would stay in the code for patches that are only trials so far. A patch saved before loses its rhythm
@@ -205,7 +211,7 @@ saved before, which names the applet `RHYTHM`, does not find it.
 * A derived voice that needs its ties: ties where two of its slots that play follow each other on the first voice's.
 * The derived voices' plans too costly at a fast clock, four plans per group: measure the tick on the module.
 * A module that reads a trigger's level and wants it short whatever the clock: a width setting, or 1 ms back.
-* A loop's start missed, to realign an app clocked by `TRIG1` after an absorbed step: `LOOP` back among the signals.
+* A loop's start missed, to realign an app clocked by `TRG1` after an absorbed step: `LOOP` back among the ports, one past the twelve.
 * Patches saved under `RHYTHM` worth keeping: `RHYTHM` as a former name, found by the module's patches and the probe.
 
 ## Revisions
@@ -433,3 +439,22 @@ saved before, which names the applet `RHYTHM`, does not find it.
   frames laid out whole again where R13's preparation kept them at 141; the slowest tick 742 and 789 µs (710 to 770
   without); none past the millisecond. Under the screensaver, twice 90 s: the slowest tick 752 and 738 µs, 1 800
   frames presented in each, none dropped; 726 µs without the input. A real LFO is not measured.
+
+<a id="r18"></a>
+### R18 (2026-12-20)
+
+At the user's request: each signal of each voice has a port of its own, in place of `OUT1` to `OUT4` and the settings
+that picked what they carried. An instance had at most four ports until then (D-046,
+[R22](D-046-simultaneous-applets-and-routing.md#r22)).
+
+* The triggers and the gates are `TRGn` and `GATn` rather than `TRIGn` and `GATEn`, a port's name having four letters at
+  most (D-048).
+* Fourteen parameters in place of eighteen, four pages in place of five. The routing page has fourteen lines, and
+  scrolls.
+* Lost: the same signal on two jacks; and another signal on a jack takes two lines of the routing page, the port that
+  has it to `OFF`, then the one wanted.
+* No alias: a patch of this branch that names `OUT1` to `OUT4` leaves the ports at `OFF` and loads `IN PART`; what read
+  one of them by its rank reads `TRG1`, `GAT1`, `ACC1` or `TRG2`, what those ranks carried at start.
+* A file saved by `master`'s probe before this branch finds an output by its name: `OUT1` to `OUT4` in its outputs, its
+  parameters and the links of the other applets are passed over and listed, and a reader keeps its source of before. To
+  bring one over, write the name of the signal each carried, `TRG1`, `GAT1`, `ACC1` and so on, in their place.

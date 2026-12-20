@@ -29,7 +29,7 @@ Supersaw (D-037), it has two:
   * at 100 mV, ≈ 48 against ≈ 65 dB;
   * at 10 mV, some twenty levels in all (≈ 28 dB).
 
-  Such low levels are common: `MUL` on `LEVEL` makes the Supersaw a VCA under an envelope (D-036, D-037), and every
+  Such low levels are common: `MULT` on `LEVEL` makes the Supersaw a VCA under an envelope (D-036, D-037), and every
   note's end goes through them.
 
 Since D-039 was settled for `f32` (2026-11-21), the DSP blocks compute in `f32` and render rounded millivolts at

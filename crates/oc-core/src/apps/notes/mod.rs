@@ -12,7 +12,7 @@
 //! on the gate's edge reads the new one. The `GATE` input routed to `OFF`
 //! follows `CLOCK`: alone, `NOTES` gives a gate as wide as its clock.
 //!
-//! `WEAVE`'s `TRIG1` on `CLOCK`, its `GATE1` on `GATE` and the reset of
+//! `WEAVE`'s `TRG1` on `CLOCK`, its `GAT1` on `GATE` and the reset of
 //! both on `RESET` make the pair play a note per step that plays: what `MELODY` plays when
 //! every step does.
 //!
@@ -21,8 +21,7 @@
 //! sequence on `REROLL`. The left switch enters the sequence at the bottom of
 //! the screen: there the left encoder picks a step, the right one moves its
 //! note through the scale, the right switch draws that step anew, on a
-//! click or a long press, which there is not the freeze's, and the left
-//! switch leaves.
+//! click or a long press, and the left switch leaves.
 
 pub mod sequence;
 
@@ -473,9 +472,6 @@ pub struct NotesApp {
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
     assign_menu: AssignMenu,
-    /// Whether the draws at the clock are held, the applet frozen
-    /// (journal/D-049, revision of 2026-11-27).
-    holding: bool,
     selected: usize,
     /// The step the panel edits, `None` outside the sequence.
     editing: Option<usize>,
@@ -504,7 +500,6 @@ impl NotesApp {
                 transpose: 0,
                 playing: 0,
                 assign_menu: AssignMenu::new(),
-                holding: false,
                 selected: 0,
                 editing: None,
                 high: [false; 2],
@@ -577,7 +572,7 @@ impl NotesApp {
 
         let [clock, reset, gate, _] = input.triggers;
         // The reset first: a reset and a clock on the same tick play the
-        // first step, as a reset shared with `WEAVE` and its `TRIG1` come.
+        // first step, as a reset shared with `WEAVE` and its `TRG1` come.
         if reset && !self.high[1] {
             self.sequence.reset();
         }
@@ -606,17 +601,11 @@ impl NotesApp {
         settings
     }
 
-    /// Moves to the next step with the settings its inputs give now; none is
-    /// drawn while the draws are held.
+    /// Moves to the next step with the settings its inputs give now.
     fn step(&mut self, assigned: &Assignments<'_>) {
         let latched = self.with_inputs(assigned);
         self.sequence.set_length(latched.length);
-        let chance = if self.holding {
-            0
-        } else {
-            latched.chance_percent
-        };
-        self.playing = self.sequence.clock(chance, latched.draw());
+        self.playing = self.sequence.clock(latched.chance_percent, latched.draw());
         self.transpose = i32::from(latched.transpose);
     }
 
@@ -679,10 +668,7 @@ impl NotesApp {
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, sweep(self.selected()), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         let assigned = &assigned.as_ref();
@@ -796,7 +782,7 @@ impl NotesApp {
         };
     }
 
-    /// Draws the settings, the sequence and, open, the input submenu.
+    /// Draws the settings and the sequence.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -807,9 +793,6 @@ impl NotesApp {
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_sequence(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The title bar: the applet, or `EDIT` in the sequence; the step
@@ -1003,26 +986,6 @@ impl NotesApp {
             }
         }
     }
-
-    /// The selected setting's input submenu over the main screen
-    /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
-        let Some(rate) = setting.rate() else {
-            return;
-        };
-        let latched = self.with_inputs(assigned);
-        let mut now = TextBuf::<16>::new();
-        Self::write_value(setting, &latched, &mut now);
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: rate.permille(rate.zero()),
-            panel_permille: rate.permille(self.settings.number(setting)),
-            now_permille: rate.permille(latched.number(setting)),
-        };
-        self.assign_menu.render(frame, &param, assigned);
-    }
 }
 
 /// The part of the window `setting` sets, if it sets one.
@@ -1104,28 +1067,6 @@ impl App for NotesApp {
         Ok(())
     }
 
-    /// The step editor's long press draws the step anew, as in `MELODY`'s
-    /// and `WEAVE`'s: it is not the freeze's (journal/D-049).
-    fn takes_long_right(&self) -> bool {
-        self.editing.is_some()
-    }
-
-    /// Frozen, the clock plays the steps as they were drawn.
-    fn hold_draws(&mut self, held: bool) {
-        self.holding = held;
-    }
-
-    /// Keeps, after a freeze, the steps the panel edited or drew on the copy,
-    /// the setting picked, the editor and the input submenu (journal/D-049).
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.sequence.adopt_places(&edited.sequence);
-            self.selected = edited.selected;
-            self.editing = edited.editing;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
-
     fn id(&self) -> AppId {
         AppId::Notes
     }
@@ -1142,6 +1083,25 @@ impl App for NotesApp {
         _cache: &mut RenderCache,
     ) {
         NotesApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let rate = setting.rate()?;
+        let latched = self.with_inputs(assigned);
+        let mut now = TextBuf::<16>::new();
+        Self::write_value(setting, &latched, &mut now);
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: rate.permille(rate.zero()),
+            panel_permille: rate.permille(self.settings.number(setting)),
+            now_permille: rate.permille(latched.number(setting)),
+        })
     }
 
     fn output_ports(&self) -> &'static [Port] {

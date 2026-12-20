@@ -118,9 +118,6 @@ exists; `START` and `END`, in seconds, replace the settings.
   is a line in inverse video. While recording, the bands span the whole
   arena, so they show how much room is left.
 
-During a freeze (journal/D-049), the take goes on recording or playing; the
-frozen copy edits the settings only.
-
 ## Through the probe
 
 The parameters are `MODE`, `VOICES`, `RATE`, `SPEED`, `RATIO`, `SAMPLE`,

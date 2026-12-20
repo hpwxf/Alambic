@@ -29,10 +29,20 @@ fn turn(engine: &mut MockEngine, index: usize, detents: i8) {
     step(engine);
 }
 
-/// Clicks the right encoder: the switch opens and closes the input submenu.
+/// Clicks the right encoder, whose switch opens the input submenu.
 fn click(engine: &mut MockEngine) {
+    press(engine, Button::RightEncoder);
+}
+
+/// Clicks the left encoder, whose switch closes the input submenu.
+fn close(engine: &mut MockEngine) {
+    press(engine, Button::LeftEncoder);
+}
+
+/// Presses `button` and releases it.
+fn press(engine: &mut MockEngine, button: Button) {
     for down in [true, true, true, true, false, false, false, false] {
-        engine.parts_mut().3.hold(Button::RightEncoder, down);
+        engine.parts_mut().3.hold(button, down);
         step(engine);
     }
 }
@@ -84,7 +94,8 @@ fn the_note_takes_cv1_through_its_submenu() {
         REFERENCE_NOTE,
         "the submenu has the encoders"
     );
-    click(&mut engine);
+    turn_line(&mut engine, AssignLine::Mode, 1);
+    close(&mut engine);
     assert_eq!(engine.app::<ToneApp>().assigning(), None);
     let note = ToneApp::assign(Setting::Note, &engine.assigned::<ToneApp>());
     assert_eq!(note.input, Some(Source::Jack(CvChannel::One)));
@@ -107,9 +118,9 @@ fn the_level_takes_an_input_as_a_vca() {
     assert_eq!(engine.app::<ToneApp>().selected(), Setting::Level);
     click(&mut engine);
     turn_line(&mut engine, AssignLine::Input, 2);
-    // From ADD, the default, MUL one detent up.
-    turn_line(&mut engine, AssignLine::Effect, 1);
-    click(&mut engine);
+    // From SET, the default, MULT two detents up.
+    turn_line(&mut engine, AssignLine::Mode, 2);
+    close(&mut engine);
     let assign = ToneApp::assign(Setting::Level, &engine.assigned::<ToneApp>());
     assert_eq!(
         (assign.input, assign.effect),

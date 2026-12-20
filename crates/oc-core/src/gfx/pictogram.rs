@@ -1,5 +1,6 @@
 //! Small pictures drawn in a text row: a few pixels that name a kind of
-//! signal at a glance where a word would not fit, or would read slower.
+//! signal, or tie a line to another, at a glance where a word would not fit,
+//! or would read slower.
 //!
 //! A pictogram is a bitmap, row by row, at most [`Pictogram::WIDTH`] wide;
 //! at this size a shape drawn pixel by pixel is sharper than one traced with
@@ -18,6 +19,9 @@ pub struct Pictogram {
 impl Pictogram {
     /// The widest a pictogram is, in pixels: a byte per row.
     pub const WIDTH: i32 = 8;
+
+    /// How far right of a pictogram the name it heads starts.
+    pub const ADVANCE: i32 = Self::WIDTH + 3;
 
     /// A sound: one period of a sine.
     pub const AUDIO: Self = Self {
@@ -39,6 +43,12 @@ impl Pictogram {
     /// A trigger: one short pulse.
     pub const TRIGGER: Self = Self {
         rows: &[0b0001_1000, 0b0001_1000, 0b0001_1000, 0b1110_0111],
+    };
+
+    /// A line that belongs to the one over it: an elbow down from that one to
+    /// the name at its right. As high as the text, its foot halfway down.
+    pub const UNDER: Self = Self {
+        rows: &[0b0010_0000, 0b0010_0000, 0b0010_0000, 0b0011_1111, 0, 0, 0],
     };
 
     /// Its rows, top first, each a byte whose highest bit is the leftmost

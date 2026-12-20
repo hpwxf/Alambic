@@ -1,10 +1,10 @@
 # oc-sim scenario v1
 # TONE's input submenu (journal/D-036): as tone.scn up to the launch, then
-# pick LEVEL, open its submenu and give it CV2 (ADD), left open, CV2 at one
-# volt. The snapshot shows the frame over the main screen: LEVEL and the
-# 1.6 V played in its top edge; CV2 in a lit box, the scale and the shift;
-# MIN, MAX, EFFECT ADD, CENTER; the CV bar, 1 V as a band from 0 V; the VAL
-# bar, the panel's 1 V a tick and 1.6 V a block.
+# pick LEVEL, open its submenu and give it CV2, MODE turned to ADD, left open
+# on the input, CV2 at one volt. The snapshot shows the frame around the whole
+# screen: LEVEL and the 1.6 V played in its top edge; CV2 in a lit box, MODE
+# ADD, a blank line; its signal, 1 V, and under it the panel's 1 V a stroke and
+# 1.6 V a cursor.
 ticks 336
 20  button up down
 60  button down down
@@ -28,4 +28,7 @@ ticks 336
 246 button right down
 252 button right up
 266 encoder 2 +2
+270 encoder 1 +1
+274 encoder 2 +1
+278 encoder 1 -1
 286 cv 2 1000

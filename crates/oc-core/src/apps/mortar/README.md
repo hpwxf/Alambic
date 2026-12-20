@@ -20,7 +20,7 @@ Every port can be routed elsewhere on the routing page (a long press of
 `up`): `OUT` to another jack or to `OFF`, the inputs to another trigger, to
 another app's port, or to `OFF`. Each new `MORTAR` reads `TR1` and `TR2`:
 give each of four kicks its own trigger there, or another app's port
-(`CATALYST`'s `1:OUT2`, for instance).
+(`CATALYST`'s `1:TRG2`, for instance).
 
 A strike while the last hit still rings starts the new one from zero, the
 old one fading out beside it in about a millisecond: no click, and no
@@ -80,6 +80,10 @@ the right encoder's click opens (*Assigning an input* in the main
 the amounts 20 % a volt; `DECAY`, `SWEEP` and `BEND` their whole course over
 0–5 V; `LEVEL` 0–3 V over 0–5 V. An input is read every millisecond, the
 hit under way following it.
+
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V
+`NOTE` is C4, high for a kick, and every other setting at the bottom of its
+course. `MODE` at `ADD` moves each from where the panel has it.
 
 ## The screen
 

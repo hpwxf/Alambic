@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-20 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -30,6 +30,9 @@ worklet replaying gestures into the instance after a crash ([R2](#r2)).
 A visitor of the page meets the applets with no module and no documentation at hand: the screen alone does not say
 what a setting or a port does. Each applet's guide (D-063) says it, in the repository only
 ([R3](#r3)).
+
+A demo captured on a module shows what was played on it, not what the module can do: the shared sources
+(D-074) need demos written for the page, their links explained ([R5](#r5)).
 
 ## 2. Options considered
 
@@ -56,9 +59,10 @@ what a setting or a port does. Each applet's guide (D-063) says it, in the repos
 * `oc_core::testing` directly, the simulator's behaviour written again;
 * `oc-vcv-ffi` compiled to WebAssembly.
 
-**How a patch played on a module becomes a demo of the page:**
+**How a patch becomes a demo of the page:**
 
-* **built with the page**: the patch file of `cargo probe save` loaded through the module's own server over a
+* **built with the page**: the patch file of `cargo probe save`, or one composed for the page
+  ([R5](#r5)), loaded through the module's own server over a
   `Simulator`, saved as a patches image the page boots with;
 * the patch file loaded in the browser, `oc-probe`'s client and a TOML reader compiled into the module;
 * the module's patches image, read from its flash.
@@ -114,12 +118,14 @@ The page is `web/sim/`. `cargo xtask web` builds it into `dist/web/sim/` with th
 The settings and the patches live in `localStorage` as flash images. They are exported and imported as the files of
 `cargo sim run --settings` and `--patches`.
 
-The page offers **demos**: patches captured on a module by `cargo probe save` (`web/sim/demos/<id>.toml`), listed
-with the inputs and the routes they need (`web/sim/demos/index.json`). `cargo xtask web` loads each through the
-module's probe server (`oc_protocol::server`) over a `Simulator`, as `cargo probe load` does on the module, refuses
-one it does not load whole, saves it in the first patch slot, and checks that a simulator started on the image saves
-the same patch. *Play the demo*, or the address `sim/?demo=<id>`, boots the module on that image with the demo's
-inputs set; the demo's patches stay in the session and never replace those the browser keeps.
+The page offers **demos**: patch files (`web/sim/demos/<id>.toml`), captured on a module by `cargo probe save` or
+composed for the page ([R5](#r5)), listed with the inputs and the routes they need
+(`web/sim/demos/index.json`). `cargo xtask web` loads each through the module's probe server (`oc_protocol::server`)
+over a `Simulator`, as `cargo probe load` does on the module, refuses one it does not load whole, saves it in the first
+patch slot, and checks that a simulator started on the image saves the same patch. All of it happens in the boot splash,
+the applets at rest, so that an applet that redraws its steps keeps those of the file. *Play the demo*, or the address
+`sim/?demo=<id>`, boots the module on that image with the demo's inputs set; the demo's patches stay in the session and
+never replace those the browser keeps.
 
 The page shows the **guide of the applet on screen** in a panel beside the module ([R3](#r3)).
 The module reports the index of the applet with the focus (`AppId::index`), and whether the app menu is open, in its
@@ -153,10 +159,14 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   Rack's host has neither the simulator's presses nor its scenarios.
 * **Exports rather than constants in JavaScript** ([R2](#r2)): a copy drifts from the core unseen (the range was
   −3.3 V to +6.6 V where the core reads −3 333 to +6 665 mV); an export is the core's value, tested once.
-* **Demos built with the page**: the patch goes through the same server and the same client as on the module, so
-  the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
-  module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the
-  patch playing, and would need a new probe request.
+* **Demos built with the page**: the patch goes through the same server and the same client as on the module, so the
+  demo plays what the module plays from the same file, and a patch the simulator cannot load fails the build, not the
+  visit. The module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only,
+  not the patch playing, and would need a new probe request.
+* **A demo composed as well as captured** ([R5](#r5)): asked for to show the shared
+  sources at work; its links are written in the file's comments, which a capture does not have.
+* **Built in the boot splash rather than playing** ([R5](#r5)): nothing plays there, so
+  the image holds the steps of the file.
 * **A companion page beside the guide rather than the catalogue inside it** ([R4](#r4)):
   D-063 fixes a guide's sections, and a long catalogue would bury them.
 * **The panel's own Back rather than the browser's** ([R4](#r4)): the browser's back walks
@@ -244,3 +254,14 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   left the simulator running. Links to the guides now open in the panel, replaced, and a Back button walks the
   panel's own history down to the list of the guides; rather than the browser's back, which cannot tell the
   panel's steps from the page's.
+
+<a id="r5"></a>
+
+### R5 — 2026-12-20: demos composed for the page
+
+* Asked for: demos of what the module does now, its shared sources first (D-074), playing by themselves
+  on the module's own clock. A demo may be a patch file written for the page rather than captured on a module, its
+  links explained in comments.
+* A demo's `NOTES` may redraw steps as it plays. The build read the patch, stored it and read it again with the applets
+  playing, so a step redrawn in between made it fail ("the patch saved from the image differs"). It now happens in the
+  boot splash, where nothing plays (`a_demo_that_never_repeats_builds_as_its_file_has_it`, `xtask/src/demos.rs`).

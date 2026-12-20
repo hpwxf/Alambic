@@ -1,0 +1,232 @@
+# An electro loop on the module's own clock, nothing plugged in: a patch saved
+# in the browser's simulator.
+#
+#   CLK       120 BPM. CATALYST steps in sixteenths (CLKx4, so its title reads
+#             480); CLK/4 starts the bar again for CATALYST and NOTES together.
+#   CATALYST  four Euclidean rhythms at once (EUCLID, SWAP): TRG1 ten hits on
+#             16 steps, TRG2 nine on 12, TRG3 fifteen on 16, TRG4 eleven on 16;
+#             ACC2, the hits TRG2 shares with TRG3, never two in a row.
+#   NOTES     the line's pitches, a new one on each TRG2, in A minor, a step
+#             drawn anew now and then (CHANGE 5).
+#   MORTAR    a kick on every eighth (CLKx2), accented by TRG4.
+#   ACIDITY   the line, a note on every sixteenth, accented and slid by ACC2.
+#
+#   G1        an envelope on each TRG1. Turned over (MULT -0.90, ADD +5 V), it
+#             closes ACIDITY's LEVEL: the line ducks under that rhythm.
+#   G2        high for 230 ms from each TRG1. While it is high, MORTAR is a
+#             kick, and a hat when it is not: NOTE, LEVEL, DECAY, SWEEP and
+#             CLICK all read it. TRG1 as it is leaves it high on every strike.
+#   G3        the length of the line's notes: 75 ms from each sixteenth.
+#   G4        a triangle of sixteen bars on ACIDITY's CUTOFF.
+#   G5        a value drawn every eight bars, which moves NOTES within its key.
+#
+# To start this again as a patch: `cargo probe load web/sim/demos/electro.toml`.
+format = 3
+focus = 1
+
+[clock]
+BPM = "120"
+PPB = "1"
+RESET = "OFF"
+RUN = "ON"
+SOURCE = "INT"
+
+[[global]]
+cell = "G1"
+ATTACK = "3MS"
+DECAY = "260MS"
+HOLD = "70MS"
+IN = "1:TRG1"
+KIND = "ENV"
+MODE = "TRIG"
+
+[[global]]
+cell = "G2"
+ATTACK = "0MS"
+DECAY = "0MS"
+HOLD = "230MS"
+IN = "1:TRG1"
+KIND = "ENV"
+MODE = "TRIG"
+
+[[global]]
+cell = "G3"
+ATTACK = "0MS"
+DECAY = "0MS"
+HOLD = "75MS"
+IN = "CLKx4"
+KIND = "ENV"
+MODE = "TRIG"
+
+[[global]]
+cell = "G4"
+KIND = "LFO"
+RATE = "/64"
+SHAPE = "TRI"
+SPAN = "0-5V"
+SYNC = "CLK"
+
+[[global]]
+cell = "G5"
+KIND = "LFO"
+RATE = "/32"
+SHAPE = "RND"
+SPAN = "0-5V"
+SYNC = "CLK"
+
+[[slot]]
+slot = 1
+app = "CATALYST"
+
+[slot.outputs]
+ACC1 = "OFF"
+ACC2 = "OFF"
+ACC3 = "OFF"
+ACC4 = "OFF"
+LOOP = "OFF"
+TRG1 = "OFF"
+TRG2 = "OFF"
+TRG3 = "OFF"
+TRG4 = "OFF"
+
+[slot.inputs]
+CLOCK = "CLKx4"
+RESET = "CLK/4"
+
+[slot.params]
+ACCENT = "NEXT"
+BANK = "EUCLID"
+"FACTOR 1" = "0"
+"FACTOR 2" = "14"
+"FACTOR 3" = "5"
+"FACTOR 4" = "1"
+MODIFY = "SWAP"
+PRIME = "10"
+
+[[slot]]
+slot = 2
+app = "NOTES"
+
+[slot.outputs]
+CH1 = "OFF"
+CH2 = "OFF"
+GATE = "OFF"
+NOTE = "OFF"
+
+[slot.inputs]
+CLOCK = "1:TRG2"
+GATE = "OFF"
+RESET = "CLK/4"
+
+[slot.params]
+BIAS = "-25"
+CENTER = "+100"
+CHANGE = "5"
+CHORD = "TRIAD"
+INVERT = "0"
+JUMP = "OFF"
+LENGTH = "10"
+OCTAVE = "-3"
+ROOT = "A"
+SCALE = "MINOR"
+SPREAD = "19"
+TRANSPOSE = "0"
+
+[slot.assigns.TRANSPOSE]
+input = "G5"
+mode = "ADD"
+ops = ["MULT 0.10"]
+
+[slot.state]
+hex = "dafb02f5a403f28903adae01927bc4de01bcbf02aeda01f88f028dd702883598f203c5db01af8e019818e18701f81c9dec01ca1de7eb03d48902b6ca02aff301e905c8e7028e63b5a203cfa001d6f203eaf603add902d08702"
+
+[[slot]]
+slot = 3
+app = "MORTAR"
+
+[slot.outputs]
+OUT = "A"
+
+[slot.inputs]
+ACC = "1:TRG4"
+TRIG = "CLKx2"
+
+[slot.params]
+ACCENT = "30.0"
+BEND = "16"
+CLICK = "35.0"
+DECAY = "380"
+DRIVE = "20.0"
+INSTR = "KICK"
+LEVEL = "2.800"
+MODEL = "909"
+NOTE = "G1"
+SWEEP = "26"
+TONE = "40.0"
+
+[slot.assigns.CLICK]
+input = "G2"
+mode = "ADD"
+ops = ["MULT -1.00", "ADD +5.00"]
+
+[slot.assigns.DECAY]
+input = "G2"
+mode = "MULT"
+ops = ["MULT 0.85", "ADD +0.75"]
+
+[slot.assigns.LEVEL]
+input = "G2"
+mode = "MULT"
+ops = ["MULT 0.70", "ADD +1.50"]
+
+[slot.assigns.NOTE]
+input = "G2"
+mode = "ADD"
+ops = ["MULT -1.20", "ADD +6.00"]
+
+[slot.assigns.SWEEP]
+input = "G2"
+mode = "MULT"
+
+[[slot]]
+slot = 4
+app = "ACIDITY"
+
+[slot.outputs]
+ENV = "C"
+OUT = "B"
+
+[slot.inputs]
+ACC = "1:ACC2"
+GATE = "G3"
+SLIDE = "1:ACC2"
+STRIKE = "OFF"
+
+[slot.params]
+ACCENT = "75.0"
+CUTOFF = "34.0"
+DECAY = "260"
+DRIVE = "25.0"
+"ENV MOD" = "50.0"
+LEGATO = "OFF"
+LEVEL = "2.400"
+NOTE = "C2"
+RESO = "72.0"
+SHAPE = "0.0"
+SLIDE = "50"
+"VCA DECAY" = "700"
+WIDTH = "50.0"
+
+[slot.assigns.CUTOFF]
+input = "G4"
+mode = "ADD"
+ops = ["MULT 0.45"]
+
+[slot.assigns.LEVEL]
+input = "G1"
+mode = "MULT"
+ops = ["MULT -0.90", "ADD +5.00"]
+
+[slot.assigns.NOTE]
+input = "2:NOTE"
+mode = "SET"

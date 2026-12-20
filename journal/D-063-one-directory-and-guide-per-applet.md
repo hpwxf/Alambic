@@ -26,7 +26,7 @@ in the patch since D-050.
 Since D-001 [R3](D-001-repository-conventions.md#r3), an entry of the journal keeps the choices and leaves usage
 details to the applet's guide. A missing or stale guide therefore leaves those details nowhere.
 
-The journal's glossary, then `journal/GLOSSARY.md`, fixes terms that the guides use too: jack, port, slot, freeze.
+The journal's glossary, then `journal/GLOSSARY.md`, fixes terms that the guides use too: jack, port, slot.
 
 The test found an applet by a line starting `impl App for`: `impl super::App for X` or `impl<'a> App for X` escaped
 it, and its floor of thirteen applets would not have noticed one missing (issue #95, [R2](#r2)).

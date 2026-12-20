@@ -10,7 +10,7 @@ use crate::apps::param::ParamValue;
 use crate::apps::{App, InputSnapshot, TickContext};
 use crate::framebuffer::FrameBuffer;
 use crate::modulation::slots::slot_of;
-use crate::modulation::{Assign, Source};
+use crate::modulation::{Assign, Effect, Source};
 use crate::platform::CvChannel;
 use crate::testing::Standalone;
 
@@ -63,8 +63,12 @@ fn it_starts_with_a_cluster_unfiltered_on_a_and_random_on_b() {
     assert_eq!((lane.crush, lane.looping), (0, 0));
     assert_eq!(sound.decay, COURSE, "no envelope");
     assert_eq!(sound.amplitude, 1_500);
-    let ports: Vec<_> = app.output_ports().iter().map(|port| port.name).collect();
-    assert_eq!(ports, ["OUT", "RANDOM"]);
+    let ports: Vec<_> = app
+        .output_ports()
+        .iter()
+        .map(crate::apps::Port::name)
+        .collect();
+    assert_eq!(ports, ["OUT", "RAND"]);
     assert_eq!(app.input_ports().len(), 1, "TRIG");
 }
 
@@ -336,6 +340,7 @@ fn the_colour_takes_its_slope_and_its_rate_and_a_volt_moves_three_decibels() {
     );
     let on_cv3 = Assign {
         input: Some(Source::Jack(CvChannel::Three)),
+        effect: Effect::Add,
         ..Assign::NONE
     };
     assert!(app.set_assign(Setting::Slope as usize, on_cv3).is_ok());
@@ -351,7 +356,7 @@ fn the_colour_takes_its_slope_and_its_rate_and_a_volt_moves_three_decibels() {
 #[test]
 fn a_lane_routed_nowhere_is_not_prepared() {
     let mut app = Standalone::new(EntropicApp::new());
-    app.set_routed([false, true, true, true]);
+    app.set_routed(core::array::from_fn(|port| port != 0));
     let sound = app.update(&InputSnapshot::default()).as_entropic().copied();
     assert_eq!(sound.map(|sound| sound.lane.is_some()), Some(false));
 }

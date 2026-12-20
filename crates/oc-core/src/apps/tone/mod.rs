@@ -165,10 +165,7 @@ impl ToneApp {
     /// encoder picks a setting, the right one changes it, and its click
     /// opens the setting's submenu.
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
-        if self
-            .assign_menu
-            .follow(input, Some(self.selected().sweep()), assigned)
-        {
+        if self.assign_menu.follow(input, assigned) {
             return;
         }
         self.selected = Walk::round(Setting::ALL.len())
@@ -256,8 +253,7 @@ impl ToneApp {
     }
 
     /// Draws the pitch played in the title row, the settings and their
-    /// inputs, the one being changed, and each output's waveform; the
-    /// selected setting's input submenu over them while it is open.
+    /// inputs, the one being changed, and each output's waveform.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -313,39 +309,6 @@ impl ToneApp {
             );
             draw_wave(frame, wave, left + 2, WAVE_COLUMN - 5);
         }
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
-    }
-
-    /// The selected setting's input submenu over the main screen: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
-        let setting = self.selected();
-        let (now, panel, played) = match setting {
-            Setting::Note => (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(frequency(self.note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            ),
-            Setting::Level => {
-                let played = self.played_amplitude(assigned);
-                (
-                    level_text(played),
-                    LEVEL_RATE.permille(self.amplitude),
-                    LEVEL_RATE.permille(played),
-                )
-            }
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned);
     }
 
     /// The value of `setting` on screen, as the panel sets it: what its input
@@ -375,16 +338,6 @@ const PORTS: [Port; CV_CHANNELS] = [
 impl App for ToneApp {
     /// Nothing computed at start: the constant is the applet.
     fn start(&mut self, _: &Blank) {}
-
-    /// Keeps the setting the panel picked during a freeze and the input
-    /// submenu as it was left (journal/D-049); the values came through the
-    /// parameter model.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
 
     fn id(&self) -> AppId {
         AppId::Tone
@@ -446,6 +399,36 @@ impl App for ToneApp {
         _cache: &mut RenderCache,
     ) {
         ToneApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = match setting {
+            Setting::Note => (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(frequency(self.note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            ),
+            Setting::Level => {
+                let played = self.played_amplitude(assigned);
+                (
+                    level_text(played),
+                    LEVEL_RATE.permille(self.amplitude),
+                    LEVEL_RATE.permille(played),
+                )
+            }
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 

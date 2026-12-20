@@ -22,7 +22,10 @@ use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::supersaw::SupersawApp;
 use oc_core::apps::tone::ToneApp;
 use oc_core::calibration::CV_OUT_MIN_MV;
+use oc_core::modulation::Source;
+use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::platform::{CvChannel, TriggerChannel};
+use oc_core::shared::cell::{CellId, CellKind};
 use oc_core::testing::adc_reading;
 use oc_sim::braille;
 use oc_sim::scenario::Scenario;
@@ -266,6 +269,26 @@ fn supersaw_names_melodys_note_on_its_screen() {
 }
 
 #[test]
+fn a_port_added_at_half_scale_leaves_the_note_on_the_screen() {
+    use oc_core::apps::supersaw::Setting;
+    use oc_core::modulation::{Assign, Effect, Source};
+    let mut simulator = replay("port_shaped");
+    let supersaw = simulator.app::<SupersawApp>();
+    assert_eq!(supersaw.assigning(), None, "the submenu closed");
+    assert_eq!(
+        supersaw
+            .assign(Setting::Note, &simulator.assigned::<SupersawApp>())
+            .unwrap(),
+        Assign {
+            input: Some(Source::Lane { slot: 0, port: 0 }),
+            effect: Effect::Add,
+            ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
+        }
+    );
+    assert_screen_matches(&mut simulator, "port_shaped");
+}
+
+#[test]
 fn melody_steps_on_ratchets_thru_through_its_clock() {
     use oc_core::apps::{InputKind, InputSource};
     let mut simulator = replay("internal_clock");
@@ -282,18 +305,6 @@ fn melody_steps_on_ratchets_thru_through_its_clock() {
         "three clocks, through RATCHET"
     );
     assert_screen_matches(&mut simulator, "internal_clock");
-}
-
-#[test]
-fn a_frozen_supersaw_plays_on_while_the_panel_edits_a_copy() {
-    let mut simulator = replay("freeze");
-    assert_eq!(simulator.apps().frozen(), Some(0));
-    assert_eq!(
-        simulator.app::<SupersawApp>().detune(),
-        500,
-        "SUPERSAW plays on as it was"
-    );
-    assert_screen_matches(&mut simulator, "freeze");
 }
 
 #[test]
@@ -535,11 +546,14 @@ fn ratchet_shows_the_input_submenu() {
     use oc_core::platform::CvChannel;
     let mut simulator = replay("ratchet_inputs");
     let ratchet = simulator.app::<RatchetApp>();
-    assert_eq!(ratchet.assigning(), Some(AssignLine::Scale));
+    assert_eq!(ratchet.assigning(), Some(AssignLine::Value(0)));
     let assign = RatchetApp::assign(Setting::Count, &simulator.assigned::<RatchetApp>()).unwrap();
     assert_eq!(
-        (assign.input, assign.scale_percent),
-        (Some(CvChannel::Two.into()), 50)
+        (assign.input, assign.ops),
+        (
+            Some(CvChannel::Two.into()),
+            Ops::of(&[Op::new(OpKind::Mult, 50)])
+        )
     );
     assert_screen_matches(&mut simulator, "ratchet_inputs");
 }
@@ -714,6 +728,95 @@ fn a_long_down_opens_the_global_page() {
 }
 
 #[test]
+fn an_input_reads_the_clock_at_the_ratio_its_row_turns() {
+    use oc_core::apps::{InputKind, InputSource};
+    use oc_core::shared::clock::Ratio;
+    let mut simulator = replay("routing_clock");
+    assert!(simulator.routing_is_open());
+    let clock = simulator
+        .apps()
+        .inputs_at(0)
+        .unwrap()
+        .source(InputKind::Trigger, 0);
+    assert_eq!(clock, Ratio::times(4).map(InputSource::Clock));
+    assert_screen_matches(&mut simulator, "routing_clock");
+}
+
+#[test]
+fn the_shared_sources_turn_the_clocks_tempo_from_their_list() {
+    let mut simulator = replay("shared_page");
+    assert!(simulator.shared_is_open());
+    assert_eq!(simulator.apps().clock().settings().bpm, 132);
+    assert_screen_matches(&mut simulator, "shared_page");
+}
+
+#[test]
+fn a_cell_is_set_on_its_own_page() {
+    use oc_core::apps::InputSource;
+    use oc_core::shared::clock::Ratio;
+
+    let mut simulator = replay("shared_cell");
+    let host = simulator.apps();
+    let cell = *host.cells().settings(CellId::ALL[1]);
+    assert_eq!(cell.kind, CellKind::Env);
+    assert_eq!(Some(cell.input), Ratio::times(4).map(InputSource::Clock));
+    assert_eq!(cell.hold_ms, 80);
+    assert_screen_matches(&mut simulator, "shared_cell");
+}
+
+#[test]
+fn a_cell_lets_a_cv_through_as_an_envelope_opens_it() {
+    use oc_core::apps::InputSource;
+
+    let mut simulator = replay("shared_vca");
+    let cells = simulator.apps().cells();
+    let [envelope, vca] = [0, 1].map(|index| CellId::ALL[index]);
+    assert_eq!(cells.settings(envelope).kind, CellKind::Env);
+    let settings = *cells.settings(vca);
+    assert_eq!(settings.kind, CellKind::Vca);
+    assert_eq!(settings.signal, InputSource::Jack(0));
+    assert_eq!(settings.input, InputSource::Global(envelope));
+    assert_eq!(cells.reading(vca).level(), adc_reading(3_000));
+    assert_screen_matches(&mut simulator, "shared_vca");
+}
+
+#[test]
+fn a_cell_is_made_from_the_submenu_that_will_read_it() {
+    let mut simulator = replay("cell_from_submenu");
+    assert!(!simulator.shared_is_open());
+    let cell = CellId::ALL[0];
+    let host = simulator.apps();
+    assert_eq!(host.cells().settings(cell).kind, CellKind::Lfo);
+    assert_eq!(host.cells().settings(cell).rate_mhz, 3_000);
+    let detune = host.assign(0, 1).and_then(|assign| assign.input);
+    assert_eq!(detune, Some(Source::Global(cell)));
+    assert_screen_matches(&mut simulator, "cell_from_submenu");
+}
+
+#[test]
+fn an_inputs_page_traces_it_before_and_after_its_operations() {
+    let mut simulator = replay("input_page");
+    let detune = simulator.apps().assign(0, 1).expect("assignable");
+    assert_eq!(detune.input, Some(Source::Global(CellId::ALL[0])));
+    let ops: Vec<(OpKind, i32)> = detune
+        .ops
+        .iter()
+        .map(|op| (op.kind, op.hundredths))
+        .collect();
+    let asked = [(OpKind::Mult, 50), (OpKind::Add, 100), (OpKind::Max, 250)];
+    assert_eq!(ops, asked);
+    assert_screen_matches(&mut simulator, "input_page");
+}
+
+#[test]
+fn the_clocks_page_shows_the_tempo_it_follows() {
+    let mut simulator = replay("shared_clock");
+    assert!(simulator.shared_is_open());
+    assert_eq!(simulator.apps().clock().bpm(), Some(150));
+    assert_screen_matches(&mut simulator, "shared_clock");
+}
+
+#[test]
 fn the_patch_page_saves_into_a_slot_and_offers_its_actions() {
     use oc_core::patch::{PatchName, PatchSlot};
 
@@ -787,7 +890,6 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "gfx_knobs",
         "gfx_curves",
         "gfx_sequencer",
-        "freeze",
         "internal_clock",
         "internal_routing",
         "internal_routing_closed",
@@ -816,6 +918,14 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "notes_window",
         "patch_page",
         "patch_rename",
+        "port_shaped",
+        "routing_clock",
+        "shared_cell",
+        "shared_vca",
+        "cell_from_submenu",
+        "input_page",
+        "shared_clock",
+        "shared_page",
         "recorder",
         "contour",
         "contour_bounce",

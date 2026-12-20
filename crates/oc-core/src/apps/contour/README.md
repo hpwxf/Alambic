@@ -22,9 +22,10 @@ All four outputs are control voltages (`PortSignal::Cv`), so any other slot can
 read them without a cable (journal/D-048):
 
 * route `1:ENV` to `SUPERSAW`'s, `TONE`'s or `ENTROPIC`'s `LEVEL` (as `SET` or
-  `MUL`) to use `CONTOUR` as an internal audio VCA;
+  `MULT`) to use `CONTOUR` as an internal audio VCA;
 * route `1:EOC` to a second `CONTOUR` slot's `GATE` input to chain multi-stage
-  envelopes in cascade;
+  envelopes in cascade, or, while it plays, to its own `GATE` to start it
+  again at each end;
 * patch a bipolar LFO or `NOTES`/`RECORDER` CV into `IN` to dose its amplitude
   on `MOD` while keeping its sign;
 * leave `IN` at `OFF` to take the gate played from `MOD`: +5 V while the
@@ -36,7 +37,8 @@ read them without a cable (journal/D-048):
   reads 0 V, and `MOD` is then 0 V.
 
 Holding the left encoder switch fires a manual gate (or a trigger under `MODE SPAN` or `SYNC`)
-for auditioning without a cable.
+for auditioning without a cable. Not while an input's submenu is open: there it
+closes the submenu.
 
 ## Settings
 
@@ -124,6 +126,10 @@ A click on the right encoder opens the selected setting's input submenu
 
 Choices (`MODEL`, `MODE`, `TIME`, `RETRIG`, `DIV`) take no CV input.
 No CV input is assigned at start.
+
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V a
+time is at its shortest, `COUNT` at 1, `SHAPE` at 0 and the others at 0. `MODE`
+at `ADD` moves each from where the panel has it.
 
 ## The screen
 

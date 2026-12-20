@@ -27,17 +27,20 @@ use oc_core::apps::supersaw::dsp::{FULL, Part, SQUARE_WIDTH, Supersaw};
 use oc_core::apps::supersaw::generator::SupersawParams;
 use oc_core::apps::tone::ToneApp;
 use oc_core::apps::weave::WeaveApp;
-use oc_core::apps::{InputSnapshot, TickContext};
+use oc_core::apps::{InputSnapshot, InputSource, TickContext};
 use oc_core::audio::Route;
 use oc_core::buttons::ButtonReader;
 use oc_core::calibration::{CvInputCalibration, CvOutputCalibration};
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::menu::Menu;
 use oc_core::modulation::pool::Assignments;
+use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::platform::{Button, ControlEvents, CvChannel, TriggerChannel};
 use oc_core::playback::{Follower, Patch, Setup, Voice, Voices};
 use oc_core::render_cache::RenderCache;
-use oc_core::testing::{Standalone, mock_engine};
+use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape};
+use oc_core::shared::clock::Ratio;
+use oc_core::testing::{MockEngine, Standalone, mock_engine};
 
 /// A snapshot with all four inputs and all four triggers busy.
 fn busy_snapshot() -> InputSnapshot {
@@ -53,6 +56,60 @@ fn busy_snapshot() -> InputSnapshot {
         elapsed_micros: 1_000,
         ..InputSnapshot::default()
     }
+}
+
+/// Four applets playing, their settings and their inputs on the module's
+/// clock and its eight cells if `shared`, on the jacks if not
+/// (journal/D-074).
+fn four_apps(shared: bool) -> MockEngine {
+    let mut engine = mock_engine(0);
+    let host = engine.apps_mut();
+    let apps = [AppId::Melody, AppId::Weave, AppId::Acidity, AppId::Contour];
+    for (slot, id) in apps.into_iter().enumerate() {
+        assert!(host.select_at(slot, id));
+    }
+    let clock = InputSource::Clock(Ratio::times(4).unwrap());
+    for (index, cell) in CellId::ALL.into_iter().enumerate() {
+        let kinds = [
+            CellKind::Number,
+            CellKind::Lfo,
+            CellKind::Env,
+            CellKind::Sample,
+            CellKind::Vca,
+        ];
+        let before = CellId::ALL[index.saturating_sub(1)];
+        let settings = CellSettings {
+            kind: kinds[index % kinds.len()],
+            shape: LfoShape::Sine,
+            synced: true,
+            input: clock,
+            signal: InputSource::Global(before),
+            ..CellSettings::DEFAULT
+        };
+        if shared {
+            host.set_cell(cell, settings).unwrap();
+        }
+    }
+    for slot in 0..apps.len() {
+        if shared {
+            host.set_input(slot, 0, clock).unwrap();
+        }
+        for (count, cell) in CellId::ALL.into_iter().enumerate() {
+            let jack = CvChannel::ALL[count % CvChannel::ALL.len()];
+            let assign = Assign {
+                input: Some(if shared {
+                    Source::Global(cell)
+                } else {
+                    Source::Jack(jack)
+                }),
+                effect: Effect::Add,
+                ..Assign::NONE
+            };
+            // On those of its first eight settings that take one: 22 in all.
+            let _ = host.set_assign(slot, count, assign);
+        }
+    }
+    engine
 }
 
 fn engine_tick(criterion: &mut Criterion) {
@@ -86,6 +143,25 @@ fn engine_tick(criterion: &mut Criterion) {
             black_box(engine.tick())
         });
     });
+
+    for (name, shared) in [("four_apps", false), ("four_apps_shared", true)] {
+        group.bench_function(name, |bencher| {
+            let mut engine = four_apps(shared);
+            let mut ms = 0_i32;
+            bencher.iter(|| {
+                // The same steps either way, a sixteenth at 120 BPM, and a
+                // ramp on every CV.
+                ms = (ms + 1) % 1_000;
+                let (analog, _, triggers, ..) = engine.parts_mut();
+                triggers.set(TriggerChannel::One, ms % 125 < 62);
+                for channel in CvChannel::ALL {
+                    analog.patch(channel, ms);
+                }
+                engine.clock().advance(1_000);
+                black_box(engine.tick())
+            });
+        });
+    }
 
     group.finish();
 }
@@ -125,12 +201,12 @@ struct RatchetPanel {
 }
 
 impl RatchetPanel {
-    /// One tick: the right encoder's switch down or up, the right encoder
-    /// turned, `CV1` at `cv`.
-    fn step(&mut self, switch: bool, turns: i8, cv: i32) {
+    /// One tick: the encoders' switches down or up, the left one first, the
+    /// right encoder turned, `CV1` at `cv`.
+    fn step(&mut self, switches: [bool; 2], turns: i8, cv: i32) {
         let controls = ControlEvents {
             encoder_delta: [0, turns],
-            button_down: [false, switch, false, false],
+            button_down: [switches[0], switches[1], false, false],
         };
         let snapshot = InputSnapshot {
             cv: [cv, 0, 0, 0],
@@ -143,39 +219,50 @@ impl RatchetPanel {
         self.app.update(&snapshot);
     }
 
-    fn click(&mut self) {
-        for down in [true, true, true, true, false, false, false, false] {
-            self.step(down, 0, 0);
+    /// Clicks the encoders `switches` names.
+    fn click(&mut self, switches: [bool; 2]) {
+        for down in [switches, [false; 2]] {
+            for _ in 0..4 {
+                self.step(down, 0, 0);
+            }
         }
     }
 }
 
 /// A Ratchet with `CV1` on `COUNT`, its input submenu open when `submenu`,
-/// `CV1` swinging so that both bars have a range to draw.
-fn ratchet_app(submenu: bool) -> Standalone<RatchetApp> {
+/// `CV1` swinging over the whole span of the page's traces, and the render
+/// cache that holds them.
+fn ratchet_app(submenu: bool) -> (Standalone<RatchetApp>, RenderCache) {
     let mut panel = RatchetPanel {
         app: Standalone::new(RatchetApp::new()),
         reader: ButtonReader::new(),
     };
-    panel.click();
-    panel.step(false, 1, 0);
-    for cv in [-3_000, 4_500, 1_200] {
-        panel.step(false, 0, cv);
+    // The right click opens the submenu, the left one closes it.
+    panel.click([false, true]);
+    panel.step([false; 2], 1, 0);
+    let mut cache = RenderCache::Empty;
+    let mut frame = FrameBuffer::new();
+    for tick in 0..4_200 {
+        panel.step([false; 2], 0, (tick % 1_000 - 500_i32).abs() * 16 - 3_500);
+        let context = TickContext::default();
+        panel
+            .app
+            .render_with_cache(&mut frame, &context, &mut cache);
     }
     if !submenu {
-        panel.click();
+        panel.click([true, false]);
     }
     assert_eq!(panel.app.assigning().is_some(), submenu);
-    panel.app
+    (panel.app, cache)
 }
 
 fn ratchet(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("ratchet");
-    // The submenu is drawn over the main screen: its cost adds to it, to
+    // The submenu's page is drawn in place of the main screen: either is to
     // compare with `applet/render`, whose module cost is measured.
     for (name, submenu) in [("render_main", false), ("render_submenu", true)] {
         group.bench_function(name, |bencher| {
-            let app = ratchet_app(submenu);
+            let (app, mut cache) = ratchet_app(submenu);
             let mut frame = FrameBuffer::new();
             let context = TickContext {
                 tick_count: 0,
@@ -184,7 +271,7 @@ fn ratchet(criterion: &mut Criterion) {
                 outputs_forced: false,
             };
             bencher.iter(|| {
-                app.render(&mut frame, &context);
+                app.render_with_cache(&mut frame, &context, &mut cache);
                 black_box(frame.lit_pixels())
             });
         });
@@ -533,7 +620,7 @@ fn weave_app() -> Standalone<WeaveApp> {
         (6, ParamValue::Number(32)),
         (7, ParamValue::Choice(11)),
         (8, ParamValue::Number(60)),
-        (14, ParamValue::Choice(3)),
+        (10, ParamValue::Choice(3)),
     ] {
         app.set(index, value).unwrap();
     }

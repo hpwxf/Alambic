@@ -10,8 +10,8 @@ width, mono or stereo spread, and a sub-octave sawtooth. It lives in the
 
 | Port | Default | What it carries |
 |---|---|---|
-| `L/MONO` | A | all seven voices with `STEREO OFF`, or the centre voice and three side voices (left half) with `STEREO ON` |
-| `R/MONO` | B | all seven voices with `STEREO OFF`, or the centre voice and the other three side voices (right half) with `STEREO ON` |
+| `L` | A | all seven voices with `STEREO OFF` (patch it alone for mono), or the centre voice and three side voices (left half) with `STEREO ON` |
+| `R` | B | all seven voices with `STEREO OFF`, or the centre voice and the other three side voices (right half) with `STEREO ON` |
 | `SUB` | C | a sawtooth an octave below the fundamental, whatever `SHAPE` is set to |
 
 Output D is left free at 0 V. Every output port can be routed to another jack
@@ -20,7 +20,7 @@ is not prepared. Because the ports carry audio, they are not offered as
 internal CV sources to other apps.
 
 `SUPERSAW` has no trigger input and plays continuously: pair it with an
-external VCA or assign an envelope to `LEVEL` with `MUL` to shape its notes.
+external VCA or assign an envelope to `LEVEL` with `MULT` to shape its notes.
 
 ## The bank and its waveform
 
@@ -37,7 +37,7 @@ external VCA or assign an envelope to `LEVEL` with `MUL` to shape its notes.
   sawtooth, keeping the loudness steady; `WIDTH` sets that pulse's width from
   a square at 50 % down to 5 %. `SUB` stays a pure sawtooth throughout.
 * **Stereo**: with `STEREO ON`, the six side voices split evenly between
-  `L/MONO` and `R/MONO` (a wide, a middle and a narrow voice on each side, of
+  `L` and `R` (a wide, a middle and a narrow voice on each side, of
   mixed signs), with the centre voice present on both.
 
 ## Settings
@@ -49,28 +49,28 @@ scroll bar on the left.
 
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|
-| 1 | `NOTE` | C1–C8 | A2 | the pitch; takes `CV1` at start, added at one volt per octave |
+| 1 | `NOTE` | C1–C8 | A2 | the pitch |
 | 1 | `DETUNE` | 0–100 % | 50 % | how far the six side voices spread from the fundamental |
 | 1 | `MIX` | 0–100 % | 50 % | how loud the side voices are against the centre |
 | 1 | `SHAPE` | 0–100 % | 0 % | blends each voice from a sawtooth into a pulse |
 | 1 | `WIDTH` | 5–50 % | 50 % | the pulse's width at `SHAPE` 100 %, a square at 50 % (PWM through its input) |
 | 2 | `LEVEL` | 0–3 V | 1.0 V | the peak level of one sawtooth, the bank scaled to match |
-| 2 | `STEREO` | `OFF` / `ON` | `OFF` | whether `L/MONO` and `R/MONO` carry all seven voices or left and right halves |
+| 2 | `STEREO` | `OFF` / `ON` | `OFF` | whether `L` and `R` carry all seven voices or left and right halves |
 
 ## CV inputs
 
 Every setting but `STEREO` takes an input, chosen in the submenu the right
-encoder's click opens (*Assigning an input* in the main `README.md`). At
-start, only `NOTE` has one (`CV1`, `ADD` at 1 V/octave); the others take none
-so an unplugged jack moves nothing.
+encoder's click opens (*Assigning an input* in the main `README.md`). None
+has one at start, so an unplugged jack moves nothing: to play it from a
+keyboard or a sequencer, give `NOTE` the jack its pitch comes on.
 
 * `NOTE`: 1 V/octave (`ADD` offsets the panel's note, `SET` follows from C4 at
-  0 V, `MUL` scales the frequency with 5 V leaving it unchanged).
+  0 V, `MULT` scales the frequency with 5 V leaving it unchanged).
 * `DETUNE`, `MIX`, `SHAPE`: 20 % per volt (0–100 % over 0–5 V).
 * `WIDTH`: its full course (5–50 %) over 0–5 V, 9 % per volt.
-* `LEVEL`: 0–3 V over 0–5 V; with `MUL`, a 0–5 V envelope acts as a VCA.
+* `LEVEL`: 0–3 V over 0–5 V; with `MULT`, a 0–5 V envelope acts as a VCA.
 
-`MELODY` plays `SUPERSAW` without a cable: in `NOTE`'s submenu, turn `INPUT`
+`MELODY` plays `SUPERSAW` without a cable: in `NOTE`'s submenu, turn the source
 past `CV4` to `1:NOTE` (`MELODY` in slot 1) so the bank tracks the melody's
 pitches directly.
 

@@ -8,7 +8,7 @@ use oc_core::apps::param::ParamValue;
 use oc_core::apps::supersaw::{Setting as SawSetting, SupersawApp};
 use oc_core::apps::{AppId, InputSource};
 use oc_core::modulation::{Assign, Effect, Source};
-use oc_core::platform::{CvChannel, TriggerChannel};
+use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine};
 
 fn tick(engine: &mut MockEngine) {
@@ -105,7 +105,7 @@ fn internal_routing_drives_supersaw_level_as_internal_vca() {
     assert!(engine.select_app_at(1, AppId::Supersaw));
 
     // All four CONTOUR ports are offered on the internal bus.
-    let offered: Vec<_> = engine.apps().bus(Some(1)).sources().collect();
+    let offered: Vec<_> = engine.apps().bus().sources().collect();
     for port in 0..4 {
         assert!(
             offered.contains(&Source::Lane { slot: 0, port }),
@@ -221,6 +221,48 @@ fn chaining_two_contours_via_eoc_to_gate_works_without_cables() {
         }
     }
     assert!(slot1_peaked, "slot 1 must fire from slot 0's EOC");
+}
+
+#[test]
+fn a_contour_gated_by_its_own_eoc_starts_again_at_each_end() {
+    let mut engine = contour_engine();
+    {
+        let app = engine.apps_mut().at_mut(0).unwrap();
+        for (setting, value) in [
+            (Setting::Model, ParamValue::Choice(1)), // AD
+            (Setting::Mode, ParamValue::Choice(1)),  // SPAN
+            (Setting::Span, ParamValue::Number(0)),
+            (Setting::Attack, ParamValue::Number(0)),
+            (Setting::Decay, ParamValue::Number(600)),
+        ] {
+            app.set(setting as usize, value).unwrap();
+        }
+    }
+    let ends = |engine: &mut MockEngine, millis: usize| {
+        let mut high = false;
+        let mut count = 0;
+        for _ in 0..millis {
+            tick(engine);
+            let now = engine.apps().bus().level(0, 3) > 0;
+            count += usize::from(now && !high);
+            high = now;
+        }
+        count
+    };
+    // Fired once from TR1, it plays once.
+    engine.parts_mut().2.set(TriggerChannel::One, true);
+    tick(&mut engine);
+    engine.parts_mut().2.set(TriggerChannel::One, false);
+    assert_eq!(ends(&mut engine, 1_000), 1);
+    // Plugged into its own EOC while it plays, it goes on by itself.
+    engine.parts_mut().2.set(TriggerChannel::One, true);
+    tick(&mut engine);
+    engine.parts_mut().2.set(TriggerChannel::One, false);
+    engine
+        .apps_mut()
+        .set_input(0, 0, InputSource::Lane { slot: 0, port: 3 })
+        .unwrap();
+    assert!(ends(&mut engine, 1_000) > 5, "a cycle after the other");
 }
 
 #[test]
@@ -378,4 +420,32 @@ fn mod_carries_the_gate_played_while_in_reads_nothing() {
     engine.apps_mut().set_input(0, 2, InputSource::Off).unwrap();
     tick(&mut engine);
     assert_eq!(engine.app::<ContourApp>().outputs().mod_mv, 5_000);
+}
+
+/// `MODEL` set by the host while the submenu is open on a setting it hides:
+/// the selection moves to `MODEL`, which takes no input.
+#[test]
+fn a_model_set_from_afar_closes_the_submenu_of_a_setting_it_hides() {
+    let mut engine = contour_engine();
+    let sustain = Setting::Sustain as usize;
+    while engine.app::<ContourApp>().selected() != Setting::Sustain {
+        engine.parts_mut().3.turn(0, 1);
+        run_ms(&mut engine, 60);
+    }
+    for held in [true, false] {
+        engine.parts_mut().3.hold(Button::RightEncoder, held);
+        run_ms(&mut engine, 60);
+    }
+    assert!(engine.app::<ContourApp>().assigning().is_some());
+    let contour = engine.app_mut(AppId::Contour).unwrap();
+    contour
+        .set(Setting::Model as usize, ParamValue::Choice(1))
+        .unwrap();
+    run_ms(&mut engine, 60);
+    assert_eq!(engine.app::<ContourApp>().selected(), Setting::Model);
+    assert_eq!(engine.app::<ContourApp>().assigning(), None);
+    engine.parts_mut().3.turn(1, 1);
+    run_ms(&mut engine, 60);
+    let hidden = engine.apps().assign(0, sustain).unwrap();
+    assert_eq!(hidden.input, None, "nothing given to what is not shown");
 }

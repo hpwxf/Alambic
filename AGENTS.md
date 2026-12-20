@@ -252,11 +252,22 @@ Details per crate: `docs/agents/code-map.md`.
   pool (`oc_core::modulation::pool`, an entry per assignment other than
   `Assign::NONE`, refused with `Refused::Full` when the pool is full) and
   passes the instance's part to `update`, `render`, `observe` and `act`; the
-  applet keeps only its submenu (`AssignMenu`) and declares its defaults
-  (`App::default_assigns`). A setting's slot (`input_slot`) must be its rank
+  applet keeps only its submenu (`AssignMenu`), whose page the host draws in
+  place of the applet's screen (`App::assign_menu`, `App::input_param`,
+  journal/D-036), never the applet itself. None starts with an
+  assignment. A setting's slot (`input_slot`) must be its rank
   among the assignable parameters (`slot_of`), which the host and the probe
   name it by. An applet's own tests drive it through
   `oc_core::testing::Standalone` (journal/D-056).
+* **What the module shares between applets is a shared source**
+  (`oc_core::shared`): the clock `CLK`, read by any trigger input, and the
+  cells `G1` to `G8`, read by any input or assignment. A function of time or of a trigger (a slew, a random
+  draw) is one more kind of cell, never a field of an assignment or a copy in
+  an applet. A patch and the protocol hold the settings of a cell and of the
+  clock as a record (`oc_core::patch::record`): a new kind takes the next
+  number in `CellKind`, a new setting goes last in its structure and in its
+  `Record`, and raises the protocol's version, though an old patch still
+  reads (journal/D-074).
 * **A buffer larger than an applet's state goes in the arena**
   (`oc_core::arena`, 256 KiB of `i16`, the same on every backend): the
   backend owns it and lends it per tick (`Engine::tick_with`), the host
@@ -281,6 +292,15 @@ Details per crate: `docs/agents/code-map.md`.
   either end, a list on one screen, scrolling or not, goes round, a view
   it scrolls without picking a line (`REPLACE`) stops (`Walk::stopping`;
   journal/D-069).
+* **Each encoder keeps one role, on every page and in every applet**: the
+  right one turned changes the value, clicked enters what is picked or does
+  it; the left one turned picks, clicked leaves, and on an applet's own
+  screen opens its editor, or is a gesture of its own for an applet without
+  one. No page lists an `EXIT`; `CANCEL` stays only where it answers a
+  question (`REPLACE`, the name editor). What closes on a click swallows it
+  (the engine's pages) or closes on its release (a submenu), so that it never
+  reaches what is shown next (`crates/oc-core/tests/encoder_switches.rs`; the
+  four pages whose turns differ in journal/D-075).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
 
@@ -289,7 +309,9 @@ Details per crate: `docs/agents/code-map.md`.
 * **An applet publishes what each output carries, not samples**: the
   parameters of a generator (`oc_core::apps::sound::Params`: levels and
   tones, or `SUPERSAW`'s bank), on the lanes of its declared output ports
-  (`App::output_ports`); a `Route` sends each lane to a jack or nowhere. A
+  (`App::output_ports`); with more ports than the four lanes, the level of
+  each (`App::level`). A `Route` sends each port to a jack or nowhere; a
+  level no jack gets never reaches the audio side. A
   `Voice` per instance slot renders them one sample at a time at its
   backend's rate, keeping the generator's state across changes, and
   `Voices` places the lanes on the outputs (journal/D-033, D-042, D-044,

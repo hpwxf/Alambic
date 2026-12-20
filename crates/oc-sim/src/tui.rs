@@ -122,7 +122,7 @@ fn help_lines(layout: KeyLayout) -> Vec<String> {
         ),
         (
             "Y".to_owned(),
-            "hold the right encoder, again to release (1 s: freeze)".to_owned(),
+            "hold the right encoder, again to release (1 s: long press)".to_owned(),
         ),
         (
             "1/2/3".to_owned(),
@@ -337,7 +337,7 @@ impl Tui {
             KeyCode::Char('T') => self.turn(1, FAST_DETENTS),
             KeyCode::Char('y') => self.press(Button::RightEncoder),
             // Held the same way as `up` and `down`: a second of it is the
-            // long press that freezes the applet shown (journal/D-049).
+            // long press that draws a step anew in the step editors.
             KeyCode::Char('Y') => self.toggle_button_hold(Button::RightEncoder),
 
             KeyCode::Char('1') => self.set_speed(Speed::Paused),

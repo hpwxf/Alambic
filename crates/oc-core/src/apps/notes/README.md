@@ -26,9 +26,11 @@ The `GATE` output follows the input on the very tick the note changes, so
 that a module downstream that samples the pitch on the gate's edge (a sample
 and hold, a quantiser, many digital voices) reads the new note. With the
 input routed to `OFF`, as at start, it follows whatever `CLOCK` reads: the
-gate is as wide as the clock's pulses. With `WEAVE` in slot `n`, its ports
-as at start, `CLOCK <- n:OUT1`, `RESET <- TR2` (`WEAVE`'s) and `GATE <- n:OUT2` on
-the routing page make the pair (`WEAVE`'s guide, *Patching*).
+gate is as wide as the clock's pulses. With `WEAVE` in slot `n`,
+`CLOCK <- n:TRG1`, `RESET <- TR2` (`WEAVE`'s) and `GATE <- n:GAT1` on
+the routing page make the pair (`WEAVE`'s guide, *Patching*). `CLOCK` also
+reads the module's clock, `CLKx4` for a note per sixteenth (README, *The
+module's clock*).
 
 A reset alone changes nothing on the outputs. Before the first clock, the
 outputs carry step 1. Settings that change the pitch (`ROOT`, `SCALE`,
@@ -43,8 +45,7 @@ label and value), moved by `TRANSPOSE`,
 quantised to `SCALE` from `ROOT` (`FREE` to the cent), placed by `OCTAVE`;
 `CHANGE` redraws a step as the clock reaches it, by `JUMP`'s rule; `CH1` and
 `CH2` carry `CHORD`, inverted by `INVERT`. At start `NOTES` draws the same
-eight notes as `MELODY`. While the app is frozen (README; journal/D-049),
-the clock draws nothing until the edits are published.
+eight notes as `MELODY`.
 
 ## Settings
 
@@ -73,8 +74,7 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
 `NOTES` in the title. The left encoder picks a step; the right encoder moves
 its note to the next or previous note of the scale, within the window; a
 click on the right encoder draws a new note for that step alone, and so
-does a long press, which there does not freeze the applet. Another left
-click leaves.
+does a long press. Another left click leaves.
 
 ## CV inputs
 

@@ -561,7 +561,7 @@ pub struct Entropic {
     /// The envelope's fall to a tenth, in hundredths of an octave above
     /// 2 ms; at [`COURSE`], no envelope: the level holds.
     pub decay: u16,
-    /// The level `RANDOM` holds this tick, in millivolts: the generator's
+    /// The level `RAND` holds this tick, in millivolts: the generator's
     /// second lane, a level another instance can read.
     pub random: MilliVolts,
 }
@@ -620,7 +620,7 @@ pub struct Coefficients {
     /// (one: no envelope).
     pub(crate) strike: u8,
     pub(crate) release: f32,
-    /// `RANDOM`'s level, copied as it is.
+    /// `RAND`'s level, copied as it is.
     pub(crate) random: MilliVolts,
 }
 

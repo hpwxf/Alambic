@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-071 |
-| **Date** | 2026-12-18 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-20 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache`; [R1](#r1) and [R2](#r2): branch `weave-lean` |
-| **Relations** | its first user, the screensaver of D-070; the applet in front, `WEAVE` first ([D-073](D-073-weave.md)); the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
+| **Commits** | branch `screensaver`: this entry, `oc_core::render_cache`; [R1](#r1) and [R2](#r2): branch `weave-lean`; [R3](#r3): branch `shared-sources`, step 28 |
+| **Relations** | its first user, the screensaver of D-070; the applet in front, `WEAVE` first ([D-073](D-073-weave.md)), and the submenu of its inputs (D-035); the engine in a `static`, the stack and the memory budget of D-038; the arena of D-062, for buffers too large for this one |
 
 ## 1. Context
 
@@ -54,6 +54,9 @@ to the next.
   `App::render_with_memory` receive the cache, the host lending the engine's, and an applet with nothing to keep
   leaves it; one part per applet, whichever instance is in front, so that its mark says which instance's drawing it
   holds, or all it was computed from;
+* the submenu of an input is another ([R3](#r3)), one part for every applet's, marked with
+  the parameter whose signal it holds and the rank of its last column; the host draws it in place of the applet's screen,
+  which is then neither prepared nor drawn (D-036, [R5](D-036-cv-modulation-module.md#r5));
 * the applet in front may prepare its frame a step a tick ([R2](#r2)): from the tick a frame
   is due, the engine calls `App::prepare` once a tick until it says the frame ready, at most `MAX_PREPARE_TICKS`
   (8) times, then draws; `App::render` draws a whole frame however far the preparation got; ready by default; its
@@ -117,3 +120,14 @@ flames and a band's field of fire.
   undoing (a setting moved on every tick) delays its frame by 8 ms at most, drawn then by `App::render` whole.
 * Left behind on a change of screen: counted on, it drew the screensaver's first step on the tick it came, however
   loaded, against D-070's rule.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-20: the signal of an input's page
+
+* The submenu of an input draws its signal over the last four seconds (D-035), 52 columns of 4 bytes, which only the
+  drawing in front reads. In the submenu's state they would have been in every instance.
+* The first part that is not computed from the applet's state: what it holds cannot be found again once it is lost, so a
+  trace starts anew after another user of the cache: the screensaver, `WEAVE`'s steps, the page of another input. The menu,
+  the routing, the global settings and the page of a cell use none of it. The readings of the column
+  under way are taken on every tick in the applet's own state, for a frame may come less often than a pulse lasts.

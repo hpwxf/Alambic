@@ -15,7 +15,7 @@ use oc_core::toast::SaveOutcome;
 use oc_probe::client::ProbeError;
 use oc_probe::client::{AppDescription, AppEntry, InstanceEntry};
 use oc_probe::port::{self, Session};
-use oc_probe::{apps, measure, render, slots};
+use oc_probe::{apps, measure, render, shared, slots};
 use oc_protocol::{Sample, SlotOp, Stored, Target};
 
 /// Talks to a running Ornament & Crime module (Alambic firmware) over the
@@ -156,7 +156,7 @@ enum Command {
         instance: String,
     },
     /// Prints where an instance's ports go, after routing those given, as
-    /// its routing page does: `sub=off`, `burst=d`, `clock=tr2`.
+    /// its routing page does: `sub=off`, `brst=d`, `clock=tr2`.
     Route {
         /// The instance: `@1` to `@4`.
         instance: String,
@@ -164,9 +164,27 @@ enum Command {
         #[arg(value_name = "PORT=JACK")]
         routes: Vec<String>,
     },
+    /// Prints the module's clock, after setting the fields given, as its page
+    /// does: `source=tr1`, `bpm=96`, `ppb=4`, `run=off`, `reset=1:eoc`
+    /// (journal/D-074).
+    Clock {
+        /// Fields to change, as `field=value`; the others are kept.
+        #[arg(value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+    },
+    /// Lists the module's cells, or prints one after setting the fields
+    /// given, as its page does: `global g1 kind=num value=16`, `global g2
+    /// kind=env in=clkx4 hold=80ms` (journal/D-074).
+    Global {
+        /// The cell, `g1` to `g8`; all of them when left out.
+        cell: Option<String>,
+        /// Fields to change, as `field=value`; the others are kept.
+        #[arg(allow_hyphen_values = true, value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+    },
     /// Saves the module's patch to a TOML file: each slot's applet, its
-    /// routes, settings, CV inputs and steps; never the calibration
-    /// (journal/D-050).
+    /// routes, settings, CV inputs and steps, the clock and the cells; never
+    /// the calibration (journal/D-050).
     Save {
         /// The file to write.
         file: std::path::PathBuf,
@@ -243,14 +261,12 @@ struct AssignArgs {
     /// The parameter: its name or its index.
     param: String,
     /// Fields to change, as `field=value`: `input=cv2` (or `none`),
-    /// `effect=add` (`set`, `mul`), `scale=0.5`, `shift=-0.25`, `min=0`,
-    /// `max=5` (volts); the others are kept.
+    /// `mode=add` (`set`, `mult`); the others are kept. Then what the signal
+    /// goes through, up to four, in the order typed and in place of those it
+    /// had: `mult=0.5 add=-0.25 min=0 max=5` (volts, or whole units for a
+    /// cell that gives a number); `ops=none` for none.
     #[arg(allow_hyphen_values = true, value_name = "FIELD=VALUE")]
     fields: Vec<String>,
-    /// Then fits the scale and shift to what the input carries over this
-    /// many seconds, as the submenu's `CENTER` does.
-    #[arg(long, value_name = "SECONDS")]
-    center: Option<u64>,
 }
 
 /// What `sweep` steps through.
@@ -341,6 +357,8 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Command::Route { instance, routes } => route(&mut session, &instance, &routes),
+        Command::Clock { fields } => clock(&mut session, &fields),
+        Command::Global { cell, fields } => global(&mut session, cell.as_deref(), &fields),
         Command::Save { file } => save_patch(&mut session, &file),
         Command::Load { file } => load_patch(&mut session, &file),
         Command::Slots => print_slots(&mut session),
@@ -489,11 +507,10 @@ fn load_patch(session: &mut Session, file: &std::path::Path) -> anyhow::Result<(
     Ok(())
 }
 
-/// Prints a parameter's CV input, after changing the fields given and
-/// fitting it to its signal when asked.
+/// Prints a parameter's CV input, after changing the fields given.
 fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
     let (app, description) = described(session, &args.app)?;
-    // The other instances' ports, by which an input names one (`1:NOTE`).
+    // The instances' ports, by which an input names one (`1:NOTE`).
     let ports = apps::PortNames::of(&session.instances()?);
     let spec = apps::find_spec(&description.params, &args.param)
         .with_context(|| format!("{} has no parameter {}", app.entry.name, args.param))?;
@@ -501,29 +518,11 @@ fn assign(session: &mut Session, args: &AssignArgs) -> anyhow::Result<()> {
         .input
         .with_context(|| format!("{} {} takes no CV input", app.entry.name, spec.label))?;
     if !args.fields.is_empty() {
-        let mut assign = input.assign;
-        for field in &args.fields {
-            let (name, text) = field
-                .split_once('=')
-                .with_context(|| format!("{field}: write it field=value"))?;
-            assign =
-                apps::parse_input_field(assign, name, text, &ports).map_err(anyhow::Error::msg)?;
-        }
+        let assign =
+            apps::parse_input_fields(input, &args.fields, &ports).map_err(anyhow::Error::msg)?;
         input = session.set_assign(app.target, spec.index, assign)?;
     }
-    if let Some(seconds) = args.center {
-        session.stream(1)?;
-        eprintln!("reading the input for {seconds} s of the module's clock");
-        let samples = collect(session, seconds * 1_000_000)?;
-        session.stream(0)?;
-        let assign = apps::centered(&input, &samples).map_err(anyhow::Error::msg)?;
-        input = session.set_assign(app.target, spec.index, assign)?;
-    }
-    println!(
-        "{} CV {}",
-        spec.label,
-        apps::input_text(&input.assign, &ports)
-    );
+    println!("{} CV {}", spec.label, apps::input_text(&input, &ports));
     Ok(())
 }
 
@@ -625,7 +624,7 @@ fn route(session: &mut Session, query: &str, routes: &[String]) -> anyhow::Resul
     let position = position(query)?;
     let description = session.describe(Target::Instance(position))?;
     let instances = session.instances()?;
-    // The other instances' ports, by which an input names one (`1:BURST`).
+    // The instances' ports, by which an input names one (`1:BRST`).
     let ports = apps::PortNames::of(&instances);
     let mut instance = instances
         .into_iter()
@@ -650,6 +649,56 @@ fn route(session: &mut Session, query: &str, routes: &[String]) -> anyhow::Resul
     }
     print!("{}", apps::routing_text(&description, &instance, &ports));
     Ok(())
+}
+
+/// Prints the module's clock, once `fields` are set.
+fn clock(session: &mut Session, fields: &[String]) -> anyhow::Result<()> {
+    let ports = apps::PortNames::of(&session.instances()?);
+    let mut clock = session.shared()?.clock;
+    if !fields.is_empty() {
+        let settings = shared::set_clock_fields(clock.settings, split_fields(fields)?, &ports)
+            .map_err(anyhow::Error::msg)?;
+        clock = session.set_clock(settings)?;
+    }
+    println!("{}", shared::clock_line(&clock, &ports));
+    Ok(())
+}
+
+/// Lists the module's cells, or prints the one `query` names once `fields` are
+/// set.
+fn global(session: &mut Session, query: Option<&str>, fields: &[String]) -> anyhow::Result<()> {
+    let ports = apps::PortNames::of(&session.instances()?);
+    let cells = session.shared()?.cells;
+    let Some(query) = query else {
+        for cell in &cells {
+            println!("{}", shared::cell_line(cell, &ports));
+        }
+        return Ok(());
+    };
+    let named = shared::cell_named(query).map_err(anyhow::Error::msg)?;
+    let mut cell = *cells
+        .iter()
+        .find(|cell| usize::from(cell.index) == named.index())
+        .with_context(|| format!("the module has no {}", named.name()))?;
+    if !fields.is_empty() {
+        let settings = shared::set_cell_fields(cell.settings, split_fields(fields)?, &ports)
+            .map_err(anyhow::Error::msg)?;
+        cell = session.set_cell(cell.index, settings)?;
+    }
+    println!("{}", shared::cell_line(&cell, &ports));
+    Ok(())
+}
+
+/// Each of `fields`, `field=value`, split.
+fn split_fields(fields: &[String]) -> anyhow::Result<Vec<(&str, &str)>> {
+    fields
+        .iter()
+        .map(|field| {
+            field
+                .split_once('=')
+                .with_context(|| format!("{field}: write it field=value"))
+        })
+        .collect()
 }
 
 /// Prints a parameter's value, or an observable's, read now.

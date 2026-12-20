@@ -62,7 +62,7 @@ fn start(engine: &mut MockEngine) {
         engine.parts_mut().3.turn(0, 1);
         run_ticks(engine, 1);
     }
-    press_for(engine, Button::LeftEncoder, CLICK_TICKS);
+    press_for(engine, Button::RightEncoder, CLICK_TICKS);
     assert!(engine.screensaver_is_on(), "the click starts it");
 }
 
@@ -168,7 +168,7 @@ fn the_host_starts_it_unless_the_settings_are_open() {
             run_ticks(&mut engine, 1);
         }
     }
-    press_for(&mut engine, Button::LeftEncoder, CLICK_TICKS);
+    press_for(&mut engine, Button::RightEncoder, CLICK_TICKS);
     assert!(engine.system_is_open());
     assert_eq!(engine.start_screensaver_from_host(), Err(Busy));
     assert!(!engine.screensaver_is_on());
@@ -365,10 +365,6 @@ fn a_long_press_that_stops_it_opens_nothing() {
         assert!(
             !engine.global_is_open() && !engine.routing_is_open(),
             "{button:?}: its long press opened a page"
-        );
-        assert!(
-            engine.apps().frozen().is_none(),
-            "{button:?}: froze the panel"
         );
         assert_eq!(engine.app::<DiagnosticApp>().mode(), mode);
     }

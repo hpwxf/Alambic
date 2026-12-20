@@ -17,7 +17,7 @@ côté, pour qu'une session ne recharge que ce dont elle a besoin (journal/D-001
 | `docs/plan/roadmap.md` | étapes à venir, questions ouvertes |
 | `docs/plan/avancement/etape-N.md` | une étape : bilan, lots faits (versés dès qu'ils sont faits), mesures, réserves ; `rapport-etape-7-chemin-audio.md`, le récit détaillé de l'étape 7 |
 | `docs/plan/avancement/` (autres fichiers) | hors étape : `nettoyage-audio`, `pile-38`, `budget-memoire`, `entrees-issue-42`, `sonde-patchs`, `caches`, `economiseur` |
-| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; 27, `etape-27-mortar.md` ; le dernier retiré : 25) |
+| `docs/plan/etape-N-*.md` | plan d'une étape en cours, retiré à sa clôture (en cours : 24, `etape-24-simulateur-web.md` ; 26, `etape-26-catalyst.md` ; 27, `etape-27-mortar.md` ; 28, `etape-28-sources-partagees.md` ; le dernier retiré : 25) |
 | `.junie/plans/oc-rust-firmware-foundation.md` | plan de l'étape 0 |
 | `docs/hardware.md`, `docs/audio/` | le matériel du module et ses mesures ; étude audio (base de D-023) |
 | `docs/screensaver/` | les calculs de l'économiseur expliqués, avec schémas, démo et prototype Python (D-070) |
@@ -52,7 +52,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **13** — plusieurs applets à la fois (2026-11-24 → 11-25) | ✅ quatre emplacements, page de routage ; **0.7.0** | [etape-13](docs/plan/avancement/etape-13.md) |
 | **14** — `MELODY` (2026-11-26 → 12-06) | ✅ mélodies aléatoires contrôlables, rythme qui boucle, éditeur pas à pas | [etape-14](docs/plan/avancement/etape-14.md) |
 | **15** — routage interne (2026-11-27 → 12-07) | ✅ sorties CV d'une app en entrée d'une autre, protocole 11, sonde fiabilisée | [etape-15](docs/plan/avancement/etape-15.md) |
-| **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long | [etape-16](docs/plan/avancement/etape-16.md) |
+| **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long ; retiré à l'étape 28 | [etape-16](docs/plan/avancement/etape-16.md) |
 | **17** — patch dans un fichier (2026-11-27 → 12-06) | ✅ `cargo probe save` / `load`, TOML lisible par noms | [etape-17](docs/plan/avancement/etape-17.md) |
 | **18** — `ACIDITY` (2026-12-03) | ✅ voix façon TB-303, diode ladder ZDF | [etape-18](docs/plan/avancement/etape-18.md) |
 | **19** — patchs sur le module (2026-12-05 → 12-06) | ✅ huit patchs en flash, `PATCH RESET`, `CALIBRATE` dans `GLOBAL`, `-` par défaut | [etape-19](docs/plan/avancement/etape-19.md) |
@@ -64,6 +64,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **25** — `CONTOUR` (2026-12-12 → 12-13) | ✅ générateur d'enveloppes multi-modèles (9 modèles) et modulateur CV, catégorie `MODULATION`, FlexRAM 10 / 6 | [etape-25](docs/plan/avancement/etape-25.md) |
 | **26** — `CATALYST` (2026-12-15 →) | ⏳ quatre voies de triggers tirées d'un motif, accents, dans le style du Multi Repetitor | [etape-26](docs/plan/avancement/etape-26.md) |
 | **27** — `MORTAR` (2026-12-16 →) | ⏳ applet de percussion, une voix par instance, la grosse caisse en neuf modèles | [etape-27](docs/plan/avancement/etape-27.md) |
+| **28** — sources partagées (2026-12-19 →) | ⏳ horloge globale `CLK`, cases `G1`–`G8` (nombre, LFO, enveloppe, S&H, VCA) lues par toute entrée, ports mis en forme, une app qui se lit elle-même | [etape-28](docs/plan/avancement/etape-28.md) |
 
 ## Lots en attente
 
@@ -96,3 +97,11 @@ Plan : [etape-27-mortar.md](docs/plan/etape-27-mortar.md).
 Faits (27a–27d, 27f) : [avancement](docs/plan/avancement/etape-27.md).
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).
+
+### Étape 28 — sources partagées (D-074)
+
+Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
+
+* 28g — essai sur le module (`TESTING.md` 9.3v, la page de modulation : 9.3c, l'appui long de l'encodeur droit : 9.3k, les gestes : 9.3o, 9.5 étape 6, 9.5b, et les sorties de `WEAVE` et `CATALYST` : 9.3n, 9.3s), clôture.
+
+Faits (28a à 28f, 28h à 28z, 28aa à 28af, 28g pour ce qui se fait sans le module) : [avancement](docs/plan/avancement/etape-28.md).

@@ -100,8 +100,8 @@
           turned the knob: the module keeps it within the same limits, and says so if another
           setting narrowed it. The button after a setting a CV input can move shows its input
           (<em>CV</em> while none, <em>+CV2</em> as the module's screen marks it); click it to open
-          (▸) or close (▾) the same fields as the module's input submenu: input, scale, shift,
-          bounds, effect. Each change is sent at once; closing the panel keeps what is set.
+          (▸) or close (▾) the same fields as the module's input submenu: input, mode and up
+          to four operations. Each change is sent at once; closing the panel keeps what is set.
           The buttons under them are the module's four slots, 1 to 4 left to right, as another
           app's port is named (<code>1:NOTE</code>), the one on its screen filled: click one to show it there and here, ✕ to empty it (NOTHING in it, its
           outputs free). <em>Run in slot N</em> puts the chosen app in that slot, the one shown,
@@ -122,6 +122,29 @@
             <code>select</code> (journal/D-043). The page parses and writes values with the
             command line's own code (<code>oc_probe::apps</code>), so a value reads and is typed
             the same in both.</p>
+        </details>
+      </div>
+
+      <div class="panel" id="shared" hidden>
+        <h3>Clock and cells</h3>
+        <div class="row">
+          <button class="needs-probe" id="shared-list" disabled>Read</button>
+          <span id="shared-status" class="status"></span>
+        </div>
+        <p class="hint">What every app can read, as the module's page <em>SHARED PARAMETERS</em> sets
+          it: a clock, its own or one that follows a trigger, and eight cells, each a number, a
+          voltage, an LFO, an envelope, a voltage held (<em>S&amp;H</em>) or let through
+          (<em>VCA</em>). An app's trigger input can read the clock, faster or slower
+          (<code>CLKx4</code>, <code>CLK/2</code>), or a cell; a setting's input can read a cell, so
+          that one number sets the length of two sequencers. Pick a cell's kind first: its other
+          settings follow it. They are saved with the patch. On the right, what each gave when the
+          page last read it.</p>
+        <table class="apps"><tbody id="shared-rows"></tbody></table>
+        <details class="dev">
+          <summary>For developers</summary>
+          <p><code>cargo probe clock</code>, <code>cargo probe clock source=tr1 ppb=4</code>,
+            <code>cargo probe global</code>, <code>cargo probe global g1 kind=num value=16</code>
+            (journal/D-074).</p>
         </details>
       </div>
 

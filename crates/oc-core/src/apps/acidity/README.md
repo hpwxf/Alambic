@@ -17,10 +17,11 @@ VCA, an accent and a slide. It lives in the `SOUND` column of the app menu.
 
 Every port can be routed elsewhere on the routing page (a long press of
 `up`): the outputs to another jack or to `OFF`, the inputs to another
-trigger, to another app's port, or to `OFF`.
+trigger, to the module's clock or one of its cells (README, *The shared
+cells*), to another app's port, or to `OFF`.
 
 At start, `TR1` both strikes and gates, as on the TB-303: no gate, no sound.
-Three patches go further:
+Three patches go further, and a cell shapes the gate:
 
 * **A drone**: `GATE` to `OFF` (`OPEN`), `STRIKE` left at `=GATE`. Nothing
   can strike, so the VCA stays open: the oscillator through the filter at
@@ -32,6 +33,10 @@ Three patches go further:
   a sequencer that sends triggers and no gates.
 * **A plucked drone**: the same with `VCA DECAY` at `HOLD`. The sound never
   stops; each trigger plucks it through the filter envelope.
+
+A cell gives a gate a length of its own, which triggers do not have: `GATE` to
+`G1`, an `ENV` in `MODE TRIG` started by `TR1` or by the clock (`CLKx4`), its
+`ATTACK` and `DECAY` at 0. `HOLD` is the length of every note.
 
 `OFF` is a routing choice: an empty jack still reads low, so pulling the
 cable out of `TR1` closes the VCA (the module cannot tell a cable is
@@ -56,7 +61,7 @@ missing).
   slides apart.
 
 `MELODY` plays `ACIDITY` without a cable: assign `ACIDITY`'s `NOTE` to `1:NOTE` (the
-right encoder's click, `INPUT`), and plug its `GATE` into `1:GATE` on the
+right encoder's click, its first line), and plug its `GATE` into `1:GATE` on the
 routing page (`STRIKE`, at `=GATE`, follows); `MELODY`'s `LEGATO` then gives
 slides.
 
@@ -68,7 +73,7 @@ fourth.
 
 | Page | Setting | Range | At start | What it does |
 |---|---|---|---|---|
-| 1 | `NOTE` | C1–C8 | C2 | the pitch; takes `CV1` at start, added at one volt per octave |
+| 1 | `NOTE` | C1–C8 | C2 | the pitch |
 | 1 | `SHAPE` | 0–100 % | 0 % | from the sawtooth to a pulse, its waveform drawn beside it, as `SUPERSAW`'s |
 | 1 | `WIDTH` | 5–50 % | 50 % | the pulse's width at `SHAPE` 100 %, a square at 50 % (PWM through its input) |
 | 1 | `LEVEL` | 0–3 V | 1.5 V | the peak level into the filter |
@@ -88,12 +93,18 @@ rises, as on the TB-303: accents close together climb.
 ## CV inputs
 
 Every setting but `LEGATO` takes an input, chosen in the submenu the right
-encoder's click opens (*Assigning an input* in the main `README.md`). At
-start, only `NOTE` has one (`CV1`, added at one volt per octave). Amounts
+encoder's click opens (*Assigning an input* in the main `README.md`). None
+has one at start: to play it from a sequencer, give `NOTE` the jack its pitch
+comes on. `NOTE` moves one octave a volt. Amounts
 move 20 % a volt; `WIDTH`, `DECAY`, `SLIDE` and `VCA DECAY` their whole
 course over 0–5 V, `VCA DECAY` reaching `HOLD` at 5 V; `LEVEL` 0–3 V over
 0–5 V. `CUTOFF` moves one octave a volt, so that a pitch
 assigned to it tracks the keyboard.
+
+Under `SET`, as a new input starts, the panel's value no longer counts: at 0 V
+`NOTE` is C4 and every other setting at the bottom of its course, `CUTOFF`
+included. Turn `MODE` to `ADD` to move either from where the panel has it, the
+bass line from its C2.
 
 ## The screen
 

@@ -250,54 +250,53 @@ fn an_input_is_described_and_set_by_its_fields() {
     let description = client.describe(supersaw.index).unwrap();
     let detune = apps::find_spec(&description.params, "detune").unwrap();
     let input = detune.input.expect("DETUNE takes an input");
-    assert_eq!(
-        apps::input_text(&input.assign, &apps::PortNames::default()),
-        "--"
-    );
-    let note = apps::find_spec(&description.params, "note").unwrap();
-    let text = apps::input_text(&note.input.unwrap().assign, &apps::PortNames::default());
-    assert_eq!(
-        text, "CV1 x1.00 +0.00V -10.0..+10.0 ADD",
-        "CV1 on NOTE at start"
-    );
-    assert!(
-        apps::description_text(&supersaw, &description, &apps::PortNames::default())
-            .contains("CV CV1 x1.00"),
-        "the description shows it"
-    );
-
-    let mut assign = input.assign;
+    assert_eq!(apps::input_text(&input, &apps::PortNames::default()), "--");
+    let mut assign = input;
     for (field, text) in [
         ("input", "cv2"),
-        ("effect", "mul"),
-        ("scale", "0.5"),
-        ("shift", "-0.25"),
-        ("min", "0"),
-        ("max", "5"),
+        ("mode", "mult"),
+        ("op1", "mult 0.5"),
+        ("op2", "ADD -0.25V"),
+        ("op4", "max=5"),
     ] {
         assign = apps::parse_input_field(assign, field, text, &apps::PortNames::default()).unwrap();
     }
     let applied = client
         .set_assign(supersaw.index, detune.index, assign)
         .unwrap();
+    // The line left blank before the last is closed up by the module.
+    assert_eq!(applied.ops.lines(), 4);
+    assign.ops.close_up();
+    let text = "CV2 MULT mult=0.50 add=-0.25 max=+5.00";
     assert_eq!(
-        apps::input_text(&applied.assign, &apps::PortNames::default()),
-        "CV2 x0.50 -0.25V +0.0..+5.0 MUL"
+        apps::input_text(&applied, &apps::PortNames::default()),
+        text
+    );
+    let description = client.describe(supersaw.index).unwrap();
+    assert!(
+        apps::description_text(&supersaw, &description, &apps::PortNames::default())
+            .contains(&format!("CV {text}")),
+        "the description shows it"
     );
     assert_eq!(
-        client
-            .get_assign(supersaw.index, detune.index)
-            .unwrap()
-            .assign,
+        client.get_assign(supersaw.index, detune.index).unwrap(),
         assign
     );
     assert!(apps::parse_input_field(assign, "input", "cv5", &apps::PortNames::default()).is_err());
-    assert!(apps::parse_input_field(assign, "gain", "1", &apps::PortNames::default()).is_err());
+    for (field, text) in [
+        ("gain", "1"),
+        ("op5", "add 1"),
+        ("op1", "gain 1"),
+        ("op1", "add"),
+    ] {
+        let read = apps::parse_input_field(assign, field, text, &apps::PortNames::default());
+        assert!(read.is_err(), "{field}={text}");
+    }
     assert!(matches!(
         client.set_assign(
             supersaw.index,
             detune.index,
-            apps::parse_input_field(assign, "scale", "3", &apps::PortNames::default()).unwrap()
+            apps::parse_input_field(assign, "op1", "mult 3", &apps::PortNames::default()).unwrap()
         ),
         Err(ProbeError::Refused(Error::Refused(
             oc_protocol::Refused::OutOfRange

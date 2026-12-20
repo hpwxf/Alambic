@@ -1,24 +1,23 @@
 //! The patch page (journal/D-060): the module's [`PATCH_SLOTS`] patches,
 //! opened from the global page's `PATCH SAVE/LOAD`.
 //!
-//! The left encoder picks a slot, or `EXIT` below them, round the list
-//! (journal/D-069): `EXIT` is a detent back from the first
-//! slot; the right one picks what to do with it, shown at the right of its
-//! line: `LOAD` first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty
-//! slot, `SAVE` and `DEL` on one whose patch this firmware cannot read
-//! (`????`, another format's). Its click does it; `EXIT`, which has nothing
-//! to choose, is clicked by the left switch alone. `DEL`, and a `SAVE` into
-//! a slot that is not empty, ask first: the click turns the action into
-//! `SURE?`, a second click does it, a turn of either encoder thinks better
-//! of it. The page only asks; the backend, which owns the store, does it
+//! The left encoder picks a slot, round the list (journal/D-069); the right
+//! one picks what to do with it, shown at the right of its line: `LOAD`
+//! first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty slot, `SAVE`
+//! and `DEL` on one whose patch this firmware cannot read (`????`, another
+//! format's). The right encoder's click does it, the left one's leaves the
+//! page (journal/D-075). `DEL`, and a `SAVE` into a slot
+//! that is not empty, ask first: the click turns the action into `SURE?`, a
+//! second click does it, a turn of either encoder thinks better of it. The
+//! page only asks; the backend, which owns the store, does it
 //! ([`crate::patch::serve`]).
 //!
 //! `RENAME` opens a name editor ([`NameEditor`]): the left encoder walks the
 //! letters of the name, the place after the last, then `RENAME`, `CANCEL`
-//! and `DEL`, round, so `DEL` is a detent back from the first letter; on a letter the right encoder runs through the symbols and its
-//! click writes the one shown and moves on; an action, which has nothing to
-//! choose, is done by the left switch's click alone. `DEL` takes the last
-//! letter off.
+//! and `DEL`, round, so `DEL` is a detent back from the first letter; on a
+//! letter the right encoder runs through the symbols and its click writes the
+//! one shown and moves on; on an action its click does it. `DEL` takes the
+//! last letter off. The left encoder's click leaves, as `CANCEL` does.
 
 use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
@@ -42,9 +41,6 @@ const TEXT_INSET: i32 = LIST_LEFT + 2;
 
 /// Lines under the title.
 const VISIBLE_LINES: usize = (ROWS - 1) as usize;
-
-/// Every line: the slots, then `EXIT`.
-const LINES: usize = PATCH_SLOTS + 1;
 
 /// What the right encoder offers on a slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,8 +83,8 @@ impl PatchAction {
 pub enum PatchPageOutcome {
     /// Pass this to the backend.
     Request(PatchRequest),
-    /// `EXIT` was clicked: back to the global page.
-    Exit,
+    /// The page was left: back to the global page.
+    Close,
 }
 
 /// What the name editor offers past the letters, left to right.
@@ -224,13 +220,13 @@ impl NameEditor {
             let at = i32::try_from(self.symbol).unwrap_or(0) + i32::from(deltas[1]);
             self.symbol = usize::try_from(at.rem_euclid(count)).unwrap_or(0);
         }
-        let right = buttons.pressed(Button::RightEncoder);
-        let left = buttons.pressed(Button::LeftEncoder);
+        if buttons.pressed(Button::LeftEncoder) {
+            return Some(EditorOutcome::Cancel);
+        }
+        if !buttons.pressed(Button::RightEncoder) {
+            return None;
+        }
         match self.focus() {
-            // A letter's symbol is the right encoder's choice: its click
-            // writes it. An action is the left encoder's: its click does it.
-            NameFocus::Letter(_) if !right => None,
-            NameFocus::Action(_) if !left => None,
             NameFocus::Letter(place) => {
                 self.name.set(place, self.symbol());
                 self.cursor = (place + 1).min(self.letters() - 1);
@@ -333,7 +329,7 @@ const ACTION_LEFTS: [i32; 3] = [6, 52, 100];
 pub struct PatchPage {
     /// Each slot's name, as the backend last told.
     directory: PatchDirectory,
-    /// The line picked: a slot, or `EXIT` past the last.
+    /// The slot picked.
     cursor: usize,
     /// The action picked, an index into what the slot offers.
     action: usize,
@@ -382,16 +378,15 @@ impl PatchPage {
         self.action = self.action.min(self.actions().len().saturating_sub(1));
     }
 
-    /// The slot picked, `None` on `EXIT`.
+    /// The slot picked.
     #[must_use]
-    pub fn slot(&self) -> Option<PatchSlot> {
-        PatchSlot::new(self.cursor)
+    pub const fn slot(&self) -> PatchSlot {
+        PatchSlot::ALL[self.cursor]
     }
 
-    /// The action picked, `None` on `EXIT`.
+    /// The action picked.
     #[must_use]
     pub fn action(&self) -> Option<PatchAction> {
-        self.slot()?;
         self.actions().get(self.action).copied()
     }
 
@@ -403,15 +398,15 @@ impl PatchPage {
 
     /// What the slot picked offers.
     fn actions(&self) -> &'static [PatchAction] {
-        match self.slot().map(|slot| self.directory.content(slot)) {
-            Some(SlotContent::Patch(_)) => &PatchAction::ON_PATCH,
-            Some(SlotContent::Unreadable) => &PatchAction::ON_UNREADABLE,
-            Some(SlotContent::Empty) | None => &PatchAction::ON_EMPTY,
+        match self.directory.content(self.slot()) {
+            SlotContent::Patch(_) => &PatchAction::ON_PATCH,
+            SlotContent::Unreadable => &PatchAction::ON_UNREADABLE,
+            SlotContent::Empty => &PatchAction::ON_EMPTY,
         }
     }
 
     /// Feeds one tick of panel input: the left encoder picks a line, the
-    /// right one an action, its click does it.
+    /// right one an action; its click does it, the left one's leaves.
     pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<PatchPageOutcome> {
         if let Some(editor) = &mut self.editor {
             let outcome = editor.update(buttons, deltas)?;
@@ -426,7 +421,7 @@ impl PatchPage {
         }
         if deltas[0] != 0 {
             // One list on one screen, scrolling: round.
-            self.cursor = Walk::round(LINES).moved(self.cursor, i32::from(deltas[0]));
+            self.cursor = Walk::round(PATCH_SLOTS).moved(self.cursor, i32::from(deltas[0]));
             self.action = 0;
             self.armed = false;
         }
@@ -434,16 +429,13 @@ impl PatchPage {
             self.action = step(self.action, deltas[1], self.actions().len());
             self.armed = false;
         }
-        let right = buttons.pressed(Button::RightEncoder);
-        let Some(slot) = self.slot() else {
-            // `EXIT` has nothing to choose: the left switch clicks it.
-            return buttons
-                .pressed(Button::LeftEncoder)
-                .then_some(PatchPageOutcome::Exit);
-        };
-        if !right {
+        if buttons.pressed(Button::LeftEncoder) {
+            return Some(PatchPageOutcome::Close);
+        }
+        if !buttons.pressed(Button::RightEncoder) {
             return None;
         }
+        let slot = self.slot();
         let content = self.directory.content(slot);
         let held = content.name();
         let action = self.action()?;
@@ -476,7 +468,7 @@ impl PatchPage {
     fn first_visible(&self) -> usize {
         self.cursor
             .saturating_sub(VISIBLE_LINES - 1)
-            .min(LINES - VISIBLE_LINES)
+            .min(PATCH_SLOTS - VISIBLE_LINES)
     }
 
     /// Draws the title and the lines in view, the one picked in inverse
@@ -498,11 +490,12 @@ impl PatchPage {
             rows * ROW_HEIGHT,
             first,
             VISIBLE_LINES,
-            LINES,
+            PATCH_SLOTS,
         );
-        for (row, line) in (1..).zip(first..(first + VISIBLE_LINES).min(LINES)) {
+        let shown = PatchSlot::ALL.iter().enumerate().skip(first);
+        for (row, (index, &slot)) in (1..).zip(shown.take(VISIBLE_LINES)) {
             let top = row * ROW_HEIGHT;
-            let picked = line == self.cursor;
+            let picked = index == self.cursor;
             if picked {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
             }
@@ -511,7 +504,7 @@ impl PatchPage {
             } else {
                 TextStyle::lit(&FONT_5X8)
             };
-            draw_line(frame, top, PatchSlot::new(line), &self.directory, style);
+            draw_line(frame, top, slot, &self.directory, style);
             if picked && let Some(action) = self.action() {
                 let shown = if self.armed { "SURE?" } else { action.label() };
                 text::draw(
@@ -544,28 +537,19 @@ const NAME_COLUMN: i32 = TEXT_INSET + 2 * FONT_5X8.advance();
 const _: () = assert!(PATCH_SLOTS < 10, "a slot's number is one digit");
 
 /// Draws a line, `top` its top row: `1 NAME`, `2 ----` for an empty slot,
-/// `3 ????` for one this firmware cannot read, `EXIT`. The number keeps its
+/// `3 ????` for one this firmware cannot read. The number keeps its
 /// cell, so the names line up after it, each proportional
 /// ([`TextStyle::proportional`]): a name that starts with `T` starts where
 /// one that starts with `P` does.
 fn draw_line(
     frame: &mut FrameBuffer,
     top: i32,
-    slot: Option<PatchSlot>,
+    slot: PatchSlot,
     directory: &PatchDirectory,
     style: TextStyle,
 ) {
     use core::fmt::Write as _;
 
-    let Some(slot) = slot else {
-        text::draw(
-            frame,
-            "EXIT",
-            Point::new(TEXT_INSET, top),
-            style.proportional(),
-        );
-        return;
-    };
     let mut number = TextBuf::<4>::new();
     let _ = write!(number, "{}", slot.number());
     text::draw(frame, number.as_str(), Point::new(TEXT_INSET, top), style);
@@ -601,7 +585,7 @@ mod tests {
         ButtonEvents::default()
     }
 
-    /// A click of the left switch, which does the editor's actions.
+    /// A click of the left switch, which leaves the page or the editor.
     fn left_click() -> ButtonEvents {
         crate::testing::press(Button::LeftEncoder)
     }
@@ -734,23 +718,18 @@ mod tests {
     }
 
     #[test]
-    fn exit_is_below_the_last_slot_a_detent_back_from_the_first() {
+    fn the_list_goes_round_and_is_left_by_the_left_switch() {
         let mut page = PatchPage::new();
         page.update(&still(), [-1, 0]);
-        assert_eq!(page.slot(), None);
-        assert_eq!(page.action(), None);
-        assert_eq!(page.update(&click(), [0, 0]), None, "not the right switch");
-        assert_eq!(
-            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
-            Some(PatchPageOutcome::Exit)
-        );
+        assert_eq!(page.slot(), PatchSlot::ALL[PATCH_SLOTS - 1]);
+        assert_eq!(page.action(), Some(PatchAction::Save));
         page.update(&still(), [1, 0]);
+        assert_eq!(page.slot(), PatchSlot::ALL[0]);
         assert_eq!(
-            page.update(&crate::testing::press(Button::LeftEncoder), [0, 0]),
-            None,
-            "not on a slot, whose action is the right encoder's choice"
+            page.update(&left_click(), [0, 0]),
+            Some(PatchPageOutcome::Close),
+            "its action not done"
         );
-        assert_eq!(page.slot(), Some(PatchSlot::ALL[0]));
         assert_eq!(PATCH_SLOTS, 8);
     }
 
@@ -815,7 +794,7 @@ mod tests {
         page.update(&still(), [-2, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Rename));
         assert_eq!(
-            page.update(&left_click(), [0, 0]),
+            page.update(&click(), [0, 0]),
             Some(PatchPageOutcome::Request(PatchRequest::Rename(
                 PatchSlot::ALL[0],
                 PatchName::from_text("BB")
@@ -829,8 +808,8 @@ mod tests {
         let mut page = editing("ABC");
         page.update(&still(), [-1, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Delete));
-        page.update(&left_click(), [0, 0]);
-        page.update(&left_click(), [0, 0]);
+        page.update(&click(), [0, 0]);
+        page.update(&click(), [0, 0]);
         assert_eq!(page.editor().unwrap().name().as_str(), "A");
         assert_eq!(
             focus(&page),
@@ -839,30 +818,29 @@ mod tests {
         );
         page.update(&still(), [-1, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Cancel));
-        assert_eq!(page.update(&left_click(), [0, 0]), None);
+        assert_eq!(page.update(&click(), [0, 0]), None);
         assert!(page.editor().is_none(), "back to the list");
     }
 
     #[test]
-    fn the_left_switch_does_an_action_the_right_one_a_letter() {
+    fn the_right_switch_does_a_letter_and_an_action_the_left_one_leaves() {
+        // Left from a letter and from each action, `RENAME` among them: the
+        // editor closes, and asks for nothing.
+        for back in [0, 1, 2, 3] {
+            let mut page = editing("AB");
+            page.update(&still(), [-back, 2]);
+            assert_eq!(page.update(&left_click(), [0, 0]), None, "{back}");
+            assert!(page.editor().is_none(), "{back}");
+            assert_eq!(page.slot(), PatchSlot::ALL[0], "on its slot");
+        }
         let mut page = editing("AB");
-        page.update(&still(), [0, 2]);
-        assert_eq!(page.update(&left_click(), [0, 0]), None);
-        assert_eq!(page.editor().unwrap().name().as_str(), "AB", "unwritten");
-        assert_eq!(focus(&page), NameFocus::Letter(0), "not moved on");
         page.update(&still(), [-1, 0]);
         page.update(&click(), [0, 0]);
-        assert_eq!(
-            page.editor().unwrap().name().as_str(),
-            "AB",
-            "not by the right"
-        );
-        page.update(&left_click(), [0, 0]);
         assert_eq!(page.editor().unwrap().name().as_str(), "A", "DEL");
         page.update(&still(), [-2, 0]);
         assert_eq!(focus(&page), NameFocus::Action(NameAction::Rename));
         assert_eq!(
-            page.update(&left_click(), [0, 0]),
+            page.update(&click(), [0, 0]),
             Some(PatchPageOutcome::Request(PatchRequest::Rename(
                 PatchSlot::ALL[0],
                 PatchName::from_text("A")
@@ -874,10 +852,10 @@ mod tests {
     fn a_blank_name_renames_to_the_slot_default() {
         let mut page = editing("A");
         page.update(&still(), [-1, 0]);
-        page.update(&left_click(), [0, 0]);
+        page.update(&click(), [0, 0]);
         page.update(&still(), [-2, 0]);
         assert_eq!(
-            page.update(&left_click(), [0, 0]),
+            page.update(&click(), [0, 0]),
             Some(PatchPageOutcome::Request(PatchRequest::Rename(
                 PatchSlot::ALL[0],
                 PatchName::from_text("PATCH 1")

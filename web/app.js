@@ -17,8 +17,6 @@ const STREAM_LINES = 200;
 const LOADER_WAIT_MS = 10000;
 /** Pixel scale of the screen canvas. */
 const SCREEN_SCALE = 4;
-/** How long `CENTER` reads an input at first, seconds of the module's clock. */
-const CENTER_SECONDS = 5;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -71,8 +69,6 @@ class Session {
      * first sends a hello and drops everything before its answer.
      */
     this.outOfStep = false;
-    /** The readings a `CENTER` collects from the stream, or null. */
-    this.listening = null;
     this.closed = false;
     this.writer = port.writable.getWriter();
     this.portReader = port.readable.getReader();
@@ -97,25 +93,13 @@ class Session {
   }
 
   /**
-   * Hands a message to the stream view, to a `CENTER` listening, or to the
-   * oldest waiting request. A request that keeps its messages gets the
-   * WebAssembly objects too, as `item.message`, and frees them itself
-   * (`release`).
+   * Hands a message to the stream view or to the oldest waiting request. A
+   * request that keeps its messages gets the WebAssembly objects too, as
+   * `item.message`, and frees them itself (`release`).
    */
   dispatch(message) {
     const kind = message.kind;
     if (kind === oc.MessageKind.Sample) {
-      const listening = this.listening;
-      if (listening) {
-        // Every tick, a thousand a second: kept, not printed.
-        const full = listening.readings.absorb(message);
-        message.free();
-        if (full) {
-          this.stopListening();
-          listening.resolve(listening.readings);
-        }
-        return;
-      }
       const text = message.text;
       message.free();
       appendStream(text);
@@ -169,31 +153,6 @@ class Session {
       release(waiting.messages);
       waiting.reject(error);
     }
-    const listening = this.listening;
-    this.stopListening();
-    listening?.reject(error);
-  }
-
-  /**
-   * Hands the stream's samples to `readings` (an `oc.Readings`) instead of
-   * the stream view, until they span the `seconds` it was made for: resolves
-   * with it then, rejects if the samples stop coming.
-   */
-  listen(readings, seconds) {
-    this.stopListening();
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.stopListening();
-        reject(new Error("the stream stopped before the time was up"));
-      }, seconds * 1000 + 2 * ANSWER_TIMEOUT_MS);
-      this.listening = { readings, resolve, reject, timer };
-    });
-  }
-
-  /** Gives the stream back to its view, leaving a listen unsettled. */
-  stopListening() {
-    if (this.listening) clearTimeout(this.listening.timer);
-    this.listening = null;
   }
 
   /**
@@ -320,6 +279,7 @@ async function closeSession() {
   setProbeEnabled(false);
   appView?.free();
   appView = null;
+  clearShared();
   stopScreenLive();
   if (closing) await closing.close();
 }
@@ -424,6 +384,16 @@ let appNames = new Map();
 let instances = null;
 /** The position of the instance on show, or null for an app by its kind. */
 let shownInstance = null;
+/** The module's clock and its cells, or null before the first listing. */
+let shared = null;
+/** The row of each: what it was built for, its editors, its value's cell. */
+let sharedRows = [];
+/** The last change sent to them, settled once the module answered it. */
+let sharedTurn = Promise.resolve();
+/** How many changes of each editor wait for that answer. */
+const sharedSending = new Map();
+/** What went wrong since the last time none was waiting. */
+let sharedFailed = [];
 
 /**
  * Lists the applets in the chooser and the instances running, and shows the
@@ -454,7 +424,7 @@ async function listApps(probe) {
   return `${count} apps, ${running} of ${instances.len} slots running`;
 }
 
-/** Lists the slots and draws a button for each. */
+/** Lists the slots and draws a button for each, then the clock and the cells. */
 async function listInstances(probe) {
   const items = await probe.ask(oc.Instances.list_request(), UNTIL_DONE, true);
   const list = new oc.Instances();
@@ -468,6 +438,176 @@ async function listInstances(probe) {
   instances?.free();
   instances = list;
   drawInstances();
+  // An applet placed or removed changes the ports they can read.
+  await listShared(probe);
+}
+
+/** Lists the module's clock and its cells (journal/D-074). */
+async function listShared(probe) {
+  const items = await probe.ask(oc.SharedView.list_request(), UNTIL_DONE, true);
+  const view = new oc.SharedView(instances);
+  for (const item of items) view.absorb(item.message);
+  release(items);
+  if (!view.is_whole()) {
+    // A cell missing would give every one after it the wrong name.
+    view.free();
+    throw new Error("incomplete list of cells, list again");
+  }
+  shared?.free();
+  shared = view;
+  drawShared();
+}
+
+/** Forgets the clock and the cells of a module that is gone. */
+function clearShared() {
+  shared?.free();
+  shared = null;
+  sharedRows = [];
+  $("shared-rows").replaceChildren();
+  $("shared").hidden = true;
+  $("shared-status").textContent = "";
+}
+
+/**
+ * Shows the clock and each cell: what it gives, its settings. An editor stays
+ * in its place as long as its row has that setting, so that the field being
+ * typed in, or the one just reached, keeps the focus and its text.
+ */
+function drawShared() {
+  const body = $("shared-rows");
+  $("shared").hidden = false;
+  for (let at = 0; at < shared.len; at += 1) {
+    if (!sharedRows[at]) {
+      const row = document.createElement("tr");
+      const settings = document.createElement("td");
+      const now = cell("", "status");
+      row.append(cell(shared.name(at)), settings, now);
+      body.append(row);
+      sharedRows[at] = { settings, editors: new Map(), now };
+    }
+    fitEditors(at);
+    const { editors, now } = sharedRows[at];
+    for (const [field, editor] of editors) {
+      const { shown } = editor.dataset;
+      // What is being typed, or on its way, is not the module's yet.
+      const typed = editor === document.activeElement && editor.value !== shown;
+      if (shown !== undefined && (typed || sharedSending.get(editor))) continue;
+      editor.value = shared.field_text(at, field);
+      editor.dataset.shown = editor.value;
+    }
+    now.textContent = shared.now(at);
+  }
+  labelSources();
+}
+
+/**
+ * Gives row `at` an editor for each setting the clock or the cell has now, in
+ * order, those it had already left where they are; the values of the new ones
+ * are left to be shown.
+ */
+function fitEditors(at) {
+  const { settings, editors } = sharedRows[at];
+  const wanted = new Map(shared.fields(at).map((field) => [field, shared.field_choices(at, field)]));
+  let focused = null;
+  for (const [field, editor] of [...editors]) {
+    if (wanted.has(field) && editor.dataset.choices === wanted.get(field).join()) continue;
+    if (editor === document.activeElement) focused = field;
+    // A browser sends what was being typed in a field as it takes it away.
+    editor.dataset.gone = "true";
+    editor.parentElement.remove();
+    editors.delete(field);
+  }
+  let next = settings.firstElementChild;
+  for (const [field, choices] of wanted) {
+    const held = editors.get(field)?.parentElement;
+    if (held && held === next) {
+      next = next.nextElementSibling;
+      continue;
+    }
+    if (held) {
+      settings.insertBefore(held, next);
+      continue;
+    }
+    const editor = sharedEditor(at, field, choices);
+    editors.set(field, editor);
+    const label = document.createElement("label");
+    label.className = "shared-field";
+    label.append(`${field} `, editor);
+    settings.insertBefore(label, next);
+  }
+  if (focused) editors.get(focused)?.focus();
+}
+
+/** The editor of setting `field` of row `at`: a list, or what one types. */
+function sharedEditor(at, field, choices) {
+  const editor = document.createElement(choices.length === 0 ? "input" : "select");
+  editor.className = "needs-probe";
+  if (choices.length === 0) editor.type = "text";
+  else choices.forEach((name) => editor.add(sourceOption(name, name)));
+  editor.dataset.choices = choices.join();
+  editor.addEventListener("change", () => {
+    if (editor.dataset.gone) return;
+    const text = editor.value;
+    if (sharedSending.size === 0) sharedFailed = [];
+    sharedSending.set(editor, (sharedSending.get(editor) ?? 0) + 1);
+    // One after the other: each reads the module, then sends back what it
+    // read with its own change in it.
+    sharedTurn = sharedTurn.then(() => setShared(at, field, editor, text));
+  });
+  return editor;
+}
+
+/**
+ * Sets `field` of the clock or a cell, and shows what the module applied. The
+ * module is read first, its slots too: its panel, or a patch, may have changed
+ * the rest of what is sent back, or the applet whose port is named.
+ */
+async function setShared(at, field, editor, text) {
+  if (!session || !shared) {
+    sharedSending.delete(editor);
+    return;
+  }
+  const probe = session;
+  const status = $("shared-status");
+  const name = `${shared.name(at)} ${field}`;
+  let message = "";
+  try {
+    await listInstances(probe);
+    const [item] = await probe.ask(shared.set_request(at, field, text), 1, true);
+    shared.absorb(item.message);
+    release([item]);
+    message = `${name}: ${shared.field_text(at, field)}`;
+  } catch (error) {
+    sharedFailed.push(`${name}: ${error.message ?? error}`);
+  }
+  const left = sharedSending.get(editor) - 1;
+  if (left > 0) sharedSending.set(editor, left);
+  else sharedSending.delete(editor);
+  // The module left meanwhile.
+  if (!shared) return;
+  // The field takes what the module holds, unless typed in again since.
+  if (editor.value === text) editor.dataset.shown = text;
+  // What failed among several changes is not hidden by the next.
+  status.textContent = [...sharedFailed, message].filter(Boolean).join("; ");
+  // Its kind, or `SYNC`, changes which settings it has and what they take.
+  drawShared();
+}
+
+/**
+ * An option of a list of sources, `name` being how the module names it: a
+ * cell says what it is too, kept current by `labelSources`.
+ */
+function sourceOption(name, value) {
+  const option = new Option(shared?.label(name) ?? name, value);
+  option.dataset.source = name;
+  return option;
+}
+
+/** Writes each listed cell with what it is now: `G1 (NUM 16)`. */
+function labelSources() {
+  for (const option of document.querySelectorAll("option[data-source]")) {
+    option.textContent = shared?.label(option.dataset.source) ?? option.dataset.source;
+  }
 }
 
 /** The slot shown on the module, -1 before the slots are listed. */
@@ -535,7 +675,7 @@ async function showApp(probe, app) {
 
 /** Fills `view` and draws its parameters, values, actions and routing. */
 async function describe(probe, view) {
-  // The other instances' port names, by which an input names one (`1:NOTE`).
+  // The instances' port names, by which an input names one (`1:NOTE`).
   if (instances) view.take_ports(instances);
   const items = await probe.ask(view.describe_request(), UNTIL_DONE, true);
   for (const item of items) view.absorb(item.message);
@@ -546,6 +686,7 @@ async function describe(probe, view) {
   drawObservables();
   drawActions();
   drawRouting();
+  labelSources();
 }
 
 const OUTPUT_JACKS = ["A", "B", "C", "D"];
@@ -563,7 +704,7 @@ function drawRouting() {
     tr.append(label, cell(arrow));
     const select = document.createElement("select");
     select.className = "needs-probe";
-    options.forEach(([label, option]) => select.add(new Option(label, option)));
+    options.forEach(([label, option]) => select.add(sourceOption(label, option)));
     select.value = String(value);
     select.addEventListener("change", () => run(async (probe) => {
       try {
@@ -573,6 +714,7 @@ function drawRouting() {
       }
       await listInstances(probe);
       drawRouting();
+      labelSources();
     }));
     const td = document.createElement("td");
     td.append(select);
@@ -587,11 +729,15 @@ function drawRouting() {
   }
   for (let port = 0; port < appView.input_port_count; port += 1) {
     const kind = appView.input_port_trigger(port) ? "TR" : "CV";
-    // OFF, the four jacks of its kind, then the ports of the other instances
-    // that carry a level (`1:BURST`, journal/D-048).
+    // OFF, the four jacks of its kind, the module's clock and its reset for a
+    // trigger (`CLKx4`, `RST`), its cells (`G1`), then the ports that carry a
+    // level, its own included (`1:BRST`, journal/D-048).
+    const named = (codes) => Array.from(codes, (code) => [instances.source_label(code), code]);
     const jacks = [["OFF", oc.Instances.off_code()]]
       .concat([0, 1, 2, 3].map((jack) => [`${kind}${jack + 1}`, jack]))
-      .concat(Array.from(instances.lane_codes(at), (code) => [instances.source_label(code), code]));
+      .concat(kind === "TR" ? named(oc.Instances.clock_codes()) : [])
+      .concat(named(oc.Instances.cell_codes()))
+      .concat(named(instances.lane_codes()));
     line(appView.input_pictogram(port), appView.input_port_name(port), "←", jacks,
       instances.input(at, port),
       (jack) => oc.Instances.input_request(at, port, jack));
@@ -707,28 +853,12 @@ function toggleInputPanel(at) {
     line.append(label);
     editors.set(field, editor);
   }
-  const seconds = document.createElement("input");
-  seconds.type = "number";
-  seconds.min = "1";
-  seconds.max = "60";
-  seconds.value = String(CENTER_SECONDS);
-  seconds.className = "needs-probe input-seconds";
-  const center = document.createElement("button");
-  center.className = "needs-probe";
-  center.textContent = "CENTER";
-  center.title = "Read the input for so many seconds of the module's clock, then set SCALE "
-    + "and SHIFT to carry what it swung through onto the setting's range, as the submenu's "
-    + "CENTER does; the stream view stops";
-  center.addEventListener("click", () => centerInput(at));
-  const centerLabel = document.createElement("label");
-  centerLabel.append(center, " over ", seconds, " s");
-  line.append(centerLabel);
   status.textContent = "each change goes to the module at once; closing this keeps it";
   line.append(status);
   td.append(line);
   row.append(td);
   entry.row.after(row);
-  entry.panel = { row, editors, status, sending: null, center, seconds, centering: false };
+  entry.panel = { row, editors, status, sending: null };
   showMark(entry, at);
 }
 
@@ -743,26 +873,27 @@ function showMark(entry, at) {
   entry.mark.setAttribute("aria-expanded", String(open));
   entry.mark.title = open
     ? "Close the CV input panel: what is set stays on the module"
-    : "Open the CV input panel: input, scale, shift, bounds, effect";
+    : "Open the CV input panel: input, mode, operations";
 }
 
 /**
  * The field that edits one field of an input: a list or a text field. The
- * input's list ends with the ports of the other instances that carry a
- * level (`2:NOTE`), which it can read as a CV (journal/D-048).
+ * input's list ends with the ports that carry a level (`2:NOTE`), its own
+ * app's included, which it can read as a CV (journal/D-048).
  */
 function inputEditor(field) {
   const choices = oc.AppView.input_choices(field);
-  if (field === "input" && instances) choices.push(...instances.sources(appView.position));
+  if (field === "input" && instances) choices.push(...instances.sources());
   if (choices.length === 0) {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "needs-probe input-field";
+    input.title = "ADD, MULT, MIN or MAX and its value, as MULT 0.5; -- for none";
     return input;
   }
   const select = document.createElement("select");
   select.className = "needs-probe";
-  for (const name of choices) select.add(new Option(name, name));
+  for (const name of choices) select.add(sourceOption(name, name));
   return select;
 }
 
@@ -799,51 +930,6 @@ async function setInput(at, field, text) {
   } finally {
     panel.sending = null;
     showInput(at);
-  }
-}
-
-/**
- * `CENTER` for parameter `at`, as `cargo probe assign --center` does it:
- * streams every tick for the seconds the panel says, then sets the scale and
- * shift that carry what the input swung through onto the setting's range,
- * computed by the same function as the module's submenu (journal/D-045).
- */
-async function centerInput(at) {
-  const { panel } = paramRows[at];
-  if (!session || !appView || !panel || panel.centering) return;
-  const probe = session;
-  const view = appView;
-  const asked = Math.round(Number(panel.seconds.value));
-  const seconds = Number.isFinite(asked) && asked >= 1 ? Math.min(asked, 60) : CENTER_SECONDS;
-  panel.seconds.value = String(seconds);
-  panel.centering = true;
-  panel.center.disabled = true;
-  panel.status.textContent = `reading the input for ${seconds} s of the module's clock…`;
-  const readings = new oc.Readings(seconds);
-  let streaming = false;
-  try {
-    const listened = probe.listen(readings, seconds);
-    listened.catch(() => {}); // settled below; a failed start leaves it unwatched
-    streaming = true;
-    await probe.ask(oc.request_stream(1));
-    await listened;
-    streaming = false;
-    await probe.ask(oc.request_stream(0));
-    if (appView !== view) throw new Error("another app is on show now");
-    const frame = view.center_request(at, readings);
-    const [item] = await probe.ask(frame, 1, true);
-    const shown = view.absorb_input(at, item.message);
-    release([item]);
-    panel.status.textContent = `centered on ${readings.len} readings: ${shown}`;
-  } catch (error) {
-    panel.status.textContent = `error: ${error.message ?? error}`;
-  } finally {
-    probe.stopListening();
-    if (streaming && session === probe) probe.ask(oc.request_stream(0)).catch(() => {});
-    readings.free();
-    panel.centering = false;
-    panel.center.disabled = !session;
-    if (session === probe && appView === view) showInput(at);
   }
 }
 
@@ -1205,6 +1291,12 @@ async function main() {
       await probe.ask(active < 0 ? appView.select_request()
         : oc.Instances.place_request(app, active));
       return listApps(probe);
+    },
+  ));
+  $("shared-list").addEventListener("click", (event) => request(
+    event.currentTarget, "shared-status", "reading…", async (probe) => {
+      await listShared(probe);
+      return "read";
     },
   ));
   $("apps-refresh").addEventListener("click", (event) => request(

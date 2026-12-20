@@ -9,9 +9,10 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 | Étape | Contenu pressenti | Dépend de |
 |---|---|---|
 | ? — seconde carte | Teensy 4.1 / O.R.N.8 (notes locales non suivies) | D-003, D-007 |
-| ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) et l'encodeur droit tient le freeze (D-049) : à traiter plus tard, d'une autre manière | D-047, D-049, D-054 |
-| ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : freeze de toutes les instances ; forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; ITCM (bancs FlexRAM) | D-038, D-049, D-050, D-058 |
+| ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) ; celui de l'encodeur droit est libre hors des éditeurs de pas depuis le retrait du freeze (D-049) : à traiter plus tard | D-047, D-049, D-054 |
+| ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; ITCM (bancs FlexRAM) | D-038, D-050, D-058 |
 | ? — `NOTES` à quatre voies | le style Gamut Repetitor (Noise Engineering) dans une seule applet : quatre voies de hauteurs quantifiées, gamme et fenêtre partagées, chacune sur sa propre horloge (les voies de `CATALYST`, par exemple) ; décidé le 2026-12-15 : à part, après `CATALYST` | D-058, D-068 |
+| ? — suites des sources partagées | rien n'y est fermé par D-074 : un slew, un tirage ou une suite de valeurs à chaque TRIG, une probabilité sur un trig (un type de case de plus chacun) ; un swing (un réglage de `CLK`) ; `CLK` ou une case directement sur un jack, le plus gros (un propriétaire de jack de plus dans `AppHost`, une page pour le choisir) | D-046, D-074 |
 
 ## Réserves ouvertes
 
@@ -19,6 +20,10 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 
 * Le module VCV Rack se charge dans Rack mais n'y a pas été vérifié systématiquement, ni écouté.
 * Pas de test de fumée sous Renode (D-012).
+* Fronts perdus entre deux gates qui se touchent, trouvés par lecture et mesurés sur l'hôte (étape 28, revue du lot 28y) :
+  `CONTOUR`, `MOD` avec `IN` sur `OFF` en `MODE SYNC` ou `SPAN`, relancé avant la fin de sa durée, reste haut sans front
+  (`DIV` à `/1` ou `X1.5` sur une horloge de 100 ms : 0 front en 20 coups) ; `RATCHET`, dont une impulsion dure 5 ms, de
+  même sous 6 ms d'horloge. Piste : le creux d'un tick de `WEAVE` et `MELODY`.
 * `WEAVE` (D-073) : ses voix dérivées ne sont ni mesurées ni écoutées sur le module (quatre plans par groupe à
   une horloge rapide, `TESTING.md` 9.3n étape 8) ; la profondeur de pile laisse 4 112 o libres
   (`cargo xtask size`). Un réglage qui bouge à chaque tick défait chaque préparation de la mise en page : mesuré
@@ -36,8 +41,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   et recaler `completed` touche l'`unsafe` du DMA sans pouvoir l'essayer sur le module ; le cas suppose une
   interruption morte, que le journal signale (`outputs paused without the audio interrupt`, erreur DMA au
   démarrage).
-* `CONTOUR` (D-066, étape 25) : la pression qui ferme une autre page pourrait ouvrir une gate
-  manuelle (plausible, non confirmé) ; Rack non écouté (`docs/plan/avancement/etape-25.md`).
+* `CONTOUR` (D-066, étape 25) : Rack non écouté (`docs/plan/avancement/etape-25.md`).
 * Identifiant de build (D-025, issue #90) : `oc-buildinfo` ne surveille pas `web/` ; une page modifiée mais pas encore
   indexée laisse l'identifiant sans `-dirty` jusqu'au `git add`, comme la documentation. Non corrigé : ajouter `web/`
   aux chemins surveillés tient en une ligne, mais aucun test ne vérifie aujourd'hui les chemins surveillés.
@@ -53,6 +57,15 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   en plein coup, sans frappe, fait sauter la sortie ; `docs/plan/avancement/etape-27.md`. `ACIDITY` et `ENTROPIC`
   passent leur frappe par un compteur comme lui : un patch chargé sur une voix qui a joué pourrait les faire frapper
   (non vérifié ; `MORTAR` corrigé en faisant de la frappe 0 « aucune »).
+
+* Sources partagées (étape 28) : essayées sur le module par la sonde seulement (`TESTING.md` 9.3v : horloge interne et
+  externe, 10 minutes sans impulsion perdue, cases, sauvegarde, coût d'un tick avec huit cases) ; rien au panneau : les pages,
+  la remise à zéro, le CV d'un séquenceur externe figé après son front, les gestes de 28i et 28j (9.3o étapes 1, 5 et 7, 9.5
+  étape 6, 9.5b étapes 1, 3 et 4), l'appui long de l'encodeur droit sans le freeze (9.3k) ; ni le panneau *Clock and cells*
+  relié au module, ni Rack ; `docs/plan/avancement/etape-28.md`.
+* ITCM : 27,8 Kio libres à l'étape 28 (lot 28v), 12 128 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
+  à l'ITCM (`FLEXRAM_BANKS`, D-038 : la DTCM n'a besoin que de 2 de ses 6 bancs) ou reprendre la liste des économies
+  ci-dessous.
 
 * Caches et MPU (D-067), tampons des patchs en OCRAM (D-038 R18, issue #121) : écritures en flash sous le cache de
   données essayées sur le module depuis la sonde seulement, pas par la page des patchs (`TESTING.md` 9.3o pas 8),

@@ -12,8 +12,8 @@
 # DETUNE, both added (journal/D-045): patch a signal into them, noise will
 # do. With INSTANCES above one, the instances run side by side
 # (`cargo probe add`), each set and assigned the same; with two, the first
-# keeps L/MONO, R/MONO and SUB on A to C and the second plays its L/MONO on
-# D; with more, each plays its L/MONO alone, on A, B, C and D in turn. The
+# keeps L, R and SUB on A to C and the second plays its L on
+# D; with more, each plays its L alone, on A, B, C and D in turn. The
 # other instances stop first: the profile is of these alone. A probe
 # command refused stops the script with the probe's error.
 set -euo pipefail
@@ -46,28 +46,28 @@ probe select supersaw >/dev/null
 # them first; with more than two, each then takes its own jack, A to D.
 # `select` keeps the slot's routing: set it whole.
 if [ "$instances" -gt 2 ]; then
-  probe route @1 l/mono=a r/mono=off sub=off >/dev/null
+  probe route @1 l=a r=off sub=off >/dev/null
 else
-  probe route @1 l/mono=a r/mono=b sub=c >/dev/null
+  probe route @1 l=a r=b sub=c >/dev/null
 fi
 for slot in $(seq 2 "$instances"); do
   probe add supersaw >/dev/null
   if [ "$instances" -gt 2 ]; then
-    probe route "@$slot" l/mono=off r/mono=off sub=off >/dev/null
+    probe route "@$slot" l=off r=off sub=off >/dev/null
   fi
 done
 if [ "$instances" -gt 2 ]; then
   jacks=(a b c d)
   for slot in $(seq 2 "$instances"); do
-    probe route "@$slot" "l/mono=${jacks[$((slot - 1))]}" >/dev/null
+    probe route "@$slot" "l=${jacks[$((slot - 1))]}" >/dev/null
   done
 fi
 for slot in $(seq 1 "$instances"); do
   probe set "@$slot" mix 50 >/dev/null
   probe set "@$slot" shape "${SHAPE:-25}" >/dev/null
   probe set "@$slot" stereo on >/dev/null
-  probe assign "@$slot" note input=cv1 effect=add >/dev/null
-  probe assign "@$slot" detune "input=${DETUNE_INPUT:-cv2}" effect=add >/dev/null
+  probe assign "@$slot" note input=cv1 mode=add >/dev/null
+  probe assign "@$slot" detune "input=${DETUNE_INPUT:-cv2}" mode=add >/dev/null
 done
 probe focus @1 >/dev/null
 

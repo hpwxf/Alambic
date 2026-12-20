@@ -21,12 +21,14 @@ and C a chord built on it in the same scale, D a gate.
 | `GATE` | D | 5 V for `GATE` percent of the clock's period on a step that plays, then 0 V; held to the next clock when that step ties (*Rhythm*) |
 
 The jacks are the defaults; the routing page moves each port as for any app
-(README, *Apps and the app menu*). Every port carries a level, so another
+(README, *Apps and the app menu*). With no clock in the rack, `CLOCK` reads
+the module's: `CLKx4`, a step per sixteenth, and `RESET` its `RST` (README,
+*The module's clock*). Every port carries a level, so another
 app's input can read it without a cable, routed to a jack or not
-(journal/D-048): in `SUPERSAW`'s `NOTE` submenu, turn `INPUT` past `CV4` to
+(journal/D-048): in `SUPERSAW`'s `NOTE` submenu, turn the source past `CV4` to
 `1:NOTE` (`MELODY` in slot 1) and the bank plays the melody's pitches
-themselves, to the millivolt: a port is assigned as it comes, with no
-scale, shift or effect.
+themselves, to the millivolt: a port sets the setting to what it carries,
+until its mode or an operation is turned.
 
 Reset arms rather than jumps: a reset and a clock arriving together, or a
 reset followed by a clock, both play step 1. A reset alone changes nothing
@@ -125,9 +127,9 @@ revision of 2026-11-27, continued), and looping with it:
   still follows the window); the playhead moves on.
 * `LEGATO`, 0 to 100 % (0 at start): the share of the played steps that tie
   to the step before when it plays too: the note changes without a new gate,
-  the gate held from one to the other across the clock. A step after a held
-  gate that does not tie starts its gate a tick low, so that an envelope sees
-  the edge.
+  the gate held from one to the other across the clock. A step that
+  does not tie and finds the gate still open, held or as long as the clock's
+  period, starts its own a tick low, so that an envelope sees the edge.
 * `R CHANGE`, 0 to 100 % (0 at start): the chance a step's rhythm is drawn anew
   as the clock reaches it, apart from `CHANGE`, which draws its note: a rhythm
   frozen under a changing melody, or the other way round.
@@ -159,9 +161,8 @@ an octave, ↓ lowers the upper one, a dash leaves the chord as stacked. In C
 major on C, `TRIAD` gives E and G, ↑ G and the E above, ↓ the G below and E.
 `CH1` always carries the lower tone and `CH2` the upper.
 
-There are two tones because a route has four lanes, one per jack: with the
-note and the gate, two are left for the chord (journal/D-047, revision of
-2026-11-26).
+There are two tones because there are four jacks: with the note and the gate,
+two are left for the chord (journal/D-047, revision of 2026-11-26).
 
 ## Settings
 
@@ -212,8 +213,7 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
   plays from any `DENSITY` above 0 %, a playing one keeps silent even at
   100 %.
 * A long press on the right encoder (a second) draws a new note for that
-  step alone, by the rules above, its gate untouched. Out of the editor, the
-  long press is the freeze (README; journal/D-049).
+  step alone, by the rules above, its gate untouched.
 * Another left click leaves.
 
 The clock keeps running while you edit: the edited step plays its new note
@@ -225,8 +225,8 @@ above 0 %, an edited step may be redrawn when the clock reaches it; set
 
 Seven settings take an input: `LENGTH`, `CHANGE`, `TRANSPOSE`, `SPREAD`,
 `CENTER`, `BIAS` and `DENSITY`. A right click on one opens its input submenu, shared
-with the other apps (README, *Assigning an input*): which `CV`, its scale,
-shift, bounds and effect. `LENGTH`, `CHANGE` and `TRANSPOSE` read their input
+with the other apps (README, *Assigning an input*): its source, its
+mode and its operations. `LENGTH`, `CHANGE` and `TRANSPOSE` read their input
 at each clock, so a step plays as it started; the window's three and
 `DENSITY` act at once, so an LFO on `SPREAD` breathes the melody wider and narrower while it
 plays.
@@ -240,7 +240,7 @@ plays.
 | `CENTER`, `BIAS` | 20 % a volt | 0 % |
 | `DENSITY` | 20 % a volt | 0 % |
 
-`MUL` multiplies the panel's value by the input over 5 V. No setting has
+`MULT` multiplies the panel's value by the input over 5 V. No setting has
 an input at start, `TRANSPOSE` included. Give `TRANSPOSE` a `CV` with `ADD`
 and a keyboard's or a sequencer's V/oct on it transposes the melody, which
 stays in the scale. The screen marks an

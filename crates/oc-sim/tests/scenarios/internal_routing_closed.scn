@@ -1,8 +1,8 @@
 # oc-sim scenario v1
 # Internal routing on SUPERSAW's screen (journal/D-048): as
-# internal_routing.scn, then a click of the right encoder closes the
-# submenu. The snapshot shows the NOTE row naming its input +1:NOT, slot 1
-# and the first three letters of MELODY's port, its value pushed left of it.
+# internal_routing.scn, then a click of the left encoder closes the
+# submenu. The snapshot shows the NOTE row naming its input =1:NOTE, slot 1
+# and MELODY's port, in the place of the value it sets.
 ticks 1176
 20  button up down
 60  button down down
@@ -44,9 +44,9 @@ ticks 1176
 592 button right up
 636 button right down
 642 button right up
-676 encoder 2 +4
-716 button right down
-722 button right up
+676 encoder 2 +5
+716 button left down
+722 button left up
 776 trigger 1 high
 781 trigger 1 low
 876 trigger 1 high

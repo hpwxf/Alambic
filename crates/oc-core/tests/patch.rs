@@ -8,15 +8,18 @@
 )]
 
 use oc_core::apps::param::{Kind, ParamValue};
-use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
+use oc_core::apps::{AppHost, AppId, InputSource, MAX_INSTANCES, Port, STATE_MAX};
 use oc_core::buttons::LONG_PRESS_TICKS;
+use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
 use oc_core::patch::{
-    NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
-    PatchStore, serve, start,
+    FORMAT, NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    PatchStore, SlotContent, name_of, rename_in, serve, start,
 };
 use oc_core::platform::{Button, CvChannel};
+use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape, Taking};
+use oc_core::shared::clock::{ClockSettings, PulsesPerBeat, Ratio};
 use oc_core::testing::{MockEngine, PatchMemoryFlash, bare_mock_engine_at_boot, mock_engine};
 use oc_core::toast::Notice;
 
@@ -30,7 +33,7 @@ fn tick(engine: &mut MockEngine) {
 #[derive(Debug, PartialEq)]
 struct Kept {
     app: AppId,
-    route: Option<oc_core::audio::Route>,
+    route: Option<oc_core::apps::PortRoute>,
     inputs: Option<oc_core::apps::InputRoute>,
     params: Vec<Option<ParamValue>>,
     assigns: Vec<Option<Assign>>,
@@ -54,10 +57,52 @@ fn kept(host: &AppHost, position: usize) -> Kept {
     }
 }
 
+/// An operation of each kind: half of it inverted, 1.2 V up, between −2 V
+/// and 3 V.
+fn four_operations() -> Ops {
+    Ops::of(&[
+        Op::new(OpKind::Mult, -50),
+        Op::new(OpKind::Add, 120),
+        Op::new(OpKind::Min, -200),
+        Op::new(OpKind::Max, 300),
+    ])
+}
+
 fn all_kept(host: &AppHost) -> Vec<Kept> {
     (0..MAX_INSTANCES)
         .map(|position| kept(host, position))
         .collect()
+}
+
+/// What a patch keeps of the module's shared sources, to compare.
+fn shared_kept(host: &AppHost) -> (ClockSettings, Vec<CellSettings>) {
+    let cells = CellId::ALL.map(|cell| *host.cells().settings(cell));
+    (*host.clock().settings(), cells.to_vec())
+}
+
+/// Every setting of a cell away from its default, each at what takes the most
+/// room in a patch.
+fn fullest_cell() -> CellSettings {
+    CellSettings {
+        kind: CellKind::Vca,
+        number: -9_999,
+        volts_mv: -10_000,
+        shape: LfoShape::Random,
+        synced: true,
+        rate_mhz: 99_000,
+        ratio: Ratio::every(64).unwrap(),
+        reset: InputSource::Clock(Ratio::times(24).unwrap()),
+        bipolar: true,
+        gated: true,
+        input: InputSource::Clock(Ratio::every(64).unwrap()),
+        attack_ms: 9_900,
+        hold_ms: 9_800,
+        decay_ms: 9_700,
+        sustain: 99,
+        release_ms: 9_600,
+        signal: InputSource::Lane { slot: 1, port: 0 },
+        taking: Taking::Track,
+    }
 }
 
 /// Sets every setting of the slot at `position` away from its default:
@@ -106,9 +151,8 @@ fn rich_engine() -> MockEngine {
 
     let specs = host.at(2).unwrap().param_specs();
     let note = specs.iter().position(|spec| spec.name == "NOTE").unwrap();
-    let mut assign = Assign::NONE;
-    assign.input = Source::lane(1, 0);
-    host.set_assign(2, note, assign).unwrap();
+    host.set_assign(2, note, Assign::starting(Source::lane(1, 0)))
+        .unwrap();
     let other = specs
         .iter()
         .enumerate()
@@ -117,12 +161,26 @@ fn rich_engine() -> MockEngine {
     let shaped = Assign {
         input: Some(Source::Jack(CvChannel::Three)),
         effect: Effect::Mul,
-        scale_percent: -50,
-        shift_mv: 1_200,
-        min_mv: -2_000,
-        max_mv: 3_000,
+        ops: four_operations(),
     };
     host.set_assign(2, other, shaped).unwrap();
+
+    // The clock and two of the cells, one of them free but for what it was
+    // set to before.
+    host.set_clock(ClockSettings {
+        source: InputSource::Jack(2),
+        bpm: 97,
+        ppb: PulsesPerBeat::new(24).unwrap(),
+        run: false,
+        reset: InputSource::lane(0, 0).unwrap(),
+    })
+    .unwrap();
+    host.set_cell(CellId::ALL[1], fullest_cell()).unwrap();
+    let free = CellSettings {
+        kind: CellKind::Off,
+        ..fullest_cell()
+    };
+    host.set_cell(CellId::ALL[7], free).unwrap();
 
     // Outputs moved off their defaults: the last port of SUPERSAW to
     // nowhere.
@@ -148,9 +206,16 @@ fn a_patch_comes_back_whole_in_a_module_that_played_another() {
     let engine = rich_engine();
     let bytes = capture(&engine, "RICH");
     let before = all_kept(engine.apps());
+    let shared = shared_kept(engine.apps());
 
     let mut other = mock_engine(0);
     other.select_app(AppId::Ratchet);
+    let playing = CellSettings {
+        kind: CellKind::Env,
+        ..CellSettings::DEFAULT
+    };
+    let host = other.apps_mut();
+    host.set_cell(CellId::ALL[0], playing).unwrap();
     assert!(
         other.select_app_at(3, AppId::Melody),
         "same kind, other state"
@@ -160,6 +225,7 @@ fn a_patch_comes_back_whole_in_a_module_that_played_another() {
         .expect("a patch of this firmware");
     assert_eq!(restored.skipped, 0);
     assert_eq!(all_kept(other.apps()), before);
+    assert_eq!(shared_kept(other.apps()), shared, "none of the other's");
     assert_eq!(other.apps().focus(), 2);
     assert_eq!(
         oc_core::patch::name_of(&bytes).unwrap().as_str(),
@@ -198,7 +264,7 @@ fn no_two_names_of_an_applet_share_a_key() {
                 .iter()
                 .map(|spec| spec.name)
                 .collect::<Vec<_>>(),
-            app.output_ports().iter().map(|port| port.name).collect(),
+            app.output_ports().iter().map(Port::name).collect(),
             app.input_ports().iter().map(|port| port.name).collect(),
         ] {
             let mut keys: Vec<String> = names
@@ -222,15 +288,19 @@ fn the_fullest_patch_fits_its_record() {
             move_every_setting(engine.apps_mut(), position);
         }
         // Every assignable setting on a shaped jack, as many as the pool
-        // holds.
+        // holds, and every cell.
         let host = engine.apps_mut();
+        for cell in CellId::ALL {
+            let full = CellSettings {
+                signal: InputSource::Global(cell),
+                ..fullest_cell()
+            };
+            host.set_cell(cell, full).unwrap();
+        }
         let shaped = Assign {
             input: Some(Source::Jack(CvChannel::Four)),
             effect: Effect::Mul,
-            scale_percent: -1_000,
-            shift_mv: -10_000,
-            min_mv: -10_000,
-            max_mv: 10_000,
+            ops: Ops::of(&[Op::new(OpKind::Min, -400_000); MAX_OPS]),
         };
         for position in 0..MAX_INSTANCES {
             let count = host.at(position).unwrap().param_specs().len();
@@ -272,16 +342,182 @@ fn an_unknown_setting_is_passed_over_and_counted() {
     );
 }
 
+/// The bytes `value` is written in.
+fn written<T: serde::Serialize>(value: &T) -> Vec<u8> {
+    let mut buffer = [0; 64];
+    postcard::to_slice(value, &mut buffer).unwrap().to_vec()
+}
+
+/// The fields of `settings`, as a patch holds them after their length.
+fn fields<T: serde::Serialize>(settings: &T) -> Vec<u8> {
+    let written = written(settings);
+    assert_eq!(
+        usize::from(written[0]),
+        written.len() - 1,
+        "their length first"
+    );
+    written[1..].to_vec()
+}
+
+/// `bytes`, the record of `settings` in it replaced by `record`.
+fn with_record<T: serde::Serialize>(bytes: &[u8], settings: &T, record: &[u8]) -> Vec<u8> {
+    let held = written(settings);
+    let at = bytes
+        .windows(held.len())
+        .position(|window| window == held)
+        .unwrap();
+    let len = u8::try_from(record.len()).unwrap();
+    [&bytes[..at], &[len], record, &bytes[at + held.len()..]].concat()
+}
+
+#[test]
+fn an_unknown_cell_kind_is_passed_over() {
+    let engine = rich_engine();
+    let (clock, mut cells) = shared_kept(engine.apps());
+    let bytes = capture(&engine, "LATER");
+    // A kind a later firmware has.
+    let mut record = fields(&cells[1]);
+    record[0] = 0x7F;
+    let mut other = mock_engine(0);
+    let restored = other
+        .restore_patch(&with_record(&bytes, &cells[1], &record))
+        .unwrap();
+    assert_eq!(restored.skipped, 1, "IN PART");
+    cells[1] = CellSettings::DEFAULT;
+    assert_eq!(shared_kept(other.apps()), (clock, cells), "the rest loads");
+    assert_eq!(all_kept(other.apps()), all_kept(engine.apps()));
+}
+
+#[test]
+fn a_cells_settings_may_grow_without_a_new_format() {
+    let engine = rich_engine();
+    let (_, cells) = shared_kept(engine.apps());
+    let bytes = capture(&engine, "GROWN");
+    let loaded = |record: &[u8]| {
+        let mut other = mock_engine(0);
+        let restored = other
+            .restore_patch(&with_record(&bytes, &cells[1], record))
+            .unwrap();
+        assert_eq!(restored.skipped, 0);
+        let (_, loaded) = shared_kept(other.apps());
+        assert_eq!(loaded[7], cells[7], "the next one reads");
+        loaded[1]
+    };
+    let record = fields(&cells[1]);
+    // One written by a firmware that had two settings less: their defaults.
+    let last = written(&cells[1].signal).len() + 1;
+    let older = CellSettings {
+        signal: CellSettings::DEFAULT.signal,
+        taking: CellSettings::DEFAULT.taking,
+        ..cells[1]
+    };
+    assert_eq!(loaded(&record[..record.len() - last]), older);
+    // One with a setting more, which says nothing here.
+    let longer = [record.as_slice(), &[1, 2, 3]].concat();
+    assert_eq!(loaded(&longer), cells[1]);
+}
+
+#[test]
+fn a_shared_source_keeps_a_link_to_a_port_that_is_gone() {
+    let mut engine = mock_engine(0);
+    assert!(engine.select_app_at(1, AppId::Ratchet));
+    let burst = InputSource::lane(1, 1).unwrap();
+    let held = CellSettings {
+        kind: CellKind::Sample,
+        signal: burst,
+        input: InputSource::Jack(1),
+        reset: burst,
+        ..CellSettings::DEFAULT
+    };
+    let host = engine.apps_mut();
+    host.set_cell(CellId::ALL[0], held).unwrap();
+    host.set_clock(ClockSettings {
+        source: burst,
+        ..ClockSettings::DEFAULT
+    })
+    .unwrap();
+    // Replaced, its links kept, as an assignment's are (journal/D-048):
+    // SUPERSAW's port there carries sound.
+    assert!(host.select_at(1, AppId::Supersaw));
+    let kept = shared_kept(engine.apps());
+    assert_eq!((kept.0.source, kept.1[0].signal), (burst, burst));
+    let bytes = capture(&engine, "GONE");
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 0);
+    assert_eq!(shared_kept(other.apps()), kept);
+
+    // A source no module has is let go of, and said if it was read: the
+    // reset of an S&H is not.
+    let nowhere = CellSettings {
+        signal: InputSource::Jack(4),
+        input: InputSource::Lane { slot: 4, port: 0 },
+        reset: InputSource::Jack(200),
+        ..held
+    };
+    let bytes = with_record(&bytes, &held, &fields(&nowhere));
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 2);
+    let unplugged = CellSettings {
+        signal: InputSource::Off,
+        input: InputSource::Off,
+        reset: InputSource::Off,
+        ..held
+    };
+    assert_eq!(shared_kept(other.apps()).1[0], unplugged);
+    // A number out of its bounds: the cell is passed over.
+    let far = CellSettings {
+        hold_ms: 10_001,
+        ..held
+    };
+    let bytes = with_record(&capture(&engine, "FAR"), &held, &fields(&far));
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 1);
+    assert_eq!(shared_kept(other.apps()).1[0], CellSettings::DEFAULT);
+}
+
+#[test]
+fn a_clock_the_module_could_not_have_is_not_taken() {
+    let mut engine = mock_engine(0);
+    let held = ClockSettings {
+        source: InputSource::Jack(1),
+        bpm: 97,
+        ..ClockSettings::DEFAULT
+    };
+    engine.apps_mut().set_clock(held).unwrap();
+    let bytes = capture(&engine, "CLOCK");
+    let loaded = |settings: ClockSettings| {
+        let mut other = mock_engine(0);
+        let bytes = with_record(&bytes, &held, &fields(&settings));
+        let restored = other.restore_patch(&bytes).unwrap();
+        (restored.skipped, shared_kept(other.apps()).0)
+    };
+    assert_eq!(loaded(held), (0, held));
+    // Out of its bounds: as the module starts.
+    let fast = ClockSettings { bpm: 301, ..held };
+    assert_eq!(loaded(fast), (1, ClockSettings::DEFAULT));
+    // Fed by itself: on its own.
+    let looped = ClockSettings {
+        source: InputSource::ClockReset,
+        ..held
+    };
+    let alone = ClockSettings {
+        source: InputSource::Off,
+        ..held
+    };
+    assert_eq!(loaded(looped), (1, alone));
+}
+
 #[test]
 fn bytes_that_are_no_patch_change_nothing() {
     let mut engine = rich_engine();
     let before = all_kept(engine.apps());
+    let shared = shared_kept(engine.apps());
     let bytes = capture(&engine, "CUT");
     assert!(engine.restore_patch(&bytes[..bytes.len() - 3]).is_err());
     let mut other_format = bytes.clone();
     other_format[0] = 0xEE;
     assert!(engine.restore_patch(&other_format).is_err());
     assert_eq!(all_kept(engine.apps()), before);
+    assert_eq!(shared_kept(engine.apps()), shared);
 }
 
 fn store() -> PatchStore<PatchMemoryFlash, Box<PatchBuffers>> {
@@ -467,13 +703,13 @@ fn press(engine: &mut MockEngine, button: Button) {
     }
 }
 
-/// Clicks the right encoder: the action it picked on a slot.
+/// Clicks the right encoder: it opens a line of the global page, and does
+/// the action it picked on a slot.
 fn click(engine: &mut MockEngine) {
     press(engine, Button::RightEncoder);
 }
 
-/// Clicks the left encoder: a line of the global page, `EXIT`, which have
-/// nothing for the right encoder to choose.
+/// Clicks the left encoder: it leaves the page.
 fn left_click(engine: &mut MockEngine) {
     press(engine, Button::LeftEncoder);
 }
@@ -485,10 +721,11 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
     let rich = all_kept(engine.apps());
     long_press(&mut engine, Button::Down);
     assert!(engine.global_is_open());
-    left_click(&mut engine);
+    turn(&mut engine, 0, 1);
+    click(&mut engine);
     assert!(
         engine.patches_is_open(),
-        "PATCH SAVE/LOAD is the first line"
+        "PATCH SAVE/LOAD is the second line"
     );
 
     turn(&mut engine, 0, 2);
@@ -516,31 +753,18 @@ fn the_panel_saves_then_loads_a_patch_from_the_global_page() {
 }
 
 #[test]
-fn exit_goes_back_to_the_global_page_and_a_long_down_closes_both() {
+fn the_left_click_goes_back_to_the_global_page_and_a_long_down_closes_both() {
     let mut engine = mock_engine(0);
     long_press(&mut engine, Button::Down);
-    left_click(&mut engine);
-    assert!(engine.patches_is_open());
-    turn(&mut engine, 0, -1);
+    turn(&mut engine, 0, 1);
     click(&mut engine);
-    assert!(engine.patches_is_open(), "the right switch does not exit");
+    assert!(engine.patches_is_open());
     left_click(&mut engine);
-    assert!(engine.global_is_open());
-    left_click(&mut engine);
+    assert!(engine.global_is_open(), "from a slot, nothing done");
+    click(&mut engine);
     assert!(engine.patches_is_open());
     long_press(&mut engine, Button::Down);
     assert!(!engine.patches_is_open() && !engine.global_is_open());
-}
-
-#[test]
-fn the_global_page_exit_goes_back_to_the_applet() {
-    let mut engine = mock_engine(0);
-    long_press(&mut engine, Button::Down);
-    turn(&mut engine, 0, -1);
-    click(&mut engine);
-    assert!(engine.global_is_open(), "the right switch does nothing");
-    left_click(&mut engine);
-    assert!(!engine.global_is_open(), "back to the applet");
 }
 
 #[test]
@@ -599,11 +823,11 @@ fn patch_reset_empties_the_module_but_keeps_the_stored_patches() {
         PatchRequest::Save(PatchSlot::ALL[0], PatchName::from_text("KEPT")),
     );
     long_press(&mut engine, Button::Down);
-    turn(&mut engine, 0, 1);
-    left_click(&mut engine);
+    turn(&mut engine, 0, 2);
+    click(&mut engine);
     assert!(engine.global_is_open(), "SURE? first");
     assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Notes);
-    left_click(&mut engine);
+    click(&mut engine);
     assert!(!engine.global_is_open(), "back to the applet");
     assert_eq!(engine.toast(), Some(Notice::Patch(PatchOutcome::Reset)));
     let fresh = bare_mock_engine_at_boot(0);
@@ -668,9 +892,10 @@ fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
     let mut engine = mock_engine(0);
     assert_eq!(start(&mut engine, &mut store), Started::Fresh);
     long_press(&mut engine, Button::Down);
-    left_click(&mut engine);
+    turn(&mut engine, 0, 1);
+    click(&mut engine);
     assert!(engine.patches_is_open());
-    assert_eq!(engine.patch_page().slot(), Some(slot));
+    assert_eq!(engine.patch_page().slot(), slot);
 
     click(&mut engine);
     assert_eq!(
@@ -691,7 +916,7 @@ fn a_slot_holding_a_patch_this_firmware_cannot_read_asks_before_a_save() {
 }
 
 #[test]
-fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
+fn an_assignment_on_a_port_no_instance_can_have_is_passed_over() {
     let engine = rich_engine();
     let note = engine
         .apps()
@@ -703,19 +928,19 @@ fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
         .unwrap();
     let from_notes = engine.apps().assign(2, note).unwrap();
     assert_eq!(from_notes.input, Source::lane(1, 0));
-    let mut bytes = capture(&engine, "OWN");
-    // `SUPERSAW`'s `NOTE` read from its own first port, in the bytes: an
-    // input the submenu never offers, which would read 0 V.
+    let mut bytes = capture(&engine, "PAST");
+    // `SUPERSAW`'s `NOTE` read from a fifth slot, in the bytes: an input the
+    // submenu never offers, which would read 0 V.
     let mut buffer = [0_u8; 32];
     let was = postcard::to_slice(&from_notes, &mut buffer)
         .unwrap()
         .to_vec();
-    let own = Assign {
-        input: Source::lane(2, 0),
+    let past = Assign {
+        input: Some(Source::Lane { slot: 4, port: 0 }),
         ..from_notes
     };
     let mut buffer = [0_u8; 32];
-    let now = postcard::to_slice(&own, &mut buffer).unwrap().to_vec();
+    let now = postcard::to_slice(&past, &mut buffer).unwrap().to_vec();
     assert_eq!(was.len(), now.len());
     let at = bytes
         .windows(was.len())
@@ -726,7 +951,147 @@ fn an_assignment_on_a_port_its_instance_may_not_read_is_passed_over() {
     let mut other = mock_engine(0);
     let restored = other.restore_patch(&bytes).unwrap();
     assert_eq!(restored.skipped, 1, "counted, as a value refused");
-    assert_ne!(other.apps().assign(2, note).unwrap().input, own.input);
+    assert_ne!(other.apps().assign(2, note).unwrap().input, past.input);
+}
+
+#[test]
+fn a_patch_saved_before_an_output_was_renamed_loses_its_route_alone() {
+    let mut engine = mock_engine(0);
+    let host = engine.apps_mut();
+    let ids = [
+        AppId::Entropic,
+        AppId::Ratchet,
+        AppId::Acidity,
+        AppId::Melody,
+    ];
+    for (slot, id) in ids.into_iter().enumerate() {
+        host.select_at(slot, id);
+    }
+    for slot in 0..MAX_INSTANCES {
+        for port in 0..host.at(slot).unwrap().output_ports().len() {
+            host.set_route(slot, port, None).unwrap();
+        }
+    }
+    // `RAND` and `BRST` on a jack each, beside an output of their own app,
+    // and read: a setting, an input, the clock.
+    let jacks = [(0, 0), (0, 1), (1, 0), (1, 1)];
+    for ((slot, port), jack) in jacks.into_iter().zip(CvChannel::ALL) {
+        host.set_route(slot, port, Some(jack)).unwrap();
+    }
+    let burst = InputSource::Lane { slot: 1, port: 1 };
+    let reso = host.at(2).unwrap().param_specs();
+    let reso = reso.iter().position(|spec| spec.name == "RESO").unwrap();
+    host.set_assign(2, reso, Assign::starting(Source::lane(0, 1)))
+        .unwrap();
+    host.set_input(3, 0, burst).unwrap();
+    host.set_clock(ClockSettings {
+        source: burst,
+        ..ClockSettings::DEFAULT
+    })
+    .unwrap();
+
+    // As a firmware that named them otherwise wrote it.
+    let mut bytes = capture(&engine, "BEFORE");
+    for (now, before) in [("RAND", "RANDOM"), ("BRST", "BURST")] {
+        let (now, before) = (written(&NameKey::of(now)), written(&NameKey::of(before)));
+        assert_eq!(now.len(), before.len());
+        let found: Vec<_> = (0..bytes.len())
+            .filter(|&at| bytes[at..].starts_with(&now))
+            .collect();
+        assert_eq!(found.len(), 1);
+        bytes[found[0]..][..now.len()].copy_from_slice(&before);
+    }
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 2);
+
+    let host = engine.apps_mut();
+    host.set_route(0, 1, None).unwrap();
+    host.set_route(1, 1, None).unwrap();
+    assert_eq!(all_kept(other.apps()), all_kept(engine.apps()));
+    assert_eq!(shared_kept(other.apps()), shared_kept(engine.apps()));
+    assert_eq!(shared_kept(other.apps()).0.source, burst);
+}
+
+/// Patches captured by the firmwares of formats 1 and 2, by their own code
+/// (journal/D-060).
+const OLDER: [&[u8]; 2] = [
+    include_bytes!("patches/format-1.record"),
+    include_bytes!("patches/format-2.record"),
+];
+
+#[test]
+fn a_patch_of_an_older_format_is_kept_but_not_read() {
+    let slot = PatchSlot::ALL[0];
+    for (older, format) in OLDER.into_iter().zip(1..) {
+        assert_eq!(older[0], format);
+        assert_eq!(name_of(older), None);
+        let mut renamed = older.to_vec();
+        assert!(!rename_in(&mut renamed, &PatchName::from_text("NEW")));
+        assert_eq!(renamed, older, "left as it is");
+
+        let mut store = store();
+        assert_eq!(store.import(&bank_of(older)), Ok(true), "kept");
+        assert_eq!(
+            store.directory().unwrap().content(slot),
+            SlotContent::Unreadable,
+            "`????`"
+        );
+
+        // Loaded, it says so and changes nothing of what plays.
+        let mut engine = rich_engine();
+        let before = (all_kept(engine.apps()), shared_kept(engine.apps()));
+        assert!(engine.restore_patch(older).is_err());
+        engine.request_patch(PatchRequest::Load(slot));
+        let outcome = serve(&mut engine, Some(&mut store));
+        assert_eq!(outcome, Some(PatchOutcome::Unreadable));
+        let after = (all_kept(engine.apps()), shared_kept(engine.apps()));
+        assert_eq!(after, before);
+
+        // The one the module starts with, it starts empty.
+        store.set_last(Some(slot)).unwrap();
+        let mut engine = bare_mock_engine_at_boot(0);
+        assert_eq!(
+            start(&mut engine, &mut store),
+            Started::Loaded(slot, PatchOutcome::Unreadable)
+        );
+        assert_eq!(engine.apps().at(0).unwrap().id(), AppId::Nothing);
+        // For the firmware that wrote it to start with again.
+        assert_eq!(store.load(slot).unwrap().unwrap(), older, "untouched");
+        assert_eq!(store.last().unwrap(), Some(slot));
+    }
+}
+
+/// With nothing assigned, a patch reads the same in formats 2 and 3: only its
+/// first byte tells which firmware wrote it.
+#[test]
+fn a_patch_is_read_in_its_own_format_alone() {
+    let mut bytes = capture(&mock_engine(0), "PLAIN");
+    let mut engine = rich_engine();
+    let before = all_kept(engine.apps());
+    for format in [FORMAT - 2, FORMAT - 1, FORMAT + 1] {
+        bytes[0] = format;
+        assert!(engine.restore_patch(&bytes).is_err(), "format {format}");
+        assert_eq!(all_kept(engine.apps()), before, "format {format}");
+    }
+    bytes[0] = FORMAT;
+    assert!(engine.restore_patch(&bytes).is_ok());
+}
+
+#[test]
+fn a_port_shaped_by_hand_comes_back_shaped() {
+    let mut engine = rich_engine();
+    let specs = engine.apps().at(2).unwrap().param_specs();
+    let note = specs.iter().position(|spec| spec.name == "NOTE").unwrap();
+    let shaped = Assign {
+        input: Source::lane(2, 1),
+        effect: Effect::Add,
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
+    };
+    engine.apps_mut().set_assign(2, note, shaped).unwrap();
+    let bytes = capture(&engine, "SHAPED");
+    let mut other = mock_engine(0);
+    assert_eq!(other.restore_patch(&bytes).unwrap().skipped, 0);
+    assert_eq!(other.apps().assign(2, note), Some(shaped));
 }
 
 #[test]
