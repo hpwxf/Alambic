@@ -368,7 +368,8 @@ page or patches.
 
 * `Reply::Instance` had a place for four inputs, one per jack of a kind, while an applet may read one per lane, four
   triggers and four CVs. `RECORDER` has six: `cargo probe save` did not hear of the last two and wrote `CV1` for both, so
-  a patch saved with `IN2` on `CV2` loaded with it on `CV1`.
+  a patch saved with `IN2` on `CV2` loaded with it on `CV1`. Version 0.8.0 does the same, and its files do not tell:
+  `README.md` says to write those two inputs by hand.
 * `inputs` has `oc_core::apps::MAX_INPUT_PORTS` places, eight: protocol 22. A test of the core refuses an applet with
   more.
 

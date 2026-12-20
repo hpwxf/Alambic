@@ -18,7 +18,7 @@ use oc_core::apps::melody::sequence::{MAX_STEPS, Steps};
 use oc_core::modulation::Assign;
 use oc_core::modulation::ops::MAX_OPS;
 use oc_core::shared::cell::{CellId, CellKind, CellLine};
-use oc_protocol::{CellSettings, ClockSettings, Error, InputSource, Target};
+use oc_protocol::{CellSettings, ClockSettings, Error, Target};
 use serde::{Deserialize, Serialize};
 
 use crate::apps::{
@@ -429,7 +429,7 @@ fn save_slot<T: Read + Write>(
             .inputs
             .get(index)
             .copied()
-            .unwrap_or(InputSource::Jack(0));
+            .ok_or(ProbeError::Unexpected("a source for every input"))?;
         slot.inputs.insert(
             port.name.clone(),
             input_source_text(source, port.trigger, ports),

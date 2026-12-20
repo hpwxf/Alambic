@@ -63,6 +63,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28u | 310 560 o | 17 120 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | revue de 28u | 310 660 o | 17 020 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28v | 299 168 o | 28 512 o | ≈ 11 856 o | 4 528 o | 57 200 o |
+| 28aa | 300 796 o | 26 884 o | ≈ 11 856 o | 4 528 o | 57 200 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -996,6 +997,14 @@ probe save` ne recevait rien pour `IN1` et `IN2`, et écrivait `CV1` pour les de
 * La réponse a huit places, une par voie d'entrée (quatre triggers, quatre CV) : protocole 22.
 * Vu échouer d'abord : `IN2 = CV1` au lieu de `CV2`. Les patchs enregistrés sur le module n'étaient pas touchés.
 
+### Revue
+
+Agent en contexte neuf, 2026-12-20, pour 28z et 28aa : rien de bloquant. Corrigé dans un commit à part :
+
+* Le défaut est aussi dans la version 0.8.0 publiée : ses fichiers donnent toujours `CV1` aux deux entrées de
+  `RECORDER`, ce que rien ne permet de voir en les relisant. Le `README` dit maintenant de les écrire à la main.
+* `cargo probe save` échoue désormais si la réponse ne dit pas une entrée, au lieu d'écrire `CV1` sans rien dire.
+
 ## Lot 28aa — `RATIO` rattachée à sa ligne
 
 Retour d'usage : sur la page de `G3`, entre `IN` et `ATTACK`, `RATIO` se lisait comme un réglage de plus de la case.
@@ -1004,3 +1013,11 @@ Retour d'usage : sur la page de `G3`, entre `IN` et `ATTACK`, `RATIO` se lisait 
   nom est en retrait des autres ; sur le routage, le coude prend la place du pictogramme, et rien ne se décale.
 * Vu échouer d'abord : aucune ligne rattachée. Deux écrans de scénarios changent, `routing_clock` et `shared_cell`, de
   cette seule ligne.
+
+### Revue
+
+Même revue que 28z : le coude est sur chaque ligne `RATIO` et sur aucune autre, pour toutes les apps et toutes les
+sortes de case. `TESTING.md` ne regardait pas la page d'une case : ajouté.
+
+* **Réserve** : sur la page de routage, une longue liste peut défiler jusqu'à mettre `RATIO` en première ligne ; le coude
+  part alors du titre, l'entrée étant hors écran (`ACIDITY`, ses quatre entrées sur l'horloge, la dernière choisie).

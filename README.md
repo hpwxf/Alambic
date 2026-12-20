@@ -714,6 +714,10 @@ firmware that wrote them still loads them. To bring one over:
    | `ENTROPIC` | `RANDOM` | `RAND` |
    | `RHYTHM`   | `TRIG`, `GATE`, `ACCENT`, `LOOP` | `WEAVE`, with `OUT1`, `OUT2`, `OUT3`, `OUT4` |
 
+   A `RECORDER` needs its `IN1` and `IN2` written by hand, in its
+   `[slot.inputs]`, as its routing page shows them: that version's
+   `cargo probe save`, and the export below, write `CV1` for both whatever
+   they read;
 3. after the update, load it with the new version's `cargo probe load`, which
    reads the files of every format and lists what it passed over. From
    `RHYTHM`, that is its beats and its `SKEW`: `WEAVE` draws beats of its own.
