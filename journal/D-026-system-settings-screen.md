@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-026 |
-| **Date** | 2026-12-19 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-20 (last revision, [R-new-chord-line](#r-new-chord-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R9](#r9): branch `shared-sources`, with D-075 |
+| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R9](#r9): branch `shared-sources`, with D-075; [R-new-chord-line](#r-new-chord-line): branch `panel-fixes`, with D-075 |
 | **Relations** | **extends** D-021 (the menu, then the global settings page of D-054) and D-020 (power-up gestures); serves D-002 (the same screen on the three backends); relies on D-027 (calibration) and D-028 (persistence); hosts `TRIG DELAY` (D-053, D-055) and `ENC ACCEL` (D-059); the start applet replaced by the last patch (D-060) |
 
 ## 1. Context
@@ -84,7 +84,8 @@ Needs that appeared since:
     is erased until the user saves. The chord held at power-up does not open the menu.
 
 **Content** ([R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8)): contrast, 180° rotation, horizontal shift, the direction
-of each encoder, `ENC ACCEL` (D-059), `TRIG DELAY` (D-053; shown and set in milliseconds, to a tenth, held in
+of each encoder, `ENC ACCEL` (D-059), `ENC CHORD`, the page the encoders' chord opens (D-075,
+[R-new-chord-line](#r-new-chord-line)), `TRIG DELAY` (D-053; shown and set in milliseconds, to a tenth, held in
 microseconds since D-055), then `SAVE`, run by the right encoder's click; the left one's leaves from any
 line (D-075, [R9](#r9)). No start applet: the last patch is reloaded (D-060). The wizard is reached
 from the global settings page (D-054, D-027).
@@ -229,3 +230,10 @@ wizard directly, as Phazerville's `[L] => Calibrate`; the `CALIBRATE` line opens
   now drops it.
 * The line `EXIT` goes, the left click doing as it did: eight lines, `SAVE` the last, a detent back from the first.
 * Left without saving, `SETUP` goes back to `GLOBAL` when it was opened from it, and no longer to the applet.
+
+<a id="r-new-chord-line"></a>
+
+### R-new-chord-line — 2026-12-20: `ENC CHORD`
+
+* A line after `ENC ACCEL`: the page both encoder switches open on an applet's screen, walked round by the right
+  encoder (D-075).

@@ -232,7 +232,7 @@ impl GfxDemoApp {
             Page::Knobs | Page::Fonts => {
                 // The left switch, `up` and `down` being the panel's
                 // (journal/D-046).
-                if input.buttons.pressed(Button::LeftEncoder) {
+                if input.buttons.tapped(Button::LeftEncoder) {
                     self.focus = (self.focus + 1) % self.knobs.len();
                 }
                 let knob = &mut self.knobs[self.focus];

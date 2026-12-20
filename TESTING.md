@@ -1748,7 +1748,7 @@ its sleeve, so the sign reads directly.
 2. Turn the right encoder: the offset must change by 100 mV per detent and
    saturate at the output limits rather than wrapping (Level 1:
    `the_offset_saturates_at_the_output_limits`).
-3. Press the right encoder: offset returns to exactly 0 V.
+3. Click the right encoder: offset returns to exactly 0 V, at the release.
 4. Tap the left encoder: mode cycles `OFFS → RAMP → ZERO → OFFS`; hold it
    one second instead: the trigger counters reset. `up`/`down` are counted
    but leave the mode alone (journal/D-046).
@@ -1761,6 +1761,17 @@ its sleeve, so the sign reads directly.
    the global page, and leave each with the left encoder, held half a second as
    it closes the page: A stays at rest. Pressed again on `CONTOUR`'s screen, it
    opens the gate.
+7. The encoders' chord (journal/D-075). `RATCHET` in a slot: hold the
+   left encoder, then the right one too, then let both go: the global page
+   opens, and no burst fires; the left click goes back to `RATCHET`. The
+   right one first: the same. A click of the left one alone fires the burst
+   at its release. In `SETUP`, `ENC CHORD` walks `ROUTING`, `GLOBAL`,
+   `PARAMS`, `SCR SAVER`, `PATCHES`: saved on each, the chord opens that page
+   (the screensaver at once), and the left click leaves it for the app. The
+   chord made again on that page, either switch first, opens nothing and
+   leaves it as the left click does, or wakes the screensaver: no burst, no
+   submenu on `RATCHET`. On `PATCHES`, a slot holding a patch picked, the
+   right one first loads nothing.
 
 ### 9.5b — System settings
 
@@ -1791,9 +1802,11 @@ its sleeve, so the sign reads directly.
    menu does not open.
 
 5. A module never set up starts with `TRIG DELAY` at `1.0ms` (journal/D-055).
-   Only settings in format 5 are read (journal/D-028, revision of
-   2026-12-05): a module last saved by an older firmware starts on the
-   defaults, calibration included, until calibrated and saved again.
+   Settings in format 6 are read, and those of format 5, `ENC CHORD` at
+   `GLOBAL` (journal/D-028): a module updated from a firmware of format 5
+   keeps its calibration, and the boot log reads `settings: Loaded`; one
+   last saved by an older firmware starts on the defaults, calibration
+   included, until calibrated and saved again.
 
 6. **Encoder acceleration** (journal/D-059). In `TONE`, `NOTE` (85
    values): a quick spin of the right encoder crosses the range in a turn

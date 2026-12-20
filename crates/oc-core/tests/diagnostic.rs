@@ -293,7 +293,7 @@ fn the_offset_saturates_at_the_output_limits() {
 }
 
 #[test]
-fn pressing_the_right_encoder_returns_the_offset_to_zero() {
+fn clicking_the_right_encoder_returns_the_offset_to_zero() {
     let mut engine = mock_engine(0);
     {
         let (_, _, _, controls, _) = engine.parts_mut();
@@ -302,11 +302,8 @@ fn pressing_the_right_encoder_returns_the_offset_to_zero() {
     engine.tick();
     assert_ne!(engine.app::<DiagnosticApp>().offset(), 0);
 
-    {
-        let (_, _, _, controls, _) = engine.parts_mut();
-        controls.hold(Button::RightEncoder, true);
-    }
-    run_ticks(&mut engine, 5);
+    // On the release: the press may be half of the encoders' chord.
+    tap(&mut engine, Button::RightEncoder);
     assert_eq!(engine.app::<DiagnosticApp>().offset(), 0);
 }
 
@@ -359,7 +356,7 @@ fn each_encoder_press_is_counted_independently_like_a_trigger_edge() {
 }
 
 #[test]
-fn pressing_both_encoders_at_once_fires_both_actions_in_the_same_tick() {
+fn both_encoders_held_at_once_are_the_panels_chord_not_their_actions() {
     let mut engine = mock_engine(0);
     for level in [true, true, true, true, false, false, false, false] {
         let (_, _, digital_in, ..) = engine.parts_mut();
@@ -386,18 +383,26 @@ fn pressing_both_encoders_at_once_fires_both_actions_in_the_same_tick() {
         controls.hold(Button::RightEncoder, true);
     }
     run_ticks(&mut engine, LONG_PRESS + 5);
+    {
+        let (_, _, _, controls, _) = engine.parts_mut();
+        controls.hold(Button::LeftEncoder, false);
+        controls.hold(Button::RightEncoder, false);
+    }
+    run_ticks(&mut engine, 5);
 
+    // The chord opened the page `SETUP` names (journal/D-075).
+    assert!(engine.global_is_open());
     assert_eq!(
         engine
             .app::<DiagnosticApp>()
             .trigger_count(TriggerChannel::One),
-        0,
-        "left encoder still resets the trigger counters when held together with the right"
+        1,
+        "the left switch's long press is the chord's"
     );
-    assert_eq!(
+    assert_ne!(
         engine.app::<DiagnosticApp>().offset(),
         0,
-        "right encoder still zeroes the offset when held together with the left"
+        "the right switch's tap is the chord's"
     );
 }
 

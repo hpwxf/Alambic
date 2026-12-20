@@ -200,7 +200,7 @@ The probe names each field as its own parameter (`ROOT`, `SCALE`, `CHORD`,
 
 ## Editing the steps
 
-A click on the **left encoder** enters the sequence; `EDIT` replaces
+A click on the **left encoder**, at its release, enters the sequence; `EDIT` replaces
 `MELODY` in the title, and no setting stays highlighted.
 
 * The left encoder picks a step, framed on screen, round the loop.

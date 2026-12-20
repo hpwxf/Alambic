@@ -225,7 +225,7 @@ last; the right one changes it.
 
 ## Editing the steps
 
-A click on the **left encoder** enters the steps; `EDIT` replaces `WEAVE`
+A click on the **left encoder**, at its release, enters the steps; `EDIT` replaces `WEAVE`
 in the title, and the edited step's duration shows at the right, as a note
 value on a clock of beats in units of `GRID` (`12/16`, `5/8T`,
 `40/64T`), after a `~` while it is its share by weight.

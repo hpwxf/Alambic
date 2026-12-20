@@ -133,7 +133,7 @@ impl GlobalPage {
 
     /// Feeds one tick of panel input: the left encoder picks a line, its
     /// click leaves, the right one's acts on the line. `PATCH RESET` asks first, as the patch
-    /// page's `DEL` does: a turn of either encoder thinks better of it.
+    /// page's `DELETE` does: a turn of either encoder thinks better of it.
     pub fn update(&mut self, buttons: &ButtonEvents, deltas: [i8; 2]) -> Option<GlobalOutcome> {
         if deltas != [0, 0] {
             self.armed = false;

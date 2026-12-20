@@ -28,7 +28,7 @@ use crate::buttons::ButtonEvents;
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::platform::Button;
-use crate::settings::{DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
+use crate::settings::{ChordPage, DisplaySettings, MAX_TRIGGER_DELAY_MICROS, Settings};
 use crate::text::fonts::FONT_5X8;
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
@@ -71,6 +71,9 @@ pub enum Line {
     /// How much a fast turn enlarges the right encoder's steps
     /// (journal/D-059).
     Acceleration,
+    /// The page the encoders' chord opens on an applet's screen
+    /// (journal/D-075).
+    Chord,
     /// How late every applet sees its trigger inputs (journal/D-053).
     TriggerDelay,
     /// Keep the draft and store it.
@@ -79,13 +82,14 @@ pub enum Line {
 
 impl Line {
     /// Every line, in screen order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Contrast,
         Self::Rotate,
         Self::Shift,
         Self::LeftEncoder,
         Self::RightEncoder,
         Self::Acceleration,
+        Self::Chord,
         Self::TriggerDelay,
         Self::Save,
     ];
@@ -99,6 +103,7 @@ impl Line {
             Self::LeftEncoder => "ENC LEFT",
             Self::RightEncoder => "ENC RIGHT",
             Self::Acceleration => "ENC ACCEL",
+            Self::Chord => "ENC CHORD",
             Self::TriggerDelay => "TRIG DELAY",
             Self::Save => "SAVE",
         }
@@ -141,6 +146,25 @@ const _: () = {
         assert!(
             TEXT_INSET + chars * FONT_5X8.advance() < VALUE_COLUMN,
             "a setting's label runs into its value"
+        );
+        index += 1;
+    }
+};
+
+/// Every page the chord may open is named within the value column, with a
+/// blank column to spare at the right of the screen.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "a name is a handful of ASCII characters, so its length fits an `i32`"
+)]
+const _: () = {
+    let mut index = 0;
+    while index < ChordPage::ALL.len() {
+        let chars = ChordPage::ALL[index].label().len() as i32;
+        assert!(
+            VALUE_COLUMN + chars * FONT_5X8.advance() < WIDTH_I32,
+            "a page's name runs off the screen"
         );
         index += 1;
     }
@@ -312,6 +336,12 @@ impl SystemScreen {
                     .clamp(0, i32::from(MAX_ACCELERATION));
                 draft.encoder_acceleration = u8::try_from(next).unwrap_or(0);
             }
+            // A list of names: round, as the screen's lines are.
+            Line::Chord => {
+                let pages = ChordPage::ALL.len();
+                let next = Walk::round(pages).moved(draft.encoder_chord.index(), detents);
+                draft.encoder_chord = ChordPage::ALL[next];
+            }
             Line::TriggerDelay => {
                 let step = self.delay_step_micros;
                 let longest = MAX_TRIGGER_DELAY_MICROS / step * step;
@@ -340,6 +370,7 @@ impl SystemScreen {
                 0 => out.write_str("OFF"),
                 strength => write!(out, "{strength}"),
             },
+            Line::Chord => out.write_str(draft.encoder_chord.label()),
             Line::TriggerDelay => {
                 let micros = self.applied_delay(draft.trigger_delay_micros);
                 write!(out, "{}.{}ms", micros / 1_000, micros % 1_000 / 100)

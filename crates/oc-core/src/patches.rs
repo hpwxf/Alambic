@@ -6,7 +6,10 @@
 //! first, then `SAVE`, `DELETE`, `RENAME`, `SAVE` alone on an empty slot,
 //! `SAVE` and `DELETE` on one whose patch this firmware cannot read (`????`,
 //! another format's). The right encoder's click does it, the left one's leaves
-//! the page (journal/D-075). `DELETE`, and a `SAVE` into a slot
+//! the page (journal/D-075), for the global page or, opened by the encoders'
+//! chord, the applet. The right switch acts on its tap: a load or a save
+//! cannot be taken back, and its press may be the first half of that chord.
+//! `DELETE`, and a `SAVE` into a slot
 //! that is not empty, ask first: the click turns the action into `SURE?`, a
 //! second click does it, a turn of either encoder thinks better of it. The
 //! page only asks; the backend, which owns the store, does it
@@ -83,7 +86,8 @@ impl PatchAction {
 pub enum PatchPageOutcome {
     /// Pass this to the backend.
     Request(PatchRequest),
-    /// The page was left: back to the global page.
+    /// The page was left: back to where it was opened from, the global page
+    /// or the applet (journal/D-075).
     Close,
 }
 
@@ -223,7 +227,7 @@ impl NameEditor {
         if buttons.pressed(Button::LeftEncoder) {
             return Some(EditorOutcome::Cancel);
         }
-        if !buttons.pressed(Button::RightEncoder) {
+        if !buttons.tapped(Button::RightEncoder) {
             return None;
         }
         match self.focus() {
@@ -432,7 +436,10 @@ impl PatchPage {
         if buttons.pressed(Button::LeftEncoder) {
             return Some(PatchPageOutcome::Close);
         }
-        if !buttons.pressed(Button::RightEncoder) {
+        // On the tap: a load or a save cannot be taken back, and the right
+        // switch may be the first of the encoders' chord, whose left press
+        // then leaves the page and takes it (journal/D-075).
+        if !buttons.tapped(Button::RightEncoder) {
             return None;
         }
         let slot = self.slot();
@@ -577,8 +584,9 @@ mod tests {
     };
     use crate::platform::Button;
 
+    /// A click of the right switch, which acts on its release.
     fn click() -> ButtonEvents {
-        crate::testing::press(Button::RightEncoder)
+        crate::testing::tap(Button::RightEncoder)
     }
 
     fn still() -> ButtonEvents {

@@ -38,7 +38,7 @@ use crate::render_cache::RenderCache;
 use crate::replace::{Choice, ReplacePage};
 use crate::routing::{RoutingOutcome, RoutingPage};
 use crate::screensaver::Screensaver;
-use crate::settings::Settings;
+use crate::settings::{ChordPage, Settings};
 use crate::shared::SharedId;
 use crate::shared::page::{Origin, SharedPage};
 use crate::splash::SplashScreen;
@@ -188,9 +188,9 @@ pub struct Engine<A, O, D, C, K, S> {
     patches: PatchPage,
     system: SystemScreen,
     wizard: CalibrationWizard,
-    /// What the settings screen and the wizard are left for, nothing kept: the
-    /// global page they were opened from, its line still picked, or the applet
-    /// after a power-up gesture.
+    /// What the settings screen, the wizard and the patch page are left for,
+    /// nothing kept: the global page they were opened from, its line still
+    /// picked, or the applet, after a power-up gesture or the encoders' chord.
     opened_from: Screen,
     /// Raw ADC code of each input on the last tick, for the wizard.
     raw_codes: [u16; CV_CHANNELS],
@@ -797,7 +797,8 @@ where
             // applet's screen as on its routing page; a long `up` opens that
             // page, and closes it again (journal/D-046, revision of
             // 2026-11-26). A long `down` opens the global settings page,
-            // and closes it again (journal/D-054).
+            // and closes it again (journal/D-054). The encoders' chord opens
+            // the page `SETUP` names (journal/D-075).
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
@@ -805,6 +806,8 @@ where
                     self.screen = Screen::Routing;
                 } else if snapshot.buttons.long_pressed(Button::Down) {
                     self.open_global();
+                } else if snapshot.buttons.encoder_chord() {
+                    self.open_by_chord();
                 }
             }
             Screen::Global => self.route_global(snapshot),
@@ -1029,7 +1032,11 @@ where
             }
             Some(GlobalOutcome::OpenPatches) => {
                 self.patches.open();
+                self.opened_from = Screen::Global;
                 self.screen = Screen::Patches;
+                // The patch page acts on the right switch's tap: the release
+                // of the click that opened it is not one.
+                self.buttons.swallow();
             }
             Some(GlobalOutcome::StartScreensaver) => {
                 self.screen = Screen::Screensaver(Screensaver::new());
@@ -1051,15 +1058,17 @@ where
             Some(Origin::Global) => self.screen = Screen::Global,
             // Not opened again: the row picked is the one it was left on.
             Some(Origin::Routing) => self.screen = Screen::Routing,
-            // The submenu stayed open behind the page.
-            Some(Origin::Submenu) => self.screen = Screen::App,
+            // The applet, by the encoders' chord, or its submenu, which
+            // stayed open behind the page.
+            Some(Origin::App | Origin::Submenu) => self.screen = Screen::App,
             None => {}
         }
     }
 
     /// Drives the patch page: a long `down` closes it as it does the global
-    /// page it opened from, the left switch goes back to that page
-    /// (journal/D-060).
+    /// page, the left switch goes back to where it was opened from, that
+    /// page or the applet's screen, by the encoders' chord (journal/D-060,
+    /// D-075).
     fn route_patches(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
             self.screen = Screen::App;
@@ -1070,8 +1079,30 @@ where
             .update(&snapshot.buttons, snapshot.controls.encoder_delta)
         {
             Some(PatchPageOutcome::Request(request)) => self.request_patch(request),
-            Some(PatchPageOutcome::Close) => self.screen = Screen::Global,
+            Some(PatchPageOutcome::Close) => self.screen = self.opened_from,
             None => {}
+        }
+    }
+
+    /// Opens the page the encoders' chord is set to, from the applet's
+    /// screen, which its left switch goes back to (journal/D-075).
+    fn open_by_chord(&mut self) {
+        match self.settings.encoder_chord {
+            ChordPage::Routing => {
+                self.routing.open();
+                self.screen = Screen::Routing;
+            }
+            ChordPage::Global => self.open_global(),
+            ChordPage::Shared => {
+                self.shared.open_from(Origin::App);
+                self.screen = Screen::Shared;
+            }
+            ChordPage::Screensaver => self.screen = Screen::Screensaver(Screensaver::new()),
+            ChordPage::Patches => {
+                self.patches.open();
+                self.opened_from = Screen::App;
+                self.screen = Screen::Patches;
+            }
         }
     }
 

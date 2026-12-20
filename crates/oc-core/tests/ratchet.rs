@@ -304,9 +304,12 @@ fn the_signal_goes_through_its_operations_before_its_effect() {
 #[test]
 fn the_left_switch_starts_a_burst_by_hand() {
     let mut engine = ratchet();
-    // The switch acts on press, unlike `up`, which waited for its release:
-    // held through the run, it fires once, within it.
+    // The switch acts on its release, as `up` does, for the press may be
+    // half of the encoders' chord (journal/D-075): it fires once, within
+    // the run.
     engine.parts_mut().3.hold(Button::LeftEncoder, true);
+    run(&mut engine, 5, |_| false);
+    engine.parts_mut().3.hold(Button::LeftEncoder, false);
     let (a, b) = run(&mut engine, 1_000, |_| false);
     assert_eq!(a.len(), 1);
     assert_eq!(b.len(), 5);

@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-075 |
-| **Date** | 2026-12-20 (last revision, [R3](#r3)) |
+| **Date** | 2026-12-20 (last revision, [R-new-chord](#r-new-chord)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own |
-| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R8](D-054-global-settings-page.md#r8)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-074; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own; [R-new-chord](#r-new-chord): branch `panel-fixes`, the entry, the tests and the code in one commit |
+| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R8](D-054-global-settings-page.md#r8)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-074; completes D-069, which says where the left encoder stops; keeps the click on release of D-049; the encoders' chord ([R-new-chord](#r-new-chord)) opens D-070's screensaver among its pages, its setting kept by D-028 |
 
 ## 1. Context
 
@@ -28,6 +28,10 @@ No gesture left a page everywhere, and the same click entered here and left ther
 The request (2026-12-19): one rule for every page and every applet.
 
 Once the left click left from any line, a line `EXIT` did nothing it did not ([R1](#r1)).
+
+The request (2026-12-20, [R-new-chord](#r-new-chord)): both switches pressed together, on an applet's screen, open a
+page set in `SETUP`: the routing page, `GLOBAL`, the shared sources, the screensaver or `PATCHES`. The switch pressed
+first must then do nothing until the chord can no longer form.
 
 ## 2. Options considered
 
@@ -54,6 +58,13 @@ removed.
 * not at all.
 
 **Where `SETUP` and the wizard are left for:** the applet, as before; **the page they were opened from**.
+
+**The encoders' chord** ([R-new-chord](#r-new-chord)):
+
+* where it works: everywhere but `SETUP` and the wizard; **on an applet's screen alone**;
+* what it opens: one page, fixed; **a page set in `SETUP`** (`ENC CHORD`);
+* how the switch pressed first waits: a delay, after which it acts alone; **the applet acts on its release**, as `up`
+  and `down` do for the menu chord, the engine's pages still on its press.
 
 ## 3. Decision
 
@@ -84,7 +95,18 @@ removed.
   the submenu;
 * the left click on the applet's screen opens its editor, if it has one (`MELODY`, `NOTES`, `WEAVE`, `RECORDER`),
   and closes it. An applet without one may give it a gesture of its own: `RATCHET`'s burst, `CONTOUR`'s gate,
-  `DIAGNOSTIC`'s mode, the focus among `GFX DEMO`'s knobs.
+  `DIAGNOSTIC`'s mode, the focus among `GFX DEMO`'s knobs. An applet acts on either click at its release, the tap,
+  never on its press ([R-new-chord](#r-new-chord)); `CONTOUR`'s gate, which follows the switch held, is the one
+  exception.
+
+**The encoders' chord** ([R-new-chord](#r-new-chord)). Both switches held together on an applet's screen open the page
+`SETUP`'s `ENC CHORD` names (`oc_core::settings::ChordPage`): the routing page, `GLOBAL` (by default), the shared
+sources' list, the screensaver or `PATCHES`. The left click leaves that page for the applet. The chord fires on the
+press that completes it, whichever switch came first, and takes both switches: neither fires a tap or a long press
+after it, and the applet sees neither. A switch already spent, by a long press or by a page it closed, makes no chord.
+On the engine's pages the switches keep acting on their press and the chord opens nothing: a page that took one
+switch takes the other with it, so that the chord made again to leave a page acts there as its left click alone. The
+right click of `PATCHES` acts on its release, so that a chord begun with it loads or saves nothing (D-060).
 
 **Where it leaves to.** The page it was opened from, on the line it was opened by. `SETUP` and the wizard, opened
 from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still goes back to the applet, and so does
@@ -127,6 +149,12 @@ submenu, which is the applet's, is closed on the release.
   must not drop it. `SETUP` does not ask: its draft is a few detents, and D-026 chose to have no confirmation there.
 * **Back to the page it was opened from rather than to the applet.** Leaving goes up one level everywhere, so two
   clicks always undo two clicks; a long `down`, or the chord, goes straight to the applet.
+* **The chord on an applet's screen alone rather than on every page** ([R-new-chord](#r-new-chord)). On a page the left
+  press leaves at once; making it wait for its release would change every page for a shortcut to another.
+* **A page set in `SETUP` rather than a fixed one** ([R-new-chord](#r-new-chord)). Which page is used most depends on
+  the player; the setting costs one line and one byte of the settings.
+* **The applet on the release rather than a delay** ([R-new-chord](#r-new-chord)). The release is what `up` and `down`
+  already wait for, with no time to tune; the right switch of every applet but `DIAGNOSTIC` already acted on it.
 
 ## 5. What would change our mind
 
@@ -135,6 +163,8 @@ submenu, which is the applet's, is closed on the release.
 * A page its user cannot find the way out of: a mark in its title saying which click leaves.
 * The right click of a jack in the submenu, which does nothing, read as a fault: have it close the submenu, or tell
   why nothing opens.
+* A left click on an applet felt late, or the chord fired by a hand that meant two clicks: a delay instead of the
+  release, or the chord on a long press of both.
 
 ## Revisions
 
@@ -169,3 +199,16 @@ first to the second, the left one comes back, then closes the submenu. The rule 
 Follows D-046's revision of the same day ([R19](D-046-simultaneous-applets-and-routing.md#r19)):
 on the routing page, a ratio was a second place on its row, the only one the left encoder found on a line already
 picked. It has a line of its own.
+
+<a id="r-new-chord"></a>
+
+### R-new-chord — 2026-12-20: the encoders' chord
+
+* Asked for: both switches together, on an applet's screen, open the page `SETUP`'s new line `ENC CHORD` names
+  (`ROUTING`, `GLOBAL`, `PARAMS`, `SCR SAVER`, `PATCHES`). `ButtonEvents::encoder_chord`; the page left goes back to
+  the applet (`shared::page::Origin::App`, the patch page by `opened_from`).
+* The applets' left click moves from the press to the tap (`MELODY`, `NOTES`, `WEAVE`, `RECORDER`, `RATCHET`,
+  `GFX DEMO`), and `DIAGNOSTIC`'s right click with it.
+* The simulator forms the chord in one keystroke (`u`), Rack from its context menu.
+* At review: the chord made again on the page it opened leaked its second switch to the applet, and its right press
+  loaded or saved on `PATCHES`. A page that takes one switch now takes both; `PATCHES` acts on the right release.

@@ -511,6 +511,13 @@ impl Simulator {
         self.press(Button::Down);
     }
 
+    /// Presses both encoder switches in the same tick: their chord, which
+    /// opens the page `SETUP` names on an applet's screen (journal/D-075).
+    pub fn encoder_chord(&mut self) {
+        self.press(Button::LeftEncoder);
+        self.press(Button::RightEncoder);
+    }
+
     /// Raises a trigger for [`PRESS_TICKS`] ticks, then lowers it.
     pub fn pulse(&mut self, channel: TriggerChannel) {
         self.apply(Event::Trigger {
@@ -829,7 +836,7 @@ mod tests {
     use oc_core::platform::{Button, CvChannel, TriggerChannel};
     use oc_core::testing::adc_reading;
 
-    use super::{PRESS_TICKS, Simulator};
+    use super::{PRESS_TICKS, SETTLE_TICKS, Simulator};
     use crate::scenario::{Event, Scenario};
 
     /// A simulator past its splash screen, running the diagnostic applet
@@ -904,11 +911,11 @@ mod tests {
         assert_ne!(simulator.app::<DiagnosticApp>().offset(), 0);
 
         simulator.press(Button::RightEncoder);
-        simulator.step_many(u64::from(PRESS_TICKS) + 2);
+        simulator.step_many(u64::from(SETTLE_TICKS));
         assert_eq!(
             simulator.app::<DiagnosticApp>().offset(),
             0,
-            "the press must have registered"
+            "the press must have registered, at its release"
         );
     }
 

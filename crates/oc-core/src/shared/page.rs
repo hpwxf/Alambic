@@ -102,6 +102,9 @@ impl ClockLine {
 pub enum Origin {
     /// The global page.
     Global,
+    /// The applet's screen, by the encoders' chord, on the list as from the
+    /// global page (journal/D-075).
+    App,
     /// The routing page, on the row that reads the source shown.
     Routing,
     /// The applet with the focus, the submenu of an assignment that reads the
@@ -151,6 +154,14 @@ impl SharedPage {
     /// Opens on the list, from the global page.
     pub const fn open(&mut self) {
         *self = Self::new();
+    }
+
+    /// Opens on the list, from `origin`.
+    pub const fn open_from(&mut self, origin: Origin) {
+        *self = Self {
+            origin,
+            ..Self::new()
+        };
     }
 
     /// Opens on the settings of `source`, from `origin`.
@@ -244,7 +255,9 @@ impl SharedPage {
         if input.buttons.pressed(Button::LeftEncoder) {
             self.depth -= 1;
             self.ratio = Ratio::ONE;
-            let closed = self.depth == 0 && self.origin != Origin::Global;
+            // Opened on the list, it comes back to the list.
+            let on_list = matches!(self.origin, Origin::Global | Origin::App);
+            let closed = self.depth == 0 && !on_list;
             return closed.then_some(self.origin);
         }
         // Round, whether or not they scroll (journal/D-069).

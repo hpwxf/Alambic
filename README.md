@@ -86,13 +86,17 @@ gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
 |---|---|
 | `up` or `down`, short | shows the slot to the left or right, empty ones included, round from the last to the first (on the routing page too) |
 | `up` + `down` held together | opens or closes the **app menu** |
+| both encoders held together | on an app's screen, opens the page `SETUP`'s `ENC CHORD` names: the routing page, the global page (by default), the shared sources, the screensaver or the patches; the left click comes back to the app |
 | `up`, long (one second) | opens or closes the shown app's **routing page** |
 | `down`, long | opens or closes the **global page** |
 | right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; on an app's other screens, nothing |
 
-On an app's screen the right click acts on its release, so that a long press
-never also opens a submenu; in `DIAGNOSTIC`, which counts the presses, it acts
-at once, however long. On a page it does too. The left encoder goes round a list on one screen,
+On an app's screen both clicks act on their release, so that a long press
+never also opens a submenu, and the first switch of the encoders' chord does
+nothing; `CONTOUR`'s gate by hand follows the left switch held, so press the
+right one first there. On a page a click acts at once, however long, but for the right one on the
+patches, which waits for its release too. Held together on a page, the two
+encoders act as that page's left click alone. The left encoder goes round a list on one screen,
 scrolling or not, and stops at the first and the last line of an app's
 settings shown a page at a time (journal/D-069).
 
@@ -100,7 +104,8 @@ Apps do not use `up` and `down` themselves. Both fire on **release**, and not
 at all when the chord formed while they were down: otherwise the first of
 the two presses would act before the chord could be seen. In the simulator
 the chord is `m`; in VCV Rack, right-click the module and choose
-*Open/close app menu*.
+*Open/close app menu*. The encoders' chord is `u` in the simulator (holding
+`a` and `y` in the browser), *Open the page SETUP names* in Rack.
 
 A column of marks left of the title, as wide as a scroll bar, shows the
 slots on an app's screen, its routing page and the app menu: a dot for each
@@ -623,7 +628,9 @@ free one elsewhere first. `cargo probe assign` is refused the same way
 `SETUP`, on the global settings page (a long press of `down`), opens the
 system settings: the screen contrast, a 180° rotation for a module mounted
 upside down, a horizontal picture shift, the direction of each encoder, the
-right encoder's acceleration and the trigger delay. `CALIBRATE`, the line
+right encoder's acceleration, the page both encoders held together open
+(`ENC CHORD`: `ROUTING`, `GLOBAL`, `PARAMS`, `SCR SAVER` or `PATCHES`,
+`GLOBAL` by default) and the trigger delay. `CALIBRATE`, the line
 under it, opens the calibration wizard (below). `ENC ACCEL`, `OFF` or 1
 to 4 (2 by default, journal/D-059), enlarges the right encoder's steps when
 it turns fast, on numeric settings with at least 32 values only, and more
@@ -668,9 +675,10 @@ under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
 firmware cannot read (one of another format, or damaged; see below).
 The left encoder picks a slot, round the list, and its click goes back to the
-global page; the right encoder picks what to do with it, shown at the right
-of the line, `LOAD` first on a slot holding a patch, and its click does it (a
-`????` slot offers `SAVE` and `DELETE` alone):
+global page, or to the app when both encoders held together opened the page;
+the right encoder picks what to do with it, shown at the right of the line,
+`LOAD` first on a slot holding a patch, and its click does it, at its release
+(a `????` slot offers `SAVE` and `DELETE` alone):
 
 | Action   | What it does |
 |----------|--------------|
@@ -884,6 +892,7 @@ one:
 | `X` `C` `V`    | hold triggers 2 to 4 high or low                  |
 | `↑` / `↓`      | the module's up / down: the slot on the left / right (on release) |
 | `m`            | press up and down together: open or close the app menu |
+| `u`            | press both encoders together: the page `SETUP`'s `ENC CHORD` names |
 | `Shift+↑` / `Shift+↓` | hold up / down, again to release: held a second, a long press (see below) |
 | `a`            | press the left encoder                            |
 | `e`            | turn the left encoder clockwise (`Shift` for ten detents) |
@@ -1279,6 +1288,7 @@ cannot be played on the panel. Right-click the module and choose
 **Open/close app menu** instead; it holds both buttons down for ten engine
 ticks, which is the same gesture the engine sees from two thumbs. Everything
 after that — moving the highlight, launching — works from the panel as usual.
+**Open the page SETUP names** does the same for both encoder switches.
 
 The plugin builds and links against a real Rack SDK (2.6.x) and loads in
 Rack, but it has not been checked systematically there, nor its audio

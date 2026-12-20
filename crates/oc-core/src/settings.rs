@@ -39,8 +39,13 @@ use crate::platform::ENCODERS;
 /// converted for a while, which keeps a module's calibration across the
 /// update. Format 5 drops the startup applet, the last patch taking its
 /// place (journal/D-060); the older ones are no longer read, the one module
-/// that held them having been saved again (journal/D-028).
-pub const FORMAT: u8 = 5;
+/// that held them having been saved again (journal/D-028). Format 6 adds
+/// the page the encoders' chord opens; format 5 is still read, the chord at
+/// its default (journal/D-075).
+pub const FORMAT: u8 = 6;
+
+/// The format before [`FORMAT`], still read ([`SettingsV5`]).
+const FORMAT_V5: u8 = 5;
 
 /// The acceleration a module starts with until set otherwise
 /// (journal/D-059): noticeable, short of the strongest.
@@ -95,6 +100,53 @@ impl DisplaySettings {
     };
 }
 
+/// The page both encoder switches held together open on an applet's screen
+/// (journal/D-075), as `SETUP`'s `ENC CHORD` sets it.
+///
+/// A new one goes last: `postcard` writes a variant by its rank.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChordPage {
+    /// The routing page, as a long `up` opens it.
+    Routing,
+    /// The global settings page, as a long `down` opens it.
+    Global,
+    /// The shared sources' list, `CLOCK & PARAMETERS` of the global page.
+    Shared,
+    /// The screensaver, started at once.
+    Screensaver,
+    /// The patch page, `PATCH SAVE/LOAD` of the global page.
+    Patches,
+}
+
+impl ChordPage {
+    /// Every page, in the order `SETUP` walks them.
+    pub const ALL: [Self; 5] = [
+        Self::Routing,
+        Self::Global,
+        Self::Shared,
+        Self::Screensaver,
+        Self::Patches,
+    ];
+
+    /// How `SETUP` names it, within its value column.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Routing => "ROUTING",
+            Self::Global => "GLOBAL",
+            Self::Shared => "PARAMS",
+            Self::Screensaver => "SCR SAVER",
+            Self::Patches => "PATCHES",
+        }
+    }
+
+    /// Its place in [`Self::ALL`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// Everything the module remembers across power cycles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -112,6 +164,35 @@ pub struct Settings {
     /// How much a fast turn of the right encoder enlarges its steps, `0`
     /// (off) to [`MAX_ACCELERATION`] (journal/D-059).
     pub encoder_acceleration: u8,
+    /// The page the encoders' chord opens on an applet's screen
+    /// (journal/D-075).
+    pub encoder_chord: ChordPage,
+}
+
+/// [`Settings`] as format 5 wrote them, before the encoders' chord: read and
+/// brought over, so that a module keeps its calibration across the update
+/// (journal/D-028).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SettingsV5 {
+    calibration: Calibration,
+    display: DisplaySettings,
+    encoder_reversed: [bool; ENCODERS],
+    trigger_delay_micros: u16,
+    encoder_acceleration: u8,
+}
+
+impl From<SettingsV5> for Settings {
+    /// Every field as stored, the chord at its default.
+    fn from(old: SettingsV5) -> Self {
+        Self {
+            calibration: old.calibration,
+            display: old.display,
+            encoder_reversed: old.encoder_reversed,
+            trigger_delay_micros: old.trigger_delay_micros,
+            encoder_acceleration: old.encoder_acceleration,
+            encoder_chord: Settings::DEFAULT.encoder_chord,
+        }
+    }
 }
 
 impl Settings {
@@ -123,6 +204,7 @@ impl Settings {
         encoder_reversed: [false; ENCODERS],
         trigger_delay_micros: 0,
         encoder_acceleration: DEFAULT_ACCELERATION,
+        encoder_chord: ChordPage::Global,
     };
 
     /// The acceleration in force, within its range whatever was stored.
@@ -169,19 +251,26 @@ pub fn encode(settings: &Settings, buffer: &mut [u8]) -> Option<usize> {
     Some(used + 1)
 }
 
-/// Decodes settings written by [`encode`]; `None` for anything else,
-/// including settings in an older format. A calibration no module has
+/// Decodes settings written by [`encode`], or by the encoder of format 5
+/// ([`SettingsV5`]); `None` for anything else, including settings in an
+/// older format. A calibration no module has
 /// ([`Calibration::is_plausible`]) comes back as the factory one, the rest
 /// of the record kept ([`Settings::with_plausible_calibration`]).
 #[must_use]
 pub fn decode(bytes: &[u8]) -> Option<Settings> {
     let (&format, body) = bytes.split_first()?;
-    if format == FORMAT {
-        postcard::from_bytes::<Settings>(body)
+    decode_body(format, body).map(|settings| settings.with_plausible_calibration().0)
+}
+
+/// The settings `body` holds in `format`, as stored: [`FORMAT`] or format 5,
+/// brought over; `None` for another format or bytes that do not read.
+fn decode_body(format: u8, body: &[u8]) -> Option<Settings> {
+    match format {
+        FORMAT => postcard::from_bytes::<Settings>(body).ok(),
+        FORMAT_V5 => postcard::from_bytes::<SettingsV5>(body)
             .ok()
-            .map(|settings| settings.with_plausible_calibration().0)
-    } else {
-        None
+            .map(Settings::from),
+        _ => None,
     }
 }
 
@@ -257,17 +346,29 @@ impl<F: NorFlash> SettingsStore<F> {
     }
 
     /// The most recently saved settings, `None` if there are none in the
-    /// current [`FORMAT`], as stored: [`Self::load_or_default`] checks
-    /// their calibration.
+    /// current [`FORMAT`] or in format 5, as stored: [`Self::load_or_default`]
+    /// checks their calibration. A save writes the current format; those of
+    /// format 5 stay under their key, which the map carries over when it
+    /// reclaims a sector, until removed with the format.
     ///
     /// # Errors
     ///
     /// Returns an error if the flash fails or holds data the store cannot
     /// make sense of.
     pub fn load(&mut self) -> Result<Option<Settings>, StoreError> {
-        let fetched =
-            embassy_futures::block_on(self.map.fetch_item::<Settings>(&mut self.buffer, &FORMAT))?;
-        Ok(fetched)
+        // Both formats fetched as bytes, then decoded: one read, whose
+        // future sits once in the frame on the firmware's start, the
+        // deepest path of its stack (journal/D-038).
+        for format in [FORMAT, FORMAT_V5] {
+            let fetched =
+                embassy_futures::block_on(self.map.fetch_item::<&[u8]>(&mut self.buffer, &format))?;
+            if let Some(body) = fetched {
+                return decode_body(format, body)
+                    .map(Some)
+                    .ok_or(StoreError::Format);
+            }
+        }
+        Ok(None)
     }
 
     /// Loads the settings, falling back to [`Settings::DEFAULT`] whatever
@@ -305,8 +406,8 @@ impl<F: NorFlash> SettingsStore<F> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DisplaySettings, ENCODED_MAX, FORMAT, LoadOutcome, MAX_TRIGGER_DELAY_MICROS, Settings,
-        SettingsStore, decode, encode,
+        ChordPage, DisplaySettings, ENCODED_MAX, FORMAT, FORMAT_V5, LoadOutcome,
+        MAX_TRIGGER_DELAY_MICROS, Settings, SettingsStore, SettingsV5, decode, encode,
     };
     use crate::calibration::{Calibration, CvInputCalibration, CvOutputCalibration};
     use crate::testing::MemoryFlash;
@@ -336,7 +437,65 @@ mod tests {
             encoder_reversed: [true, false],
             trigger_delay_micros: MAX_TRIGGER_DELAY_MICROS,
             encoder_acceleration: 0,
+            encoder_chord: ChordPage::Patches,
         }
+    }
+
+    /// `settings` as format 5 held them, without the chord.
+    fn as_v5(settings: Settings) -> SettingsV5 {
+        SettingsV5 {
+            calibration: settings.calibration,
+            display: settings.display,
+            encoder_reversed: settings.encoder_reversed,
+            trigger_delay_micros: settings.trigger_delay_micros,
+            encoder_acceleration: settings.encoder_acceleration,
+        }
+    }
+
+    /// Stores `unusual()` as format 5 wrote it, under `key`.
+    fn store_v5(store: &mut SettingsStore<MemoryFlash>, key: u8) {
+        let mut bytes = [0; ENCODED_MAX];
+        let used = postcard::to_slice(&as_v5(unusual()), &mut bytes)
+            .unwrap()
+            .len();
+        let record: &[u8] = &bytes[..used];
+        embassy_futures::block_on(store.map.store_item(&mut store.buffer, &key, &record)).unwrap();
+    }
+
+    /// `unusual()` as read back from format 5: the chord at its default.
+    fn unusual_from_v5() -> Settings {
+        Settings {
+            encoder_chord: Settings::DEFAULT.encoder_chord,
+            ..unusual()
+        }
+    }
+
+    #[test]
+    fn settings_of_format_5_load_with_the_chord_at_its_default() {
+        let mut store = SettingsStore::new(MemoryFlash::erased());
+        store_v5(&mut store, FORMAT_V5);
+        assert_eq!(
+            store.load(),
+            Ok(Some(unusual_from_v5())),
+            "calibration kept"
+        );
+        // Saved again, in the current format, which wins from then on.
+        let saved = Settings {
+            encoder_chord: ChordPage::Routing,
+            ..unusual()
+        };
+        store.save(&saved).unwrap();
+        assert_eq!(store.load(), Ok(Some(saved)));
+    }
+
+    #[test]
+    fn settings_of_format_5_decode_with_the_chord_at_its_default() {
+        let mut buffer = [0; ENCODED_MAX];
+        buffer[0] = FORMAT_V5;
+        let used = postcard::to_slice(&as_v5(unusual()), &mut buffer[1..])
+            .unwrap()
+            .len();
+        assert_eq!(decode(&buffer[..=used]), Some(unusual_from_v5()));
     }
 
     #[test]
@@ -370,12 +529,7 @@ mod tests {
     #[test]
     fn settings_of_an_older_format_are_ignored() {
         let mut store = SettingsStore::new(MemoryFlash::erased());
-        embassy_futures::block_on(store.map.store_item(
-            &mut store.buffer,
-            &(FORMAT - 1),
-            &unusual(),
-        ))
-        .unwrap();
+        store_v5(&mut store, FORMAT_V5 - 1);
         assert_eq!(store.load(), Ok(None), "the defaults, not a misreading");
     }
 

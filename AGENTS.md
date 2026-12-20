@@ -303,6 +303,11 @@ Details per crate: `docs/agents/code-map.md`.
   four pages whose turns differ in journal/D-075).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
+* **Holding both encoder switches on an applet's screen opens the page
+  `SETUP` names** (`ENC CHORD`), so an applet acts on an encoder's click
+  at its release (`tapped`), never on its press (`pressed`), which the
+  engine's pages keep, but for the patch page's right switch
+  (`crates/oc-core/tests/encoder_chord.rs`, journal/D-075).
 
 ### Signals
 

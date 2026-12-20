@@ -11,8 +11,12 @@
 //! **release**, and only when the chord did not form while they were down, so
 //! the chord has no delay to tune. Only the long press below counts time.
 //!
-//! The two encoder switches keep acting on press. They take no part in the chord,
-//! so there is nothing to arbitrate and no reason to make them feel sluggish.
+//! The two encoder switches have a chord of their own, both held together
+//! (journal/D-075): it fires once, on the press that completes it, and gives
+//! both switches to it, so that neither fires a tap or a long press. Their
+//! press still fires at once, for the engine's pages, which take no chord;
+//! an applet, whose screen does, acts on the tap, the release, so that the
+//! first switch of a chord does nothing there.
 //!
 //! Every button also tells a long press from a short one (journal/D-046):
 //! held [`LONG_PRESS_TICKS`], it fires its long action once, while still
@@ -47,6 +51,7 @@ pub struct ButtonEvents {
     long: [bool; BUTTONS],
     tapped: [bool; BUTTONS],
     menu_chord: bool,
+    encoder_chord: bool,
     /// Whether any button went down on this tick, whatever its action.
     touched: bool,
 }
@@ -86,6 +91,13 @@ impl ButtonEvents {
         self.menu_chord
     }
 
+    /// Whether both encoder switches became held together on this tick,
+    /// neither having fired a long press nor been taken by a page.
+    #[must_use]
+    pub const fn encoder_chord(&self) -> bool {
+        self.encoder_chord
+    }
+
     /// Whether any button went down on this tick, after debouncing: the
     /// press itself, before `up` or `down` knows whether it is a tap, a
     /// long press or half of the chord. What wakes the screen from the
@@ -104,6 +116,7 @@ impl ButtonEvents {
         self.long = [false; BUTTONS];
         self.tapped = [false; BUTTONS];
         self.menu_chord = false;
+        self.encoder_chord = false;
         self.touched = false;
     }
 }
@@ -116,6 +129,8 @@ pub struct ButtonReader {
     pending: [bool; 2],
     /// Whether a chord is standing, so holding both does not fire it again.
     chord_active: bool,
+    /// The same for the encoders' chord.
+    encoder_chord_active: bool,
     /// Ticks each button has been held, from its debounced press.
     held_ticks: [u32; BUTTONS],
     /// Whether each button's long press fired since it went down.
@@ -134,6 +149,7 @@ impl ButtonReader {
             debouncers: [Debouncer::new(DEFAULT_STABLE_SAMPLES); BUTTONS],
             pending: [false; 2],
             chord_active: false,
+            encoder_chord_active: false,
             held_ticks: [0; BUTTONS],
             long_fired: [false; BUTTONS],
             swallowed: [false; BUTTONS],
@@ -195,6 +211,28 @@ impl ButtonReader {
             }
         } else {
             self.chord_active = false;
+        }
+
+        // The encoders' chord: once both are held, unless either was spent
+        // already, by a long press or a page it closed. It takes both
+        // switches, as a page takes the click that closed it. A page that
+        // took one takes the other with it: that chord was meant for the
+        // page, and its second switch must not reach what is shown next.
+        let encoders = [Button::LeftEncoder.index(), Button::RightEncoder.index()];
+        if encoders.iter().all(|&index| events.held[index]) {
+            let taken = encoders.iter().any(|&index| self.swallowed[index]);
+            let long = encoders.iter().any(|&index| self.long_fired[index]);
+            if !self.encoder_chord_active && !taken && !long {
+                events.encoder_chord = true;
+            }
+            if events.encoder_chord || taken {
+                for index in encoders {
+                    self.swallowed[index] = true;
+                }
+            }
+            self.encoder_chord_active = true;
+        } else {
+            self.encoder_chord_active = false;
         }
 
         // A long press fires while the button is still down; `up` and
@@ -540,5 +578,69 @@ mod tests {
                 u32::from(events.long_pressed(Button::Up) || events.long_pressed(Button::Down));
         }
         assert_eq!(longs, 0);
+    }
+
+    /// Counts each event of a run: chords of the encoders, taps and long
+    /// presses of either switch.
+    fn encoder_events(reader: &mut ButtonReader, run: &[(&[Button], u32)]) -> [u32; 3] {
+        let mut counts = [0; 3];
+        for &(held, ticks) in run {
+            for _ in 0..ticks {
+                let events = step(reader, held);
+                let encoders = [Button::LeftEncoder, Button::RightEncoder];
+                counts[0] += u32::from(events.encoder_chord());
+                counts[1] += encoders
+                    .iter()
+                    .map(|&b| u32::from(events.tapped(b)))
+                    .sum::<u32>();
+                counts[2] += encoders
+                    .iter()
+                    .map(|&b| u32::from(events.long_pressed(b)))
+                    .sum::<u32>();
+            }
+        }
+        counts
+    }
+
+    #[test]
+    fn both_encoder_switches_held_are_one_chord_and_no_tap() {
+        use super::LONG_PRESS_TICKS;
+        const BOTH: &[Button] = &[Button::LeftEncoder, Button::RightEncoder];
+        for first in [Button::LeftEncoder, Button::RightEncoder] {
+            let mut reader = ButtonReader::new();
+            let counts = encoder_events(
+                &mut reader,
+                &[
+                    (&[first], 30),
+                    (BOTH, LONG_PRESS_TICKS + 50),
+                    (&[first], 30),
+                    (&[], 10),
+                ],
+            );
+            assert_eq!(counts, [1, 0, 0], "{first:?} first");
+        }
+    }
+
+    #[test]
+    fn a_switch_spent_makes_no_encoder_chord() {
+        use super::LONG_PRESS_TICKS;
+        const BOTH: &[Button] = &[Button::LeftEncoder, Button::RightEncoder];
+        // Its long press fired first.
+        let mut reader = ButtonReader::new();
+        let long = [
+            (&[Button::LeftEncoder][..], LONG_PRESS_TICKS + 5),
+            (BOTH, 20),
+        ];
+        assert_eq!(encoder_events(&mut reader, &long), [0, 0, 1]);
+        // Its press taken by a page.
+        let mut reader = ButtonReader::new();
+        encoder_events(&mut reader, &[(&[Button::LeftEncoder], 10)]);
+        reader.swallow();
+        let counts = encoder_events(&mut reader, &[(BOTH, 20), (&[], 10)]);
+        assert_eq!(
+            counts,
+            [0, 0, 0],
+            "taken with it, the other one taps nothing"
+        );
     }
 }

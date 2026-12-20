@@ -210,13 +210,14 @@ impl DiagnosticApp {
                 continue;
             }
             self.press_counts[button.index()] = self.press_counts[button.index()].saturating_add(1);
-            if button == Button::RightEncoder {
-                self.offset_mv = 0;
-            }
         }
         // `up` and `down` are the panel's (journal/D-046), counted above
         // all the same: the left switch cycles the mode on a tap and zeroes
-        // the counters on a long press.
+        // the counters on a long press, the right one zeroes the offset on
+        // a tap; both together are the panel's chord (journal/D-075).
+        if buttons.tapped(Button::RightEncoder) {
+            self.offset_mv = 0;
+        }
         if buttons.tapped(Button::LeftEncoder) {
             self.mode = self.mode.next();
         }

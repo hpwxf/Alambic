@@ -673,7 +673,7 @@ impl NotesApp {
         }
         let assigned = &assigned.as_ref();
         let length = usize::from(self.sequence.length());
-        if input.buttons.pressed(Button::LeftEncoder) {
+        if input.buttons.tapped(Button::LeftEncoder) {
             self.editing = match self.editing {
                 Some(_) => None,
                 None => Some(self.playing.min(length - 1)),

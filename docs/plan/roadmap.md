@@ -20,6 +20,9 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 
 * Le module VCV Rack se charge dans Rack mais n'y a pas été vérifié systématiquement, ni écouté.
 * Pas de test de fumée sous Renode (D-012).
+* Accord des encodeurs (D-075, hors étape, [geste-encodeurs](avancement/geste-encodeurs.md)) : pas encore essayé sur le
+  module (`TESTING.md` 9.5 étape 7) ; l'enregistrement des réglages au format 5 reste en flash à côté du format 6 (à
+  retirer avec le format 5) ; `CONTOUR`, la gauche d'abord, ouvre sa porte manuelle entre les deux appuis, sans test.
 * Fronts perdus entre deux gates qui se touchent, trouvés par lecture et mesurés sur l'hôte (étape 28, revue du lot 28y) :
   `CONTOUR`, `MOD` avec `IN` sur `OFF` en `MODE SYNC` ou `SPAN`, relancé avant la fin de sa durée, reste haut sans front
   (`DIV` à `/1` ou `X1.5` sur une horloge de 100 ms : 0 front en 20 coups) ; `RATCHET`, dont une impulsion dure 5 ms, de

@@ -94,7 +94,7 @@ recorded with `OVERWRITE`, not to the one in memory.
 
 ## Editing the range
 
-A click on the **left encoder** edits the range that plays, once a take
+A click on the **left encoder**, at its release, edits the range that plays, once a take
 exists; `START` and `END`, in seconds, replace the settings.
 
 * The left encoder moves the start, the right encoder the end, by a 128th

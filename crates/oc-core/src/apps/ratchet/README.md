@@ -27,7 +27,9 @@ faster, never less than 1 ms. A repeat falls on the first tick of the loop
 at or past its time: on the module, less than a millisecond late.
 
 A click on the **left encoder** starts a burst by hand, as a clock trigger
-would, A included. Not while an input's submenu is open: there it closes the
+would, A included, at the switch's release: its press may be the first half
+of both encoders held together, which opens the page `SETUP` names
+(journal/D-075). Not while an input's submenu is open: there it closes the
 submenu.
 
 ## How a burst plays

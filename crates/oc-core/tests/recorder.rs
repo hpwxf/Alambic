@@ -361,11 +361,6 @@ fn tapped(button: Button) -> ButtonEvents {
     panic!("{button:?} never tapped");
 }
 
-/// Button events with `button` pressed on this tick.
-fn pressed(button: Button) -> ButtonEvents {
-    oc_core::testing::press(button)
-}
-
 /// A tick of the panel alone: `buttons`, and the encoders turned.
 fn panel(rig: &mut Rig, buttons: ButtonEvents, delta: [i8; ENCODERS]) {
     let input = InputSnapshot {
@@ -398,7 +393,7 @@ fn transport_records_and_stops_from_the_panel() {
 fn the_left_switch_edits_a_range_whose_ends_never_cross() {
     let mut rig = Rig::arena();
     rig.record((0..1_280).map(|i| i % 100));
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     assert!(rig.app.editing());
     // A detent is a column, ten frames here.
     panel(&mut rig, ButtonEvents::default(), [3, 0]);
@@ -412,7 +407,7 @@ fn the_left_switch_edits_a_range_whose_ends_never_cross() {
     panel(&mut rig, ButtonEvents::default(), [0, -127]);
     let take = *rig.app.take();
     assert!(take.start < take.end && take.end >= 1, "{take:?}");
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     assert!(!rig.app.editing());
 }
 
@@ -420,10 +415,10 @@ fn the_left_switch_edits_a_range_whose_ends_never_cross() {
 fn the_playback_stays_in_the_range() {
     let mut rig = Rig::arena();
     rig.record((0..10).map(|i| i * 10));
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     // Ten frames: a column a frame; start at 2, end at 5.
     panel(&mut rig, ButtonEvents::default(), [2, -5]);
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     assert_eq!((rig.app.take().start, rig.app.take().end), (2, 5));
     assert_eq!(rig.play(5), [20, 30, 40, 20, 30]);
 }
@@ -445,7 +440,7 @@ fn a_patch_keeps_the_settings_but_not_the_take() {
 fn the_start_moves_back_as_it_moved_on() {
     let mut rig = Rig::arena();
     rig.record((0..1_280).map(|i| i % 100));
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     panel(&mut rig, ButtonEvents::default(), [3, 0]);
     assert_eq!(rig.app.take().start, 30);
     panel(&mut rig, ButtonEvents::default(), [-1, 0]);
@@ -456,7 +451,7 @@ fn the_start_moves_back_as_it_moved_on() {
 fn moving_the_start_back_leaves_the_playback_where_it_is() {
     let mut rig = Rig::arena();
     rig.record((0..10).map(|i| i * 10));
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     panel(&mut rig, ButtonEvents::default(), [5, 0]);
     assert_eq!(rig.play(2), [50, 60]);
     // Ten frames, a frame a detent: back to frame 3, the playback going on.
@@ -473,7 +468,7 @@ fn moving_the_start_back_leaves_the_playback_where_it_is() {
 fn in_the_editor_the_right_switch_plays_and_stops() {
     let mut rig = Rig::arena();
     rig.record((0..10).map(|i| i * 10));
-    panel(&mut rig, pressed(Button::LeftEncoder), [0; ENCODERS]);
+    panel(&mut rig, tapped(Button::LeftEncoder), [0; ENCODERS]);
     panel(&mut rig, tapped(Button::RightEncoder), [0; ENCODERS]);
     assert_eq!(rig.app.transport(), Transport::Playing);
     assert!(rig.app.editing());

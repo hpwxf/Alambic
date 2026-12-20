@@ -28,7 +28,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | jack | prise | a physical input or output socket (`CV1`, `TR1`, A–D) |
 | panel | panneau | the buttons and encoders, and what they edit |
 | press, long press, click | appui, appui long, clic | an encoder's push; "click" for a short one |
-| button chord | accord (de boutons) | `up` + `down` held together |
+| button chord | accord (de boutons) | `up` + `down` held together (the menu chord), or both encoder switches (the encoders' chord) |
 | power-up | démarrage | the module starting |
 | calibration wizard | assistant de calibration | `CalibrationWizard`, the step-by-step calibration |
 | coarse step, fine step | pas grossier, pas fin | the wizard's increments on a DAC point |

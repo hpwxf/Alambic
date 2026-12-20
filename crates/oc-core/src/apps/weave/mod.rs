@@ -1375,7 +1375,7 @@ impl WeaveApp {
         }
         let assigned = &assigned.as_ref();
         let length = usize::from(self.pattern.length());
-        if input.buttons.pressed(Button::LeftEncoder) {
+        if input.buttons.tapped(Button::LeftEncoder) {
             self.editing = match self.editing {
                 Some(_) => None,
                 None => u8::try_from(self.pattern.position().unwrap_or(0).min(length - 1)).ok(),

@@ -70,7 +70,7 @@ the first and the last, the right encoder changes the one picked.
 
 ## Editing the steps
 
-A click on the **left encoder** enters the sequence; `EDIT` replaces
+A click on the **left encoder**, at its release, enters the sequence; `EDIT` replaces
 `NOTES` in the title. The left encoder picks a step; the right encoder moves
 its note to the next or previous note of the scale, within the window; a
 click on the right encoder draws a new note for that step alone, and so

@@ -114,6 +114,15 @@ struct Alambic : Module {
     // Requests the app-menu chord on the next few ticks.
     void requestAppMenu() { chordTicks.store(kChordHoldTicks, std::memory_order_relaxed); }
 
+    // The same for both encoder switches: their chord opens the page SETUP
+    // names, on an applet's screen (journal/D-075).
+    std::atomic<int> encoderChordTicks{0};
+
+    // Requests the encoders' chord on the next few ticks.
+    void requestEncoderChord() {
+        encoderChordTicks.store(kChordHoldTicks, std::memory_order_relaxed);
+    }
+
     Alambic() {
         // A mismatch here would mean this widget's port/param layout no
         // longer matches the ABI it was written against; fail immediately
@@ -260,10 +269,11 @@ struct Alambic : Module {
             }
             encoderPrimed = true;
         }
+        const bool encoderChord = encoderChordTicks.load(std::memory_order_relaxed) > 0;
         oc_engine_encoder(engine, 0, encoderDelta(0, params[LEFT_ENCODER_PARAM].getValue()),
-                           params[LEFT_BUTTON_PARAM].getValue() > 0.5f);
+                           params[LEFT_BUTTON_PARAM].getValue() > 0.5f || encoderChord);
         oc_engine_encoder(engine, 1, encoderDelta(1, params[RIGHT_ENCODER_PARAM].getValue()),
-                           params[RIGHT_BUTTON_PARAM].getValue() > 0.5f);
+                           params[RIGHT_BUTTON_PARAM].getValue() > 0.5f || encoderChord);
         // A pending chord holds both buttons down on top of whatever the panel
         // says, which is exactly what two thumbs would do on the hardware. It
         // is counted down in the tick loop below, not here: process() runs at
@@ -282,6 +292,9 @@ struct Alambic : Module {
             // its ten ticks to this decrement is harmless.
             if (chordTicks.load(std::memory_order_relaxed) > 0) {
                 chordTicks.fetch_sub(1, std::memory_order_relaxed);
+            }
+            if (encoderChordTicks.load(std::memory_order_relaxed) > 0) {
+                encoderChordTicks.fetch_sub(1, std::memory_order_relaxed);
             }
         }
 
@@ -409,6 +422,8 @@ struct AlambicWidget : ModuleWidget {
         menu->addChild(new MenuSeparator);
         menu->addChild(createMenuItem("Open/close app menu", "up + down",
                                        [alambic]() { alambic->requestAppMenu(); }));
+        menu->addChild(createMenuItem("Open the page SETUP names", "both encoders",
+                                       [alambic]() { alambic->requestEncoderChord(); }));
     }
 };
 
