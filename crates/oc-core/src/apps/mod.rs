@@ -1916,6 +1916,7 @@ impl AppHost {
 /// The owner of the pool's entries for the instance at `index`, below
 /// [`MAX_INSTANCES`].
 fn owner_at(index: usize) -> Owner {
+    debug_assert!(index < MAX_INSTANCES, "no slot {index}");
     Owner::instance(index).unwrap_or(Owner::FIRST)
 }
 

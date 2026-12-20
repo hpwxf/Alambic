@@ -1,6 +1,8 @@
 //! The right encoder's switch: a short press acts on its release, so that a
 //! long one can be told from it. The step editors draw the step anew with a
-//! long press; anywhere else it does nothing.
+//! long press; anywhere else on an applet's screen it does nothing.
+//! `DIAGNOSTIC` apart, which shows the switch itself: it acts on the press,
+//! however long (`tests/diagnostic.rs`).
 
 use oc_core::apps::AppId;
 use oc_core::apps::melody::MelodyApp;
@@ -81,54 +83,88 @@ fn a_short_right_click_acts_on_its_release_and_a_long_one_does_not() {
     );
 }
 
-#[test]
-fn a_long_press_outside_an_editor_changes_nothing() {
-    for id in AppId::ALL {
+/// `id` alone, its screen drawn on every tick, and the same beside it: one
+/// to press, the other to leave alone meanwhile.
+fn twins(id: AppId) -> [MockEngine; 2] {
+    [(); 2].map(|()| {
         let mut engine = mock_engine(0);
         engine.select_app(id);
         engine.set_render_interval(1);
         tick(&mut engine, false);
-        let state = |engine: &MockEngine| {
-            let mut bytes = [0; 2_048];
-            let name = PatchName::EMPTY;
-            let len = engine.apps().capture(&name, &mut bytes).unwrap();
-            bytes[..len].to_vec()
-        };
-        let before = state(&engine);
-        long_right(&mut engine);
-        assert_eq!(state(&engine), before, "{id:?}");
+        engine
+    })
+}
+
+/// What a patch keeps of `engine`.
+fn kept(engine: &MockEngine) -> Vec<u8> {
+    let mut bytes = [0; 2_048];
+    let len = engine.apps().capture(&PatchName::EMPTY, &mut bytes);
+    bytes[..len.expect("a patch of one applet fits")].to_vec()
+}
+
+#[test]
+fn a_long_press_outside_an_editor_changes_nothing() {
+    for id in AppId::ALL {
+        let [mut pressed, mut left_alone] = twins(id);
+        // On several lines, each turned away from its default first.
+        for line in 0..4 {
+            for engine in [&mut pressed, &mut left_alone] {
+                engine.parts_mut().3.turn(0, i8::from(line > 0));
+                engine.parts_mut().3.turn(1, 3);
+                tick(engine, false);
+            }
+            if id == AppId::Diagnostic {
+                continue;
+            }
+            hold(&mut pressed, Button::RightEncoder, LONG_PRESS_TICKS + 10);
+            for _ in 0..LONG_PRESS_TICKS + 14 {
+                tick(&mut left_alone, false);
+            }
+            assert_eq!(kept(&pressed), kept(&left_alone), "{id:?}, line {line}");
+            let [shown, expected] =
+                [&mut pressed, &mut left_alone].map(|engine| *engine.frame().as_bytes());
+            assert_eq!(shown, expected, "{id:?}, line {line}: another screen");
+        }
         // The panel is still the applet's, and the module's.
-        hold(&mut engine, Button::Up, LONG_PRESS_TICKS + 10);
-        assert!(engine.routing_is_open(), "{id:?}: the routing page");
+        hold(&mut pressed, Button::Up, LONG_PRESS_TICKS + 10);
+        assert!(pressed.routing_is_open(), "{id:?}: the routing page");
     }
 }
 
 #[test]
 fn a_long_press_in_a_step_editor_draws_the_step_anew() {
-    /// The step edited, and what the applet holds for it.
+    /// The step edited, the first, and what the applet holds for each.
     struct Case {
         id: AppId,
-        editing: fn(&MockEngine) -> bool,
-        drawn: fn(&MockEngine) -> Vec<u16>,
+        editing: fn(&MockEngine) -> Option<usize>,
+        drawn: fn(&MockEngine) -> Vec<[u16; 2]>,
     }
     let cases = [
         Case {
             id: AppId::Melody,
-            editing: |engine| engine.app::<MelodyApp>().editing().is_some(),
-            drawn: |engine| vec![engine.app::<MelodyApp>().sequence().place(0)],
+            editing: |engine| engine.app::<MelodyApp>().editing(),
+            drawn: |engine| {
+                let sequence = engine.app::<MelodyApp>().sequence();
+                (0..8).map(|step| [sequence.place(step), 0]).collect()
+            },
         },
         Case {
             id: AppId::Notes,
-            editing: |engine| engine.app::<NotesApp>().editing().is_some(),
-            drawn: |engine| vec![engine.app::<NotesApp>().sequence().place(0)],
+            editing: |engine| engine.app::<NotesApp>().editing(),
+            drawn: |engine| {
+                let sequence = engine.app::<NotesApp>().sequence();
+                (0..8).map(|step| [sequence.place(step), 0]).collect()
+            },
         },
         Case {
             id: AppId::Weave,
-            editing: |engine| engine.app::<WeaveApp>().editing().is_some(),
+            editing: |engine| engine.app::<WeaveApp>().editing(),
             drawn: |engine| {
                 let ranks = engine.app::<WeaveApp>().pattern().ranks();
-                let ranks = ranks.plays.iter().chain(&ranks.weights);
-                ranks.map(|&rank| u16::from(rank)).collect()
+                let ranks = ranks.plays.iter().zip(&ranks.weights);
+                ranks
+                    .map(|(&play, &weight)| [play, weight].map(u16::from))
+                    .collect()
             },
         },
     ];
@@ -137,13 +173,14 @@ fn a_long_press_in_a_step_editor_draws_the_step_anew() {
         engine.select_app(id);
         tick(&mut engine, false);
         click(&mut engine, Button::LeftEncoder);
-        assert!(editing(&engine), "{id:?}: in the editor");
+        assert_eq!(editing(&engine), Some(0), "{id:?}: in the editor");
+        let before = drawn(&engine);
         let anew = (0..8).any(|_| {
-            let before = drawn(&engine);
             long_right(&mut engine);
-            drawn(&engine) != before
+            drawn(&engine)[0] != before[0]
         });
         assert!(anew, "{id:?}: a long press draws the step anew");
-        assert!(editing(&engine), "{id:?}: still in the editor");
+        assert_eq!(drawn(&engine)[1..], before[1..], "{id:?}: the other steps");
+        assert_eq!(editing(&engine), Some(0), "{id:?}: still in the editor");
     }
 }

@@ -21,9 +21,9 @@ Two constraints of the panel:
 * the right long press draws a new note in `MELODY`'s step editor, and since a step anew in those of `NOTES` and `WEAVE`
   ([R4](#r4)).
 
-It was adopted, tried on the module and kept for three weeks. With step 28 the code run from the ITCM came within
-636 bytes of the level where `cargo xtask size` warns, and the question became what the freeze costs
-([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)).
+It was adopted, tried on the module and kept for three weeks. Its withdrawal was then asked for as a trial, to be judged
+on the memory it gives back ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)). At that point 17,020 bytes of the ITCM
+were free, 636 above the level where `cargo xtask size` warns.
 
 ## 2. Options considered
 
@@ -51,7 +51,8 @@ every change is heard as it is made.
 
 * the **right click acts on the release** of a short press (`ButtonEvents::tapped`) in the apps and the input submenu;
 * the right long press (1 s) draws the step anew in a step editor, `MELODY`'s, `NOTES`' or `WEAVE`'s
-  ([R4](#r4)). Anywhere else it does nothing.
+  ([R4](#r4)). On an app's other screens it does nothing. Two things act on the press instead, however long: the pages,
+  and `DIAGNOSTIC`, which shows the switch itself.
 
 The freeze as it was is read with `git show 8e5a2c2:journal/D-049-panel-freeze.md`, its code in the same commit.
 

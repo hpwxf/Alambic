@@ -468,12 +468,11 @@ impl RecorderApp {
     }
 
     /// Runs one tick: the panel, the gates, then the recording or the
-    /// playback in `memory`; `None` when the arena is not lent at all, which
-    /// only follows the panel.
+    /// playback in `memory`.
     pub fn update(
         &mut self,
         input: &InputSnapshot,
-        memory: Option<Memory<'_>>,
+        memory: Memory<'_>,
     ) -> [MilliVolts; CV_CHANNELS] {
         let elapsed = input.elapsed_micros;
         self.tempo.advance(elapsed);
@@ -502,12 +501,11 @@ impl RecorderApp {
         }
 
         let words = match memory {
-            None => return self.outputs,
-            Some(Memory::Busy) => {
+            Memory::Busy => {
                 self.refuse_all(Refusal::Busy);
                 return self.outputs;
             }
-            Some(Memory::Granted(words)) => words,
+            Memory::Granted(words) => words,
         };
         if self.refusal == Some(Refusal::Busy) {
             self.refusal = None;
@@ -1123,9 +1121,9 @@ impl App for RecorderApp {
         AppId::Recorder
     }
 
-    /// Without the arena: the panel alone.
+    /// Without the arena, as when another instance holds it.
     fn update(&mut self, input: &InputSnapshot, _assigned: &mut AssignmentsMut<'_>) -> Params {
-        RecorderApp::update(self, input, None).into()
+        RecorderApp::update(self, input, Memory::Busy).into()
     }
 
     fn uses_memory(&self) -> bool {
@@ -1138,7 +1136,7 @@ impl App for RecorderApp {
         _assigned: &mut AssignmentsMut<'_>,
         memory: Memory<'_>,
     ) -> Params {
-        RecorderApp::update(self, input, Some(memory)).into()
+        RecorderApp::update(self, input, memory).into()
     }
 
     fn render(

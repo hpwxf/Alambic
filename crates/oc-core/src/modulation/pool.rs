@@ -122,7 +122,7 @@ impl Entry {
 
 /// Where an owner's entries sit in the pool, sorted by slot: from `start`
 /// up to, not including, `end`. Not a `core::ops::Range`, which is an
-/// iterator and so not `Copy`, as the views that hold two of these are.
+/// iterator and so not `Copy`, as the view that holds one is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Span {
     start: usize,
@@ -753,11 +753,18 @@ impl Default for AssignMenu {
 
 #[cfg(test)]
 mod tests {
-    use super::{AssignPool, Full, Owner, POOL_ENTRIES};
+    use super::{AssignPool, Full, MAX_INSTANCES, Owner, POOL_ENTRIES};
     use crate::apps::supersaw::SupersawApp;
     use crate::modulation::ops::{Op, OpKind, Ops};
     use crate::modulation::{Assign, Effect, Source};
     use crate::platform::CvChannel;
+
+    #[test]
+    fn an_owner_is_one_of_the_slots() {
+        assert_eq!(Owner::instance(0), Some(Owner::FIRST));
+        assert!(Owner::instance(MAX_INSTANCES - 1).is_some());
+        assert_eq!(Owner::instance(MAX_INSTANCES), None);
+    }
 
     fn on(channel: CvChannel) -> Assign {
         Assign {

@@ -87,10 +87,11 @@ gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
 | `up` + `down` held together | opens or closes the **app menu** |
 | `up`, long (one second) | opens or closes the shown app's **routing page** |
 | `down`, long | opens or closes the **global page** |
-| right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; nothing elsewhere |
+| right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; on an app's other screens, nothing |
 
 On an app's screen the right click acts on its release, so that a long press
-never also opens a submenu. The left encoder goes round a list on one screen,
+never also opens a submenu; in `DIAGNOSTIC`, which counts the presses, it acts
+at once, however long. On a page it does too. The left encoder goes round a list on one screen,
 scrolling or not, and stops at the first and the last line of an app's
 settings shown a page at a time (journal/D-069).
 

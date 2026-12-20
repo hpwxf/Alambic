@@ -859,17 +859,33 @@ Demande de l'usage : retirer le freeze, pour juger sur ce que cela rend. Mesuré
 | DTCM | 57 816 o | 57 200 o | 616 o, la copie de l'app |
 | `.rodata` (OCRAM) | 58 504 o | 57 712 o | 792 o |
 
-Le compilateur développe le tick dans la boucle du firmware : 6,4 Kio des 11,2 y sont comptés, et ce chiffre peut bouger avec
+Le compilateur développe le tick dans la boucle du firmware : 6,3 Kio des 11,2 y sont comptés, et ce chiffre peut bouger avec
 la suite. Le temps d'un tick n'est pas mesuré sur le module.
 
 * **Retirés** : la copie d'une app dans l'hôte, sa surcouche dans le pool d'assignations, `App::adopt`, `App::hold_draws` et
   `App::takes_long_right` dans les apps, le titre inversé. Environ 900 lignes de moins.
 * **Gardés** : le clic droit au relâchement, sans quoi l'appui long des éditeurs ferait d'abord le clic ; l'appui long des
-  éditeurs de `MELODY`, `NOTES` et `WEAVE`, qui retire le pas au hasard. Ailleurs il ne fait plus rien.
+  éditeurs de `MELODY`, `NOTES` et `WEAVE`, qui retire le pas au hasard. Sur les autres écrans d'une app il ne fait plus
+  rien, sauf dans `DIAGNOSTIC`, qui agit à l'appui, long ou court, comme les pages.
 * **Le menu et les pages** s'ouvrent à tout moment. Le pool garde ses 24 entrées.
 * Les tests du freeze partent, avec le scénario `freeze` ; ce qu'ils vérifiaient des gestes reste dans
   `oc-core/tests/right_encoder.rs`. `a_long_press_outside_an_editor_changes_nothing` a été vu échouer d'abord.
 * **Réserves levées** : tout ce que les lots 28p, 28q et 28u notaient du freeze.
+
+### Revue
+
+Agent en contexte neuf, 2026-12-20 : rien de bloquant. 500 scénarios tirés au hasard (écrans, sorties, patch, pool) sont
+identiques avant et après le retrait ; 14 fautes injectées, 10 vues. Corrigé dans un commit à part :
+
+* `DIAGNOSTIC` agit à l'appui long comme au court, ce que le guide, l'ADR et le test niaient ; c'est voulu (la revue ne
+  l'impute pas au lot), les textes le disent.
+* `a_long_press_outside_an_editor_changes_nothing` compare aussi l'écran, sur quatre réglages changés, à une app laissée
+  seule ; `a_long_press_in_a_step_editor_draws_the_step_anew` vérifie que seul le pas choisi change. Les trois fautes
+  qu'ils laissaient passer (sous-menu d'`ACIDITY` ou de `MELODY` ouvert par l'appui long, pas voisin redessiné dans
+  `WEAVE`) sont vues.
+* `RECORDER` ne garde plus le cas d'une mémoire ni prêtée ni refusée, qui servait à la copie du freeze.
+* `Owner::instance` a de nouveau un test de sa borne ; l'essai 9.3k entre dans la liste du lot 28g et dans la feuille de
+  route ; le contexte de D-049 ne donne plus de raison que personne n'a dite.
 
 ## Lot 28w — une démo, `duet`
 
