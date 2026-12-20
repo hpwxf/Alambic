@@ -1181,3 +1181,29 @@ sur l'ancienne construction. Corrigé dans le lot :
 * le champ 1 de D-064 ne disait pas le besoin de sa révision.
 
 Les corrections n'ont pas été revues à nouveau.
+
+## Essai sur le module par la sonde (28g, en partie)
+
+2026-12-20, firmware `31aebbc-dirty` (l'état de 28ae), tout par `cargo probe`, sans le panneau ni oscilloscope : les fronts
+et les niveaux lus par la sonde, à chaque tick. Rapporté aux étapes de `TESTING.md` 9.3v :
+
+| Étape | Fait | Mesuré |
+|---|---|---|
+| 1, 2. horloge interne | `RATCHET` en `THRU` sur `CLK` à `x1`, `x4`, `x3`, `x24` et `/4` ; 97 BPM à `x4` pendant 60 s | aucun front perdu, écart d'un tick au plus ; dérive de 0,64 ms en une minute |
+| 3. horloge externe | carré de 516 ms (116 BPM) sur `TR1`, `PPB 1` à `x4`, `x1`, `x3`, `x24` et `/2`, `PPB 4` à `x4` et `x1` | toujours le bon nombre d'impulsions par période, la première sur le front (0 ms) |
+| 5. aucun pas perdu | la même horloge sur `TR1`, `CLKx24`, 10 min | 1 171 fronts, 28 117 impulsions, 24 exactement à chaque période |
+| 6. un nombre partagé | `G1` `NUM` sur `LENGTH` de deux `MELODY` et d'un `WEAVE`, mis à 16, 12, 5 | les trois bouclent sur la valeur |
+| 7. longueur d'une gate | `GATE` d'`ACIDITY` sur une `ENV` sur `CLKx4`, `HOLD` 20, 60, 100 ms ; puis 200 ms | gates de 21–22, 61–62, 101–102 ms ; à 200 ms, chaque pas frappé |
+| 8. modulation | `LFO` `SYNC CLK` `/4`, 120 BPM | période de 2 000 ms, de 0 à 4 999 mV |
+| 9. `S&H`, `VCA` | `S&H` de l'`LFO` sur `CLKx4` ; `VCA` de l'`LFO` ouvert par une `ENV` de 100 ms sur `CLK` | une valeur nouvelle toutes les 124 à 126 ms ; ouvert 88 à 101 ms, fermé 399 à 412 ms |
+| 10. sauvegarde | `cargo probe save`, horloge arrêtée, puis `load` ; `cargo probe slot check --slot 6 --rounds 20` | patch identique ; vingt tours justes, les six slots de l'ancien format toujours listés `?`, le patch joué inchangé |
+| 11. coût | `MELODY`, `WEAVE`, `ACIDITY`, `CONTOUR`, huit cases, 22 assignations sur les cases ; les mêmes sur les jacks | tick max 285 µs (`update` 72 µs en moyenne) ; 276 µs (61 µs) |
+
+Autres mesures, même séance : tick max 114 µs avec les réglages de départ ; `CONTOUR` relancé par sa propre `EOC`, des cycles
+de 42 ms ; quatre `WEAVE` à `x8` 538 µs, 689 µs sous l'économiseur d'écran ; quatre `CATALYST` 419 µs ; démos `electro`
+459 µs (594 µs sur 300 s sous l'économiseur, période de 990 à 1 010 µs), `ambient` 500 µs, `groove` 816 µs (lot 28af).
+
+Reste à faire, avec le panneau : les pages et les gestes (étapes 1, 2, 6 et 8 au panneau, 9.3c, 9.3k, 9.3o, 9.5 étape 6,
+9.5b), la remise à zéro de l'étape 4, le débranchement et la vitesse variable de l'étape 3, le CV d'un séquenceur externe
+figé après son front (étape 9), le panneau *Clock and cells* de la page web relié au module (étape 10), Rack.
+
