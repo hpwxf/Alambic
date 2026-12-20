@@ -29,8 +29,8 @@ use sequential_storage::cache::{Cache, Uncached};
 use sequential_storage::map::{MapConfig, MapStorage};
 
 use super::{
-    Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest, PatchSlot,
-    SlotContent, name_of, reads, rename_in,
+    FORMAT, Overflow, PATCH_SLOTS, PatchDirectory, PatchName, PatchOutcome, PatchRequest,
+    PatchSlot, SlotContent, name_of, rename_in,
 };
 use crate::engine::Engine;
 use crate::platform::{AnalogIn, AnalogOut, Clock, Controls, DigitalIn, Display};
@@ -291,7 +291,7 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
                 return self.clear_after_import();
             }
             let (patch, after) = after.split_at(len);
-            if patch.first().is_some_and(|&format| reads(format)) && name_of(patch).is_none() {
+            if patch.first() == Some(&FORMAT) && name_of(patch).is_none() {
                 return self.clear_after_import();
             }
             if !patch.is_empty() {

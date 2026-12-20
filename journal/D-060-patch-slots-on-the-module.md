@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-19 (last revision, [R-new-format-three](#r-new-format-three)) |
+| **Date** | 2026-12-20 (last revision, [R-new-one-format](#r-new-one-format)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28; [R-new-patches-left](#r-new-patches-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-format-three](#r-new-format-three): branch `shared-sources`, step 28 |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R-new-format-two](#r-new-format-two): branch `shared-sources`, step 28; [R-new-patches-left](#r-new-patches-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-format-three](#r-new-format-three), [R-new-one-format](#r-new-one-format): branch `shared-sources`, step 28 |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -98,10 +98,10 @@ does not have is passed over, one the patch does not have takes its default, and
 the cell free and counts as passed over (`PARTIAL`): a kind or a setting added later asks for no new format. A source a
 patch names is kept even when its port is gone, as an assignment's is; one the module cannot have becomes `OFF`.
 
-**The formats before** are still read, listed and renamed (`patch::reads`). Format 2 ([R-new-format-three](#r-new-format-three)) differs by its
-assignments, whose scale, shift and bounds become the operations that do the same (`modulation::ops::Shaping`). Format 1
-([R-new-format-two](#r-new-format-two)) has the same slots as 2 and ends with them; the clock and the cells are then as the module starts. A port set its setting there whatever shaping the assignment held (D-048): such an assignment is
-loaded as a port just picked, so the patch sounds as it did. A patch saved again is in format 3.
+**The formats before are not read** ([R-new-one-format](#r-new-one-format)): a patch of format 1 (version 0.8.0) or 2
+stays in its slot, listed `????`, and is neither loaded nor renamed; the firmware that wrote it still reads it. Such a patch
+moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
+`cargo probe save`, then loaded with this version's, which reads the files of every format (D-050).
 
 **Storage:** `oc_core::patch::PatchStore`, a `sequential-storage` map as `SettingsStore` is (D-028):
 
@@ -170,8 +170,9 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **The clock and the cells with their length rather than as values of fixed shape** ([R-new-format-two](#r-new-format-two)). Kinds of
   cells are the likeliest thing to be added; each would otherwise make every patch saved since unreadable to the
   firmware before, and need a format of its own.
-* **Format 1 read rather than shown unreadable** ([R-new-format-two](#r-new-format-two)). The slots are the same; what differs is
-  one rule on one kind of assignment, a few lines. The patches saved on modules are worth more than that.
+* **The formats before left to the probe's file rather than read on the module too**
+  ([R-new-one-format](#r-new-one-format)). Reading them took 2 KiB of ITCM, the older state of `WEAVE` included, under its alert by then (D-038), for patches that
+  can be brought over once, on a computer. [R-new-format-two](#r-new-format-two) had kept format 1 when it cost a few lines.
 * **The format raised rather than the meaning changed under the same number** ([R-new-format-two](#r-new-format-two)). An older
   firmware would play a shaped port unshaped without a word; it now shows the slot `????`.
 * **The format raised again rather than the operations written beside the old fields** ([R-new-format-three](#r-new-format-three)).
@@ -346,3 +347,17 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
 * A bound or a shift saved to the millivolt is rounded to the hundredth of a volt; the submenu only made such values.
 * A record of format 2, written by the code before, is kept beside format 1's
   (`crates/oc-core/tests/patches/format-2.record`).
+
+<a id="r-new-one-format"></a>
+
+### R-new-one-format — 2026-12-20: the formats before are no longer read
+
+* Asked for: the code of the older formats goes. Reverses that part of [R-new-format-two](#r-new-format-two) and
+  [R-new-format-three](#r-new-format-three); `patch::reads`, `FORMAT_SHAPED` and `FORMAT_PORTS_SET` go, and
+  `modulation::ops::Shaping` moves to the probe, which reads the files that hold it.
+* `FORMAT` stays 3, though format 2 was never released: numbered 2 again, it would take for its own a patch saved by a
+  firmware of this branch.
+* `WEAVE` no longer reads its beats saved before the accents either (D-058,
+  [R-new-older-ranks](D-058-notes-and-rhythm.md#r-new-older-ranks)).
+* The records of formats 1 and 2 stay as fixtures, of patches kept in their slot and not read
+  (`a_patch_of_an_older_format_is_kept_but_not_read`, `crates/oc-core/tests/patch.rs`).

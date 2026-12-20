@@ -39,7 +39,7 @@ pub mod voices;
 
 use core::fmt::Write as _;
 
-use self::pattern::{EarlierRanks, MAX_STEPS, Pattern, Ranks, Rhythm};
+use self::pattern::{MAX_STEPS, Pattern, Ranks, Rhythm};
 use self::timing::{
     Edge, GRID_NAMES, Grid, MAX_FLOW, MAX_GROUP, Plan, Schedule, Shape, TICKS_PER_PERIOD, Ticks,
     plan_loop, starts_with_fixed,
@@ -1866,13 +1866,8 @@ impl App for WeaveApp {
 
     /// Takes ranks saved by [`Self::save_state`] back.
     fn load_state(&mut self, bytes: &[u8]) -> Result<(), Refused> {
-        if let Ok(ranks) = postcard::from_bytes::<Ranks>(bytes) {
-            self.pattern.set_ranks(&ranks);
-        } else {
-            let earlier: EarlierRanks =
-                postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
-            self.pattern.set_earlier_ranks(&earlier);
-        }
+        let ranks: Ranks = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
+        self.pattern.set_ranks(&ranks);
         Ok(())
     }
 
@@ -2542,41 +2537,6 @@ mod tests {
         let [trig, _, accent, _] = tick(&mut app, true);
         assert!(trig > 0);
         assert_eq!(accent, 0, "step 2 plays without an accent");
-    }
-
-    #[test]
-    fn an_older_patch_brings_its_steps_back_with_accents_to_raise() {
-        use super::pattern::MAX_STEPS;
-        /// The ranks as a patch kept them before the accents.
-        #[derive(serde::Serialize)]
-        struct Before {
-            plays: [u8; MAX_STEPS],
-            ties: [u8; MAX_STEPS],
-            weights: [u8; MAX_STEPS],
-            durations: [u16; MAX_STEPS],
-        }
-        let before = Before {
-            plays: [3; MAX_STEPS],
-            ties: [4; MAX_STEPS],
-            weights: [5; MAX_STEPS],
-            durations: [6; MAX_STEPS],
-        };
-        let mut bytes = [0; 256];
-        let used = postcard::to_slice(&before, &mut bytes).unwrap().len();
-        let mut app = Standalone::new(WeaveApp::new());
-        app.load_state(&bytes[..used]).unwrap();
-        let ranks = app.pattern.ranks();
-        assert_eq!(ranks.plays, before.plays);
-        assert_eq!(ranks.durations, before.durations);
-        let accented = |app: &Standalone<WeaveApp>| {
-            let rhythm = app.with_inputs(&app.assigned()).rhythm;
-            (0..MAX_STEPS)
-                .filter(|&step| app.pattern.beat(step).accented(rhythm))
-                .count()
-        };
-        assert_eq!(accented(&app), 0, "none at ACCENTS 0 %, as at start");
-        app.set(ACCENTS, ParamValue::Number(100)).unwrap();
-        assert_eq!(accented(&app), MAX_STEPS, "ACCENTS acts on them");
     }
 
     #[test]

@@ -1683,8 +1683,9 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    a `[[global]]` per cell in use read as their pages do. `cargo probe global
    g1 value=8` changes both sequencers of step 6 at once. The web page's
    *Clock and cells*: the same values, one changed there heard at once, its
-   `KIND` changing the settings beside it. A patch saved by the firmware
-   before this one still loads, its clock and cells as the module starts.
+   `KIND` changing the settings beside it. A patch saved on the module by
+   version 0.8.0 reads `????`, `LOAD` not offered, and stays in its slot; the
+   file that version's `cargo probe save` made of it loads with this one's.
 11. The cost: four apps playing (`MELODY`, `WEAVE`, `ACIDITY`, `CONTOUR`),
    first on the jacks: a clock on TR1 for their `CLOCK`s and `GATE`s, eight
    settings assigned to the CV inputs; `cargo probe stats`. Then the same on

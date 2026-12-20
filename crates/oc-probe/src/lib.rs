@@ -17,6 +17,7 @@ pub mod patch;
 #[cfg(feature = "cli")]
 pub mod port;
 pub mod render;
+mod shaping;
 pub mod shared;
 pub mod slots;
 

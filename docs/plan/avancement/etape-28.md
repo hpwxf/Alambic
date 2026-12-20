@@ -23,6 +23,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-new-shared-sources` et `D-new-encoder-switches` | ✅ |
 | 28p | retouche demandée à l'usage : sur la page de modulation, `SRC`, `MODE` et `MODIFIERS:` nommés, les valeurs alignées à droite, les opérations dans une liste de trois lignes avec sa barre ; à droite, le signal des quatre dernières secondes avant (`IN`) et après (`OUT`) les opérations, avec son minimum et son maximum ; révisions de D-035, D-036, D-071 et `D-new-shared-sources` | ✅ |
 | 28q | demandé à la lecture de 28p : la page de modulation est dessinée par l'hôte, plus par chaque app ; rien ne change à l'écran ; révision de D-036 | ✅ |
+| 28r | demandé à l'usage : le module ne lit plus les patches des formats 1 et 2, la sonde lit toujours leurs fichiers ; révisions de D-050, D-058 et D-060 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -45,6 +46,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | revue de 28o | 310 608 o | 17 072 o | ≈ 12 752 o | 3 632 o | 57 816 o |
 | 28p | 311 576 o | 16 104 o | ≈ 12 688 o | 3 696 o | 57 816 o |
 | 28q | 311 432 o | 16 248 o | ≈ 12 712 o | 3 672 o | 57 816 o |
+| 28r | 309 412 o | 18 268 o | ≈ 12 712 o | 3 672 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -652,3 +654,23 @@ de plus pour ne rien préparer dessous. L'hôte s'en charge désormais : `App::a
   ne donne pas le sien.
 * **Coût** : 144 o de code en moins, 24 o de pile en plus. L'ITCM reste 136 o sous le seuil d'alerte.
 * Reste dans chaque app : ouvrir le sous-menu, le suivre et lire son entrée dans `update`.
+
+## Lot 28r — un seul format de patch sur le module
+
+Le module relisait les patches des formats 1 (version 0.8.0) et 2 (jamais publié, propre à cette branche). Ce code disparaît
+du firmware. `a_patch_of_an_older_format_is_kept_but_not_read` a été vu échouer sur l'ancien code, qui lisait encore le
+format 1.
+
+* **Un patch d'un ancien format** reste dans son emplacement, affiché `????` : ni chargé ni renommé, et rien de ce qui joue
+  ne change. S'il était le dernier chargé, le module démarre vide. Le firmware qui l'a écrit le relit toujours.
+* **Pour le reprendre** : le charger sur le module avant la mise à jour, l'enregistrer avec la `cargo probe save` de cette
+  version, puis le recharger avec la nouvelle. Le fichier TOML se lit toujours aux formats 1, 2 et 3 ; la conversion de
+  l'ancienne formule en opérations est passée dans la sonde (`oc-probe/src/shaping.rs`), avec ses tests.
+* **Le format reste 3** : renuméroté 2, il aurait lu de travers un patch enregistré par un firmware de cette branche.
+* **`WEAVE`** ne relit plus ses pas d'avant les accents. Aucun patch n'y perd : l'app s'appelait encore `RHYTHM` quand ils
+  sont arrivés, un nom qui n'est plus trouvé. Seule la démo `acid-jam` du simulateur web, renommée à la main, en dépendait
+  (`every_demo_builds` échouait). Son état a été converti par l'ancien code avant son retrait : ses 128 octets inchangés,
+  suivis des rangs d'accent, sans effet à `ACCENTS 0 %`.
+* **Gain** : 2 020 o de code. L'ITCM repasse au-dessus du seuil d'alerte, avec 18 268 o libres.
+* À dire dans le `CHANGELOG.md` de la prochaine version : les patches enregistrés sur le module par la 0.8.0 s'affichent
+  `????`, et comment les reprendre.

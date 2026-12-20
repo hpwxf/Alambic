@@ -124,18 +124,6 @@ impl Edits {
     }
 }
 
-/// The ranks as a patch kept them before the accents (journal/D-058,
-/// revision of 2026-12-16): read back with accent ranks drawn, so that
-/// `ACCENTS`, absent from such a patch and so at 0 %, accents none until
-/// it is raised.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-pub struct EarlierRanks {
-    plays: [u8; MAX_STEPS],
-    ties: [u8; MAX_STEPS],
-    weights: [u8; MAX_STEPS],
-    durations: [u16; MAX_STEPS],
-}
-
 /// The generator's state at start: `MELODY`'s, a fixed odd number.
 const SEED: u32 = 0x9E37_79B9;
 
@@ -385,23 +373,6 @@ impl Pattern {
                     .with_edit(ranks.edits.get(index)),
             };
         }
-    }
-
-    /// Takes ranks a patch kept before the accents back, drawing each
-    /// step's accent rank; the step reached and the draws to come stay.
-    pub fn set_earlier_ranks(&mut self, earlier: &EarlierRanks) {
-        let mut ranks = Ranks {
-            plays: earlier.plays,
-            ties: earlier.ties,
-            weights: earlier.weights,
-            durations: earlier.durations,
-            accents: [PLAIN; MAX_STEPS],
-            edits: Edits::NONE,
-        };
-        for accent in &mut ranks.accents {
-            *accent = self.accent_rank();
-        }
-        self.set_ranks(&ranks);
     }
 
     /// Takes `edited`'s beats, keeping the step reached and the draws to

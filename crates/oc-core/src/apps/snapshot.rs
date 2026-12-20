@@ -10,20 +10,16 @@
 //! its own state. A list is its count, then its entries.
 //!
 //! Then the settings of the clock, and a list of the cells other than as they
-//! start, each its number and its settings (journal/D-new-shared-sources). A
-//! patch of [`FORMAT_PORTS_SET`] ends with the slots, and until [`FORMAT`] an
-//! assignment held another shaping ([`ShapedEntry`]).
+//! start, each its number and its settings (journal/D-new-shared-sources).
 
 use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use crate::apps::param::ParamValue;
-use crate::modulation::ops::Shaping;
+use crate::modulation::Assign;
 use crate::modulation::pool::Owner;
 use crate::modulation::slots::slot_of;
-use crate::modulation::{Assign, Effect, Source};
 use crate::patch::record::{self, Record as _};
 use crate::patch::{
-    FORMAT, FORMAT_PORTS_SET, List, Malformed, NameKey, Overflow, PatchName, Reader, Restored,
-    Writer, reads,
+    FORMAT, List, Malformed, NameKey, Overflow, PatchName, Reader, Restored, Writer,
 };
 use crate::platform::CvChannel;
 use crate::shared::cell::{CellId, CellLine, CellSettings};
@@ -58,60 +54,6 @@ struct AssignEntry {
     assign: Assign,
 }
 
-/// A setting and the input it takes, before its signal went through
-/// operations.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct ShapedEntry {
-    param: NameKey,
-    input: Option<Source>,
-    effect: Effect,
-    shaping: Shaping,
-}
-
-/// The assignments of a slot, in the layout of their patch's format.
-#[derive(Debug, Clone, Copy)]
-enum AssignList<'a> {
-    /// [`FORMAT`]'s.
-    Now(List<'a, AssignEntry>),
-    /// As in [`FORMAT_SHAPED`], and whether a port in it always set its
-    /// parameter to the level it carried, whatever else the assignment held
-    /// ([`FORMAT_PORTS_SET`]).
-    Shaped(List<'a, ShapedEntry>, bool),
-}
-
-impl<'a> AssignList<'a> {
-    /// The next list of `reader`, of a patch of `format`.
-    fn read(reader: &mut Reader<'a>, format: u8) -> Result<Self, Malformed> {
-        Ok(if format == FORMAT {
-            Self::Now(reader.take_list()?)
-        } else {
-            Self::Shaped(reader.take_list()?, format == FORMAT_PORTS_SET)
-        })
-    }
-
-    /// Gives each to `take`, as it is meant now.
-    fn for_each(&self, mut take: impl FnMut(AssignEntry)) {
-        match self {
-            Self::Now(list) => list.iter().for_each(take),
-            Self::Shaped(list, ports_set) => list.iter().for_each(|entry| {
-                let bare = Assign::starting(entry.input);
-                let assign = match entry.input {
-                    Some(Source::Lane { .. }) if *ports_set => bare,
-                    _ => Assign {
-                        effect: entry.effect,
-                        ops: entry.shaping.ops(),
-                        ..bare
-                    },
-                };
-                take(AssignEntry {
-                    param: entry.param,
-                    assign,
-                });
-            }),
-        }
-    }
-}
-
 /// One slot of a patch, read and checked, its lists walked as often as the
 /// load needs.
 #[derive(Debug, Clone, Copy)]
@@ -120,19 +62,19 @@ struct SlotView<'a> {
     outputs: List<'a, OutputEntry>,
     inputs: List<'a, InputEntry>,
     params: List<'a, ParamEntry>,
-    assigns: AssignList<'a>,
+    assigns: List<'a, AssignEntry>,
     state: &'a [u8],
 }
 
 impl<'a> SlotView<'a> {
-    /// The next slot of `reader`, of a patch of `format`.
-    fn read(reader: &mut Reader<'a>, format: u8) -> Result<Self, Malformed> {
+    /// The next slot of `reader`.
+    fn read(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
         Ok(Self {
             app: reader.take()?,
             outputs: reader.take_list()?,
             inputs: reader.take_list()?,
             params: reader.take_list()?,
-            assigns: AssignList::read(reader, format)?,
+            assigns: reader.take_list()?,
             state: reader.take_bytes()?,
         })
     }
@@ -141,8 +83,7 @@ impl<'a> SlotView<'a> {
 /// The module's clock and cells of a patch, their records found but not read.
 #[derive(Debug, Clone, Copy)]
 struct SharedView<'a> {
-    /// The clock's, `None` for a patch that ends with the slots.
-    clock: Option<&'a [u8]>,
+    clock: &'a [u8],
     cells: Reader<'a>,
     count: u8,
 }
@@ -150,14 +91,7 @@ struct SharedView<'a> {
 impl<'a> SharedView<'a> {
     /// What is left of `reader` after the slots.
     fn read(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
-        if reader.is_empty() {
-            return Ok(Self {
-                clock: None,
-                cells: *reader,
-                count: 0,
-            });
-        }
-        let clock = Some(reader.take_bytes()?);
+        let clock = reader.take_bytes()?;
         let count = reader.take()?;
         let cells = *reader;
         for _ in 0..count {
@@ -343,23 +277,21 @@ impl AppHost {
     ///
     /// # Errors
     ///
-    /// [`Malformed`] for bytes that are not a patch of a format this firmware
-    /// [`reads`]; nothing has changed then.
+    /// [`Malformed`] for bytes that are not a patch of [`FORMAT`]; nothing has
+    /// changed then.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<Restored, Malformed> {
         let mut reader = Reader::new(bytes);
-        let format = reader.take::<u8>()?;
-        if !reads(format) {
+        if reader.take::<u8>()? != FORMAT {
             return Err(Malformed);
         }
         let _name: PatchName = reader.take()?;
         let focus = usize::from(reader.take::<u8>()?);
         // Every slot read and checked before anything changes.
-        let first = SlotView::read(&mut reader, format)?;
+        let first = SlotView::read(&mut reader)?;
         let mut views = [first; MAX_INSTANCES];
         for view in views.iter_mut().skip(1) {
-            *view = SlotView::read(&mut reader, format)?;
+            *view = SlotView::read(&mut reader)?;
         }
-        // Nothing is left of a patch of `FORMAT_PORTS_SET`.
         let shared = SharedView::read(&mut reader)?;
         let mut skipped = 0;
 
@@ -422,11 +354,8 @@ impl AppHost {
     /// Sets the module's clock and cells: how many it passed over, or links
     /// it let go of.
     fn restore_shared(&mut self, view: &SharedView<'_>) -> usize {
-        let mut skipped = 0;
-        if let Some(record) = view.clock {
-            skipped +=
-                ClockSettings::from_record(record).map_or(1, |clock| self.restore_clock(clock));
-        }
+        let mut skipped =
+            ClockSettings::from_record(view.clock).map_or(1, |clock| self.restore_clock(clock));
         for (cell, record) in view.cells() {
             skipped += CellSettings::from_record(record)
                 .map_or(1, |settings| self.restore_cell(cell, settings));
@@ -540,7 +469,7 @@ impl AppHost {
     fn restore_assigns(&mut self, position: usize, view: &SlotView<'_>) -> usize {
         let specs = self.slots[position].instance.app().param_specs();
         let mut skipped = 0;
-        view.assigns.for_each(|entry| {
+        for entry in view.assigns.iter() {
             let set = specs
                 .iter()
                 .position(|spec| NameKey::of(spec.name) == entry.param)
@@ -549,7 +478,7 @@ impl AppHost {
             if !set {
                 skipped += 1;
             }
-        });
+        }
         skipped
     }
 }

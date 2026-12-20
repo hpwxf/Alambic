@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-18 (last revision, [R17](#r17)) |
+| **Date** | 2026-12-20 (last revision, [R-new-older-ranks](#r-new-older-ranks)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean` |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean`; [R-new-older-ranks](#r-new-older-ranks): branch `shared-sources`, step 28 |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -423,3 +423,14 @@ through `save_state` / `load_state`, written as bytes in the file.
   uneven at each group's start, and even again at `GROUP 1`, where every gap was filled alike. It is now a solid
   line under the playhead's rows that stops above a plain bar's top: every bar stays apart; an accented bar, as tall
   as the line, still meets it.
+
+<a id="r-new-older-ranks"></a>
+
+### R-new-older-ranks — 2026-12-20: the beats saved before the accents are no longer read
+
+* Asked for, with the older formats of a patch (D-060,
+  [R-new-one-format](D-060-patch-slots-on-the-module.md#r-new-one-format)). Reverses that part of [R6](#r6).
+* The applet was still named `RHYTHM` when the accents came: a patch that holds the state of before names an applet that is
+  no longer found. Only the demo `acid-jam` of the browser's simulator held it under `WEAVE`, renamed by hand. Its state is
+  converted by the code that goes: the same beats, accent ranks drawn after them, none accented at its `ACCENTS 0 %`.
+* In a file renamed by hand too, such a state is refused, and said among what is skipped.

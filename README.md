@@ -663,7 +663,7 @@ assignment, an applet's own state (`MELODY`'s, `NOTES`' and `WEAVE`'s
 steps), the [clock](#the-modules-clock) and the [cells](#the-shared-cells),
 under a name. `PATCH SAVE/LOAD`, on the global settings page, lists
 them: `1 NAME`, `2 ----` for an empty slot, or `3 ????` for a patch this
-firmware cannot read (one a later firmware saved, or damaged).
+firmware cannot read (one of another format, or damaged; see below).
 The left encoder picks a slot, round the list, and its click goes back to the
 global page; the right encoder picks what to do with it, shown at the right
 of the line, `LOAD` first on a slot holding a patch, and its click does it (a
@@ -698,6 +698,13 @@ name, so a patch saved before a firmware update loads after it; a setting or
 an output the update removed or renamed is passed over, the output left at
 `OFF`, and the message says `IN PART`. The calibration and the system
 settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
+
+An update that changes the format of the patches, as the one after version
+0.8.0 does, shows those saved before as `????`. They stay in their slots: the
+firmware that wrote them still loads them. To bring one over, load it on the
+module before updating and save it to a file with the `cargo probe save` of
+that version; after the update, `cargo probe load` of the new version reads
+the file, whatever its format.
 
 The module keeps them in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its

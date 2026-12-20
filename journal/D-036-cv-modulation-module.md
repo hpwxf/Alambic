@@ -50,8 +50,8 @@ screen, and prepares the next frame of the one it draws. The choice is written o
 
 * `Effect`, `UNIT_MV`, `multiplied` (`MULT` on an integer value);
 * `Assign`: input, effect, operations; shaping, reading;
-* `Ops` (`modulation::ops`), the operations in their order, and `Shaping`, the formula of the patches saved before them
-  ([R-new-op-module](#r-new-op-module));
+* `Ops` (`modulation::ops`), the operations in their order ([R-new-op-module](#r-new-op-module)); the formula before them is
+  the probe's, for its older files (D-050);
 * `modulation::trace`, the input's signal over the last seconds: what its applet gathers on every tick (`Readings`) and
   the columns the drawing keeps (`Trace`, [R-new-trace-module](#r-new-trace-module));
 * `Rate`, a parameter's bounds, value at 0 V and volts-to-units ratio, for applets that describe their settings by it

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-050 |
-| **Date** | 2026-12-19 (last revision, [R-new-file-three](#r-new-file-three)) |
+| **Date** | 2026-12-20 (last revision, [R-new-file-keeps](#r-new-file-keeps)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R-new-file-two](#r-new-file-two): branch `shared-sources`, step 28; [R-new-file-three](#r-new-file-three): branch `shared-sources`, step 28 |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) with D-060; [R2](#r2) recorded on consolidation; [R3](#r3) with its fixes (issue #75); [R4](#r4) with D-029's R12 (issue #83); [R-new-file-two](#r-new-file-two): branch `shared-sources`, step 28; [R-new-file-three](#r-new-file-three), [R-new-file-keeps](#r-new-file-keeps): branch `shared-sources`, step 28 |
 | **Relations** | read and written by the probe (D-029) and its app model (D-043, D-045, D-046, D-048); adds to `App` an own state (`MELODY`'s steps, D-047; `NOTES`'s and `RHYTHM`'s, D-058); protocol 12; touches neither the calibration nor the system settings (D-027, D-028); the patch saved on the module itself in D-060; `-` named by D-054 |
 
 ## 1. Context
@@ -136,7 +136,9 @@ converted into each other.
 * **An opaque own state rather than hidden parameters.** The state stays the app's business and goes through a
   generic channel; the probe's path, already tested, serves the rest.
 * **`format = 1` brought up to date on reading rather than refused** ([R-new-file-two](#r-new-file-two)). Files are kept and
-  shared; the difference is one rule, applied once, in `Patch::from_toml`.
+  shared; the difference is one rule, applied once, in `Patch::from_toml`. Read on a computer, it costs the module nothing,
+  and the file is how a patch saved before comes to a firmware that no longer reads it (D-060,
+  [R-new-file-keeps](#r-new-file-keeps)).
 * **Pieces of 32 bytes rather than a free-length slice.** The requests carry no free-length slice.
 * **A piece for another target refused rather than starting the assembly again** ([R4](#r4)). A piece past offset
   0 cannot start a state; started again, it would be assembled after nothing and read as a whole.
@@ -228,3 +230,10 @@ patch saved on the module itself, a standing reserve, with the same content seri
 Follows D-035's revision of the same day. `scale`, `shift`, `min`, `max` and `effect` give way to `mode` and `ops`. A file
 of format 1 or 2 is read as the module reads a patch of those formats (D-060); a file that mixes both ways for one input is
 mistaken, and that input passed over. A tool of before refuses format 3, rather than load inputs without their shaping.
+
+<a id="r-new-file-keeps"></a>
+
+### R-new-file-keeps — 2026-12-20: the older files still read, by the probe alone
+
+Follows D-060's revision of the same day: the module no longer reads the formats before, the file still does. What turns a
+scale, a shift and two bounds into operations is the probe's (`crates/oc-probe/src/shaping.rs`).

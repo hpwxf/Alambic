@@ -313,5 +313,3 @@ cargo probe act weave reroll
 
 The beats (accents included) and the durations given are not parameters; `cargo probe save`
 writes them to a patch file as bytes and `cargo probe load` brings them back (journal/D-050).
-A patch saved before the accents brings its beats back with accents drawn:
-none at `ACCENTS 0%`, as such a patch sets it, more as `ACCENTS` rises.

@@ -14,8 +14,8 @@ use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
 use oc_core::patch::{
-    FORMAT, NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
-    PatchStore, name_of, rename_in, serve, start,
+    NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    PatchStore, SlotContent, name_of, rename_in, serve, start,
 };
 use oc_core::platform::{Button, CvChannel};
 use oc_core::shared::cell::{CellId, CellKind, CellSettings, LfoShape, Taking};
@@ -1012,144 +1012,54 @@ fn a_patch_saved_before_an_output_was_renamed_loses_its_route_alone() {
     assert_eq!(shared_kept(other.apps()).0.source, burst);
 }
 
-/// A patch captured by the firmware before format 2, by its own code:
-/// `MELODY`, and `SUPERSAW` with `NOTE` on `MELODY`'s `NOTE` under a shaping
-/// that format kept but did not apply, and `DETUNE` on `CV3`, shaped.
-const FORMAT_1: &[u8] = include_bytes!("patches/format-1.record");
-
-/// What is passed over in it: `SUPERSAW`'s `L/MONO` and `R/MONO`, named `L`
-/// and `R` since (journal/D-048). Nothing is lost, both being at `OFF`.
-const RENAMED_OUTPUTS: usize = 2;
+/// Patches captured by the firmwares of formats 1 and 2, by their own code
+/// (journal/D-060).
+const OLDER: [&[u8]; 2] = [
+    include_bytes!("patches/format-1.record"),
+    include_bytes!("patches/format-2.record"),
+];
 
 #[test]
-fn a_format_1_patch_sounds_as_before() {
-    assert_eq!(FORMAT_1[0], 1);
-    assert_eq!(name_of(FORMAT_1).unwrap().as_str(), "FORMAT ONE");
-    let mut engine = mock_engine(0);
-    assert_eq!(
-        engine.restore_patch(FORMAT_1).unwrap().skipped,
-        RENAMED_OUTPUTS
-    );
-
-    let host = engine.apps();
-    let specs = host.at(1).unwrap().param_specs();
-    let index = |name: &str| specs.iter().position(|spec| spec.name == name).unwrap();
-    // A port set the parameter to the level it carried, the shaping kept
-    // without effect (journal/D-048): what `SET` does, neutral.
-    let note = host.assign(1, index("NOTE")).unwrap();
-    assert_eq!(
-        note,
-        Assign {
-            input: Source::lane(0, 0),
-            effect: Effect::Set,
-            ..Assign::NONE
-        }
-    );
-    assert_eq!(note.reading(4_250), Some((4_250, Effect::Set)));
-    // A jack was shaped, and still is.
-    assert_eq!(
-        host.assign(1, index("DETUNE")).unwrap(),
-        Assign {
-            input: Some(Source::Jack(CvChannel::Three)),
-            effect: Effect::Mul,
-            ops: four_operations(),
-        }
-    );
-
-    // Saved again, it is of this format, its ports shaped as they say.
-    let saved = capture(&engine, "AGAIN");
-    assert_eq!(saved[0], FORMAT);
-    let before = all_kept(engine.apps());
-    let mut other = mock_engine(0);
-    assert_eq!(other.restore_patch(&saved).unwrap().skipped, 0);
-    assert_eq!(all_kept(other.apps()), before);
-}
-
-/// A patch captured by the firmware of format 2, by its own code: `MELODY`
-/// with `LENGTH` on `G1`, a number of 16, at half its scale; `SUPERSAW` with
-/// `NOTE` on `MELODY`'s `NOTE`, added at half its scale and 1 V up, and
-/// `DETUNE` on `CV3`, shaped by every field.
-const FORMAT_2: &[u8] = include_bytes!("patches/format-2.record");
-
-#[test]
-fn an_old_patch_shapes_as_before() {
-    // Format 1's, `a_format_1_patch_sounds_as_before`.
-    assert_eq!(FORMAT_2[0], 2);
-    assert_eq!(name_of(FORMAT_2).unwrap().as_str(), "FORMAT TWO");
-    let mut engine = mock_engine(0);
-    assert_eq!(engine.restore_patch(FORMAT_2).unwrap().skipped, 0);
-    let host = engine.apps();
-    let assign = |position: usize, name: &str| {
-        let specs = host.at(position).unwrap().param_specs();
-        let index = specs.iter().position(|spec| spec.name == name).unwrap();
-        host.assign(position, index).unwrap()
-    };
-    let half = Op::new(OpKind::Mult, 50);
-    let length = assign(0, "LENGTH");
-    assert_eq!(
-        length,
-        Assign {
-            ops: Ops::of(&[half]),
-            ..Assign::starting(Some(Source::Global(CellId::ALL[0])))
-        }
-    );
-    let note = assign(1, "NOTE");
-    assert_eq!(
-        note,
-        Assign {
-            input: Source::lane(0, 0),
-            effect: Effect::Add,
-            ops: Ops::of(&[half, Op::new(OpKind::Add, 100)]),
-        }
-    );
-    assert_eq!(note.reading(2_000), Some((2_000, Effect::Add)));
-    assert_eq!(
-        assign(1, "DETUNE"),
-        Assign {
-            input: Some(Source::Jack(CvChannel::Three)),
-            effect: Effect::Mul,
-            ops: four_operations(),
-        }
-    );
-    tick(&mut engine);
-    assert_eq!(length.number(&engine.apps().bus()), Some(8), "half of 16");
-
-    // Saved again, it is of this format.
-    let saved = capture(&engine, "AGAIN");
-    assert_eq!(saved[0], FORMAT);
-    let before = all_kept(engine.apps());
-    let mut other = mock_engine(0);
-    assert_eq!(other.restore_patch(&saved).unwrap().skipped, 0);
-    assert_eq!(all_kept(other.apps()), before);
-}
-
-#[test]
-fn a_format_1_patch_is_listed_renamed_and_loaded_from_the_store() {
+fn a_patch_of_an_older_format_is_kept_but_not_read() {
     let slot = PatchSlot::ALL[0];
-    let mut store = store();
-    assert_eq!(store.import(&bank_of(FORMAT_1)), Ok(true));
-    assert_eq!(
-        store.directory().unwrap().name(slot),
-        Some(PatchName::from_text("FORMAT ONE")),
-        "listed, not `????`"
-    );
-    let mut engine = mock_engine(0);
-    engine.request_patch(PatchRequest::Load(slot));
-    assert_eq!(
-        serve(&mut engine, Some(&mut store)),
-        Some(PatchOutcome::Partial),
-        "but for the outputs renamed since"
-    );
-    assert_eq!(engine.apps().at(1).unwrap().id(), AppId::Supersaw);
+    for (older, format) in OLDER.into_iter().zip(1..) {
+        assert_eq!(older[0], format);
+        assert_eq!(name_of(older), None);
+        let mut renamed = older.to_vec();
+        assert!(!rename_in(&mut renamed, &PatchName::from_text("NEW")));
+        assert_eq!(renamed, older, "left as it is");
 
-    let mut record = FORMAT_1.to_vec();
-    assert!(rename_in(&mut record, &PatchName::from_text("KEPT")));
-    assert_eq!(record[0], 1, "renamed as it is");
-    assert_eq!(name_of(&record).unwrap().as_str(), "KEPT");
+        let mut store = store();
+        assert_eq!(store.import(&bank_of(older)), Ok(true), "kept");
+        assert_eq!(
+            store.directory().unwrap().content(slot),
+            SlotContent::Unreadable,
+            "`????`"
+        );
 
-    // A name that does not read is refused in this format too.
-    record[1] = 11;
-    assert_eq!(store.import(&bank_of(&record)), Ok(false));
+        // Loaded, it says so and changes nothing of what plays.
+        let mut engine = rich_engine();
+        let before = (all_kept(engine.apps()), shared_kept(engine.apps()));
+        assert!(engine.restore_patch(older).is_err());
+        engine.request_patch(PatchRequest::Load(slot));
+        let outcome = serve(&mut engine, Some(&mut store));
+        assert_eq!(outcome, Some(PatchOutcome::Unreadable));
+        let after = (all_kept(engine.apps()), shared_kept(engine.apps()));
+        assert_eq!(after, before);
+
+        // The one the module starts with, it starts empty.
+        store.set_last(Some(slot)).unwrap();
+        let mut engine = bare_mock_engine_at_boot(0);
+        assert_eq!(
+            start(&mut engine, &mut store),
+            Started::Loaded(slot, PatchOutcome::Unreadable)
+        );
+        assert_eq!(engine.apps().at(0).unwrap().id(), AppId::Nothing);
+        assert!(
+            !store.load(slot).unwrap().unwrap().is_empty(),
+            "still there"
+        );
+    }
 }
 
 #[test]
