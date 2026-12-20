@@ -101,7 +101,8 @@ patch names is kept even when its port is gone, as an assignment's is; one the m
 **The formats before are not read** ([R-new-one-format](#r-new-one-format)): a patch of format 1 (version 0.8.0) or 2
 stays in its slot, listed `????`, and is neither loaded nor renamed; the firmware that wrote it still reads it. Such a patch
 moves to this firmware through a file: loaded on the module by the firmware that wrote it, saved with that version's
-`cargo probe save`, then loaded with this version's, which reads the files of every format (D-050).
+`cargo probe save`, then loaded with this version's, which reads the files of every format (D-050). The names changed since
+are not translated (D-048, [R-new-four-letters](D-048-internal-routing.md#r-new-four-letters); D-058): `README.md` lists those to write over in the file.
 
 **Storage:** `oc_core::patch::PatchStore`, a `sequential-storage` map as `SettingsStore` is (D-028):
 
@@ -117,7 +118,7 @@ moves to this firmware through a file: loaded on the module by the firmware that
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots; the chosen
 line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
 ([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
-cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: a later format, or a name
+cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another format, or a name
 it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
 action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor; the left one's leaves, the page for
 `GLOBAL`, the editor as `CANCEL` does (D-new-encoder-switches, [R-new-patches-left](#r-new-patches-left)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.

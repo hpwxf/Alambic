@@ -375,19 +375,29 @@ pub extern "C" fn oc_sim_keep_settings(len: u32) -> i32 {
 
 /// Keeps the patches in the flash image of the inbox's first `len` bytes
 /// (none when `len` is zero), and loads the last one, as at power-up.
-/// Returns 0 none, 1 loaded, 2 unreadable, -1 an image of the wrong size
-/// (nothing changed), -2 no module.
+/// Returns what [`patches_verdict`] makes of it, -1 for an image of the wrong
+/// size (nothing changed), -2 for no module.
 #[unsafe(no_mangle)]
 pub extern "C" fn oc_sim_keep_patches(len: u32) -> i32 {
     let image = inbox(len);
     with_sim(-2, |sim| {
         match sim.simulator().keep_patches_image(image.as_deref()) {
-            Ok(Started::Fresh) => 0,
-            Ok(Started::Loaded(..)) => 1,
-            Ok(Started::Failed(_)) => 2,
+            Ok(started) => patches_verdict(started),
             Err(_) => -1,
         }
     })
+}
+
+/// What the page is told of the patches a module started with: 0 none, 1 the
+/// last one loaded, 2 the store unreadable, 3 the last one alone, kept in its
+/// slot: another version's, most likely (journal/D-060).
+const fn patches_verdict(started: Started) -> i32 {
+    match started {
+        Started::Fresh => 0,
+        Started::Loaded(_, outcome) if outcome.loaded() => 1,
+        Started::Loaded(..) => 3,
+        Started::Failed(_) => 2,
+    }
 }
 
 /// Which images changed since the last call: bit 0 the settings, bit 1 the
@@ -462,6 +472,8 @@ pub extern "C" fn oc_sim_outbox() -> *const u8 {
 
 #[cfg(test)]
 mod tests {
+    use oc_core::patch::{PatchOutcome, PatchSlot};
+
     use super::*;
     use crate::sim::MAX_FRAMES;
 
@@ -585,6 +597,19 @@ mod tests {
             page.contains(&format!("const STATUS_MENU = {STATUS_MENU};")),
             "sim.js: STATUS_MENU is {STATUS_MENU}"
         );
+    }
+
+    #[test]
+    fn a_last_patch_that_does_not_read_is_said_on_the_page() {
+        let slot = PatchSlot::ALL[0];
+        let started = |outcome| patches_verdict(Started::Loaded(slot, outcome));
+        assert_eq!(patches_verdict(Started::Fresh), 0);
+        assert_eq!(started(PatchOutcome::Loaded), 1);
+        assert_eq!(started(PatchOutcome::Partial), 1);
+        assert_eq!(started(PatchOutcome::Unreadable), 3);
+        let page = include_str!("../../../web/sim/sim.js");
+        let line = page.lines().find(|line| line.starts_with("  patches: {"));
+        assert!(line.expect("the verdicts").contains(" 3: \""), "said there");
     }
 
     #[test]

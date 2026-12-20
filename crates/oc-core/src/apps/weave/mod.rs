@@ -2092,7 +2092,7 @@ mod tests {
     };
     use crate::acceleration::{Gain, Turn};
     use crate::apps::param::ParamValue;
-    use crate::apps::{App, InputSnapshot, TickContext};
+    use crate::apps::{App, InputSnapshot, Refused, TickContext};
     use crate::render_cache::RenderCache;
 
     /// A tick's context, for a frame drawn.
@@ -2537,6 +2537,24 @@ mod tests {
         let [trig, _, accent, _] = tick(&mut app, true);
         assert!(trig > 0);
         assert_eq!(accent, 0, "step 2 plays without an accent");
+    }
+
+    #[test]
+    fn beats_saved_before_the_accents_are_refused() {
+        let mut bytes = [0; 256];
+        let used = Standalone::new(WeaveApp::new())
+            .save_state(&mut bytes)
+            .unwrap();
+        // That state ended before the accent ranks and the edits, of which
+        // there are none here: a byte.
+        let before = used - super::MAX_STEPS - 1;
+        let mut app = Standalone::new(WeaveApp::new());
+        app.reroll();
+        let ranks = app.pattern.ranks();
+        assert_eq!(app.load_state(&bytes[..before]), Err(Refused::OutOfRange));
+        assert_eq!(app.pattern.ranks(), ranks, "the beats drawn stay");
+        assert_eq!(app.load_state(&bytes[..used]), Ok(()));
+        assert_ne!(app.pattern.ranks(), ranks);
     }
 
     #[test]

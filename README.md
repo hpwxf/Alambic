@@ -694,19 +694,39 @@ and so does the one the module loads at power-up.
 
 At power-up the module loads the patch last loaded or saved; with none, it
 starts with every slot empty, the app menu (`up` + `down`) a gesture away. Applets and settings are found again by
-name, so a patch saved before a firmware update loads after it; a setting or
-an output the update removed or renamed is passed over, the output left at
-`OFF`, and the message says `IN PART`. The calibration and the system
+name, so a patch saved before a firmware update loads after it, if its format
+is the same (below); a setting or an output the update removed or renamed is
+passed over, the output left at `OFF`, and the message says `IN PART`. The calibration and the system
 settings are never part of a patch. A save or a load rests the outputs for a few milliseconds while the flash is written.
 
 An update that changes the format of the patches, as the one after version
 0.8.0 does, shows those saved before as `????`. They stay in their slots: the
-firmware that wrote them still loads them. To bring one over, load it on the
-module before updating and save it to a file with the `cargo probe save` of
-that version; after the update, `cargo probe load` of the new version reads
-the file, whatever its format.
+firmware that wrote them still loads them. To bring one over:
 
-The module keeps them in the eleven 4 KiB sectors above its settings
+1. before the update, load it on the module and save it to a file with the
+   `cargo probe save` of that version;
+2. in the file, write the names changed since 0.8.0 as they are now, in a
+   slot's `app`, its `[slot.outputs]` and where another app reads its output
+   (`"1:BURST"`):
+
+   | App | In a file of 0.8.0 | Now |
+   |-----|--------------------|-----|
+   | `SUPERSAW` | `L/MONO`, `R/MONO` | `L`, `R` |
+   | `RATCHET`  | `BURST` | `BRST` |
+   | `ENTROPIC` | `RANDOM` | `RAND` |
+   | `RHYTHM`   | `TRIG`, `GATE`, `ACCENT`, `LOOP` | `WEAVE`, with `OUT1`, `OUT2`, `OUT3`, `OUT4` |
+
+3. after the update, load it with the new version's `cargo probe load`, which
+   reads the files of every format and lists what it passed over. From
+   `RHYTHM`, that is its beats and its `SKEW`: `WEAVE` draws beats of its own.
+
+VCV Rack and the simulators keep the patches of 0.8.0 in the same way, shown
+as `????`, and start empty if the last one is among them; that version has no
+command to turn them into files. For a patches image of a simulator, the
+`cargo xtask patches export` of commit `8e5a2c2` is the last that reads them;
+this one says `left out (unreadable)`.
+
+The module keeps its patches in the eleven 4 KiB sectors above its settings
 (`0x601F_4000`), the simulator in a file (`--patches`), VCV Rack in its
 patch. `cargo probe save` and `load` (below) still exchange a patch with a
 computer, as a TOML file. A patches image, the simulator's `--patches` file

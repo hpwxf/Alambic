@@ -1687,7 +1687,9 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
    *Clock and cells*: the same values, one changed there heard at once, its
    `KIND` changing the settings beside it. A patch saved on the module by
    version 0.8.0 reads `????`, `LOAD` not offered, and stays in its slot; the
-   file that version's `cargo probe save` made of it loads with this one's.
+   file that version's `cargo probe save` made of it loads with this one's,
+   its names changed as `README.md` ("Patches") says, with nothing skipped but
+   what it names.
 11. The cost: four apps playing (`MELODY`, `WEAVE`, `ACIDITY`, `CONTOUR`),
    first on the jacks: a clock on TR1 for their `CLOCK`s and `GATE`s, eight
    settings assigned to the CV inputs; `cargo probe stats`. Then the same on

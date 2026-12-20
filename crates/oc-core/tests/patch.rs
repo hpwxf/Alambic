@@ -14,7 +14,7 @@ use oc_core::modulation::ops::{MAX_OPS, Op, OpKind, Ops};
 use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::patch::store::{BANK_MAX, RECORD_MAX, Started};
 use oc_core::patch::{
-    NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
+    FORMAT, NameKey, PATCH_SLOTS, PatchBuffers, PatchName, PatchOutcome, PatchRequest, PatchSlot,
     PatchStore, SlotContent, name_of, rename_in, serve, start,
 };
 use oc_core::platform::{Button, CvChannel};
@@ -1055,11 +1055,26 @@ fn a_patch_of_an_older_format_is_kept_but_not_read() {
             Started::Loaded(slot, PatchOutcome::Unreadable)
         );
         assert_eq!(engine.apps().at(0).unwrap().id(), AppId::Nothing);
-        assert!(
-            !store.load(slot).unwrap().unwrap().is_empty(),
-            "still there"
-        );
+        // For the firmware that wrote it to start with again.
+        assert_eq!(store.load(slot).unwrap().unwrap(), older, "untouched");
+        assert_eq!(store.last().unwrap(), Some(slot));
     }
+}
+
+/// With nothing assigned, a patch reads the same in formats 2 and 3: only its
+/// first byte tells which firmware wrote it.
+#[test]
+fn a_patch_is_read_in_its_own_format_alone() {
+    let mut bytes = capture(&mock_engine(0), "PLAIN");
+    let mut engine = rich_engine();
+    let before = all_kept(engine.apps());
+    for format in [FORMAT - 2, FORMAT - 1, FORMAT + 1] {
+        bytes[0] = format;
+        assert!(engine.restore_patch(&bytes).is_err(), "format {format}");
+        assert_eq!(all_kept(engine.apps()), before, "format {format}");
+    }
+    bytes[0] = FORMAT;
+    assert!(engine.restore_patch(&bytes).is_ok());
 }
 
 #[test]

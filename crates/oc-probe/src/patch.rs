@@ -234,7 +234,7 @@ impl Patch {
             FORMAT_PORTS_SET => patch.set_by_ports(),
             other => {
                 return Err(format!(
-                    "format {other} is not this tool's ({FORMAT_PORTS_SET} or {FORMAT})"
+                    "format {other} is not this tool's ({FORMAT_PORTS_SET} to {FORMAT})"
                 ));
             }
         }

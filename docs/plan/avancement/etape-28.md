@@ -688,13 +688,33 @@ format 1.
 * **Un patch d'un ancien format** reste dans son emplacement, affiché `????` : ni chargé ni renommé, et rien de ce qui joue
   ne change. S'il était le dernier chargé, le module démarre vide. Le firmware qui l'a écrit le relit toujours.
 * **Pour le reprendre** : le charger sur le module avant la mise à jour, l'enregistrer avec la `cargo probe save` de cette
-  version, puis le recharger avec la nouvelle. Le fichier TOML se lit toujours aux formats 1, 2 et 3 ; la conversion de
+  version, remplacer dans le fichier les noms changés depuis (liste dans `README.md`, "Patches"), puis le recharger avec la
+  nouvelle. Le fichier TOML se lit toujours aux formats 1, 2 et 3 ; la conversion de
   l'ancienne formule en opérations est passée dans la sonde (`oc-probe/src/shaping.rs`), avec ses tests.
 * **Le format reste 3** : renuméroté 2, il aurait lu de travers un patch enregistré par un firmware de cette branche.
-* **`WEAVE`** ne relit plus ses pas d'avant les accents. Aucun patch n'y perd : l'app s'appelait encore `RHYTHM` quand ils
-  sont arrivés, un nom qui n'est plus trouvé. Seule la démo `acid-jam` du simulateur web, renommée à la main, en dépendait
+* **`WEAVE`** ne relit plus ses pas d'avant les accents. Un patch du module n'y perd rien : l'app s'appelait encore `RHYTHM`
+  quand ils sont arrivés, un nom qui n'est plus trouvé. Un fichier de la 0.8.0, où l'on écrit `WEAVE` à la main, y perd ses
+  pas, signalés comme passés : `WEAVE` garde les siens. Seule la démo `acid-jam` du simulateur web, renommée à la main, en dépendait
   (`every_demo_builds` échouait). Son état a été converti par l'ancien code avant son retrait : ses 128 octets inchangés,
   suivis des rangs d'accent, sans effet à `ACCENTS 0 %`.
 * **Gain** : 2 020 o de code. L'ITCM repasse au-dessus du seuil d'alerte, avec 18 268 o libres.
-* À dire dans le `CHANGELOG.md` de la prochaine version : les patches enregistrés sur le module par la 0.8.0 s'affichent
-  `????`, et comment les reprendre.
+* À dire dans le `CHANGELOG.md` de la prochaine version : les patches enregistrés par la 0.8.0, sur le module, dans Rack et
+  dans les simulateurs, s'affichent `????`, et comment les reprendre, avec les noms à changer dans le fichier.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : le code juste, aucun ancien patch perdu ni écrasé
+(120 000 enregistrements abîmés sans arrêt, les douze apps de la 0.8.0 essayées) ; deux points bloquants, trois à corriger,
+deux remarques, traités dans un commit à part, sauf l'arrondi d'un ancien décalage au centième de volt, gardé.
+
+* **Le chemin de reprise était incomplet** : quatre apps de la 0.8.0 ont changé de nom ou de sorties depuis, et leur fichier
+  se chargeait en partie (`SUPERSAW` muet). Le `README.md` donne les noms à changer ; essayé sur la démo `acid-jam` telle que
+  la 0.8.0 la livrait : seuls les pas de `RHYTHM` et son `SKEW` sont passés. Il dit aussi ce que deviennent les patches des
+  simulateurs et de Rack, que la 0.8.0 ne sait pas exporter.
+* **Quatre fautes que rien ne voyait** : un ancien patch abîmé ou oublié au démarrage
+  (`a_patch_of_an_older_format_is_kept_but_not_read` compare l'enregistrement entier et le dernier patch), un format plus
+  ancien accepté quand ses octets se lisent (`a_patch_is_read_in_its_own_format_alone`), un état de `WEAVE` ignoré sans le
+  dire (`beats_saved_before_the_accents_are_refused`).
+* **Le simulateur web annonçait « chargé »** un dernier patch illisible, donc un module vide sans un mot. La page le dit
+  désormais (`a_last_patch_that_does_not_read_is_said_on_the_page`, vu échouer d'abord).
+* **Des textes restés en arrière** : deux commentaires, D-060, le plan de l'étape, le message d'un format inconnu.

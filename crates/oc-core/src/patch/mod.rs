@@ -274,8 +274,8 @@ pub enum SlotContent {
     Empty,
     /// A patch this firmware reads, under its name.
     Patch(PatchName),
-    /// A record this firmware does not read: of a format it does not (a
-    /// later firmware's), or damaged. Not empty for all that: a `SAVE`
+    /// A record this firmware does not read: another format's (an earlier
+    /// firmware's or a later one's), or damaged. Not empty for all that: a `SAVE`
     /// asks before it writes over it (journal/D-060).
     Unreadable,
 }

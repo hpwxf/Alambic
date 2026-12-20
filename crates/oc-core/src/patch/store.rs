@@ -269,8 +269,8 @@ impl<F: NorFlash, B: DerefMut<Target = PatchBuffers>> PatchStore<F, B> {
     }
 
     /// Replaces every patch by those [`Self::export`] wrote: `false`, and
-    /// the store then empty, for bytes it did not write. A patch of a format
-    /// this firmware [`reads`] must have a name that reads too, or the bank is
+    /// the store then empty, for bytes it did not write. A patch of this
+    /// firmware's [`FORMAT`] must have a name that reads too, or the bank is
     /// not one it wrote; a patch of another format is kept as it is, for the
     /// firmware that wrote it, and listed as unreadable.
     ///
