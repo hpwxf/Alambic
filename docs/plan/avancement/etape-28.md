@@ -25,6 +25,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28q | demandé à la lecture de 28p : la page de modulation est dessinée par l'hôte, plus par chaque app ; rien ne change à l'écran ; révision de D-036 | ✅ |
 | 28r | demandé à l'usage : le module ne lit plus les patches des formats 1 et 2, la sonde lit toujours leurs fichiers ; révisions de D-050, D-058 et D-060 | ✅ |
 | 28s | retouche demandée à l'usage : l'échelle des traces de la page de modulation s'ajuste au signal ; révision de D-035 | ✅ |
+| 28t | retouche demandée à l'usage : `IN` et `OUT` ont chacun leur échelle ; révision de D-035 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -51,6 +52,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28p, sa revue | 309 848 o | 17 832 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28s | 310 068 o | 17 612 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28s, sa revue | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
+| 28t | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -748,7 +750,7 @@ moitié des quinze lignes. Les trois tests du plan et `the_page_traces_the_signa
 
 * **L'échelle entoure ce que les deux traces contiennent**, au demi-volt près, où que tombe 0 V : une entrée sur toute sa
   plage est dessinée de −3,5 à +7 V, et un LFO de 0 à 5 V prend toute la hauteur.
-* **Une seule échelle pour `IN` et `OUT`**, comme avant : un `MULT x0.50` se voit toujours d'un coup d'œil. Les deux
+* **Une seule échelle pour `IN` et `OUT`**, comme avant (une chacun depuis 28t) : un `MULT x0.50` se voit toujours d'un coup d'œil. Les deux
   ensemble prennent toute la hauteur : un `ADD` qui les éloigne beaucoup n'en laisse qu'une part à chacun.
 * **Un volt au moins** : le bruit d'un niveau fixe reste une ligne droite, au milieu à un quart de la hauteur près.
 * **0 V n'est plus toujours visible** : sans lui, pas de ligne pointillée ; les niveaux écrits au-dessus situent le signal.
@@ -776,3 +778,16 @@ remarques, tous traités dans un commit à part.
 * **Des textes inexacts** : le plus ample des deux signaux ne prend pas toute la hauteur si un `ADD` les éloigne ; le volt
   au moins manquait au `README.md` ; trois attentes de `TESTING.md` 9.3c ; une option de plus dans D-035, autant de volts par
   ligne pour les deux mais chacune autour de son signal.
+
+## Lot 28t — une échelle par trace
+
+Demande de l'usage, à la lecture de ce que coûtait l'échelle commune : `IN` et `OUT` ont chacun la leur, aux mêmes règles
+(demi-volts, un volt au moins, resserrée tard). `each_signal_has_its_own_scale` et
+`the_page_traces_the_signal_before_and_after_its_operations` ont été vus échouer sur l'échelle commune.
+
+* **Chaque trace prend toute sa hauteur**, quoi que les opérations fassent de l'autre : un `ADD` qui les éloigne, un `MULT`
+  qui réduit beaucoup `OUT`.
+* **En contrepartie**, un `MULT x0.50` ne se voit plus à la hauteur d'`OUT`, mais à ses niveaux et à la place de 0 V. Une
+  crête coupée par `MAX` se voit toujours.
+* **Coût** : aucun, la taille du code ne change pas. Deux écrans de référence changent.
+* Le commentaire du scénario `input_page` donnait de fausses plages depuis 28p : `IN` va de 0 à +5 V, `OUT` de +1 à +2,5 V.

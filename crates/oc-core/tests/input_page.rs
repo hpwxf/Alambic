@@ -257,21 +257,24 @@ fn the_page_traces_the_signal_before_and_after_its_operations() {
     assert!(ends(&frame, 9, "-3.2", "+4.8"));
     assert!(reads(&frame, "OUT", &FONT_4X6, Point::new(72, 33), false));
     assert!(ends(&frame, 33, "-0.6", "+2.5"));
-    let scale = -3_500..=5_000;
-    for (rows, low, high) in [(BEFORE, -3_200, 4_800), (AFTER, -600, 2_500)] {
+    let (before, after) = (-3_500..=5_000, -1_000..=2_500);
+    for (rows, scale, low, high) in [
+        (BEFORE, &before, -3_200, 4_800),
+        (AFTER, &after, -600, 2_500),
+    ] {
         let gaps = PANEL.filter(|&x| lit(&frame, x, rows.clone()).is_empty());
         assert_eq!(gaps.count(), 0);
         let (top, bottom) = reach(&frame, &rows);
-        assert!((top - row_of(high, &scale, &rows)).abs() <= 1, "{top}");
-        assert!((bottom - row_of(low, &scale, &rows)).abs() <= 1, "{bottom}");
+        assert!((top - row_of(high, scale, &rows)).abs() <= 1, "{top}");
+        assert!((bottom - row_of(low, scale, &rows)).abs() <= 1, "{bottom}");
     }
     // Cut flat: the top row lasts, where the ramp's only touches it.
-    let at_top = |rows: core::ops::RangeInclusive<i32>, level| {
+    let at_top = |rows: core::ops::RangeInclusive<i32>, scale, level| {
         PANEL
-            .filter(|&x| frame.pixel(x, row_of(level, &scale, &rows)))
+            .filter(|&x| frame.pixel(x, row_of(level, scale, &rows)))
             .count()
     };
-    assert!(at_top(AFTER, 2_500) > 2 * at_top(BEFORE, 4_800));
+    assert!(at_top(AFTER, &after, 2_500) > 2 * at_top(BEFORE, &before, 4_800));
 }
 
 #[test]
@@ -402,24 +405,26 @@ fn a_signal_fills_the_height_whatever_its_range() {
 }
 
 #[test]
-fn both_signals_share_one_scale() {
-    // 2 V, and what an operation makes of it: the scale holds both, so that
-    // each stands where the other shows it to be.
-    for (op, after, scale) in [
-        (Op::new(OpKind::Add, 300), 5_000, 2_000..=5_000),
-        (Op::new(OpKind::Add, -450), -2_500, -2_500..=2_000),
-        (Op::new(OpKind::Mult, 50), 1_000, 1_000..=2_000),
-        (Op::new(OpKind::Add, 800), 10_000, 2_000..=10_000),
+fn each_signal_has_its_own_scale() {
+    // Whatever an operation makes of the input, both fill their height: moved
+    // far up, made smaller or larger, turned over. Each has the dots of its
+    // own 0 V, or none.
+    for (op, high, dots) in [
+        (Op::new(OpKind::Add, 400), 1_000, None),
+        (Op::new(OpKind::Mult, 20), 5_000, Some(54)),
+        (Op::new(OpKind::Mult, 200), 5_000, Some(54)),
+        (Op::new(OpKind::Mult, -50), 5_000, Some(40)),
     ] {
         let mut engine = ratchet_page(jack(CvChannel::One, &[op]));
-        patch(&mut engine, CvChannel::One, 2_000);
-        run(&mut engine, SCALE_TICKS);
+        ramp(&mut engine, 0, high);
         let frame = screen(&mut engine);
-        for (rows, level) in [(BEFORE, 2_000), (AFTER, after)] {
-            let row = row_of(level, &scale, &rows);
-            // A column the dots of 0 V are not in.
-            assert_eq!(lit(&frame, 123, rows), [row], "{op:?}");
-        }
+        assert_eq!(reach(&frame, &BEFORE), (16, 30), "{op:?}");
+        assert_eq!(reach(&frame, &AFTER), (40, 54), "{op:?}");
+        let dotted = |rows: core::ops::RangeInclusive<i32>| {
+            rows.into_iter()
+                .find(|&y| PANEL.step_by(4).all(|x| frame.pixel(x, y)))
+        };
+        assert_eq!((dotted(BEFORE), dotted(AFTER)), (Some(30), dots), "{op:?}");
     }
 }
 

@@ -92,8 +92,8 @@ const TRACE_DROP: i32 = 21;
 /// From the bottom row of a trace to its top one.
 const TRACE_RISE: i32 = 14;
 
-/// What either end of a [`Scale`] is a multiple of: the traces stay put while
-/// the ends of the signal move a little.
+/// What either end of a [`Scale`] is a multiple of: a trace stays put while
+/// the ends of its signal move a little.
 const SCALE_STEP: MilliVolts = 500;
 
 /// How far past a step a level still counts as on it, less than a row of the
@@ -114,7 +114,7 @@ struct Place {
     top: i32,
 }
 
-/// The levels the bottom and the top row of the traces stand for.
+/// The levels the bottom and the top row of a trace stand for.
 #[derive(Clone, Copy)]
 struct Scale {
     low: MilliVolts,
@@ -304,7 +304,10 @@ impl AssignEditor {
         self.render_list(frame, assign, matches!(signal, Signal::Number(_)));
         match *signal {
             Signal::None => {}
-            Signal::Level(trace) => render_traces(frame, assign, trace),
+            Signal::Level(trace) => {
+                render_trace(frame, &BEFORE, trace, &Assign::NONE);
+                render_trace(frame, &AFTER, trace, assign);
+            }
             Signal::Number(read) => {
                 render_number(frame, &BEFORE, read);
                 render_number(frame, &AFTER, assign.ops.number(read));
@@ -376,27 +379,14 @@ fn draw_field(frame: &mut FrameBuffer, at: Point, value: &str, picked: bool) {
     text::draw(frame, value, at, style);
 }
 
-/// The signal `trace` holds, as it comes then once through `assign`'s
-/// operations, on one scale that holds both, so that they compare. It widens
-/// at once, and narrows only once the wide levels are long gone.
-fn render_traces(frame: &mut FrameBuffer, assign: &Assign, trace: &Trace) {
-    let read = trace.reach();
-    let scale = Scale::around(read.with(read.shaped(assign)));
-    render_trace(frame, &BEFORE, trace, &Assign::NONE, scale);
-    render_trace(frame, &AFTER, trace, assign, scale);
-}
-
 /// The signal `trace` holds at `place`, through `assign`'s operations: its
-/// name, its lowest and highest level, and its columns under them on `scale`,
-/// 0 V a dotted line when it is there. Each column goes from its lowest to
-/// its highest level, and on to the one before when they do not touch.
-fn render_trace(
-    frame: &mut FrameBuffer,
-    place: &Place,
-    trace: &Trace,
-    assign: &Assign,
-    scale: Scale,
-) {
+/// name, its lowest and highest level, and its columns under them, 0 V a
+/// dotted line when it is in sight. Its scale is its own, so that it fills its
+/// height whatever the other does: it widens at once, and narrows only once
+/// the wide levels are long gone. Each column goes from its lowest to its
+/// highest level, and on to the one before when they do not touch.
+fn render_trace(frame: &mut FrameBuffer, place: &Place, trace: &Trace, assign: &Assign) {
+    let scale = Scale::around(trace.reach().shaped(assign));
     let style = TextStyle::lit(&FONT_4X6);
     let name = Point::new(PANEL_LEFT, place.top);
     text::draw(frame, place.name, name, style);

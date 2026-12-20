@@ -4,9 +4,10 @@
 # past CV4 and the ports to the first free cell; its page opened, KIND turned
 # to LFO, which starts at 1 Hz, and left again. MODE ADD, then three
 # operations, each picked, its value turned and left: MULT x0.50, ADD +1.00V,
-# MAX +2.50V. Four seconds later: IN swings from -5 V to +5 V, OUT from
-# -1.5 V to +2.5 V, its crests cut flat by MAX; three operations in sight of
-# four lines, the scroll bar saying so, the value of MAX picked.
+# MAX +2.50V. Four seconds later: IN swings from 0 V to +5 V, OUT from +1 V
+# to +2.5 V, its crests cut flat by MAX, each over the whole height of its own
+# scale, 0 V out of sight on OUT's; three operations in sight of four lines,
+# the scroll bar saying so, the value of MAX picked.
 ticks 12600
 20  button up down
 60  button down down

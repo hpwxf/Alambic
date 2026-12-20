@@ -964,9 +964,8 @@ top edge shows the interval halved (and so do the repeats once the page is
 closed, by the left encoder's click), and at the bottom the cursor leaves the
 stroke that marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
 (a new `--` appears below), click it: the highlight goes to the value; turn it
-to `x0.50`: `IN` still reads +1.0, the whole of `OUT` comes down to +0.5, the
-interval about 71 ms. Both lines may move as it turns, for they share a scale
-fitted to the two.
+to `x0.50`: `IN` still reads +1.0, `OUT` +0.5, the interval about 71 ms. The line
+of `OUT` need not come down: each has its own scale, fitted to it.
 Click the left encoder: the highlight is back on `MULT`, the page still open.
 On the next line, `MAX` at +0.50V: still about 71 ms whatever the volt
 above. Turn both back to `--`, the lines closing up, and `MODE` to `MULT`
@@ -977,7 +976,8 @@ to the fourth, the bar at its left following. Then, none left and back to
 `ADD`, put an LFO on `CV2` and reopen the page: its wave enters from the right
 and fills the width in 4 s, its lowest and highest level written over it. It
 fills the height too: all of it but a row or two for an LFO over the inputs'
-whole range, at least half for one that swings over a volt (reopen the page
+whole range, at least half for one that swings over a volt, and `OUT` as much as
+`IN` whatever `MULT` or `ADD` you give it (reopen the page
 after changing its level: the scale narrows only 8 to 16 s later). Slow the LFO
 down to a cycle of 8 s: once the first is over, the scale, which the dotted 0 V
 line shows, stays put. A steady level is a still line about the middle, up to a
