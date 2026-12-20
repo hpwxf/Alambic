@@ -1078,4 +1078,20 @@ Les réglages `OUT1` à `OUT4` choisissaient ce que portait chaque sortie ; `1:O
 * **Patchs de cette branche** enregistrés avant ce lot : les sorties de `WEAVE` et de `CATALYST` reviennent à `OFF`, et le
   chargement dit `IN PART` ; les entrées qui les lisaient lisent ce que ce rang portait au départ. Aucune version publiée
   n'est touchée : la 0.8.0 n'avait ni l'une ni l'autre sous ce nom.
+* **Fichiers** enregistrés par la sonde de `master` : les sorties s'y lisent par leur nom, donc `OUT1` à `OUT4` sont
+  passées et listées, dans `[slot.outputs]`, dans `[slot.params]` et dans les liens des autres apps, qui gardent leur
+  source de départ. Les récupérer demande d'y écrire le nom du signal que chacune portait.
 * Le plus gros envoi de la sonde passe de la description de `WEAVE` à celle de `CONTOUR`, 1 366 octets pour 1 792 réservés.
+
+### Revue
+
+En contexte neuf, sur `c024ac5` : aucun défaut de comportement. Ancien et nouveau code comparés sur 38 passages de
+40 000 ticks (tous les signaux, horloges, resets, réglages et CV tirés au hasard, sorties forcées, apps remplacées) :
+identiques, à l'octet. Corrigé :
+
+* quatre des douze fautes essayées passaient tous les tests, des sorties des voix 3 et 4 échangées :
+  `each_voice_is_heard_on_its_ports` compare chaque sortie à sa voix, `each_port_follows_its_signal` fait monter `ACC3` et
+  `ACC4`, chacun seul ;
+* `loop_resets_notes_on_prime_s_first_step` passait sans `LOOP` : il compte les trois tours ;
+* le sort des fichiers de `master`, qui n'était pas dit (ci-dessus, D-068, D-073) ;
+* les lignes `CATALYST` et `WEAVE` du tableau des apps du `README.md`.

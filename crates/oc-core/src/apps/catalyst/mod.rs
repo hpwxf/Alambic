@@ -10,8 +10,9 @@
 //!
 //! Each signal has a port of its own ([`Signal`]): the lanes' hits, `TRG1` to
 //! `TRG4`, their accented hits, `ACC1` to `ACC4`, and `LOOP`, step 1 of
-//! `PRIME`'s loop. A signal is high from the clock's rising edge that reaches its step until the clock
-//! falls, so it needs no tempo and every pulse ends before the next.
+//! `PRIME`'s loop. A signal is high from the clock's rising edge that
+//! reaches its step until the clock falls, so it needs no tempo and every
+//! pulse ends before the next.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the input submenu of a setting that takes one.
@@ -1023,17 +1024,15 @@ mod tests {
         assert_eq!(Signal::at(PORTS.len()), None);
     }
 
-    #[test]
-    fn each_port_follows_its_signal() {
+    /// The ports high on each of the first five steps, four on the floor in
+    /// every lane, each as many steps late as its factor, accents from the
+    /// next lane.
+    fn high_by_step(factors: [i32; 4]) -> [Vec<&'static str>; 5] {
         let mut app = Standalone::new(CatalystApp::new());
-        // Lanes 1 to 3 four on the floor, lane 4 a step later, accents from
-        // the next lane: lanes 1 and 2 have one on step 1.
-        for lane in 0..3 {
-            app.set(Setting::Factor(lane).param(), ParamValue::Number(0))
+        for (lane, factor) in (0..).zip(factors) {
+            app.set(Setting::Factor(lane).param(), ParamValue::Number(factor))
                 .unwrap();
         }
-        app.set(Setting::Factor(3).param(), ParamValue::Number(1))
-            .unwrap();
         app.set(Setting::Accent.param(), ParamValue::Choice(1))
             .unwrap();
         let mut high = |clock| {
@@ -1045,16 +1044,30 @@ mod tests {
             let high = names.filter(|&(_, level)| level > 0);
             high.map(|(port, _)| port.name()).collect::<Vec<_>>()
         };
-        let mut steps = [(); 5].map(|()| {
+        [(); 5].map(|()| {
             let reached = high(true);
             assert!(high(false).is_empty(), "low with the clock");
             reached
-        });
+        })
+    }
+
+    #[test]
+    fn each_port_follows_its_signal() {
+        // A lane is accented where the next one hits too: 1 and 2 here.
+        let steps = high_by_step([0, 0, 0, 1]);
         assert_eq!(steps[0], ["TRG1", "TRG2", "TRG3", "ACC1", "ACC2", "LOOP"]);
         assert_eq!(steps[1], ["TRG4"]);
         assert!(steps[2].is_empty() && steps[3].is_empty());
-        // Step 5: hits, not accented after an accent, not the first.
-        steps[4].retain(|name| !name.starts_with("ACC3"));
+        // Step 5: hits, not accented after an accent, not the loop's first.
         assert_eq!(steps[4], ["TRG1", "TRG2", "TRG3"]);
+        // Then 3 alone, and 4 alone, whose next is 1.
+        let steps = high_by_step([0, 2, 1, 1]);
+        assert_eq!(steps[0], ["TRG1", "LOOP"]);
+        assert_eq!(steps[1], ["TRG3", "TRG4", "ACC3"]);
+        assert_eq!(steps[2], ["TRG2"]);
+        let steps = high_by_step([0, 2, 1, 0]);
+        assert_eq!(steps[0], ["TRG1", "TRG4", "ACC4", "LOOP"]);
+        assert_eq!(steps[1], ["TRG3"]);
+        assert_eq!(steps[2], ["TRG2"]);
     }
 }

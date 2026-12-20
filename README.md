@@ -333,8 +333,8 @@ goes to a jack or not.
 | `DIAGNOSTIC` | the I/O diagnostic screen; a development tool, its guide: [`crates/oc-core/src/apps/diagnostic/README.md`](crates/oc-core/src/apps/diagnostic/README.md) |
 | `SCOPE`      | a scrolling view of `CV1`, buffered to all four outputs; its guide: [`crates/oc-core/src/apps/scope/README.md`](crates/oc-core/src/apps/scope/README.md) |
 | `RATCHET`    | bursts of triggers on B after each rising edge on `TR1` (below) |
-| `CATALYST`   | four trigger lanes derived from one pattern, with accents, in the style of the Multi Repetitor: the four outputs each pick a lane, its accents or the loop's start (below) |
-| `WEAVE`      | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: triggers, gates, accents and a trigger per pass, for `NOTES` or any app to read (below) |
+| `CATALYST`   | four trigger lanes derived from one pattern, with accents, in the style of the Multi Repetitor: an output for each lane, for its accents and for the loop's start (below) |
+| `WEAVE`      | `MELODY`'s rhythm alone, each step's duration shared over a group of clock periods, in four voices, three derived from the first by `MODIFY`: an output for the trigger, the gate and the accent of each, for `NOTES` or any app to read (below) |
 | `TONE`       | a test tone at one pitch on the four outputs: a sine on A, a triangle on B, a sawtooth on C and a square on D; `NOTE` and `LEVEL`, the pitch played in the title as its nearest note and cents; its guide: [`crates/oc-core/src/apps/tone/README.md`](crates/oc-core/src/apps/tone/README.md) |
 | `SUPERSAW`   | seven detuned band-limited sawtooths around one pitch (below) |
 | `ACIDITY`    | one TB-303 style voice: a sawtooth or a pulse through a resonant diode ladder, a filter envelope, an accent and a slide, gated by `TR1` (below) |

@@ -2804,8 +2804,8 @@ mod tests {
         assert_eq!(first, ["TRG1", "GAT1", "ACC1", "TRG2"]);
     }
 
-    /// The voices differ, and each port follows its own: the levels are the
-    /// ones the host reads.
+    /// The voices differ, and each port follows its own voice's trigger, gate
+    /// or accent: the levels are the ones the host reads.
     #[test]
     fn each_voice_is_heard_on_its_ports() {
         let mut app = Standalone::new(WeaveApp::new());
@@ -2814,9 +2814,18 @@ mod tests {
         let mut heard: [Vec<bool>; PORTS.len()] = core::array::from_fn(|_| Vec::new());
         for ms in 0..3_200 {
             let levels = tick(&mut app, ms % 10 < 2);
+            let first = [app.trigger.open(), app.gate.open(), app.accent];
+            let [second, third, fourth] = app
+                .voices
+                .each_ref()
+                .map(|voice| [voice.trigger.open(), voice.gate.open(), voice.accent]);
+            let voices = [first, second, third, fourth];
             for (port, heard) in heard.iter_mut().enumerate() {
                 assert_eq!(app.level(port), Some(levels[port]), "{port} at {ms} ms");
-                heard.push(levels[port] > 0);
+                let high = levels[port] > 0;
+                let name = PORTS[port].name();
+                assert_eq!(high, voices.as_flattened()[port], "{name} at {ms} ms");
+                heard.push(high);
             }
         }
         for (port, one) in heard.iter().enumerate() {

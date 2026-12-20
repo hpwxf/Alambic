@@ -63,10 +63,14 @@ fn loop_resets_notes_on_prime_s_first_step() {
     let apps = engine.apps_mut();
     apps.set_input(1, 0, reads(Signal::Hits(0))).unwrap();
     apps.set_input(1, 1, reads(Signal::Loop)).unwrap();
+    let (mut passes, mut was) = (0, false);
     for ms in 0..(3 * 16 * 20) {
         tick(&mut engine, ms % 20 < 5);
         let catalyst = engine.app::<CatalystApp>();
-        if catalyst.outputs().get(Signal::Loop.port()) > 0 {
+        let first = catalyst.outputs().get(Signal::Loop.port()) > 0;
+        passes += u32::from(first && !was);
+        was = first;
+        if first {
             assert_eq!(catalyst.step(), Some(0));
             assert_eq!(
                 engine.app::<NotesApp>().sequence().position(),
@@ -75,4 +79,5 @@ fn loop_resets_notes_on_prime_s_first_step() {
             );
         }
     }
+    assert_eq!(passes, 3, "LOOP rises once a pass");
 }

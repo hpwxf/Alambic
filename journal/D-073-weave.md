@@ -455,4 +455,7 @@ that picked what they carried. An instance had at most four ports until then (D-
   has it to `OFF`, then the one wanted.
 * No alias: a patch of this branch that names `OUT1` to `OUT4` leaves the ports at `OFF` and loads `IN PART`; what read
   one of them by its rank reads `TRG1`, `GAT1`, `ACC1` or `TRG2`, what those ranks carried at start.
+* A file saved by `master`'s probe before this branch finds an output by its name: `OUT1` to `OUT4` in its outputs, its
+  parameters and the links of the other applets are passed over and listed, and a reader keeps its source of before. To
+  bring one over, write the name of the signal each carried, `TRG1`, `GAT1`, `ACC1` and so on, in their place.
 * The demos `acid-jam` and `duet` are converted, and play what they did.
