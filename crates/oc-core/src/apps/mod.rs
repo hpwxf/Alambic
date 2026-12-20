@@ -87,7 +87,7 @@ use crate::modulation::pool::{AssignMenu, AssignPool, Assignments, AssignmentsMu
 use crate::modulation::slots::slot_of;
 use crate::modulation::{Assign, Source};
 use crate::platform::{
-    BUTTONS, Button, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
+    BUTTONS, CV_CHANNELS, ControlEvents, CvChannel, ENCODERS, MilliVolts, TRIGGER_CHANNELS,
 };
 use crate::render_cache::RenderCache;
 use crate::shared::cell::{CellId, CellLine, CellSettings, Cells};
@@ -851,13 +851,6 @@ pub trait App: Any {
         }
     }
 
-    /// Whether a long press of the right encoder is the applet's own now
-    /// (a step editor, `MELODY`'s, `NOTES`' or `WEAVE`'s, draws the step
-    /// anew with it), rather than the freeze's (journal/D-049).
-    fn takes_long_right(&self) -> bool {
-        false
-    }
-
     /// Writes into `out` what the applet keeps beside its parameters and
     /// would lose in a fresh instance (`MELODY`'s steps), serialised by
     /// `postcard`: how many bytes, `None` for an applet with no such state
@@ -876,20 +869,6 @@ pub trait App: Any {
     fn load_state(&mut self, _bytes: &[u8]) -> Result<(), Refused> {
         Err(Refused::NoSuch)
     }
-
-    /// Whether the applet holds its random draws this tick: `true` while it
-    /// is frozen, so that it plays on what it drew before rather than
-    /// drawing anew (journal/D-049, revision of 2026-11-27). Called on every
-    /// slot before each [`Self::update`]. Nothing by default.
-    fn hold_draws(&mut self, _held: bool) {}
-
-    /// Takes from `edited`, a copy of itself the panel edited during a
-    /// freeze, what the parameter model and the host's assignments do not
-    /// carry:
-    /// the setting picked, an open submenu, `MELODY`'s steps (journal/D-049).
-    /// Its own running state (a step playing, a burst under way) stays.
-    /// Nothing by default.
-    fn adopt(&mut self, _edited: &dyn Any) {}
 }
 
 /// What the panel shows of an applet: its screen, or the page of one of its
@@ -926,25 +905,6 @@ impl dyn App {
     fn open_menu(&self) -> Option<&AssignMenu> {
         self.assign_menu().filter(|menu| menu.is_open())
     }
-}
-
-/// What a freeze leaves unpublished, then publishes on the live applet
-/// (journal/D-049): each parameter that differs, set as the probe would,
-/// twice round for the bounds one setting moves for another, and what the
-/// applet itself carries over ([`App::adopt`]). The host publishes the
-/// assignments, which it keeps (journal/D-056).
-fn adopt_edits(live: &mut dyn App, edited: &dyn App) {
-    for _ in 0..2 {
-        for index in 0..edited.param_specs().len() {
-            if let Some(value) = edited.get(index)
-                && live.get(index) != Some(value)
-            {
-                let _ = live.set(index, value);
-            }
-        }
-    }
-    let edited: &dyn Any = edited;
-    live.adopt(edited);
 }
 
 /// One of the applets the module can run.
@@ -1308,14 +1268,6 @@ pub struct AppHost {
     slots: [Slot; MAX_INSTANCES],
     /// Position of the instance with the focus.
     focus: usize,
-    /// While the panel is frozen, the slot frozen and the copy of its
-    /// instance the panel edits (journal/D-049).
-    edited: Option<(usize, Instance)>,
-    /// Whether a long press of the right encoder is under way, fired and not
-    /// yet released.
-    long_right: bool,
-    /// Whether the edits are published once that long press is released.
-    apply_on_release: bool,
     /// The level each lane of each slot published, for the others to read
     /// (journal/D-048): on the last tick between ticks, and during one, on
     /// this tick for the slots already updated.
@@ -1323,8 +1275,7 @@ pub struct AppHost {
     /// How many ticks late every instance sees its trigger inputs, whatever
     /// they read: a global setting (journal/D-053).
     trigger_delay: u8,
-    /// The CV assignments of every instance, and of the copy a freeze
-    /// edits (journal/D-056).
+    /// The CV assignments of every instance (journal/D-056).
     assigns: AssignPool,
     /// The slot that holds the arena's lease, until its instance is
     /// replaced (journal/D-062).
@@ -1343,9 +1294,6 @@ impl AppHost {
     pub const EMPTY: Self = Self {
         slots: [Slot::EMPTY; MAX_INSTANCES],
         focus: 0,
-        edited: None,
-        long_right: false,
-        apply_on_release: false,
         levels: [[0; CV_CHANNELS]; MAX_INSTANCES],
         trigger_delay: 0,
         assigns: AssignPool::new(),
@@ -1527,10 +1475,6 @@ impl AppHost {
         if slot.instance.app().id() == id {
             return true;
         }
-        if self.frozen() == Some(position) {
-            self.edited = None;
-            self.assigns.clear(Owner::EDITED);
-        }
         // Written into the slot rather than built beside it and moved in:
         // an instance and a slot as temporaries cost this frame as much
         // again (issue #38). Going nowhere first, the slot's outputs are
@@ -1710,14 +1654,7 @@ impl AppHost {
             return Err(Refused::NoSuch);
         }
         held.tell_inputs();
-        let inputs = held.inputs;
-        // The copy the panel edits during a freeze shows the same mode.
-        if let Some((at, copy)) = &mut self.edited
-            && *at == position
-        {
-            copy.app_mut().set_sourced(inputs.sourced());
-        }
-        Ok(inputs)
+        Ok(held.inputs)
     }
 
     /// The module's clock (journal/D-new-shared-sources).
@@ -1899,7 +1836,6 @@ impl AppHost {
         memory: &mut [i16],
     ) -> [Routed<Sound>; MAX_INSTANCES] {
         let mut input = *input;
-        let freezing = self.follow_freeze(&mut input);
         let mut quiet = input;
         quiet.silence_controls();
         let focused = self.focused_slot();
@@ -1907,7 +1843,6 @@ impl AppHost {
         let order = self.links().order();
         let delay = self.trigger_delay;
         let mut parts = [Routed::OFF; MAX_INSTANCES];
-        let edited = &mut self.edited;
         let pool = &mut self.assigns;
         let levels = &mut self.levels;
         let lease = &mut self.lease;
@@ -1920,13 +1855,7 @@ impl AppHost {
         let cells = input.bus.cells;
         for index in order {
             let slot = &mut self.slots[index];
-            let frozen = edited.as_ref().is_some_and(|(at, _)| *at == index);
-            // A frozen applet plays on without the panel; its copy takes it.
-            let mut seen = if index == focused && !frozen {
-                input
-            } else {
-                quiet
-            };
+            let mut seen = if index == focused { input } else { quiet };
             seen.bus = Bus::new(*levels, outputs).with_cells(cells);
             // An assignment names the jack it reads, not the input map
             // (journal/D-046): the pool reads the jacks as they come.
@@ -1934,7 +1863,6 @@ impl AppHost {
             slot.inputs.apply(&mut seen, clock, &mut slot.pulses);
             delay_triggers(&mut slot.history, &mut seen, delay);
             let app = slot.instance.app_mut();
-            app.hold_draws(frozen);
             let assigned = &mut pool.read_view(owner_at(index), &jacks, app);
             let params = if app.uses_memory() {
                 let granted = *lease.get_or_insert(index) == index;
@@ -1952,73 +1880,13 @@ impl AppHost {
                 params,
                 route: slot.route,
             };
-            if frozen && let Some((_, copy)) = edited.as_mut() {
-                let edited_seen = edited_input(&input, &seen, index == focused);
-                let app = copy.app_mut();
-                let assigned =
-                    &mut pool.read_overlay_view(owner_at(index), Owner::EDITED, &jacks, app);
-                app.update(&edited_seen, assigned);
-            }
-        }
-        // The copy is taken once the applet has had this tick's panel: what
-        // the press that freezes came with still reaches it.
-        if freezing {
-            // Its assignments are not copied: the copy sees the live
-            // one's, and what the panel changes goes over them
-            // (journal/D-056).
-            self.edited = Some((focused, self.slots[focused].instance.clone()));
         }
         parts
     }
 
-    /// The slot frozen, if the panel edits a copy of its applet
-    /// (journal/D-049).
-    #[must_use]
-    pub fn frozen(&self) -> Option<usize> {
-        self.edited.as_ref().map(|(at, _)| *at)
-    }
-
-    /// Follows the freeze's gesture on `input`, the panel's this tick: a long
-    /// press of the right encoder freezes the applet with the focus, unless
-    /// the applet takes it; the release of the next one publishes the edits.
-    /// The long press the freeze takes is forgotten from `input`. Whether
-    /// the freeze begins after this tick.
-    fn follow_freeze(&mut self, input: &mut InputSnapshot) -> bool {
-        let buttons = &mut input.buttons;
-        let panel_app = match &self.edited {
-            Some((_, copy)) => copy.app(),
-            None => self.focused(),
-        };
-        if buttons.long_pressed(Button::RightEncoder) && !panel_app.takes_long_right() {
-            buttons.forget_long(Button::RightEncoder);
-            self.long_right = true;
-            if self.edited.is_none() {
-                return true;
-            }
-            self.apply_on_release = true;
-        }
-        if self.long_right && !buttons.held(Button::RightEncoder) {
-            self.long_right = false;
-            if core::mem::take(&mut self.apply_on_release) {
-                self.apply_freeze();
-            }
-        }
-        false
-    }
-
-    /// Publishes what the panel edited during the freeze on the live
-    /// applet, and ends the freeze (journal/D-049).
-    pub fn apply_freeze(&mut self) {
-        if let Some((at, copy)) = self.edited.take() {
-            adopt_edits(self.slots[at].instance.app_mut(), copy.app());
-            self.assigns.publish(Owner::EDITED, owner_at(at));
-        }
-        self.apply_on_release = false;
-    }
-
-    /// Draws the screen of the instance with the focus, the copy the panel
-    /// edits while it is frozen: the arena `memory` to read if it holds the
-    /// lease (journal/D-062), the render `cache` to use (journal/D-071).
+    /// Draws the screen of the instance with the focus: the arena `memory` to
+    /// read if it holds the lease (journal/D-062), the render `cache` to use
+    /// (journal/D-071).
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
@@ -2027,38 +1895,15 @@ impl AppHost {
         cache: &mut RenderCache,
     ) {
         let lent = (self.lease == Some(self.focus)).then_some(memory);
-        match &self.edited {
-            Some((at, copy)) if *at == self.focus => {
-                copy.app().draw(
-                    frame,
-                    context,
-                    &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
-                    lent,
-                    cache,
-                );
-            }
-            _ => self.focused().draw(
-                frame,
-                context,
-                &self.assigns.view(owner_at(self.focus)),
-                lent,
-                cache,
-            ),
-        }
+        let assigned = self.assigns.view(owner_at(self.focus));
+        self.focused().draw(frame, context, &assigned, lent, cache);
     }
 
-    /// Works toward the next frame of the instance with the focus, the copy
-    /// the panel edits while it is frozen: whether it is ready to draw.
+    /// Works toward the next frame of the instance with the focus: whether it
+    /// is ready to draw.
     pub fn prepare(&self, cache: &mut RenderCache) -> bool {
-        match &self.edited {
-            Some((at, copy)) if *at == self.focus => copy.app().make_ready(
-                &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
-                cache,
-            ),
-            _ => self
-                .focused()
-                .make_ready(&self.assigns.view(owner_at(self.focus)), cache),
-        }
+        self.focused()
+            .make_ready(&self.assigns.view(owner_at(self.focus)), cache)
     }
 
     /// The slot that holds the arena's lease, if any (journal/D-062).
@@ -2071,21 +1916,7 @@ impl AppHost {
 /// The owner of the pool's entries for the instance at `index`, below
 /// [`MAX_INSTANCES`].
 fn owner_at(index: usize) -> Owner {
-    Owner::instance(index).unwrap_or(Owner::EDITED)
-}
-
-/// What the copy of a frozen applet sees: the panel, when it has the focus,
-/// and the inputs `seen` gives the live one, but no trigger and no time, so
-/// that it neither steps nor draws (journal/D-049).
-fn edited_input(panel: &InputSnapshot, seen: &InputSnapshot, focused: bool) -> InputSnapshot {
-    let mut copy = *seen;
-    if focused {
-        copy.controls = panel.controls;
-        copy.buttons = panel.buttons;
-    }
-    copy.triggers = [false; TRIGGER_CHANNELS];
-    copy.elapsed_micros = 0;
-    copy
+    Owner::instance(index).unwrap_or(Owner::FIRST)
 }
 
 /// The level each [`PortSignal::Cv`] port among `ports` carries, as `app`

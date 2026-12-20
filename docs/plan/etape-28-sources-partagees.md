@@ -90,8 +90,8 @@ elle-même et les suivantes.
   clic gauche.
 - Réalisation : le sous-menu vit dans l'applet, donc `AssignMenu::follow` dépose la demande dans `AssignPool`, que
   l'`Engine` lit après `update` pour ouvrir la page. Aucune applet à modifier, sauf `RATCHET`, dont le clic gauche
-  lance une rafale même sous-menu ouvert : il ne le fera plus dans ce cas. Pendant un freeze, le geste est sans effet,
-  comme l'accès aux autres pages (D-049).
+  lance une rafale même sous-menu ouvert : il ne le fera plus dans ce cas. Pendant un freeze, le geste était sans effet,
+  comme l'accès aux autres pages (D-049), jusqu'au retrait du freeze (28v).
 - Page de routage : après les jacks viennent `CLK`, `RST`, les cases utilisables, puis les ports. Sur une ligne `CLK`,
   le facteur est une place de l'encodeur gauche, juste après la source.
 - **Un rôle par encodeur, partout** (28i, D-new-encoder-switches) : le droit tourné change la valeur, cliqué entre ou
@@ -137,6 +137,7 @@ revue en contexte neuf après chaque lot. Identifiants de journal provisoires, p
 | 28s | Retouche demandée à l'usage : l'échelle verticale des deux traces de la page de modulation s'ajuste à ce qu'elles contiennent, où que tombe 0 V, au lieu de ±5 V ou ±10 V ; une seule échelle pour les deux ; révision de D-035 | `a_signal_fills_the_height_whatever_its_range`, `both_signals_share_one_scale`, `a_steady_level_is_a_still_line_in_the_middle`, `a_signal_slower_than_the_page_does_not_shake_the_scale` ; sur le module, `TESTING.md` 9.3c |
 | 28t | Retouche demandée à l'usage : `IN` et `OUT` ont chacun leur échelle, au lieu d'une pour les deux ; révision de D-035 | `each_signal_has_its_own_scale`, à la place de `both_signals_share_one_scale` ; sur le module, `TESTING.md` 9.3c |
 | 28u | Retouche demandée à l'usage : sur la page de modulation, la ligne choisie est allumée en entier, comme dans les listes des apps ; une flèche devant la valeur annonce que le clic droit mène plus loin (la valeur d'une opération, la page d'une case) ; sur la valeur, elle seule est allumée, précédée d'un symbole haut-bas ; les gestes ne changent pas ; révision de D-035 | `the_cursor_is_the_whole_line_then_the_value_alone`, `an_arrow_shows_where_the_right_click_goes_on` ; sur le module, `TESTING.md` 9.3c |
+| 28v | Demandé à l'usage, à juger sur la mémoire rendue, puis gardé : le freeze est retiré ; l'appui long de l'encodeur droit ne fait plus rien hors des éditeurs de pas, où il retire toujours le pas au hasard ; le clic droit reste au relâchement ; D-049 abandonnée, révisions de D-021, D-043, D-047, D-054, D-056, D-058 et D-062 | `a_long_press_outside_an_editor_changes_nothing`, `a_long_press_in_a_step_editor_draws_the_step_anew`, `a_short_right_click_acts_on_its_release_and_a_long_one_does_not` ; sur le module, `TESTING.md` 9.3k |
 
 ## Fichiers principaux
 

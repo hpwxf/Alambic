@@ -45,8 +45,7 @@ label and value), moved by `TRANSPOSE`,
 quantised to `SCALE` from `ROOT` (`FREE` to the cent), placed by `OCTAVE`;
 `CHANGE` redraws a step as the clock reaches it, by `JUMP`'s rule; `CH1` and
 `CH2` carry `CHORD`, inverted by `INVERT`. At start `NOTES` draws the same
-eight notes as `MELODY`. While the app is frozen (README; journal/D-049),
-the clock draws nothing until the edits are published.
+eight notes as `MELODY`.
 
 ## Settings
 
@@ -75,8 +74,7 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
 `NOTES` in the title. The left encoder picks a step; the right encoder moves
 its note to the next or previous note of the scale, within the window; a
 click on the right encoder draws a new note for that step alone, and so
-does a long press, which there does not freeze the applet. Another left
-click leaves.
+does a long press. Another left click leaves.
 
 ## CV inputs
 

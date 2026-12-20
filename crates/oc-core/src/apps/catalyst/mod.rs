@@ -725,15 +725,6 @@ impl App for CatalystApp {
     /// Nothing to compute: the lanes follow the settings.
     fn start(&mut self, _: &Blank) {}
 
-    /// Keeps, after a freeze, the setting picked and the input submenu
-    /// (journal/D-049); the settings come back as parameters.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
-
     fn id(&self) -> AppId {
         AppId::Catalyst
     }

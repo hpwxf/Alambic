@@ -20,9 +20,8 @@ use crate::apps::{InputSnapshot, TickContext};
 use crate::audio::{Route, Routed};
 use crate::buttons::{ButtonEvents, ButtonReader};
 use crate::calibration::Calibration;
-use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
+use crate::framebuffer::FrameBuffer;
 use crate::gfx::controls::instance_marks;
-use crate::gfx::{self, Ink};
 use crate::global::{GlobalOutcome, GlobalPage};
 use crate::menu::{Menu, MenuEntry, MenuOutcome};
 use serde::{Deserialize, Serialize};
@@ -736,10 +735,7 @@ where
     /// On the settings screen the chord leaves without keeping the draft,
     /// rather than opening the menu over it.
     fn route_panel(&mut self, snapshot: &InputSnapshot, wired: [i8; 2]) {
-        // While the panel is frozen it edits the applet shown, and nothing
-        // else: no menu, no other applet, no routing page (journal/D-049).
-        let frozen = self.apps.frozen().is_some();
-        if snapshot.buttons.menu_chord() && !frozen {
+        if snapshot.buttons.menu_chord() {
             match self.screen {
                 Screen::Menu
                 | Screen::Replace
@@ -800,7 +796,6 @@ where
             // page, and closes it again (journal/D-046, revision of
             // 2026-11-26). A long `down` opens the global settings page,
             // and closes it again (journal/D-054).
-            Screen::App if frozen => {}
             Screen::App => {
                 self.move_focus(&snapshot.buttons);
                 if snapshot.buttons.long_pressed(Button::Up) {
@@ -936,11 +931,6 @@ where
                 self.apps
                     .render(frame, &context, memory, &mut self.render_cache);
                 instance_marks(frame, self.apps.occupied(), self.apps.focus());
-                // The title bar in inverse video while the panel edits a copy
-                // of the applet that plays (journal/D-049).
-                if self.apps.frozen() == Some(self.apps.focus()) {
-                    gfx::fill_rect(frame, 0, 0, WIDTH_I32, ROW_HEIGHT, Ink::Invert);
-                }
             }
         }
         true

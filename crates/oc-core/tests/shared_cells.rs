@@ -1569,29 +1569,6 @@ fn ratchet_fires_no_burst_from_its_submenu() {
 }
 
 #[test]
-fn a_freeze_opens_no_cell() {
-    let mut engine = mock_engine(0);
-    engine.select_app(AppId::Supersaw);
-    set_cell(&mut engine, 0, lfo(LfoShape::Sine));
-    assign(&mut engine, 0, "NOTE", 0, Effect::Add);
-    hold(&mut engine, Button::RightEncoder);
-    assert_eq!(engine.apps().frozen(), Some(0));
-    click(&mut engine, Button::RightEncoder);
-    click(&mut engine, Button::RightEncoder);
-    run(&mut engine, 50);
-    assert!(!engine.shared_is_open());
-    assert_eq!(engine.apps().frozen(), Some(0));
-    // Published, the gesture is back, and the one made meanwhile forgotten.
-    click(&mut engine, Button::LeftEncoder);
-    hold(&mut engine, Button::RightEncoder);
-    assert_eq!(engine.apps().frozen(), None);
-    assert!(!engine.shared_is_open());
-    click(&mut engine, Button::RightEncoder);
-    click(&mut engine, Button::RightEncoder);
-    assert!(engine.shared_is_open());
-}
-
-#[test]
 fn a_row_of_the_routing_page_offers_the_cells_and_opens_them() {
     let mut engine = ratchet_on(InputSource::Jack(0));
     set_cell(&mut engine, 0, number(4));

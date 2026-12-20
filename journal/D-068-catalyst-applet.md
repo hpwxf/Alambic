@@ -96,7 +96,7 @@ Usage details (settings, ranges, controls, screen) are in the guide, `crates/oc-
 This field keeps the choices.
 
 **An applet `CATALYST`**, `AppId::Catalyst`, in the `TRIGGERS` category after `RATCHET`, in
-`oc_core::apps::catalyst`. Deterministic: no draw, nothing held by a freeze, no state of its own in a patch.
+`oc_core::apps::catalyst`. Deterministic: no draw, no state of its own in a patch.
 
 **Inputs**: `CLOCK` (`TR1`), `RESET` (`TR2`). A rising edge on `CLOCK` reaches the next step; on `RESET`, it arms:
 the next clock plays step 1.

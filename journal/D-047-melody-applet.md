@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-047 |
-| **Date** | 2026-12-06 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-20 (last revision, [R-new-long-press-free](#r-new-long-press-free)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)) |
-| **Relations** | adds an applet to D-043's registry and a category to D-021's menu; inputs and outputs routed by D-046; CV inputs through `oc_core::modulation` (D-036, D-045); outputs as held millivolts (D-005, D-033); rounding to the millivolt left to D-041; tempo taken from Ratchet (D-032); right long press taken by D-049's freeze; steps saved in the patch by D-050; step duration and the `CHANGE` renaming in D-058 |
+| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)); [R-new-long-press-free](#r-new-long-press-free): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Relations** | adds an applet to D-043's registry and a category to D-021's menu; inputs and outputs routed by D-046; CV inputs through `oc_core::modulation` (D-036, D-045); outputs as held millivolts (D-005, D-033); rounding to the millivolt left to D-041; tempo taken from Ratchet (D-032); the right click on release of D-049; steps saved in the patch by D-050; step duration and the `CHANGE` renaming in D-058 |
 
 ## 1. Context
 
@@ -158,7 +158,7 @@ seventh, suspended, octaves), a three-state inversion. Scales without thirds of 
 
 * two-field rows (`KEY`, `CHORD`); the left encoder walks the fields one by one ([R1](#r1));
 * editing a step goes through the inverted projection, as the walk does ([R2](#r2));
-* outside the editor, the right long press is the freeze (D-049);
+* outside the editor, the right long press does nothing ([R-new-long-press-free](#r-new-long-press-free));
 * an options page for the app is still to do. It cannot open from `down`, which belongs to the panel since D-046
   ([R8](#r8)).
 
@@ -321,3 +321,9 @@ which takes it over.
 * Since D-046, `up` and `down` belong to the panel: a short press moves the focus, a long press on `down` opens the
   global settings page (D-054). The module comment of `melody/mod.rs` already said so.
 * The options page stays to do, with another gesture; the text in force no longer names `down`.
+
+<a id="r-new-long-press-free"></a>
+
+### R-new-long-press-free — 2026-12-20: the right long press is free outside the editor
+
+* It was the freeze, which is gone (D-049). In the editor it still draws a new note ([R1](#r1)).

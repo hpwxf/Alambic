@@ -939,9 +939,6 @@ pub struct WeaveApp {
     assign_menu: AssignMenu,
     /// The group under way and which of its steps have started.
     schedule: Schedule,
-    /// Whether the draws at the clock are held, the applet frozen
-    /// (journal/D-049, revision of 2026-11-27).
-    holding: bool,
     /// Whether the step `TRIG` pulsed for last, the last that played, was
     /// accented as it played: `ACCENT` holds it over the rests, even if
     /// that step is redrawn meanwhile. Not before any step plays.
@@ -991,7 +988,6 @@ impl WeaveApp {
                 tempo: Tempo::new(),
                 assign_menu: AssignMenu::new(),
                 schedule: Schedule::ARMED,
-                holding: false,
                 accent: false,
                 trigger: Gate::SHUT,
                 clock_high: 0,
@@ -1121,16 +1117,6 @@ impl WeaveApp {
         settings
     }
 
-    /// The chance a step reached is redrawn with: none while the draws are
-    /// held.
-    const fn chance(&self, latched: &Settings) -> u8 {
-        if self.holding {
-            0
-        } else {
-            latched.chance_percent
-        }
-    }
-
     /// Arms the pattern: the next clock starts a group on the first step,
     /// the rest of the group under way abandoned.
     fn arm(&mut self) {
@@ -1156,7 +1142,7 @@ impl WeaveApp {
         let Edge::Starts { skipped, first } = self.schedule.edge(length) else {
             return;
         };
-        let chance = self.chance(&latched);
+        let chance = latched.chance_percent;
         for step in skipped.filter(|&step| step < length) {
             self.reach(step, chance);
         }
@@ -1300,7 +1286,7 @@ impl WeaveApp {
             // The loop shrank under the group: the next edge goes on.
             return;
         }
-        self.reach(step, self.chance(&latched));
+        self.reach(step, latched.chance_percent);
         if plan.length(index) == 0 {
             return;
         }
@@ -1869,29 +1855,6 @@ impl App for WeaveApp {
         let ranks: Ranks = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
         self.pattern.set_ranks(&ranks);
         Ok(())
-    }
-
-    /// Frozen, the clock plays the beats as they were drawn.
-    fn hold_draws(&mut self, held: bool) {
-        self.holding = held;
-    }
-
-    /// The editor's long press draws a step's beat anew: it is not the
-    /// freeze's (journal/D-049).
-    fn takes_long_right(&self) -> bool {
-        self.editing.is_some()
-    }
-
-    /// Keeps, after a freeze, the beats the panel edited or drew on the
-    /// copy, the setting picked, the editor and the input submenu
-    /// (journal/D-049).
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.pattern.adopt_beats(&edited.pattern);
-            self.selected = edited.selected;
-            self.editing = edited.editing;
-            self.assign_menu = edited.assign_menu;
-        }
     }
 
     fn id(&self) -> AppId {

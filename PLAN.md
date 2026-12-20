@@ -52,7 +52,7 @@ Le bilan complet de chaque étape est en tête de son fichier d'avancement.
 | **13** — plusieurs applets à la fois (2026-11-24 → 11-25) | ✅ quatre emplacements, page de routage ; **0.7.0** | [etape-13](docs/plan/avancement/etape-13.md) |
 | **14** — `MELODY` (2026-11-26 → 12-06) | ✅ mélodies aléatoires contrôlables, rythme qui boucle, éditeur pas à pas | [etape-14](docs/plan/avancement/etape-14.md) |
 | **15** — routage interne (2026-11-27 → 12-07) | ✅ sorties CV d'une app en entrée d'une autre, protocole 11, sonde fiabilisée | [etape-15](docs/plan/avancement/etape-15.md) |
-| **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long | [etape-16](docs/plan/avancement/etape-16.md) |
+| **16** — freeze du panneau (2026-11-27 → 12-06) | ✅ édition d'une copie de l'app, publiée au second appui long ; retiré à l'étape 28 | [etape-16](docs/plan/avancement/etape-16.md) |
 | **17** — patch dans un fichier (2026-11-27 → 12-06) | ✅ `cargo probe save` / `load`, TOML lisible par noms | [etape-17](docs/plan/avancement/etape-17.md) |
 | **18** — `ACIDITY` (2026-12-03) | ✅ voix façon TB-303, diode ladder ZDF | [etape-18](docs/plan/avancement/etape-18.md) |
 | **19** — patchs sur le module (2026-12-05 → 12-06) | ✅ huit patchs en flash, `PATCH RESET`, `CALIBRATE` dans `GLOBAL`, `-` par défaut | [etape-19](docs/plan/avancement/etape-19.md) |
@@ -104,4 +104,4 @@ Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
 
 * 28g — essai sur le module (`TESTING.md` 9.3v, la page de modulation : 9.3c, et les gestes : 9.3o, 9.5 étape 6, 9.5b), clôture.
 
-Faits (28a à 28f, 28h à 28u, 28g pour ce qui se fait sans le module) : [avancement](docs/plan/avancement/etape-28.md).
+Faits (28a à 28f, 28h à 28v, 28g pour ce qui se fait sans le module) : [avancement](docs/plan/avancement/etape-28.md).

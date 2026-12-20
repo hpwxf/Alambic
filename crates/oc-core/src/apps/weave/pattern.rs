@@ -375,12 +375,6 @@ impl Pattern {
         }
     }
 
-    /// Takes `edited`'s beats, keeping the step reached and the draws to
-    /// come: what a freeze publishes (journal/D-049).
-    pub fn adopt_beats(&mut self, edited: &Self) {
-        self.beats = edited.beats;
-    }
-
     /// Steps in the loop.
     #[must_use]
     pub const fn length(&self) -> u8 {

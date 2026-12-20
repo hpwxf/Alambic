@@ -89,7 +89,7 @@ triggers at once.
 
 * **Triggers first rather than a delay alone.** It fixed the common case for nothing.
 * **A delay at the input rather than in each applet.** The applet need not know it; everything stays in `oc-core`
-  (D-002), tested once, deterministic for the freeze, the probe and the scenarios.
+  (D-002), tested once, deterministic for the probe and the scenarios.
 * **Global rather than per port** ([R1](#r1)). The delay per port was rejected at review, after comparison with
   squares-and-circles' global setting, and withdrawn before publication.
 * **In the system settings rather than in the patch** ([R1](#r1)). Asked for at review: in `SETUP`, with its saving

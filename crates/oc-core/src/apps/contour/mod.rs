@@ -1221,13 +1221,6 @@ fn write_shape<const N: usize>(line: &mut TextBuf<N>, curve: i32) {
 impl App for ContourApp {
     fn start(&mut self, _: &Blank) {}
 
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
-
     fn id(&self) -> AppId {
         AppId::Contour
     }

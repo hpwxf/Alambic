@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-021 |
-| **Date** | 2026-12-19 (last revision, [R-new-menu-left](#r-new-menu-left)) |
+| **Date** | 2026-12-20 (last revision, [R-new-chord-always](#r-new-chord-always)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted (retrospective), revised |
-| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R7](#r7)); [R-new-menu-left](#r-new-menu-left): branch `shared-sources`, with D-new-encoder-switches |
-| **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the freeze of D-049 blocks the menu; the debounce of D-019; the Rack menu item of D-015; the pages that hand the panel back as the menu does: `SETUP` and the calibration wizard (D-026, D-027), the patch page (D-060) |
+| **Commits** | `d97db13` (`up` + `down` resets the offset), `a839a03` (menu, `AppHost`, `ButtonReader`, `ScopeApp`), `0b0fe3b` (`apps/` as a module, shared `InputSnapshot` and `TickContext`); revisions: `e99e4c6`, `527f0bc` ([R1](#r1)), `67e1eab` ([R2](#r2)), `5dd01b9` ([R3](#r3)), and the fix of issue #78 ([R5](#r5)) with its review ([R6](#r6)); branch `panel-fixes` ([R7](#r7)); [R-new-menu-left](#r-new-menu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-chord-always](#r-new-chord-always): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Relations** | revised by D-046 (instances, `up` / `down` to the panel); the global settings page of D-054 (`SETUP`, the long `down`); the debounce of D-019; the Rack menu item of D-015; the pages that hand the panel back as the menu does: `SETUP` and the calibration wizard (D-026, D-027), the patch page (D-060) |
 
 ## 1. Context
 
@@ -82,7 +82,7 @@ Needs that appeared since:
 
 * The `up` + `down` chord opens it from an applet's screen, and closes it. The chord also leaves any other page (the
   routing page, the global settings, the patches, `SETUP` without keeping its draft, the calibration wizard without
-  applying it). It does nothing while the panel is frozen (D-049, [R4](#r4)).
+  applying it). It answers at any time ([R-new-chord-always](#r-new-chord-always)).
 * It is an overlay: the applets keep tracking their inputs and driving their jacks; only the panel and the framebuffer
   belong to the menu (`InputSnapshot::silence_controls`).
 * Two columns, each with its scroll bar ([R2](#r2)): the categories on the left half of the screen, the apps of the
@@ -261,3 +261,9 @@ Drifts between the text and the code, each caused by another decision:
   gate by hand. `ButtonReader` gave a swallowed button no tap and no long press, yet still read it as held. It no longer
   does (`the_click_that_leaves_reaches_no_applet`). The line `EXIT` of `GLOBAL`, on the left switch until then, opened that gate.
 * Field 5's signal about a left click that launches goes: the left click has a use.
+
+<a id="r-new-chord-always"></a>
+
+### R-new-chord-always — 2026-12-20: the chord answers at any time
+
+* The freeze, during which the chord opened nothing ([R4](#r4)), is gone (D-049).

@@ -7,7 +7,7 @@
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
-| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); no page during a freeze (D-049); the switch that enters and the one that leaves (D-new-encoder-switches) |
+| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-new-encoder-switches) |
 
 ## 1. Context
 
@@ -180,8 +180,7 @@ it on this tick, itself and those after it on the previous one.
 * on the routing page, the ratio of a `CLK` row is a place of its own for the left encoder, after the row's source. The
   page the right click opened comes back to the same row (D-046);
 * a clock that reads a slot's port is a link of that slot, listed by `REPLACE` before the slot's applet is replaced
-  (D-048) ([R1](#r1));
-* during a freeze the gesture does nothing, as for every other page (D-049).
+  (D-048) ([R1](#r1)).
 
 **In a patch:** the clock and the cells are saved with it, each with its length, so that a kind or a setting a
 firmware does not know is passed over and counted, and one that is missing takes its default (D-060); in its file, as

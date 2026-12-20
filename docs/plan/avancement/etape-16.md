@@ -1,4 +1,6 @@
-# Avancement — étape 16 : freeze du panneau (D-049, terminée le 2026-12-06)
+# Avancement — étape 16 : freeze du panneau (D-049, terminée le 2026-12-06, retiré le 2026-12-20)
+
+Le freeze est retiré à l'étape 28 (lot 28v) pour la mémoire qu'il prenait ; ce fichier garde ce qui a été fait.
 
 Un appui long sur l'encodeur droit fait éditer au panneau une copie de l'app au focus, qui joue sans changement ; le
 relâchement du prochain appui long publie tout (réglages, assignations, pas). Branche `freeze` (PR #34), sur

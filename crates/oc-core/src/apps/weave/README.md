@@ -89,9 +89,7 @@ Each step keeps four ranks, drawn once and looping with it:
 
 `CHANGE`, 0 to 100 % (0 at start), is the chance a step's beat is drawn anew
 as the clock reaches it. `REROLL` draws every beat anew. `UNEDIT` takes
-every edit off (*Editing the steps*) and keeps the draw. While the app is
-frozen (README; journal/D-049), the clock draws nothing: the pattern plays
-on as it was drawn until the edits are published.
+every edit off (*Editing the steps*) and keeps the draw.
 
 The draws come from one random generator that always starts from the same
 seed: the same patch played the same way replays the same rhythm on the

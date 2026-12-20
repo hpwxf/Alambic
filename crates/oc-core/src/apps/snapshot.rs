@@ -15,7 +15,6 @@
 use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use crate::apps::param::ParamValue;
 use crate::modulation::Assign;
-use crate::modulation::pool::Owner;
 use crate::modulation::slots::slot_of;
 use crate::patch::record::{self, Record as _};
 use crate::patch::{
@@ -156,7 +155,7 @@ fn app_of(key: NameKey) -> Option<AppId> {
 
 impl AppHost {
     /// Writes the patch playing, named `name`, into `out`: how many bytes
-    /// it took. The live applets, not the copy a freeze edits.
+    /// it took.
     ///
     /// # Errors
     ///
@@ -249,14 +248,9 @@ impl AppHost {
     }
 
     /// Puts the module back as it starts without a patch: every slot
-    /// empty, the focus on the first, a freeze dropped (journal/D-060,
-    /// revisions of 2026-12-05 and 2026-12-06). The stored patches are not
-    /// touched.
+    /// empty, the focus on the first (journal/D-060, revisions of 2026-12-05
+    /// and 2026-12-06). The stored patches are not touched.
     pub fn reset_patch(&mut self) {
-        self.edited = None;
-        self.assigns.clear(Owner::EDITED);
-        self.long_right = false;
-        self.apply_on_release = false;
         for position in 0..MAX_INSTANCES {
             self.select_at(position, AppId::Nothing);
         }
@@ -294,12 +288,6 @@ impl AppHost {
         }
         let shared = SharedView::read(&mut reader)?;
         let mut skipped = 0;
-
-        // A freeze edits an applet about to go.
-        self.edited = None;
-        self.assigns.clear(Owner::EDITED);
-        self.long_right = false;
-        self.apply_on_release = false;
 
         for (position, view) in views.iter().enumerate() {
             let id = app_of(view.app).unwrap_or_else(|| {

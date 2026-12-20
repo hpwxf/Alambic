@@ -91,9 +91,9 @@ removed.
 from `GLOBAL`, go back to it when left without keeping anything; `SAVE` still goes back to the applet, and so does
 either after a power-up gesture.
 
-**What stays.** The long presses (the freeze, D-049, a step drawn anew in an editor), a long `down`, which closes
-`GLOBAL`, `SHARED PARAMETERS` and `PATCHES` at once, and the menu chord, which closes `SETUP` and the wizard too. These
-two, which hold a draft, take no long `down`.
+**What stays.** The long press that draws a step anew in an editor, a long `down`, which closes `GLOBAL`,
+`SHARED PARAMETERS` and `PATCHES` at once, and the menu chord, which closes `SETUP` and the wizard too. These two, which
+hold a draft, take no long `down`.
 
 **Where turning differs.** The clicks follow the rule everywhere; the turns do not on four pages, whose two encoders
 both pick or both set: the menu (the left one the category, the right one the app), `REPLACE` (the left one scrolls the

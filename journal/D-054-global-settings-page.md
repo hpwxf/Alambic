@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-19 (last revision, [R-new-global-left](#r-new-global-left)) |
+| **Date** | 2026-12-20 (last revision, [R-new-global-any-time](#r-new-global-any-time)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28; [R-new-global-left](#r-new-global-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28; [R-new-global-left](#r-new-global-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-global-any-time](#r-new-global-any-time): branch `shared-sources`, with the end of the freeze (D-049) |
 | **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-new-shared-sources) |
 
 ## 1. Context
@@ -76,8 +76,8 @@ it** ([R-new-global-left](#r-new-global-left)).
 ## 3. Decision
 
 **The gesture.** A long press of `down` opens the global settings page and closes it again, from an applet's screen
-as from its routing page. The menu chord closes it too. Nothing happens during a freeze (D-049). An applet's options
-page will need another gesture.
+as from its routing page. The menu chord closes it too. It opens at any time
+([R-new-global-any-time](#r-new-global-any-time)). An applet's options page will need another gesture.
 
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
@@ -231,3 +231,9 @@ no title.
   [R4](#r4) has no use left and goes: six lines.
 * `SETUP` and the wizard left without saving come back to this page, the line they were opened by still picked.
 * Field 5's signal about the right switch's click missed goes: it acts again.
+
+<a id="r-new-global-any-time"></a>
+
+### R-new-global-any-time — 2026-12-20: the page opens at any time
+
+* The freeze, during which a long `down` did nothing, is gone (D-049).

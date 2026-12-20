@@ -838,7 +838,4 @@ impl<A> DerefMut for Standalone<A> {
 }
 
 /// The owner a [`Standalone`] applet's assignments have: the first slot.
-const STANDALONE: Owner = match Owner::instance_const(0) {
-    Some(owner) => owner,
-    None => Owner::EDITED,
-};
+const STANDALONE: Owner = Owner::FIRST;

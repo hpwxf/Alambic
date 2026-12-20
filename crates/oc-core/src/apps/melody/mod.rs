@@ -864,8 +864,7 @@ impl MelodyApp {
                 }
             }
             // A short click toggles the step's gate; a long press draws it
-            // a new note, the long press out of the editor being the
-            // freeze (journal/D-047, revision of 2026-11-27; D-049).
+            // a new note (journal/D-047, revision of 2026-11-27).
             if input.buttons.tapped(Button::RightEncoder) {
                 let plays = self
                     .sequence
@@ -1311,25 +1310,6 @@ impl App for MelodyApp {
         let steps: Steps = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
         self.sequence.set_steps(&steps);
         Ok(())
-    }
-
-    /// The step editor's long press draws a new note (journal/D-047): it is
-    /// not the freeze's (journal/D-049).
-    fn takes_long_right(&self) -> bool {
-        self.editing.is_some()
-    }
-
-    /// Keeps, after a freeze, the steps the panel edited or drew on the copy,
-    /// the setting picked, the editor and the input submenu as they were
-    /// left (journal/D-049); the step playing and the draws to come stay
-    /// this applet's.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.sequence.adopt_steps(&edited.sequence);
-            self.selected = edited.selected;
-            self.editing = edited.editing;
-            self.assign_menu = edited.assign_menu;
-        }
     }
 
     fn id(&self) -> AppId {

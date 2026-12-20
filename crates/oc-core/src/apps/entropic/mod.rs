@@ -944,17 +944,6 @@ impl App for EntropicApp {
     /// first tick, as at every change.
     fn start(&mut self, _: &Blank) {}
 
-    /// Keeps the setting the panel picked during a freeze and the input
-    /// submenu as it was left (journal/D-049); the values came through the
-    /// parameter model. The picture, the envelope and `RAND` stay the
-    /// live one's.
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.assign_menu = edited.assign_menu;
-        }
-    }
-
     fn id(&self) -> AppId {
         AppId::Entropic
     }

@@ -468,8 +468,8 @@ impl RecorderApp {
     }
 
     /// Runs one tick: the panel, the gates, then the recording or the
-    /// playback in `memory`; `None` when the arena is not lent at all (the
-    /// copy a freeze edits), which only follows the panel.
+    /// playback in `memory`; `None` when the arena is not lent at all, which
+    /// only follows the panel.
     pub fn update(
         &mut self,
         input: &InputSnapshot,
@@ -1123,7 +1123,7 @@ impl App for RecorderApp {
         AppId::Recorder
     }
 
-    /// Without the arena (the copy a freeze edits): the panel alone.
+    /// Without the arena: the panel alone.
     fn update(&mut self, input: &InputSnapshot, _assigned: &mut AssignmentsMut<'_>) -> Params {
         RecorderApp::update(self, input, None).into()
     }
@@ -1252,14 +1252,5 @@ impl App for RecorderApp {
             _ => return Err(Refused::NoSuch),
         });
         Ok(())
-    }
-
-    /// Keeps, after a freeze, the setting picked and the action picked;
-    /// the recording is the live one's (journal/D-049).
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.selected = edited.selected;
-            self.pick = edited.pick;
-        }
     }
 }

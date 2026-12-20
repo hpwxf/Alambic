@@ -21,8 +21,7 @@
 //! sequence on `REROLL`. The left switch enters the sequence at the bottom of
 //! the screen: there the left encoder picks a step, the right one moves its
 //! note through the scale, the right switch draws that step anew, on a
-//! click or a long press, which there is not the freeze's, and the left
-//! switch leaves.
+//! click or a long press, and the left switch leaves.
 
 pub mod sequence;
 
@@ -473,9 +472,6 @@ pub struct NotesApp {
     /// The submenu of a setting's input; the inputs themselves are the
     /// host's (journal/D-056).
     assign_menu: AssignMenu,
-    /// Whether the draws at the clock are held, the applet frozen
-    /// (journal/D-049, revision of 2026-11-27).
-    holding: bool,
     selected: usize,
     /// The step the panel edits, `None` outside the sequence.
     editing: Option<usize>,
@@ -504,7 +500,6 @@ impl NotesApp {
                 transpose: 0,
                 playing: 0,
                 assign_menu: AssignMenu::new(),
-                holding: false,
                 selected: 0,
                 editing: None,
                 high: [false; 2],
@@ -606,17 +601,11 @@ impl NotesApp {
         settings
     }
 
-    /// Moves to the next step with the settings its inputs give now; none is
-    /// drawn while the draws are held.
+    /// Moves to the next step with the settings its inputs give now.
     fn step(&mut self, assigned: &Assignments<'_>) {
         let latched = self.with_inputs(assigned);
         self.sequence.set_length(latched.length);
-        let chance = if self.holding {
-            0
-        } else {
-            latched.chance_percent
-        };
-        self.playing = self.sequence.clock(chance, latched.draw());
+        self.playing = self.sequence.clock(latched.chance_percent, latched.draw());
         self.transpose = i32::from(latched.transpose);
     }
 
@@ -1076,28 +1065,6 @@ impl App for NotesApp {
         let places: Places = postcard::from_bytes(bytes).map_err(|_| Refused::OutOfRange)?;
         self.sequence.restore(&places);
         Ok(())
-    }
-
-    /// The step editor's long press draws the step anew, as in `MELODY`'s
-    /// and `WEAVE`'s: it is not the freeze's (journal/D-049).
-    fn takes_long_right(&self) -> bool {
-        self.editing.is_some()
-    }
-
-    /// Frozen, the clock plays the steps as they were drawn.
-    fn hold_draws(&mut self, held: bool) {
-        self.holding = held;
-    }
-
-    /// Keeps, after a freeze, the steps the panel edited or drew on the copy,
-    /// the setting picked, the editor and the input submenu (journal/D-049).
-    fn adopt(&mut self, edited: &dyn core::any::Any) {
-        if let Some(edited) = edited.downcast_ref::<Self>() {
-            self.sequence.adopt_places(&edited.sequence);
-            self.selected = edited.selected;
-            self.editing = edited.editing;
-            self.assign_menu = edited.assign_menu;
-        }
     }
 
     fn id(&self) -> AppId {

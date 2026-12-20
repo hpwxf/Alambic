@@ -1,13 +1,13 @@
-# D-049 — Freeze: edit an app without publishing, then apply everything at once
+# D-049 — Freeze: edit an app without publishing, then apply everything at once (abandoned)
 
 | | |
 |---|---|
 | **Identifier** | D-049 |
-| **Date** | 2026-12-16 (last revision, [R4](#r4)) |
+| **Date** | 2026-12-20 (last revision, [R-new-freeze-withdrawn](#r-new-freeze-withdrawn)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted, revised |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R4](#r4) on branch `rhythm-trig` |
-| **Relations** | a gesture on the panel of the app with the focus (D-046); takes the right encoder's long press from the options page planned by D-047; applies through D-043's parameter model; assignments kept by the host's pool since D-056; `MELODY`'s step editor (D-047) keeps its long press; held draws implemented by `NOTES` and `WEAVE` (D-058) |
+| **Status** | abandoned |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R4](#r4) on branch `rhythm-trig`; taken out by [R-new-freeze-withdrawn](#r-new-freeze-withdrawn) on branch `shared-sources`, step 28 |
+| **Relations** | what it left in place: the right click on release and the step editors' long press (D-047, D-058), which D-new-encoder-switches relies on; its overlay is gone from the host's pool (D-056); weighed against the memory budget of D-038 |
 
 ## 1. Context
 
@@ -18,107 +18,55 @@ encoder. The aim: change several settings at once on a sound that plays, without
 Two constraints of the panel:
 
 * the right encoder acted **on press** (input submenu, `REROLL`): a long press would first fire the click;
-* the right long press was reserved for an options page (lot 14q), and serves, in `MELODY`'s step editor, to draw a
-  new note.
+* the right long press draws a new note in `MELODY`'s step editor, and since a step anew in those of `NOTES` and `WEAVE`
+  ([R4](#r4)).
 
-A need appeared the same day ([R1](#r1)): the frozen app kept drawing at random, so the sequence changed while the
-gesture promised a fixed sound.
+It was adopted, tried on the module and kept for three weeks. With step 28 the code run from the ITCM came within
+636 bytes of the level where `cargo xtask size` warns, and the question became what the freeze costs
+([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)).
 
 ## 2. Options considered
 
-**Scope:**
+**Whether to have a freeze** ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)):
 
-* the app with the focus;
-* the whole module, the four apps frozen together, navigation between them allowed.
+* keep it, as [R0](#r0) to [R4](#r4) made it;
+* **take it out**, and the memory it holds back.
 
-**Mechanism:**
+**How to make one**, weighed when it was adopted:
 
-* a copy of the app (its `Instance`) that the panel edits while the original plays, its changes carried over on
-  release;
+* a copy of the app with the focus that the panel edits while the original plays, its changes carried over on release
+  (what was made), or of the four apps together;
 * pending settings in each app beside the settings played, written app by app;
 * the engine holding back the panel's `set`s: impossible, the panel acts inside the app, not through the parameter
   model.
 
-**What is held back:** setting values, CV assignments, `MELODY`'s edited steps, actions.
-
 **The right click:** on the release of a short press, or always on press with the long press added.
-
-**Random draws during a freeze** ([R1](#r1)):
-
-* the frozen app keeps drawing, as an app without the focus;
-* it draws nothing, playing on what it had drawn.
-
-**How draws are held** ([R1](#r1)):
-
-* a state set at the start of the freeze and cleared at its end;
-* a call every tick, `true` for the frozen slot only.
 
 ## 3. Decision
 
-The behaviour on the panel is in the root `README.md` and the applets' guides; this field keeps the choices.
+**There is no freeze** ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)). The panel edits the app that plays, and
+every change is heard as it is made.
 
-**Gesture:**
+**What stays of it:**
 
-* the right long press (1 s) enters the freeze as soon as it fires; the release of the **next** right long press
-  applies and leaves;
-* not in a step editor (`MELODY`'s, `NOTES`', `WEAVE`'s), where the long press draws the step anew
-  (`App::takes_long_right`, [R4](#r4)).
+* the **right click acts on the release** of a short press (`ButtonEvents::tapped`) in the apps and the input submenu;
+* the right long press (1 s) draws the step anew in a step editor, `MELODY`'s, `NOTES`' or `WEAVE`'s
+  ([R4](#r4)). Anywhere else it does nothing.
 
-**Right click on release** of a short press (`ButtonEvents::tapped`) in the apps and the input submenu. The menu,
-`SETUP` and the wizard, without freeze, keep the click on press.
-
-**An edit copy:**
-
-* `AppHost` keeps a copy of the instance with the focus (`Instance`, the size of a slot);
-* the original keeps playing without the panel, as an app without the focus;
-* the copy receives the panel and the CVs, but neither trigger nor time;
-* the screen shows the copy, its title bar in inverse video.
-
-**Applying on release** (`AppHost::apply_freeze`):
-
-* each parameter whose value differs is set on the original through `App::set`, in order, twice round for the
-  bounds one setting moves for another;
-* the assignments the panel changed are published from the host's pool, cell by cell ([R3](#r3), D-056);
-* `App::adopt` carries over what only the app knows: the selection, the submenu, and its drawn steps (`MELODY`'s
-  places and rhythm, `NOTES`'s places, `WEAVE`'s beats). The original's position and draws stay its own.
-
-**Actions** are done on the copy and count only by what they change there: a `REROLL` draws the copy's steps,
-published with them; a manual burst of `RATCHET` reaches no output.
-
-**During the freeze:**
-
-* short `up` / `down`, their long presses, the menu chord: no effect (no menu, no other app, no routing page, no
-  global settings page);
-* the probe acts on the original. A setting it changes that the copy changed too takes the copy's value on release.
-
-**Held draws** ([R1](#r1), [R2](#r2)): `App::hold_draws(held)`, a no-op by default, called by `AppHost` every tick
-on every slot before its `update`, `true` for the frozen slot only. `NOTES` and `WEAVE` implement it: their
-`CHANGE` counts as 0 %; the clock, the reset, the window and the CVs keep acting. Requested draws (`REROLL`, the
-editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, keeps drawing ([R2](#r2)).
+The freeze as it was is read with `git show 8e5a2c2:journal/D-049-panel-freeze.md`, its code in the same commit.
 
 ## 4. Why
 
-* **A copy rather than pending settings in each app.** It asks nothing of the apps to freeze, and reuses the
-  probe's path, already tested, to apply. Only `adopt` is specific to each app.
-* **The app with the focus rather than the whole module.** One app, one copy: the memory of one more slot.
-* **The click on release rather than on press.** Otherwise the long press would first fire the click.
-* **Nothing drawn during a freeze rather than draws continuing** ([R1](#r1)). The gesture promises a fixed sound;
-  draws made on the original would be lost anyway, `adopt` taking the copy's steps.
-* **A call every tick rather than a state set and cleared** ([R1](#r1)). A freeze that ends otherwise (the app
-  replaced) leaves nothing held.
-* **The assignments in the host's pool rather than copied with the app** ([R3](#r3)). Since D-056 an applet keeps
-  no assignment; the copy reads the instance's and its changes go into an overlay.
+* **No freeze rather than the freeze.** Judged on its cost, measured by taking it out: 11.2 KiB of the ITCM, 880 bytes
+  of the stack's deepest path and the copy's 616 bytes of the DTCM
+  ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)).
+* **The click on release rather than on press.** Otherwise the long press in a step editor would first fire the click.
 
 ## 5. What would change our mind
 
-* A need to freeze several apps together (settings matched between `MELODY` and `SUPERSAW`): a copy per slot,
-  navigation allowed.
-* An action expected immediately during the freeze (a manual burst): pass it to the original.
-* The stack or DTCM (`cargo xtask size`): the copy built in place rather than cloned on the stack.
-* The click on release felt as slow: a shorter long press, or another gesture for the freeze.
-* A need to hear the sequence drift while preparing a change ([R1](#r1)): a setting to choose, or a freeze holding
-  the panel only.
-* A freeze of `NOTES` surprising because `WEAVE` keeps drawing ([R2](#r2)): hold every instance (D-058).
+* Several changes to prepare unheard, missed in play: the cost above is what a copy of the app takes; a mechanism that
+  holds back less would be weighed against it.
+* The click on release felt as slow: a shorter long press, or another gesture for the step editors.
 
 ## Revisions
 
@@ -167,3 +115,18 @@ editor's long press) stay allowed, on the copy. `MELODY`, back as on `master`, k
 * Tried in the simulator: in `NOTES`' step editor the long press froze, where `MELODY`'s and `WEAVE`'s draw the step
   anew. `NOTES` takes it too, to draw the step anew, as its click already does: a long press in any step editor
   is the editor's. `RHYTHM`, renamed `WEAVE` (D-058), is named so in the fields above.
+
+<a id="r-new-freeze-withdrawn"></a>
+
+### R-new-freeze-withdrawn — 2026-12-20: the freeze goes
+
+* Asked for as a trial, to be judged on the memory it gives back, then kept. Measured on the same tree, with and without:
+  `.text` 310,660 to 299,168 bytes, so 28,512 free in the ITCM instead of 17,020; the deepest path from `main` 11,960 to
+  11,080 bytes; the DTCM 57,816 to 57,200; `.rodata` 58,504 to 57,712. Part of the first figure comes from what the
+  compiler inlines in the loop, and may move.
+* Gone with it: the copy in `AppHost`, its overlay in the pool (D-056), `App::adopt`, `App::hold_draws` and
+  `App::takes_long_right`, the title bar in inverse video. The app menu and the pages open at any time again (D-021, D-054).
+* The signals field 5 gave for changing the freeze go with it: several apps frozen together, an action expected at once, a
+  sequence heard to drift, `WEAVE` drawing on while `NOTES` is frozen.
+* Tests: `a_long_press_outside_an_editor_changes_nothing`, `a_long_press_in_a_step_editor_draws_the_step_anew`,
+  `a_short_right_click_acts_on_its_release_and_a_long_one_does_not` (`crates/oc-core/tests/right_encoder.rs`).

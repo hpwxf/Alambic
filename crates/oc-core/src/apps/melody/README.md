@@ -214,8 +214,7 @@ A click on the **left encoder** enters the sequence; `EDIT` replaces
   plays from any `DENSITY` above 0 %, a playing one keeps silent even at
   100 %.
 * A long press on the right encoder (a second) draws a new note for that
-  step alone, by the rules above, its gate untouched. Out of the editor, the
-  long press is the freeze (README; journal/D-049).
+  step alone, by the rules above, its gate untouched.
 * Another left click leaves.
 
 The clock keeps running while you edit: the edited step plays its new note

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-043 |
-| **Date** | 2026-12-06 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-20 (last revision, [R-new-set-callers](#r-new-set-callers)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `8e475a4` (entry); `f295b3f` (10a), `dc042fc` (10b), `b5c444a` (10d), `ff2c4e4` (10e); adopted in `8b241ee` (10c); revisions `0ffeee3`, `69df592`, `f80ed9a`; step closed on 2026-11-24 |
+| **Commits** | `8e475a4` (entry); `f295b3f` (10a), `dc042fc` (10b), `b5c444a` (10d), `ff2c4e4` (10e); adopted in `8b241ee` (10c); revisions `0ffeee3`, `69df592`, `f80ed9a`; step closed on 2026-11-24; [R-new-set-callers](#r-new-set-callers): branch `shared-sources`, with the end of the freeze (D-049) |
 | **Relations** | revises D-021 (a closed `AppHost`, one instance per app) and specifies D-002 (what the core knows of the apps); leaves D-033 and D-040 intact (the audio interrupt sees only `Setup` and `Voice`); the modulation of D-035 / D-036, the persistence of D-028 and the probe of D-029 consume the model; step 2 of its path is D-044, step 3 is D-046, D-048 and D-050; extended by D-045 (assignments), D-056 (the host's pool), D-057 (`App::start`); D-042 reopens when apps exchange audio |
 
 ## 1. Context
@@ -93,8 +93,8 @@ what the image composes.
   counted; a value moved by a CV is an observable, never a parameter written;
 * `actions` and `act`.
 
-**One `set`** serves the probe, a patch restored (D-050, D-060) and a freeze published (D-049), with the bounds the
-panel uses. Another instance reaches a parameter through a CV assignment (D-048), not through `set` ([R7](#r7)).
+**One `set`** serves the probe and a patch restored (D-050, D-060), with the bounds the panel uses. Another instance
+reaches a parameter through a CV assignment (D-048), not through `set` ([R7](#r7)).
 
 **A setting with two faces is two parameters** ([R1](#r1)). `App::param_active` says which face acts now; the
 inactive one keeps its value and still takes one ([R6](#r6)).
@@ -259,3 +259,10 @@ The text had not followed four later decisions; the code had.
 * **The trait grew** without changing this decision: `update`, `render`, `observe` and `act` take the instance's
   assignments (D-056); `start` (D-057); `save_state` / `load_state` (D-050); ports (D-046).
 * **Routing between apps** goes through CV assignments (D-048), not through `set` as R0 foresaw.
+
+<a id="r-new-set-callers"></a>
+
+### R-new-set-callers — 2026-12-20: one caller of `set` fewer
+
+* The freeze, which published through `set`, is gone (D-049), and with it three methods of `App`: `adopt`, `hold_draws`,
+  `takes_long_right`.

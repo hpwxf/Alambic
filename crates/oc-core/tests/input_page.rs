@@ -10,7 +10,6 @@ use oc_core::apps::param::Kind;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
 use oc_core::apps::{App, AppHost, AppId, InputSnapshot, TickContext, fresh};
-use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::fmt::TextBuf;
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::gfx::Point;
@@ -800,42 +799,6 @@ fn every_setting_has_a_page_that_follows_its_input() {
         }
     }
     assert!(checked > 80, "{checked} settings");
-}
-
-#[test]
-fn a_page_open_during_a_freeze_shows_what_is_edited() {
-    let mut engine = mock_engine(0);
-    engine.select_app(AppId::Weave);
-    run(&mut engine, 1);
-    engine.parts_mut().3.hold(Button::RightEncoder, true);
-    run(&mut engine, LONG_PRESS_TICKS + 10);
-    engine.parts_mut().3.hold(Button::RightEncoder, false);
-    run(&mut engine, 5);
-    assert_eq!(engine.apps().frozen(), Some(0));
-    click(&mut engine, Button::RightEncoder);
-    turn(&mut engine, 1, 1);
-    // Off the source, which then reads in plain letters.
-    turn(&mut engine, 0, 1);
-    let frame = screen(&mut engine);
-    let at = Point::new(VALUES_END, 8);
-    assert!(reads(&frame, "CV1", &FONT_5X8, at, true), "the copy's");
-    let played = engine.apps().assign(0, 0).expect("LENGTH takes an input");
-    assert!(played.input.is_none(), "the applet plays on as it was");
-    // On to the first free cell: its page stays shut, and no arrow says
-    // otherwise.
-    turn(&mut engine, 0, -1);
-    let reads = |engine: &mut MockEngine, arrow| {
-        let (at, text) = (Point::new(4, 8), ("SRC", "G1:NEW"));
-        line_reads(&screen(engine), at, text, Picked::Line, arrow)
-    };
-    let found = (0..30).find(|_| {
-        turn(&mut engine, 1, 1);
-        reads(&mut engine, true) || reads(&mut engine, false)
-    });
-    assert!(found.is_some(), "a free cell is offered");
-    assert!(reads(&mut engine, false), "no arrow");
-    click(&mut engine, Button::RightEncoder);
-    assert!(!engine.shared_is_open());
 }
 
 /// An applet that counts what the host asks of it.

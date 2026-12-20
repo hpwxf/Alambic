@@ -22,7 +22,7 @@ const RATE_HZ: u32 = 1_000;
 /// Microseconds a step of the envelope stands for.
 const STEP_MICROS: u32 = 1_000_000 / RATE_HZ;
 
-/// The most steps one update catches up on: a long pause (a freeze, a
+/// The most steps one update catches up on: a long pause (a
 /// stalled backend) is not replayed.
 const MAX_STEPS: u32 = 64;
 

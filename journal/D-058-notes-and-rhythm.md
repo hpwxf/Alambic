@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-20 (last revision, [R-new-older-ranks](#r-new-older-ranks)) |
+| **Date** | 2026-12-20 (last revision, [R-new-nothing-holds](#r-new-nothing-holds)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean`; [R-new-older-ranks](#r-new-older-ranks): branch `shared-sources`, step 28 |
-| **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; freeze of D-049; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean`; [R-new-older-ranks](#r-new-older-ranks): branch `shared-sources`, step 28; [R-new-nothing-holds](#r-new-nothing-holds): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
 
@@ -181,9 +181,6 @@ reset shared with `WEAVE` and the trigger it starts play its first step.
 **The code**: `NOTES` has its own `sequence.rs` (the places), a deliberate copy of `MELODY`'s on `master`. It draws
 `scale` and `window` from `melody`.
 
-**Freeze (D-049)**: each frozen applet holds its own draws (`App::hold_draws`). Freezing `NOTES` lets `WEAVE` draw.
-`MELODY` does not hold its draws.
-
 **Patch (D-050)**: each applet's own state (`NOTES`'s places; `WEAVE`'s ranks, weights, own durations and accent ranks, [R6](#r6)) goes
 through `save_state` / `load_state`, written as bytes in the file.
 
@@ -229,7 +226,6 @@ through `save_state` / `load_state`, written as bytes in the file.
 * Too many absorbed steps on a fast clock: a shorter trigger on internal ports, to the tick.
 * A second rhythm generator that does not fit the contract (a trigger, a gate, a loop's start): review it before
   adding a third.
-* A freeze of `NOTES` that surprises because `WEAVE` keeps drawing: hold every instance.
 * A fixed plan too slow to follow a CV on `VARIATION`: redistribute the rest of the current group.
 * Bursts too systematic after a long note: choose where the compensation goes, or the variable-note-count model in
   a second app.
@@ -434,3 +430,11 @@ through `save_state` / `load_state`, written as bytes in the file.
   no longer found. Only the demo `acid-jam` of the browser's simulator held it under `WEAVE`, renamed by hand. Its state is
   converted by the code that goes: the same beats, accent ranks drawn after them, none accented at its `ACCENTS 0 %`.
 * In a file renamed by hand too, such a state is refused, and said among what is skipped.
+
+<a id="r-new-nothing-holds"></a>
+
+### R-new-nothing-holds — 2026-12-20: nothing holds the draws
+
+* The freeze is gone (D-049), and with it the draws `NOTES` and `WEAVE` held during one (`App::hold_draws`). `CHANGE 0 %`
+  holds them.
+* Field 5's signal about a freeze of `NOTES` alone goes.

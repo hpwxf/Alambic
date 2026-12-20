@@ -149,8 +149,8 @@ source to the next ([R-new-set-first](#r-new-set-first)).
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
   left blank above others is closed up once the encoder leaves it;
 * the line picked is in inverse video from end to end ([R-new-whole-line](#r-new-whole-line)). An arrow before its value
-  says that the right encoder's click goes on from there; on the other lines, and where the click does nothing, a cell
-  during a freeze included (D-049), there is none;
+  says that the right encoder's click goes on from there; on the other lines, and where the click does nothing, there is
+  none;
 * on an operation, that click goes to its value, then alone in inverse video, an arrow up and one down before it, and the
   left one's comes back to its line;
 * on the source, the right encoder's click opens the page of the module's cell it reads, which the left one closes, back
@@ -162,8 +162,7 @@ when the panel's value no longer counts.
 
 **The range seen** is that of the columns drawn. The trace starts again when the submenu opens and when its source changes,
 whoever changed it, the encoder or the probe. Back from another screen it goes on, older by the time spent there: the
-columns no drawing saw stay empty. A freeze (D-049) starts it again, for it is the copy's, then holds it: the copy is given
-no time, so the newest column takes in every reading.
+columns no drawing saw stay empty.
 
 **The assignments** live in the host's pool (D-056) and are saved with the patch (D-050), no longer with the applet
 ([R2](#r2)).
@@ -280,7 +279,7 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
 
 * The left click closes the submenu, the right one opens what its input reads (D-new-encoder-switches): the two were the
   other way round. `CENTER` stays on the right click, as an action.
-* Both act on the release: the right one because a long press is the freeze (D-049), the left one so that the applet
+* Both act on the release: the right one because a long press was the freeze then (D-049), the left one so that the applet
   under the submenu never sees it down (`CONTOUR`'s gate by hand).
 
 <a id="r-new-no-center"></a>

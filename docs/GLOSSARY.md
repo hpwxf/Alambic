@@ -66,7 +66,6 @@ here when an entry or a guide first needs it (journal/D-063).
 | routing page | page de routage | where ports are sent to jacks |
 | setting | réglage | a parameter shown on an applet's page |
 | assignment | assignation | an input (a jack, an instance's port) attached to a setting, shaped, and what it does to its value (D-035, D-048) |
-| freeze | freeze, gel | editing a copy of the focused app while it plays (D-049) |
 | patch | patch | the whole module state saved by name |
 | arena | arena | the shared buffer lent to one instance (D-062) |
 | lease | bail | the arena held by one instance |

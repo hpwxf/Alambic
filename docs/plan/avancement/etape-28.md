@@ -27,6 +27,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28s | retouche demandée à l'usage : l'échelle des traces de la page de modulation s'ajuste au signal ; révision de D-035 | ✅ |
 | 28t | retouche demandée à l'usage : `IN` et `OUT` ont chacun leur échelle ; révision de D-035 | ✅ |
 | 28u | retouche demandée à l'usage : sur la page de modulation, la ligne choisie allumée en entier, et une flèche là où le clic droit mène plus loin ; révision de D-035 | ✅ |
+| 28v | demandé à l'usage : le freeze retiré, pour la mémoire qu'il prenait ; D-049 abandonnée | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -56,6 +57,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28t | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28u | 310 560 o | 17 120 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | revue de 28u | 310 660 o | 17 020 o | ≈ 12 736 o | 3 648 o | 57 816 o |
+| 28v | 299 168 o | 28 512 o | ≈ 11 856 o | 4 528 o | 57 200 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -844,3 +846,26 @@ onze réintroduites après les corrections, dont ces huit, toutes vues.
 * **La durée que l'échelle retient**, huit secondes au moins, n'était vue qu'en partie par le test : une assertion à la
   compilation la garantit.
 * **Coût** : 100 o de code.
+
+## Lot 28v — plus de freeze
+
+Demande de l'usage : retirer le freeze, pour juger sur ce que cela rend. Mesuré sur le même arbre, avec et sans, puis gardé.
+
+| | Avec | Sans | Rendu |
+|---|---|---|---|
+| `.text` (ITCM) | 310 660 o | 299 168 o | 11 492 o |
+| pile la plus profonde depuis `main` | 11 960 o | 11 080 o | 880 o |
+| DTCM | 57 816 o | 57 200 o | 616 o, la copie de l'app |
+| `.rodata` (OCRAM) | 58 504 o | 57 712 o | 792 o |
+
+Le compilateur développe le tick dans la boucle du firmware : 6,4 Kio des 11,2 y sont comptés, et ce chiffre peut bouger avec
+la suite. Le temps d'un tick n'est pas mesuré sur le module.
+
+* **Retirés** : la copie d'une app dans l'hôte, sa surcouche dans le pool d'assignations, `App::adopt`, `App::hold_draws` et
+  `App::takes_long_right` dans les apps, le titre inversé. Environ 900 lignes de moins.
+* **Gardés** : le clic droit au relâchement, sans quoi l'appui long des éditeurs ferait d'abord le clic ; l'appui long des
+  éditeurs de `MELODY`, `NOTES` et `WEAVE`, qui retire le pas au hasard. Ailleurs il ne fait plus rien.
+* **Le menu et les pages** s'ouvrent à tout moment. Le pool garde ses 24 entrées.
+* Les tests du freeze partent, avec le scénario `freeze` ; ce qu'ils vérifiaient des gestes reste dans
+  `oc-core/tests/right_encoder.rs`. `a_long_press_outside_an_editor_changes_nothing` a été vu échouer d'abord.
+* **Réserves levées** : tout ce que les lots 28p, 28q et 28u notaient du freeze.

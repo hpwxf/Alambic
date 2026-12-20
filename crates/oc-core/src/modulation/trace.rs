@@ -232,7 +232,7 @@ mod tests {
     use crate::modulation::pool::Owner;
 
     const FIRST: Traced = Traced {
-        owner: Owner::EDITED,
+        owner: Owner::FIRST,
         slot: 0,
         source: None,
     };

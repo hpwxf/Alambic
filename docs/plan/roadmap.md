@@ -9,8 +9,8 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 | Étape | Contenu pressenti | Dépend de |
 |---|---|---|
 | ? — seconde carte | Teensy 4.1 / O.R.N.8 (notes locales non suivies) | D-003, D-007 |
-| ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) et l'encodeur droit tient le freeze (D-049) : à traiter plus tard, d'une autre manière | D-047, D-049, D-054 |
-| ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : freeze de toutes les instances ; forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; ITCM (bancs FlexRAM) | D-038, D-049, D-050, D-058 |
+| ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) ; celui de l'encodeur droit est libre hors des éditeurs de pas depuis le retrait du freeze (D-049) : à traiter plus tard | D-047, D-049, D-054 |
+| ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; ITCM (bancs FlexRAM) | D-038, D-050, D-058 |
 | ? — `NOTES` à quatre voies | le style Gamut Repetitor (Noise Engineering) dans une seule applet : quatre voies de hauteurs quantifiées, gamme et fenêtre partagées, chacune sur sa propre horloge (les voies de `CATALYST`, par exemple) ; décidé le 2026-12-15 : à part, après `CATALYST` | D-058, D-068 |
 | ? — suites des sources partagées | rien n'y est fermé par D-new-shared-sources : un slew, un tirage ou une suite de valeurs à chaque TRIG, une probabilité sur un trig (un type de case de plus chacun) ; un swing (un réglage de `CLK`) ; `CLK` ou une case directement sur un jack, le plus gros (un propriétaire de jack de plus dans `AppHost`, une page pour le choisir) | D-046, D-new-shared-sources |
 
@@ -58,7 +58,7 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
   figé après son front, le coût d'un tick avec huit cases ; les gestes de 28i et 28j non plus (9.3o étapes 1, 5 et 7, 9.5
   étape 6, 9.5b étapes 1, 3 et 4) ; ni le panneau *Clock and cells* relié au module, ni Rack ;
   `docs/plan/avancement/etape-28.md`.
-* ITCM : 16,6 Kio libres à l'étape 28 (revue de 28u), 636 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
+* ITCM : 27,8 Kio libres à l'étape 28 (lot 28v), 12 128 o au-dessus du seuil d'alerte. Avant la prochaine applet, donner des bancs
   à l'ITCM (`FLEXRAM_BANKS`, D-038 : la DTCM n'a besoin que de 2 de ses 6 bancs) ou reprendre la liste des économies
   ci-dessous.
 

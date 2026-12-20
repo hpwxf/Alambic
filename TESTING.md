@@ -1236,20 +1236,14 @@ each setting does: `crates/oc-core/src/apps/melody/README.md`.
    page's `GATE` turned past `TR4` to `1:EOC`: it starts again at each end,
    with nothing on `TR1`.
 
-### 9.3k — Freeze (journal/D-049)
+### 9.3k — The right encoder's long press (journal/D-049)
 
 1. `SUPERSAW` on A, listened to. A short right click opens `NOTE`'s submenu
-   on its release, not on the press; held, nothing opens.
-2. Right encoder held a second: the title bar turns to inverse video, the
-   sound does not change. `DETUNE`, `MIX` and `LEVEL` turned far: still
-   unheard; `down`, the menu chord and a long `up` do nothing.
-3. Right encoder held again: nothing changes while held; on its release
-   every change is heard at once, the title bar back to normal, the
-   setting picked as it was left.
-4. `MELODY` clocked: frozen, into the step editor (left click), a few notes
-   turned and a long right press there draws a note (no publishing); out of
-   the editor, the melody plays on unchanged; the next long press publishes
-   the steps, the loop going on from where it was.
+   on its release, not on the press. Held a second, then released: nothing
+   opens, nothing changes on the screen nor in the sound.
+2. `MELODY` clocked, into the step editor (left click): a long right press
+   draws a note, heard when the step comes round. The same in `NOTES` and
+   `WEAVE`.
 
 ### 9.3l — Patch file (journal/D-050)
 
@@ -1322,8 +1316,8 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    held over the rests.
 6. `NOTES` alone, `GATE` input `OFF`: a clock on `TR1` gives a gate as wide
    as the clock's pulses on its `GATE` port.
-7. Freeze `NOTES` with `CHANGE 100%`: the loop repeats; `WEAVE` keeps drawing
-   (`CHANGE 100%` on it too): the rhythm still changes.
+7. `NOTES` at `CHANGE 0%`: its notes repeat; `WEAVE` at `CHANGE 100%` keeps
+   drawing: the rhythm still changes.
 8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
    `DENSITY 50%`, `VARIATION 100%`, `GRID 1/16`: at start (`SHIFT`,
    `FACTOR 2` 1) `TRIG2` takes `TRIG1`'s durations one step later within
@@ -1950,7 +1944,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   point 9 of 9.3 and point 8 by ear (issue #42; point 8 was measured)
   have not been run on the module;
   the input assignment submenu of 9.3c (lot 6e) and 9.3h (journal/D-041)
-  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068) and 9.5d; 9.3i, 9.3j, 9.3k, 9.3l, 9.3n, 9.3q and
+  have not been run on the module, nor have 9.3r (journal/D-066), 9.3s (journal/D-068), 9.3k as it is now and 9.5d; 9.3i, 9.3j, 9.3l, 9.3n, 9.3q and
   9.5b point 6 have (2026-12-06), as have 9.3m (journal/D-051), 9.3o
   (journal/D-060) with point 7 and the empty start, and the probe's flow
   control (journal/D-029), all without a record of each point, 9.3m's cost

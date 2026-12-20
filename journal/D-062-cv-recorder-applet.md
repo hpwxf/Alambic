@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-062 |
-| **Date** | 2026-12-06 (last revision, [R1](#r1)) |
+| **Date** | 2026-12-20 (last revision, [R-new-one-recorder](#r-new-one-recorder)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `recorder`: the entry `224f54e`, then the code `94de2a2`; revision: `1c174cd`, `bf843f8`, `44ef1e8` ([R1](#r1)) |
+| **Commits** | branch `recorder`: the entry `224f54e`, then the code `94de2a2`; revision: `1c174cd`, `bf843f8`, `44ef1e8` ([R1](#r1)); [R-new-one-recorder](#r-new-one-recorder): branch `shared-sources`, with the end of the freeze (D-049) |
 | **Relations** | carries out the arena of D-038 (option I, a single lease; its revision of 2026-12-06); resident applets of D-021; the `App` trait of D-043; routed input ports of D-046; the patch of D-050 and D-060 (the take stays out of it); the shared tempo (`oc_core::tempo`) of D-032 and D-058; editing with the left encoder as `RHYTHM` (D-058) |
 
 ## 1. Context
@@ -126,8 +126,7 @@ with a take); what prevents recording (`FULL`, `MEM BUSY`, `NO MEMORY`) takes th
 * `AppHost` holds the lease: the first instance whose `App::uses_memory` is true takes it (`Memory::Granted`),
   another gets `Memory::Busy` (`MEM BUSY` on screen); it is given back when the instance is replaced, and the take
   with it;
-* the render reads the arena (`App::render_with_memory`) for the instance that holds the lease. The copy of a frozen
-  applet (D-049) has no access to it: it sets, it does not record.
+* the render reads the arena (`App::render_with_memory`) for the instance that holds the lease.
 
 **Patch.** The settings go in; neither the take, nor the range, nor the transport.
 
@@ -202,3 +201,9 @@ The settings, the screen and the probe's names are in the guide,
 * The title keeps `RECORDER`, the state a symbol after it; what prevents recording replaces the time at the right.
 * While editing, the right encoder's click plays or stops, to hear the range without leaving editing.
 * `ENTROPIC` (D-061) merged first: `AppId::Recorder` takes index 12, and its section of `TESTING.md` becomes 9.3q.
+
+<a id="r-new-one-recorder"></a>
+
+### R-new-one-recorder — 2026-12-20: no copy that sets without recording
+
+* The freeze is gone (D-049), and with it the copy of the applet that followed the panel without the arena.

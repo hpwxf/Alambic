@@ -366,10 +366,6 @@ fn a_long_press_that_stops_it_opens_nothing() {
             !engine.global_is_open() && !engine.routing_is_open(),
             "{button:?}: its long press opened a page"
         );
-        assert!(
-            engine.apps().frozen().is_none(),
-            "{button:?}: froze the panel"
-        );
         assert_eq!(engine.app::<DiagnosticApp>().mode(), mode);
     }
 }

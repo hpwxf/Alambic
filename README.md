@@ -86,7 +86,7 @@ gesture of their own: `RATCHET` fires a burst, `CONTOUR` holds its gate,
 | `up` + `down` held together | opens or closes the **app menu** |
 | `up`, long (one second) | opens or closes the shown app's **routing page** |
 | `down`, long | opens or closes the **global page** |
-| right encoder, long | **freezes** the shown app, then publishes its changes |
+| right encoder, long | in the step editor of `MELODY`, `NOTES` or `WEAVE`, draws the step anew; nothing elsewhere |
 
 On an app's screen the right click acts on its release, so that a long press
 never also opens a submenu. The left encoder goes round a list on one screen,
@@ -282,8 +282,7 @@ follows it, a number or a level, unless you give its input another `MODE`.
 the first line is the first free cell, `G3:NEW`. The right click opens its page, where
 `KIND` makes it an LFO or a number; the left click comes back to the submenu,
 still open on the same setting. The same goes for a row of the routing page,
-and for `IN`, `SOURCE` or `RESET` on a cell's page. While the app is
-[frozen](#freezing-an-app), the click does nothing.
+and for `IN`, `SOURCE` or `RESET` on a cell's page.
 
 `CLOCK & SHARED PARAMETERS` on the global page lists them all: the left
 encoder picks one, the right one turns its main value there, the right click
@@ -297,17 +296,6 @@ the glass, in a loop of 24 seconds, until a button is pressed or an encoder
 turned. The apps play on behind it, their inputs and outputs live. The press
 or the turn that stops it does nothing else: the app's screen comes back as
 it was. No pixel stays lit over the loop, which spares the OLED.
-
-### Freezing an app
-
-A long press of the right encoder **freezes** the shown app
-(journal/D-049): its title bar turns to inverse video and it plays on as it
-was, while the panel goes through its settings, its CV inputs and, for
-`MELODY`, `NOTES` and `WEAVE`, its steps, unheard. `NOTES` and `WEAVE`
-draw nothing at random meanwhile, playing on the steps they had drawn. The
-release of the next long press publishes every change at once. While frozen,
-`up`, `down`, the app menu and the routing page do nothing. In `MELODY`'s
-step editor the long press still draws a new note, in `WEAVE`'s a new beat.
 
 ### An app's CV inputs
 
@@ -889,7 +877,7 @@ one:
 | `e`            | turn the left encoder clockwise (`Shift` for ten detents) |
 | `r` / `t`      | turn the right encoder anticlockwise / clockwise (`Shift` for ten detents) |
 | `y`            | press the right encoder                           |
-| `Y`            | hold the right encoder, again to release: held a second, a long press (the freeze) |
+| `Y`            | hold the right encoder, again to release: held a second, a long press |
 | `1` `2` `3`    | paused, real time, 50x                            |
 | `Space`        | run a single tick while paused                    |
 | `o` / `0`      | reset the module (replays the boot splash screen) |
