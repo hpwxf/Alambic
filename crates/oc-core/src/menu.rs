@@ -8,7 +8,7 @@
 //! category, the right one the app in it; `up` and `down` step through every
 //! entry, category after category, as the single list did; the right
 //! encoder's click confirms, the left one's leaves the menu and launches
-//! nothing (journal/D-new-encoder-switches).
+//! nothing (journal/D-075).
 //!
 //! Like [`SplashScreen`](crate::splash::SplashScreen), this is a screen that
 //! owns the display without owning the outputs: while it is up the running

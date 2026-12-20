@@ -166,7 +166,7 @@ enum Command {
     },
     /// Prints the module's clock, after setting the fields given, as its page
     /// does: `source=tr1`, `bpm=96`, `ppb=4`, `run=off`, `reset=1:eoc`
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     Clock {
         /// Fields to change, as `field=value`; the others are kept.
         #[arg(value_name = "FIELD=VALUE")]
@@ -174,7 +174,7 @@ enum Command {
     },
     /// Lists the module's cells, or prints one after setting the fields
     /// given, as its page does: `global g1 kind=num value=16`, `global g2
-    /// kind=env in=clkx4 hold=80ms` (journal/D-new-shared-sources).
+    /// kind=env in=clkx4 hold=80ms` (journal/D-074).
     Global {
         /// The cell, `g1` to `g8`; all of them when left out.
         cell: Option<String>,

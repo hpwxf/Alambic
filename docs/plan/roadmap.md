@@ -12,7 +12,7 @@ dans `PLAN.md` (une ligne chacune) et dans `avancement/`.
 | ? — page d'options des applets | ancien lot 14q : les réglages secondaires d'une applet à part ; l'appui long de `down` ouvre désormais `GLOBAL` (D-054) ; celui de l'encodeur droit est libre hors des éditeurs de pas depuis le retrait du freeze (D-049) : à traiter plus tard | D-047, D-049, D-054 |
 | ? — suites de `NOTES` et `RHYTHM` | ancien lot 23g (18g avant renumérotation), à décider à l'usage après l'essai 23f : forme lisible de l'état de `NOTES` et `RHYTHM` dans le fichier de patch ; ITCM (bancs FlexRAM) | D-038, D-050, D-058 |
 | ? — `NOTES` à quatre voies | le style Gamut Repetitor (Noise Engineering) dans une seule applet : quatre voies de hauteurs quantifiées, gamme et fenêtre partagées, chacune sur sa propre horloge (les voies de `CATALYST`, par exemple) ; décidé le 2026-12-15 : à part, après `CATALYST` | D-058, D-068 |
-| ? — suites des sources partagées | rien n'y est fermé par D-new-shared-sources : un slew, un tirage ou une suite de valeurs à chaque TRIG, une probabilité sur un trig (un type de case de plus chacun) ; un swing (un réglage de `CLK`) ; `CLK` ou une case directement sur un jack, le plus gros (un propriétaire de jack de plus dans `AppHost`, une page pour le choisir) | D-046, D-new-shared-sources |
+| ? — suites des sources partagées | rien n'y est fermé par D-074 : un slew, un tirage ou une suite de valeurs à chaque TRIG, une probabilité sur un trig (un type de case de plus chacun) ; un swing (un réglage de `CLK`) ; `CLK` ou une case directement sur un jack, le plus gros (un propriétaire de jack de plus dans `AppHost`, une page pour le choisir) | D-046, D-074 |
 
 ## Réserves ouvertes
 

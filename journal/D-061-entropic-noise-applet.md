@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-061 |
-| **Date** | 2026-12-19 (last revision, [R-new-rand](#r-new-rand)) |
+| **Date** | 2026-12-19 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day; [R7](#r7) issue #104; [R-new-rand](#r-new-rand): branch `shared-sources`, step 28 |
+| **Commits** | draft `6d8cc93` (branch `entropic-wip`, numbered D-036, never merged); taken up on `master`: ADR, plan `docs/plan/etape-20-entropic.md`, DSP, applet, scenarios, docs in one commit; [R1](#r1) to [R6](#r6) the same day; [R7](#r7) issue #104; [R8](#r8): branch `shared-sources`, step 28 |
 | **Relations** | the fourth generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` (D-038, D-039), prepared by `Generator::setup` (D-040); an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, `RAND` read by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); takes `approx` and the `strike` counter from D-051 |
 
 ## 1. Context
@@ -257,9 +257,9 @@ same reason. An instance already in place, or a saved patch, keeps what it had.
   `PRIMES` 0.60 → 0.40 µs, `COLOR` 0.60 → 0.52, `METAL` 0.58 → 0.54, `BAND` 0.47 → 0.41; the others within 0.02 µs.
 * Field 5 gains a signal: `voice` on the module higher than with `max` and `min`.
 
-<a id="r-new-rand"></a>
+<a id="r8"></a>
 
-### R-new-rand — 2026-12-19: the port `RANDOM` is named `RAND`
+### R8 — 2026-12-19: the port `RANDOM` is named `RAND`
 
 * An output's name has four letters at most (D-048, its revision of the same day). Nothing else changes: `RND RATE` still
   sets its draws, and the probe's reading stays `RANDOM NOW`.

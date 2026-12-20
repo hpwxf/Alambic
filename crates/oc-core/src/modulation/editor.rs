@@ -9,9 +9,9 @@
 //! operation the right encoder's click goes to its value, the left one's
 //! comes back to its kind; from any other place the left one's closes the
 //! page (`down` is the panel's, journal/D-046). On the input, the right one's
-//! opens the page of the cell it reads (journal/D-new-shared-sources).
+//! opens the page of the cell it reads (journal/D-074).
 //! Opening the page is the applet's, by the right encoder's click on a
-//! setting (journal/D-new-encoder-switches).
+//! setting (journal/D-075).
 
 use core::fmt::Write as _;
 

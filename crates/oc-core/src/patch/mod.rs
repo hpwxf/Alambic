@@ -40,7 +40,7 @@ pub const NAME_LEN: usize = 10;
 /// later version of this format adds goes there, and a patch that ends before
 /// it takes its defaults. The clock and each cell are written with their
 /// length ([`record`]), so that a setting or a kind added to them
-/// needs no new format (journal/D-new-shared-sources).
+/// needs no new format (journal/D-074).
 pub const FORMAT: u8 = 3;
 
 /// The symbols a name is spelt with, in the order the right encoder runs

@@ -59,7 +59,7 @@ pub(crate) enum Applet {
     },
     /// One running instance (journal/D-046).
     Instance(Box<InstanceEntry>),
-    /// The module's clock (journal/D-new-shared-sources).
+    /// The module's clock (journal/D-074).
     Clock(ClockEntry),
     /// One of its cells.
     Cell(CellEntry),
@@ -243,7 +243,7 @@ impl Instances {
     }
 
     /// The codes of what a trigger input can read of the module's clock: each
-    /// ratio, slowest first, then its reset (journal/D-new-shared-sources).
+    /// ratio, slowest first, then its reset (journal/D-074).
     #[must_use]
     pub fn clock_codes() -> Vec<u8> {
         Ratio::ALL
@@ -255,7 +255,7 @@ impl Instances {
     }
 
     /// The codes of the module's cells, `G1` to `G8`
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     #[must_use]
     pub fn cell_codes() -> Vec<u8> {
         CellId::ALL

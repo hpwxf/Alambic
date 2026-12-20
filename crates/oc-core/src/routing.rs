@@ -11,7 +11,7 @@
 //! `OFF` and `A` to `D`, skipping the jacks another port holds, an input
 //! through the four jacks of its kind, which any applet may share, then, for
 //! a trigger, the module's clock and its reset (`CLK`, `RST`,
-//! journal/D-new-shared-sources), the module's cells that give a level, then
+//! journal/D-074), the module's cells that give a level, then
 //! the instances' ports, and last the first free cell (`G3:NEW`). The right
 //! encoder stops at the ends rather than wrapping round, so a quick turn
 //! down always lands on `OFF`, first, and one up on the last free jack.
@@ -19,7 +19,7 @@
 //! Under a row that reads the clock (`CLKx4`) comes a line for its ratio
 //! (`RATIO x4`), as on a cell's page. The right switch opens the own page of
 //! the clock or of the cell the row reads ([`crate::shared::page`]), the left
-//! one leaves (journal/D-new-encoder-switches).
+//! one leaves (journal/D-075).
 //!
 //! Each row starts with a pictogram of the signal its port carries: a sine
 //! for a sound, a staircase for a control voltage, a pulse for a trigger

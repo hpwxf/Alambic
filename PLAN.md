@@ -98,7 +98,7 @@ Faits (27a–27d, 27f) : [avancement](docs/plan/avancement/etape-27.md).
 
 Les décisions actées sont listées par [l'index du journal](journal/README.md#index).
 
-### Étape 28 — sources partagées (D-new-shared-sources)
+### Étape 28 — sources partagées (D-074)
 
 Plan : [etape-28-sources-partagees.md](docs/plan/etape-28-sources-partagees.md).
 

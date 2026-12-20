@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-058 |
-| **Date** | 2026-12-20 (last revision, [R-new-fixed-ports](#r-new-fixed-ports)) |
+| **Date** | 2026-12-20 (last revision, [R20](#r20)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean`; [R-new-older-ranks](#r-new-older-ranks): branch `shared-sources`, step 28; [R-new-nothing-holds](#r-new-nothing-holds): branch `shared-sources`, with the end of the freeze (D-049); [R-new-fixed-ports](#r-new-fixed-ports): branch `shared-sources`, with D-073's |
+| **Commits** | branch `melody-timing` (issue #43): this entry, then the update in routing order (D-048, revision of 2026-12-05), `WEAVE`, `NOTES`, `MELODY` put back as on `master`; [R1](#r1) to [R4](#r4) the same day; [R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8), [R9](#r9), [R10](#r10), [R11](#r11), [R12](#r12), [R13](#r13), [R14](#r14) and [R15](#r15): branch `rhythm-trig`; [R16](#r16) and [R17](#r17): branch `weave-lean`; [R18](#r18): branch `shared-sources`, step 28; [R19](#r19): branch `shared-sources`, with the end of the freeze (D-049); [R20](#r20): branch `shared-sources`, with D-073's |
 | **Relations** | issue #43; takes over the step durations of the `melody-timing` branch ([D-047](D-047-melody-applet.md), [R4](D-047-melody-applet.md#r4), withdrawn from `MELODY` by its [R6](D-047-melody-applet.md#r6)); relies on D-048's internal routing and its revision of 2026-12-05 (update order); ports of D-046; an app's own state from D-050; shared settings and marks of D-052; fresh applets of D-057 |
 
 ## 1. Context
@@ -117,7 +117,7 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 **`WEAVE`**, the branch's rhythm alone (`apps/weave/`, `timing.rs` and `pattern.rs`):
 
 * inputs `CLOCK`, `RESET`;
-* a port per signal of each voice since [D-073](D-073-weave.md) ([R-new-fixed-ports](#r-new-fixed-ports)); the first
+* a port per signal of each voice since [D-073](D-073-weave.md) ([R20](#r20)); the first
   voice's, as D-058 sets them:
 * `TRG1`: a trigger per step that plays, tied or not, as wide as the clock's pulses ([R9](#r9)); a rest sends nothing ([R5](#r5));
 * `GAT1`: a tie is a gate held over two triggers;
@@ -134,7 +134,7 @@ back as on `master`: code, tests, reference screens and guide. Its one differenc
 * the editor: the right encoder moves the note by a degree, the right click draws a new note for the step.
 
 **The link**: `WEAVE` → `NOTES` through the routing page (`CLOCK <- n:TRG1`,
-`GATE <- n:GAT1`, [R-new-fixed-ports](#r-new-fixed-ports)) and `RESET` on the reset `WEAVE` reads ([R10](#r10)), the slots updated in routing order (D-048). The pair plays a note per step that plays
+`GATE <- n:GAT1`, [R20](#r20)) and `RESET` on the reset `WEAVE` reads ([R10](#r10)), the slots updated in routing order (D-048). The pair plays a note per step that plays
 ([R5](#r5)); with every step playing and equal `LENGTH`s, it plays what `MELODY` plays. Any rhythm generator that offers a trigger and a gate can clock `NOTES`.
 
 **An internal trigger** lasts at least a tick, as wide as the clock's pulses ([R9](#r9)). Two steps that play less than 2 ms apart
@@ -420,28 +420,28 @@ through `save_state` / `load_state`, written as bytes in the file.
   line under the playhead's rows that stops above a plain bar's top: every bar stays apart; an accented bar, as tall
   as the line, still meets it.
 
-<a id="r-new-older-ranks"></a>
+<a id="r18"></a>
 
-### R-new-older-ranks — 2026-12-20: the beats saved before the accents are no longer read
+### R18 — 2026-12-20: the beats saved before the accents are no longer read
 
 * Asked for, with the older formats of a patch (D-060,
-  [R-new-one-format](D-060-patch-slots-on-the-module.md#r-new-one-format)). Reverses that part of [R6](#r6).
+  [R11](D-060-patch-slots-on-the-module.md#r11)). Reverses that part of [R6](#r6).
 * The applet was still named `RHYTHM` when the accents came: a patch that holds the state of before names an applet that is
   no longer found.
 * In a file renamed by hand, such a state is refused, and said among what is skipped.
 
-<a id="r-new-nothing-holds"></a>
+<a id="r19"></a>
 
-### R-new-nothing-holds — 2026-12-20: nothing holds the draws
+### R19 — 2026-12-20: nothing holds the draws
 
 * The freeze is gone (D-049), and with it the draws `NOTES` and `WEAVE` held during one (`App::hold_draws`). `CHANGE 0 %`
   holds them.
 * Field 5's signal about a freeze of `NOTES` alone goes.
 
-<a id="r-new-fixed-ports"></a>
+<a id="r20"></a>
 
-### R-new-fixed-ports — 2026-12-20: `WEAVE`'s signals have ports of their own
+### R20 — 2026-12-20: `WEAVE`'s signals have ports of their own
 
 * `OUT1` to `OUT4`, which each picked a signal ([R7](#r7)), give way to a port per signal (D-073,
-  [R-new-twelve-ports](D-073-weave.md#r-new-twelve-ports)). The contract with `NOTES` is a name each: `TRG1` on its
+  [R18](D-073-weave.md#r18)). The contract with `NOTES` is a name each: `TRG1` on its
   `CLOCK`, `GAT1` on its `GATE`. It no longer rests on what two settings of `WEAVE` hold.

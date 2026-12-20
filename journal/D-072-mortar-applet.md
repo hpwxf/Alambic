@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-072 |
-| **Date** | 2026-12-20 (last revision, [R-new-env-port](#r-new-env-port)) |
+| **Date** | 2026-12-20 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `mortar`: this entry and the step's plan, then the DSP, then the applet; [R-new-env-port](#r-new-env-port): branch `shared-sources`, step 28 |
+| **Commits** | branch `mortar`: this entry and the step's plan, then the DSP, then the applet; [R3](#r3): branch `shared-sources`, step 28 |
 | **Relations** | the fifth generator of D-044, composed in `apps/sound.rs`; DSP in `oc-dsp` in `f32` with integer phases (D-038, D-039), prepared by `Generator::setup` (D-040); a strike passed through the parameters by a `strike` counter, as `ACIDITY`'s (D-051) and `ENTROPIC`'s (D-061); an applet in D-043's registry, D-021's `SOUND` column, born through `fresh` (D-057); its port routed by D-046; CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); `NOTE` and `LEVEL` from `apps/common` (D-052); one directory and guide (D-063) |
 
 ## 1. Context
@@ -152,7 +152,7 @@ under way, solid for an accented one.
   per-model values would triple the state for little.
 * **`OUT` alone rather than an `ENV` port.** Every port took a free jack at start: with two, a third instance would
   get none. The user asked for one output first. A port may start routed nowhere since
-  ([R-new-env-port](#r-new-env-port)); `ENV` has not been asked for.
+  ([R3](#r3)); `ENV` has not been asked for.
 * **A drawing finished before the next rather than started again or keyed on the panel.** Started again at every
   move, a drawing under an LFO or a CV's noise never completes and costs its samples every tick; keyed on the panel,
   it leaves out what an input does to the sound.
@@ -195,9 +195,9 @@ From the review after the line's rebase: a strike count of zero starts nothing a
 patch loaded over a voice that has played no longer strikes it; `LEVEL` under an input glides as field 3 said, where
 it stepped once a tick; a strike under `RESONANT` over itself keeps the tail still fading (field 3).
 
-<a id="r-new-env-port"></a>
-### R-new-env-port — 2026-12-20
+<a id="r3"></a>
+### R3 — 2026-12-20
 
 A port may start routed nowhere (D-046,
-[R-new-unrouted-start](D-046-simultaneous-applets-and-routing.md#r-new-unrouted-start)): an `ENV` port would no longer take a
+[R23](D-046-simultaneous-applets-and-routing.md#r23)): an `ENV` port would no longer take a
 jack from another instance. `MORTAR` keeps `OUT` alone, what the user asked for.

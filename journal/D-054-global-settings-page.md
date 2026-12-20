@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-054 |
-| **Date** | 2026-12-20 (last revision, [R-new-shorter-line](#r-new-shorter-line)) |
+| **Date** | 2026-12-20 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R-new-shared-line](#r-new-shared-line): branch `shared-sources`, step 28; [R-new-global-left](#r-new-global-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-global-any-time](#r-new-global-any-time): branch `shared-sources`, with the end of the freeze (D-049); [R-new-shorter-line](#r-new-shorter-line): same branch, step 28 |
-| **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-new-shared-sources) |
+| **Commits** | entry and implementation `5dd01b9` (branch `trigger-delay`); revisions: `1c7e63b` ([R1](#r1)), `4d52b0a` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): branch `left-ends`, with D-069; [R6](#r6): branch `screensaver`, with D-070; [R7](#r7): branch `shared-sources`, step 28; [R8](#r8): branch `shared-sources`, with D-075; [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28 |
+| **Relations** | revises D-046 (the long press of `down`, reserved since its revision of 2026-11-26 for an applet's options page), D-026 (`SETUP` an entry of the menu) and D-021 (the two-column menu, category `SYSTEM`); the global trigger delay of D-053 (revision of 2026-12-04) is a line of `SETUP`; the page opens the patches of D-060 and the calibration wizard of D-027; and the module's shared sources (D-074) |
 
 ## 1. Context
 
@@ -22,12 +22,12 @@ Needs that appeared since:
 * the calibration wizard, reached from `SETUP`, carried a draft of `SETUP` that was not saved ([R2](#r2));
 * leaving the page took a long press of `down`, slower than a click; and the right encoder's click acted on lines
   the left encoder had picked, with nothing for the right encoder to choose ([R4](#r4));
-* every page and applet got one rule for the two switches (D-new-encoder-switches), which is not the one
-  [R4](#r4) had chosen here ([R-new-global-left](#r-new-global-left));
+* every page and applet got one rule for the two switches (D-075), which is not the one
+  [R4](#r4) had chosen here ([R8](#r8));
 * the left encoder over a list got one rule (D-069): a list on one screen goes round ([R5](#r5));
 * a screensaver arrived (D-070), started by hand from the page ([R6](#r6));
-* the module got a clock of its own, which belongs to no applet (D-new-shared-sources)
-  ([R-new-shared-line](#r-new-shared-line)).
+* the module got a clock of its own, which belongs to no applet (D-074)
+  ([R7](#r7)).
 
 ## 2. Options considered
 
@@ -64,9 +64,9 @@ Needs that appeared since:
 **The left encoder at the ends of the page** ([R5](#r5)): stopping; **round**.
 
 **Leaving the page:** a long `down` alone; a line `EXIT` too ([R4](#r4)); **the left click from any line, with no line for
-it** ([R-new-global-left](#r-new-global-left)).
+it** ([R8](#r8)).
 
-**Which switch acts on a line** ([R4](#r4), [R-new-global-left](#r-new-global-left)):
+**Which switch acts on a line** ([R4](#r4), [R8](#r8)):
 
 * **the right encoder's, everywhere**, the left one's leaving the page;
 * the left encoder's where the left encoder picks a line that has no value for the right encoder to choose, the
@@ -77,23 +77,23 @@ it** ([R-new-global-left](#r-new-global-left)).
 
 **The gesture.** A long press of `down` opens the global settings page and closes it again, from an applet's screen
 as from its routing page. The menu chord closes it too. It opens at any time
-([R-new-global-any-time](#r-new-global-any-time)). An applet's options page will need another gesture.
+([R9](#r9)). An applet's options page will need another gesture.
 
 **The page** (`GlobalPage`, `Screen::Global`), titled `GLOBAL`:
 
-* one line per entry, top to bottom: `CLOCK & PARAMETERS` ([R-new-shorter-line](#r-new-shorter-line)),
+* one line per entry, top to bottom: `CLOCK & PARAMETERS` ([R10](#r10)),
   `PATCH SAVE/LOAD` ([R1](#r1)), `PATCH RESET` (D-060, revision of 2026-12-05), `SETUP`, `CALIBRATE`
   ([R2](#r2), [R3](#r3)), `SCREENSAVER` ([R6](#r6)); six lines, without scrolling;
 * the left encoder picks a line, going round, as on every list on one screen (D-069,
   [R5](#r5)); a click of the right encoder acts on it, the left one's leaves the page
-  ([R-new-global-left](#r-new-global-left));
+  ([R8](#r8));
 * the left click and a long `down` go back to the applet, from any line;
 * `PATCH SAVE/LOAD` opens the page `PATCHES`, whose left click comes back here ([R1](#r1)); a long `down` and the menu
   chord close `PATCHES` as they close this page;
 * `CLOCK & PARAMETERS` opens the page `SHARED PARAMETERS`, whose left click comes back
-  here (D-new-shared-sources) ([R-new-shared-line](#r-new-shared-line));
+  here (D-074) ([R7](#r7));
 * `SETUP` opens the system settings, whose `SAVE` goes back to the applet, and whose left click here
-  ([R-new-global-left](#r-new-global-left));
+  ([R8](#r8));
 * `CALIBRATE` opens the calibration wizard on the settings in force, which aborting restores and `SAVE` saves, as
   from the power-up gesture ([R2](#r2)); left without saving, it comes back here too;
 * `SCREENSAVER` starts the screensaver, which any button stops, back to the applet (D-070,
@@ -104,8 +104,8 @@ as from its routing page. The menu chord closes it too. It opens at any time
 **The trigger delay** is a line of `SETUP`, `TRIG DELAY`, up to 31 ms (D-053, D-055). It is in the screen's draft,
 applied at once, kept and written to flash by `SAVE`, dropped by the left click.
 
-**The switches** follow D-new-encoder-switches, as on every page: the right one does the line, the left one leaves
-([R-new-global-left](#r-new-global-left)).
+**The switches** follow D-075, as on every page: the right one does the line, the left one leaves
+([R8](#r8)).
 
 **`SETUP` leaves the app menu** (`MenuEntry::Setup` and `MenuOutcome::OpenSetup` removed). The power-up gesture
 `up` + `down` (safe mode) still opens it.
@@ -127,14 +127,14 @@ no title.
   draft that `SAVE` keeps and the left click drops.
 * **`-` everywhere rather than in the menu only.** `-` says the slot is empty without naming it as an app. A file
   that still says `NOTHING` loads as if the slot were missing, which gives the same result.
-* **The right switch rather than the left one where the left encoder picks** ([R-new-global-left](#r-new-global-left)).
+* **The right switch rather than the left one where the left encoder picks** ([R8](#r8)).
   [R4](#r4) had chosen the left one, which spares the hand a move to the other encoder. It made this page and three
   others act by the switch that enters nothing elsewhere; one rule everywhere is worth that move.
-* **The left click rather than the long `down` alone, or a line `EXIT`** ([R-new-global-left](#r-new-global-left)). A click
+* **The left click rather than the long `down` alone, or a line `EXIT`** ([R8](#r8)). A click
   is quicker than a one-second press, which is why [R4](#r4) had added the line; from any line, it is quicker still.
 * **Round rather than stopping at the ends** ([R5](#r5)). The page fits on one screen, so going
   round loses nothing; D-069 gives the rule.
-* **The shared sources first rather than the patches** ([R-new-shared-line](#r-new-shared-line)). The clock and the
+* **The shared sources first rather than the patches** ([R7](#r7)). The clock and the
   cells are set while playing: a long `down` and a click reach them.
 * **`CALIBRATE` on the page rather than in `SETUP`** ([R2](#r2)). The wizard then starts from the settings in force,
   and no longer carries an unsaved draft of `SETUP`.
@@ -208,11 +208,11 @@ no title.
   scrolling. Its click, the left encoder's, leaves the page for the screensaver, which any button stops, back to the
   applet rather than to this page.
 
-<a id="r-new-shared-line"></a>
+<a id="r7"></a>
 
-### R-new-shared-line — 2026-12-19: `CLOCK & SHARED PARAMETERS` heads the page
+### R7 — 2026-12-19: `CLOCK & SHARED PARAMETERS` heads the page
 
-* A `CLOCK & SHARED PARAMETERS` line opens the shared sources' page, `SHARED PARAMETERS` (D-new-shared-sources). It is
+* A `CLOCK & SHARED PARAMETERS` line opens the shared sources' page, `SHARED PARAMETERS` (D-074). It is
   the first, above `PATCH SAVE/LOAD`, which [R1](#r1) had put there: the clock and the cells are set while playing, and
   a long `down` and a click reach them. What is saved with the patch still sits together, above what belongs to the module.
 * Its name is the longest the page can show: the names start a pixel nearer the scroll track than on the
@@ -221,28 +221,28 @@ no title.
 * It is not the only way to that page: a left click opens it from the routing page, on a row that reads the clock or a
   cell, and from the submenu of an assignment that reads a cell.
 
-<a id="r-new-global-left"></a>
+<a id="r8"></a>
 
-### R-new-global-left — 2026-12-19: the right switch acts, the left one leaves
+### R8 — 2026-12-19: the right switch acts, the left one leaves
 
-* Reverses [R4](#r4), whose rule this entry carried for `SETUP`, `PATCHES` and its name editor too. D-new-encoder-switches
+* Reverses [R4](#r4), whose rule this entry carried for `SETUP`, `PATCHES` and its name editor too. D-075
   now gives one for every page and applet, and says why.
 * The left click leaves the page from any line, back to the applet, as a long `down` does. The line `EXIT` of
   [R4](#r4) has no use left and goes: six lines.
 * `SETUP` and the wizard left without saving come back to this page, the line they were opened by still picked.
 * Field 5's signal about the right switch's click missed goes: it acts again.
 
-<a id="r-new-global-any-time"></a>
+<a id="r9"></a>
 
-### R-new-global-any-time — 2026-12-20: the page opens at any time
+### R9 — 2026-12-20: the page opens at any time
 
 * The freeze, during which a long `down` did nothing, is gone (D-049).
 
-<a id="r-new-shorter-line"></a>
+<a id="r10"></a>
 
-### R-new-shorter-line — 2026-12-20: `CLOCK & PARAMETERS`
+### R10 — 2026-12-20: `CLOCK & PARAMETERS`
 
-* Asked for on use: the line `CLOCK & SHARED PARAMETERS` of [R-new-shared-line](#r-new-shared-line) filled the screen's
+* Asked for on use: the line `CLOCK & SHARED PARAMETERS` of [R7](#r7) filled the screen's
   width beside names of five to fifteen letters, and everything on this page is shared already. The page it opens keeps
   its title, `SHARED PARAMETERS`.
 * The names start where the engine's other pages start theirs again: the pixel was lent to the longest name.

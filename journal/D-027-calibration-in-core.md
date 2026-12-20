@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-027 |
-| **Date** | 2026-12-19 (last revision, [R-new-wizard-left](#r-new-wizard-left)) |
+| **Date** | 2026-12-19 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR in the initial commit; implemented in lots 4a (conversion) and 4d (calibration wizard) of step 4; [R3](#r3) recorded on consolidation, [R4](#r4) on review; [R-new-wizard-left](#r-new-wizard-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | ADR in the initial commit; implemented in lots 4a (conversion) and 4d (calibration wizard) of step 4; [R3](#r3) recorded on consolidation, [R4](#r4) on review; [R5](#r5): branch `shared-sources`, with D-075 |
 | **Relations** | **revises** D-006 (outputs: affine ⇒ a table per octave; constants neither adjustable nor persisted ⇒ measured and persisted) and D-002 (`AnalogIn` / `AnalogOut` traits); serves D-026; relies on D-028; its entry moved by D-054; Rack's and the browser's outputs, played in millivolts, follow D-040 and D-064 ([R4](#r4)) |
 
 ## 1. Context
@@ -116,8 +116,8 @@ gain on CV1 at +1 V then +3 V by loopback, "Save values?". The steps and control
 * **Entry** ([R3](#r3)). The wizard opens on the settings in force, from `CALIBRATE` on the global settings page
   (D-054) or from the left encoder held at power-up (D-026). Aborting with the `up` + `down` chord restores them;
   "Save values?" stores the result.
-* **Leaving** ([R-new-wizard-left](#r-new-wizard-left)). The left encoder's click aborts too, back to the page the wizard
-  was opened from (D-new-encoder-switches): at once while nothing was measured, on a second click once a point was
+* **Leaving** ([R5](#r5)). The left encoder's click aborts too, back to the page the wizard
+  was opened from (D-075): at once while nothing was measured, on a second click once a point was
   adjusted, a reading taken or a fresh start asked for. Anything else done in between stays in the wizard.
 
 ## 4. Why
@@ -135,7 +135,7 @@ gain on CV1 at +1 V then +3 V by loopback, "Save values?". The steps and control
   millivolts ([R4](#r4)); the terminal simulator keeps the module's path.
 * **Two points rather than octave-by-octave fine-tuning** ([R2](#r2)). The procedure stays short. The 11-point
   table keeps fine-tuning possible later, without changing the model.
-* **A second click asked for rather than leaving at once** ([R-new-wizard-left](#r-new-wizard-left)). What was measured
+* **A second click asked for rather than leaving at once** ([R5](#r5)). What was measured
   took a meter or a cable, and minutes; the chord, which takes two hands, still aborts at once.
 * **32 ticks ignored before averaging** ([R2](#r2)). The outputs only take their new level on the next tick.
   Without this delay, the gain measurement is skewed.
@@ -205,10 +205,10 @@ interpolation, octave-by-octave fine-tuning, "Start fresh?" at the start, "Save 
 * `board.rs` became the `oc-board` crate (D-007); field 3 names it.
 * Found by the code review of 2026-12-09 (issue #89).
 
-<a id="r-new-wizard-left"></a>
+<a id="r5"></a>
 
-### R-new-wizard-left — 2026-12-19: the left click leaves the wizard
+### R5 — 2026-12-19: the left click leaves the wizard
 
-* It did nothing there. It leaves, as on every page (D-new-encoder-switches), and asks first when something was measured:
+* It did nothing there. It leaves, as on every page (D-075), and asks first when something was measured:
   `PUSH L AGAIN TO LEAVE` on the bottom row.
 * "Save values?" at `NO`, and that click, go back to `GLOBAL` when the wizard was opened from it.

@@ -1,4 +1,4 @@
-//! One role per encoder switch (journal/D-new-encoder-switches): the right
+//! One role per encoder switch (journal/D-075): the right
 //! one enters what the left encoder picked, or does it; the left one leaves
 //! to where the page was opened from. Every page of the engine keeps it, and
 //! the submenu every applet shares.

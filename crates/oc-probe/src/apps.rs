@@ -141,7 +141,7 @@ pub fn parse_output(text: &str) -> Result<Option<u8>, String> {
 /// its slot and the name `ports` gives it, `1:brst`, or its rank, `1:#2`
 /// (journal/D-048), for a trigger the module's clock at a ratio, `clk`,
 /// `clkx4` or `clk/4`, or its reset, `rst`, one of its cells, `g1` to `g8`
-/// (journal/D-new-shared-sources), or nothing, `off`.
+/// (journal/D-074), or nothing, `off`.
 ///
 /// # Errors
 ///

@@ -1,13 +1,13 @@
-# D-new-encoder-switches — One role per encoder: the right one changes and enters, the left one picks and leaves
+# D-075 — One role per encoder: the right one changes and enters, the left one picks and leaves
 
 | | |
 |---|---|
-| **Identifier** | D-new-encoder-switches |
+| **Identifier** | D-075 |
 | **Date** | 2026-12-20 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own |
-| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R-new-global-left](D-054-global-settings-page.md#r-new-global-left)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-new-shared-sources; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
+| **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R8](D-054-global-settings-page.md#r8)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-074; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
 
 ## 1. Context
 
@@ -68,7 +68,7 @@ removed.
 * `REPLACE` (D-048): the right click does the choice picked, the left one leaves as `CANCEL` does;
 * the routing page (D-046): the right click opens the page of the clock or of the cell the row reads, the left one
   goes back to the applet. The ratio of a row that reads the clock has a line of its own under it ([R3](#r3));
-* `GLOBAL` (D-054), `SHARED PARAMETERS` and the page of a source (D-new-shared-sources), `PATCHES` (D-060): the right
+* `GLOBAL` (D-054), `SHARED PARAMETERS` and the page of a source (D-074), `PATCHES` (D-060): the right
   click does the line; the left one leaves from any line;
 * the name editor of `PATCHES`: the right click writes the letter or does the action, the left one leaves as `CANCEL`
   does;
@@ -166,6 +166,6 @@ first to the second, the left one comes back, then closes the submenu. The rule 
 
 ### R3 — 2026-12-20: a detent of the left encoder is a line, ratios included
 
-Follows D-046's revision of the same day ([R-new-ratio-line](D-046-simultaneous-applets-and-routing.md#r-new-ratio-line)):
+Follows D-046's revision of the same day ([R19](D-046-simultaneous-applets-and-routing.md#r19)):
 on the routing page, a ratio was a second place on its row, the only one the left encoder found on a line already
 picked. It has a line of its own.

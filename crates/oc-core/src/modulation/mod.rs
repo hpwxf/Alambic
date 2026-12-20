@@ -6,7 +6,7 @@
 //!
 //! The input is a [`Source`]: a CV jack, a port of an instance that
 //! carries a level (journal/D-048), or a cell of the module
-//! (journal/D-new-shared-sources), read off the [`Bus`] its applet is
+//! (journal/D-074), read off the [`Bus`] its applet is
 //! given with each tick, without the converters. Each is shaped and applied
 //! by its effect, [`Effect::Set`] until another is picked: the parameter
 //! takes the value its input carries. A cell that gives a whole number is
@@ -142,7 +142,7 @@ impl Rate {
 
 /// How a whole number moves a parameter that counts in whole numbers: the
 /// signal its applet takes for it, so that the applet, which only knows
-/// signals, lands on the number itself (journal/D-new-shared-sources).
+/// signals, lands on the number itself (journal/D-074).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NumberRate {
     /// The values at the ends of `sweep`
@@ -241,7 +241,7 @@ pub fn draw_input(
 /// What an assignment reads (journal/D-048): a CV jack, port `port` of
 /// the instance in slot `slot`, the reader's own included, which must carry
 /// a level ([`PortSignal::Cv`](crate::apps::PortSignal::Cv)), else it reads
-/// 0 V, or a cell of the module (journal/D-new-shared-sources). A patch holds
+/// 0 V, or a cell of the module (journal/D-074). A patch holds
 /// them: a new one goes last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {

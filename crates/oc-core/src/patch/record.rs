@@ -2,7 +2,7 @@
 //! length of them all.
 //!
 //! A patch and the protocol hold the module's clock and its cells so
-//! (journal/D-new-shared-sources), in the same bytes, written and read by the
+//! (journal/D-074), in the same bytes, written and read by the
 //! same code: the firmware pays for one layout, in an ITCM that is short
 //! (journal/D-038). A record that ends before a field is one of a firmware
 //! that did not have it, which takes its default; what a record has past the

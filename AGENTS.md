@@ -267,7 +267,7 @@ Details per crate: `docs/agents/code-map.md`.
   clock as a record (`oc_core::patch::record`): a new kind takes the next
   number in `CellKind`, a new setting goes last in its structure and in its
   `Record`, and raises the protocol's version, though an old patch still
-  reads (journal/D-new-shared-sources).
+  reads (journal/D-074).
 * **A buffer larger than an applet's state goes in the arena**
   (`oc_core::arena`, 256 KiB of `i16`, the same on every backend): the
   backend owns it and lends it per tick (`Engine::tick_with`), the host
@@ -300,7 +300,7 @@ Details per crate: `docs/agents/code-map.md`.
   question (`REPLACE`, the name editor). What closes on a click swallows it
   (the engine's pages) or closes on its release (a submenu), so that it never
   reaches what is shown next (`crates/oc-core/tests/encoder_switches.rs`; the
-  four pages whose turns differ in journal/D-new-encoder-switches).
+  four pages whose turns differ in journal/D-075).
 * **Holding `up`+`down` opens the app menu**, so `up` and `down` fire their
   own action on release (`crates/oc-core/src/buttons.rs`).
 

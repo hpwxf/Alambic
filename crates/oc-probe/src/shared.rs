@@ -1,5 +1,5 @@
 //! The module's clock and its cells as the host reads and writes them
-//! (journal/D-new-shared-sources): their settings as text, under the names
+//! (journal/D-074): their settings as text, under the names
 //! their pages give them, and text back into settings. What `cargo probe
 //! clock` and `cargo probe global` print and take, the tables of a patch file
 //! (journal/D-050) and the fields of the browser page.

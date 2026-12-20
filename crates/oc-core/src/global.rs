@@ -6,14 +6,14 @@
 //! every applet keeps running behind it. The left encoder picks a line, going
 //! round, and the right one's click acts on it: on `CLOCK & PARAMETERS`, the
 //! first because it is used often, opens the shared sources
-//! (journal/D-new-shared-sources), on `PATCH SAVE/LOAD` the module's patches
+//! (journal/D-074), on `PATCH SAVE/LOAD` the module's patches
 //! (journal/D-060), on `PATCH RESET`, clicked twice, empties every slot
 //! (revision of 2026-12-06), on `SETUP` opens the system
 //! settings, which left the app menu for this page, on `CALIBRATE` the
 //! calibration wizard, which left `SETUP` for it (revision of 2026-12-05),
 //! on `SCREENSAVER` starts the screensaver (journal/D-070). The left
 //! encoder's click closes the page from any line, quicker than a long `down`
-//! (journal/D-new-encoder-switches).
+//! (journal/D-075).
 
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, WIDTH_I32};
@@ -35,7 +35,7 @@ const TEXT_INSET: i32 = LIST_LEFT + 2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlobalLine {
     /// Opens the shared sources, the module's clock among them
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     Shared,
     /// Opens the patch page (journal/D-060).
     Patches,

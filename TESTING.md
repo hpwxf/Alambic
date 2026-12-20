@@ -146,7 +146,7 @@ Covers, from `crates/oc-core/tests/`:
   others reading the slot, `UNPLUG` setting their inputs to `OFF` and
   freeing their assignments, `CANCEL` and the chord changing nothing.
 * `encoder_switches.rs` — one role per encoder switch (journal/
-  D-new-encoder-switches), through `Engine::tick`: on every page of the engine
+  D-075), through `Engine::tick`: on every page of the engine
   and in the submenu of every applet, the right one enters or does what is
   picked, the left one leaves to where the page was opened from; the click
   that leaves never reaches the applet, not even as a switch held.
@@ -1647,7 +1647,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
    loaded again (`PATCHES`): no kick at the load, the next trigger plays.
    `LEVEL` under a fast LFO (`Mul`) during a long hit: no 1 kHz buzz.
 
-### 9.3v — Shared sources (journal/D-new-shared-sources)
+### 9.3v — Shared sources (journal/D-074)
 
 1. The internal clock: `RATCHET` in slot 1, `BRST` on A, a scope on it. Its
    routing page (long `up`): `CLOCK` turned past `TR4` reads `CLKx1`, then
@@ -1755,7 +1755,7 @@ its sleeve, so the sign reads directly.
 5. In **RAMP** mode, confirm on a scope or by ear (through a VCA/audio
    interface) that the four outputs are a saw wave roughly a quarter-period
    apart, per Level 1's `the_four_ramp_channels_are_a_quarter_period_apart`.
-6. The switches' roles (journal/D-new-encoder-switches): `CONTOUR` in a slot,
+6. The switches' roles (journal/D-075): `CONTOUR` in a slot,
    `ENV` on A, a scope on it. The right encoder's click on `ATTACK` opens its
    submenu, the left one's closes it. Open the app menu, the routing page, then
    the global page, and leave each with the left encoder, held half a second as
@@ -1963,7 +1963,7 @@ under Eurorack power-supply noise; none of that is in scope for this plan.
   control (journal/D-029), all without a record of each point, 9.3m's cost
   measured and the voice heard; `ENV` shown as a CV and read by another app
   (9.3m point 4) came later and has not been seen there. Nor have the gestures
-  of journal/D-new-encoder-switches: 9.3o points 1, 5 and 7, 9.5 point 6 and
+  of journal/D-075: 9.3o points 1, 5 and 7, 9.5 point 6 and
   9.5b points 1, 3 and 4 were rewritten for them since. The browser page's
   routing pictograms are unchecked. The other sections have been, on the TLM
   module; their results are in the progress files of their steps.

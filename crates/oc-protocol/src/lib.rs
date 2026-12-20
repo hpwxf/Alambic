@@ -60,7 +60,7 @@ pub use oc_core::shared::clock::ClockSettings;
 /// applets' indices, `RHYTHM` gone and `WEAVE` last (journal/D-073); 18 for
 /// an assignment to a port, shaped from then on (journal/D-048), and for the
 /// module's clock and its cells, read by an input or an assignment and set at
-/// the host's request (journal/D-new-shared-sources); 19 for [`Reply::Assign`]
+/// the host's request (journal/D-074); 19 for [`Reply::Assign`]
 /// without the signal that sweeps its parameter, `CENTER` gone; 20 for the same
 /// without whether its parameter takes a cell's number, every input setting
 /// its parameter at first (journal/D-035); 21 for an [`Assign`] that holds
@@ -240,7 +240,7 @@ pub enum Request {
     /// of its kind (0 for `CV1` or `TR1`) or a port that carries a level,
     /// its own or another instance's (protocol 11, journal/D-048), or, for
     /// a trigger input, the module's clock or its reset, or one of its cells
-    /// (protocol 18, journal/D-new-shared-sources): [`Reply::Instance`].
+    /// (protocol 18, journal/D-074): [`Reply::Instance`].
     SetInput {
         /// Its position.
         instance: u8,
@@ -289,7 +289,7 @@ pub enum Request {
     /// [`Error::Busy`] while the settings screen or the wizard is open.
     StartScreensaver,
     /// The module's shared sources (protocol 18,
-    /// journal/D-new-shared-sources): a [`Reply::Clock`], one
+    /// journal/D-074): a [`Reply::Clock`], one
     /// [`Reply::Cell`] each, then [`Reply::Done`].
     ListShared,
     /// Sets the module's clock, within the bounds its page stops at

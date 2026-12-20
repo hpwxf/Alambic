@@ -1,5 +1,5 @@
 //! The module's cells as the applets and the panel meet them
-//! (journal/D-new-shared-sources): a number set in one place for several
+//! (journal/D-074): a number set in one place for several
 //! settings, an envelope and an LFO read by an input or an assignment, the
 //! page that sets a cell and how it is reached from where the cell is read.
 

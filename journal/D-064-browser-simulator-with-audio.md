@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-064 |
-| **Date** | 2026-12-20 (last revision, [R-new-composed-demo](#r-new-composed-demo)) |
+| **Date** | 2026-12-20 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R-new-composed-demo](#r-new-composed-demo): branch `shared-sources` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R5](#r5): branch `shared-sources` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -32,7 +32,7 @@ what a setting or a port does. Each applet's guide (D-063) says it, in the repos
 ([R3](#r3)).
 
 A demo captured on a module shows what was played on it, not what the module can do: the shared sources
-(D-new-shared-sources) need demos written for the page, their links explained ([R-new-composed-demo](#r-new-composed-demo)).
+(D-074) need demos written for the page, their links explained ([R5](#r5)).
 
 ## 2. Options considered
 
@@ -62,7 +62,7 @@ A demo captured on a module shows what was played on it, not what the module can
 **How a patch becomes a demo of the page:**
 
 * **built with the page**: the patch file of `cargo probe save`, or one composed for the page
-  ([R-new-composed-demo](#r-new-composed-demo)), loaded through the module's own server over a
+  ([R5](#r5)), loaded through the module's own server over a
   `Simulator`, saved as a patches image the page boots with;
 * the patch file loaded in the browser, `oc-probe`'s client and a TOML reader compiled into the module;
 * the module's patches image, read from its flash.
@@ -119,7 +119,7 @@ The settings and the patches live in `localStorage` as flash images. They are ex
 `cargo sim run --settings` and `--patches`.
 
 The page offers **demos**: patch files (`web/sim/demos/<id>.toml`), captured on a module by `cargo probe save` or
-composed for the page ([R-new-composed-demo](#r-new-composed-demo)), listed with the inputs and the routes they need
+composed for the page ([R5](#r5)), listed with the inputs and the routes they need
 (`web/sim/demos/index.json`). `cargo xtask web` loads each through the module's probe server (`oc_protocol::server`)
 over a `Simulator`, as `cargo probe load` does on the module, refuses one it does not load whole, saves it in the first
 patch slot, and checks that a simulator started on the image saves the same patch. All of it happens in the boot splash,
@@ -163,9 +163,9 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   demo plays what the module plays from the same file, and a patch the simulator cannot load fails the build, not the
   visit. The module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only,
   not the patch playing, and would need a new probe request.
-* **A demo composed as well as captured** ([R-new-composed-demo](#r-new-composed-demo)): asked for to show the shared
+* **A demo composed as well as captured** ([R5](#r5)): asked for to show the shared
   sources at work; its links are written in the file's comments, which a capture does not have.
-* **Built in the boot splash rather than playing** ([R-new-composed-demo](#r-new-composed-demo)): nothing plays there, so
+* **Built in the boot splash rather than playing** ([R5](#r5)): nothing plays there, so
   the image holds the steps of the file.
 * **A companion page beside the guide rather than the catalogue inside it** ([R4](#r4)):
   D-063 fixes a guide's sections, and a long catalogue would bury them.
@@ -255,11 +255,11 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   panel's own history down to the list of the guides; rather than the browser's back, which cannot tell the
   panel's steps from the page's.
 
-<a id="r-new-composed-demo"></a>
+<a id="r5"></a>
 
-### R-new-composed-demo — 2026-12-20: demos composed for the page
+### R5 — 2026-12-20: demos composed for the page
 
-* Asked for: demos of what the module does now, its shared sources first (D-new-shared-sources), playing by themselves
+* Asked for: demos of what the module does now, its shared sources first (D-074), playing by themselves
   on the module's own clock. A demo may be a patch file written for the page rather than captured on a module, its
   links explained in comments.
 * A demo's `NOTES` may redraw steps as it plays. The build read the patch, stored it and read it again with the applets

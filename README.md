@@ -71,7 +71,7 @@ saved; without one, every slot is empty (journal/D-060).
 ### The panel
 
 Each encoder keeps one role, in every app and on every page
-(journal/D-new-encoder-switches):
+(journal/D-075):
 
 | | Turned | Clicked |
 |---|---|---|
@@ -209,7 +209,7 @@ click goes back to the app:
 
 ### The module's clock
 
-One clock for the whole module, `CLK` (journal/D-new-shared-sources), which
+One clock for the whole module, `CLK` (journal/D-074), which
 any trigger input reads at its own ratio. Two inputs on `CLKx4` and `CLK/2`
 share their phase, whenever they were plugged in. It plays from power-up at
 120 beats a minute; nothing hears it until an input reads it.
@@ -235,7 +235,7 @@ source stops, the clock stops.
 ### The shared cells
 
 Eight cells, `G1` to `G8`, each a value or a small function that any app can
-read (journal/D-new-shared-sources): set once, heard everywhere it is read,
+read (journal/D-074): set once, heard everywhere it is read,
 and none of them takes a slot.
 
 | `KIND` | What it gives | Settings |

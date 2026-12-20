@@ -339,7 +339,7 @@ impl Message {
         }
     }
 
-    /// The module's clock or one of its cells (journal/D-new-shared-sources).
+    /// The module's clock or one of its cells (journal/D-074).
     fn from_shared(reply: &Reply<'_>) -> Self {
         match *reply {
             Reply::Clock {

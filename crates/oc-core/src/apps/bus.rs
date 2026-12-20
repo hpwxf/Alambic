@@ -10,7 +10,7 @@
 //! that carries a level ([`PortSignal::Cv`]) is offered; an audio port, or
 //! a port past the last, reads 0 V.
 //!
-//! The module's cells are on it too (journal/D-new-shared-sources), as they
+//! The module's cells are on it too (journal/D-074), as they
 //! were computed before the applets on this tick.
 
 use super::{MAX_INSTANCES, MAX_OUTPUT_PORTS, Port, PortLevels, PortSignal};

@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# The module's clock on an input (journal/D-new-shared-sources): launch
+# The module's clock on an input (journal/D-074): launch
 # RATCHET (the menu, three detents down), hold up for a second for its
 # routing page, pick CLOCK under its two outputs and turn it four detents:
 # past TR2 to TR4, to CLK. A line for its ratio comes under the row: the left

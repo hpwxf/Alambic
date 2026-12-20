@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-20 (last revision, [R-new-unrouted-start](#r-new-unrouted-start)) |
+| **Date** | 2026-12-20 (last revision, [R23](#r23)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input), [R-new-tied-ratio](#r-new-tied-ratio), [R-new-more-ports](#r-new-more-ports), [R-new-unrouted-start](#r-new-unrouted-start): branch `shared-sources` |
-| **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R17](#r17): branch `shared-sources`, step 28; [R18](#r18): branch `shared-sources`, with D-075; [R19](#r19), [R20](#r20), [R21](#r21), [R22](#r22), [R23](#r23): branch `shared-sources` |
+| **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-074) |
 
 ## 1. Context
 
@@ -85,11 +85,11 @@ row.
 **Instances: B**, four slots always occupied ([R8](#r8), [R10](#r10)). `AppHost { slots: [Slot; MAX_INSTANCES],
 focus }`, `MAX_INSTANCES = 4`; the position is the slot. A free slot runs `-` (`AppId::Nothing`, no port, no
 setting). `select_at` replaces a slot's applet with a fresh one: the old one's outputs are freed, the new one's ports
-take the free outputs in order, but those that start routed nowhere ([R-new-unrouted-start](#r-new-unrouted-start)). The pool starts from `Slot::EMPTY`, a constant. `AppId` is the **kind** (the image's
+take the free outputs in order, but those that start routed nowhere ([R23](#r23)). The pool starts from `Slot::EMPTY`, a constant. `AppId` is the **kind** (the image's
 catalogue); the instance is a slot. Large buffers go in the arena (D-038, D-062), not in the slots.
 
 **Outputs: B** ([R1](#r1)). `App::output_ports` declares the ports, up to `MAX_OUTPUT_PORTS`, twelve
-([R-new-more-ports](#r-new-more-ports)). A `Route` per instance sends each to `A`–`D` or nowhere, **without overlap**: an
+([R22](#r22)). A `Route` per instance sends each to `A`–`D` or nowhere, **without overlap**: an
 output held by another instance is refused (`Refused::Taken`); an output nobody holds is at 0 V. The app learns which
 ports reach a jack (`App::set_routed`) and does not prepare the others. The probe's hold applies to the physical
 outputs, after routing.
@@ -108,7 +108,7 @@ receives. `App::input_ports` declares what the app reads itself (`InputPort`: na
 `Rest`). A trigger input at `OFF` reads its declared `Rest`: `Low`, `High` (a gate left open) or `Follows(n)` (lane
 `n`'s source). A CV input at `OFF` reads 0 V. CV assignments read a `Source`, a jack or an instance's port
 (D-048), not the map. Both kinds read one of the module's cells, and a trigger input its clock at a ratio, or the clock's
-reset (D-new-shared-sources, [R-new-clock-rows](#r-new-clock-rows)). `OFF` is a routing choice, not an empty jack: the module cannot tell (D-019,
+reset (D-074, [R17](#r17)). `OFF` is a routing choice, not an empty jack: the module cannot tell (D-019,
 D-024).
 
 **Update:** every instance every tick; only the instance with the focus receives the panel and draws ([R2](#r2)).
@@ -131,17 +131,17 @@ applet, nothing for `-`; on the routing page too. The title is at `LIST_LEFT` on
 row per port, outputs then inputs; the left encoder picks the row (wrapping), the right one turns the value and stops
 at both ends. An output goes `OFF`, then the free jacks; an input goes `OFF`, showing its `Rest` (`OFF`, `OPEN`,
 `=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, the cells that give a level, the instances' ports
-(D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). A row that reads the clock names
+(D-048), then the first free cell (`G3:NEW`) ([R17](#r17)). A row that reads the clock names
 its ratio (`CLKx4`) and has a line of its own under it to turn it, `RATIO x4`, there only while it does, as on a
-cell's page ([R-new-ratio-line](#r-new-ratio-line)), an elbow tying it to the row in place of a pictogram
-([R-new-tied-ratio](#r-new-tied-ratio)). The right click opens the page of the clock or the cell read,
+cell's page ([R19](#r19)), an elbow tying it to the row in place of a pictogram
+([R21](#r21)). The right click opens the page of the clock or the cell read,
 from the ratio's line too, and the page comes back to the same line; the left one closes the routing page
-(D-new-encoder-switches, [R-new-routing-left](#r-new-routing-left)). A pictogram of the signal heads each row
+(D-075, [R18](#r18)). A pictogram of the signal heads each row
 (`gfx::pictogram`): a sine for `Audio`, a staircase for `Cv`, a pulse for a trigger input.
 
 **The probe** ([R6](#r6), [R10](#r10)): requests on an app name a target (`Target::App`, `Target::Instance`);
 `ListInstances`, `Focus`, `SetRoute`, `SetInput`; `SelectApp` names a slot. An instance's answer says what each of its
-input ports reads, up to one per lane, four triggers and four CVs ([R-new-every-input](#r-new-every-input)). The CLI and
+input ports reads, up to one per lane, four triggers and four CVs ([R20](#r20)). The CLI and
 the web page follow (`@N`, one tab per instance).
 
 ## 4. Why
@@ -156,7 +156,7 @@ the web page follow (`@N`, one tab per instance).
   slot, no add / remove, the menu only replaces. Requested after the step.
 * **Ports and routes rather than a mask or `k`-lane generators.** The generators stay as D-044 made them; a route is
   data per instance.
-* **More ports than lanes by the levels rather than by a wider generator** ([R-new-more-ports](#r-new-more-ports)). The
+* **More ports than lanes by the levels rather than by a wider generator** ([R22](#r22)). The
   audio side stays as it is, four lanes a voice, whatever an applet publishes; only levels need more ports than jacks.
 * **Every instance every tick rather than the focus only.** They all play.
 * **Gestures a rather than b.** The short press, the more frequent gesture, changes instance; the long press, the
@@ -333,9 +333,9 @@ page or patches.
 * CV assignments read a `Source` since D-048, a jack or another instance's port, still not the input map.
 * The protocol is at version 14 (D-056).
 
-<a id="r-new-clock-rows"></a>
+<a id="r17"></a>
 
-### R-new-clock-rows — 2026-12-19: the module's clock and cells on the routing page
+### R17 — 2026-12-19: the module's clock and cells on the routing page
 
 * `InputSource` gains `Clock(Ratio)` and `ClockReset`, last, for trigger inputs only (`Refused::NoSuch` on a CV one).
 * They come after the jacks rather than after the ports: the clock is wanted more often than a port, and its place
@@ -343,37 +343,37 @@ page or patches.
 * The ratio is a second field of the row rather than 17 more entries of the list: `CLK` is one detent past `TR4`
   whatever its ratio. The right click switches the encoder between the two. The encoder passing over `CLK` and back
   finds the ratio it left, as long as the row stays picked.
-* The left click, which did nothing on this page, opens the clock's page (D-new-shared-sources), a cell's too.
+* The left click, which did nothing on this page, opens the clock's page (D-074), a cell's too.
 * `InputSource::Global` comes with the cells, for both kinds of input. Only a cell that gives a level is listed: a
   number means nothing to a port.
 * The text wrote the list of an input as the jacks alone, `OFF` first or not being left unsaid; it now gives the
   whole order, with the ports of D-048.
 
-<a id="r-new-routing-left"></a>
+<a id="r18"></a>
 
-### R-new-routing-left — 2026-12-19: the left click leaves the routing page, the ratio has its place
+### R18 — 2026-12-19: the left click leaves the routing page, the ratio has its place
 
 * The left click opened the source a row reads, the right one switched the right encoder between the row's source and its
-  ratio. The right click now opens, the left one leaves (D-new-encoder-switches), so the ratio is reached by the left
+  ratio. The right click now opens, the left one leaves (D-075), so the ratio is reached by the left
   encoder instead: a detent after the source of a row that reads the clock, one before the next row. Back from the next
   row, the ratio comes first.
 
-<a id="r-new-ratio-line"></a>
+<a id="r19"></a>
 
-### R-new-ratio-line — 2026-12-20: a ratio has its own line
+### R19 — 2026-12-20: a ratio has its own line
 
 * Reported in use: `CLKx2` did not show how its ratio is turned, and the left encoder seemed to jump onto `x2` rather
   than go to the next line. A row held two places, seen only once the second was lit.
 * A row that reads the clock is now followed by a line, `RATIO x2`, which a detent of the left encoder picks as any
-  other. The page of a cell already did so ([R2](D-new-shared-sources.md#r2) of D-new-shared-sources).
+  other. The page of a cell already did so ([R2](D-074-shared-sources.md#r2) of D-074).
 * The line comes and goes as the input is turned onto the clock and off it; the row picked stays picked, and the columns
   do not move. Picked on the last line of the screen, the row goes up by one, so that its ratio shows with it.
 * The row still names the ratio, as everywhere an input is named, and as a cell's page does.
 * `RoutingPage::on_ratio` goes; `RouteRow::Ratio` names the line.
 
-<a id="r-new-every-input"></a>
+<a id="r20"></a>
 
-### R-new-every-input — 2026-12-20: the probe hears of every input port
+### R20 — 2026-12-20: the probe hears of every input port
 
 * `Reply::Instance` had a place for four inputs, one per jack of a kind, while an applet may read one per lane, four
   triggers and four CVs. `RECORDER` has six: `cargo probe save` did not hear of the last two and wrote `CV1` for both, so
@@ -382,18 +382,18 @@ page or patches.
 * `inputs` has `oc_core::apps::MAX_INPUT_PORTS` places, eight: protocol 22. A test of the core refuses an applet with
   more.
 
-<a id="r-new-tied-ratio"></a>
+<a id="r21"></a>
 
-### R-new-tied-ratio — 2026-12-20: the ratio's line is tied to its row
+### R21 — 2026-12-20: the ratio's line is tied to its row
 
 * Reported in use: nothing said that `RATIO` belongs to the line over it, on a cell's page above all, where it read as
   one more setting.
 * An elbow from the row over it heads the line, `Pictogram::UNDER`, in the place of a port's pictogram: the names and
   the columns stay where they were.
 
-<a id="r-new-more-ports"></a>
+<a id="r22"></a>
 
-### R-new-more-ports — 2026-12-20: an applet has more output ports than there are jacks
+### R22 — 2026-12-20: an applet has more output ports than there are jacks
 
 * `WEAVE` and `CATALYST` have twelve and nine signals for four ports, hence an `OUTn` setting per port to pick one. A
   signal no port picked could not be read by another applet, and a port's name said nothing of what it carried. The limit
@@ -407,12 +407,12 @@ page or patches.
 * Cost, against four ports: `.text` +0.3 KiB, DTCM +160 bytes, the stack unchanged, as checking an input no longer copies
   every level (`AppHost::offers`). Nine ports would save 48 bytes of DTCM.
 
-<a id="r-new-unrouted-start"></a>
+<a id="r23"></a>
 
-### R-new-unrouted-start — 2026-12-20: a port may start routed nowhere
+### R23 — 2026-12-20: a port may start routed nowhere
 
 * An applet took a free jack for each of its ports, in their order, while any was left. With nine ports, `CATALYST` took
   the four jacks and left none to the applet it plays.
 * `Port::unrouted` marks a port that starts at `OFF`: the next one takes the jack. Every port of `CATALYST` but its first
-  lane's two is one, at the user's request (D-068, [R-new-lane-by-lane](D-068-catalyst-applet.md#r-new-lane-by-lane)); no
+  lane's two is one, at the user's request (D-068, [R7](D-068-catalyst-applet.md#r7)); no
   other applet has any, and they start as before.

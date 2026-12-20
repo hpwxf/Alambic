@@ -15,7 +15,7 @@
 //! The interaction follows the reference firmware's setup screens: `up` and
 //! `down` (or the left encoder) move between lines, the right encoder adjusts
 //! the highlighted value, and its click runs the one action, `SAVE`; the left
-//! encoder's click leaves from any line (journal/D-new-encoder-switches).
+//! encoder's click leaves from any line (journal/D-075).
 //! This screen always reads the encoders as wired, whatever their reversal
 //! setting, so that a wrong setting cannot make the very screen that fixes it
 //! unusable.

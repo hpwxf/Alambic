@@ -629,7 +629,7 @@ impl Server {
     }
 
     /// Serves a request about the module's clock and its cells
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     fn serve_shared(&mut self, request: Request, apps: &mut AppHost) -> Reply<'static> {
         match request {
             Request::ListShared => {

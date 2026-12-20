@@ -60,7 +60,7 @@ fn busy_snapshot() -> InputSnapshot {
 
 /// Four applets playing, their settings and their inputs on the module's
 /// clock and its eight cells if `shared`, on the jacks if not
-/// (journal/D-new-shared-sources).
+/// (journal/D-074).
 fn four_apps(shared: bool) -> MockEngine {
     let mut engine = mock_engine(0);
     let host = engine.apps_mut();

@@ -3,7 +3,7 @@
 //! it gives, in the order of the page's lines.
 //!
 //! A value is kept in hundredths of what its signal counts in: volts, or the
-//! whole units of a cell that gives a number (journal/D-new-shared-sources).
+//! whole units of a cell that gives a number (journal/D-074).
 //! An operation therefore means the same whichever its input gives.
 
 use core::fmt::Write as _;

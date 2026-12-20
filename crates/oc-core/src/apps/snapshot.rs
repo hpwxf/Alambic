@@ -10,7 +10,7 @@
 //! its own state. A list is its count, then its entries.
 //!
 //! Then the settings of the clock, and a list of the cells other than as they
-//! start, each its number and its settings (journal/D-new-shared-sources).
+//! start, each its number and its settings (journal/D-074).
 
 use super::{AppHost, AppId, InputSource, MAX_INSTANCES, STATE_MAX};
 use crate::apps::param::ParamValue;

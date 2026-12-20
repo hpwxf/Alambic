@@ -149,7 +149,7 @@ enum Screen {
     /// The global settings page (journal/D-054).
     Global,
     /// The shared sources, from the global page or from an input that reads
-    /// one (journal/D-new-shared-sources).
+    /// one (journal/D-074).
     Shared,
     /// The module's patches, from the global page (journal/D-060).
     Patches,
@@ -475,7 +475,7 @@ where
         self.record_since(Stage::Update, mark);
         // The submenu of an assignment belongs to the applet, the page of the
         // cell it reads to the engine: asked for during the update, it opens
-        // now (journal/D-new-shared-sources).
+        // now (journal/D-074).
         if let Some(cell) = self.apps.take_cell_asked()
             && matches!(self.screen, Screen::App)
         {
@@ -981,7 +981,7 @@ where
     }
 
     /// Drives the routing page: the left switch closes it, the right one
-    /// opens the shared source its row reads (journal/D-new-encoder-switches).
+    /// opens the shared source its row reads (journal/D-075).
     fn route_routing(&mut self, snapshot: &InputSnapshot) {
         match self.routing.press(&snapshot.buttons, &self.apps) {
             Some(RoutingOutcome::Open(source)) => {
@@ -1041,7 +1041,7 @@ where
 
     /// Drives the shared sources' page: a long `down` closes it as it does
     /// the global page, the left switch goes back to where it was opened
-    /// from (journal/D-new-shared-sources).
+    /// from (journal/D-074).
     fn route_shared(&mut self, snapshot: &InputSnapshot) {
         if snapshot.buttons.long_pressed(Button::Down) {
             self.screen = Screen::App;
@@ -1431,7 +1431,7 @@ where
     }
 
     /// Whether the shared sources' page owns the screen
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     #[must_use]
     pub const fn shared_is_open(&self) -> bool {
         matches!(self.screen, Screen::Shared)

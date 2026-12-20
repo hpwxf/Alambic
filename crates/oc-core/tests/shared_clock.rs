@@ -1,5 +1,5 @@
 //! The module's clock as the applets and the panel meet it
-//! (journal/D-new-shared-sources): a trigger input reading `CLK` at a ratio
+//! (journal/D-074): a trigger input reading `CLK` at a ratio
 //! or `RST`, the trigger delay, the pages that set it and how they are
 //! reached, and a patch that comes or goes.
 

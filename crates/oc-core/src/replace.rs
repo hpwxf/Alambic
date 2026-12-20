@@ -10,7 +10,7 @@
 //! encoder scrolls the list, the right one picks a choice, stopping at the
 //! ends, and its click confirms it, as it confirmed the menu's entry; the
 //! left one's click cancels, as the menu chord does
-//! (journal/D-new-encoder-switches).
+//! (journal/D-075).
 
 use core::fmt::Write as _;
 

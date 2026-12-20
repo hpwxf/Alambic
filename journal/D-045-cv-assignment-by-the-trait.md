@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-045 |
-| **Date** | 2026-12-19 (last revision, [R-new-op-probe](#r-new-op-probe)) |
+| **Date** | 2026-12-19 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `cab6b5d` (entry and plan); `fc4c04c` (core, 12b), `06c97b8` (protocol 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (web page, 12e), `e25b47d` (stack, 12f); adopted in `1a6d35b`; [R1](#r1) `169b13d`; [R2](#r2) `c1aefc6`; [R-new-fit-by-hand](#r-new-fit-by-hand): branch `shared-sources`, step 28; [R-new-op-probe](#r-new-op-probe): branch `shared-sources`, step 28 |
+| **Commits** | `cab6b5d` (entry and plan); `fc4c04c` (core, 12b), `06c97b8` (protocol 8, 12c), `0cc4889` (CLI, 12d), `8b44f2b` (web page, 12e), `e25b47d` (stack, 12f); adopted in `1a6d35b`; [R1](#r1) `169b13d`; [R2](#r2) `c1aefc6`; [R4](#r4): branch `shared-sources`, step 28; [R5](#r5): branch `shared-sources`, step 28 |
 | **Relations** | extends D-035 (the assignment submenu) and D-036 (its mechanics in `oc_core::modulation`); extends D-043's model (the `App` trait, the probe's protocol); revised by D-056 (the assignments in the host's pool); its `Assign` reads another instance's port since D-048; assignments saved in the patch by D-050 and D-060 |
 
 ## 1. Context
@@ -64,9 +64,9 @@ Later, the assignments left the applets' state for a pool kept by the host ([R2]
 * `GetAssign` and `SetAssign` (`crates/oc-protocol/src/lib.rs`); `DescribeApp` sends each assignable parameter's
   `Assign` after its `Spec`, so the page needs one exchange.
 * The CLI: `cargo probe assign`, with `input=`, `mode=` and the operations by name, in the order typed (`mult=0.5 max=3`),
-  which replace those the setting had; `ops=none` removes them ([R-new-op-probe](#r-new-op-probe)).
-* The web page shows a field per line of the submenu: `INPUT`, `MODE`, `OP1` to `OP4` ([R-new-op-probe](#r-new-op-probe)).
-* Neither fits an input to its signal: `CENTER` is gone ([R-new-fit-by-hand](#r-new-fit-by-hand)).
+  which replace those the setting had; `ops=none` removes them ([R5](#r5)).
+* The web page shows a field per line of the submenu: `INPUT`, `MODE`, `OP1` to `OP4` ([R5](#r5)).
+* Neither fits an input to its signal: `CENTER` is gone ([R4](#r4)).
 
 **The web page** builds one CV subpanel, instantiated under each assignable setting.
 
@@ -131,18 +131,18 @@ span of the module's clock as `cargo probe` does, and fits the input by `oc_prob
 * The signal of [R0](#r0) was met without C: the assignment gained a more general source, and the app still decides
   what it does to its values.
 
-<a id="r-new-fit-by-hand"></a>
+<a id="r4"></a>
 
-### R-new-fit-by-hand — 2026-12-19: no `CENTER` from the host either
+### R4 — 2026-12-19: no `CENTER` from the host either
 
 Follows D-035's revision of the same day. [R1](#r1)'s button and `cargo probe assign --center` go, with the readings the
 page collected for them; the `Assign` reply no longer carries the signal that sweeps its parameter (protocol 19). Field 2
 weighed where `CENTER` ran for the probe: on the module, with a window of readings per slot, or on the host, which was
 taken.
 
-<a id="r-new-op-probe"></a>
+<a id="r5"></a>
 
-### R-new-op-probe — 2026-12-19: the operations from the host
+### R5 — 2026-12-19: the operations from the host
 
 Follows D-035's revision of the same day: an `Assign` carries its operations in their order (protocol 21). The command
 line takes the whole chain at once rather than a line by its number, for the order is what it says; `effect=`, `scale=`,

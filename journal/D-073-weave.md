@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-073 |
-| **Date** | 2026-12-20 (last revision, [R-new-twelve-ports](#r-new-twelve-ports)) |
+| **Date** | 2026-12-20 (last revision, [R18](#r18)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column; [R17](#r17): branch `weave-flow-cv`; [R-new-twelve-ports](#r-new-twelve-ports): branch `shared-sources`, step 28 |
+| **Commits** | branch `rhythm-trig`: this entry with the four ports' picks, then the derived voices, the screen, the name `WEAVE` and its column; [R17](#r17): branch `weave-flow-cv`; [R18](#r18): branch `shared-sources`, step 28 |
 | **Relations** | reworks `RHYTHM` ([D-058](D-058-notes-and-rhythm.md), its revisions on this line included); takes `CATALYST`'s `MODIFY` / `FACTOR` ([D-068](D-068-catalyst-applet.md)); a port per signal, twelve, the most an instance may have (D-046), readable by other instances (D-048), found in a patch by name (D-050, D-060) |
 
 ## 1. Context
@@ -51,7 +51,7 @@ group, they realign on the clock. Editing several voices by hand is not wanted.
 
 * `TRIG`, `GATE`, `ACCENT`, `LOOP` of the first voice, the others unheard but by another applet;
 * four ports picking what they carry, as `CATALYST`'s `OUT1` to `OUT4` did, the first choice;
-* **a port per signal of each voice**, twelve ([R-new-twelve-ports](#r-new-twelve-ports)), voice by voice; or nine, the
+* **a port per signal of each voice**, twelve ([R18](#r18)), voice by voice; or nine, the
   triggers of voices 2 to 4 left out, their gates rising with them.
 
 **How long a trigger stays high:**
@@ -125,7 +125,7 @@ stream still fills more than half of it.
 **At start** `MODIFY` is `SHIFT` and the factors 1, 2, 3: each voice a step later than the one before, within the
 group.
 
-**The ports** ([R-new-twelve-ports](#r-new-twelve-ports)): each voice's trigger, gate and accent, voice by voice, `TRG1`,
+**The ports** ([R18](#r18)): each voice's trigger, gate and accent, voice by voice, `TRG1`,
 `GAT1`, `ACC1`, `TRG2`, and so on to `ACC4`; no loop's start (D-058, [R10](D-058-notes-and-rhythm.md#r10)). The first
 four take the free jacks, the first three on the lanes `RHYTHM`'s ports had. Another instance reads a port by its rank,
 a patch finds it by name. A trigger stays high as long as
@@ -189,7 +189,7 @@ saved before, which names the applet `RHYTHM`, does not find it.
   sets the width, so the two applets drive the same modules alike, and a level-reading input gets a usable pulse. A
   gate per note would repeat `GATE` but for the ties. Two ticks before the step's end keep a tick low before the next
   step, which may start a tick after its time.
-* **A port per signal rather than four picking theirs** ([R-new-twelve-ports](#r-new-twelve-ports)). Its name says what it
+* **A port per signal rather than four picking theirs** ([R18](#r18)). Its name says what it
   carries wherever it is read, every voice is there to be read at once, and a page of settings goes. The order by voice
   keeps at start what the four ports picked, on the same jacks.
 * **Twelve rather than nine.** A step tied to the one before gives a trigger and no edge of the gate: the first voice needs
@@ -440,12 +440,12 @@ saved before, which names the applet `RHYTHM`, does not find it.
   without); none past the millisecond. Under the screensaver, twice 90 s: the slowest tick 752 and 738 µs, 1 800
   frames presented in each, none dropped; 726 µs without the input. A real LFO is not measured.
 
-<a id="r-new-twelve-ports"></a>
-### R-new-twelve-ports (2026-12-20)
+<a id="r18"></a>
+### R18 (2026-12-20)
 
 At the user's request: each signal of each voice has a port of its own, in place of `OUT1` to `OUT4` and the settings
 that picked what they carried. An instance had at most four ports until then (D-046,
-[R-new-more-ports](D-046-simultaneous-applets-and-routing.md#r-new-more-ports)).
+[R22](D-046-simultaneous-applets-and-routing.md#r22)).
 
 * The triggers and the gates are `TRGn` and `GATn` rather than `TRIGn` and `GATEn`, a port's name having four letters at
   most (D-048).

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-053 |
-| **Date** | 2026-12-19 (last revision, [R-new-held-cell](#r-new-held-cell)) |
+| **Date** | 2026-12-19 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | triggers read before the ADC: `057fb66`; the global delay, entry and implementation: `5dd01b9` (the delay per port, tried on the branch the same day, was removed from the history before publication); [R2](#r2) `a9472a5`; [R-new-held-cell](#r-new-held-cell): branch `shared-sources`, step 28 |
+| **Commits** | triggers read before the ADC: `057fb66`; the global delay, entry and implementation: `5dd01b9` (the delay per port, tried on the branch the same day, was removed from the history before publication); [R2](#r2) `a9472a5`; [R4](#r4): branch `shared-sources`, step 28 |
 | **Relations** | issue #42; applies to the input map of D-046 and its internal ports (D-048, revision of 2026-11-27); the captured edge of D-019 and D-023; a row of `SETUP` (D-026), reached from the global settings page (D-054); kept in the system settings (D-028); in time, and the CV conversions made continuous, by D-055 |
 
 ## 1. Context
@@ -79,7 +79,7 @@ which exceeds a conversion's age ([R3](#r3)). The simulator and Rack read everyt
 * the level is delayed, not only the edges: a pulse shorter than a tick, captured (D-019), stays high one tick and
   comes out as it went in, and a delay longer than the clock's period keeps every edge.
 
-**On the `IN` of a cell `S&H`** too (D-new-shared-sources, [R-new-held-cell](#r-new-held-cell)), by the same function
+**On the `IN` of a cell `S&H`** too (D-074, [R4](#r4)), by the same function
 on a `u64` of its own: it takes a CV on an edge, as an applet does. The other cells and the module's clock hear their
 triggers at once.
 
@@ -168,11 +168,11 @@ The text had not followed D-055; the code had.
   conversion's age, pairs an edge with a CV converted after it.
 * Settings formats 1 and 2 are no longer read; the format is 5 today (D-059, D-060).
 
-<a id="r-new-held-cell"></a>
+<a id="r4"></a>
 
-### R-new-held-cell — 2026-12-19: a cell that takes a CV waits too
+### R4 — 2026-12-19: a cell that takes a CV waits too
 
-* A sample and hold outside the applets (D-new-shared-sources) meets the same conversion, a tick older than the edge.
+* A sample and hold outside the applets (D-074) meets the same conversion, a tick older than the edge.
   Delayed as they are, it takes its CV on the tick they hear the same trigger. A port, which it reads a tick after the
   applets do, is delayed a tick less.
 * One that follows a CV as long as a gate is high does not wait: delayed, it would hold the CV of after the fall.

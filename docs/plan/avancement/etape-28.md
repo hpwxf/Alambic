@@ -1,4 +1,4 @@
-# Avancement — étape 28 : sources partagées (D-new-shared-sources, en cours)
+# Avancement — étape 28 : sources partagées (D-074, en cours)
 
 Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sources-partagees.md).
 
@@ -6,22 +6,22 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 
 | Lot | Contenu | État |
 |---|---|---|
-| 28a | ADR `D-new-shared-sources`, index et glossaire, plan d'étape, `PLAN.md`, feuille de route | ✅ |
+| 28a | ADR `D-074`, index et glossaire, plan d'étape, `PLAN.md`, feuille de route | ✅ |
 | 28b | une app lit ses propres ports, au tick précédent ; un port est mis en forme comme un jack (`SCALE`, `SHIFT`, `MIN` / `MAX`, `EFFECT`), `SET` au départ (`Assign::plugged`), nommé en deux caractères à côté d'une valeur (`+1:NO`) ; patch et fichier au format 2, le format 1 toujours lu ; révisions de D-048, D-060, D-050 et D-035 | ✅ |
-| 28c | horloge `CLK` (`oc_core::shared::clock`) et son `RST`, lus par toute entrée trigger, de `/64` à `x24` ; page `SHARED`, ouverte depuis `GLOBAL` (`CLOCK`) et d'un clic gauche depuis le routage ; `clkx4`, `rst` dans la sonde, la page web et le fichier ; liens de l'horloge sur `REPLACE` ; révisions de D-046, D-054 et D-new-shared-sources | ✅ |
-| 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-new-shared-sources, D-035, D-046, D-048, D-054 et D-056 | ✅ |
-| 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-new-shared-sources et D-053 | ✅ |
-| 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-new-shared-sources | ✅ |
+| 28c | horloge `CLK` (`oc_core::shared::clock`) et son `RST`, lus par toute entrée trigger, de `/64` à `x24` ; page `SHARED`, ouverte depuis `GLOBAL` (`CLOCK`) et d'un clic gauche depuis le routage ; `clkx4`, `rst` dans la sonde, la page web et le fichier ; liens de l'horloge sur `REPLACE` ; révisions de D-046, D-054 et D-074 | ✅ |
+| 28d | cases `G1` à `G8` (`oc_core::shared::cell`) : `NUM`, `VOLT`, `LFO`, `ENV`, lues par toute assignation et toute entrée ; page d'une case, ouverte d'un clic gauche depuis le sous-menu d'assignation, le routage, une autre source ou `SHARED`, et retour au même endroit ; case créée sur place (`G3:NEW`) ; un nombre appliqué dans l'unité du réglage (`NumberRate`, `App::number_bounds`) ; `g1` à `g8` dans la sonde et la page web ; révisions de D-074, D-035, D-046, D-048, D-054 et D-056 | ✅ |
+| 28e | cases `S&H` (`SAMPLE`, `TRACK`) et `VCA` ; `SOURCE`, lue comme une entrée CV, et `IN` sur la page d'une case ; le `TRIG DELAY` appliqué à l'`IN` de `S&H` ; révisions de D-074 et D-053 | ✅ |
+| 28f | horloge et cases dans le patch, après les slots, chacune avec sa longueur, et dans le fichier (`[clock]`, `[[global]]`) ; requêtes `ListShared`, `SetClock`, `SetCell` (protocole 18) ; `cargo probe clock` et `global` ; panneau *Clock and cells* de la page web ; un réglage dit à l'hôte s'il accepte un nombre ; révisions de D-060, D-050 et D-074 | ✅ |
 | 28g | guides d'`ACIDITY`, `MELODY`, `NOTES`, `WEAVE` et `CATALYST`, règle d'`AGENTS.md`, étape 11 de `TESTING.md` 9.3v ; les essais du plan au simulateur faits en tests (`oc-core/tests/shared_patches.rs`) ; banc `engine/four_apps` ; réserves dans la feuille de route | ⏳ reste l'essai sur le module |
 | 28h | retouche demandée à l'usage : la ligne des sources partagées passe en tête de `GLOBAL` et s'appelle `CLOCK & SHARED PARAMETERS`, sa page `SHARED PARAMETERS` (`SHARED` jusque-là) ; un pixel gagné à gauche de la page, sans quoi le dernier `S` était coupé (`every_name_fits_the_screen`) ; révision de D-054 | ✅ |
-| 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-new-encoder-switches` et neuf révisions | ✅ |
-| 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-new-encoder-switches` | ✅ |
+| 28i | retouche demandée à l'usage : un rôle par encodeur, partout ; clic droit pour entrer (sous-menu d'assignation, page, case lue) ou faire l'action, clic gauche pour sortir, jusqu'à la page d'où l'on vient ; `D-075` et neuf révisions | ✅ |
+| 28j | retouche demandée à l'usage : les lignes `EXIT` disparaissent de `GLOBAL`, `SHARED PARAMETERS`, `PATCHES` et `SETUP`, le clic gauche en sortant ; révision de `D-075` | ✅ |
 | 28k | retouche demandée à l'usage : le nom d'une sortie tient en quatre lettres, vérifié à la compilation ; `RAND`, `BRST`, `L` et `R` ; révisions de D-048, D-032, D-037 et D-061 | ✅ |
 | 28l | retouche demandée à l'usage : `CENTER` retiré du sous-menu, de la sonde (`--center`) et de la page web ; protocole 19 ; révisions de D-035, D-036 et D-045 | ✅ |
 | 28m | retouche demandée à l'usage : plus aucune entrée assignée d'office ; `NOTE` de `SUPERSAW` et d'`ACIDITY` part sans `CV1` ; révisions de D-037, D-051 et D-056 | ✅ |
-| 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035, D-048 et `D-new-shared-sources` | ✅ |
-| 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-new-shared-sources` et `D-new-encoder-switches` | ✅ |
-| 28p | retouche demandée à l'usage : sur la page de modulation, `SRC`, `MODE` et `MODIFIERS:` nommés, les valeurs alignées à droite, les opérations dans une liste de trois lignes avec sa barre ; à droite, le signal des quatre dernières secondes avant (`IN`) et après (`OUT`) les opérations, avec son minimum et son maximum ; révisions de D-035, D-036, D-071 et `D-new-shared-sources` | ✅ |
+| 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035, D-048 et `D-074` | ✅ |
+| 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-074` et `D-075` | ✅ |
+| 28p | retouche demandée à l'usage : sur la page de modulation, `SRC`, `MODE` et `MODIFIERS:` nommés, les valeurs alignées à droite, les opérations dans une liste de trois lignes avec sa barre ; à droite, le signal des quatre dernières secondes avant (`IN`) et après (`OUT`) les opérations, avec son minimum et son maximum ; révisions de D-035, D-036, D-071 et `D-074` | ✅ |
 | 28q | demandé à la lecture de 28p : la page de modulation est dessinée par l'hôte, plus par chaque app ; rien ne change à l'écran ; révision de D-036 | ✅ |
 | 28r | demandé à l'usage : le module ne lit plus les patches des formats 1 et 2, la sonde lit toujours leurs fichiers ; révisions de D-050, D-058 et D-060 | ✅ |
 | 28s | retouche demandée à l'usage : l'échelle des traces de la page de modulation s'ajuste au signal ; révision de D-035 | ✅ |
@@ -29,10 +29,10 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28u | retouche demandée à l'usage : sur la page de modulation, la ligne choisie allumée en entier, et une flèche là où le clic droit mène plus loin ; révision de D-035 | ✅ |
 | 28v | demandé à l'usage : le freeze retiré, pour la mémoire qu'il prenait ; D-049 abandonnée | ✅ |
 | 28w | demandé à l'usage : `duet`, une démo des sources partagées dans le simulateur web ; révision de D-064 | ✅ |
-| 28x | retour d'usage : le facteur de l'horloge a sa ligne sur la page de routage ; révisions de D-046, D-new-encoder-switches et D-new-shared-sources | ✅ |
+| 28x | retour d'usage : le facteur de l'horloge a sa ligne sur la page de routage ; révisions de D-046, D-075 et D-074 | ✅ |
 | 28y | défaut : une gate longue sur des pas courts perdait ses fronts dans `WEAVE` et `MELODY` | ✅ |
 | 28z | défaut : la sonde ne disait que quatre entrées par app ; protocole 22 ; révision de D-046 | ✅ |
-| 28aa | demandé à l'usage : `RATIO` rattachée par un coude à la ligne qu'elle règle ; révisions de D-046 et D-new-shared-sources | ✅ |
+| 28aa | demandé à l'usage : `RATIO` rattachée par un coude à la ligne qu'elle règle ; révisions de D-046 et D-074 | ✅ |
 | 28ab | demandé à l'usage : jusqu'à douze sorties par app ; protocole 23 ; révisions de D-046, D-047 et D-048 | ✅ |
 | 28ac | demandé à l'usage : chaque signal de `WEAVE` et de `CATALYST` a sa sortie, plus de réglages `OUT1`–`OUT4` ; révisions de D-058, D-066, D-068 et D-073 | ✅ |
 | 28ad | demandé à l'usage : les sorties de `CATALYST` groupées par voie, une seule sur les jacks au départ ; révisions de D-046 et D-068 | ✅ |
@@ -182,7 +182,7 @@ mutations, une à une, toutes prises par le test visé :
 | pas de case libre proposée ; effet qui ne suit pas le type | `a_free_cell_is_made_from_the_submenu` et d'autres |
 | rafale depuis le sous-menu de `RATCHET` | `ratchet_fires_no_burst_from_its_submenu` |
 
-Ce que la réalisation a changé au plan (D-new-shared-sources, R2) : durées en ms sur une échelle propre aux cases,
+Ce que la réalisation a changé au plan (D-074, R2) : durées en ms sur une échelle propre aux cases,
 celle de `CONTOUR` laissée où elle est ; nombres de −9999 à 9999 ; `App::number_bounds` pour les deux applets dont les
 bornes sous une entrée ne sont pas celles du panneau ; la case libre en fin de liste.
 
@@ -248,7 +248,7 @@ une à une, toutes prises, puis par treize autres après la revue :
 | `SOURCE` à qui l'on propose les triggers | `a_cells_source_is_picked_among_the_levels` |
 | `SOURCE` qui accepte l'horloge | `a_cell_refuses_what_it_cannot_read_or_hold` |
 
-Précisé en réalisant (D-new-shared-sources, R3) : 10 V à l'`IN` d'un `VCA` double, 0 V et moins ferment, la sortie reste
+Précisé en réalisant (D-074, R3) : 10 V à l'`IN` d'un `VCA` double, 0 V et moins ferment, la sortie reste
 dans ±10 V ; une `S&H` dont la `SOURCE` change garde ce qu'elle tient jusqu'au front suivant.
 
 ### Revue
@@ -532,7 +532,7 @@ remarques, tous traités dans un commit à part.
   (`a_model_set_from_afar_closes_the_submenu_of_a_setting_it_hides`). C'est la seule app qui déplace sa sélection sans
   l'encodeur.
 * Textes : le guide de `CATALYST` et deux commentaires parlaient encore d'une entrée ajustée ; l'en-tête de D-036 ; l'option
-  rejetée dans D-035 ; le renvoi de `D-new-shared-sources`.
+  rejetée dans D-035 ; le renvoi de `D-074`.
 
 ## Lot 28m — aucune entrée d'office
 
@@ -964,7 +964,7 @@ scénarios comparés au commit d'avant. Corrigé dans un commit à part :
   `a_ratio_comes_on_screen_with_the_row_turned_onto_the_clock`.
 * Les colonnes n'ont pas besoin de place pour `RATIO`, qui n'a pas de flèche : celles d'`ENTROPIC` et de `MORTAR`
   reviennent où elles étaient.
-* D-new-encoder-switches et son résumé dans l'index décrivaient encore l'ancienne place ; deux commentaires de test,
+* D-075 et son résumé dans l'index décrivaient encore l'ancienne place ; deux commentaires de test,
   D-035 et `TESTING.md` corrigés.
 * **Réserve**, d'avant ce lot : si la sonde remplace l'app pendant que la page est ouverte, et que la nouvelle a moins de
   ports, aucune ligne n'est allumée jusqu'au prochain cran de l'encodeur gauche.

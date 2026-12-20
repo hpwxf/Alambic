@@ -442,7 +442,7 @@ async function listInstances(probe) {
   await listShared(probe);
 }
 
-/** Lists the module's clock and its cells (journal/D-new-shared-sources). */
+/** Lists the module's clock and its cells (journal/D-074). */
 async function listShared(probe) {
   const items = await probe.ask(oc.SharedView.list_request(), UNTIL_DONE, true);
   const view = new oc.SharedView(instances);

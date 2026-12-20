@@ -1,13 +1,13 @@
-# D-new-shared-sources — Shared sources: a global clock, and eight cells any input can read
+# D-074 — Shared sources: a global clock, and eight cells any input can read
 
 | | |
 |---|---|
-| **Identifier** | D-new-shared-sources |
+| **Identifier** | D-074 |
 | **Date** | 2026-12-20 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
-| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-new-encoder-switches) |
+| **Relations** | read through D-048's `Source` and `InputSource`, and D-035's `Assign`; the assignment submenu's state in the applet, its request to open a cell in the host's pool (D-056); the trigger delay applied once, at the reader's input (D-053), but for `S&H`, which pairs an edge with a CV converted after it (D-055); the page from `GLOBAL` (D-054); kept in the patch (D-060) and its file (D-050); the left encoder's lists (D-069); the switch that enters and the one that leaves (D-075) |
 
 ## 1. Context
 
@@ -214,7 +214,7 @@ page shows them all, each list offering what the module takes.
   forth between its depth, in the submenu, and its source. A copy of the settings in each submenu would be the popup
   again.
 * **The right click rather than the left one** ([R5](#r5)). The right switch enters on every page, the left one leaves
-  (D-new-encoder-switches); the first version had it the other way round, the right click closing the submenu then.
+  (D-075); the first version had it the other way round, the right click closing the submenu then.
 * **Cells before the slots rather than among them.** A link order per cell would add eight nodes to the graph for a
   tick saved on a modulation; the clock and an envelope started by a jack reach the applets on the tick as it is.
 * **In the patch rather than in the system settings.** A patch that reads `G1` means nothing without it.
@@ -343,7 +343,7 @@ be recorded here.
 
 ### R5 — 2026-12-19: opened by the right click, left by the left one
 
-* The two clicks swap, with the rule every page and applet now follows (D-new-encoder-switches). In the submenu, `CENTER`
+* The two clicks swap, with the rule every page and applet now follows (D-075). In the submenu, `CENTER`
   stays the right click's: picked, it is applied, and the cell's page opens from any other field.
 * The ratio of a `CLK` row, which took the right click, is reached by the left encoder.
 * `SHARED PARAMETERS` no longer ends with `EXIT` ([R1](#r1)): the left click leaves it.

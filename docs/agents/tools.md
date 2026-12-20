@@ -19,7 +19,7 @@ cargo xtask flash --port /dev/cuaU0           # restart the module on that port:
 # Live probe of a running module (journal/D-029)
 cargo probe stats                             # also ports, info, stream, out, inputs, triggers, sweep, screen, reboot, screensaver
 cargo probe app ratchet                       # the applets' model (D-043): also apps, get, set, act, select, assign (D-045), instances, add, remove, focus, route (D-046)
-cargo probe clock source=tr1 ppb=4            # the module's clock; `global`, its cells (`global g1 kind=num value=16`): D-new-shared-sources
+cargo probe clock source=tr1 ppb=4            # the module's clock; `global`, its cells (`global g1 kind=num value=16`): D-074
 cargo probe save live.toml                    # the patch to a TOML file, `load` puts it back (D-050)
 cargo xtask patches export patches.bin out/   # every slot of a patches image (--patches, the web's Download patches) as such a file
 cargo probe slot check --rounds 20            # the module's own slots (D-060): save, list, load, compare, rename, delete an empty slot; also slots, slot save|load|rename|delete, settings-save

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-047 |
-| **Date** | 2026-12-20 (last revision, [R-new-fifth-port](#r-new-fifth-port)) |
+| **Date** | 2026-12-20 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)); [R-new-long-press-free](#r-new-long-press-free): branch `shared-sources`, with the end of the freeze (D-049); [R-new-fifth-port](#r-new-fifth-port): same branch, step 28 |
+| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)); [R9](#r9): branch `shared-sources`, with the end of the freeze (D-049); [R10](#r10): same branch, step 28 |
 | **Relations** | adds an applet to D-043's registry and a category to D-021's menu; inputs and outputs routed by D-046; CV inputs through `oc_core::modulation` (D-036, D-045); outputs as held millivolts (D-005, D-033); rounding to the millivolt left to D-041; tempo taken from Ratchet (D-032); the right click on release of D-049; steps saved in the patch by D-050; step duration and the `CHANGE` renaming in D-058 |
 
 ## 1. Context
@@ -158,7 +158,7 @@ seventh, suspended, octaves), a three-state inversion. Scales without thirds of 
 
 * two-field rows (`KEY`, `CHORD`); the left encoder walks the fields one by one ([R1](#r1));
 * editing a step goes through the inverted projection, as the walk does ([R2](#r2));
-* outside the editor, the right long press does nothing ([R-new-long-press-free](#r-new-long-press-free));
+* outside the editor, the right long press does nothing ([R9](#r9));
 * an options page for the app is still to do. It cannot open from `down`, which belongs to the panel since D-046
   ([R8](#r8)).
 
@@ -178,7 +178,7 @@ moves to `oc_core::tempo`; the steps (places and rhythm ranks) are saved in the 
   intervals left it.
 * **Four ports, a two-tone chord** ([R1](#r1)). Deciding what reaches a jack is the routing page's job, not an
   applet setting's: `OUT D` is rejected for that reason. More ports than jacks would have revised D-044 and D-046. D-046
-  has been since ([R-new-fifth-port](#r-new-fifth-port)); a third tone has not been asked for again.
+  has been since ([R10](#r10)); a third tone has not been asked for again.
 * **No input at start** ([R1](#r1)). `TRANSPOSE` is a setting modulated like the others. A `CV1` patched for
   another app does not transpose `MELODY` by surprise.
 * **Armed reset.** A reset and a clock arriving together do not play the first step twice.
@@ -322,16 +322,16 @@ which takes it over.
   global settings page (D-054). The module comment of `melody/mod.rs` already said so.
 * The options page stays to do, with another gesture; the text in force no longer names `down`.
 
-<a id="r-new-long-press-free"></a>
+<a id="r9"></a>
 
-### R-new-long-press-free — 2026-12-20: the right long press is free outside the editor
+### R9 — 2026-12-20: the right long press is free outside the editor
 
 * It was the freeze, which is gone (D-049). In the editor it still draws a new note ([R1](#r1)).
 
-<a id="r-new-fifth-port"></a>
+<a id="r10"></a>
 
-### R-new-fifth-port — 2026-12-20: what ruled out a fifth port is gone
+### R10 — 2026-12-20: what ruled out a fifth port is gone
 
 * An instance may have twelve ports (D-046,
-  [R-new-more-ports](D-046-simultaneous-applets-and-routing.md#r-new-more-ports)), read inside the module whether a jack is
+  [R22](D-046-simultaneous-applets-and-routing.md#r22)), read inside the module whether a jack is
   left for them or not. `MELODY` keeps its four and its chord of two tones ([R1](#r1)).

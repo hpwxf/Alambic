@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-056 |
-| **Date** | 2026-12-20 (last revision, [R-new-no-overlay](#r-new-no-overlay)) |
+| **Date** | 2026-12-20 (last revision, [R4](#r4)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | the entry alone: `c1aefc6` (branch `assign-pool`); implementation: `05c336a` and the commits after it; revisions: see [R1](#r1) and [R2](#r2); [R-new-none-at-start](#r-new-none-at-start): branch `shared-sources`, step 28; [R-new-no-overlay](#r-new-no-overlay): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Commits** | the entry alone: `c1aefc6` (branch `assign-pool`); implementation: `05c336a` and the commits after it; revisions: see [R1](#r1) and [R2](#r2); [R3](#r3): branch `shared-sources`, step 28; [R4](#r4): branch `shared-sources`, with the end of the freeze (D-049) |
 | **Relations** | revises D-045 (where the shared submenu's state and the assignments live) and D-036 (the assignment submenu); relies on D-046 (instance slots) and D-048 (assigning another instance's port); the memory budget of D-038; the protocol of D-043 |
 
 ## 1. Context
@@ -51,9 +51,9 @@ At implementation, reading the pool by walking it cost measurable time on the mo
 **The pool** (`AssignPool`):
 
 * `POOL_ENTRIES` entries, 24: four instances with four entries each, and eight more
-  ([R-new-no-overlay](#r-new-no-overlay)).
+  ([R4](#r4)).
 * An entry holds its owner (the instance's slot), the setting's rank among the assignable ones (D-045), the `Assign`, the
-  last reading, the number its cell gives if it gives one (D-new-shared-sources) and the name of the port read.
+  last reading, the number its cell gives if it gives one (D-074) and the name of the port read.
 * It lives in `AppHost`, in the engine's static data (`ENGINE`): off the stack.
 * **An entry exists if and only if the assignment differs from `Assign::NONE`.** A setting without an entry reads
   `Assign::NONE`; setting an assignment back to `NONE` frees its entry.
@@ -73,7 +73,7 @@ one is refused.
 * `Assignments::none()` is an empty view, for an applet built outside a host and for the probe describing an applet
   that is not running ([R1](#r1)).
 * `assign` / `set_assign` belong to `AppHost`, which knows where the entries are.
-* No applet starts with an assignment ([R-new-none-at-start](#r-new-none-at-start)): what moves a setting was put
+* No applet starts with an assignment ([R3](#r3)): what moves a setting was put
   there by the player, or by the patch loaded.
 
 **The submenu stays in the applet** (`AssignMenu`): it is the state of its panel. It edits a copy of the assignment
@@ -161,17 +161,17 @@ R0 gave `NOTE` on `CV1` as the starting assignment "for the sounds". In the code
 declare it. `TONE` declares none. `ENTROPIC` declares none since D-061, revision of 2026-12-06: a jack carries what
 the rest of the patch put there.
 
-<a id="r-new-none-at-start"></a>
+<a id="r3"></a>
 
-### R-new-none-at-start — 2026-12-19: no starting assignment
+### R3 — 2026-12-19: no starting assignment
 
 Asked for on use. `App::default_assigns` goes, with `NOTE` on `CV1` in `SUPERSAW` and `ACIDITY`, the two applets that
 declared one ([R2](#r2)). A patch keeps the assignments it was saved with. An applet's first tick no longer depends on
 what the pool has left.
 
-<a id="r-new-no-overlay"></a>
+<a id="r4"></a>
 
-### R-new-no-overlay — 2026-12-20: no overlay
+### R4 — 2026-12-20: no overlay
 
 * The freeze is gone (D-049), and with it the overlay of its changes ([R1](#r1)): an entry is always an instance's, and a
   view reads one span.

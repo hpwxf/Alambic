@@ -1,5 +1,5 @@
 //! The module's clock and its cells in the browser
-//! (journal/D-new-shared-sources): the page hands each message of a
+//! (journal/D-074): the page hands each message of a
 //! `ListShared` answer to a [`SharedView`], then draws a row for each, with
 //! the settings it shows and what each takes, and asks it for the request
 //! that sets one. The text both ways is `oc-probe`'s, the command line's.

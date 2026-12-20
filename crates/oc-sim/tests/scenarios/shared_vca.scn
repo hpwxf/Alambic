@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# A CV opened by an envelope (journal/D-new-shared-sources): the global page,
+# A CV opened by an envelope (journal/D-074): the global page,
 # CLOCK & PARAMETERS, G1 turned to ENV, started by TR1; then G2, KIND
 # turned to VCA, its SOURCE left on CV1, its IN turned past TR4, CLK and RST
 # to G1. 3 V on CV1 and a trigger: at the end of its HOLD the envelope is at

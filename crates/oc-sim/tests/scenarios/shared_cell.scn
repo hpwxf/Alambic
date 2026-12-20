@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# A cell set on its own page (journal/D-new-shared-sources): the global page,
+# A cell set on its own page (journal/D-074): the global page,
 # CLOCK & PARAMETERS, then G2 and its right click. KIND turned to ENV;
 # IN turned past TR4 to the clock, whose ratio then has a line of its own,
 # turned to x4; HOLD brought to 80 ms. Its seven settings just fit the page.

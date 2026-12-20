@@ -6,7 +6,7 @@
 //! first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty slot, `SAVE`
 //! and `DEL` on one whose patch this firmware cannot read (`????`, another
 //! format's). The right encoder's click does it, the left one's leaves the
-//! page (journal/D-new-encoder-switches). `DEL`, and a `SAVE` into a slot
+//! page (journal/D-075). `DEL`, and a `SAVE` into a slot
 //! that is not empty, ask first: the click turns the action into `SURE?`, a
 //! second click does it, a turn of either encoder thinks better of it. The
 //! page only asks; the backend, which owns the store, does it

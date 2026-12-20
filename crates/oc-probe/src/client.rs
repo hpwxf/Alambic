@@ -189,7 +189,7 @@ pub struct InstanceEntry {
     pub names: [String; MAX_OUTPUT_PORTS],
 }
 
-/// The module's clock (journal/D-new-shared-sources).
+/// The module's clock (journal/D-074).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockEntry {
     /// What it is set to.
@@ -200,7 +200,7 @@ pub struct ClockEntry {
     pub running: bool,
 }
 
-/// One of the module's cells (journal/D-new-shared-sources).
+/// One of the module's cells (journal/D-074).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CellEntry {
     /// Which one, 0 for `G1`.
@@ -860,7 +860,7 @@ impl<T: Read + Write> Client<T> {
         })
     }
 
-    /// The module's clock and its cells (journal/D-new-shared-sources).
+    /// The module's clock and its cells (journal/D-074).
     ///
     /// # Errors
     ///

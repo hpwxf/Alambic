@@ -1,4 +1,4 @@
-//! The shared sources (journal/D-new-shared-sources): what belongs to the
+//! The shared sources (journal/D-074): what belongs to the
 //! module rather than to an applet, and any input can read. The clock,
 //! `CLK`, and its reset, `RST`, read by a trigger input
 //! ([`crate::apps::InputSource`]); the cells, `G1` to `G8`, read by any input

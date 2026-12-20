@@ -1,5 +1,5 @@
 # oc-sim scenario v1
-# A cell made where it is needed (journal/D-new-shared-sources): launch
+# A cell made where it is needed (journal/D-074): launch
 # SUPERSAW from the menu, pick DETUNE and open its submenu, the input turned
 # past CV4 and the ports to the first free cell; the right click opens its
 # page, KIND is turned to LFO and RATE up, and the left click goes back to the

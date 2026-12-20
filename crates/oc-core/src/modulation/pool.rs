@@ -663,7 +663,7 @@ impl AssignMenu {
     /// open, the panel's turns and clicks then spent. A change the pool has no
     /// room for is not taken, and the submenu says so. On the input, the right
     /// switch asks for the page of the cell it reads, the submenu staying open
-    /// to come back to (journal/D-new-shared-sources).
+    /// to come back to (journal/D-074).
     pub fn follow(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> bool {
         let Some((slot, editor)) = &mut self.editor else {
             return false;

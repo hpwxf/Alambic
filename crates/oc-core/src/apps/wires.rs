@@ -29,7 +29,7 @@ pub enum End {
 pub enum Other {
     /// The instance in this slot.
     Slot(usize),
-    /// A shared source of the module (journal/D-new-shared-sources).
+    /// A shared source of the module (journal/D-074).
     Shared(SharedId),
 }
 

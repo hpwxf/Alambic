@@ -1,7 +1,7 @@
 //! The module's patch in a file (journal/D-050): which applet runs in each
 //! slot, where its ports go, its settings, its CV inputs and what it keeps
 //! beside them, then the module's clock and cells
-//! (journal/D-new-shared-sources), read through the probe and written back the
+//! (journal/D-074), read through the probe and written back the
 //! same way.
 //!
 //! Everything is keyed by name and written as the probe writes it (`"16"`,

@@ -1,4 +1,4 @@
-//! The module's cells, `G1` to `G8` (journal/D-new-shared-sources): a number,
+//! The module's cells, `G1` to `G8` (journal/D-074): a number,
 //! a level or a function set once, which any assignment or input port reads.
 //!
 //! A cell is its [`CellSettings`], what it does, and what it gives now, a

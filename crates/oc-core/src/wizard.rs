@@ -25,7 +25,7 @@
 //! `up` and `down` go to the previous and next step, the right encoder adjusts
 //! or chooses, and pressing it toggles coarse adjustment on a DAC point or
 //! captures on an ADC step. Pressing the left encoder leaves and puts back
-//! what was in force (journal/D-new-encoder-switches): at once while nothing
+//! what was in force (journal/D-075): at once while nothing
 //! was measured, on a second press otherwise. The wizard drives the outputs
 //! itself; the engine runs with its draft, so a DAC code takes effect on the
 //! jack immediately. A capture outside a plausible window around the factory

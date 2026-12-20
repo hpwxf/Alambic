@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Identifier** | D-049 |
-| **Date** | 2026-12-20 (last revision, [R-new-freeze-withdrawn](#r-new-freeze-withdrawn)) |
+| **Date** | 2026-12-20 (last revision, [R5](#r5)) |
 | **Author** | Pascal Havé |
 | **Status** | abandoned |
-| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R4](#r4) on branch `rhythm-trig`; taken out by [R-new-freeze-withdrawn](#r-new-freeze-withdrawn) on branch `shared-sources`, step 28 |
-| **Relations** | what it left in place: the right click on release and the step editors' long press (D-047, D-058), which D-new-encoder-switches relies on; its overlay is gone from the host's pool (D-056); weighed against the memory budget of D-038 |
+| **Commits** | ADR and implementation in one commit; [R1](#r1) and [R2](#r2) on branch `melody-timing` (issue #43); [R3](#r3) recorded on consolidation; [R4](#r4) on branch `rhythm-trig`; taken out by [R5](#r5) on branch `shared-sources`, step 28 |
+| **Relations** | what it left in place: the right click on release and the step editors' long press (D-047, D-058), which D-075 relies on; its overlay is gone from the host's pool (D-056); weighed against the memory budget of D-038 |
 
 ## 1. Context
 
@@ -22,12 +22,12 @@ Two constraints of the panel:
   ([R4](#r4)).
 
 It was adopted, tried on the module and kept for three weeks. Its withdrawal was then asked for as a trial, to be judged
-on the memory it gives back ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)). At that point 17,020 bytes of the ITCM
+on the memory it gives back ([R5](#r5)). At that point 17,020 bytes of the ITCM
 were free, 636 above the level where `cargo xtask size` warns.
 
 ## 2. Options considered
 
-**Whether to have a freeze** ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)):
+**Whether to have a freeze** ([R5](#r5)):
 
 * keep it, as [R0](#r0) to [R4](#r4) made it;
 * **take it out**, and the memory it holds back.
@@ -44,7 +44,7 @@ were free, 636 above the level where `cargo xtask size` warns.
 
 ## 3. Decision
 
-**There is no freeze** ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)). The panel edits the app that plays, and
+**There is no freeze** ([R5](#r5)). The panel edits the app that plays, and
 every change is heard as it is made.
 
 **What stays of it:**
@@ -60,7 +60,7 @@ The freeze as it was is read with `git show 8e5a2c2:journal/D-049-panel-freeze.m
 
 * **No freeze rather than the freeze.** Judged on its cost, measured by taking it out: 11.2 KiB of the ITCM, 880 bytes
   of the stack's deepest path and the copy's 616 bytes of the DTCM
-  ([R-new-freeze-withdrawn](#r-new-freeze-withdrawn)).
+  ([R5](#r5)).
 * **The click on release rather than on press.** Otherwise the long press in a step editor would first fire the click.
 
 ## 5. What would change our mind
@@ -117,9 +117,9 @@ The freeze as it was is read with `git show 8e5a2c2:journal/D-049-panel-freeze.m
   anew. `NOTES` takes it too, to draw the step anew, as its click already does: a long press in any step editor
   is the editor's. `RHYTHM`, renamed `WEAVE` (D-058), is named so in the fields above.
 
-<a id="r-new-freeze-withdrawn"></a>
+<a id="r5"></a>
 
-### R-new-freeze-withdrawn — 2026-12-20: the freeze goes
+### R5 — 2026-12-20: the freeze goes
 
 * Asked for as a trial, to be judged on the memory it gives back, then kept. Measured on the same tree, with and without:
   `.text` 310,660 to 299,168 bytes, so 28,512 free in the ITCM instead of 17,020; the deepest path from `main` 11,960 to

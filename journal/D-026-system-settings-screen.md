@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-026 |
-| **Date** | 2026-12-19 (last revision, [R-new-setup-left](#r-new-setup-left)) |
+| **Date** | 2026-12-19 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R-new-setup-left](#r-new-setup-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | ADR in the initial commit; implemented in lot 4c of step 4; [R3](#r3) to [R6](#r6) with D-053, D-054 and D-060; [R7](#r7) recorded on consolidation; [R8](#r8): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R9](#r9): branch `shared-sources`, with D-075 |
 | **Relations** | **extends** D-021 (the menu, then the global settings page of D-054) and D-020 (power-up gestures); serves D-002 (the same screen on the three backends); relies on D-027 (calibration) and D-028 (persistence); hosts `TRIG DELAY` (D-053, D-055) and `ENC ACCEL` (D-059); the start applet replaced by the last patch (D-060) |
 
 ## 1. Context
@@ -86,7 +86,7 @@ Needs that appeared since:
 **Content** ([R5](#r5), [R6](#r6), [R7](#r7), [R8](#r8)): contrast, 180° rotation, horizontal shift, the direction
 of each encoder, `ENC ACCEL` (D-059), `TRIG DELAY` (D-053; shown and set in milliseconds, to a tenth, held in
 microseconds since D-055), then `SAVE`, run by the right encoder's click; the left one's leaves from any
-line (D-new-encoder-switches, [R-new-setup-left](#r-new-setup-left)). No start applet: the last patch is reloaded (D-060). The wizard is reached
+line (D-075, [R9](#r9)). No start applet: the last patch is reloaded (D-060). The wizard is reached
 from the global settings page (D-054, D-027).
 
 **A draft** ([R1](#r1)):
@@ -97,7 +97,7 @@ from the global settings page (D-054, D-027).
 * the left encoder's click or the `up` + `down` chord restores the settings in force on entry. No exit
   confirmation;
 * the left click goes back to the global settings page when `SETUP` was opened from it, to the applet after the
-  power-up gesture; `SAVE` and the chord always go to the applet ([R-new-setup-left](#r-new-setup-left)).
+  power-up gesture; `SAVE` and the chord always go to the applet ([R9](#r9)).
 
 **Encoders** ([R1](#r1)): the screen always reads them as wired, whatever their inversion.
 
@@ -220,12 +220,12 @@ wizard directly, as Phazerville's `[L] => Calibrate`; the `CALIBRATE` line opens
 * The trigger delay line reads `TRIG DELAY`, no longer `TRIG DLY`; ten characters fit before the value column, as
   `SCR ROTATE` does.
 
-<a id="r-new-setup-left"></a>
+<a id="r9"></a>
 
-### R-new-setup-left — 2026-12-19: `SAVE` back on the right switch, the left one leaves, no `EXIT`
+### R9 — 2026-12-19: `SAVE` back on the right switch, the left one leaves, no `EXIT`
 
 * Reverses [R8](#r8)'s first point with the rule it followed (D-054): the right switch does the line picked, the left
-  one leaves from any line, the draft dropped (D-new-encoder-switches). A left click on `SAVE`, which kept the draft,
+  one leaves from any line, the draft dropped (D-075). A left click on `SAVE`, which kept the draft,
   now drops it.
 * The line `EXIT` goes, the left click doing as it did: eight lines, `SAVE` the last, a detent back from the first.
 * Left without saving, `SETUP` goes back to `GLOBAL` when it was opened from it, and no longer to the applet.

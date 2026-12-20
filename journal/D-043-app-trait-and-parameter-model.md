@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-043 |
-| **Date** | 2026-12-20 (last revision, [R-new-set-callers](#r-new-set-callers)) |
+| **Date** | 2026-12-20 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `8e475a4` (entry); `f295b3f` (10a), `dc042fc` (10b), `b5c444a` (10d), `ff2c4e4` (10e); adopted in `8b241ee` (10c); revisions `0ffeee3`, `69df592`, `f80ed9a`; step closed on 2026-11-24; [R-new-set-callers](#r-new-set-callers): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Commits** | `8e475a4` (entry); `f295b3f` (10a), `dc042fc` (10b), `b5c444a` (10d), `ff2c4e4` (10e); adopted in `8b241ee` (10c); revisions `0ffeee3`, `69df592`, `f80ed9a`; step closed on 2026-11-24; [R8](#r8): branch `shared-sources`, with the end of the freeze (D-049) |
 | **Relations** | revises D-021 (a closed `AppHost`, one instance per app) and specifies D-002 (what the core knows of the apps); leaves D-033 and D-040 intact (the audio interrupt sees only `Setup` and `Voice`); the modulation of D-035 / D-036, the persistence of D-028 and the probe of D-029 consume the model; step 2 of its path is D-044, step 3 is D-046, D-048 and D-050; extended by D-045 (assignments), D-056 (the host's pool), D-057 (`App::start`); D-042 reopens when apps exchange audio |
 
 ## 1. Context
@@ -260,9 +260,9 @@ The text had not followed four later decisions; the code had.
   assignments (D-056); `start` (D-057); `save_state` / `load_state` (D-050); ports (D-046).
 * **Routing between apps** goes through CV assignments (D-048), not through `set` as R0 foresaw.
 
-<a id="r-new-set-callers"></a>
+<a id="r8"></a>
 
-### R-new-set-callers — 2026-12-20: one caller of `set` fewer
+### R8 — 2026-12-20: one caller of `set` fewer
 
 * The freeze, which published through `set`, is gone (D-049), and with it three methods of `App`: `adopt`, `hold_draws`,
   `takes_long_right`.

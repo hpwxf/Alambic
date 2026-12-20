@@ -1,4 +1,4 @@
-//! The module's clock, `CLK` (journal/D-new-shared-sources): internal, or
+//! The module's clock, `CLK` (journal/D-074): internal, or
 //! following a trigger, it keeps one position every input that reads it
 //! shares, whatever the ratio it reads it at.
 //!

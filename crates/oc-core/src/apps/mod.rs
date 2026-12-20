@@ -220,7 +220,7 @@ pub const INTERNAL_TRIGGER_MV: MilliVolts = 1_000;
 /// its index (0 for `CV1` or `TR1`), output port `port` of the instance in
 /// slot `slot`, its own included, which must carry a level, the module's
 /// clock or its reset for a trigger input, one of its cells
-/// (journal/D-new-shared-sources), or nothing: `OFF`, so that a port the
+/// (journal/D-074), or nothing: `OFF`, so that a port the
 /// patch does not use (a `RESET`) leaves every jack to the others. A patch
 /// holds them: a new one goes last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -339,7 +339,7 @@ pub const MAX_TRIGGER_DELAY: u8 = 63;
 type TriggerHistory = [u64; TRIGGER_CHANNELS];
 
 /// What each trigger lane of an instance has given of the module's clock
-/// (journal/D-new-shared-sources).
+/// (journal/D-074).
 type Pulses = [PulseReader; TRIGGER_CHANNELS];
 
 /// Pushes this tick's trigger levels of `seen` into `history`, then
@@ -850,7 +850,7 @@ pub trait App: Any {
 
     /// The values the ends of [`Self::assign_sweep`] give parameter `index`,
     /// for one that counts in whole numbers: what a cell's number is
-    /// converted by (journal/D-new-shared-sources). `None` for any other, and
+    /// converted by (journal/D-074). `None` for any other, and
     /// for one that does not follow its input in proportion, which no number
     /// is offered to. By default, the bounds of a number without decimals.
     fn number_bounds(&self, index: usize) -> Option<(i32, i32)> {
@@ -1300,7 +1300,7 @@ pub struct AppHost {
     /// replaced (journal/D-062).
     lease: Option<usize>,
     /// The module's clock, which any trigger input may read
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     clock: SharedClock,
     /// The module's cells, which any input or assignment may read.
     cells: Cells,
@@ -1684,7 +1684,7 @@ impl AppHost {
         Ok(held.inputs)
     }
 
-    /// The module's clock (journal/D-new-shared-sources).
+    /// The module's clock (journal/D-074).
     #[must_use]
     pub const fn clock(&self) -> &SharedClock {
         &self.clock
@@ -1742,7 +1742,7 @@ impl AppHost {
         }
     }
 
-    /// The module's cells (journal/D-new-shared-sources).
+    /// The module's cells (journal/D-074).
     #[must_use]
     pub const fn cells(&self) -> &Cells {
         &self.cells

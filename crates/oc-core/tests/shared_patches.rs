@@ -1,5 +1,5 @@
 //! Whole patches made of the shared sources and a voice, as `TESTING.md`'s
-//! 9.3v has them played on the module (journal/D-new-shared-sources): what
+//! 9.3v has them played on the module (journal/D-074): what
 //! the applet hears, where `shared_cells.rs` checks what the cells give.
 
 #![expect(

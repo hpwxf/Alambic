@@ -1,4 +1,4 @@
-//! The page `SHARED PARAMETERS` (journal/D-new-shared-sources): the shared
+//! The page `SHARED PARAMETERS` (journal/D-074): the shared
 //! sources, a line each, and the settings of one at a time.
 //!
 //! Opened on its list from the global page, or straight on the settings of
@@ -6,7 +6,7 @@
 //! the routing page ([`crate::routing`]), the submenu of an assignment
 //! ([`crate::modulation::editor`]), or a source that reads another. The left
 //! encoder's switch closes what the right one's opened and goes back to the
-//! very place it was opened from (journal/D-new-encoder-switches).
+//! very place it was opened from (journal/D-075).
 //!
 //! Like the menu, a screen of the engine that owns the display without
 //! owning the outputs: every applet keeps running behind it. The left

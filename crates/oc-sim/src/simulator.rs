@@ -752,7 +752,7 @@ impl Simulator {
     }
 
     /// Whether the shared sources' page currently owns the screen
-    /// (journal/D-new-shared-sources).
+    /// (journal/D-074).
     #[must_use]
     pub const fn shared_is_open(&self) -> bool {
         self.engine.shared_is_open()
