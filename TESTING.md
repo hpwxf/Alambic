@@ -386,10 +386,12 @@ Open `sim/?demo=duet` and *Power on: Duet*, every input left at `hand`, and
 `SUPERSAW` spread between them, `ACIDITY` stepping back while `SUPERSAW`
 swells; after a minute, the same rhythm and other notes.
 `cargo test -p xtask` builds every demo through the probe server over the
-simulator and checks it comes back from its image. For `duet`, it plays it
-too: both rhythms on the sixteenths of 120 BPM, uneven and the same at every
-loop, a few notes at most drawn anew from one loop to the next, and
-`ACIDITY`'s loudness more than halved while `SUPERSAW` sounds.
+simulator and checks it comes back from its image. For `duet`, it plays it too:
+both rhythms on the sixteenths of 120 BPM, uneven and the same at every loop, a
+few notes at most drawn anew from one loop to the next while `G5` holds the
+line on its degree, most of them once it moves it, every link of the file's
+header moving what it feeds, and `ACIDITY`'s loudness more than halved while
+`SUPERSAW` sounds.
 
 **Proves:** the simulator runs and plays in a browser, its inputs, outputs
 and storage work end to end.

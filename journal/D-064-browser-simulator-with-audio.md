@@ -56,9 +56,10 @@ what a setting or a port does. Each applet's guide (D-063) says it, in the repos
 * `oc_core::testing` directly, the simulator's behaviour written again;
 * `oc-vcv-ffi` compiled to WebAssembly.
 
-**How a patch played on a module becomes a demo of the page:**
+**How a patch becomes a demo of the page:**
 
-* **built with the page**: the patch file of `cargo probe save` loaded through the module's own server over a
+* **built with the page**: the patch file of `cargo probe save`, or one composed for the page
+  ([R-new-composed-demo](#r-new-composed-demo)), loaded through the module's own server over a
   `Simulator`, saved as a patches image the page boots with;
 * the patch file loaded in the browser, `oc-probe`'s client and a TOML reader compiled into the module;
 * the module's patches image, read from its flash.
@@ -155,10 +156,14 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   Rack's host has neither the simulator's presses nor its scenarios.
 * **Exports rather than constants in JavaScript** ([R2](#r2)): a copy drifts from the core unseen (the range was
   −3.3 V to +6.6 V where the core reads −3 333 to +6 665 mV); an export is the core's value, tested once.
-* **Demos built with the page**: the patch goes through the same server and the same client as on the module, so
-  the demo plays what the module played, and a patch the simulator cannot load fails the build, not the visit. The
-  module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only, not the
-  patch playing, and would need a new probe request.
+* **Demos built with the page**: the patch goes through the same server and the same client as on the module, so the
+  demo plays what the module plays from the same file, and a patch the simulator cannot load fails the build, not the
+  visit. The module stays import-free and small: no TOML reader in it. The module's flash holds the saved slots only,
+  not the patch playing, and would need a new probe request.
+* **A demo composed as well as captured** ([R-new-composed-demo](#r-new-composed-demo)): asked for to show the shared
+  sources at work; its links are written in the file's comments, which a capture does not have.
+* **Built in the boot splash rather than playing** ([R-new-composed-demo](#r-new-composed-demo)): nothing plays there, so
+  the image holds the steps of the file.
 * **A companion page beside the guide rather than the catalogue inside it** ([R4](#r4)):
   D-063 fixes a guide's sections, and a long catalogue would bury them.
 * **The panel's own Back rather than the browser's** ([R4](#r4)): the browser's back walks
@@ -257,4 +262,5 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
   playing, so a step redrawn in between made it fail ("the patch saved from the image differs"). It now happens in the
   boot splash, where nothing plays (`a_demo_that_never_repeats_builds_as_its_file_has_it`, `xtask/src/demos.rs`).
 * A demo that claims something is tested on it, from its image: `the_duet_holds_two_uneven_rhythms_at_120_bpm`,
-  `the_duet_changes_a_few_notes_at_a_time`, `the_duet_lowers_one_voice_under_the_other`.
+  `the_duet_changes_a_few_notes_at_a_time`, `the_duet_lowers_one_voice_under_the_other`,
+  `the_links_of_the_duet_move_what_they_feed`.

@@ -996,12 +996,13 @@ start audio only after a click.
   the module's saved with `cargo probe save web/sim/demos/<id>.toml` or one
   written by hand, and an entry in `web/sim/demos/index.json`.
 
-  *Duet* shows what the [shared cells](#the-shared-cells) are for: one
-  envelope, `G1`, opens `SUPERSAW`'s `LEVEL` on each of its notes and, through
-  `MULT -0.80` and `ADD +5.00V`, closes `ACIDITY`'s, whose line steps back
-  under it. `WEAVE` gives each voice its own uneven rhythm, the same at every
-  loop of two bars; `NOTES` redraws a note of the line now and then. The
-  links are listed at the top of
+  *Duet* shows what the [shared cells](#the-shared-cells) are for: one envelope,
+  `G1`, opens `SUPERSAW`'s `LEVEL` on each of its notes and, through
+  `MULT x-0.80` and `ADD +5.00V`, closes `ACIDITY`'s, whose line steps back
+  under it.
+  `WEAVE` gives each voice its own uneven rhythm, the same at every loop of two
+  bars; `NOTES` redraws a note of the line now and then, and every four bars
+  `G5` may move the line within its key. The links are listed at the top of
   [`duet.toml`](web/sim/demos/duet.toml), which `cargo probe load` puts on a
   module.
 

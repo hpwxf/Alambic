@@ -900,12 +900,13 @@ Demande de l'usage : une démo des capacités d'Alambic, dans le simulateur web.
 
 * **Deux voix qui se font de la place** : `G1`, l'enveloppe des notes de `SUPERSAW`, ouvre son `LEVEL` ; retournée
   (`MULT -0.80`, `ADD +5.00V`), elle ferme celui d'`ACIDITY`. Mesuré sur deux minutes, quand la ligne joue : `ACIDITY`
-  passe de 0,84 à 0,34 V efficaces (−7,7 dB) quand `SUPERSAW` monte de 0,01 à 0,39 V. C'est l'enveloppe des notes, pas
-  un suiveur du son : Alambic n'en a pas.
+  passe de 0,88 à 0,36 V efficaces (−7,7 dB) quand `SUPERSAW` monte du silence à 0,41 V. C'est l'enveloppe des notes,
+  pas un suiveur du son : Alambic n'en a pas.
 * **Le rythme** : 13 notes pour la ligne et 3 pour l'accord sur 32 doubles croches, les mêmes à chaque boucle, aucune
   régulière. `WEAVE` affiche 240 BPM, le tempo des croches qu'il compte.
-* **L'évolution** : 0 à 2 notes changent d'une boucle à la suivante ; toutes les quatre mesures, `G5` déplace la ligne
-  dans sa gamme ; `G4` ouvre et referme le filtre en huit mesures.
+* **L'évolution** : tant que `G5` ne bouge pas, 0 ou 1 note sur 13 change le plus souvent d'une boucle à la suivante,
+  4 au plus sur 300 paires de boucles ; toutes les quatre mesures, `G5` peut déplacer la ligne dans sa gamme, et la plupart des notes
+  changent alors, ce qui s'entend le plus ; `G4` ouvre et referme le filtre en huit mesures.
 * **La construction d'une démo** lisait le patch, l'enregistrait et le relisait pendant que les apps jouaient : un pas
   redessiné entre deux la faisait échouer. Trouvé en poussant `CHANGE` à 90 % dans `duet`. Elle se fait désormais
   pendant l'écran de démarrage, les apps à l'arrêt.
@@ -913,8 +914,22 @@ Demande de l'usage : une démo des capacités d'Alambic, dans le simulateur web.
   redessinées) : toutes vues par les tests.
 * Essai dans Chrome sans fenêtre : `sim/?demo=duet`, *Power on: Duet* ; `ACIDITY` au premier plan, les sorties réparties
   comme prévu, aucune erreur dans la console.
-* **Réserves** : l'équilibre des voix est réglé sur des mesures, pas à l'oreille ; jamais jouée sur le module. L'export
-  des patches d'une image (`cargo xtask patches export`) lit encore des apps qui jouent : un pas peut y être redessiné.
+* Au démarrage, la première note de `SUPERSAW` ne dure que 10 ms : `WEAVE` ne connaît pas encore le tempo. Dès la
+  deuxième boucle, toutes sont entières.
+* **Réserves** : l'équilibre des voix est réglé sur des mesures, pas à l'oreille ; jamais jouée sur le module.
+
+### Revue
+
+Agent en contexte neuf, 2026-12-20 : rien de bloquant. Corrigé dans un commit à part :
+
+* Les niveaux écrits ne venaient pas du patch livré ; remesurés, ils sont ci-dessus. Le guide, la page et `TESTING.md` ne
+  disaient pas que `G5` déplace la ligne.
+* Six liens du patch pouvaient être ôtés sans qu'un test le voie : `the_links_of_the_duet_move_what_they_feed` et
+  `the_duet_changes_a_few_notes_at_a_time` voient désormais les six.
+* `a_demo_that_never_repeats_builds_as_its_file_has_it` change `CHANGE` dans le patch lu, non dans son texte : il ne peut
+  plus passer sans rien avoir changé. La construction refuse une démo qui dépasserait l'écran de démarrage.
+* La réserve sur `cargo xtask patches export` tombe : le patch y est lu sans qu'aucun tick passe ; la revue l'a
+  vérifié avec `CHANGE` à 100 %.
 
 ## Lot 28x — le facteur de l'horloge a sa ligne
 

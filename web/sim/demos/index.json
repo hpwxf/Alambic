@@ -3,7 +3,7 @@
     {
       "id": "duet",
       "title": "Duet",
-      "about": "Two voices on the module's own clock, 120 BPM: ACIDITY's line (both sides) steps back each time SUPERSAW swells. One envelope, the shared cell G1, opens SUPERSAW's LEVEL and, turned over, closes ACIDITY's. To see it, turn the left encoder to ACIDITY's LEVEL and push the right one: IN is the envelope, OUT what closes the line. WEAVE holds the rhythm, NOTES redraws a note now and then.",
+      "about": "Two voices on the module's own clock, 120 BPM: ACIDITY's line (both sides) steps back each time SUPERSAW swells. One envelope, the shared cell G1, opens SUPERSAW's LEVEL and, turned over, closes ACIDITY's. To see it, turn the left encoder to ACIDITY's LEVEL and push the right one: IN is the envelope, OUT what closes the line. WEAVE holds the rhythm; NOTES redraws a note now and then, and its line may move within its key every four bars.",
       "triggers": [
         { "mode": "hand" },
         { "mode": "hand" },

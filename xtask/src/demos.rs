@@ -2,10 +2,10 @@
 //! the module by `cargo probe save` or composed for the page, turned into a
 //! patches image the page boots with.
 //!
-//! The patch file is loaded the way `cargo probe load` loads it on the
-//! module: through the module's own server (`oc_protocol::server`), here
-//! over the simulator instead of a USB port, so a demo plays what the
-//! module played. It is then saved in the first patch slot, the one the
+//! The patch file is loaded the way `cargo probe load` loads it on the module:
+//! through the module's own server (`oc_protocol::server`), here over the
+//! simulator instead of a USB port, so a demo plays what the module plays from
+//! the same file. It is then saved in the first patch slot, the one the
 //! simulator loads at start, and checked: a simulator started on the image
 //! must save the same patch again.
 
@@ -16,6 +16,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use oc_core::patch::store::Started;
 use oc_core::patch::{PatchName, PatchOutcome, PatchRequest, PatchSlot};
+use oc_core::splash;
 use oc_probe::patch::{self, Patch};
 use oc_sim::Simulator;
 
@@ -53,6 +54,9 @@ pub(crate) fn image(text: &str, name: PatchName) -> Result<Vec<u8>> {
     let mut simulator = client.into_inner().simulator;
     simulator.request_patch(PatchRequest::Save(PatchSlot::ALL[SLOT], name));
     simulator.step_many(2);
+    if simulator.tick_count() >= u64::from(splash::DURATION_MICROS / 1_000) {
+        bail!("the boot splash ended before the patch was read and stored");
+    }
     let image = simulator.patches_image().to_vec();
 
     let mut fresh = Simulator::new();
@@ -101,6 +105,7 @@ pub(crate) fn build(from: &Path, out: &Path) -> Result<usize> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
     use oc_core::engine::TICK_RATE_HZ;
@@ -154,6 +159,16 @@ mod tests {
 
     /// The level from which a port reads high.
     const HIGH_MV: MilliVolts = 1_000;
+
+    /// What moves in `duet` by the links its file's header lists, by slot and
+    /// observable: without its link, each stays where the panel left it.
+    const MOVED: [(usize, &str, usize); 5] = [
+        (2, "FREQ", 5),
+        (2, "CUTOFF NOW", 50),
+        (3, "FREQ", 3),
+        (3, "DETUNE NOW", 20),
+        (3, "LEVEL NOW", 50),
+    ];
 
     /// What `duet` does on one tick.
     #[derive(Debug, Clone, Copy)]
@@ -211,9 +226,13 @@ mod tests {
     #[test]
     fn a_demo_that_never_repeats_builds_as_its_file_has_it() {
         let text = std::fs::read_to_string(demos().join("duet.toml")).unwrap();
-        let restless = text.replace("CHANGE = \"0\"", "CHANGE = \"100\"");
-        let restless = restless.replace("CHANGE = \"6\"", "CHANGE = \"100\"");
-        let wanted = Patch::from_toml(&restless).unwrap();
+        let mut wanted = Patch::from_toml(&text).unwrap();
+        let changes = wanted
+            .slots
+            .iter_mut()
+            .filter_map(|slot| slot.params.get_mut("CHANGE"));
+        assert_eq!(changes.map(|change| *change = "100".into()).count(), 2);
+        let restless = wanted.to_toml().unwrap();
         let image = image(&restless, patch_name("duet")).unwrap();
         let mut simulator = Simulator::new();
         simulator.keep_patches_image(Some(&image)).unwrap();
@@ -283,7 +302,43 @@ mod tests {
             drawn.iter().all(|count| 3 * count <= notes[0].len()),
             "too many at once: {drawn:?}"
         );
-        assert!(changed(&notes[0], &notes[31]) > notes[0].len() / 2);
+        // G5 moves the line within its key between them: most of its notes,
+        // more than CHANGE draws, unless it draws the same degree again.
+        let moved = notes[1..31]
+            .chunks(2)
+            .filter(|two| 2 * changed(&two[0], &two[1]) > notes[0].len());
+        assert!(moved.count() >= 5, "the line stays on its degree");
+    }
+
+    /// Every link of the file's header does something.
+    #[test]
+    fn the_links_of_the_duet_move_what_they_feed() {
+        let mut simulator = duet();
+        let mut seen = MOVED.map(|_| BTreeSet::new());
+        for _ in 0..8 * LOOP_TICKS {
+            simulator.advance();
+            let apps = simulator.apps();
+            for ((slot, name, _), seen) in MOVED.iter().zip(&mut seen) {
+                let mut named = apps.at(*slot).unwrap().observables().iter();
+                let index = named.position(|spec| spec.name == *name);
+                let value = apps.observe(*slot, index.expect(name));
+                seen.insert(format!("{value:?}"));
+            }
+        }
+        for ((slot, name, least), seen) in MOVED.iter().zip(&seen) {
+            let slot = slot + 1;
+            assert!(seen.len() >= *least, "{slot}:{name} {}", seen.len());
+        }
+        // G1 is the envelope of SUPERSAW's own notes: up after each starts.
+        // From the second loop: WEAVE plays the first step of all before it
+        // knows the clock's tempo, so short.
+        for pass in &loops(3)[1..] {
+            for start in starts(pass, 1) {
+                let attack = pass[start..].iter().take(80);
+                let peak = attack.map(|moment| moment.envelope).max();
+                assert!(peak >= Some(4_500), "the note at {start}: {peak:?}");
+            }
+        }
     }
 
     /// The envelope that swells `SUPERSAW` lowers `ACIDITY`, heard on the
