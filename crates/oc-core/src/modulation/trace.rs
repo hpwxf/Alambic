@@ -344,6 +344,7 @@ mod tests {
         again.add(7, 1_000);
         trace.follow(FIRST, &again);
         assert_eq!(trace.swing(), Swing::at(7));
+        assert_eq!(trace.reach(), Swing::at(7), "the scale anew too");
         assert_eq!(levels(&trace).iter().flatten().count(), 1);
     }
 

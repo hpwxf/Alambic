@@ -461,10 +461,11 @@ fn a_steady_level_between_two_steps_stays_off_the_edges() {
 #[test]
 fn a_signal_slower_than_the_page_does_not_shake_the_scale() {
     // Eight seconds up and down, twice what is drawn: the scale is that of
-    // the whole ramp, 0 V at its foot, wherever the ramp is.
-    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    // the whole ramp, 0 V at its foot, wherever the ramp is, with operations
+    // or not. Its foot falls off the ends of what the trace keeps.
+    let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Mult, 50)]));
     for tick in 0..40_000 {
-        ramp_at(&mut engine, tick, 8_000, (0, 5_000));
+        ramp_at(&mut engine, tick + 2_000, 8_000, (0, 5_000));
         if tick > 8_000 && tick % 20 == 0 {
             let frame = screen(&mut engine);
             for rows in [BEFORE, AFTER] {
@@ -474,6 +475,26 @@ fn a_signal_slower_than_the_page_does_not_shake_the_scale() {
             }
         }
     }
+}
+
+#[test]
+fn turning_an_operation_fits_the_scale_at_once() {
+    // 0.3 to 1.3 V takes part of its scale, 0 to 1.5 V; moved onto the steps,
+    // all of it, within a few frames.
+    let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Add, 0)]));
+    ramp(&mut engine, 300, 1_300);
+    let after = |engine: &mut MockEngine| reach(&screen(engine), &AFTER);
+    let (top, bottom) = after(&mut engine);
+    assert!(
+        top > 40 && bottom == 54,
+        "{top}: the dots of 0 V at the foot"
+    );
+    let moved = jack(CvChannel::One, &[Op::new(OpKind::Add, 20)]);
+    assign_all(&mut engine, 0, moved);
+    run(&mut engine, 60);
+    assert_eq!(after(&mut engine), (40, 54));
+    let frame = screen(&mut engine);
+    assert!(!PANEL.step_by(4).all(|x| frame.pixel(x, 54)), "0 V is gone");
 }
 
 #[test]

@@ -382,8 +382,9 @@ fn draw_field(frame: &mut FrameBuffer, at: Point, value: &str, picked: bool) {
 /// The signal `trace` holds at `place`, through `assign`'s operations: its
 /// name, its lowest and highest level, and its columns under them, 0 V a
 /// dotted line when it is in sight. Its scale is its own, so that it fills its
-/// height whatever the other does: it widens at once, and narrows only once
-/// the wide levels are long gone. Each column goes from its lowest to its
+/// height whatever the other does: it follows an operation being turned and a
+/// signal that widens at once, and narrows only once the wide levels are long
+/// gone. Each column goes from its lowest to its
 /// highest level, and on to the one before when they do not touch.
 fn render_trace(frame: &mut FrameBuffer, place: &Place, trace: &Trace, assign: &Assign) {
     let scale = Scale::around(trace.reach().shaped(assign));

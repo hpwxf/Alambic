@@ -128,10 +128,10 @@ source to the next ([R-new-set-first](#r-new-set-first)).
   picked, its scroll bar always drawn. The values end on one vertical line, beside the signal;
 * at the right, the signal over the last four seconds, `IN` as it comes and `OUT` once through the operations, each under
   its lowest and highest level. Each is drawn on its own scale, fitted to it
-  ([R-new-fitted-scale](#r-new-fitted-scale), [R-new-own-scales](#r-new-own-scales)): its ends are multiples of 0.5 V, a volt apart at least, and 0 V is a dotted
-  line when it falls between them. It widens at once, and narrows only once what it made room for is 8 to 16 s old. A
-  column holds the lowest and highest reading of 77 ms, so a pulse of a millisecond
-  shows. For a cell that gives a number, the number is written in the trace's place, before and after;
+  ([R-new-fitted-scale](#r-new-fitted-scale), [R-new-own-scales](#r-new-own-scales)): its ends are multiples of 0.5 V, a
+  volt apart at least, and 0 V is a dotted line when it falls between them. It follows an operation being turned, and a
+  signal that widens, at once; it narrows only once what it made room for is 8 to 16 s old. A column holds the lowest and
+  highest reading of 77 ms, so a pulse of a millisecond shows. For a cell that gives a number, the number is written in the trace's place, before and after;
 * under them, the setting's value over its range, a cursor, and under `ADD` and `MULT` a stroke for the panel's own value;
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
   left blank above others is closed up once the encoder leaves it;
@@ -169,8 +169,8 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 * **Per setting rather than per input.** Two settings reading the same input with different scales is the use case:
   an LFO that speeds the burst up and lowers its count.
 * **Both signals rather than one** ([R-new-traces](#r-new-traces)). Asked for on use, with the levels of each: one beside
-  the other, they show what the operations do, a swing halved or a crest cut. A first version showed the raw signal
-  alone, on which a `SCALE` of 0.5 changed nothing.
+  the other, they show what the operations do, a swing halved by its levels or a crest cut by its drawing. A first version
+  showed the raw signal alone, on which a `SCALE` of 0.5 changed nothing.
 * **The last seconds rather than everything since opening.** A first version kept everything: after an LFO went from
   a sine to a narrower square on the same input, the range stayed the sine's. Four seconds hold a whole cycle of an
   LFO down to 0.25 Hz.
@@ -188,11 +188,12 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 * **One scale each rather than one for both** ([R-new-own-scales](#r-new-own-scales)). Asked for on use. Each signal fills
   its height whatever the operations make of the other, where a common scale leaves each a part of it once an `ADD` sets
   them far apart, and little to the one a `MULT` makes small. In return, an `ADD` or a `MULT` shows in the levels written
-  and in where 0 V is dotted, no longer in the height.
+  and in where 0 V is dotted, no longer in the height. As many volts a row for both would have kept a halved swing half as
+  high; it was offered, and a scale each was the answer.
 * **Steps of 0.5 V, and a volt at least.** An exact fit would move the whole trace with every crest a little higher than
   the last, and draw the noise of a steady level from top to bottom.
 * **A scale that narrows late.** Fitted to the four seconds drawn, it follows a slower signal up and down: computed for a
-  triangle of 10 s over the inputs' range, 93 changes in 20 s, against fewer than 4.
+  triangle of 10 s over the inputs' range, 93 changes in 20 s, against about 3, 6 at most.
 * **Three operations in sight rather than four** ([R-new-traces](#r-new-traces)). `MODIFIERS:` takes a line, and the
   list scrolls.
 * **`MODE` always shown.** The request hides it for a setting that is on or off; none of those takes an input

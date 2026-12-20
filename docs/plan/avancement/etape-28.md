@@ -750,15 +750,17 @@ moitié des quinze lignes. Les trois tests du plan et `the_page_traces_the_signa
 
 * **L'échelle entoure ce que les deux traces contiennent**, au demi-volt près, où que tombe 0 V : une entrée sur toute sa
   plage est dessinée de −3,5 à +7 V, et un LFO de 0 à 5 V prend toute la hauteur.
-* **Une seule échelle pour `IN` et `OUT`**, comme avant (une chacun depuis 28t) : un `MULT x0.50` se voit toujours d'un coup d'œil. Les deux
-  ensemble prennent toute la hauteur : un `ADD` qui les éloigne beaucoup n'en laisse qu'une part à chacun.
+* **Une seule échelle pour `IN` et `OUT`**, comme avant (une chacun depuis 28t) : un `MULT x0.50` se voit toujours d'un
+  coup d'œil. Les deux ensemble prennent toute la hauteur : un `ADD` qui les éloigne beaucoup n'en laisse qu'une part à
+  chacun.
 * **Un volt au moins** : le bruit d'un niveau fixe reste une ligne droite, au milieu à un quart de la hauteur près.
 * **0 V n'est plus toujours visible** : sans lui, pas de ligne pointillée ; les niveaux écrits au-dessus situent le signal.
 * **Coût** : 220 o de code. Six écrans de référence changent.
 * **Réserves**, à juger sur le module (`TESTING.md` 9.3c) : un signal dont un extrême est lu 50 mV au-delà d'un demi-volt
   peut faire changer l'échelle d'un cran, une ligne environ, de temps en temps ; un niveau fixe à mi-chemin de deux
-  demi-volts peut faire sauter sa ligne de la moitié de la hauteur ; un signal de plus de 16 s de période déplace encore
-  l'échelle (calculé : une fois par seconde pour un triangle de 20 s sur toute la plage des entrées).
+  demi-volts peut faire sauter sa ligne de la moitié de la hauteur ; un signal de plus de 8 s de période déplace encore
+  l'échelle, de plus en plus souvent à mesure qu'il ralentit (calculé, pour un triangle sur toute la plage des entrées :
+  trois fois en 20 s à 10 s de période, une fois par seconde à 20 s).
 
 ### Revue
 
@@ -767,7 +769,7 @@ remarques, tous traités dans un commit à part.
 
 * **Un signal plus lent que les quatre secondes dessinées secouait l'échelle** : calculé, 48 changements en 20 s pour un
   triangle de 10 s et de 0 à 5 V, 93 sur toute la plage des entrées. Elle s'élargit toujours aussitôt, mais ne se resserre
-  qu'une fois les extrêmes vieux de 8 à 16 s : 2 à 4 changements, pour 252 o de code
+  qu'une fois les extrêmes vieux de 8 à 16 s : 3 en moyenne, 6 au plus, pour 252 o de code
   (`a_signal_slower_than_the_page_does_not_shake_the_scale`, vu échouer d'abord).
 * **Un niveau fixe entre deux demi-volts était dessiné près du bord**, 3,4 V à une ligne du haut : l'échelle d'un volt se
   centre désormais sur le demi-volt le plus proche (`a_steady_level_between_two_steps_stays_off_the_edges`, vu échouer
@@ -791,3 +793,17 @@ Demande de l'usage, à la lecture de ce que coûtait l'échelle commune : `IN` e
   crête coupée par `MAX` se voit toujours.
 * **Coût** : aucun, la taille du code ne change pas. Deux écrans de référence changent.
 * Le commentaire du scénario `input_page` donnait de fausses plages depuis 28p : `IN` va de 0 à +5 V, `OUT` de +1 à +2,5 V.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md`, du lot et des corrections de 28s : aucun point bloquant
+et aucun défaut du code, six points à corriger et quatre remarques, tous traités dans un commit à part. Vingt-sept fautes
+introduites, cinq que rien ne voyait.
+
+* **Des tests trop faibles** : rouvrir la page recadre l'échelle, ce que rien ne vérifiait
+  (`another_input_starts_from_nothing`) ; `a_signal_slower_than_the_page_does_not_shake_the_scale` tombait juste sur les
+  limites de ce que la trace retient, et sans opération. Un test de plus, `turning_an_operation_fits_the_scale_at_once` :
+  tourner une opération recadre `OUT` aussitôt, ce que les textes ne disaient pas.
+* **Des textes trop affirmatifs** : `OUT` ne prend toute sa hauteur qu'au-dessus d'un volt d'amplitude ; l'échelle ne
+  bouge plus jusqu'à 8 s de période, et non 16 ; le nombre de changements à 10 s ; un reste de l'échelle commune dans D-035.
+  `TESTING.md` 9.3c prévient qu'un niveau fixe qu'on décale monte puis saute, son échelle avançant par demi-volts.
