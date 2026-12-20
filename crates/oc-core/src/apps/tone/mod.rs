@@ -253,19 +253,13 @@ impl ToneApp {
     }
 
     /// Draws the pitch played in the title row, the settings and their
-    /// inputs, the one being changed, and each output's waveform; the
-    /// selected setting's input submenu over them while it is open.
+    /// inputs, the one being changed, and each output's waveform.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
@@ -315,41 +309,6 @@ impl ToneApp {
             );
             draw_wave(frame, wave, left + 2, WAVE_COLUMN - 5);
         }
-    }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let (now, panel, played) = match setting {
-            Setting::Note => (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(frequency(self.note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            ),
-            Setting::Level => {
-                let played = self.played_amplitude(assigned);
-                (
-                    level_text(played),
-                    LEVEL_RATE.permille(self.amplitude),
-                    LEVEL_RATE.permille(played),
-                )
-            }
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// The value of `setting` on screen, as the panel sets it: what its input
@@ -447,9 +406,39 @@ impl App for ToneApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        ToneApp::render(self, frame, context, assigned, cache);
+        ToneApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = match setting {
+            Setting::Note => (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(frequency(self.note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            ),
+            Setting::Level => {
+                let played = self.played_amplitude(assigned);
+                (
+                    level_text(played),
+                    LEVEL_RATE.permille(self.amplitude),
+                    LEVEL_RATE.permille(played),
+                )
+            }
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 

@@ -125,12 +125,12 @@ pub enum Signal<'a> {
 
 /// What the page shows of the parameter it edits, given by the applet at
 /// each drawing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Param<'a> {
+#[derive(Debug, Clone, Copy)]
+pub struct Param {
     /// Its name, in the frame's top edge.
-    pub name: &'a str,
+    pub name: &'static str,
     /// Its value now, inputs applied, in the frame's top edge.
-    pub now: &'a str,
+    pub now: TextBuf<16>,
     /// Where its course marks zero, in thousandths of its range:
     /// 500 for a bipolar parameter, 0 for the others.
     pub zero_permille: i32,
@@ -239,9 +239,9 @@ impl AssignEditor {
         assign: &Assign,
         signal: &Signal<'_>,
         port_name: Option<&str>,
-        param: &Param<'_>,
+        param: &Param,
     ) {
-        render_frame(frame, param.name, param.now);
+        render_frame(frame, param.name, param.now.as_str());
         let lit = TextStyle::lit(&FONT_5X8);
         for (row, name) in (0..).zip(["SRC", "MODE", "MODIFIERS:"]) {
             let top = LINES_TOP + row * LINE_PITCH;
@@ -421,7 +421,7 @@ fn render_number(frame: &mut FrameBuffer, place: &Place, number: i32) {
 /// The parameter over its whole course: a mark at either end and at its zero,
 /// a stroke at `panel`, the panel's value when it counts, and a cursor at its
 /// value now.
-fn render_course(frame: &mut FrameBuffer, param: &Param<'_>, panel: Option<i32>) {
+fn render_course(frame: &mut FrameBuffer, param: &Param, panel: Option<i32>) {
     let of = |permille: i32| PANEL_LEFT + permille.clamp(0, 1_000) * (PANEL_WIDTH - 1) / 1_000;
     let foot = COURSE_TOP + COURSE_ROWS - 1;
     gfx::dotted_hline(frame, PANEL_LEFT, foot, PANEL_WIDTH, 2, Ink::Lit);

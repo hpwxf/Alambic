@@ -966,18 +966,13 @@ impl MelodyApp {
         };
     }
 
-    /// Draws the settings, the sequence, or the input submenu while it is open.
+    /// Draws the settings and the sequence.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
@@ -1203,34 +1198,6 @@ impl MelodyApp {
             }
         }
     }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value a step would take now and where both sit in its
-    /// range (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let Some(rate) = setting.rate() else {
-            return;
-        };
-        let latched = self.with_inputs(assigned);
-        let mut now = TextBuf::<16>::new();
-        Self::write_value(setting, &latched, &mut now);
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            // `TRANSPOSE` is marked at its middle, the others at their
-            // start.
-            zero_permille: rate.permille(rate.zero()),
-            panel_permille: rate.permille(self.settings.number(setting)),
-            now_permille: rate.permille(latched.number(setting)),
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
-    }
 }
 
 /// The playhead over the column from `x`, `width` wide: a triangle at the
@@ -1378,9 +1345,30 @@ impl App for MelodyApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        MelodyApp::render(self, frame, context, assigned, cache);
+        MelodyApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let rate = setting.rate()?;
+        let latched = self.with_inputs(assigned);
+        let mut now = TextBuf::<16>::new();
+        Self::write_value(setting, &latched, &mut now);
+        Some(Param {
+            name: setting.label(),
+            now,
+            // `TRANSPOSE` is marked at its middle, the others at their
+            // start.
+            zero_permille: rate.permille(rate.zero()),
+            panel_permille: rate.permille(self.settings.number(setting)),
+            now_permille: rate.permille(latched.number(setting)),
+        })
     }
 
     fn output_ports(&self) -> &'static [Port] {

@@ -565,18 +565,13 @@ impl CatalystApp {
         };
     }
 
-    /// Draws the settings, the lanes, or the input submenu while it is open.
+    /// Draws the settings and the lanes.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
@@ -699,31 +694,6 @@ impl CatalystApp {
             }
         }
     }
-
-    /// The selected setting's input submenu, the whole screen its own
-    /// (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let Some(rate) = setting.rate(self.settings.bank) else {
-            return;
-        };
-        let latched = self.with_inputs(assigned);
-        let mut now = TextBuf::<16>::new();
-        Self::write_value(setting, &latched, &mut now);
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: rate.permille(rate.zero()),
-            panel_permille: rate.permille(self.settings.number(setting)),
-            now_permille: rate.permille(latched.number(setting)),
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
-    }
 }
 
 /// Right edge a pattern's name, in place of `PRIME`'s label, stays left
@@ -777,9 +747,28 @@ impl App for CatalystApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        CatalystApp::render(self, frame, context, assigned, cache);
+        CatalystApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let rate = setting.rate(self.settings.bank)?;
+        let latched = self.with_inputs(assigned);
+        let mut now = TextBuf::<16>::new();
+        Self::write_value(setting, &latched, &mut now);
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: rate.permille(rate.zero()),
+            panel_permille: rate.permille(self.settings.number(setting)),
+            now_permille: rate.permille(latched.number(setting)),
+        })
     }
 
     fn output_ports(&self) -> &'static [Port] {

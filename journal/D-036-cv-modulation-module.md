@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-036 |
-| **Date** | 2026-12-20 (last revision, [R-new-trace-module](#r-new-trace-module)) |
+| **Date** | 2026-12-20 (last revision, [R-new-host-page](#r-new-host-page)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it); [R-new-no-sweep](#r-new-no-sweep): branch `shared-sources`, step 28; [R-new-op-module](#r-new-op-module), [R-new-trace-module](#r-new-trace-module): branch `shared-sources`, step 28 |
+| **Commits** | `0b5a9ee` (this entry, the extraction, `RATCHET` wired to it); [R-new-no-sweep](#r-new-no-sweep): branch `shared-sources`, step 28; [R-new-op-module](#r-new-op-module), [R-new-trace-module](#r-new-trace-module), [R-new-host-page](#r-new-host-page): branch `shared-sources`, step 28 |
 | **Relations** | takes D-035's mechanics out of `RATCHET` for other applets (D-021); `oc-core` as the only holder of behaviour (D-002); drawn with `gfx` / `text` (D-030); second user `SUPERSAW` (D-037); extended by D-045, D-048 and D-056 ([R1](#r1)) |
 
 ## 1. Context
@@ -30,10 +30,21 @@ instance's port (D-048), the assignments kept outside the applets (D-056).
 * a trait every parameter implements (name, value, range, applying the effect), and a generic editor over it;
 * nothing, until a second applet needs it.
 
+**Who draws the submenu's page** ([R-new-host-page](#r-new-host-page)):
+
+* each applet, at the head of its own `render`;
+* **the host**, in place of the applet's screen, from what the applet says of its parameter;
+* the applet under a page the host lays over it.
+
 ## 3. Decision
 
 **The module, without a trait.** The applet hands the editor a description of its parameter by value (`Param`: name,
 value shown, positions on its bar) at each drawing.
+
+**The host draws the page** ([R-new-host-page](#r-new-host-page)). An applet gives its submenu (`App::assign_menu`) and
+the description of the parameter it is open on (`App::input_param`); `AppHost` draws either the page or the applet's
+screen, and prepares the next frame of the one it draws. The choice is written once, in `dyn App`'s `draw` and
+`make_ready`, which `testing::Standalone` goes through too.
 
 **`oc_core::modulation`** (`crates/oc-core/src/modulation/`) holds:
 
@@ -62,8 +73,8 @@ its submenu, an `AssignMenu` (D-056).
 * each one's `SET` range, its mapping from volts to value;
 * applying the effect to its value (`RATCHET`'s `count_from`, `time_from`, …);
 * the value's text and its position on the bar;
-* opening the submenu, and drawing its own screen while it is closed, and then only: the submenu draws the whole screen,
-  and uses the render cache the applet may use for its own ([R-new-trace-module](#r-new-trace-module)).
+* opening the submenu, following it and reading its input in `update`, and drawing its own screen, which it is never
+  asked for while the submenu is open ([R-new-host-page](#r-new-host-page)).
 
 The mechanics' tests are in `crates/oc-core/tests/modulation.rs`.
 
@@ -75,6 +86,10 @@ The mechanics' tests are in `crates/oc-core/tests/modulation.rs`.
   (D-037).
 * **The meaning of a parameter left to its applet rather than to the module.** The engine would otherwise have to
   know what every parameter means (D-045).
+
+* **The page drawn by the host rather than by each applet** ([R-new-host-page](#r-new-host-page)). The page takes the
+  whole screen and the render cache the applet may keep its own drawing in (D-071): drawing both loses the one or the
+  other. Left to the applets, that rule was the same test written eleven times, twice in `WEAVE`.
 
 ## 5. What would change our mind
 
@@ -130,3 +145,13 @@ draws over the whole screen. What an applet supplies does not change.
 Follows D-035's revision of the same day. An applet hands `AssignMenu::render` the render cache it is lent (D-071), and
 draws nothing under the submenu: `WEAVE`, which keeps its steps' layout there, would otherwise have taken it back on every
 frame. `Window` goes.
+
+<a id="r-new-host-page"></a>
+
+### R-new-host-page — 2026-12-20: the host draws the page
+
+* Asked for on reading the change before it, where eleven applets each gained the same lines to draw the page in place of
+  their screen. Nothing changes on the screen.
+* An applet's `render` is its own screen alone again; `RenderCache` reaches only the applets that keep something there.
+* `Param` holds its value's text rather than borrowing it, so that an applet can return it.
+* Test: `the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it` (`crates/oc-core/tests/input_page.rs`).

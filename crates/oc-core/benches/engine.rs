@@ -247,7 +247,7 @@ fn ratchet_app(submenu: bool) -> Standalone<RatchetApp> {
 
 fn ratchet(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("ratchet");
-    // The submenu is drawn over the main screen: its cost adds to it, to
+    // The submenu's page is drawn in place of the main screen: either is to
     // compare with `applet/render`, whose module cost is measured.
     for (name, submenu) in [("render_main", false), ("render_submenu", true)] {
         group.bench_function(name, |bencher| {

@@ -489,17 +489,7 @@ impl MortarApp {
     /// Draws the title, a page of settings and their inputs, and the hit
     /// as it will sound with the playhead of the one under way; the
     /// selected setting's input submenu over them while it is open.
-    pub fn render(
-        &self,
-        frame: &mut FrameBuffer,
-        _: &TickContext,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
+    pub fn render(&self, frame: &mut FrameBuffer, _: &TickContext, assigned: &Assignments<'_>) {
         frame.clear();
         draw_title(frame, AppId::Mortar.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
@@ -540,42 +530,6 @@ impl MortarApp {
             .then_some((self.since_strike_micros, self.hit.accented));
         self.picture
             .draw(frame, PICTURE_LEFT, PICTURE_TOP, playhead);
-    }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let (now, panel, played) = if setting == Setting::Note {
-            let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
-            (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(note::frequency(note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            )
-        } else {
-            let played = self.played(setting, assigned);
-            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-            (
-                Self::value_text(setting, played),
-                permille(self.value(setting)),
-                permille(played),
-            )
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// `value` of `setting` as the screen shows it.
@@ -695,9 +649,40 @@ impl App for MortarApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        MortarApp::render(self, frame, context, assigned, cache);
+        MortarApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = if setting == Setting::Note {
+            let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
+            (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(note::frequency(note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            )
+        } else {
+            let played = self.played(setting, assigned);
+            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+            (
+                Self::value_text(setting, played),
+                permille(self.value(setting)),
+                permille(played),
+            )
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 

@@ -55,7 +55,8 @@ to the next.
   leaves it; one part per applet, whichever instance is in front, so that its mark says which instance's drawing it
   holds, or all it was computed from;
 * the submenu of an input is another ([R-new-page-trace](#r-new-page-trace)), one part for every applet's, marked with
-  the parameter whose signal it holds and the rank of its last column;
+  the parameter whose signal it holds and the rank of its last column; the host draws it in place of the applet's screen,
+  which is then neither prepared nor drawn (D-036, [R-new-host-page](D-036-cv-modulation-module.md#r-new-host-page));
 * the applet in front may prepare its frame a step a tick ([R2](#r2)): from the tick a frame
   is due, the engine calls `App::prepare` once a tick until it says the frame ready, at most `MAX_PREPARE_TICKS`
   (8) times, then draws; `App::render` draws a whole frame however far the preparation got; ready by default; its

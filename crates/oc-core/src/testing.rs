@@ -718,8 +718,7 @@ impl<A: App> Standalone<A> {
 
     /// Draws its screen.
     pub fn render(&self, frame: &mut FrameBuffer, context: &TickContext) {
-        self.app
-            .render(frame, context, &self.assigned(), &mut RenderCache::Empty);
+        self.render_with_cache(frame, context, &mut RenderCache::Empty);
     }
 
     /// Runs one tick with the arena lent or refused, as the host does for
@@ -733,9 +732,9 @@ impl<A: App> Standalone<A> {
     }
 
     /// Works toward its next frame in `cache`, as the host does before
-    /// drawing it: whether it is ready ([`App::prepare`]).
+    /// drawing it: whether it is ready.
     pub fn prepare(&self, cache: &mut RenderCache) -> bool {
-        self.app.prepare(&self.assigned(), cache)
+        self.shown().make_ready(&self.assigned(), cache)
     }
 
     /// Draws its screen with the render cache `cache`, as the host draws
@@ -746,7 +745,8 @@ impl<A: App> Standalone<A> {
         context: &TickContext,
         cache: &mut RenderCache,
     ) {
-        self.app.render(frame, context, &self.assigned(), cache);
+        let assigned = self.assigned();
+        self.shown().draw(frame, context, &assigned, None, cache);
     }
 
     /// Draws its screen, the arena to read.
@@ -756,13 +756,18 @@ impl<A: App> Standalone<A> {
         context: &TickContext,
         memory: Option<&[i16]>,
     ) {
-        self.app.render_with_memory(
+        self.shown().draw(
             frame,
             context,
             &self.assigned(),
             memory,
             &mut RenderCache::Empty,
         );
+    }
+
+    /// The applet as the host sees it.
+    fn shown(&self) -> &dyn App {
+        &self.app
     }
 
     /// Observable `index` now.

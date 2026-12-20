@@ -989,12 +989,7 @@ impl ContourApp {
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
 
@@ -1125,33 +1120,6 @@ impl ContourApp {
             _ => write_percent(&mut line, value),
         }
         line
-    }
-
-    /// Renders the CV assignment submenu for the selected setting.
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected;
-        let played = self.played(setting, assigned);
-        let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-        let now = if setting == Setting::Span && self.synced() {
-            let mut text = TextBuf::<16>::new();
-            write_time(&mut text, self.effective_span_us(assigned));
-            text
-        } else {
-            self.value_text(setting, played)
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
-            panel_permille: permille(self.value(setting)),
-            now_permille: permille(played),
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1371,9 +1339,33 @@ impl App for ContourApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        ContourApp::render(self, frame, context, assigned, cache);
+        ContourApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected;
+        let played = self.played(setting, assigned);
+        let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+        let now = if setting == Setting::Span && self.synced() {
+            let mut text = TextBuf::<16>::new();
+            write_time(&mut text, self.effective_span_us(assigned));
+            text
+        } else {
+            self.value_text(setting, played)
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
+            panel_permille: permille(self.value(setting)),
+            now_permille: permille(played),
+        })
     }
 }
 

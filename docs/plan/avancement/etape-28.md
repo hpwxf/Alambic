@@ -22,6 +22,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035, D-048 et `D-new-shared-sources` | ✅ |
 | 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-new-shared-sources` et `D-new-encoder-switches` | ✅ |
 | 28p | retouche demandée à l'usage : sur la page de modulation, `SRC`, `MODE` et `MODIFIERS:` nommés, les valeurs alignées à droite, les opérations dans une liste de trois lignes avec sa barre ; à droite, le signal des quatre dernières secondes avant (`IN`) et après (`OUT`) les opérations, avec son minimum et son maximum ; révisions de D-035, D-036, D-071 et `D-new-shared-sources` | ✅ |
+| 28q | demandé à la lecture de 28p : la page de modulation est dessinée par l'hôte, plus par chaque app ; rien ne change à l'écran ; révision de D-036 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -43,6 +44,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28o | 310 552 o | 17 128 o | ≈ 12 752 o | 3 632 o | 57 816 o |
 | revue de 28o | 310 608 o | 17 072 o | ≈ 12 752 o | 3 632 o | 57 816 o |
 | 28p | 311 576 o | 16 104 o | ≈ 12 688 o | 3 696 o | 57 816 o |
+| 28q | 311 432 o | 16 248 o | ≈ 12 712 o | 3 672 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -634,3 +636,19 @@ retenues. Les huit premiers tests de `oc-core/tests/input_page.rs` ont été vus
   (`TESTING.md` 9.3c).
 * Cinq écrans de référence changent (`ratchet_inputs`, `supersaw_inputs`, `tone_inputs`, `internal_routing`,
   `cell_from_submenu`), un s'ajoute, `input_page`.
+
+## Lot 28q — la page dessinée par l'hôte
+
+En 28p, onze apps avaient chacune reçu les mêmes lignes pour dessiner la page à la place de leur écran, et `WEAVE` une fois
+de plus pour ne rien préparer dessous. L'hôte s'en charge désormais : `App::assign_menu` lui donne le sous-menu de l'app,
+`App::input_param` ce que la page montre de son réglage. Une app ne dessine plus que son propre écran.
+
+* **Le choix est écrit une fois**, dans `draw` et `make_ready` de `dyn App`, par où passent aussi les tests d'une app seule
+  (`testing::Standalone`).
+* **Rien ne change à l'écran** : aucun écran de référence ne bouge.
+* **Vérifications** : `the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it`, avec une app factice qui compte ses
+  dessins. Il ne compilait pas sur l'ancien code ; à la place, quatre fautes introduites ont chacune fait échouer au moins un
+  test : l'hôte qui ne dessine pas la page, qui prépare l'app dessous, qui tient un sous-menu fermé pour ouvert, une app qui
+  ne donne pas le sien.
+* **Coût** : 144 o de code en moins, 24 o de pile en plus. L'ITCM reste 136 o sous le seuil d'alerte.
+* Reste dans chaque app : ouvrir le sous-menu, le suivre et lire son entrée dans `update`.

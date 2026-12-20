@@ -610,12 +610,7 @@ impl AcidityApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         draw_title(frame, AppId::Acidity.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
@@ -720,42 +715,6 @@ impl AcidityApp {
             }
             left = centre.x + 2 + LAMP_GAP;
         }
-    }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let (now, panel, played) = if setting == Setting::Note {
-            let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
-            (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(note::frequency(note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            )
-        } else {
-            let played = self.played(setting, assigned);
-            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-            (
-                self.value_text(setting, played),
-                permille(self.value(setting)),
-                permille(played),
-            )
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// `value` of `setting` as the screen shows it; `VCA DECAY` inactive
@@ -919,9 +878,40 @@ impl App for AcidityApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        AcidityApp::render(self, frame, context, assigned, cache);
+        AcidityApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = if setting == Setting::Note {
+            let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
+            (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(note::frequency(note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            )
+        } else {
+            let played = self.played(setting, assigned);
+            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+            (
+                self.value_text(setting, played),
+                permille(self.value(setting)),
+                permille(played),
+            )
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 

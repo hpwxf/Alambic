@@ -764,19 +764,13 @@ impl EntropicApp {
     }
 
     /// Draws the title, a page of settings and their inputs, the picture
-    /// of the lane; the selected setting's input submenu over them while it
-    /// is open.
+    /// of the lane.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         draw_title(frame, AppId::Entropic.name());
         let page = self.page();
@@ -811,29 +805,6 @@ impl EntropicApp {
             );
         }
         self.view().draw(frame);
-    }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected;
-        let played = self.played(setting, assigned);
-        let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-        let now = value_text(setting, played);
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: permille(self.value(setting)),
-            now_permille: permille(played),
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1070,9 +1041,27 @@ impl App for EntropicApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        EntropicApp::render(self, frame, context, assigned, cache);
+        EntropicApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected;
+        let played = self.played(setting, assigned);
+        let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+        let now = value_text(setting, played);
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: permille(self.value(setting)),
+            now_permille: permille(played),
+        })
     }
 }
 

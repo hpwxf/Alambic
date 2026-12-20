@@ -82,7 +82,8 @@ use crate::audio::{Route, Routed};
 use crate::buttons::ButtonEvents;
 use crate::framebuffer::FrameBuffer;
 use crate::gfx::pictogram::Pictogram;
-use crate::modulation::pool::{AssignPool, Assignments, AssignmentsMut, Owner};
+use crate::modulation::editor::Param;
+use crate::modulation::pool::{AssignMenu, AssignPool, Assignments, AssignmentsMut, Owner};
 use crate::modulation::slots::slot_of;
 use crate::modulation::{Assign, Source};
 use crate::platform::{
@@ -649,6 +650,21 @@ pub trait App: Any {
         true
     }
 
+    /// The submenu of its inputs, `None` for an applet none of whose
+    /// parameters takes one. While it is open, the host draws its page in
+    /// place of the applet's screen, which it neither prepares nor draws
+    /// (journal/D-036).
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        None
+    }
+
+    /// What that page shows of the parameter it is open on, its CV
+    /// assignments as `assigned` holds them; `None` for an applet without a
+    /// submenu.
+    fn input_param(&self, _assigned: &Assignments<'_>) -> Option<Param> {
+        None
+    }
+
     /// Whether the applet borrows the arena (journal/D-062): the host then
     /// calls [`Self::update_with_memory`] and [`Self::render_with_memory`]
     /// in place of [`Self::update`] and [`Self::render`]. None does by
@@ -872,6 +888,42 @@ pub trait App: Any {
     /// Its own running state (a step playing, a burst under way) stays.
     /// Nothing by default.
     fn adopt(&mut self, _edited: &dyn Any) {}
+}
+
+/// What the panel shows of an applet: its screen, or the page of one of its
+/// inputs. The one place that chooses, for the host and for
+/// [`Standalone`](crate::testing::Standalone).
+impl dyn App {
+    /// Draws the page of the input the panel has open, the applet's own
+    /// screen otherwise ([`App::render_with_memory`]).
+    pub fn draw(
+        &self,
+        frame: &mut FrameBuffer,
+        context: &TickContext,
+        assigned: &Assignments<'_>,
+        memory: Option<&[i16]>,
+        cache: &mut RenderCache,
+    ) {
+        if let Some(menu) = self.open_menu()
+            && let Some(param) = self.input_param(assigned)
+        {
+            menu.render(frame, &param, assigned, cache);
+        } else {
+            self.render_with_memory(frame, context, assigned, memory, cache);
+        }
+    }
+
+    /// Works toward what [`Self::draw`] draws next, whether it is ready
+    /// ([`App::prepare`]): the page of an input has nothing to prepare, and
+    /// the render cache is then its own.
+    pub fn make_ready(&self, assigned: &Assignments<'_>, cache: &mut RenderCache) -> bool {
+        self.open_menu().is_some() || self.prepare(assigned, cache)
+    }
+
+    /// The submenu of its inputs while it is open.
+    fn open_menu(&self) -> Option<&AssignMenu> {
+        self.assign_menu().filter(|menu| menu.is_open())
+    }
 }
 
 /// What a freeze leaves unpublished, then publishes on the live applet
@@ -1975,7 +2027,7 @@ impl AppHost {
         let lent = (self.lease == Some(self.focus)).then_some(memory);
         match &self.edited {
             Some((at, copy)) if *at == self.focus => {
-                copy.app().render_with_memory(
+                copy.app().draw(
                     frame,
                     context,
                     &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
@@ -1983,7 +2035,7 @@ impl AppHost {
                     cache,
                 );
             }
-            _ => self.focused().render_with_memory(
+            _ => self.focused().draw(
                 frame,
                 context,
                 &self.assigns.view(owner_at(self.focus)),
@@ -1994,17 +2046,16 @@ impl AppHost {
     }
 
     /// Works toward the next frame of the instance with the focus, the copy
-    /// the panel edits while it is frozen: whether it is ready to draw
-    /// ([`App::prepare`]).
+    /// the panel edits while it is frozen: whether it is ready to draw.
     pub fn prepare(&self, cache: &mut RenderCache) -> bool {
         match &self.edited {
-            Some((at, copy)) if *at == self.focus => copy.app().prepare(
+            Some((at, copy)) if *at == self.focus => copy.app().make_ready(
                 &self.assigns.overlay_view(owner_at(*at), Owner::EDITED),
                 cache,
             ),
             _ => self
                 .focused()
-                .prepare(&self.assigns.view(owner_at(self.focus)), cache),
+                .make_ready(&self.assigns.view(owner_at(self.focus)), cache),
         }
     }
 

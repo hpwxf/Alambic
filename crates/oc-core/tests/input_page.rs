@@ -4,16 +4,23 @@
 //!
 //! Each test drives the engine as the backends do and reads the screen.
 
-use oc_core::apps::AppId;
+use std::cell::Cell;
+
 use oc_core::apps::contour::ContourApp;
 use oc_core::apps::ratchet::RatchetApp;
+use oc_core::apps::sound::Params;
+use oc_core::apps::{App, AppId, InputSnapshot, TickContext, fresh};
+use oc_core::fmt::TextBuf;
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::gfx::Point;
+use oc_core::modulation::editor::Param;
 use oc_core::modulation::ops::{Op, OpKind, Ops};
+use oc_core::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
 use oc_core::modulation::{Assign, AssignLine, Source};
 use oc_core::platform::{Button, CvChannel, Display as _};
+use oc_core::render_cache::RenderCache;
 use oc_core::shared::cell::{CellId, CellKind, CellSettings};
-use oc_core::testing::{MockEngine, mock_engine};
+use oc_core::testing::{MockEngine, Standalone, mock_engine};
 use oc_core::text::fonts::{FONT_4X6, FONT_5X8, FONT_9X15};
 use oc_core::text::{self, Alignment, ColumnFont, TextStyle};
 
@@ -383,4 +390,73 @@ fn two_pages_open_at_once_keep_their_signals_apart() {
     engine.apps_mut().set_focus(1);
     run(&mut engine, 300);
     assert_eq!(highest(&mut engine), row_of(0, &BEFORE), "and back");
+}
+
+/// An applet that counts what the host asks of it.
+#[derive(Debug, Default)]
+struct Counting {
+    menu: AssignMenu,
+    drawn: Cell<u32>,
+    prepared: Cell<u32>,
+}
+
+impl App for Counting {
+    fn id(&self) -> AppId {
+        AppId::Nothing
+    }
+
+    fn start(&mut self, _: &fresh::Blank) {}
+
+    fn update(&mut self, _: &InputSnapshot, _: &mut AssignmentsMut<'_>) -> Params {
+        Params::REST
+    }
+
+    fn render(
+        &self,
+        _: &mut FrameBuffer,
+        _: &TickContext,
+        _: &Assignments<'_>,
+        _: &mut RenderCache,
+    ) {
+        self.drawn.set(self.drawn.get() + 1);
+    }
+
+    fn prepare(&self, _: &Assignments<'_>, _: &mut RenderCache) -> bool {
+        self.prepared.set(self.prepared.get() + 1);
+        false
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.menu)
+    }
+
+    fn input_param(&self, _: &Assignments<'_>) -> Option<Param> {
+        Some(Param {
+            name: "DEPTH",
+            now: TextBuf::new(),
+            zero_permille: 0,
+            panel_permille: 0,
+            now_permille: 0,
+        })
+    }
+}
+
+#[test]
+fn the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it() {
+    let mut cache = RenderCache::Empty;
+    let mut drawn = |menu| {
+        let app = Standalone::new(Counting {
+            menu,
+            ..Counting::default()
+        });
+        let mut frame = FrameBuffer::new();
+        let ready = app.prepare(&mut cache);
+        app.render_with_cache(&mut frame, &TickContext::default(), &mut cache);
+        let page = reads(&frame, "SRC ", &FONT_5X8, Point::new(4, 8), false);
+        (ready, page, app.prepared.get(), app.drawn.get())
+    };
+    assert_eq!(drawn(AssignMenu::new()), (false, false, 1, 1), "closed");
+    let mut open = AssignMenu::new();
+    open.open(0);
+    assert_eq!(drawn(open), (true, true, 0, 0), "open");
 }

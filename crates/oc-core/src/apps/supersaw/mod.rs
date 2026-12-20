@@ -450,19 +450,13 @@ impl SupersawApp {
     }
 
     /// Draws the pitch, the settings and their inputs, the one being
-    /// changed, and the seven voices: where each sits in pitch and how loud;
-    /// the selected setting's input submenu over them while it is open.
+    /// changed, and the seven voices: where each sits in pitch and how loud.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         draw_title(frame, AppId::Supersaw.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
@@ -510,41 +504,6 @@ impl SupersawApp {
             );
         }
         self.draw_spread(frame, assigned);
-    }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value played now and where both sit in its course
-    /// (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let (now, panel, played) = if setting == Setting::Note {
-            (
-                write_pitch(self.frequency(assigned)),
-                pitch_permille(note::frequency(self.note, 0)),
-                pitch_permille(self.frequency(assigned)),
-            )
-        } else {
-            let played = self.played(setting, assigned);
-            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
-            (
-                value_text(setting, played),
-                permille(self.value(setting)),
-                permille(played),
-            )
-        };
-        let param = Param {
-            name: setting.label(),
-            now: now.as_str(),
-            zero_permille: 0,
-            panel_permille: panel,
-            now_permille: played,
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// One bar per voice, at its offset from the fundamental as played, as
@@ -664,9 +623,39 @@ impl App for SupersawApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        SupersawApp::render(self, frame, context, assigned, cache);
+        SupersawApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let (now, panel, played) = if setting == Setting::Note {
+            (
+                write_pitch(self.frequency(assigned)),
+                pitch_permille(note::frequency(self.note, 0)),
+                pitch_permille(self.frequency(assigned)),
+            )
+        } else {
+            let played = self.played(setting, assigned);
+            let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
+            (
+                value_text(setting, played),
+                permille(self.value(setting)),
+                permille(played),
+            )
+        };
+        Some(Param {
+            name: setting.label(),
+            now,
+            zero_permille: 0,
+            panel_permille: panel,
+            now_permille: played,
+        })
     }
 }
 

@@ -677,12 +677,7 @@ impl RatchetApp {
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
     ) {
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned, cache);
-            return;
-        }
         frame.clear();
         self.render_main(frame, assigned);
     }
@@ -756,31 +751,6 @@ impl RatchetApp {
         } else {
             gfx::circle(frame, centre, CLOCK_RADIUS, Ink::Lit);
         }
-    }
-
-    /// The selected setting's input submenu, the whole screen its own: the
-    /// setting, the value a burst would take now and where both sit in its
-    /// range (journal/D-036).
-    fn render_submenu(
-        &self,
-        frame: &mut FrameBuffer,
-        assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
-    ) {
-        let setting = self.selected();
-        let latched = self.latched(assigned);
-        let mut now = TextBuf::<16>::new();
-        self.write_value(setting, &latched, None, &mut now);
-        let param = Param {
-            name: self.label(setting),
-            now: now.as_str(),
-            // A bipolar setting is marked at its middle, the others at
-            // their start.
-            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
-            panel_permille: position(setting, &self.synced()),
-            now_permille: position(setting, &latched),
-        };
-        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// The value of `setting` in `settings`, as the screen shows it; the
@@ -966,9 +936,29 @@ impl App for RatchetApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        cache: &mut RenderCache,
+        _cache: &mut RenderCache,
     ) {
-        RatchetApp::render(self, frame, context, assigned, cache);
+        RatchetApp::render(self, frame, context, assigned);
+    }
+
+    fn assign_menu(&self) -> Option<&AssignMenu> {
+        Some(&self.assign_menu)
+    }
+
+    fn input_param(&self, assigned: &Assignments<'_>) -> Option<Param> {
+        let setting = self.selected();
+        let latched = self.latched(assigned);
+        let mut now = TextBuf::<16>::new();
+        self.write_value(setting, &latched, None, &mut now);
+        Some(Param {
+            name: self.label(setting),
+            now,
+            // A bipolar setting is marked at its middle, the others at
+            // their start.
+            zero_permille: if setting == Setting::Shape { 500 } else { 0 },
+            panel_permille: position(setting, &self.synced()),
+            now_permille: position(setting, &latched),
+        })
     }
 
     fn param_specs(&self) -> &'static [ParamSpec] {

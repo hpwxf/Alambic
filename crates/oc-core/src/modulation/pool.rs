@@ -805,15 +805,15 @@ impl AssignMenu {
         }
     }
 
-    /// Draws the submenu in place of what the frame holds, for `param`, and `FULL`
-    /// when its last change found no room; nothing while it is closed. Its
-    /// input's signal is kept from one frame to the next in the render
-    /// `cache` (journal/D-071): an applet draws nothing under the submenu
-    /// that uses another part of it.
+    /// Draws the submenu's page in place of what the frame holds, for `param`,
+    /// and `FULL` when its last change found no room; nothing while it is
+    /// closed. Its input's signal is kept from one frame to the next in the
+    /// render `cache` (journal/D-071). The host calls it, never an applet
+    /// (`App::assign_menu`).
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
-        param: &Param<'_>,
+        param: &Param,
         assigned: &Assignments<'_>,
         cache: &mut RenderCache,
     ) {

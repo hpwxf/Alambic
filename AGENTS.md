@@ -252,7 +252,9 @@ Details per crate: `docs/agents/code-map.md`.
   pool (`oc_core::modulation::pool`, an entry per assignment other than
   `Assign::NONE`, refused with `Refused::Full` when the pool is full) and
   passes the instance's part to `update`, `render`, `observe` and `act`; the
-  applet keeps only its submenu (`AssignMenu`). None starts with an
+  applet keeps only its submenu (`AssignMenu`), whose page the host draws in
+  place of the applet's screen (`App::assign_menu`, `App::input_param`,
+  journal/D-036), never the applet itself. None starts with an
   assignment. A setting's slot (`input_slot`) must be its rank
   among the assignable parameters (`slot_of`), which the host and the probe
   name it by. An applet's own tests drive it through
