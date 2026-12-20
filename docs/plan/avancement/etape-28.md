@@ -37,6 +37,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28ac | demandé à l'usage : chaque signal de `WEAVE` et de `CATALYST` a sa sortie, plus de réglages `OUT1`–`OUT4` ; révisions de D-058, D-066, D-068 et D-073 | ✅ |
 | 28ad | demandé à l'usage : les sorties de `CATALYST` groupées par voie, une seule sur les jacks au départ ; révisions de D-046 et D-068 | ✅ |
 | 28ae | demandé à l'usage : `CLOCK & SHARED PARAMETERS` devient `CLOCK & PARAMETERS` dans `GLOBAL` ; révision de D-054 | ✅ |
+| 28af | demandé à l'usage : démos `ambient` et `electro` gardées, `groove` ajoutée, `duet` et `acid-jam` retirées ; une démo n'est plus testée que sur sa validité | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -1123,3 +1124,60 @@ démos suivies jouent à l'identique. Corrigé :
 * phrases restées à « toute sortie prend un jack libre au départ » : `README.md`, D-072, code de `CATALYST`, de `MORTAR` et
   de l'hôte ; l'exemple de sonde du guide de `CATALYST`, sans effet depuis le nouveau départ ;
 * `a_port_that_starts_nowhere_leaves_its_jack_to_the_next` : aucun test ne voyait une sortie à `OFF` consommer un jack.
+
+## Lot 28af — `ambient` et `electro` gardées, `groove` ajoutée, `duet` et `acid-jam` retirées
+
+Demande de l'usage, après écoute dans la page : garder *Ambient* et *Electro*, retirer *Duet* et *Acid jam*, ajouter un
+patch rythmique de `WEAVE` et `MORTAR` à plusieurs voix, qui exploite les voix distinctes et les accents.
+
+* **`ambient`**, composée pour la page : deux `SUPERSAW` en nappes et une bande de bruit d'`ENTROPIC`, sans battue.
+  Chaque nappe monte sur une enveloppe de plusieurs secondes (`G1`, `G2`) lancée par un `LFO` carré libre (`G5` toutes
+  les 10 s, `G7` toutes les 7,1 s ; ensemble toutes les 50 s), et prend sa note suivante par un `S&H` de `NOTES` (`G3`,
+  `G4`) au départ de l'enveloppe, donc pendant qu'elle se tait. Mesuré sur une minute : chaque nappe passe 4 V au moins
+  cinq fois, monte de 3 mV par tick au plus, change de note seulement sous `LEVEL` 10 ; les deux s'entendent dans les
+  quatre premières secondes et le mix ne descend jamais sous 60 mV efficaces sur 200 ms. Sur le module : tick max
+  500 µs.
+* **`electro`**, le patch de l'utilisateur, fait dans la page ; son en-tête est vérifié une fois dans le simulateur :
+  `CATALYST` 10, 12 (9 sur 12), 15 et 11 frappes par mesure, les mêmes à chaque mesure ; `ACC2` seulement sur les frappes
+  communes à `TRG2` et `TRG3`, jamais deux de suite ; la ligne en la mineur ; `ACIDITY` à 263 mV efficaces quand `G1`
+  dépasse 2,5 V, 621 mV en dessous. `G2` reste haut à chaque frappe : `MORTAR` ne joue que le kick, comme l'en-tête le
+  dit. Sur le module : tick max 459 µs, 594 µs en 300 s sous l'économiseur d'écran.
+* **`groove`**, composée pour la page, 124 BPM : `WEAVE` en `MERGE`, `GROUP 8`, `DENSITY 75`, facteurs 13, 5 et 15,
+  retenus parmi 4 608 réglages balayés dans le simulateur (24 tirages, `GROUP` 4 et 8, `SHIFT` et `MERGE`, trois
+  densités, seize facteurs). La même mesure à chaque fois :
+
+  | Voix | Pas (A accentué) | Joue |
+  |---|---|---|
+  | 1 | `.AAx x..A .xxx AxAx` | hats, `MORTAR` `FM` C7 |
+  | 2 | `..x. .... ..A. A.x.` | ouvre les hats : `G1`, une enveloppe sur leur `DECAY` |
+  | 3 | `x... .... x.A. ..x.` | kick, `MORTAR` `909` G1 |
+  | 4 | `.... A... .... x...` | snare, `MORTAR` `SIMMONS` E3, sur les temps 2 et 4 |
+
+  Les accents du kick, de la snare et des hats s'entendent chacun à sa façon, par l'entrée `ACC` de leur `MORTAR`, et
+  par une assignation pour les deux premiers : `DRIVE` + 30 % sur le kick, `SWEEP` plus haut sur la snare. Ceux de la
+  voix 2 ne s'entendent pas. Efficace par double croche, en mV : kick 730, accentué 1 513 ; snare 356, accentuée
+  510 ; hat fermé 84, accentué 140, ouvert 460 à 770. Sur le module, l'écran de `WEAVE` affiché, 30 s : tick max 816 µs
+  (`update` 484, `render` 372), période 990 à 1 010 µs, aucun tick perdu.
+* **Tests** : décision de l'utilisateur, une démo est affaire d'inspiration du moment ; seuls restent les mécanismes qui
+  la valident (`every_demo_builds`, `a_demo_that_never_repeats_builds_as_its_file_has_it`, les tests de
+  `cargo xtask patches export`). Les tests de 28w sur ce que `duet` jouait partent avec elle. Le test des pas redessinés
+  ne dépend plus d'une démo : il fait son patch de `NOTES` ; vu échouer sur l'ancienne construction, hors de l'écran de
+  démarrage. Les tests d'export ne lisent plus de démo non plus : leurs patchs sont faits dans le test.
+* **Journal** : il ne nomme plus de démo. La révision provisoire de D-064 ne garde que le mécanisme ; les phrases sur
+  `acid-jam` et `duet` des révisions provisoires de D-058 et D-073 sont retirées.
+* **Réserves** : l'équilibre des démos est jugé à l'oreille, dans la page ; aucune n'a été écoutée sur le module.
+  `groove` y laisse 18 % de marge au tick, le plus serré des démos mesurées.
+
+### Revue
+
+Agent en contexte neuf, 2026-12-20, sur `d3685fd` : rien de bloquant ; le test des pas redessinés vu échouer à nouveau
+sur l'ancienne construction. Corrigé dans le lot :
+
+* `TESTING.md` promettait des hats dans `electro`, qui n'en joue pas ; le kick frappe chaque croche, pas chaque temps ;
+* `README.md` disait que les nappes d'`ambient` ne montent jamais ensemble : elles le font toutes les 50 s ;
+* `groove` disait l'accent de chaque voix entendu, celui de la voix 2 ne l'est pas, et les hats n'ont pas d'assignation ;
+* l'exemple de `cargo xtask patches export` du `README.md` nommait `acid-jam` ;
+* les tests d'export lisaient des démos, qui peuvent partir à leur tour : leurs patchs sont faits dans le test ;
+* le champ 1 de D-064 ne disait pas le besoin de sa révision.
+
+Les corrections n'ont pas été revues à nouveau.

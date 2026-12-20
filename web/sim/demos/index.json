@@ -1,28 +1,40 @@
 {
   "demos": [
     {
-      "id": "duet",
-      "title": "Duet",
-      "about": "Two voices on the module's own clock, 120 BPM: ACIDITY's line (both sides) steps back each time SUPERSAW swells. One envelope, the shared cell G1, opens SUPERSAW's LEVEL and, turned over, closes ACIDITY's. To see it, turn the left encoder to ACIDITY's LEVEL and push the right one: IN is the envelope, OUT what closes the line. WEAVE holds the rhythm; NOTES redraws a note now and then, and its line may move within its key every four bars.",
+      "id": "ambient",
+      "title": "Ambient",
+      "about": "No beat: two SUPERSAW pads and a breath of noise on a slow line of NOTES in D major pentatonic, 50 BPM. Each pad swells over seconds and fades again, the low one (A and B) every 10 s, the high one (C) every 7 s, each started by an LFO of its own (G5, G7) and taking its next note while silent (G3, G4). ENTROPIC's band of noise (D) follows the low pad two octaves up, its width and level moved by slow LFOs. To see a swell, turn the left encoder to a SUPERSAW's LEVEL and push the right one.",
       "triggers": [
         { "mode": "hand" },
         { "mode": "hand" },
         { "mode": "hand" },
         { "mode": "hand" }
       ],
-      "routes": [3, 1, 2, 3]
+      "routes": [1, 2, 3, 3]
     },
     {
-      "id": "acid-jam",
-      "title": "Acid jam",
-      "about": "A patch captured on the module: NOTES plays a line into ACIDITY (B), WEAVE and NOTES follow the clock, ENTROPIC's COLOR noise (A, off the speakers) strikes on it and shakes ACIDITY's resonance through its RAND port. TR1 is the page's clock.",
+      "id": "electro",
+      "title": "Electro",
+      "about": "An electro loop on the module's own clock, 120 BPM. CATALYST plays four Euclidean rhythms; MORTAR kicks on every eighth, accented by one of them; NOTES picks ACIDITY's sixteenths in A minor and redraws a step now and then. An envelope on CATALYST's first rhythm, the shared cell G1, turned over, ducks ACIDITY's LEVEL: go to ACIDITY, turn the left encoder to LEVEL and push the right one to see it. C carries ACIDITY's filter envelope, off the speakers.",
       "triggers": [
-        { "mode": "clock", "bpm": 240, "width": 80 },
+        { "mode": "hand" },
         { "mode": "hand" },
         { "mode": "hand" },
         { "mode": "hand" }
       ],
-      "routes": [0, 3, 0, 0]
+      "routes": [3, 3, 0, 0]
+    },
+    {
+      "id": "groove",
+      "title": "Groove",
+      "about": "A drum groove on the module's own clock, 124 BPM: WEAVE's four voices on three MORTARs, the same every bar. Voice 1 plays the hats (C), voice 3 the kick (A), voice 4 the snare (B) on the backbeat; voice 2 opens the hats through an envelope on their DECAY, the shared cell G1. The accents of the kick, the snare and the hats are heard each their own way: harder and driven on the kick, harder and bent from higher on the snare, harder on the hats. Go to WEAVE to see the four voices and their accents.",
+      "triggers": [
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" },
+        { "mode": "hand" }
+      ],
+      "routes": [3, 3, 3, 0]
     },
     {
       "id": "tone",

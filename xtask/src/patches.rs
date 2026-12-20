@@ -135,7 +135,7 @@ pub(crate) fn export_command(image: &Path, out: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use oc_core::patch::{PatchName, PatchSlot};
 
@@ -150,13 +150,13 @@ mod tests {
         dir
     }
 
-    /// A demo's patch file.
-    fn demo(stem: &str) -> String {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../web/sim/demos")
-            .join(format!("{stem}.toml"));
-        fs::read_to_string(path).unwrap()
-    }
+    /// A line of `NOTES` on the clock: a patch with steps of its own, as
+    /// the probe saves them.
+    const LINE: &str = "format = 3\nfocus = 1\n\n[[slot]]\nslot = 1\napp = \"NOTES\"\n\n\
+                        [slot.inputs]\nCLOCK = \"CLKx4\"\n";
+
+    /// `TONE` alone: a patch with no steps.
+    const TONE: &str = "format = 3\nfocus = 1\n\n[[slot]]\nslot = 1\napp = \"TONE\"\n";
 
     #[test]
     fn a_file_is_named_after_its_slot_and_its_patch() {
@@ -166,19 +166,19 @@ mod tests {
         assert_eq!(file_name(slot, "   "), "03-patch.toml");
     }
 
-    /// A demo's image gives back a patch file that builds the same image
+    /// A patch's image gives back a patch file that builds the same image
     /// again: what the export writes is what `cargo probe load` takes.
     #[test]
     fn an_exported_patch_builds_its_image_again() {
-        let name = PatchName::from_text("ACID JAM");
-        let image = demos::image(&demo("acid-jam"), name).unwrap();
+        let name = PatchName::from_text("LINE");
+        let image = demos::image(LINE, name).unwrap();
         let out = scratch("export");
         let exported = export(&image, &out).unwrap();
         let [Exported::Written { path, partial }] = exported.as_slice() else {
             panic!("one patch expected: {exported:?}");
         };
         assert!(!partial, "loaded whole");
-        assert_eq!(path.file_name().unwrap(), "01-acid-jam.toml");
+        assert_eq!(path.file_name().unwrap(), "01-line.toml");
         let text = fs::read_to_string(path).unwrap();
         assert_eq!(demos::image(&text, name).unwrap(), image);
         fs::remove_dir_all(&out).unwrap();
@@ -211,7 +211,6 @@ mod tests {
     /// Each file holds its own slot's patch, not the one loaded at start.
     #[test]
     fn each_slot_gives_its_own_patch() {
-        let (acid, tone) = (demo("acid-jam"), demo("tone"));
         let alone = |text: &str, name: &str| {
             let image = demos::image(text, PatchName::from_text("X")).unwrap();
             let out = scratch(name);
@@ -221,15 +220,15 @@ mod tests {
             text
         };
         let out = scratch("two");
-        let exported = export(&two_slots(&acid, &tone), &out).unwrap();
+        let exported = export(&two_slots(LINE, TONE), &out).unwrap();
         assert_eq!(exported.len(), 2, "{exported:?}");
         assert_eq!(
             fs::read_to_string(out.join("01-first.toml")).unwrap(),
-            alone(&acid, "acid")
+            alone(LINE, "line")
         );
         assert_eq!(
             fs::read_to_string(out.join("02-second.toml")).unwrap(),
-            alone(&tone, "tone")
+            alone(TONE, "tone")
         );
         fs::remove_dir_all(&out).unwrap();
     }

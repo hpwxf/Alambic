@@ -458,4 +458,3 @@ that picked what they carried. An instance had at most four ports until then (D-
 * A file saved by `master`'s probe before this branch finds an output by its name: `OUT1` to `OUT4` in its outputs, its
   parameters and the links of the other applets are passed over and listed, and a reader keeps its source of before. To
   bring one over, write the name of the signal each carried, `TRG1`, `GAT1`, `ACC1` and so on, in their place.
-* The demos `acid-jam` and `duet` are converted, and play what they did.

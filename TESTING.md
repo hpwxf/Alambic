@@ -378,20 +378,19 @@ menu, the guide's frame passing its keys on. Browse the panel (the list,
 button stays where it was (`history.length` unchanged); the panel's *Back*
 walks the pages left, then shows the list of the guides, where it is
 disabled; *open in a new tab* follows the page shown.
-Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
-`ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
-on A; reload: the patches kept before the demo are still listed.
-Open `sim/?demo=duet` and *Power on: Duet*, every input left at `hand`, and
-**listen**: two voices with a rhythm each, `ACIDITY` on both sides and
-`SUPERSAW` spread between them, `ACIDITY` stepping back while `SUPERSAW`
-swells; after a minute, the same rhythm and other notes.
+Open `sim/?demo=ambient` and *Power on: Ambient*, every input left at
+`hand`, and **listen**: no beat, a low pad on both sides and a high one in
+the middle, each swelling over seconds and fading out before it changes its
+note, never together for long, over a breath of noise that never stops;
+reload: the patches kept before the demo are still listed.
+Open `sim/?demo=electro` and *Power on: Electro*: a kick on every eighth,
+louder where `CATALYST`'s fourth rhythm accents it, no hat; `ACIDITY`'s line
+on the sixteenths, ducking under the first rhythm.
+Open `sim/?demo=groove` and *Power on: Groove*: kick, snare on the backbeat
+and hats, the same every bar, accented hits louder, some hats left open.
 `cargo test -p xtask` builds every demo through the probe server over the
-simulator and checks it comes back from its image. For `duet`, it plays it too:
-both rhythms on the sixteenths of 120 BPM, uneven and the same at every loop, a
-few notes at most drawn anew from one loop to the next while `G5` holds the
-line on its degree, most of them once it moves it, every link of the file's
-header moving what it feeds, and `ACIDITY`'s loudness more than halved while
-`SUPERSAW` sounds.
+simulator and checks it comes back from its image, steps redrawn as it plays
+included. What a demo plays is heard here, not tested.
 
 **Proves:** the simulator runs and plays in a browser, its inputs, outputs
 and storage work end to end.

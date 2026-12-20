@@ -427,9 +427,8 @@ through `save_state` / `load_state`, written as bytes in the file.
 * Asked for, with the older formats of a patch (D-060,
   [R-new-one-format](D-060-patch-slots-on-the-module.md#r-new-one-format)). Reverses that part of [R6](#r6).
 * The applet was still named `RHYTHM` when the accents came: a patch that holds the state of before names an applet that is
-  no longer found. Only the demo `acid-jam` of the browser's simulator held it under `WEAVE`, renamed by hand. Its state is
-  converted by the code that goes: the same beats, accent ranks drawn after them, none accented at its `ACCENTS 0 %`.
-* In a file renamed by hand too, such a state is refused, and said among what is skipped.
+  no longer found.
+* In a file renamed by hand, such a state is refused, and said among what is skipped.
 
 <a id="r-new-nothing-holds"></a>
 

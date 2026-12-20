@@ -6,7 +6,7 @@
 | **Date** | 2026-12-20 (last revision, [R-new-composed-demo](#r-new-composed-demo)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R-new-composed-demo](#r-new-composed-demo): branch `shared-sources`, with the demo `duet` |
+| **Commits** | `a6a7f14` (this entry, `oc-websim`, the split of `oc-sim`), `ddac0ee` (the page, `cargo xtask web`, CI); revisions: `ba2a895` ([R2](#r2)); [R3](#r3) with the guide panel; [R4](#r4) with `CATALYST`'s catalogue and the panel's Back; [R-new-composed-demo](#r-new-composed-demo): branch `shared-sources` |
 | **Relations** | a third host of the simulator of D-013, on the single core of D-002; plays the outputs at the host's rate as Rack does (D-015, D-040, D-042); built and published with the browser tools of D-031 and D-034; the speed-critical levels of D-038 |
 
 ## 1. Context
@@ -30,6 +30,9 @@ worklet replaying gestures into the instance after a crash ([R2](#r2)).
 A visitor of the page meets the applets with no module and no documentation at hand: the screen alone does not say
 what a setting or a port does. Each applet's guide (D-063) says it, in the repository only
 ([R3](#r3)).
+
+A demo captured on a module shows what was played on it, not what the module can do: the shared sources
+(D-new-shared-sources) need demos written for the page, their links explained ([R-new-composed-demo](#r-new-composed-demo)).
 
 ## 2. Options considered
 
@@ -254,13 +257,11 @@ the pages it left, then to the list of the guides, where it stops; a guide the m
 
 <a id="r-new-composed-demo"></a>
 
-### R-new-composed-demo — 2026-12-20: a demo composed for the page
+### R-new-composed-demo — 2026-12-20: demos composed for the page
 
-* Asked for: a demo of what the module does now, its shared sources first (D-new-shared-sources), playing by itself at
-  120 BPM. `duet` is a patch file written for the page, not captured on a module, with its links explained in comments.
-* Its `NOTES` redraws steps as it plays. The build read the patch, stored it and read it again with the applets
+* Asked for: demos of what the module does now, its shared sources first (D-new-shared-sources), playing by themselves
+  on the module's own clock. A demo may be a patch file written for the page rather than captured on a module, its
+  links explained in comments.
+* A demo's `NOTES` may redraw steps as it plays. The build read the patch, stored it and read it again with the applets
   playing, so a step redrawn in between made it fail ("the patch saved from the image differs"). It now happens in the
   boot splash, where nothing plays (`a_demo_that_never_repeats_builds_as_its_file_has_it`, `xtask/src/demos.rs`).
-* A demo that claims something is tested on it, from its image: `the_duet_holds_two_uneven_rhythms_at_120_bpm`,
-  `the_duet_changes_a_few_notes_at_a_time`, `the_duet_lowers_one_voice_under_the_other`,
-  `the_links_of_the_duet_move_what_they_feed`.

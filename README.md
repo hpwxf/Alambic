@@ -11,8 +11,9 @@ behaviour runs on hardware, in a native simulator, and inside VCV Rack 2.
 
 * **[The simulator, with sound](https://hpwxf.github.io/Alambic/sim/)**: the
   firmware running in the page, its outputs on your speakers, with demos
-  ([*Duet*](https://hpwxf.github.io/Alambic/sim/?demo=duet),
-  [*Acid jam*](https://hpwxf.github.io/Alambic/sim/?demo=acid-jam),
+  ([*Ambient*](https://hpwxf.github.io/Alambic/sim/?demo=ambient),
+  [*Electro*](https://hpwxf.github.io/Alambic/sim/?demo=electro),
+  [*Groove*](https://hpwxf.github.io/Alambic/sim/?demo=groove),
   [*Tone*](https://hpwxf.github.io/Alambic/sim/?demo=tone)). No module needed.
 * **[The module tool](https://hpwxf.github.io/Alambic/)**: flashes a module
   over USB and controls it from afar (screen, apps, settings, routing, CV
@@ -740,7 +741,7 @@ or the browser simulator's *Download patches*, gives its patches as such
 files:
 
 ```sh
-cargo xtask patches export patches.bin out/   # out/01-acid-jam.toml…, one per slot, for cargo probe load; same names replaced
+cargo xtask patches export patches.bin out/   # out/01-my-patch.toml…, one per slot, for cargo probe load; same names replaced
 ```
 
 ### Calibration wizard
@@ -995,25 +996,36 @@ start audio only after a click.
   module.
 * **Record a session**: every gesture and input change, generators
   included, downloaded as a scenario that `cargo sim replay` plays.
-* **Demos**: *Play the demo* starts the module on one of four patches:
-  *Duet*, two voices on the [module's own clock](#the-modules-clock) that make
-  room for each other, *Acid jam*, captured on a real module (TR1 on the
-  page's clock), *Tone* (`TONE` alone) and *Empty* (every slot empty). The
-  address `sim/?demo=<id>` (`duet`, `acid-jam`, `tone`, `empty`) makes *Power
-  on* start it. A demo's patches stay for
+* **Demos**: *Play the demo* starts the module on one of five patches, the
+  first three on the [module's own clock](#the-modules-clock), nothing
+  plugged in: *Ambient*, two pads and a breath of noise that swell and fade
+  with no beat; *Electro*, an electro loop; *Groove*, a drum groove on three
+  `MORTAR`s; *Tone* (`TONE` alone) and *Empty* (every slot empty). The
+  address `sim/?demo=<id>` (`ambient`, `electro`, `groove`, `tone`, `empty`)
+  makes *Power on* start it. A demo's patches stay for
   the session; *Download patches* keeps them. A new demo is a patch file,
   the module's saved with `cargo probe save web/sim/demos/<id>.toml` or one
   written by hand, and an entry in `web/sim/demos/index.json`.
 
-  *Duet* shows what the [shared cells](#the-shared-cells) are for: one envelope,
-  `G1`, opens `SUPERSAW`'s `LEVEL` on each of its notes and, through
-  `MULT x-0.80` and `ADD +5.00V`, closes `ACIDITY`'s, whose line steps back
-  under it.
-  `WEAVE` gives each voice its own uneven rhythm, the same at every loop of two
-  bars; `NOTES` redraws a note of the line now and then, and every four bars
-  `G5` may move the line within its key. The links are listed at the top of
-  [`duet.toml`](web/sim/demos/duet.toml), which `cargo probe load` puts on a
-  module.
+  *Ambient* and *Electro* show what the [shared cells](#the-shared-cells) are
+  for. In *Ambient*, each `SUPERSAW` pad's `LEVEL` follows an envelope of
+  seconds, started by a slow square `LFO` of its own, and its `NOTE` is an
+  `S&H` of `NOTES` taken as that envelope starts again: a pad takes its next
+  note while it is silent, and the two swell together only once every 50 s.
+  In *Electro*,
+  an envelope on `CATALYST`'s first rhythm, through `MULT x-0.90` and
+  `ADD +5.00V`, ducks `ACIDITY`'s `LEVEL`; another one, read by five of
+  `MORTAR`'s settings, makes it a kick while it is high and a hat while it
+  is low, and as `CATALYST` plays it stays high on every strike. In *Groove*,
+  `WEAVE`'s four voices play the hats, the kick and the snare, each its own
+  rhythm drawn from one beat; the accents of the kick, the snare and the
+  hats are heard each their own way: harder and, through an assignment that
+  reads them, driven on the kick and bent from higher on the snare; harder on
+  the hats. The second voice opens the hats, an envelope on their `DECAY`. The links are listed at the top of each file,
+  [`ambient.toml`](web/sim/demos/ambient.toml),
+  [`electro.toml`](web/sim/demos/electro.toml) and
+  [`groove.toml`](web/sim/demos/groove.toml), which `cargo probe load` puts on
+  a module.
 
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.
