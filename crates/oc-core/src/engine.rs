@@ -649,8 +649,10 @@ where
         self.forced_outputs[channel.index()] = level;
     }
 
-    /// What the applet with the focus publishes for its lanes since the
-    /// last tick (journal/D-033, D-046). What the outputs carry is
+    /// What the audio side plays of the applet with the focus since the last
+    /// tick (journal/D-033, D-046): what it published, a level no jack gets
+    /// at 0 V; with more ports than lanes, the levels of those routed, each
+    /// on the lane of its jack's rank. What the outputs carry is
     /// [`Self::patch`].
     #[must_use]
     pub const fn params(&self) -> &Params {

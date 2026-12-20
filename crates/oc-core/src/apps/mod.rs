@@ -68,7 +68,7 @@ use crate::apps::notes::NotesApp;
 use crate::apps::nothing::NothingApp;
 use crate::apps::order::{Link, Links};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused};
-pub use crate::apps::port::{Port, PortSignal};
+pub use crate::apps::port::{Port, PortLevels, PortSignal};
 use crate::apps::ratchet::RatchetApp;
 use crate::apps::recorder::RecorderApp;
 use crate::apps::scope::ScopeApp;
@@ -110,10 +110,6 @@ pub const MAX_INPUT_PORTS: usize = TRIGGER_CHANNELS + CV_CHANNELS;
 /// is left for is read by the inputs of the module all the same
 /// (journal/D-048). Only those routed to a jack, four at most, are played.
 pub const MAX_OUTPUT_PORTS: usize = 12;
-
-/// The level each output port of an instance carries, 0 V for one that
-/// carries sound and past the last.
-pub type PortLevels = [MilliVolts; MAX_OUTPUT_PORTS];
 
 /// The jack each output port of an instance goes to, if any
 /// (journal/D-046).
@@ -259,7 +255,7 @@ impl InputSource {
     }
 
     /// Port `port` of the instance in slot `slot`, `None` past the last slot
-    /// or lane.
+    /// or the last port one may have.
     #[must_use]
     pub fn lane(slot: usize, port: usize) -> Option<Self> {
         (slot < MAX_INSTANCES && port < MAX_OUTPUT_PORTS).then(|| Self::Lane {
@@ -1317,7 +1313,7 @@ impl AppHost {
     pub const EMPTY: Self = Self {
         slots: [Slot::EMPTY; MAX_INSTANCES],
         focus: 0,
-        levels: [[0; MAX_OUTPUT_PORTS]; MAX_INSTANCES],
+        levels: [PortLevels::REST; MAX_INSTANCES],
         trigger_delay: 0,
         assigns: AssignPool::new(),
         lease: None,
@@ -1526,7 +1522,7 @@ impl AppHost {
         let slot = &mut self.slots[position];
         slot.route = route;
         slot.tell_route();
-        self.levels[position] = [0; MAX_OUTPUT_PORTS];
+        self.levels[position] = PortLevels::REST;
         // The old instance's assignments go with it; the new one starts
         // without any (journal/D-056).
         let app = self.slots[position].instance.app();
@@ -1602,8 +1598,8 @@ impl AppHost {
     /// Gives parameter `index` of the instance at `position` the input
     /// `assign`, as the submenu could have: what it applied. A port no
     /// submenu could ever offer is refused, so that a patch's restore
-    /// counts it as passed over: one past the last slot or the last lane
-    /// ([`Source::lane`]), or a cell past the last. One the submenu offered
+    /// counts it as passed over: one past the last slot or the last port one
+    /// may have ([`Source::lane`]), or a cell past the last. One the submenu offered
     /// once and no longer does (a port that carries sound, past the
     /// applet's last, of an empty slot) is taken, and reads 0 V until a
     /// level is there, as an assignment left by its port stays
@@ -1950,7 +1946,7 @@ fn owner_at(index: usize) -> Owner {
 /// gives it ([`App::level`]) or as the `params` it published hold it, 0 V
 /// for the others: what the instances read of it.
 fn published(app: &dyn App, params: &Params, ports: &[Port]) -> PortLevels {
-    core::array::from_fn(|index| match ports.get(index) {
+    PortLevels::of(|index| match ports.get(index) {
         Some(port) if port.signal() == PortSignal::Cv => app
             .level(index)
             .or_else(|| params.held_level(index))
@@ -1962,11 +1958,12 @@ fn published(app: &dyn App, params: &Params, ports: &[Port]) -> PortLevels {
 /// What the audio side plays of an instance: `params` and `levels`, what it
 /// published, and the `route` of its `ports` (journal/D-046).
 ///
-/// With a port per lane at most, its sound, a level no jack gets left out.
-/// With more, the level of each port routed to a jack, on the lane of that
-/// jack's rank: four at most, as there are jacks. Either way a port that
-/// reaches no jack changes nothing here, so that the sound is not prepared
-/// again for it (journal/D-040).
+/// With a port per lane at most, its sound, a level no jack gets left out
+/// ([`Params::heard_along`]). With more, the level of each port routed to a
+/// jack, on the lane of that jack's rank: four at most, as there are jacks.
+/// Either way a level that reaches no jack changes nothing here, so that the
+/// sound is not prepared again for it (journal/D-040); what makes a sound is
+/// kept, heard or not.
 fn heard(params: &Params, levels: &PortLevels, ports: usize, route: &PortRoute) -> Routed<Sound> {
     if ports <= CV_CHANNELS {
         let mut lanes = Route::OFF;
@@ -1980,7 +1977,7 @@ fn heard(params: &Params, levels: &PortLevels, ports: usize, route: &PortRoute) 
     }
     let mut played = [0; CV_CHANNELS];
     let mut lanes = Route::OFF;
-    for (port, &level) in levels.iter().enumerate() {
+    for (port, level) in levels.to_array().into_iter().enumerate() {
         if let Some(jack) = route.output(port) {
             played[jack.index()] = level;
             lanes.set(jack.index(), Some(jack));
@@ -2005,7 +2002,7 @@ mod tests {
     use super::scope::ScopeApp;
     use super::{
         App, AppHost, AppId, InputSnapshot, Instance, MAX_INPUT_PORTS, MAX_INSTANCES,
-        MAX_OUTPUT_PORTS, PortRoute, PortSignal, heard,
+        MAX_OUTPUT_PORTS, PortLevels, PortRoute, PortSignal, heard,
     };
     use crate::apps::sound::Params;
     use crate::audio::Route;
@@ -2267,7 +2264,7 @@ mod tests {
 
     #[test]
     fn a_port_past_the_lanes_is_heard_on_its_jack() {
-        let levels = core::array::from_fn(|port| 100 * (i32::try_from(port).unwrap() + 1));
+        let levels = PortLevels::of(|port| 100 * (i32::try_from(port).unwrap() + 1));
         let mut route = PortRoute::OFF;
         route.set(7, Some(CvChannel::One));
         route.set(2, Some(CvChannel::Four));
@@ -2419,6 +2416,31 @@ mod tests {
             assert!(host.route_at(position).unwrap().is_off(), "no output left");
         }
         assert!(!host.select_at(MAX_INSTANCES, AppId::Tone), "no such slot");
+    }
+
+    #[test]
+    fn a_jack_a_late_port_holds_is_no_one_elses() {
+        let mut host = AppHost::new();
+        host.select(AppId::Weave);
+        for port in 0..CV_CHANNELS {
+            host.set_route(0, port, None).unwrap();
+        }
+        // The last of its twelve ports, past the lanes of a sound.
+        let last = MAX_OUTPUT_PORTS - 1;
+        host.set_route(0, last, Some(CvChannel::Two)).unwrap();
+        assert!(host.select_at(1, AppId::Diagnostic));
+        let outputs = [0, 1, 2, 3].map(|port| host.route_at(1).unwrap().output(port));
+        let [one, _, three, four] = CvChannel::ALL.map(Some);
+        assert_eq!(outputs, [one, three, four, None], "B passed over");
+        assert_eq!(
+            host.set_route(1, 3, Some(CvChannel::Two)),
+            Err(Refused::Taken)
+        );
+        assert_eq!(
+            host.set_route(0, 0, Some(CvChannel::Two)),
+            Err(Refused::Taken),
+            "its own ports no more than another's"
+        );
     }
 
     #[test]

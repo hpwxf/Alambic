@@ -3,7 +3,9 @@
 //! In a module of its own so that an applet, which could reach the private
 //! fields of `apps`, builds one through its constructors only.
 
+use super::MAX_OUTPUT_PORTS;
 use crate::gfx::pictogram::Pictogram;
+use crate::platform::MilliVolts;
 
 /// What an output port carries (journal/D-048).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,8 +31,9 @@ impl PortSignal {
     }
 }
 
-/// One output an applet writes: a lane of its sound, which its route sends
-/// to a jack or nowhere (journal/D-046).
+/// One output an applet writes, which its route sends to a jack or nowhere
+/// (journal/D-046): a lane of its sound, or a level of its own when it has
+/// more of them than lanes ([`App::output_ports`](super::App::output_ports)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Port {
     name: &'static str,
@@ -86,5 +89,33 @@ impl Port {
             "an output's name has four letters at most"
         );
         Self { name, signal }
+    }
+}
+
+/// The level each output port of an instance carries, by its rank: 0 V for
+/// one that carries sound, and past its last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PortLevels([MilliVolts; MAX_OUTPUT_PORTS]);
+
+impl PortLevels {
+    /// Every port at 0 V.
+    pub const REST: Self = Self([0; MAX_OUTPUT_PORTS]);
+
+    /// The level `of` gives for each port, by its rank.
+    pub fn of(of: impl FnMut(usize) -> MilliVolts) -> Self {
+        Self(core::array::from_fn(of))
+    }
+
+    /// Port `port`'s level, 0 V past the last: a longer port list must not
+    /// stop the module.
+    #[must_use]
+    pub fn get(&self, port: usize) -> MilliVolts {
+        self.0.get(port).copied().unwrap_or(0)
+    }
+
+    /// Every level, in the order of the ports.
+    #[must_use]
+    pub const fn to_array(self) -> [MilliVolts; MAX_OUTPUT_PORTS] {
+        self.0
     }
 }

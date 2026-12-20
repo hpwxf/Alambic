@@ -494,7 +494,7 @@ impl AppView {
         self.ports = PortNames::of(&instances.instances);
     }
 
-    /// The output ports it writes, in the order of its lanes.
+    /// The output ports it writes, in their order.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn output_count(&self) -> usize {
@@ -985,8 +985,9 @@ fn range(spec: &SpecEntry) -> String {
 #[cfg(test)]
 mod tests {
     use oc_core::apps::ratchet::RatchetApp;
-    use oc_core::apps::{AppId, MAX_INSTANCES};
-    use oc_protocol::Request;
+    use oc_core::apps::{AppId, MAX_INSTANCES, MAX_OUTPUT_PORTS};
+    use oc_core::platform::TRIGGER_CHANNELS;
+    use oc_protocol::{InputSource, Request};
 
     use super::{AppList, AppView, Editor};
     use crate::frame;
@@ -1250,12 +1251,29 @@ mod tests {
         assert!(labels.iter().any(|label| label == "CLKx4"));
         assert_eq!(labels.last().map(String::as_str), Some("RST"));
         let mut taken = codes;
-        taken.extend(0..20);
+        taken.extend(0..super::CELL_CODE);
         taken.push(Instances::off_code());
         let count = taken.len();
         taken.sort_unstable();
         taken.dedup();
         assert_eq!(taken.len(), count, "no code names two sources");
+    }
+
+    #[test]
+    fn every_port_of_every_slot_has_a_code_of_its_own() {
+        use super::{CELL_CODE, code_source, source_code};
+
+        let ports = (0..MAX_INSTANCES)
+            .flat_map(|slot| (0..MAX_OUTPUT_PORTS).map(move |port| InputSource::lane(slot, port)));
+        let jacks = u8::try_from(TRIGGER_CHANNELS).unwrap();
+        let mut codes = jacks..;
+        for source in ports {
+            let source = source.unwrap();
+            let code = source_code(source);
+            assert_eq!(Some(code), codes.next(), "{source:?}, after the one before");
+            assert_eq!(code_source(code), Some(source));
+        }
+        assert_eq!(codes.next(), Some(CELL_CODE), "then the cells");
     }
 
     #[test]

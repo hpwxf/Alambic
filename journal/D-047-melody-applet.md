@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-047 |
-| **Date** | 2026-12-20 (last revision, [R-new-long-press-free](#r-new-long-press-free)) |
+| **Date** | 2026-12-20 (last revision, [R-new-fifth-port](#r-new-fifth-port)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)); [R-new-long-press-free](#r-new-long-press-free): branch `shared-sources`, with the end of the freeze (D-049) |
+| **Commits** | `af6ee37` (ADR, plan `docs/plan/etape-14-melodie.md`); implementation `ee8914c`; revisions: see each section [R1](#r1) to [R8](#r8); `eab677b` puts `MELODY` back as on `master` ([R6](#r6)); [R-new-long-press-free](#r-new-long-press-free): branch `shared-sources`, with the end of the freeze (D-049); [R-new-fifth-port](#r-new-fifth-port): same branch, step 28 |
 | **Relations** | adds an applet to D-043's registry and a category to D-021's menu; inputs and outputs routed by D-046; CV inputs through `oc_core::modulation` (D-036, D-045); outputs as held millivolts (D-005, D-033); rounding to the millivolt left to D-041; tempo taken from Ratchet (D-032); the right click on release of D-049; steps saved in the patch by D-050; step duration and the `CHANGE` renaming in D-058 |
 
 ## 1. Context
@@ -58,8 +58,8 @@ Three needs appeared later:
 * fixed chromatic intervals (major, minor…), which leave the scale;
 * a free degree offset per output.
 
-**What the jacks carry.** A route has four lanes, one per jack (D-044, D-046). The note, three chord tones and a
-gate would make five ports.
+**What the jacks carry.** There are four jacks, and a route had four lanes, one per jack (D-044, D-046). The note, three
+chord tones and a gate would make five ports.
 
 * an **applet setting** (`OUT D`) chooses what D carries: the third tone or the gate;
 * **four ports** `NOTE`, `CH1`, `CH2`, `GATE`, the chord cut to two tones;
@@ -177,8 +177,8 @@ moves to `oc_core::tempo`; the steps (places and rhythm ranks) are saved in the 
   the scale. Chromatic
   intervals left it.
 * **Four ports, a two-tone chord** ([R1](#r1)). Deciding what reaches a jack is the routing page's job, not an
-  applet setting's: `OUT D` is rejected for that reason. More lanes than jacks would have revised D-044 and D-046
-  (`Route`, `Params`, `Voices`, `Setup`, the protocol, the routing page) for an audio cost still to measure.
+  applet setting's: `OUT D` is rejected for that reason. More ports than jacks would have revised D-044 and D-046. D-046
+  has been since ([R-new-fifth-port](#r-new-fifth-port)); a third tone has not been asked for again.
 * **No input at start** ([R1](#r1)). `TRANSPOSE` is a setting modulated like the others. A `CV1` patched for
   another app does not transpose `MELODY` by surprise.
 * **Armed reset.** A reset and a clock arriving together do not play the first step twice.
@@ -196,7 +196,7 @@ moves to `oc_core::tempo`; the steps (places and rhythm ranks) are saved in the 
 ## 5. What would change our mind
 
 * A chord that grates on the module (inversions, the chromatic scale): free intervals per output.
-* A three-tone chord wanted together with the gate: more lanes than jacks, to be decided as a revision of D-046.
+* A three-tone chord wanted together with the gate: a fifth port, `CH3`, which D-046 now allows.
 * Rounding to the millivolt audible on held chords: settle D-041.
 * Loops that sound poor once narrowed (too many steps on one note): keep a concentration at draw time as well.
 * A walk (`JUMP`) that drifts in degrees after window changes: keep it in absolute degrees, outside the projection.
@@ -327,3 +327,11 @@ which takes it over.
 ### R-new-long-press-free — 2026-12-20: the right long press is free outside the editor
 
 * It was the freeze, which is gone (D-049). In the editor it still draws a new note ([R1](#r1)).
+
+<a id="r-new-fifth-port"></a>
+
+### R-new-fifth-port — 2026-12-20: what ruled out a fifth port is gone
+
+* An instance may have twelve ports (D-046,
+  [R-new-more-ports](D-046-simultaneous-applets-and-routing.md#r-new-more-ports)), read inside the module whether a jack is
+  left for them or not. `MELODY` keeps its four and its chord of two tones ([R1](#r1)).

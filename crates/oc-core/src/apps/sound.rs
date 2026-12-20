@@ -348,8 +348,32 @@ mod tests {
     use super::{Channel, Params};
     use crate::apps::supersaw::dsp::Part;
     use crate::apps::supersaw::generator::SupersawParams;
-    use crate::audio::basic::BasicParams;
+    use crate::audio::Route;
+    use crate::audio::basic::{BasicParams, Tone};
+    use crate::audio::wave::Waveform;
+    use crate::platform::CvChannel;
     use crate::playback::Voice;
+
+    #[test]
+    fn a_tone_no_jack_gets_is_kept_and_a_level_is_not() {
+        let tone = Channel::Tone(Tone {
+            wave: Waveform::Sine,
+            frequency: 440_000,
+            amplitude: 5_000,
+        });
+        let params = Params::basic(BasicParams {
+            channels: [tone, Channel::Level(1_000), tone, Channel::Level(2_000)],
+        });
+        let mut route = Route::OFF;
+        route.set(2, Some(CvChannel::One));
+        route.set(3, Some(CvChannel::Two));
+        let heard = params.heard_along(&route);
+        assert_eq!(
+            heard.as_basic().map(|basic| basic.channels),
+            Some([tone, Channel::Level(0), tone, Channel::Level(2_000)]),
+            "a tone's phase goes on while no jack gets it"
+        );
+    }
 
     #[test]
     fn a_change_of_kind_starts_the_new_kind_afresh() {

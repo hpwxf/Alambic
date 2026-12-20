@@ -34,7 +34,7 @@ pub struct Bus {
 impl Bus {
     /// Nothing published, no port: what an applet run outside a host sees.
     pub const EMPTY: Self = Self {
-        levels: [[0; MAX_OUTPUT_PORTS]; MAX_INSTANCES],
+        levels: [PortLevels::REST; MAX_INSTANCES],
         ports: [&[]; MAX_INSTANCES],
         cells: [CellReading::FREE; CELLS],
     };
@@ -104,11 +104,7 @@ impl Bus {
         if !self.offers(slot, port) {
             return 0;
         }
-        self.levels
-            .get(slot)
-            .and_then(|levels| levels.get(port))
-            .copied()
-            .unwrap_or(0)
+        self.levels.get(slot).map_or(0, |levels| levels.get(port))
     }
 
     /// Port `port` of slot `slot`, offered or not, if there is one.
@@ -152,11 +148,11 @@ mod tests {
 
     /// `first`, then 0 V.
     fn levels(first: [i32; 4]) -> PortLevels {
-        core::array::from_fn(|port| first.get(port).copied().unwrap_or(0))
+        PortLevels::of(|port| first.get(port).copied().unwrap_or(0))
     }
 
     fn bus() -> Bus {
-        let mut published = [[0; MAX_OUTPUT_PORTS]; MAX_INSTANCES];
+        let mut published = [PortLevels::REST; MAX_INSTANCES];
         published[0] = levels([100, 200, 300, 400]);
         published[1] = levels([9, 9, 9, 9]);
         published[2] = levels([5, 6, 7, 8]);
@@ -182,7 +178,7 @@ mod tests {
     #[test]
     fn a_port_past_the_jacks_is_read_and_one_past_the_places_is_not() {
         const PORTS: [Port; MAX_OUTPUT_PORTS + 1] = [Port::cv("OUT"); MAX_OUTPUT_PORTS + 1];
-        let levels = core::array::from_fn(|port| i32::try_from(port).unwrap() + 1);
+        let levels = PortLevels::of(|port| i32::try_from(port).unwrap() + 1);
         let bus = Bus::new([levels; MAX_INSTANCES], [&PORTS; MAX_INSTANCES]);
         let last = MAX_OUTPUT_PORTS - 1;
         assert!(bus.offers(0, 4), "no jack of its rank, read all the same");

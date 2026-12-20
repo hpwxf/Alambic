@@ -1024,7 +1024,7 @@ impl WeaveApp {
     /// The levels of the ports now, in their order ([`Signal::port`]).
     #[must_use]
     pub fn outputs(&self) -> PortLevels {
-        core::array::from_fn(|port| Signal::at(port).map_or(0, |signal| self.carried(signal)))
+        PortLevels::of(|port| Signal::at(port).map_or(0, |signal| self.carried(signal)))
     }
 
     /// Follows the panel, `CLOCK` and `RESET`.
@@ -2021,7 +2021,7 @@ mod tests {
     };
     use crate::acceleration::{Gain, Turn};
     use crate::apps::param::ParamValue;
-    use crate::apps::{App, InputSnapshot, PortLevels, Refused, TickContext};
+    use crate::apps::{App, InputSnapshot, MAX_OUTPUT_PORTS, Refused, TickContext};
     use crate::render_cache::RenderCache;
 
     /// A tick's context, for a frame drawn.
@@ -2036,7 +2036,7 @@ mod tests {
     use crate::fmt::TextBuf;
     use crate::framebuffer::FrameBuffer;
     use crate::modulation::slots::slot_of;
-    use crate::platform::TRIGGER_CHANNELS;
+    use crate::platform::{MilliVolts, TRIGGER_CHANNELS};
     use crate::testing::Standalone;
 
     #[test]
@@ -2108,7 +2108,11 @@ mod tests {
     }
 
     /// A tick of `micros`, `CLOCK` as given.
-    fn tick_of(app: &mut Standalone<WeaveApp>, micros: u32, clock: bool) -> PortLevels {
+    fn tick_of(
+        app: &mut Standalone<WeaveApp>,
+        micros: u32,
+        clock: bool,
+    ) -> [MilliVolts; MAX_OUTPUT_PORTS] {
         let mut triggers = [false; TRIGGER_CHANNELS];
         triggers[0] = clock;
         app.update(&InputSnapshot {
@@ -2116,11 +2120,11 @@ mod tests {
             elapsed_micros: micros,
             ..InputSnapshot::default()
         });
-        app.outputs()
+        app.outputs().to_array()
     }
 
     /// A tick of 1 ms, `CLOCK` as given.
-    fn tick(app: &mut Standalone<WeaveApp>, clock: bool) -> PortLevels {
+    fn tick(app: &mut Standalone<WeaveApp>, clock: bool) -> [MilliVolts; MAX_OUTPUT_PORTS] {
         tick_of(app, 1_000, clock)
     }
 
@@ -3208,7 +3212,7 @@ mod tests {
                     elapsed_micros: 1_000,
                     ..InputSnapshot::default()
                 });
-                if app.outputs()[Signal::Trig(1).port()] > 0 {
+                if app.outputs().get(Signal::Trig(1).port()) > 0 {
                     pulsed.push(ms);
                 }
             }

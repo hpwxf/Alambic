@@ -50,7 +50,7 @@ fn run(engine: &mut MockEngine, ticks: usize) -> Vec<(i32, i32, i32)> {
             tick(engine, ms % 20 < 5);
             let notes = engine.app::<NotesApp>().outputs();
             let rhythm = engine.app::<WeaveApp>().outputs();
-            (notes[0], notes[3], rhythm[0])
+            (notes[0], notes[3], rhythm.get(0))
         })
         .collect()
 }

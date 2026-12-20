@@ -33,6 +33,8 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28y | défaut : une gate longue sur des pas courts perdait ses fronts dans `WEAVE` et `MELODY` | ✅ |
 | 28z | défaut : la sonde ne disait que quatre entrées par app ; protocole 22 ; révision de D-046 | ✅ |
 | 28aa | demandé à l'usage : `RATIO` rattachée par un coude à la ligne qu'elle règle ; révisions de D-046 et D-new-shared-sources | ✅ |
+| 28ab | demandé à l'usage : jusqu'à douze sorties par app ; protocole 23 ; révisions de D-046, D-047 et D-048 | ✅ |
+| 28ac | demandé à l'usage : chaque signal de `WEAVE` et de `CATALYST` a sa sortie, plus de réglages `OUT1`–`OUT4` ; révisions de D-058, D-066, D-068 et D-073 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -1029,7 +1031,7 @@ sortes de case. `TESTING.md` ne regardait pas la page d'une case : ajouté.
 Préparation des sorties fixes de `WEAVE` et `CATALYST`, sans changer un réglage : une app publie jusqu'à douze niveaux,
 lus par les autres apps, l'audio en garde quatre.
 
-* Seules les sorties routées vers un jack arrivent à l'audio. Vu échouer d'abord : `DIAGNOSTIC`, sa sortie `B` routée
+* Un niveau qu'aucun jack ne reçoit n'arrive plus à l'audio ; un son, si, pour que sa phase continue. Vu échouer d'abord : `DIAGNOSTIC`, sa sortie `B` routée
   nulle part, faisait quand même repréparer le son à chaque changement de `CV2`.
 * Taille selon le nombre de sorties, avant la correction de la pile :
 
@@ -1042,6 +1044,22 @@ lus par les autres apps, l'audio en garde quatre.
 * **Douze retenu** : trois signaux pour chacune des quatre voix de `WEAVE`, 48 o de DTCM de plus que neuf. La pile ne
   montait que parce que valider une entrée recopiait tous les niveaux ; elle ne le fait plus, et revient à 11 856 o.
 * Tick sur l'hôte, quatre apps : 4,24 µs au lieu de 4,16 à 4,20. **Réserve** : pas mesuré sur le module.
+
+### Revue
+
+En contexte neuf, sur `bc36ca1` : rien de bloquant. Pour les seize apps, 6 s d'entrées et de routages tirés au hasard
+donnent les mêmes échantillons, niveaux et écrans que le code d'avant ; `SCOPE` mis provisoirement à douze sorties passe
+de bout en bout. Corrigé :
+
+* « seul ce qu'un jack reçoit arrive à l'audio » était faux pour un son (`AGENTS.md`, D-046, commentaires) ;
+* les niveaux d'une instance sont un vrai type (`PortLevels`), plus un alias de tableau ;
+* le test des codes de la page web s'arrêtait à vingt, d'avant les douze sorties : il va jusqu'aux cases, et
+  `every_port_of_every_slot_has_a_code_of_its_own` fait l'aller-retour des quarante-huit ;
+* deux tests ajoutés : un jack tenu par une sortie au-delà de la quatrième n'est à personne d'autre
+  (`a_jack_a_late_port_holds_is_no_one_elses`), un son non routé est gardé
+  (`a_tone_no_jack_gets_is_kept_and_a_level_is_not`) ;
+* phrases restées à quatre voies par route : D-047, guide et code de `MELODY`, glossaire ; celle de D-066 l'était déjà
+  par le lot 28ac.
 
 ## Lot 28ac — une sortie par signal dans `WEAVE` et `CATALYST`
 

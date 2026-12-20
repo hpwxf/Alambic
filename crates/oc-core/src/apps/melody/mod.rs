@@ -1295,9 +1295,8 @@ fn write_signed(out: &mut TextBuf<16>, value: i32) -> core::fmt::Result {
 
 /// The note, the chord's two tones and the gate, on A to D by default;
 /// named by what they carry, the routing page setting the jack, or none
-/// (journal/D-046). Four, as many as a route has lanes: the chord has two
-/// tones so that the gate has a port (journal/D-047, revision of
-/// 2026-11-26).
+/// (journal/D-046). Four, as many as there are jacks: the chord has two
+/// tones so that the gate has one (journal/D-047, revision of 2026-11-26).
 const PORTS: [Port; 4] = [
     Port::cv("NOTE"),
     Port::cv("CH1"),

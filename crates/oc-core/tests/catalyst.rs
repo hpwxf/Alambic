@@ -42,7 +42,7 @@ fn a_lane_clocks_notes_through_an_internal_port() {
         if now != before {
             let step = engine.app::<CatalystApp>().step().unwrap();
             assert!(
-                engine.app::<CatalystApp>().outputs()[lane.port()] > 0,
+                engine.app::<CatalystApp>().outputs().get(lane.port()) > 0,
                 "NOTES moves on the tick TRG3 rises"
             );
             moves.push(step);
@@ -66,7 +66,7 @@ fn loop_resets_notes_on_prime_s_first_step() {
     for ms in 0..(3 * 16 * 20) {
         tick(&mut engine, ms % 20 < 5);
         let catalyst = engine.app::<CatalystApp>();
-        if catalyst.outputs()[Signal::Loop.port()] > 0 {
+        if catalyst.outputs().get(Signal::Loop.port()) > 0 {
             assert_eq!(catalyst.step(), Some(0));
             assert_eq!(
                 engine.app::<NotesApp>().sequence().position(),

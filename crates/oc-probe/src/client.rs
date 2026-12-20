@@ -161,7 +161,7 @@ pub struct AppDescription {
     pub observables: Vec<SpecEntry>,
     /// What it can be asked to do, by index.
     pub actions: Vec<String>,
-    /// The outputs it writes, in the order of its lanes.
+    /// The outputs it writes, in their order.
     pub outputs: Vec<OutputPortEntry>,
     /// The inputs it reads by itself.
     pub inputs: Vec<InputPortEntry>,

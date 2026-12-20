@@ -407,7 +407,7 @@ impl CatalystApp {
     /// The levels of the ports now, in their order ([`Signal::port`]).
     #[must_use]
     pub fn outputs(&self) -> PortLevels {
-        core::array::from_fn(|port| Signal::at(port).map_or(0, |signal| self.carried(signal)))
+        PortLevels::of(|port| Signal::at(port).map_or(0, |signal| self.carried(signal)))
     }
 
     /// The level of `signal` now.
@@ -842,12 +842,11 @@ mod tests {
     use crate::apps::catalyst::bank::{BANK_NAMES, Bank, MAX_PATTERNS};
     use crate::apps::catalyst::lanes::{ACCENT_NAMES, MAX_FACTOR, MODIFY_NAMES};
     use crate::apps::param::ParamValue;
-    use crate::apps::{App, InputSnapshot, Port, PortLevels};
+    use crate::apps::{App, InputSnapshot, MAX_OUTPUT_PORTS, Port};
     use crate::fmt::TextBuf;
     use crate::modulation::slots::slot_of;
     use crate::modulation::{Assign, Source};
-    use crate::platform::CvChannel;
-    use crate::platform::TRIGGER_CHANNELS;
+    use crate::platform::{CvChannel, MilliVolts, TRIGGER_CHANNELS};
     use crate::testing::Standalone;
 
     #[test]
@@ -951,12 +950,16 @@ mod tests {
     }
 
     /// The level of each port the four lanes' hits go to.
-    fn hits(levels: PortLevels) -> [i32; 4] {
+    fn hits(levels: [MilliVolts; MAX_OUTPUT_PORTS]) -> [i32; 4] {
         core::array::from_fn(|port| levels[port])
     }
 
     /// A tick of 1 ms, `CLOCK` and `RESET` as given: every port's level.
-    fn tick(app: &mut Standalone<CatalystApp>, clock: bool, reset: bool) -> PortLevels {
+    fn tick(
+        app: &mut Standalone<CatalystApp>,
+        clock: bool,
+        reset: bool,
+    ) -> [MilliVolts; MAX_OUTPUT_PORTS] {
         let mut triggers = [false; TRIGGER_CHANNELS];
         triggers[0] = clock;
         triggers[1] = reset;
@@ -965,7 +968,7 @@ mod tests {
             elapsed_micros: 1_000,
             ..InputSnapshot::default()
         });
-        app.outputs()
+        app.outputs().to_array()
     }
 
     #[test]

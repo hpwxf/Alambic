@@ -270,7 +270,7 @@ impl Source {
         })
     }
 
-    /// Whether the module has it: a port of a slot and a lane it has, offered
+    /// Whether the module has it: a port of a slot and a rank it has, offered
     /// or not, or a cell it has. One read off a patch or a message may be
     /// past the last.
     #[must_use]

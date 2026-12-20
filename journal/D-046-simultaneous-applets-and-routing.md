@@ -97,7 +97,8 @@ outputs, after routing.
 * Up to four ports are the lanes of the sound the app publishes, a port's index being its lane.
 * With more, every port carries a level the app gives (`App::level`), and the host plays the ones routed to a jack: four
   at most, as there are jacks.
-* Either way only what a jack gets reaches the audio side: a level routed nowhere changes nothing there.
+* Either way a level no jack gets never reaches the audio side, and changes nothing there. What makes a sound does, routed
+  or not, so that its phase goes on.
 
 **Voices** ([R1](#r1)): a `Voice` per slot (`Voices`); one `Follower` per patch, which redoes only the setups of the
 slots whose parameters changed (`Changes`); see D-040.
@@ -399,8 +400,9 @@ page or patches.
   came from the sound's four lanes, though a port read by another applet needs no lane.
 * Twelve ports at most, `MAX_OUTPUT_PORTS`: three signals for each of `WEAVE`'s four voices. The routes, the levels an
   instance publishes and the probe's answer have that many places; the audio side keeps four.
-* **What no jack gets no longer reaches the audio side.** The whole sound was handed over before: a level that changed
-  prepared it again, routed or not (D-040). `Params::heard_along` leaves those levels out, `ENTROPIC`'s `RAND` too.
+* **A level no jack gets no longer reaches the audio side.** The whole sound was handed over before: a level that changed
+  prepared it again, routed or not (D-040). `Params::heard_along` leaves those levels out, `ENTROPIC`'s `RAND` too; a sound
+  is still prepared, routed or not.
 * Protocol 23: `Reply::Instance` lists twelve output ports.
 * Cost, against four ports: `.text` +0.3 KiB, DTCM +160 bytes, the stack unchanged, as checking an input no longer copies
   every level (`AppHost::offers`). Nine ports would save 48 bytes of DTCM.

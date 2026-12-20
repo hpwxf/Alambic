@@ -62,7 +62,7 @@ here when an entry or a guide first needs it (journal/D-063).
 | instance, slot | instance, emplacement | one of the four places an applet runs in |
 | focus | focus | the instance the panel edits |
 | port | port | an input or output an applet declares |
-| lane | voie | one of a route's four channels, one per jack |
+| lane | voie | one of the four channels of what an instance plays, one per jack; its ports are its lanes up to four, and may be twelve (D-046) |
 | routing page | page de routage | where ports are sent to jacks |
 | setting | réglage | a parameter shown on an applet's page |
 | assignment | assignation | an input (a jack, an instance's port) attached to a setting, shaped, and what it does to its value (D-035, D-048) |
