@@ -29,6 +29,9 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28u | retouche demandée à l'usage : sur la page de modulation, la ligne choisie allumée en entier, et une flèche là où le clic droit mène plus loin ; révision de D-035 | ✅ |
 | 28v | demandé à l'usage : le freeze retiré, pour la mémoire qu'il prenait ; D-049 abandonnée | ✅ |
 | 28w | demandé à l'usage : `duet`, une démo des sources partagées dans le simulateur web ; révision de D-064 | ✅ |
+| 28x | retour d'usage : le facteur de l'horloge a sa ligne sur la page de routage ; révisions de D-046, D-new-encoder-switches et D-new-shared-sources | ✅ |
+| 28y | défaut : une gate longue sur des pas courts perdait ses fronts dans `WEAVE` et `MELODY` | ✅ |
+| 28z | défaut : la sonde ne disait que quatre entrées par app ; protocole 22 ; révision de D-046 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -967,3 +970,12 @@ tick n'était posé que s'il restait du temps à la gate, ce qui n'est plus vrai
 * Le creux suit maintenant l'état du tick d'avant, comme le font déjà les triggers de `WEAVE` (D-073). Une liaison
   (`LEGATO`) garde la gate ouverte, comme avant ; aucun écran des scénarios ne change.
 * Vu échouer d'abord : 0 front sur 62 pas dans `WEAVE`, 0 sur 32 dans `MELODY`.
+
+## Lot 28z — la sonde dit toutes les entrées
+
+Défaut d'avant l'étape. La réponse d'une instance avait quatre places pour ses entrées, `RECORDER` en a six : `cargo
+probe save` ne recevait rien pour `IN1` et `IN2`, et écrivait `CV1` pour les deux. Un patch enregistré avec `IN2` sur
+`CV2` se relisait avec `IN2` sur `CV1`.
+
+* La réponse a huit places, une par voie d'entrée (quatre triggers, quatre CV) : protocole 22.
+* Vu échouer d'abord : `IN2 = CV1` au lieu de `CV2`. Les patchs enregistrés sur le module n'étaient pas touchés.

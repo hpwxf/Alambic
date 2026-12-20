@@ -742,3 +742,33 @@ fn print_an_example() {
     let mut client = patched();
     println!("{}", patch::save(&mut client).unwrap().to_toml().unwrap());
 }
+
+/// `RECORDER` has six inputs, the most an applet reads so far.
+#[test]
+fn every_input_of_an_applet_is_saved_and_loaded() {
+    let mut client = session();
+    let recorder = app(&mut client, "RECORDER");
+    client.select_app(recorder, Some(0)).unwrap();
+    let plugged = |client: &mut Client<Loopback>| -> Vec<String> {
+        let saved = patch::save(client).unwrap();
+        let inputs = &saved.slots[0].inputs;
+        ["CLOCK", "REC", "PLAY", "RESET", "IN1", "IN2"]
+            .map(|name| inputs[name].clone())
+            .to_vec()
+    };
+    let at_first = ["TR1", "TR2", "TR3", "TR4", "CV1", "CV2"];
+    assert_eq!(plugged(&mut client), at_first);
+
+    client.set_input(0, 4, InputSource::Jack(2)).unwrap();
+    client.set_input(0, 5, InputSource::Off).unwrap();
+    let saved = patch::save(&mut client).unwrap();
+    for (port, jack) in [(4, 0), (5, 1)] {
+        client.set_input(0, port, InputSource::Jack(jack)).unwrap();
+    }
+    assert_eq!(plugged(&mut client), at_first);
+    assert_eq!(patch::load(&mut client, &saved).unwrap(), [""; 0]);
+    assert_eq!(
+        plugged(&mut client),
+        ["TR1", "TR2", "TR3", "TR4", "CV3", "OFF"]
+    );
+}

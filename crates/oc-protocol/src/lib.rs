@@ -37,9 +37,9 @@ pub mod server;
 
 use serde::{Deserialize, Serialize};
 
-pub use oc_core::apps::InputSource;
 use oc_core::apps::param::{Kind, ParamSpec, Unit};
 pub use oc_core::apps::param::{ParamValue, Refused};
+pub use oc_core::apps::{InputSource, MAX_INPUT_PORTS};
 pub use oc_core::engine::Stored;
 pub use oc_core::modulation::{Assign, Effect};
 pub use oc_core::patch::{PatchName, SlotContent};
@@ -64,8 +64,10 @@ pub use oc_core::shared::clock::ClockSettings;
 /// without the signal that sweeps its parameter, `CENTER` gone; 20 for the same
 /// without whether its parameter takes a cell's number, every input setting
 /// its parameter at first (journal/D-035); 21 for an [`Assign`] that holds
-/// operations in place of a scale, a shift and two bounds (journal/D-035).
-pub const VERSION: u16 = 21;
+/// operations in place of a scale, a shift and two bounds (journal/D-035); 22
+/// for a [`Reply::Instance`] with every input port of its applet, four until
+/// then (journal/D-046).
+pub const VERSION: u16 = 22;
 
 /// The most state bytes one [`Request::SetState`] carries.
 pub const STATE_CHUNK: usize = 32;
@@ -513,7 +515,7 @@ pub enum Reply<'a> {
         outputs: [Option<u8>; CV_CHANNELS],
         /// What each input port reads: a jack (0 for `CV1` or `TR1`) or an
         /// instance's port (protocol 11); past its last port jack 0.
-        inputs: [InputSource; CV_CHANNELS],
+        inputs: [InputSource; MAX_INPUT_PORTS],
         /// Whether each output port carries a level, which an input can
         /// read; past its last port `false`
         /// (protocol 11, journal/D-048).

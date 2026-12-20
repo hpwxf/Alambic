@@ -12,8 +12,9 @@ use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::testing::{MockEngine, mock_engine};
 use oc_protocol::server::{Identity, Server};
 use oc_protocol::{
-    CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME, ParamKind,
-    ParamValue, Refused, Reply, Request, Target, VERSION, decode, encode,
+    CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
+    MAX_INPUT_PORTS, ParamKind, ParamValue, Refused, Reply, Request, Target, VERSION, decode,
+    encode,
 };
 
 const IDENTITY: Identity = Identity {
@@ -479,7 +480,7 @@ fn slots_are_listed_filled_routed_focused_and_emptied() {
             app: supersaw,
             focused: false,
             outputs: [Some(2), Some(3), None, None],
-            inputs: [InputSource::Jack(0); 4],
+            inputs: [InputSource::Jack(0); MAX_INPUT_PORTS],
             levels: [false; 4],
             names: ["L", "R", "SUB", ""],
         }

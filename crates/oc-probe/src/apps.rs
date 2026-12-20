@@ -968,7 +968,7 @@ mod tests {
             app: 7,
             focused: false,
             outputs: [None; 4],
-            inputs: [oc_protocol::InputSource::Jack(0); 4],
+            inputs: [oc_protocol::InputSource::Jack(0); oc_protocol::MAX_INPUT_PORTS],
             levels: [true; 4],
             names: ["NOTE", "CH1", "CH2", "GATE"].map(str::to_owned),
         };
@@ -1019,7 +1019,7 @@ mod tests {
             app: 3,
             focused: false,
             outputs: [None; 4],
-            inputs: [InputSource::Jack(0); 4],
+            inputs: [InputSource::Jack(0); oc_protocol::MAX_INPUT_PORTS],
             levels: [true, true, false, false],
             names: ["THRU", "BRST", "", ""].map(str::to_owned),
         };
@@ -1214,12 +1214,9 @@ mod tests {
             app: 3,
             focused: true,
             outputs: [Some(3), None, None, None],
-            inputs: [
-                oc_protocol::InputSource::Jack(1),
-                oc_protocol::InputSource::Jack(0),
-                oc_protocol::InputSource::Jack(0),
-                oc_protocol::InputSource::Jack(0),
-            ],
+            inputs: core::array::from_fn(|port| {
+                oc_protocol::InputSource::Jack(u8::from(port == 0))
+            }),
             levels: [true, true, false, false],
             names: ["A", "B", "", ""].map(str::to_owned),
         };

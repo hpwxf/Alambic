@@ -102,6 +102,10 @@ pub const STATE_MAX: usize = 256;
 /// per output at most.
 pub const MAX_INSTANCES: usize = 4;
 
+/// The most input ports an applet reads: one per lane of its
+/// [`InputSnapshot`], its triggers and its CVs.
+pub const MAX_INPUT_PORTS: usize = TRIGGER_CHANNELS + CV_CHANNELS;
+
 /// Four ports named after the jacks they go to by default, each a level: an
 /// applet that writes every output.
 pub const PORTS_A_TO_D: [Port; CV_CHANNELS] =
@@ -1944,7 +1948,9 @@ mod tests {
     use super::diagnostic::DiagnosticApp;
     use super::param::Refused;
     use super::scope::ScopeApp;
-    use super::{App, AppHost, AppId, InputSnapshot, Instance, MAX_INSTANCES, PortSignal};
+    use super::{
+        App, AppHost, AppId, InputSnapshot, Instance, MAX_INPUT_PORTS, MAX_INSTANCES, PortSignal,
+    };
     use crate::apps::sound::Params;
     use crate::audio::Route;
     use crate::audio::basic::Channel;
@@ -2189,6 +2195,15 @@ mod tests {
         for id in AppId::ALL {
             let ports = Instance::new(id).app().output_ports().len();
             assert!(ports <= CV_CHANNELS, "{}: {ports}", id.name());
+        }
+    }
+
+    #[test]
+    fn no_applet_has_more_input_ports_than_lanes() {
+        // The probe's list of what each reads has that many places.
+        for id in AppId::ALL {
+            let ports = Instance::new(id).app().input_ports().len();
+            assert!(ports <= MAX_INPUT_PORTS, "{}: {ports}", id.name());
         }
     }
 

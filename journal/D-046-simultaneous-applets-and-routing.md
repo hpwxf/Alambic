@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-20 (last revision, [R-new-ratio-line](#r-new-ratio-line)) |
+| **Date** | 2026-12-20 (last revision, [R-new-every-input](#r-new-every-input)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line): branch `shared-sources` |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input): branch `shared-sources` |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
 
 ## 1. Context
@@ -132,8 +132,9 @@ from the ratio's line too, and the page comes back to the same line; the left on
 (`gfx::pictogram`): a sine for `Audio`, a staircase for `Cv`, a pulse for a trigger input.
 
 **The probe** ([R6](#r6), [R10](#r10)): requests on an app name a target (`Target::App`, `Target::Instance`);
-`ListInstances`, `Focus`, `SetRoute`, `SetInput`; `SelectApp` names a slot. The CLI and the web page follow (`@N`,
-one tab per instance).
+`ListInstances`, `Focus`, `SetRoute`, `SetInput`; `SelectApp` names a slot. An instance's answer says what each of its
+input ports reads, up to one per lane, four triggers and four CVs ([R-new-every-input](#r-new-every-input)). The CLI and
+the web page follow (`@N`, one tab per instance).
 
 ## 4. Why
 
@@ -359,3 +360,13 @@ page or patches.
   do not move. Picked on the last line of the screen, the row goes up by one, so that its ratio shows with it.
 * The row still names the ratio, as everywhere an input is named, and as a cell's page does.
 * `RoutingPage::on_ratio` goes; `RouteRow::Ratio` names the line.
+
+<a id="r-new-every-input"></a>
+
+### R-new-every-input — 2026-12-20: the probe hears of every input port
+
+* `Reply::Instance` had a place for four inputs, one per jack of a kind, while an applet may read one per lane, four
+  triggers and four CVs. `RECORDER` has six: `cargo probe save` did not hear of the last two and wrote `CV1` for both, so
+  a patch saved with `IN2` on `CV2` loaded with it on `CV1`.
+* `inputs` has `oc_core::apps::MAX_INPUT_PORTS` places, eight: protocol 22. A test of the core refuses an applet with
+  more.

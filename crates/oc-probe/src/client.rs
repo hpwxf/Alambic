@@ -20,8 +20,8 @@ use oc_core::framebuffer::LEN;
 use oc_core::platform::{CvChannel, MilliVolts};
 use oc_protocol::{
     Assign, CellSettings, ClockSettings, Error, FrameReader, Group, InputSource, MAX_FRAME,
-    ParamKind, ParamValue, Profile, Reply, Request, SCREEN_PAGES, STATE_CHUNK, Sample, SlotContent,
-    SlotOp, Stored, Target, VERSION, decode, encode,
+    MAX_INPUT_PORTS, ParamKind, ParamValue, Profile, Reply, Request, SCREEN_PAGES, STATE_CHUNK,
+    Sample, SlotContent, SlotOp, Stored, Target, VERSION, decode, encode,
 };
 
 /// How many of the port's timeouts a write to the module's flash may take
@@ -179,7 +179,7 @@ pub struct InstanceEntry {
     pub outputs: [Option<u8>; 4],
     /// What each input port reads: a jack (0 for `CV1` or `TR1`) or a port
     /// of an instance (journal/D-048).
-    pub inputs: [InputSource; 4],
+    pub inputs: [InputSource; MAX_INPUT_PORTS],
     /// Whether each output port carries a level an instance can read
     /// (journal/D-048).
     pub levels: [bool; 4],
