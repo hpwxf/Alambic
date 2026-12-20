@@ -24,6 +24,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28p | retouche demandée à l'usage : sur la page de modulation, `SRC`, `MODE` et `MODIFIERS:` nommés, les valeurs alignées à droite, les opérations dans une liste de trois lignes avec sa barre ; à droite, le signal des quatre dernières secondes avant (`IN`) et après (`OUT`) les opérations, avec son minimum et son maximum ; révisions de D-035, D-036, D-071 et `D-new-shared-sources` | ✅ |
 | 28q | demandé à la lecture de 28p : la page de modulation est dessinée par l'hôte, plus par chaque app ; rien ne change à l'écran ; révision de D-036 | ✅ |
 | 28r | demandé à l'usage : le module ne lit plus les patches des formats 1 et 2, la sonde lit toujours leurs fichiers ; révisions de D-050, D-058 et D-060 | ✅ |
+| 28s | retouche demandée à l'usage : l'échelle des traces de la page de modulation s'ajuste au signal ; révision de D-035 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -48,6 +49,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28q | 311 432 o | 16 248 o | ≈ 12 712 o | 3 672 o | 57 816 o |
 | 28r | 309 412 o | 18 268 o | ≈ 12 712 o | 3 672 o | 57 816 o |
 | 28p, sa revue | 309 848 o | 17 832 o | ≈ 12 736 o | 3 648 o | 57 816 o |
+| 28s | 310 068 o | 17 612 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -735,3 +737,20 @@ deux remarques, traités dans un commit à part, sauf l'arrondi d'un ancien déc
 * **Le simulateur web annonçait « chargé »** un dernier patch illisible, donc un module vide sans un mot. La page le dit
   désormais (`a_last_patch_that_does_not_read_is_said_on_the_page`, vu échouer d'abord).
 * **Des textes restés en arrière** : deux commentaires, D-060, le plan de l'étape, le message d'un format inconnu.
+
+## Lot 28s — l'échelle des traces s'ajuste au signal
+
+Demande de l'usage : les traces de la page de modulation manquaient de détail. L'échelle était de ±5 V, ou de ±10 V dès que
+l'un des deux signaux dépassait 5,25 V ; une entrée, qui lit de −3,3 à +6,7 V, passait donc à ±10 V et n'occupait que la
+moitié des quinze lignes. Les trois tests du plan et `the_page_traces_the_signal_before_and_after_its_operations` ont été vus
+échouer sur l'ancienne échelle.
+
+* **L'échelle entoure ce que les deux traces contiennent**, au demi-volt près, où que tombe 0 V : une entrée sur toute sa
+  plage est dessinée de −3,5 à +7 V, et un LFO de 0 à 5 V prend toute la hauteur.
+* **Une seule échelle pour `IN` et `OUT`**, comme avant : un `MULT x0.50` se voit toujours d'un coup d'œil. Le plus ample
+  des deux prend toute la hauteur ; l'autre peut rester petit.
+* **Un volt au moins** : le bruit d'un niveau fixe reste une ligne droite, vers le milieu.
+* **0 V n'est plus toujours visible** : sans lui, pas de ligne pointillée ; les niveaux écrits au-dessus situent le signal.
+* **Coût** : 220 o de code. Six écrans de référence changent.
+* **Réserve** : un signal dont un extrême tombe près d'un demi-volt peut faire changer l'échelle d'un cran de temps en
+  temps ; à juger sur le module (`TESTING.md` 9.3c).

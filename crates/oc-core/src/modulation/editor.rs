@@ -15,8 +15,8 @@
 
 use core::fmt::Write as _;
 
-use super::trace::{COLUMNS, Readings, Trace};
-use super::{ASSIGN_RANGE_MV, Assign, AssignLine, Source};
+use super::trace::{COLUMNS, Readings, Swing, Trace};
+use super::{Assign, AssignLine, Source};
 use crate::apps::InputSnapshot;
 use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
@@ -86,19 +86,21 @@ const AFTER: Place = Place {
     top: LINES_TOP + 25,
 };
 
-/// From the top of a name to 0 V on the trace under it.
-const AXIS_DROP: i32 = 14;
+/// From the top of a name to the bottom row of the trace under it.
+const TRACE_DROP: i32 = 21;
 
-/// Rows a trace spans either side of 0 V.
-const HALF_ROWS: i32 = 7;
+/// From the bottom row of a trace to its top one.
+const TRACE_RISE: i32 = 14;
 
-/// What a trace spans either side of 0 V: as much for both, so that they
-/// compare, the second when either goes past the first.
-const SCALES: [MilliVolts; 2] = [5_000, ASSIGN_RANGE_MV];
+/// What either end of a [`Scale`] is a multiple of: the traces stay put while
+/// the ends of the signal move a little.
+const SCALE_STEP: MilliVolts = 500;
 
-/// How far past a scale a signal still fits it: a CV that swings to 5 V is
-/// read a little over.
-const SCALE_SLACK: MilliVolts = 250;
+/// How far past a step a level still counts as on it, less than a row of the
+/// smallest scale: a converter reads a steady 3 V a little either side.
+const SCALE_SLACK: MilliVolts = 50;
+
+const _: () = assert!(SCALE_SLACK * TRACE_RISE < 2 * SCALE_STEP);
 
 /// Top of the parameter's course.
 const COURSE_TOP: i32 = 57;
@@ -110,6 +112,37 @@ const COURSE_ROWS: i32 = 4;
 struct Place {
     name: &'static str,
     top: i32,
+}
+
+/// The levels the bottom and the top row of the traces stand for.
+#[derive(Clone, Copy)]
+struct Scale {
+    low: MilliVolts,
+    high: MilliVolts,
+}
+
+impl Scale {
+    /// As close around `levels` as its steps allow, wherever 0 V is, and two
+    /// steps at least, a volt: the noise of a steady level stays flat.
+    fn around(levels: Swing) -> Self {
+        let (low, high) = levels.ends().unwrap_or((0, 0));
+        let mut low = (low + SCALE_SLACK).div_euclid(SCALE_STEP) * SCALE_STEP;
+        let mut high = -(SCALE_SLACK - high).div_euclid(SCALE_STEP) * SCALE_STEP;
+        // Under first, then over: a level on a step ends up in the middle.
+        if high - low < 2 * SCALE_STEP {
+            low -= SCALE_STEP;
+        }
+        if high - low < 2 * SCALE_STEP {
+            high += SCALE_STEP;
+        }
+        Self { low, high }
+    }
+
+    /// How many rows above the bottom one `level` is drawn.
+    fn rise(self, level: MilliVolts) -> i32 {
+        let above = level.clamp(self.low, self.high) - self.low;
+        rounded(above * TRACE_RISE, self.high - self.low)
+    }
 }
 
 /// What the page shows of the input, as it comes.
@@ -340,31 +373,24 @@ fn draw_field(frame: &mut FrameBuffer, at: Point, value: &str, picked: bool) {
 }
 
 /// The signal `trace` holds, as it comes then once through `assign`'s
-/// operations, on one scale.
+/// operations, on one scale that holds both, so that they compare.
 fn render_traces(frame: &mut FrameBuffer, assign: &Assign, trace: &Trace) {
-    let signals = [(&BEFORE, &Assign::NONE), (&AFTER, assign)];
-    let [near, far] = SCALES;
-    let past = |(_, assign): &(&Place, &Assign)| {
-        let ends = trace.swing().shaped(assign).ends();
-        ends.is_some_and(|(low, high)| high.max(-low) > near + SCALE_SLACK)
-    };
-    let scale = if signals.iter().any(past) { far } else { near };
-    for (place, assign) in signals {
-        render_trace(frame, place, trace, assign, scale);
-    }
+    let read = trace.swing();
+    let scale = Scale::around(read.with(read.shaped(assign)));
+    render_trace(frame, &BEFORE, trace, &Assign::NONE, scale);
+    render_trace(frame, &AFTER, trace, assign, scale);
 }
 
 /// The signal `trace` holds at `place`, through `assign`'s operations: its
-/// name, its lowest and highest level, and its columns under them, spanning
-/// `scale` either side of 0 V, a dotted line. Each column goes from its
-/// lowest to its highest level, and on to the one before when they do not
-/// touch.
+/// name, its lowest and highest level, and its columns under them on `scale`,
+/// 0 V a dotted line when it is there. Each column goes from its lowest to
+/// its highest level, and on to the one before when they do not touch.
 fn render_trace(
     frame: &mut FrameBuffer,
     place: &Place,
     trace: &Trace,
     assign: &Assign,
-    scale: MilliVolts,
+    scale: Scale,
 ) {
     let style = TextStyle::lit(&FONT_4X6);
     let name = Point::new(PANEL_LEFT, place.top);
@@ -376,9 +402,10 @@ fn render_trace(
             text::draw(frame, level_text(level).as_str(), at, style);
         }
     }
-    let axis = place.top + AXIS_DROP;
-    gfx::dotted_hline(frame, PANEL_LEFT, axis, PANEL_WIDTH, 4, Ink::Lit);
-    let row = |level: MilliVolts| axis - rounded(level.clamp(-scale, scale) * HALF_ROWS, scale);
+    let row = |level| place.top + TRACE_DROP - scale.rise(level);
+    if (scale.low..=scale.high).contains(&0) {
+        gfx::dotted_hline(frame, PANEL_LEFT, row(0), PANEL_WIDTH, 4, Ink::Lit);
+    }
     let mut last: Option<(i32, i32)> = None;
     for (x, column) in (PANEL_LEFT..).zip(trace.columns()) {
         let ends = column.shaped(assign).ends();

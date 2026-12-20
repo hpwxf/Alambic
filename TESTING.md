@@ -974,7 +974,10 @@ screen shows `100 MS *CV2`, and with `SET`, `=CV2` alone. Fill the four
 operations: no fifth line is offered, the list shows three of them and scrolls
 to the fourth, the bar at its left following. Then, none left and back to
 `ADD`, put an LFO on `CV2` and reopen the page: its wave enters from the right
-and fills the width in 4 s, its lowest and highest level written over it.
+and fills the width in 4 s, its lowest and highest level written over it. It
+fills the height too, less half a volt at either end, whether the LFO swings
+over the inputs' whole range or over a volt. A steady level is a still line near
+the middle: note if it trembles.
 Add `MAX` at +1.00V: the crests of `OUT` are cut flat, its highest level reads
 +1.0. Halve the LFO's level (or change its waveform to a narrower one): within
 4 s the levels of `IN` follow. With a trigger of a few milliseconds in place of

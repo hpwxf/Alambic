@@ -32,8 +32,7 @@ use common::show;
 /// The columns of the right half, where the signal is drawn.
 const PANEL: core::ops::RangeInclusive<i32> = 72..=123;
 
-/// The rows of the signal as it comes, and once through the operations:
-/// +5 V to -5 V, 0 V in the middle.
+/// The rows of the signal as it comes, and once through the operations.
 const BEFORE: core::ops::RangeInclusive<i32> = 16..=30;
 const AFTER: core::ops::RangeInclusive<i32> = 40..=54;
 
@@ -145,10 +144,32 @@ fn lit(frame: &FrameBuffer, x: i32, rows: core::ops::RangeInclusive<i32>) -> Vec
     rows.filter(|&y| frame.pixel(x, y)).collect()
 }
 
-/// The row `millivolts` is drawn at among `rows`, 0 V in their middle.
-fn row_of(millivolts: i32, rows: &core::ops::RangeInclusive<i32>) -> i32 {
-    let middle = i32::midpoint(*rows.start(), *rows.end());
-    middle - (14 * millivolts + 5_000 * millivolts.signum()) / 10_000
+/// The row `millivolts` is drawn at among `rows`, which span `scale`.
+fn row_of(
+    millivolts: i32,
+    scale: &core::ops::RangeInclusive<i32>,
+    rows: &core::ops::RangeInclusive<i32>,
+) -> i32 {
+    let span = scale.end() - scale.start();
+    rows.end() - (14 * (millivolts - scale.start()) + span / 2) / span
+}
+
+/// `CV1` up and down between `low` and `high` in a second, for longer than
+/// the page goes back: nothing of before is left on it.
+fn ramp(engine: &mut MockEngine, low: i32, high: i32) {
+    for tick in 0..SPAN_TICKS + 500 {
+        let place = i32::try_from(tick % 1_000).expect("under a thousand");
+        let up = 500 - (place - 500).abs();
+        patch(engine, CvChannel::One, low + (high - low) * up / 500);
+        run(engine, 1);
+    }
+}
+
+/// The highest and the lowest row lit among `rows`, over the whole width.
+fn reach(frame: &FrameBuffer, rows: &core::ops::RangeInclusive<i32>) -> (i32, i32) {
+    let lit = || PANEL.flat_map(|x| lit(frame, x, rows.clone()));
+    let (top, bottom) = (lit().min(), lit().max());
+    (top.expect("a signal"), bottom.expect("a signal"))
 }
 
 #[test]
@@ -220,34 +241,24 @@ fn the_page_traces_the_signal_before_and_after_its_operations() {
         Op::new(OpKind::Max, 250),
     ];
     let mut engine = ratchet_page(jack(CvChannel::One, &half_up_bounded));
-    // A ramp up and down in a second, -3.2 V to +4.8 V, longer than the page.
-    for tick in 0..SPAN_TICKS + 500 {
-        let place = i32::try_from(tick % 1_000).unwrap();
-        patch(
-            &mut engine,
-            CvChannel::One,
-            -3_200 + (500 - (place - 500).abs()) * 16,
-        );
-        run(&mut engine, 1);
-    }
+    ramp(&mut engine, -3_200, 4_800);
     let frame = screen(&mut engine);
     assert!(reads(&frame, "IN", &FONT_4X6, Point::new(72, 9), false));
     assert!(ends(&frame, 9, "-3.2", "+4.8"));
     assert!(reads(&frame, "OUT", &FONT_4X6, Point::new(72, 33), false));
     assert!(ends(&frame, 33, "-0.6", "+2.5"));
-    // The highest and lowest row the signal reaches, the 0 V line apart.
+    let scale = -3_500..=5_000;
     for (rows, low, high) in [(BEFORE, -3_200, 4_800), (AFTER, -600, 2_500)] {
-        let drawn: Vec<Vec<i32>> = PANEL.map(|x| lit(&frame, x, rows.clone())).collect();
-        assert!(drawn.iter().all(|column| !column.is_empty()), "no gap");
-        let all = || drawn.iter().flatten().copied();
-        let (top, bottom) = (all().min().unwrap(), all().max().unwrap());
-        assert!((top - row_of(high, &rows)).abs() <= 1, "{top}");
-        assert!((bottom - row_of(low, &rows)).abs() <= 1, "{bottom}");
+        let gaps = PANEL.filter(|&x| lit(&frame, x, rows.clone()).is_empty());
+        assert_eq!(gaps.count(), 0);
+        let (top, bottom) = reach(&frame, &rows);
+        assert!((top - row_of(high, &scale, &rows)).abs() <= 1, "{top}");
+        assert!((bottom - row_of(low, &scale, &rows)).abs() <= 1, "{bottom}");
     }
     // Cut flat: the top row lasts, where the ramp's only touches it.
     let at_top = |rows: core::ops::RangeInclusive<i32>, level| {
         PANEL
-            .filter(|&x| frame.pixel(x, row_of(level, &rows)))
+            .filter(|&x| frame.pixel(x, row_of(level, &scale, &rows)))
             .count()
     };
     assert!(at_top(AFTER, 2_500) > 2 * at_top(BEFORE, 4_800));
@@ -343,30 +354,69 @@ fn a_step_is_joined_wherever_it_falls_in_a_column() {
 }
 
 #[test]
-fn a_signal_past_five_volts_takes_twice_the_range() {
-    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
-    patch(&mut engine, CvChannel::One, 4_000);
-    run(&mut engine, 200);
-    let last = |engine: &mut MockEngine| lit(&screen(engine), 123, BEFORE);
-    let near = last(&mut engine);
-    patch(&mut engine, CvChannel::One, 6_500);
-    run(&mut engine, 200);
-    let far = last(&mut engine);
-    let middle = 23;
-    assert_eq!(near, [middle - 6], "4 V of 5");
-    assert_eq!(far, [middle - 5], "6.5 V of 10");
+fn a_signal_fills_the_height_whatever_its_range() {
+    // The whole range of the module's inputs first, twice as far up as down.
+    for (low, high, scale, least) in [
+        (-3_300, 6_600, -3_500..=7_000, 14),
+        (0, 5_000, 0..=5_000, 15),
+        (-400, 400, -500..=500, 12),
+        (3_000, 4_000, 3_000..=4_000, 15),
+    ] {
+        let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+        ramp(&mut engine, low, high);
+        let frame = screen(&mut engine);
+        for rows in [BEFORE, AFTER] {
+            let (top, bottom) = reach(&frame, &rows);
+            assert_eq!(top, row_of(high, &scale, &rows), "{low} to {high}");
+            assert_eq!(bottom, row_of(low, &scale, &rows), "{low} to {high}");
+            assert!(bottom - top + 1 >= least, "{low} to {high}");
+            // 0 V is dotted where it falls.
+            if scale.contains(&0) {
+                let zero = row_of(0, &scale, &rows);
+                assert!(PANEL.step_by(4).all(|x| frame.pixel(x, zero)));
+            }
+        }
+    }
 }
 
 #[test]
-fn both_signals_take_the_range_of_the_one_that_goes_further() {
-    // 2 V, and as much with an `ADD` after it: past 5.25 V, the second alone
-    // makes both half as high.
-    for (added, middle_to_first) in [(300, 3), (320, 3), (330, 1)] {
-        let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Add, added)]));
+fn both_signals_share_one_scale() {
+    // 2 V, and what an operation makes of it: the scale holds both, so that
+    // each stands where the other shows it to be.
+    for (op, after, scale) in [
+        (Op::new(OpKind::Add, 300), 5_000, 2_000..=5_000),
+        (Op::new(OpKind::Add, -450), -2_500, -2_500..=2_000),
+        (Op::new(OpKind::Mult, 50), 1_000, 1_000..=2_000),
+        (Op::new(OpKind::Add, 800), 10_000, 2_000..=10_000),
+    ] {
+        let mut engine = ratchet_page(jack(CvChannel::One, &[op]));
         patch(&mut engine, CvChannel::One, 2_000);
-        run(&mut engine, 200);
-        let row = lit(&screen(&mut engine), 123, BEFORE);
-        assert_eq!(row, [23 - middle_to_first], "2 V, then {added} more");
+        run(&mut engine, SPAN_TICKS + 200);
+        let frame = screen(&mut engine);
+        for (rows, level) in [(BEFORE, 2_000), (AFTER, after)] {
+            let row = row_of(level, &scale, &rows);
+            // A column the dots of 0 V are not in.
+            assert_eq!(lit(&frame, 123, rows), [row], "{op:?}");
+        }
+    }
+}
+
+#[test]
+fn a_steady_level_is_a_still_line_in_the_middle() {
+    for level in [0, 3_000, 5_000, -2_500] {
+        let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+        patch(&mut engine, CvChannel::One, level);
+        run(&mut engine, SPAN_TICKS + 200);
+        // What a converter adds to it moves nothing, and no dots show when 0 V
+        // is out of sight.
+        for tick in 0..1_000 {
+            patch(&mut engine, CvChannel::One, level + [-20, 0, 20][tick % 3]);
+            run(&mut engine, 1);
+            let frame = screen(&mut engine);
+            for x in PANEL {
+                assert_eq!(lit(&frame, x, BEFORE), [23], "{level} mV, column {x}");
+            }
+        }
     }
 }
 

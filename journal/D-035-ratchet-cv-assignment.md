@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-20 (last revision, [R-new-traces](#r-new-traces)) |
+| **Date** | 2026-12-20 (last revision, [R-new-fitted-scale](#r-new-fitted-scale)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain), [R-new-traces](#r-new-traces): branch `shared-sources`, step 28 |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain), [R-new-traces](#r-new-traces), [R-new-fitted-scale](#r-new-fitted-scale): branch `shared-sources`, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -82,6 +82,12 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * the curve the operations draw, the signal after against the signal before, a point on it for the level now;
 * two upright bars, the range before and the range after, joined end to end.
 
+**The scale of the traces** ([R-new-fitted-scale](#r-new-fitted-scale)):
+
+* fixed, 0 V in the middle: ±5 V, or ±10 V once the signal goes further;
+* fitted to each signal on its own;
+* **fitted to both together**, wherever 0 V falls.
+
 **How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
 
 * `down` or the right encoder's click;
@@ -120,9 +126,10 @@ source to the next ([R-new-set-first](#r-new-set-first)).
   and after the last a blank one, `--`, until there are four. Three of them show at a time, the list scrolling to the one
   picked, its scroll bar always drawn. The values end on one vertical line, beside the signal;
 * at the right, the signal over the last four seconds, `IN` as it comes and `OUT` once through the operations, each under
-  its lowest and highest level. Both are drawn on one scale, ±5 V, or ±10 V once either goes past ±5.25 V. A column holds
-  the lowest and highest reading of 77 ms, so a pulse of a millisecond shows. For a cell that gives a number, the number
-  is written in the trace's place, before and after;
+  its lowest and highest level. Both are drawn on one scale, fitted to what the two hold
+  ([R-new-fitted-scale](#r-new-fitted-scale)): its ends are multiples of 0.5 V, a volt apart at least, and 0 V is a dotted
+  line when it falls between them. A column holds the lowest and highest reading of 77 ms, so a pulse of a millisecond
+  shows. For a cell that gives a number, the number is written in the trace's place, before and after;
 * under them, the setting's value over its range, a cursor, and under `ADD` and `MULT` a stroke for the panel's own value;
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
   left blank above others is closed up once the encoder leaves it;
@@ -174,6 +181,12 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
   alone show the rhythm of the signal; the curve says what the operations do to any signal, but not what this one does;
   the bars hold no shape either.
 * **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would touch the label, its lit box overlap it.
+* **A fitted scale rather than ±5 V or ±10 V** ([R-new-fitted-scale](#r-new-fitted-scale)). Asked for on use, to see the
+  details: the module's inputs read −3.3 to +6.7 V, which ±5 V does not hold, and ±10 V drew on half of the 15 rows.
+* **One scale for both rather than one each.** Each on its own would fill its height, and an `ADD` or a `MULT` would leave
+  the two drawings alike. The larger of the two always fills its height.
+* **Steps of 0.5 V, and a volt at least.** An exact fit would move the whole trace with every crest a little higher than
+  the last, and draw the noise of a steady level from top to bottom.
 * **Three operations in sight rather than four** ([R-new-traces](#r-new-traces)). `MODIFIERS:` takes a line, and the
   list scrolls.
 * **`MODE` always shown.** The request hides it for a setting that is on or off; none of those takes an input
@@ -292,3 +305,16 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
   goes, and `RATCHET`'s `observed` with it.
 * A level is rounded to its nearest row: rounded down, a 0 V read 2 mV under would have moved a row.
 * Tests: `crates/oc-core/tests/input_page.rs`, `crates/oc-core/src/modulation/trace.rs`.
+
+<a id="r-new-fitted-scale"></a>
+
+### R-new-fitted-scale — 2026-12-20: the traces fill their height
+
+* Asked for on use: the scale was ±5 V, or ±10 V once either signal went past ±5.25 V, so that an input swinging over the
+  whole range of the jacks, −3.3 to +6.7 V, kept half the height. It now takes nearly all of it.
+* 0 V is no longer always in sight: a level that never comes near it is drawn without its dotted line, the levels written
+  above saying where it is.
+* A level up to 50 mV past a step counts as on it, so that a steady 3 V, read a little either side, does not change the
+  scale.
+* Tests: `a_signal_fills_the_height_whatever_its_range`, `both_signals_share_one_scale`,
+  `a_steady_level_is_a_still_line_in_the_middle` (`crates/oc-core/tests/input_page.rs`).
