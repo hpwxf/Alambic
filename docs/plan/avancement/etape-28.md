@@ -899,3 +899,14 @@ Demande de l'usage : une démo des capacités d'Alambic, dans le simulateur web.
   comme prévu, aucune erreur dans la console.
 * **Réserves** : l'équilibre des voix est réglé sur des mesures, pas à l'oreille ; jamais jouée sur le module. L'export
   des patches d'une image (`cargo xtask patches export`) lit encore des apps qui jouent : un pas peut y être redessiné.
+
+## Lot 28x — le facteur de l'horloge a sa ligne
+
+Retour d'usage : sur la page de routage, `CLKx2` ne disait pas comment régler le facteur, et l'encodeur gauche semblait
+sauter sur `x2` au lieu de passer à la ligne suivante.
+
+* Une entrée qui lit l'horloge est suivie d'une ligne `RATIO x2`, comme sur la page d'une case : un cran de l'encodeur
+  gauche est toujours une ligne, le droit tourne ce qui est allumé. La ligne vient et part avec `CLK`, sans que la ligne
+  choisie ni les colonnes bougent. Le clic droit ouvre la page de l'horloge depuis les deux lignes, et on y revient.
+* `WEAVE`, ses deux entrées sur l'horloge, a huit lignes : une de plus que l'écran, la page défile.
+* L'entrée garde son facteur écrit (`CLKx2`), comme la page d'une case : il reste lisible quand sa ligne est hors écran.

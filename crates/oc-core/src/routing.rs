@@ -16,10 +16,10 @@
 //! encoder stops at the ends rather than wrapping round, so a quick turn
 //! down always lands on `OFF`, first, and one up on the last free jack.
 //!
-//! A row that reads the clock has a second place, its ratio (`CLKx4`), a
-//! detent on for the left encoder. The right switch opens the own page of the
-//! clock or of the cell the row reads ([`crate::shared::page`]), the left one
-//! leaves (journal/D-new-encoder-switches).
+//! Under a row that reads the clock (`CLKx4`) comes a line for its ratio
+//! (`RATIO x4`), as on a cell's page. The right switch opens the own page of
+//! the clock or of the cell the row reads ([`crate::shared::page`]), the left
+//! one leaves (journal/D-new-encoder-switches).
 //!
 //! Each row starts with a pictogram of the signal its port carries: a sine
 //! for a sound, a staircase for a control voltage, a pulse for a trigger
@@ -37,7 +37,7 @@ use crate::gfx::controls::{
     LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track, scroll_window,
 };
 use crate::gfx::pictogram::Pictogram;
-use crate::gfx::{Ink, Point, fill_rect};
+use crate::gfx::{Ink, Point};
 use crate::modulation::Source;
 use crate::platform::{Button, CV_CHANNELS, CvChannel};
 use crate::shared::SharedId;
@@ -81,6 +81,9 @@ pub enum RouteRow {
     Output(usize),
     /// Input port `n` of the applet.
     Input(usize),
+    /// The ratio at which input port `n` reads the module's clock: there only
+    /// while it does.
+    Ratio(usize),
 }
 
 /// What a click asks the engine to do.
@@ -95,9 +98,10 @@ pub enum RoutingOutcome {
 /// The routing page.
 #[derive(Debug, Clone, Copy)]
 pub struct RoutingPage {
+    /// The port picked, its outputs first.
     cursor: usize,
-    /// Whether the right encoder turns the ratio of the row picked, which
-    /// reads the clock, rather than what the row reads.
+    /// Whether the line picked is the ratio under the port's, while it reads
+    /// the clock, rather than the port's own.
     on_ratio: bool,
     /// The ratio the row picked last read the clock at, for it to come back
     /// to when the right encoder passes over the clock.
@@ -140,7 +144,12 @@ impl RoutingPage {
     /// The row picked.
     #[must_use]
     pub fn selected(&self, host: &AppHost) -> RouteRow {
-        Self::row(host, self.cursor)
+        let row = Self::row(host, self.cursor);
+        if self.on_ratio {
+            Self::under(host, row).unwrap_or(row)
+        } else {
+            row
+        }
     }
 
     /// What input port `port` of the applet with the focus reads.
@@ -149,21 +158,29 @@ impl RoutingPage {
         host.inputs_at(host.focus())?.source(spec.kind, spec.lane)
     }
 
-    /// The ratio the row picked reads the clock at, if it reads it.
-    fn ratio(&self, host: &AppHost) -> Option<Ratio> {
-        match self.selected(host) {
-            RouteRow::Input(port) => match Self::source(host, port)? {
-                InputSource::Clock(ratio) => Some(ratio),
-                _ => None,
-            },
-            RouteRow::Output(_) => None,
+    /// The ratio input port `port` reads the clock at, if it reads it.
+    fn ratio(host: &AppHost, port: usize) -> Option<Ratio> {
+        match Self::source(host, port)? {
+            InputSource::Clock(ratio) => Some(ratio),
+            _ => None,
         }
     }
 
-    /// Whether the right encoder turns the ratio of the row picked.
-    #[must_use]
-    pub const fn on_ratio(&self) -> bool {
-        self.on_ratio
+    /// The line under `row`: its ratio, if it reads the clock.
+    fn under(host: &AppHost, row: RouteRow) -> Option<RouteRow> {
+        match row {
+            RouteRow::Input(port) => Self::ratio(host, port).map(|_| RouteRow::Ratio(port)),
+            RouteRow::Output(_) | RouteRow::Ratio(_) => None,
+        }
+    }
+
+    /// The lines of the page: a row per port, the ratio of one that reads the
+    /// clock under it.
+    fn lines(host: &AppHost) -> impl Iterator<Item = RouteRow> + '_ {
+        (0..Self::len(host)).flat_map(|index| {
+            let row = Self::row(host, index);
+            [Some(row), Self::under(host, row)].into_iter().flatten()
+        })
     }
 
     /// Feeds one tick of the encoders' switches: the left one closes the
@@ -173,7 +190,7 @@ impl RoutingPage {
         if buttons.pressed(Button::LeftEncoder) {
             return Some(RoutingOutcome::Close);
         }
-        let RouteRow::Input(port) = self.selected(host) else {
+        let (RouteRow::Input(port) | RouteRow::Ratio(port)) = self.selected(host) else {
             return None;
         };
         Self::source(host, port)
@@ -182,22 +199,24 @@ impl RoutingPage {
             .map(RoutingOutcome::Open)
     }
 
-    /// Moves a place on, or back: from a row that reads the clock to its
-    /// ratio, else to the next row, round (journal/D-069).
+    /// Moves a line down, or up, round (journal/D-069). Kept as a port and
+    /// the line of it rather than a place among the lines: these come and go
+    /// as a host plugs the inputs.
     fn walk(&mut self, step: i32, host: &AppHost) {
-        let on = step > 0;
-        if self.on_ratio == on || self.ratio(host).is_none() {
+        let down = step > 0;
+        let has_ratio = |port| Self::under(host, Self::row(host, port)).is_some();
+        if self.on_ratio == down || !has_ratio(self.cursor) {
             self.cursor = Walk::round(Self::len(host)).moved(self.cursor, step);
             self.ratio = Ratio::ONE;
-            // From the next row, its ratio comes first.
-            self.on_ratio = !on && self.ratio(host).is_some();
+            // A port is entered by its last line from below.
+            self.on_ratio = !down && has_ratio(self.cursor);
         } else {
-            self.on_ratio = on;
+            self.on_ratio = down;
         }
     }
 
-    /// Feeds one tick of encoder movement: the left one picks a row, or the
-    /// ratio of one, wrapping; the right one turns it by as many steps.
+    /// Feeds one tick of encoder movement: the left one picks a line,
+    /// wrapping; the right one turns it by as many steps.
     pub fn update(&mut self, deltas: [i8; 2], host: &mut AppHost) {
         if Self::len(host) == 0 {
             return;
@@ -209,15 +228,7 @@ impl RoutingPage {
         if turns == 0 {
             return;
         }
-        if self.on_ratio
-            && let RouteRow::Input(port) = Self::row(host, self.cursor)
-            && let Some(ratio) = self.ratio(host)
-        {
-            let turned = InputSource::Clock(ratio.stepped(i32::from(turns)));
-            let _ = host.set_input(host.focus(), port, turned);
-            return;
-        }
-        match Self::row(host, self.cursor) {
+        match self.selected(host) {
             RouteRow::Output(port) => {
                 for _ in 0..turns.unsigned_abs() {
                     Self::step_output(host, port, i32::from(turns.signum()));
@@ -226,6 +237,12 @@ impl RoutingPage {
             RouteRow::Input(port) => {
                 self.on_ratio = false;
                 Self::step_input(host, port, i32::from(turns), &mut self.ratio);
+            }
+            RouteRow::Ratio(port) => {
+                if let Some(ratio) = Self::ratio(host, port) {
+                    let turned = InputSource::Clock(ratio.stepped(i32::from(turns)));
+                    let _ = host.set_input(host.focus(), port, turned);
+                }
             }
         }
     }
@@ -271,10 +288,10 @@ impl RoutingPage {
         let _ = host.set_input(position, port, next);
     }
 
-    /// First row shown, so that the one picked stays on screen.
-    const fn first_visible(self, len: usize) -> usize {
+    /// First of `len` lines shown, so that `picked` stays on screen.
+    const fn first_visible(picked: usize, len: usize) -> usize {
         let last_start = len.saturating_sub(VISIBLE);
-        let first = self.cursor.saturating_sub(VISIBLE - 1);
+        let first = picked.saturating_sub(VISIBLE - 1);
         if first < last_start {
             first
         } else {
@@ -282,26 +299,60 @@ impl RoutingPage {
         }
     }
 
-    /// The pictogram of the signal the port of `row` carries.
-    fn pictogram(host: &AppHost, row: RouteRow) -> Pictogram {
+    /// The pictogram of the signal the port of `row` carries, none for a
+    /// ratio: a setting of the line over it.
+    fn pictogram(host: &AppHost, row: RouteRow) -> Option<Pictogram> {
         let app = host.focused();
         match row {
-            RouteRow::Output(port) => app
-                .output_ports()
-                .get(port)
-                .map_or(PortSignal::Cv, Port::signal)
-                .pictogram(),
-            RouteRow::Input(port) => app
-                .input_ports()
-                .get(port)
-                .map_or(InputKind::Cv, |port| port.kind)
-                .pictogram(),
+            RouteRow::Output(port) => Some(
+                app.output_ports()
+                    .get(port)
+                    .map_or(PortSignal::Cv, Port::signal)
+                    .pictogram(),
+            ),
+            RouteRow::Input(port) => Some(
+                app.input_ports()
+                    .get(port)
+                    .map_or(InputKind::Cv, |port| port.kind)
+                    .pictogram(),
+            ),
+            RouteRow::Ratio(_) => None,
         }
     }
 
-    /// Draws the title, the applet's name, and a row per port: the
+    /// The name, the arrow and the value of `row`.
+    fn texts(host: &AppHost, row: RouteRow) -> (&'static str, &'static str, TextBuf<16>) {
+        let app = host.focused();
+        match row {
+            RouteRow::Output(port) => {
+                let route = host.route_at(host.focus());
+                let jack = route
+                    .and_then(|route| route.output(port))
+                    .map_or("OFF", |jack| OUTPUTS[jack.index()]);
+                (app.output_ports()[port].name(), "->", text_of(jack))
+            }
+            RouteRow::Input(port) => {
+                let ports = app.input_ports();
+                let spec = ports[port];
+                let text = match Self::source(host, port) {
+                    Some(InputSource::Off) => rest_text(ports, &spec),
+                    source => source_text(host, spec.kind, source),
+                };
+                (spec.name, "<-", text)
+            }
+            RouteRow::Ratio(port) => {
+                let mut text = TextBuf::new();
+                if let Some(ratio) = Self::ratio(host, port) {
+                    let _ = write!(text, "{ratio}");
+                }
+                (RATIO_NAME, "", text)
+            }
+        }
+    }
+
+    /// Draws the title, the applet's name, and a line per port: the
     /// pictogram of its signal, its name, then where it goes or where it
-    /// comes from.
+    /// comes from; under one that reads the clock, its ratio.
     pub fn render(&self, frame: &mut FrameBuffer, host: &AppHost) {
         frame.clear();
         let app = host.focused();
@@ -309,8 +360,12 @@ impl RoutingPage {
         let _ = core::fmt::Write::write_fmt(&mut title, format_args!("ROUTE {}", app.name()));
         draw_title(frame, title.as_str());
 
-        let len = Self::len(host);
-        let first = self.first_visible(len);
+        let selected = self.selected(host);
+        let len = Self::lines(host).count();
+        let picked = Self::lines(host)
+            .position(|row| row == selected)
+            .unwrap_or(0);
+        let first = Self::first_visible(picked, len);
         let rows = i32::try_from(VISIBLE).unwrap_or(1);
         if len > VISIBLE {
             scroll_window(
@@ -333,8 +388,6 @@ impl RoutingPage {
                 shown * ROW_HEIGHT,
             );
         }
-        let route = host.route_at(host.focus());
-        let inputs = host.inputs_at(host.focus());
         // The arrows and the jacks in two columns right of the longest
         // name, so that every row reads the same way whatever the names.
         let longest = app
@@ -342,66 +395,40 @@ impl RoutingPage {
             .iter()
             .map(Port::name)
             .chain(app.input_ports().iter().map(|port| port.name))
+            // Counted before there is one, so that the columns stay put as a
+            // trigger input is turned past the clock.
+            .chain(
+                app.input_ports()
+                    .iter()
+                    .any(|port| port.kind == InputKind::Trigger)
+                    .then_some(RATIO_NAME),
+            )
             .map(|name| FONT_5X8.width_of(name))
             .max()
             .unwrap_or(0);
         let arrow_column = TEXT_INSET + longest + COLUMN_GAP;
         let jack_column = arrow_column + ARROW_WIDTH + COLUMN_GAP;
-        for (slot, index) in (first..len).take(VISIBLE).enumerate() {
-            let top = (FIRST_ROW + i32::try_from(slot).unwrap_or(0)) * ROW_HEIGHT;
-            let picked = index == self.cursor;
-            if picked {
+        let shown = Self::lines(host).skip(first).take(VISIBLE);
+        for (slot, row) in (FIRST_ROW..).zip(shown) {
+            let top = slot * ROW_HEIGHT;
+            let (style, ink) = if row == selected {
                 row_highlight(frame, top, ROW_HEIGHT, Ink::Lit);
-            }
-            let style = if picked {
-                TextStyle::dark(&FONT_5X8)
+                (TextStyle::dark(&FONT_5X8), Ink::Dark)
             } else {
-                TextStyle::lit(&FONT_5X8)
+                (TextStyle::lit(&FONT_5X8), Ink::Lit)
             };
-            let row = Self::row(host, index);
-            let ink = if picked { Ink::Dark } else { Ink::Lit };
-            let pictogram = Self::pictogram(host, row);
-            pictogram.draw(
-                frame,
-                Point::new(PICTOGRAM_INSET, top + BASELINE - pictogram.height()),
-                ink,
-            );
-            let (name, arrow, jack) = match row {
-                RouteRow::Output(port) => (
-                    app.output_ports()[port].name(),
-                    "->",
-                    text_of(
-                        route
-                            .and_then(|route| route.output(port))
-                            .map_or("OFF", |jack| OUTPUTS[jack.index()]),
-                    ),
-                ),
-                RouteRow::Input(port) => {
-                    let ports = app.input_ports();
-                    let spec = ports[port];
-                    let source = inputs.and_then(|inputs| inputs.source(spec.kind, spec.lane));
-                    let text = match source {
-                        Some(InputSource::Off) => rest_text(ports, &spec),
-                        source => source_text(host, spec.kind, source),
-                    };
-                    (spec.name, "<-", text)
-                }
-            };
-            text::draw(
-                frame,
-                name,
-                Point::new(TEXT_INSET, top),
-                style.proportional(),
-            );
-            text::draw(frame, arrow, Point::new(arrow_column, top), style);
-            text::draw(frame, jack.as_str(), Point::new(jack_column, top), style);
-            if picked
-                && self.on_ratio
-                && let Some(ratio) = self.ratio(host)
-            {
-                let name = FONT_5X8.width_of(CLOCK_NAME);
-                draw_turned(frame, ratio, Point::new(jack_column + name, top));
+            if let Some(pictogram) = Self::pictogram(host, row) {
+                pictogram.draw(
+                    frame,
+                    Point::new(PICTOGRAM_INSET, top + BASELINE - pictogram.height()),
+                    ink,
+                );
             }
+            let (name, arrow, value) = Self::texts(host, row);
+            let name_style = style.proportional();
+            text::draw(frame, name, Point::new(TEXT_INSET, top), name_style);
+            text::draw(frame, arrow, Point::new(arrow_column, top), style);
+            text::draw(frame, value.as_str(), Point::new(jack_column, top), style);
         }
     }
 }
@@ -412,18 +439,12 @@ impl Default for RoutingPage {
     }
 }
 
-/// Draws `ratio` at `at` as what the right encoder turns: alone lit on its
-/// row's inverse video.
-fn draw_turned(frame: &mut FrameBuffer, ratio: Ratio, at: Point) {
-    let mut shown = TextBuf::<8>::new();
-    let _ = write!(shown, "{ratio}");
-    let width = FONT_5X8.width_of(shown.as_str()) + 1;
-    fill_rect(frame, at.x, at.y, width, ROW_HEIGHT, Ink::Dark);
-    text::draw(frame, shown.as_str(), at, TextStyle::lit(&FONT_5X8));
-}
-
 /// How the clock is named, its ratio after it.
 const CLOCK_NAME: &str = "CLK";
+
+/// The name of the line under a row that reads the clock, as on a cell's
+/// page ([`crate::shared::cell::CellLine::Ratio`]).
+const RATIO_NAME: &str = crate::shared::cell::CellLine::Ratio.label();
 
 /// The most an input can read: nothing, the four jacks of its kind, the
 /// clock and its reset, every lane of every instance, and every cell.
@@ -749,7 +770,11 @@ mod tests {
             (RouteRow::Input(0), Pictogram::TRIGGER, "TRIG"),
         ];
         for (row, pictogram, name) in rows {
-            assert_eq!(RoutingPage::pictogram(&host, row), pictogram, "{name}");
+            assert_eq!(
+                RoutingPage::pictogram(&host, row),
+                Some(pictogram),
+                "{name}"
+            );
         }
     }
 

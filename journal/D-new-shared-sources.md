@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-20 (last revision, [R8](#r8)) |
+| **Date** | 2026-12-20 (last revision, [R9](#r9)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -177,8 +177,8 @@ it on this tick, itself and those after it on the previous one.
   operations make of it, in place of the signal ([R2](#r2), [R7](#r7), [R8](#r8));
 * the submenu is the applet's, so it asks through the host's pool (`AssignPool`), which the engine reads after the
   update. The left click no longer fires `RATCHET`'s burst while its submenu is open;
-* on the routing page, the ratio of a `CLK` row is a place of its own for the left encoder, after the row's source. The
-  page the right click opened comes back to the same row (D-046);
+* on the routing page, the ratio of a `CLK` row is a line of its own under it, as on a cell's page ([R9](#r9)). The page
+  the right click opened comes back to the same line (D-046);
 * a clock that reads a slot's port is a link of that slot, listed by `REPLACE` before the slot's applet is replaced
   (D-048) ([R1](#r1)).
 
@@ -367,3 +367,10 @@ operation counts in the setting's unit, so all four serve. The cell's page opens
 ### R8 — 2026-12-20: a number before and after its operations
 
 Follows D-035's revision of the same day: `IN 16` and `OUT 8`, where a level has its traces; `=8` alone until then.
+
+<a id="r9"></a>
+
+### R9 — 2026-12-20: `RATIO` on the routing page too
+
+Follows D-046's revision of the same day: a row of the routing page that reads the clock has the line `RATIO` a cell's
+setting has, in place of a second place on the row.

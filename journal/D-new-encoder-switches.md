@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-new-encoder-switches |
-| **Date** | 2026-12-19 (last revision, [R2](#r2)) |
+| **Date** | 2026-12-20 (last revision, [R3](#r3)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1), [R2](#r2) and the fixes of each review in commits of their own |
+| **Commits** | branch `shared-sources`, step 28: this entry, its revisions of the others, the tests and the code in one commit; [R1](#r1) to [R3](#r3) and the fixes of each review in commits of their own |
 | **Relations** | reverses D-054's "the left switch acts where the left encoder picks" ([R-new-global-left](D-054-global-settings-page.md#r-new-global-left)); revises D-021 (the menu), D-026 (`SETUP`), D-027 (the calibration wizard), D-035 (the assignment submenu), D-046 (the routing page), D-048 (`REPLACE`), D-060 (`PATCHES` and its name editor) and D-new-shared-sources; completes D-069, which says where the left encoder stops; keeps the click on release of D-049 |
 
 ## 1. Context
@@ -44,8 +44,8 @@ removed.
 **A row that reads the clock, on the routing page,** whose right click turned the ratio:
 
 * the right click still goes to the ratio, the clock's page opened otherwise;
-* **the ratio is a place of its own for the left encoder**, a detent after the row's source;
-* a row more for each ratio.
+* the ratio is a place of its own for the left encoder, a detent after the row's source: taken first;
+* **a line more for each ratio**, under the row ([R3](#r3)).
 
 **Leaving the calibration wizard,** which the left switch had never done:
 
@@ -120,8 +120,10 @@ submenu, which is the applet's, is closed on the release.
   and the pages without one (the routing page, a source's) are left the same way. The lists are a line shorter.
 * **`CANCEL` kept rather than removed with it** ([R1](#r1)). `REPLACE` asks what to do with the links of the applet that
   goes, and opens on `CANCEL` so that a click by habit changes nothing; in the name editor it stands beside `RENAME`.
-* **The ratio as a place of the left encoder rather than a mode of the right click.** The right click opens what a row
-  reads, the clock included. A place is also seen: the ratio alone is lit, and the next detent leaves it.
+* **The ratio on a line rather than a mode of the right click.** The right click opens what a row reads, the clock
+  included.
+* **A line of its own rather than a second place on the row** ([R3](#r3)). Tried first, the second place did not show
+  how the ratio is turned, and the left encoder seemed to jump rather than go to the next line.
 * **The wizard asks rather than leaves at once.** A measurement takes a meter or a cable and minutes; a click by habit
   must not drop it. `SETUP` does not ask: its draft is a few detents, and D-026 chose to have no confirmation there.
 * **Back to the page it was opened from rather than to the applet.** Leaving goes up one level everywhere, so two
@@ -160,3 +162,11 @@ submenu, which is the applet's, is closed on the release.
 
 Follows D-035's revision of the same day. An operation has a kind and a value on one line: the right click goes from the
 first to the second, the left one comes back, then closes the submenu. The rule is the same, two clicks undo two clicks.
+
+<a id="r3"></a>
+
+### R3 — 2026-12-20: a detent of the left encoder is a line, ratios included
+
+Follows D-046's revision of the same day ([R-new-ratio-line](D-046-simultaneous-applets-and-routing.md#r-new-ratio-line)):
+on the routing page, a ratio was a second place on its row, the only one the left encoder found on a line already
+picked. It has a line of its own.

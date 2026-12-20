@@ -17,7 +17,7 @@ use oc_core::apps::melody::MelodyApp;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::{AppId, InputSource};
 use oc_core::buttons::LONG_PRESS_TICKS;
-use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS};
+use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use oc_core::gfx::controls::LIST_LEFT;
 use oc_core::global::GlobalLine;
 use oc_core::modulation::{Assign, AssignLine, Source};
@@ -193,9 +193,12 @@ fn no_page_ends_on_a_line_that_only_leaves() {
 /// How many lines of `frame` are in inverse video, under the title: their
 /// band starts left of their text.
 fn picked_lines(frame: &FrameBuffer) -> usize {
-    (1..ROWS)
-        .filter(|row| (0..ROW_HEIGHT).all(|y| frame.pixel(LIST_LEFT, row * ROW_HEIGHT + y)))
-        .count()
+    (1..ROWS).filter(|row| is_picked(frame, *row)).count()
+}
+
+/// Whether line `row` of `frame` is in inverse video.
+fn is_picked(frame: &FrameBuffer, row: i32) -> bool {
+    (0..ROW_HEIGHT).all(|y| frame.pixel(LIST_LEFT, row * ROW_HEIGHT + y))
 }
 
 #[test]
@@ -261,9 +264,24 @@ fn on_the_clock_row(input: InputSource) -> MockEngine {
     engine
 }
 
+/// What the routing page of `engine` has picked.
+fn picked(engine: &MockEngine) -> RouteRow {
+    engine.routing_page().selected(engine.apps())
+}
+
+/// The screen line drawn in inverse video, the only one.
+fn band(engine: &mut MockEngine) -> i32 {
+    run(engine, FRAME_TICKS);
+    let frame = engine.frame();
+    assert_eq!(picked_lines(frame), 1);
+    (1..ROWS)
+        .find(|row| is_picked(frame, *row))
+        .expect("a line picked")
+}
+
 #[test]
-fn the_left_encoder_reaches_the_ratio_of_a_row_that_reads_the_clock() {
-    let ratio = |engine: &MockEngine| {
+fn the_ratio_of_a_clock_row_is_the_line_under_it() {
+    let read = |engine: &MockEngine| {
         let spec = engine.apps().focused().input_ports()[0];
         engine
             .apps()
@@ -273,55 +291,45 @@ fn the_left_encoder_reaches_the_ratio_of_a_row_that_reads_the_clock() {
     };
     let times = |pulses| InputSource::Clock(Ratio::times(pulses).unwrap());
 
+    // RATCHET's two outputs, then its CLOCK.
     let mut engine = on_the_clock_row(times(1));
-    assert!(
-        !engine.routing_page().on_ratio(),
-        "what the row reads first"
-    );
-    // A detent on: the ratio, the same row.
+    assert_eq!(band(&mut engine), 3);
+    // A detent on: the next line, its ratio, which the right encoder turns.
     turn(&mut engine, 0, 1);
-    assert!(engine.routing_page().on_ratio());
-    let row = |engine: &MockEngine| engine.routing_page().selected(engine.apps());
-    assert_eq!(row(&engine), RouteRow::Input(0));
+    assert_eq!(picked(&engine), RouteRow::Ratio(0));
+    assert_eq!(band(&mut engine), 4);
     turn(&mut engine, 1, 3);
-    assert_eq!(ratio(&engine), Some(times(4)));
-    // Another: the next row. And back: the ratio, then what the row reads.
+    assert_eq!(read(&engine), Some(times(4)));
+    assert_eq!(picked(&engine), RouteRow::Ratio(0));
+    // Then the first line, round; and back up through the same ones.
     turn(&mut engine, 0, 1);
-    assert!(!engine.routing_page().on_ratio());
-    assert_ne!(row(&engine), RouteRow::Input(0));
+    assert_eq!(picked(&engine), RouteRow::Output(0));
+    assert_eq!(band(&mut engine), 1);
     turn(&mut engine, 0, -1);
-    assert!(engine.routing_page().on_ratio());
-    assert_eq!(row(&engine), RouteRow::Input(0));
+    assert_eq!(picked(&engine), RouteRow::Ratio(0));
     turn(&mut engine, 0, -1);
-    assert!(!engine.routing_page().on_ratio());
-    assert_eq!(row(&engine), RouteRow::Input(0));
+    assert_eq!(picked(&engine), RouteRow::Input(0));
     turn(&mut engine, 1, 1);
-    assert_eq!(ratio(&engine), Some(InputSource::ClockReset), "the source");
+    assert_eq!(read(&engine), Some(InputSource::ClockReset), "the source");
 
-    // A row that reads a jack has no such place, and a fast turn counts it
-    // where there is one: round the page, back where it started.
-    let mut engine = on_the_clock_row(InputSource::Jack(0));
-    turn(&mut engine, 0, 1);
-    assert!(!engine.routing_page().on_ratio());
-    assert_ne!(row(&engine), RouteRow::Input(0));
-    let mut engine = on_the_clock_row(times(1));
-    let app = engine.apps().focused();
-    let places = app.output_ports().len() + app.input_ports().len() + 1;
-    turn(&mut engine, 0, i8::try_from(places).unwrap());
-    assert_eq!(row(&engine), RouteRow::Input(0));
-    assert!(!engine.routing_page().on_ratio());
+    // A row that reads anything else has no such line.
+    for source in [InputSource::Jack(0), InputSource::ClockReset] {
+        let mut engine = on_the_clock_row(source);
+        turn(&mut engine, 0, 1);
+        assert_eq!(picked(&engine), RouteRow::Output(0));
+    }
 
-    // Come back to from below, a row that reads a jack is on its source, and
-    // stays there as it is turned to the clock, then past it.
+    // Come back to from the line under it, a row that reads a jack is turned
+    // to the clock, then past it, its ratio passed over.
     let mut engine = on_the_clock_row(InputSource::Jack(3));
     turn(&mut engine, 0, 1);
     turn(&mut engine, 0, -1);
-    assert_eq!(row(&engine), RouteRow::Input(0));
-    assert!(!engine.routing_page().on_ratio());
+    assert_eq!(picked(&engine), RouteRow::Input(0));
     turn(&mut engine, 1, 1);
-    assert_eq!(ratio(&engine), Some(times(1)));
+    assert_eq!(read(&engine), Some(times(1)));
+    assert_eq!(picked(&engine), RouteRow::Input(0));
     turn(&mut engine, 1, 1);
-    assert_eq!(ratio(&engine), Some(InputSource::ClockReset));
+    assert_eq!(read(&engine), Some(InputSource::ClockReset));
 
     // Nor does a ratio left under the encoder outlive the clock it was of: a
     // host gives the row a jack meanwhile.
@@ -331,14 +339,69 @@ fn the_left_encoder_reaches_the_ratio_of_a_row_that_reads_the_clock() {
         .apps_mut()
         .set_input(0, 0, InputSource::Jack(3))
         .unwrap();
+    assert_eq!(picked(&engine), RouteRow::Input(0));
+    assert_eq!(band(&mut engine), 3);
     turn(&mut engine, 1, 1);
     turn(&mut engine, 1, 1);
-    assert_eq!(ratio(&engine), Some(InputSource::ClockReset));
+    assert_eq!(read(&engine), Some(InputSource::ClockReset));
+}
+
+/// `WEAVE`, its two inputs on the clock: eight lines, one more than the page
+/// shows at once.
+#[test]
+fn every_line_of_the_routing_page_comes_on_screen_ratios_included() {
+    let mut engine = running(AppId::Weave);
+    for port in [0, 1] {
+        engine
+            .apps_mut()
+            .set_input(0, port, InputSource::Clock(Ratio::ONE))
+            .unwrap();
+    }
+    open_routing(&mut engine);
+    let lines: Vec<RouteRow> = (0..4)
+        .map(RouteRow::Output)
+        .chain((0..2).flat_map(|port| [RouteRow::Input(port), RouteRow::Ratio(port)]))
+        .collect();
+    for (index, line) in lines.iter().enumerate() {
+        assert_eq!(picked(&engine), *line);
+        let shown = i32::try_from(index).unwrap() + 1;
+        assert_eq!(band(&mut engine), shown.min(ROWS - 1), "{line:?}");
+        turn(&mut engine, 0, 1);
+    }
+    assert_eq!(picked(&engine), lines[0], "round");
+    // A quick turn counts the same lines.
+    turn(&mut engine, 0, 7);
+    assert_eq!(picked(&engine), lines[7]);
+}
+
+/// `ENTROPIC`, every name of its ports shorter than `RATIO`.
+#[test]
+fn the_columns_stay_put_as_an_input_is_turned_onto_the_clock() {
+    let outputs = |source| {
+        let mut engine = running(AppId::Entropic);
+        engine.apps_mut().set_input(0, 0, source).unwrap();
+        open_routing(&mut engine);
+        let rows = i32::try_from(engine.apps().focused().output_ports().len()).unwrap();
+        turn(&mut engine, 0, i8::try_from(rows).unwrap());
+        assert_eq!(picked(&engine), RouteRow::Input(0));
+        assert_eq!(band(&mut engine), rows + 1);
+        // Right of the mark of the slot, the rows of the outputs.
+        let frame = engine.frame();
+        let line = |y| {
+            let dot = |x| if frame.pixel(x, y) { '#' } else { '.' };
+            (LIST_LEFT..WIDTH_I32).map(dot).collect::<String>()
+        };
+        let lines = (ROW_HEIGHT..(rows + 1) * ROW_HEIGHT).map(line);
+        lines.collect::<Vec<String>>()
+    };
+    let on_a_jack = outputs(InputSource::Jack(3));
+    assert!(on_a_jack.iter().any(|line| line.contains('#')));
+    assert_eq!(on_a_jack, outputs(InputSource::Clock(Ratio::ONE)));
 }
 
 #[test]
-fn the_right_switch_opens_what_a_row_reads_from_either_of_its_places() {
-    for detents in [0, 1] {
+fn the_right_switch_opens_the_clock_from_a_row_and_from_its_ratio() {
+    for (detents, line) in [(0, RouteRow::Input(0)), (1, RouteRow::Ratio(0))] {
         let mut engine = on_the_clock_row(InputSource::Clock(Ratio::ONE));
         turn(&mut engine, 0, detents);
         right(&mut engine);
@@ -346,7 +409,7 @@ fn the_right_switch_opens_what_a_row_reads_from_either_of_its_places() {
         assert_eq!(engine.shared_page().shown(), Some(SharedId::Clock));
         left(&mut engine);
         assert!(engine.routing_is_open());
-        assert_eq!(engine.routing_page().on_ratio(), detents == 1);
+        assert_eq!(picked(&engine), line);
     }
     // Nothing to enter on a jack.
     let mut engine = on_the_clock_row(InputSource::Jack(0));

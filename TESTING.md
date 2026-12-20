@@ -1648,8 +1648,9 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 
 1. The internal clock: `RATCHET` in slot 1, `BRST` on A, a scope on it. Its
    routing page (long `up`): `CLOCK` turned past `TR4` reads `CLKx1`, then
-   `RST`. On `CLK`, the left encoder's next detent lights `x1`; turned to
-   `x4`, A gives eight bursts a second, with nothing plugged into `TR1`.
+   `RST`. On `CLK`, a line `RATIO x1` comes under the row, and goes on `RST`.
+   The left encoder's next detent picks it; turned to `x4`, A gives eight
+   bursts a second, with nothing plugged into `TR1`.
 2. The clock's page from there: the right click on the row opens `CLK`; `BPM`
    turned from 120 to 60 halves what A gives as it turns. The left click
    comes back to `RATCHET`'s routing page, the same row picked, and another to

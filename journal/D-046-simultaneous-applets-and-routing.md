@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-19 (last revision, [R-new-routing-left](#r-new-routing-left)) |
+| **Date** | 2026-12-19 (last revision, [R-new-ratio-line](#r-new-ratio-line)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line): branch `shared-sources` |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
 
 ## 1. Context
@@ -120,15 +120,16 @@ D-024).
 common place, as wide as the scroll bar (`SCROLL_WIDTH`): the focus across the width, a dot for a slot running an
 applet, nothing for `-`; on the routing page too. The title is at `LIST_LEFT` on every app.
 
-**The routing page** ([R5](#r5), [R12](#r12), [R15](#r15)): an engine screen (`oc_core::routing`), `ROUTE <APP>`,
-one row per port, outputs then inputs; the left encoder picks the row (wrapping), the right one turns the value and
-stops at both ends. An output goes `OFF`, then the free jacks; an input goes `OFF`, showing its `Rest` (`OFF`,
-`OPEN`, `=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, the cells that give a level, the instances'
-ports (D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). On a row that reads the clock, its ratio is drawn after it (`CLKx4`),
-a place of its own for the left encoder, the next one after the row's source, the ratio then lit alone and turned by
-the right encoder. The right click opens the page of the clock or the cell read, which comes back to the same row; the
-left one closes the routing page (D-new-encoder-switches, [R-new-routing-left](#r-new-routing-left)). A pictogram of the signal heads each row (`gfx::pictogram`): a sine for `Audio`, a
-staircase for `Cv`, a pulse for a trigger input.
+**The routing page** ([R5](#r5), [R12](#r12), [R15](#r15)): an engine screen (`oc_core::routing`), `ROUTE <APP>`, one
+row per port, outputs then inputs; the left encoder picks the row (wrapping), the right one turns the value and stops
+at both ends. An output goes `OFF`, then the free jacks; an input goes `OFF`, showing its `Rest` (`OFF`, `OPEN`,
+`=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, the cells that give a level, the instances' ports
+(D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). A row that reads the clock names
+its ratio (`CLKx4`) and has a line of its own under it to turn it, `RATIO x4`, there only while it does, as on a
+cell's page ([R-new-ratio-line](#r-new-ratio-line)). The right click opens the page of the clock or the cell read,
+from the ratio's line too, and the page comes back to the same line; the left one closes the routing page
+(D-new-encoder-switches, [R-new-routing-left](#r-new-routing-left)). A pictogram of the signal heads each row
+(`gfx::pictogram`): a sine for `Audio`, a staircase for `Cv`, a pulse for a trigger input.
 
 **The probe** ([R6](#r6), [R10](#r10)): requests on an app name a target (`Target::App`, `Target::Instance`);
 `ListInstances`, `Focus`, `SetRoute`, `SetInput`; `SelectApp` names a slot. The CLI and the web page follow (`@N`,
@@ -345,3 +346,16 @@ page or patches.
   ratio. The right click now opens, the left one leaves (D-new-encoder-switches), so the ratio is reached by the left
   encoder instead: a detent after the source of a row that reads the clock, one before the next row. Back from the next
   row, the ratio comes first.
+
+<a id="r-new-ratio-line"></a>
+
+### R-new-ratio-line — 2026-12-20: a ratio has its own line
+
+* Reported in use: `CLKx2` did not show how its ratio is turned, and the left encoder seemed to jump onto `x2` rather
+  than go to the next line. A row held two places, seen only once the second was lit.
+* A row that reads the clock is now followed by a line, `RATIO x2`, which a detent of the left encoder picks as any
+  other. The page of a cell already did so ([R2](D-new-shared-sources.md#r2) of D-new-shared-sources).
+* The line comes and goes as the input is turned onto the clock and off it; the row picked stays picked. The columns do
+  not move: they always leave room for `RATIO` on an applet with a trigger input.
+* The row still names the ratio, as everywhere an input is named, and as a cell's page does.
+* `RoutingPage::on_ratio` goes; `RouteRow::Ratio` names the line.

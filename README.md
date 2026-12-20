@@ -178,10 +178,10 @@ round: a quick turn down lands on `OFF`, one up on the last free jack.
 * **A trigger input also reads the module's clock**, after the jacks: `CLK`
   with a ratio, `x4` for four pulses a beat, `/4` for one every four beats,
   from `/64` to `x24`, then `RST`, the clock's reset
-  ([the clock](#the-modules-clock)). On a `CLK` row the ratio is a place of
-  its own: the left encoder's next detent lights it, and the right one then
-  turns it. The right click opens the clock's settings, and the left click
-  there comes back to the row.
+  ([the clock](#the-modules-clock)). While an input reads `CLK`, a line for
+  its ratio, `RATIO x4`, comes under it, which the right encoder turns. The
+  right click on either opens the clock's settings, and the left click there
+  comes back to the line it left.
 * **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G8`:
   those in use before the ports, the first free one, `G3:NEW`, at the end.
   The right click on such a row opens the cell's page.
