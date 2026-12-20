@@ -964,8 +964,9 @@ top edge shows the interval halved (and so do the repeats once the page is
 closed, by the left encoder's click), and at the bottom the cursor leaves the
 stroke that marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
 (a new `--` appears below), click it: the highlight goes to the value; turn it
-to `x0.50`: `IN` stays at +1 V, the whole of `OUT` comes down to +0.5 V, the
-interval about 71 ms.
+to `x0.50`: `IN` still reads +1.0, the whole of `OUT` comes down to +0.5, the
+interval about 71 ms. Both lines may move as it turns, for they share a scale
+fitted to the two.
 Click the left encoder: the highlight is back on `MULT`, the page still open.
 On the next line, `MAX` at +0.50V: still about 71 ms whatever the volt
 above. Turn both back to `--`, the lines closing up, and `MODE` to `MULT`
@@ -975,9 +976,12 @@ operations: no fifth line is offered, the list shows three of them and scrolls
 to the fourth, the bar at its left following. Then, none left and back to
 `ADD`, put an LFO on `CV2` and reopen the page: its wave enters from the right
 and fills the width in 4 s, its lowest and highest level written over it. It
-fills the height too, less half a volt at either end, whether the LFO swings
-over the inputs' whole range or over a volt. A steady level is a still line near
-the middle: note if it trembles.
+fills the height too: all of it but a row or two for an LFO over the inputs'
+whole range, at least half for one that swings over a volt (reopen the page
+after changing its level: the scale narrows only 8 to 16 s later). Slow the LFO
+down to a cycle of 8 s: once the first is over, the scale, which the dotted 0 V
+line shows, stays put. A steady level is a still line about the middle, up to a
+quarter of the height off it: note if it trembles or jumps.
 Add `MAX` at +1.00V: the crests of `OUT` are cut flat, its highest level reads
 +1.0. Halve the LFO's level (or change its waveform to a narrower one): within
 4 s the levels of `IN` follow. With a trigger of a few milliseconds in place of

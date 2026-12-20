@@ -20,6 +20,11 @@ pub const COLUMNS: usize = 52;
 /// of an LFO down to a quarter of a hertz.
 pub const COLUMN_MICROS: u32 = 77_000;
 
+/// The columns of a stretch, about eight seconds: the scale counts the levels
+/// of the stretch under way and of the one before, so that a signal slower
+/// than the trace does not change it all along.
+const STRETCH: usize = 2 * COLUMNS;
+
 /// The lowest and the highest of some levels, or of none. Small, for a trace
 /// holds many: in 16 bits, the ±10 V an input is worth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +141,8 @@ pub struct Trace {
     /// Each at its rank modulo [`COLUMNS`], [`Swing::NONE`] for one nothing
     /// was read in, or that no drawing saw.
     columns: [Swing; COLUMNS],
+    /// What was read in the [`STRETCH`] under way, then in the one before.
+    stretches: [Swing; 2],
 }
 
 impl Trace {
@@ -146,6 +153,7 @@ impl Trace {
             of: None,
             rank: 0,
             columns: [Swing::NONE; COLUMNS],
+            stretches: [Swing::NONE; 2],
         }
     }
 
@@ -157,8 +165,17 @@ impl Trace {
         if self.of != Some(of) || readings.rank < self.rank {
             self.of = Some(of);
             self.columns.fill(Swing::NONE);
+            self.stretches = [Swing::NONE; 2];
             self.rank = readings.rank;
         }
+        let [under_way, _] = self.stretches;
+        match readings.rank / STRETCH - self.rank / STRETCH {
+            0 => {}
+            1 => self.stretches = [Swing::NONE, under_way],
+            _ => self.stretches = [Swing::NONE; 2],
+        }
+        let [under_way, _] = &mut self.stretches;
+        *under_way = under_way.with(readings.previous).with(readings.current);
         let gone = (readings.rank - self.rank).min(COLUMNS);
         for back in 0..gone {
             self.columns[(readings.rank - back) % COLUMNS] = Swing::NONE;
@@ -183,6 +200,14 @@ impl Trace {
             .iter()
             .fold(Swing::NONE, |all, &column| all.with(column))
     }
+
+    /// What the scale makes room for: the levels of the columns, and those of
+    /// the eight to sixteen seconds up to now.
+    #[must_use]
+    pub fn reach(&self) -> Swing {
+        let [under_way, before] = self.stretches;
+        under_way.with(before)
+    }
 }
 
 impl Default for Trace {
@@ -196,7 +221,7 @@ mod tests {
     extern crate std;
     use std::vec::Vec;
 
-    use super::{COLUMN_MICROS, COLUMNS, Readings, Swing, Trace, Traced};
+    use super::{COLUMN_MICROS, COLUMNS, Readings, STRETCH, Swing, Trace, Traced};
     use crate::modulation::Assign;
     use crate::modulation::ops::{Op, OpKind, Ops};
     use crate::modulation::pool::Owner;
@@ -251,6 +276,7 @@ mod tests {
         let columns: Vec<_> = trace.columns().collect();
         assert_eq!(columns[COLUMNS - 2].ends(), Some((100, 900)));
         assert_eq!(columns[COLUMNS - 1], Swing::at(500));
+        assert_eq!(trace.reach().ends(), Some((100, 900)));
     }
 
     #[test]
@@ -270,6 +296,34 @@ mod tests {
         }
         trace.follow(FIRST, &readings);
         assert_eq!(trace.swing(), Swing::at(4), "nothing of before");
+    }
+
+    #[test]
+    fn the_reach_outlasts_the_columns_then_lets_go() {
+        let (mut readings, mut trace) = (Readings::new(), Trace::new());
+        hold(&mut readings, &mut trace, -5, 1);
+        hold(&mut readings, &mut trace, 2, STRETCH);
+        assert_eq!(trace.swing(), Swing::at(2));
+        assert_eq!(trace.reach().ends(), Some((-5, 2)), "a stretch at least");
+        hold(&mut readings, &mut trace, 2, STRETCH);
+        assert_eq!(trace.reach(), Swing::at(2), "two at most");
+        // Never less than the columns, wherever the stretches begin.
+        for level in 0..3 * STRETCH {
+            let level = i32::try_from(level * 7 % 1_000).unwrap();
+            hold(&mut readings, &mut trace, level, 1);
+            assert_eq!(trace.reach().with(trace.swing()), trace.reach());
+        }
+        // Two stretches no drawing saw.
+        for _ in 0..2 * STRETCH {
+            readings.add(4, COLUMN_MICROS);
+        }
+        trace.follow(FIRST, &readings);
+        assert_eq!(trace.reach(), Swing::at(4));
+        // Another input.
+        let mut other = Readings::new();
+        other.add(7, 1_000);
+        trace.follow(SECOND, &other);
+        assert_eq!(trace.reach(), Swing::at(7));
     }
 
     #[test]

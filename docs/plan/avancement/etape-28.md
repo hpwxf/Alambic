@@ -50,6 +50,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28r | 309 412 o | 18 268 o | ≈ 12 712 o | 3 672 o | 57 816 o |
 | 28p, sa revue | 309 848 o | 17 832 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28s | 310 068 o | 17 612 o | ≈ 12 736 o | 3 648 o | 57 816 o |
+| 28s, sa revue | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -747,10 +748,31 @@ moitié des quinze lignes. Les trois tests du plan et `the_page_traces_the_signa
 
 * **L'échelle entoure ce que les deux traces contiennent**, au demi-volt près, où que tombe 0 V : une entrée sur toute sa
   plage est dessinée de −3,5 à +7 V, et un LFO de 0 à 5 V prend toute la hauteur.
-* **Une seule échelle pour `IN` et `OUT`**, comme avant : un `MULT x0.50` se voit toujours d'un coup d'œil. Le plus ample
-  des deux prend toute la hauteur ; l'autre peut rester petit.
-* **Un volt au moins** : le bruit d'un niveau fixe reste une ligne droite, vers le milieu.
+* **Une seule échelle pour `IN` et `OUT`**, comme avant : un `MULT x0.50` se voit toujours d'un coup d'œil. Les deux
+  ensemble prennent toute la hauteur : un `ADD` qui les éloigne beaucoup n'en laisse qu'une part à chacun.
+* **Un volt au moins** : le bruit d'un niveau fixe reste une ligne droite, au milieu à un quart de la hauteur près.
 * **0 V n'est plus toujours visible** : sans lui, pas de ligne pointillée ; les niveaux écrits au-dessus situent le signal.
 * **Coût** : 220 o de code. Six écrans de référence changent.
-* **Réserve** : un signal dont un extrême tombe près d'un demi-volt peut faire changer l'échelle d'un cran de temps en
-  temps ; à juger sur le module (`TESTING.md` 9.3c).
+* **Réserves**, à juger sur le module (`TESTING.md` 9.3c) : un signal dont un extrême est lu 50 mV au-delà d'un demi-volt
+  peut faire changer l'échelle d'un cran, une ligne environ, de temps en temps ; un niveau fixe à mi-chemin de deux
+  demi-volts peut faire sauter sa ligne de la moitié de la hauteur ; un signal de plus de 16 s de période déplace encore
+  l'échelle (calculé : une fois par seconde pour un triangle de 20 s sur toute la plage des entrées).
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : aucun point bloquant, quatre à corriger, quatre
+remarques, tous traités dans un commit à part.
+
+* **Un signal plus lent que les quatre secondes dessinées secouait l'échelle** : calculé, 48 changements en 20 s pour un
+  triangle de 10 s et de 0 à 5 V, 93 sur toute la plage des entrées. Elle s'élargit toujours aussitôt, mais ne se resserre
+  qu'une fois les extrêmes vieux de 8 à 16 s : 2 à 4 changements, pour 252 o de code
+  (`a_signal_slower_than_the_page_does_not_shake_the_scale`, vu échouer d'abord).
+* **Un niveau fixe entre deux demi-volts était dessiné près du bord**, 3,4 V à une ligne du haut : l'échelle d'un volt se
+  centre désormais sur le demi-volt le plus proche (`a_steady_level_between_two_steps_stays_off_the_edges`, vu échouer
+  d'abord).
+* **Deux fautes que rien ne voyait** : la marge de 50 mV en haut, et un trait hors de ses lignes pour un signal un peu
+  au-delà de l'échelle. Deux cas de plus dans `a_signal_fills_the_height_whatever_its_range`, qui vérifie aussi que les
+  lignes voisines restent éteintes. Treize fautes introduites ensuite une à une, toutes vues.
+* **Des textes inexacts** : le plus ample des deux signaux ne prend pas toute la hauteur si un `ADD` les éloigne ; le volt
+  au moins manquait au `README.md` ; trois attentes de `TESTING.md` 9.3c ; une option de plus dans D-035, autant de volts par
+  ligne pour les deux mais chacune autour de son signal.

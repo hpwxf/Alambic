@@ -600,9 +600,10 @@ submenu of the highlighted setting's input, a page of its own
 
 The right half draws the input over the last four seconds: `IN` as it comes,
 `OUT` once through the operations, as the setting receives it, each with its
-lowest and highest level in volts. Both share one scale, fitted to the two
-together, so that a small swing shows its details, and a swing halved or a crest
-cut by `MAX` shows at a glance; 0 V is dotted when it is in sight. The bar
+lowest and highest level in volts. Both share one scale, a volt at least, fitted
+to the two together, so that a small swing shows its details, and a swing halved
+or a crest cut by `MAX` shows at a glance; 0 V is dotted when it is in sight. The
+scale widens at once, and narrows some ten seconds after the signal does. The bar
 under them is the setting's course: a cursor at its value now and, unless `MODE`
 is `SET`, a stroke at the panel's own value. The trace starts again each time
 the page opens or its source changes. The left click closes the submenu. On the

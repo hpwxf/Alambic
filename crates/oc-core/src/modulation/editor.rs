@@ -123,19 +123,23 @@ struct Scale {
 
 impl Scale {
     /// As close around `levels` as its steps allow, wherever 0 V is, and two
-    /// steps at least, a volt: the noise of a steady level stays flat.
+    /// steps at least, a volt, the levels about the middle: the noise of a
+    /// steady one stays flat.
     fn around(levels: Swing) -> Self {
         let (low, high) = levels.ends().unwrap_or((0, 0));
-        let mut low = (low + SCALE_SLACK).div_euclid(SCALE_STEP) * SCALE_STEP;
-        let mut high = -(SCALE_SLACK - high).div_euclid(SCALE_STEP) * SCALE_STEP;
-        // Under first, then over: a level on a step ends up in the middle.
-        if high - low < 2 * SCALE_STEP {
-            low -= SCALE_STEP;
+        let under = (low + SCALE_SLACK).div_euclid(SCALE_STEP) * SCALE_STEP;
+        let over = -(SCALE_SLACK - high).div_euclid(SCALE_STEP) * SCALE_STEP;
+        if over - under < 2 * SCALE_STEP {
+            let middle = rounded(low + high, 2 * SCALE_STEP) * SCALE_STEP;
+            return Self {
+                low: middle - SCALE_STEP,
+                high: middle + SCALE_STEP,
+            };
         }
-        if high - low < 2 * SCALE_STEP {
-            high += SCALE_STEP;
+        Self {
+            low: under,
+            high: over,
         }
-        Self { low, high }
     }
 
     /// How many rows above the bottom one `level` is drawn.
@@ -373,9 +377,10 @@ fn draw_field(frame: &mut FrameBuffer, at: Point, value: &str, picked: bool) {
 }
 
 /// The signal `trace` holds, as it comes then once through `assign`'s
-/// operations, on one scale that holds both, so that they compare.
+/// operations, on one scale that holds both, so that they compare. It widens
+/// at once, and narrows only once the wide levels are long gone.
 fn render_traces(frame: &mut FrameBuffer, assign: &Assign, trace: &Trace) {
-    let read = trace.swing();
+    let read = trace.reach();
     let scale = Scale::around(read.with(read.shaped(assign)));
     render_trace(frame, &BEFORE, trace, &Assign::NONE, scale);
     render_trace(frame, &AFTER, trace, assign, scale);

@@ -86,6 +86,7 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 
 * fixed, 0 V in the middle: ±5 V, or ±10 V once the signal goes further;
 * fitted to each signal on its own;
+* as many volts a row for both, each around its own signal;
 * **fitted to both together**, wherever 0 V falls.
 
 **How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
@@ -128,7 +129,8 @@ source to the next ([R-new-set-first](#r-new-set-first)).
 * at the right, the signal over the last four seconds, `IN` as it comes and `OUT` once through the operations, each under
   its lowest and highest level. Both are drawn on one scale, fitted to what the two hold
   ([R-new-fitted-scale](#r-new-fitted-scale)): its ends are multiples of 0.5 V, a volt apart at least, and 0 V is a dotted
-  line when it falls between them. A column holds the lowest and highest reading of 77 ms, so a pulse of a millisecond
+  line when it falls between them. It widens at once, and narrows only once what it made room for is 8 to 16 s old. A
+  column holds the lowest and highest reading of 77 ms, so a pulse of a millisecond
   shows. For a cell that gives a number, the number is written in the trace's place, before and after;
 * under them, the setting's value over its range, a cursor, and under `ADD` and `MULT` a stroke for the panel's own value;
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
@@ -184,9 +186,12 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 * **A fitted scale rather than ±5 V or ±10 V** ([R-new-fitted-scale](#r-new-fitted-scale)). Asked for on use, to see the
   details: the module's inputs read −3.3 to +6.7 V, which ±5 V does not hold, and ±10 V drew on half of the 15 rows.
 * **One scale for both rather than one each.** Each on its own would fill its height, and an `ADD` or a `MULT` would leave
-  the two drawings alike. The larger of the two always fills its height.
+  the two drawings alike; with as many volts a row but its own place, an `ADD` still would. The two together fill the
+  height instead: an `ADD` that sets them far apart leaves each a part of it.
 * **Steps of 0.5 V, and a volt at least.** An exact fit would move the whole trace with every crest a little higher than
   the last, and draw the noise of a steady level from top to bottom.
+* **A scale that narrows late.** Fitted to the four seconds drawn, it follows a slower signal up and down: computed for a
+  triangle of 10 s over the inputs' range, 93 changes in 20 s, against fewer than 4.
 * **Three operations in sight rather than four** ([R-new-traces](#r-new-traces)). `MODIFIERS:` takes a line, and the
   list scrolls.
 * **`MODE` always shown.** The request hides it for a setting that is on or off; none of those takes an input
@@ -315,6 +320,10 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
 * 0 V is no longer always in sight: a level that never comes near it is drawn without its dotted line, the levels written
   above saying where it is.
 * A level up to 50 mV past a step counts as on it, so that a steady 3 V, read a little either side, does not change the
-  scale.
+  scale. A signal smaller than a volt is drawn about the middle.
+* The trace keeps, beside its columns, what was read in the stretch of 8 s under way and in the one before
+  (`Trace::reach`): the scale makes room for both. The levels written stay those of the columns. Reopening the page, or
+  changing its source, fits the scale anew.
 * Tests: `a_signal_fills_the_height_whatever_its_range`, `both_signals_share_one_scale`,
-  `a_steady_level_is_a_still_line_in_the_middle` (`crates/oc-core/tests/input_page.rs`).
+  `a_steady_level_is_a_still_line_in_the_middle`, `a_signal_slower_than_the_page_does_not_shake_the_scale`
+  (`crates/oc-core/tests/input_page.rs`).
