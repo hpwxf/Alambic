@@ -28,6 +28,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28t | retouche demandée à l'usage : `IN` et `OUT` ont chacun leur échelle ; révision de D-035 | ✅ |
 | 28u | retouche demandée à l'usage : sur la page de modulation, la ligne choisie allumée en entier, et une flèche là où le clic droit mène plus loin ; révision de D-035 | ✅ |
 | 28v | demandé à l'usage : le freeze retiré, pour la mémoire qu'il prenait ; D-049 abandonnée | ✅ |
+| 28w | demandé à l'usage : `duet`, une démo des sources partagées dans le simulateur web ; révision de D-064 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -869,3 +870,32 @@ la suite. Le temps d'un tick n'est pas mesuré sur le module.
 * Les tests du freeze partent, avec le scénario `freeze` ; ce qu'ils vérifiaient des gestes reste dans
   `oc-core/tests/right_encoder.rs`. `a_long_press_outside_an_editor_changes_nothing` a été vu échouer d'abord.
 * **Réserves levées** : tout ce que les lots 28p, 28q et 28u notaient du freeze.
+
+## Lot 28w — une démo, `duet`
+
+Demande de l'usage : une démo des capacités d'Alambic, dans le simulateur web. Elle joue seule, sans rien brancher.
+
+| Place | App | Rôle |
+|---|---|---|
+| 1 | `WEAVE` | le rythme, sur `CLKx2` : les croches d'une horloge interne à 120 BPM, des pas en doubles croches, une boucle de deux mesures ; une voix par instrument et une troisième pour une enveloppe |
+| 2 | `NOTES` | la ligne, en ré dorien, `CHANGE` à 6 % |
+| 3 | `ACIDITY` | la ligne jouée, au centre |
+| 4 | `SUPERSAW` | une note d'accord tenue, en stéréo, et sa basse |
+
+* **Deux voix qui se font de la place** : `G1`, l'enveloppe des notes de `SUPERSAW`, ouvre son `LEVEL` ; retournée
+  (`MULT -0.80`, `ADD +5.00V`), elle ferme celui d'`ACIDITY`. Mesuré sur deux minutes, quand la ligne joue : `ACIDITY`
+  passe de 0,84 à 0,34 V efficaces (−7,7 dB) quand `SUPERSAW` monte de 0,01 à 0,39 V. C'est l'enveloppe des notes, pas
+  un suiveur du son : Alambic n'en a pas.
+* **Le rythme** : 13 notes pour la ligne et 3 pour l'accord sur 32 doubles croches, les mêmes à chaque boucle, aucune
+  régulière. `WEAVE` affiche 240 BPM, le tempo des croches qu'il compte.
+* **L'évolution** : 0 à 2 notes changent d'une boucle à la suivante ; toutes les quatre mesures, `G5` déplace la ligne
+  dans sa gamme ; `G4` ouvre et referme le filtre en huit mesures.
+* **La construction d'une démo** lisait le patch, l'enregistrait et le relisait pendant que les apps jouaient : un pas
+  redessiné entre deux la faisait échouer. Trouvé en poussant `CHANGE` à 90 % dans `duet`. Elle se fait désormais
+  pendant l'écran de démarrage, les apps à l'arrêt.
+* Six fautes mises dans le patch (pas d'inversion, 119 BPM, rythme redessiné, pas réguliers, notes figées, notes toutes
+  redessinées) : toutes vues par les tests.
+* Essai dans Chrome sans fenêtre : `sim/?demo=duet`, *Power on: Duet* ; `ACIDITY` au premier plan, les sorties réparties
+  comme prévu, aucune erreur dans la console.
+* **Réserves** : l'équilibre des voix est réglé sur des mesures, pas à l'oreille ; jamais jouée sur le module. L'export
+  des patches d'une image (`cargo xtask patches export`) lit encore des apps qui jouent : un pas peut y être redessiné.

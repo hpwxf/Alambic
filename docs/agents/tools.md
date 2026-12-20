@@ -101,7 +101,9 @@ plugin's version is `2.<minor>.<patch>` of the workspace's
   holds the patch file and the page's entry; `cargo xtask web`
   (`xtask/src/demos.rs`) loads it through the probe server over the
   simulator and writes the patches image, and fails on a patch it cannot
-  load whole or that does not come back from the image. Never commit a
+  load whole or that does not come back from the image. It does so in the
+  boot splash, the applets at rest: let one play and `CHANGE` redraws its
+  steps between two readings. Never commit a
   `.patches` image.
 * **A patches image becomes patch files through the simulator** (journal/D-050,
   D-060): `cargo xtask patches export` (`xtask/src/patches.rs`) starts a

@@ -11,7 +11,8 @@ behaviour runs on hardware, in a native simulator, and inside VCV Rack 2.
 
 * **[The simulator, with sound](https://hpwxf.github.io/Alambic/sim/)**: the
   firmware running in the page, its outputs on your speakers, with demos
-  ([*Acid jam*](https://hpwxf.github.io/Alambic/sim/?demo=acid-jam),
+  ([*Duet*](https://hpwxf.github.io/Alambic/sim/?demo=duet),
+  [*Acid jam*](https://hpwxf.github.io/Alambic/sim/?demo=acid-jam),
   [*Tone*](https://hpwxf.github.io/Alambic/sim/?demo=tone)). No module needed.
 * **[The module tool](https://hpwxf.github.io/Alambic/)**: flashes a module
   over USB and controls it from afar (screen, apps, settings, routing, CV
@@ -984,13 +985,24 @@ start audio only after a click.
   module.
 * **Record a session**: every gesture and input change, generators
   included, downloaded as a scenario that `cargo sim replay` plays.
-* **Demos**: *Play the demo* starts the module on one of three patches:
-  *Acid jam*, captured on a real module (TR1 on the page's clock), *Tone*
-  (`TONE` alone) and *Empty* (every slot empty). The address
-  `sim/?demo=<id>` (`acid-jam`, `tone`, `empty`) makes *Power on* start it. A demo's patches stay for
-  the session; *Download patches* keeps them. A new demo is the module's
-  patch saved with `cargo probe save web/sim/demos/<id>.toml` and an entry
-  in `web/sim/demos/index.json`.
+* **Demos**: *Play the demo* starts the module on one of four patches:
+  *Duet*, two voices on the [module's own clock](#the-modules-clock) that make
+  room for each other, *Acid jam*, captured on a real module (TR1 on the
+  page's clock), *Tone* (`TONE` alone) and *Empty* (every slot empty). The
+  address `sim/?demo=<id>` (`duet`, `acid-jam`, `tone`, `empty`) makes *Power
+  on* start it. A demo's patches stay for
+  the session; *Download patches* keeps them. A new demo is a patch file,
+  the module's saved with `cargo probe save web/sim/demos/<id>.toml` or one
+  written by hand, and an entry in `web/sim/demos/index.json`.
+
+  *Duet* shows what the [shared cells](#the-shared-cells) are for: one
+  envelope, `G1`, opens `SUPERSAW`'s `LEVEL` on each of its notes and, through
+  `MULT -0.80` and `ADD +5.00V`, closes `ACIDITY`'s, whose line steps back
+  under it. `WEAVE` gives each voice its own uneven rhythm, the same at every
+  loop of two bars; `NOTES` redraws a note of the line now and then. The
+  links are listed at the top of
+  [`duet.toml`](web/sim/demos/duet.toml), which `cargo probe load` puts on a
+  module.
 
 The engine runs in the page's audio thread, ticked by the audio clock: the
 sound never drifts from the screen, and a busy page does not starve it.

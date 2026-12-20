@@ -381,8 +381,15 @@ disabled; *open in a new tab* follows the page shown.
 Open `sim/?demo=acid-jam` and *Power on: Acid jam*: TR1 clocked at 120 BPM,
 `ACIDITY` in focus, and **listen** to its line on B over `ENTROPIC`'s noise
 on A; reload: the patches kept before the demo are still listed.
+Open `sim/?demo=duet` and *Power on: Duet*, every input left at `hand`, and
+**listen**: two voices with a rhythm each, `ACIDITY` on both sides and
+`SUPERSAW` spread between them, `ACIDITY` stepping back while `SUPERSAW`
+swells; after a minute, the same rhythm and other notes.
 `cargo test -p xtask` builds every demo through the probe server over the
-simulator and checks it comes back from its image.
+simulator and checks it comes back from its image. For `duet`, it plays it
+too: both rhythms on the sixteenths of 120 BPM, uneven and the same at every
+loop, a few notes at most drawn anew from one loop to the next, and
+`ACIDITY`'s loudness more than halved while `SUPERSAW` sounds.
 
 **Proves:** the simulator runs and plays in a browser, its inputs, outputs
 and storage work end to end.

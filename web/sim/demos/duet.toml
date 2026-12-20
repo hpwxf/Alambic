@@ -1,0 +1,233 @@
+# Two voices that make room for each other, on the module's own clock: composed
+# for the page, nothing plugged in.
+#
+#   CLK    120 BPM. WEAVE counts its eighths (CLKx2, so its title reads 240)
+#          and lasts its steps in sixteenths (GRID 1/8). CLK/8 starts the two
+#          bars again for WEAVE and NOTES together.
+#   WEAVE  the rhythm, the same at every loop (CHANGE 0): OUT1 the gates of
+#          ACIDITY, OUT2 its accents and slides, OUT3 the gates of SUPERSAW,
+#          fewer and longer (MERGE), OUT4 a third voice, for G3.
+#   NOTES  ACIDITY's line, a step drawn anew now and then (CHANGE 6).
+#
+#   G1     the envelope of SUPERSAW's notes. It opens SUPERSAW's LEVEL, and
+#          turned over (MULT -0.80, ADD +5 V) it closes ACIDITY's: the line
+#          steps back under each chord tone and comes forward after it.
+#   G2     the note SUPERSAW holds, NOTES's CH1 taken as its gate rises.
+#   G3     a short envelope on DETUNE, on the third voice's triggers.
+#   G4     a triangle of eight bars on ACIDITY's CUTOFF.
+#   G5     a value drawn every four bars, which moves NOTES within its key.
+#   G6     the LENGTH of WEAVE and of NOTES.
+#
+# To start this again as a patch: `cargo probe load web/sim/demos/duet.toml`.
+format = 3
+focus = 3
+
+[clock]
+BPM = "120"
+PPB = "1"
+RESET = "OFF"
+RUN = "ON"
+SOURCE = "INT"
+
+[[global]]
+cell = "G1"
+ATTACK = "60MS"
+DECAY = "700MS"
+IN = "1:OUT3"
+KIND = "ENV"
+MODE = "GATE"
+RELEASE = "400MS"
+SUSTAIN = "45%"
+
+[[global]]
+cell = "G2"
+IN = "1:OUT3"
+KIND = "S&H"
+MODE = "SAMPLE"
+SOURCE = "2:CH1"
+
+[[global]]
+cell = "G3"
+ATTACK = "5MS"
+DECAY = "350MS"
+HOLD = "20MS"
+IN = "1:OUT4"
+KIND = "ENV"
+MODE = "TRIG"
+
+[[global]]
+cell = "G4"
+KIND = "LFO"
+RATE = "/32"
+SHAPE = "TRI"
+SPAN = "0-5V"
+SYNC = "CLK"
+
+[[global]]
+cell = "G5"
+KIND = "LFO"
+RATE = "/16"
+SHAPE = "RND"
+SPAN = "0-5V"
+SYNC = "CLK"
+
+[[global]]
+cell = "G6"
+KIND = "NUM"
+VALUE = "16"
+
+[[slot]]
+slot = 1
+app = "WEAVE"
+
+[slot.outputs]
+OUT1 = "OFF"
+OUT2 = "OFF"
+OUT3 = "OFF"
+OUT4 = "OFF"
+
+[slot.inputs]
+CLOCK = "CLKx2"
+RESET = "CLK/8"
+
+[slot.params]
+ACCENTS = "35"
+CHANGE = "0"
+DENSITY = "75"
+"FACTOR 2" = "14"
+"FACTOR 3" = "5"
+"FACTOR 4" = "3"
+FLOW = "0"
+GATE = "60"
+GRID = "1/8"
+GROUP = "8"
+LEGATO = "0"
+LENGTH = "16"
+MODIFY = "MERGE"
+OUT1 = "GATE1"
+OUT2 = "ACC1"
+OUT3 = "GATE2"
+OUT4 = "TRIG3"
+VARIATION = "45"
+
+[slot.assigns.LENGTH]
+input = "G6"
+mode = "SET"
+
+[slot.state]
+hex = "b807122666997eb6cf0f88e22576f95d4d29953e57025db65c97c043123ba00e316322a5fefd139f495dad45eced79296f3d06bafbb4defbfba3bfd3492405469d61935f7c2b4c83a83c905c3206c121c51b78702f03643323f5ce1217e450d800000000000000000000000000000000000000000000000000000000000000002c0d878d84ecd906fcc8843f8a2a6813e6ca35caba953b1b5710c2027b93433200"
+
+[[slot]]
+slot = 2
+app = "NOTES"
+
+[slot.outputs]
+CH1 = "OFF"
+CH2 = "OFF"
+GATE = "OFF"
+NOTE = "OFF"
+
+[slot.inputs]
+CLOCK = "1:OUT1"
+GATE = "1:OUT1"
+RESET = "CLK/8"
+
+[slot.params]
+BIAS = "0"
+CENTER = "0"
+CHANGE = "6"
+CHORD = "TRIAD"
+INVERT = "0"
+JUMP = "4"
+LENGTH = "16"
+OCTAVE = "-1"
+ROOT = "D"
+SCALE = "DORIAN"
+SPREAD = "19"
+TRANSPOSE = "0"
+
+[slot.assigns.LENGTH]
+input = "G6"
+mode = "SET"
+
+[slot.assigns.TRANSPOSE]
+input = "G5"
+mode = "ADD"
+ops = ["MULT 0.12"]
+
+[slot.state]
+hex = "8ca201aec003b9f7018303b3cc0389f303a5f402fbf903c5d102daea02883598f203c5db01af8e019818e18701f81c9dec01ca1de7eb03d48902b6ca02aff301e905c8e7028e63b5a203cfa001d6f203eaf603add902d08702"
+
+[[slot]]
+slot = 3
+app = "ACIDITY"
+
+[slot.outputs]
+ENV = "OFF"
+OUT = "A"
+
+[slot.inputs]
+ACC = "1:OUT2"
+GATE = "1:OUT1"
+SLIDE = "1:OUT2"
+STRIKE = "OFF"
+
+[slot.params]
+ACCENT = "60.0"
+CUTOFF = "45.0"
+DECAY = "350"
+DRIVE = "15.0"
+"ENV MOD" = "45.0"
+LEGATO = "OFF"
+LEVEL = "2.600"
+NOTE = "C2"
+RESO = "55.0"
+SHAPE = "0.0"
+SLIDE = "60"
+"VCA DECAY" = "900"
+WIDTH = "50.0"
+
+[slot.assigns.CUTOFF]
+input = "G4"
+mode = "ADD"
+ops = ["MULT 0.40"]
+
+[slot.assigns.LEVEL]
+input = "G1"
+mode = "MULT"
+ops = ["MULT -0.80", "ADD +5.00"]
+
+[slot.assigns.NOTE]
+input = "2:NOTE"
+mode = "SET"
+
+[[slot]]
+slot = 4
+app = "SUPERSAW"
+
+[slot.outputs]
+L = "B"
+R = "C"
+SUB = "D"
+
+[slot.params]
+DETUNE = "35.0"
+LEVEL = "1.100"
+MIX = "60.0"
+NOTE = "A2"
+SHAPE = "0.0"
+STEREO = "ON"
+WIDTH = "50.0"
+
+[slot.assigns.DETUNE]
+input = "G3"
+mode = "ADD"
+ops = ["MULT 0.50"]
+
+[slot.assigns.LEVEL]
+input = "G1"
+mode = "MULT"
+
+[slot.assigns.NOTE]
+input = "G2"
+mode = "SET"
