@@ -565,20 +565,22 @@ impl CatalystApp {
         };
     }
 
-    /// Draws the settings, the lanes and, open, the input submenu.
+    /// Draws the settings, the lanes, or the input submenu while it is open.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_lanes(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The title bar: the applet, `PRIME`'s step reached of its length, the
@@ -698,9 +700,14 @@ impl CatalystApp {
         }
     }
 
-    /// The selected setting's input submenu over the main screen
+    /// The selected setting's input submenu, the whole screen its own
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let Some(rate) = setting.rate(self.settings.bank) else {
             return;
@@ -715,7 +722,7 @@ impl CatalystApp {
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -770,9 +777,9 @@ impl App for CatalystApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        CatalystApp::render(self, frame, context, assigned);
+        CatalystApp::render(self, frame, context, assigned, cache);
     }
 
     fn output_ports(&self) -> &'static [Port] {

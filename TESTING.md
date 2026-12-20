@@ -959,22 +959,28 @@ both modes by ear. Then check `GATE` (repeats only while `TR1` stays high),
 their places), and an input (journal/D-035): click the right encoder on
 `FIRST`. The page takes the whole screen, its frame's top edge reading `FIRST`
 and the interval. Turn the source to `CV2` and, a line below, `MODE` to
-`ADD`, then put a volt on `CV2`: the gauge's upper cursor moves to +1 V, the
+`ADD`, then put a volt on `CV2`: at the right, `IN` and `OUT` rise to +1 V, the
 top edge shows the interval halved (and so do the repeats once the page is
-closed, by the left encoder's click), the lower cursor leaves the stroke that
-marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
+closed, by the left encoder's click), and at the bottom the cursor leaves the
+stroke that marks the panel's 100 ms. On the line `--`, turn the right encoder to `MULT`
 (a new `--` appears below), click it: the highlight goes to the value; turn it
-to `x0.50`: the upper cursor comes back to +0.5 V, the interval about 71 ms.
+to `x0.50`: `IN` stays at +1 V, the whole of `OUT` comes down to +0.5 V, the
+interval about 71 ms.
 Click the left encoder: the highlight is back on `MULT`, the page still open.
 On the next line, `MAX` at +0.50V: still about 71 ms whatever the volt
 above. Turn both back to `--`, the lines closing up, and `MODE` to `MULT`
 (with 5 V on `CV2` the interval stays 100 ms; with 2.5 V, 50 ms); the main
 screen shows `100 MS *CV2`, and with `SET`, `=CV2` alone. Fill the four
-operations: no fifth line is offered. Then, none left and back to `ADD`, put
-an LFO on `CV2` and reopen the page: the gauge's line grows to its swing.
-Halve the LFO's level (or change its waveform to a narrower one): within 4 s
-the line shrinks to it. Say whether the gauge reads at a glance on the module's
-screen. Note the readings at the LFO's extremes: the inputs read about
+operations: no fifth line is offered, the list shows three of them and scrolls
+to the fourth, the bar at its left following. Then, none left and back to
+`ADD`, put an LFO on `CV2` and reopen the page: its wave enters from the right
+and fills the width in 4 s, its lowest and highest level written over it.
+Add `MAX` at +1.00V: the crests of `OUT` are cut flat, its highest level reads
++1.0. Halve the LFO's level (or change its waveform to a narrower one): within
+4 s the levels of `IN` follow. With a trigger of a few milliseconds in place of
+the LFO, every pulse shows, one column wide. On `WEAVE` too the trace fills the
+width (its steps share the memory the trace is kept in). Say whether the traces
+and their levels read at a glance on the module's screen. Note the readings at the LFO's extremes: the inputs read about
 −3.3 V to +6.7 V with the factory calibration, so a wider LFO is clipped
 there before any operation. With a
 steady clock on `TR1`, the title bar shows its rate (120 BPM for a trigger

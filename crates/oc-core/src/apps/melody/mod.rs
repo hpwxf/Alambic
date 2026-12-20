@@ -966,20 +966,22 @@ impl MelodyApp {
         };
     }
 
-    /// Draws the settings, the sequence and, open, the input submenu.
+    /// Draws the settings, the sequence, or the input submenu while it is open.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_sequence(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The title bar: the applet, or `EDIT` in the sequence; the step
@@ -1202,10 +1204,15 @@ impl MelodyApp {
         }
     }
 
-    /// The selected setting's input submenu over the main screen: the
+    /// The selected setting's input submenu, the whole screen its own: the
     /// setting, the value a step would take now and where both sit in its
     /// range (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let Some(rate) = setting.rate() else {
             return;
@@ -1222,7 +1229,7 @@ impl MelodyApp {
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1371,9 +1378,9 @@ impl App for MelodyApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        MelodyApp::render(self, frame, context, assigned);
+        MelodyApp::render(self, frame, context, assigned, cache);
     }
 
     fn output_ports(&self) -> &'static [Port] {

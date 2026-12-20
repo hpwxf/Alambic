@@ -989,7 +989,12 @@ impl ContourApp {
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
 
@@ -1058,10 +1063,6 @@ impl ContourApp {
             self.outputs.env_mv,
             self.contour.eoc_high(),
         );
-
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// Writes the time at `position`: in milliseconds, or under
@@ -1127,7 +1128,12 @@ impl ContourApp {
     }
 
     /// Renders the CV assignment submenu for the selected setting.
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected;
         let played = self.played(setting, assigned);
         let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
@@ -1145,7 +1151,7 @@ impl ContourApp {
             panel_permille: permille(self.value(setting)),
             now_permille: permille(played),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1365,9 +1371,9 @@ impl App for ContourApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        ContourApp::render(self, frame, context, assigned);
+        ContourApp::render(self, frame, context, assigned, cache);
     }
 }
 

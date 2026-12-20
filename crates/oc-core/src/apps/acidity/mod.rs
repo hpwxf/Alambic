@@ -610,7 +610,12 @@ impl AcidityApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         draw_title(frame, AppId::Acidity.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
@@ -657,9 +662,6 @@ impl AcidityApp {
         self.trace.draw(frame, TRACE_LEFT, TRACE_TOP);
         face::draw(frame, FACE_CORNER, self.face.mood(), context.tick_count);
         self.draw_lamps(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// Keeps the pitch asked for, how long it has held and whether it moved
@@ -720,10 +722,15 @@ impl AcidityApp {
         }
     }
 
-    /// The selected setting's input submenu over the main screen: the
+    /// The selected setting's input submenu, the whole screen its own: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let (now, panel, played) = if setting == Setting::Note {
             let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
@@ -748,7 +755,7 @@ impl AcidityApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// `value` of `setting` as the screen shows it; `VCA DECAY` inactive
@@ -912,9 +919,9 @@ impl App for AcidityApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        AcidityApp::render(self, frame, context, assigned);
+        AcidityApp::render(self, frame, context, assigned, cache);
     }
 }
 

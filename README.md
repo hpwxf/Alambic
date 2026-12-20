@@ -255,8 +255,9 @@ follows it, a number or a level, unless you give its input another `MODE`.
   both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and
   `MULT x0.50` on one of them gives it half the steps, `ADD +1` one more. A
   number is exact, whatever the setting's volts: its operations count in the
-  setting's unit, and the page shows what they give (`=8`) in place of the
-  gauge. They keep their values if you turn the cell into something else:
+  setting's unit, and the page shows the number before and after them
+  (`IN 16`, `OUT 8`). They keep their values if you turn the cell into
+  something else:
   `MAX +10` becomes `MAX +10.00V`, and back. Settings with decimals are not
   offered one.
 * **A gate of a chosen length.** `ACIDITY`'s `GATE` on `G2`, an `ENV` whose
@@ -583,23 +584,27 @@ In `RATCHET`, `CATALYST`, `SUPERSAW`, `ACIDITY`, `ENTROPIC`, `MORTAR`,
 submenu of the highlighted setting's input, a page of its own
 (journal/D-035, D-036). The left encoder picks a line, the right one turns it:
 
-* **the source**: a `CV`, another app's port, a [shared cell](#the-shared-cells).
+* **`SRC`**, the source: a `CV`, another app's port, a [shared cell](#the-shared-cells).
   The right click opens the cell's page, if it is one;
 * **`MODE`**, what the input does to the panel's value: `SET`, as it starts
   (follows it, `=CVn` in place of the value), `ADD` (`+CVn`) or `MULT`
   (multiplies it, 5 V leaving it unchanged, `*CVn`);
-* **up to four operations** on the input before that, applied from the top
-  down: `ADD` (±10 V), `MULT` (±2, below 0 to turn it over), `MIN` (no lower
+* **`MODIFIERS:`**, up to four operations on the input before that, applied from
+  the top down: `ADD` (±10 V), `MULT` (±2, below 0 to turn it over), `MIN` (no lower
   than) and `MAX` (no higher than). A line `--` is always there for the next
   one, until the fourth. The right encoder picks the operation; its click goes
   to the value, which it then turns, and the left click comes back. An
   operation turned to `--` goes. `MULT x0.50` then `ADD +1.00V` is not `ADD`
-  then `MULT`: the order is yours.
+  then `MULT`: the order is yours. Three of them show at a time, the bar at
+  their left saying where you are in the list.
 
-Beside the source, a gauge shows the input above its line, once through the
-operations, and the setting under it: each has its cursor, and the line
-between them, the width of what the input has covered these last seconds. The
-left click closes the submenu. On the main screen, a setting that can take an
+The right half draws the input over the last four seconds: `IN` as it comes,
+`OUT` once through the operations, as the setting receives it, each with its
+lowest and highest level in volts. Both share one scale, ±5 V, or ±10 V once
+either goes further, so that a swing halved or a crest cut by `MAX` shows at a
+glance. The bar under them is the setting's course: a cursor at its value now
+and, unless `MODE` is `SET`, a stroke at the panel's own value. The trace starts
+again each time the page opens. The left click closes the submenu. On the main screen, a setting that can take an
 input shows it at the right of its row (`+CV2`), or a small ring while it
 has none, so those an input can move stand out at a glance.
 

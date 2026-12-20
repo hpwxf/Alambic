@@ -2,8 +2,8 @@
 # SUPERSAW's input submenu (journal/D-036, D-037 revised): as supersaw.scn,
 # but the submenu stays open on DETUNE, CV2 picked and added, at one volt. The snapshot
 # shows the frame around the whole screen: DETUNE and the 80 % played in its
-# top edge; CV2 in a lit box and the gauge, 1 V above its axis, the panel's
-# 60 % a stroke and 80 % a cursor under it; MODE ADD; a blank line.
+# top edge; CV2 in a lit box, MODE ADD, a blank line; its signal, 1 V, and under
+# it the panel's 60 % a stroke and 80 % a cursor.
 ticks 396
 20  button up down
 60  button down down

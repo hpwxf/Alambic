@@ -21,6 +21,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28m | retouche demandée à l'usage : plus aucune entrée assignée d'office ; `NOTE` de `SUPERSAW` et d'`ACIDITY` part sans `CV1` ; révisions de D-037, D-051 et D-056 | ✅ |
 | 28n | retouche demandée à l'usage : toute source choisie commence en `SET` ; protocole 20 ; révisions de D-035, D-048 et `D-new-shared-sources` | ✅ |
 | 28o | retouche demandée à l'usage : la page de modulation prend tout l'écran : source, `MODE`, puis jusqu'à quatre opérations dans l'ordre voulu (`ADD`, `MULT`, `MIN`, `MAX`), une jauge à côté de la source ; patch et fichier au format 3, protocole 21 ; révisions de D-035, D-036, D-045, D-050, D-060, `D-new-shared-sources` et `D-new-encoder-switches` | ✅ |
+| 28p | retouche demandée à l'usage : sur la page de modulation, `SRC`, `MODE` et `MODIFIERS:` nommés, les valeurs alignées à droite, les opérations dans une liste de trois lignes avec sa barre ; à droite, le signal des quatre dernières secondes avant (`IN`) et après (`OUT`) les opérations, avec son minimum et son maximum ; révisions de D-035, D-036, D-071 et `D-new-shared-sources` | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -41,6 +42,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28n | 308 832 o | 18 848 o | ≈ 12 376 o | 4 008 o | 57 432 o |
 | 28o | 310 552 o | 17 128 o | ≈ 12 752 o | 3 632 o | 57 816 o |
 | revue de 28o | 310 608 o | 17 072 o | ≈ 12 752 o | 3 632 o | 57 816 o |
+| 28p | 311 576 o | 16 104 o | ≈ 12 688 o | 3 696 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -607,3 +609,28 @@ remarques, tous traités dans un commit à part, tests vus échouer d'abord.
 * `MAX` choisi sur un nombre au-delà de 4 000 le bornait : les valeurs entières vont jusqu'à 9 999. Une mise en forme
   aberrante dans un ancien patch arrêtait la lecture : elle est refusée. Une valeur entre deux crans sautait le suivant.
 * Textes : l'ancienne formule dans les guides, la page web et `TESTING.md` ; l'essai de la page est en 9.3c, pas en 9.2.
+
+## Lot 28p — le signal avant et après, sur la page de modulation
+
+Demande de l'usage : nommer la source et les opérations, et se servir de la moitié droite de la page, laissée vide. Trois
+dessins ont été maquettés (deux traces dans le temps, la courbe de transfert, deux barres reliées) ; les traces ont été
+retenues. Les huit premiers tests de `oc-core/tests/input_page.rs` ont été vus échouer sur l'ancienne page.
+
+* **À gauche** : `SRC`, `MODE`, puis `MODIFIERS:` et la liste des opérations, trois lignes à la fois, sa barre de défilement
+  toujours dessinée. Toutes les valeurs finissent sur la même colonne, contre les traces.
+* **À droite** : `IN`, le signal tel qu'il arrive, et `OUT`, une fois passé par les opérations, sur quatre secondes, chacun
+  avec son minimum et son maximum. Une même échelle pour les deux, ±5 V, ou ±10 V dès que l'un dépasse 5,25 V. Une colonne
+  garde le plus bas et le plus haut de 77 ms : une impulsion d'une milliseconde se voit. Dessous, la course du réglage, son
+  curseur et, sous `ADD` et `MULT`, un trait à la valeur du panneau.
+* **Pour un nombre** (case `NUM`), les deux valeurs à la place des traces : `IN 16`, `OUT 8`.
+* **La trace est dans le cache de rendu** (D-071) et ne coûte donc rien par instance. La page occupant tout l'écran, une app
+  ne dessine plus rien dessous : les pas de `WEAVE`, qui se servent du même cache, effaceraient la trace à chaque image.
+* **Vérifications** : douze fautes introduites une à une, chacune vue par au moins un test. L'une passait d'abord, les
+  colonnes non jointes sur un front : `a_step_is_joined_wherever_it_falls_in_a_column` la couvre.
+* **Coût** : 968 o de code, 64 o de pile en moins, la DTCM inchangée. **L'ITCM passe sous le seuil d'alerte de 16 Kio**, à
+  16 104 o libres : `cargo xtask size` avertit, sans échouer.
+* **Réserves** : la trace repart de rien au retour de la page d'une case, et n'avance pas pendant un freeze, dont la copie
+  ne reçoit pas de temps (D-049) ; le freeze sera repris à part. Sa lisibilité est à juger sur l'écran du module
+  (`TESTING.md` 9.3c).
+* Cinq écrans de référence changent (`ratchet_inputs`, `supersaw_inputs`, `tone_inputs`, `internal_routing`,
+  `cell_from_submenu`), un s'ajoute, `input_page`.

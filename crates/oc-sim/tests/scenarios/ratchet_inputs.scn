@@ -5,9 +5,10 @@
 # blank line under it, turn it to MULT, click the right encoder to reach its
 # value and set it to x0.50. The snapshot shows the submenu, a frame around the
 # whole screen: COUNT and the count a burst would take now
-# (4 + 4 x (2.5 V x 0.50) = 9) in its top edge; CV2 and the gauge, 2.5 V above
-# its axis, the range seen (0 V on opening to 3 V) on it, the panel's 4 a stroke
-# and 9 a cursor under it; MODE ADD; MULT and x0.50 in a lit box; a blank line.
+# (4 + 4 x (2.5 V x 0.50) = 9) in its top edge; at the left CV2, MODE ADD, MULT
+# and x0.50 in a lit box, a blank line; at the right the signal before and after
+# it, 0 V on opening to 3 V, then half of that, and under them the panel's 4 a
+# stroke and 9 a cursor.
 ticks 560
 20  button up down
 60  button down down

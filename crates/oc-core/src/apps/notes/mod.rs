@@ -793,20 +793,22 @@ impl NotesApp {
         };
     }
 
-    /// Draws the settings, the sequence and, open, the input submenu.
+    /// Draws the settings, the sequence, or the input submenu while it is open.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
         self.render_sequence(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The title bar: the applet, or `EDIT` in the sequence; the step
@@ -1001,9 +1003,14 @@ impl NotesApp {
         }
     }
 
-    /// The selected setting's input submenu over the main screen
+    /// The selected setting's input submenu, the whole screen its own
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let Some(rate) = setting.rate() else {
             return;
@@ -1018,7 +1025,7 @@ impl NotesApp {
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1136,9 +1143,9 @@ impl App for NotesApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        NotesApp::render(self, frame, context, assigned);
+        NotesApp::render(self, frame, context, assigned, cache);
     }
 
     fn output_ports(&self) -> &'static [Port] {

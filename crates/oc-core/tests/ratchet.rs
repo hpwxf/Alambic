@@ -6,7 +6,7 @@ use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::ratchet::burst::{Count, Model};
 use oc_core::apps::ratchet::{Setting, TRIGGER_MV, sweep};
 use oc_core::modulation::ops::{Op, OpKind, Ops};
-use oc_core::modulation::{Assign, AssignLine, Effect, Source};
+use oc_core::modulation::{AssignLine, Effect, Source};
 use oc_core::platform::{Button, CvChannel, TriggerChannel};
 use oc_core::testing::{MockEngine, mock_engine_at_boot};
 
@@ -302,26 +302,6 @@ fn the_signal_goes_through_its_operations_before_its_effect() {
 }
 
 #[test]
-fn the_submenu_reads_its_input_and_the_range_seen() {
-    let mut engine = ratchet();
-    set(&mut engine, Setting::Shape, 0);
-    click(&mut engine);
-    assert_eq!(engine.app::<RatchetApp>().observed(), None, "no input yet");
-    turn_line(&mut engine, AssignLine::Input, 3);
-    for millivolts in [1_000, -2_000, 3_000, 500] {
-        engine.parts_mut().0.patch(CvChannel::Three, millivolts);
-        engine.clock().advance(1_000);
-        engine.tick();
-    }
-    let (low, high) = engine.app::<RatchetApp>().observed().unwrap();
-    assert!((-2_010..=-1_990).contains(&low) && (2_990..=3_010).contains(&high));
-    // A new input starts the range again.
-    turn_line(&mut engine, AssignLine::Input, 1);
-    let (low, high) = engine.app::<RatchetApp>().observed().unwrap();
-    assert!(low > -100 && high < 100, "{low} {high}");
-}
-
-#[test]
 fn the_left_switch_starts_a_burst_by_hand() {
     let mut engine = ratchet();
     // The switch acts on press, unlike `up`, which waited for its release:
@@ -520,75 +500,10 @@ fn the_submenu_takes_the_whole_screen_in_a_frame() {
     assert!(frame.pixel(0, 30) && frame.pixel(127, 30));
     assert!((0..128).all(|x| frame.pixel(x, 63)));
     assert!(frame.pixel(64, 3) && !frame.pixel(5, 3));
-    // Nothing of the applet's screen under the last line.
-    assert!((1..127).all(|x| (36..63).all(|y| !frame.pixel(x, y))));
-}
-
-#[test]
-fn the_gauge_shows_the_signal_above_and_the_setting_under() {
-    use oc_core::platform::Display as _;
-    let mut engine = ratchet();
-    assign(&mut engine, Setting::Count, 1, Effect::Add);
-    set(&mut engine, Setting::Count, 0);
-    click(&mut engine);
-    let frame_at = |engine: &mut MockEngine, millivolts| {
-        engine.parts_mut().0.patch(CvChannel::One, millivolts);
-        engine.clock().advance(1_000);
-        engine.tick();
-        engine.parts_mut().4.frame_mut().clone()
-    };
-    let lit = |frame: &oc_core::framebuffer::FrameBuffer, y| {
-        (44..126)
-            .filter(|&x| frame.pixel(x, y))
-            .collect::<Vec<i32>>()
-    };
-    frame_at(&mut engine, 1_000);
-    let frame = frame_at(&mut engine, 5_000);
-    // Above the axis (row 12), x 46 to 122 for -10 V to +10 V: 5 V near
-    // x 103, a cursor of three pixels taller than the ends.
-    let above = lit(&frame, 8);
-    assert!(
-        above.len() == 3 && (102..=103).contains(&above[1]),
-        "{above:?}"
-    );
-    // On it, nothing but the ends and the swing seen, 0 V to 5 V.
-    let axis = lit(&frame, 12);
-    assert_eq!((axis[0], axis[axis.len() - 1]), (46, 122), "{axis:?}");
-    let swing = &axis[1..axis.len() - 1];
-    assert!((83..=88).contains(&swing[0]), "{axis:?}");
-    assert!((102..=103).contains(&swing[swing.len() - 1]), "{axis:?}");
-    assert_eq!(
-        usize::try_from(swing[swing.len() - 1] - swing[0]).unwrap() + 1,
-        swing.len(),
-        "one stretch"
-    );
-    // Under it, for 1 to 33 (GATE) repeats: the panel's 4 a stroke at x 53,
-    // 4 + 4 x 5 V (23 or 24 as the converter reads) a cursor near x 99.
-    let under = lit(&frame, 16);
-    assert_eq!(under.len(), 1 + 3, "{under:?}");
-    assert_eq!(under[0], 53);
-    assert!((97..=101).contains(&under[2]), "{under:?}");
-    // Halved, the signal and its swing show what the setting receives.
-    operation(&mut engine, 0, 2, -10);
-    let frame = frame_at(&mut engine, 5_000);
-    let halved = lit(&frame, 8);
-    assert!((93..=94).contains(&halved[1]), "{halved:?}");
-    let axis = lit(&frame, 12);
-    assert!((93..=94).contains(&axis[axis.len() - 2]), "{axis:?}");
-    assert!(lit(&frame, 16)[2] < 80);
-    // Turned over, it goes the other way from 0 V, its swing too.
-    let specs = engine.apps().focused().param_specs();
-    let count = specs.iter().position(|spec| spec.name == "COUNT").unwrap();
-    let turned = Assign {
-        ops: Ops::of(&[Op::new(OpKind::Mult, -100)]),
-        ..engine.apps().assign(0, count).unwrap()
-    };
-    engine.apps_mut().set_assign(0, count, turned).unwrap();
-    let frame = frame_at(&mut engine, 5_000);
-    assert!((64..=66).contains(&lit(&frame, 8)[1]));
-    let axis = lit(&frame, 12);
-    assert!((64..=66).contains(&axis[1]), "{axis:?}");
-    assert!((83..=88).contains(&axis[axis.len() - 2]), "{axis:?}");
+    // Nothing of the applet's screen under the list's one line, nor beside
+    // the lines, where an input picked draws its signal.
+    assert!((8..70).all(|x| (44..63).all(|y| !frame.pixel(x, y))));
+    assert!((70..127).all(|x| (8..57).all(|y| !frame.pixel(x, y))));
 }
 
 #[test]

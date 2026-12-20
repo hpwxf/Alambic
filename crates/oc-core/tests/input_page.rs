@@ -1,0 +1,386 @@
+//! The page of an input as it is drawn (journal/D-035): the source, the mode
+//! and the list of modifiers at the left; at the right the signal before and
+//! after them, over the last seconds, and the parameter it moves.
+//!
+//! Each test drives the engine as the backends do and reads the screen.
+
+use oc_core::apps::AppId;
+use oc_core::apps::contour::ContourApp;
+use oc_core::apps::ratchet::RatchetApp;
+use oc_core::framebuffer::FrameBuffer;
+use oc_core::gfx::Point;
+use oc_core::modulation::ops::{Op, OpKind, Ops};
+use oc_core::modulation::{Assign, AssignLine, Source};
+use oc_core::platform::{Button, CvChannel, Display as _};
+use oc_core::shared::cell::{CellId, CellKind, CellSettings};
+use oc_core::testing::{MockEngine, mock_engine};
+use oc_core::text::fonts::{FONT_4X6, FONT_5X8, FONT_9X15};
+use oc_core::text::{self, Alignment, ColumnFont, TextStyle};
+
+/// The columns of the right half, where the signal is drawn.
+const PANEL: core::ops::RangeInclusive<i32> = 72..=123;
+
+/// The rows of the signal as it comes, and once through the operations:
+/// +5 V to -5 V, 0 V in the middle.
+const BEFORE: core::ops::RangeInclusive<i32> = 16..=30;
+const AFTER: core::ops::RangeInclusive<i32> = 40..=54;
+
+/// How long the page goes back, in ticks of a millisecond.
+const SPAN_TICKS: u32 = 4_000;
+
+/// The last column of every value, beside the signal.
+const VALUES_END: i32 = 68;
+
+/// The top of the lines of the list, three at a time.
+const LIST: [i32; 3] = [35, 44, 53];
+
+fn run(engine: &mut MockEngine, ticks: u32) {
+    for _ in 0..ticks {
+        engine.clock().advance(1_000);
+        engine.tick();
+    }
+}
+
+fn click(engine: &mut MockEngine, button: Button) {
+    for down in [true, false] {
+        engine.parts_mut().3.hold(button, down);
+        run(engine, 5);
+    }
+}
+
+fn turn(engine: &mut MockEngine, encoder: usize, detents: i8) {
+    engine.parts_mut().3.turn(encoder, detents);
+    run(engine, 1);
+}
+
+fn patch(engine: &mut MockEngine, channel: CvChannel, millivolts: i32) {
+    engine.parts_mut().0.patch(channel, millivolts);
+}
+
+fn screen(engine: &mut MockEngine) -> FrameBuffer {
+    engine.parts_mut().4.frame_mut().clone()
+}
+
+fn jack(channel: CvChannel, ops: &[Op]) -> Assign {
+    Assign {
+        ops: Ops::of(ops),
+        ..Assign::starting(Some(Source::Jack(channel)))
+    }
+}
+
+/// `RATCHET`, the page of its first setting that takes an input open on it,
+/// reading `assign`.
+fn ratchet_page(assign: Assign) -> MockEngine {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Ratchet);
+    let count = engine.apps().focused().param_specs().len();
+    for index in 0..count {
+        let _ = engine.apps_mut().set_assign(0, index, assign);
+    }
+    for _ in 0..count {
+        click(&mut engine, Button::RightEncoder);
+        if engine.app::<RatchetApp>().assigning().is_some() {
+            return engine;
+        }
+        turn(&mut engine, 0, 1);
+    }
+    panic!("no page opened");
+}
+
+/// Whether `frame` holds `words` written in `font` from `at`, their right
+/// edge there when `right`, and nothing else in their box.
+fn reads(
+    frame: &FrameBuffer,
+    words: &str,
+    font: &'static ColumnFont,
+    at: Point,
+    right: bool,
+) -> bool {
+    let mut wanted = FrameBuffer::new();
+    let lit = TextStyle::lit(font);
+    let style = if right {
+        lit.aligned(Alignment::Right)
+    } else {
+        lit
+    };
+    text::draw(&mut wanted, words, at, style);
+    let width = font.width_of(words);
+    let left = if right { at.x + 1 - width } else { at.x };
+    let height = font.height();
+    (left..left + width)
+        .all(|x| (at.y..at.y + height).all(|y| frame.pixel(x, y) == wanted.pixel(x, y)))
+}
+
+/// The lowest and highest levels written over a signal, at `top`.
+fn ends(frame: &FrameBuffer, top: i32, low: &str, high: &str) -> bool {
+    reads(frame, low, &FONT_4X6, Point::new(105, top), true)
+        && reads(frame, high, &FONT_4X6, Point::new(124, top), true)
+}
+
+/// The rows lit in column `x` among `rows`.
+fn lit(frame: &FrameBuffer, x: i32, rows: core::ops::RangeInclusive<i32>) -> Vec<i32> {
+    rows.filter(|&y| frame.pixel(x, y)).collect()
+}
+
+/// The row `millivolts` is drawn at among `rows`, 0 V in their middle.
+fn row_of(millivolts: i32, rows: &core::ops::RangeInclusive<i32>) -> i32 {
+    let middle = i32::midpoint(*rows.start(), *rows.end());
+    middle - (14 * millivolts + 5_000 * millivolts.signum()) / 10_000
+}
+
+#[test]
+fn the_page_names_its_source_its_mode_and_its_modifiers() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Mult, 50)]));
+    turn(&mut engine, 0, 2);
+    let frame = screen(&mut engine);
+    let at = |words, x, y| reads(&frame, words, &FONT_5X8, Point::new(x, y), false);
+    // Every value ends on the same column, beside the signal.
+    let ends = |words, y| reads(&frame, words, &FONT_5X8, Point::new(VALUES_END, y), true);
+    assert!(at("SRC ", 4, 8) && ends("CV1", 8));
+    assert!(at("MODE ", 4, 17) && ends("SET", 17));
+    assert!(at("MODIFIERS:", 4, 26));
+    // The first one picked, dark on lit; its value and the free line after.
+    assert!(frame.pixel(8, LIST[0] + 7) && !at("MULT", 9, LIST[0]));
+    assert!(ends("x0.50", LIST[0]) && at("--", 9, LIST[1]));
+}
+
+#[test]
+fn the_modifiers_scroll_three_at_a_time_beside_their_bar() {
+    let ops = [
+        (Op::new(OpKind::Mult, 50), "MULT", "x0.50"),
+        (Op::new(OpKind::Add, 100), "ADD", "+1.00V"),
+        (Op::new(OpKind::Min, -200), "MIN", "-2.00V"),
+        (Op::new(OpKind::Max, 250), "MAX", "+2.50V"),
+    ];
+    let mut engine = ratchet_page(jack(CvChannel::One, &ops.map(|(op, ..)| op)));
+    let shows = |frame: &FrameBuffer, line: usize, (_, kind, value): (Op, &str, &str)| {
+        // The kind picked is dark on lit: its value tells it all the same.
+        let top = LIST[line];
+        reads(frame, value, &FONT_5X8, Point::new(VALUES_END, top), true)
+            && (reads(frame, kind, &FONT_5X8, Point::new(9, top), false) || frame.pixel(8, top + 7))
+    };
+    let thumb = |frame: &FrameBuffer| {
+        (35..61)
+            .filter(|&y| frame.pixel(3, y))
+            .collect::<Vec<i32>>()
+    };
+    // From the source down to the third operation, the first three.
+    for _ in 0..5 {
+        let frame = screen(&mut engine);
+        for (line, &op) in ops[..3].iter().enumerate() {
+            assert!(shows(&frame, line, op), "line {line}");
+        }
+        assert_eq!(thumb(&frame).first(), Some(&35), "at its top");
+        assert!(!thumb(&frame).contains(&60));
+        turn(&mut engine, 0, 1);
+    }
+    // On the fourth, the last three.
+    assert_eq!(
+        engine.app::<RatchetApp>().assigning(),
+        Some(AssignLine::Op(3))
+    );
+    let frame = screen(&mut engine);
+    for (line, &op) in ops[1..].iter().enumerate() {
+        assert!(shows(&frame, line, op), "line {line}");
+    }
+    assert!(thumb(&frame).contains(&60) && !thumb(&frame).contains(&35));
+    // A list that fits has its bar too, whole.
+    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    assert_eq!(thumb(&screen(&mut engine)).len(), 26);
+}
+
+#[test]
+fn the_page_traces_the_signal_before_and_after_its_operations() {
+    let half_up_bounded = [
+        Op::new(OpKind::Mult, 50),
+        Op::new(OpKind::Add, 100),
+        Op::new(OpKind::Max, 250),
+    ];
+    let mut engine = ratchet_page(jack(CvChannel::One, &half_up_bounded));
+    // A ramp up and down in a second, -3.2 V to +4.8 V, longer than the page.
+    for tick in 0..SPAN_TICKS + 500 {
+        let place = i32::try_from(tick % 1_000).unwrap();
+        patch(
+            &mut engine,
+            CvChannel::One,
+            -3_200 + (500 - (place - 500).abs()) * 16,
+        );
+        run(&mut engine, 1);
+    }
+    let frame = screen(&mut engine);
+    assert!(reads(&frame, "IN", &FONT_4X6, Point::new(72, 9), false));
+    assert!(ends(&frame, 9, "-3.2", "+4.8"));
+    assert!(reads(&frame, "OUT", &FONT_4X6, Point::new(72, 33), false));
+    assert!(ends(&frame, 33, "-0.6", "+2.5"));
+    // The highest and lowest row the signal reaches, the 0 V line apart.
+    for (rows, low, high) in [(BEFORE, -3_200, 4_800), (AFTER, -600, 2_500)] {
+        let drawn: Vec<Vec<i32>> = PANEL.map(|x| lit(&frame, x, rows.clone())).collect();
+        assert!(drawn.iter().all(|column| !column.is_empty()), "no gap");
+        let all = || drawn.iter().flatten().copied();
+        let (top, bottom) = (all().min().unwrap(), all().max().unwrap());
+        assert!((top - row_of(high, &rows)).abs() <= 1, "{top}");
+        assert!((bottom - row_of(low, &rows)).abs() <= 1, "{bottom}");
+    }
+    // Cut flat: the top row lasts, where the ramp's only touches it.
+    let at_top = |rows: core::ops::RangeInclusive<i32>, level| {
+        PANEL
+            .filter(|&x| frame.pixel(x, row_of(level, &rows)))
+            .count()
+    };
+    assert!(at_top(AFTER, 2_500) > 2 * at_top(BEFORE, 4_800));
+}
+
+#[test]
+fn a_pulse_shorter_than_a_frame_is_traced_then_forgotten() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    run(&mut engine, 500);
+    patch(&mut engine, CvChannel::One, 5_000);
+    run(&mut engine, 2);
+    patch(&mut engine, CvChannel::One, 0);
+    run(&mut engine, 200);
+    let pulse = |engine: &mut MockEngine| {
+        let frame = screen(engine);
+        PANEL
+            .filter(|&x| lit(&frame, x, BEFORE).len() > 5)
+            .collect::<Vec<i32>>()
+    };
+    let first = pulse(&mut engine);
+    assert_eq!(first.len(), 1, "one column, from 0 V to 5 V");
+    assert!(ends(&screen(&mut engine), 9, "+0.0", "+5.0"));
+    run(&mut engine, SPAN_TICKS / 2);
+    let later = pulse(&mut engine);
+    assert!(later.len() == 1 && later[0] < first[0] - 20, "{later:?}");
+    run(&mut engine, SPAN_TICKS / 2);
+    assert_eq!(pulse(&mut engine), []);
+    assert!(ends(&screen(&mut engine), 9, "+0.0", "+0.0"));
+}
+
+#[test]
+fn a_step_is_joined_wherever_it_falls_in_a_column() {
+    // A column lasts 77 ticks: one of these steps falls between two of them,
+    // neither holding both levels.
+    for offset in 0..77 {
+        let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+        run(&mut engine, 200 + offset);
+        patch(&mut engine, CvChannel::One, 5_000);
+        run(&mut engine, 300);
+        patch(&mut engine, CvChannel::One, 0);
+        run(&mut engine, 200);
+        let frame = screen(&mut engine);
+        let joined = |x: &i32| (17..=22).all(|y| frame.pixel(*x, y));
+        assert_eq!(PANEL.filter(joined).count(), 2, "{offset}: up, then down");
+    }
+}
+
+#[test]
+fn a_signal_past_five_volts_takes_twice_the_range() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    patch(&mut engine, CvChannel::One, 4_000);
+    run(&mut engine, 200);
+    let last = |engine: &mut MockEngine| lit(&screen(engine), 123, BEFORE);
+    let near = last(&mut engine);
+    patch(&mut engine, CvChannel::One, 6_500);
+    run(&mut engine, 200);
+    let far = last(&mut engine);
+    let middle = 23;
+    assert_eq!(near, [middle - 6], "4 V of 5");
+    assert_eq!(far, [middle - 5], "6.5 V of 10");
+}
+
+#[test]
+fn a_number_is_shown_before_and_after_its_operations() {
+    let cell = CellId::ALL[0];
+    let mut engine = ratchet_page(Assign {
+        ops: Ops::of(&[Op::new(OpKind::Mult, 50)]),
+        ..Assign::starting(Some(Source::Global(cell)))
+    });
+    let sixteen = CellSettings {
+        kind: CellKind::Number,
+        number: 16,
+        ..CellSettings::DEFAULT
+    };
+    engine.apps_mut().set_cell(cell, sixteen).unwrap();
+    run(&mut engine, 50);
+    let frame = screen(&mut engine);
+    let number = |words, top| reads(&frame, words, &FONT_9X15, Point::new(124, top), true);
+    assert!(number("16", 15) && number("8", 39));
+}
+
+#[test]
+fn every_applet_traces_the_input_of_its_page() {
+    let cell = CellId::ALL[0];
+    let lfo = CellSettings {
+        kind: CellKind::Lfo,
+        ..CellSettings::DEFAULT
+    };
+    for id in AppId::ALL {
+        let mut engine = mock_engine(0);
+        engine.select_app(id);
+        run(&mut engine, 1);
+        engine.apps_mut().set_cell(cell, lfo).unwrap();
+        let read = Assign::starting(Some(Source::Global(cell)));
+        let count = engine.apps().focused().param_specs().len();
+        let inputs = (0..count)
+            .filter(|&index| engine.apps_mut().set_assign(0, index, read).is_ok())
+            .count();
+        let mut traced = 0;
+        for _ in 0..count {
+            click(&mut engine, Button::RightEncoder);
+            run(&mut engine, 40);
+            let opened = |engine: &mut MockEngine| {
+                reads(&screen(engine), "SRC ", &FONT_5X8, Point::new(4, 8), false)
+            };
+            if opened(&mut engine) {
+                run(&mut engine, SPAN_TICKS);
+                let frame = screen(&mut engine);
+                for rows in [BEFORE, AFTER] {
+                    let gaps = PANEL
+                        .filter(|&x| lit(&frame, x, rows.clone()).is_empty())
+                        .count();
+                    assert_eq!(gaps, 0, "{id:?}: drawn from one frame to the next");
+                }
+                traced += 1;
+                click(&mut engine, Button::LeftEncoder);
+            }
+            if traced > 0 {
+                break;
+            }
+            turn(&mut engine, 0, 1);
+        }
+        assert_eq!(traced > 0, inputs > 0, "{id:?}");
+    }
+}
+
+#[test]
+fn two_pages_open_at_once_keep_their_signals_apart() {
+    let mut engine = ratchet_page(jack(CvChannel::One, &[]));
+    patch(&mut engine, CvChannel::One, 4_000);
+    run(&mut engine, 500);
+    // Another applet beside it, the page of its own input open, at 0 V.
+    engine.apps_mut().select_at(1, AppId::Contour);
+    let still = jack(CvChannel::Two, &[]);
+    for index in 0..engine.apps().at(1).unwrap().param_specs().len() {
+        let _ = engine.apps_mut().set_assign(1, index, still);
+    }
+    let highest = |engine: &mut MockEngine| {
+        let frame = screen(engine);
+        PANEL
+            .flat_map(|x| lit(&frame, x, BEFORE))
+            .min()
+            .expect("a trace")
+    };
+    assert_eq!(highest(&mut engine), row_of(4_000, &BEFORE));
+    engine.apps_mut().set_focus(1);
+    // From `MODEL`, which takes no input, to `ATTACK`.
+    turn(&mut engine, 0, 1);
+    click(&mut engine, Button::RightEncoder);
+    assert!(engine.app::<ContourApp>().assigning().is_some());
+    run(&mut engine, 300);
+    assert_eq!(highest(&mut engine), row_of(0, &BEFORE), "its own");
+    engine.apps_mut().set_focus(0);
+    run(&mut engine, 300);
+    assert_eq!(highest(&mut engine), row_of(4_000, &BEFORE), "the first's");
+    engine.apps_mut().set_focus(1);
+    run(&mut engine, 300);
+    assert_eq!(highest(&mut engine), row_of(0, &BEFORE), "and back");
+}

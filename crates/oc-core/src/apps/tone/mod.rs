@@ -260,7 +260,12 @@ impl ToneApp {
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         let lit = TextStyle::lit(&FONT_5X8);
         let right = lit.aligned(Alignment::Right);
@@ -310,15 +315,17 @@ impl ToneApp {
             );
             draw_wave(frame, wave, left + 2, WAVE_COLUMN - 5);
         }
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
-    /// The selected setting's input submenu over the main screen: the
+    /// The selected setting's input submenu, the whole screen its own: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let (now, panel, played) = match setting {
             Setting::Note => (
@@ -342,7 +349,7 @@ impl ToneApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// The value of `setting` on screen, as the panel sets it: what its input
@@ -440,9 +447,9 @@ impl App for ToneApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        ToneApp::render(self, frame, context, assigned);
+        ToneApp::render(self, frame, context, assigned, cache);
     }
 }
 

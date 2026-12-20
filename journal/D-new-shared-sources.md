@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-19 (last revision, [R7](#r7)) |
+| **Date** | 2026-12-20 (last revision, [R8](#r8)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -173,8 +173,8 @@ it on this tick, itself and those after it on the previous one.
 * an input is offered the jacks, the clock and its reset for a trigger, the cells in use it can read, the ports, then
   the first free cell, `G3:NEW`, so that a cell is made from where it is needed. The submenu offers them in the same
   order ([R2](#r2));
-* the submenu names what a cell does, `G1:LFO`; for a number it writes the number the operations
-  give, `=8`, in place of the gauge ([R2](#r2), [R7](#r7));
+* the submenu names what a cell does, `G1:LFO`; for a number it writes the number the cell gives and the one the
+  operations make of it, in place of the signal ([R2](#r2), [R7](#r7), [R8](#r8));
 * the submenu is the applet's, so it asks through the host's pool (`AssignPool`), which the engine reads after the
   update. The left click no longer fires `RATCHET`'s burst while its submenu is open;
 * on the routing page, the ratio of a `CLK` row is a place of its own for the left encoder, after the row's source. The
@@ -362,3 +362,9 @@ does the host read the cells to know it ([R4](#r4)).
 Follows D-035's revision of the same day. A number had `SCALE` alone, for a shift in volts meant nothing to it; an
 operation counts in the setting's unit, so all four serve. The cell's page opens from the source's line only, where
 [R5](#r5) had it open from any field but `CENTER`: on an operation, the right click goes to its value.
+
+<a id="r8"></a>
+
+### R8 — 2026-12-20: a number before and after its operations
+
+Follows D-035's revision of the same day: `IN 16` and `OUT 8`, where a level has its traces; `=8` alone until then.

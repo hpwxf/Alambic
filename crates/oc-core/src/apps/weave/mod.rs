@@ -1540,23 +1540,25 @@ impl WeaveApp {
         value
     }
 
-    /// Draws the settings, the steps and, open, the input submenu, the
-    /// steps by the layout `kept` holds if it is still theirs, laid out
-    /// there anew otherwise.
+    /// Draws the settings and the steps, these by the layout the render
+    /// `cache` holds if it is still theirs, laid out there anew otherwise; or
+    /// the input submenu while it is open, whose own part of the cache it is
+    /// then.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
-        kept: &mut Layout,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         self.render_title(frame, assigned);
         self.render_settings(frame, assigned);
-        self.render_steps(frame, assigned, kept);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
+        self.render_steps(frame, assigned, cache.weave());
     }
 
     /// The title bar: the applet and the clock's tempo at the right, or
@@ -1837,9 +1839,14 @@ impl WeaveApp {
         kept
     }
 
-    /// The selected setting's input submenu over the main screen
+    /// The selected setting's input submenu, the whole screen its own
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let Some(rate) = setting.rate() else {
             return;
@@ -1854,7 +1861,7 @@ impl WeaveApp {
             panel_permille: rate.permille(self.settings.number(setting)),
             now_permille: rate.permille(latched.number(setting)),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1938,12 +1945,15 @@ impl App for WeaveApp {
         assigned: &Assignments<'_>,
         cache: &mut RenderCache,
     ) {
-        WeaveApp::render(self, frame, context, assigned, cache.weave());
+        WeaveApp::render(self, frame, context, assigned, cache);
     }
 
     /// Lays out a voice of the steps' screen a call, before the frame that
-    /// needs them (journal/D-073).
+    /// needs them (journal/D-073): none under the input submenu.
     fn prepare(&self, assigned: &Assignments<'_>, cache: &mut RenderCache) -> bool {
+        if self.assign_menu.is_open() {
+            return true;
+        }
         let latched = self.with_inputs(assigned);
         let kept = cache.weave();
         if kept.follow(&self.pattern, &latched) {

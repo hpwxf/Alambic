@@ -1,8 +1,9 @@
 //! The page that edits an [`Assign`] (journal/D-035, D-036): a frame over the
-//! whole screen, its top edge carrying the parameter and its value now; the
-//! input with a gauge of its signal and of the parameter it moves, what it
-//! does to the parameter, then a line for each operation the signal goes
-//! through, and a blank one to add the next.
+//! whole screen, its top edge carrying the parameter and its value now. At
+//! the left, the source, what it does to the parameter, and the list of the
+//! operations the signal goes through, a blank line last to add the next. At
+//! the right, the signal over the last seconds, before and after them, its
+//! lowest and highest level, and where it puts the parameter.
 //!
 //! Panel: the left encoder picks a line, the right one turns it. On an
 //! operation the right encoder's click goes to its value, the left one's
@@ -14,13 +15,15 @@
 
 use core::fmt::Write as _;
 
-use super::{ASSIGN_RANGE_MV, Assign, AssignLine, Window};
+use super::trace::{COLUMNS, Readings, Trace};
+use super::{ASSIGN_RANGE_MV, Assign, AssignLine};
 use crate::apps::InputSnapshot;
-use crate::fmt::TextBuf;
+use crate::fmt::{TextBuf, write_volts};
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
+use crate::gfx::controls::scroll_window;
 use crate::gfx::{self, Ink, Point};
 use crate::platform::{Button, MilliVolts};
-use crate::text::fonts::FONT_5X8;
+use crate::text::fonts::{FONT_4X6, FONT_5X8, FONT_9X15};
 use crate::text::{self, Alignment, TextStyle};
 use crate::walk::Walk;
 
@@ -30,27 +33,95 @@ const FRAME_TOP: i32 = 3;
 /// Top of the first line, under the title.
 const LINES_TOP: i32 = 8;
 
-/// From a line to the next: the input, the effect and four operations fill
-/// the frame.
+/// From a line to the next: the source, the mode, the list's name and three
+/// of its lines fill the frame.
 const LINE_PITCH: i32 = ROW_HEIGHT + 1;
 
 /// Left edge of the lines.
 const LEFT: i32 = 4;
 
-/// Left edge of the values, after `MODE` and the operations' names.
-const VALUE_LEFT: i32 = 34;
+/// Left edge of the list's lines, after its scroll bar.
+const LIST_LEFT: i32 = 9;
 
-/// Left edge of the gauge, after the longest input, `G8:VOLT`.
-const GAUGE_LEFT: i32 = 46;
+/// Right edge of the values, excluded, one for every line: beside the signal,
+/// the lit box of the one picked two pixels clear of it.
+const VALUE_RIGHT: i32 = PANEL_LEFT - 3;
 
-/// Right edge of the gauge, inside the frame.
-const GAUGE_RIGHT: i32 = WIDTH_I32 - 6;
+/// Left edge of the list's scroll bar.
+const BAR_LEFT: i32 = 3;
 
-/// The gauge's axis: the input's signal above, the parameter under.
-const GAUGE_AXIS: i32 = LINES_TOP + ROW_HEIGHT / 2;
+/// The width of the list's scroll bar.
+const BAR_WIDTH: i32 = 3;
 
-/// The range the input's half spans, either side of 0 V.
-const SIGNAL_MV: MilliVolts = ASSIGN_RANGE_MV;
+/// Top of the list's first line.
+const LIST_TOP: i32 = LINES_TOP + 3 * LINE_PITCH;
+
+/// The lines of the list on screen.
+const LIST_ROWS: usize = 3;
+
+/// Right edge of the signal's half of the page, excluded, a pixel clear of
+/// the frame.
+const PANEL_RIGHT: i32 = WIDTH_I32 - 4;
+
+/// Columns of the signal's half: one per column of the trace.
+const PANEL_WIDTH: i32 = 52;
+
+const _: () = assert!(PANEL_WIDTH.unsigned_abs() as usize == COLUMNS);
+
+/// Left edge of the signal's half.
+const PANEL_LEFT: i32 = PANEL_RIGHT - PANEL_WIDTH;
+
+/// Right edge of the lowest level, left of the highest's four characters.
+const LOW_RIGHT: i32 = PANEL_RIGHT - 19;
+
+/// The signal as it comes: its name and levels, then its trace.
+const BEFORE: Place = Place {
+    name: "IN",
+    top: LINES_TOP + 1,
+};
+
+/// The signal once through the operations, as the parameter receives it.
+const AFTER: Place = Place {
+    name: "OUT",
+    top: LINES_TOP + 25,
+};
+
+/// From the top of a name to 0 V on the trace under it.
+const AXIS_DROP: i32 = 14;
+
+/// Rows a trace spans either side of 0 V.
+const HALF_ROWS: i32 = 7;
+
+/// What a trace spans either side of 0 V: as much for both, so that they
+/// compare, the second when either goes past the first.
+const SCALES: [MilliVolts; 2] = [5_000, ASSIGN_RANGE_MV];
+
+/// How far past a scale a signal still fits it: a CV that swings to 5 V is
+/// read a little over.
+const SCALE_SLACK: MilliVolts = 250;
+
+/// Top of the parameter's course.
+const COURSE_TOP: i32 = 57;
+
+/// Rows of the parameter's course.
+const COURSE_ROWS: i32 = 4;
+
+/// Where the page draws one of its two signals.
+struct Place {
+    name: &'static str,
+    top: i32,
+}
+
+/// What the page shows of the input, as it comes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal<'a> {
+    /// No input.
+    None,
+    /// The levels it read over the last seconds.
+    Level(&'a Trace),
+    /// The number its cell gives.
+    Number(i32),
+}
 
 /// What the page shows of the parameter it edits, given by the applet at
 /// each drawing.
@@ -60,7 +131,7 @@ pub struct Param<'a> {
     pub name: &'a str,
     /// Its value now, inputs applied, in the frame's top edge.
     pub now: &'a str,
-    /// Where its half of the gauge marks zero, in thousandths of its range:
+    /// Where its course marks zero, in thousandths of its range:
     /// 500 for a bipolar parameter, 0 for the others.
     pub zero_permille: i32,
     /// Where the panel's value sits in its range, in thousandths.
@@ -69,21 +140,21 @@ pub struct Param<'a> {
     pub now_permille: i32,
 }
 
-/// The page open on one parameter: where the cursor is, the input's range
-/// seen lately.
+/// The page open on one parameter: where the cursor is, what the input read
+/// that no frame has drawn yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AssignEditor {
     line: AssignLine,
-    seen: Window,
+    readings: Readings,
 }
 
 impl AssignEditor {
-    /// Opened on the input, nothing seen yet.
+    /// Opened on the input, nothing read yet.
     #[must_use]
     pub const fn new() -> Self {
         Self {
             line: AssignLine::Input,
-            seen: Window::new(),
+            readings: Readings::new(),
         }
     }
 
@@ -93,11 +164,10 @@ impl AssignEditor {
         self.line
     }
 
-    /// The lowest and highest reading of the input over the last
-    /// [`super::WINDOW_MICROS`] to twice that, `None` before the first.
+    /// What the input read since it was picked, for the next frame's trace.
     #[must_use]
-    pub fn range(&self) -> Option<(MilliVolts, MilliVolts)> {
-        self.seen.range()
+    pub const fn readings(&self) -> &Readings {
+        &self.readings
     }
 
     /// Follows the panel for `assign`, whose parameter takes `numbers` or not;
@@ -135,7 +205,7 @@ impl AssignEditor {
             let before = assign.input;
             assign.turn(self.line, turn, &input.bus, numbers);
             if assign.input != before {
-                self.seen = Window::new();
+                self.readings = Readings::new();
             }
         }
         true
@@ -155,113 +225,85 @@ impl AssignEditor {
         self.line = AssignLine::at(next);
     }
 
-    /// Adds `reading`, what the input reads now, to the range seen,
-    /// `elapsed` after the last.
+    /// Adds `reading`, what the input reads now, `elapsed` after the last.
     pub fn observe(&mut self, reading: MilliVolts, elapsed: u32) {
-        self.seen.add(reading, elapsed);
+        self.readings.add(reading, elapsed);
     }
 
-    /// Draws the page for `assign`, its input reading `reading`, or `number`,
-    /// through its operations, from a cell that gives one; `port_name` names
-    /// the port it reads, if it reads one (`1:NOTE`), `None` for one gone
-    /// (`1:--`), or what the cell it reads does.
+    /// Draws the page for `assign`, its input giving `signal`; `port_name`
+    /// names the port it reads, if it reads one (`1:NOTE`), `None` for one
+    /// gone (`1:--`), or what the cell it reads does.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         assign: &Assign,
-        reading: MilliVolts,
-        number: Option<i32>,
+        signal: &Signal<'_>,
         port_name: Option<&str>,
         param: &Param<'_>,
     ) {
         render_frame(frame, param.name, param.now);
-        let source = input_text(assign, port_name);
-        self.render_field(frame, AssignLine::Input, LEFT, source.as_str());
-        match number {
-            Some(number) => render_number(frame, number),
-            None => self.render_gauge(frame, assign, reading, param),
-        }
         let lit = TextStyle::lit(&FONT_5X8);
-        let mode = AssignLine::Mode;
-        text::draw(frame, "MODE", Point::new(LEFT, top_of(mode)), lit);
-        self.render_field(frame, mode, VALUE_LEFT, assign.effect.label());
-        for at in 0..assign.ops.lines() {
-            let op = assign.ops.get(at);
-            let at = u8::try_from(at).unwrap_or(0);
-            let kind = op.map_or("--", |op| op.kind.label());
-            self.render_field(frame, AssignLine::Op(at), LEFT, kind);
-            if let Some(op) = op {
-                let value = op.value(number.is_some());
-                self.render_field(frame, AssignLine::Value(at), VALUE_LEFT, value.as_str());
-            }
+        for (row, name) in (0..).zip(["SRC", "MODE", "MODIFIERS:"]) {
+            let top = LINES_TOP + row * LINE_PITCH;
+            text::draw(frame, name, Point::new(LEFT, top), lit);
         }
-    }
-
-    /// Writes `value`, what `line` holds, from `left`: in a lit box where the
-    /// cursor is.
-    fn render_field(&self, frame: &mut FrameBuffer, line: AssignLine, left: i32, value: &str) {
-        let top = top_of(line);
-        let style = if line == self.line {
-            let width = FONT_5X8.width_of(value);
-            gfx::fill_rect(frame, left - 2, top, width + 4, ROW_HEIGHT, Ink::Lit);
-            TextStyle::dark(&FONT_5X8)
-        } else {
-            TextStyle::lit(&FONT_5X8)
-        };
-        text::draw(frame, value, Point::new(left, top), style);
-    }
-
-    /// The gauge beside the input: above the axis its signal once through the
-    /// operations, as the parameter receives it, −10 V to +10 V, under it the
-    /// parameter over its whole range. Each half
-    /// marks its ends and its zero, and has a cursor; the axis is drawn only
-    /// over the signal's swing, the range seen lately. The parameter's half
-    /// marks the panel's value too, unless the input sets it.
-    fn render_gauge(
-        &self,
-        frame: &mut FrameBuffer,
-        assign: &Assign,
-        reading: MilliVolts,
-        param: &Param<'_>,
-    ) {
-        let width = GAUGE_RIGHT - GAUGE_LEFT;
-        // A shaped signal stays within ±`SIGNAL_MV`.
-        let of_signal =
-            |shaped: MilliVolts| GAUGE_LEFT + (shaped + SIGNAL_MV) * width / (2 * SIGNAL_MV);
-        let of_param = |permille: i32| GAUGE_LEFT + permille.clamp(0, 1_000) * width / 1_000;
-        for end in [GAUGE_LEFT, GAUGE_RIGHT] {
-            gfx::vline(frame, end, GAUGE_AXIS - 3, 7, Ink::Lit);
-        }
-        gfx::vline(frame, of_signal(0), GAUGE_AXIS - 2, 2, Ink::Lit);
-        gfx::vline(
+        let source = input_text(assign, port_name);
+        let picked = |line| line == self.line;
+        let mode = assign.effect.label();
+        draw_value(frame, LINES_TOP, source.as_str(), picked(AssignLine::Input));
+        draw_value(
             frame,
-            of_param(param.zero_permille),
-            GAUGE_AXIS + 1,
-            2,
-            Ink::Lit,
+            LINES_TOP + LINE_PITCH,
+            mode,
+            picked(AssignLine::Mode),
         );
-        if assign.input.is_some() {
-            if let Some((low, high)) = self.seen.range() {
-                // An operation may turn the signal over, its ends with it.
-                let ends = [low, high].map(|end| of_signal(assign.shape(end)));
-                let (left, right) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
-                gfx::hline(frame, left, GAUGE_AXIS, right - left + 1, Ink::Lit);
-            }
-            gfx::fill_rect(
-                frame,
-                of_signal(assign.shape(reading)) - 1,
-                GAUGE_AXIS - 4,
-                3,
-                4,
-                Ink::Lit,
-            );
-            if !assign.sets() {
-                let panel = of_param(param.panel_permille);
-                gfx::vline(frame, panel, GAUGE_AXIS + 1, 4, Ink::Lit);
+        self.render_list(frame, assign, matches!(signal, Signal::Number(_)));
+        match *signal {
+            Signal::None => {}
+            Signal::Level(trace) => render_traces(frame, assign, trace),
+            Signal::Number(read) => {
+                render_number(frame, &BEFORE, read);
+                render_number(frame, &AFTER, assign.ops.number(read));
             }
         }
-        let now = of_param(param.now_permille);
-        gfx::fill_rect(frame, now - 1, GAUGE_AXIS + 1, 3, 4, Ink::Lit);
+        // The panel's value counts unless the input takes its place.
+        let panel = (assign.input.is_some() && !assign.sets()).then_some(param.panel_permille);
+        render_course(frame, param, panel);
+    }
+
+    /// The operations, as many as the page has room for, scrolled to the one
+    /// picked, their values in whole units when `units`.
+    fn render_list(&self, frame: &mut FrameBuffer, assign: &Assign, units: bool) {
+        let lines = assign.ops.lines();
+        let picked = match self.line {
+            AssignLine::Op(at) | AssignLine::Value(at) => usize::from(at),
+            AssignLine::Input | AssignLine::Mode => 0,
+        };
+        let first = (picked + 1).saturating_sub(LIST_ROWS);
+        let mut top = LIST_TOP;
+        for line in first..lines.min(first + LIST_ROWS) {
+            let op = assign.ops.get(line);
+            let at = u8::try_from(line).unwrap_or(0);
+            let kind = op.map_or("--", |op| op.kind.label());
+            let on_kind = self.line == AssignLine::Op(at);
+            draw_field(frame, Point::new(LIST_LEFT, top), kind, on_kind);
+            if let Some(op) = op {
+                let value = op.value(units);
+                let on_value = self.line == AssignLine::Value(at);
+                draw_value(frame, top, value.as_str(), on_value);
+            }
+            top += LINE_PITCH;
+        }
+        scroll_window(
+            frame,
+            BAR_LEFT,
+            LIST_TOP,
+            BAR_WIDTH,
+            HEIGHT_I32 - 3 - LIST_TOP,
+            first,
+            LIST_ROWS,
+            lines,
+        );
     }
 }
 
@@ -271,16 +313,127 @@ impl Default for AssignEditor {
     }
 }
 
-/// The number the input gives through its operations, in the gauge's place.
-fn render_number(frame: &mut FrameBuffer, number: i32) {
-    let mut result = TextBuf::<16>::new();
-    let _ = write!(result, "={number}");
+/// Writes `value` at the end of the line at `top`, as [`draw_field`] does.
+fn draw_value(frame: &mut FrameBuffer, top: i32, value: &str, picked: bool) {
+    let left = VALUE_RIGHT - FONT_5X8.width_of(value);
+    draw_field(frame, Point::new(left, top), value, picked);
+}
+
+/// Writes `value` at `at`: in a lit box where the cursor is, `picked`.
+fn draw_field(frame: &mut FrameBuffer, at: Point, value: &str, picked: bool) {
+    let style = if picked {
+        // Two pixels clear either side, the last letter's own gap one of them.
+        let width = FONT_5X8.width_of(value) + 3;
+        gfx::fill_rect(frame, at.x - 2, at.y, width, ROW_HEIGHT, Ink::Lit);
+        TextStyle::dark(&FONT_5X8)
+    } else {
+        TextStyle::lit(&FONT_5X8)
+    };
+    text::draw(frame, value, at, style);
+}
+
+/// The signal `trace` holds, as it comes then once through `assign`'s
+/// operations, on one scale.
+fn render_traces(frame: &mut FrameBuffer, assign: &Assign, trace: &Trace) {
+    let signals = [(&BEFORE, &Assign::NONE), (&AFTER, assign)];
+    let [near, far] = SCALES;
+    let past = |(_, assign): &(&Place, &Assign)| {
+        let ends = trace.swing().shaped(assign).ends();
+        ends.is_some_and(|(low, high)| high.max(-low) > near + SCALE_SLACK)
+    };
+    let scale = if signals.iter().any(past) { far } else { near };
+    for (place, assign) in signals {
+        render_trace(frame, place, trace, assign, scale);
+    }
+}
+
+/// The signal `trace` holds at `place`, through `assign`'s operations: its
+/// name, its lowest and highest level, and its columns under them, spanning
+/// `scale` either side of 0 V, a dotted line. Each column goes from its
+/// lowest to its highest level, and on to the one before when they do not
+/// touch.
+fn render_trace(
+    frame: &mut FrameBuffer,
+    place: &Place,
+    trace: &Trace,
+    assign: &Assign,
+    scale: MilliVolts,
+) {
+    let style = TextStyle::lit(&FONT_4X6);
+    let name = Point::new(PANEL_LEFT, place.top);
+    text::draw(frame, place.name, name, style);
+    if let Some((low, high)) = trace.swing().shaped(assign).ends() {
+        let style = style.aligned(Alignment::Right);
+        for (level, right) in [(low, LOW_RIGHT), (high, PANEL_RIGHT)] {
+            let at = Point::new(right, place.top);
+            text::draw(frame, level_text(level).as_str(), at, style);
+        }
+    }
+    let axis = place.top + AXIS_DROP;
+    gfx::dotted_hline(frame, PANEL_LEFT, axis, PANEL_WIDTH, 4, Ink::Lit);
+    let row = |level: MilliVolts| axis - rounded(level.clamp(-scale, scale) * HALF_ROWS, scale);
+    let mut last: Option<(i32, i32)> = None;
+    for (x, column) in (PANEL_LEFT..).zip(trace.columns()) {
+        let ends = column.shaped(assign).ends();
+        let rows = ends.map(|(low, high)| (row(high), row(low)));
+        if let Some((mut top, mut bottom)) = rows {
+            if let Some((above, under)) = last {
+                top = top.min(under + 1);
+                bottom = bottom.max(above - 1);
+            }
+            gfx::vline(frame, x, top, bottom - top + 1, Ink::Lit);
+        }
+        last = rows;
+    }
+}
+
+/// `value / by`, to the nearest.
+const fn rounded(value: i32, by: i32) -> i32 {
+    (2 * value + value.signum() * by) / (2 * by)
+}
+
+/// `level` in volts, in four characters at most: `-3.2`, `+10`.
+fn level_text(level: MilliVolts) -> TextBuf<16> {
+    let mut out = TextBuf::<16>::new();
+    let tenths = rounded(level, 100);
+    let _ = if tenths.abs() < 100 {
+        write_volts(&mut out, tenths * 100, 1)
+    } else {
+        write!(out, "{:+}", tenths / 10)
+    };
+    out
+}
+
+/// A number at `place`, under its name.
+fn render_number(frame: &mut FrameBuffer, place: &Place, number: i32) {
+    let name = Point::new(PANEL_LEFT, place.top);
+    text::draw(frame, place.name, name, TextStyle::lit(&FONT_4X6));
+    let mut digits = TextBuf::<16>::new();
+    let _ = write!(digits, "{number}");
     text::draw(
         frame,
-        result.as_str(),
-        Point::new(GAUGE_RIGHT, LINES_TOP),
-        TextStyle::lit(&FONT_5X8).aligned(Alignment::Right),
+        digits.as_str(),
+        Point::new(PANEL_RIGHT, place.top + ROW_HEIGHT - 2),
+        TextStyle::lit(&FONT_9X15).aligned(Alignment::Right),
     );
+}
+
+/// The parameter over its whole course: a mark at either end and at its zero,
+/// a stroke at `panel`, the panel's value when it counts, and a cursor at its
+/// value now.
+fn render_course(frame: &mut FrameBuffer, param: &Param<'_>, panel: Option<i32>) {
+    let of = |permille: i32| PANEL_LEFT + permille.clamp(0, 1_000) * (PANEL_WIDTH - 1) / 1_000;
+    let foot = COURSE_TOP + COURSE_ROWS - 1;
+    gfx::dotted_hline(frame, PANEL_LEFT, foot, PANEL_WIDTH, 2, Ink::Lit);
+    let stroke = |frame: &mut FrameBuffer, permille, rows| {
+        gfx::vline(frame, of(permille), foot + 1 - rows, rows, Ink::Lit);
+    };
+    stroke(frame, param.zero_permille, 2);
+    for at in [Some(0), panel, Some(1_000)].into_iter().flatten() {
+        stroke(frame, at, COURSE_ROWS);
+    }
+    let now = of(param.now_permille);
+    gfx::fill_rect(frame, now - 1, COURSE_TOP, 3, COURSE_ROWS, Ink::Lit);
 }
 
 /// The input as the page writes it: `CV1`, or a port by its slot and name,
@@ -295,11 +448,6 @@ fn input_text(assign: &Assign, port_name: Option<&str>) -> TextBuf<16> {
         }
     }
     out
-}
-
-/// Top of `line` on the screen.
-fn top_of(line: AssignLine) -> i32 {
-    LINES_TOP + i32::try_from(line.row()).unwrap_or(0) * LINE_PITCH
 }
 
 /// Writes `FULL` in reverse in the page's bottom right corner: the change

@@ -420,14 +420,6 @@ impl RatchetApp {
         self.assign_menu.line()
     }
 
-    /// The lowest and highest reading of the submenu's input lately (see
-    /// [`AssignMenu::seen`]), `None` while it is closed or before the
-    /// first.
-    #[must_use]
-    pub fn observed(&self) -> Option<(MilliVolts, MilliVolts)> {
-        self.assign_menu.seen()
-    }
-
     /// Repeats sent by the burst under way, `None` when none runs.
     #[must_use]
     pub fn repeats_sent(&self) -> Option<u32> {
@@ -685,12 +677,14 @@ impl RatchetApp {
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         self.render_main(frame, assigned);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
     /// The main screen: the title bar, the page of settings, the timeline.
@@ -764,10 +758,15 @@ impl RatchetApp {
         }
     }
 
-    /// The selected setting's input submenu over the main screen: the
+    /// The selected setting's input submenu, the whole screen its own: the
     /// setting, the value a burst would take now and where both sit in its
     /// range (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let latched = self.latched(assigned);
         let mut now = TextBuf::<16>::new();
@@ -781,7 +780,7 @@ impl RatchetApp {
             panel_permille: position(setting, &self.synced()),
             now_permille: position(setting, &latched),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// The value of `setting` in `settings`, as the screen shows it; the
@@ -967,9 +966,9 @@ impl App for RatchetApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        RatchetApp::render(self, frame, context, assigned);
+        RatchetApp::render(self, frame, context, assigned, cache);
     }
 
     fn param_specs(&self) -> &'static [ParamSpec] {

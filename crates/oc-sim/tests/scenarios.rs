@@ -806,6 +806,21 @@ fn a_cell_is_made_from_the_submenu_that_will_read_it() {
 }
 
 #[test]
+fn an_inputs_page_traces_it_before_and_after_its_operations() {
+    let mut simulator = replay("input_page");
+    let detune = simulator.apps().assign(0, 1).expect("assignable");
+    assert_eq!(detune.input, Some(Source::Global(CellId::ALL[0])));
+    let ops: Vec<(OpKind, i32)> = detune
+        .ops
+        .iter()
+        .map(|op| (op.kind, op.hundredths))
+        .collect();
+    let asked = [(OpKind::Mult, 50), (OpKind::Add, 100), (OpKind::Max, 250)];
+    assert_eq!(ops, asked);
+    assert_screen_matches(&mut simulator, "input_page");
+}
+
+#[test]
 fn the_clocks_page_shows_the_tempo_it_follows() {
     let mut simulator = replay("shared_clock");
     assert!(simulator.shared_is_open());
@@ -921,6 +936,7 @@ fn every_scenario_file_has_a_test_and_a_snapshot() {
         "shared_cell",
         "shared_vca",
         "cell_from_submenu",
+        "input_page",
         "shared_clock",
         "shared_page",
         "recorder",

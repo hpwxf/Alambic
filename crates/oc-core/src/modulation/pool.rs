@@ -9,12 +9,14 @@
 //! instance: [`Assignments`] to read, [`AssignmentsMut`] to change. It keeps
 //! only the state of its submenu, an [`AssignMenu`].
 
-use super::editor::{AssignEditor, Param, render_full};
+use super::editor::{AssignEditor, Param, Signal, render_full};
 use super::slots::slot_of;
+use super::trace::Traced;
 use super::{Assign, AssignLine, Effect, NumberRate, Source};
 use crate::apps::{App, InputSnapshot, MAX_INSTANCES};
 use crate::framebuffer::FrameBuffer;
 use crate::platform::{Button, MilliVolts};
+use crate::render_cache::RenderCache;
 use crate::shared::cell::CellId;
 use crate::text::TextStyle;
 
@@ -65,8 +67,8 @@ struct Entry {
     /// instance's port (journal/D-048), or a cell; for a number, the signal
     /// that applies it, not to be shaped.
     raw: MilliVolts,
-    /// The number its cell gave on the last tick, scaled, for a parameter
-    /// that takes one.
+    /// The number its cell gave on the last tick, as it comes, for a
+    /// parameter that takes one.
     number: Option<i32>,
     /// The name of the port its input reads, when it reads one that is
     /// there: what the screen writes after its slot (`=1:NOTE`); or what the
@@ -99,11 +101,12 @@ impl Entry {
 
     /// Reads its input off `input` for a parameter of `app`.
     fn read(&mut self, input: &InputSnapshot, app: &dyn App) {
-        let applied = self.assign.number(&input.bus).and_then(|number| {
+        let applied = self.assign.cell_number(&input.bus).and_then(|read| {
             let rate = NumberRate::of(app, usize::from(self.slot))?;
-            Some((number, rate.millivolts(number, self.assign.effect)))
+            let given = self.assign.ops.number(read);
+            Some((read, rate.millivolts(given, self.assign.effect)))
         });
-        self.number = applied.map(|(number, _)| number);
+        self.number = applied.map(|(read, _)| read);
         self.raw = match applied {
             Some((_, millivolts)) => millivolts,
             None => self.assign.raw(input).unwrap_or(0),
@@ -506,6 +509,7 @@ impl AssignPool {
     pub fn overlay_view(&self, base: Owner, overlay: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
+            owner: overlay,
             index: self.index(&[self.span(base), self.span(overlay)]),
         }
     }
@@ -515,6 +519,7 @@ impl AssignPool {
     pub fn view(&self, owner: Owner) -> Assignments<'_> {
         Assignments {
             pool: self,
+            owner,
             index: self.index(&[self.span(owner)]),
         }
     }
@@ -558,6 +563,8 @@ static EMPTY: AssignPool = AssignPool::new();
 #[derive(Debug, Clone, Copy)]
 pub struct Assignments<'a> {
     pool: &'a AssignPool,
+    /// Whose they are.
+    owner: Owner,
     /// Its entries by slot, a freeze's changes over them.
     index: SlotIndex,
 }
@@ -568,6 +575,7 @@ impl Assignments<'static> {
     pub const fn none() -> Self {
         Self {
             pool: &EMPTY,
+            owner: Owner::EDITED,
             index: SlotIndex::EMPTY,
         }
     }
@@ -592,8 +600,8 @@ impl Assignments<'_> {
         self.entry(slot).and_then(Entry::reading)
     }
 
-    /// The number `slot`'s cell gave last, scaled, `None` when it reads
-    /// anything else.
+    /// The number `slot`'s cell gave last, before its operations, `None` when
+    /// it reads anything else.
     #[must_use]
     pub fn number(&self, slot: usize) -> Option<i32> {
         self.entry(slot).and_then(|entry| entry.number)
@@ -654,6 +662,7 @@ impl AssignmentsMut<'_> {
     pub const fn as_ref(&self) -> Assignments<'_> {
         Assignments {
             pool: self.pool,
+            owner: self.owner,
             index: self.index,
         }
     }
@@ -776,8 +785,8 @@ impl AssignMenu {
         true
     }
 
-    /// Takes the open submenu's input into the range it has seen,
-    /// `input.elapsed_micros` after the last.
+    /// Reads the open submenu's input for its trace, `input.elapsed_micros`
+    /// after the last.
     pub fn read(&mut self, input: &InputSnapshot, assigned: &Assignments<'_>) {
         if let Some((slot, editor)) = &mut self.editor
             && assigned.assign(*slot).input.is_some()
@@ -796,26 +805,34 @@ impl AssignMenu {
         }
     }
 
-    /// The lowest and highest reading of the submenu's input lately (see
-    /// [`AssignEditor::range`]), `None` while it is closed or before the
-    /// first.
-    #[must_use]
-    pub fn seen(&self) -> Option<(MilliVolts, MilliVolts)> {
-        self.editor.as_ref().and_then(|(_, editor)| editor.range())
-    }
-
     /// Draws the submenu in place of what the frame holds, for `param`, and `FULL`
-    /// when its last change found no room; nothing while it is closed.
-    pub fn render(&self, frame: &mut FrameBuffer, param: &Param<'_>, assigned: &Assignments<'_>) {
+    /// when its last change found no room; nothing while it is closed. Its
+    /// input's signal is kept from one frame to the next in the render
+    /// `cache` (journal/D-071): an applet draws nothing under the submenu
+    /// that uses another part of it.
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        param: &Param<'_>,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         if let Some((slot, editor)) = &self.editor {
-            editor.render(
-                frame,
-                &assigned.assign(*slot),
-                assigned.raw(*slot),
-                assigned.number(*slot),
-                assigned.port_name(*slot),
-                param,
-            );
+            let assign = assigned.assign(*slot);
+            let signal = if assign.input.is_none() {
+                Signal::None
+            } else if let Some(read) = assigned.number(*slot) {
+                Signal::Number(read)
+            } else {
+                let trace = cache.trace();
+                let of = Traced {
+                    owner: assigned.owner,
+                    slot: *slot,
+                };
+                trace.follow(of, editor.readings());
+                Signal::Level(trace)
+            };
+            editor.render(frame, &assign, &signal, assigned.port_name(*slot), param);
             if self.full {
                 render_full(frame);
             }

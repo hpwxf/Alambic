@@ -489,7 +489,17 @@ impl MortarApp {
     /// Draws the title, a page of settings and their inputs, and the hit
     /// as it will sound with the playhead of the one under way; the
     /// selected setting's input submenu over them while it is open.
-    pub fn render(&self, frame: &mut FrameBuffer, _: &TickContext, assigned: &Assignments<'_>) {
+    pub fn render(
+        &self,
+        frame: &mut FrameBuffer,
+        _: &TickContext,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         draw_title(frame, AppId::Mortar.name());
         draw_pitch(frame, self.frequency(assigned), PITCH);
@@ -530,15 +540,17 @@ impl MortarApp {
             .then_some((self.since_strike_micros, self.hit.accented));
         self.picture
             .draw(frame, PICTURE_LEFT, PICTURE_TOP, playhead);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
-    /// The selected setting's input submenu over the main screen: the
+    /// The selected setting's input submenu, the whole screen its own: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected();
         let (now, panel, played) = if setting == Setting::Note {
             let note = u8::try_from(self.value(Setting::Note)).unwrap_or(DEFAULT_NOTE);
@@ -563,7 +575,7 @@ impl MortarApp {
             panel_permille: panel,
             now_permille: played,
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 
     /// `value` of `setting` as the screen shows it.
@@ -683,9 +695,9 @@ impl App for MortarApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        MortarApp::render(self, frame, context, assigned);
+        MortarApp::render(self, frame, context, assigned, cache);
     }
 }
 

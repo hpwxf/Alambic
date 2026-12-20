@@ -281,7 +281,7 @@ pub fn draw_midi_pitch(frame: &mut FrameBuffer, pitch: MidiPitch, columns: Pitch
 pub const PITCH_WIDTH: usize = NOTE_CHARS + 1 + CENTS_CHARS;
 
 /// Where `frequency` sits from C1 to C8, in thousandths, an octave a
-/// seventh of the course: the submenu's gauge of a pitch.
+/// seventh of it: a pitch's course in the submenu of its input.
 #[must_use]
 pub fn pitch_permille(frequency: MilliHertz) -> i32 {
     let lowest = i64::from(self::frequency(LOWEST_NOTE, 0));

@@ -1,8 +1,8 @@
 //! Modulating a parameter by a CV input (journal/D-035, D-036): which
 //! input, the operations its signal goes through ([`ops`]), what it does to
-//! the panel's value (`SET`, `ADD`, `MULT`), and the range seen lately. The
-//! page that edits it is [`editor`]; the state an applet keeps of its inputs,
-//! [`slots`].
+//! the panel's value (`SET`, `ADD`, `MULT`). The page that edits it is
+//! [`editor`], which draws the signal of the last seconds, [`trace`]; the
+//! state an applet keeps of its inputs, [`slots`].
 //!
 //! The input is a [`Source`]: a CV jack, a port of an instance that
 //! carries a level (journal/D-048), or a cell of the module
@@ -22,6 +22,7 @@ pub mod editor;
 pub mod ops;
 pub mod pool;
 pub mod slots;
+pub mod trace;
 
 use core::fmt::Write as _;
 
@@ -188,59 +189,6 @@ const ASSIGN_RANGE_MV: MilliVolts = 10_000;
 /// scale by (journal/D-059).
 const fn values_within(range: i32, step: i32) -> u32 {
     (2 * range / step + 1).unsigned_abs()
-}
-
-/// How long a slice of the readings window lasts: the range seen covers the
-/// last one to two of them, so it follows a signal that changes (a new
-/// waveform, a smaller swing) within twice this, and still holds a whole
-/// cycle of an LFO down to a quarter of a hertz.
-pub const WINDOW_MICROS: u32 = 2_000_000;
-
-/// The lowest and highest reading lately: the slice under way and the one
-/// before, each [`WINDOW_MICROS`] long.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Window {
-    current: Option<(MilliVolts, MilliVolts)>,
-    previous: Option<(MilliVolts, MilliVolts)>,
-    /// Time since the slice under way began.
-    age_micros: u32,
-}
-
-impl Window {
-    const fn new() -> Self {
-        Self {
-            current: None,
-            previous: None,
-            age_micros: 0,
-        }
-    }
-
-    /// Adds `reading`, `elapsed` after the last one; a slice that has lasted
-    /// its time becomes the previous one, the oldest is forgotten.
-    fn add(&mut self, reading: MilliVolts, elapsed: u32) {
-        self.age_micros = self.age_micros.saturating_add(elapsed);
-        if self.age_micros >= WINDOW_MICROS {
-            self.previous = self.current.take();
-            self.age_micros = 0;
-        }
-        self.current = Some(widened(self.current, (reading, reading)));
-    }
-
-    /// The range over both slices.
-    fn range(&self) -> Option<(MilliVolts, MilliVolts)> {
-        match (self.current, self.previous) {
-            (Some(current), previous) => Some(widened(previous, current)),
-            (None, previous) => previous,
-        }
-    }
-}
-
-/// `range` widened to take `other` in.
-fn widened(
-    range: Option<(MilliVolts, MilliVolts)>,
-    other: (MilliVolts, MilliVolts),
-) -> (MilliVolts, MilliVolts) {
-    range.map_or(other, |(low, high)| (low.min(other.0), high.max(other.1)))
 }
 
 /// Radius of the mark of a setting that can take an input and has none.
@@ -467,14 +415,21 @@ impl Assign {
         self.input.map(|source| source.read(&input.cv, &input.bus))
     }
 
+    /// The number the cell it reads gives on `bus`, as it comes, `None` when
+    /// it reads anything else.
+    #[must_use]
+    pub fn cell_number(&self, bus: &Bus) -> Option<i32> {
+        let Some(Source::Global(cell)) = self.input else {
+            return None;
+        };
+        bus.cell(cell).number()
+    }
+
     /// The number the cell it reads gives on `bus`, through the operations,
     /// `None` when it reads anything else.
     #[must_use]
     pub fn number(&self, bus: &Bus) -> Option<i32> {
-        let Some(Source::Global(cell)) = self.input else {
-            return None;
-        };
-        Some(self.ops.number(bus.cell(cell).number()?))
+        self.cell_number(bus).map(|read| self.ops.number(read))
     }
 
     /// `raw`, what its input reads, shaped, and the effect; `None` without

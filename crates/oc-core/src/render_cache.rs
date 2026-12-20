@@ -15,6 +15,7 @@
 //! [`BUDGET`].
 
 use crate::apps::weave;
+use crate::modulation::trace;
 use crate::screensaver;
 
 /// The most the render cache may take, in bytes.
@@ -36,6 +37,9 @@ pub enum RenderCache {
     /// `WEAVE`'s, whichever instance is in front: where its steps' screen
     /// puts each voice's steps (journal/D-073).
     Weave(weave::Layout),
+    /// The submenu's of an assignment, over whichever applet: the signal of
+    /// its input over the last seconds (journal/D-035).
+    Trace(trace::Trace),
 }
 
 const _: () = assert!(size_of::<RenderCache>() <= BUDGET);
@@ -62,6 +66,17 @@ impl RenderCache {
             _ => unreachable!("WEAVE's part was set just above"),
         }
     }
+
+    /// The submenu's part, taken over from whoever had the render cache.
+    pub fn trace(&mut self) -> &mut trace::Trace {
+        if !matches!(self, Self::Trace(_)) {
+            *self = Self::Trace(trace::Trace::new());
+        }
+        match self {
+            Self::Trace(trace) => trace,
+            _ => unreachable!("the submenu's part was set just above"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -75,6 +90,8 @@ mod tests {
         assert!(matches!(render_cache, RenderCache::Screensaver(_)));
         render_cache.weave();
         assert!(matches!(render_cache, RenderCache::Weave(_)));
+        render_cache.trace();
+        assert!(matches!(render_cache, RenderCache::Trace(_)));
         render_cache.screensaver();
         assert!(matches!(render_cache, RenderCache::Screensaver(_)));
         assert!(size_of::<RenderCache>() <= BUDGET);

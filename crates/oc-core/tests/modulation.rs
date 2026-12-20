@@ -5,7 +5,7 @@ use oc_core::apps::{AppHost, AppId, InputSnapshot};
 use oc_core::buttons::ButtonReader;
 use oc_core::modulation::editor::AssignEditor;
 use oc_core::modulation::ops::{Op, OpKind, Ops, Shaping};
-use oc_core::modulation::{Assign, AssignLine, Effect, Source, WINDOW_MICROS};
+use oc_core::modulation::{Assign, AssignLine, Effect, Source};
 use oc_core::platform::{ControlEvents, CvChannel};
 use oc_core::shared::cell::CellId;
 
@@ -318,22 +318,6 @@ fn the_source_and_the_mode_stop_at_their_ends() {
     assert_eq!(mode(&panel), "ADD");
     panel.turn(9);
     assert_eq!(mode(&panel), "MULT");
-}
-
-#[test]
-fn the_range_seen_forgets_what_is_older_than_two_windows() {
-    let mut panel = Panel::new();
-    panel.turn_line(AssignLine::Input, 1);
-    panel.step([false; 4], [0, 0], 5_000);
-    assert_eq!(panel.editor.range(), Some((0, 5_000)));
-    let ticks = 2 * WINDOW_MICROS / 1_000 + 1;
-    for _ in 0..ticks {
-        panel.step([false; 4], [0, 0], 1_000);
-    }
-    assert_eq!(panel.editor.range(), Some((1_000, 1_000)));
-    // A new input starts the range again.
-    panel.turn_line(AssignLine::Input, 1);
-    assert_eq!(panel.editor.range(), Some((0, 0)));
 }
 
 /// An assignment on the first port of slot 1, every field away from its

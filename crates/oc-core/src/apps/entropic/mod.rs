@@ -771,7 +771,12 @@ impl EntropicApp {
         frame: &mut FrameBuffer,
         _context: &TickContext,
         assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
     ) {
+        if self.assign_menu.is_open() {
+            self.render_submenu(frame, assigned, cache);
+            return;
+        }
         frame.clear();
         draw_title(frame, AppId::Entropic.name());
         let page = self.page();
@@ -806,15 +811,17 @@ impl EntropicApp {
             );
         }
         self.view().draw(frame);
-        if self.assign_menu.is_open() {
-            self.render_submenu(frame, assigned);
-        }
     }
 
-    /// The selected setting's input submenu over the main screen: the
+    /// The selected setting's input submenu, the whole screen its own: the
     /// setting, the value played now and where both sit in its course
     /// (journal/D-036).
-    fn render_submenu(&self, frame: &mut FrameBuffer, assigned: &Assignments<'_>) {
+    fn render_submenu(
+        &self,
+        frame: &mut FrameBuffer,
+        assigned: &Assignments<'_>,
+        cache: &mut RenderCache,
+    ) {
         let setting = self.selected;
         let played = self.played(setting, assigned);
         let permille = |value| setting.rate().map_or(0, |rate: Rate| rate.permille(value));
@@ -826,7 +833,7 @@ impl EntropicApp {
             panel_permille: permille(self.value(setting)),
             now_permille: permille(played),
         };
-        self.assign_menu.render(frame, &param, assigned);
+        self.assign_menu.render(frame, &param, assigned, cache);
     }
 }
 
@@ -1063,9 +1070,9 @@ impl App for EntropicApp {
         frame: &mut FrameBuffer,
         context: &TickContext,
         assigned: &Assignments<'_>,
-        _cache: &mut RenderCache,
+        cache: &mut RenderCache,
     ) {
-        EntropicApp::render(self, frame, context, assigned);
+        EntropicApp::render(self, frame, context, assigned, cache);
     }
 }
 

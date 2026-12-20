@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-035 |
-| **Date** | 2026-12-19 (last revision, [R-new-op-chain](#r-new-op-chain)) |
+| **Date** | 2026-12-20 (last revision, [R-new-traces](#r-new-traces)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain): branch `shared-sources`, step 28 |
+| **Commits** | `6b10169` (this entry, plan, implementation in `RATCHET`); [R1](#r1) `0b5a9ee`; [R-new-ports-too](#r-new-ports-too): branch `shared-sources`, step 28; [R-new-submenu-left](#r-new-submenu-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-no-center](#r-new-no-center), [R-new-set-first](#r-new-set-first): same branch, step 28; [R-new-op-chain](#r-new-op-chain), [R-new-traces](#r-new-traces): branch `shared-sources`, step 28 |
 | **Relations** | replaces D-032's input choice (`--`, `CVn=`, `CVn+` on the right encoder's click) and keeps its mappings; integer computation (D-005); drawn with `gfx` / `text` (D-030); the mechanics moved to `oc_core::modulation` by D-036; later shaped by D-045, D-046, D-048, D-050, D-056 and D-059 ([R2](#r2)) |
 
 ## 1. Context
@@ -50,31 +50,37 @@ A need appeared while it was built: a signal received from −3.6 to +4.9 V, to 
 * **per setting**, each its own;
 * per CV input, shared by the settings that read it.
 
-**What the signal bar shows:**
+**Which signal is shown:**
 
 * the raw signal received;
-* **the shaped signal**, what the setting receives.
+* the shaped signal, what the setting receives;
+* **both** ([R-new-traces](#r-new-traces)).
 
 **The range seen on the input:**
 
 * everything since the submenu opened;
-* **a sliding window** of the last seconds.
+* a window of the last seconds, kept apart from what is drawn;
+* **the range of what is drawn**, four seconds ([R-new-traces](#r-new-traces)).
 
 **How the scale and shift are found** ([R-new-no-center](#r-new-no-center)):
 
 * a function, `CENTER`, fits them to the range seen, so that the signal sweeps the setting end to end;
-* **by hand**, from the range the bar shows.
+* **by hand**, from the range shown.
 
 **Where the submenu is drawn** ([R-new-op-chain](#r-new-op-chain)):
 
 * a frame over the applet's screen, which shows around it;
 * **a frame over the whole screen**.
 
-**What the gauge shows** ([R-new-op-chain](#r-new-op-chain)):
+**How the signal is shown** ([R-new-traces](#r-new-traces)):
 
 * two bars, `CV` and `VAL`, each with its frame and its axis, a line each;
-* **one gauge beside the source**: the upper half of the one over the lower half of the other, an axis between them only
-  where the signal has been.
+* one gauge beside the source: the upper half of the one over the lower half of the other, an axis between them only
+  where the signal has been ([R-new-op-chain](#r-new-op-chain));
+* **two traces over the last seconds, before and after the operations**, on one scale, their lowest and highest level
+  written;
+* the curve the operations draw, the signal after against the signal before, a point on it for the level now;
+* two upright bars, the range before and the range after, joined end to end.
 
 **How the submenu closes** ([R2](#r2), [R-new-submenu-left](#r-new-submenu-left)):
 
@@ -110,11 +116,14 @@ source to the next ([R-new-set-first](#r-new-set-first)).
 **The submenu** is a frame over the whole screen ([R-new-op-chain](#r-new-op-chain)), one page:
 
 * its top edge names the setting and the value a burst started now would take;
-* the first line is the source; the second `MODE`; then a line per operation, and after the last a blank one, `--`,
-  until there are four;
-* beside the source, a gauge on one axis: above it the shaped signal over ±10 V, under it the setting's value over its
-  range, a cursor each, and under `ADD` and `MULT` a stroke for the panel's own value. The axis is drawn only along the
-  range seen. For a cell that gives a number, the number is written instead, `=8`;
+* at the left ([R-new-traces](#r-new-traces)), `SRC`, the source; `MODE`; then, under `MODIFIERS:`, a line per operation
+  and after the last a blank one, `--`, until there are four. Three of them show at a time, the list scrolling to the one
+  picked, its scroll bar always drawn. The values end on one vertical line, beside the signal;
+* at the right, the signal over the last four seconds, `IN` as it comes and `OUT` once through the operations, each under
+  its lowest and highest level. Both are drawn on one scale, ±5 V, or ±10 V once either goes past ±5.25 V. A column holds
+  the lowest and highest reading of 77 ms, so a pulse of a millisecond shows. For a cell that gives a number, the number
+  is written in the trace's place, before and after;
+* under them, the setting's value over its range, a cursor, and under `ADD` and `MULT` a stroke for the panel's own value;
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
   left blank above others is closed up once the encoder leaves it;
 * on an operation, the right encoder's click goes to its value, and the left one's comes back to its line;
@@ -125,8 +134,9 @@ source to the next ([R-new-set-first](#r-new-set-first)).
 **On the main screen**, a setting's input reads as an operation on the panel's value: `+CVn`, `*CVn`, or `=CVn` alone
 when the panel's value no longer counts.
 
-**The range seen** is the minimum and maximum over two slices of 2 s, the current and the previous one; it is reset
-when the submenu opens and when the input changes.
+**The range seen** is that of the columns drawn. The trace starts again when the submenu opens, when the input changes, and
+when the page comes back from another screen, the columns no drawing saw staying empty; during a freeze (D-049), whose
+copy is given no time, it does not move on.
 
 **The assignments** live in the host's pool (D-056) and are saved with the patch (D-050), no longer with the applet
 ([R2](#r2)).
@@ -148,18 +158,23 @@ Usage: the root `README.md` (*Assigning an input*) and `crates/oc-core/src/apps/
 * **Both kinds of bounds rather than one.** Not recorded at the time.
 * **Per setting rather than per input.** Two settings reading the same input with different scales is the use case:
   an LFO that speeds the burst up and lowers its count.
-* **The shaped signal rather than the raw one on the bar.** A first version showed the raw signal: a `SCALE` of 0.5
-  changed nothing on it. The raw signal, kept as a stroke until [R-new-op-chain](#r-new-op-chain), went with the second bar.
-* **A sliding window rather than everything since opening.** A first version kept everything: after an LFO went from
-  a sine to a narrower square on the same input, the range stayed the sine's. A slice of 2 s holds a whole cycle of an
+* **Both signals rather than one** ([R-new-traces](#r-new-traces)). Asked for on use, with the levels of each: one beside
+  the other, they show what the operations do, a swing halved or a crest cut. A first version showed the raw signal
+  alone, on which a `SCALE` of 0.5 changed nothing.
+* **The last seconds rather than everything since opening.** A first version kept everything: after an LFO went from
+  a sine to a narrower square on the same input, the range stayed the sine's. Four seconds hold a whole cycle of an
   LFO down to 0.25 Hz.
 * **By hand rather than by `CENTER`** ([R-new-no-center](#r-new-no-center)). Asked for on use, the reason not
   recorded. What it took goes with it: a field of the submenu, the right click there, a message of the probe and a
   collection of readings on the web page.
-* **The whole screen rather than a frame over the applet's** ([R-new-op-chain](#r-new-op-chain)). Asked for on use. The
-  source, the mode and four operations are six lines, all in sight without scrolling.
-* **One gauge rather than two bars** ([R-new-op-chain](#r-new-op-chain)). Asked for on use: it takes the place left on the
-  source's line.
+* **The whole screen rather than a frame over the applet's** ([R-new-op-chain](#r-new-op-chain)). Asked for on use.
+* **Two traces rather than a curve or two upright bars** ([R-new-traces](#r-new-traces)). Asked for on use, on mock-ups
+  of the three, for something useful and visual in the right half of the page, which the gauge left empty. The traces
+  alone show the rhythm of the signal; the curve says what the operations do to any signal, but not what this one does;
+  the bars hold no shape either.
+* **`SRC` rather than `SOURCE`.** The longest source, `G8:VOLT`, would run into the trace.
+* **Three operations in sight rather than four** ([R-new-traces](#r-new-traces)). `MODIFIERS:` takes a line, and the
+  list scrolls.
 * **`MODE` always shown.** The request hides it for a setting that is on or off; none of those takes an input
   (`every_assignable_setting_is_a_number`).
 * **The left encoder's click rather than the right one's, or `down`** ([R-new-submenu-left](#r-new-submenu-left)). `up`
@@ -262,3 +277,17 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
 * A patch saved before keeps its sound (D-060, [R-new-format-three](D-060-patch-slots-on-the-module.md#r-new-format-three)):
   its formula becomes `MULT`, `ADD`, `MIN`, `MAX`, only those that changed something.
 * Tests: `crates/oc-core/tests/modulation.rs`.
+
+<a id="r-new-traces"></a>
+
+### R-new-traces — 2026-12-20: the signal before and after, over the last seconds
+
+* Asked for on use: the source and the operations named as such, the operations in a list that scrolls, and in the right
+  half, left empty by the gauge of [R-new-op-chain](#r-new-op-chain), the signal with its lowest and highest level before
+  and after the operations. Three drawings were mocked up with the firmware's fonts; the traces were picked.
+* The trace is kept in the render cache (D-071, [R-new-page-trace](D-071-render-cache.md#r-new-page-trace)) as the signal
+  comes: `OUT` is computed at the drawing, and the whole of it follows an operation being turned.
+* The readings go on being taken on every tick, by the submenu in its applet; the window of 2 s apart from the drawing
+  goes, and `RATCHET`'s `observed` with it.
+* A level is rounded to its nearest row: rounded down, a 0 V read 2 mV under would have moved a row.
+* Tests: `crates/oc-core/tests/input_page.rs`, `crates/oc-core/src/modulation/trace.rs`.
