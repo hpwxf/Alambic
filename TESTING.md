@@ -1375,7 +1375,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    first, click: back to the applet, the screens, the routing pages and the
    sound as before, the steps included.
 4. `SAVE` on slot 1 again: `SURE?`; a turn of either encoder cancels it, a
-   second click writes. `DEL` asks the same way and empties the line.
+   second click writes. `DELETE` asks the same way and empties the line.
 5. `RENAME`: the editor shows `PATCH 1` with its first letter in inverse
    video; turn the right encoder and click it to write letters; its click does
    the actions too: `DEL` takes the last letter off, `RENAME` stores the name,

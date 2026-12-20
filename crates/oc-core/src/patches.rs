@@ -3,10 +3,10 @@
 //!
 //! The left encoder picks a slot, round the list (journal/D-069); the right
 //! one picks what to do with it, shown at the right of its line: `LOAD`
-//! first, then `SAVE`, `DEL`, `RENAME`, `SAVE` alone on an empty slot, `SAVE`
-//! and `DEL` on one whose patch this firmware cannot read (`????`, another
-//! format's). The right encoder's click does it, the left one's leaves the
-//! page (journal/D-075). `DEL`, and a `SAVE` into a slot
+//! first, then `SAVE`, `DELETE`, `RENAME`, `SAVE` alone on an empty slot,
+//! `SAVE` and `DELETE` on one whose patch this firmware cannot read (`????`,
+//! another format's). The right encoder's click does it, the left one's leaves
+//! the page (journal/D-075). `DELETE`, and a `SAVE` into a slot
 //! that is not empty, ask first: the click turns the action into `SURE?`, a
 //! second click does it, a turn of either encoder thinks better of it. The
 //! page only asks; the backend, which owns the store, does it
@@ -72,7 +72,7 @@ impl PatchAction {
         match self {
             Self::Save => "SAVE",
             Self::Load => "LOAD",
-            Self::Delete => "DEL",
+            Self::Delete => "DELETE",
             Self::Rename => "RENAME",
         }
     }
@@ -601,6 +601,14 @@ mod tests {
         page
     }
 
+    /// The list has room for the whole word, at the right of a line; the
+    /// name editor, whose three actions share one line, keeps the short one.
+    #[test]
+    fn the_list_spells_delete_out_and_the_editor_keeps_del() {
+        assert_eq!(PatchAction::Delete.label(), "DELETE");
+        assert_eq!(NameAction::Delete.label(), "DEL");
+    }
+
     #[test]
     fn an_empty_slot_offers_save_alone_and_saves_at_once() {
         let mut page = PatchPage::new();
@@ -632,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_this_firmware_cannot_read_offers_save_and_del_both_asking() {
+    fn a_slot_this_firmware_cannot_read_offers_save_and_delete_both_asking() {
         let mut page = PatchPage::new();
         let mut directory = PatchDirectory::EMPTY;
         directory.set(PatchSlot::ALL[0], SlotContent::Unreadable);

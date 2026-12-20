@@ -670,13 +670,13 @@ firmware cannot read (one of another format, or damaged; see below).
 The left encoder picks a slot, round the list, and its click goes back to the
 global page; the right encoder picks what to do with it, shown at the right
 of the line, `LOAD` first on a slot holding a patch, and its click does it (a
-`????` slot offers `SAVE` and `DEL` alone):
+`????` slot offers `SAVE` and `DELETE` alone):
 
 | Action   | What it does |
 |----------|--------------|
 | `LOAD`   | puts the slot's patch in the place of the one playing, and goes back to the app |
 | `SAVE`   | writes the patch playing into the slot, as `PATCH n` on an empty or a `????` slot, keeping the name of a patch it replaces; over either it asks `SURE?` first, and a second click writes |
-| `DEL`    | empties the slot, after `SURE?` |
+| `DELETE` | empties the slot, after `SURE?` |
 | `RENAME` | opens the name editor |
 
 Turning either encoder after a `SURE?` thinks better of it. In the name

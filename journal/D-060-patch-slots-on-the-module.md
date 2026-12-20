@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-060 |
-| **Date** | 2026-12-20 (last revision, [R11](#r11)) |
+| **Date** | 2026-12-20 (last revision, [R-new-delete](#r-new-delete)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28 |
+| **Commits** | branch `patch-slots`: the entry `62b9be9`, then the code `1c7e63b`; revisions: `7c52af2` ([R1](#r1)), `a7c643c` ([R2](#r2)); [R4](#r4): the entry `4660d6e`, the code `b276d2f` (branch `left-switch`); [R5](#r5): the entry `3c81241`, the code `25947f5` (branch `module-feedback`); `969b724` ([R6](#r6)); [R7](#r7): branch `probe-slots`; [R8](#r8): branch `shared-sources`, step 28; [R9](#r9): branch `shared-sources`, with D-075; [R10](#r10), [R11](#r11): branch `shared-sources`, step 28; [R-new-delete](#r-new-delete): branch `panel-fixes` |
 | **Relations** | carries out the reserve of D-050 (field 5: the patch saved on the module); a line of the page `GLOBAL` (D-054); the persistence of D-028 (a second flash region, `Settings` format 5); removes `START APP` from `SETUP` (D-026); the applets' own state of D-050; the assignments of D-056's pool |
 
 ## 1. Context
@@ -52,7 +52,7 @@ Needs that appeared since:
 **Confirmation:** `DELETE` and a `SAVE` over an occupied slot at once; **a second click**.
 
 **A slot whose record does not read** ([R6](#r6)): shown empty, `SAVE` writing over it at once; **shown apart
-(`????`), `SAVE` and `DEL` offered, both asking first**.
+(`????`), `SAVE` and `DELETE` offered, both asking first**.
 
 **A bank from Rack whose patch of this format has a name that does not read** ([R6](#r6)): imported as it is;
 **refused whole, as a bank cut short is**.
@@ -116,14 +116,15 @@ are not translated (D-048, [R9](D-048-internal-routing.md#r9); D-058): `README.m
   (`set_patch_directory`).
 
 **Screen:** page `PATCHES`, opened by the line `PATCH SAVE/LOAD` of `GLOBAL`. Eight slots; the chosen
-line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DEL`, `RENAME`, `LOAD` shown first
-([R4](#r4)); `SAVE` alone on an empty slot; `SURE?` at the first click of `DEL` and of a `SAVE` that overwrites, a turn
+line's action at the right: on a slot holding a patch `LOAD`, `SAVE`, `DELETE`, `RENAME`, `LOAD` shown first
+([R4](#r4)), `DELETE` spelt out ([R-new-delete](#r-new-delete)); `SAVE` alone on an empty slot; `SURE?` at the first
+click of `DELETE` and of a `SAVE` that overwrites, a turn
 cancelling. A slot whose record this firmware does not read (`SlotContent::Unreadable`: another format, or a name
-it could not have written) reads `????` and offers `SAVE` and `DEL`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
+it could not have written) reads `????` and offers `SAVE` and `DELETE`, both with `SURE?` ([R6](#r6)). The right encoder's click does what is picked: a slot's
 action, a letter or an action (`RENAME`, `CANCEL`, `DEL`) of the name editor; the left one's leaves, the page for
 `GLOBAL`, the editor as `CANCEL` does (D-075, [R9](#r9)). A `LOAD` that succeeds goes back to the applet. A toast tells the outcome.
 
-**`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DEL`.
+**`PATCH RESET`** ([R1](#r1)): a line of `GLOBAL` under `PATCH SAVE/LOAD`, with `SURE?` as `DELETE`.
 `AppHost::reset_patch` puts the module back as it starts without a patch. Nothing is written to flash: the saved
 patches and the last one loaded or saved stay, and a power cycle reloads it.
 
@@ -181,7 +182,7 @@ The page's controls and the name editor are in the main `README.md` and in `crat
 * **Eight slots rather than 4 or 16.** Chosen at review; the reason is not recorded.
 * **11 sectors rather than 8.** A full patch takes a page; with eight full patches, the spare pages let the map
   recycle.
-* **A second click rather than an immediate `DEL` or overwrite.** Chosen at review; the reason is not recorded.
+* **A second click rather than an immediate `DELETE` or overwrite.** Chosen at review; the reason is not recorded.
 * **An unreadable slot shown apart and asked for rather than shown empty** ([R6](#r6)). Shown empty, it is written
   over without a word: a patch saved by a later firmware, after a downgrade, or the first patch of a new `FORMAT`,
   would be lost to a click.
@@ -362,3 +363,10 @@ What the decision left implicit, read in `sequential-storage` 8.0.2 (`map.rs`):
   [R18](D-058-notes-and-rhythm.md#r18)).
 * The records of formats 1 and 2 stay as fixtures, of patches kept in their slot and not read
   (`a_patch_of_an_older_format_is_kept_but_not_read`, `crates/oc-core/tests/patch.rs`).
+
+<a id="r-new-delete"></a>
+
+### R-new-delete — 2026-12-20: `DELETE` spelt out
+
+* Asked for: the page's action that empties a slot reads `DELETE`, which has room at the right of a line, as `RENAME`
+  does. The name editor keeps `DEL` for the action that takes the last letter off, its three actions sharing one line.
