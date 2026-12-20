@@ -311,13 +311,15 @@ impl AssignEditor {
 
     /// Draws the page for `assign`, its input giving `signal`; `port_name`
     /// names the port it reads, if it reads one (`1:NOTE`), `None` for one
-    /// gone (`1:--`), or what the cell it reads does.
+    /// gone (`1:--`), or what the cell it reads does, whose page the right
+    /// encoder's click `opens` or not.
     pub fn render(
         &self,
         frame: &mut FrameBuffer,
         assign: &Assign,
         signal: &Signal<'_>,
         port_name: Option<&str>,
+        opens: bool,
         param: &Param,
     ) {
         render_frame(frame, param.name, param.now.as_str());
@@ -330,7 +332,7 @@ impl AssignEditor {
             goes_on,
         };
         let on = |line| Picked::line(line == self.line);
-        let opens = matches!(assign.input, Some(Source::Global(_)));
+        let opens = opens && matches!(assign.input, Some(Source::Global(_)));
         let mode = assign.effect.label();
         for line in [
             line(0, "SRC", source.as_str(), on(AssignLine::Input), opens),
@@ -447,8 +449,8 @@ fn draw_line(frame: &mut FrameBuffer, line: &Line<'_>) {
 /// dotted line when it is in sight. Its scale is its own, so that it fills its
 /// height whatever the other does: it follows an operation being turned and a
 /// signal that widens at once, and narrows only once the wide levels are long
-/// gone. Each column goes from its lowest to its
-/// highest level, and on to the one before when they do not touch.
+/// gone. Each column goes from its lowest to its highest level, and on to the
+/// one before when they do not touch.
 fn render_trace(frame: &mut FrameBuffer, place: &Place, trace: &Trace, assign: &Assign) {
     let scale = Scale::around(trace.reach().shaped(assign));
     let style = TextStyle::lit(&FONT_4X6);

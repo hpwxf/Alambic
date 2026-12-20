@@ -17,7 +17,7 @@ use oc_core::gfx::Point;
 use oc_core::modulation::editor::Param;
 use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use oc_core::modulation::{Assign, AssignLine, Effect, Source};
+use oc_core::modulation::{Assign, Effect, Source};
 use oc_core::platform::{Button, CvChannel, Display as _, MilliVolts};
 use oc_core::render_cache::RenderCache;
 use oc_core::shared::cell::{CellId, CellKind, CellSettings};
@@ -249,48 +249,55 @@ fn the_page_names_its_source_its_mode_and_its_modifiers() {
 
 #[test]
 fn the_cursor_is_the_whole_line_then_the_value_alone() {
-    let mut engine = ratchet_page(jack(CvChannel::One, &[Op::new(OpKind::Add, -1_000)]));
-    let lines = [
-        (Point::new(4, 8), ("SRC", "CV1")),
-        (Point::new(4, 17), ("MODE", "SET")),
-        // The longest value there is.
-        (Point::new(9, LIST[0]), ("ADD", "-10.00V")),
-        (Point::new(9, LIST[1]), ("--", "")),
-    ];
-    let check = |engine: &mut MockEngine, at: usize, picked: Picked| {
-        let frame = screen(engine);
-        for (index, &(place, text)) in lines.iter().enumerate() {
-            let picked = if index == at { picked } else { Picked::Nothing };
-            let arrow = index == at && index == 2;
-            let reads = line_reads(&frame, place, text, picked, arrow);
-            assert!(reads, "{text:?} while line {at} is picked");
-        }
-    };
-    for at in 0..lines.len() {
-        check(&mut engine, at, Picked::Line);
-        if at == 2 {
-            click(&mut engine, Button::RightEncoder);
-            check(&mut engine, at, Picked::Value);
-            click(&mut engine, Button::LeftEncoder);
+    for (op, text) in [
+        // The longest value the page gives to volts, then those it keeps from
+        // a number: the mark stays clear of the name.
+        (Op::new(OpKind::Add, -1_000), ("ADD", "-10.00V")),
+        (Op::starting(OpKind::Min, true), ("MIN", "-9999V")),
+        (Op::new(OpKind::Max, 15_000), ("MAX", "+150V")),
+        (Op::new(OpKind::Min, -9_999), ("MIN", "-99.99V")),
+    ] {
+        let mut engine = ratchet_page(jack(CvChannel::One, &[op]));
+        let lines = [
+            (Point::new(4, 8), ("SRC", "CV1")),
+            (Point::new(4, 17), ("MODE", "SET")),
+            (Point::new(9, LIST[0]), text),
+            (Point::new(9, LIST[1]), ("--", "")),
+        ];
+        let check = |engine: &mut MockEngine, at: usize, picked: Picked| {
+            let frame = screen(engine);
+            for (index, &(place, text)) in lines.iter().enumerate() {
+                let picked = if index == at { picked } else { Picked::Nothing };
+                let arrow = index == at && index == 2;
+                let reads = line_reads(&frame, place, text, picked, arrow);
+                assert!(reads, "{text:?} while line {at} is picked");
+            }
+        };
+        for at in 0..lines.len() {
             check(&mut engine, at, Picked::Line);
+            if at == 2 {
+                click(&mut engine, Button::RightEncoder);
+                check(&mut engine, at, Picked::Value);
+                click(&mut engine, Button::LeftEncoder);
+                check(&mut engine, at, Picked::Line);
+            }
+            turn(&mut engine, 0, 1);
         }
-        turn(&mut engine, 0, 1);
     }
 }
 
 #[test]
 fn an_arrow_shows_where_the_right_click_goes_on() {
-    let lfo = CellSettings {
-        kind: CellKind::Lfo,
-        ..CellSettings::DEFAULT
-    };
-    let cell = Source::Global(CellId::ALL[0]);
-    let jack = Source::Jack(CvChannel::One);
+    let cell = |index: usize| Some(Source::Global(CellId::ALL[index]));
+    let jack = Some(Source::Jack(CvChannel::One));
     let mult = [Op::new(OpKind::Mult, 50)];
     for (source, name, ops) in [
-        (Some(jack), "CV1", &mult[..]),
-        (Some(cell), "G1:LFO", &mult[..]),
-        (Some(jack), "CV1", &[]),
+        (jack, "CV1", &mult[..]),
+        (cell(0), "G1:LFO", &mult[..]),
+        (cell(1), "G2:NUM", &mult[..]),
+        (cell(2), "G3:NEW", &mult[..]),
+        (Source::lane(0, 0), "1:THRU", &mult[..]),
+        (jack, "CV1", &[]),
         (None, "--", &[]),
     ] {
         for at in 0..3_u8 {
@@ -298,7 +305,16 @@ fn an_arrow_shows_where_the_right_click_goes_on() {
                 ops: Ops::of(ops),
                 ..Assign::starting(source)
             });
-            engine.apps_mut().set_cell(CellId::ALL[0], lfo).unwrap();
+            for (id, kind) in CellId::ALL
+                .into_iter()
+                .zip([CellKind::Lfo, CellKind::Number])
+            {
+                let cell = CellSettings {
+                    kind,
+                    ..CellSettings::DEFAULT
+                };
+                engine.apps_mut().set_cell(id, cell).unwrap();
+            }
             run(&mut engine, 20);
             turn(&mut engine, 0, i8::try_from(at).unwrap());
             let (place, text) = match at {
@@ -308,6 +324,7 @@ fn an_arrow_shows_where_the_right_click_goes_on() {
                 _ => (Point::new(9, LIST[0]), ("MULT", "x0.50")),
             };
             let frame = screen(&mut engine);
+            assert!(is_page(&frame), "the title of the list is never picked");
             let shows = |arrow| line_reads(&frame, place, text, Picked::Line, arrow);
             assert!(shows(true) != shows(false), "{text:?}");
             let before = engine.app::<RatchetApp>().assigning();
@@ -328,36 +345,39 @@ fn the_modifiers_scroll_three_at_a_time_beside_their_bar() {
         (Op::new(OpKind::Max, 250), "MAX", "+2.50V"),
     ];
     let mut engine = ratchet_page(jack(CvChannel::One, &ops.map(|(op, ..)| op)));
-    let shows = |frame: &FrameBuffer, line: usize, (_, kind, value): (Op, &str, &str)| {
-        let at = Point::new(9, LIST[line]);
-        let reads = |picked, arrow| line_reads(frame, at, (kind, value), picked, arrow);
-        reads(Picked::Nothing, false) || reads(Picked::Line, true)
+    // The three operations in sight are those from `first` on, the one the
+    // cursor is on, if it is, lit as `picked` says.
+    let check = |engine: &mut MockEngine, first: usize, on: Option<usize>, picked: Picked| {
+        let frame = screen(engine);
+        for (line, &(_, kind, value)) in ops[first..first + LIST.len()].iter().enumerate() {
+            let is_on = on == Some(first + line);
+            let picked = if is_on { picked } else { Picked::Nothing };
+            let at = Point::new(9, LIST[line]);
+            let reads = line_reads(&frame, at, (kind, value), picked, is_on);
+            assert!(reads, "{kind} with the cursor on {on:?}");
+        }
+        frame
     };
     let thumb = |frame: &FrameBuffer| {
         (35..61)
             .filter(|&y| frame.pixel(3, y))
             .collect::<Vec<i32>>()
     };
-    // From the source down to the third operation, the first three.
-    for _ in 0..5 {
-        let frame = screen(&mut engine);
-        for (line, &op) in ops[..3].iter().enumerate() {
-            assert!(shows(&frame, line, op), "line {line}");
+    // From the source down to the third operation, the first three; on the
+    // fourth, its line or its value, the last three.
+    for on in [None, None, Some(0), Some(1), Some(2), Some(3)] {
+        let first = usize::from(on == Some(3));
+        let frame = check(&mut engine, first, on, Picked::Line);
+        assert_eq!(thumb(&frame).contains(&35), first == 0, "{on:?}");
+        assert_eq!(thumb(&frame).contains(&60), first == 1, "{on:?}");
+        if on.is_some() {
+            click(&mut engine, Button::RightEncoder);
+            check(&mut engine, first, on, Picked::Value);
+            click(&mut engine, Button::LeftEncoder);
+            check(&mut engine, first, on, Picked::Line);
         }
-        assert_eq!(thumb(&frame).first(), Some(&35), "at its top");
-        assert!(!thumb(&frame).contains(&60));
         turn(&mut engine, 0, 1);
     }
-    // On the fourth, the last three.
-    assert_eq!(
-        engine.app::<RatchetApp>().assigning(),
-        Some(AssignLine::Op(3))
-    );
-    let frame = screen(&mut engine);
-    for (line, &op) in ops[1..].iter().enumerate() {
-        assert!(shows(&frame, line, op), "line {line}");
-    }
-    assert!(thumb(&frame).contains(&60) && !thumb(&frame).contains(&35));
     // A list that fits has its bar too, whole.
     let mut engine = ratchet_page(jack(CvChannel::One, &[]));
     assert_eq!(thumb(&screen(&mut engine)).len(), 26);
@@ -801,6 +821,21 @@ fn a_page_open_during_a_freeze_shows_what_is_edited() {
     assert!(reads(&frame, "CV1", &FONT_5X8, at, true), "the copy's");
     let played = engine.apps().assign(0, 0).expect("LENGTH takes an input");
     assert!(played.input.is_none(), "the applet plays on as it was");
+    // On to the first free cell: its page stays shut, and no arrow says
+    // otherwise.
+    turn(&mut engine, 0, -1);
+    let reads = |engine: &mut MockEngine, arrow| {
+        let (at, text) = (Point::new(4, 8), ("SRC", "G1:NEW"));
+        line_reads(&screen(engine), at, text, Picked::Line, arrow)
+    };
+    let found = (0..30).find(|_| {
+        turn(&mut engine, 1, 1);
+        reads(&mut engine, true) || reads(&mut engine, false)
+    });
+    assert!(found.is_some(), "a free cell is offered");
+    assert!(reads(&mut engine, false), "no arrow");
+    click(&mut engine, Button::RightEncoder);
+    assert!(!engine.shared_is_open());
 }
 
 /// An applet that counts what the host asks of it.

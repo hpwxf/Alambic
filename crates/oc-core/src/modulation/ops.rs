@@ -139,20 +139,24 @@ impl Op {
     }
 
     /// Its value as the page writes it: a factor (`x0.50`), volts (`+1.00V`),
-    /// or whole `units` (`+3`).
+    /// or whole `units` (`+3`). From 100 up, which volts only reach when kept
+    /// from a number, no decimals: they would run into the operation's name.
     #[must_use]
     pub fn value(self, units: bool) -> TextBuf<16> {
         let mut out = TextBuf::<16>::new();
         let (hundredths, magnitude) = (self.hundredths, self.hundredths.unsigned_abs());
+        let unit = if units { "" } else { "V" };
         let _ = match self.kind {
             OpKind::Mult => {
                 let sign = if hundredths < 0 { "-" } else { "" };
                 write!(out, "x{sign}{}.{:02}", magnitude / 100, magnitude % 100)
             }
-            _ if units && hundredths % 100 == 0 => write!(out, "{:+}", hundredths / 100),
+            _ if magnitude >= 10_000 || units && hundredths % 100 == 0 => {
+                write!(out, "{:+}{unit}", hundredths / 100)
+            }
             _ => {
                 write_volts(&mut out, hundredths * 10, 2);
-                write!(out, "{}", if units { "" } else { "V" })
+                write!(out, "{unit}")
             }
         };
         out

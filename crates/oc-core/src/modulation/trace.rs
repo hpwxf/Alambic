@@ -25,6 +25,11 @@ pub const COLUMN_MICROS: u32 = 77_000;
 /// than the trace does not change it all along.
 const STRETCH: usize = 2 * COLUMNS;
 
+const _: () = assert!(
+    STRETCH * COLUMN_MICROS as usize >= 8_000_000,
+    "a signal of eight seconds a cycle holds its scale"
+);
+
 /// The lowest and the highest of some levels, or of none. Small, for a trace
 /// holds many: in 16 bits, the ±10 V an input is worth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

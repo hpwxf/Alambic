@@ -143,13 +143,14 @@ source to the next ([R-new-set-first](#r-new-set-first)).
   ([R-new-fitted-scale](#r-new-fitted-scale), [R-new-own-scales](#r-new-own-scales)): its ends are multiples of 0.5 V, a
   volt apart at least, and 0 V is a dotted line when it falls between them. It follows an operation being turned, and a
   signal that widens, at once; it narrows only once what it made room for is 8 to 16 s old. A column holds the lowest and
-  highest reading of 77 ms, so a pulse of a millisecond shows. For a cell that gives a number, the number is written in the trace's place, before and after;
+  highest reading of 77 ms, so a pulse of a millisecond shows. For a cell that gives a number, the number is written in
+  the trace's place, before and after;
 * under them, the setting's value over its range, a cursor, and under `ADD` and `MULT` a stroke for the panel's own value;
 * the left encoder picks a line, the right one turns it: on a line of operation, which one it is, or `--` for none. A line
   left blank above others is closed up once the encoder leaves it;
 * the line picked is in inverse video from end to end ([R-new-whole-line](#r-new-whole-line)). An arrow before its value
-  says that the right encoder's click goes on from there; on the other lines, and where the click does nothing, there is
-  none;
+  says that the right encoder's click goes on from there; on the other lines, and where the click does nothing, a cell
+  during a freeze included (D-049), there is none;
 * on an operation, that click goes to its value, then alone in inverse video, an arrow up and one down before it, and the
   left one's comes back to its line;
 * on the source, the right encoder's click opens the page of the module's cell it reads, which the left one closes, back
@@ -370,5 +371,7 @@ jack's does, the applet's own ports included. Picked on an input left as it was,
 * Asked for on use, both. Six ways to show them were drawn on the page with the firmware's fonts.
 * The arrow stands where the right encoder's click does something, the source included when it is a cell of the module
   (D-new-shared-sources). What the encoders do does not change.
+* A bound kept from a number when the input turns to volts is written without decimals from 100 up (`-9999V`): with them it
+  ran into the operation's name.
 * Tests: `the_cursor_is_the_whole_line_then_the_value_alone`, `an_arrow_shows_where_the_right_click_goes_on`
   (`crates/oc-core/tests/input_page.rs`).

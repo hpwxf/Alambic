@@ -55,6 +55,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28s, sa revue | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28t | 310 320 o | 17 360 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 | 28u | 310 560 o | 17 120 o | ≈ 12 736 o | 3 648 o | 57 816 o |
+| revue de 28u | 310 660 o | 17 020 o | ≈ 12 736 o | 3 648 o | 57 816 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -825,5 +826,21 @@ firmware. Quatre tests de `oc-core/tests/input_page.rs`, dont les deux du plan, 
   une lettre ; la valeur en creux dans la ligne allumée, comme sur la page de routage, qui en bout de ligne se lit comme ce
   qui n'est pas choisi.
 * **Coût** : 240 o de code. Six écrans de référence changent.
-* **Réserve** : pendant un freeze, la flèche d'une case s'affiche alors que le clic droit n'y ouvre rien ; à reprendre avec
-  le freeze.
+
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md`, du lot et des corrections de 28t : aucun point bloquant,
+quatre à corriger et trois remarques, tous traités dans un commit à part. Trente fautes introduites, huit que rien ne voyait ;
+onze réintroduites après les corrections, dont ces huit, toutes vues.
+
+* **La flèche passait sur le nom de l'opération** devant une valeur plus longue que `-10.00V` : un `MIN` ajouté sur une case
+  `NUM` part de -9999, et le garde quand la source redevient un `CV`. Dès 100, plus de décimales : `-9999V`
+  (`the_cursor_is_the_whole_line_then_the_value_alone`, vu échouer d'abord).
+* **La flèche d'une case pendant un freeze**, où le clic droit n'ouvre rien, contredisait D-035 : elle ne s'affiche plus
+  (`a_page_open_during_a_freeze_shows_what_is_edited`, vu échouer d'abord).
+* **Le curseur dans la liste défilée** n'était vérifié par rien : `the_modifiers_scroll_three_at_a_time_beside_their_bar`
+  suit désormais la ligne et la valeur des quatre opérations.
+  `an_arrow_shows_where_the_right_click_goes_on` essaie aussi une case `NUM`, une case libre et un port.
+* **La durée que l'échelle retient**, huit secondes au moins, n'était vue qu'en partie par le test : une assertion à la
+  compilation la garantit.
+* **Coût** : 100 o de code.

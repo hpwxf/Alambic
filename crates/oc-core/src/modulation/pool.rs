@@ -620,6 +620,12 @@ impl Assignments<'_> {
         self.entry(slot).and_then(|entry| entry.port_name)
     }
 
+    /// Whether the submenu opens the page of the cell an input reads: not
+    /// during a freeze (see [`AssignmentsMut::ask_cell`]).
+    const fn opens_cells(&self) -> bool {
+        self.owner.0 != Owner::EDITED.0
+    }
+
     /// Draws at the right of a setting's row, from `top` up to `right`,
     /// `slot`'s input (see [`super::draw_input`]).
     pub fn draw_input(
@@ -833,7 +839,9 @@ impl AssignMenu {
                 trace.follow(of, editor.readings());
                 Signal::Level(trace)
             };
-            editor.render(frame, &assign, &signal, assigned.port_name(*slot), param);
+            let port_name = assigned.port_name(*slot);
+            let opens = assigned.opens_cells();
+            editor.render(frame, &assign, &signal, port_name, opens, param);
             if self.full {
                 render_full(frame);
             }
