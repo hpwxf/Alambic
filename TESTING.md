@@ -1303,9 +1303,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
 `crates/oc-core/src/apps/notes/README.md`.
 
 1. `WEAVE` in slot 1, a clock on `TR1`, a pulse a beat; `NOTES` in slot 2,
-   its routing page: `CLOCK <- 1:OUT1`, `RESET <- TR2`, `GATE <- 1:OUT2`
-   (`WEAVE`'s `OUT1` to `OUT4` as at start: `TRIG1`, `GATE1`, `ACC1`,
-   `TRIG2`).
+   its routing page: `CLOCK <- 1:TRG1`, `RESET <- TR2`, `GATE <- 1:GAT1`.
    `NOTES`'s `NOTE` and `GATE` to two jacks, into `SUPERSAW`'s `NOTE` (by
    `2:NOTE`, no cable) and an envelope: the melody of `MELODY` at start,
    note for note (`MELODY` beside it, on the same clock, to compare).
@@ -1314,7 +1312,7 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    200 Hz. Same with a quantiser or a digital voice that samples on the
    gate.
 3. `WEAVE`'s `DENSITY 40%`: rests, the note held, no attack; on a scope,
-   no `TRIG1` pulse on a rest and `ACC1` still while `GATE1` is shut; `LEGATO
+   no `TRG1` pulse on a rest and `ACC1` still while `GAT1` is shut; `LEGATO
    100%`: one long gate, the notes gliding under it on a voice that slides
    on a held gate (`ACIDITY`).
 4. `VARIATION 100%`, `GRID 1/2`: some steps absorbed; `NOTES` falls behind
@@ -1327,30 +1325,30 @@ Each setting is described in `crates/oc-core/src/apps/weave/README.md` and
    as the clock's pulses on its `GATE` port.
 7. `NOTES` at `CHANGE 0%`: its notes repeat; `WEAVE` at `CHANGE 100%` keeps
    drawing: the rhythm still changes.
-8. `WEAVE`'s `OUT1` `TRIG1`, `OUT2` `TRIG2`, on a two-channel scope,
+8. `WEAVE`'s `TRG1` on A and `TRG2` on D, as at start, on a two-channel scope,
    `DENSITY 50%`, `VARIATION 100%`, `GRID 1/16`: at start (`SHIFT`,
-   `FACTOR 2` 1) `TRIG2` takes `TRIG1`'s durations one step later within
-   each group, about as many pulses as `TRIG1`, its rests elsewhere;
-   `MODIFY CONTRAST`, `FACTOR 2` 0: `TRIG2` on an even grid, some of its
-   pulses between two of `TRIG1`'s, the group's first clock for both when
-   both play there; `MODIFY FILL`, `FACTOR 2` 0: `TRIG2` pulses on every
-   step `TRIG1` leaves, never with it; `FACTOR 2` 15: on a few of them;
-   `FACTOR 3` 0 too, `OUT3` `TRIG3`: `TRIG2` and `TRIG3` the same rests at
+   `FACTOR 2` 1) `TRG2` takes `TRG1`'s durations one step later within
+   each group, about as many pulses as `TRG1`, its rests elsewhere;
+   `MODIFY CONTRAST`, `FACTOR 2` 0: `TRG2` on an even grid, some of its
+   pulses between two of `TRG1`'s, the group's first clock for both when
+   both play there; `MODIFY FILL`, `FACTOR 2` 0: `TRG2` pulses on every
+   step `TRG1` leaves, never with it; `FACTOR 2` 15: on a few of them;
+   `FACTOR 3` 0 too, `ACC1` to `OFF` and `TRG3` on C: `TRG2` and `TRG3` the same rests at
    0, other ones at 8. A tempo up to a clock of 200 Hz:
    no step lost but those absorbed less than 2 ms after the last on their
    own port.
-9. A clock of 50 % on `TR1`: each `TRIG1` pulse as wide as the clock's,
+9. A clock of 50 % on `TR1`: each `TRG1` pulse as wide as the clock's,
    falling before the next step on every step, the short ones of
-   `VARIATION 100%` included; a trigger clock of 1 ms: `TRIG1` 1 ms wide.
+   `VARIATION 100%` included; a trigger clock of 1 ms: `TRG1` 1 ms wide.
 10. In the editor, a step's duration turned down past one unit: the title
-    reads `0/4` (at `GRID 1/4`), the step's column narrows to a pixel, no `TRIG1` nor
-    `GATE1` on it, the group still ending on the clock; every step of a
+    reads `0/4` (at `GRID 1/4`), the step's column narrows to a pixel, no `TRG1` nor
+    `GAT1` on it, the group still ending on the clock; every step of a
     group at `0/4`: the group silent, no bar over it.
 11. In the editor, a step clicked round: `ACCENT`, `SILENCE`, `NORMAL`
     from a plain step, then a fourth click gives it back as drawn, at any
-    `DENSITY`. `OUT2` `TRIG2`, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
-    for `TRIG1` leaves `TRIG2` there more often silent, never every time
-    across the steps; at `DENSITY 100%` `TRIG2` still plays it.
+    `DENSITY`. `TRG2` on D, `FACTOR 2` 0, `DENSITY 50%`: a step silenced
+    for `TRG1` leaves `TRG2` there more often silent, never every time
+    across the steps; at `DENSITY 100%` `TRG2` still plays it.
 12. The heaviest load (journal/D-073, R13): four `WEAVE` on one
     clock, aligned by loading their patch, each `LENGTH 32`, `GROUP 32`,
     `GRID 1/64T`, `FLOW 60%`, `MODIFY CONTRAST`, `CHANGE 100%`;
@@ -1558,12 +1556,12 @@ into drum voices or a scope.
    `MODIFY MASK`, `BANK NUMERIC`, `PRIME 72`, every `FACTOR` at 0: lanes 1
    and 2 play the pattern, lane 3 only its hits on steps 1–4 and 9–12, lane 4
    on steps 1–2 and 13–16.
-4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; `OUT4` to
-   `ACC2`: D fires on the backbeat's first hit of each bar only (it meets four
+4. Accents: `ACCENT PREV` in the `MOTHER`/`SWAP` groove above; on the
+   routing page, `TRG4` to `OFF`, then `ACC2` to D: D fires on the backbeat's first hit of each bar only (it meets four
    on the floor; the next is plain). The lanes show the accented hits as full
    bars. `ACCENT OFF`: D stays silent.
-5. Internal clock: `NOTES` in slot 2, `CLOCK <- 1:OUT3`, `RESET <- 1:OUT4`
-   with `OUT4` on `LOOP`: `NOTES` moves on lane 3's hits only and returns to
+5. Internal clock: `NOTES` in slot 2, `CLOCK <- 1:TRG3`, `RESET <- 1:LOOP`,
+   which no jack gets: `NOTES` moves on lane 3's hits only and returns to
    its first step with `PRIME`'s.
 6. CV: assign `FACTOR 1` to `CV1` (`SET`) and sweep 0 to 5 V: lane 1 walks
    through the sixteen factors, three a volt. `PRIME` on `CV2`: ten patterns
@@ -1607,7 +1605,7 @@ trigger inputs), the screensaver started over it.
 ### 9.3u — Mortar (journal/D-072)
 
 `MORTAR` from the app menu (`SOUND`), A into a mixer or headphones amp,
-triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
+triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 
 1. Defaults (`808`, G1, `DECAY` 0.8 s): each trigger a round kick on A, no
    click on a retrigger, silent between hits. The picture under the settings
@@ -1630,9 +1628,9 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `OUT1`), accents on `TR2`.
 4. Accent: `ACCENT` 100 %, accents every other hit: the plain ones half as
    loud. A scope on A: no peak above `LEVEL`, `DRIVE` and `CLICK` at 100 %
    included.
-5. Three drums: `CATALYST` in slot 1, its `OUT1` to `OUT4` routed `OFF` on
+5. Three drums: `CATALYST` in slot 1, its `TRG1` to `TRG4` routed `OFF` on
    the routing page (other instances still read them); three `MORTAR` in
-   slots 2 to 4, `OUT` on A to C, `TRIG` on `1:OUT1`, `1:OUT2`, `1:OUT3`:
+   slots 2 to 4, `OUT` on A to C, `TRIG` on `1:TRG1`, `1:TRG2`, `1:TRG3`:
    three lanes of kicks, in time with the clock.
 6. Cost: `cargo probe stats --fresh 6` with one `MORTAR`, then four, on
    `SIMMONS` (the costliest per sample) then `HARD`: `voice` under 2 µs per

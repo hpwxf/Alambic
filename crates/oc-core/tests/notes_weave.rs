@@ -1,5 +1,5 @@
-//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRIG1` on
-//! `CLOCK`, `GATE1` on `GATE`, the two updated in the order of that link
+//! `WEAVE` clocking `NOTES` through the host (journal/D-058): `TRG1` on
+//! `CLOCK`, `GAT1` on `GATE`, the two updated in the order of that link
 //! (journal/D-048, revision of 2026-12-05).
 
 #![expect(

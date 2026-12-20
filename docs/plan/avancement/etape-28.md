@@ -65,6 +65,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28v | 299 168 o | 28 512 o | ≈ 11 856 o | 4 528 o | 57 200 o |
 | 28aa | 300 796 o | 26 884 o | ≈ 11 856 o | 4 528 o | 57 200 o |
 | 28ab | 300 828 o | 26 852 o | ≈ 11 856 o | 4 528 o | 57 360 o |
+| 28ac | 300 448 o | 27 232 o | ≈ 11 856 o | 4 528 o | 57 360 o |
 
 ## Lot 28b — ports propres, ports mis en forme
 
@@ -1041,3 +1042,22 @@ lus par les autres apps, l'audio en garde quatre.
 * **Douze retenu** : trois signaux pour chacune des quatre voix de `WEAVE`, 48 o de DTCM de plus que neuf. La pile ne
   montait que parce que valider une entrée recopiait tous les niveaux ; elle ne le fait plus, et revient à 11 856 o.
 * Tick sur l'hôte, quatre apps : 4,24 µs au lieu de 4,16 à 4,20. **Réserve** : pas mesuré sur le module.
+
+## Lot 28ac — une sortie par signal dans `WEAVE` et `CATALYST`
+
+Les réglages `OUT1` à `OUT4` choisissaient ce que portait chaque sortie ; `1:OUT3` ne disait rien sans ouvrir l'app.
+
+* `WEAVE` : `TRG1`, `GAT1`, `ACC1`, puis les mêmes pour les voix 2 à 4, soit douze. Quatorze réglages au lieu de
+  dix-huit, quatre pages au lieu de cinq.
+* `CATALYST` : `TRG1` à `TRG4`, `ACC1` à `ACC4`, `LOOP`, soit neuf. Huit réglages au lieu de douze, deux pages au lieu
+  de trois.
+* Seule au départ, chaque app envoie sur A à D ce qu'elle envoyait avant.
+* Démos `acid-jam` et `duet` converties. Comparées à l'ancien code au simulateur, 60 s, une sortie par tick : identiques.
+* Fautes mises pour voir les tests échouer : la gate de la voix 4 prise à la voix 3 (`WEAVE`), aucune sortie au-delà de la
+  quatrième (`CATALYST`).
+* **Perdu** : le même signal sur deux jacks ; et changer le signal d'un jack demande deux lignes du routage, libérer
+  puis donner.
+* **Patchs de cette branche** enregistrés avant ce lot : les sorties de `WEAVE` et de `CATALYST` reviennent à `OFF`, et le
+  chargement dit `IN PART` ; les entrées qui les lisaient lisent ce que ce rang portait au départ. Aucune version publiée
+  n'est touchée : la 0.8.0 n'avait ni l'une ni l'autre sous ce nom.
+* Le plus gros envoi de la sonde passe de la description de `WEAVE` à celle de `CONTOUR`, 1 366 octets pour 1 792 réservés.

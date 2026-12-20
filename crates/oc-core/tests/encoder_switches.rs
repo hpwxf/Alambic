@@ -347,11 +347,19 @@ fn the_ratio_of_a_clock_row_is_the_line_under_it() {
     assert_eq!(read(&engine), Some(InputSource::ClockReset));
 }
 
-/// `WEAVE`, its two inputs on the clock: eight lines, one more than the page
-/// shows at once.
+/// Both inputs on the clock: eight lines for `MELODY`, one more than the page
+/// shows at once, sixteen for `WEAVE`, whose outputs alone overrun it.
 #[test]
 fn every_line_of_the_routing_page_comes_on_screen_ratios_included() {
-    let mut engine = running(AppId::Weave);
+    for (app, outputs) in [(AppId::Melody, 4), (AppId::Weave, 12)] {
+        walk_the_routing_page(app, outputs);
+    }
+}
+
+/// Goes down the routing page of `app`, its two inputs on the clock, line by
+/// line, and round.
+fn walk_the_routing_page(app: AppId, outputs: usize) {
+    let mut engine = running(app);
     for port in [0, 1] {
         engine
             .apps_mut()
@@ -359,7 +367,7 @@ fn every_line_of_the_routing_page_comes_on_screen_ratios_included() {
             .unwrap();
     }
     open_routing(&mut engine);
-    let lines: Vec<RouteRow> = (0..4)
+    let lines: Vec<RouteRow> = (0..outputs)
         .map(RouteRow::Output)
         .chain((0..2).flat_map(|port| [RouteRow::Input(port), RouteRow::Ratio(port)]))
         .collect();
@@ -371,7 +379,7 @@ fn every_line_of_the_routing_page_comes_on_screen_ratios_included() {
             RouteRow::Input(_) => ROWS - 2,
             RouteRow::Output(_) | RouteRow::Ratio(_) => ROWS - 1,
         };
-        assert_eq!(band(&mut engine), shown.min(last), "{line:?}");
+        assert_eq!(band(&mut engine), shown.min(last), "{app:?}: {line:?}");
         turn(&mut engine, 0, 1);
     }
     assert_eq!(picked(&engine), lines[0], "round");

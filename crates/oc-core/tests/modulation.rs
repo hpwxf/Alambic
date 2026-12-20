@@ -441,9 +441,9 @@ fn a_port_is_named_whole_where_it_sets_and_short_beside_a_value() {
         "a port that is no more"
     );
     // Beside the value there is room for two characters; a digit at the end
-    // tells `OUT1` from `OUT2`.
+    // tells `TRG1` from `TRG2`.
     assert_eq!(written(Effect::Add, Some("NOTE")), "+1:NO");
-    assert_eq!(written(Effect::Mul, Some("OUT2")), "*1:O2");
+    assert_eq!(written(Effect::Mul, Some("TRG2")), "*1:T2");
     assert_eq!(written(Effect::Add, Some("A")), "+1:A");
     assert_eq!(written(Effect::Add, None), "+1:--");
 }

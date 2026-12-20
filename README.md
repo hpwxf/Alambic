@@ -391,9 +391,10 @@ settings give the same groove.
   another pattern of the bank.
 * `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
   hits too, never twice in a row.
-* `OUT1` to `OUT4` pick what each output carries: a lane (`TRIG1`–`TRIG4`),
-  its accented hits alone (`ACC1`–`ACC4`), or `LOOP`. A hit is high while the clock
-  is.
+* Nine outputs, read by the other applets whether or not a jack is left for
+  them: each lane (`TRG1`–`TRG4`, on A to D at start), its accented hits
+  alone (`ACC1`–`ACC4`), and `LOOP`, step 1 of the base pattern. A hit is high
+  while the clock is.
 
 `PRIME` and the factors can take an input. Every setting, the banks and the
 screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);
@@ -503,13 +504,14 @@ How it plays, every setting and its input:
 its share of a group of `GROUP` clock periods (`VARIATION`, `GRID`,
 `FLOW`), and which are accented (`ACCENTS`). Three more voices read the
 first one's groups each its own way (`MODIFY`, `FACTOR 2` to `FACTOR 4`),
-so that their notes start at other times within a group. Its four ports,
-`OUT1` to `OUT4`, each pick what they carry: at start `TRIG1` (a trigger, as wide as the clock's pulses, per
-step that plays), `GATE1`, `ACC1` (5 V while the step that played last was
-accented) and `TRIG2`.
+so that their notes start at other times within a group. Each voice has three
+outputs, read by the other applets whether or not a jack is left for them: for
+the first, `TRG1` (a trigger, as wide as the clock's pulses, per step that
+plays), `GAT1` and `ACC1` (5 V while the step that played last was accented),
+on A to C at start, with `TRG2` on D.
 `NOTES` makes the pitches, as `MELODY` does, a step per rising edge on its
-`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:OUT1`, `RESET <- TR2`
-and `GATE <- 1:OUT2` (`WEAVE` in slot 1) make the pair play a note per
+`CLOCK`. On `NOTES`'s routing page, `CLOCK <- 1:TRG1`, `RESET <- TR2`
+and `GATE <- 1:GAT1` (`WEAVE` in slot 1) make the pair play a note per
 step that plays, the pitch and its gate on the same tick: what `MELODY`
 plays when every step does. Alone, `NOTES` takes a clock on `TR1`, its gate as wide as the
 clock's pulses.
@@ -712,7 +714,7 @@ firmware that wrote them still loads them. To bring one over:
    | `SUPERSAW` | `L/MONO`, `R/MONO` | `L`, `R` |
    | `RATCHET`  | `BURST` | `BRST` |
    | `ENTROPIC` | `RANDOM` | `RAND` |
-   | `RHYTHM`   | `TRIG`, `GATE`, `ACCENT`, `LOOP` | `WEAVE`, with `OUT1`, `OUT2`, `OUT3`, `OUT4` |
+   | `RHYTHM`   | `TRIG`, `GATE`, `ACCENT`, `LOOP` | `WEAVE`, with `TRG1`, `GAT1`, `ACC1`; `LOOP` is gone |
 
    A `RECORDER` needs its `IN1` and `IN2` written by hand, in its
    `[slot.inputs]`, as its routing page shows them: that version's

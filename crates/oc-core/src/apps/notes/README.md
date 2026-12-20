@@ -26,8 +26,8 @@ The `GATE` output follows the input on the very tick the note changes, so
 that a module downstream that samples the pitch on the gate's edge (a sample
 and hold, a quantiser, many digital voices) reads the new note. With the
 input routed to `OFF`, as at start, it follows whatever `CLOCK` reads: the
-gate is as wide as the clock's pulses. With `WEAVE` in slot `n`, its ports
-as at start, `CLOCK <- n:OUT1`, `RESET <- TR2` (`WEAVE`'s) and `GATE <- n:OUT2` on
+gate is as wide as the clock's pulses. With `WEAVE` in slot `n`,
+`CLOCK <- n:TRG1`, `RESET <- TR2` (`WEAVE`'s) and `GATE <- n:GAT1` on
 the routing page make the pair (`WEAVE`'s guide, *Patching*). `CLOCK` also
 reads the module's clock, `CLKx4` for a note per sixteenth (README, *The
 module's clock*).

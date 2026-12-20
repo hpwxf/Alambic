@@ -15,31 +15,32 @@ the `TRIGGERS` column of the app menu, after `CATALYST`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge counts a clock period |
 | `RESET` (input) | `TR2` | a rising edge arms the pattern: the next clock starts a group on step 1 |
-| `OUT1` to `OUT4` | the first free jacks | what `OUT1` to `OUT4` pick (*Settings*); at start `TRIG1`, `GATE1`, `ACC1`, `TRIG2` |
+| `TRG1`, `GAT1`, `ACC1` | the first free jacks | voice 1's trigger, gate and accent |
+| `TRG2` | the next free jack | voice 2's trigger |
+| `GAT2`, `ACC2`, `TRG3`, `GAT3`, `ACC3`, `TRG4`, `GAT4`, `ACC4` | none | voice 2's gate and accent, then the same three for voices 3 and 4 |
 
-What a port may carry:
+Each voice has its three signals, each on a port of its own:
 
-* `TRIG1`: high on each step that plays, tied or not, as long as the
+* `TRG1`: high on each step that plays, tied or not, as long as the
   clock's last pulse was (*Triggers*); none on a
   rest or an absorbed step (*Durations*);
-* `GATE1`: 5 V for `GATE` percent of the step's duration on a step that
+* `GAT1`: 5 V for `GATE` percent of the step's duration on a step that
   plays; held into the next step when it ties; nothing on a rest;
 * `ACC1`: 5 V when the step that played last was accented as it played,
   0 V when it was not; held over the rests, 0 V before any step plays;
-* `TRIG2` to `TRIG4`, `GATE2` to `GATE4`, `ACC2` to `ACC4`: the same for
+* `TRG2` to `TRG4`, `GAT2` to `GAT4`, `ACC2` to `ACC4`: the same for
   the voices 2 to 4 (*The other voices*), whose gates never tie.
 
-The ports keep their names whatever they carry: a patch, or another app's
-routing page, finds `OUT2` whether it carries `GATE1` or `TRIG3`. Every port
-carries a level, so another app reads it without a cable, routed to a jack
-or not (journal/D-048). With `NOTES`, the ports as at start, on `NOTES`'s
-routing page:
+To hear another one on a jack, free that jack first: on the routing page, the
+port that has it goes to `OFF`, then the one wanted takes it. Another app
+reads any of them without a cable, routed to a jack or not (journal/D-048).
+With `NOTES`, on `NOTES`'s routing page:
 
 | `NOTES` input | Reads | So that |
 |---|---|---|
-| `CLOCK` | `n:OUT1` (`TRIG1`) | `NOTES` moves on with each step that plays |
+| `CLOCK` | `n:TRG1` | `NOTES` moves on with each step that plays |
 | `RESET` | `TR2`, as `WEAVE`'s `RESET` | both loops start together on a reset |
-| `GATE` | `n:OUT2` (`GATE1`) | `NOTES` plays the gate on the tick its note changes |
+| `GATE` | `n:GAT1` | `NOTES` plays the gate on the tick its note changes |
 
 where `n` is `WEAVE`'s slot. The pair plays a note per step that plays:
 the notes follow one another over the steps heard, where `MELODY` skips the
@@ -56,7 +57,7 @@ One `LENGTH` for the two apps: both settings on the same cell, a `NUM`
 
 ### Triggers
 
-A trigger, on `TRIG1` to `TRIG4`, stays high as long as the clock's last
+A trigger, on `TRG1` to `TRG4`, stays high as long as the clock's last
 pulse did, as `CATALYST`'s: a clock of 50 % gives triggers of half a clock,
 a trigger clock triggers as short as its own; 1 ms until the clock has
 once fallen. It falls at least 2 ms before its step ends, so that the next
@@ -73,11 +74,11 @@ Each step keeps four ranks, drawn once and looping with it:
 * its **play** rank, against `DENSITY`, 0 to 100 % (100 % at start): the
   share of the steps that play. It acts at once and keeps the same steps:
   raising it adds steps, lowering it takes some away, always in the same
-  order. A step that does not play sends nothing: `TRIG1` and `GATE1` stay
+  order. A step that does not play sends nothing: `TRG1` and `GAT1` stay
   low, `ACC1` keeps the accent of the last step that played, so that an
   envelope still sounding is not moved.
 * its **tie** rank, against `LEGATO`, 0 to 100 % (0 at start): the share of
-  the played steps that tie to the step before when it plays too: `GATE1`
+  the played steps that tie to the step before when it plays too: `GAT1`
   stays high from one to the other, across the trigger. A step that does
   not tie and finds the gate still open, held or as long as the step before,
   starts its own a tick low, so an envelope sees the edge.
@@ -140,9 +141,9 @@ falls back on it at every group.
 
 Each share is rounded so that the group's sum stays exact. A step given no
 share is absorbed: the clock passes it (`CHANGE` still applies) but it sends
-nothing, `GATE1` left as it was; the lightest steps go first as `VARIATION`
+nothing, `GAT1` left as it was; the lightest steps go first as `VARIATION`
 rises, and a grid coarser than the clock (`1/2`, two periods a unit)
-always absorbs some. An app clocked by `TRIG1` then falls a step behind for
+always absorbs some. An app clocked by `TRG1` then falls a step behind for
 the rest of the pass, and stays behind until a reset reaches both; an
 absorbed rest moves nothing, as a rest sends nothing anyway.
 
@@ -199,11 +200,11 @@ beat is heard on each voice's next slot, which reads it as it starts.
 
 ## Settings
 
-Five pages of four rows at most, a page a group: the loop's frame and how
-much of it plays, then the durations' shape, the ties and the accents, the
-other voices, the gate and the draws, and last the ports, changed least
-often; the scroll bar left of the list shows which page is on screen. The left encoder picks a row, stopping at the
-first and the last; the right one changes it.
+Four pages of four rows, a page a group: the loop's frame and how much of it
+plays, then the durations' shape, the ties and the accents, the other voices,
+and last the gate and the draws; the scroll bar left of the list shows which
+page is on screen. The left encoder picks a row, stopping at the first and the
+last; the right one changes it.
 
 | Page | Row | Range | Default | What it does |
 |---|---|---|---|---|
@@ -221,7 +222,6 @@ first and the last; the right one changes it.
 | 4 | `CHANGE` | 0–100 % | 0 % | the chance a step's beat is drawn anew as the clock reaches it |
 | 4 | `REROLL` | `PRESS` | — | an action: the right encoder's click draws every beat anew; the row reads `DONE` for half a second |
 | 4 | `UNEDIT` | `PRESS` | — | an action: the right encoder's click gives every step back as drawn, its edit and its own duration taken off, the draw kept; the row reads `DONE` for half a second |
-| 5 | `OUT1` to `OUT4` | `TRIG1` to `TRIG4`, `GATE1` to `GATE4`, `ACC1` to `ACC4` | `TRIG1`, `GATE1`, `ACC1`, `TRIG2` | what each port carries; stops at its ends |
 
 ## Editing the steps
 

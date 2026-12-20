@@ -21,7 +21,8 @@ D-068.
   `FACTOR` places plus loin dans la banque). `FACTOR 0` donne `PRIME`, sauf sur ces deux voies en `MASK`. Chaque voie boucle sur la longueur de son motif.
 * **Accents** (`ACCENT` : `OFF`, `NEXT`, `PREV`) : un coup accentué quand la voie voisine frappe au même pas, sauf
   si le coup précédent de la voie l'était.
-* **Ports** : `OUT1` à `OUT4`, chacun choisi parmi `TRIG1`–`TRIG4`, `ACC1`–`ACC4` (les coups accentués seuls) et
+* **Ports** (remplacés à l'étape 28 par neuf ports fixes, `TRG1`–`TRG4`, `ACC1`–`ACC4`, `LOOP`, et deux pages de
+  réglages au lieu de trois ; D-068) : `OUT1` à `OUT4`, chacun choisi parmi `TRIG1`–`TRIG4`, `ACC1`–`ACC4` (les coups accentués seuls) et
   `LOOP` ; `TRIG1` à `TRIG4` au départ. Haut du front montant de `CLOCK` qui atteint le pas jusqu'à ce que l'horloge retombe.
 * **Réglages** : trois pages de quatre : `BANK`, `PRIME`, `MODIFY`, `ACCENT` ; `FACTOR 1`–`4` ; `OUT1`–`4`.
   `PRIME` et les `FACTOR` prennent une entrée CV.

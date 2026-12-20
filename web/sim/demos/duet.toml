@@ -4,9 +4,9 @@
 #   CLK    120 BPM. WEAVE counts its eighths (CLKx2, so its title reads 240)
 #          and lasts its steps in sixteenths (GRID 1/8). CLK/8 starts the two
 #          bars again for WEAVE and NOTES together.
-#   WEAVE  the rhythm, the same at every loop (CHANGE 0): OUT1 the gates of
-#          ACIDITY, OUT2 its accents and slides, OUT3 the gates of SUPERSAW,
-#          fewer and longer (MERGE), OUT4 a third voice, for G3.
+#   WEAVE  the rhythm, the same at every loop (CHANGE 0): GAT1 the gates of
+#          ACIDITY, ACC1 its accents and slides, GAT2 the gates of SUPERSAW,
+#          fewer and longer (MERGE), TRG3 a third voice, for G3.
 #   NOTES  ACIDITY's line, a step drawn anew now and then (CHANGE 6).
 #
 #   G1     the envelope of SUPERSAW's notes. It opens SUPERSAW's LEVEL, and
@@ -33,7 +33,7 @@ SOURCE = "INT"
 cell = "G1"
 ATTACK = "60MS"
 DECAY = "700MS"
-IN = "1:OUT3"
+IN = "1:GAT2"
 KIND = "ENV"
 MODE = "GATE"
 RELEASE = "400MS"
@@ -41,7 +41,7 @@ SUSTAIN = "45%"
 
 [[global]]
 cell = "G2"
-IN = "1:OUT3"
+IN = "1:GAT2"
 KIND = "S&H"
 MODE = "SAMPLE"
 SOURCE = "2:CH1"
@@ -51,7 +51,7 @@ cell = "G3"
 ATTACK = "5MS"
 DECAY = "350MS"
 HOLD = "20MS"
-IN = "1:OUT4"
+IN = "1:TRG3"
 KIND = "ENV"
 MODE = "TRIG"
 
@@ -81,10 +81,18 @@ slot = 1
 app = "WEAVE"
 
 [slot.outputs]
-OUT1 = "OFF"
-OUT2 = "OFF"
-OUT3 = "OFF"
-OUT4 = "OFF"
+ACC1 = "OFF"
+ACC2 = "OFF"
+ACC3 = "OFF"
+ACC4 = "OFF"
+GAT1 = "OFF"
+GAT2 = "OFF"
+GAT3 = "OFF"
+GAT4 = "OFF"
+TRG1 = "OFF"
+TRG2 = "OFF"
+TRG3 = "OFF"
+TRG4 = "OFF"
 
 [slot.inputs]
 CLOCK = "CLKx2"
@@ -104,10 +112,6 @@ GROUP = "8"
 LEGATO = "0"
 LENGTH = "16"
 MODIFY = "MERGE"
-OUT1 = "GATE1"
-OUT2 = "ACC1"
-OUT3 = "GATE2"
-OUT4 = "TRIG3"
 VARIATION = "45"
 
 [slot.assigns.LENGTH]
@@ -128,8 +132,8 @@ GATE = "OFF"
 NOTE = "OFF"
 
 [slot.inputs]
-CLOCK = "1:OUT1"
-GATE = "1:OUT1"
+CLOCK = "1:GAT1"
+GATE = "1:GAT1"
 RESET = "CLK/8"
 
 [slot.params]
@@ -167,9 +171,9 @@ ENV = "OFF"
 OUT = "A"
 
 [slot.inputs]
-ACC = "1:OUT2"
-GATE = "1:OUT1"
-SLIDE = "1:OUT2"
+ACC = "1:ACC1"
+GATE = "1:GAT1"
+SLIDE = "1:ACC1"
 STRIKE = "OFF"
 
 [slot.params]

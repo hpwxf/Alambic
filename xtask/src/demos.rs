@@ -108,6 +108,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
+    use oc_core::apps::weave::Signal;
     use oc_core::engine::TICK_RATE_HZ;
     use oc_core::platform::{CV_CHANNELS, MilliVolts};
     use oc_core::playback::Player;
@@ -196,7 +197,7 @@ mod tests {
         let apps = simulator.apps();
         let bus = apps.bus();
         Moment {
-            gates: [0, 2].map(|port| bus.level(0, port) >= HIGH_MV),
+            gates: [0, 1].map(|voice| bus.level(0, Signal::Gate(voice).port()) >= HIGH_MV),
             note: bus.level(1, 0),
             envelope: apps.cells().reading(CellId::ALL[0]).level(),
         }

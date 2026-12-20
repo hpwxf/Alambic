@@ -196,7 +196,7 @@ const INPUT_MARK_RADIUS: i32 = 2;
 
 /// `name` in the two characters left beside a setting's value, for a port
 /// that adds or multiplies (`+1:NO`): its first two letters, or its first
-/// and the digit it ends by, which tells `OUT1` from `OUT2`.
+/// and the digit it ends by, which tells `TRG1` from `TRG2`.
 fn brief_name(name: &str) -> TextBuf<2> {
     let mut brief = TextBuf::new();
     let mut symbols = name.chars();

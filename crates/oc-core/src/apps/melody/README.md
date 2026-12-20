@@ -161,9 +161,8 @@ an octave, ↓ lowers the upper one, a dash leaves the chord as stacked. In C
 major on C, `TRIAD` gives E and G, ↑ G and the E above, ↓ the G below and E.
 `CH1` always carries the lower tone and `CH2` the upper.
 
-There are two tones because a route has four lanes, one per jack: with the
-note and the gate, two are left for the chord (journal/D-047, revision of
-2026-11-26).
+There are two tones because there are four jacks: with the note and the gate,
+two are left for the chord (journal/D-047, revision of 2026-11-26).
 
 ## Settings
 

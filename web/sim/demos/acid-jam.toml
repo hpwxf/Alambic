@@ -42,7 +42,7 @@ OUT = "B"
 
 [slot.inputs]
 ACC = "TR2"
-GATE = "3:OUT2"
+GATE = "3:GAT1"
 SLIDE = "TR3"
 STRIKE = "OFF"
 
@@ -82,10 +82,18 @@ slot = 3
 app = "WEAVE"
 
 [slot.outputs]
-OUT1 = "OFF"
-OUT2 = "OFF"
-OUT3 = "OFF"
-OUT4 = "OFF"
+ACC1 = "OFF"
+ACC2 = "OFF"
+ACC3 = "OFF"
+ACC4 = "OFF"
+GAT1 = "OFF"
+GAT2 = "OFF"
+GAT3 = "OFF"
+GAT4 = "OFF"
+TRG1 = "OFF"
+TRG2 = "OFF"
+TRG3 = "OFF"
+TRG4 = "OFF"
 
 [slot.inputs]
 CLOCK = "TR1"
@@ -116,8 +124,8 @@ GATE = "OFF"
 NOTE = "OFF"
 
 [slot.inputs]
-CLOCK = "3:OUT1"
-GATE = "3:OUT2"
+CLOCK = "3:TRG1"
+GATE = "3:GAT1"
 RESET = "TR2"
 
 [slot.params]

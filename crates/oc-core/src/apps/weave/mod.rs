@@ -5,13 +5,13 @@
 //! Each rising edge on `CLOCK` counts a period; the edge that starts a group
 //! of `GROUP` steps shares its periods between them by their weights,
 //! contrasted by `VARIATION`, leaned and ordered by `FLOW`, on the quantum `GRID`
-//! ([`timing`]). A step that plays sends a pulse on `TRIG1` and opens `GATE1`
+//! ([`timing`]). A step that plays sends a pulse on `TRG1` and opens `GAT1`
 //! for `GATE` percent of its duration, or holds it into the next when that
 //! one ties to it; a silent step sends nothing. `ACC1` is high while the
 //! step that played last was accented (`ACCENTS`). A step given no share of
 //! its group, or starting less than [`MIN_SPACING_MICROS`] after the last
 //! trigger, is absorbed: reached, but it sends nothing, so an applet
-//! clocked by `TRIG1` does not move on. `RESET` arms the pattern: the next
+//! clocked by `TRG1` does not move on. `RESET` arms the pattern: the next
 //! clock starts a group on the first step.
 //!
 //! Voices 2 to 4 are derived from the first a group at a time ([`voices`]):
@@ -19,10 +19,11 @@
 //! of their own, which start at other times within the group and realign
 //! with it at the next; they never tie.
 //!
-//! `NOTES` clocked by `TRIG1` and gated by `GATE1` plays a
-//! note per step that plays: what `MELODY` plays when every step does; any
-//! other applet can read the four ports, `OUT1` to `OUT4`, each carrying
-//! what its setting picks ([`Signal`]).
+//! Each voice has three ports of its own, its trigger, its gate and its
+//! accent ([`Signal`]): twelve in all, which any other applet can read
+//! whether or not a jack is left for them. `NOTES` clocked by `TRG1` and
+//! gated by `GAT1` plays a note per step that plays: what `MELODY` plays
+//! when every step does.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the setting's input submenu, or rerolls the pattern on
@@ -53,7 +54,7 @@ use crate::apps::common::title;
 use crate::apps::fresh::{self, Blank, Unstarted};
 use crate::apps::param::{Kind, ParamSpec, ParamValue, Refused, Unit};
 use crate::apps::sound::Params;
-use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, TickContext};
+use crate::apps::{App, AppId, InputKind, InputPort, InputSnapshot, Port, PortLevels, TickContext};
 use crate::fmt::TextBuf;
 use crate::framebuffer::{FrameBuffer, HEIGHT_I32, ROW_HEIGHT, WIDTH_I32};
 use crate::gfx::controls::{SCROLL_WIDTH, draw_title, scroll_bar};
@@ -61,7 +62,7 @@ use crate::gfx::{self, Ink, Point};
 use crate::modulation::Rate;
 use crate::modulation::editor::Param;
 use crate::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use crate::platform::{Button, CV_CHANNELS, MilliVolts};
+use crate::platform::{Button, MilliVolts};
 use crate::render_cache::RenderCache;
 use crate::tempo::Tempo;
 use crate::text::fonts::FONT_5X8;
@@ -84,7 +85,7 @@ pub const MIN_SPACING_MICROS: u32 = 2 * Pulse::MICROS;
 const PAGE_ROWS: usize = 4;
 
 /// Pages of settings ([`PAGE_STARTS`]).
-const PAGES: usize = 5;
+const PAGES: usize = 4;
 
 /// Top of the steps, a row under the last setting.
 const STEPS_TOP: i32 = 5 * ROW_HEIGHT + 1;
@@ -168,7 +169,8 @@ pub const VOICES: usize = 4;
 /// The voices derived from the first.
 const DERIVED: usize = VOICES - 1;
 
-/// What a port carries.
+/// What a port carries: every signal of every voice has its own
+/// (journal/D-073).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     /// A voice's trigger, a pulse on each step it plays.
@@ -179,40 +181,33 @@ pub enum Signal {
     Accent(u8),
 }
 
-/// The signals' names, in the order of their indices: the triggers, the
-/// gates, then the accents.
-pub const SIGNAL_NAMES: [&str; 3 * VOICES] = [
-    "TRIG1", "TRIG2", "TRIG3", "TRIG4", "GATE1", "GATE2", "GATE3", "GATE4", "ACC1", "ACC2", "ACC3",
-    "ACC4",
-];
-
 impl Signal {
-    /// Its index in [`SIGNAL_NAMES`].
+    /// The signals a voice has.
+    const PER_VOICE: usize = 3;
+
+    /// Its port's index: the ports go voice by voice, so that the first
+    /// voice is whole on the jacks of an applet that starts alone.
     #[must_use]
-    pub const fn index(self) -> usize {
-        match self {
-            Self::Trig(voice) => voice as usize,
-            Self::Gate(voice) => VOICES + voice as usize,
-            Self::Accent(voice) => 2 * VOICES + voice as usize,
-        }
+    pub const fn port(self) -> usize {
+        let (voice, rank) = match self {
+            Self::Trig(voice) => (voice, 0),
+            Self::Gate(voice) => (voice, 1),
+            Self::Accent(voice) => (voice, 2),
+        };
+        voice as usize * Self::PER_VOICE + rank
     }
 
-    /// The signal at `index`, the last voice's accent past the others.
-    #[must_use]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a voice is below `VOICES`, four at most"
-    )]
-    pub const fn from_index(index: usize) -> Self {
-        if index < VOICES {
-            Self::Trig(index as u8)
-        } else if index < 2 * VOICES {
-            Self::Gate((index - VOICES) as u8)
-        } else if index < 3 * VOICES {
-            Self::Accent((index - 2 * VOICES) as u8)
-        } else {
-            Self::Accent((VOICES - 1) as u8)
+    /// What port `port` carries, `None` past the last voice's.
+    fn at(port: usize) -> Option<Self> {
+        let voice = u8::try_from(port / Self::PER_VOICE).ok()?;
+        if usize::from(voice) >= VOICES {
+            return None;
         }
+        Some(match port % Self::PER_VOICE {
+            0 => Self::Trig(voice),
+            1 => Self::Gate(voice),
+            _ => Self::Accent(voice),
+        })
     }
 }
 
@@ -241,8 +236,6 @@ pub enum Setting {
     Flow,
     /// The share of the played steps accented.
     Accents,
-    /// What port `0` to `3` carries.
-    Out(u8),
     /// How the voices after the first read its groups.
     Modify,
     /// Voice `1` to `3`'s factor, from 0: `FACTOR 2` to `FACTOR 4`.
@@ -256,7 +249,7 @@ pub enum Setting {
 
 impl Setting {
     /// Every setting, in the order of the parameters, the action last.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 16] = [
         Self::Length,
         Self::Chance,
         Self::Density,
@@ -267,10 +260,6 @@ impl Setting {
         Self::Grid,
         Self::Flow,
         Self::Accents,
-        Self::Out(0),
-        Self::Out(1),
-        Self::Out(2),
-        Self::Out(3),
         Self::Modify,
         Self::Factor(1),
         Self::Factor(2),
@@ -292,9 +281,8 @@ impl Setting {
             Self::Grid => 7,
             Self::Flow => 8,
             Self::Accents => 9,
-            Self::Out(port) => 10 + port as usize,
-            Self::Modify => 14,
-            Self::Factor(voice) => 14 + voice as usize,
+            Self::Modify => 10,
+            Self::Factor(voice) => 10 + voice as usize,
             Self::Reroll | Self::Unedit => return None,
         };
         Some(index)
@@ -350,10 +338,6 @@ impl Setting {
             Self::Grid => "GRID",
             Self::Flow => "FLOW",
             Self::Accents => "ACCENTS",
-            Self::Out(0) => "OUT1",
-            Self::Out(1) => "OUT2",
-            Self::Out(2) => "OUT3",
-            Self::Out(_) => "OUT4",
             Self::Modify => "MODIFY",
             Self::Factor(1) => "FACTOR 2",
             Self::Factor(2) => "FACTOR 3",
@@ -367,9 +351,8 @@ impl Setting {
 /// The fields in the order the left encoder walks them and the screen lists
 /// them, a page a group ([`PAGE_STARTS`]): the loop's frame and how much of
 /// it plays; the durations' shape, the ties and the accents; how the voices
-/// after the first are derived; the gate and the draws; what each port
-/// carries, changed least often, last.
-pub const FIELDS: [Setting; 20] = [
+/// after the first are derived; the gate and the draws.
+pub const FIELDS: [Setting; 16] = [
     Setting::Length,
     Setting::Group,
     Setting::Grid,
@@ -386,15 +369,11 @@ pub const FIELDS: [Setting; 20] = [
     Setting::Chance,
     Setting::Reroll,
     Setting::Unedit,
-    Setting::Out(0),
-    Setting::Out(1),
-    Setting::Out(2),
-    Setting::Out(3),
 ];
 
 /// Where each page starts in [`FIELDS`], then its end: a page a group of
 /// settings, [`PAGE_ROWS`] at most.
-const PAGE_STARTS: [usize; PAGES + 1] = [0, 4, 8, 12, 16, FIELDS.len()];
+const PAGE_STARTS: [usize; PAGES + 1] = [0, 4, 8, 12, FIELDS.len()];
 
 /// The signal that sweeps `setting` over all its values when it follows its
 /// input; `None` for a setting that takes no input.
@@ -422,15 +401,11 @@ pub struct Settings {
     pub modify: Modify,
     /// The factor of each voice after the first, 0 to [`MAX_FACTOR`].
     pub factors: [u8; DERIVED],
-    /// What each port carries.
-    pub outs: [Signal; CV_CHANNELS],
 }
 
 impl Settings {
     /// The settings at start: `MELODY`'s rhythm at start, each voice after
-    /// the first a step later than the one before, the first voice's
-    /// trigger, gate and accent and the second voice's trigger on the four
-    /// ports.
+    /// the first a step later than the one before.
     pub const DEFAULT: Self = Self {
         length: DEFAULT_LENGTH,
         chance_percent: 0,
@@ -440,12 +415,6 @@ impl Settings {
         group: DEFAULT_GROUP,
         modify: Modify::Shift,
         factors: [1, 2, 3],
-        outs: [
-            Signal::Trig(0),
-            Signal::Gate(0),
-            Signal::Accent(0),
-            Signal::Trig(1),
-        ],
     };
 
     /// The value of a setting that takes an input, as a number.
@@ -484,7 +453,7 @@ impl Settings {
     clippy::cast_possible_truncation,
     reason = "every bound here is below a hundred; `From` is not `const`"
 )]
-pub const PARAM_SPECS: [ParamSpec; 18] = [
+pub const PARAM_SPECS: [ParamSpec; 14] = [
     ParamSpec::number("LENGTH", (1, MAX_STEPS as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("CHANGE", (0, 100), 1, 0, Unit::Percent).assignable(),
     ParamSpec::number("DENSITY", (0, 100), 1, 0, Unit::Percent).assignable(),
@@ -502,10 +471,6 @@ pub const PARAM_SPECS: [ParamSpec; 18] = [
     )
     .assignable(),
     ParamSpec::number("ACCENTS", (0, 100), 1, 0, Unit::Percent).assignable(),
-    ParamSpec::choice("OUT1", &SIGNAL_NAMES),
-    ParamSpec::choice("OUT2", &SIGNAL_NAMES),
-    ParamSpec::choice("OUT3", &SIGNAL_NAMES),
-    ParamSpec::choice("OUT4", &SIGNAL_NAMES),
     ParamSpec::choice("MODIFY", &MODIFY_NAMES),
     ParamSpec::number("FACTOR 2", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
     ParamSpec::number("FACTOR 3", (0, MAX_FACTOR as i32), 1, 0, Unit::None).assignable(),
@@ -947,7 +912,7 @@ pub struct WeaveApp {
     /// accented as it played: `ACCENT` holds it over the rests, even if
     /// that step is redrawn meanwhile. Not before any step plays.
     accent: bool,
-    /// `TRIG1`, as wide as the clock's pulses ([`Self::trigger_micros`]).
+    /// `TRG1`, as wide as the clock's pulses ([`Self::trigger_micros`]).
     trigger: Gate,
     /// How long `CLOCK` has been high, since its last rising edge.
     clock_high: u32,
@@ -1056,18 +1021,14 @@ impl WeaveApp {
         self.assign_menu.is_open()
     }
 
-    /// The levels of the four ports now, `OUT1` to `OUT4`, each its pick.
+    /// The levels of the ports now, in their order ([`Signal::port`]).
     #[must_use]
-    pub fn outputs(&self) -> [MilliVolts; CV_CHANNELS] {
-        self.levels()
+    pub fn outputs(&self) -> PortLevels {
+        core::array::from_fn(|port| Signal::at(port).map_or(0, |signal| self.carried(signal)))
     }
 
-    /// Follows the panel, `CLOCK` and `RESET`, sets the outputs.
-    pub fn update(
-        &mut self,
-        input: &InputSnapshot,
-        assigned: &mut AssignmentsMut<'_>,
-    ) -> [MilliVolts; CV_CHANNELS] {
+    /// Follows the panel, `CLOCK` and `RESET`.
+    pub fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
         self.follow_panel(input, assigned);
         let assigned = &assigned.as_ref();
         let elapsed = input.elapsed_micros;
@@ -1102,8 +1063,6 @@ impl WeaveApp {
         }
         self.high = [clock, reset];
         self.start_due(assigned);
-
-        self.levels()
     }
 
     /// The panel's settings, each input applied as it reads now.
@@ -1396,18 +1355,18 @@ impl WeaveApp {
         self.unedited = DONE_MICROS;
     }
 
-    /// What the four ports carry, each its pick.
-    fn levels(&self) -> [MilliVolts; CV_CHANNELS] {
-        let high = |on: bool| if on { HIGH_MV } else { 0 };
+    /// The level of `signal` now.
+    fn carried(&self, signal: Signal) -> MilliVolts {
         let derived = |voice: u8| &self.voices[usize::from(voice).clamp(1, DERIVED) - 1];
-        self.settings.outs.map(|signal| match signal {
-            Signal::Trig(0) => high(self.trigger.open()),
-            Signal::Gate(0) => high(self.gate.open()),
-            Signal::Accent(0) => high(self.accent),
-            Signal::Trig(voice) => high(derived(voice).trigger.open()),
-            Signal::Gate(voice) => high(derived(voice).gate.open()),
-            Signal::Accent(voice) => high(derived(voice).accent),
-        })
+        let on = match signal {
+            Signal::Trig(0) => self.trigger.open(),
+            Signal::Gate(0) => self.gate.open(),
+            Signal::Accent(0) => self.accent,
+            Signal::Trig(voice) => derived(voice).trigger.open(),
+            Signal::Gate(voice) => derived(voice).gate.open(),
+            Signal::Accent(voice) => derived(voice).accent,
+        };
+        if on { HIGH_MV } else { 0 }
     }
 
     fn follow_panel(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) {
@@ -1501,11 +1460,6 @@ impl WeaveApp {
             Setting::Grid => write!(out, "{}", GRID_NAMES[settings.shape.grid.index()]),
             Setting::Flow => write_percent(out, i32::from(settings.shape.flow)),
             Setting::Accents => write!(out, "{}%", settings.rhythm.accents),
-            Setting::Out(port) => write!(
-                out,
-                "{}",
-                SIGNAL_NAMES[settings.outs[usize::from(port)].index()]
-            ),
             Setting::Modify => write!(out, "{}", MODIFY_NAMES[settings.modify.index()]),
             Setting::Factor(voice) => write!(out, "{}", settings.factors[usize::from(voice) - 1]),
             Setting::Reroll | Setting::Unedit => write!(out, "PRESS"),
@@ -1823,15 +1777,23 @@ impl WeaveApp {
     }
 }
 
-/// Four ports, each carrying what its `OUT` picks, on the first free jacks
-/// (journal/D-046): another applet reads them through its input ports or
-/// its assignments (journal/D-048), so none needs a jack. Their names stay
-/// whatever they carry, so that a patch or a routing page finds them.
-const PORTS: [Port; CV_CHANNELS] = [
-    Port::cv("OUT1"),
-    Port::cv("OUT2"),
-    Port::cv("OUT3"),
-    Port::cv("OUT4"),
+/// A port per signal of each voice, in the order of [`Signal::port`], the
+/// first four on the first free jacks (journal/D-046): another applet reads
+/// any of them through its input ports or its assignments (journal/D-048),
+/// so none needs a jack.
+const PORTS: [Port; Signal::PER_VOICE * VOICES] = [
+    Port::cv("TRG1"),
+    Port::cv("GAT1"),
+    Port::cv("ACC1"),
+    Port::cv("TRG2"),
+    Port::cv("GAT2"),
+    Port::cv("ACC2"),
+    Port::cv("TRG3"),
+    Port::cv("GAT3"),
+    Port::cv("ACC3"),
+    Port::cv("TRG4"),
+    Port::cv("GAT4"),
+    Port::cv("ACC4"),
 ];
 
 /// `TR1` clocks the periods, `TR2` arms the first step.
@@ -1864,8 +1826,14 @@ impl App for WeaveApp {
         AppId::Weave
     }
 
+    /// No sound of its own: [`Self::level`] gives its ports.
     fn update(&mut self, input: &InputSnapshot, assigned: &mut AssignmentsMut<'_>) -> Params {
-        WeaveApp::update(self, input, assigned).into()
+        WeaveApp::update(self, input, assigned);
+        Params::REST
+    }
+
+    fn level(&self, port: usize) -> Option<MilliVolts> {
+        Signal::at(port).map(|signal| self.carried(signal))
     }
 
     fn render(
@@ -1937,9 +1905,6 @@ impl App for WeaveApp {
             )),
             Setting::Flow => number(i32::from(settings.shape.flow)),
             Setting::Accents => number(i32::from(settings.rhythm.accents)),
-            Setting::Out(port) => Some(ParamValue::Choice(
-                u8::try_from(settings.outs[usize::from(*port)].index()).unwrap_or(0),
-            )),
             Setting::Modify => Some(ParamValue::Choice(
                 u8::try_from(settings.modify.index()).unwrap_or(0),
             )),
@@ -1977,9 +1942,6 @@ impl App for WeaveApp {
             }
             (Setting::Accents, ParamValue::Number(accents)) => {
                 settings.rhythm.accents = byte(accents);
-            }
-            (Setting::Out(port), ParamValue::Choice(signal)) => {
-                settings.outs[usize::from(port)] = Signal::from_index(usize::from(signal));
             }
             (Setting::Modify, ParamValue::Choice(modify)) => {
                 settings.modify = Modify::from_index(usize::from(modify));
@@ -2054,11 +2016,12 @@ mod tests {
 
     use super::timing::Ticks;
     use super::{
-        FIELDS, Layout, PAGE_ROWS, PAGES, PARAM_SPECS, Setting, Settings, WeaveApp, sweep,
+        FIELDS, Layout, PAGE_ROWS, PAGES, PARAM_SPECS, PORTS, Setting, Settings, Signal, VOICES,
+        WeaveApp, sweep,
     };
     use crate::acceleration::{Gain, Turn};
     use crate::apps::param::ParamValue;
-    use crate::apps::{App, InputSnapshot, Refused, TickContext};
+    use crate::apps::{App, InputSnapshot, PortLevels, Refused, TickContext};
     use crate::render_cache::RenderCache;
 
     /// A tick's context, for a frame drawn.
@@ -2090,7 +2053,7 @@ mod tests {
             assert_eq!(spec.assignable, sweep(setting).is_some(), "{index}");
         }
         assert_eq!(Setting::ALL.len(), PARAM_SPECS.len() + 2, "two actions");
-        assert_eq!(PAGES, 5);
+        assert_eq!(PAGES, 4);
         // Each page a whole group of settings, as the guide lists them.
         let pages: [&[Setting]; PAGES] = [
             &[
@@ -2116,12 +2079,6 @@ mod tests {
                 Setting::Chance,
                 Setting::Reroll,
                 Setting::Unedit,
-            ],
-            &[
-                Setting::Out(0),
-                Setting::Out(1),
-                Setting::Out(2),
-                Setting::Out(3),
             ],
         ];
         assert_eq!(pages.concat(), FIELDS);
@@ -2151,7 +2108,7 @@ mod tests {
     }
 
     /// A tick of `micros`, `CLOCK` as given.
-    fn tick_of(app: &mut Standalone<WeaveApp>, micros: u32, clock: bool) -> [i32; 4] {
+    fn tick_of(app: &mut Standalone<WeaveApp>, micros: u32, clock: bool) -> PortLevels {
         let mut triggers = [false; TRIGGER_CHANNELS];
         triggers[0] = clock;
         app.update(&InputSnapshot {
@@ -2163,7 +2120,7 @@ mod tests {
     }
 
     /// A tick of 1 ms, `CLOCK` as given.
-    fn tick(app: &mut Standalone<WeaveApp>, clock: bool) -> [i32; 4] {
+    fn tick(app: &mut Standalone<WeaveApp>, clock: bool) -> PortLevels {
         tick_of(app, 1_000, clock)
     }
 
@@ -2185,7 +2142,7 @@ mod tests {
         assert_eq!(trigs, core::array::from_fn(|clock| clock * 10));
     }
 
-    /// How long `TRIG1` stays high each time it rises, over `clocks`
+    /// How long `TRG1` stays high each time it rises, over `clocks`
     /// clocks of 10 ms, each `high` ms high.
     fn trig_widths(app: &mut Standalone<WeaveApp>, clocks: usize, high: usize) -> Vec<usize> {
         let mut widths: Vec<usize> = Vec::new();
@@ -2468,7 +2425,7 @@ mod tests {
     /// `LEGATO`'s parameter.
     const LEGATO: usize = 3;
 
-    /// `GATE1`'s level each ms over `clocks` clocks of 10 ms, 2 ms high.
+    /// `GAT1`'s level each ms over `clocks` clocks of 10 ms, 2 ms high.
     fn gates(app: &mut Standalone<WeaveApp>, clocks: usize) -> Vec<bool> {
         (0..clocks * 10)
             .map(|ms| tick(app, ms % 10 < 2)[1] > 0)
@@ -2493,17 +2450,17 @@ mod tests {
                     app.set(index.unwrap(), ParamValue::Number(value)).unwrap();
                 }
                 app.settings.shape.grid = grid;
-                let [trigger, gate] = [super::Signal::Trig(voice), super::Signal::Gate(voice)];
-                app.settings.outs = [trigger, gate, trigger, gate];
-                let mut was = [0; 4];
-                let mut rises = [0; 4];
+                let ports = [Signal::Trig(voice), Signal::Gate(voice)].map(Signal::port);
+                let mut was = [0; 2];
+                let mut rises = [0; 2];
                 // The rate known from the second clock on.
                 for ms in 0..period * 64 {
                     let outputs = tick(&mut app, ms % period < 2);
+                    let now = ports.map(|port| outputs[port]);
                     for (lane, rises) in rises.iter_mut().enumerate() {
-                        *rises += u32::from(ms >= 2 * period && outputs[lane] > was[lane]);
+                        *rises += u32::from(ms >= 2 * period && now[lane] > was[lane]);
                     }
-                    was = outputs;
+                    was = now;
                 }
                 let case = (voice, period, percent, variation, grid);
                 assert!(rises[0] > 20, "{case:?}: {rises:?}");
@@ -2546,14 +2503,14 @@ mod tests {
         app.pattern.set_edit(1, super::pattern::Edit::Silence);
         // Step 0 from 0 ms, the rest from 10 ms, step 2 from 20 ms.
         for ms in 0..20 {
-            let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
+            let [trig, _, accent, ..] = tick(&mut app, ms % 10 < 2);
             assert_eq!(accent, HIGH_MV, "at {ms} ms");
             if ms >= 10 {
                 assert_eq!(trig, 0, "the rest pulses nothing, at {ms} ms");
             }
         }
         app.set(ACCENTS, ParamValue::Number(0)).unwrap();
-        let [trig, _, accent, _] = tick(&mut app, true);
+        let [trig, _, accent, ..] = tick(&mut app, true);
         assert!(trig > 0);
         assert_eq!(accent, 0, "step 2 plays without an accent");
     }
@@ -2588,7 +2545,7 @@ mod tests {
         let mut before = 0;
         let mut moves = 0;
         for ms in 0..2_000 {
-            let [trig, _, accent, _] = tick(&mut app, ms % 10 < 2);
+            let [trig, _, accent, ..] = tick(&mut app, ms % 10 < 2);
             assert!(accent == 0 || accent == HIGH_MV, "{accent} mV at {ms} ms");
             if accent != before {
                 assert!(trig > 0, "ACCENT moved without TRIG at {ms} ms");
@@ -2820,49 +2777,56 @@ mod tests {
     }
 
     #[test]
-    fn the_ports_carry_the_voices_and_nothing_else() {
-        use super::{SIGNAL_NAMES, Signal};
-        assert_eq!(SIGNAL_NAMES.len(), 12);
-        assert!(!SIGNAL_NAMES.contains(&"LOOP"));
-        assert_eq!(
-            Settings::DEFAULT.outs,
-            [
-                Signal::Trig(0),
-                Signal::Gate(0),
-                Signal::Accent(0),
-                Signal::Trig(1)
-            ]
-        );
+    fn every_signal_of_every_voice_has_a_port_of_its_own() {
+        assert_eq!(PORTS.len(), 12);
+        for voice in 0..u8::try_from(VOICES).unwrap() {
+            for (name, signal) in [
+                ("TRG", Signal::Trig(voice)),
+                ("GAT", Signal::Gate(voice)),
+                ("ACC", Signal::Accent(voice)),
+            ] {
+                let port = signal.port();
+                assert_eq!(Signal::at(port), Some(signal), "{port}");
+                assert_eq!(
+                    PORTS[port].name(),
+                    std::format!("{name}{}", voice + 1),
+                    "{port}"
+                );
+            }
+        }
+        assert_eq!(Signal::at(PORTS.len()), None);
+        // Alone, the first voice whole then the second's trigger on A to D.
+        let first: [&str; 4] = core::array::from_fn(|port| PORTS[port].name());
+        assert_eq!(first, ["TRG1", "GAT1", "ACC1", "TRG2"]);
     }
 
+    /// The voices differ, and each port follows its own: the levels are the
+    /// ones the host reads.
     #[test]
-    fn each_out_carries_its_pick() {
-        use super::{SIGNAL_NAMES, Signal};
-        for (index, name) in SIGNAL_NAMES.iter().enumerate() {
-            assert_eq!(Signal::from_index(index).index(), index, "{name}");
+    fn each_voice_is_heard_on_its_ports() {
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(2, ParamValue::Number(50)).unwrap();
+        app.set(ACCENTS, ParamValue::Number(50)).unwrap();
+        let mut heard: [Vec<bool>; PORTS.len()] = core::array::from_fn(|_| Vec::new());
+        for ms in 0..3_200 {
+            let levels = tick(&mut app, ms % 10 < 2);
+            for (port, heard) in heard.iter_mut().enumerate() {
+                assert_eq!(app.level(port), Some(levels[port]), "{port} at {ms} ms");
+                heard.push(levels[port] > 0);
+            }
         }
-        let mut picked = Standalone::new(WeaveApp::new());
-        // OUT1 the second voice's triggers, OUT2 the first's, OUT3 the
-        // gate, OUT4 the accent.
-        for (port, signal) in [(10, Signal::Trig(1)), (11, Signal::Trig(0))]
-            .into_iter()
-            .chain([(12, Signal::Gate(0)), (13, Signal::Accent(0))])
-        {
-            let choice = u8::try_from(signal.index()).unwrap();
-            picked.set(port, ParamValue::Choice(choice)).unwrap();
+        for (port, one) in heard.iter().enumerate() {
+            assert!(one.contains(&true), "{} never rises", PORTS[port].name());
+            for (other, another) in heard.iter().enumerate().skip(port + 1) {
+                let names = [port, other].map(|port| PORTS[port].name());
+                assert_ne!(one, another, "{names:?} carry the same");
+            }
         }
-        picked.set(ACCENTS, ParamValue::Number(50)).unwrap();
-        let mut plain = Standalone::new(WeaveApp::new());
-        plain.set(ACCENTS, ParamValue::Number(50)).unwrap();
-        for ms in 0..400 {
-            let [trig, gate, accent, second] = tick(&mut plain, ms % 10 < 2);
-            let levels = tick(&mut picked, ms % 10 < 2);
-            assert_eq!(levels, [second, trig, gate, accent], "at {ms} ms");
-        }
+        assert_eq!(app.level(PORTS.len()), None);
     }
 
     /// `MODIFY`'s parameter, then `FACTOR 2` to `FACTOR 4`.
-    const MODIFY: usize = 14;
+    const MODIFY: usize = 10;
 
     /// The steps' screen as `app` draws it, and as it draws it with its
     /// layout forgotten: what the cache must not change.
@@ -3043,20 +3007,16 @@ mod tests {
         assert_eq!(app.derived(0).unwrap(), began);
     }
 
-    /// The clocks of `clocks` periods of 10 ms each port pulsed on, `OUT1`
-    /// carrying the first voice's triggers and `OUT2` the second's.
+    /// The clocks of `clocks` periods of 10 ms the first two voices pulsed
+    /// on.
     fn triggers(app: &mut Standalone<WeaveApp>, clocks: usize) -> [Vec<usize>; 2] {
-        use super::Signal;
-        for (port, voice) in [(10, 0), (11, 1)] {
-            let choice = u8::try_from(Signal::Trig(voice).index()).unwrap();
-            app.set(port, ParamValue::Choice(choice)).unwrap();
-        }
+        let ports = [Signal::Trig(0), Signal::Trig(1)].map(Signal::port);
         let mut pulsed = [Vec::new(), Vec::new()];
         let mut was = [false; 2];
         for ms in 0..clocks * 10 {
             let levels = tick(app, ms % 10 < 2);
             for (voice, list) in pulsed.iter_mut().enumerate() {
-                let high = levels[voice] > 0;
+                let high = levels[ports[voice]] > 0;
                 if high && !was[voice] {
                     list.push(ms);
                 }
@@ -3238,8 +3198,6 @@ mod tests {
                 ..Assign::NONE
             };
             app.set_assign(MODIFY + 1, on_cv1).unwrap();
-            let choice = u8::try_from(super::Signal::Trig(1).index()).unwrap();
-            app.set(10, ParamValue::Choice(choice)).unwrap();
             let mut triggers = [false; TRIGGER_CHANNELS];
             let mut pulsed = Vec::new();
             for ms in 0..40 {
@@ -3250,7 +3208,7 @@ mod tests {
                     elapsed_micros: 1_000,
                     ..InputSnapshot::default()
                 });
-                if app.outputs()[0] > 0 {
+                if app.outputs()[Signal::Trig(1).port()] > 0 {
                     pulsed.push(ms);
                 }
             }

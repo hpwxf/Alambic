@@ -159,7 +159,7 @@ Needs that appeared since:
   its own app's routing page and `REPLACE` write it.
 * Under `SET`, the applet's screen writes `=1:NOTE` in the place of the panel's value, `=1:--` for a port that no longer exists.
 * Under `ADD` or `MULT` the value stays, and the name beside it takes two characters: its first two letters, or the
-  first and the digit it ends by (`+1:NO`, `*1:O2`, [R-new-shaped-ports](#r-new-shaped-ports)). The submenu gives it whole.
+  first and the digit it ends by (`+1:NO`, `*1:T2`, [R-new-shaped-ports](#r-new-shaped-ports)). The submenu gives it whole.
 * The probe reads `1:note` (case ignored) or `1:#1` by rank, and the other fields as a jack's.
 
 **Input ports** ([R2](#r2)):

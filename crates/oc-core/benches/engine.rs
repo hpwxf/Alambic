@@ -620,7 +620,7 @@ fn weave_app() -> Standalone<WeaveApp> {
         (6, ParamValue::Number(32)),
         (7, ParamValue::Choice(11)),
         (8, ParamValue::Number(60)),
-        (14, ParamValue::Choice(3)),
+        (10, ParamValue::Choice(3)),
     ] {
         app.set(index, value).unwrap();
     }

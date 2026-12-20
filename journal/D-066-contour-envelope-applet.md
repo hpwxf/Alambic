@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-066 |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-20 (last revision, [R-new-lifted-limit](#r-new-lifted-limit)) |
 | **Author** | Pascal Havé |
-| **Status** | adopted |
-| **Commits** | ADR, applet `oc_core::apps::contour` (`engine`, `preview`, `view`), guide, integration tests and scenarios |
+| **Status** | adopted, revised |
+| **Commits** | ADR, applet `oc_core::apps::contour` (`engine`, `preview`, `view`), guide, integration tests and scenarios; [R-new-lifted-limit](#r-new-lifted-limit): branch `shared-sources`, step 28 |
 | **Relations** | an applet in D-043's registry, born through `fresh` (D-057); ports routed by D-046, all four CV ports readable by internal routing (D-048); CV inputs through `oc_core::modulation` and the host's pool (D-036, D-045, D-056); control-rate curves via `oc_dsp::approx` in `oc-core` at `opt-level = "s"` to preserve ITCM (D-005, D-038, D-039); tempo tracking shared via `oc_core::tempo::Tempo` (D-032); user guide per D-063 |
 
 ## 1. Context
@@ -174,10 +174,10 @@ at the right edge.
   the encoder, a CV and the clock move; a range following it would overwrite the value set or leave it outside.
 * **`CONT` skipping `DADSR`'s delay rather than waiting it again:** triggers closer than `DELAY` never opened the
   envelope, and its gate on `MOD` dropped at each retrigger.
-* **The gate on `MOD` when `IN` reads nothing rather than a fifth port or a choice for `EOC`:** an instance publishes
+* **The gate on `MOD` when `IN` reads nothing rather than a fifth port or a choice for `EOC`:** an instance published
   four lanes at most (`Bus`), all four in use; widening the bus for every applet, or a setting sharing `EOC` with the
-  gate (one page more, a port named by neither), costs more than reusing a product that is 0 V with nothing to
-  multiply. What is lost is `IN × ENV` and the gate at once on jacks under `SPAN` or `SYNC`; a second `CONTOUR` on the
+  gate (one page more, a port named by neither), cost more than reusing a product that is 0 V with nothing to
+  multiply. The bus is wider since ([R-new-lifted-limit](#r-new-lifted-limit)); a fifth port has not been asked for. What is lost is `IN × ENV` and the gate at once on jacks under `SPAN` or `SYNC`; a second `CONTOUR` on the
   same `GATE`, `IN` at `OFF`, gives the gate (the same one under `SYNC`; under `SPAN`, its own `SPAN` set alike). Inside
   the module `IN × ENV` is an assignment's `MULT` on `ENV` anyway. The gate rather than `ENV > 0`: a release outlasts
   the span, and `DUCK` never rests at zero.
@@ -191,7 +191,7 @@ at the right edge.
   audio-rate rendering would be considered.
 * **`VACTROL` under `GATE` on the module:** if trials on hardware feel better with purely percussive triggering
   regardless of `GATE` length, `VACTROL` can be revised to ignore gate hold.
-* **`IN × ENV` and the gate wanted at once on jacks:** a fifth lane per instance, a revision of D-046.
+* **`IN × ENV` and the gate wanted at once:** a fifth port, `GATE`, which D-046 now allows.
 * **Relative times wanted under `GATE`:** relative to the last measured gate, a note late; not done.
 * **Self-patching demand:** if users want a single `CONTOUR` instance to feed `1:EOC` back into its own `GATE` or
   `1:ENV` into its own `DECAY`, D-048 can be revised separately to allow one-tick-delayed self-routing.
@@ -202,3 +202,9 @@ at the right edge.
 ### R0 (2026-12-12)
 
 Initial decision, adopted with the implementation of `CONTOUR`.
+
+<a id="r-new-lifted-limit"></a>
+### R-new-lifted-limit (2026-12-20)
+
+An instance may have twelve ports (D-046, [R-new-more-ports](D-046-simultaneous-applets-and-routing.md#r-new-more-ports)):
+what ruled out a port for the gate is gone. `CONTOUR` keeps its four, the gate on `MOD` when `IN` reads nothing.

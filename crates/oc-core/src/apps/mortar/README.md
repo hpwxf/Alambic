@@ -20,7 +20,7 @@ Every port can be routed elsewhere on the routing page (a long press of
 `up`): `OUT` to another jack or to `OFF`, the inputs to another trigger, to
 another app's port, or to `OFF`. Each new `MORTAR` reads `TR1` and `TR2`:
 give each of four kicks its own trigger there, or another app's port
-(`CATALYST`'s `1:OUT2`, for instance).
+(`CATALYST`'s `1:TRG2`, for instance).
 
 A strike while the last hit still rings starts the new one from zero, the
 old one fading out beside it in about a millisecond: no click, and no
