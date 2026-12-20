@@ -117,7 +117,8 @@ impl<const LANES: usize> Route<LANES> {
     };
 
     /// The first `count` lanes to the outputs of the same rank, the others
-    /// nowhere: the default route of an instance with `count` ports.
+    /// nowhere: how an instance of `count` ports starts, alone, if each of
+    /// them takes a jack.
     #[must_use]
     pub const fn first(count: usize) -> Self {
         let mut lanes = [None; LANES];

@@ -1113,3 +1113,13 @@ identiques, à l'octet. Corrigé :
 L'ancien nom prenait toute la largeur de l'écran, à côté de noms bien plus courts. La page ouverte reste `SHARED PARAMETERS`.
 Les noms de `GLOBAL` commençaient un pixel plus à gauche que sur les autres pages, pour que l'ancien tienne : ils s'alignent
 de nouveau.
+
+### Revue
+
+Les lots 28ad et 28ae ensemble, en contexte neuf, sur `596832c` : aucun défaut de comportement. Pour les seize apps, avec
+chaque combinaison de jacks pris et après chaque remplacement, seule `CATALYST` commence autrement qu'avant ; les quatre
+démos suivies jouent à l'identique. Corrigé :
+
+* phrases restées à « toute sortie prend un jack libre au départ » : `README.md`, D-072, code de `CATALYST`, de `MORTAR` et
+  de l'hôte ; l'exemple de sonde du guide de `CATALYST`, sans effet depuis le nouveau départ ;
+* `a_port_that_starts_nowhere_leaves_its_jack_to_the_next` : aucun test ne voyait une sortie à `OFF` consommer un jack.

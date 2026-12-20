@@ -72,8 +72,8 @@ impl Port {
     }
 
     /// The same, which starts routed nowhere and leaves the free jacks to
-    /// the others, of its applet and of the next: every lane of `CATALYST`
-    /// but the first.
+    /// the others, of its applet and of the next: `CATALYST`'s `LOOP`,
+    /// and every lane but the first.
     #[must_use]
     pub const fn unrouted(self) -> Self {
         Self {

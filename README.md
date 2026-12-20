@@ -125,7 +125,8 @@ does.
 * A right click puts the highlighted app in the shown slot, started afresh;
   a left click, or the chord again, closes the menu and changes nothing.
 * A new app takes the outputs no other app uses, in order (`RATCHET` beside
-  `SUPERSAW` gets D); `-` frees the slot's outputs, which go to 0 V.
+  `SUPERSAW` gets D); `CATALYST` takes two at most, for the first of its
+  lanes. `-` frees the slot's outputs, which go to 0 V.
 * Every app keeps reading its inputs and driving its outputs while the menu
   is open: opening it never interrupts a patch.
 
@@ -392,10 +393,10 @@ settings give the same groove.
 * `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
   hits too, never twice in a row.
 * Nine outputs, read by the other applets whether or not a jack is left for
-  them, lane by lane: its hits (`TRG1`–`TRG4`), then the accented ones alone
-  (`ACC1`–`ACC4`); and `LOOP`, step 1 of the base pattern. Lane 1 alone is on
-  the jacks at start, `TRG1` on A and `ACC1` on B; the routing page sends the
-  others. A hit is high while the clock is.
+  them, lane by lane: `TRG1`, the hits, `ACC1`, the accented ones alone,
+  `TRG2` and so on to `ACC4`; then `LOOP`, step 1 of the base pattern. Lane 1
+  alone is on the jacks at start, `TRG1` on A and `ACC1` on B; the routing
+  page sends the others. A hit is high while the clock is.
 
 `PRIME` and the factors can take an input. Every setting, the banks and the
 screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);

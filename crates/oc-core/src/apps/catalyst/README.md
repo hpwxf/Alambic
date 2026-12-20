@@ -161,6 +161,6 @@ action.
 ```sh
 cargo probe app catalyst
 cargo probe set catalyst bank euclid
-cargo probe route @1 trg2=off acc1=b  # CATALYST in slot 1
+cargo probe route @1 acc1=off trg2=b  # CATALYST in slot 1
 cargo probe act catalyst reset
 ```

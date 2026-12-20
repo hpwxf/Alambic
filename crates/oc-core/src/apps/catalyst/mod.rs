@@ -8,11 +8,12 @@
 //! in a row ([`lanes`]). Each rising edge on `CLOCK` reaches the next step;
 //! one on `RESET` arms the lanes, so the next clock plays step 1.
 //!
-//! Each signal has a port of its own ([`Signal`]), lane by lane: the hits,
-//! `TRG1` to `TRG4`, and the accented ones alone, `ACC1` to `ACC4`; then
-//! `LOOP`, step 1 of `PRIME`'s loop. Lane 1 alone starts on the jacks. A signal is high from the clock's rising edge that
-//! reaches its step until the clock falls, so it needs no tempo and every
-//! pulse ends before the next.
+//! Each signal has a port of its own ([`Signal`]), lane by lane: `TRG1`, a
+//! lane's hits, `ACC1`, the accented ones alone, `TRG2` and so on to `ACC4`;
+//! then `LOOP`, step 1 of `PRIME`'s loop. Lane 1 alone starts on the jacks.
+//! A signal is high from the clock's rising edge that reaches its step until
+//! the clock falls, so it needs no tempo and every pulse ends before the
+//! next.
 //!
 //! Panel: the left encoder picks a setting, the right one changes it; the
 //! right switch opens the input submenu of a setting that takes one.
@@ -674,9 +675,9 @@ fn name_right() -> i32 {
     LOOK.value_right - FONT_5X8.width_of(widest.as_str()) - NAME_GAP
 }
 
-/// A port per signal, in the order of [`Signal::port`], the lanes' hits on
-/// the first free jacks (journal/D-046); another applet reads any of them,
-/// with or without a jack (journal/D-048).
+/// A port per signal, in the order of [`Signal::port`]: lane 1's two start on
+/// the first free jacks, the others nowhere (journal/D-046); another applet
+/// reads any of them, with or without a jack (journal/D-048).
 const PORTS: [Port; Signal::PER_LANE * LANES + 1] = [
     Port::cv("TRG1"),
     Port::cv("ACC1"),

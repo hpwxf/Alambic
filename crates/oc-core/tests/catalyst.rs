@@ -58,7 +58,7 @@ fn loop_resets_notes_on_prime_s_first_step() {
     engine.select_app(AppId::Catalyst);
     assert!(engine.select_app_at(1, AppId::Notes));
     // NOTES clocked by lane 1 and reset by LOOP, the ninth port, which no
-    // jack is left for, with a loop longer than PRIME's four hits: it comes
+    // jack gets, with a loop longer than PRIME's four hits: it comes
     // back to its first step each pass.
     let apps = engine.apps_mut();
     apps.set_input(1, 0, reads(Signal::Hits(0))).unwrap();

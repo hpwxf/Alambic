@@ -260,8 +260,8 @@ const PICTURE_LEFT: i32 = (WIDTH_I32 - picture::WIDTH) / 2;
 const PICTURE_TOP: i32 = 5 * ROW_HEIGHT + 1;
 
 /// The hit, on A by default; a route may turn it off to free the jack
-/// (journal/D-046). One port: every port takes a free jack at start, and
-/// four kicks get one each.
+/// (journal/D-046). One port, which takes a free jack at start: four kicks
+/// get one each.
 const PORTS: [Port; 1] = [Port::audio("OUT")];
 
 /// `TR1` strikes, `TR2` accents.

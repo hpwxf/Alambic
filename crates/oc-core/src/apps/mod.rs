@@ -1493,8 +1493,8 @@ impl AppHost {
     /// Puts a fresh applet of kind `id` in the slot at `position`, unless it
     /// already is of that kind: idempotent. The old one's outputs are freed
     /// first; the new one's ports take the free outputs in order, one left
-    /// without going nowhere until routed. [`AppId::Nothing`] empties the
-    /// slot. `false`, and nothing changes, past the last slot.
+    /// without, or that starts so ([`Port::unrouted`]), going nowhere until
+    /// routed. [`AppId::Nothing`] empties the slot. `false`, and nothing changes, past the last slot.
     pub fn select_at(&mut self, position: usize, id: AppId) -> bool {
         let Some(slot) = self.slots.get(position) else {
             return false;
@@ -2003,7 +2003,7 @@ mod tests {
     use super::scope::ScopeApp;
     use super::{
         App, AppHost, AppId, InputSnapshot, Instance, MAX_INPUT_PORTS, MAX_INSTANCES,
-        MAX_OUTPUT_PORTS, PortLevels, PortRoute, PortSignal, heard,
+        MAX_OUTPUT_PORTS, Port, PortLevels, PortRoute, PortSignal, heard,
     };
     use crate::apps::sound::Params;
     use crate::audio::Route;
@@ -2440,6 +2440,20 @@ mod tests {
         assert!(host.select_at(2, AppId::Catalyst));
         let one = held(&host, 2);
         assert_eq!(one, [Some("TRG1"), None, None, None], "{one:?}");
+    }
+
+    #[test]
+    fn a_port_that_starts_nowhere_leaves_its_jack_to_the_next() {
+        let ports = [
+            Port::cv("A").unrouted(),
+            Port::cv("B"),
+            Port::cv("C").unrouted(),
+            Port::cv("D"),
+        ];
+        let route = AppHost::new().free_route(&ports);
+        let outputs = [0, 1, 2, 3].map(|port| route.output(port));
+        let [one, two, ..] = CvChannel::ALL.map(Some);
+        assert_eq!(outputs, [None, one, None, two]);
     }
 
     #[test]
