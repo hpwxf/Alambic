@@ -966,11 +966,26 @@ scénarios comparés au commit d'avant. Corrigé dans un commit à part :
 Défaut d'avant l'étape. Une gate qui finit dans le tick où la suivante commence n'était jamais vue basse : le creux d'un
 tick n'était posé que s'il restait du temps à la gate, ce qui n'est plus vrai une fois ce tick décompté. Sur des pas de
 50 ms avec `GATE` à 99 %, ou de 10 ms à 95 %, `WEAVE` et `MELODY` ne donnaient plus aucun front : une enveloppe, ou
-`NOTES`, qui lisait la gate restait sur la première note. À 125 ms et 99 %, `VARIATION` à 100 % en perdait la moitié.
+`NOTES`, qui lisait la gate restait sur la première note. À 125 ms et 99 %, avec `VARIATION` à 60 % et `GRID` à `1/16`,
+la première voix de `WEAVE` en perdait la moitié.
 
 * Le creux suit maintenant l'état du tick d'avant, comme le font déjà les triggers de `WEAVE` (D-073). Une liaison
   (`LEGATO`) garde la gate ouverte, comme avant ; aucun écran des scénarios ne change.
 * Vu échouer d'abord : 0 front sur 62 pas dans `WEAVE`, 0 sur 32 dans `MELODY`.
+
+### Revue
+
+Agent en contexte neuf, 2026-12-20 : correctif juste, comparé à l'ancien code sur 7,6 millions de ticks aux réglages
+tirés au hasard. Corrigé dans un commit à part :
+
+* Une gate d'un tick au plus qui suit une gate tenue ne s'ouvrait jamais : le creux prenait tout son temps. Défaut
+  d'avant ce lot. Elle s'ouvre désormais un tick : `the_shortest_gate_opens_after_a_held_one`, dans les deux apps, vu
+  échouer d'abord. Les autres gates finissent quand elles finissaient.
+* Le cas à 125 ms et 99 % du test ne perdait aucun front avec l'ancien code, et le chiffre écrit ci-dessus était faux :
+  les deux utilisent maintenant des réglages qui en perdent.
+* Les deux guides ne parlaient du creux qu'après une gate tenue ; deux commentaires de même.
+* **Réserve**, d'avant l'étape, reportée dans [roadmap](../roadmap.md) : le même défaut existe dans `CONTOUR` et
+  `RATCHET`.
 
 ## Lot 28z — la sonde dit toutes les entrées
 

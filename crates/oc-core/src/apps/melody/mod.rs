@@ -539,7 +539,7 @@ struct Gate {
     /// Whether it stays open until the next clock, which ties to the step
     /// playing.
     held: bool,
-    /// Whether it is kept low on this tick, so that a new gate after a held
+    /// Whether it is kept low on this tick, so that a new gate after an open
     /// one shows its rising edge.
     gap: bool,
     /// Whether it was open on the last tick.
@@ -560,10 +560,13 @@ impl Gate {
         !self.gap && (self.held || self.micros > 0)
     }
 
-    /// Lets `elapsed` microseconds pass: the gap lasts a tick.
+    /// Lets `elapsed` microseconds pass: the gap lasts a tick, and a gate that
+    /// would end within it opens for the next one, or its edge would be lost.
     const fn advance(&mut self, elapsed: u32) {
         self.was_open = self.open();
-        self.micros = self.micros.saturating_sub(elapsed);
+        if !self.gap || self.micros > elapsed {
+            self.micros = self.micros.saturating_sub(elapsed);
+        }
         self.gap = false;
     }
 
@@ -1557,6 +1560,36 @@ mod tests {
             }
             assert_eq!(rises, 32, "{period} ms, GATE {percent}");
         }
+    }
+
+    /// Held to a step that no longer ties, it is a tick low, then opens, even
+    /// for the shortest gate, which lasts that tick.
+    #[test]
+    fn the_shortest_gate_opens_after_a_held_one() {
+        let set = |app: &mut Standalone<MelodyApp>, name, value| {
+            let index = PARAM_SPECS.iter().position(|spec| spec.name == name);
+            app.set(index.unwrap(), ParamValue::Number(value)).unwrap();
+        };
+        let is_open = |app: &mut Standalone<MelodyApp>, clock| {
+            let mut triggers = [false; TRIGGER_CHANNELS];
+            triggers[0] = clock;
+            app.update(&InputSnapshot {
+                triggers,
+                elapsed_micros: 1_000,
+                ..InputSnapshot::default()
+            });
+            app.outputs()[3] > 0
+        };
+        let mut app = Standalone::new(MelodyApp::new());
+        set(&mut app, "DENSITY", 100);
+        set(&mut app, "LEGATO", 100);
+        for ms in 0..250 {
+            is_open(&mut app, ms % 50 < 2);
+        }
+        set(&mut app, "GATE", 1);
+        set(&mut app, "LEGATO", 0);
+        let open: [bool; 4] = core::array::from_fn(|ms| is_open(&mut app, ms < 2));
+        assert_eq!(open, [false, true, false, false]);
     }
 
     #[test]

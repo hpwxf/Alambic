@@ -20,6 +20,10 @@ Ce qui n'est pas vérifié : ne pas le supposer acquis (`AGENTS.md`). Une réser
 
 * Le module VCV Rack se charge dans Rack mais n'y a pas été vérifié systématiquement, ni écouté.
 * Pas de test de fumée sous Renode (D-012).
+* Fronts perdus entre deux gates qui se touchent, trouvés par lecture et mesurés sur l'hôte (étape 28, revue du lot 28y) :
+  `CONTOUR`, `MOD` avec `IN` sur `OFF` en `MODE SYNC` ou `SPAN`, relancé avant la fin de sa durée, reste haut sans front
+  (`DIV` à `/1` ou `X1.5` sur une horloge de 100 ms : 0 front en 20 coups) ; `RATCHET`, dont une impulsion dure 5 ms, de
+  même sous 6 ms d'horloge. Piste : le creux d'un tick de `WEAVE` et `MELODY`.
 * `WEAVE` (D-073) : ses voix dérivées ne sont ni mesurées ni écoutées sur le module (quatre plans par groupe à
   une horloge rapide, `TESTING.md` 9.3n étape 8) ; la profondeur de pile laisse 4 112 o libres
   (`cargo xtask size`). Un réglage qui bouge à chaque tick défait chaque préparation de la mise en page : mesuré

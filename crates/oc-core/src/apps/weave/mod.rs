@@ -539,7 +539,7 @@ struct Gate {
     /// Whether it stays open until the next step, which ties to the step
     /// playing.
     held: bool,
-    /// Whether it is kept low on this tick, so that a new gate after a held
+    /// Whether it is kept low on this tick, so that a new gate after an open
     /// one shows its rising edge.
     gap: bool,
     /// Whether it was open on the last tick.
@@ -560,10 +560,13 @@ impl Gate {
         !self.gap && (self.held || self.micros > 0)
     }
 
-    /// Lets `elapsed` microseconds pass: the gap lasts a tick.
+    /// Lets `elapsed` microseconds pass: the gap lasts a tick, and a gate that
+    /// would end within it opens for the next one, or its edge would be lost.
     const fn advance(&mut self, elapsed: u32) {
         self.was_open = self.open();
-        self.micros = self.micros.saturating_sub(elapsed);
+        if !self.gap || self.micros > elapsed {
+            self.micros = self.micros.saturating_sub(elapsed);
+        }
         self.gap = false;
     }
 
@@ -2478,14 +2481,18 @@ mod tests {
     #[test]
     fn a_gate_rises_on_every_step_however_long_the_one_before() {
         for voice in 0..4 {
-            for (period, percent, variation) in
-                [(125, 50, 0), (125, 99, 100), (50, 99, 0), (10, 95, 0)]
-            {
+            for (period, percent, variation, grid) in [
+                (125, 50, 0, super::Grid::Quarter),
+                (125, 99, 60, super::Grid::Sixteenth),
+                (50, 99, 0, super::Grid::Quarter),
+                (10, 95, 0, super::Grid::Quarter),
+            ] {
                 let mut app = Standalone::new(WeaveApp::new());
                 for (name, value) in [("LEGATO", 0), ("GATE", percent), ("VARIATION", variation)] {
                     let index = PARAM_SPECS.iter().position(|spec| spec.name == name);
                     app.set(index.unwrap(), ParamValue::Number(value)).unwrap();
                 }
+                app.settings.shape.grid = grid;
                 let [trigger, gate] = [super::Signal::Trig(voice), super::Signal::Gate(voice)];
                 app.settings.outs = [trigger, gate, trigger, gate];
                 let mut was = [0; 4];
@@ -2498,11 +2505,27 @@ mod tests {
                     }
                     was = outputs;
                 }
-                let case = (voice, period, percent, variation);
+                let case = (voice, period, percent, variation, grid);
                 assert!(rises[0] > 20, "{case:?}: {rises:?}");
                 assert_eq!(rises[1], rises[0], "{case:?}");
             }
         }
+    }
+
+    /// Held to a step that no longer ties, it is a tick low, then opens, even
+    /// for the shortest gate, which lasts that tick.
+    #[test]
+    fn the_shortest_gate_opens_after_a_held_one() {
+        let mut app = Standalone::new(WeaveApp::new());
+        app.set(LEGATO, ParamValue::Number(100)).unwrap();
+        for ms in 0..250 {
+            tick(&mut app, ms % 50 < 2);
+        }
+        let shortest = PARAM_SPECS.iter().position(|spec| spec.name == "GATE");
+        app.set(shortest.unwrap(), ParamValue::Number(1)).unwrap();
+        app.set(LEGATO, ParamValue::Number(0)).unwrap();
+        let open: [bool; 4] = core::array::from_fn(|ms| tick(&mut app, ms < 2)[1] > 0);
+        assert_eq!(open, [false, true, false, false]);
     }
 
     #[test]

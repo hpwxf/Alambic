@@ -127,9 +127,9 @@ revision of 2026-11-27, continued), and looping with it:
   still follows the window); the playhead moves on.
 * `LEGATO`, 0 to 100 % (0 at start): the share of the played steps that tie
   to the step before when it plays too: the note changes without a new gate,
-  the gate held from one to the other across the clock. A step after a held
-  gate that does not tie starts its gate a tick low, so that an envelope sees
-  the edge.
+  the gate held from one to the other across the clock. A step that
+  does not tie and finds the gate still open, held or as long as the clock's
+  period, starts its own a tick low, so that an envelope sees the edge.
 * `R CHANGE`, 0 to 100 % (0 at start): the chance a step's rhythm is drawn anew
   as the clock reaches it, apart from `CHANGE`, which draws its note: a rhythm
   frozen under a changing melody, or the other way round.

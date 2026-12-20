@@ -78,9 +78,9 @@ Each step keeps four ranks, drawn once and looping with it:
   envelope still sounding is not moved.
 * its **tie** rank, against `LEGATO`, 0 to 100 % (0 at start): the share of
   the played steps that tie to the step before when it plays too: `GATE1`
-  stays high from one to the other, across the trigger. A step after a held
-  gate that does not tie starts its gate a tick low, so an envelope sees
-  the edge.
+  stays high from one to the other, across the trigger. A step that does
+  not tie and finds the gate still open, held or as long as the step before,
+  starts its own a tick low, so an envelope sees the edge.
 * its **accent** rank, against `ACCENTS`, 0 to 100 % (0 at start): the
   share of the played steps accented. It acts at once and keeps the same
   steps first, as `DENSITY` does; `ACC1` is 5 V or 0 V, an accent or none,
