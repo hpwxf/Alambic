@@ -23,7 +23,8 @@
 //!
 //! Each row starts with a pictogram of the signal its port carries: a sine
 //! for a sound, a staircase for a control voltage, a pulse for a trigger
-//! (revision of 2026-12-06 of journal/D-046).
+//! (revision of 2026-12-06 of journal/D-046). A ratio's line has in its place
+//! an elbow from the row it belongs to.
 
 use core::fmt::Write as _;
 
@@ -57,7 +58,7 @@ const VISIBLE: usize = (ROWS - FIRST_ROW) as usize;
 const PICTOGRAM_INSET: i32 = LIST_LEFT + 2;
 
 /// Where a row's name starts, right of its pictogram.
-const TEXT_INSET: i32 = PICTOGRAM_INSET + Pictogram::WIDTH + 3;
+const TEXT_INSET: i32 = PICTOGRAM_INSET + Pictogram::ADVANCE;
 
 /// The row under a pictogram's last, as under the text's capitals: the
 /// descenders' row.
@@ -299,24 +300,22 @@ impl RoutingPage {
         }
     }
 
-    /// The pictogram of the signal the port of `row` carries, none for a
-    /// ratio: a setting of the line over it.
-    fn pictogram(host: &AppHost, row: RouteRow) -> Option<Pictogram> {
+    /// The pictogram of the signal the port of `row` carries; a ratio has
+    /// the tie to the line over it, whose setting it is.
+    fn pictogram(host: &AppHost, row: RouteRow) -> Pictogram {
         let app = host.focused();
         match row {
-            RouteRow::Output(port) => Some(
-                app.output_ports()
-                    .get(port)
-                    .map_or(PortSignal::Cv, Port::signal)
-                    .pictogram(),
-            ),
-            RouteRow::Input(port) => Some(
-                app.input_ports()
-                    .get(port)
-                    .map_or(InputKind::Cv, |port| port.kind)
-                    .pictogram(),
-            ),
-            RouteRow::Ratio(_) => None,
+            RouteRow::Output(port) => app
+                .output_ports()
+                .get(port)
+                .map_or(PortSignal::Cv, Port::signal)
+                .pictogram(),
+            RouteRow::Input(port) => app
+                .input_ports()
+                .get(port)
+                .map_or(InputKind::Cv, |port| port.kind)
+                .pictogram(),
+            RouteRow::Ratio(_) => Pictogram::UNDER,
         }
     }
 
@@ -413,13 +412,12 @@ impl RoutingPage {
             } else {
                 (TextStyle::lit(&FONT_5X8), Ink::Lit)
             };
-            if let Some(pictogram) = Self::pictogram(host, row) {
-                pictogram.draw(
-                    frame,
-                    Point::new(PICTOGRAM_INSET, top + BASELINE - pictogram.height()),
-                    ink,
-                );
-            }
+            let pictogram = Self::pictogram(host, row);
+            pictogram.draw(
+                frame,
+                Point::new(PICTOGRAM_INSET, top + BASELINE - pictogram.height()),
+                ink,
+            );
             let (name, arrow, value) = Self::texts(host, row);
             let name_style = style.proportional();
             text::draw(frame, name, Point::new(TEXT_INSET, top), name_style);
@@ -766,11 +764,7 @@ mod tests {
             (RouteRow::Input(0), Pictogram::TRIGGER, "TRIG"),
         ];
         for (row, pictogram, name) in rows {
-            assert_eq!(
-                RoutingPage::pictogram(&host, row),
-                Some(pictogram),
-                "{name}"
-            );
+            assert_eq!(RoutingPage::pictogram(&host, row), pictogram, "{name}");
         }
     }
 

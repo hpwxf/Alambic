@@ -25,6 +25,7 @@ use crate::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use crate::gfx::controls::{
     LIST_LEFT, SCROLL_WIDTH, draw_title, row_highlight, scroll_track, scroll_window,
 };
+use crate::gfx::pictogram::Pictogram;
 use crate::gfx::{Ink, Point, fill_rect};
 use crate::modulation::write_volts;
 use crate::platform::Button;
@@ -342,10 +343,16 @@ impl SharedPage {
                     ..place
                 },
             );
+            let mut left = TEXT_INSET;
+            if matches!(setting, Setting::Cell(_, CellLine::Ratio)) {
+                // Set in from the others, tied to the line it belongs to.
+                Pictogram::UNDER.draw(frame, Point::new(left, top), style.color);
+                left += Pictogram::ADVANCE;
+            }
             text::draw(
                 frame,
                 setting.label(),
-                Point::new(TEXT_INSET, top),
+                Point::new(left, top),
                 style.proportional(),
             );
             text::draw(

@@ -32,6 +32,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28x | retour d'usage : le facteur de l'horloge a sa ligne sur la page de routage ; révisions de D-046, D-new-encoder-switches et D-new-shared-sources | ✅ |
 | 28y | défaut : une gate longue sur des pas courts perdait ses fronts dans `WEAVE` et `MELODY` | ✅ |
 | 28z | défaut : la sonde ne disait que quatre entrées par app ; protocole 22 ; révision de D-046 | ✅ |
+| 28aa | demandé à l'usage : `RATIO` rattachée par un coude à la ligne qu'elle règle ; révisions de D-046 et D-new-shared-sources | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -979,3 +980,12 @@ probe save` ne recevait rien pour `IN1` et `IN2`, et écrivait `CV1` pour les de
 
 * La réponse a huit places, une par voie d'entrée (quatre triggers, quatre CV) : protocole 22.
 * Vu échouer d'abord : `IN2 = CV1` au lieu de `CV2`. Les patchs enregistrés sur le module n'étaient pas touchés.
+
+## Lot 28aa — `RATIO` rattachée à sa ligne
+
+Retour d'usage : sur la page de `G3`, entre `IN` et `ATTACK`, `RATIO` se lisait comme un réglage de plus de la case.
+
+* Un coude part de la ligne du dessus et mène au nom, sur la page d'une case comme sur celle de routage. Sur une case, le
+  nom est en retrait des autres ; sur le routage, le coude prend la place du pictogramme, et rien ne se décale.
+* Vu échouer d'abord : aucune ligne rattachée. Deux écrans de scénarios changent, `routing_clock` et `shared_cell`, de
+  cette seule ligne.

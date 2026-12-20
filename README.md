@@ -180,9 +180,9 @@ round: a quick turn down lands on `OFF`, one up on the last free jack.
   with a ratio, `x4` for four pulses a beat, `/4` for one every four beats,
   from `/64` to `x24`, then `RST`, the clock's reset
   ([the clock](#the-modules-clock)). While an input reads `CLK`, a line for
-  its ratio, `RATIO x4`, comes under it, which the right encoder turns. The
-  right click on either opens the clock's settings, and the left click there
-  comes back to the line it left.
+  its ratio, `RATIO x4`, comes under it, tied to it by an elbow, which the
+  right encoder turns. The right click on either opens the clock's settings,
+  and the left click there comes back to the line it left.
 * **Both kinds read the module's [cells](#the-shared-cells)**, `G1` to `G8`:
   those in use before the ports, the first free one, `G3:NEW`, at the end.
   The right click on such a row opens the cell's page.
@@ -247,11 +247,12 @@ and none of them takes a slot.
 | `VCA` | its `SOURCE`, let through by `IN` | `IN` a trigger, a gate or the clock: whole while it is high, 0 V otherwise; `IN` an app's port or another cell: times its level, 5 V leaving it as it is, 10 V doubling it, 0 V and under shutting it |
 
 `IN` and `RESET` read what any trigger input does: a jack, the clock at a
-ratio, its reset, an app's port, a cell. A line `RATIO` follows one that
-reads the clock. `SOURCE` reads what a CV input does: a `CV` jack, an app's
-port, a cell that gives a level. `KIND` starts at `OFF`: to the left is `NUM`,
-to the right are the kinds that give a level. A setting that reads the cell
-follows it, a number or a level, unless you give its input another `MODE`.
+ratio, its reset, an app's port, a cell. A line `RATIO`, set in, follows one
+that reads the clock. `SOURCE` reads what a CV input does: a `CV` jack, an
+app's port, a cell that gives a level. `KIND` starts at `OFF`: to the left is
+`NUM`, to the right are the kinds that give a level. A setting that reads the
+cell follows it, a number or a level, unless you give its input another
+`MODE`.
 
 * **A number shared by several settings.** `MELODY`'s `LENGTH` and `WEAVE`'s
   both on `G1`, a `NUM` at 16: turning `G1` changes the two together, and

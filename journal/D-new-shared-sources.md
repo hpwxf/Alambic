@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Identifier** | D-new-shared-sources |
-| **Date** | 2026-12-20 (last revision, [R9](#r9)) |
+| **Date** | 2026-12-20 (last revision, [R10](#r10)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
 | **Commits** | branch `shared-sources`, step 28 |
@@ -125,7 +125,8 @@ reset, or a cell (`InputSource::Clock`, `ClockReset`, `Global`).
 * `IN` reads what a trigger input reads: a jack, the clock, its reset, a port, a cell. `SOURCE` reads a CV jack,
   a port, or another cell that gives a level. The clock itself may follow a cell. A link to a port that is gone stays
   until it is unplugged, as the clock's does ([R2](#r2)).
-* A setting that reads the clock is followed by a line of its own for the ratio, `RATIO` ([R2](#r2)).
+* A setting that reads the clock is followed by a line of its own for the ratio, `RATIO` ([R2](#r2)), set in and tied to
+  it by an elbow ([R10](#r10)).
 * `NUM` is applied in the setting's unit: the host converts it into the millivolts that give that number
   through the setting's sweep and bounds (`App::assign_sweep`, `App::number_bounds`, whose default is the
   `ParamSpec`'s), so no applet computes it: the very number the panel gives, and a note's pitch within half a cent of
@@ -374,3 +375,10 @@ Follows D-035's revision of the same day: `IN 16` and `OUT 8`, where a level has
 
 Follows D-046's revision of the same day: a row of the routing page that reads the clock has the line `RATIO` a cell's
 setting has, in place of a second place on the row.
+
+<a id="r10"></a>
+
+### R10 — 2026-12-20: `RATIO` tied to its setting
+
+Follows D-046's revision of the same day. Reported in use on `G3`: between `IN` and `ATTACK`, `RATIO` read as one more
+setting of the cell. An elbow now ties it to the line over it, and its name is set in from the others.

@@ -19,6 +19,7 @@ use oc_core::apps::{AppId, InputSource};
 use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::framebuffer::{FrameBuffer, ROW_HEIGHT, ROWS, WIDTH_I32};
 use oc_core::gfx::controls::LIST_LEFT;
+use oc_core::gfx::pictogram::Pictogram;
 use oc_core::global::GlobalLine;
 use oc_core::modulation::{Assign, AssignLine, Source};
 use oc_core::patch::{PatchBuffers, PatchName, PatchRequest, PatchSlot, PatchStore, serve};
@@ -425,6 +426,48 @@ fn a_ratio_comes_on_screen_with_the_row_turned_onto_the_clock() {
     turn(&mut engine, 0, 1);
     assert_eq!(picked(&engine), RouteRow::Ratio(1));
     assert_eq!(band(&mut engine), ROWS - 1, "which was there");
+}
+
+/// The fourth line of the page `name` of `engine` is the one tied to the
+/// line over it, whichever line is picked.
+fn assert_fourth_line_tied(engine: &mut MockEngine, name: &str) {
+    for _ in 0..ROWS {
+        let picked = band(engine);
+        let frame = engine.frame();
+        let tied = |row: i32| {
+            (0..).zip(Pictogram::UNDER.rows()).all(|(y, bits)| {
+                (0..Pictogram::WIDTH).all(|x| {
+                    let lit = frame.pixel(LIST_LEFT + 2 + x, row * ROW_HEIGHT + y);
+                    (lit != (row == picked)) == (bits & (0x80 >> x) != 0)
+                })
+            })
+        };
+        let rows: Vec<i32> = (1..ROWS).filter(|&row| tied(row)).collect();
+        assert_eq!(rows, [4], "{name}, line {picked} picked");
+        turn(engine, 0, 1);
+    }
+}
+
+/// On both pages the fourth line is the ratio of the third, which reads the
+/// clock.
+#[test]
+fn a_ratio_is_tied_to_the_line_over_it() {
+    let clock = InputSource::Clock(Ratio::times(4).unwrap());
+    assert_fourth_line_tied(&mut on_the_clock_row(clock), "routing");
+
+    let cell = CellId::ALL[0];
+    let envelope = CellSettings {
+        kind: CellKind::Env,
+        input: clock,
+        ..CellSettings::DEFAULT
+    };
+    let mut engine = on_the_clock_row(InputSource::Jack(0));
+    engine.apps_mut().set_cell(cell, envelope).unwrap();
+    let read = InputSource::Global(cell);
+    engine.apps_mut().set_input(0, 0, read).unwrap();
+    right(&mut engine);
+    assert_eq!(engine.shared_page().shown(), Some(SharedId::Cell(cell)));
+    assert_fourth_line_tied(&mut engine, "cell");
 }
 
 #[test]

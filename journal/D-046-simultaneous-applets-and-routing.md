@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-20 (last revision, [R-new-every-input](#r-new-every-input)) |
+| **Date** | 2026-12-20 (last revision, [R-new-tied-ratio](#r-new-tied-ratio)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input): branch `shared-sources` |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input), [R-new-tied-ratio](#r-new-tied-ratio): branch `shared-sources` |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
 
 ## 1. Context
@@ -126,7 +126,8 @@ at both ends. An output goes `OFF`, then the free jacks; an input goes `OFF`, sh
 `=GATE`), the jacks of its kind, for a trigger `CLK` then `RST`, the cells that give a level, the instances' ports
 (D-048), then the first free cell (`G3:NEW`) ([R-new-clock-rows](#r-new-clock-rows)). A row that reads the clock names
 its ratio (`CLKx4`) and has a line of its own under it to turn it, `RATIO x4`, there only while it does, as on a
-cell's page ([R-new-ratio-line](#r-new-ratio-line)). The right click opens the page of the clock or the cell read,
+cell's page ([R-new-ratio-line](#r-new-ratio-line)), an elbow tying it to the row in place of a pictogram
+([R-new-tied-ratio](#r-new-tied-ratio)). The right click opens the page of the clock or the cell read,
 from the ratio's line too, and the page comes back to the same line; the left one closes the routing page
 (D-new-encoder-switches, [R-new-routing-left](#r-new-routing-left)). A pictogram of the signal heads each row
 (`gfx::pictogram`): a sine for `Audio`, a staircase for `Cv`, a pulse for a trigger input.
@@ -370,3 +371,12 @@ page or patches.
   a patch saved with `IN2` on `CV2` loaded with it on `CV1`.
 * `inputs` has `oc_core::apps::MAX_INPUT_PORTS` places, eight: protocol 22. A test of the core refuses an applet with
   more.
+
+<a id="r-new-tied-ratio"></a>
+
+### R-new-tied-ratio — 2026-12-20: the ratio's line is tied to its row
+
+* Reported in use: nothing said that `RATIO` belongs to the line over it, on a cell's page above all, where it read as
+  one more setting.
+* An elbow from the row over it heads the line, `Pictogram::UNDER`, in the place of a port's pictogram: the names and
+  the columns stay where they were.
