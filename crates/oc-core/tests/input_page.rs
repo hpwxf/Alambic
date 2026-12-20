@@ -6,22 +6,28 @@
 
 use std::cell::Cell;
 
+use oc_core::apps::param::Kind;
 use oc_core::apps::ratchet::RatchetApp;
 use oc_core::apps::sound::Params;
-use oc_core::apps::{App, AppId, InputSnapshot, TickContext, fresh};
+use oc_core::apps::{App, AppHost, AppId, InputSnapshot, TickContext, fresh};
+use oc_core::buttons::LONG_PRESS_TICKS;
 use oc_core::fmt::TextBuf;
 use oc_core::framebuffer::FrameBuffer;
 use oc_core::gfx::Point;
 use oc_core::modulation::editor::Param;
 use oc_core::modulation::ops::{Op, OpKind, Ops};
 use oc_core::modulation::pool::{AssignMenu, Assignments, AssignmentsMut};
-use oc_core::modulation::{Assign, AssignLine, Source};
-use oc_core::platform::{Button, CvChannel, Display as _};
+use oc_core::modulation::{Assign, AssignLine, Effect, Source};
+use oc_core::platform::{Button, CvChannel, Display as _, MilliVolts};
 use oc_core::render_cache::RenderCache;
 use oc_core::shared::cell::{CellId, CellKind, CellSettings};
 use oc_core::testing::{MockEngine, Standalone, mock_engine};
 use oc_core::text::fonts::{FONT_4X6, FONT_5X8, FONT_9X15};
 use oc_core::text::{self, Alignment, ColumnFont, TextStyle};
+
+mod common;
+
+use common::show;
 
 /// The columns of the right half, where the signal is drawn.
 const PANEL: core::ops::RangeInclusive<i32> = 72..=123;
@@ -452,6 +458,104 @@ fn two_pages_open_at_once_keep_their_signals_apart() {
     run(&mut engine, 100);
     // What the other drew meanwhile is not taken for its own.
     assert!(ends(&screen(&mut engine), 9, "+0.0", "+0.0"), "the first's");
+}
+
+/// `id` alone, the page of its parameter `index` open, reading a cell at
+/// `level` millivolts with `effect`: found from the panel, line by line.
+fn page_of(id: AppId, index: usize, level: MilliVolts, effect: Effect) -> MockEngine {
+    let cell = CellId::ALL[0];
+    // As far as a cell goes: `CONTOUR`'s times ask for more.
+    let level = level.clamp(-10_000, 10_000);
+    let volts = CellSettings {
+        kind: CellKind::Volts,
+        volts_mv: i16::try_from(level).expect("a cell's level"),
+        ..CellSettings::DEFAULT
+    };
+    let read = Assign {
+        effect,
+        ..Assign::starting(Some(Source::Global(cell)))
+    };
+    for line in 0..24 {
+        let mut engine = mock_engine(0);
+        engine.select_app(id);
+        show(engine.apps_mut(), index);
+        let host = engine.apps_mut();
+        host.set_cell(cell, volts).expect("a cell");
+        host.set_assign(0, index, read).expect("an input");
+        for _ in 0..line {
+            turn(&mut engine, 0, 1);
+        }
+        click(&mut engine, Button::RightEncoder);
+        run(&mut engine, 40);
+        let app = engine.apps().focused();
+        let open = app.assign_menu().is_some_and(AssignMenu::is_open);
+        if open && shown(&engine).name == app.param_label(index) {
+            return engine;
+        }
+    }
+    panic!("no page for parameter {index} of {id:?}");
+}
+
+/// What the page open is given to show.
+fn shown(engine: &MockEngine) -> Param {
+    let assigned = engine.apps().assignments(0).expect("the first slot");
+    let param = engine.apps().focused().input_param(&assigned);
+    param.expect("a page for an open submenu")
+}
+
+#[test]
+fn every_setting_has_a_page_that_follows_its_input() {
+    let mut checked = 0;
+    for id in AppId::ALL {
+        let mut host = AppHost::new();
+        host.select_at(0, id);
+        let app = host.at(0).unwrap();
+        for (index, spec) in app.param_specs().iter().enumerate() {
+            let Some((low, high)) = app.assign_sweep(index) else {
+                continue;
+            };
+            let label = format!("{id:?} {}", spec.name);
+            let page = |level, effect| shown(&page_of(id, index, level, effect));
+            let [first, last] = [low, high].map(|level| page(level, Effect::Set));
+            let moved = (last.now_permille - first.now_permille).abs();
+            assert!(moved > 700, "{label}: by {moved} thousandths");
+            assert_ne!(first.now.as_str(), last.now.as_str(), "{label}");
+            // The panel's value stays where it is, and the cursor is on it
+            // when the input adds nothing.
+            assert_eq!(first.panel_permille, last.panel_permille, "{label}");
+            let still = page(0, Effect::Add);
+            assert_eq!(still.now_permille, still.panel_permille, "{label}");
+            assert_eq!(still.panel_permille, first.panel_permille, "{label}");
+            let Kind::Number { min, .. } = spec.kind else {
+                panic!("{label}: a number");
+            };
+            let zero = if min < 0 { 500 } else { 0 };
+            assert_eq!(first.zero_permille, zero, "{label}: its zero");
+            checked += 1;
+        }
+    }
+    assert!(checked > 80, "{checked} settings");
+}
+
+#[test]
+fn a_page_open_during_a_freeze_shows_what_is_edited() {
+    let mut engine = mock_engine(0);
+    engine.select_app(AppId::Weave);
+    run(&mut engine, 1);
+    engine.parts_mut().3.hold(Button::RightEncoder, true);
+    run(&mut engine, LONG_PRESS_TICKS + 10);
+    engine.parts_mut().3.hold(Button::RightEncoder, false);
+    run(&mut engine, 5);
+    assert_eq!(engine.apps().frozen(), Some(0));
+    click(&mut engine, Button::RightEncoder);
+    turn(&mut engine, 1, 1);
+    // Off the source, which then reads in plain letters.
+    turn(&mut engine, 0, 1);
+    let frame = screen(&mut engine);
+    let at = Point::new(VALUES_END, 8);
+    assert!(reads(&frame, "CV1", &FONT_5X8, at, true), "the copy's");
+    let played = engine.apps().assign(0, 0).expect("LENGTH takes an input");
+    assert!(played.input.is_none(), "the applet plays on as it was");
 }
 
 /// An applet that counts what the host asks of it.

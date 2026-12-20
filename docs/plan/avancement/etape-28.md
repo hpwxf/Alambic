@@ -679,6 +679,23 @@ de plus pour ne rien préparer dessous. L'hôte s'en charge désormais : `App::a
 * **Coût** : 144 o de code en moins, 24 o de pile en plus. L'ITCM reste 136 o sous le seuil d'alerte.
 * Reste dans chaque app : ouvrir le sous-menu, le suivre et lire son entrée dans `update`.
 
+### Revue
+
+Revue par un agent en contexte neuf, selon `docs/agents/review.md` : rien de bloquant, deux points à corriger, trois
+remarques. Il a comparé environ 28 700 écrans avant et après le lot, en jeu et pendant un freeze : aucune différence.
+Traités dans un commit à part, sauf le dernier point.
+
+* **Les tests ne regardaient que le premier réglage de chaque app** : une app pouvait montrer la valeur d'un autre, ou rien.
+  `every_setting_has_a_page_that_follows_its_input` ouvre la page des 91 réglages assignables et vérifie le nom, la course
+  aux deux bouts, la valeur du panneau et le zéro. Il a trouvé un défaut plus ancien que l'étape : la page de `SLOPE`
+  (`ENTROPIC`) marquait son zéro au bord gauche de la course, et non au milieu.
+* **Aucun test n'ouvrait la page pendant un freeze** : `a_page_open_during_a_freeze_shows_what_is_edited`. Deux fautes de la
+  préparation de la copie ne se voient toujours pas, la copie ne recevant pas de temps : à couvrir quand le freeze sera
+  repris.
+* **Des textes** : ce que veut dire `None` pour `App::input_param`, et ce que l'hôte passe à `App::render` (D-036).
+* **Non suivi** : donner à `App::input_param` l'emplacement voulu plutôt que de compter sur le réglage choisi. Les deux
+  coïncident sur les 91 pages, et chaque app devrait refaire la correspondance.
+
 ## Lot 28r — un seul format de patch sur le module
 
 Le module relisait les patches des formats 1 (version 0.8.0) et 2 (jamais publié, propre à cette branche). Ce code disparaît

@@ -152,6 +152,7 @@ frame. `Window` goes.
 
 * Asked for on reading the change before it, where eleven applets each gained the same lines to draw the page in place of
   their screen. Nothing changes on the screen.
-* An applet's `render` is its own screen alone again; `RenderCache` reaches only the applets that keep something there.
+* An applet's `render` is its own screen alone again, and uses `RenderCache` only if it keeps something there.
 * `Param` holds its value's text rather than borrowing it, so that an applet can return it.
-* Test: `the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it` (`crates/oc-core/tests/input_page.rs`).
+* Tests: `the_host_draws_the_page_and_asks_nothing_of_the_applet_under_it`,
+  `every_setting_has_a_page_that_follows_its_input` (`crates/oc-core/tests/input_page.rs`).

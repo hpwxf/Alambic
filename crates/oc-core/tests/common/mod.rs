@@ -1,7 +1,7 @@
 //! Shared by the tests and the benchmarks: `embedded-graphics` drawing into an
 //! `oc_core` framebuffer, the reference the text and shapes are checked
-//! against. `oc-core` itself does not depend on `embedded-graphics`
-//! (journal/D-030).
+//! against (`oc-core` itself does not depend on `embedded-graphics`,
+//! journal/D-030); and [`show`], which brings any parameter to the screen.
 
 #![allow(
     dead_code,
@@ -15,6 +15,8 @@ use embedded_graphics::Pixel;
 use embedded_graphics::draw_target::DrawTarget;
 use embedded_graphics::geometry::{OriginDimensions, Size};
 use embedded_graphics::pixelcolor::BinaryColor;
+use oc_core::apps::AppHost;
+use oc_core::apps::param::{Kind, ParamValue};
 use oc_core::framebuffer::{FrameBuffer, HEIGHT_I32, WIDTH_I32};
 use oc_core::gfx::Ink;
 use oc_core::text;
@@ -87,4 +89,27 @@ pub fn background() -> FrameBuffer {
         *byte = seed;
     }
     frame
+}
+
+/// Puts the instance in slot 0 in a mode that shows parameter `index`
+/// (`CONTOUR`'s `COUNT` under another `MODEL`).
+pub fn show(host: &mut AppHost, index: usize) {
+    let app = host.at_mut(0).expect("the first slot");
+    for (at, spec) in app.param_specs().iter().enumerate() {
+        if app.param_active(index) {
+            return;
+        }
+        let Kind::Choice(names) = spec.kind else {
+            continue;
+        };
+        let before = app.get(at).expect("a declared parameter");
+        for choice in 0..names.len() {
+            let choice = u8::try_from(choice).expect("few choices");
+            app.set(at, ParamValue::Choice(choice)).expect("a choice");
+            if app.param_active(index) {
+                return;
+            }
+        }
+        app.set(at, before).expect("its value before");
+    }
 }

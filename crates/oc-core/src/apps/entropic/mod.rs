@@ -1058,7 +1058,7 @@ impl App for EntropicApp {
         Some(Param {
             name: setting.label(),
             now,
-            zero_permille: 0,
+            zero_permille: if setting == Setting::Slope { 500 } else { 0 },
             panel_permille: permille(self.value(setting)),
             now_permille: permille(played),
         })

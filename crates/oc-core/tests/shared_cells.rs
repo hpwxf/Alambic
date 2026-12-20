@@ -26,6 +26,10 @@ use oc_core::testing::{MockEngine, adc_reading, mock_engine};
 use oc_core::text::fonts::FONT_5X8;
 use oc_core::text::{self, TextStyle};
 
+mod common;
+
+use common::show;
+
 /// `CLOCK`, the input port of `RATCHET` whose level its port `THRU` copies
 /// on the same tick, and that port.
 const CLOCK: usize = 0;
@@ -255,29 +259,6 @@ fn submenu_of(id: AppId, index: usize, prepare: &dyn Fn(&mut AppHost)) -> String
         }
     }
     panic!("no submenu for parameter {index} of {id:?}");
-}
-
-/// Puts the instance in slot 0 in a mode that shows parameter `index`
-/// (`CONTOUR`'s `COUNT` under another `MODEL`).
-fn show(host: &mut AppHost, index: usize) {
-    let app = host.at_mut(0).unwrap();
-    for (at, spec) in app.param_specs().iter().enumerate() {
-        if app.param_active(index) {
-            return;
-        }
-        let Kind::Choice(names) = spec.kind else {
-            continue;
-        };
-        let before = app.get(at).unwrap();
-        for choice in 0..names.len() {
-            let choice = ParamValue::Choice(u8::try_from(choice).unwrap());
-            app.set(at, choice).unwrap();
-            if app.param_active(index) {
-                return;
-            }
-        }
-        app.set(at, before).unwrap();
-    }
 }
 
 /// Four operations can take a number far past every setting: it stops where a

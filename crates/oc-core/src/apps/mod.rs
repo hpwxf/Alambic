@@ -658,9 +658,11 @@ pub trait App: Any {
         None
     }
 
-    /// What that page shows of the parameter it is open on, its CV
-    /// assignments as `assigned` holds them; `None` for an applet without a
-    /// submenu.
+    /// What that page shows of the parameter selected, its CV assignments as
+    /// `assigned` holds them; `None` for one that takes no input. Never
+    /// `None` while the submenu is open: the panel would turn a page the
+    /// screen does not show (`every_setting_has_a_page_that_follows_its_input`,
+    /// `tests/input_page.rs`).
     fn input_param(&self, _assigned: &Assignments<'_>) -> Option<Param> {
         None
     }
