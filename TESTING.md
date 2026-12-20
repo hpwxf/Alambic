@@ -1538,7 +1538,11 @@ or voltmeter, a gate/clock source on `TR1`.
 `RATCHET`'s source at 120 BPM in sixteenths, gates of about 50 %), A to D
 into drum voices or a scope.
 
-1. Defaults: four on the floor on lane 1, lanes 2 to 4 one, two and three
+1. Defaults: the routing page lists `TRG1`, `ACC1`, `TRG2`, `ACC2` and so on,
+   `LOOP` last; `TRG1` is on A and `ACC1` on B, where it stays low (no two
+   lanes hit together yet), the others `OFF`. There,
+   `ACC1` to `OFF`, then `TRG2` to B, `TRG3` to C and `TRG4` to D, for the
+   steps below. Four on the floor on lane 1, lanes 2 to 4 one, two and three
    steps later: A to D fire in turn, a sixteenth each, each gate as long as
    the clock is high. The title reads the step (`01/16` to `16/16`) and the
    tempo; the lanes at the bottom show each hit, the reached step in inverse
@@ -1628,7 +1632,7 @@ triggers on `TR1` (a sequencer, or `CATALYST`'s `TRG1`), accents on `TR2`.
 4. Accent: `ACCENT` 100 %, accents every other hit: the plain ones half as
    loud. A scope on A: no peak above `LEVEL`, `DRIVE` and `CLICK` at 100 %
    included.
-5. Three drums: `CATALYST` in slot 1, its `TRG1` to `TRG4` routed `OFF` on
+5. Three drums: `CATALYST` in slot 1, its `TRG1` and `ACC1` routed `OFF` on
    the routing page (other instances still read them); three `MORTAR` in
    slots 2 to 4, `OUT` on A to C, `TRIG` on `1:TRG1`, `1:TRG2`, `1:TRG3`:
    three lanes of kicks, in time with the clock.

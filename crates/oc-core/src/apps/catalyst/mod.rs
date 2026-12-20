@@ -8,9 +8,9 @@
 //! in a row ([`lanes`]). Each rising edge on `CLOCK` reaches the next step;
 //! one on `RESET` arms the lanes, so the next clock plays step 1.
 //!
-//! Each signal has a port of its own ([`Signal`]): the lanes' hits, `TRG1` to
-//! `TRG4`, their accented hits, `ACC1` to `ACC4`, and `LOOP`, step 1 of
-//! `PRIME`'s loop. A signal is high from the clock's rising edge that
+//! Each signal has a port of its own ([`Signal`]), lane by lane: the hits,
+//! `TRG1` to `TRG4`, and the accented ones alone, `ACC1` to `ACC4`; then
+//! `LOOP`, step 1 of `PRIME`'s loop. Lane 1 alone starts on the jacks. A signal is high from the clock's rising edge that
 //! reaches its step until the clock falls, so it needs no tempo and every
 //! pulse ends before the next.
 //!
@@ -100,25 +100,30 @@ pub enum Signal {
 }
 
 impl Signal {
-    /// Its port's index: the lanes' hits, on the jacks of an applet that
-    /// starts alone, then their accents, then the loop.
+    /// The signals a lane has.
+    const PER_LANE: usize = 2;
+
+    /// Its port's index: the ports go lane by lane, as `WEAVE`'s voice by
+    /// voice, then the loop.
     #[must_use]
     pub const fn port(self) -> usize {
         match self {
-            Self::Hits(lane) => lane as usize,
-            Self::Accents(lane) => LANES + lane as usize,
-            Self::Loop => 2 * LANES,
+            Self::Hits(lane) => lane as usize * Self::PER_LANE,
+            Self::Accents(lane) => lane as usize * Self::PER_LANE + 1,
+            Self::Loop => LANES * Self::PER_LANE,
         }
     }
 
     /// What port `port` carries, `None` past the last.
     fn at(port: usize) -> Option<Self> {
-        let lane = u8::try_from(port % LANES).ok()?;
-        match port / LANES {
-            0 => Some(Self::Hits(lane)),
-            1 => Some(Self::Accents(lane)),
-            _ => (port == Self::Loop.port()).then_some(Self::Loop),
+        let lane = u8::try_from(port / Self::PER_LANE).ok()?;
+        if usize::from(lane) >= LANES {
+            return (port == Self::Loop.port()).then_some(Self::Loop);
         }
+        Some(match port % Self::PER_LANE {
+            0 => Self::Hits(lane),
+            _ => Self::Accents(lane),
+        })
     }
 
     /// Whether it is high on `beat`.
@@ -672,16 +677,16 @@ fn name_right() -> i32 {
 /// A port per signal, in the order of [`Signal::port`], the lanes' hits on
 /// the first free jacks (journal/D-046); another applet reads any of them,
 /// with or without a jack (journal/D-048).
-const PORTS: [Port; 2 * LANES + 1] = [
+const PORTS: [Port; Signal::PER_LANE * LANES + 1] = [
     Port::cv("TRG1"),
-    Port::cv("TRG2"),
-    Port::cv("TRG3"),
-    Port::cv("TRG4"),
     Port::cv("ACC1"),
-    Port::cv("ACC2"),
-    Port::cv("ACC3"),
-    Port::cv("ACC4"),
-    Port::cv("LOOP"),
+    Port::cv("TRG2").unrouted(),
+    Port::cv("ACC2").unrouted(),
+    Port::cv("TRG3").unrouted(),
+    Port::cv("ACC3").unrouted(),
+    Port::cv("TRG4").unrouted(),
+    Port::cv("ACC4").unrouted(),
+    Port::cv("LOOP").unrouted(),
 ];
 
 /// `TR1` reaches the steps, `TR2` arms step 1.
@@ -952,7 +957,7 @@ mod tests {
 
     /// The level of each port the four lanes' hits go to.
     fn hits(levels: [MilliVolts; MAX_OUTPUT_PORTS]) -> [i32; 4] {
-        core::array::from_fn(|port| levels[port])
+        [0, 1, 2, 3].map(|lane| levels[Signal::Hits(lane).port()])
     }
 
     /// A tick of 1 ms, `CLOCK` and `RESET` as given: every port's level.
@@ -1011,12 +1016,13 @@ mod tests {
         assert_eq!(
             names,
             [
-                "TRG1", "TRG2", "TRG3", "TRG4", "ACC1", "ACC2", "ACC3", "ACC4", "LOOP"
-            ]
+                "TRG1", "ACC1", "TRG2", "ACC2", "TRG3", "ACC3", "TRG4", "ACC4", "LOOP"
+            ],
+            "lane by lane"
         );
         for lane in 0..4 {
-            assert_eq!(Signal::Hits(lane).port(), usize::from(lane));
-            assert_eq!(Signal::Accents(lane).port(), 4 + usize::from(lane));
+            assert_eq!(Signal::Hits(lane).port(), 2 * usize::from(lane));
+            assert_eq!(Signal::Accents(lane).port(), 2 * usize::from(lane) + 1);
         }
         for port in 0..PORTS.len() {
             assert_eq!(Signal::at(port).map(Signal::port), Some(port));
@@ -1055,7 +1061,7 @@ mod tests {
     fn each_port_follows_its_signal() {
         // A lane is accented where the next one hits too: 1 and 2 here.
         let steps = high_by_step([0, 0, 0, 1]);
-        assert_eq!(steps[0], ["TRG1", "TRG2", "TRG3", "ACC1", "ACC2", "LOOP"]);
+        assert_eq!(steps[0], ["TRG1", "ACC1", "TRG2", "ACC2", "TRG3", "LOOP"]);
         assert_eq!(steps[1], ["TRG4"]);
         assert!(steps[2].is_empty() && steps[3].is_empty());
         // Step 5: hits, not accented after an accent, not the loop's first.
@@ -1063,7 +1069,7 @@ mod tests {
         // Then 3 alone, and 4 alone, whose next is 1.
         let steps = high_by_step([0, 2, 1, 1]);
         assert_eq!(steps[0], ["TRG1", "LOOP"]);
-        assert_eq!(steps[1], ["TRG3", "TRG4", "ACC3"]);
+        assert_eq!(steps[1], ["TRG3", "ACC3", "TRG4"]);
         assert_eq!(steps[2], ["TRG2"]);
         let steps = high_by_step([0, 2, 1, 0]);
         assert_eq!(steps[0], ["TRG1", "TRG4", "ACC4", "LOOP"]);

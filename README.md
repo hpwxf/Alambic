@@ -392,9 +392,10 @@ settings give the same groove.
 * `ACCENT` accents a hit when the next (`NEXT`) or previous (`PREV`) lane
   hits too, never twice in a row.
 * Nine outputs, read by the other applets whether or not a jack is left for
-  them: each lane (`TRG1`–`TRG4`, on A to D at start), its accented hits
-  alone (`ACC1`–`ACC4`), and `LOOP`, step 1 of the base pattern. A hit is high
-  while the clock is.
+  them, lane by lane: its hits (`TRG1`–`TRG4`), then the accented ones alone
+  (`ACC1`–`ACC4`); and `LOOP`, step 1 of the base pattern. Lane 1 alone is on
+  the jacks at start, `TRG1` on A and `ACC1` on B; the routing page sends the
+  others. A hit is high while the clock is.
 
 `PRIME` and the factors can take an input. Every setting, the banks and the
 screen: [`crates/oc-core/src/apps/catalyst/README.md`](crates/oc-core/src/apps/catalyst/README.md);

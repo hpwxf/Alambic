@@ -38,6 +38,7 @@ impl PortSignal {
 pub struct Port {
     name: &'static str,
     signal: PortSignal,
+    routed: bool,
 }
 
 impl Port {
@@ -70,6 +71,24 @@ impl Port {
         Self::new(name, PortSignal::Audio)
     }
 
+    /// The same, which starts routed nowhere and leaves the free jacks to
+    /// the others, of its applet and of the next: every lane of `CATALYST`
+    /// but the first.
+    #[must_use]
+    pub const fn unrouted(self) -> Self {
+        Self {
+            routed: false,
+            ..self
+        }
+    }
+
+    /// Whether it takes a free jack, if one is left, when its applet starts
+    /// ([`Self::unrouted`]).
+    #[must_use]
+    pub const fn starts_routed(&self) -> bool {
+        self.routed
+    }
+
     /// The name its routing page shows, of [`Self::NAME_LETTERS`] at most.
     #[must_use]
     pub const fn name(&self) -> &'static str {
@@ -88,7 +107,11 @@ impl Port {
             name.len() <= Self::NAME_LETTERS,
             "an output's name has four letters at most"
         );
-        Self { name, signal }
+        Self {
+            name,
+            signal,
+            routed: true,
+        }
     }
 }
 

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-068 |
-| **Date** | 2026-12-20 (last revision, [R-new-nine-ports](#r-new-nine-ports)) |
+| **Date** | 2026-12-20 (last revision, [R-new-lane-by-lane](#r-new-lane-by-lane)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full; [R5](#r5) with `MASK`; [R-new-nine-ports](#r-new-nine-ports): branch `shared-sources`, step 28 |
+| **Commits** | branch `catalyst`: this entry and the step's plan, then the applet; [R1](#r1) with `PRODUCT` and the larger `MOTHER`; [R2](#r2) with the patterns' names; [R3](#r3) with the name in place of the label; [R4](#r4) with the names in full; [R5](#r5) with `MASK`; [R-new-nine-ports](#r-new-nine-ports), [R-new-lane-by-lane](#r-new-lane-by-lane): branch `shared-sources`, step 28 |
 | **Relations** | the rhythm generator in the Multi Repetitor style that [D-058](D-058-notes-and-rhythm.md) left to a later lot; adds an applet to D-043's registry, in D-021's `TRIGGERS` column; a port per signal, nine, within the twelve an instance may have (D-046), readable by other instances (D-048), found in a patch by the hash of their names (D-060); CV inputs through `oc_core::modulation` (D-036, D-045, D-056); fresh applets of D-057; one directory and guide per applet (D-063) |
 
 ## 1. Context
@@ -134,8 +134,9 @@ pattern's length, all from one step counter, which wraps at 720 720 steps, the l
 **Accents** (`ACCENT`: `OFF`, `NEXT`, `PREV`): a hit of a lane is accented when the next (or previous) lane, round
 the four, hits on the same clock, unless its own last hit was accented.
 
-**Ports**: nine ([R-new-nine-ports](#r-new-nine-ports)), each a `PortSignal::Cv`: the lanes, `TRG1` to `TRG4`, on A to D
-at start; their accented hits, `ACC1` to `ACC4`; `LOOP`, a pulse on step 1 of `PRIME`'s loop. Every signal is high from
+**Ports**: nine ([R-new-nine-ports](#r-new-nine-ports)), each a `PortSignal::Cv`, lane by lane
+([R-new-lane-by-lane](#r-new-lane-by-lane)): `TRG1`, the hits, then `ACC1`, the accented ones, and so on to `ACC4`; then
+`LOOP`, a pulse on step 1 of `PRIME`'s loop. Lane 1 alone starts on the jacks, `TRG1` on A and `ACC1` on B. Every signal is high from
 the clock's rising edge that reaches the step until the clock falls, 5 V.
 
 **Settings**: `BANK`, `PRIME`, `MODIFY`, `ACCENT`; `FACTOR 1` to `FACTOR 4`; two pages of four.
@@ -159,6 +160,10 @@ floor; written in full, each fitting left of the value (`FOUR ON FLOOR`, `NGBAKA
   be read at once, the jacks full or not. `WEAVE` had the same need, and more signals (D-073): the raised limit no longer
   serves one applet alone.
 * **Rather than fixed `TRIG` / `ACC` ports.** Half the lanes would never reach a jack.
+* **Listed lane by lane rather than by signal** ([R-new-lane-by-lane](#r-new-lane-by-lane)). What belongs to a lane is
+  found together, as in `WEAVE`.
+* **One lane on the jacks at start rather than four.** Enough to hear it, and two jacks are left for the applet that
+  plays it.
 * **An accent as a trigger of the accented hits rather than a gate.** A gate means nothing without its lane's
   trigger; a trigger of the accented hits is a rhythm of its own, so any port makes sense alone on a jack.
 * **The clock's high time rather than a fixed pulse or a share of the period.** No tempo to measure before the
@@ -242,3 +247,15 @@ they carried.
 * A file saved by `master`'s probe before this branch finds an output by its name: `OUT1` to `OUT4` in its outputs, its
   parameters and the links of the other applets are passed over and listed, and a reader keeps its source of before. To
   bring one over, write the name of the signal each carried, `TRG1` to `TRG4`, `ACC1` to `ACC4` or `LOOP`, in their place.
+
+<a id="r-new-lane-by-lane"></a>
+### R-new-lane-by-lane (2026-12-20)
+
+At the user's request: the ports go lane by lane, `TRG1`, `ACC1`, `TRG2`, `ACC2` and so on, `LOOP` last, as `WEAVE`'s go
+voice by voice, rather than the four lanes then the four accents.
+
+* Lane 1 alone starts on the jacks, `TRG1` on A and `ACC1` on B, rather than the four lanes on A to D: one is enough to
+  start, and C and D are left to another applet (D-046,
+  [R-new-unrouted-start](D-046-simultaneous-applets-and-routing.md#r-new-unrouted-start)).
+* A patch keeps another applet's reading of a port by its rank: one saved on this branch before reads the port that has
+  that rank now, `ACC1` for `TRG2`. Its own routes, and a file, go by name and are unchanged.

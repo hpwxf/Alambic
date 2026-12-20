@@ -35,6 +35,7 @@ Branche `shared-sources`. Plan : [etape-28-sources-partagees.md](../etape-28-sou
 | 28aa | demandé à l'usage : `RATIO` rattachée par un coude à la ligne qu'elle règle ; révisions de D-046 et D-new-shared-sources | ✅ |
 | 28ab | demandé à l'usage : jusqu'à douze sorties par app ; protocole 23 ; révisions de D-046, D-047 et D-048 | ✅ |
 | 28ac | demandé à l'usage : chaque signal de `WEAVE` et de `CATALYST` a sa sortie, plus de réglages `OUT1`–`OUT4` ; révisions de D-058, D-066, D-068 et D-073 | ✅ |
+| 28ad | demandé à l'usage : les sorties de `CATALYST` groupées par voie, une seule sur les jacks au départ ; révisions de D-046 et D-068 | ✅ |
 
 ## Empreinte (`cargo xtask size`)
 
@@ -1095,3 +1096,13 @@ identiques, à l'octet. Corrigé :
 * `loop_resets_notes_on_prime_s_first_step` passait sans `LOOP` : il compte les trois tours ;
 * le sort des fichiers de `master`, qui n'était pas dit (ci-dessus, D-068, D-073) ;
 * les lignes `CATALYST` et `WEAVE` du tableau des apps du `README.md`.
+
+## Lot 28ad — les sorties de `CATALYST` par voie
+
+* Ordre : `TRG1`, `ACC1`, `TRG2`, `ACC2`, `TRG3`, `ACC3`, `TRG4`, `ACC4`, `LOOP`, comme `WEAVE` voix par voix.
+* Au départ, la première voie seule sur les jacks, `TRG1` sur A et `ACC1` sur B ; C et D restent à une autre app. Les autres
+  sorties commencent à `OFF` (`Port::unrouted`), et se lisent de l'intérieur comme avant.
+* `ACC1` reste à 0 V avec les réglages de départ : les quatre voies, décalées d'un pas chacune, ne frappent jamais
+  ensemble (mesuré, 320 horloges). Dit dans le guide.
+* **Patchs de cette branche** enregistrés avant ce lot : une app qui lisait une sortie de `CATALYST` la lit toujours par son
+  rang, donc `ACC1` au lieu de `TRG2`. Ses jacks et les fichiers vont par le nom et ne changent pas.

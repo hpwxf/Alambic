@@ -1517,7 +1517,7 @@ impl AppHost {
         slot.instance.restart(id);
         slot.inputs = InputRoute::for_ports(slot.instance.app().input_ports());
         slot.tell_inputs();
-        let ports = slot.instance.app().output_ports().len();
+        let ports = slot.instance.app().output_ports();
         let route = self.free_route(ports);
         let slot = &mut self.slots[position];
         slot.route = route;
@@ -1805,9 +1805,9 @@ impl AppHost {
         None
     }
 
-    /// A route for `ports` ports over the outputs no instance reaches, in
-    /// order: every port to the jack of its rank while one applet runs.
-    fn free_route(&self, ports: usize) -> PortRoute {
+    /// A route for `ports` over the outputs no instance reaches, in order,
+    /// but those that start routed nowhere ([`Port::unrouted`]).
+    fn free_route(&self, ports: &[Port]) -> PortRoute {
         let mut taken = [false; CV_CHANNELS];
         for held in &self.slots {
             for port in 0..MAX_OUTPUT_PORTS {
@@ -1816,12 +1816,13 @@ impl AppHost {
                 }
             }
         }
+        let mut free = CvChannel::ALL
+            .into_iter()
+            .filter(|output| !taken[output.index()]);
         let mut route = PortRoute::OFF;
-        let mut port = 0;
-        for output in CvChannel::ALL {
-            if port < ports && !taken[output.index()] {
-                route.set(port, Some(output));
-                port += 1;
+        for (rank, port) in ports.iter().enumerate() {
+            if port.starts_routed() {
+                route.set(rank, free.next());
             }
         }
         route
@@ -2416,6 +2417,29 @@ mod tests {
             assert!(host.route_at(position).unwrap().is_off(), "no output left");
         }
         assert!(!host.select_at(MAX_INSTANCES, AppId::Tone), "no such slot");
+    }
+
+    #[test]
+    fn catalyst_starts_with_one_lane_on_the_jacks() {
+        let held = |host: &AppHost, slot: usize| {
+            let ports = host.at(slot).unwrap().output_ports();
+            let route = host.route_at(slot).unwrap();
+            CvChannel::ALL.map(|jack| {
+                let holder = (0..ports.len()).find(|&port| route.output(port) == Some(jack));
+                holder.map(|port| ports[port].name())
+            })
+        };
+        let mut host = AppHost::new();
+        host.select(AppId::Catalyst);
+        assert_eq!(held(&host, 0), [Some("TRG1"), Some("ACC1"), None, None]);
+        // C and D are left to the next applet, and a busy jack passed over.
+        assert!(host.select_at(1, AppId::Ratchet));
+        assert_eq!(held(&host, 1), [None, None, Some("THRU"), Some("BRST")]);
+        host.select(AppId::Tone);
+        host.set_route(0, 0, None).unwrap();
+        assert!(host.select_at(2, AppId::Catalyst));
+        let one = held(&host, 2);
+        assert_eq!(one, [Some("TRG1"), None, None, None], "{one:?}");
     }
 
     #[test]

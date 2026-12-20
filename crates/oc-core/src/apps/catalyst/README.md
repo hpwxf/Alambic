@@ -14,8 +14,9 @@ the `TRIGGERS` column of the app menu, after `RATCHET`.
 |---|---|---|
 | `CLOCK` (input) | `TR1` | each rising edge reaches the next step |
 | `RESET` (input) | `TR2` | a rising edge arms the lanes: the next clock plays step 1 |
-| `TRG1` to `TRG4` | the first free jacks | the hits of lanes 1 to 4 |
-| `ACC1` to `ACC4` | none | the accented hits of lanes 1 to 4 alone: a sparser rhythm of its own, for a second sound, an accent input, or a filter to open |
+| `TRG1` | the first free jack | lane 1's hits |
+| `ACC1` | the next free jack | lane 1's accented hits alone: a sparser rhythm of its own, for a second sound, an accent input, or a filter to open |
+| `TRG2`, `ACC2` to `TRG4`, `ACC4` | none | the same for lanes 2 to 4 |
 | `LOOP` | none | step 1 of `PRIME`'s loop, to reset another app (`NOTES`'s `RESET`) |
 
 A port is high, 5 V, from the clock's rising edge that reaches a step it
@@ -23,8 +24,9 @@ plays until the clock falls: a clock of 50 % gives gates of half a step, a
 trigger clock gives triggers as short as its own. Every pulse ends before
 the next edge, so another app reading the port sees each one (journal/D-048).
 
-To hear another port on a jack, free that jack first: on the routing page,
-the port that has it goes to `OFF`, then the one wanted takes it. Another app
+Lane 1 alone starts on the jacks, so that another app finds some left. The
+routing page sends the others: `TRG2` to C, for instance. A jack taken is
+freed first: the port that has it goes to `OFF`, then the one wanted takes it. Another app
 reads any port without a cable, routed to a jack or not (journal/D-048). To
 clock `NOTES` with lane 3, on `NOTES`'s routing page: `CLOCK <- n:TRG3`,
 where `n` is `CATALYST`'s slot. With no clock in the rack, `CLOCK` reads the
@@ -107,7 +109,10 @@ polymeter.
 **Accents** (`ACCENT`). With `NEXT`, a hit of a lane is accented when the
 next lane (the first, for lane 4) hits on the same step; with `PREV`, the
 previous lane (the fourth, for lane 1). A lane is never accented on two hits
-in a row: the hit after an accent is plain. `OFF`: no accent.
+in a row: the hit after an accent is plain. `OFF`: no accent. With the
+settings of the start, four lanes a step apart, no two lanes hit together:
+the `ACC` ports stay low until a `FACTOR`, a pattern or `MODIFY` brings two
+on one step.
 
 ## Settings
 

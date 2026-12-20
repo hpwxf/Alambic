@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Identifier** | D-046 |
-| **Date** | 2026-12-20 (last revision, [R-new-more-ports](#r-new-more-ports)) |
+| **Date** | 2026-12-20 (last revision, [R-new-unrouted-start](#r-new-unrouted-start)) |
 | **Author** | Pascal Havé |
 | **Status** | adopted, revised |
-| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input), [R-new-tied-ratio](#r-new-tied-ratio), [R-new-more-ports](#r-new-more-ports): branch `shared-sources` |
+| **Commits** | `dd8d0fd` (ADR and plan), `faee549` (13b), `e99e4c6` (13c), `527f0bc`, `f161c84` (13d), `c0fdc86` (13e), `8586de7` (13f), `8911df1`, `73739a5` (13g), adoption with `etape-13.md`; [R10](#r10) to [R15](#r15) later; [R16](#r16) recorded on consolidation; [R-new-clock-rows](#r-new-clock-rows): branch `shared-sources`, step 28; [R-new-routing-left](#r-new-routing-left): branch `shared-sources`, with D-new-encoder-switches; [R-new-ratio-line](#r-new-ratio-line), [R-new-every-input](#r-new-every-input), [R-new-tied-ratio](#r-new-tied-ratio), [R-new-more-ports](#r-new-more-ports), [R-new-unrouted-start](#r-new-unrouted-start): branch `shared-sources` |
 | **Relations** | step 3 of D-043's trajectory; revises D-021 (one resident per app, `up` / `down` on release without a timer), D-043 (`AppHost`, what the probe names), D-044 (one `Params` for the four outputs) and D-040 (a `Setup` per instance); moves D-029's probe hold after routing; prepares D-038's arena; reopens D-042 if `audio` nears half the period; internal routing in D-048; the patch saved by D-050 and D-060; the long press on `down` taken by D-054; `-` named by D-054; the module's clock read by the input ports (D-new-shared-sources) |
 
 ## 1. Context
@@ -85,7 +85,7 @@ row.
 **Instances: B**, four slots always occupied ([R8](#r8), [R10](#r10)). `AppHost { slots: [Slot; MAX_INSTANCES],
 focus }`, `MAX_INSTANCES = 4`; the position is the slot. A free slot runs `-` (`AppId::Nothing`, no port, no
 setting). `select_at` replaces a slot's applet with a fresh one: the old one's outputs are freed, the new one's ports
-take the free outputs in order. The pool starts from `Slot::EMPTY`, a constant. `AppId` is the **kind** (the image's
+take the free outputs in order, but those that start routed nowhere ([R-new-unrouted-start](#r-new-unrouted-start)). The pool starts from `Slot::EMPTY`, a constant. `AppId` is the **kind** (the image's
 catalogue); the instance is a slot. Large buffers go in the arena (D-038, D-062), not in the slots.
 
 **Outputs: B** ([R1](#r1)). `App::output_ports` declares the ports, up to `MAX_OUTPUT_PORTS`, twelve
@@ -406,3 +406,13 @@ page or patches.
 * Protocol 23: `Reply::Instance` lists twelve output ports.
 * Cost, against four ports: `.text` +0.3 KiB, DTCM +160 bytes, the stack unchanged, as checking an input no longer copies
   every level (`AppHost::offers`). Nine ports would save 48 bytes of DTCM.
+
+<a id="r-new-unrouted-start"></a>
+
+### R-new-unrouted-start — 2026-12-20: a port may start routed nowhere
+
+* An applet took a free jack for each of its ports, in their order, while any was left. With nine ports, `CATALYST` took
+  the four jacks and left none to the applet it plays.
+* `Port::unrouted` marks a port that starts at `OFF`: the next one takes the jack. Every port of `CATALYST` but its first
+  lane's two is one, at the user's request (D-068, [R-new-lane-by-lane](D-068-catalyst-applet.md#r-new-lane-by-lane)); no
+  other applet has any, and they start as before.
